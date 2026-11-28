@@ -15129,16 +15129,18 @@ impl Lowerer {
         match (left_ty, right_ty) {
             _ if left_unknown && right_unknown => left_ty,
             (_, Some(right_ty)) if left_unknown => {
+                let ty = self.index.base_type(right_ty)?;
                 if let Some(expr) = operands.lhs_node.nth_output_expr(position) {
-                    self.record_unknown_literal(&expr, right_ty);
+                    self.record_unknown_literal(&expr, ty);
                 }
-                Some(right_ty)
+                Some(ty)
             }
             (Some(left_ty), _) if right_unknown => {
+                let ty = self.index.base_type(left_ty)?;
                 if let Some(expr) = operands.rhs_node.nth_output_expr(position) {
-                    self.record_unknown_literal(&expr, left_ty);
+                    self.record_unknown_literal(&expr, ty);
                 }
-                Some(left_ty)
+                Some(ty)
             }
             (Some(left_ty), Some(right_ty)) => {
                 Some(self.compound_common_type(op, left_ty, right_ty, operands.rhs_node, position))
@@ -15263,7 +15265,7 @@ impl Lowerer {
             ..
         } = out;
         for (column, common) in columns.iter_mut().zip(common) {
-            if let ArgType::Known(ty) = common.finish() {
+            if let ArgType::Known(ty) = common.finish(&self.overloads()) {
                 column.ty = Some(ty);
             }
         }
@@ -15306,7 +15308,7 @@ impl Lowerer {
     ) {
         if first_row {
             if !out.insert_source {
-                out.common.push(CommonType::new(ArgType::UnknownLiteral));
+                out.common.push(CommonType::empty());
             }
             let name = self.intern(&format_smolstr!("column{}", position + 1));
             out.columns.push(Column {
@@ -22286,7 +22288,7 @@ impl Lowerer {
             common.push(&self.overloads(), arg);
             elements.push(arg);
         }
-        let common = common.finish();
+        let common = common.finish(&self.overloads());
         if let Some(lhs_ty) = lhs_ty {
             self.lower_literal_comparison(lhs_ty, rhs);
         }
@@ -22340,7 +22342,7 @@ impl Lowerer {
         for expr in tuple.exprs() {
             self.lower_common_expr(&mut common, &expr);
         }
-        common.finish()
+        common.finish(&self.overloads())
     }
 
     fn keyword_call_type(
@@ -22438,7 +22440,7 @@ impl Lowerer {
     }
 
     fn common_args_type(&self, args: &[CallArg]) -> Option<Ty> {
-        let mut common = CommonType::new(ArgType::UnknownLiteral);
+        let mut common = CommonType::empty();
         for arg in args {
             common.push(&self.overloads(), arg.ty);
         }
@@ -25105,7 +25107,7 @@ impl Lowerer {
                     self.push_error(array.syntax(), SemaError::EmptyArrayType { cast: None });
                 }
                 let mut element = None;
-                let mut common = CommonType::new(ArgType::UnknownLiteral);
+                let mut common = CommonType::empty();
                 if let ArrayCast::Array {
                     array: target,
                     element,
@@ -25124,7 +25126,7 @@ impl Lowerer {
                     common.push(&self.overloads(), expr_arg_type(Some(&expr), ty));
                     element = element.or(ty);
                 }
-                if let ArgType::Known(ty) = common.finish() {
+                if let ArgType::Known(ty) = common.finish(&self.overloads()) {
                     element = Some(ty);
                     for expr in array.exprs() {
                         self.record_unknown_literal(&expr, ty);
@@ -25144,14 +25146,14 @@ impl Lowerer {
                 return element.map(Ty::array);
             }
             ast::Expr::BetweenExpr(between) => {
-                let mut common = CommonType::new(ArgType::UnknownLiteral);
+                let mut common = CommonType::empty();
                 for expr in [between.target(), between.start(), between.end()]
                     .into_iter()
                     .flatten()
                 {
                     self.lower_common_expr(&mut common, &expr);
                 }
-                if let ArgType::Known(ty) = common.finish() {
+                if let ArgType::Known(ty) = common.finish(&self.overloads()) {
                     for expr in [between.target(), between.start(), between.end()]
                         .into_iter()
                         .flatten()
@@ -25283,7 +25285,7 @@ impl Lowerer {
                         .filter(|_| !operand.is_unknown_literal()),
                     None => None,
                 };
-                let mut common = CommonType::new(ArgType::UnknownLiteral);
+                let mut common = CommonType::empty();
                 for when in case
                     .when_clause_list()
                     .into_iter()
@@ -25303,8 +25305,9 @@ impl Lowerer {
                         self.lower_common_expr(&mut common, &then);
                     }
                 }
-                if let Some(expr) = case.else_clause().and_then(|clause| clause.expr()) {
-                    self.lower_common_expr(&mut common, &expr);
+                match case.else_clause().and_then(|clause| clause.expr()) {
+                    Some(expr) => self.lower_common_expr(&mut common, &expr),
+                    None => common.push(&self.overloads(), ArgType::UnknownLiteral),
                 }
                 self.check_contained_set_returning(srf_calls, SetReturningConstruct::Case);
                 let ty = common.resolve(&self.overloads());

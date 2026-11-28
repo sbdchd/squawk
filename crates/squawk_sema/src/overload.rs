@@ -71,9 +71,19 @@ pub(crate) struct CommonType {
     common: Option<Ty>,
     untyped: bool,
     all_unknown: bool,
+    has_unknown: bool,
 }
 
 impl CommonType {
+    pub(crate) fn empty() -> CommonType {
+        CommonType {
+            common: None,
+            untyped: false,
+            all_unknown: true,
+            has_unknown: false,
+        }
+    }
+
     pub(crate) fn new(start: ArgType) -> CommonType {
         CommonType {
             common: match start {
@@ -82,6 +92,7 @@ impl CommonType {
             },
             untyped: start == ArgType::Untyped,
             all_unknown: true,
+            has_unknown: start == ArgType::UnknownLiteral,
         }
     }
 
@@ -96,7 +107,7 @@ impl CommonType {
                 };
                 self.untyped |= self.common.is_none();
             }
-            ArgType::UnknownLiteral => {}
+            ArgType::UnknownLiteral => self.has_unknown = true,
             ArgType::Untyped => {
                 self.all_unknown = false;
                 self.untyped = true;
@@ -104,18 +115,23 @@ impl CommonType {
         }
     }
 
-    pub(crate) fn finish(self) -> ArgType {
+    pub(crate) fn finish(self, overloads: &Overloads<'_>) -> ArgType {
         if self.untyped {
             return ArgType::Untyped;
         }
         if self.all_unknown {
             return ArgType::UnknownLiteral;
         }
-        self.common.map_or(ArgType::Untyped, ArgType::Known)
+        let common = if self.has_unknown {
+            self.common.and_then(|ty| overloads.index.base_type(ty))
+        } else {
+            self.common
+        };
+        common.map_or(ArgType::Untyped, ArgType::Known)
     }
 
     pub(crate) fn resolve(self, overloads: &Overloads<'_>) -> Option<Ty> {
-        match self.finish() {
+        match self.finish(overloads) {
             ArgType::Known(ty) => Some(ty),
             ArgType::UnknownLiteral => overloads.builtin_types.text.map(Ty::Type),
             ArgType::Untyped => None,
