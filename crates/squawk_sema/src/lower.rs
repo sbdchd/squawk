@@ -12188,6 +12188,7 @@ impl Lowerer {
             mode,
             ty,
             has_default: false,
+            default_ty: None,
             ptr,
             name_ptr: None,
         };
@@ -14767,14 +14768,19 @@ impl Lowerer {
         };
         let ty = param.func_type().and_then(|ty| self.lower_func_type(&ty));
         let default = param.param_default();
-        if let Some(expr) = default.as_ref().and_then(|default| default.expr()) {
-            self.lower_expr_in(ExprContext::Default, &expr);
-        }
+        let default_ty = default
+            .as_ref()
+            .and_then(|default| default.expr())
+            .and_then(|expr| {
+                let ty = self.lower_expr_in(ExprContext::Default, &expr);
+                ty.filter(|_| !expr.is_unknown_literal())
+            });
         Param {
             name: param_name.as_ref().map(|name| self.intern(&name.text())),
             mode,
             ty,
             has_default: default.is_some(),
+            default_ty,
             ptr: self.ptr(param.syntax()),
             name_ptr: param_name.map(|name| self.ast_ptr(&name)),
         }
@@ -29404,6 +29410,7 @@ impl Lowerer {
                 mode: ParamMode::In,
                 ty: lowered,
                 has_default: false,
+                default_ty: None,
                 ptr: self.ptr(ty.syntax()),
                 name_ptr: None,
             });

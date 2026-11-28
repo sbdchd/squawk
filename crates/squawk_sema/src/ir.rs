@@ -930,6 +930,7 @@ pub struct Param {
     pub mode: ParamMode,
     pub ty: Option<Ty>,
     pub has_default: bool,
+    pub default_ty: Option<Ty>,
     pub ptr: InIrFile<SyntaxNodePtr>,
     pub name_ptr: Option<InIrFile<AstPtr<ast::ParamName>>>,
 }

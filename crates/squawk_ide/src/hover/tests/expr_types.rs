@@ -73,3 +73,49 @@ fn sema_type_json_constructor_jsonb() {
     assert_snapshot!(hover_title("select json_object('foo': 1) x$0;"), @"hover: column x json");
     assert_snapshot!(hover_title("select json_object('foo': '{}'::jsonb returning json) x$0;"), @"hover: column x json");
 }
+
+#[test]
+fn sema_type_polymorphic_default_arguments() {
+    assert_snapshot!(hover_title("
+create function f(a anyelement default 1) returns anyelement
+  as 'select a'
+  language sql;
+select f() x$0;
+"), @"hover: column x int4");
+    assert_snapshot!(hover_title("
+create function f(a anyarray default array[1]) returns anyarray
+  as 'select a'
+  language sql;
+select f() x$0;
+"), @"hover: column x int4[]");
+    assert_snapshot!(hover_title("
+create function f(a anyrange default int4range(1, 3)) returns anyrange
+  as 'select a'
+  language sql;
+select f() x$0;
+"), @"hover: column x int4range");
+    assert_snapshot!(hover_title("
+create function f(variadic a anyarray default array[1]) returns anyarray
+  as 'select a'
+  language sql;
+select f() x$0;
+"), @"hover: column x int4[]");
+    assert_snapshot!(hover_title("
+create function f(
+  a anycompatible default 1,
+  b anycompatible default 1.5
+) returns anycompatible
+  as 'select a'
+  language sql;
+select f() x$0;
+"), @"hover: column x numeric");
+    assert_snapshot!(hover_title("
+create function f(
+  a anycompatible default 1,
+  b anycompatible default 1.5
+) returns anycompatible
+  as 'select a'
+  language sql;
+select f(2) x$0;
+"), @"hover: column x numeric");
+}
