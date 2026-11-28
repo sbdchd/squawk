@@ -2046,6 +2046,30 @@ impl ast::Column {
     }
 }
 
+impl ast::AddColumn {
+    pub fn collate(&self) -> Option<ast::Collate> {
+        self.clauses().find_map(|clause| match clause {
+            ast::ColumnClause::Collate(collate) => Some(collate),
+            ast::ColumnClause::AlterOptionList(_)
+            | ast::ColumnClause::ColumnConstraint(_)
+            | ast::ColumnClause::CompressionMethod(_)
+            | ast::ColumnClause::Storage(_)
+            | ast::ColumnClause::WithOptions(_) => None,
+        })
+    }
+
+    pub fn constraints(&self) -> impl Iterator<Item = ast::Constraint> {
+        self.clauses().filter_map(|clause| match clause {
+            ast::ColumnClause::ColumnConstraint(constraint) => Some(constraint.into()),
+            ast::ColumnClause::AlterOptionList(_)
+            | ast::ColumnClause::Collate(_)
+            | ast::ColumnClause::CompressionMethod(_)
+            | ast::ColumnClause::Storage(_)
+            | ast::ColumnClause::WithOptions(_) => None,
+        })
+    }
+}
+
 impl ast::CreateDomain {
     pub fn collate(&self) -> Option<ast::Collate> {
         self.domain_qualifiers()

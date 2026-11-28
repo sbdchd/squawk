@@ -39,7 +39,7 @@ pub(crate) fn adding_required_field(ctx: &mut Linter, file: &ast::SourceFile) {
     }
 }
 
-fn has_generated_constrait(constraints: ast::AstChildren<ast::Constraint>) -> bool {
+fn has_generated_constrait(constraints: impl Iterator<Item = ast::Constraint>) -> bool {
     for c in constraints {
         if let ast::Constraint::GeneratedConstraint(_) = c {
             return true;
@@ -48,7 +48,9 @@ fn has_generated_constrait(constraints: ast::AstChildren<ast::Constraint>) -> bo
     false
 }
 
-fn has_not_null_and_no_default_constraint(constraints: ast::AstChildren<ast::Constraint>) -> bool {
+fn has_not_null_and_no_default_constraint(
+    constraints: impl Iterator<Item = ast::Constraint>,
+) -> bool {
     let mut has_not_null = false;
     let mut has_default = false;
     for c in constraints {

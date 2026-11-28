@@ -7697,20 +7697,8 @@ fn build_column<'a>(ctx: &Ctx, column: &ast::Column) -> Doc<'a> {
             .append(build_type(ctx, &ty));
     }
     for clause in column.clauses() {
-        let syntax = clause.syntax().clone();
-        let clause = match clause {
-            ast::ColumnClause::Storage(storage) => build_storage(&storage),
-            ast::ColumnClause::CompressionMethod(compression) => {
-                build_compression_method(&compression)
-            }
-            ast::ColumnClause::WithOptions(options) => build_keyword_node(options.syntax()),
-            ast::ColumnClause::AlterOptionList(options) => build_alter_option_list(ctx, &options),
-            ast::ColumnClause::Collate(collate) => build_collate_expr(ctx, &collate),
-            ast::ColumnClause::ColumnConstraint(constraint) => {
-                build_constraint(ctx, &constraint.into())
-            }
-        };
-        let clause = leading_comments(&syntax).append(clause);
+        let built = build_column_clause(ctx, &clause);
+        let clause = leading_comments(clause.syntax()).append(built);
         doc = doc.append(
             Doc::space()
                 .append(clause.clone())
@@ -7718,6 +7706,19 @@ fn build_column<'a>(ctx: &Ctx, column: &ast::Column) -> Doc<'a> {
         );
     }
     doc
+}
+
+fn build_column_clause<'a>(ctx: &Ctx, clause: &ast::ColumnClause) -> Doc<'a> {
+    match clause {
+        ast::ColumnClause::Storage(storage) => build_storage(storage),
+        ast::ColumnClause::CompressionMethod(compression) => build_compression_method(compression),
+        ast::ColumnClause::WithOptions(options) => build_keyword_node(options.syntax()),
+        ast::ColumnClause::AlterOptionList(options) => build_alter_option_list(ctx, options),
+        ast::ColumnClause::Collate(collate) => build_collate_expr(ctx, collate),
+        ast::ColumnClause::ColumnConstraint(constraint) => {
+            build_constraint(ctx, &constraint.clone().into())
+        }
+    }
 }
 
 fn append_nested_node<'a, T: AstNode>(
@@ -9588,40 +9589,9 @@ fn build_alter_foreign_table_action<'a>(ctx: &Ctx, action: &ast::AlterTableActio
                     .append(space_before(ty.syntax()))
                     .append(build_type(ctx, &ty));
             }
-            if let Some(storage) = node.storage() {
-                doc = append_nested_clause(ctx, doc, storage.syntax(), build_storage(&storage));
-            }
-            if let Some(compression) = node.compression_method() {
-                doc = append_nested_clause(
-                    ctx,
-                    doc,
-                    compression.syntax(),
-                    build_compression_method(&compression),
-                );
-            }
-            if let Some(options) = node.alter_option_list() {
-                doc = append_nested_clause(
-                    ctx,
-                    doc,
-                    options.syntax(),
-                    build_alter_option_list(ctx, &options),
-                );
-            }
-            let mut collate = node.collate();
-            for constraint in node.constraints() {
-                if let Some(value) = collate.take_if(|value| {
-                    value.syntax().text_range().start() < constraint.syntax().text_range().start()
-                }) {
-                    doc = append_nested_node(ctx, doc, value, |value| {
-                        build_collate_expr(ctx, &value)
-                    });
-                }
-                doc =
-                    append_nested_node(ctx, doc, constraint, |value| build_constraint(ctx, &value));
-            }
-            if let Some(collate) = collate {
-                doc =
-                    append_nested_node(ctx, doc, collate, |value| build_collate_expr(ctx, &value));
+            for clause in node.clauses() {
+                let built = build_column_clause(ctx, &clause);
+                doc = append_nested_clause(ctx, doc, clause.syntax(), built);
             }
             doc.group()
         }
