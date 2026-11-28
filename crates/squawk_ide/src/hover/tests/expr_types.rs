@@ -12,6 +12,18 @@ fn hover_title(sql: &str) -> String {
 }
 
 #[test]
+fn sema_type_nullif_promotes() {
+    assert_snapshot!(hover_title("select nullif('01:00'::time, '1 day'::interval) x$0;"), @"hover: column x interval");
+    assert_snapshot!(hover_title("select nullif(1::int8, 'pg_class'::regclass) x$0;"), @"hover: column x oid");
+    assert_snapshot!(hover_title("select nullif('x'::char(3), 'a'::name) x$0;"), @"hover: column x text");
+    assert_snapshot!(hover_title("select nullif(array[1], array[2]) x$0;"), @"hover: column x int4[]");
+    assert_snapshot!(hover_title("
+create domain d as int;
+select nullif(1::d, 1::d) x$0;
+"), @"hover: column x int4");
+}
+
+#[test]
 fn sema_type_domain_common_type_with_unknown() {
     assert_snapshot!(hover_title("
 create domain d as int;

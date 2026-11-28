@@ -22424,18 +22424,28 @@ impl Lowerer {
         let [left, right] = args else {
             return None;
         };
-        if let ArgType::Known(ty) = left.ty {
-            return Some(ty);
-        }
-        let name = self.index.names.lookup("=")?;
+        let known = match (left.ty, right.ty) {
+            (ArgType::Known(ty), _) | (ArgType::UnknownLiteral, ArgType::Known(ty)) => Some(ty),
+            (ArgType::UnknownLiteral | ArgType::Untyped, _) => None,
+        };
+        let fallback = match left.ty {
+            ArgType::Known(ty) => Some(ty),
+            ArgType::UnknownLiteral | ArgType::Untyped => None,
+        };
+        let Some(name) = self.index.names.lookup("=") else {
+            return fallback;
+        };
         let Resolution::Operator(operator) =
             self.select_operator(None, name, Some(left.ty), Some(right.ty))
         else {
-            return None;
+            return fallback;
         };
         match self.index.operators[operator].left {
+            Operand::Ty(ty) if self.overloads().is_pseudo(ty) => {
+                known.and_then(|ty| self.index.base_type(ty))
+            }
             Operand::Ty(ty) => Some(ty),
-            Operand::None | Operand::Unknown => None,
+            Operand::None | Operand::Unknown => fallback,
         }
     }
 
