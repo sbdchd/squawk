@@ -17631,7 +17631,10 @@ impl Lowerer {
                 }
                 ast::JsonTableColumn::JsonTableOrdinalityColumn(column) => {
                     if let Some(column_name) = column.column_name() {
-                        columns.push(self.column_def(&column_name));
+                        columns.push(Column {
+                            ty: self.builtin_ty(BuiltinTy::Int4),
+                            ..self.column_def(&column_name)
+                        });
                     }
                 }
                 ast::JsonTableColumn::JsonTableValueColumn(column) => {

@@ -280,3 +280,19 @@ create function f(in f1 int, out f2 int, out text)
 select column2$0 from f(42);
 "), @"hover: column public.f.column2 text");
 }
+
+#[test]
+fn sema_type_json_table_ordinality() {
+    assert_snapshot!(hover_title("
+select a$0
+from json_table('[1]', '$[*]' columns (a for ordinality, b int path '$')) jt;
+"), @"hover: column a int4");
+    assert_snapshot!(hover_title("
+select a$0
+from json_table(
+  '[1]',
+  '$[*]'
+  columns (nested path '$' columns (a for ordinality))
+) jt;
+"), @"hover: column a int4");
+}
