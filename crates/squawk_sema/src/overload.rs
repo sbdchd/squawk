@@ -231,6 +231,14 @@ impl BuiltinTypes {
     }
 }
 
+pub(crate) struct DefaultConflict {
+    pub(crate) param: Ty,
+    pub(crate) resolved: Ty,
+    pub(crate) default: Ty,
+    pub(crate) name: Option<Name>,
+    pub(crate) position: usize,
+}
+
 struct Binding {
     params: SmallVec<[Option<Ty>; 4]>,
     assigned: SmallVec<[bool; 8]>,
@@ -807,6 +815,44 @@ impl<'a> Overloads<'a> {
             params,
             args: bound_args,
         })
+    }
+
+    pub(crate) fn default_conflict(
+        &self,
+        function: &Function,
+        args: &[CallArg],
+    ) -> Option<DefaultConflict> {
+        let Binding {
+            mut params,
+            assigned,
+        } = self.bind_inputs(function, args)?;
+        let solution = self
+            .solve(&params, args)
+            .filter(|solution| !solution.uncertain)?;
+        let mut bound_args = SmallVec::<[CallArg; 4]>::from_slice(args);
+        for (position, (param, assigned)) in self.inputs(function).zip(assigned).enumerate() {
+            if assigned {
+                continue;
+            }
+            params.push(param.ty);
+            bound_args.push(CallArg::positional(
+                param
+                    .default_ty
+                    .map_or(ArgType::UnknownLiteral, ArgType::Known),
+            ));
+            if self.solve(&params, &bound_args).is_some() {
+                continue;
+            }
+            let ty = param.ty?;
+            return Some(DefaultConflict {
+                param: ty,
+                resolved: self.resolve_pseudo(self.pseudo(ty)?, &solution)?,
+                default: param.default_ty?,
+                name: param.name,
+                position,
+            });
+        }
+        None
     }
 
     fn bind_inputs(&self, function: &Function, args: &[CallArg]) -> Option<Binding> {
