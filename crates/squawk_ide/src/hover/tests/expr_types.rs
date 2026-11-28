@@ -164,3 +164,58 @@ fn sema_type_multiple_subscripts() {
     assert_snapshot!(hover_title("select ('{{1,2},{3,4}}'::int[])[1:1][2] x$0;"), @"hover: column x int4[]");
     assert_snapshot!(hover_title("select ('{{1,2},{3,4}}'::int[])[1][1:2] x$0;"), @"hover: column x int4[]");
 }
+
+#[test]
+fn sema_type_composite_function_whole_row_alias() {
+    assert_snapshot!(hover_title("
+create type pair as (
+  a int,
+  b text
+);
+create function f() returns pair
+  as 'select 1, ''a'''
+  language sql;
+select (select r from f() r) x$0;
+"), @"hover: column x pair");
+    assert_snapshot!(hover_title("
+create type pair as (
+  a int,
+  b text
+);
+create function f() returns setof pair
+  as 'select 1, ''a'''
+  language sql;
+select (select r from f() r) x$0;
+"), @"hover: column x pair");
+    assert_snapshot!(hover_title("
+create type pair as (
+  a int,
+  b text
+);
+create domain dp as pair;
+create function f() returns dp
+  as 'select 1, ''a'''
+  language sql;
+select (select r from f() r) x$0;
+"), @"hover: column x dp");
+    assert_snapshot!(hover_title("
+create type pair as (
+  a int,
+  b text
+);
+create function f() returns pair
+  as 'select 1, ''a'''
+  language sql;
+select (select quote_literal(r) from f() r) x$0;
+"), @"hover: column x text");
+    assert_snapshot!(hover_title("
+create type pair as (
+  a int,
+  b text
+);
+create function f() returns pair
+  as 'select 1, ''a'''
+  language sql;
+select (select array_agg(r) from f() r) x$0;
+"), @"hover: column x pair[]");
+}

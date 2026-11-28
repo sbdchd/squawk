@@ -124,6 +124,7 @@ impl Lowerer {
             savepoints: vec![],
             cursors: FxHashMap::default(),
             scalar_sources: FxHashMap::default(),
+            row_sources: FxHashMap::default(),
             prepared_transactions: FxHashMap::default(),
             prepared_statements: FxHashMap::default(),
             channels: FxHashMap::default(),
@@ -435,6 +436,7 @@ pub(crate) struct Lowerer {
     savepoints: Vec<OpenSavepoint>,
     cursors: FxHashMap<Name, CursorId>,
     scalar_sources: FxHashMap<SourceId, Ty>,
+    row_sources: FxHashMap<SourceId, Ty>,
     prepared_transactions: FxHashMap<Name, PreparedTransactionId>,
     prepared_statements: FxHashMap<Name, PreparedStatementId>,
     channels: FxHashMap<Name, ChannelId>,
@@ -17368,7 +17370,22 @@ impl Lowerer {
         });
         if let Some(ty) = scalar {
             self.scalar_sources.insert(source, ty);
+        } else if let SourceKind::Function(function) = kind
+            && from_item.with_ordinality().is_none()
+            && column_def_list(from_item).is_none()
+            && let Some(ty) = self.function_row_type(function)
+        {
+            self.row_sources.insert(source, ty);
         }
+    }
+
+    fn function_row_type(&self, function: FunctionId) -> Option<Ty> {
+        let function = &self.index.functions[function];
+        if function.columns.is_some() {
+            return None;
+        }
+        let ret = function.ret?;
+        (!self.overloads().is_pseudo(ret) && self.ty_columns(ret).is_some()).then_some(ret)
     }
 
     fn check_duplicate_source(
@@ -25570,6 +25587,7 @@ impl Lowerer {
             Resolution::Source(source) => self
                 .scalar_sources
                 .get(&source)
+                .or_else(|| self.row_sources.get(&source))
                 .copied()
                 .or_else(|| self.index.source_type(source)),
             Resolution::Param(param) => self.index.params[param].ty,
