@@ -162,3 +162,5 @@ comment on type character varying is 'x';
 comment on type timestamp with time zone is 'x';
 comment on type varchar(10) is 'x';
 comment on domain double precision is 'x';
+
+comment on constraint x on domain is null;

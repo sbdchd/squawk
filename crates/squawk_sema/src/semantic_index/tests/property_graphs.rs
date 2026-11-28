@@ -336,3 +336,18 @@ select * from graph_table(g match (a is person.x) columns (a.name as n));
 select * from graph_table(g match (a is f(1)) columns (a.name as n));
 "), @"no diagnostics");
 }
+
+#[test]
+fn drop_property_graph_duplicate_names() {
+    assert_snapshot!(check("
+create table t (a int);
+create property graph g vertex tables (t);
+drop property graph g, g;
+drop property graph g;
+"), @"
+    error: relation `g` does not exist
+      ╭▸ 
+    5 │ drop property graph g;
+      ╰╴                    ━
+    ");
+}

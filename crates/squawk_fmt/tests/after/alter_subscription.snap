@@ -46,3 +46,5 @@ alter /* after alter */ subscription /* after subscription */ renamed_sub
   with /* before params */ (copy_data = true) /* before semicolon */;
 
 alter subscription s refresh sequences;
+
+alter subscription x set (x = off array);

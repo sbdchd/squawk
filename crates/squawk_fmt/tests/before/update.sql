@@ -63,3 +63,5 @@ update /* TEMPLATE: schema */ river_job set
     @cancel_attempted_at::jsonb,
     true
   );
+
+update x for portion of x from 1 to 2 in set x = 1;

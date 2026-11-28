@@ -7357,4 +7357,224 @@ SOURCE_FILE
               L_PAREN "("
               R_PAREN ")"
     SEMICOLON ";"
+  WHITESPACE "\n\n"
+  COMMENT "-- time with/without followed by something other than time zone"
+  WHITESPACE "\n"
+  SELECT
+    SELECT_CLAUSE
+      SELECT_KW "select"
+      WHITESPACE " "
+      TARGET_LIST
+        TARGET
+          CALL_EXPR
+            JSON_OBJECT_AGG_FN
+              JSON_OBJECTAGG_KW "json_objectagg"
+              L_PAREN "("
+              JSON_KEY_VALUE
+                LITERAL
+                  STRING "'a'"
+                WHITESPACE " "
+                VALUE_KW "value"
+                WHITESPACE " "
+                JSON_VALUE_EXPR
+                  CAST_EXPR
+                    LITERAL
+                      STRING "'01:00'"
+                    COLON_COLON
+                      COLON ":"
+                      COLON ":"
+                    TIME_TYPE
+                      TIME_KW "time"
+              WHITESPACE " "
+              JSON_WITHOUT_UNIQUE_KEYS
+                WITHOUT_KW "without"
+                WHITESPACE " "
+                UNIQUE_KW "unique"
+                WHITESPACE " "
+                KEYS_KW "keys"
+              R_PAREN ")"
+    SEMICOLON ";"
+  WHITESPACE "\n"
+  SELECT
+    SELECT_CLAUSE
+      SELECT_KW "select"
+      WHITESPACE " "
+      TARGET_LIST
+        TARGET
+          CALL_EXPR
+            JSON_OBJECT_FN
+              JSON_OBJECT_KW "json_object"
+              L_PAREN "("
+              JSON_KEY_VALUE
+                LITERAL
+                  STRING "'a'"
+                WHITESPACE " "
+                VALUE_KW "value"
+                WHITESPACE " "
+                JSON_VALUE_EXPR
+                  CAST_EXPR
+                    LITERAL
+                      STRING "'01:00'"
+                    COLON_COLON
+                      COLON ":"
+                      COLON ":"
+                    TIME_TYPE
+                      TIME_KW "time"
+              WHITESPACE " "
+              JSON_WITH_UNIQUE_KEYS
+                WITH_KW "with"
+                WHITESPACE " "
+                UNIQUE_KW "unique"
+                WHITESPACE " "
+                KEYS_KW "keys"
+              R_PAREN ")"
+    SEMICOLON ";"
+  WHITESPACE "\n"
+  SELECT
+    SELECT_CLAUSE
+      SELECT_KW "select"
+      WHITESPACE " "
+      TARGET_LIST
+        TARGET
+          CALL_EXPR
+            JSON_QUERY_FN
+              JSON_QUERY_KW "json_query"
+              L_PAREN "("
+              LITERAL
+                STRING "'{}'"
+              COMMA ","
+              WHITESPACE " "
+              LITERAL
+                STRING "'$'"
+              WHITESPACE " "
+              JSON_RETURNING_CLAUSE
+                RETURNING_KW "returning"
+                WHITESPACE " "
+                TIMESTAMP_TYPE
+                  TIMESTAMP_KW "timestamp"
+              WHITESPACE " "
+              JSON_WITHOUT_WRAPPER
+                WITHOUT_KW "without"
+                WHITESPACE " "
+                WRAPPER_KW "wrapper"
+              R_PAREN ")"
+    SEMICOLON ";"
+  WHITESPACE "\n"
+  SELECT
+    SELECT_CLAUSE
+      SELECT_KW "select"
+      WHITESPACE " "
+      TARGET_LIST
+        TARGET
+          CALL_EXPR
+            JSON_QUERY_FN
+              JSON_QUERY_KW "json_query"
+              L_PAREN "("
+              LITERAL
+                STRING "'{}'"
+              COMMA ","
+              WHITESPACE " "
+              LITERAL
+                STRING "'$'"
+              WHITESPACE " "
+              JSON_RETURNING_CLAUSE
+                RETURNING_KW "returning"
+                WHITESPACE " "
+                TIME_TYPE
+                  TIME_KW "time"
+              WHITESPACE " "
+              JSON_WITH_UNCONDITIONAL_WRAPPER
+                WITH_KW "with"
+                WHITESPACE " "
+                WRAPPER_KW "wrapper"
+              R_PAREN ")"
+    SEMICOLON ";"
+  WHITESPACE "\n\n"
+  COMMENT "-- columns named values and nested"
+  WHITESPACE "\n"
+  SELECT
+    SELECT_CLAUSE
+      SELECT_KW "select"
+      WHITESPACE " "
+      TARGET_LIST
+        TARGET
+          CALL_EXPR
+            JSON_ARRAY_FN
+              JSON_ARRAY_KW "json_array"
+              L_PAREN "("
+              JSON_EXPR_FORMAT
+                NAME_REF
+                  VALUES_KW "values"
+              R_PAREN ")"
+    WHITESPACE " "
+    FROM_CLAUSE
+      FROM_KW "from"
+      WHITESPACE " "
+      PAREN_FROM_ITEM
+        PAREN_SELECT
+          L_PAREN "("
+          SELECT
+            SELECT_CLAUSE
+              SELECT_KW "select"
+              WHITESPACE " "
+              TARGET_LIST
+                TARGET
+                  LITERAL
+                    INT_NUMBER "1"
+                  WHITESPACE " "
+                  AS_NAME
+                    AS_KW "as"
+                    WHITESPACE " "
+                    COLUMN_NAME
+                      VALUES_KW "values"
+          R_PAREN ")"
+        WHITESPACE " "
+        FROM_ALIAS
+          TABLE_ALIAS
+            IDENT "t"
+    SEMICOLON ";"
+  WHITESPACE "\n"
+  SELECT
+    SELECT_CLAUSE
+      SELECT_KW "select"
+      WHITESPACE " "
+      TARGET_LIST
+        TARGET
+          STAR "*"
+    WHITESPACE " "
+    FROM_CLAUSE
+      FROM_KW "from"
+      WHITESPACE " "
+      JSON_TABLE_FROM_ITEM
+        JSON_TABLE
+          JSON_TABLE_KW "json_table"
+          L_PAREN "("
+          LITERAL
+            STRING "'[]'"
+          COMMA ","
+          WHITESPACE " "
+          LITERAL
+            STRING "'$'"
+          WHITESPACE " "
+          JSON_TABLE_COLUMN_LIST
+            COLUMNS_KW "columns"
+            WHITESPACE " "
+            L_PAREN "("
+            JSON_TABLE_VALUE_COLUMN
+              COLUMN_NAME
+                NESTED_KW "nested"
+              WHITESPACE " "
+              PATH_TYPE
+                PATH_REF
+                  PATH_SEGMENT_REF
+                    INT_KW "int"
+              WHITESPACE " "
+              JSON_PATH_CLAUSE
+                PATH_KW "path"
+                WHITESPACE " "
+                LITERAL
+                  STRING "'$'"
+            R_PAREN ")"
+          R_PAREN ")"
+    SEMICOLON ";"
   WHITESPACE "\n"

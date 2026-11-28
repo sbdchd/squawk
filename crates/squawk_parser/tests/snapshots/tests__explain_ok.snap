@@ -590,7 +590,7 @@ SOURCE_FILE
           LITERAL
             INT_NUMBER "200"
         R_PAREN ")"
-      SEMICOLON ";"
+    SEMICOLON ";"
   WHITESPACE "\n\n"
   COMMENT "-- doc_example_7"
   WHITESPACE "\n"
@@ -1383,7 +1383,7 @@ SOURCE_FILE
       WHITESPACE " "
       PREPARED_STATEMENT_REF
         IDENT "foo"
-      SEMICOLON ";"
+    SEMICOLON ";"
   WHITESPACE "\n\n"
   COMMENT "-- declare"
   WHITESPACE "\n"

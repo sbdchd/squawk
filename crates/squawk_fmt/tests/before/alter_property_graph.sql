@@ -32,3 +32,5 @@ alter property graph social_graph drop vertex tables (people, organizations -- t
 alter property graph social_graph alter relationship table follows alter label connection drop properties /* before paren */ (created_at);
 
 alter property graph social_graph drop vertex tables /* before paren */ (people);
+
+alter property graph g add edge tables (e source key destination x);

@@ -34,3 +34,7 @@ alter database x with connection limit -1;
 
 alter database x set tablespace.x.y = 1;
 alter database x set catalog 'c';
+
+alter database d set tablespace to 1;
+alter database x owner x;
+alter database x owner = x;

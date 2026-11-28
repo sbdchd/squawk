@@ -28,3 +28,7 @@ create schema authorization current_role;
 create schema authorization session_user;
 
 create schema authorization current_role create table t (id int);
+
+create schema s create table t (a int);
+create table u (b int);
+select 1;

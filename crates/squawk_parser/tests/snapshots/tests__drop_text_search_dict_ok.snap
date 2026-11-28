@@ -64,4 +64,25 @@ SOURCE_FILE
     RESTRICT
       RESTRICT_KW "restrict"
     SEMICOLON ";"
-  WHITESPACE "\n\n"
+  WHITESPACE "\n\n\n"
+  DROP_TEXT_SEARCH_DICT
+    DROP_KW "drop"
+    WHITESPACE " "
+    TEXT_KW "text"
+    WHITESPACE " "
+    SEARCH_KW "search"
+    WHITESPACE " "
+    DICTIONARY_KW "dictionary"
+    WHITESPACE " "
+    TEXT_SEARCH_DICTIONARY_REF
+      PATH_REF
+        PATH_SEGMENT_REF
+          IDENT "x"
+    COMMA ","
+    WHITESPACE " "
+    TEXT_SEARCH_DICTIONARY_REF
+      PATH_REF
+        PATH_SEGMENT_REF
+          INSERT_KW "insert"
+    SEMICOLON ";"
+  WHITESPACE "\n"

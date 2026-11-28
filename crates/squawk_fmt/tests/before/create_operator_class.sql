@@ -4,3 +4,5 @@ create operator class extraordinarily_long_schema_name.extraordinarily_long_inte
 
 -- comments in every position
 create /* operator */ operator /* class */ class /* schema */ app /* dot */ . /* name */ integer_ops /* default */ default /* for */ for /* type keyword */ type /* data type */ integer /* using */ using /* method */ btree /* family */ family /* family schema */ app /* family dot */ . /* family name */ integer_family /* as */ as /* option */ operator /* number */ 1 /* operator name */ < /* left paren */ (/* left type */ integer /* type comma */, /* right type */ integer /* right paren */) /* purpose for */ for /* purpose search */ search /* option comma */, /* function */ function /* function number */ 1 /* params */ (/* first param */ integer /* param comma */, /* second param */ integer /* params close */) /* function signature */ app.compare_integers(/* signature arg */ integer, integer) /* second comma */, /* storage */ storage /* storage type */ integer /* end */;
+
+create operator class c for type int using btree as operator 1 *;

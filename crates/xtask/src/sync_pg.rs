@@ -173,6 +173,7 @@ const IGNORED_LINES: &[&str] = &[
     "DECLARE foo CURSOR FOR SELECT 1 INTO int4_tbl;",
     "COPY (SELECT 1 INTO frak UNION SELECT 2) TO 'blob';",
     "SELECT * FROM (SELECT 1 INTO f) bar;",
+    "SELECT * FROM rank() OVER (ORDER BY random());",
     "CREATE VIEW foo AS SELECT 1 INTO int4_tbl;",
     "INSERT INTO int4_tbl SELECT 1 INTO f;",
     "REPACK (CONCURRENTLY) :toast_rel;",

@@ -139,3 +139,18 @@ drop conversion c2;
       ╰╴                ━━
     ");
 }
+
+#[test]
+fn drop_conversion_duplicate_names() {
+    assert_snapshot!(check("
+create function f(int, int, cstring, internal, int, bool) returns int language c as 'f';
+create conversion c for 'LATIN1' to 'UTF8' from f;
+drop conversion c, c;
+drop conversion c;
+"), @"
+    error: conversion `c` does not exist
+      ╭▸ 
+    5 │ drop conversion c;
+      ╰╴                ━
+    ");
+}

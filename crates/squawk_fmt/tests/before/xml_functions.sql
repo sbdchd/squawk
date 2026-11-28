@@ -34,3 +34,9 @@ select
   /* before serialize */ XMLSERIALIZE /* before opening paren */ ( /* before kind */ CONTENT /* before expression */ doc /* before as */ AS /* before type */ text /* before no */ NO /* before indent */ INDENT /* before closing paren */ ) /* after serialize */;
 
 select * from xmltable('/a' passing by columns a int);
+
+-- columns named no, xmlattributes and xmlnamespaces
+select xmlroot(xml '<foo/>', version no, standalone yes) from (select '1.0' as no) s;
+select xmlelement(name x, xmlattributes) from (select 1 as xmlattributes) t;
+select * from xmltable(xmlnamespaces passing x columns a int);
+select from xmltable('x' passing operator(x) columns x int);

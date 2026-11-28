@@ -12,3 +12,5 @@ drop text search dictionary if exists
 drop /* text */ text /* search */ search /* dictionary */ dictionary /* if */ if /* exists */ exists
   /* dictionary */ public /* dot */ .english_stem
   /* behavior */ restrict /* end */;
+
+drop text search dictionary x, insert;

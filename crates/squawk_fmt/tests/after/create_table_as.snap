@@ -48,3 +48,10 @@ create /*a*/ temp /*b*/ table /*c*/ if /*d*/ not /*e*/ exists /*f*/ app /*g*/ . 
 create table executed /*a*/ as
   /*b*/ execute /*c*/ refresh_report /*d*/ (/*e*/ 1 /*f*/, /*g*/ 'full' /*h*/)
   /*i*/ with /*j*/ data /*k*/;
+
+create table t as
+  execute q;
+with x as (
+  select 1
+)
+select 1;

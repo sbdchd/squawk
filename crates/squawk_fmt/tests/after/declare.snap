@@ -35,3 +35,6 @@ from an_intentionally_long_table_name;
   /* before without */ without /* before hold */ hold
 /* before for */ for /* before query */ select
   /* before value */ 1 /* before semicolon */;
+
+declare x scroll binary cursor
+for select 1;

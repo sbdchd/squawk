@@ -8,3 +8,5 @@ drop /* operator */ operator /* if */ if /* exists */ exists /* first operator *
 drop operator -(vector, vector);
 
 drop operator ! (bigint, none);
+
+drop operator * (int, int);

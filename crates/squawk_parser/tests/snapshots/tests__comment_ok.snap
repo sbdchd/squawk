@@ -1491,4 +1491,29 @@ SOURCE_FILE
     LITERAL
       STRING "'x'"
     SEMICOLON ";"
+  WHITESPACE "\n\n"
+  COMMENT_ON
+    COMMENT_KW "comment"
+    WHITESPACE " "
+    ON_KW "on"
+    WHITESPACE " "
+    OBJECT_CONSTRAINT
+      CONSTRAINT_KW "constraint"
+      WHITESPACE " "
+      CONSTRAINT_NAME_REF
+        PATH_REF
+          PATH_SEGMENT_REF
+            IDENT "x"
+      WHITESPACE " "
+      ON_KW "on"
+      WHITESPACE " "
+      TABLE_NAME_REF
+        PATH_REF
+          PATH_SEGMENT_REF
+            DOMAIN_KW "domain"
+    WHITESPACE " "
+    IS_KW "is"
+    WHITESPACE " "
+    NULL_KW "null"
+    SEMICOLON ";"
   WHITESPACE "\n"

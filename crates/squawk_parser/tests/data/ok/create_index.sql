@@ -74,3 +74,7 @@ CREATE INDEX ON tbl (c1) INCLUDE (c2, (c3 + c4), lower(c5));
 create index if on t (a);
 
 create index on t (x between (x));
+
+create index on x (operator(x));
+create index on x (x operator (join));
+create index on x (x escape (ilike));

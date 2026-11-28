@@ -320,4 +320,130 @@ SOURCE_FILE
         LITERAL
           INT_NUMBER "1"
     SEMICOLON ";"
+  WHITESPACE "\n\n"
+  COMMENT "-- keyword named settings"
+  WHITESPACE "\n"
+  SET
+    SET_KW "set"
+    WHITESPACE " "
+    SESSION_SCOPE
+      SESSION_KW "session"
+    WHITESPACE " "
+    SET_CONFIG
+      CONFIG_PARAMETER_REF
+        PATH_REF
+          PATH_REF
+            PATH_SEGMENT_REF
+              SESSION_KW "session"
+          DOT "."
+          PATH_SEGMENT_REF
+            IDENT "x"
+      WHITESPACE " "
+      TO_CONFIG_VALUE
+        EQ "="
+        WHITESPACE " "
+        LITERAL
+          INT_NUMBER "1"
+    SEMICOLON ";"
+  WHITESPACE "\n"
+  SET
+    SET_KW "set"
+    WHITESPACE " "
+    SET_CONFIG
+      CONFIG_PARAMETER_REF
+        PATH_REF
+          PATH_SEGMENT_REF
+            TRANSACTION_KW "transaction"
+      WHITESPACE " "
+      TO_CONFIG_VALUE
+        EQ "="
+        WHITESPACE " "
+        LITERAL
+          INT_NUMBER "1"
+    SEMICOLON ";"
+  WHITESPACE "\n"
+  SET
+    SET_KW "set"
+    WHITESPACE " "
+    SESSION_SCOPE
+      SESSION_KW "session"
+    WHITESPACE " "
+    SET_CONFIG
+      CONFIG_PARAMETER_REF
+        PATH_REF
+          PATH_REF
+            PATH_SEGMENT_REF
+              CHARACTERISTICS_KW "characteristics"
+          DOT "."
+          PATH_SEGMENT_REF
+            IDENT "x"
+      WHITESPACE " "
+      TO_CONFIG_VALUE
+        EQ "="
+        WHITESPACE " "
+        LITERAL
+          INT_NUMBER "1"
+    SEMICOLON ";"
+  WHITESPACE "\n"
+  SET
+    SET_KW "set"
+    WHITESPACE " "
+    LOCAL_SCOPE
+      LOCAL_KW "local"
+    WHITESPACE " "
+    SET_CONFIG
+      CONFIG_PARAMETER_REF
+        PATH_REF
+          PATH_REF
+            PATH_SEGMENT_REF
+              TRANSACTION_KW "transaction"
+          DOT "."
+          PATH_SEGMENT_REF
+            IDENT "x"
+      WHITESPACE " "
+      TO_CONFIG_VALUE
+        EQ "="
+        WHITESPACE " "
+        LITERAL
+          INT_NUMBER "1"
+    SEMICOLON ";"
+  WHITESPACE "\n"
+  SET
+    SET_KW "set"
+    WHITESPACE " "
+    LOCAL_SCOPE
+      LOCAL_KW "local"
+    WHITESPACE " "
+    SET_CONFIG
+      CONFIG_PARAMETER_REF
+        PATH_REF
+          PATH_REF
+            PATH_SEGMENT_REF
+              ROLE_KW "role"
+          DOT "."
+          PATH_SEGMENT_REF
+            IDENT "x"
+      WHITESPACE " "
+      TO_CONFIG_VALUE
+        EQ "="
+        WHITESPACE " "
+        LITERAL
+          INT_NUMBER "1"
+    SEMICOLON ";"
+  WHITESPACE "\n"
+  SET
+    SET_KW "set"
+    WHITESPACE " "
+    SET_CONFIG
+      CONFIG_PARAMETER_REF
+        PATH_REF
+          PATH_SEGMENT_REF
+            CONSTRAINTS_KW "constraints"
+      WHITESPACE " "
+      TO_CONFIG_VALUE
+        EQ "="
+        WHITESPACE " "
+        LITERAL
+          INT_NUMBER "1"
+    SEMICOLON ";"
   WHITESPACE "\n"

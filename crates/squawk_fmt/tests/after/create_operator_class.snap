@@ -45,3 +45,7 @@ create /* operator */ operator /* class */ class /* schema */ app /* dot */ . /*
       integer
     ) /* second comma */,
     /* storage */ storage /* storage type */ integer /* end */;
+
+create operator class c
+  for type int
+  using btree as operator 1 *;

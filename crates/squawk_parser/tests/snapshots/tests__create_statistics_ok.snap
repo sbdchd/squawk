@@ -241,4 +241,48 @@ SOURCE_FILE
           PATH_SEGMENT_REF
             IDENT "t3"
     SEMICOLON ";"
-  WHITESPACE "\n\n"
+  WHITESPACE "\n\n\n"
+  CREATE_STATISTICS
+    CREATE_KW "create"
+    WHITESPACE " "
+    STATISTICS_KW "statistics"
+    WHITESPACE " "
+    STATISTICS_ON_CLAUSE
+      ON_KW "on"
+      WHITESPACE " "
+      CALL_EXPR
+        NAME_REF
+          OPERATOR_KW "operator"
+        ARG_LIST
+          L_PAREN "("
+          ARG
+            NAMED_ARG
+              PARAM_NAME_REF
+                IDENT "x"
+              WHITESPACE " "
+              FAT_ARROW "=>"
+              WHITESPACE " "
+              LITERAL
+                INT_NUMBER "1"
+          COMMA ","
+          WHITESPACE " "
+          ARG
+            NAMED_ARG
+              PARAM_NAME_REF
+                IDENT "y"
+              WHITESPACE " "
+              FAT_ARROW "=>"
+              WHITESPACE " "
+              LITERAL
+                INT_NUMBER "2"
+          R_PAREN ")"
+    WHITESPACE " "
+    FROM_TABLE
+      FROM_KW "from"
+      WHITESPACE " "
+      TABLE_NAME_REF
+        PATH_REF
+          PATH_SEGMENT_REF
+            IDENT "x"
+    SEMICOLON ";"
+  WHITESPACE "\n"

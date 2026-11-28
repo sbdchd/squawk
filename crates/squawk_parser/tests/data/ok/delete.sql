@@ -119,3 +119,7 @@ DELETE FROM t FOR PORTION OF valid_at FROM '2024-01-01' TO '2025-01-01' WHERE id
 DELETE FROM t FOR PORTION OF valid_at (period) WHERE id = 1;
 
 delete from t where current collate "C";
+
+delete from t using normalize('a') n;
+delete from x for portion of x from 1 to 2 like;
+delete from x for portion of x from 1 to 2 or where x;

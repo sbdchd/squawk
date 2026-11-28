@@ -4,3 +4,5 @@ drop text search parser if exists extraordinarily_long_schema_name.extraordinari
 
 -- comments in every position
 drop /* text */ text /* search */ search /* parser */ parser /* if */ if /* exists */ exists /* parser name */ public /* dot */ . default_parser /* behavior */ restrict /* end */;
+
+drop text search parser if exists x, delete, y;

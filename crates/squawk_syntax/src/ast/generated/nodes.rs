@@ -5363,24 +5363,16 @@ impl CreateExtension {
         support::child(&self.syntax)
     }
     #[inline]
-    pub fn extension_schema(&self) -> Option<ExtensionSchema> {
-        support::child(&self.syntax)
-    }
-    #[inline]
-    pub fn extension_version_clause(&self) -> Option<ExtensionVersionClause> {
-        support::child(&self.syntax)
-    }
-    #[inline]
     pub fn if_not_exists(&self) -> Option<IfNotExists> {
         support::child(&self.syntax)
     }
     #[inline]
-    pub fn semicolon_token(&self) -> Option<SyntaxToken> {
-        support::token(&self.syntax, SyntaxKind::SEMICOLON)
+    pub fn options(&self) -> AstChildren<CreateExtensionOption> {
+        support::children(&self.syntax)
     }
     #[inline]
-    pub fn cascade_token(&self) -> Option<SyntaxToken> {
-        support::token(&self.syntax, SyntaxKind::CASCADE_KW)
+    pub fn semicolon_token(&self) -> Option<SyntaxToken> {
+        support::token(&self.syntax, SyntaxKind::SEMICOLON)
     }
     #[inline]
     pub fn create_token(&self) -> Option<SyntaxToken> {
@@ -6908,6 +6900,17 @@ impl Cursor {
 }
 
 #[derive(Debug, Clone, PartialEq, Eq, Hash)]
+pub struct CursorBinary {
+    pub(crate) syntax: SyntaxNode,
+}
+impl CursorBinary {
+    #[inline]
+    pub fn binary_token(&self) -> Option<SyntaxToken> {
+        support::token(&self.syntax, SyntaxKind::BINARY_KW)
+    }
+}
+
+#[derive(Debug, Clone, PartialEq, Eq, Hash)]
 pub struct CursorRef {
     pub(crate) syntax: SyntaxNode,
 }
@@ -7358,12 +7361,8 @@ impl Declare {
         support::child(&self.syntax)
     }
     #[inline]
-    pub fn cursor_scroll(&self) -> Option<CursorScroll> {
-        support::child(&self.syntax)
-    }
-    #[inline]
-    pub fn cursor_sensitivity(&self) -> Option<CursorSensitivity> {
-        support::child(&self.syntax)
+    pub fn options(&self) -> AstChildren<CursorOption> {
+        support::children(&self.syntax)
     }
     #[inline]
     pub fn query(&self) -> Option<SelectVariant> {
@@ -7372,10 +7371,6 @@ impl Declare {
     #[inline]
     pub fn semicolon_token(&self) -> Option<SyntaxToken> {
         support::token(&self.syntax, SyntaxKind::SEMICOLON)
-    }
-    #[inline]
-    pub fn binary_token(&self) -> Option<SyntaxToken> {
-        support::token(&self.syntax, SyntaxKind::BINARY_KW)
     }
     #[inline]
     pub fn cursor_token(&self) -> Option<SyntaxToken> {
@@ -8172,8 +8167,8 @@ pub struct DropConversion {
 }
 impl DropConversion {
     #[inline]
-    pub fn conversion_ref(&self) -> Option<ConversionRef> {
-        support::child(&self.syntax)
+    pub fn conversion_refs(&self) -> AstChildren<ConversionRef> {
+        support::children(&self.syntax)
     }
     #[inline]
     pub fn drop_behavior(&self) -> Option<DropBehavior> {
@@ -9022,8 +9017,8 @@ impl DropPropertyGraph {
         support::child(&self.syntax)
     }
     #[inline]
-    pub fn property_graph_ref(&self) -> Option<PropertyGraphRef> {
-        support::child(&self.syntax)
+    pub fn property_graph_refs(&self) -> AstChildren<PropertyGraphRef> {
+        support::children(&self.syntax)
     }
     #[inline]
     pub fn semicolon_token(&self) -> Option<SyntaxToken> {
@@ -9432,8 +9427,8 @@ impl DropTextSearchConfig {
         support::child(&self.syntax)
     }
     #[inline]
-    pub fn text_search_configuration_ref(&self) -> Option<TextSearchConfigurationRef> {
-        support::child(&self.syntax)
+    pub fn text_search_configuration_refs(&self) -> AstChildren<TextSearchConfigurationRef> {
+        support::children(&self.syntax)
     }
     #[inline]
     pub fn semicolon_token(&self) -> Option<SyntaxToken> {
@@ -9471,8 +9466,8 @@ impl DropTextSearchDict {
         support::child(&self.syntax)
     }
     #[inline]
-    pub fn text_search_dictionary_ref(&self) -> Option<TextSearchDictionaryRef> {
-        support::child(&self.syntax)
+    pub fn text_search_dictionary_refs(&self) -> AstChildren<TextSearchDictionaryRef> {
+        support::children(&self.syntax)
     }
     #[inline]
     pub fn semicolon_token(&self) -> Option<SyntaxToken> {
@@ -9510,8 +9505,8 @@ impl DropTextSearchParser {
         support::child(&self.syntax)
     }
     #[inline]
-    pub fn text_search_parser_ref(&self) -> Option<TextSearchParserRef> {
-        support::child(&self.syntax)
+    pub fn text_search_parser_refs(&self) -> AstChildren<TextSearchParserRef> {
+        support::children(&self.syntax)
     }
     #[inline]
     pub fn semicolon_token(&self) -> Option<SyntaxToken> {
@@ -9549,8 +9544,8 @@ impl DropTextSearchTemplate {
         support::child(&self.syntax)
     }
     #[inline]
-    pub fn text_search_template_ref(&self) -> Option<TextSearchTemplateRef> {
-        support::child(&self.syntax)
+    pub fn text_search_template_refs(&self) -> AstChildren<TextSearchTemplateRef> {
+        support::children(&self.syntax)
     }
     #[inline]
     pub fn semicolon_token(&self) -> Option<SyntaxToken> {
@@ -11111,6 +11106,17 @@ impl Extension {
     #[inline]
     pub fn ident_token(&self) -> Option<SyntaxToken> {
         support::token(&self.syntax, SyntaxKind::IDENT)
+    }
+}
+
+#[derive(Debug, Clone, PartialEq, Eq, Hash)]
+pub struct ExtensionCascade {
+    pub(crate) syntax: SyntaxNode,
+}
+impl ExtensionCascade {
+    #[inline]
+    pub fn cascade_token(&self) -> Option<SyntaxToken> {
+        support::token(&self.syntax, SyntaxKind::CASCADE_KW)
     }
 }
 
@@ -17578,6 +17584,10 @@ impl Op {
         support::token(&self.syntax, SyntaxKind::PERCENT)
     }
     #[inline]
+    pub fn star_token(&self) -> Option<SyntaxToken> {
+        support::token(&self.syntax, SyntaxKind::STAR)
+    }
+    #[inline]
     pub fn plus_token(&self) -> Option<SyntaxToken> {
         support::token(&self.syntax, SyntaxKind::PLUS)
     }
@@ -23125,7 +23135,7 @@ pub struct ReindexOptionConcurrently {
 }
 impl ReindexOptionConcurrently {
     #[inline]
-    pub fn literal(&self) -> Option<Literal> {
+    pub fn expr(&self) -> Option<Expr> {
         support::child(&self.syntax)
     }
     #[inline]
@@ -23190,7 +23200,7 @@ pub struct ReindexOptionVerbose {
 }
 impl ReindexOptionVerbose {
     #[inline]
-    pub fn literal(&self) -> Option<Literal> {
+    pub fn expr(&self) -> Option<Expr> {
         support::child(&self.syntax)
     }
     #[inline]
@@ -31186,6 +31196,13 @@ pub enum CreateCollationDefinition {
 }
 
 #[derive(Debug, Clone, PartialEq, Eq, Hash)]
+pub enum CreateExtensionOption {
+    ExtensionCascade(ExtensionCascade),
+    ExtensionSchema(ExtensionSchema),
+    ExtensionVersionClause(ExtensionVersionClause),
+}
+
+#[derive(Debug, Clone, PartialEq, Eq, Hash)]
 pub enum CreateSchemaTarget {
     AuthorizationSchema(AuthorizationSchema),
     NamedSchema(NamedSchema),
@@ -31226,15 +31243,18 @@ pub enum CursorHold {
 }
 
 #[derive(Debug, Clone, PartialEq, Eq, Hash)]
-pub enum CursorScroll {
+pub enum CursorOption {
+    Asensitive(Asensitive),
+    CursorBinary(CursorBinary),
+    Insensitive(Insensitive),
     NoScroll(NoScroll),
     Scroll(Scroll),
 }
 
 #[derive(Debug, Clone, PartialEq, Eq, Hash)]
-pub enum CursorSensitivity {
-    Asensitive(Asensitive),
-    Insensitive(Insensitive),
+pub enum CursorScroll {
+    NoScroll(NoScroll),
+    Scroll(Scroll),
 }
 
 #[derive(Debug, Clone, PartialEq, Eq, Hash)]
@@ -32126,13 +32146,19 @@ pub enum SearchOrder {
 
 #[derive(Debug, Clone, PartialEq, Eq, Hash)]
 pub enum SecurityLabelObject {
+    ObjectAccessMethod(ObjectAccessMethod),
     ObjectAggregate(ObjectAggregate),
+    ObjectCollation(ObjectCollation),
     ObjectColumn(ObjectColumn),
+    ObjectConversion(ObjectConversion),
     ObjectDatabase(ObjectDatabase),
     ObjectDomain(ObjectDomain),
     ObjectEventTrigger(ObjectEventTrigger),
+    ObjectExtension(ObjectExtension),
+    ObjectForeignDataWrapper(ObjectForeignDataWrapper),
     ObjectForeignTable(ObjectForeignTable),
     ObjectFunction(ObjectFunction),
+    ObjectIndex(ObjectIndex),
     ObjectLanguage(ObjectLanguage),
     ObjectLargeObject(ObjectLargeObject),
     ObjectMaterializedView(ObjectMaterializedView),
@@ -32142,9 +32168,15 @@ pub enum SecurityLabelObject {
     ObjectRoutine(ObjectRoutine),
     ObjectSchema(ObjectSchema),
     ObjectSequence(ObjectSequence),
+    ObjectServer(ObjectServer),
+    ObjectStatistics(ObjectStatistics),
     ObjectSubscription(ObjectSubscription),
     ObjectTable(ObjectTable),
     ObjectTablespace(ObjectTablespace),
+    ObjectTextSearchConfig(ObjectTextSearchConfig),
+    ObjectTextSearchDict(ObjectTextSearchDict),
+    ObjectTextSearchParser(ObjectTextSearchParser),
+    ObjectTextSearchTemplate(ObjectTextSearchTemplate),
     ObjectType(ObjectType),
     ObjectView(ObjectView),
 }
@@ -37459,6 +37491,24 @@ impl AstNode for Cursor {
         &self.syntax
     }
 }
+impl AstNode for CursorBinary {
+    #[inline]
+    fn can_cast(kind: SyntaxKind) -> bool {
+        kind == SyntaxKind::CURSOR_BINARY
+    }
+    #[inline]
+    fn cast(syntax: SyntaxNode) -> Option<Self> {
+        if Self::can_cast(syntax.kind()) {
+            Some(Self { syntax })
+        } else {
+            None
+        }
+    }
+    #[inline]
+    fn syntax(&self) -> &SyntaxNode {
+        &self.syntax
+    }
+}
 impl AstNode for CursorRef {
     #[inline]
     fn can_cast(kind: SyntaxKind) -> bool {
@@ -40703,6 +40753,24 @@ impl AstNode for Extension {
     #[inline]
     fn can_cast(kind: SyntaxKind) -> bool {
         kind == SyntaxKind::EXTENSION
+    }
+    #[inline]
+    fn cast(syntax: SyntaxNode) -> Option<Self> {
+        if Self::can_cast(syntax.kind()) {
+            Some(Self { syntax })
+        } else {
+            None
+        }
+    }
+    #[inline]
+    fn syntax(&self) -> &SyntaxNode {
+        &self.syntax
+    }
+}
+impl AstNode for ExtensionCascade {
+    #[inline]
+    fn can_cast(kind: SyntaxKind) -> bool {
+        kind == SyntaxKind::EXTENSION_CASCADE
     }
     #[inline]
     fn cast(syntax: SyntaxNode) -> Option<Self> {
@@ -65617,6 +65685,61 @@ impl From<CollationFrom> for CreateCollationDefinition {
         CreateCollationDefinition::CollationFrom(node)
     }
 }
+impl AstNode for CreateExtensionOption {
+    #[inline]
+    fn can_cast(kind: SyntaxKind) -> bool {
+        matches!(
+            kind,
+            SyntaxKind::EXTENSION_CASCADE
+                | SyntaxKind::EXTENSION_SCHEMA
+                | SyntaxKind::EXTENSION_VERSION_CLAUSE
+        )
+    }
+    #[inline]
+    fn cast(syntax: SyntaxNode) -> Option<Self> {
+        let res = match syntax.kind() {
+            SyntaxKind::EXTENSION_CASCADE => {
+                CreateExtensionOption::ExtensionCascade(ExtensionCascade { syntax })
+            }
+            SyntaxKind::EXTENSION_SCHEMA => {
+                CreateExtensionOption::ExtensionSchema(ExtensionSchema { syntax })
+            }
+            SyntaxKind::EXTENSION_VERSION_CLAUSE => {
+                CreateExtensionOption::ExtensionVersionClause(ExtensionVersionClause { syntax })
+            }
+            _ => {
+                return None;
+            }
+        };
+        Some(res)
+    }
+    #[inline]
+    fn syntax(&self) -> &SyntaxNode {
+        match self {
+            CreateExtensionOption::ExtensionCascade(it) => &it.syntax,
+            CreateExtensionOption::ExtensionSchema(it) => &it.syntax,
+            CreateExtensionOption::ExtensionVersionClause(it) => &it.syntax,
+        }
+    }
+}
+impl From<ExtensionCascade> for CreateExtensionOption {
+    #[inline]
+    fn from(node: ExtensionCascade) -> CreateExtensionOption {
+        CreateExtensionOption::ExtensionCascade(node)
+    }
+}
+impl From<ExtensionSchema> for CreateExtensionOption {
+    #[inline]
+    fn from(node: ExtensionSchema) -> CreateExtensionOption {
+        CreateExtensionOption::ExtensionSchema(node)
+    }
+}
+impl From<ExtensionVersionClause> for CreateExtensionOption {
+    #[inline]
+    fn from(node: ExtensionVersionClause) -> CreateExtensionOption {
+        CreateExtensionOption::ExtensionVersionClause(node)
+    }
+}
 impl AstNode for CreateSchemaTarget {
     #[inline]
     fn can_cast(kind: SyntaxKind) -> bool {
@@ -65891,6 +66014,73 @@ impl From<WithoutHold> for CursorHold {
         CursorHold::WithoutHold(node)
     }
 }
+impl AstNode for CursorOption {
+    #[inline]
+    fn can_cast(kind: SyntaxKind) -> bool {
+        matches!(
+            kind,
+            SyntaxKind::ASENSITIVE
+                | SyntaxKind::CURSOR_BINARY
+                | SyntaxKind::INSENSITIVE
+                | SyntaxKind::NO_SCROLL
+                | SyntaxKind::SCROLL
+        )
+    }
+    #[inline]
+    fn cast(syntax: SyntaxNode) -> Option<Self> {
+        let res = match syntax.kind() {
+            SyntaxKind::ASENSITIVE => CursorOption::Asensitive(Asensitive { syntax }),
+            SyntaxKind::CURSOR_BINARY => CursorOption::CursorBinary(CursorBinary { syntax }),
+            SyntaxKind::INSENSITIVE => CursorOption::Insensitive(Insensitive { syntax }),
+            SyntaxKind::NO_SCROLL => CursorOption::NoScroll(NoScroll { syntax }),
+            SyntaxKind::SCROLL => CursorOption::Scroll(Scroll { syntax }),
+            _ => {
+                return None;
+            }
+        };
+        Some(res)
+    }
+    #[inline]
+    fn syntax(&self) -> &SyntaxNode {
+        match self {
+            CursorOption::Asensitive(it) => &it.syntax,
+            CursorOption::CursorBinary(it) => &it.syntax,
+            CursorOption::Insensitive(it) => &it.syntax,
+            CursorOption::NoScroll(it) => &it.syntax,
+            CursorOption::Scroll(it) => &it.syntax,
+        }
+    }
+}
+impl From<Asensitive> for CursorOption {
+    #[inline]
+    fn from(node: Asensitive) -> CursorOption {
+        CursorOption::Asensitive(node)
+    }
+}
+impl From<CursorBinary> for CursorOption {
+    #[inline]
+    fn from(node: CursorBinary) -> CursorOption {
+        CursorOption::CursorBinary(node)
+    }
+}
+impl From<Insensitive> for CursorOption {
+    #[inline]
+    fn from(node: Insensitive) -> CursorOption {
+        CursorOption::Insensitive(node)
+    }
+}
+impl From<NoScroll> for CursorOption {
+    #[inline]
+    fn from(node: NoScroll) -> CursorOption {
+        CursorOption::NoScroll(node)
+    }
+}
+impl From<Scroll> for CursorOption {
+    #[inline]
+    fn from(node: Scroll) -> CursorOption {
+        CursorOption::Scroll(node)
+    }
+}
 impl AstNode for CursorScroll {
     #[inline]
     fn can_cast(kind: SyntaxKind) -> bool {
@@ -65925,42 +66115,6 @@ impl From<Scroll> for CursorScroll {
     #[inline]
     fn from(node: Scroll) -> CursorScroll {
         CursorScroll::Scroll(node)
-    }
-}
-impl AstNode for CursorSensitivity {
-    #[inline]
-    fn can_cast(kind: SyntaxKind) -> bool {
-        matches!(kind, SyntaxKind::ASENSITIVE | SyntaxKind::INSENSITIVE)
-    }
-    #[inline]
-    fn cast(syntax: SyntaxNode) -> Option<Self> {
-        let res = match syntax.kind() {
-            SyntaxKind::ASENSITIVE => CursorSensitivity::Asensitive(Asensitive { syntax }),
-            SyntaxKind::INSENSITIVE => CursorSensitivity::Insensitive(Insensitive { syntax }),
-            _ => {
-                return None;
-            }
-        };
-        Some(res)
-    }
-    #[inline]
-    fn syntax(&self) -> &SyntaxNode {
-        match self {
-            CursorSensitivity::Asensitive(it) => &it.syntax,
-            CursorSensitivity::Insensitive(it) => &it.syntax,
-        }
-    }
-}
-impl From<Asensitive> for CursorSensitivity {
-    #[inline]
-    fn from(node: Asensitive) -> CursorSensitivity {
-        CursorSensitivity::Asensitive(node)
-    }
-}
-impl From<Insensitive> for CursorSensitivity {
-    #[inline]
-    fn from(node: Insensitive) -> CursorSensitivity {
-        CursorSensitivity::Insensitive(node)
     }
 }
 impl AstNode for DataOption {
@@ -72893,13 +73047,19 @@ impl AstNode for SecurityLabelObject {
     fn can_cast(kind: SyntaxKind) -> bool {
         matches!(
             kind,
-            SyntaxKind::OBJECT_AGGREGATE
+            SyntaxKind::OBJECT_ACCESS_METHOD
+                | SyntaxKind::OBJECT_AGGREGATE
+                | SyntaxKind::OBJECT_COLLATION
                 | SyntaxKind::OBJECT_COLUMN
+                | SyntaxKind::OBJECT_CONVERSION
                 | SyntaxKind::OBJECT_DATABASE
                 | SyntaxKind::OBJECT_DOMAIN
                 | SyntaxKind::OBJECT_EVENT_TRIGGER
+                | SyntaxKind::OBJECT_EXTENSION
+                | SyntaxKind::OBJECT_FOREIGN_DATA_WRAPPER
                 | SyntaxKind::OBJECT_FOREIGN_TABLE
                 | SyntaxKind::OBJECT_FUNCTION
+                | SyntaxKind::OBJECT_INDEX
                 | SyntaxKind::OBJECT_LANGUAGE
                 | SyntaxKind::OBJECT_LARGE_OBJECT
                 | SyntaxKind::OBJECT_MATERIALIZED_VIEW
@@ -72909,9 +73069,15 @@ impl AstNode for SecurityLabelObject {
                 | SyntaxKind::OBJECT_ROUTINE
                 | SyntaxKind::OBJECT_SCHEMA
                 | SyntaxKind::OBJECT_SEQUENCE
+                | SyntaxKind::OBJECT_SERVER
+                | SyntaxKind::OBJECT_STATISTICS
                 | SyntaxKind::OBJECT_SUBSCRIPTION
                 | SyntaxKind::OBJECT_TABLE
                 | SyntaxKind::OBJECT_TABLESPACE
+                | SyntaxKind::OBJECT_TEXT_SEARCH_CONFIG
+                | SyntaxKind::OBJECT_TEXT_SEARCH_DICT
+                | SyntaxKind::OBJECT_TEXT_SEARCH_PARSER
+                | SyntaxKind::OBJECT_TEXT_SEARCH_TEMPLATE
                 | SyntaxKind::OBJECT_TYPE
                 | SyntaxKind::OBJECT_VIEW
         )
@@ -72919,10 +73085,19 @@ impl AstNode for SecurityLabelObject {
     #[inline]
     fn cast(syntax: SyntaxNode) -> Option<Self> {
         let res = match syntax.kind() {
+            SyntaxKind::OBJECT_ACCESS_METHOD => {
+                SecurityLabelObject::ObjectAccessMethod(ObjectAccessMethod { syntax })
+            }
             SyntaxKind::OBJECT_AGGREGATE => {
                 SecurityLabelObject::ObjectAggregate(ObjectAggregate { syntax })
             }
+            SyntaxKind::OBJECT_COLLATION => {
+                SecurityLabelObject::ObjectCollation(ObjectCollation { syntax })
+            }
             SyntaxKind::OBJECT_COLUMN => SecurityLabelObject::ObjectColumn(ObjectColumn { syntax }),
+            SyntaxKind::OBJECT_CONVERSION => {
+                SecurityLabelObject::ObjectConversion(ObjectConversion { syntax })
+            }
             SyntaxKind::OBJECT_DATABASE => {
                 SecurityLabelObject::ObjectDatabase(ObjectDatabase { syntax })
             }
@@ -72930,12 +73105,19 @@ impl AstNode for SecurityLabelObject {
             SyntaxKind::OBJECT_EVENT_TRIGGER => {
                 SecurityLabelObject::ObjectEventTrigger(ObjectEventTrigger { syntax })
             }
+            SyntaxKind::OBJECT_EXTENSION => {
+                SecurityLabelObject::ObjectExtension(ObjectExtension { syntax })
+            }
+            SyntaxKind::OBJECT_FOREIGN_DATA_WRAPPER => {
+                SecurityLabelObject::ObjectForeignDataWrapper(ObjectForeignDataWrapper { syntax })
+            }
             SyntaxKind::OBJECT_FOREIGN_TABLE => {
                 SecurityLabelObject::ObjectForeignTable(ObjectForeignTable { syntax })
             }
             SyntaxKind::OBJECT_FUNCTION => {
                 SecurityLabelObject::ObjectFunction(ObjectFunction { syntax })
             }
+            SyntaxKind::OBJECT_INDEX => SecurityLabelObject::ObjectIndex(ObjectIndex { syntax }),
             SyntaxKind::OBJECT_LANGUAGE => {
                 SecurityLabelObject::ObjectLanguage(ObjectLanguage { syntax })
             }
@@ -72959,12 +73141,28 @@ impl AstNode for SecurityLabelObject {
             SyntaxKind::OBJECT_SEQUENCE => {
                 SecurityLabelObject::ObjectSequence(ObjectSequence { syntax })
             }
+            SyntaxKind::OBJECT_SERVER => SecurityLabelObject::ObjectServer(ObjectServer { syntax }),
+            SyntaxKind::OBJECT_STATISTICS => {
+                SecurityLabelObject::ObjectStatistics(ObjectStatistics { syntax })
+            }
             SyntaxKind::OBJECT_SUBSCRIPTION => {
                 SecurityLabelObject::ObjectSubscription(ObjectSubscription { syntax })
             }
             SyntaxKind::OBJECT_TABLE => SecurityLabelObject::ObjectTable(ObjectTable { syntax }),
             SyntaxKind::OBJECT_TABLESPACE => {
                 SecurityLabelObject::ObjectTablespace(ObjectTablespace { syntax })
+            }
+            SyntaxKind::OBJECT_TEXT_SEARCH_CONFIG => {
+                SecurityLabelObject::ObjectTextSearchConfig(ObjectTextSearchConfig { syntax })
+            }
+            SyntaxKind::OBJECT_TEXT_SEARCH_DICT => {
+                SecurityLabelObject::ObjectTextSearchDict(ObjectTextSearchDict { syntax })
+            }
+            SyntaxKind::OBJECT_TEXT_SEARCH_PARSER => {
+                SecurityLabelObject::ObjectTextSearchParser(ObjectTextSearchParser { syntax })
+            }
+            SyntaxKind::OBJECT_TEXT_SEARCH_TEMPLATE => {
+                SecurityLabelObject::ObjectTextSearchTemplate(ObjectTextSearchTemplate { syntax })
             }
             SyntaxKind::OBJECT_TYPE => SecurityLabelObject::ObjectType(ObjectType { syntax }),
             SyntaxKind::OBJECT_VIEW => SecurityLabelObject::ObjectView(ObjectView { syntax }),
@@ -72977,13 +73175,19 @@ impl AstNode for SecurityLabelObject {
     #[inline]
     fn syntax(&self) -> &SyntaxNode {
         match self {
+            SecurityLabelObject::ObjectAccessMethod(it) => &it.syntax,
             SecurityLabelObject::ObjectAggregate(it) => &it.syntax,
+            SecurityLabelObject::ObjectCollation(it) => &it.syntax,
             SecurityLabelObject::ObjectColumn(it) => &it.syntax,
+            SecurityLabelObject::ObjectConversion(it) => &it.syntax,
             SecurityLabelObject::ObjectDatabase(it) => &it.syntax,
             SecurityLabelObject::ObjectDomain(it) => &it.syntax,
             SecurityLabelObject::ObjectEventTrigger(it) => &it.syntax,
+            SecurityLabelObject::ObjectExtension(it) => &it.syntax,
+            SecurityLabelObject::ObjectForeignDataWrapper(it) => &it.syntax,
             SecurityLabelObject::ObjectForeignTable(it) => &it.syntax,
             SecurityLabelObject::ObjectFunction(it) => &it.syntax,
+            SecurityLabelObject::ObjectIndex(it) => &it.syntax,
             SecurityLabelObject::ObjectLanguage(it) => &it.syntax,
             SecurityLabelObject::ObjectLargeObject(it) => &it.syntax,
             SecurityLabelObject::ObjectMaterializedView(it) => &it.syntax,
@@ -72993,12 +73197,24 @@ impl AstNode for SecurityLabelObject {
             SecurityLabelObject::ObjectRoutine(it) => &it.syntax,
             SecurityLabelObject::ObjectSchema(it) => &it.syntax,
             SecurityLabelObject::ObjectSequence(it) => &it.syntax,
+            SecurityLabelObject::ObjectServer(it) => &it.syntax,
+            SecurityLabelObject::ObjectStatistics(it) => &it.syntax,
             SecurityLabelObject::ObjectSubscription(it) => &it.syntax,
             SecurityLabelObject::ObjectTable(it) => &it.syntax,
             SecurityLabelObject::ObjectTablespace(it) => &it.syntax,
+            SecurityLabelObject::ObjectTextSearchConfig(it) => &it.syntax,
+            SecurityLabelObject::ObjectTextSearchDict(it) => &it.syntax,
+            SecurityLabelObject::ObjectTextSearchParser(it) => &it.syntax,
+            SecurityLabelObject::ObjectTextSearchTemplate(it) => &it.syntax,
             SecurityLabelObject::ObjectType(it) => &it.syntax,
             SecurityLabelObject::ObjectView(it) => &it.syntax,
         }
+    }
+}
+impl From<ObjectAccessMethod> for SecurityLabelObject {
+    #[inline]
+    fn from(node: ObjectAccessMethod) -> SecurityLabelObject {
+        SecurityLabelObject::ObjectAccessMethod(node)
     }
 }
 impl From<ObjectAggregate> for SecurityLabelObject {
@@ -73007,10 +73223,22 @@ impl From<ObjectAggregate> for SecurityLabelObject {
         SecurityLabelObject::ObjectAggregate(node)
     }
 }
+impl From<ObjectCollation> for SecurityLabelObject {
+    #[inline]
+    fn from(node: ObjectCollation) -> SecurityLabelObject {
+        SecurityLabelObject::ObjectCollation(node)
+    }
+}
 impl From<ObjectColumn> for SecurityLabelObject {
     #[inline]
     fn from(node: ObjectColumn) -> SecurityLabelObject {
         SecurityLabelObject::ObjectColumn(node)
+    }
+}
+impl From<ObjectConversion> for SecurityLabelObject {
+    #[inline]
+    fn from(node: ObjectConversion) -> SecurityLabelObject {
+        SecurityLabelObject::ObjectConversion(node)
     }
 }
 impl From<ObjectDatabase> for SecurityLabelObject {
@@ -73031,6 +73259,18 @@ impl From<ObjectEventTrigger> for SecurityLabelObject {
         SecurityLabelObject::ObjectEventTrigger(node)
     }
 }
+impl From<ObjectExtension> for SecurityLabelObject {
+    #[inline]
+    fn from(node: ObjectExtension) -> SecurityLabelObject {
+        SecurityLabelObject::ObjectExtension(node)
+    }
+}
+impl From<ObjectForeignDataWrapper> for SecurityLabelObject {
+    #[inline]
+    fn from(node: ObjectForeignDataWrapper) -> SecurityLabelObject {
+        SecurityLabelObject::ObjectForeignDataWrapper(node)
+    }
+}
 impl From<ObjectForeignTable> for SecurityLabelObject {
     #[inline]
     fn from(node: ObjectForeignTable) -> SecurityLabelObject {
@@ -73041,6 +73281,12 @@ impl From<ObjectFunction> for SecurityLabelObject {
     #[inline]
     fn from(node: ObjectFunction) -> SecurityLabelObject {
         SecurityLabelObject::ObjectFunction(node)
+    }
+}
+impl From<ObjectIndex> for SecurityLabelObject {
+    #[inline]
+    fn from(node: ObjectIndex) -> SecurityLabelObject {
+        SecurityLabelObject::ObjectIndex(node)
     }
 }
 impl From<ObjectLanguage> for SecurityLabelObject {
@@ -73097,6 +73343,18 @@ impl From<ObjectSequence> for SecurityLabelObject {
         SecurityLabelObject::ObjectSequence(node)
     }
 }
+impl From<ObjectServer> for SecurityLabelObject {
+    #[inline]
+    fn from(node: ObjectServer) -> SecurityLabelObject {
+        SecurityLabelObject::ObjectServer(node)
+    }
+}
+impl From<ObjectStatistics> for SecurityLabelObject {
+    #[inline]
+    fn from(node: ObjectStatistics) -> SecurityLabelObject {
+        SecurityLabelObject::ObjectStatistics(node)
+    }
+}
 impl From<ObjectSubscription> for SecurityLabelObject {
     #[inline]
     fn from(node: ObjectSubscription) -> SecurityLabelObject {
@@ -73113,6 +73371,30 @@ impl From<ObjectTablespace> for SecurityLabelObject {
     #[inline]
     fn from(node: ObjectTablespace) -> SecurityLabelObject {
         SecurityLabelObject::ObjectTablespace(node)
+    }
+}
+impl From<ObjectTextSearchConfig> for SecurityLabelObject {
+    #[inline]
+    fn from(node: ObjectTextSearchConfig) -> SecurityLabelObject {
+        SecurityLabelObject::ObjectTextSearchConfig(node)
+    }
+}
+impl From<ObjectTextSearchDict> for SecurityLabelObject {
+    #[inline]
+    fn from(node: ObjectTextSearchDict) -> SecurityLabelObject {
+        SecurityLabelObject::ObjectTextSearchDict(node)
+    }
+}
+impl From<ObjectTextSearchParser> for SecurityLabelObject {
+    #[inline]
+    fn from(node: ObjectTextSearchParser) -> SecurityLabelObject {
+        SecurityLabelObject::ObjectTextSearchParser(node)
+    }
+}
+impl From<ObjectTextSearchTemplate> for SecurityLabelObject {
+    #[inline]
+    fn from(node: ObjectTextSearchTemplate) -> SecurityLabelObject {
+        SecurityLabelObject::ObjectTextSearchTemplate(node)
     }
 }
 impl From<ObjectType> for SecurityLabelObject {
@@ -77395,6 +77677,15 @@ impl From<CopyTarget> for CopySource {
         }
     }
 }
+impl From<CursorScroll> for CursorOption {
+    #[inline]
+    fn from(node: CursorScroll) -> CursorOption {
+        match node {
+            CursorScroll::NoScroll(it) => CursorOption::NoScroll(it),
+            CursorScroll::Scroll(it) => CursorOption::Scroll(it),
+        }
+    }
+}
 impl From<DropBehavior> for RefAction {
     #[inline]
     fn from(node: DropBehavior) -> RefAction {
@@ -77552,13 +77843,21 @@ impl From<SecurityLabelObject> for CommentObject {
     #[inline]
     fn from(node: SecurityLabelObject) -> CommentObject {
         match node {
+            SecurityLabelObject::ObjectAccessMethod(it) => CommentObject::ObjectAccessMethod(it),
             SecurityLabelObject::ObjectAggregate(it) => CommentObject::ObjectAggregate(it),
+            SecurityLabelObject::ObjectCollation(it) => CommentObject::ObjectCollation(it),
             SecurityLabelObject::ObjectColumn(it) => CommentObject::ObjectColumn(it),
+            SecurityLabelObject::ObjectConversion(it) => CommentObject::ObjectConversion(it),
             SecurityLabelObject::ObjectDatabase(it) => CommentObject::ObjectDatabase(it),
             SecurityLabelObject::ObjectDomain(it) => CommentObject::ObjectDomain(it),
             SecurityLabelObject::ObjectEventTrigger(it) => CommentObject::ObjectEventTrigger(it),
+            SecurityLabelObject::ObjectExtension(it) => CommentObject::ObjectExtension(it),
+            SecurityLabelObject::ObjectForeignDataWrapper(it) => {
+                CommentObject::ObjectForeignDataWrapper(it)
+            }
             SecurityLabelObject::ObjectForeignTable(it) => CommentObject::ObjectForeignTable(it),
             SecurityLabelObject::ObjectFunction(it) => CommentObject::ObjectFunction(it),
+            SecurityLabelObject::ObjectIndex(it) => CommentObject::ObjectIndex(it),
             SecurityLabelObject::ObjectLanguage(it) => CommentObject::ObjectLanguage(it),
             SecurityLabelObject::ObjectLargeObject(it) => CommentObject::ObjectLargeObject(it),
             SecurityLabelObject::ObjectMaterializedView(it) => {
@@ -77570,9 +77869,23 @@ impl From<SecurityLabelObject> for CommentObject {
             SecurityLabelObject::ObjectRoutine(it) => CommentObject::ObjectRoutine(it),
             SecurityLabelObject::ObjectSchema(it) => CommentObject::ObjectSchema(it),
             SecurityLabelObject::ObjectSequence(it) => CommentObject::ObjectSequence(it),
+            SecurityLabelObject::ObjectServer(it) => CommentObject::ObjectServer(it),
+            SecurityLabelObject::ObjectStatistics(it) => CommentObject::ObjectStatistics(it),
             SecurityLabelObject::ObjectSubscription(it) => CommentObject::ObjectSubscription(it),
             SecurityLabelObject::ObjectTable(it) => CommentObject::ObjectTable(it),
             SecurityLabelObject::ObjectTablespace(it) => CommentObject::ObjectTablespace(it),
+            SecurityLabelObject::ObjectTextSearchConfig(it) => {
+                CommentObject::ObjectTextSearchConfig(it)
+            }
+            SecurityLabelObject::ObjectTextSearchDict(it) => {
+                CommentObject::ObjectTextSearchDict(it)
+            }
+            SecurityLabelObject::ObjectTextSearchParser(it) => {
+                CommentObject::ObjectTextSearchParser(it)
+            }
+            SecurityLabelObject::ObjectTextSearchTemplate(it) => {
+                CommentObject::ObjectTextSearchTemplate(it)
+            }
             SecurityLabelObject::ObjectType(it) => CommentObject::ObjectType(it),
             SecurityLabelObject::ObjectView(it) => CommentObject::ObjectView(it),
         }

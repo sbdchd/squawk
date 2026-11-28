@@ -4,3 +4,5 @@ drop text search dictionary if exists extraordinarily_long_schema_name.extraordi
 
 -- comments in every position
 drop /* text */ text /* search */ search /* dictionary */ dictionary /* if */ if /* exists */ exists /* dictionary */ public /* dot */ . english_stem /* behavior */ restrict /* end */;
+
+drop text search dictionary x, insert;

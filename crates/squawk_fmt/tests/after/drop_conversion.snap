@@ -12,3 +12,5 @@ drop conversion if exists
 drop /* conversion */ conversion /* if */ if /* exists */ exists
   /* conversion name */ public.commented_conversion
   /* behavior */ restrict /* end */;
+
+drop conversion if exists x, update, y restrict;

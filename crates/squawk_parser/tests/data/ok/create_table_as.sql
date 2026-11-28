@@ -41,3 +41,5 @@ create temporary table t as
 create temporary table t as
   values (1, 3), (a, 5);
 
+
+create table t as execute q; with x as (select 1) select 1;

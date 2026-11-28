@@ -8,3 +8,5 @@ alter operator <=(vector, vector) set (
   restrict = scalarlesel,
   join = scalarlejoinsel
 );
+
+alter operator x.x.* (int, int) owner to u;

@@ -40,3 +40,7 @@ alter operator family public.integer_family
   owner to application_owner;
 
 alter operator family public.integer_family using btree set schema archive;
+
+alter operator family.-> (int, int) owner to x;
+
+alter operator family f using btree add operator 1 * (int, int);

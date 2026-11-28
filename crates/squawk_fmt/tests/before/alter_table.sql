@@ -99,3 +99,8 @@ alter table t alter column a restart -1;
 alter table t add c text compression pglz;
 alter table t add column c text storage external compression pglz;
 alter table t add exclude (time with =);
+
+alter table t set (fillfactor = off.x);
+alter table x set (fillfactor = off[]);
+
+alter table t add column a int constraint c null collate z;

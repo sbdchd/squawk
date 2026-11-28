@@ -230,22 +230,6 @@ mod test {
     // the clause is part of the call expr we replace, so without the check it
     // would be dropped
     #[test]
-    fn rewrite_unnest_as_rows_from_not_applicable_over_clause() {
-        assert!(code_action_not_applicable(
-            rewrite_unnest_as_rows_from,
-            "select * from unn$0est(a, b) over ();"
-        ));
-    }
-
-    #[test]
-    fn rewrite_unnest_as_rows_from_not_applicable_filter_clause() {
-        assert!(code_action_not_applicable(
-            rewrite_unnest_as_rows_from,
-            "select * from unn$0est(a, b) filter (where x);"
-        ));
-    }
-
-    #[test]
     fn rewrite_unnest_as_rows_from_not_applicable_column_def_list() {
         assert!(code_action_not_applicable(
             rewrite_unnest_as_rows_from,

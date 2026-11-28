@@ -17,3 +17,5 @@ alter publication everything owner to replication_admin;
 alter publication everything rename to all_changes;
 
 alter /* after alter */ publication /* before name */ commented_pub set /* before object */ table /* before table name */ public.commented, /* after comma */ current_schema /* before semicolon */;
+
+alter publication p set (publish = off.x);

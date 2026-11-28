@@ -6956,8 +6956,8 @@ impl Lowerer {
             TextSearchKind::Parser,
             IfMissing::from_if_exists(drop_parser.if_exists().as_ref()),
             drop_parser
-                .text_search_parser_ref()
-                .and_then(|parser| parser.path_ref()),
+                .text_search_parser_refs()
+                .filter_map(|parser| parser.path_ref()),
         );
     }
 
@@ -6966,8 +6966,8 @@ impl Lowerer {
             TextSearchKind::Template,
             IfMissing::from_if_exists(drop_template.if_exists().as_ref()),
             drop_template
-                .text_search_template_ref()
-                .and_then(|template| template.path_ref()),
+                .text_search_template_refs()
+                .filter_map(|template| template.path_ref()),
         );
     }
 
@@ -6976,8 +6976,8 @@ impl Lowerer {
             TextSearchKind::Dictionary,
             IfMissing::from_if_exists(drop_dictionary.if_exists().as_ref()),
             drop_dictionary
-                .text_search_dictionary_ref()
-                .and_then(|dictionary| dictionary.path_ref()),
+                .text_search_dictionary_refs()
+                .filter_map(|dictionary| dictionary.path_ref()),
         );
     }
 
@@ -6989,8 +6989,8 @@ impl Lowerer {
             TextSearchKind::Configuration,
             IfMissing::from_if_exists(drop_configuration.if_exists().as_ref()),
             drop_configuration
-                .text_search_configuration_ref()
-                .and_then(|configuration| configuration.path_ref()),
+                .text_search_configuration_refs()
+                .filter_map(|configuration| configuration.path_ref()),
         );
     }
 
@@ -6998,11 +6998,12 @@ impl Lowerer {
         &mut self,
         kind: TextSearchKind,
         if_missing: IfMissing,
-        path: Option<ast::PathRef>,
+        paths: impl Iterator<Item = ast::PathRef>,
     ) {
-        if let Some(text_search) =
-            path.and_then(|path| self.lower_text_search_ref(kind, &path, if_missing))
-        {
+        let text_searches: SmallVec<[TextSearchId; 4]> = paths
+            .filter_map(|path| self.lower_text_search_ref(kind, &path, if_missing))
+            .collect();
+        for text_search in text_searches {
             self.drop_text_search_id(text_search);
         }
     }
@@ -7595,22 +7596,25 @@ impl Lowerer {
     }
 
     fn lower_drop_property_graph(&mut self, drop_property_graph: &ast::DropPropertyGraph) {
-        if let Some(path) = drop_property_graph
-            .property_graph_ref()
-            .and_then(|graph| graph.path_ref())
-        {
-            let if_missing = IfMissing::from_if_exists(drop_property_graph.if_exists().as_ref());
-            if let Some(graph) = self.lower_drop_table_ref(
-                &path,
-                if_missing,
-                TableLookup::PropertyGraph,
-                drop_property_graph
-                    .property_token()
-                    .zip(drop_property_graph.graph_token())
-                    .map(|(first, last)| self.token_range(&first).cover(self.token_range(&last))),
-            ) {
-                self.drop_table(graph);
-            }
+        let if_missing = IfMissing::from_if_exists(drop_property_graph.if_exists().as_ref());
+        let keyword_range = drop_property_graph
+            .property_token()
+            .zip(drop_property_graph.graph_token())
+            .map(|(first, last)| self.token_range(&first).cover(self.token_range(&last)));
+        let graphs: SmallVec<[TableId; 4]> = drop_property_graph
+            .property_graph_refs()
+            .filter_map(|graph| graph.path_ref())
+            .filter_map(|path| {
+                self.lower_drop_table_ref(
+                    &path,
+                    if_missing,
+                    TableLookup::PropertyGraph,
+                    keyword_range,
+                )
+            })
+            .collect();
+        for graph in graphs {
+            self.drop_table(graph);
         }
     }
 
@@ -8439,11 +8443,12 @@ impl Lowerer {
 
     fn lower_drop_conversion(&mut self, drop_conversion: &ast::DropConversion) {
         let if_missing = IfMissing::from_if_exists(drop_conversion.if_exists().as_ref());
-        if let Some(conversion) = drop_conversion
-            .conversion_ref()
-            .and_then(|conversion| conversion.path_ref())
-            .and_then(|path| self.lower_conversion_ref(&path, if_missing))
-        {
+        let conversions: SmallVec<[ConversionId; 4]> = drop_conversion
+            .conversion_refs()
+            .filter_map(|conversion| conversion.path_ref())
+            .filter_map(|path| self.lower_conversion_ref(&path, if_missing))
+            .collect();
+        for conversion in conversions {
             self.drop_conversion(conversion);
         }
     }
@@ -9267,7 +9272,12 @@ impl Lowerer {
 
     fn lower_create_extension(&mut self, create_extension: &ast::CreateExtension) {
         let schema = match create_extension
-            .extension_schema()
+            .options()
+            .find_map(|option| match option {
+                ast::CreateExtensionOption::ExtensionSchema(schema) => Some(schema),
+                ast::CreateExtensionOption::ExtensionVersionClause(_)
+                | ast::CreateExtensionOption::ExtensionCascade(_) => None,
+            })
             .and_then(|schema| schema.schema_ref())
         {
             Some(schema) => self.lower_schema_ref(schema.syntax(), &schema.text()),

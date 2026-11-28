@@ -656,4 +656,46 @@ SOURCE_FILE
         IDENT "e2"
       R_PAREN ")"
     SEMICOLON ";"
+  WHITESPACE "\n\n"
+  ALTER_PROPERTY_GRAPH
+    ALTER_KW "alter"
+    WHITESPACE " "
+    PROPERTY_KW "property"
+    WHITESPACE " "
+    GRAPH_KW "graph"
+    WHITESPACE " "
+    PROPERTY_GRAPH_REF
+      PATH_REF
+        PATH_SEGMENT_REF
+          IDENT "g"
+    WHITESPACE " "
+    ADD_VERTEX_EDGE_TABLES
+      ADD_EDGE_TABLES
+        ADD_KW "add"
+        WHITESPACE " "
+        EDGE_TABLES
+          EDGE_KW "edge"
+          WHITESPACE " "
+          TABLES_KW "tables"
+          WHITESPACE " "
+          L_PAREN "("
+          EDGE_TABLE_DEF
+            TABLE_NAME_REF
+              PATH_REF
+                PATH_SEGMENT_REF
+                  IDENT "e"
+            WHITESPACE " "
+            SOURCE_VERTEX_TABLE
+              SOURCE_KW "source"
+              WHITESPACE " "
+              VERTEX_TABLE_REF
+                KEY_KW "key"
+            WHITESPACE " "
+            DEST_VERTEX_TABLE
+              DESTINATION_KW "destination"
+              WHITESPACE " "
+              VERTEX_TABLE_REF
+                IDENT "x"
+          R_PAREN ")"
+    SEMICOLON ";"
   WHITESPACE "\n"

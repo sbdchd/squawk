@@ -41,7 +41,8 @@ SOURCE_FILE
     CURSOR
       IDENT "c"
     WHITESPACE " "
-    BINARY_KW "binary"
+    CURSOR_BINARY
+      BINARY_KW "binary"
     WHITESPACE " "
     INSENSITIVE
       INSENSITIVE_KW "insensitive"
@@ -76,7 +77,8 @@ SOURCE_FILE
     CURSOR
       IDENT "c"
     WHITESPACE " \n"
-    BINARY_KW "binary"
+    CURSOR_BINARY
+      BINARY_KW "binary"
     WHITESPACE " \n"
     ASENSITIVE
       ASENSITIVE_KW "asensitive"

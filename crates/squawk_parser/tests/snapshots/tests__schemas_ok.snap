@@ -212,7 +212,7 @@ SOURCE_FILE
               PATH_SEGMENT_REF
                 IDENT "int8"
         R_PAREN ")"
-      SEMICOLON ";"
+    SEMICOLON ";"
   WHITESPACE "\n\n"
   TABLE
     TABLE_KW "table"
@@ -342,7 +342,7 @@ SOURCE_FILE
         PATH
           PATH_SEGMENT
             IDENT "s"
-      SEMICOLON ";"
+    SEMICOLON ";"
   WHITESPACE "\n\n"
   COMMENT "-- create_schema_with_trigger"
   WHITESPACE "\n"
@@ -388,7 +388,7 @@ SOURCE_FILE
         ARG_LIST
           L_PAREN "("
           R_PAREN ")"
-      SEMICOLON ";"
+    SEMICOLON ";"
   WHITESPACE "\n\n"
   COMMENT "-- search_path"
   WHITESPACE "\n"
@@ -997,5 +997,70 @@ SOURCE_FILE
         PATH
           PATH_SEGMENT
             IDENT "q"
-      SEMICOLON ";"
+    SEMICOLON ";"
+  WHITESPACE "\n\n"
+  CREATE_SCHEMA
+    CREATE_KW "create"
+    WHITESPACE " "
+    SCHEMA_KW "schema"
+    WHITESPACE " "
+    NAMED_SCHEMA
+      SCHEMA
+        IDENT "s"
+    WHITESPACE " "
+    CREATE_TABLE
+      CREATE_KW "create"
+      WHITESPACE " "
+      TABLE_KW "table"
+      WHITESPACE " "
+      TABLE_NAME
+        PATH
+          PATH_SEGMENT
+            IDENT "t"
+      WHITESPACE " "
+      TABLE_ARG_LIST
+        L_PAREN "("
+        COLUMN
+          COLUMN_NAME
+            IDENT "a"
+          WHITESPACE " "
+          PATH_TYPE
+            PATH_REF
+              PATH_SEGMENT_REF
+                INT_KW "int"
+        R_PAREN ")"
+    SEMICOLON ";"
+  WHITESPACE " "
+  CREATE_TABLE
+    CREATE_KW "create"
+    WHITESPACE " "
+    TABLE_KW "table"
+    WHITESPACE " "
+    TABLE_NAME
+      PATH
+        PATH_SEGMENT
+          IDENT "u"
+    WHITESPACE " "
+    TABLE_ARG_LIST
+      L_PAREN "("
+      COLUMN
+        COLUMN_NAME
+          IDENT "b"
+        WHITESPACE " "
+        PATH_TYPE
+          PATH_REF
+            PATH_SEGMENT_REF
+              INT_KW "int"
+      R_PAREN ")"
+    SEMICOLON ";"
+  WHITESPACE " "
+  SELECT
+    SELECT_CLAUSE
+      SELECT_KW "select"
+      WHITESPACE " "
+      TARGET_LIST
+        TARGET
+          LITERAL
+            INT_NUMBER "1"
+    SEMICOLON ";"
   WHITESPACE "\n"

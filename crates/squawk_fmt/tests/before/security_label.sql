@@ -9,3 +9,16 @@ security label on function public.process_record(bigint, text) is 'trusted';
 security label on type int[] is 'a';
 
 security label on large object -1 is 'a';
+
+security label on statistics s is null;
+security label on foreign data wrapper w is null;
+security label on server s is null;
+security label on access method a is null;
+security label on collation c is null;
+security label on conversion c is null;
+security label on extension e is null;
+security label on index i is null;
+security label on text search configuration c is null;
+security label on text search dictionary d is null;
+security label on text search parser p is null;
+security label on text search template t is null;

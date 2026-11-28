@@ -46,3 +46,5 @@ alter property graph g alter relationship table e alter label l drop properties 
 -- drop element tables
 alter property graph g drop vertex tables (v1, v2);
 alter property graph g drop relationship tables (e1, e2);
+
+alter property graph g add edge tables (e source key destination x);

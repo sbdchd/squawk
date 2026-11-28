@@ -34,3 +34,7 @@ create index on t (
 );
 
 create index on t (x between (x));
+
+create index on x (operator(x));
+create index on x (x operator (join));
+create index on x (x escape (ilike));

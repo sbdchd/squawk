@@ -458,3 +458,6 @@ create table exclude (exclude int);
 create table t (x enforced);
 
 create table t (a int) with (fillfactor = operator);
+
+create table tp (period int4range, unique (period without overlaps));
+create table tp (period int4range, primary key (period without overlaps));

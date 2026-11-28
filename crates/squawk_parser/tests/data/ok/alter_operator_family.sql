@@ -60,3 +60,5 @@ alter operator family f using i
 alter operator family foo.f using i
   set schema s;
 
+
+alter operator family.-> (int, int) owner to x;

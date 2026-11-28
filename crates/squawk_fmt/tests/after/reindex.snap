@@ -40,3 +40,5 @@ reindex (
 reindex (tablespace 1) table x;
 
 reindex (tablespace -1) table x;
+
+reindex (verbose -1) table x;

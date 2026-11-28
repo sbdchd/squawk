@@ -63,3 +63,5 @@ alter function f rows -1;
 alter function f() set schema 'public';
 
 alter function f() set role x;
+
+alter function f() set schema = 1;

@@ -8,3 +8,6 @@ create view a_very_long_schema_name.a_very_long_view_name (a_very_long_identifie
 create /*a*/ or /*b*/ replace /*c*/ temp /*d*/ recursive /*e*/ view /*f*/ app /*g*/ . /*h*/ dashboard /*i*/ (/*j*/ account_id /*k*/, /*l*/ total /*m*/) /*n*/ with /*o*/ (/*p*/ security_barrier /*q*/ = /*r*/ true /*s*/, /*t*/ check_option /*u*/ = /*v*/ local /*w*/) /*x*/ as /*y*/ select /*z*/ account_id, total from summaries /*aa*/ with /*ab*/ cascaded /*ac*/ check /*ad*/ option /*ae*/;
 
 create view plain_check as select 1 with check option;
+
+create view v as select '01:00'::time with check option;
+create view v as select '01:00'::timestamp with local check option;

@@ -40,3 +40,7 @@ alter user u reset all;
 alter user u in database d reset p;
 
 alter user u;
+
+alter user u password 'x'; select 1;
+alter user u superuser; select 1;
+alter user u with password 'x'; select 1;

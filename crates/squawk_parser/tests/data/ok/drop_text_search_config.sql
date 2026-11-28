@@ -7,3 +7,5 @@ drop text search configuration if exists bar cascade;
 -- restrict
 drop text search configuration bar restrict;
 
+
+drop text search configuration x, update;

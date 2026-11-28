@@ -960,4 +960,77 @@ SOURCE_FILE
             LITERAL
               INT_NUMBER "1"
     SEMICOLON ";"
+  WHITESPACE "\n\n"
+  CREATE_VIEW
+    CREATE_KW "create"
+    WHITESPACE " "
+    VIEW_KW "view"
+    WHITESPACE " "
+    VIEW
+      PATH
+        PATH_SEGMENT
+          IDENT "v"
+    WHITESPACE " "
+    AS_KW "as"
+    WHITESPACE " "
+    SELECT
+      SELECT_CLAUSE
+        SELECT_KW "select"
+        WHITESPACE " "
+        TARGET_LIST
+          TARGET
+            CAST_EXPR
+              LITERAL
+                STRING "'01:00'"
+              COLON_COLON
+                COLON ":"
+                COLON ":"
+              TIME_TYPE
+                TIME_KW "time"
+    WHITESPACE " "
+    WITH_CHECK_OPTION
+      WITH_KW "with"
+      WHITESPACE " "
+      CHECK_KW "check"
+      WHITESPACE " "
+      OPTION_KW "option"
+    SEMICOLON ";"
+  WHITESPACE "\n"
+  CREATE_VIEW
+    CREATE_KW "create"
+    WHITESPACE " "
+    VIEW_KW "view"
+    WHITESPACE " "
+    VIEW
+      PATH
+        PATH_SEGMENT
+          IDENT "v"
+    WHITESPACE " "
+    AS_KW "as"
+    WHITESPACE " "
+    SELECT
+      SELECT_CLAUSE
+        SELECT_KW "select"
+        WHITESPACE " "
+        TARGET_LIST
+          TARGET
+            CAST_EXPR
+              LITERAL
+                STRING "'01:00'"
+              COLON_COLON
+                COLON ":"
+                COLON ":"
+              TIMESTAMP_TYPE
+                TIMESTAMP_KW "timestamp"
+    WHITESPACE " "
+    WITH_CHECK_OPTION
+      WITH_KW "with"
+      WHITESPACE " "
+      LOCAL_CHECK_OPTION
+        LOCAL_KW "local"
+      WHITESPACE " "
+      CHECK_KW "check"
+      WHITESPACE " "
+      OPTION_KW "option"
+    SEMICOLON ";"
   WHITESPACE "\n"

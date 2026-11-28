@@ -1853,4 +1853,54 @@ SOURCE_FILE
             LITERAL
               INT_NUMBER "1"
     SEMICOLON ";"
+  WHITESPACE "\n\n"
+  UPDATE
+    UPDATE_KW "update"
+    WHITESPACE " "
+    RELATION_NAME
+      RELATION_NAME_REF
+        PATH_REF
+          PATH_SEGMENT_REF
+            IDENT "x"
+    WHITESPACE " "
+    FOR_PORTION_OF
+      FOR_KW "for"
+      WHITESPACE " "
+      PORTION_KW "portion"
+      WHITESPACE " "
+      OF_KW "of"
+      WHITESPACE " "
+      COLUMN_NAME_REF
+        IDENT "x"
+      WHITESPACE " "
+      PORTION_FROM_TO
+        FROM_KW "from"
+        WHITESPACE " "
+        LITERAL
+          INT_NUMBER "1"
+        WHITESPACE " "
+        TO_KW "to"
+        WHITESPACE " "
+        LITERAL
+          INT_NUMBER "2"
+    WHITESPACE " "
+    OPTIONAL_AS_ALIAS
+      TABLE_ALIAS
+        IN_KW "in"
+    WHITESPACE " "
+    SET_CLAUSE
+      SET_KW "set"
+      WHITESPACE " "
+      SET_COLUMN_LIST
+        SET_SINGLE_COLUMN
+          COLUMN_TARGET
+            COLUMN_NAME_REF
+              IDENT "x"
+          WHITESPACE " "
+          EQ "="
+          WHITESPACE " "
+          SET_EXPR
+            LITERAL
+              INT_NUMBER "1"
+    SEMICOLON ";"
   WHITESPACE "\n"
