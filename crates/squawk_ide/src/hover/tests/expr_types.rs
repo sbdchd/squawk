@@ -119,3 +119,25 @@ create function f(
 select f(2) x$0;
 "), @"hover: column x numeric");
 }
+
+#[test]
+fn sema_type_polymorphic_out_params() {
+    assert_snapshot!(hover_title("
+create function duplic(in i anyelement, out j anyelement, out k anyarray)
+  as 'select $1, array[$1]'
+  language sql;
+select j$0 from duplic(42);
+"), @"hover: column public.duplic.j int4");
+    assert_snapshot!(hover_title("
+create function duplic(in i anyelement, out j anyelement, out k anyarray)
+  as 'select $1, array[$1]'
+  language sql;
+select k$0 from duplic(42);
+"), @"hover: column public.duplic.k int4[]");
+    assert_snapshot!(hover_title("
+create function dr(inout r anyrange)
+  as 'select $1'
+  language sql;
+select r$0 from dr(int4range(1, 2));
+"), @"hover: column public.dr.r int4range");
+}

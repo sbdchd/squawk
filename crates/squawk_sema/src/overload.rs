@@ -605,9 +605,10 @@ impl<'a> Overloads<'a> {
         args: &[CallArg],
     ) -> SmallVec<[Substitution; 2]> {
         let mut pseudos: SmallVec<[(Ty, Pseudo); 2]> = smallvec![];
-        for ty in self
-            .inputs(function)
-            .filter_map(|param| param.ty)
+        for ty in function
+            .params
+            .iter()
+            .filter_map(|id| self.index.params[id].ty)
             .chain(function.ret)
         {
             if let Some(pseudo) = self.pseudo(ty)

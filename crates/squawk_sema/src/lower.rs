@@ -18289,10 +18289,41 @@ impl Lowerer {
         function.columns.is_none() && function.ret.is_some() && function.ret == record
     }
 
-    fn function_row_columns(&self, function: FunctionId, args: &[CallArg]) -> Option<Columns> {
-        self.index.functions[function].columns.or_else(|| {
-            self.call_type(function, args)
-                .and_then(|ty| self.ty_columns(ty).copied())
+    fn function_row_columns(&mut self, function: FunctionId, args: &[CallArg]) -> Option<Columns> {
+        let Some(columns) = self.index.functions[function].columns else {
+            return self
+                .call_type(function, args)
+                .and_then(|ty| self.ty_columns(ty).copied());
+        };
+        let overloads = self.overloads();
+        if !columns.range.iter().any(|id| {
+            self.index.columns[id]
+                .ty
+                .is_some_and(|ty| overloads.is_pseudo(ty))
+        }) {
+            return Some(columns);
+        }
+        let substitutions = overloads.substitutions(&self.index.functions[function], args);
+        if substitutions.is_empty() {
+            return Some(columns);
+        }
+        let range = self
+            .index
+            .columns
+            .alloc_mapped_copies(columns.range, |column| Column {
+                ty: column.ty.map(|ty| {
+                    substitutions
+                        .iter()
+                        .find(|substitution| substitution.param == ty)
+                        .map_or(ty, |substitution| substitution.ty)
+                }),
+                ..column
+            });
+        let owner = self.index.column_owner(columns.range.start());
+        self.index.set_column_owner(range, owner);
+        Some(Columns {
+            range,
+            complete: columns.complete,
         })
     }
 
