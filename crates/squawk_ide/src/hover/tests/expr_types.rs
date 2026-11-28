@@ -62,3 +62,14 @@ create domain d as int;
 select coalesce(1::d, 2::d) x$0;
 "), @"hover: column x d");
 }
+
+#[test]
+fn sema_type_json_constructor_jsonb() {
+    assert_snapshot!(hover_title("select json_object('foo': '{}'::jsonb) x$0;"), @"hover: column x jsonb");
+    assert_snapshot!(hover_title("select json_array('{}'::jsonb format json) x$0;"), @"hover: column x jsonb");
+    assert_snapshot!(hover_title("select json_array(select '{}'::jsonb) x$0;"), @"hover: column x jsonb");
+    assert_snapshot!(hover_title("select json_arrayagg(v) x$0 from (select '{}'::jsonb v) t;"), @"hover: column x jsonb");
+    assert_snapshot!(hover_title("select json_objectagg('k': v) x$0 from (select '{}'::jsonb v) t;"), @"hover: column x jsonb");
+    assert_snapshot!(hover_title("select json_object('foo': 1) x$0;"), @"hover: column x json");
+    assert_snapshot!(hover_title("select json_object('foo': '{}'::jsonb returning json) x$0;"), @"hover: column x json");
+}

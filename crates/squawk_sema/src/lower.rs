@@ -25962,24 +25962,34 @@ impl Lowerer {
             return Some(self.lower_special_call(function, args, token.text_range()));
         }
         if let Some(json_array_agg) = call.json_array_agg_fn() {
-            self.lower_exprs(
-                json_array_agg
-                    .json_value_expr()
-                    .and_then(|value| value.expr()),
-            );
+            let ty = json_array_agg
+                .json_value_expr()
+                .and_then(|value| value.expr())
+                .and_then(|expr| self.lower_expr(&expr));
+            let has_jsonb = self.is_jsonb(ty);
             self.lower_order_by(json_array_agg.order_by_clause());
-            let ty =
-                self.lower_json_returning(json_array_agg.json_returning_clause(), BuiltinTy::Json);
+            let ty = self.lower_json_constructor_returning(
+                json_array_agg.json_returning_clause(),
+                has_jsonb,
+            );
             return Some(LoweredCall::typed(ty));
         }
         if let Some(json_array) = call.json_array_fn() {
+            let mut has_jsonb = false;
             for format in json_array.json_expr_formats() {
-                self.lower_exprs(format.expr());
+                if let Some(expr) = format.expr() {
+                    let ty = self.lower_expr(&expr);
+                    has_jsonb |= self.is_jsonb(ty);
+                }
             }
             for format in json_array.json_select_formats() {
-                self.lower_opt_sublink(format.select_variant());
+                if let Some(query) = format.select_variant() {
+                    let query = self.lower_sublink(query);
+                    has_jsonb |= self.is_jsonb(self.single_column_type(query));
+                }
             }
-            let ty = self.lower_json_returning(json_array.json_returning_clause(), BuiltinTy::Json);
+            let ty = self
+                .lower_json_constructor_returning(json_array.json_returning_clause(), has_jsonb);
             return Some(LoweredCall::typed(ty));
         }
         if let Some(json_exists) = call.json_exists_fn() {
@@ -26001,22 +26011,25 @@ impl Lowerer {
             return Some(LoweredCall::typed(self.builtin_ty(BuiltinTy::Json)));
         }
         if let Some(json_object_agg) = call.json_object_agg_fn() {
-            if let Some(key_value) = json_object_agg.json_key_value() {
-                self.lower_json_key_value(&key_value);
-            }
-            let ty =
-                self.lower_json_returning(json_object_agg.json_returning_clause(), BuiltinTy::Json);
+            let has_jsonb = json_object_agg
+                .json_key_value()
+                .is_some_and(|key_value| self.lower_json_key_value(&key_value));
+            let ty = self.lower_json_constructor_returning(
+                json_object_agg.json_returning_clause(),
+                has_jsonb,
+            );
             return Some(LoweredCall::typed(ty));
         }
         if let Some(json_object) = call.json_object_fn() {
             for arg in json_object.func_arg_exprs() {
                 self.lower_func_arg_expr(&arg);
             }
+            let mut has_jsonb = false;
             for key_value in json_object.json_key_values() {
-                self.lower_json_key_value(&key_value);
+                has_jsonb |= self.lower_json_key_value(&key_value);
             }
-            let ty =
-                self.lower_json_returning(json_object.json_returning_clause(), BuiltinTy::Json);
+            let ty = self
+                .lower_json_constructor_returning(json_object.json_returning_clause(), has_jsonb);
             return Some(LoweredCall::typed(ty));
         }
         if let Some(json_query) = call.json_query_fn() {
@@ -26180,9 +26193,30 @@ impl Lowerer {
         self.lower_query(query)
     }
 
-    fn lower_json_key_value(&mut self, key_value: &ast::JsonKeyValue) {
-        self.lower_exprs(key_value.expr());
-        self.lower_exprs(key_value.json_value_expr().and_then(|value| value.expr()));
+    fn lower_json_key_value(&mut self, key_value: &ast::JsonKeyValue) -> bool {
+        let key = key_value.expr().and_then(|expr| self.lower_expr(&expr));
+        let value = key_value
+            .json_value_expr()
+            .and_then(|value| value.expr())
+            .and_then(|expr| self.lower_expr(&expr));
+        self.is_jsonb(key) || self.is_jsonb(value)
+    }
+
+    fn is_jsonb(&mut self, ty: Option<Ty>) -> bool {
+        ty.is_some() && ty == self.builtin_ty(BuiltinTy::Jsonb)
+    }
+
+    fn lower_json_constructor_returning(
+        &mut self,
+        returning: Option<ast::JsonReturningClause>,
+        has_jsonb: bool,
+    ) -> Option<Ty> {
+        let default = if has_jsonb {
+            BuiltinTy::Jsonb
+        } else {
+            BuiltinTy::Json
+        };
+        self.lower_json_returning(returning, default)
     }
 
     fn lower_json_passing(&mut self, passing: Option<ast::JsonPassingClause>) {
