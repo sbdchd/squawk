@@ -6713,7 +6713,7 @@ DropColumn =
  DropBehavior?
 
 AddColumn =
-  'add' 'column'? IfNotExists? ColumnName Type Storage? CompressionMethod? AlterOptionList? Collate? constraints:Constraint*
+  'add' 'column'? IfNotExists? ColumnName Type clauses:ColumnClause*
 
 PartitionForValuesWith =
   'for' 'values' 'with' '(' bounds:(HashPartitionBound (',' HashPartitionBound)*) ')'

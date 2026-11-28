@@ -133,31 +133,15 @@ pub struct AddColumn {
 }
 impl AddColumn {
     #[inline]
-    pub fn alter_option_list(&self) -> Option<AlterOptionList> {
-        support::child(&self.syntax)
-    }
-    #[inline]
-    pub fn collate(&self) -> Option<Collate> {
-        support::child(&self.syntax)
+    pub fn clauses(&self) -> AstChildren<ColumnClause> {
+        support::children(&self.syntax)
     }
     #[inline]
     pub fn column_name(&self) -> Option<ColumnName> {
         support::child(&self.syntax)
     }
     #[inline]
-    pub fn compression_method(&self) -> Option<CompressionMethod> {
-        support::child(&self.syntax)
-    }
-    #[inline]
-    pub fn constraints(&self) -> AstChildren<Constraint> {
-        support::children(&self.syntax)
-    }
-    #[inline]
     pub fn if_not_exists(&self) -> Option<IfNotExists> {
-        support::child(&self.syntax)
-    }
-    #[inline]
-    pub fn storage(&self) -> Option<Storage> {
         support::child(&self.syntax)
     }
     #[inline]
