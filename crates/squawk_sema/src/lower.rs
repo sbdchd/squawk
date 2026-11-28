@@ -25444,11 +25444,7 @@ impl Lowerer {
                 self.lower_collate(collate);
                 return ty;
             }
-            ast::Expr::IndexExpr(index) => {
-                let ty = index.base().and_then(|base| self.lower_expr(&base));
-                self.lower_exprs(index.index());
-                return ty.and_then(|ty| self.subscripted(ty, false));
-            }
+            ast::Expr::IndexExpr(_) => return self.lower_subscripts(expr),
             ast::Expr::ParenExpr(paren) => {
                 let ty = paren.expr().and_then(|expr| self.lower_expr(&expr));
                 if let Some(query) = paren.select_variant() {
@@ -25527,17 +25523,39 @@ impl Lowerer {
                 }
                 return self.lower_prefix_operator(&op, expr_arg_type(expr.as_ref(), ty));
             }
-            ast::Expr::SliceExpr(slice) => {
-                let ty = slice.base().and_then(|base| self.lower_expr(&base));
-                self.lower_exprs([slice.start(), slice.end()].into_iter().flatten());
-                return ty.and_then(|ty| self.subscripted(ty, true));
-            }
+            ast::Expr::SliceExpr(_) => return self.lower_subscripts(expr),
             ast::Expr::TupleExpr(tuple) => {
                 self.lower_exprs(tuple.exprs());
                 return self.builtin_ty(BuiltinTy::Record);
             }
         }
         None
+    }
+
+    fn lower_subscripts(&mut self, expr: &ast::Expr) -> Option<Ty> {
+        let mut chain: SmallVec<[ast::Expr; 4]> = smallvec![];
+        let mut base = Some(expr.clone());
+        while let Some(current) = &base {
+            let next = if let ast::Expr::IndexExpr(index) = current {
+                index.base()
+            } else if let ast::Expr::SliceExpr(slice) = current {
+                slice.base()
+            } else {
+                break;
+            };
+            chain.extend(std::mem::replace(&mut base, next));
+        }
+        let ty = base.and_then(|base| self.lower_expr(&base));
+        let mut slice = false;
+        for subscript in chain.iter().rev() {
+            if let ast::Expr::IndexExpr(index) = subscript {
+                self.lower_exprs(index.index());
+            } else if let ast::Expr::SliceExpr(subscript) = subscript {
+                slice = true;
+                self.lower_exprs([subscript.start(), subscript.end()].into_iter().flatten());
+            }
+        }
+        ty.and_then(|ty| self.subscripted(ty, slice))
     }
 
     fn resolution_type(&self, resolution: Resolution) -> Option<Ty> {

@@ -157,3 +157,10 @@ create table t (a int);
 insert into t select null x$0;
 "), @"hover: column x");
 }
+
+#[test]
+fn sema_type_multiple_subscripts() {
+    assert_snapshot!(hover_title("select ('{{1,2},{3,4}}'::int[])[1][1] x$0;"), @"hover: column x int4");
+    assert_snapshot!(hover_title("select ('{{1,2},{3,4}}'::int[])[1:1][2] x$0;"), @"hover: column x int4[]");
+    assert_snapshot!(hover_title("select ('{{1,2},{3,4}}'::int[])[1][1:2] x$0;"), @"hover: column x int4[]");
+}
