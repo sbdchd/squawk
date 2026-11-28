@@ -270,3 +270,13 @@ create aggregate agg(int) (
 select agg(1) x$0;
 "), @"hover: column x int4[]");
 }
+
+#[test]
+fn sema_type_unnamed_out_param() {
+    assert_snapshot!(hover_title("
+create function f(in f1 int, out f2 int, out text)
+  as 'select 1, ''a'''
+  language sql;
+select column2$0 from f(42);
+"), @"hover: column public.f.column2 text");
+}

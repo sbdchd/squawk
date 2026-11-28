@@ -14814,6 +14814,14 @@ impl Lowerer {
                     merge: None,
                 }),
         );
+        if range.len() > 1 {
+            for (position, id) in range.iter().enumerate() {
+                if self.index.columns[id].name.is_none() {
+                    let name = self.intern(&format_smolstr!("column{}", position + 1));
+                    self.index.columns[id].name = Some(name);
+                }
+            }
+        }
         (!range.is_empty()).then_some(Columns {
             range,
             complete: true,
