@@ -22274,7 +22274,8 @@ impl Lowerer {
             && let Some(width) = sublink_width(op, lhs)
         {
             let query = self.lower_compared_sublink(query, width);
-            return expr_arg_type(Some(rhs), self.single_column_type(query));
+            let ty = self.single_column_type(query).filter(|_| width == 1);
+            return expr_arg_type(Some(rhs), ty);
         }
         let arg = expr_arg_type(Some(rhs), self.lower_expr(rhs));
         if similar {
@@ -22553,6 +22554,7 @@ impl Lowerer {
             let query = self.lower_compared_sublink(query, width);
             return Some(
                 self.single_column_type(query)
+                    .filter(|_| width == 1)
                     .map_or(ArgType::Untyped, ArgType::Known),
             );
         }

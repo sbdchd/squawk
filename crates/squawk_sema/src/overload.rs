@@ -1029,6 +1029,9 @@ impl<'a> Overloads<'a> {
         if arg == param {
             return Some(Match::Exact);
         }
+        if self.is_record(arg) {
+            return self.coerce_record(param);
+        }
         if self.pseudo(arg).is_some() {
             return Some(Match::Uncertain);
         }
@@ -1089,6 +1092,32 @@ impl<'a> Overloads<'a> {
             Match::Exact | Match::DomainBase | Match::Implicit => Some(Match::Implicit),
             Match::Uncertain => Some(Match::Uncertain),
             Match::Polymorphic | Match::UnknownLiteral => None,
+        }
+    }
+
+    fn coerce_record(&self, param: Ty) -> Option<Match> {
+        match self.pseudo(param) {
+            Some(
+                Pseudo::Any
+                | Pseudo::AnyElement
+                | Pseudo::AnyNonArray
+                | Pseudo::AnyCompatible
+                | Pseudo::AnyCompatibleNonArray,
+            ) => Some(Match::Polymorphic),
+            Some(Pseudo::Record) => Some(Match::Exact),
+            Some(
+                Pseudo::AnyEnum
+                | Pseudo::AnyArray
+                | Pseudo::AnyRange
+                | Pseudo::AnyMultirange
+                | Pseudo::AnyCompatibleArray
+                | Pseudo::AnyCompatibleRange
+                | Pseudo::AnyCompatibleMultirange,
+            ) => None,
+            None => match self.index.base_type(param) {
+                Some(base) if self.category(base) != Some(Category::Composite) => None,
+                Some(_) | None => Some(Match::Uncertain),
+            },
         }
     }
 

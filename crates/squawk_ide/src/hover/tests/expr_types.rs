@@ -228,6 +228,14 @@ fn sema_type_ordered_set_aggregates() {
 }
 
 #[test]
+fn sema_type_row_argument_to_polymorphic() {
+    assert_snapshot!(hover_title("select quote_literal(row(1, 'a')) x$0;"), @"hover: column x text");
+    assert_snapshot!(hover_title("select quote_nullable(row(1, 'a')) x$0;"), @"hover: column x text");
+    assert_snapshot!(hover_title("select 'a'::text || row(1, 'a') x$0;"), @"hover: column x text");
+    assert_snapshot!(hover_title("select row(1, 'a') || 'x'::char(3) x$0;"), @"hover: column x text");
+}
+
+#[test]
 fn sema_type_aggregate_polymorphic_finalfunc() {
     assert_snapshot!(hover_title("
 create function ffp(anyarray) returns anyarray
