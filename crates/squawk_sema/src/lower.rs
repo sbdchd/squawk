@@ -28222,6 +28222,13 @@ impl Lowerer {
                 Resolution::SystemColumn { source, column },
             ),
             None => match self.find_row_function(source, name) {
+                Some(function) if let Some(arg) = self.source_row_type(source) => {
+                    return self.add_field_function_ref(
+                        name,
+                        &field,
+                        FieldFunction { function, arg },
+                    );
+                }
                 Some(function) => (
                     ReferenceKind::Function(RoutineKind::Function),
                     Resolution::Function(function),

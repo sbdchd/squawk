@@ -236,6 +236,24 @@ fn sema_type_row_argument_to_polymorphic() {
 }
 
 #[test]
+fn sema_type_functional_notation_field() {
+    assert_snapshot!(hover_title("
+create table fullname (first text, last text);
+create function longname(fullname) returns text
+  as 'select $1.first'
+  language sql;
+select f.longname x$0 from fullname f;
+"), @"hover: column x text");
+    assert_snapshot!(hover_title("
+create table fullname (first text, last text);
+create function longname(fullname) returns text
+  as 'select $1.first'
+  language sql;
+select fullname.longname x$0 from fullname;
+"), @"hover: column x text");
+}
+
+#[test]
 fn sema_type_aggregate_polymorphic_finalfunc() {
     assert_snapshot!(hover_title("
 create function ffp(anyarray) returns anyarray
