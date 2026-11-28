@@ -2867,7 +2867,15 @@ impl Lowerer {
                 if name == "finalfunc"
                     && let Resolution::Function(function) = resolution
                 {
-                    finalfunc_ret = self.index.functions[function].ret;
+                    let args: SmallVec<[CallArg; 4]> = std::iter::once(state)
+                        .chain(rest.iter().copied())
+                        .map(|ty| CallArg::positional(ty.map_or(ArgType::Untyped, ArgType::Known)))
+                        .collect();
+                    let function = &self.index.functions[function];
+                    finalfunc_ret = self
+                        .overloads()
+                        .return_type(function, &args)
+                        .or(function.ret);
                 }
             }
         }

@@ -226,3 +226,21 @@ fn sema_type_ordered_set_aggregates() {
     assert_snapshot!(hover_title("select percentile_disc(array[0.5]) within group (order by x) y$0 from (select 1 x) t;"), @"hover: column y int4[]");
     assert_snapshot!(hover_title("select mode() within group (order by x) y$0 from (select 1 x) t;"), @"hover: column y int4");
 }
+
+#[test]
+fn sema_type_aggregate_polymorphic_finalfunc() {
+    assert_snapshot!(hover_title("
+create function ffp(anyarray) returns anyarray
+  as 'select $1'
+  language sql;
+create function sfp(int[], int) returns int[]
+  as 'select $1'
+  language sql;
+create aggregate agg(int) (
+  sfunc = sfp,
+  stype = int[],
+  finalfunc = ffp
+);
+select agg(1) x$0;
+"), @"hover: column x int4[]");
+}
