@@ -1180,6 +1180,7 @@ struct SelectParts {
     having_clause: Option<ast::HavingClause>,
     window_clause: Option<ast::WindowClause>,
     tail_clauses: ast::AstChildren<ast::SelectTailClause>,
+    resolve_unknowns: bool,
 }
 
 fn named_type_path(ty: &ast::Type) -> Option<ast::PathRef> {
@@ -14853,6 +14854,7 @@ impl Lowerer {
                 having_clause: select.having_clause(),
                 window_clause: select.window_clause(),
                 tail_clauses: select.tail_clauses(),
+                resolve_unknowns: resolves_unknown_outputs(select.syntax()),
             },
         )
     }
@@ -14869,6 +14871,7 @@ impl Lowerer {
                 having_clause: select.having_clause(),
                 window_clause: select.window_clause(),
                 tail_clauses: select.tail_clauses(),
+                resolve_unknowns: true,
             },
         )
     }
@@ -14923,6 +14926,7 @@ impl Lowerer {
             parts
                 .select_clause
                 .and_then(|select_clause| select_clause.target_list()),
+            parts.resolve_unknowns,
         );
         self.index.queries[id].columns = columns;
         for expr in distinct_on.iter().flat_map(ast::DistinctOn::exprs) {
@@ -15270,9 +15274,16 @@ impl Lowerer {
             common,
             ..
         } = out;
+        let text = if !insert_source && resolves_unknown_outputs(values.syntax()) {
+            self.builtin_ty(BuiltinTy::Text)
+        } else {
+            None
+        };
         for (column, common) in columns.iter_mut().zip(common) {
-            if let ArgType::Known(ty) = common.finish(&self.overloads()) {
-                column.ty = Some(ty);
+            match common.finish(&self.overloads()) {
+                ArgType::Known(ty) => column.ty = Some(ty),
+                ArgType::UnknownLiteral => column.ty = text.or(column.ty),
+                ArgType::Untyped => {}
             }
         }
         if !insert_source {
@@ -16702,7 +16713,7 @@ impl Lowerer {
             self.set_visible((0..self.index.queries[query].sources.len()).into());
         }
         self.with_expr_context(ExprContext::Returning, |this| {
-            this.lower_target_list(query, returning_clause.target_list())
+            this.lower_target_list(query, returning_clause.target_list(), true)
         })
     }
 
@@ -24488,7 +24499,22 @@ impl Lowerer {
             .is_none_or(|merge| self.index.merges[merge].plain)
     }
 
-    fn lower_target_list(&mut self, query: QueryId, list: Option<ast::TargetList>) -> Columns {
+    fn lower_target_list(
+        &mut self,
+        query: QueryId,
+        list: Option<ast::TargetList>,
+        resolve_unknowns: bool,
+    ) -> Columns {
+        let text = if resolve_unknowns {
+            self.builtin_ty(BuiltinTy::Text)
+        } else {
+            None
+        };
+        let unknown = if resolve_unknowns {
+            self.builtin_ty(BuiltinTy::Unknown)
+        } else {
+            None
+        };
         let mut columns: SmallVec<[Column; 8]> =
             SmallVec::with_capacity(list.as_ref().map_or(0, |list| list.targets().count()));
         let mut explicit: SmallVec<[usize; 8]> = SmallVec::new();
@@ -24562,10 +24588,16 @@ impl Lowerer {
                 explicit.push(columns.len());
             }
             let ColumnType {
-                ty,
+                mut ty,
                 typmod,
                 collation,
             } = self.expr_column_type(ty, &expr, refs);
+            if let Some(text) = text
+                && (expr.is_unknown_literal() || (ty.is_some() && ty == unknown))
+            {
+                self.record_unknown_literal(&expr, text);
+                ty = Some(text);
+            }
             columns.push(Column {
                 name,
                 ptr: self.ptr(&node),
@@ -30470,6 +30502,18 @@ fn insert_output_is_unknown_literal(source: &ast::SelectVariant, position: usize
         | ast::SelectVariant::SelectInto(_)
         | ast::SelectVariant::Table(_) => output_is_unknown_literal(source, position),
     }
+}
+
+fn resolves_unknown_outputs(node: &SyntaxNode) -> bool {
+    let mut node = node.clone();
+    while let Some(parent) = node.parent() {
+        if !ast::ParenSelect::can_cast(parent.kind()) {
+            return !ast::CompoundSelect::can_cast(parent.kind())
+                && !ast::Insert::can_cast(parent.kind());
+        }
+        node = parent;
+    }
+    true
 }
 
 fn output_is_unknown_literal(query: &ast::SelectVariant, position: usize) -> bool {

@@ -141,3 +141,19 @@ create function dr(inout r anyrange)
 select r$0 from dr(int4range(1, 2));
 "), @"hover: column public.dr.r int4range");
 }
+
+#[test]
+fn sema_type_unknown_view_column_is_text() {
+    assert_snapshot!(hover_title("
+create view v as select null as x;
+select x$0 from v;
+"), @"hover: column public.v.x text");
+    assert_snapshot!(hover_title("select 'foo'::unknown x$0;"), @"hover: column x text");
+    assert_snapshot!(hover_title("select (select v from (values (null)) t(v)) x$0;"), @"hover: column x text");
+    assert_snapshot!(hover_title("select (select array_agg(v) from (values (null)) t(v)) x$0;"), @"hover: column x text[]");
+    assert_snapshot!(hover_title("select x$0 from (select 'a' x) s;"), @"hover: column x text");
+    assert_snapshot!(hover_title("
+create table t (a int);
+insert into t select null x$0;
+"), @"hover: column x");
+}
