@@ -26504,12 +26504,11 @@ impl Lowerer {
                 );
             }
         }
-        args.truncate(direct_args);
         if let Some(function) = function
             && let Some(callee) = &callee
             && let Some(element) = self
                 .overloads()
-                .missing_array_type(&self.index.functions[function], &args)
+                .missing_array_type(&self.index.functions[function], &args[..direct_args])
         {
             let ty = self.index.ty_name(element);
             self.push_error(callee.syntax(), SemaError::MissingArrayType { ty });

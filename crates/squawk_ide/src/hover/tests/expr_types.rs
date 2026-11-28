@@ -219,3 +219,10 @@ create function f() returns pair
 select (select array_agg(r) from f() r) x$0;
 "), @"hover: column x pair[]");
 }
+
+#[test]
+fn sema_type_ordered_set_aggregates() {
+    assert_snapshot!(hover_title("select percentile_disc(0.5) within group (order by x) y$0 from (select 1 x) t;"), @"hover: column y int4");
+    assert_snapshot!(hover_title("select percentile_disc(array[0.5]) within group (order by x) y$0 from (select 1 x) t;"), @"hover: column y int4[]");
+    assert_snapshot!(hover_title("select mode() within group (order by x) y$0 from (select 1 x) t;"), @"hover: column y int4");
+}
