@@ -2279,8 +2279,10 @@ impl ast::Reindex {
             .reindex_options()
             .find_map(|option| match option {
                 ast::ReindexOption::ReindexOptionConcurrently(option) => option
-                    .literal()
-                    .is_none_or(|literal| literal.bool_value() != Some(false))
+                    .expr()
+                    .is_none_or(|expr| {
+                        !matches!(expr, ast::Expr::Literal(literal) if literal.bool_value() == Some(false))
+                    })
                     .then(|| option.syntax().text_range()),
                 ast::ReindexOption::ReindexOptionTablespace(_)
                 | ast::ReindexOption::ReindexOptionVerbose(_) => None,

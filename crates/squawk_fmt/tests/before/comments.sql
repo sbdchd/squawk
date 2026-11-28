@@ -49,3 +49,7 @@ select 1;
 select 1;
 
 /* first *//* second */select 1;-- directly trailing
+
+--- three dashes
+----------
+select 1;

@@ -23,6 +23,7 @@ pub(crate) fn build_comment<'a>(token: &SyntaxToken) -> Doc<'a> {
                 && !content.is_empty()
                 && !content.starts_with(' ')
                 && !content.starts_with('\t')
+                && !content.starts_with('-')
             {
                 return Doc::text(format!("-- {content}"));
             }

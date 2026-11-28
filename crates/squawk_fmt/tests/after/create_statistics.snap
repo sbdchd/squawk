@@ -33,3 +33,5 @@ create /* statistics */ statistics /* if */ if /* not */ not /* exists */ exists
 create statistics s on a, b from t groups;
 
 create statistics on operator(x => 1, y => 2) from x;
+
+create statistics on x from xmlelement (name x);

@@ -25,3 +25,5 @@ reindex (concurrently true, tablespace an_intentionally_long_tablespace_name, ve
 reindex (tablespace 1) table x;
 
 reindex (tablespace -1) table x;
+
+reindex (verbose -1) table x;

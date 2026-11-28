@@ -9272,7 +9272,12 @@ impl Lowerer {
 
     fn lower_create_extension(&mut self, create_extension: &ast::CreateExtension) {
         let schema = match create_extension
-            .extension_schema()
+            .options()
+            .find_map(|option| match option {
+                ast::CreateExtensionOption::ExtensionSchema(schema) => Some(schema),
+                ast::CreateExtensionOption::ExtensionVersionClause(_)
+                | ast::CreateExtensionOption::ExtensionCascade(_) => None,
+            })
             .and_then(|schema| schema.schema_ref())
         {
             Some(schema) => self.lower_schema_ref(schema.syntax(), &schema.text()),

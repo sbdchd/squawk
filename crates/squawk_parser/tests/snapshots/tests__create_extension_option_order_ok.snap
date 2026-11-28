@@ -11,7 +11,8 @@ SOURCE_FILE
     EXTENSION
       CUBE_KW "cube"
     WHITESPACE " "
-    CASCADE_KW "cascade"
+    EXTENSION_CASCADE
+      CASCADE_KW "cascade"
     WHITESPACE " "
     EXTENSION_SCHEMA
       SCHEMA_KW "schema"

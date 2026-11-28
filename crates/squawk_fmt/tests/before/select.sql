@@ -122,3 +122,5 @@ select json_query('{}', '$' returning time with wrapper);
 -- columns named values and nested
 select json_array(values) from (select 1 as values) t;
 select * from json_table('[]', '$' columns (nested int path '$'));
+
+select "operator"(1);

@@ -651,6 +651,7 @@ Op =
   | '-'
   | ':'
   | '/'
+  | '*'
   | '%'
   | '^'
   | '+'
@@ -3013,17 +3014,21 @@ Merge =
 
 Declare =
   'declare' Cursor
-  'binary'?
-  CursorSensitivity?
-  CursorScroll?
+  options:CursorOption*
   'cursor'
   CursorHold?
   'for'
   query:SelectVariant ';'?
 
-CursorSensitivity =
-  Asensitive
+CursorOption =
+  CursorBinary
+| Asensitive
 | Insensitive
+| Scroll
+| NoScroll
+
+CursorBinary =
+  'binary'
 
 Asensitive =
   'asensitive'
@@ -5939,13 +5944,13 @@ ReindexOption =
 | ReindexOptionVerbose
 
 ReindexOptionConcurrently =
-  'concurrently' (Literal | '#ident' | 'no' | 'yes')?
+  'concurrently' (Expr | '#ident' | 'no' | 'yes')?
 
 ReindexOptionTablespace =
   'tablespace' (TablespaceRef | Expr)
 
 ReindexOptionVerbose =
-  'verbose' (Literal | '#ident' | 'no' | 'yes')?
+  'verbose' (Expr | '#ident' | 'no' | 'yes')?
 
 CreateView =
   'create' OrReplace? Persistence? 'recursive'? 'view' View ColumnList?
@@ -6398,9 +6403,15 @@ Variant =
 CreateExtension =
   'create' 'extension' IfNotExists? Extension
   'with'?
-  ExtensionSchema?
-  ExtensionVersionClause?
-  'cascade'? ';'?
+  options:CreateExtensionOption* ';'?
+
+CreateExtensionOption =
+  ExtensionSchema
+| ExtensionVersionClause
+| ExtensionCascade
+
+ExtensionCascade =
+  'cascade'
 
 ExtensionSchema =
   'schema' SchemaRef

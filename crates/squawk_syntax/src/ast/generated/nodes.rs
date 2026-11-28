@@ -5363,24 +5363,16 @@ impl CreateExtension {
         support::child(&self.syntax)
     }
     #[inline]
-    pub fn extension_schema(&self) -> Option<ExtensionSchema> {
-        support::child(&self.syntax)
-    }
-    #[inline]
-    pub fn extension_version_clause(&self) -> Option<ExtensionVersionClause> {
-        support::child(&self.syntax)
-    }
-    #[inline]
     pub fn if_not_exists(&self) -> Option<IfNotExists> {
         support::child(&self.syntax)
     }
     #[inline]
-    pub fn semicolon_token(&self) -> Option<SyntaxToken> {
-        support::token(&self.syntax, SyntaxKind::SEMICOLON)
+    pub fn options(&self) -> AstChildren<CreateExtensionOption> {
+        support::children(&self.syntax)
     }
     #[inline]
-    pub fn cascade_token(&self) -> Option<SyntaxToken> {
-        support::token(&self.syntax, SyntaxKind::CASCADE_KW)
+    pub fn semicolon_token(&self) -> Option<SyntaxToken> {
+        support::token(&self.syntax, SyntaxKind::SEMICOLON)
     }
     #[inline]
     pub fn create_token(&self) -> Option<SyntaxToken> {
@@ -6908,6 +6900,17 @@ impl Cursor {
 }
 
 #[derive(Debug, Clone, PartialEq, Eq, Hash)]
+pub struct CursorBinary {
+    pub(crate) syntax: SyntaxNode,
+}
+impl CursorBinary {
+    #[inline]
+    pub fn binary_token(&self) -> Option<SyntaxToken> {
+        support::token(&self.syntax, SyntaxKind::BINARY_KW)
+    }
+}
+
+#[derive(Debug, Clone, PartialEq, Eq, Hash)]
 pub struct CursorRef {
     pub(crate) syntax: SyntaxNode,
 }
@@ -7358,12 +7361,8 @@ impl Declare {
         support::child(&self.syntax)
     }
     #[inline]
-    pub fn cursor_scroll(&self) -> Option<CursorScroll> {
-        support::child(&self.syntax)
-    }
-    #[inline]
-    pub fn cursor_sensitivity(&self) -> Option<CursorSensitivity> {
-        support::child(&self.syntax)
+    pub fn options(&self) -> AstChildren<CursorOption> {
+        support::children(&self.syntax)
     }
     #[inline]
     pub fn query(&self) -> Option<SelectVariant> {
@@ -7372,10 +7371,6 @@ impl Declare {
     #[inline]
     pub fn semicolon_token(&self) -> Option<SyntaxToken> {
         support::token(&self.syntax, SyntaxKind::SEMICOLON)
-    }
-    #[inline]
-    pub fn binary_token(&self) -> Option<SyntaxToken> {
-        support::token(&self.syntax, SyntaxKind::BINARY_KW)
     }
     #[inline]
     pub fn cursor_token(&self) -> Option<SyntaxToken> {
@@ -11111,6 +11106,17 @@ impl Extension {
     #[inline]
     pub fn ident_token(&self) -> Option<SyntaxToken> {
         support::token(&self.syntax, SyntaxKind::IDENT)
+    }
+}
+
+#[derive(Debug, Clone, PartialEq, Eq, Hash)]
+pub struct ExtensionCascade {
+    pub(crate) syntax: SyntaxNode,
+}
+impl ExtensionCascade {
+    #[inline]
+    pub fn cascade_token(&self) -> Option<SyntaxToken> {
+        support::token(&self.syntax, SyntaxKind::CASCADE_KW)
     }
 }
 
@@ -17578,6 +17584,10 @@ impl Op {
         support::token(&self.syntax, SyntaxKind::PERCENT)
     }
     #[inline]
+    pub fn star_token(&self) -> Option<SyntaxToken> {
+        support::token(&self.syntax, SyntaxKind::STAR)
+    }
+    #[inline]
     pub fn plus_token(&self) -> Option<SyntaxToken> {
         support::token(&self.syntax, SyntaxKind::PLUS)
     }
@@ -23125,7 +23135,7 @@ pub struct ReindexOptionConcurrently {
 }
 impl ReindexOptionConcurrently {
     #[inline]
-    pub fn literal(&self) -> Option<Literal> {
+    pub fn expr(&self) -> Option<Expr> {
         support::child(&self.syntax)
     }
     #[inline]
@@ -23190,7 +23200,7 @@ pub struct ReindexOptionVerbose {
 }
 impl ReindexOptionVerbose {
     #[inline]
-    pub fn literal(&self) -> Option<Literal> {
+    pub fn expr(&self) -> Option<Expr> {
         support::child(&self.syntax)
     }
     #[inline]
@@ -31186,6 +31196,13 @@ pub enum CreateCollationDefinition {
 }
 
 #[derive(Debug, Clone, PartialEq, Eq, Hash)]
+pub enum CreateExtensionOption {
+    ExtensionCascade(ExtensionCascade),
+    ExtensionSchema(ExtensionSchema),
+    ExtensionVersionClause(ExtensionVersionClause),
+}
+
+#[derive(Debug, Clone, PartialEq, Eq, Hash)]
 pub enum CreateSchemaTarget {
     AuthorizationSchema(AuthorizationSchema),
     NamedSchema(NamedSchema),
@@ -31226,15 +31243,18 @@ pub enum CursorHold {
 }
 
 #[derive(Debug, Clone, PartialEq, Eq, Hash)]
-pub enum CursorScroll {
+pub enum CursorOption {
+    Asensitive(Asensitive),
+    CursorBinary(CursorBinary),
+    Insensitive(Insensitive),
     NoScroll(NoScroll),
     Scroll(Scroll),
 }
 
 #[derive(Debug, Clone, PartialEq, Eq, Hash)]
-pub enum CursorSensitivity {
-    Asensitive(Asensitive),
-    Insensitive(Insensitive),
+pub enum CursorScroll {
+    NoScroll(NoScroll),
+    Scroll(Scroll),
 }
 
 #[derive(Debug, Clone, PartialEq, Eq, Hash)]
@@ -37471,6 +37491,24 @@ impl AstNode for Cursor {
         &self.syntax
     }
 }
+impl AstNode for CursorBinary {
+    #[inline]
+    fn can_cast(kind: SyntaxKind) -> bool {
+        kind == SyntaxKind::CURSOR_BINARY
+    }
+    #[inline]
+    fn cast(syntax: SyntaxNode) -> Option<Self> {
+        if Self::can_cast(syntax.kind()) {
+            Some(Self { syntax })
+        } else {
+            None
+        }
+    }
+    #[inline]
+    fn syntax(&self) -> &SyntaxNode {
+        &self.syntax
+    }
+}
 impl AstNode for CursorRef {
     #[inline]
     fn can_cast(kind: SyntaxKind) -> bool {
@@ -40715,6 +40753,24 @@ impl AstNode for Extension {
     #[inline]
     fn can_cast(kind: SyntaxKind) -> bool {
         kind == SyntaxKind::EXTENSION
+    }
+    #[inline]
+    fn cast(syntax: SyntaxNode) -> Option<Self> {
+        if Self::can_cast(syntax.kind()) {
+            Some(Self { syntax })
+        } else {
+            None
+        }
+    }
+    #[inline]
+    fn syntax(&self) -> &SyntaxNode {
+        &self.syntax
+    }
+}
+impl AstNode for ExtensionCascade {
+    #[inline]
+    fn can_cast(kind: SyntaxKind) -> bool {
+        kind == SyntaxKind::EXTENSION_CASCADE
     }
     #[inline]
     fn cast(syntax: SyntaxNode) -> Option<Self> {
@@ -65629,6 +65685,61 @@ impl From<CollationFrom> for CreateCollationDefinition {
         CreateCollationDefinition::CollationFrom(node)
     }
 }
+impl AstNode for CreateExtensionOption {
+    #[inline]
+    fn can_cast(kind: SyntaxKind) -> bool {
+        matches!(
+            kind,
+            SyntaxKind::EXTENSION_CASCADE
+                | SyntaxKind::EXTENSION_SCHEMA
+                | SyntaxKind::EXTENSION_VERSION_CLAUSE
+        )
+    }
+    #[inline]
+    fn cast(syntax: SyntaxNode) -> Option<Self> {
+        let res = match syntax.kind() {
+            SyntaxKind::EXTENSION_CASCADE => {
+                CreateExtensionOption::ExtensionCascade(ExtensionCascade { syntax })
+            }
+            SyntaxKind::EXTENSION_SCHEMA => {
+                CreateExtensionOption::ExtensionSchema(ExtensionSchema { syntax })
+            }
+            SyntaxKind::EXTENSION_VERSION_CLAUSE => {
+                CreateExtensionOption::ExtensionVersionClause(ExtensionVersionClause { syntax })
+            }
+            _ => {
+                return None;
+            }
+        };
+        Some(res)
+    }
+    #[inline]
+    fn syntax(&self) -> &SyntaxNode {
+        match self {
+            CreateExtensionOption::ExtensionCascade(it) => &it.syntax,
+            CreateExtensionOption::ExtensionSchema(it) => &it.syntax,
+            CreateExtensionOption::ExtensionVersionClause(it) => &it.syntax,
+        }
+    }
+}
+impl From<ExtensionCascade> for CreateExtensionOption {
+    #[inline]
+    fn from(node: ExtensionCascade) -> CreateExtensionOption {
+        CreateExtensionOption::ExtensionCascade(node)
+    }
+}
+impl From<ExtensionSchema> for CreateExtensionOption {
+    #[inline]
+    fn from(node: ExtensionSchema) -> CreateExtensionOption {
+        CreateExtensionOption::ExtensionSchema(node)
+    }
+}
+impl From<ExtensionVersionClause> for CreateExtensionOption {
+    #[inline]
+    fn from(node: ExtensionVersionClause) -> CreateExtensionOption {
+        CreateExtensionOption::ExtensionVersionClause(node)
+    }
+}
 impl AstNode for CreateSchemaTarget {
     #[inline]
     fn can_cast(kind: SyntaxKind) -> bool {
@@ -65903,6 +66014,73 @@ impl From<WithoutHold> for CursorHold {
         CursorHold::WithoutHold(node)
     }
 }
+impl AstNode for CursorOption {
+    #[inline]
+    fn can_cast(kind: SyntaxKind) -> bool {
+        matches!(
+            kind,
+            SyntaxKind::ASENSITIVE
+                | SyntaxKind::CURSOR_BINARY
+                | SyntaxKind::INSENSITIVE
+                | SyntaxKind::NO_SCROLL
+                | SyntaxKind::SCROLL
+        )
+    }
+    #[inline]
+    fn cast(syntax: SyntaxNode) -> Option<Self> {
+        let res = match syntax.kind() {
+            SyntaxKind::ASENSITIVE => CursorOption::Asensitive(Asensitive { syntax }),
+            SyntaxKind::CURSOR_BINARY => CursorOption::CursorBinary(CursorBinary { syntax }),
+            SyntaxKind::INSENSITIVE => CursorOption::Insensitive(Insensitive { syntax }),
+            SyntaxKind::NO_SCROLL => CursorOption::NoScroll(NoScroll { syntax }),
+            SyntaxKind::SCROLL => CursorOption::Scroll(Scroll { syntax }),
+            _ => {
+                return None;
+            }
+        };
+        Some(res)
+    }
+    #[inline]
+    fn syntax(&self) -> &SyntaxNode {
+        match self {
+            CursorOption::Asensitive(it) => &it.syntax,
+            CursorOption::CursorBinary(it) => &it.syntax,
+            CursorOption::Insensitive(it) => &it.syntax,
+            CursorOption::NoScroll(it) => &it.syntax,
+            CursorOption::Scroll(it) => &it.syntax,
+        }
+    }
+}
+impl From<Asensitive> for CursorOption {
+    #[inline]
+    fn from(node: Asensitive) -> CursorOption {
+        CursorOption::Asensitive(node)
+    }
+}
+impl From<CursorBinary> for CursorOption {
+    #[inline]
+    fn from(node: CursorBinary) -> CursorOption {
+        CursorOption::CursorBinary(node)
+    }
+}
+impl From<Insensitive> for CursorOption {
+    #[inline]
+    fn from(node: Insensitive) -> CursorOption {
+        CursorOption::Insensitive(node)
+    }
+}
+impl From<NoScroll> for CursorOption {
+    #[inline]
+    fn from(node: NoScroll) -> CursorOption {
+        CursorOption::NoScroll(node)
+    }
+}
+impl From<Scroll> for CursorOption {
+    #[inline]
+    fn from(node: Scroll) -> CursorOption {
+        CursorOption::Scroll(node)
+    }
+}
 impl AstNode for CursorScroll {
     #[inline]
     fn can_cast(kind: SyntaxKind) -> bool {
@@ -65937,42 +66115,6 @@ impl From<Scroll> for CursorScroll {
     #[inline]
     fn from(node: Scroll) -> CursorScroll {
         CursorScroll::Scroll(node)
-    }
-}
-impl AstNode for CursorSensitivity {
-    #[inline]
-    fn can_cast(kind: SyntaxKind) -> bool {
-        matches!(kind, SyntaxKind::ASENSITIVE | SyntaxKind::INSENSITIVE)
-    }
-    #[inline]
-    fn cast(syntax: SyntaxNode) -> Option<Self> {
-        let res = match syntax.kind() {
-            SyntaxKind::ASENSITIVE => CursorSensitivity::Asensitive(Asensitive { syntax }),
-            SyntaxKind::INSENSITIVE => CursorSensitivity::Insensitive(Insensitive { syntax }),
-            _ => {
-                return None;
-            }
-        };
-        Some(res)
-    }
-    #[inline]
-    fn syntax(&self) -> &SyntaxNode {
-        match self {
-            CursorSensitivity::Asensitive(it) => &it.syntax,
-            CursorSensitivity::Insensitive(it) => &it.syntax,
-        }
-    }
-}
-impl From<Asensitive> for CursorSensitivity {
-    #[inline]
-    fn from(node: Asensitive) -> CursorSensitivity {
-        CursorSensitivity::Asensitive(node)
-    }
-}
-impl From<Insensitive> for CursorSensitivity {
-    #[inline]
-    fn from(node: Insensitive) -> CursorSensitivity {
-        CursorSensitivity::Insensitive(node)
     }
 }
 impl AstNode for DataOption {
@@ -77532,6 +77674,15 @@ impl From<CopyTarget> for CopySource {
             CopyTarget::CopyProgram(it) => CopySource::CopyProgram(it),
             CopyTarget::CopyStdin(it) => CopySource::CopyStdin(it),
             CopyTarget::CopyStdout(it) => CopySource::CopyStdout(it),
+        }
+    }
+}
+impl From<CursorScroll> for CursorOption {
+    #[inline]
+    fn from(node: CursorScroll) -> CursorOption {
+        match node {
+            CursorScroll::NoScroll(it) => CursorOption::NoScroll(it),
+            CursorScroll::Scroll(it) => CursorOption::Scroll(it),
         }
     }
 }

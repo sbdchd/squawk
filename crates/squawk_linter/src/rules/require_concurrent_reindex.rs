@@ -5,15 +5,15 @@ use crate::{Linter, Rule, Violation, fixes::add_concurrently, transactions::Tran
 
 fn concurrently_fix(reindex: &ast::Reindex) -> Option<Fix> {
     if let Some(options) = reindex.reindex_option_list()
-        && let Some(literal) = options.reindex_options().find_map(|option| match option {
-            ast::ReindexOption::ReindexOptionConcurrently(option) => option.literal(),
+        && let Some(value) = options.reindex_options().find_map(|option| match option {
+            ast::ReindexOption::ReindexOptionConcurrently(option) => option.expr(),
             ast::ReindexOption::ReindexOptionTablespace(_)
             | ast::ReindexOption::ReindexOptionVerbose(_) => None,
         })
     {
         return Some(Fix::new(
             "Enable `concurrently`",
-            vec![Edit::replace(literal.syntax().text_range(), "true")],
+            vec![Edit::replace(value.syntax().text_range(), "true")],
         ));
     }
     let kw_token = match reindex.reindex_target()? {

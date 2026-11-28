@@ -892,6 +892,7 @@ pub enum SyntaxKind {
     CTE_NAME,
     CURRENT_ROW,
     CURSOR,
+    CURSOR_BINARY,
     CURSOR_REF,
     CUSTOM_OP,
     CYCLE_CLAUSE,
@@ -1073,6 +1074,7 @@ pub enum SyntaxKind {
     EXPR_FROM_ITEM,
     EXPR_PRECEDING,
     EXTENSION,
+    EXTENSION_CASCADE,
     EXTENSION_REF,
     EXTENSION_SCHEMA,
     EXTENSION_VERSION,
@@ -2979,6 +2981,7 @@ impl SyntaxKind {
             | SyntaxKind::CTE_NAME
             | SyntaxKind::CURRENT_ROW
             | SyntaxKind::CURSOR
+            | SyntaxKind::CURSOR_BINARY
             | SyntaxKind::CURSOR_REF
             | SyntaxKind::CUSTOM_OP
             | SyntaxKind::CYCLE_CLAUSE
@@ -3160,6 +3163,7 @@ impl SyntaxKind {
             | SyntaxKind::EXPR_FROM_ITEM
             | SyntaxKind::EXPR_PRECEDING
             | SyntaxKind::EXTENSION
+            | SyntaxKind::EXTENSION_CASCADE
             | SyntaxKind::EXTENSION_REF
             | SyntaxKind::EXTENSION_SCHEMA
             | SyntaxKind::EXTENSION_VERSION
@@ -6283,6 +6287,7 @@ impl std::fmt::Display for SyntaxKind {
             SyntaxKind::CTE_NAME => "cte name",
             SyntaxKind::CURRENT_ROW => "current row",
             SyntaxKind::CURSOR => "cursor",
+            SyntaxKind::CURSOR_BINARY => "cursor binary",
             SyntaxKind::CURSOR_REF => "cursor ref",
             SyntaxKind::CUSTOM_OP => "custom op",
             SyntaxKind::CYCLE_CLAUSE => "cycle clause",
@@ -6464,6 +6469,7 @@ impl std::fmt::Display for SyntaxKind {
             SyntaxKind::EXPR_FROM_ITEM => "expr from item",
             SyntaxKind::EXPR_PRECEDING => "expr preceding",
             SyntaxKind::EXTENSION => "extension",
+            SyntaxKind::EXTENSION_CASCADE => "extension cascade",
             SyntaxKind::EXTENSION_REF => "extension ref",
             SyntaxKind::EXTENSION_SCHEMA => "extension schema",
             SyntaxKind::EXTENSION_VERSION => "extension version",

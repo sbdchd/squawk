@@ -27,3 +27,5 @@ drop /* operator */ operator /* if */ if /* exists */ exists
 drop operator - (vector, vector);
 
 drop operator ! (bigint, none);
+
+drop operator * (int, int);

@@ -16409,7 +16409,11 @@ fn declare(p: &mut Parser<'_>) -> CompletedMarker {
     cursor(p);
     while !p.at(EOF) {
         match p.current() {
-            BINARY_KW => p.bump(BINARY_KW),
+            BINARY_KW => {
+                let m = p.start();
+                p.bump(BINARY_KW);
+                m.complete(p, CURSOR_BINARY);
+            }
             ASENSITIVE_KW => {
                 let m = p.start();
                 p.bump(ASENSITIVE_KW);
@@ -19010,7 +19014,11 @@ fn create_extension(p: &mut Parser<'_>) -> CompletedMarker {
                 }
                 m.complete(p, EXTENSION_VERSION_CLAUSE);
             }
-            CASCADE_KW => p.bump(CASCADE_KW),
+            CASCADE_KW => {
+                let m = p.start();
+                p.bump(CASCADE_KW);
+                m.complete(p, EXTENSION_CASCADE);
+            }
             _ => break,
         }
     }

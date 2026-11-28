@@ -67,7 +67,8 @@ SOURCE_FILE
       EXTENSION_VERSION
         IDENT "foo"
     WHITESPACE "\n  "
-    CASCADE_KW "cascade"
+    EXTENSION_CASCADE
+      CASCADE_KW "cascade"
     SEMICOLON ";"
   WHITESPACE "\n\n"
   CREATE_EXTENSION

@@ -232,7 +232,11 @@ fn line_comments_equivalent(before: &str, after: &str) -> bool {
     let Some(content) = before.strip_prefix("--") else {
         return false;
     };
-    if content.is_empty() || content.starts_with(' ') || content.starts_with('\t') {
+    if content.is_empty()
+        || content.starts_with(' ')
+        || content.starts_with('\t')
+        || content.starts_with('-')
+    {
         return false;
     }
 

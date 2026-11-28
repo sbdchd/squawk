@@ -9,3 +9,5 @@ ALTER OPERATOR FAMILY public.integer_family USING btree OWNER TO application_own
 ALTER OPERATOR FAMILY public.integer_family USING btree SET SCHEMA archive;
 
 alter operator family.-> (int, int) owner to x;
+
+alter operator family f using btree add operator 1 * (int, int);

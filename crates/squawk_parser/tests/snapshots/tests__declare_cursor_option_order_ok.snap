@@ -12,7 +12,8 @@ SOURCE_FILE
     INSENSITIVE
       INSENSITIVE_KW "insensitive"
     WHITESPACE " "
-    BINARY_KW "binary"
+    CURSOR_BINARY
+      BINARY_KW "binary"
     WHITESPACE " "
     CURSOR_KW "cursor"
     WHITESPACE " "
