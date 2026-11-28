@@ -17,7 +17,6 @@ SOURCE_FILE
     ROLE_OPTION_LIST
       ROLE_OPTION_GENERIC
         IDENT "superuser"
-  EMPTY_STMT
     SEMICOLON ";"
   WHITESPACE "\n\n"
   COMMENT "-- full"
@@ -110,7 +109,6 @@ SOURCE_FILE
         WHITESPACE " "
         LITERAL
           STRING "'2025-01-01'"
-  EMPTY_STMT
     SEMICOLON ";"
   WHITESPACE "\n\n"
   COMMENT "-- rename_user"
@@ -131,7 +129,6 @@ SOURCE_FILE
       WHITESPACE " "
       ROLE
         IDENT "v"
-  EMPTY_STMT
     SEMICOLON ";"
   WHITESPACE "\n\n"
   COMMENT "-- set"
@@ -332,6 +329,85 @@ SOURCE_FILE
     ROLE_REF
       ROLE_NAME_REF
         IDENT "u"
-  EMPTY_STMT
+    SEMICOLON ";"
+  WHITESPACE "\n\n"
+  ALTER_USER
+    ALTER_KW "alter"
+    WHITESPACE " "
+    USER_KW "user"
+    WHITESPACE " "
+    ROLE_REF
+      ROLE_NAME_REF
+        IDENT "u"
+    WHITESPACE " "
+    ROLE_OPTION_LIST
+      ROLE_OPTION_PASSWORD
+        PASSWORD_KW "password"
+        WHITESPACE " "
+        LITERAL
+          STRING "'x'"
+    SEMICOLON ";"
+  WHITESPACE " "
+  SELECT
+    SELECT_CLAUSE
+      SELECT_KW "select"
+      WHITESPACE " "
+      TARGET_LIST
+        TARGET
+          LITERAL
+            INT_NUMBER "1"
+    SEMICOLON ";"
+  WHITESPACE "\n"
+  ALTER_USER
+    ALTER_KW "alter"
+    WHITESPACE " "
+    USER_KW "user"
+    WHITESPACE " "
+    ROLE_REF
+      ROLE_NAME_REF
+        IDENT "u"
+    WHITESPACE " "
+    ROLE_OPTION_LIST
+      ROLE_OPTION_GENERIC
+        IDENT "superuser"
+    SEMICOLON ";"
+  WHITESPACE " "
+  SELECT
+    SELECT_CLAUSE
+      SELECT_KW "select"
+      WHITESPACE " "
+      TARGET_LIST
+        TARGET
+          LITERAL
+            INT_NUMBER "1"
+    SEMICOLON ";"
+  WHITESPACE "\n"
+  ALTER_USER
+    ALTER_KW "alter"
+    WHITESPACE " "
+    USER_KW "user"
+    WHITESPACE " "
+    ROLE_REF
+      ROLE_NAME_REF
+        IDENT "u"
+    WHITESPACE " "
+    ROLE_OPTION_LIST
+      WITH_KW "with"
+      WHITESPACE " "
+      ROLE_OPTION_PASSWORD
+        PASSWORD_KW "password"
+        WHITESPACE " "
+        LITERAL
+          STRING "'x'"
+    SEMICOLON ";"
+  WHITESPACE " "
+  SELECT
+    SELECT_CLAUSE
+      SELECT_KW "select"
+      WHITESPACE " "
+      TARGET_LIST
+        TARGET
+          LITERAL
+            INT_NUMBER "1"
     SEMICOLON ";"
   WHITESPACE "\n"

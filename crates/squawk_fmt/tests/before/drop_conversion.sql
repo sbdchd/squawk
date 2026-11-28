@@ -4,3 +4,5 @@ drop conversion if exists extraordinarily_long_schema_name.extraordinarily_long_
 
 -- comments in every position
 drop /* conversion */ conversion /* if */ if /* exists */ exists /* conversion name */ public.commented_conversion /* behavior */ restrict /* end */;
+
+drop conversion if exists x, update, y restrict;

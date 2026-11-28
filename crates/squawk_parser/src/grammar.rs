@@ -941,7 +941,8 @@ fn opt_json_table_column(p: &mut Parser<'_>) -> bool {
     }
     let m = p.start();
     // NESTED [ PATH ] path_expression [ AS json_path_name ] COLUMNS ( json_table_column [, ...] )
-    let kind = if p.eat(NESTED_KW) {
+    let kind = if p.at(NESTED_KW) && (p.nth_at(1, PATH_KW) || p.nth_at_ts(1, STRING_FIRST)) {
+        p.bump(NESTED_KW);
         p.eat(PATH_KW);
         // path_expression
         if expr(p).is_none() {
@@ -1004,7 +1005,7 @@ fn opt_json_array_fn_arg_list(p: &mut Parser<'_>) {
     // 1, 2, 3, 4
     while !p.at(EOF) && !p.at(R_PAREN) && !p.at(RETURNING_KW) {
         let m = p.start();
-        if p.at_ts(SELECT_FIRST) {
+        if p.at_ts(SELECT_FIRST) && (!p.at(VALUES_KW) || p.nth_at(1, L_PAREN)) {
             if select(p, None, &SelectRestrictions::default()).is_none() {
                 m.abandon(p);
                 break;
@@ -1060,7 +1061,10 @@ fn some_any_all_fn(p: &mut Parser<'_>) -> CompletedMarker {
     p.expect(L_PAREN);
     if p.at_ts(SELECT_FIRST) {
         select(p, None, &SelectRestrictions::default());
-    } else if at_paren_select_followed_by(p, SELECT_TRAILING_CLAUSES_FIRST) {
+    } else if at_paren_select_followed_by(
+        p,
+        SELECT_TRAILING_CLAUSES_FIRST.union(COMPOUND_SELECT_FIRST),
+    ) {
         opt_paren_select(p, None, &SelectRestrictions::default());
     } else {
         if expr(p).is_none() {
@@ -1084,6 +1088,13 @@ fn at_type_literal(p: &Parser<'_>) -> bool {
 
     let mut i =
         match p.current() {
+            _ if p.nth_at(1, DOT) => {
+                let mut i = 1;
+                while p.nth_at(i, DOT) && p.nth_at_ts(i + 1, COL_LABEL_FIRST) {
+                    i += 2;
+                }
+                i
+            }
             NATIONAL_KW if matches!(p.nth(1), CHAR_KW | CHARACTER_KW) => {
                 if p.nth_at(2, VARYING_KW) { 3 } else { 2 }
             }
@@ -1436,7 +1447,8 @@ fn xmlelement_fn(p: &mut Parser<'_>) -> CompletedMarker {
     p.expect(NAME_KW);
     element_tag(p);
     if p.eat(COMMA) {
-        if p.eat(XMLATTRIBUTES_KW) {
+        if p.at(XMLATTRIBUTES_KW) && p.nth_at(1, L_PAREN) {
+            p.bump(XMLATTRIBUTES_KW);
             expr_as_xml_attr_list(p);
             if p.eat(COMMA) && !opt_expr_list(p) {
                 p.error("expected expression list");
@@ -1592,8 +1604,9 @@ fn xmlroot_fn(p: &mut Parser<'_>) -> CompletedMarker {
 fn xml_root_version(p: &mut Parser<'_>) {
     let m = p.start();
     p.expect(VERSION_KW);
-    let kind = if p.eat(NO_KW) {
-        p.expect(VALUE_KW);
+    let kind = if p.at(NO_KW) && p.nth_at(1, VALUE_KW) {
+        p.bump(NO_KW);
+        p.bump(VALUE_KW);
         XML_VERSION_NO_VALUE
     } else {
         if expr(p).is_none() {
@@ -1956,7 +1969,7 @@ fn lhs(p: &mut Parser<'_>, r: Restrictions) -> Option<(CompletedMarker, ExprKind
             p.bump_any();
             (PREFIX_EXPR, 3)
         }
-        OPERATOR_KW if p.at(OPERATOR_CALL) => {
+        OPERATOR_KW if at_operator_call(p) => {
             m = p.start();
             p.expect(OPERATOR_CALL);
             (PREFIX_EXPR, 8)
@@ -2373,7 +2386,7 @@ SimpleTypename is:
 */
 #[must_use]
 fn opt_type(p: &mut Parser<'_>) -> Option<CompletedMarker> {
-    if p.at(SETOF_KW) {
+    if p.at(SETOF_KW) && !p.nth_at(1, DOT) {
         let m = p.start();
         p.bump(SETOF_KW);
         if opt_non_setof_type(p).is_none() {
@@ -2442,6 +2455,9 @@ fn opt_simple_type(p: &mut Parser<'_>) -> Option<CompletedMarker> {
 
 #[must_use]
 fn opt_keyword_type(p: &mut Parser<'_>) -> Option<CompletedMarker> {
+    if p.nth_at(1, DOT) {
+        return None;
+    }
     let ty = match p.current() {
         BIT_KW => bit_type(p),
         NATIONAL_KW if matches!(p.nth(1), CHAR_KW | CHARACTER_KW) => char_type(p),
@@ -2575,14 +2591,14 @@ fn opt_array_type(p: &mut Parser<'_>, ty: CompletedMarker) -> CompletedMarker {
 
 fn opt_with_timezone(p: &mut Parser<'_>) -> bool {
     let m = p.start();
-    if p.at(WITH_KW) || p.at(WITHOUT_KW) {
+    if (p.at(WITH_KW) || p.at(WITHOUT_KW)) && p.nth_at(1, TIME_KW) {
         let kind = if p.eat(WITH_KW) {
             WITH_TIMEZONE
         } else {
             p.bump(WITHOUT_KW);
             WITHOUT_TIMEZONE
         };
-        p.expect(TIME_KW);
+        p.bump(TIME_KW);
         p.expect(ZONE_KW);
         m.complete(p, kind);
         true
@@ -3201,7 +3217,7 @@ fn current_op(p: &Parser<'_>, r: Restrictions) -> (u8, SyntaxKind, Associativity
         // is not
         IS_KW if !r.is_disabled && p.at(IS_NOT) => (4, IS_NOT, Left),
         // operator(pg_catalog.+)
-        OPERATOR_KW if p.at(OPERATOR_CALL) => (7, OPERATOR_CALL, Left),
+        OPERATOR_KW if at_operator_call(p) => (7, OPERATOR_CALL, Left),
         // is
         IS_KW if !r.is_disabled => (4, IS_KW, Left),
         // ^
@@ -4150,6 +4166,7 @@ const SPECIAL_SYNTAX_FUNC_FIRST: TokenSet = TokenSet::new(&[
     JSON_SCALAR_KW,
     JSON_SERIALIZE_KW,
     JSON_VALUE_KW,
+    NORMALIZE_KW,
     OVERLAY_KW,
     POSITION_KW,
     SUBSTRING_KW,
@@ -4217,7 +4234,7 @@ fn from_item_name(p: &mut Parser<'_>) -> SyntaxKind {
         // [ AS ] alias ( column_definition [, ...] )
         // AS ( column_definition [, ...] )
         // TODO: we should use this to inform parsing down below
-        match name_ref_(p).map(|lhs| postfix_expr(p, lhs)) {
+        match name_ref_(p).map(|lhs| windowless_call_expr(p, lhs)) {
             Some(val) if val.kind() == CALL_EXPR => {
                 opt_with_ordinality(p);
                 opt_from_alias(p);
@@ -4246,6 +4263,22 @@ fn from_item_name(p: &mut Parser<'_>) -> SyntaxKind {
     }
 }
 
+fn windowless_call_expr(p: &mut Parser<'_>, mut lhs: CompletedMarker) -> CompletedMarker {
+    while !p.at(EOF) && p.at(DOT) {
+        lhs = field_expr(p, lhs);
+    }
+    if !p.at(L_PAREN) {
+        return lhs;
+    }
+    let m = lhs.precede(p);
+    arg_list(p);
+    m.complete(p, CALL_EXPR)
+}
+
+fn at_paren_query_start(p: &Parser<'_>) -> bool {
+    p.nth_at_ts(1, PAREN_SELECT_FIRST) && (!p.nth_at(1, VALUES_KW) || p.nth_at(2, L_PAREN))
+}
+
 struct DataSource {
     kind: SyntaxKind,
     expr_kind: ExprKind,
@@ -4258,7 +4291,7 @@ fn data_source(p: &mut Parser<'_>, in_parens: bool) -> DataSource {
     let mut expr_kind = ExprKind::Other;
     let mut paren_select = None;
     let kind = match p.current() {
-        L_PAREN if only && !lateral && !p.nth_at_ts(1, PAREN_SELECT_FIRST) => {
+        L_PAREN if only && !lateral && !at_paren_query_start(p) => {
             p.bump(L_PAREN);
             from_item_relation_name_ref(p);
             p.expect(R_PAREN);
@@ -4354,7 +4387,8 @@ fn xml_table_fn(p: &mut Parser<'_>) -> CompletedMarker {
     let m = p.start();
     p.bump(XMLTABLE_KW);
     p.expect(L_PAREN);
-    if p.eat(XMLNAMESPACES_KW) {
+    if p.at(XMLNAMESPACES_KW) && p.nth_at(1, L_PAREN) {
+        p.bump(XMLNAMESPACES_KW);
         xml_namespace_list(p);
         p.expect(COMMA);
     }
@@ -4538,9 +4572,10 @@ fn xml_namespace_prefix(p: &mut Parser<'_>) {
 
 fn paren_data_source(p: &mut Parser<'_>, in_parens: bool) -> Option<(CompletedMarker, ExprKind)> {
     assert!(p.at(L_PAREN));
-    if p.at(L_PAREN) && p.nth_at_ts(1, SELECT_FIRST) {
+    if at_paren_query_start(p) && !p.nth_at(1, L_PAREN) {
         let r = SelectRestrictions {
             trailing_clauses: in_parens,
+            compound_allowed: in_parens,
             ..SelectRestrictions::default()
         };
         return opt_paren_select(p, None, &r).map(|cm| (cm, ExprKind::Select));
@@ -5106,7 +5141,9 @@ fn column(p: &mut Parser<'_>, kind: ColumnDefKind) -> ColumnDefKind {
 }
 
 fn at_period_column(p: &Parser<'_>) -> bool {
-    p.at(PERIOD_KW) && p.nth_at_ts(1, NAME_REF_FIRST)
+    p.at(PERIOD_KW)
+        && p.nth_at_ts(1, NAME_REF_FIRST)
+        && !(p.nth_at(1, WITHOUT_KW) && p.nth_at(2, OVERLAPS_KW))
 }
 
 pub(crate) fn accessors(p: &mut Parser<'_>) {
@@ -5693,6 +5730,18 @@ fn op_or_opcall(p: &mut Parser<'_>) {
     }
     op(p);
     m.complete(p, OP);
+}
+
+fn at_operator_call(p: &Parser<'_>) -> bool {
+    if !p.at(OPERATOR_CALL) {
+        return false;
+    }
+    match p.nth(2) {
+        R_PAREN => false,
+        COLON => true,
+        IDENT if p.nth_at(3, UESCAPE_KW) => true,
+        next => !EXPR_FIRST.contains(next) || OPERATOR_FIRST.contains(next) || p.nth_at(3, DOT),
+    }
 }
 
 fn at_op_path_segment(p: &Parser<'_>) -> bool {
@@ -6294,12 +6343,12 @@ fn opt_group_by_item(p: &mut Parser<'_>) -> Option<CompletedMarker> {
     }
     let m = p.start();
     let kind = match p.current() {
-        ROLLUP_KW => {
+        ROLLUP_KW if p.nth_at(1, L_PAREN) => {
             p.bump_any();
             paren_expr_list(p);
             GROUPING_ROLLUP
         }
-        CUBE_KW => {
+        CUBE_KW if p.nth_at(1, L_PAREN) => {
             p.bump_any();
             paren_expr_list(p);
             GROUPING_CUBE
@@ -6908,6 +6957,7 @@ fn partition_item(p: &mut Parser<'_>, part_kind: PartitionItemKind) -> Completed
     let r = Restrictions {
         bare_label: BareLabelBehavior::Allowed,
         between_disabled: true,
+        escape_disabled: true,
         ..Restrictions::default()
     };
     if expr_bp(p, 1, r).is_none() {
@@ -7090,7 +7140,7 @@ fn opt_inherits_tables(p: &mut Parser<'_>) {
 // [ WITH ( storage_parameter [= value] [, ... ] ) | WITHOUT OIDS ]
 // [ ON COMMIT { PRESERVE ROWS | DELETE ROWS | DROP } ]
 // [ TABLESPACE tablespace_name ]
-fn create_table(p: &mut Parser<'_>) -> CompletedMarker {
+fn create_table(p: &mut Parser<'_>, semi_allowed: bool) -> CompletedMarker {
     assert!(p.at(CREATE_KW));
     let m = p.start();
     p.expect(CREATE_KW);
@@ -7141,10 +7191,14 @@ fn create_table(p: &mut Parser<'_>) -> CompletedMarker {
 
         opt_with_data(p);
 
-        p.eat(SEMICOLON);
+        if semi_allowed {
+            p.eat(SEMICOLON);
+        }
         return m.complete(p, CREATE_TABLE_AS);
     }
-    p.eat(SEMICOLON);
+    if semi_allowed {
+        p.eat(SEMICOLON);
+    }
     m.complete(p, CREATE_TABLE)
 }
 
@@ -8377,8 +8431,12 @@ pub(crate) fn stmt(p: &mut Parser, r: &StmtRestrictions) -> Option<CompletedMark
         (ALTER_KW, INDEX_KW) => Some(alter_index(p)),
         (ALTER_KW, LARGE_KW) if p.nth_at(2, OBJECT_KW) => Some(alter_large_object(p)),
         (ALTER_KW, MATERIALIZED_KW) if p.nth_at(2, VIEW_KW) => Some(alter_materialized_view(p)),
-        (ALTER_KW, OPERATOR_KW) if p.nth_at(2, CLASS_KW) => Some(alter_operator_class(p)),
-        (ALTER_KW, OPERATOR_KW) if p.nth_at(2, FAMILY_KW) => Some(alter_operator_family(p)),
+        (ALTER_KW, OPERATOR_KW) if p.nth_at(2, CLASS_KW) && !p.nth_at(3, DOT) => {
+            Some(alter_operator_class(p))
+        }
+        (ALTER_KW, OPERATOR_KW) if p.nth_at(2, FAMILY_KW) && !p.nth_at(3, DOT) => {
+            Some(alter_operator_family(p))
+        }
         (ALTER_KW, OPERATOR_KW) => Some(alter_operator(p)),
         (ALTER_KW, POLICY_KW) => Some(alter_policy(p)),
         (ALTER_KW, PROPERTY_KW) => Some(alter_property_graph(p)),
@@ -8421,27 +8479,27 @@ pub(crate) fn stmt(p: &mut Parser, r: &StmtRestrictions) -> Option<CompletedMark
         (COMMIT_KW, _) => Some(commit(p)),
         (COPY_KW, _) => Some(copy(p)),
         (CREATE_KW, ACCESS_KW) => Some(create_access_method(p)),
-        (CREATE_KW, AGGREGATE_KW) => Some(create_aggregate(p)),
+        (CREATE_KW, AGGREGATE_KW) => Some(create_aggregate(p, true)),
         (CREATE_KW, CAST_KW) => Some(create_cast(p)),
-        (CREATE_KW, COLLATION_KW) => Some(create_collation(p)),
+        (CREATE_KW, COLLATION_KW) => Some(create_collation(p, true)),
         (CREATE_KW, CONVERSION_KW | DEFAULT_KW) => Some(create_conversion(p)),
         (CREATE_KW, DATABASE_KW) => Some(create_database(p)),
-        (CREATE_KW, DOMAIN_KW) => Some(create_domain(p)),
+        (CREATE_KW, DOMAIN_KW) => Some(create_domain(p, true)),
         (CREATE_KW, EVENT_KW) => Some(create_event_trigger(p)),
         (CREATE_KW, EXTENSION_KW) => Some(create_extension(p)),
         (CREATE_KW, FOREIGN_KW) => match p.nth(2) {
             DATA_KW => Some(create_foreign_data_wrapper(p)),
             _ => Some(create_foreign_table(p)),
         },
-        (CREATE_KW, FUNCTION_KW) => Some(create_function(p)),
+        (CREATE_KW, FUNCTION_KW) => Some(create_function(p, true)),
         (CREATE_KW, GROUP_KW) => Some(create_group(p)),
-        (CREATE_KW, INDEX_KW | UNIQUE_KW) => Some(create_index(p)),
+        (CREATE_KW, INDEX_KW | UNIQUE_KW) => Some(create_index(p, true)),
         (CREATE_KW, LANGUAGE_KW | PROCEDURAL_KW | TRUSTED_KW) => Some(create_language(p)),
         (CREATE_KW, MATERIALIZED_KW) => Some(create_materialized_view(p)),
         (CREATE_KW, OPERATOR_KW) => match p.nth(2) {
-            CLASS_KW => Some(create_operator_class(p)),
-            FAMILY_KW => Some(create_operator_family(p)),
-            _ => Some(create_operator(p)),
+            CLASS_KW if !p.nth_at(3, DOT) => Some(create_operator_class(p, true)),
+            FAMILY_KW if !p.nth_at(3, DOT) => Some(create_operator_family(p, true)),
+            _ => Some(create_operator(p, true)),
         },
         (CREATE_KW, OR_KW) => {
             // CREATE OR REPLACE [ TEMP | TEMPORARY ] [ RECURSIVE ] VIEW
@@ -8451,27 +8509,27 @@ pub(crate) fn stmt(p: &mut Parser, r: &StmtRestrictions) -> Option<CompletedMark
             // CREATE OR REPLACE AGGREGATE
             // ^0     ^1 ^2      ^3
             match p.nth(3) {
-                AGGREGATE_KW => Some(create_aggregate(p)),
-                CONSTRAINT_KW | TRIGGER_KW => Some(create_trigger(p)),
+                AGGREGATE_KW => Some(create_aggregate(p, true)),
+                CONSTRAINT_KW | TRIGGER_KW => Some(create_trigger(p, true)),
                 PROCEDURAL_KW | TRUSTED_KW | LANGUAGE_KW => Some(create_language(p)),
-                PROCEDURE_KW => Some(create_procedure(p)),
+                PROCEDURE_KW => Some(create_procedure(p, true)),
                 GLOBAL_KW | LOCAL_KW | RECURSIVE_KW | TEMP_KW | TEMPORARY_KW | VIEW_KW => {
-                    Some(create_view(p))
+                    Some(create_view(p, true))
                 }
                 RULE_KW => Some(create_rule(p)),
                 TRANSFORM_KW => Some(create_transform(p)),
-                _ => Some(create_function(p)),
+                _ => Some(create_function(p, true)),
             }
         }
         (CREATE_KW, PROPERTY_KW) => Some(create_property_graph(p)),
         (CREATE_KW, POLICY_KW) => Some(create_policy(p)),
-        (CREATE_KW, PROCEDURE_KW) => Some(create_procedure(p)),
+        (CREATE_KW, PROCEDURE_KW) => Some(create_procedure(p, true)),
         (CREATE_KW, PUBLICATION_KW) => Some(create_publication(p)),
-        (CREATE_KW, RECURSIVE_KW | VIEW_KW) => Some(create_view(p)),
+        (CREATE_KW, RECURSIVE_KW | VIEW_KW) => Some(create_view(p, true)),
         (CREATE_KW, ROLE_KW) => Some(create_role(p)),
         (CREATE_KW, RULE_KW) => Some(create_rule(p)),
         (CREATE_KW, SCHEMA_KW) => Some(create_schema(p)),
-        (CREATE_KW, SEQUENCE_KW) => Some(create_sequence(p)),
+        (CREATE_KW, SEQUENCE_KW) => Some(create_sequence(p, true)),
         (CREATE_KW, SERVER_KW) => Some(create_server(p)),
         (CREATE_KW, STATISTICS_KW) => Some(create_statistics(p)),
         (CREATE_KW, SUBSCRIPTION_KW) => Some(create_subscription(p)),
@@ -8483,42 +8541,42 @@ pub(crate) fn stmt(p: &mut Parser, r: &StmtRestrictions) -> Option<CompletedMark
             // CREATE LOCAL TEMP TABLE
             // ^0     ^1    ^2   ^3
             match p.nth(3) {
-                RECURSIVE_KW | VIEW_KW => Some(create_view(p)),
-                SEQUENCE_KW => Some(create_sequence(p)),
+                RECURSIVE_KW | VIEW_KW => Some(create_view(p, true)),
+                SEQUENCE_KW => Some(create_sequence(p, true)),
                 PROPERTY_KW => Some(create_property_graph(p)),
-                _ => Some(create_table(p)),
+                _ => Some(create_table(p, true)),
             }
         }
-        (CREATE_KW, TABLE_KW) => Some(create_table(p)),
-        (CREATE_KW, UNLOGGED_KW) if !p.nth_at(2, SEQUENCE_KW) => Some(create_table(p)),
+        (CREATE_KW, TABLE_KW) => Some(create_table(p, true)),
+        (CREATE_KW, UNLOGGED_KW) if !p.nth_at(2, SEQUENCE_KW) => Some(create_table(p, true)),
         (CREATE_KW, TABLESPACE_KW) => Some(create_tablespace(p)),
         (CREATE_KW, TEMP_KW | TEMPORARY_KW) => {
             // CREATE TEMP [ RECURSIVE ] VIEW
             // CREATE TEMP TABLE
             // ^0     ^1   ^2
             match p.nth(2) {
-                RECURSIVE_KW | VIEW_KW => Some(create_view(p)),
-                SEQUENCE_KW => Some(create_sequence(p)),
+                RECURSIVE_KW | VIEW_KW => Some(create_view(p, true)),
+                SEQUENCE_KW => Some(create_sequence(p, true)),
                 PROPERTY_KW => Some(create_property_graph(p)),
-                _ => Some(create_table(p)),
+                _ => Some(create_table(p, true)),
             }
         }
         (CREATE_KW, TEXT_KW) if p.nth_at(2, SEARCH_KW) => match p.nth(3) {
-            CONFIGURATION_KW => Some(create_text_search_config(p)),
-            DICTIONARY_KW => Some(create_text_search_dict(p)),
-            PARSER_KW => Some(create_text_search_parser(p)),
-            TEMPLATE_KW => Some(create_text_search_template(p)),
+            CONFIGURATION_KW => Some(create_text_search_config(p, true)),
+            DICTIONARY_KW => Some(create_text_search_dict(p, true)),
+            PARSER_KW => Some(create_text_search_parser(p, true)),
+            TEMPLATE_KW => Some(create_text_search_template(p, true)),
             _ => {
                 p.err_and_bump("expected `configuration`, `dictionary`, `parser`, or `template`");
                 None
             }
         },
         (CREATE_KW, TRANSFORM_KW) => Some(create_transform(p)),
-        (CREATE_KW, TYPE_KW) => Some(create_type(p)),
-        (CREATE_KW, UNLOGGED_KW) if p.nth_at(2, SEQUENCE_KW) => Some(create_sequence(p)),
+        (CREATE_KW, TYPE_KW) => Some(create_type(p, true)),
+        (CREATE_KW, UNLOGGED_KW) if p.nth_at(2, SEQUENCE_KW) => Some(create_sequence(p, true)),
         (CREATE_KW, USER_KW) if at_user_mapping(p) => Some(create_user_mapping(p)),
         (CREATE_KW, USER_KW) => Some(create_user(p)),
-        (CREATE_KW, CONSTRAINT_KW | TRIGGER_KW) => Some(create_trigger(p)),
+        (CREATE_KW, CONSTRAINT_KW | TRIGGER_KW) => Some(create_trigger(p, true)),
         (DEALLOCATE_KW, _) => Some(deallocate(p)),
         (DECLARE_KW, _) => Some(declare(p)),
         (DELETE_KW, _) => Some(delete(p, None, r.semi_allowed)),
@@ -8547,8 +8605,8 @@ pub(crate) fn stmt(p: &mut Parser, r: &StmtRestrictions) -> Option<CompletedMark
         (DROP_KW, LANGUAGE_KW | PROCEDURAL_KW) => Some(drop_language(p)),
         (DROP_KW, MATERIALIZED_KW) => Some(drop_materialized_view(p)),
         (DROP_KW, OPERATOR_KW) => match p.nth(2) {
-            CLASS_KW => Some(drop_operator_class(p)),
-            FAMILY_KW => Some(drop_operator_family(p)),
+            CLASS_KW if !p.nth_at(3, DOT) => Some(drop_operator_class(p)),
+            FAMILY_KW if !p.nth_at(3, DOT) => Some(drop_operator_family(p)),
             _ => Some(drop_operator(p)),
         },
         (DROP_KW, OWNED_KW) => Some(drop_owned(p)),
@@ -8588,10 +8646,10 @@ pub(crate) fn stmt(p: &mut Parser, r: &StmtRestrictions) -> Option<CompletedMark
         }
         (DROP_KW, VIEW_KW) => Some(drop_view(p)),
         (END_KW, _) if r.begin_end_allowed => Some(commit(p)),
-        (EXECUTE_KW, _) => Some(execute(p)),
+        (EXECUTE_KW, _) => Some(execute(p, r.semi_allowed)),
         (EXPLAIN_KW, _) => Some(explain(p)),
         (FETCH_KW, _) => Some(fetch(p)),
-        (GRANT_KW, _) => Some(grant(p)),
+        (GRANT_KW, _) => Some(grant(p, true)),
         (IMPORT_KW, FOREIGN_KW) => Some(import_foreign_schema(p)),
         (INSERT_KW, _) => Some(insert(p, None, r.semi_allowed)),
         (L_PAREN, _) if p.nth_at_ts(1, PAREN_SELECT_FIRST) => {
@@ -8620,8 +8678,8 @@ pub(crate) fn stmt(p: &mut Parser, r: &StmtRestrictions) -> Option<CompletedMark
         (REFRESH_KW, _) => Some(refresh(p)),
         (REINDEX_KW, _) => Some(reindex(p)),
         (RELEASE_KW, _) => Some(release(p)),
-        (RESET_KW, ROLE_KW) => Some(reset_role(p)),
-        (RESET_KW, SESSION_KW) => Some(reset_session_auth(p)),
+        (RESET_KW, ROLE_KW) if !p.nth_at(2, DOT) => Some(reset_role(p)),
+        (RESET_KW, SESSION_KW) if p.nth_at(2, AUTHORIZATION_KW) => Some(reset_session_auth(p)),
         (RESET_KW, _) => Some(reset(p)),
         (REVOKE_KW, _) => Some(revoke(p)),
         (ROLLBACK_KW, _) => Some(rollback(p)),
@@ -8636,23 +8694,29 @@ pub(crate) fn stmt(p: &mut Parser, r: &StmtRestrictions) -> Option<CompletedMark
             },
         ),
         (SET_KW, _) if p.nth_at(2, DOT) => Some(set(p)),
-        (SET_KW, CONSTRAINTS_KW) => Some(set_constraints(p)),
+        (SET_KW, CONSTRAINTS_KW) if !p.nth_at_ts(2, SET_SCOPE_FOLLOW) => Some(set_constraints(p)),
         (SET_KW, LOCAL_KW) => match p.nth(2) {
             ROLE_KW if !at_generic_set_role(p, 3) => Some(set_role(p)),
-            SESSION_KW if p.nth_at(3, CHARACTERISTICS_KW) => Some(set_transaction(p)),
-            SESSION_KW => Some(set_session_auth(p)),
-            TRANSACTION_KW => Some(set_transaction(p)),
+            SESSION_KW if p.nth_at(3, CHARACTERISTICS_KW) && p.nth_at(4, AS_KW) => {
+                Some(set_transaction(p))
+            }
+            SESSION_KW if p.nth_at(3, AUTHORIZATION_KW) => Some(set_session_auth(p)),
+            TRANSACTION_KW if !p.nth_at_ts(3, SET_SCOPE_FOLLOW) => Some(set_transaction(p)),
             _ => Some(set(p)),
         },
         (SET_KW, ROLE_KW) if !at_generic_set_role(p, 2) => Some(set_role(p)),
         (SET_KW, SESSION_KW) => match p.nth(2) {
-            SESSION_KW if p.nth_at(3, CHARACTERISTICS_KW) => Some(set_transaction(p)),
-            AUTHORIZATION_KW | SESSION_KW => Some(set_session_auth(p)),
-            CHARACTERISTICS_KW | TRANSACTION_KW => Some(set_transaction(p)),
+            SESSION_KW if p.nth_at(3, CHARACTERISTICS_KW) && p.nth_at(4, AS_KW) => {
+                Some(set_transaction(p))
+            }
+            SESSION_KW if p.nth_at(3, AUTHORIZATION_KW) => Some(set_session_auth(p)),
+            AUTHORIZATION_KW => Some(set_session_auth(p)),
+            CHARACTERISTICS_KW if p.nth_at(3, AS_KW) => Some(set_transaction(p)),
+            TRANSACTION_KW if !p.nth_at_ts(3, SET_SCOPE_FOLLOW) => Some(set_transaction(p)),
             ROLE_KW if !at_generic_set_role(p, 3) => Some(set_role(p)),
             _ => Some(set(p)),
         },
-        (SET_KW, TRANSACTION_KW) => Some(set_transaction(p)),
+        (SET_KW, TRANSACTION_KW) if !p.nth_at_ts(2, SET_SCOPE_FOLLOW) => Some(set_transaction(p)),
         (SET_KW, _) => Some(set(p)),
         (SHOW_KW, _) => Some(show(p)),
         (START_KW, TRANSACTION_KW) => Some(begin(p)),
@@ -8898,7 +8962,7 @@ fn alter_routine(p: &mut Parser<'_>) -> CompletedMarker {
         OWNER_KW => {
             owner_to(p);
         }
-        SET_KW if p.nth_at(1, SCHEMA_KW) && !p.nth_at_ts(2, STRING_FIRST) => {
+        SET_KW if p.nth_at(1, SCHEMA_KW) && !p.nth_at_ts(2, SET_SCHEMA_GENERIC_FOLLOW) => {
             set_schema(p);
         }
         NO_KW | DEPENDS_KW => {
@@ -9075,7 +9139,7 @@ fn alter_procedure(p: &mut Parser<'_>) -> CompletedMarker {
         OWNER_KW => {
             owner_to(p);
         }
-        SET_KW if p.nth_at(1, SCHEMA_KW) && !p.nth_at_ts(2, STRING_FIRST) => {
+        SET_KW if p.nth_at(1, SCHEMA_KW) && !p.nth_at_ts(2, SET_SCHEMA_GENERIC_FOLLOW) => {
             set_schema(p);
         }
         DEPENDS_KW | NO_KW => {
@@ -9580,7 +9644,7 @@ fn alter_function(p: &mut Parser<'_>) -> CompletedMarker {
         OWNER_KW => {
             owner_to(p);
         }
-        SET_KW if p.nth_at(1, SCHEMA_KW) && !p.nth_at_ts(2, STRING_FIRST) => {
+        SET_KW if p.nth_at(1, SCHEMA_KW) && !p.nth_at_ts(2, SET_SCHEMA_GENERIC_FOLLOW) => {
             set_schema(p);
         }
         DEPENDS_KW | NO_KW => {
@@ -10395,10 +10459,10 @@ fn alter_database(p: &mut Parser<'_>) -> CompletedMarker {
         RENAME_KW => {
             rename_to(p, DATABASE_RENAME_TO, database);
         }
-        OWNER_KW => {
+        OWNER_KW if p.nth_at(1, TO_KW) => {
             owner_to(p);
         }
-        SET_KW if p.nth_at(1, TABLESPACE_KW) && !p.nth_at(2, DOT) => {
+        SET_KW if p.nth_at(1, TABLESPACE_KW) && !p.nth_at_ts(2, SET_SCOPE_FOLLOW) => {
             set_tablespace(p);
         }
         SET_KW => {
@@ -10993,6 +11057,13 @@ fn constraint_name_ref_list(p: &mut Parser<'_>) {
     }
 }
 
+fn ref_list(p: &mut Parser<'_>, item: fn(&mut Parser<'_>)) {
+    item(p);
+    while !p.at(EOF) && p.eat(COMMA) {
+        item(p);
+    }
+}
+
 fn collation_ref_list(p: &mut Parser<'_>) {
     collation_ref(p);
     while !p.at(EOF) && p.eat(COMMA) {
@@ -11255,34 +11326,28 @@ fn alter_user(p: &mut Parser<'_>) -> CompletedMarker {
     let m = p.start();
     p.bump(ALTER_KW);
     p.bump(USER_KW);
-    let all = p.eat(ALL_KW);
-    if !all {
+    if !p.eat(ALL_KW) {
         role_ref(p);
     }
-    // be careful of the case where we're at the IN of IN DATABASE
-    if p.at(WITH_KW)
-        || (!all && (p.at(SEMICOLON) || p.at(EOF)))
-        || (p.at_ts(ROLE_OPTION_FIRST) && !p.nth_at(1, DATABASE_KW))
-    {
-        opt_role_option_list(p);
-        return m.complete(p, ALTER_USER);
-    }
-    // RENAME TO new_name
-    if p.at(RENAME_KW) {
-        rename_to(p, ROLE_RENAME_TO, |p| {
-            role(p);
-        });
-        return m.complete(p, ALTER_USER);
-    }
-    opt_in_database(p);
     match p.current() {
-        SET_KW => {
-            set_configuration_param(p);
+        RENAME_KW => {
+            rename_to(p, ROLE_RENAME_TO, |p| {
+                role(p);
+            });
         }
-        RESET_KW => {
-            reset_config_param(p);
+        IN_KW | SET_KW | RESET_KW => {
+            opt_in_database(p);
+            match p.current() {
+                SET_KW => set_configuration_param(p),
+                RESET_KW => {
+                    reset_config_param(p);
+                }
+                _ => p.error("expected `set` or `reset`"),
+            }
         }
-        _ => p.error("expected `set` or `reset`"),
+        _ => {
+            opt_role_option_list(p);
+        }
     }
     p.eat(SEMICOLON);
     m.complete(p, ALTER_USER)
@@ -11517,7 +11582,8 @@ fn comment_object(p: &mut Parser<'_>) {
             p.bump(CONSTRAINT_KW);
             constraint_name_ref(p);
             p.expect(ON_KW);
-            if p.eat(DOMAIN_KW) {
+            if p.at(DOMAIN_KW) && !matches!(p.nth(1), IS_KW | DOT) {
+                p.bump(DOMAIN_KW);
                 domain_ref(p);
             } else {
                 table_name_ref(p);
@@ -11830,7 +11896,8 @@ fn references_table(p: &mut Parser<'_>) {
 fn source_vertex_table(p: &mut Parser<'_>) {
     let m = p.start();
     p.expect(SOURCE_KW);
-    if p.eat(KEY_KW) {
+    if p.at(KEY_KW) && p.nth_at(1, L_PAREN) {
+        p.bump(KEY_KW);
         opt_column_list_with(p, ColumnDefKind::NameRef);
         references_table(p);
     } else {
@@ -11844,7 +11911,8 @@ fn source_vertex_table(p: &mut Parser<'_>) {
 fn dest_vertex_table(p: &mut Parser<'_>) {
     let m = p.start();
     p.expect(DESTINATION_KW);
-    if p.eat(KEY_KW) {
+    if p.at(KEY_KW) && p.nth_at(1, L_PAREN) {
+        p.bump(KEY_KW);
         opt_column_list_with(p, ColumnDefKind::NameRef);
         references_table(p);
     } else {
@@ -12009,7 +12077,7 @@ fn drop_property_graph(p: &mut Parser<'_>) -> CompletedMarker {
     p.expect(PROPERTY_KW);
     p.expect(GRAPH_KW);
     opt_if_exists(p);
-    property_graph_ref(p);
+    ref_list(p, property_graph_ref);
     opt_cascade_or_restrict(p);
     p.eat(SEMICOLON);
     m.complete(p, DROP_PROPERTY_GRAPH)
@@ -12309,7 +12377,7 @@ fn connection_clause(p: &mut Parser<'_>) {
 //     [ , MINITCOND = minitial_condition ]
 //     [ , SORTOP = sort_operator ]
 // )
-fn create_aggregate(p: &mut Parser<'_>) -> CompletedMarker {
+fn create_aggregate(p: &mut Parser<'_>, semi_allowed: bool) -> CompletedMarker {
     assert!(p.at(CREATE_KW));
     let m = p.start();
     p.bump(CREATE_KW);
@@ -12321,7 +12389,9 @@ fn create_aggregate(p: &mut Parser<'_>) -> CompletedMarker {
         aggregate_arg_list(p);
     }
     attribute_list(p);
-    p.eat(SEMICOLON);
+    if semi_allowed {
+        p.eat(SEMICOLON);
+    }
     m.complete(p, CREATE_AGGREGATE)
 }
 
@@ -12392,7 +12462,7 @@ fn create_cast(p: &mut Parser<'_>) -> CompletedMarker {
 //     [ VERSION = version ]
 // )
 // CREATE COLLATION [ IF NOT EXISTS ] name FROM existing_collation
-fn create_collation(p: &mut Parser<'_>) -> CompletedMarker {
+fn create_collation(p: &mut Parser<'_>, semi_allowed: bool) -> CompletedMarker {
     assert!(p.at(CREATE_KW) && p.nth_at(1, COLLATION_KW));
     let m = p.start();
     p.bump(CREATE_KW);
@@ -12407,7 +12477,9 @@ fn create_collation(p: &mut Parser<'_>) -> CompletedMarker {
     } else {
         attribute_list(p);
     }
-    p.eat(SEMICOLON);
+    if semi_allowed {
+        p.eat(SEMICOLON);
+    }
     m.complete(p, CREATE_COLLATION)
 }
 
@@ -12557,7 +12629,7 @@ fn create_database(p: &mut Parser<'_>) -> CompletedMarker {
 // where domain_constraint is:
 // [ CONSTRAINT constraint_name ]
 // { NOT NULL | NULL | CHECK (expression) }
-fn create_domain(p: &mut Parser<'_>) -> CompletedMarker {
+fn create_domain(p: &mut Parser<'_>, semi_allowed: bool) -> CompletedMarker {
     assert!(p.at(CREATE_KW) && p.nth_at(1, DOMAIN_KW));
     let m = p.start();
     p.bump(CREATE_KW);
@@ -12567,7 +12639,9 @@ fn create_domain(p: &mut Parser<'_>) -> CompletedMarker {
     type_name(p);
     opt_collate(p);
     opt_column_constraint_list(p);
-    p.eat(SEMICOLON);
+    if semi_allowed {
+        p.eat(SEMICOLON);
+    }
     m.complete(p, CREATE_DOMAIN)
 }
 
@@ -12883,14 +12957,16 @@ fn create_materialized_view(p: &mut Parser<'_>) -> CompletedMarker {
 //   [, RESTRICT = res_proc ] [, JOIN = join_proc ]
 //   [, HASHES ] [, MERGES ]
 // )
-fn create_operator(p: &mut Parser<'_>) -> CompletedMarker {
+fn create_operator(p: &mut Parser<'_>, semi_allowed: bool) -> CompletedMarker {
     assert!(p.at(CREATE_KW) && p.nth_at(1, OPERATOR_KW));
     let m = p.start();
     p.bump(CREATE_KW);
     p.bump(OPERATOR_KW);
     qual_op(p);
     attribute_list(p);
-    p.eat(SEMICOLON);
+    if semi_allowed {
+        p.eat(SEMICOLON);
+    }
     m.complete(p, CREATE_OPERATOR)
 }
 
@@ -12900,7 +12976,7 @@ fn create_operator(p: &mut Parser<'_>) -> CompletedMarker {
 //    | FUNCTION support_number [ ( op_type [ , op_type ] ) ] function_name ( argument_type [, ...] )
 //    | STORAGE storage_type
 //   } [, ... ]
-fn create_operator_class(p: &mut Parser<'_>) -> CompletedMarker {
+fn create_operator_class(p: &mut Parser<'_>, semi_allowed: bool) -> CompletedMarker {
     assert!(p.at(CREATE_KW) && p.nth_at(1, OPERATOR_KW));
     let m = p.start();
     p.bump(CREATE_KW);
@@ -12915,7 +12991,9 @@ fn create_operator_class(p: &mut Parser<'_>) -> CompletedMarker {
     opt_operator_family(p);
     p.expect(AS_KW);
     operator_class_option_list(p);
-    p.eat(SEMICOLON);
+    if semi_allowed {
+        p.eat(SEMICOLON);
+    }
     m.complete(p, CREATE_OPERATOR_CLASS)
 }
 
@@ -13001,7 +13079,7 @@ fn operator_drop_class_option(p: &mut Parser<'_>) {
 }
 
 // CREATE OPERATOR FAMILY name USING index_method
-fn create_operator_family(p: &mut Parser<'_>) -> CompletedMarker {
+fn create_operator_family(p: &mut Parser<'_>, semi_allowed: bool) -> CompletedMarker {
     assert!(p.at(CREATE_KW) && p.nth_at(1, OPERATOR_KW));
     let m = p.start();
     p.bump(CREATE_KW);
@@ -13009,7 +13087,9 @@ fn create_operator_family(p: &mut Parser<'_>) -> CompletedMarker {
     p.expect(FAMILY_KW);
     op_family_name(p);
     using_method(p);
-    p.eat(SEMICOLON);
+    if semi_allowed {
+        p.eat(SEMICOLON);
+    }
     m.complete(p, CREATE_OPERATOR_FAMILY)
 }
 
@@ -13106,7 +13186,7 @@ fn opt_with_check_expr_clause(p: &mut Parser<'_>) {
 //     | AS 'obj_file', 'link_symbol'
 //     | sql_body
 //   } ...
-fn create_procedure(p: &mut Parser<'_>) -> CompletedMarker {
+fn create_procedure(p: &mut Parser<'_>, semi_allowed: bool) -> CompletedMarker {
     assert!(p.at(CREATE_KW));
     let m = p.start();
     p.bump(CREATE_KW);
@@ -13116,7 +13196,9 @@ fn create_procedure(p: &mut Parser<'_>) -> CompletedMarker {
     param_list(p, ParamKind::All);
     func_option_list(p, FuncOptionListKind::WithRoutineBody);
     opt_routine_body(p);
-    p.eat(SEMICOLON);
+    if semi_allowed {
+        p.eat(SEMICOLON);
+    }
     m.complete(p, CREATE_PROCEDURE)
 }
 
@@ -13362,7 +13444,7 @@ fn rule_stmt_list(p: &mut Parser<'_>) {
 //     [ MINVALUE minvalue | NO MINVALUE ] [ MAXVALUE maxvalue | NO MAXVALUE ]
 //     [ START [ WITH ] start ] [ CACHE cache ] [ [ NO ] CYCLE ]
 //     [ OWNED BY { table_name.column_name | NONE } ]
-fn create_sequence(p: &mut Parser<'_>) -> CompletedMarker {
+fn create_sequence(p: &mut Parser<'_>, semi_allowed: bool) -> CompletedMarker {
     assert!(
         p.at(CREATE_KW)
             && matches!(
@@ -13381,7 +13463,9 @@ fn create_sequence(p: &mut Parser<'_>) -> CompletedMarker {
             break;
         }
     }
-    p.eat(SEMICOLON);
+    if semi_allowed {
+        p.eat(SEMICOLON);
+    }
     m.complete(p, CREATE_SEQUENCE)
 }
 
@@ -13522,7 +13606,7 @@ fn create_tablespace(p: &mut Parser<'_>) -> CompletedMarker {
 //     LEXTYPES = lextypes_function
 //     [, HEADLINE = headline_function ]
 // )
-fn create_text_search_parser(p: &mut Parser<'_>) -> CompletedMarker {
+fn create_text_search_parser(p: &mut Parser<'_>, semi_allowed: bool) -> CompletedMarker {
     assert!(p.at(CREATE_KW) && p.nth_at(1, TEXT_KW));
     let m = p.start();
     p.bump(CREATE_KW);
@@ -13531,7 +13615,9 @@ fn create_text_search_parser(p: &mut Parser<'_>) -> CompletedMarker {
     p.bump(PARSER_KW);
     text_search_parser(p);
     attribute_list(p);
-    p.eat(SEMICOLON);
+    if semi_allowed {
+        p.eat(SEMICOLON);
+    }
     m.complete(p, CREATE_TEXT_SEARCH_PARSER)
 }
 
@@ -13539,7 +13625,7 @@ fn create_text_search_parser(p: &mut Parser<'_>) -> CompletedMarker {
 //     TEMPLATE = template
 //     [, option = value [, ... ]]
 // )
-fn create_text_search_dict(p: &mut Parser<'_>) -> CompletedMarker {
+fn create_text_search_dict(p: &mut Parser<'_>, semi_allowed: bool) -> CompletedMarker {
     assert!(p.at(CREATE_KW) && p.nth_at(1, TEXT_KW));
     let m = p.start();
     p.bump(CREATE_KW);
@@ -13548,7 +13634,9 @@ fn create_text_search_dict(p: &mut Parser<'_>) -> CompletedMarker {
     p.bump(DICTIONARY_KW);
     text_search_dictionary(p);
     attribute_list(p);
-    p.eat(SEMICOLON);
+    if semi_allowed {
+        p.eat(SEMICOLON);
+    }
     m.complete(p, CREATE_TEXT_SEARCH_DICTIONARY)
 }
 
@@ -13556,7 +13644,7 @@ fn create_text_search_dict(p: &mut Parser<'_>) -> CompletedMarker {
 //     PARSER = parser_name |
 //     COPY = source_config
 // )
-fn create_text_search_config(p: &mut Parser<'_>) -> CompletedMarker {
+fn create_text_search_config(p: &mut Parser<'_>, semi_allowed: bool) -> CompletedMarker {
     assert!(p.at(CREATE_KW) && p.nth_at(1, TEXT_KW));
     let m = p.start();
     p.bump(CREATE_KW);
@@ -13565,7 +13653,9 @@ fn create_text_search_config(p: &mut Parser<'_>) -> CompletedMarker {
     p.bump(CONFIGURATION_KW);
     text_search_configuration(p);
     attribute_list(p);
-    p.eat(SEMICOLON);
+    if semi_allowed {
+        p.eat(SEMICOLON);
+    }
     m.complete(p, CREATE_TEXT_SEARCH_CONFIGURATION)
 }
 
@@ -13573,7 +13663,7 @@ fn create_text_search_config(p: &mut Parser<'_>) -> CompletedMarker {
 //     [ INIT = init_function , ]
 //     LEXIZE = lexize_function
 // )
-fn create_text_search_template(p: &mut Parser<'_>) -> CompletedMarker {
+fn create_text_search_template(p: &mut Parser<'_>, semi_allowed: bool) -> CompletedMarker {
     assert!(p.at(CREATE_KW) && p.nth_at(1, TEXT_KW));
     let m = p.start();
     p.bump(CREATE_KW);
@@ -13582,7 +13672,9 @@ fn create_text_search_template(p: &mut Parser<'_>) -> CompletedMarker {
     p.bump(TEMPLATE_KW);
     text_search_template(p);
     attribute_list(p);
-    p.eat(SEMICOLON);
+    if semi_allowed {
+        p.eat(SEMICOLON);
+    }
     m.complete(p, CREATE_TEXT_SEARCH_TEMPLATE)
 }
 
@@ -14036,7 +14128,7 @@ fn drop_conversion(p: &mut Parser<'_>) -> CompletedMarker {
     p.bump(DROP_KW);
     p.bump(CONVERSION_KW);
     opt_if_exists(p);
-    conversion_ref(p);
+    ref_list(p, conversion_ref);
     opt_cascade_or_restrict(p);
     p.eat(SEMICOLON);
     m.complete(p, DROP_CONVERSION)
@@ -14349,7 +14441,7 @@ fn drop_text_search_parser(p: &mut Parser<'_>) -> CompletedMarker {
     p.bump(SEARCH_KW);
     p.bump(PARSER_KW);
     opt_if_exists(p);
-    text_search_parser_ref(p);
+    ref_list(p, text_search_parser_ref);
     opt_cascade_or_restrict(p);
     p.eat(SEMICOLON);
     m.complete(p, DROP_TEXT_SEARCH_PARSER)
@@ -14369,7 +14461,7 @@ fn drop_text_search_config(p: &mut Parser<'_>) -> CompletedMarker {
     p.bump(SEARCH_KW);
     p.bump(CONFIGURATION_KW);
     opt_if_exists(p);
-    text_search_configuration_ref(p);
+    ref_list(p, text_search_configuration_ref);
     opt_cascade_or_restrict(p);
     p.eat(SEMICOLON);
     m.complete(p, DROP_TEXT_SEARCH_CONFIG)
@@ -14389,7 +14481,7 @@ fn drop_text_search_dict(p: &mut Parser<'_>) -> CompletedMarker {
     p.bump(SEARCH_KW);
     p.bump(DICTIONARY_KW);
     opt_if_exists(p);
-    text_search_dictionary_ref(p);
+    ref_list(p, text_search_dictionary_ref);
     opt_cascade_or_restrict(p);
     p.eat(SEMICOLON);
     m.complete(p, DROP_TEXT_SEARCH_DICT)
@@ -14406,7 +14498,7 @@ fn drop_text_search_template(p: &mut Parser<'_>) -> CompletedMarker {
     p.bump(SEARCH_KW);
     p.bump(TEMPLATE_KW);
     opt_if_exists(p);
-    text_search_template_ref(p);
+    ref_list(p, text_search_template_ref);
     opt_cascade_or_restrict(p);
     p.eat(SEMICOLON);
     m.complete(p, DROP_TEXT_SEARCH_TEMPLATE)
@@ -14993,7 +15085,7 @@ fn refresh(p: &mut Parser<'_>) -> CompletedMarker {
 //          | ALL TABLES IN SCHEMA schema_name [, ...] }
 //     TO role_specification [, ...] [ WITH GRANT OPTION ]
 //     [ GRANTED BY role_specification ]
-fn grant(p: &mut Parser<'_>) -> CompletedMarker {
+fn grant(p: &mut Parser<'_>, semi_allowed: bool) -> CompletedMarker {
     assert!(p.at(GRANT_KW));
     let m = p.start();
     p.bump(GRANT_KW);
@@ -15027,7 +15119,9 @@ fn grant(p: &mut Parser<'_>) -> CompletedMarker {
         grant_with_clause(p);
     }
     opt_granted_by(p);
-    p.eat(SEMICOLON);
+    if semi_allowed {
+        p.eat(SEMICOLON);
+    }
     m.complete(p, GRANT)
 }
 
@@ -15498,12 +15592,9 @@ fn security_label_object(p: &mut Parser<'_>) {
             qualified_column_name_ref(p);
             Some(OBJECT_COLUMN)
         }
-        FOREIGN_KW => {
-            p.bump(FOREIGN_KW);
-            p.expect(TABLE_KW);
-            table_name_ref(p);
-            Some(OBJECT_FOREIGN_TABLE)
-        }
+        ACCESS_KW | COLLATION_KW | CONVERSION_KW | EXTENSION_KW | FOREIGN_KW | INDEX_KW
+        | SERVER_KW | STATISTICS_KW => opt_member_object(p),
+        TEXT_KW if p.nth_at(1, SEARCH_KW) => text_search_object(p),
         // LARGE OBJECT large_object_oid
         LARGE_KW => {
             p.bump(LARGE_KW);
@@ -15631,6 +15722,8 @@ fn set_constraints(p: &mut Parser<'_>) -> CompletedMarker {
 
 const SET_SCOPE_FOLLOW: TokenSet = TokenSet::new(&[EQ, TO_KW, DOT, FROM_KW]);
 
+const SET_SCHEMA_GENERIC_FOLLOW: TokenSet = STRING_FIRST.union(SET_SCOPE_FOLLOW);
+
 // [ SESSION | LOCAL ]
 fn opt_set_scope(p: &mut Parser<'_>) {
     let kind = match p.current() {
@@ -15674,6 +15767,7 @@ const GENERIC_SET_ROLE_VALUE_FIRST: TokenSet =
 
 fn at_generic_set_role(p: &Parser<'_>, n: usize) -> bool {
     p.nth_at(n, EQ)
+        || p.nth_at(n, DOT)
         || (p.nth_at(n, TO_KW) && p.nth_at_ts(n + 1, GENERIC_SET_ROLE_VALUE_FIRST))
         || (p.nth_at(n, FROM_KW) && p.nth_at(n + 1, CURRENT_KW))
 }
@@ -15993,7 +16087,7 @@ fn opt_with_check_option(p: &mut Parser<'_>) {
 //     [ WITH ( view_option_name [= view_option_value] [, ... ] ) ]
 //     AS query
 //     [ WITH [ CASCADED | LOCAL ] CHECK OPTION ]
-fn create_view(p: &mut Parser<'_>) -> CompletedMarker {
+fn create_view(p: &mut Parser<'_>, semi_allowed: bool) -> CompletedMarker {
     assert!(p.at(CREATE_KW));
     let m = p.start();
     p.bump(CREATE_KW);
@@ -16016,12 +16110,14 @@ fn create_view(p: &mut Parser<'_>) -> CompletedMarker {
         None => p.error("expected `select`"),
     }
     opt_with_check_option(p);
-    p.eat(SEMICOLON);
+    if semi_allowed {
+        p.eat(SEMICOLON);
+    }
     m.complete(p, CREATE_VIEW)
 }
 
 // EXECUTE name [ ( parameter [, ...] ) ]
-fn execute(p: &mut Parser<'_>) -> CompletedMarker {
+fn execute(p: &mut Parser<'_>, semi_allowed: bool) -> CompletedMarker {
     assert!(p.at(EXECUTE_KW));
     let m = p.start();
     p.bump(EXECUTE_KW);
@@ -16030,7 +16126,9 @@ fn execute(p: &mut Parser<'_>) -> CompletedMarker {
     if p.at(L_PAREN) {
         arg_list(p);
     }
-    p.eat(SEMICOLON);
+    if semi_allowed {
+        p.eat(SEMICOLON);
+    }
     m.complete(p, EXECUTE)
 }
 
@@ -17038,7 +17136,7 @@ fn call(p: &mut Parser<'_>, semi_allowed: bool) -> CompletedMarker {
 //     UPDATE [ OF column_name [, ... ] ]
 //     DELETE
 //     TRUNCATE
-fn create_trigger(p: &mut Parser<'_>) -> CompletedMarker {
+fn create_trigger(p: &mut Parser<'_>, semi_allowed: bool) -> CompletedMarker {
     assert!(p.at(CREATE_KW));
     let m = p.start();
     p.bump(CREATE_KW);
@@ -17062,7 +17160,9 @@ fn create_trigger(p: &mut Parser<'_>) -> CompletedMarker {
     }
     // function_name ( arguments )
     trigger_call_expr(p);
-    p.eat(SEMICOLON);
+    if semi_allowed {
+        p.eat(SEMICOLON);
+    }
     m.complete(p, CREATE_TRIGGER)
 }
 
@@ -17280,19 +17380,19 @@ fn drop_schema(p: &mut Parser<'_>) -> CompletedMarker {
 
 // An SQL statement defining an object to be created within the schema.
 fn opt_schema_elements(p: &mut Parser<'_>) {
-    while !p.at(EOF) {
+    while !p.at(EOF) && !p.at(SEMICOLON) {
         match (p.current(), p.nth(1)) {
             (CREATE_KW, TABLE_KW) => {
-                create_table(p);
+                create_table(p, false);
             }
             (CREATE_KW, UNLOGGED_KW) if !p.nth_at(2, SEQUENCE_KW) => {
-                create_table(p);
+                create_table(p, false);
             }
             (CREATE_KW, GLOBAL_KW | LOCAL_KW) => {
                 match p.nth(3) {
-                    RECURSIVE_KW | VIEW_KW => create_view(p),
-                    SEQUENCE_KW => create_sequence(p),
-                    _ => create_table(p),
+                    RECURSIVE_KW | VIEW_KW => create_view(p, false),
+                    SEQUENCE_KW => create_sequence(p, false),
+                    _ => create_table(p, false),
                 };
             }
             (CREATE_KW, TEMP_KW | TEMPORARY_KW) => {
@@ -17300,73 +17400,73 @@ fn opt_schema_elements(p: &mut Parser<'_>) {
                 // CREATE TEMP TABLE
                 // ^0     ^1   ^2
                 match p.nth(2) {
-                    RECURSIVE_KW | VIEW_KW => create_view(p),
-                    SEQUENCE_KW => create_sequence(p),
-                    _ => create_table(p),
+                    RECURSIVE_KW | VIEW_KW => create_view(p, false),
+                    SEQUENCE_KW => create_sequence(p, false),
+                    _ => create_table(p, false),
                 };
             }
             (CREATE_KW, OR_KW) => {
                 match p.nth(3) {
-                    AGGREGATE_KW => create_aggregate(p),
-                    CONSTRAINT_KW | TRIGGER_KW => create_trigger(p),
-                    PROCEDURE_KW => create_procedure(p),
+                    AGGREGATE_KW => create_aggregate(p, false),
+                    CONSTRAINT_KW | TRIGGER_KW => create_trigger(p, false),
+                    PROCEDURE_KW => create_procedure(p, false),
                     GLOBAL_KW | LOCAL_KW | RECURSIVE_KW | TEMP_KW | TEMPORARY_KW | VIEW_KW => {
-                        create_view(p)
+                        create_view(p, false)
                     }
-                    _ => create_function(p),
+                    _ => create_function(p, false),
                 };
             }
             (CREATE_KW, RECURSIVE_KW | VIEW_KW) => {
-                create_view(p);
+                create_view(p, false);
             }
             (CREATE_KW, UNLOGGED_KW) if p.nth_at(2, SEQUENCE_KW) => {
-                create_sequence(p);
+                create_sequence(p, false);
             }
             (CREATE_KW, SEQUENCE_KW) => {
-                create_sequence(p);
+                create_sequence(p, false);
             }
             (CREATE_KW, CONSTRAINT_KW | TRIGGER_KW) => {
-                create_trigger(p);
+                create_trigger(p, false);
             }
             (CREATE_KW, INDEX_KW | UNIQUE_KW) => {
-                create_index(p);
+                create_index(p, false);
             }
             (CREATE_KW, AGGREGATE_KW) => {
-                create_aggregate(p);
+                create_aggregate(p, false);
             }
             (CREATE_KW, COLLATION_KW) => {
-                create_collation(p);
+                create_collation(p, false);
             }
             (CREATE_KW, DOMAIN_KW) => {
-                create_domain(p);
+                create_domain(p, false);
             }
             (CREATE_KW, FUNCTION_KW) => {
-                create_function(p);
+                create_function(p, false);
             }
             (CREATE_KW, OPERATOR_KW) => {
                 match p.nth(2) {
-                    CLASS_KW => create_operator_class(p),
-                    FAMILY_KW => create_operator_family(p),
-                    _ => create_operator(p),
+                    CLASS_KW => create_operator_class(p, false),
+                    FAMILY_KW => create_operator_family(p, false),
+                    _ => create_operator(p, false),
                 };
             }
             (CREATE_KW, PROCEDURE_KW) => {
-                create_procedure(p);
+                create_procedure(p, false);
             }
             (CREATE_KW, TEXT_KW) if p.nth_at(2, SEARCH_KW) => {
                 match p.nth(3) {
-                    CONFIGURATION_KW => create_text_search_config(p),
-                    DICTIONARY_KW => create_text_search_dict(p),
-                    PARSER_KW => create_text_search_parser(p),
-                    TEMPLATE_KW => create_text_search_template(p),
+                    CONFIGURATION_KW => create_text_search_config(p, false),
+                    DICTIONARY_KW => create_text_search_dict(p, false),
+                    PARSER_KW => create_text_search_parser(p, false),
+                    TEMPLATE_KW => create_text_search_template(p, false),
                     _ => return,
                 };
             }
             (CREATE_KW, TYPE_KW) => {
-                create_type(p);
+                create_type(p, false);
             }
             (GRANT_KW, _) => {
-                grant(p);
+                grant(p, false);
             }
             _ => return,
         }
@@ -17703,12 +17803,12 @@ fn update(p: &mut Parser<'_>, m: Option<Marker>, semi_allowed: bool) -> Complete
     let m = m.unwrap_or_else(|| p.start());
     p.bump(UPDATE_KW);
     relation_name(p);
-    opt_for_portion_of(p);
+    let portion = opt_for_portion_of(p);
     // postgres parser has the same setup, it assumes the alias can never be
     // named `SET`
     if !p.at(SET_KW) {
         // [ [ AS ] alias ]
-        opt_optional_as_alias(p);
+        opt_alias_after_for_portion_of(p, portion);
     }
     set_clause(p);
     // [ FROM from_item [, ...] ]
@@ -17725,33 +17825,53 @@ fn update(p: &mut Parser<'_>, m: Option<Marker>, semi_allowed: bool) -> Complete
 
 // FOR PORTION OF column_name FROM expr TO expr [ [ AS ] alias ]
 // FOR PORTION OF column_name ( expr ) [ [ AS ] alias ]
-fn opt_for_portion_of(p: &mut Parser<'_>) {
+fn opt_for_portion_of(p: &mut Parser<'_>) -> Option<CompletedMarker> {
     if !p.at(FOR_KW) {
-        return;
+        return None;
     }
     let m = p.start();
     p.expect(FOR_KW);
     p.expect(PORTION_KW);
     p.expect(OF_KW);
     column_name_ref(p);
-    for_portion_of_target(p);
+    let target = for_portion_of_target(p);
     m.complete(p, FOR_PORTION_OF);
+    Some(target)
 }
 
-fn for_portion_of_target(p: &mut Parser<'_>) {
+fn for_portion_of_target(p: &mut Parser<'_>) -> CompletedMarker {
     let m = p.start();
     if p.eat(L_PAREN) {
         expr(p);
         p.expect(R_PAREN);
-        m.complete(p, PORTION_RANGE);
+        m.complete(p, PORTION_RANGE)
     } else {
         p.expect(FROM_KW);
         // start time
         expr(p);
         p.expect(TO_KW);
         // end time
-        expr(p);
-        m.complete(p, PORTION_FROM_TO);
+        expr_bp(
+            p,
+            1,
+            Restrictions {
+                bare_label: BareLabelBehavior::Allowed,
+                in_disabled: true,
+                ..Restrictions::default()
+            },
+        );
+        m.complete(p, PORTION_FROM_TO)
+    }
+}
+
+fn opt_alias_after_for_portion_of(p: &mut Parser<'_>, portion: Option<CompletedMarker>) {
+    let bare_label_allowed = portion.is_some_and(|cm| cm.kind() == PORTION_FROM_TO);
+    if bare_label_allowed && !p.at(AS_KW) && p.at_ts(BARE_COL_LABEL_FIRST) {
+        let m = p.start();
+        table_alias(p);
+        m.complete(p, OPTIONAL_AS_ALIAS);
+    } else {
+        opt_optional_as_alias(p);
     }
 }
 
@@ -17802,9 +17922,9 @@ fn delete(p: &mut Parser<'_>, m: Option<Marker>, semi_allowed: bool) -> Complete
     p.bump(DELETE_KW);
     p.expect(FROM_KW);
     relation_name(p);
-    opt_for_portion_of(p);
-    if !p.at(FOR_KW) {
-        opt_optional_as_alias(p);
+    let portion = opt_for_portion_of(p);
+    if !p.at(FOR_KW) && !p.at(USING_KW) {
+        opt_alias_after_for_portion_of(p, portion);
     }
     opt_using_clause(p);
     // [ WHERE condition | WHERE CURRENT OF cursor_name ]
@@ -18032,7 +18152,7 @@ fn drop_database(p: &mut Parser<'_>) -> CompletedMarker {
 //     [ WITH ( storage_parameter [= value] [, ... ] ) ]
 //     [ TABLESPACE tablespace_name ]
 //     [ WHERE predicate ]
-fn create_index(p: &mut Parser<'_>) -> CompletedMarker {
+fn create_index(p: &mut Parser<'_>, semi_allowed: bool) -> CompletedMarker {
     assert!(p.at(CREATE_KW));
     let m = p.start();
     p.bump(CREATE_KW);
@@ -18067,7 +18187,9 @@ fn create_index(p: &mut Parser<'_>) -> CompletedMarker {
     opt_with_params(p);
     opt_tablespace(p);
     opt_where_clause(p);
-    p.eat(SEMICOLON);
+    if semi_allowed {
+        p.eat(SEMICOLON);
+    }
     m.complete(p, CREATE_INDEX)
 }
 
@@ -18725,7 +18847,7 @@ fn param_list(p: &mut Parser<'_>, kind: ParamKind) {
 //     | sql_body
 //   } ...
 // https://www.postgresql.org/docs/17/sql-createfunction.html
-fn create_function(p: &mut Parser<'_>) -> CompletedMarker {
+fn create_function(p: &mut Parser<'_>, semi_allowed: bool) -> CompletedMarker {
     assert!(p.at(CREATE_KW));
     let m = p.start();
     // CREATE
@@ -18738,7 +18860,9 @@ fn create_function(p: &mut Parser<'_>) -> CompletedMarker {
     opt_ret_type(p);
     func_option_list(p, FuncOptionListKind::WithRoutineBody);
     opt_routine_body(p);
-    p.eat(SEMICOLON);
+    if semi_allowed {
+        p.eat(SEMICOLON);
+    }
     m.complete(p, CREATE_FUNCTION)
 }
 
@@ -18793,7 +18917,7 @@ fn opt_or_replace(p: &mut Parser<'_>) -> Option<CompletedMarker> {
 //
 // CREATE TYPE name
 // https://www.postgresql.org/docs/17/sql-createtype.html
-fn create_type(p: &mut Parser<'_>) -> CompletedMarker {
+fn create_type(p: &mut Parser<'_>, semi_allowed: bool) -> CompletedMarker {
     assert!(p.at(CREATE_KW));
     let m = p.start();
     p.bump(CREATE_KW);
@@ -18822,7 +18946,9 @@ fn create_type(p: &mut Parser<'_>) -> CompletedMarker {
         attribute_list(p);
         m.complete(p, BASE_TYPE);
     }
-    p.eat(SEMICOLON);
+    if semi_allowed {
+        p.eat(SEMICOLON);
+    }
     m.complete(p, CREATE_TYPE)
 }
 
@@ -19762,7 +19888,8 @@ fn def_arg(p: &mut Parser<'_>) {
     let m = p.start();
     let at_numeric =
         p.at_ts(NUMERIC_FIRST) || ((p.at(MINUS) || p.at(PLUS)) && p.nth_at_ts(1, NUMERIC_FIRST));
-    if opt_bool_literal(p)
+    let at_off_type = p.at(OFF_KW) && matches!(p.nth(1), DOT | L_BRACK | ARRAY_KW | PERCENT);
+    if (!at_off_type && opt_bool_literal(p))
         || opt_string_literal(p).is_some()
         || (at_numeric && opt_numeric_literal(p).is_some())
         || opt_op_or_opcall(p)

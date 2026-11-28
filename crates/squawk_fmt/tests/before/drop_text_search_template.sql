@@ -4,3 +4,5 @@ drop text search template if exists extraordinarily_long_schema_name.extraordina
 
 -- comments in every position
 drop /* text */ text /* search */ search /* template */ template /* if */ if /* exists */ exists /* template name */ public /* dot */ . simple_template /* behavior */ restrict /* end */;
+
+drop text search template if exists x, update, y cascade;

@@ -4803,4 +4803,84 @@ SOURCE_FILE
                   OPERATOR_KW "operator"
         R_PAREN ")"
     SEMICOLON ";"
+  WHITESPACE "\n\n"
+  CREATE_TABLE
+    CREATE_KW "create"
+    WHITESPACE " "
+    TABLE_KW "table"
+    WHITESPACE " "
+    TABLE_NAME
+      PATH
+        PATH_SEGMENT
+          IDENT "tp"
+    WHITESPACE " "
+    TABLE_ARG_LIST
+      L_PAREN "("
+      COLUMN
+        COLUMN_NAME
+          PERIOD_KW "period"
+        WHITESPACE " "
+        PATH_TYPE
+          PATH_REF
+            PATH_SEGMENT_REF
+              IDENT "int4range"
+      COMMA ","
+      WHITESPACE " "
+      UNIQUE_CONSTRAINT
+        UNIQUE_KW "unique"
+        WHITESPACE " "
+        INDEX_PARAMETERS
+          CONSTRAINT_COLUMN_REF_LIST
+            L_PAREN "("
+            COLUMN_NAME_REF
+              PERIOD_KW "period"
+            WHITESPACE " "
+            WITHOUT_OVERLAPS
+              WITHOUT_KW "without"
+              WHITESPACE " "
+              OVERLAPS_KW "overlaps"
+            R_PAREN ")"
+      R_PAREN ")"
+    SEMICOLON ";"
+  WHITESPACE "\n"
+  CREATE_TABLE
+    CREATE_KW "create"
+    WHITESPACE " "
+    TABLE_KW "table"
+    WHITESPACE " "
+    TABLE_NAME
+      PATH
+        PATH_SEGMENT
+          IDENT "tp"
+    WHITESPACE " "
+    TABLE_ARG_LIST
+      L_PAREN "("
+      COLUMN
+        COLUMN_NAME
+          PERIOD_KW "period"
+        WHITESPACE " "
+        PATH_TYPE
+          PATH_REF
+            PATH_SEGMENT_REF
+              IDENT "int4range"
+      COMMA ","
+      WHITESPACE " "
+      PRIMARY_KEY_CONSTRAINT
+        PRIMARY_KW "primary"
+        WHITESPACE " "
+        KEY_KW "key"
+        WHITESPACE " "
+        INDEX_PARAMETERS
+          CONSTRAINT_COLUMN_REF_LIST
+            L_PAREN "("
+            COLUMN_NAME_REF
+              PERIOD_KW "period"
+            WHITESPACE " "
+            WITHOUT_OVERLAPS
+              WITHOUT_KW "without"
+              WHITESPACE " "
+              OVERLAPS_KW "overlaps"
+            R_PAREN ")"
+      R_PAREN ")"
+    SEMICOLON ";"
   WHITESPACE "\n"

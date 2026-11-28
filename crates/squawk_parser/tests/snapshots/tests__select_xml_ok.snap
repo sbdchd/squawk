@@ -302,4 +302,194 @@ SOURCE_FILE
                     INT_KW "int"
           R_PAREN ")"
     SEMICOLON ";"
+  WHITESPACE "\n\n"
+  COMMENT "-- columns named no, xmlattributes and xmlnamespaces"
+  WHITESPACE "\n"
+  SELECT
+    SELECT_CLAUSE
+      SELECT_KW "select"
+      WHITESPACE " "
+      TARGET_LIST
+        TARGET
+          CALL_EXPR
+            XML_ROOT_FN
+              XMLROOT_KW "xmlroot"
+              L_PAREN "("
+              CAST_EXPR
+                PATH_TYPE
+                  PATH_REF
+                    PATH_SEGMENT_REF
+                      XML_KW "xml"
+                WHITESPACE " "
+                LITERAL
+                  STRING "'<foo/>'"
+              COMMA ","
+              WHITESPACE " "
+              XML_VERSION_EXPR
+                VERSION_KW "version"
+                WHITESPACE " "
+                NAME_REF
+                  NO_KW "no"
+              STANDALONE_YES
+                COMMA ","
+                WHITESPACE " "
+                STANDALONE_KW "standalone"
+                WHITESPACE " "
+                YES_KW "yes"
+              R_PAREN ")"
+    WHITESPACE " "
+    FROM_CLAUSE
+      FROM_KW "from"
+      WHITESPACE " "
+      PAREN_FROM_ITEM
+        PAREN_SELECT
+          L_PAREN "("
+          SELECT
+            SELECT_CLAUSE
+              SELECT_KW "select"
+              WHITESPACE " "
+              TARGET_LIST
+                TARGET
+                  LITERAL
+                    STRING "'1.0'"
+                  WHITESPACE " "
+                  AS_NAME
+                    AS_KW "as"
+                    WHITESPACE " "
+                    COLUMN_NAME
+                      NO_KW "no"
+          R_PAREN ")"
+        WHITESPACE " "
+        FROM_ALIAS
+          TABLE_ALIAS
+            IDENT "s"
+    SEMICOLON ";"
+  WHITESPACE "\n"
+  SELECT
+    SELECT_CLAUSE
+      SELECT_KW "select"
+      WHITESPACE " "
+      TARGET_LIST
+        TARGET
+          CALL_EXPR
+            XML_ELEMENT_FN
+              XMLELEMENT_KW "xmlelement"
+              L_PAREN "("
+              NAME_KW "name"
+              WHITESPACE " "
+              ELEMENT_TAG
+                IDENT "x"
+              COMMA ","
+              WHITESPACE " "
+              NAME_REF
+                XMLATTRIBUTES_KW "xmlattributes"
+              R_PAREN ")"
+    WHITESPACE " "
+    FROM_CLAUSE
+      FROM_KW "from"
+      WHITESPACE " "
+      PAREN_FROM_ITEM
+        PAREN_SELECT
+          L_PAREN "("
+          SELECT
+            SELECT_CLAUSE
+              SELECT_KW "select"
+              WHITESPACE " "
+              TARGET_LIST
+                TARGET
+                  LITERAL
+                    INT_NUMBER "1"
+                  WHITESPACE " "
+                  AS_NAME
+                    AS_KW "as"
+                    WHITESPACE " "
+                    COLUMN_NAME
+                      XMLATTRIBUTES_KW "xmlattributes"
+          R_PAREN ")"
+        WHITESPACE " "
+        FROM_ALIAS
+          TABLE_ALIAS
+            IDENT "t"
+    SEMICOLON ";"
+  WHITESPACE "\n"
+  SELECT
+    SELECT_CLAUSE
+      SELECT_KW "select"
+      WHITESPACE " "
+      TARGET_LIST
+        TARGET
+          STAR "*"
+    WHITESPACE " "
+    FROM_CLAUSE
+      FROM_KW "from"
+      WHITESPACE " "
+      XML_TABLE_FROM_ITEM
+        XML_TABLE
+          XMLTABLE_KW "xmltable"
+          L_PAREN "("
+          XML_ROW_PASSING_CLAUSE
+            NAME_REF
+              XMLNAMESPACES_KW "xmlnamespaces"
+            WHITESPACE " "
+            PASSING_KW "passing"
+            WHITESPACE " "
+            XML_PASSING_DOC
+              NAME_REF
+                IDENT "x"
+          WHITESPACE " "
+          XML_TABLE_COLUMN_LIST
+            COLUMNS_KW "columns"
+            WHITESPACE " "
+            XML_TABLE_COLUMN
+              COLUMN_NAME
+                IDENT "a"
+              WHITESPACE " "
+              PATH_TYPE
+                PATH_REF
+                  PATH_SEGMENT_REF
+                    INT_KW "int"
+          R_PAREN ")"
+    SEMICOLON ";"
+  WHITESPACE "\n"
+  SELECT
+    SELECT_CLAUSE
+      SELECT_KW "select"
+    WHITESPACE " "
+    FROM_CLAUSE
+      FROM_KW "from"
+      WHITESPACE " "
+      XML_TABLE_FROM_ITEM
+        XML_TABLE
+          XMLTABLE_KW "xmltable"
+          L_PAREN "("
+          XML_ROW_PASSING_CLAUSE
+            LITERAL
+              STRING "'x'"
+            WHITESPACE " "
+            PASSING_KW "passing"
+            WHITESPACE " "
+            XML_PASSING_DOC
+              CALL_EXPR
+                NAME_REF
+                  OPERATOR_KW "operator"
+                ARG_LIST
+                  L_PAREN "("
+                  ARG
+                    NAME_REF
+                      IDENT "x"
+                  R_PAREN ")"
+          WHITESPACE " "
+          XML_TABLE_COLUMN_LIST
+            COLUMNS_KW "columns"
+            WHITESPACE " "
+            XML_TABLE_COLUMN
+              COLUMN_NAME
+                IDENT "x"
+              WHITESPACE " "
+              PATH_TYPE
+                PATH_REF
+                  PATH_SEGMENT_REF
+                    INT_KW "int"
+          R_PAREN ")"
+    SEMICOLON ";"
   WHITESPACE "\n"

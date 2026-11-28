@@ -12,3 +12,5 @@ drop text search configuration if exists
 drop /* text */ text /* search */ search /* configuration */ configuration /* if */ if /* exists */ exists
   /* configuration */ public /* dot */ .english
   /* behavior */ restrict /* end */;
+
+drop text search configuration x, update;

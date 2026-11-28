@@ -36,3 +36,9 @@ from xmltable(
 select xmlexists('/a' passing by);
 select * from xmltable('/a' passing by columns a int);
 select * from xmltable('/a' passing by ref by columns a int);
+
+-- columns named no, xmlattributes and xmlnamespaces
+select xmlroot(xml '<foo/>', version no, standalone yes) from (select '1.0' as no) s;
+select xmlelement(name x, xmlattributes) from (select 1 as xmlattributes) t;
+select * from xmltable(xmlnamespaces passing x columns a int);
+select from xmltable('x' passing operator(x) columns x int);

@@ -101,3 +101,6 @@ create table default_expression_comments (a int /* before default */ default /* 
 create table default_subquery (a int default (select count(*) from an_extraordinarily_long_table_name_that_forces_the_subquery_to_wrap));
 
 create table t (a int) with (fillfactor = operator);
+
+create table tp (period int4range, unique (period without overlaps));
+create table tp (period int4range, primary key (period without overlaps));

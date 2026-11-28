@@ -5,3 +5,10 @@ alter user reporting_application_user with superuser createdb createrole login r
 alter user reporting_application_user rename /* to */ to /* target */ renamed_reporting_application_user;
 
 alter user all in database analytics reset /* all */ all;
+
+alter user u password 'x';
+select 1;
+alter user u superuser;
+select 1;
+alter user u with password 'x';
+select 1;

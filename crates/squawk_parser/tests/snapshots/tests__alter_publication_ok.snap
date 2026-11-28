@@ -489,4 +489,35 @@ SOURCE_FILE
         WHITESPACE " "
         SEQUENCES_KW "sequences"
     SEMICOLON ";"
+  WHITESPACE "\n\n"
+  ALTER_PUBLICATION
+    ALTER_KW "alter"
+    WHITESPACE " "
+    PUBLICATION_KW "publication"
+    WHITESPACE " "
+    PUBLICATION_REF
+      IDENT "p"
+    WHITESPACE " "
+    SET_OPTIONS
+      SET_KW "set"
+      WHITESPACE " "
+      ATTRIBUTE_LIST
+        L_PAREN "("
+        ATTRIBUTE_OPTION
+          ATTRIBUTE_NAME
+            IDENT "publish"
+          WHITESPACE " "
+          EQ "="
+          WHITESPACE " "
+          ATTRIBUTE_VALUE
+            PATH_TYPE
+              PATH_REF
+                PATH_REF
+                  PATH_SEGMENT_REF
+                    OFF_KW "off"
+                DOT "."
+                PATH_SEGMENT_REF
+                  IDENT "x"
+        R_PAREN ")"
+    SEMICOLON ";"
   WHITESPACE "\n"

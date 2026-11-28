@@ -60,3 +60,6 @@ create view v as (with x as (select 1) select * from x);
 create local temp view v as select 1;
 create global temporary recursive view v (a) as select 1;
 create or replace local temp view v as select 1;
+
+create view v as select '01:00'::time with check option;
+create view v as select '01:00'::timestamp with local check option;

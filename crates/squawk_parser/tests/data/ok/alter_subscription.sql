@@ -35,3 +35,5 @@ alter subscription s owner to current_user;
 -- rename
 alter subscription s rename to t;
 
+
+alter subscription x set (x = off array);

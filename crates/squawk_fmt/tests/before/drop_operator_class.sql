@@ -4,3 +4,5 @@ drop operator class if exists extraordinarily_long_schema_name.extraordinarily_l
 
 -- comments in every position
 drop /* operator */ operator /* class */ class /* if */ if /* exists */ exists /* class name */ public /* dot */ . text_pattern_ops /* using */ using /* method */ btree /* behavior */ restrict /* end */;
+
+drop operator class.# (int, int);

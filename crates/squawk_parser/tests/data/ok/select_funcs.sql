@@ -497,3 +497,13 @@ select * from position('a' in 'b') with ordinality as p;
 select * from trim(both 'a' from 'b');
 
 select substring();
+
+-- time with/without followed by something other than time zone
+select json_objectagg('a' value '01:00'::time without unique keys);
+select json_object('a' value '01:00'::time with unique keys);
+select json_query('{}', '$' returning timestamp without wrapper);
+select json_query('{}', '$' returning time with wrapper);
+
+-- columns named values and nested
+select json_array(values) from (select 1 as values) t;
+select * from json_table('[]', '$' columns (nested int path '$'));

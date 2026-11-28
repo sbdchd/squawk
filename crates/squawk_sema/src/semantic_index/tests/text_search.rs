@@ -175,3 +175,24 @@ drop text search dictionary d2;
       ╰╴                            ━━
     ");
 }
+
+#[test]
+fn drop_text_search_duplicate_names() {
+    assert_snapshot!(check("
+create text search dictionary d (template = simple);
+create text search configuration c (copy = english);
+drop text search dictionary d, d;
+drop text search configuration c, c;
+drop text search dictionary d;
+drop text search configuration c;
+"), @"
+    error: text search dictionary `d` does not exist
+      ╭▸ 
+    6 │ drop text search dictionary d;
+      ╰╴                            ━
+    error: text search configuration `c` does not exist
+      ╭▸ 
+    7 │ drop text search configuration c;
+      ╰╴                               ━
+    ");
+}

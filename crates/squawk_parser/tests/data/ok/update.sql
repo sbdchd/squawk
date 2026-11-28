@@ -111,3 +111,5 @@ UPDATE t FOR PORTION OF valid_at FROM '2024-01-01' TO '2025-01-01' SET x = 1;
 
 -- for_portion_of_range
 UPDATE t FOR PORTION OF valid_at (period) SET x = 1;
+
+update x for portion of x from 1 to 2 in set x = 1;

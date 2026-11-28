@@ -6056,6 +6056,47 @@ fn build_aggregate_sig<'a>(ctx: &Ctx, aggregate: &ast::Aggregate) -> Doc<'a> {
 
 fn build_security_label_object<'a>(ctx: &Ctx, object: ast::SecurityLabelObject) -> Doc<'a> {
     match object {
+        ast::SecurityLabelObject::ObjectAccessMethod(node) => {
+            build_extension_member_object(ctx, ast::ExtensionMemberObject::ObjectAccessMethod(node))
+        }
+        ast::SecurityLabelObject::ObjectCollation(node) => {
+            build_extension_member_object(ctx, ast::ExtensionMemberObject::ObjectCollation(node))
+        }
+        ast::SecurityLabelObject::ObjectConversion(node) => {
+            build_extension_member_object(ctx, ast::ExtensionMemberObject::ObjectConversion(node))
+        }
+        ast::SecurityLabelObject::ObjectExtension(node) => {
+            build_extension_member_object(ctx, ast::ExtensionMemberObject::ObjectExtension(node))
+        }
+        ast::SecurityLabelObject::ObjectForeignDataWrapper(node) => build_extension_member_object(
+            ctx,
+            ast::ExtensionMemberObject::ObjectForeignDataWrapper(node),
+        ),
+        ast::SecurityLabelObject::ObjectIndex(node) => {
+            build_extension_member_object(ctx, ast::ExtensionMemberObject::ObjectIndex(node))
+        }
+        ast::SecurityLabelObject::ObjectServer(node) => {
+            build_extension_member_object(ctx, ast::ExtensionMemberObject::ObjectServer(node))
+        }
+        ast::SecurityLabelObject::ObjectStatistics(node) => {
+            build_extension_member_object(ctx, ast::ExtensionMemberObject::ObjectStatistics(node))
+        }
+        ast::SecurityLabelObject::ObjectTextSearchConfig(node) => build_extension_member_object(
+            ctx,
+            ast::ExtensionMemberObject::ObjectTextSearchConfig(node),
+        ),
+        ast::SecurityLabelObject::ObjectTextSearchDict(node) => build_extension_member_object(
+            ctx,
+            ast::ExtensionMemberObject::ObjectTextSearchDict(node),
+        ),
+        ast::SecurityLabelObject::ObjectTextSearchParser(node) => build_extension_member_object(
+            ctx,
+            ast::ExtensionMemberObject::ObjectTextSearchParser(node),
+        ),
+        ast::SecurityLabelObject::ObjectTextSearchTemplate(node) => build_extension_member_object(
+            ctx,
+            ast::ExtensionMemberObject::ObjectTextSearchTemplate(node),
+        ),
         ast::SecurityLabelObject::ObjectAggregate(node) => {
             let value = node
                 .aggregate()
@@ -14155,7 +14196,7 @@ fn build_drop_conversion<'a>(ctx: &Ctx, stmt: &ast::DropConversion) -> Doc<'a> {
         (stmt.conversion_token(), "conversion"),
     ]);
     doc = append_if_exists(doc, stmt.if_exists());
-    doc = append_nested_path_ref(ctx, doc, stmt.conversion_ref());
+    doc = append_path_ref_list(ctx, doc, stmt.conversion_refs());
     append_drop_behavior(ctx, doc, stmt.drop_behavior())
         .group()
         .append(build_semicolon(stmt.semicolon_token()))
@@ -14453,7 +14494,7 @@ fn build_drop_property_graph<'a>(ctx: &Ctx, stmt: &ast::DropPropertyGraph) -> Do
         (stmt.graph_token(), "graph"),
     ]);
     doc = append_if_exists(doc, stmt.if_exists());
-    doc = append_nested_path_ref(ctx, doc, stmt.property_graph_ref());
+    doc = append_path_ref_list(ctx, doc, stmt.property_graph_refs());
     append_drop_behavior(ctx, doc, stmt.drop_behavior())
         .group()
         .append(build_semicolon(stmt.semicolon_token()))
@@ -14586,7 +14627,7 @@ fn build_drop_text_search_config<'a>(ctx: &Ctx, stmt: &ast::DropTextSearchConfig
         (stmt.configuration_token(), "configuration"),
     ]);
     doc = append_if_exists(doc, stmt.if_exists());
-    doc = append_nested_path_ref(ctx, doc, stmt.text_search_configuration_ref());
+    doc = append_path_ref_list(ctx, doc, stmt.text_search_configuration_refs());
     append_drop_behavior(ctx, doc, stmt.drop_behavior())
         .group()
         .append(build_semicolon(stmt.semicolon_token()))
@@ -14600,7 +14641,7 @@ fn build_drop_text_search_dict<'a>(ctx: &Ctx, stmt: &ast::DropTextSearchDict) ->
         (stmt.dictionary_token(), "dictionary"),
     ]);
     doc = append_if_exists(doc, stmt.if_exists());
-    doc = append_nested_path_ref(ctx, doc, stmt.text_search_dictionary_ref());
+    doc = append_path_ref_list(ctx, doc, stmt.text_search_dictionary_refs());
     append_drop_behavior(ctx, doc, stmt.drop_behavior())
         .group()
         .append(build_semicolon(stmt.semicolon_token()))
@@ -14614,7 +14655,7 @@ fn build_drop_text_search_parser<'a>(ctx: &Ctx, stmt: &ast::DropTextSearchParser
         (stmt.parser_token(), "parser"),
     ]);
     doc = append_if_exists(doc, stmt.if_exists());
-    doc = append_nested_path_ref(ctx, doc, stmt.text_search_parser_ref());
+    doc = append_path_ref_list(ctx, doc, stmt.text_search_parser_refs());
     append_drop_behavior(ctx, doc, stmt.drop_behavior())
         .group()
         .append(build_semicolon(stmt.semicolon_token()))
@@ -14628,7 +14669,7 @@ fn build_drop_text_search_template<'a>(ctx: &Ctx, stmt: &ast::DropTextSearchTemp
         (stmt.template_token(), "template"),
     ]);
     doc = append_if_exists(doc, stmt.if_exists());
-    doc = append_nested_path_ref(ctx, doc, stmt.text_search_template_ref());
+    doc = append_path_ref_list(ctx, doc, stmt.text_search_template_refs());
     append_drop_behavior(ctx, doc, stmt.drop_behavior())
         .group()
         .append(build_semicolon(stmt.semicolon_token()))

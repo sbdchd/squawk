@@ -1104,7 +1104,7 @@ SELECT * FROM empsalary INNER JOIN tenk1 ON row_number() OVER (ORDER BY salary) 
 
 SELECT rank() OVER (ORDER BY 1), count(*) FROM empsalary GROUP BY 1;
 
-SELECT * FROM rank() OVER (ORDER BY random());
+-- SELECT * FROM rank() OVER (ORDER BY random());
 
 DELETE FROM empsalary WHERE (rank() OVER (ORDER BY random())) > 10;
 

@@ -1038,4 +1038,258 @@ SOURCE_FILE
     LITERAL
       STRING "'a'"
     SEMICOLON ";"
+  WHITESPACE "\n\n"
+  SECURITY_LABEL
+    SECURITY_KW "security"
+    WHITESPACE " "
+    LABEL_KW "label"
+    WHITESPACE " "
+    ON_KW "on"
+    WHITESPACE " "
+    OBJECT_STATISTICS
+      STATISTICS_KW "statistics"
+      WHITESPACE " "
+      STATISTICS_REF
+        PATH_REF
+          PATH_SEGMENT_REF
+            IDENT "s"
+    WHITESPACE " "
+    IS_KW "is"
+    WHITESPACE " "
+    NULL_KW "null"
+    SEMICOLON ";"
+  WHITESPACE "\n"
+  SECURITY_LABEL
+    SECURITY_KW "security"
+    WHITESPACE " "
+    LABEL_KW "label"
+    WHITESPACE " "
+    ON_KW "on"
+    WHITESPACE " "
+    OBJECT_FOREIGN_DATA_WRAPPER
+      FOREIGN_KW "foreign"
+      WHITESPACE " "
+      DATA_KW "data"
+      WHITESPACE " "
+      WRAPPER_KW "wrapper"
+      WHITESPACE " "
+      FOREIGN_DATA_WRAPPER_REF
+        IDENT "w"
+    WHITESPACE " "
+    IS_KW "is"
+    WHITESPACE " "
+    NULL_KW "null"
+    SEMICOLON ";"
+  WHITESPACE "\n"
+  SECURITY_LABEL
+    SECURITY_KW "security"
+    WHITESPACE " "
+    LABEL_KW "label"
+    WHITESPACE " "
+    ON_KW "on"
+    WHITESPACE " "
+    OBJECT_SERVER
+      SERVER_KW "server"
+      WHITESPACE " "
+      SERVER_REF
+        IDENT "s"
+    WHITESPACE " "
+    IS_KW "is"
+    WHITESPACE " "
+    NULL_KW "null"
+    SEMICOLON ";"
+  WHITESPACE "\n"
+  SECURITY_LABEL
+    SECURITY_KW "security"
+    WHITESPACE " "
+    LABEL_KW "label"
+    WHITESPACE " "
+    ON_KW "on"
+    WHITESPACE " "
+    OBJECT_ACCESS_METHOD
+      ACCESS_KW "access"
+      WHITESPACE " "
+      METHOD_KW "method"
+      WHITESPACE " "
+      ACCESS_METHOD_REF
+        IDENT "a"
+    WHITESPACE " "
+    IS_KW "is"
+    WHITESPACE " "
+    NULL_KW "null"
+    SEMICOLON ";"
+  WHITESPACE "\n"
+  SECURITY_LABEL
+    SECURITY_KW "security"
+    WHITESPACE " "
+    LABEL_KW "label"
+    WHITESPACE " "
+    ON_KW "on"
+    WHITESPACE " "
+    OBJECT_COLLATION
+      COLLATION_KW "collation"
+      WHITESPACE " "
+      COLLATION_REF
+        PATH_REF
+          PATH_SEGMENT_REF
+            IDENT "c"
+    WHITESPACE " "
+    IS_KW "is"
+    WHITESPACE " "
+    NULL_KW "null"
+    SEMICOLON ";"
+  WHITESPACE "\n"
+  SECURITY_LABEL
+    SECURITY_KW "security"
+    WHITESPACE " "
+    LABEL_KW "label"
+    WHITESPACE " "
+    ON_KW "on"
+    WHITESPACE " "
+    OBJECT_CONVERSION
+      CONVERSION_KW "conversion"
+      WHITESPACE " "
+      CONVERSION_REF
+        PATH_REF
+          PATH_SEGMENT_REF
+            IDENT "c"
+    WHITESPACE " "
+    IS_KW "is"
+    WHITESPACE " "
+    NULL_KW "null"
+    SEMICOLON ";"
+  WHITESPACE "\n"
+  SECURITY_LABEL
+    SECURITY_KW "security"
+    WHITESPACE " "
+    LABEL_KW "label"
+    WHITESPACE " "
+    ON_KW "on"
+    WHITESPACE " "
+    OBJECT_EXTENSION
+      EXTENSION_KW "extension"
+      WHITESPACE " "
+      EXTENSION_REF
+        IDENT "e"
+    WHITESPACE " "
+    IS_KW "is"
+    WHITESPACE " "
+    NULL_KW "null"
+    SEMICOLON ";"
+  WHITESPACE "\n"
+  SECURITY_LABEL
+    SECURITY_KW "security"
+    WHITESPACE " "
+    LABEL_KW "label"
+    WHITESPACE " "
+    ON_KW "on"
+    WHITESPACE " "
+    OBJECT_INDEX
+      INDEX_KW "index"
+      WHITESPACE " "
+      INDEX_REF
+        PATH_REF
+          PATH_SEGMENT_REF
+            IDENT "i"
+    WHITESPACE " "
+    IS_KW "is"
+    WHITESPACE " "
+    NULL_KW "null"
+    SEMICOLON ";"
+  WHITESPACE "\n"
+  SECURITY_LABEL
+    SECURITY_KW "security"
+    WHITESPACE " "
+    LABEL_KW "label"
+    WHITESPACE " "
+    ON_KW "on"
+    WHITESPACE " "
+    OBJECT_TEXT_SEARCH_CONFIG
+      TEXT_KW "text"
+      WHITESPACE " "
+      SEARCH_KW "search"
+      WHITESPACE " "
+      CONFIGURATION_KW "configuration"
+      WHITESPACE " "
+      TEXT_SEARCH_CONFIGURATION_REF
+        PATH_REF
+          PATH_SEGMENT_REF
+            IDENT "c"
+    WHITESPACE " "
+    IS_KW "is"
+    WHITESPACE " "
+    NULL_KW "null"
+    SEMICOLON ";"
+  WHITESPACE "\n"
+  SECURITY_LABEL
+    SECURITY_KW "security"
+    WHITESPACE " "
+    LABEL_KW "label"
+    WHITESPACE " "
+    ON_KW "on"
+    WHITESPACE " "
+    OBJECT_TEXT_SEARCH_DICT
+      TEXT_KW "text"
+      WHITESPACE " "
+      SEARCH_KW "search"
+      WHITESPACE " "
+      DICTIONARY_KW "dictionary"
+      WHITESPACE " "
+      TEXT_SEARCH_DICTIONARY_REF
+        PATH_REF
+          PATH_SEGMENT_REF
+            IDENT "d"
+    WHITESPACE " "
+    IS_KW "is"
+    WHITESPACE " "
+    NULL_KW "null"
+    SEMICOLON ";"
+  WHITESPACE "\n"
+  SECURITY_LABEL
+    SECURITY_KW "security"
+    WHITESPACE " "
+    LABEL_KW "label"
+    WHITESPACE " "
+    ON_KW "on"
+    WHITESPACE " "
+    OBJECT_TEXT_SEARCH_PARSER
+      TEXT_KW "text"
+      WHITESPACE " "
+      SEARCH_KW "search"
+      WHITESPACE " "
+      PARSER_KW "parser"
+      WHITESPACE " "
+      TEXT_SEARCH_PARSER_REF
+        PATH_REF
+          PATH_SEGMENT_REF
+            IDENT "p"
+    WHITESPACE " "
+    IS_KW "is"
+    WHITESPACE " "
+    NULL_KW "null"
+    SEMICOLON ";"
+  WHITESPACE "\n"
+  SECURITY_LABEL
+    SECURITY_KW "security"
+    WHITESPACE " "
+    LABEL_KW "label"
+    WHITESPACE " "
+    ON_KW "on"
+    WHITESPACE " "
+    OBJECT_TEXT_SEARCH_TEMPLATE
+      TEXT_KW "text"
+      WHITESPACE " "
+      SEARCH_KW "search"
+      WHITESPACE " "
+      TEMPLATE_KW "template"
+      WHITESPACE " "
+      TEXT_SEARCH_TEMPLATE_REF
+        PATH_REF
+          PATH_SEGMENT_REF
+            IDENT "t"
+    WHITESPACE " "
+    IS_KW "is"
+    WHITESPACE " "
+    NULL_KW "null"
+    SEMICOLON ";"
   WHITESPACE "\n"

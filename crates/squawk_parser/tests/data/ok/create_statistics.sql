@@ -15,3 +15,5 @@ CREATE STATISTICS s2 (mcv) ON a, b FROM t2;
 -- docs_3
 CREATE STATISTICS s3 (ndistinct) ON date_trunc('month', a), date_trunc('day', a) FROM t3;
 
+
+create statistics on operator(x => 1, y => 2) from x;

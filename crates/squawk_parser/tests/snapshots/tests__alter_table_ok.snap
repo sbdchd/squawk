@@ -4334,4 +4334,72 @@ SOURCE_FILE
               EQ "="
           R_PAREN ")"
     SEMICOLON ";"
+  WHITESPACE "\n\n"
+  ALTER_TABLE
+    ALTER_KW "alter"
+    WHITESPACE " "
+    TABLE_KW "table"
+    WHITESPACE " "
+    TABLE_RELATION_NAME
+      TABLE_NAME_REF
+        PATH_REF
+          PATH_SEGMENT_REF
+            IDENT "t"
+    WHITESPACE " "
+    SET_OPTIONS
+      SET_KW "set"
+      WHITESPACE " "
+      ATTRIBUTE_LIST
+        L_PAREN "("
+        ATTRIBUTE_OPTION
+          ATTRIBUTE_NAME
+            IDENT "fillfactor"
+          WHITESPACE " "
+          EQ "="
+          WHITESPACE " "
+          ATTRIBUTE_VALUE
+            PATH_TYPE
+              PATH_REF
+                PATH_REF
+                  PATH_SEGMENT_REF
+                    OFF_KW "off"
+                DOT "."
+                PATH_SEGMENT_REF
+                  IDENT "x"
+        R_PAREN ")"
+    SEMICOLON ";"
+  WHITESPACE "\n"
+  ALTER_TABLE
+    ALTER_KW "alter"
+    WHITESPACE " "
+    TABLE_KW "table"
+    WHITESPACE " "
+    TABLE_RELATION_NAME
+      TABLE_NAME_REF
+        PATH_REF
+          PATH_SEGMENT_REF
+            IDENT "x"
+    WHITESPACE " "
+    SET_OPTIONS
+      SET_KW "set"
+      WHITESPACE " "
+      ATTRIBUTE_LIST
+        L_PAREN "("
+        ATTRIBUTE_OPTION
+          ATTRIBUTE_NAME
+            IDENT "fillfactor"
+          WHITESPACE " "
+          EQ "="
+          WHITESPACE " "
+          ATTRIBUTE_VALUE
+            ARRAY_TYPE
+              PATH_TYPE
+                PATH_REF
+                  PATH_SEGMENT_REF
+                    OFF_KW "off"
+              ARRAY_BOUND
+                L_BRACK "["
+                R_BRACK "]"
+        R_PAREN ")"
+    SEMICOLON ";"
   WHITESPACE "\n"

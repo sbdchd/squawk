@@ -763,4 +763,43 @@ SOURCE_FILE
       SCHEMA_REF
         IDENT "s"
     SEMICOLON ";"
-  WHITESPACE "\n\n"
+  WHITESPACE "\n\n\n"
+  ALTER_OPERATOR
+    ALTER_KW "alter"
+    WHITESPACE " "
+    OPERATOR_KW "operator"
+    WHITESPACE " "
+    OP_SIG
+      OP
+        PATH_REF
+          PATH_REF
+            PATH_SEGMENT_REF
+              FAMILY_KW "family"
+          DOT "."
+        CUSTOM_OP
+          MINUS "-"
+          R_ANGLE ">"
+      WHITESPACE " "
+      L_PAREN "("
+      PATH_TYPE
+        PATH_REF
+          PATH_SEGMENT_REF
+            INT_KW "int"
+      COMMA ","
+      WHITESPACE " "
+      PATH_TYPE
+        PATH_REF
+          PATH_SEGMENT_REF
+            INT_KW "int"
+      R_PAREN ")"
+    WHITESPACE " "
+    OWNER_TO
+      OWNER_KW "owner"
+      WHITESPACE " "
+      TO_KW "to"
+      WHITESPACE " "
+      ROLE_REF
+        ROLE_NAME_REF
+          IDENT "x"
+    SEMICOLON ";"
+  WHITESPACE "\n"

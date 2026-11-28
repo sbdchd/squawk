@@ -7862,4 +7862,846 @@ SOURCE_FILE
               VALUES_KW "values"
             R_PAREN ")"
     SEMICOLON ";"
+  WHITESPACE "\n\n"
+  COMMENT "-- unaliased subquery before a set operation"
+  WHITESPACE "\n"
+  COMPOUND_SELECT
+    SELECT
+      SELECT_CLAUSE
+        SELECT_KW "select"
+        WHITESPACE " "
+        TARGET_LIST
+          TARGET
+            STAR "*"
+      WHITESPACE " "
+      FROM_CLAUSE
+        FROM_KW "from"
+        WHITESPACE " "
+        PAREN_FROM_ITEM
+          PAREN_SELECT
+            L_PAREN "("
+            SELECT
+              SELECT_CLAUSE
+                SELECT_KW "select"
+                WHITESPACE " "
+                TARGET_LIST
+                  TARGET
+                    LITERAL
+                      INT_NUMBER "1"
+            R_PAREN ")"
+    WHITESPACE " "
+    UNION
+      UNION_KW "union"
+    WHITESPACE " "
+    SELECT
+      SELECT_CLAUSE
+        SELECT_KW "select"
+        WHITESPACE " "
+        TARGET_LIST
+          TARGET
+            LITERAL
+              INT_NUMBER "2"
+    SEMICOLON ";"
+  WHITESPACE "\n"
+  COMPOUND_SELECT
+    SELECT
+      SELECT_CLAUSE
+        SELECT_KW "select"
+        WHITESPACE " "
+        TARGET_LIST
+          TARGET
+            NAME_REF
+              IDENT "x"
+      WHITESPACE " "
+      FROM_CLAUSE
+        FROM_KW "from"
+        WHITESPACE " "
+        PAREN_FROM_ITEM
+          PAREN_SELECT
+            L_PAREN "("
+            TABLE
+              TABLE_KW "table"
+              WHITESPACE " "
+              RELATION_NAME
+                RELATION_NAME_REF
+                  PATH_REF
+                    PATH_SEGMENT_REF
+                      IDENT "x"
+            R_PAREN ")"
+    WHITESPACE " "
+    EXCEPT
+      EXCEPT_KW "except"
+    WHITESPACE " "
+    TABLE
+      TABLE_KW "table"
+      WHITESPACE " "
+      RELATION_NAME
+        RELATION_NAME_REF
+          PATH_REF
+            PATH_SEGMENT_REF
+              IDENT "x"
+    SEMICOLON ";"
+  WHITESPACE "\n"
+  COMPOUND_SELECT
+    SELECT
+      SELECT_CLAUSE
+        SELECT_KW "select"
+        WHITESPACE " "
+        TARGET_LIST
+          TARGET
+            STAR "*"
+      WHITESPACE " "
+      FROM_CLAUSE
+        FROM_KW "from"
+        WHITESPACE " "
+        RELATION_FROM_ITEM
+          RELATION_NAME_REF
+            PATH_REF
+              PATH_SEGMENT_REF
+                IDENT "t"
+        COMMA ","
+        WHITESPACE " "
+        PAREN_FROM_ITEM
+          PAREN_SELECT
+            L_PAREN "("
+            SELECT
+              SELECT_CLAUSE
+                SELECT_KW "select"
+                WHITESPACE " "
+                TARGET_LIST
+                  TARGET
+                    LITERAL
+                      INT_NUMBER "1"
+            R_PAREN ")"
+    WHITESPACE " "
+    UNION
+      UNION_KW "union"
+    WHITESPACE " "
+    SELECT
+      SELECT_CLAUSE
+        SELECT_KW "select"
+        WHITESPACE " "
+        TARGET_LIST
+          TARGET
+            LITERAL
+              INT_NUMBER "1"
+          COMMA ","
+          WHITESPACE " "
+          TARGET
+            LITERAL
+              INT_NUMBER "2"
+    SEMICOLON ";"
+  WHITESPACE "\n"
+  COMPOUND_SELECT
+    SELECT
+      SELECT_CLAUSE
+        SELECT_KW "select"
+        WHITESPACE " "
+        TARGET_LIST
+          TARGET
+            STAR "*"
+      WHITESPACE " "
+      FROM_CLAUSE
+        FROM_KW "from"
+        WHITESPACE " "
+        PAREN_FROM_ITEM
+          LATERAL_KW "lateral"
+          WHITESPACE " "
+          PAREN_SELECT
+            L_PAREN "("
+            SELECT
+              SELECT_CLAUSE
+                SELECT_KW "select"
+                WHITESPACE " "
+                TARGET_LIST
+                  TARGET
+                    LITERAL
+                      INT_NUMBER "1"
+            R_PAREN ")"
+    WHITESPACE " "
+    UNION
+      UNION_KW "union"
+      WHITESPACE " "
+      ALL
+        ALL_KW "all"
+    WHITESPACE " "
+    SELECT
+      SELECT_CLAUSE
+        SELECT_KW "select"
+        WHITESPACE " "
+        TARGET_LIST
+          TARGET
+            LITERAL
+              INT_NUMBER "2"
+    SEMICOLON ";"
+  WHITESPACE "\n\n"
+  COMMENT "-- normalize in from"
+  WHITESPACE "\n"
+  SELECT
+    SELECT_CLAUSE
+      SELECT_KW "select"
+      WHITESPACE " "
+      TARGET_LIST
+        TARGET
+          STAR "*"
+    WHITESPACE " "
+    FROM_CLAUSE
+      FROM_KW "from"
+      WHITESPACE " "
+      FUNCTION_FROM_ITEM
+        CALL_EXPR
+          NORMALIZE_FN
+            NORMALIZE_KW "normalize"
+            L_PAREN "("
+            LITERAL
+              STRING "'abc'"
+            R_PAREN ")"
+    SEMICOLON ";"
+  WHITESPACE "\n"
+  SELECT
+    SELECT_CLAUSE
+      SELECT_KW "select"
+      WHITESPACE " "
+      TARGET_LIST
+        TARGET
+          STAR "*"
+    WHITESPACE " "
+    FROM_CLAUSE
+      FROM_KW "from"
+      WHITESPACE " "
+      RELATION_FROM_ITEM
+        RELATION_NAME_REF
+          PATH_REF
+            PATH_SEGMENT_REF
+              IDENT "t"
+      COMMA ","
+      WHITESPACE " "
+      FUNCTION_FROM_ITEM
+        LATERAL_KW "lateral"
+        WHITESPACE " "
+        CALL_EXPR
+          NORMALIZE_FN
+            NORMALIZE_KW "normalize"
+            L_PAREN "("
+            LITERAL
+              STRING "'a'"
+            R_PAREN ")"
+    SEMICOLON ";"
+  WHITESPACE "\n\n"
+  COMMENT "-- table aliases named filter, within, ignore, respect and over after a function"
+  WHITESPACE "\n"
+  SELECT
+    SELECT_CLAUSE
+      SELECT_KW "select"
+      WHITESPACE " "
+      TARGET_LIST
+        TARGET
+          STAR "*"
+    WHITESPACE " "
+    FROM_CLAUSE
+      FROM_KW "from"
+      WHITESPACE " "
+      FUNCTION_FROM_ITEM
+        CALL_EXPR
+          NAME_REF
+            IDENT "generate_series"
+          ARG_LIST
+            L_PAREN "("
+            ARG
+              LITERAL
+                INT_NUMBER "1"
+            COMMA ","
+            WHITESPACE " "
+            ARG
+              LITERAL
+                INT_NUMBER "2"
+            R_PAREN ")"
+        WHITESPACE " "
+        FROM_ALIAS
+          TABLE_ALIAS
+            FILTER_KW "filter"
+          WHITESPACE " "
+          COLUMN_LIST
+            L_PAREN "("
+            COLUMN_NAME
+              IDENT "a"
+            R_PAREN ")"
+    SEMICOLON ";"
+  WHITESPACE "\n"
+  SELECT
+    SELECT_CLAUSE
+      SELECT_KW "select"
+      WHITESPACE " "
+      TARGET_LIST
+        TARGET
+          STAR "*"
+    WHITESPACE " "
+    FROM_CLAUSE
+      FROM_KW "from"
+      WHITESPACE " "
+      FUNCTION_FROM_ITEM
+        CALL_EXPR
+          NAME_REF
+            IDENT "generate_series"
+          ARG_LIST
+            L_PAREN "("
+            ARG
+              LITERAL
+                INT_NUMBER "1"
+            COMMA ","
+            WHITESPACE " "
+            ARG
+              LITERAL
+                INT_NUMBER "2"
+            R_PAREN ")"
+        WHITESPACE " "
+        FROM_ALIAS
+          TABLE_ALIAS
+            FILTER_KW "filter"
+    SEMICOLON ";"
+  WHITESPACE "\n"
+  SELECT
+    SELECT_CLAUSE
+      SELECT_KW "select"
+      WHITESPACE " "
+      TARGET_LIST
+        TARGET
+          STAR "*"
+    WHITESPACE " "
+    FROM_CLAUSE
+      FROM_KW "from"
+      WHITESPACE " "
+      FUNCTION_FROM_ITEM
+        CALL_EXPR
+          NAME_REF
+            IDENT "generate_series"
+          ARG_LIST
+            L_PAREN "("
+            ARG
+              LITERAL
+                INT_NUMBER "1"
+            COMMA ","
+            WHITESPACE " "
+            ARG
+              LITERAL
+                INT_NUMBER "2"
+            R_PAREN ")"
+        WHITESPACE " "
+        FROM_ALIAS
+          TABLE_ALIAS
+            FILTER_KW "filter"
+          WHITESPACE " "
+          COLUMN_DEF_LIST
+            L_PAREN "("
+            COLUMN_DEF
+              COLUMN_NAME
+                IDENT "a"
+              WHITESPACE " "
+              PATH_TYPE
+                PATH_REF
+                  PATH_SEGMENT_REF
+                    INT_KW "int"
+            R_PAREN ")"
+    SEMICOLON ";"
+  WHITESPACE "\n"
+  SELECT
+    SELECT_CLAUSE
+      SELECT_KW "select"
+      WHITESPACE " "
+      TARGET_LIST
+        TARGET
+          STAR "*"
+    WHITESPACE " "
+    FROM_CLAUSE
+      FROM_KW "from"
+      WHITESPACE " "
+      FUNCTION_FROM_ITEM
+        CALL_EXPR
+          NAME_REF
+            IDENT "generate_series"
+          ARG_LIST
+            L_PAREN "("
+            ARG
+              LITERAL
+                INT_NUMBER "1"
+            COMMA ","
+            WHITESPACE " "
+            ARG
+              LITERAL
+                INT_NUMBER "2"
+            R_PAREN ")"
+        WHITESPACE " "
+        FROM_ALIAS
+          TABLE_ALIAS
+            WITHIN_KW "within"
+    SEMICOLON ";"
+  WHITESPACE "\n"
+  SELECT
+    SELECT_CLAUSE
+      SELECT_KW "select"
+      WHITESPACE " "
+      TARGET_LIST
+        TARGET
+          STAR "*"
+    WHITESPACE " "
+    FROM_CLAUSE
+      FROM_KW "from"
+      WHITESPACE " "
+      FUNCTION_FROM_ITEM
+        CALL_EXPR
+          NAME_REF
+            IDENT "generate_series"
+          ARG_LIST
+            L_PAREN "("
+            ARG
+              LITERAL
+                INT_NUMBER "1"
+            COMMA ","
+            WHITESPACE " "
+            ARG
+              LITERAL
+                INT_NUMBER "2"
+            R_PAREN ")"
+        WHITESPACE " "
+        FROM_ALIAS
+          TABLE_ALIAS
+            IGNORE_KW "ignore"
+          WHITESPACE " "
+          COLUMN_LIST
+            L_PAREN "("
+            COLUMN_NAME
+              IDENT "a"
+            R_PAREN ")"
+    SEMICOLON ";"
+  WHITESPACE "\n"
+  SELECT
+    SELECT_CLAUSE
+      SELECT_KW "select"
+      WHITESPACE " "
+      TARGET_LIST
+        TARGET
+          STAR "*"
+    WHITESPACE " "
+    FROM_CLAUSE
+      FROM_KW "from"
+      WHITESPACE " "
+      FUNCTION_FROM_ITEM
+        CALL_EXPR
+          NAME_REF
+            IDENT "generate_series"
+          ARG_LIST
+            L_PAREN "("
+            ARG
+              LITERAL
+                INT_NUMBER "1"
+            COMMA ","
+            WHITESPACE " "
+            ARG
+              LITERAL
+                INT_NUMBER "2"
+            R_PAREN ")"
+        WHITESPACE " "
+        FROM_ALIAS
+          TABLE_ALIAS
+            RESPECT_KW "respect"
+    SEMICOLON ";"
+  WHITESPACE "\n"
+  SELECT
+    SELECT_CLAUSE
+      SELECT_KW "select"
+      WHITESPACE " "
+      TARGET_LIST
+        TARGET
+          STAR "*"
+    WHITESPACE " "
+    FROM_CLAUSE
+      FROM_KW "from"
+      WHITESPACE " "
+      FUNCTION_FROM_ITEM
+        CALL_EXPR
+          NAME_REF
+            IDENT "unnest"
+          ARG_LIST
+            L_PAREN "("
+            ARG
+              ARRAY_EXPR
+                ARRAY_KW "array"
+                L_BRACK "["
+                LITERAL
+                  INT_NUMBER "1"
+                R_BRACK "]"
+            R_PAREN ")"
+        WHITESPACE " "
+        FROM_ALIAS
+          TABLE_ALIAS
+            OVER_KW "over"
+    SEMICOLON ";"
+  WHITESPACE "\n\n"
+  COMMENT "-- any/all over a set operation"
+  WHITESPACE "\n"
+  SELECT
+    SELECT_CLAUSE
+      SELECT_KW "select"
+      WHITESPACE " "
+      TARGET_LIST
+        TARGET
+          BIN_EXPR
+            LITERAL
+              STRING "'a'"
+            WHITESPACE " "
+            LIKE_KW "like"
+            WHITESPACE " "
+            CALL_EXPR
+              SOME_FN
+                SOME_KW "some"
+                WHITESPACE " "
+                L_PAREN "("
+                COMPOUND_SELECT
+                  PAREN_SELECT
+                    L_PAREN "("
+                    SELECT
+                      SELECT_CLAUSE
+                        SELECT_KW "select"
+                        WHITESPACE " "
+                        TARGET_LIST
+                          TARGET
+                            LITERAL
+                              STRING "'a'"
+                    R_PAREN ")"
+                  WHITESPACE " "
+                  UNION
+                    UNION_KW "union"
+                  WHITESPACE " "
+                  SELECT
+                    SELECT_CLAUSE
+                      SELECT_KW "select"
+                      WHITESPACE " "
+                      TARGET_LIST
+                        TARGET
+                          LITERAL
+                            STRING "'b'"
+                R_PAREN ")"
+    SEMICOLON ";"
+  WHITESPACE "\n"
+  SELECT
+    SELECT_CLAUSE
+      SELECT_KW "select"
+      WHITESPACE " "
+      TARGET_LIST
+        TARGET
+          BIN_EXPR
+            LITERAL
+              INT_NUMBER "1"
+            WHITESPACE " "
+            EQ "="
+            WHITESPACE " "
+            CALL_EXPR
+              ANY_FN
+                ANY_KW "any"
+                WHITESPACE " "
+                L_PAREN "("
+                COMPOUND_SELECT
+                  PAREN_SELECT
+                    L_PAREN "("
+                    SELECT
+                      SELECT_CLAUSE
+                        SELECT_KW "select"
+                        WHITESPACE " "
+                        TARGET_LIST
+                          TARGET
+                            LITERAL
+                              INT_NUMBER "1"
+                    R_PAREN ")"
+                  WHITESPACE " "
+                  UNION
+                    UNION_KW "union"
+                  WHITESPACE " "
+                  TABLE
+                    TABLE_KW "table"
+                    WHITESPACE " "
+                    RELATION_NAME
+                      RELATION_NAME_REF
+                        PATH_REF
+                          PATH_SEGMENT_REF
+                            IDENT "x"
+                R_PAREN ")"
+    SEMICOLON ";"
+  WHITESPACE "\n\n"
+  COMMENT "-- tables named values"
+  WHITESPACE "\n"
+  SELECT
+    SELECT_CLAUSE
+      SELECT_KW "select"
+      WHITESPACE " "
+      TARGET_LIST
+        TARGET
+          STAR "*"
+    WHITESPACE " "
+    FROM_CLAUSE
+      FROM_KW "from"
+      WHITESPACE " "
+      RELATION_FROM_ITEM
+        ONLY_KW "only"
+        WHITESPACE " "
+        L_PAREN "("
+        RELATION_NAME_REF
+          PATH_REF
+            PATH_SEGMENT_REF
+              VALUES_KW "values"
+        R_PAREN ")"
+    SEMICOLON ";"
+  WHITESPACE "\n"
+  SELECT
+    SELECT_CLAUSE
+      SELECT_KW "select"
+      WHITESPACE " "
+      TARGET_LIST
+        TARGET
+          STAR "*"
+    WHITESPACE " "
+    FROM_CLAUSE
+      FROM_KW "from"
+      WHITESPACE " "
+      PAREN_FROM_ITEM
+        PAREN_EXPR
+          L_PAREN "("
+          JOIN_EXPR
+            RELATION_FROM_ITEM
+              RELATION_NAME_REF
+                PATH_REF
+                  PATH_SEGMENT_REF
+                    VALUES_KW "values"
+            WHITESPACE " "
+            JOIN
+              JOIN_CROSS
+                CROSS_KW "cross"
+                WHITESPACE " "
+                JOIN_KW "join"
+              WHITESPACE " "
+              RELATION_FROM_ITEM
+                RELATION_NAME_REF
+                  PATH_REF
+                    PATH_SEGMENT_REF
+                      IDENT "x"
+          R_PAREN ")"
+    SEMICOLON ";"
+  WHITESPACE "\n\n"
+  COMMENT "-- columns named cube and rollup"
+  WHITESPACE "\n"
+  SELECT
+    SELECT_CLAUSE
+      SELECT_KW "select"
+      WHITESPACE " "
+      TARGET_LIST
+        TARGET
+          NAME_REF
+            IDENT "x"
+    WHITESPACE " "
+    FROM_CLAUSE
+      FROM_KW "from"
+      WHITESPACE " "
+      RELATION_FROM_ITEM
+        RELATION_NAME_REF
+          PATH_REF
+            PATH_SEGMENT_REF
+              IDENT "t"
+    WHITESPACE " "
+    GROUP_BY_CLAUSE
+      GROUP_KW "group"
+      WHITESPACE " "
+      BY_KW "by"
+      WHITESPACE " "
+      GROUP_BY_LIST
+        GROUPING_EXPR
+          NAME_REF
+            CUBE_KW "cube"
+    SEMICOLON ";"
+  WHITESPACE "\n"
+  SELECT
+    SELECT_CLAUSE
+      SELECT_KW "select"
+      WHITESPACE " "
+      TARGET_LIST
+        TARGET
+          NAME_REF
+            IDENT "x"
+    WHITESPACE " "
+    FROM_CLAUSE
+      FROM_KW "from"
+      WHITESPACE " "
+      RELATION_FROM_ITEM
+        RELATION_NAME_REF
+          PATH_REF
+            PATH_SEGMENT_REF
+              IDENT "t"
+    WHITESPACE " "
+    GROUP_BY_CLAUSE
+      GROUP_KW "group"
+      WHITESPACE " "
+      BY_KW "by"
+      WHITESPACE " "
+      GROUP_BY_LIST
+        GROUPING_EXPR
+          NAME_REF
+            ROLLUP_KW "rollup"
+    SEMICOLON ";"
+  WHITESPACE "\n\n"
+  COMMENT "-- keyword qualified types in typed literals"
+  WHITESPACE "\n"
+  SELECT
+    SELECT_CLAUSE
+      SELECT_KW "select"
+      WHITESPACE " "
+      TARGET_LIST
+        TARGET
+          CAST_EXPR
+            PATH_TYPE
+              PATH_REF
+                PATH_REF
+                  PATH_SEGMENT_REF
+                    TIMESTAMP_KW "timestamp"
+                DOT "."
+                PATH_SEGMENT_REF
+                  IDENT "x"
+            WHITESPACE " "
+            LITERAL
+              STRING "'a'"
+    SEMICOLON ";"
+  WHITESPACE "\n"
+  SELECT
+    SELECT_CLAUSE
+      SELECT_KW "select"
+      WHITESPACE " "
+      TARGET_LIST
+        TARGET
+          CAST_EXPR
+            PATH_TYPE
+              PATH_REF
+                PATH_REF
+                  PATH_SEGMENT_REF
+                    INTERVAL_KW "interval"
+                DOT "."
+                PATH_SEGMENT_REF
+                  IDENT "x"
+            WHITESPACE " "
+            LITERAL
+              STRING "''"
+    SEMICOLON ";"
+  WHITESPACE "\n"
+  SELECT
+    SELECT_CLAUSE
+      SELECT_KW "select"
+      WHITESPACE " "
+      TARGET_LIST
+        TARGET
+          CAST_EXPR
+            PATH_TYPE
+              PATH_REF
+                PATH_REF
+                  PATH_SEGMENT_REF
+                    VARCHAR_KW "varchar"
+                DOT "."
+                PATH_SEGMENT_REF
+                  IDENT "x"
+              ARG_LIST
+                L_PAREN "("
+                ARG
+                  LITERAL
+                    INT_NUMBER "1"
+                R_PAREN ")"
+            WHITESPACE " "
+            LITERAL
+              STRING "'a'"
+    SEMICOLON ";"
+  WHITESPACE "\n"
+  SELECT
+    SELECT_CLAUSE
+      SELECT_KW "select"
+      WHITESPACE " "
+      TARGET_LIST
+        TARGET
+          CAST_EXPR
+            PATH_TYPE
+              PATH_REF
+                PATH_REF
+                  PATH_SEGMENT_REF
+                    TIME_KW "time"
+                DOT "."
+                PATH_SEGMENT_REF
+                  IDENT "x"
+              ARG_LIST
+                L_PAREN "("
+                ARG
+                  LITERAL
+                    INT_NUMBER "1"
+                R_PAREN ")"
+            WHITESPACE " "
+            LITERAL
+              STRING "''"
+    SEMICOLON ";"
+  WHITESPACE "\n"
+  SELECT
+    SELECT_CLAUSE
+      SELECT_KW "select"
+      WHITESPACE " "
+      TARGET_LIST
+        TARGET
+          CAST_EXPR
+            PATH_TYPE
+              PATH_REF
+                PATH_REF
+                  PATH_SEGMENT_REF
+                    CHAR_KW "char"
+                DOT "."
+                PATH_SEGMENT_REF
+                  IDENT "x"
+              ARG_LIST
+                L_PAREN "("
+                ARG
+                  LITERAL
+                    INT_NUMBER "1"
+                R_PAREN ")"
+            WHITESPACE " "
+            LITERAL
+              STRING "'a'"
+    SEMICOLON ";"
+  WHITESPACE "\n"
+  SELECT
+    SELECT_CLAUSE
+      SELECT_KW "select"
+      WHITESPACE " "
+      TARGET_LIST
+        TARGET
+          CAST_EXPR
+            PATH_TYPE
+              PATH_REF
+                PATH_REF
+                  PATH_SEGMENT_REF
+                    SETOF_KW "setof"
+                DOT "."
+                PATH_SEGMENT_REF
+                  IDENT "x"
+            WHITESPACE " "
+            LITERAL
+              STRING "'b'"
+    SEMICOLON ";"
+  WHITESPACE "\n\n"
+  COMMENT "-- operator as a function name"
+  WHITESPACE "\n"
+  SELECT
+    SELECT_CLAUSE
+      SELECT_KW "select"
+      WHITESPACE " "
+      TARGET_LIST
+        TARGET
+          CALL_EXPR
+            NAME_REF
+              OPERATOR_KW "operator"
+            ARG_LIST
+              L_PAREN "("
+              ARG
+                NAME_REF
+                  IDENT "x"
+              R_PAREN ")"
+    SEMICOLON ";"
   WHITESPACE "\n"

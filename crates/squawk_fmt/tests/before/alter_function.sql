@@ -19,3 +19,5 @@ alter function f rows -1;
 alter function f cost -1;
 
 alter function f() set role x;
+
+alter function f() set schema = 1;

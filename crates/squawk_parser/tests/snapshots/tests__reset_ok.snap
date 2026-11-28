@@ -65,4 +65,58 @@ SOURCE_FILE
     WHITESPACE " "
     AUTHORIZATION_KW "authorization"
     SEMICOLON ";"
+  WHITESPACE "\n\n"
+  COMMENT "-- keyword named settings"
+  WHITESPACE "\n"
+  RESET
+    RESET_KW "reset"
+    WHITESPACE " "
+    CONFIG_PARAMETER_REF
+      PATH_REF
+        PATH_SEGMENT_REF
+          SESSION_KW "session"
+    SEMICOLON ";"
+  WHITESPACE "\n"
+  RESET
+    RESET_KW "reset"
+    WHITESPACE " "
+    CONFIG_PARAMETER_REF
+      PATH_REF
+        PATH_REF
+          PATH_SEGMENT_REF
+            SESSION_KW "session"
+        DOT "."
+        PATH_SEGMENT_REF
+          IDENT "x"
+    SEMICOLON ";"
+  WHITESPACE "\n"
+  RESET
+    RESET_KW "reset"
+    WHITESPACE " "
+    CONFIG_PARAMETER_REF
+      PATH_REF
+        PATH_REF
+          PATH_SEGMENT_REF
+            ROLE_KW "role"
+        DOT "."
+        PATH_SEGMENT_REF
+          IDENT "x"
+    SEMICOLON ";"
+  WHITESPACE "\n"
+  RESET
+    RESET_KW "reset"
+    WHITESPACE " "
+    CONFIG_PARAMETER_REF
+      PATH_REF
+        PATH_REF
+          PATH_REF
+            PATH_SEGMENT_REF
+              ROLE_KW "role"
+          DOT "."
+          PATH_SEGMENT_REF
+            IDENT "x"
+        DOT "."
+        PATH_SEGMENT_REF
+          IDENT "x"
+    SEMICOLON ";"
   WHITESPACE "\n"

@@ -35,3 +35,7 @@ alter database d with allow_connections true connection limit 10 is_template fal
 
 
 alter database x set tablespace.x.y = 1;
+
+alter database d set tablespace to 1;
+alter database x owner x;
+alter database x owner = x;

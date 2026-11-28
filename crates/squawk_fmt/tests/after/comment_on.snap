@@ -35,3 +35,5 @@ comment /* on keyword */ on /* object kind */ materialized /* view keyword */ vi
 comment on type int[] is 'a';
 
 comment on large object -1 is 'a';
+
+comment on constraint x on domain is null;

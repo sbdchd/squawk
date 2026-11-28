@@ -1256,4 +1256,112 @@ SOURCE_FILE
             PATH_SEGMENT_REF
               IDENT "\"C\""
     SEMICOLON ";"
+  WHITESPACE "\n\n"
+  DELETE
+    DELETE_KW "delete"
+    WHITESPACE " "
+    FROM_KW "from"
+    WHITESPACE " "
+    RELATION_NAME
+      RELATION_NAME_REF
+        PATH_REF
+          PATH_SEGMENT_REF
+            IDENT "t"
+    WHITESPACE " "
+    USING_CLAUSE
+      USING_KW "using"
+      WHITESPACE " "
+      FUNCTION_FROM_ITEM
+        CALL_EXPR
+          NORMALIZE_FN
+            NORMALIZE_KW "normalize"
+            L_PAREN "("
+            LITERAL
+              STRING "'a'"
+            R_PAREN ")"
+        WHITESPACE " "
+        FROM_ALIAS
+          TABLE_ALIAS
+            IDENT "n"
+    SEMICOLON ";"
+  WHITESPACE "\n"
+  DELETE
+    DELETE_KW "delete"
+    WHITESPACE " "
+    FROM_KW "from"
+    WHITESPACE " "
+    RELATION_NAME
+      RELATION_NAME_REF
+        PATH_REF
+          PATH_SEGMENT_REF
+            IDENT "x"
+    WHITESPACE " "
+    FOR_PORTION_OF
+      FOR_KW "for"
+      WHITESPACE " "
+      PORTION_KW "portion"
+      WHITESPACE " "
+      OF_KW "of"
+      WHITESPACE " "
+      COLUMN_NAME_REF
+        IDENT "x"
+      WHITESPACE " "
+      PORTION_FROM_TO
+        FROM_KW "from"
+        WHITESPACE " "
+        LITERAL
+          INT_NUMBER "1"
+        WHITESPACE " "
+        TO_KW "to"
+        WHITESPACE " "
+        LITERAL
+          INT_NUMBER "2"
+    WHITESPACE " "
+    OPTIONAL_AS_ALIAS
+      TABLE_ALIAS
+        LIKE_KW "like"
+    SEMICOLON ";"
+  WHITESPACE "\n"
+  DELETE
+    DELETE_KW "delete"
+    WHITESPACE " "
+    FROM_KW "from"
+    WHITESPACE " "
+    RELATION_NAME
+      RELATION_NAME_REF
+        PATH_REF
+          PATH_SEGMENT_REF
+            IDENT "x"
+    WHITESPACE " "
+    FOR_PORTION_OF
+      FOR_KW "for"
+      WHITESPACE " "
+      PORTION_KW "portion"
+      WHITESPACE " "
+      OF_KW "of"
+      WHITESPACE " "
+      COLUMN_NAME_REF
+        IDENT "x"
+      WHITESPACE " "
+      PORTION_FROM_TO
+        FROM_KW "from"
+        WHITESPACE " "
+        LITERAL
+          INT_NUMBER "1"
+        WHITESPACE " "
+        TO_KW "to"
+        WHITESPACE " "
+        LITERAL
+          INT_NUMBER "2"
+    WHITESPACE " "
+    OPTIONAL_AS_ALIAS
+      TABLE_ALIAS
+        OR_KW "or"
+    WHITESPACE " "
+    WHERE_CLAUSE
+      WHERE_KW "where"
+      WHITESPACE " "
+      NAME_REF
+        IDENT "x"
+    SEMICOLON ";"
   WHITESPACE "\n"

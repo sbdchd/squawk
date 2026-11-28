@@ -39,7 +39,7 @@ SOURCE_FILE
           NAME_REF
             IDENT "a"
         R_PAREN ")"
-      SEMICOLON ";"
+    SEMICOLON ";"
   WHITESPACE "\n\n"
   COMMENT "-- select"
   WHITESPACE "\n"
@@ -373,4 +373,53 @@ SOURCE_FILE
             INT_NUMBER "5"
           R_PAREN ")"
     SEMICOLON ";"
-  WHITESPACE "\n\n"
+  WHITESPACE "\n\n\n"
+  CREATE_TABLE_AS
+    CREATE_KW "create"
+    WHITESPACE " "
+    TABLE_KW "table"
+    WHITESPACE " "
+    TABLE_NAME
+      PATH
+        PATH_SEGMENT
+          IDENT "t"
+    WHITESPACE " "
+    AS_KW "as"
+    WHITESPACE " "
+    EXECUTE
+      EXECUTE_KW "execute"
+      WHITESPACE " "
+      PREPARED_STATEMENT_REF
+        IDENT "q"
+    SEMICOLON ";"
+  WHITESPACE " "
+  SELECT
+    WITH_CLAUSE
+      WITH_KW "with"
+      WHITESPACE " "
+      WITH_TABLE
+        CTE_NAME
+          IDENT "x"
+        WHITESPACE " "
+        AS_KW "as"
+        WHITESPACE " "
+        L_PAREN "("
+        SELECT
+          SELECT_CLAUSE
+            SELECT_KW "select"
+            WHITESPACE " "
+            TARGET_LIST
+              TARGET
+                LITERAL
+                  INT_NUMBER "1"
+        R_PAREN ")"
+    WHITESPACE " "
+    SELECT_CLAUSE
+      SELECT_KW "select"
+      WHITESPACE " "
+      TARGET_LIST
+        TARGET
+          LITERAL
+            INT_NUMBER "1"
+    SEMICOLON ";"
+  WHITESPACE "\n"

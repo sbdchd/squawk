@@ -56,4 +56,23 @@ SOURCE_FILE
     RESTRICT
       RESTRICT_KW "restrict"
     SEMICOLON ";"
+  WHITESPACE "\n\n"
+  DROP_PROPERTY_GRAPH
+    DROP_KW "drop"
+    WHITESPACE " "
+    PROPERTY_KW "property"
+    WHITESPACE " "
+    GRAPH_KW "graph"
+    WHITESPACE " "
+    PROPERTY_GRAPH_REF
+      PATH_REF
+        PATH_SEGMENT_REF
+          IDENT "g"
+    COMMA ","
+    WHITESPACE " "
+    PROPERTY_GRAPH_REF
+      PATH_REF
+        PATH_SEGMENT_REF
+          UPDATE_KW "update"
+    SEMICOLON ";"
   WHITESPACE "\n"

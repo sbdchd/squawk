@@ -580,3 +580,45 @@ select * from t a join t b cross join t c using (x);
 select 'a' like all ((select 'a') for read only);
 select * from only (t) tablesample bernoulli (50);
 select (values);
+
+-- unaliased subquery before a set operation
+select * from (select 1) union select 2;
+select x from (table x) except table x;
+select * from t, (select 1) union select 1, 2;
+select * from lateral (select 1) union all select 2;
+
+-- normalize in from
+select * from normalize('abc');
+select * from t, lateral normalize('a');
+
+-- table aliases named filter, within, ignore, respect and over after a function
+select * from generate_series(1, 2) filter (a);
+select * from generate_series(1, 2) filter;
+select * from generate_series(1, 2) filter (a int);
+select * from generate_series(1, 2) within;
+select * from generate_series(1, 2) ignore (a);
+select * from generate_series(1, 2) respect;
+select * from unnest(array[1]) over;
+
+-- any/all over a set operation
+select 'a' like some ((select 'a') union select 'b');
+select 1 = any ((select 1) union table x);
+
+-- tables named values
+select * from only (values);
+select * from (values cross join x);
+
+-- columns named cube and rollup
+select x from t group by cube;
+select x from t group by rollup;
+
+-- keyword qualified types in typed literals
+select timestamp.x 'a';
+select interval.x '';
+select varchar.x(1) 'a';
+select time.x(1) '';
+select char.x(1) 'a';
+select setof.x 'b';
+
+-- operator as a function name
+select operator(x);

@@ -47,3 +47,7 @@ WITH deleted_job AS (
 SELECT * FROM deleted_job;
 
 delete from t where current collate "C";
+
+delete from t using normalize('a') n;
+delete from x for portion of x from 1 to 2 like;
+delete from x for portion of x from 1 to 2 or where x;

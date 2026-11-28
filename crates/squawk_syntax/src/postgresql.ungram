@@ -4873,7 +4873,7 @@ DropVertexEdgeLabelProperties =
     'drop' 'properties' '(' (PropertyNameRef (',' PropertyNameRef)*) ')' DropBehavior?
 
 DropPropertyGraph =
-  'drop' 'property' 'graph' IfExists? PropertyGraphRef DropBehavior? ';'?
+  'drop' 'property' 'graph' IfExists? (PropertyGraphRef (',' PropertyGraphRef)*) DropBehavior? ';'?
 
 GraphTableFn =
   'graph_table' '(' PropertyGraphRef 'match' PathPatternList WhereClause? 'columns' ExprAsColumnNameList ')'
@@ -5429,7 +5429,7 @@ DropCollation =
   DropBehavior? ';'?
 
 DropConversion =
-  'drop' 'conversion' IfExists? ConversionRef
+  'drop' 'conversion' IfExists? (ConversionRef (',' ConversionRef)*)
   DropBehavior? ';'?
 
 DropDomain =
@@ -5513,19 +5513,19 @@ DropTablespace =
   'drop' 'tablespace' IfExists? TablespaceRef ';'?
 
 DropTextSearchParser =
-  'drop' 'text' 'search' 'parser' IfExists? TextSearchParserRef
+  'drop' 'text' 'search' 'parser' IfExists? (TextSearchParserRef (',' TextSearchParserRef)*)
   DropBehavior? ';'?
 
 DropTextSearchConfig =
-  'drop' 'text' 'search' 'configuration' IfExists? TextSearchConfigurationRef
+  'drop' 'text' 'search' 'configuration' IfExists? (TextSearchConfigurationRef (',' TextSearchConfigurationRef)*)
   DropBehavior? ';'?
 
 DropTextSearchDict =
-  'drop' 'text' 'search' 'dictionary' IfExists? TextSearchDictionaryRef
+  'drop' 'text' 'search' 'dictionary' IfExists? (TextSearchDictionaryRef (',' TextSearchDictionaryRef)*)
   DropBehavior? ';'?
 
 DropTextSearchTemplate =
-  'drop' 'text' 'search' 'template' IfExists? TextSearchTemplateRef
+  'drop' 'text' 'search' 'template' IfExists? (TextSearchTemplateRef (',' TextSearchTemplateRef)*)
   DropBehavior? ';'?
 
 DropTransform =
@@ -5804,12 +5804,18 @@ SecurityLabel =
   ('null' | Literal) ';'?
 
 SecurityLabelObject =
-  ObjectAggregate
+  ObjectAccessMethod
+| ObjectAggregate
+| ObjectCollation
+| ObjectConversion
 | ObjectDatabase
 | ObjectDomain
 | ObjectEventTrigger
+| ObjectExtension
+| ObjectForeignDataWrapper
 | ObjectForeignTable
 | ObjectFunction
+| ObjectIndex
 | ObjectLanguage
 | ObjectMaterializedView
 | ObjectProcedure
@@ -5818,9 +5824,15 @@ SecurityLabelObject =
 | ObjectRoutine
 | ObjectSchema
 | ObjectSequence
+| ObjectServer
+| ObjectStatistics
 | ObjectSubscription
 | ObjectTable
 | ObjectTablespace
+| ObjectTextSearchConfig
+| ObjectTextSearchDict
+| ObjectTextSearchParser
+| ObjectTextSearchTemplate
 | ObjectType
 | ObjectView
 | ObjectColumn
