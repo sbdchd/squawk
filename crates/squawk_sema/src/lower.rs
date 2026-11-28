@@ -76,7 +76,7 @@ use crate::{
         SimilarType, TriggerFunctionKind, TruncateCascade, UniqueKind, ViewColumnRename,
         WindowClause,
     },
-    semantic_index::{IndexData, NameVersion},
+    semantic_index::{ColumnsVersion, IndexData, NameVersion, ObjectName, ObjectNameVersion},
 };
 use crate::{
     overload::{
@@ -211,6 +211,34 @@ impl IndexData {
             until,
             name: previous,
         });
+    }
+
+    fn record_object_name(&mut self, item: Item, previous: ObjectName, next: ObjectName) {
+        if previous == next {
+            return;
+        }
+        let until = self.references.next_idx();
+        self.object_names
+            .entry(item)
+            .or_default()
+            .push(ObjectNameVersion {
+                until,
+                name: previous,
+            });
+    }
+
+    fn record_table_columns(&mut self, table: TableId, previous: IdxRange<Column>) {
+        if previous == self.tables[table].columns.range {
+            return;
+        }
+        let until = self.references.next_idx();
+        self.table_columns
+            .entry(table)
+            .or_default()
+            .push(ColumnsVersion {
+                until,
+                columns: previous,
+            });
     }
 
     fn set_column_owner(&mut self, columns: IdxRange<Column>, owner: ColumnOwner) {
@@ -2200,6 +2228,7 @@ impl Lowerer {
             self.index
                 .tables
                 .set_columns(table, Columns { range, ..columns }, &self.index.columns);
+        self.index.record_table_columns(table, previous.range);
         if in_transaction {
             self.undo.push(Undo::TableColumns(table, previous));
         }
@@ -2331,6 +2360,15 @@ impl Lowerer {
         let current = &self.index.tables[table];
         let previous = Undo::MoveTable(table, current.schema, current.name, current.name_ptr);
         let previous_name = current.name_ptr.file_range();
+        let previous_object = ObjectName {
+            schema: current.schema,
+            name: current.name,
+        };
+        self.index.record_object_name(
+            Item::Table(table),
+            previous_object,
+            ObjectName { schema, name },
+        );
         self.index.tables.move_to(table, schema, name, name_ptr);
         if self.in_transaction() {
             self.undo.push(previous);
@@ -3259,9 +3297,11 @@ impl Lowerer {
                     self.transforms.insert(key, transform);
                 }
                 Undo::TableColumns(table, columns) => {
-                    self.index
-                        .tables
-                        .set_columns(table, columns, &self.index.columns);
+                    let previous =
+                        self.index
+                            .tables
+                            .set_columns(table, columns, &self.index.columns);
+                    self.index.record_table_columns(table, previous.range);
                 }
                 Undo::DropOperatorFamilyMember(member) => {
                     self.dropped_operator_family_members.remove(&member);
@@ -3273,9 +3313,19 @@ impl Lowerer {
                     self.column_exprs.set(key, expression);
                 }
                 Undo::MoveTable(id, schema, name, name_ptr) => {
-                    let current = self.index.tables[id].name_ptr.file_range();
+                    let current = &self.index.tables[id];
+                    let previous = ObjectName {
+                        schema: current.schema,
+                        name: current.name,
+                    };
+                    let current = current.name_ptr.file_range();
                     self.index
                         .record_rename(Item::Table(id), current, name_ptr.file_range());
+                    self.index.record_object_name(
+                        Item::Table(id),
+                        previous,
+                        ObjectName { schema, name },
+                    );
                     self.index.tables.move_to(id, schema, name, name_ptr);
                 }
                 Undo::MoveIndex(id, schema, name, name_ptr) => {
@@ -3345,9 +3395,19 @@ impl Lowerer {
                         .set_subscript(id, subscript, results.result, results.slice);
                 }
                 Undo::MoveType(id, schema, name, name_ptr) => {
-                    let current = self.index.types[id].name_ptr.file_range();
+                    let current = &self.index.types[id];
+                    let previous = ObjectName {
+                        schema: current.schema,
+                        name: current.name,
+                    };
+                    let current = current.name_ptr.file_range();
                     self.index
                         .record_rename(Item::Type(id), current, name_ptr.file_range());
+                    self.index.record_object_name(
+                        Item::Type(id),
+                        previous,
+                        ObjectName { schema, name },
+                    );
                     self.index.types.move_to(id, schema, name, name_ptr);
                 }
                 Undo::FinishShellType(id, shell) => {
@@ -13882,6 +13942,12 @@ impl Lowerer {
         let current = &self.index.types[ty];
         let previous = Undo::MoveType(ty, current.schema, current.name, current.name_ptr);
         let previous_name = current.name_ptr.file_range();
+        let previous_object = ObjectName {
+            schema: current.schema,
+            name: current.name,
+        };
+        self.index
+            .record_object_name(Item::Type(ty), previous_object, ObjectName { schema, name });
         self.index.types.move_to(ty, schema, name, name_ptr);
         if self.in_transaction() {
             self.undo.push(previous);

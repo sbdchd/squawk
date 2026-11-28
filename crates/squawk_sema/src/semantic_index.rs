@@ -15,8 +15,8 @@ use crate::ir::{
     Body, Case, Channel, Column, ColumnId, ColumnOwner, Cte, Cursor, ElementTy, EnumLabel,
     EnumLabelId, FunctionId, Item, ItemRange, JsonPath, Merge, Param, ParamId, PreparedStatement,
     PreparedTransaction, Query, RefId, Reference, Savepoint, Scope, SearchPathChange, Source,
-    SourceId, SourceKind, Star, Subscript, Substitution, Transaction, Transform, Ty, TypeId,
-    TypeKind, Typmod, Window,
+    SourceId, SourceKind, Star, Subscript, Substitution, TableId, Transaction, Transform, Ty,
+    TypeId, TypeKind, Typmod, Window,
 };
 use crate::keyed_index::{
     AccessMethodIndex, CastIndex, DatabaseIndex, EventTriggerIndex, ForeignDataWrapperIndex,
@@ -227,11 +227,39 @@ impl Errors {
 pub struct TypeName<'a> {
     index: &'a IndexData,
     ty: Ty,
+    as_of: AsOf,
 }
 
 impl std::fmt::Display for TypeName<'_> {
     fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
         let TyName { name, array } = self.index.ty_name(self.ty);
+        let element = match self.ty {
+            Ty::Array(element) => element,
+            Ty::Type(id) => ElementTy::Type(id),
+            Ty::Table(id) => ElementTy::Table(id),
+            Ty::Cte(id) => ElementTy::Cte(id),
+        };
+        let name = match element {
+            ElementTy::Type(id) => {
+                let current = ObjectName {
+                    schema: self.index.types[id].schema,
+                    name,
+                };
+                self.index
+                    .object_name_at(Item::Type(id), current, self.as_of)
+                    .name
+            }
+            ElementTy::Table(id) => {
+                let current = ObjectName {
+                    schema: self.index.tables[id].schema,
+                    name,
+                };
+                self.index
+                    .object_name_at(Item::Table(id), current, self.as_of)
+                    .name
+            }
+            ElementTy::Cte(_) => name,
+        };
         let suffix = if array { "[]" } else { "" };
         write!(f, "{}{suffix}", self.index.names.resolve(name))
     }
@@ -325,6 +353,8 @@ pub struct IndexData {
     pub(crate) search_paths: Vec<InFile<SearchPathChange>>,
     pub(crate) errors: Errors,
     pub(crate) renames: FxHashMap<Item, SmallVec<[NameVersion; 1]>>,
+    pub(crate) object_names: FxHashMap<Item, SmallVec<[ObjectNameVersion; 1]>>,
+    pub(crate) table_columns: FxHashMap<TableId, SmallVec<[ColumnsVersion; 1]>>,
     pub(crate) param_functions: FxHashMap<ParamId, FunctionId>,
     pub(crate) comments: FxHashMap<Item, Box<str>>,
     pub(crate) type_enum_labels: FxHashMap<TypeId, SmallVec<[EnumLabelId; 4]>>,
@@ -334,6 +364,24 @@ pub struct IndexData {
 pub(crate) struct NameVersion {
     pub(crate) until: RefId,
     pub(crate) name: IrFileRange,
+}
+
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub struct ObjectName {
+    pub schema: Name,
+    pub name: Name,
+}
+
+#[derive(Debug, Clone, Copy)]
+pub(crate) struct ObjectNameVersion {
+    pub(crate) until: RefId,
+    pub(crate) name: ObjectName,
+}
+
+#[derive(Debug, Clone, Copy)]
+pub(crate) struct ColumnsVersion {
+    pub(crate) until: RefId,
+    pub(crate) columns: IdxRange<Column>,
 }
 
 #[derive(Clone, Copy)]
@@ -378,7 +426,36 @@ impl IndexData {
     }
 
     pub fn type_name(&self, ty: Ty) -> TypeName<'_> {
-        TypeName { index: self, ty }
+        self.type_name_at(ty, AsOf::Latest)
+    }
+
+    pub fn type_name_at(&self, ty: Ty, as_of: AsOf) -> TypeName<'_> {
+        TypeName {
+            index: self,
+            ty,
+            as_of,
+        }
+    }
+
+    pub fn object_name_at(&self, item: Item, current: ObjectName, as_of: AsOf) -> ObjectName {
+        let AsOf::Ref(reference) = as_of else {
+            return current;
+        };
+        self.object_names
+            .get(&item)
+            .and_then(|versions| versions.iter().find(|version| reference < version.until))
+            .map_or(current, |version| version.name)
+    }
+
+    pub fn table_columns_at(&self, table: TableId, as_of: AsOf) -> IdxRange<Column> {
+        let current = self.tables[table].columns.range;
+        let AsOf::Ref(reference) = as_of else {
+            return current;
+        };
+        self.table_columns
+            .get(&table)
+            .and_then(|versions| versions.iter().find(|version| reference < version.until))
+            .map_or(current, |version| version.columns)
     }
 
     pub(crate) fn ty_name(&self, ty: Ty) -> TyName {

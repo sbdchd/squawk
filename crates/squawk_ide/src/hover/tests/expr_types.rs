@@ -296,3 +296,57 @@ from json_table(
 ) jt;
 "), @"hover: column a int4");
 }
+
+#[test]
+fn hover_type_name_before_rename() {
+    assert_snapshot!(hover_title("
+create type bogus as enum ('a');
+create view v as select null::bogus as x;
+select x$0 from v;
+alter type bogus rename to bogon;
+"), @"hover: column public.v.x bogus");
+    assert_snapshot!(hover_title("
+create domain bogus as int;
+create view v as select null::bogus as x;
+select x$0 from v;
+alter domain bogus rename to bogon;
+"), @"hover: column public.v.x bogus");
+    assert_snapshot!(hover_title("
+create type bogus as enum ('a');
+select null::bogus$0;
+alter type bogus rename to bogon;
+"), @"hover: type public.bogus as enum ('a')");
+    assert_snapshot!(hover_title("
+create table t (a int);
+select a from t$0;
+alter table t rename to u;
+"), @"hover: table public.t(a int4)");
+    assert_snapshot!(hover_title("
+create table t (a int);
+select a$0 from t;
+alter table t rename to u;
+"), @"hover: column public.t.a int4");
+    assert_snapshot!(hover_title("
+create table t (a int);
+select a from t$0;
+alter table t add column b int;
+"), @"hover: table public.t(a int4)");
+    assert_snapshot!(hover_title("
+create schema s;
+create table t (a int);
+select a from t$0;
+alter table t set schema s;
+"), @"hover: table public.t(a int4)");
+    assert_snapshot!(hover_title("
+create table t (a int);
+alter table t rename to u;
+select a from u$0;
+"), @"hover: table public.u(a int4)");
+    assert_snapshot!(hover_title("
+create table t (a int);
+begin;
+alter table t rename to u;
+rollback;
+select a from t$0;
+"), @"hover: table public.t(a int4)");
+}
