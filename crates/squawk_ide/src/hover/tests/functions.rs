@@ -270,6 +270,7 @@ select percentile_disc$0(0.5) within group (order by x) from (select 1 x) t;
     2 │ select percentile_disc(0.5) within group (order by x) from (select 1 x) t;
       │        ─────────────── hover
       │
+      ├ note: `anyelement` = `int4`
       ╰ note: discrete percentile
     ");
 }

@@ -1,6 +1,7 @@
 mod columns;
 mod comments;
 mod ctes;
+mod expr_types;
 mod functions;
 mod inheritance;
 mod literals;

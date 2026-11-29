@@ -71,9 +71,19 @@ pub(crate) struct CommonType {
     common: Option<Ty>,
     untyped: bool,
     all_unknown: bool,
+    has_unknown: bool,
 }
 
 impl CommonType {
+    pub(crate) fn empty() -> CommonType {
+        CommonType {
+            common: None,
+            untyped: false,
+            all_unknown: true,
+            has_unknown: false,
+        }
+    }
+
     pub(crate) fn new(start: ArgType) -> CommonType {
         CommonType {
             common: match start {
@@ -82,6 +92,7 @@ impl CommonType {
             },
             untyped: start == ArgType::Untyped,
             all_unknown: true,
+            has_unknown: start == ArgType::UnknownLiteral,
         }
     }
 
@@ -96,7 +107,7 @@ impl CommonType {
                 };
                 self.untyped |= self.common.is_none();
             }
-            ArgType::UnknownLiteral => {}
+            ArgType::UnknownLiteral => self.has_unknown = true,
             ArgType::Untyped => {
                 self.all_unknown = false;
                 self.untyped = true;
@@ -104,18 +115,23 @@ impl CommonType {
         }
     }
 
-    pub(crate) fn finish(self) -> ArgType {
+    pub(crate) fn finish(self, overloads: &Overloads<'_>) -> ArgType {
         if self.untyped {
             return ArgType::Untyped;
         }
         if self.all_unknown {
             return ArgType::UnknownLiteral;
         }
-        self.common.map_or(ArgType::Untyped, ArgType::Known)
+        let common = if self.has_unknown {
+            self.common.and_then(|ty| overloads.index.base_type(ty))
+        } else {
+            self.common
+        };
+        common.map_or(ArgType::Untyped, ArgType::Known)
     }
 
     pub(crate) fn resolve(self, overloads: &Overloads<'_>) -> Option<Ty> {
-        match self.finish() {
+        match self.finish(overloads) {
             ArgType::Known(ty) => Some(ty),
             ArgType::UnknownLiteral => overloads.builtin_types.text.map(Ty::Type),
             ArgType::Untyped => None,
@@ -213,6 +229,16 @@ impl BuiltinTypes {
             text: find("text"),
         }
     }
+}
+
+struct Binding {
+    params: SmallVec<[Option<Ty>; 4]>,
+    assigned: SmallVec<[bool; 8]>,
+}
+
+struct BoundCall {
+    params: SmallVec<[Option<Ty>; 4]>,
+    args: SmallVec<[CallArg; 4]>,
 }
 
 struct Candidate<Id> {
@@ -552,8 +578,8 @@ impl<'a> Overloads<'a> {
         let Some(pseudo) = self.pseudo(ret) else {
             return Some(ret);
         };
-        let params = self.bind(function, args)?;
-        let solution = self.solve(&params, args)?;
+        let bound = self.bind_with_defaults(function, args)?;
+        let solution = self.solve(&bound.params, &bound.args)?;
         if solution.uncertain {
             return None;
         }
@@ -579,9 +605,10 @@ impl<'a> Overloads<'a> {
         args: &[CallArg],
     ) -> SmallVec<[Substitution; 2]> {
         let mut pseudos: SmallVec<[(Ty, Pseudo); 2]> = smallvec![];
-        for ty in self
-            .inputs(function)
-            .filter_map(|param| param.ty)
+        for ty in function
+            .params
+            .iter()
+            .filter_map(|id| self.index.params[id].ty)
             .chain(function.ret)
         {
             if let Some(pseudo) = self.pseudo(ty)
@@ -594,11 +621,11 @@ impl<'a> Overloads<'a> {
         if pseudos.is_empty() {
             return smallvec![];
         }
-        let Some(params) = self.bind(function, args) else {
+        let Some(bound) = self.bind_with_defaults(function, args) else {
             return smallvec![];
         };
         let Some(solution) = self
-            .solve(&params, args)
+            .solve(&bound.params, &bound.args)
             .filter(|solution| !solution.uncertain)
         else {
             return smallvec![];
@@ -756,6 +783,33 @@ impl<'a> Overloads<'a> {
     }
 
     fn bind(&self, function: &Function, args: &[CallArg]) -> Option<SmallVec<[Option<Ty>; 4]>> {
+        self.bind_inputs(function, args)
+            .map(|binding| binding.params)
+    }
+
+    fn bind_with_defaults(&self, function: &Function, args: &[CallArg]) -> Option<BoundCall> {
+        let Binding {
+            mut params,
+            assigned,
+        } = self.bind_inputs(function, args)?;
+        let mut bound_args = SmallVec::from_slice(args);
+        for (param, assigned) in self.inputs(function).zip(assigned) {
+            if !assigned {
+                params.push(param.ty);
+                bound_args.push(CallArg::positional(
+                    param
+                        .default_ty
+                        .map_or(ArgType::UnknownLiteral, ArgType::Known),
+                ));
+            }
+        }
+        Some(BoundCall {
+            params,
+            args: bound_args,
+        })
+    }
+
+    fn bind_inputs(&self, function: &Function, args: &[CallArg]) -> Option<Binding> {
         let inputs: SmallVec<[&Param; 8]> = self.inputs(function).collect();
         let variadic = inputs
             .last()
@@ -801,7 +855,7 @@ impl<'a> Overloads<'a> {
             .iter()
             .zip(&assigned)
             .all(|(param, assigned)| *assigned || param.has_default)
-            .then_some(params)
+            .then_some(Binding { params, assigned })
     }
 
     fn variadic_element(&self, ty: Ty) -> Option<Ty> {
@@ -975,6 +1029,9 @@ impl<'a> Overloads<'a> {
         if arg == param {
             return Some(Match::Exact);
         }
+        if self.is_record(arg) {
+            return self.coerce_record(param);
+        }
         if self.pseudo(arg).is_some() {
             return Some(Match::Uncertain);
         }
@@ -1035,6 +1092,32 @@ impl<'a> Overloads<'a> {
             Match::Exact | Match::DomainBase | Match::Implicit => Some(Match::Implicit),
             Match::Uncertain => Some(Match::Uncertain),
             Match::Polymorphic | Match::UnknownLiteral => None,
+        }
+    }
+
+    fn coerce_record(&self, param: Ty) -> Option<Match> {
+        match self.pseudo(param) {
+            Some(
+                Pseudo::Any
+                | Pseudo::AnyElement
+                | Pseudo::AnyNonArray
+                | Pseudo::AnyCompatible
+                | Pseudo::AnyCompatibleNonArray,
+            ) => Some(Match::Polymorphic),
+            Some(Pseudo::Record) => Some(Match::Exact),
+            Some(
+                Pseudo::AnyEnum
+                | Pseudo::AnyArray
+                | Pseudo::AnyRange
+                | Pseudo::AnyMultirange
+                | Pseudo::AnyCompatibleArray
+                | Pseudo::AnyCompatibleRange
+                | Pseudo::AnyCompatibleMultirange,
+            ) => None,
+            None => match self.index.base_type(param) {
+                Some(base) if self.category(base) != Some(Category::Composite) => None,
+                Some(_) | None => Some(Match::Uncertain),
+            },
         }
     }
 

@@ -159,7 +159,18 @@ fn sql_body_literal() {
 
 #[test]
 fn null_literal() {
-    assert_snapshot!(goto("select null$0;"), @"no type definition");
+    assert_snapshot!(goto("select null$0;"), @"
+    info: goto type definition
+          ╭▸ file0.sql:1:8
+          │
+        1 │ select null;
+          │        ──── 1. source
+          │
+          ⸬  builtins.sql:32396:24
+          │
+    32396 │ create type pg_catalog.text (
+          ╰╴                       ──── 2. destination
+    ");
 }
 
 #[test]
@@ -638,7 +649,18 @@ fn unknown_type() {
     assert_snapshot!(goto("
 with t as (select null a)
 select a$0 from t;
-"), @"no type definition");
+"), @"
+    info: goto type definition
+          ╭▸ file0.sql:3:8
+          │
+        3 │ select a from t;
+          │        ─ 1. source
+          │
+          ⸬  builtins.sql:32396:24
+          │
+    32396 │ create type pg_catalog.text (
+          ╰╴                       ──── 2. destination
+    ");
 }
 
 #[test]
