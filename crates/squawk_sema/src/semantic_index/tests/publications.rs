@@ -203,3 +203,19 @@ from t;
        ╰╴  ━
     ");
 }
+
+#[test]
+fn publication_tables_in_schema_list() {
+    assert_snapshot!(check("
+create schema a;
+create schema b;
+create publication p for tables in schema a, b;
+create publication p2 for tables in schema a, current_schema;
+create publication p3 for tables in schema a, nosuch;
+"), @"
+    error: schema `nosuch` does not exist
+      ╭▸ 
+    6 │ create publication p3 for tables in schema a, nosuch;
+      ╰╴                                              ━━━━━━
+    ");
+}

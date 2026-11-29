@@ -319,3 +319,12 @@ drop table nos.t;
        ╰╴               ━
     ");
 }
+
+#[test]
+fn alter_if_exists_missing_matview_graph_index() {
+    assert_snapshot!(check("
+alter materialized view if exists nosuch set schema nosuch;
+alter property graph if exists nosuch set schema nosuch;
+alter index if exists nosuch set tablespace nosuch;
+"), @"no diagnostics");
+}

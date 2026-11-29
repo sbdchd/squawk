@@ -22,6 +22,8 @@ where
 }
 
 const PG_TEMP_SCHEMA_SQL: &str = "create schema pg_temp;\n\n";
+const PLPGSQL_EXTENSION_SQL: &str =
+    "\n-- PL/pgSQL procedural language\ncreate extension plpgsql schema pg_catalog;\n";
 
 #[derive(Deserialize)]
 struct SchemaQuery {
@@ -3071,11 +3073,13 @@ fn write_module(
     path: impl AsRef<Path>,
     version: &str,
     prefix: &str,
+    suffix: &str,
     module: &Module,
 ) -> Result<()> {
     let mut sql = Vec::new();
     write!(sql, "{}{}", header(version), prefix)?;
     module.write_sql(&mut sql)?;
+    write!(sql, "{suffix}")?;
     let sql = std::str::from_utf8(&sql)?;
     let sql = squawk_fmt::fmt_str(sql, squawk_fmt::FormatOptions::default())?;
     fs::write(path, sql)?;
@@ -3704,7 +3708,13 @@ pub(crate) fn sync_builtins() -> Result<()> {
     std::fs::create_dir_all(&extensions_root)?;
 
     let builtins = modules.remove("builtins").unwrap_or_default();
-    write_module(&builtins_path, version, PG_TEMP_SCHEMA_SQL, &builtins)?;
+    write_module(
+        &builtins_path,
+        version,
+        PG_TEMP_SCHEMA_SQL,
+        PLPGSQL_EXTENSION_SQL,
+        &builtins,
+    )?;
     write_non_unique_index_access_methods(
         &non_unique_index_access_methods_path,
         version,
@@ -3713,7 +3723,7 @@ pub(crate) fn sync_builtins() -> Result<()> {
 
     for (file_name, module) in &modules {
         let file_path = extensions_root.join(format!("{file_name}.sql"));
-        write_module(&file_path, version, "", module)?;
+        write_module(&file_path, version, "", "", module)?;
     }
 
     Ok(())
