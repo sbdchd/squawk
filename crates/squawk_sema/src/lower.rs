@@ -142,6 +142,7 @@ impl Lowerer {
             session_user: None,
             search_cycle: None,
             preparing: false,
+            pending_set_config: smallvec![],
             prepared_select_into: FxHashMap::default(),
             object_owners: FxHashMap::default(),
             policy_roles: FxHashMap::default(),
@@ -496,6 +497,7 @@ pub(crate) struct Lowerer {
     session_user: Option<Name>,
     search_cycle: Option<SearchCycle>,
     preparing: bool,
+    pending_set_config: SmallVec<[ast::CallExpr; 1]>,
     prepared_select_into: FxHashMap<PreparedStatementId, ast::SelectInto>,
     object_owners: FxHashMap<Object, Name>,
     policy_roles: FxHashMap<PolicyId, SmallVec<[Name; 2]>>,
@@ -1692,6 +1694,9 @@ impl Lowerer {
             | ast::Stmt::Wait(_) => {}
         }
         self.check_generated_refs();
+        for call in std::mem::take(&mut self.pending_set_config) {
+            self.lower_set_config(&call);
+        }
     }
 
     fn check_generated_refs(&mut self) {
@@ -27736,8 +27741,9 @@ impl Lowerer {
         if self.function.is_none()
             && let Some(function) = function
             && self.is_set_config(function)
+            && is_executed_select_target(call)
         {
-            self.lower_set_config(call);
+            self.pending_set_config.push(call.clone());
         }
         if let Some(function) = function
             && self.is_sequence_fn(function)
@@ -31728,6 +31734,29 @@ fn creates_shell_return_type(options: &ast::FuncOptionList) -> bool {
                 })
         )
     })
+}
+
+fn is_executed_select_target(call: &ast::CallExpr) -> bool {
+    let Some(target) = call.syntax().parent().and_then(ast::Target::cast) else {
+        return false;
+    };
+    let Some(select) = target
+        .syntax()
+        .ancestors()
+        .nth(3)
+        .and_then(ast::Select::cast)
+    else {
+        return false;
+    };
+    select
+        .syntax()
+        .parent()
+        .is_some_and(|parent| ast::SourceFile::can_cast(parent.kind()))
+        && select
+            .where_clause()
+            .and_then(|clause| clause.expr())
+            .and_then(|expr| expr.as_literal())
+            .is_none_or(|literal| !matches!(literal.kind(), Some(ast::LitKind::False(_))))
 }
 
 fn leftmost_select_into(compound: &ast::CompoundSelect) -> Option<ast::SelectInto> {

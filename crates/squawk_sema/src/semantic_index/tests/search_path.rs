@@ -624,6 +624,31 @@ select * from t;
 }
 
 #[test]
+fn set_config_in_unexecuted_query() {
+    assert_snapshot!(check("
+create schema s;
+create table t (a int);
+
+select set_config('search_path', 's', false) where false;
+select a from t;
+
+explain select set_config('search_path', 's', false);
+select a from t;
+
+prepare q as select set_config('search_path', 's', false);
+select a from t;
+
+create view v as select set_config('search_path', 's', false);
+select a from t;
+
+select case when false then set_config('search_path', 's', false) end;
+select a from t;
+
+select set_config('search_path', 's', false), (select a from t);
+"), @"no diagnostics");
+}
+
+#[test]
 fn set_search_path_from_current() {
     assert_snapshot!(check("
 create schema a;
