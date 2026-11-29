@@ -60,10 +60,10 @@ use crate::{
         Resolution, ReturnKind, Role, RoleId, RoutineKind, Rule, RuleBehavior, RuleEnabled,
         RuleEvent, RuleId, RuleMode, Savepoint, Schema, SchemaId, Scope, ScopeId, SearchPathChange,
         SequenceOwner, Server, ServerId, Source, SourceId, SourceKind, Star, Statistics,
-        StatisticsId, Subscript, Subscription, SubscriptionId, SystemColumn, Table, TableId,
-        TableKind, Tablespace, TablespaceId, TextSearch, TextSearchId, TextSearchKind, Transaction,
-        TransactionId, Transform, TransformId, TransformKey, Trigger, TriggerId, Ty, Type,
-        TypeCategory, TypeId, TypeKind, Typmod, Window, WindowClauses, WindowId,
+        StatisticsId, Subscript, Subscription, SubscriptionId, Substitution, SystemColumn, Table,
+        TableId, TableKind, Tablespace, TablespaceId, TextSearch, TextSearchId, TextSearchKind,
+        Transaction, TransactionId, Transform, TransformId, TransformKey, Trigger, TriggerId, Ty,
+        Type, TypeCategory, TypeId, TypeKind, Typmod, Window, WindowClauses, WindowId,
     },
     sema_error::{
         ArgKeyword, ArgLabel, AssignmentCast, CandidateReason, ColumnDefListReason, ColumnListKind,
@@ -178,6 +178,7 @@ impl Lowerer {
             dropped_functions: FxHashSet::default(),
             builtin_types,
             transforms: FxHashMap::default(),
+            substituted_columns: FxHashMap::default(),
         }
     }
 
@@ -518,6 +519,13 @@ pub(crate) struct Lowerer {
     dropped_functions: FxHashSet<FunctionId>,
     builtin_types: BuiltinTypes,
     transforms: FxHashMap<TransformKey, TransformId>,
+    substituted_columns: FxHashMap<SubstitutedColumnsKey, IdxRange<Column>>,
+}
+
+#[derive(PartialEq, Eq, Hash)]
+struct SubstitutedColumnsKey {
+    function: FunctionId,
+    substitutions: SmallVec<[Substitution; 2]>,
 }
 
 #[derive(Clone, Copy)]
@@ -1210,7 +1218,13 @@ struct SelectParts {
     having_clause: Option<ast::HavingClause>,
     window_clause: Option<ast::WindowClause>,
     tail_clauses: ast::AstChildren<ast::SelectTailClause>,
-    resolve_unknowns: bool,
+    unknown_outputs: UnknownOutputs,
+}
+
+#[derive(Clone, Copy)]
+enum UnknownOutputs {
+    ResolveAsText,
+    ResolveFromContext,
 }
 
 fn named_type_path(ty: &ast::Type) -> Option<ast::PathRef> {
@@ -14938,7 +14952,7 @@ impl Lowerer {
                 having_clause: select.having_clause(),
                 window_clause: select.window_clause(),
                 tail_clauses: select.tail_clauses(),
-                resolve_unknowns: resolves_unknown_outputs(select.syntax()),
+                unknown_outputs: unknown_outputs(select.syntax()),
             },
         )
     }
@@ -14955,7 +14969,7 @@ impl Lowerer {
                 having_clause: select.having_clause(),
                 window_clause: select.window_clause(),
                 tail_clauses: select.tail_clauses(),
-                resolve_unknowns: true,
+                unknown_outputs: UnknownOutputs::ResolveAsText,
             },
         )
     }
@@ -15010,7 +15024,7 @@ impl Lowerer {
             parts
                 .select_clause
                 .and_then(|select_clause| select_clause.target_list()),
-            parts.resolve_unknowns,
+            parts.unknown_outputs,
         );
         self.index.queries[id].columns = columns;
         for expr in distinct_on.iter().flat_map(ast::DistinctOn::exprs) {
@@ -15358,10 +15372,9 @@ impl Lowerer {
             common,
             ..
         } = out;
-        let text = if !insert_source && resolves_unknown_outputs(values.syntax()) {
-            self.builtin_ty(BuiltinTy::Text)
-        } else {
-            None
+        let text = match unknown_outputs(values.syntax()) {
+            UnknownOutputs::ResolveAsText if !insert_source => self.builtin_ty(BuiltinTy::Text),
+            UnknownOutputs::ResolveAsText | UnknownOutputs::ResolveFromContext => None,
         };
         for (column, common) in columns.iter_mut().zip(common) {
             match common.finish(&self.overloads()) {
@@ -16797,7 +16810,11 @@ impl Lowerer {
             self.set_visible((0..self.index.queries[query].sources.len()).into());
         }
         self.with_expr_context(ExprContext::Returning, |this| {
-            this.lower_target_list(query, returning_clause.target_list(), true)
+            this.lower_target_list(
+                query,
+                returning_clause.target_list(),
+                UnknownOutputs::ResolveAsText,
+            )
         })
     }
 
@@ -18420,12 +18437,22 @@ impl Lowerer {
         if substitutions.is_empty() {
             return Some(columns);
         }
+        let key = SubstitutedColumnsKey {
+            function,
+            substitutions,
+        };
+        if let Some(&range) = self.substituted_columns.get(&key) {
+            return Some(Columns {
+                range,
+                complete: columns.complete,
+            });
+        }
         let range = self
             .index
             .columns
             .alloc_mapped_copies(columns.range, |column| Column {
                 ty: column.ty.map(|ty| {
-                    substitutions
+                    key.substitutions
                         .iter()
                         .find(|substitution| substitution.param == ty)
                         .map_or(ty, |substitution| substitution.ty)
@@ -18434,6 +18461,7 @@ impl Lowerer {
             });
         let owner = self.index.column_owner(columns.range.start());
         self.index.set_column_owner(range, owner);
+        self.substituted_columns.insert(key, range);
         Some(Columns {
             range,
             complete: columns.complete,
@@ -24607,17 +24635,14 @@ impl Lowerer {
         &mut self,
         query: QueryId,
         list: Option<ast::TargetList>,
-        resolve_unknowns: bool,
+        unknown_outputs: UnknownOutputs,
     ) -> Columns {
-        let text = if resolve_unknowns {
-            self.builtin_ty(BuiltinTy::Text)
-        } else {
-            None
-        };
-        let unknown = if resolve_unknowns {
-            self.builtin_ty(BuiltinTy::Unknown)
-        } else {
-            None
+        let (text, unknown) = match unknown_outputs {
+            UnknownOutputs::ResolveAsText => (
+                self.builtin_ty(BuiltinTy::Text),
+                self.builtin_ty(BuiltinTy::Unknown),
+            ),
+            UnknownOutputs::ResolveFromContext => (None, None),
         };
         let mut columns: SmallVec<[Column; 8]> =
             SmallVec::with_capacity(list.as_ref().map_or(0, |list| list.targets().count()));
@@ -26158,7 +26183,7 @@ impl Lowerer {
                 .json_value_expr()
                 .and_then(|value| value.expr())
                 .and_then(|expr| self.lower_expr(&expr));
-            let has_jsonb = self.is_jsonb(ty);
+            let has_jsonb = ty.is_some_and(|ty| self.is_jsonb(ty));
             self.lower_order_by(json_array_agg.order_by_clause());
             let ty = self.lower_json_constructor_returning(
                 json_array_agg.json_returning_clause(),
@@ -26171,13 +26196,14 @@ impl Lowerer {
             for format in json_array.json_expr_formats() {
                 if let Some(expr) = format.expr() {
                     let ty = self.lower_expr(&expr);
-                    has_jsonb |= self.is_jsonb(ty);
+                    has_jsonb |= ty.is_some_and(|ty| self.is_jsonb(ty));
                 }
             }
             for format in json_array.json_select_formats() {
                 if let Some(query) = format.select_variant() {
                     let query = self.lower_sublink(query);
-                    has_jsonb |= self.is_jsonb(self.single_column_type(query));
+                    let ty = self.single_column_type(query);
+                    has_jsonb |= ty.is_some_and(|ty| self.is_jsonb(ty));
                 }
             }
             let ty = self
@@ -26391,11 +26417,11 @@ impl Lowerer {
             .json_value_expr()
             .and_then(|value| value.expr())
             .and_then(|expr| self.lower_expr(&expr));
-        self.is_jsonb(key) || self.is_jsonb(value)
+        key.is_some_and(|ty| self.is_jsonb(ty)) || value.is_some_and(|ty| self.is_jsonb(ty))
     }
 
-    fn is_jsonb(&mut self, ty: Option<Ty>) -> bool {
-        ty.is_some() && ty == self.builtin_ty(BuiltinTy::Jsonb)
+    fn is_jsonb(&mut self, ty: Ty) -> bool {
+        self.builtin_ty(BuiltinTy::Jsonb) == Some(ty)
     }
 
     fn lower_json_constructor_returning(
@@ -30650,16 +30676,19 @@ fn insert_output_is_unknown_literal(source: &ast::SelectVariant, position: usize
     }
 }
 
-fn resolves_unknown_outputs(node: &SyntaxNode) -> bool {
+fn unknown_outputs(node: &SyntaxNode) -> UnknownOutputs {
     let mut node = node.clone();
     while let Some(parent) = node.parent() {
         if !ast::ParenSelect::can_cast(parent.kind()) {
-            return !ast::CompoundSelect::can_cast(parent.kind())
-                && !ast::Insert::can_cast(parent.kind());
+            if ast::CompoundSelect::can_cast(parent.kind()) || ast::Insert::can_cast(parent.kind())
+            {
+                return UnknownOutputs::ResolveFromContext;
+            }
+            return UnknownOutputs::ResolveAsText;
         }
         node = parent;
     }
-    true
+    UnknownOutputs::ResolveAsText
 }
 
 fn output_is_unknown_literal(query: &ast::SelectVariant, position: usize) -> bool {

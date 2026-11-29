@@ -657,7 +657,7 @@ pub enum Ty {
     Array(ElementTy),
 }
 
-#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Hash)]
 pub struct Substitution {
     pub param: Ty,
     pub ty: Ty,
