@@ -15415,7 +15415,7 @@ impl Lowerer {
         if !is_search_path(param.config_parameter_ref()) {
             return None;
         }
-        self.lower_search_path(param.config_assignment()?)
+        Some(self.lower_search_path(param.config_assignment()?))
     }
 
     fn lower_set_schema_value(
@@ -15440,7 +15440,7 @@ impl Lowerer {
             {
                 config
                     .config_assignment()
-                    .and_then(|assignment| self.lower_search_path(assignment))
+                    .map(|assignment| self.lower_search_path(assignment))
             }
             Some(ast::SetTarget::SetSchemaValue(value)) => self.lower_set_schema_value(&value),
             Some(ast::SetTarget::SetCatalog(catalog)) => {
@@ -15476,15 +15476,13 @@ impl Lowerer {
         }
     }
 
-    fn lower_search_path(
-        &mut self,
-        assignment: ast::ConfigAssignment,
-    ) -> Option<SmallVec<[Name; 4]>> {
-        let ast::ConfigAssignment::ToConfigValue(value) = assignment else {
-            return None;
+    fn lower_search_path(&mut self, assignment: ast::ConfigAssignment) -> SmallVec<[Name; 4]> {
+        let value = match assignment {
+            ast::ConfigAssignment::ToConfigValue(value) => value,
+            ast::ConfigAssignment::FromCurrent(_) => return self.search_path.clone(),
         };
         if value.default_token().is_some() {
-            return Some(self.default_search_path());
+            return self.default_search_path();
         }
         let mut path = smallvec![];
         for value in value.config_values() {
@@ -15505,7 +15503,7 @@ impl Lowerer {
                 ast::ConfigValue::PrefixExpr(_) => (),
             }
         }
-        Some(path)
+        path
     }
 
     fn lower_search_path_schema(&mut self, node: &SyntaxNode, text: &str) -> Name {
@@ -19565,7 +19563,7 @@ impl Lowerer {
         else {
             return;
         };
-        if self.lower_alter_table_rename_index(alter_table, &path) {
+        if self.lower_alter_table_on_index(alter_table, &path) {
             return;
         }
         let composite = relation_name.as_ref().and_then(|relation_name| {
@@ -19595,16 +19593,59 @@ impl Lowerer {
         self.lower_alter_table_actions(table, recurse, alter_table.actions(), alter_table.syntax());
     }
 
-    fn lower_alter_table_rename_index(
+    fn lower_alter_table_on_index(
         &mut self,
         alter_table: &ast::AlterTable,
         path: &ast::PathRef,
     ) -> bool {
         let mut actions = alter_table.actions();
-        let (Some(ast::AlterTableAction::TableRenameTo(rename)), None) =
-            (actions.next(), actions.next())
-        else {
+        let (Some(action), None) = (actions.next(), actions.next()) else {
             return false;
+        };
+        let rename = match action {
+            ast::AlterTableAction::TableRenameTo(rename) => Some(rename),
+            ast::AlterTableAction::SetOptions(_) | ast::AlterTableAction::ResetOptions(_) => None,
+            ast::AlterTableAction::AddColumn(_)
+            | ast::AlterTableAction::AddConstraint(_)
+            | ast::AlterTableAction::AlterColumn(_)
+            | ast::AlterTableAction::AlterConstraint(_)
+            | ast::AlterTableAction::AlterOptionList(_)
+            | ast::AlterTableAction::AttachPartition(_)
+            | ast::AlterTableAction::ClusterOn(_)
+            | ast::AlterTableAction::DetachPartition(_)
+            | ast::AlterTableAction::DisableRls(_)
+            | ast::AlterTableAction::DisableRule(_)
+            | ast::AlterTableAction::DisableTrigger(_)
+            | ast::AlterTableAction::DropColumn(_)
+            | ast::AlterTableAction::DropConstraint(_)
+            | ast::AlterTableAction::EnableAlwaysRule(_)
+            | ast::AlterTableAction::EnableAlwaysTrigger(_)
+            | ast::AlterTableAction::EnableReplicaRule(_)
+            | ast::AlterTableAction::EnableReplicaTrigger(_)
+            | ast::AlterTableAction::EnableRls(_)
+            | ast::AlterTableAction::EnableRule(_)
+            | ast::AlterTableAction::EnableTrigger(_)
+            | ast::AlterTableAction::ForceRls(_)
+            | ast::AlterTableAction::InheritTable(_)
+            | ast::AlterTableAction::MergePartitions(_)
+            | ast::AlterTableAction::NoForceRls(_)
+            | ast::AlterTableAction::NoInheritTable(_)
+            | ast::AlterTableAction::NotOf(_)
+            | ast::AlterTableAction::OfType(_)
+            | ast::AlterTableAction::OptionItemList(_)
+            | ast::AlterTableAction::OwnerTo(_)
+            | ast::AlterTableAction::RenameColumn(_)
+            | ast::AlterTableAction::RenameConstraint(_)
+            | ast::AlterTableAction::ReplicaIdentity(_)
+            | ast::AlterTableAction::SetAccessMethod(_)
+            | ast::AlterTableAction::SetLogged(_)
+            | ast::AlterTableAction::SetSchema(_)
+            | ast::AlterTableAction::SetTablespace(_)
+            | ast::AlterTableAction::SetUnlogged(_)
+            | ast::AlterTableAction::SetWithoutCluster(_)
+            | ast::AlterTableAction::SetWithoutOids(_)
+            | ast::AlterTableAction::SplitPartition(_)
+            | ast::AlterTableAction::ValidateConstraint(_) => return false,
         };
         let Some(segment) = path.segment() else {
             return false;
@@ -19620,7 +19661,10 @@ impl Lowerer {
         let Some(index) = self.lower_index_ref(path, IfMissing::Error) else {
             return false;
         };
-        if let Some(new_name) = rename.table_name().and_then(|name| name.path()) {
+        if let Some(new_name) = rename
+            .and_then(|rename| rename.table_name())
+            .and_then(|name| name.path())
+        {
             self.rename_index(index, &new_name, alter_table.syntax());
         }
         true
@@ -23447,8 +23491,13 @@ impl Lowerer {
             elements.push(arg);
         }
         let common = common.finish(&self.overloads());
-        if let Some(lhs_ty) = lhs_ty {
-            self.lower_literal_comparison(lhs_ty, rhs);
+        match common {
+            ArgType::Known(ty) if elements.len() > 1 => self.lower_literal_comparison(ty, rhs),
+            ArgType::Known(_) | ArgType::UnknownLiteral | ArgType::Untyped => {
+                if let Some(lhs_ty) = lhs_ty {
+                    self.lower_literal_comparison(lhs_ty, rhs);
+                }
+            }
         }
         if let ArgType::Known(ty) = common {
             self.lower_literal_comparison(ty, lhs);
@@ -32051,7 +32100,9 @@ fn values_row_expr(row: &ast::Row, position: usize) -> Option<ast::Expr> {
 enum AlterTableTarget {
     AnyRelation,
     RenameColumn,
+    StorageOptions,
     TableViewOrForeignTable,
+    TableMatviewOrForeignTable,
     TableOrSequence,
     TableOrForeignTable,
 }
@@ -32064,7 +32115,9 @@ fn alter_table_lookup(actions: impl Iterator<Item = ast::AlterTableAction>) -> T
     {
         AlterTableTarget::AnyRelation => TableLookup::Any,
         AlterTableTarget::RenameColumn => TableLookup::RenameColumn,
+        AlterTableTarget::StorageOptions => TableLookup::RenameColumn,
         AlterTableTarget::TableViewOrForeignTable => TableLookup::TableViewOrForeignTable,
+        AlterTableTarget::TableMatviewOrForeignTable => TableLookup::Statistics,
         AlterTableTarget::TableOrSequence => TableLookup::TableOrSequence,
         AlterTableTarget::TableOrForeignTable => TableLookup::TableOrForeignTable,
     }
@@ -32077,12 +32130,23 @@ fn alter_table_target(action: &ast::AlterTableAction) -> AlterTableTarget {
         | ast::AlterTableAction::SetSchema(_) => AlterTableTarget::AnyRelation,
         ast::AlterTableAction::RenameColumn(_) => AlterTableTarget::RenameColumn,
         ast::AlterTableAction::SetOptions(_) | ast::AlterTableAction::ResetOptions(_) => {
-            AlterTableTarget::TableViewOrForeignTable
+            AlterTableTarget::StorageOptions
+        }
+        ast::AlterTableAction::ClusterOn(_) | ast::AlterTableAction::SetWithoutCluster(_) => {
+            AlterTableTarget::TableMatviewOrForeignTable
         }
         ast::AlterTableAction::AlterColumn(alter_column) => match alter_column.option() {
             Some(
                 ast::AlterColumnOption::SetDefault(_) | ast::AlterColumnOption::DropDefault(_),
             ) => AlterTableTarget::TableViewOrForeignTable,
+            Some(
+                ast::AlterColumnOption::ResetOptions(_)
+                | ast::AlterColumnOption::SetCompression(_)
+                | ast::AlterColumnOption::SetOptions(_)
+                | ast::AlterColumnOption::SetOptionsList(_)
+                | ast::AlterColumnOption::SetStatistics(_)
+                | ast::AlterColumnOption::SetStorage(_),
+            ) => AlterTableTarget::TableMatviewOrForeignTable,
             Some(
                 ast::AlterColumnOption::AddGenerated(_)
                 | ast::AlterColumnOption::DropExpression(_)
@@ -32090,18 +32154,12 @@ fn alter_table_target(action: &ast::AlterTableAction) -> AlterTableTarget {
                 | ast::AlterColumnOption::DropNotNull(_)
                 | ast::AlterColumnOption::Inherit(_)
                 | ast::AlterColumnOption::NoInherit(_)
-                | ast::AlterColumnOption::ResetOptions(_)
                 | ast::AlterColumnOption::Restart(_)
-                | ast::AlterColumnOption::SetCompression(_)
                 | ast::AlterColumnOption::SetExpression(_)
                 | ast::AlterColumnOption::SetGenerated(_)
                 | ast::AlterColumnOption::SetGeneratedOptions(_)
                 | ast::AlterColumnOption::SetNotNull(_)
-                | ast::AlterColumnOption::SetOptions(_)
-                | ast::AlterColumnOption::SetOptionsList(_)
                 | ast::AlterColumnOption::SetSequenceOption(_)
-                | ast::AlterColumnOption::SetStatistics(_)
-                | ast::AlterColumnOption::SetStorage(_)
                 | ast::AlterColumnOption::SetType(_),
             )
             | None => AlterTableTarget::TableOrForeignTable,
@@ -32114,7 +32172,6 @@ fn alter_table_target(action: &ast::AlterTableAction) -> AlterTableTarget {
         | ast::AlterTableAction::AlterConstraint(_)
         | ast::AlterTableAction::AlterOptionList(_)
         | ast::AlterTableAction::AttachPartition(_)
-        | ast::AlterTableAction::ClusterOn(_)
         | ast::AlterTableAction::DetachPartition(_)
         | ast::AlterTableAction::DisableRls(_)
         | ast::AlterTableAction::DisableRule(_)
@@ -32140,7 +32197,6 @@ fn alter_table_target(action: &ast::AlterTableAction) -> AlterTableTarget {
         | ast::AlterTableAction::ReplicaIdentity(_)
         | ast::AlterTableAction::SetAccessMethod(_)
         | ast::AlterTableAction::SetTablespace(_)
-        | ast::AlterTableAction::SetWithoutCluster(_)
         | ast::AlterTableAction::SetWithoutOids(_)
         | ast::AlterTableAction::SplitPartition(_)
         | ast::AlterTableAction::ValidateConstraint(_) => AlterTableTarget::TableOrForeignTable,

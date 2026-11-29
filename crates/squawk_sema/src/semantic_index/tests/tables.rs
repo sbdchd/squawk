@@ -1238,3 +1238,21 @@ create table u3 (like t2 including all);
 select nextval('u3_a_seq');
 "), @"no diagnostics");
 }
+
+#[test]
+fn alter_table_on_matview_and_index() {
+    assert_snapshot!(check("
+create table t (f1 text);
+create materialized view m as select f1 as x from t;
+
+alter table only m alter column x set compression lz4;
+alter table m alter column x set storage plain;
+alter table m alter column x set statistics 100;
+alter table m alter column x set (n_distinct = 10);
+alter table m set (fillfactor = 50);
+
+create index i on m (x);
+alter table m cluster on i;
+alter table i set (fillfactor = 50);
+"), @"no diagnostics");
+}

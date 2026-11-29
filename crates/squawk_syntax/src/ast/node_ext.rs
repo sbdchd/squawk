@@ -2253,14 +2253,19 @@ impl ast::ExplainMode {
     pub fn is_analyze(&self) -> bool {
         match self {
             ast::ExplainMode::ExplainAnalyze(_) => true,
-            ast::ExplainMode::ExplainOptionList(list) => list.explain_options().any(|option| {
-                option
-                    .explain_option_name()
-                    .is_some_and(|name| matches!(name.text().as_ref(), "analyze" | "analyse"))
-                    && option
+            ast::ExplainMode::ExplainOptionList(list) => list
+                .explain_options()
+                .filter(|option| {
+                    option
+                        .explain_option_name()
+                        .is_some_and(|name| matches!(name.text().as_ref(), "analyze" | "analyse"))
+                })
+                .last()
+                .is_some_and(|option| {
+                    option
                         .explain_option_value()
                         .is_none_or(|value| value.bool_value() != Some(false))
-            }),
+                }),
             ast::ExplainMode::ExplainVerbose(_) => false,
         }
     }

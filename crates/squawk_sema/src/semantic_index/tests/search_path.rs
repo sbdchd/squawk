@@ -622,3 +622,20 @@ set role r;
 select * from t;
 "), @"no diagnostics");
 }
+
+#[test]
+fn set_search_path_from_current() {
+    assert_snapshot!(check("
+create schema a;
+create schema b;
+
+set search_path = a;
+begin;
+set local search_path = b;
+set search_path from current;
+commit;
+
+create table t (v int);
+select v from b.t;
+"), @"no diagnostics");
+}
