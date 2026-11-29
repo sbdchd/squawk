@@ -143,6 +143,8 @@ impl IndexData {
             search_paths: vec![],
             errors: Errors::default(),
             renames: FxHashMap::default(),
+            object_names: FxHashMap::default(),
+            table_columns: FxHashMap::default(),
             param_functions: FxHashMap::default(),
             comments: FxHashMap::default(),
             type_enum_labels: FxHashMap::default(),
@@ -218,6 +220,8 @@ impl IndexData {
             search_paths: vec![],
             errors: Errors::default(),
             renames: FxHashMap::default(),
+            object_names: FxHashMap::default(),
+            table_columns: FxHashMap::default(),
             param_functions: FxHashMap::default(),
             comments: FxHashMap::default(),
             type_enum_labels: FxHashMap::default(),
@@ -292,6 +296,8 @@ fn shrink_to_fit(index: &mut IndexData) {
         search_paths,
         errors,
         renames,
+        object_names,
+        table_columns,
         param_functions,
         comments,
         type_enum_labels,
@@ -370,6 +376,14 @@ fn shrink_to_fit(index: &mut IndexData) {
         versions.shrink_to_fit();
     }
     renames.shrink_to_fit();
+    for versions in object_names.values_mut() {
+        versions.shrink_to_fit();
+    }
+    object_names.shrink_to_fit();
+    for versions in table_columns.values_mut() {
+        versions.shrink_to_fit();
+    }
+    table_columns.shrink_to_fit();
     param_functions.shrink_to_fit();
     comments.shrink_to_fit();
     for labels in type_enum_labels.values_mut() {

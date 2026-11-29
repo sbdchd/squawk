@@ -647,6 +647,14 @@ select null::foo$0;
 #[test]
 fn unknown_type() {
     assert_snapshot!(goto("
+create table t (b text);
+insert into t select null a$0;
+"), @"no type definition");
+}
+
+#[test]
+fn cte_unknown_resolves_to_text() {
+    assert_snapshot!(goto("
 with t as (select null a)
 select a$0 from t;
 "), @"

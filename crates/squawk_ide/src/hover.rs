@@ -4,9 +4,9 @@ use squawk_sema::interner::Name;
 use squawk_sema::ir::{
     AggregateKind, Column, ColumnId, ColumnOwner, ConstraintOwner, FunctionId, FunctionKind,
     GraphElementKind, Item, Operand, ParamId, ParamMode, SourceId, SourceKind, StarId, TableId,
-    TableKind, TypeId, TypeKind,
+    TableKind, Ty, TypeId, TypeKind,
 };
-use squawk_sema::semantic_index::SemanticIndex;
+use squawk_sema::semantic_index::{AsOf, ObjectName, SemanticIndex, TypeName};
 use std::fmt::{self, Write as _};
 
 use squawk_rowan::TextSize;
@@ -71,7 +71,7 @@ pub(crate) fn hover_with_index(
 ) -> Option<HoverInfo> {
     let token = TokenAt::new(file, position.value)?;
     if let Some(item) = item_at_token(index, position, &token)
-        && let Some(snippet) = item_hover(index, item.value.item)
+        && let Some(snippet) = item_hover(index, item.value.item, AsOf::Latest)
     {
         return Some(HoverInfo {
             snippet,
@@ -109,8 +109,8 @@ fn item_substitutions(index: &SemanticIndex, item: Item) -> Option<String> {
         write!(
             out,
             "`{}` = `{}`",
-            index.type_name(substitution.param),
-            index.type_name(substitution.ty)
+            index.type_name_at(substitution.param, AsOf::Ref(reference)),
+            index.type_name_at(substitution.ty, AsOf::Ref(reference))
         )
         .unwrap();
     }
@@ -118,7 +118,11 @@ fn item_substitutions(index: &SemanticIndex, item: Item) -> Option<String> {
 }
 
 pub(crate) fn function_signature(index: &SemanticIndex, function: FunctionId) -> String {
-    Hovers { index }.function_signature(function)
+    Hovers {
+        index,
+        as_of: AsOf::Latest,
+    }
+    .function_signature(function)
 }
 
 fn item_comment(index: &SemanticIndex, item: Item) -> Option<&str> {
@@ -189,11 +193,15 @@ fn item_comment(index: &SemanticIndex, item: Item) -> Option<&str> {
     }
 }
 
-fn item_hover(index: &SemanticIndex, item: Item) -> Option<String> {
-    let hover = Hovers { index };
+fn item_hover(index: &SemanticIndex, item: Item, as_of: AsOf) -> Option<String> {
+    let hover = Hovers { index, as_of };
     Some(match item {
         Item::Reference(reference) => {
-            return item_hover(index, index.references[reference].resolution.item()?);
+            return item_hover(
+                index,
+                index.references[reference].resolution.item()?,
+                AsOf::Ref(reference),
+            );
         }
         Item::Column(column) => hover.columns(column),
         Item::Star(star) => return hover.star(star),
@@ -366,7 +374,7 @@ fn item_hover(index: &SemanticIndex, item: Item) -> Option<String> {
             let property = &index.graph_properties[property];
             let mut snippet = format!("property {}", hover.name(property.name));
             if let Some(ty) = index.columns[property.column].ty {
-                write!(snippet, " {}", index.type_name(ty)).unwrap();
+                write!(snippet, " {}", hover.type_name(ty)).unwrap();
             }
             snippet
         }
@@ -400,7 +408,7 @@ fn item_hover(index: &SemanticIndex, item: Item) -> Option<String> {
                 .function
                 .and_then(|function| index.functions[function].ret)
             {
-                write!(snippet, " returns {}", index.type_name(ret)).unwrap();
+                write!(snippet, " returns {}", hover.type_name(ret)).unwrap();
             }
             snippet
         }
@@ -432,6 +440,7 @@ fn item_hover(index: &SemanticIndex, item: Item) -> Option<String> {
 #[derive(Clone, Copy)]
 struct Hovers<'a> {
     index: &'a SemanticIndex,
+    as_of: AsOf,
 }
 
 impl<'a> Hovers<'a> {
@@ -448,14 +457,26 @@ impl<'a> Hovers<'a> {
     }
 
     fn table_name(self, table: TableId) -> QualifiedName<'a> {
-        let table = &self.index.tables[table];
-        self.qualified(table.schema, table.name)
+        let data = &self.index.tables[table];
+        let current = ObjectName {
+            schema: data.schema,
+            name: data.name,
+        };
+        let ObjectName { schema, name } =
+            self.index
+                .object_name_at(Item::Table(table), current, self.as_of);
+        self.qualified(schema, name)
+    }
+
+    fn type_name(self, ty: Ty) -> TypeName<'a> {
+        self.index.type_name_at(ty, self.as_of)
     }
 
     fn column_list(self, columns: IdxRange<Column>) -> ColumnList<'a> {
         ColumnList {
             index: self.index,
             columns,
+            as_of: self.as_of,
         }
     }
 
@@ -463,6 +484,7 @@ impl<'a> Hovers<'a> {
         OperandName {
             index: self.index,
             operand,
+            as_of: self.as_of,
         }
     }
 
@@ -475,7 +497,8 @@ impl<'a> Hovers<'a> {
             | TableKind::ForeignTable
             | TableKind::View
             | TableKind::MaterializedView => {
-                format!("{kind} {name}{}", self.column_list(data.columns.range))
+                let columns = self.index.table_columns_at(table, self.as_of);
+                format!("{kind} {name}{}", self.column_list(columns))
             }
             TableKind::Sequence | TableKind::PropertyGraph => format!("{kind} {name}"),
         }
@@ -499,6 +522,7 @@ impl<'a> Hovers<'a> {
             ParamList {
                 index: self.index,
                 function,
+                as_of: self.as_of,
             }
         );
         let has_out_params = data.params.iter().any(|param| {
@@ -512,7 +536,7 @@ impl<'a> Hovers<'a> {
                 write!(snippet, " returns table{}", self.column_list(columns.range)).unwrap();
             }
             (Some(ret), _) => {
-                write!(snippet, " returns {}", self.index.type_name(ret)).unwrap();
+                write!(snippet, " returns {}", self.type_name(ret)).unwrap();
             }
             (None, _) => {}
         }
@@ -532,14 +556,21 @@ impl<'a> Hovers<'a> {
             None => write!(snippet, "${}", position + 1).unwrap(),
         }
         if let Some(ty) = data.ty {
-            write!(snippet, " {}", self.index.type_name(ty)).unwrap();
+            write!(snippet, " {}", self.type_name(ty)).unwrap();
         }
         Some(snippet)
     }
 
     fn ty(self, ty: TypeId) -> String {
         let data = &self.index.types[ty];
-        let name = self.qualified(data.schema, data.name);
+        let current = ObjectName {
+            schema: data.schema,
+            name: data.name,
+        };
+        let ObjectName { schema, name } =
+            self.index
+                .object_name_at(Item::Type(ty), current, self.as_of);
+        let name = self.qualified(schema, name);
         match data.kind {
             TypeKind::Shell => format!("shell type {name}"),
             TypeKind::Type => match data.columns {
@@ -547,7 +578,7 @@ impl<'a> Hovers<'a> {
                 None => format!("type {name}"),
             },
             TypeKind::Domain => match data.base {
-                Some(base) => format!("domain {name} as {}", self.index.type_name(base)),
+                Some(base) => format!("domain {name} as {}", self.type_name(base)),
                 None => format!("domain {name}"),
             },
             TypeKind::Enum => {
@@ -566,7 +597,7 @@ impl<'a> Hovers<'a> {
             TypeKind::Range => match data.subtype {
                 Some(subtype) => format!(
                     "type {name} as range (subtype = {})",
-                    self.index.type_name(subtype)
+                    self.type_name(subtype)
                 ),
                 None => format!("type {name} as range"),
             },
@@ -578,7 +609,7 @@ impl<'a> Hovers<'a> {
         let data = &self.index.sources[source];
         match data.kind {
             SourceKind::Table(table) => Some(self.table(table)),
-            SourceKind::Cte(cte) => item_hover(self.index, Item::Cte(cte)),
+            SourceKind::Cte(cte) => item_hover(self.index, Item::Cte(cte), self.as_of),
             SourceKind::Function(function) => Some(self.function(function)),
             SourceKind::Returning(target)
             | SourceKind::Excluded(target)
@@ -655,7 +686,7 @@ impl<'a> Hovers<'a> {
         let data = &index.columns[column];
         out.push_str(data.name.map_or("?column?", |name| self.name(name)));
         if let Some(ty) = data.ty {
-            write!(out, " {}", index.type_name(ty)).unwrap();
+            write!(out, " {}", self.type_name(ty)).unwrap();
         }
     }
 }
@@ -681,6 +712,7 @@ impl fmt::Display for QualifiedName<'_> {
 struct OperandName<'a> {
     index: &'a SemanticIndex,
     operand: Operand,
+    as_of: AsOf,
 }
 
 impl fmt::Display for OperandName<'_> {
@@ -688,7 +720,7 @@ impl fmt::Display for OperandName<'_> {
         match self.operand {
             Operand::None => f.write_str("none"),
             Operand::Unknown => f.write_str("unknown"),
-            Operand::Ty(ty) => write!(f, "{}", self.index.type_name(ty)),
+            Operand::Ty(ty) => write!(f, "{}", self.index.type_name_at(ty, self.as_of)),
         }
     }
 }
@@ -696,6 +728,7 @@ impl fmt::Display for OperandName<'_> {
 struct ColumnList<'a> {
     index: &'a SemanticIndex,
     columns: IdxRange<Column>,
+    as_of: AsOf,
 }
 
 impl fmt::Display for ColumnList<'_> {
@@ -711,7 +744,7 @@ impl fmt::Display for ColumnList<'_> {
                 .map_or("?column?", |name| self.index.names.resolve(name));
             f.write_str(name)?;
             if let Some(ty) = column.ty {
-                write!(f, " {}", self.index.type_name(ty))?;
+                write!(f, " {}", self.index.type_name_at(ty, self.as_of))?;
             }
         }
         f.write_str(")")
@@ -721,6 +754,7 @@ impl fmt::Display for ColumnList<'_> {
 struct ParamList<'a> {
     index: &'a SemanticIndex,
     function: FunctionId,
+    as_of: AsOf,
 }
 
 impl fmt::Display for ParamList<'_> {
@@ -758,7 +792,7 @@ impl fmt::Display for ParamList<'_> {
                 if parts > 0 {
                     f.write_str(" ")?;
                 }
-                write!(f, "{}", index.type_name(ty))?;
+                write!(f, "{}", index.type_name_at(ty, self.as_of))?;
             }
             if param.has_default {
                 f.write_str(" default")?;

@@ -770,6 +770,12 @@ pub(crate) enum SemaError {
     MissingArrayType {
         ty: TyName,
     },
+    PolymorphicDefaultConflict {
+        pseudo: TyName,
+        resolved: TyName,
+        default: TyName,
+        param: ErrorParam,
+    },
     KeywordArgType {
         keyword: ArgKeyword,
         expected: TyName,
@@ -1782,6 +1788,7 @@ impl SemaError {
             SemaError::UniqueIndexNotSupported { .. } => DiagnosticKind::UniqueIndexNotSupported,
             SemaError::InvalidOrdinal { .. } => DiagnosticKind::InvalidOrdinal,
             SemaError::MissingArrayType { .. } => DiagnosticKind::MissingArrayType,
+            SemaError::PolymorphicDefaultConflict { .. } => DiagnosticKind::TypeMismatch,
             SemaError::NoDefaultOperatorClass { .. } => DiagnosticKind::MissingDefaultOperatorClass,
             SemaError::KeywordArgType { .. } => DiagnosticKind::TypeMismatch,
             SemaError::QuantifiedNonArray { .. } => DiagnosticKind::TypeMismatch,
@@ -2250,6 +2257,9 @@ impl SemaError {
 
     pub(crate) fn hint(&self) -> Option<&'static str> {
         match *self {
+            SemaError::PolymorphicDefaultConflict { .. } => Some(
+                "pass the parameter explicitly, or cast the arguments to the default's type",
+            ),
             SemaError::NoDefaultOperatorClass { .. } => Some(
                 "specify an operator class for the index or define a default operator class for the data type",
             ),
@@ -2644,6 +2654,27 @@ impl SemaError {
                         Cow::Owned(message.foreign_key_pair(pair).to_string())
                     })
                     .collect();
+            }
+            SemaError::PolymorphicDefaultConflict {
+                resolved,
+                default,
+                param,
+                ..
+            } => {
+                let param = match param {
+                    ErrorParam {
+                        name: Some(name), ..
+                    } => format!("`{}`", names.resolve(name)),
+                    ErrorParam {
+                        name: None,
+                        position,
+                    } => format!("`${}`", position + 1),
+                };
+                Cow::Owned(format!(
+                    "expected `{}`, found `{}` from the default for {param}",
+                    message.ty(resolved),
+                    message.ty(default)
+                ))
             }
             SemaError::ArgumentCountMismatch { missing, .. } if !missing.is_empty() => {
                 Cow::Owned(format!("missing {}", message.params(missing)))
@@ -3841,6 +3872,9 @@ impl fmt::Display for ErrorMessage<'_> {
                 self.ty(right),
                 self.ty(found)
             ),
+            SemaError::PolymorphicDefaultConflict { pseudo, .. } => {
+                write!(f, "mismatched types for `{}`", self.ty(pseudo))
+            }
             SemaError::MissingArrayType { ty } => {
                 write!(f, "could not find array type for type `{}`", self.ty(ty))
             }

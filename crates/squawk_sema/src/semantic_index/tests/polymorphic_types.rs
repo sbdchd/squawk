@@ -353,3 +353,90 @@ select array_fill('{}'::d[], array[1]);
        ╰╴       ━━━━━━━━━━
     ");
 }
+
+#[test]
+fn polymorphic_default_conflict() {
+    assert_snapshot!(check("
+create function f(a anyelement, b anyelement default 1) returns anyelement
+  as 'select a'
+  language sql;
+select f(2.5);
+select f('x'::text);
+select f(2);
+select f(2.5, 1.5);
+"), @"
+    error: mismatched types for `anyelement`
+      ╭▸ 
+    5 │ select f(2.5);
+      │        ━
+      │
+      ├ note: expected `numeric`, found `int4` from the default for `b`
+      ╰ hint: pass the parameter explicitly, or cast the arguments to the default's type
+    error: mismatched types for `anyelement`
+      ╭▸ 
+    6 │ select f('x'::text);
+      │        ━
+      │
+      ├ note: expected `text`, found `int4` from the default for `b`
+      ╰ hint: pass the parameter explicitly, or cast the arguments to the default's type
+    ");
+}
+
+#[test]
+fn polymorphic_default_conflict_unnamed_param() {
+    assert_snapshot!(check("
+create function f(anyelement, anyelement default 1) returns anyelement
+  as 'select $1'
+  language sql;
+select f(2.5);
+"), @"
+    error: mismatched types for `anyelement`
+      ╭▸ 
+    5 │ select f(2.5);
+      │        ━
+      │
+      ├ note: expected `numeric`, found `int4` from the default for `$2`
+      ╰ hint: pass the parameter explicitly, or cast the arguments to the default's type
+    ");
+}
+
+#[test]
+fn polymorphic_default_conflict_array_element() {
+    assert_snapshot!(check("
+create function f(a anyarray, b anyelement default 'x'::text) returns anyelement
+  as 'select b'
+  language sql;
+select f(array[1]);
+select f(array['y'::text]);
+"), @"
+    error: mismatched types for `anyelement`
+      ╭▸ 
+    5 │ select f(array[1]);
+      │        ━
+      │
+      ├ note: expected `int4`, found `text` from the default for `b`
+      ╰ hint: pass the parameter explicitly, or cast the arguments to the default's type
+    ");
+}
+
+#[test]
+fn polymorphic_default_conflict_anycompatible() {
+    assert_snapshot!(check("
+create function f(
+  a anycompatible,
+  b anycompatible default 1
+) returns anycompatible
+  as 'select a'
+  language sql;
+select f('x'::text);
+select f(2.5);
+"), @"
+    error: mismatched types for `anycompatible`
+      ╭▸ 
+    8 │ select f('x'::text);
+      │        ━
+      │
+      ├ note: expected `text`, found `int4` from the default for `b`
+      ╰ hint: pass the parameter explicitly, or cast the arguments to the default's type
+    ");
+}
