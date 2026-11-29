@@ -413,7 +413,15 @@ impl<'a> Overloads<'a> {
             candidate
                 .matches
                 .iter()
-                .filter(|m| matches!(m, Match::Exact | Match::DomainBase))
+                .zip(&candidate.params)
+                .filter(|(m, param)| match m {
+                    Match::DomainBase => true,
+                    Match::Exact => param.is_none_or(|param| !self.is_domain(param)),
+                    Match::Implicit
+                    | Match::Polymorphic
+                    | Match::UnknownLiteral
+                    | Match::Uncertain => false,
+                })
                 .count()
         });
         retain_max(&mut viable, |candidate| {
@@ -1016,6 +1024,12 @@ impl<'a> Overloads<'a> {
                 CastMethod::InOut => CoercionPath::ViaIo,
             };
         }
+        if context == CastContext::Explicit
+            && self.type_kind(source) == Some(TypeKind::Range)
+            && self.multirange_of(source) == Some(target)
+        {
+            return CoercionPath::Function;
+        }
         if !matches!(self.builtin_name(target), Some("int2vector" | "oidvector"))
             && let (Some(source_element), Some(target_element)) = (
                 self.index.element_type(source),
@@ -1340,6 +1354,10 @@ impl<'a> Overloads<'a> {
             self.coerce(from, to),
             Some(Match::Exact | Match::DomainBase | Match::Implicit)
         )
+    }
+
+    fn is_domain(&self, ty: Ty) -> bool {
+        self.index.base_type(ty).is_some_and(|base| base != ty)
     }
 
     fn is_array(&self, ty: Ty) -> bool {

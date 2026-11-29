@@ -245,3 +245,24 @@ fn comment_on_missing_database() {
 comment on database nosuch is 'x';
 "), @"no diagnostics");
 }
+
+#[test]
+fn comment_on_prefix_operator_and_array_types() {
+    assert_snapshot!(check("
+comment on operator - (none, interval) is 'c';
+comment on type _int4 is 'array';
+
+create type e as enum ('x');
+comment on type _e is 'array';
+
+create table t (a int);
+comment on type _t is 'x';
+
+create domain d as int;
+comment on type _d is 'x';
+
+create type _f as enum ('y');
+create type f as enum ('z');
+comment on type __f is 'x';
+"), @"no diagnostics");
+}

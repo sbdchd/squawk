@@ -219,3 +219,39 @@ select w(1, '2') + 1;
        ╰╴
     ");
 }
+
+#[test]
+fn domain_candidate_not_exact_match() {
+    assert_snapshot!(check("
+create domain d as int;
+create function f(int, int) returns int language sql return 1;
+create function f(d, d) returns date language sql return current_date;
+select f(1::smallint, 1::d) = 1;
+select f(1::d, 1::smallint) = 1;
+select f(1::d, 1::d) = current_date;
+
+create function opf1(int, int) returns int language sql return 1;
+create function opf2(d, d) returns date language sql return current_date;
+create operator #?# (function = opf1, leftarg = int, rightarg = int);
+create operator #?# (function = opf2, leftarg = d, rightarg = d);
+select (1::smallint #?# 1::d) = 1;
+"), @"no diagnostics");
+}
+
+#[test]
+fn functional_notation_on_function_result() {
+    assert_snapshot!(check("
+create table e (name text, hobby text);
+create function one_e() returns e language sql as $$select 'a', 'b'$$;
+select name(one_e()), hobby(one_e());
+"), @"no diagnostics");
+}
+
+#[test]
+fn substring_for_only_count_cast() {
+    assert_snapshot!(check("
+select substring('abcd' for '2'::text);
+select substring('abcd' for 2::bigint);
+select substring('abcd' for 1.6::numeric);
+"), @"no diagnostics");
+}

@@ -328,3 +328,24 @@ alter property graph if exists nosuch set schema nosuch;
 alter index if exists nosuch set tablespace nosuch;
 "), @"no diagnostics");
 }
+
+#[test]
+fn create_schema_element_order() {
+    assert_snapshot!(check("
+create schema s
+  create view v as select a from s.t
+  create table t (a int);
+
+create schema s2
+  create view v as select a from t
+  create table t (a int);
+
+create schema s3
+  create table t (a int default nextval('s3.seq'))
+  create sequence seq;
+
+create schema s4
+  create index i on s4.t (a)
+  create table t (a int);
+"), @"no diagnostics");
+}

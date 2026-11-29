@@ -141,6 +141,8 @@ impl Lowerer {
             role: None,
             session_user: None,
             search_cycle: None,
+            preparing: false,
+            prepared_select_into: FxHashMap::default(),
             object_owners: FxHashMap::default(),
             policy_roles: FxHashMap::default(),
             generated_column_deps: vec![],
@@ -493,6 +495,8 @@ pub(crate) struct Lowerer {
     role: Option<Name>,
     session_user: Option<Name>,
     search_cycle: Option<SearchCycle>,
+    preparing: bool,
+    prepared_select_into: FxHashMap<PreparedStatementId, ast::SelectInto>,
     object_owners: FxHashMap<Object, Name>,
     policy_roles: FxHashMap<PolicyId, SmallVec<[Name; 2]>>,
     generated_column_deps: Vec<GeneratedColumnDep>,
@@ -1532,7 +1536,11 @@ impl Lowerer {
             }
             ast::Stmt::SelectInto(select) => self.lower_select_into_stmt(select),
             ast::Stmt::CompoundSelect(compound) => {
-                self.lower_compound(compound, None);
+                let query = self.lower_compound(compound, None);
+                if let Some(select) = leftmost_select_into(compound) {
+                    let columns = self.index.queries[query].columns;
+                    self.create_select_into_table(&select, columns);
+                }
             }
             ast::Stmt::ParenSelect(paren) => {
                 self.lower_paren_select(paren, None);
@@ -1584,7 +1592,16 @@ impl Lowerer {
             ast::Stmt::Move(move_) => self.lower_move(move_),
             ast::Stmt::Prepare(prepare) => self.lower_prepare(prepare),
             ast::Stmt::Execute(execute) => {
-                self.lower_execute(execute);
+                if let Some(prepared) = self.lower_execute(execute)
+                    && let Some(select) = self.prepared_select_into.get(&prepared).cloned()
+                {
+                    let columns = self.index.prepared_statements[prepared].columns;
+                    let columns = Columns {
+                        range: self.index.columns.alloc_copies(columns.range),
+                        complete: columns.complete,
+                    };
+                    self.create_select_into_table(&select, columns);
+                }
             }
             ast::Stmt::Deallocate(deallocate) => self.lower_deallocate(deallocate),
             ast::Stmt::Listen(listen) => self.lower_listen(listen),
@@ -3107,10 +3124,14 @@ impl Lowerer {
 
     fn lower_select_into_stmt(&mut self, select: &ast::SelectInto) {
         let query = self.lower_select_into(select);
+        let columns = self.index.queries[query].columns;
+        self.create_select_into_table(select, columns);
+    }
+
+    fn create_select_into_table(&mut self, select: &ast::SelectInto, columns: Columns) {
         if let Some(into_clause) = select.into_clause()
             && let Some(path) = into_clause.table_name().and_then(|name| name.path())
         {
-            let columns = self.index.queries[query].columns;
             let persistence = Persistence::from_ast(into_clause.persistence().as_ref());
             self.alloc_table(
                 TableKind::Table,
@@ -5106,14 +5127,19 @@ impl Lowerer {
             .into_iter()
             .flat_map(|list| list.params())
         {
-            let param = self.param_def(&param);
+            let mut param = self.param_def(&param);
+            if param.ty.is_some() && param.ty == self.builtin_ty(BuiltinTy::Unknown) {
+                param.ty = None;
+            }
             self.index.params.alloc(param);
         }
         let params = self.index.params.range_from(start);
         let outer = self.prepare_params.replace(params);
         let columns = match prepare.stmt() {
             Some(stmt) => {
+                let outer = std::mem::replace(&mut self.preparing, true);
                 let query = self.lower_preparable_stmt(&stmt);
+                self.preparing = outer;
                 self.index.queries[query].columns
             }
             None => self.unknown_columns(),
@@ -5129,6 +5155,24 @@ impl Lowerer {
             ptr: self.ast_ptr(prepare),
             name_ptr: self.ast_ptr(&prepared),
         });
+        let select_into = match prepare.stmt() {
+            Some(ast::PreparableStmt::SelectInto(select)) => Some(select),
+            Some(ast::PreparableStmt::CompoundSelect(compound)) => leftmost_select_into(&compound),
+            Some(
+                ast::PreparableStmt::Delete(_)
+                | ast::PreparableStmt::Insert(_)
+                | ast::PreparableStmt::Merge(_)
+                | ast::PreparableStmt::ParenSelect(_)
+                | ast::PreparableStmt::Select(_)
+                | ast::PreparableStmt::Table(_)
+                | ast::PreparableStmt::Update(_)
+                | ast::PreparableStmt::Values(_),
+            )
+            | None => None,
+        };
+        if let Some(select) = select_into {
+            self.prepared_select_into.insert(id, select);
+        }
         self.index
             .set_column_owner(columns.range, ColumnOwner::PreparedStatement(id));
         self.record_comment(prepare.syntax(), Item::PreparedStatement(id));
@@ -9587,7 +9631,10 @@ impl Lowerer {
         let mut search_path = self.search_path.clone();
         search_path.insert(0, name);
         self.with_search_path(&search_path, range, |this| {
-            for element in create_schema.schema_elements() {
+            let mut elements: SmallVec<[ast::SchemaElement; 4]> =
+                create_schema.schema_elements().collect();
+            elements.sort_by_key(schema_element_rank);
+            for element in elements {
                 this.lower_stmt(&element.into());
             }
         });
@@ -10596,6 +10643,14 @@ impl Lowerer {
     }
 
     fn lower_operand(&mut self, ty: Option<ast::Type>, if_missing: IfMissing) -> Operand {
+        if let Some(path) = ty.as_ref().and_then(named_type_path)
+            && path.qualifier().is_none()
+            && path
+                .segment()
+                .is_some_and(|segment| segment.text() == "none")
+        {
+            return Operand::None;
+        }
         ty.and_then(|ty| self.lower_type_ref(&ty, if_missing))
             .map_or(Operand::Unknown, Operand::Ty)
     }
@@ -15031,10 +15086,21 @@ impl Lowerer {
             .find_map(|schema| self.find_type_in(schema, name));
         let resolution = match found {
             Some(ty) => Resolution::Type(ty),
-            None if kind.is_none() => self
-                .search_path(schema, Lookup::Type)
-                .find_map(|schema| self.find_row_type_table(schema, name))
-                .map_or(if_missing.resolution(), Resolution::Table),
+            None if kind.is_none() => {
+                match self
+                    .search_path(schema, Lookup::Type)
+                    .find_map(|schema| self.find_row_type_table(schema, name))
+                {
+                    Some(table) => Resolution::Table(table),
+                    None if self
+                        .search_path(schema, Lookup::Type)
+                        .any(|schema| self.find_array_owner(schema, name).is_some()) =>
+                    {
+                        Resolution::Unknown
+                    }
+                    None => if_missing.resolution(),
+                }
+            }
             None => if_missing.resolution(),
         };
         self.add_ref_from(
@@ -16385,7 +16451,17 @@ impl Lowerer {
             }
             ast::WhereClauseOrCurrentOf::WhereCurrentOf(current_of) => {
                 if let Some(cursor_ref) = current_of.cursor_ref() {
-                    self.lower_cursor_ref(&cursor_ref);
+                    if self.function.is_some() || self.preparing {
+                        let name = self.intern(&cursor_ref.text());
+                        let resolution = self
+                            .cursors
+                            .get(&name)
+                            .copied()
+                            .map_or(Resolution::Unknown, Resolution::Cursor);
+                        self.add_ref(name, ReferenceKind::Cursor, cursor_ref.syntax(), resolution);
+                    } else {
+                        self.lower_cursor_ref(&cursor_ref);
+                    }
                 }
             }
         }
@@ -27053,15 +27129,25 @@ impl Lowerer {
                 }
                 Some(ast::SubstringArgs::SubstringForFrom(args)) => {
                     let string = self.lower_positional_arg(args.string());
-                    let count = self.lower_positional_arg(args.count());
+                    let mut count = self.lower_positional_arg(args.count());
                     let start = match args.start() {
                         Some(start) => self.lower_positional_arg(Some(start)),
-                        None => CallArg {
-                            ty: self
+                        None => {
+                            let int4 = self
                                 .builtin_ty(BuiltinTy::Int4)
-                                .map_or(ArgType::Untyped, ArgType::Known),
-                            ..CallArg::default()
-                        },
+                                .map_or(ArgType::Untyped, ArgType::Known);
+                            if let (ArgType::Known(source), ArgType::Known(target)) =
+                                (count.ty, int4)
+                                && let Some(node) = args.count()
+                            {
+                                self.check_explicit_cast(source, target, node.syntax());
+                            }
+                            count.ty = int4;
+                            CallArg {
+                                ty: int4,
+                                ..CallArg::default()
+                            }
+                        }
                     };
                     smallvec![string, start, count]
                 }
@@ -28243,6 +28329,34 @@ impl Lowerer {
                 },
             ),
             (None, None) => {
+                if schema.is_none()
+                    && row_source.is_none()
+                    && kind == CalleeKind::Plain
+                    && let [
+                        CallArg {
+                            ty: ArgType::Known(arg),
+                            name: None,
+                            variadic: false,
+                        },
+                    ] = args
+                    && let Some(column) = self
+                        .ty_columns(*arg)
+                        .and_then(|columns| self.find_column_in(columns.range, name))
+                    && self.find_field_function(*arg, name).is_none()
+                {
+                    let resolution = Resolution::Column {
+                        source: None,
+                        column,
+                    };
+                    let reference =
+                        self.add_ref(name, ReferenceKind::Column, name_ref.syntax(), resolution);
+                    return Some(Callee {
+                        name,
+                        reference,
+                        resolution,
+                        ty: None,
+                    });
+                }
                 let incomplete_row =
                     row_source.is_some_and(|source| !self.index.sources[source].columns.complete);
                 return Some(self.lower_function_name(
@@ -31565,6 +31679,39 @@ fn creates_shell_return_type(options: &ast::FuncOptionList) -> bool {
                 })
         )
     })
+}
+
+fn leftmost_select_into(compound: &ast::CompoundSelect) -> Option<ast::SelectInto> {
+    match compound.lhs()? {
+        ast::SelectVariant::SelectInto(select) => Some(select),
+        ast::SelectVariant::CompoundSelect(compound) => leftmost_select_into(&compound),
+        ast::SelectVariant::ParenSelect(_)
+        | ast::SelectVariant::Select(_)
+        | ast::SelectVariant::Table(_)
+        | ast::SelectVariant::Values(_) => None,
+    }
+}
+
+fn schema_element_rank(element: &ast::SchemaElement) -> u8 {
+    match element {
+        ast::SchemaElement::CreateAggregate(_)
+        | ast::SchemaElement::CreateCollation(_)
+        | ast::SchemaElement::CreateDomain(_)
+        | ast::SchemaElement::CreateFunction(_)
+        | ast::SchemaElement::CreateOperator(_)
+        | ast::SchemaElement::CreateProcedure(_)
+        | ast::SchemaElement::CreateTextSearchConfiguration(_)
+        | ast::SchemaElement::CreateTextSearchDictionary(_)
+        | ast::SchemaElement::CreateTextSearchParser(_)
+        | ast::SchemaElement::CreateTextSearchTemplate(_)
+        | ast::SchemaElement::CreateType(_) => 0,
+        ast::SchemaElement::CreateSequence(_) => 1,
+        ast::SchemaElement::CreateTable(_) => 2,
+        ast::SchemaElement::CreateView(_) => 3,
+        ast::SchemaElement::CreateIndex(_) => 4,
+        ast::SchemaElement::CreateTrigger(_) => 5,
+        ast::SchemaElement::Grant(_) => 6,
+    }
 }
 
 fn is_search_path(param: Option<ast::ConfigParameterRef>) -> bool {

@@ -106,3 +106,40 @@ create table u as execute q;
       ╰╴                          ━
     ");
 }
+
+#[test]
+fn current_of_cursor_at_run_time() {
+    assert_snapshot!(check("
+create table t (a int);
+prepare p as delete from t where current of c;
+create function f() returns void
+  language sql
+  as $$delete from t where current of c$$;
+"), @"no diagnostics");
+}
+
+#[test]
+fn unknown_parameter_type() {
+    assert_snapshot!(check("
+create table road (name text, thepath path);
+prepare q7(unknown) as select * from road where thepath = $1;
+"), @"no diagnostics");
+}
+
+#[test]
+fn execute_prepared_select_into() {
+    assert_snapshot!(check("
+prepare q as select 1 a into t;
+execute q;
+select a from t;
+deallocate q;
+
+prepare q2(int) as select $1 a into temp t2;
+execute q2(1);
+select a from t2;
+
+prepare q3 as select 1 a into t3 union all select 2;
+execute q3;
+select a from t3;
+"), @"no diagnostics");
+}
