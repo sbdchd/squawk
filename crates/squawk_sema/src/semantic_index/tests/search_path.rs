@@ -632,6 +632,42 @@ select * from t;
 }
 
 #[test]
+fn dollar_user_set_role_transaction_scope() {
+    assert_snapshot!(check("
+create role r;
+create schema authorization r;
+create schema other;
+set search_path = '$user', other;
+
+begin;
+set local role r;
+commit;
+create table t (a int);
+select * from other.t;
+
+begin;
+set role r;
+rollback;
+create table t2 (a int);
+select * from other.t2;
+
+begin;
+savepoint s;
+set role r;
+rollback to s;
+create table t3 (a int);
+commit;
+select * from other.t3;
+
+begin;
+set role r;
+commit;
+create table t4 (a int);
+select * from r.t4;
+"), @"no diagnostics");
+}
+
+#[test]
 fn set_config_in_unexecuted_query() {
     assert_snapshot!(check("
 create schema s;

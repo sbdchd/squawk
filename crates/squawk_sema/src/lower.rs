@@ -38,7 +38,7 @@ use crate::pg_int::{IntInputError, IntType};
 use crate::pg_json::{JsonInputError, JsonType};
 use crate::pg_numeric::{NumericInputError, NumericTypmod};
 use crate::qualified_index::{Qualified, QualifiedIndex};
-use crate::undo::{OpenSavepoint, OpenTransaction, Snapshot, Undo};
+use crate::undo::{Identity, OpenSavepoint, OpenTransaction, Snapshot, Undo};
 use squawk_syntax::comments::preceding_comment;
 
 use crate::{
@@ -138,8 +138,8 @@ impl Lowerer {
             percent_type_refs: FxHashSet::default(),
             join_columns: None,
             on_commit_drop: smallvec![],
-            role: None,
-            session_user: None,
+            identity: Identity::default(),
+            session_identity: Identity::default(),
             search_cycle: None,
             preparing: false,
             prepared_states: FxHashMap::default(),
@@ -494,8 +494,8 @@ pub(crate) struct Lowerer {
     percent_type_refs: FxHashSet<RefId>,
     join_columns: Option<Vec<ColumnId>>,
     on_commit_drop: SmallVec<[TableId; 1]>,
-    role: Option<Name>,
-    session_user: Option<Name>,
+    identity: Identity,
+    session_identity: Identity,
     search_cycle: Option<SearchCycle>,
     preparing: bool,
     prepared_states: FxHashMap<Name, PreparedState>,
@@ -1527,10 +1527,15 @@ impl Lowerer {
             ast::Stmt::DropUser(drop_user) => self.lower_drop_user(drop_user),
             ast::Stmt::DropGroup(drop_group) => self.lower_drop_group(drop_group),
             ast::Stmt::SetRole(set_role) => self.lower_set_role(set_role),
-            ast::Stmt::ResetRole(_) => self.role = None,
+            ast::Stmt::ResetRole(_) => {
+                let identity = Identity {
+                    role: None,
+                    ..self.identity
+                };
+                self.set_identity(identity, SearchPathScope::Session);
+            }
             ast::Stmt::ResetSessionAuth(_) => {
-                self.role = None;
-                self.session_user = None;
+                self.set_identity(Identity::default(), SearchPathScope::Session);
             }
             ast::Stmt::Discard(discard) => self.lower_discard(discard),
             ast::Stmt::SetSessionAuth(set_session_auth) => {
@@ -3315,6 +3320,7 @@ impl Lowerer {
         self.cursors.retain(|_, cursor| cursors[*cursor].hold);
         self.undo.clear();
         self.search_path.clone_from(&self.session_search_path);
+        self.identity = self.session_identity;
         let Some(id) = self
             .transaction
             .take()
@@ -3336,6 +3342,8 @@ impl Lowerer {
         Snapshot {
             search_path: self.search_path.clone(),
             session_search_path: self.session_search_path.clone(),
+            identity: self.identity,
+            session_identity: self.session_identity,
             undo_len: self.undo.len(),
             tables: self.index.tables.next_idx(),
             types: self.index.types.next_idx(),
@@ -3381,6 +3389,9 @@ impl Lowerer {
         self.search_path.clone_from(&snapshot.search_path);
         self.session_search_path
             .clone_from(&snapshot.session_search_path);
+        self.identity = snapshot.identity;
+        self.session_identity = snapshot.session_identity;
+        self.on_commit_drop.retain(|table| *table < snapshot.tables);
     }
 
     fn restore_between(&mut self, snapshot: &Snapshot, end: &Snapshot) {
@@ -5599,7 +5610,11 @@ impl Lowerer {
             Some(ast::SetRoleTarget::SetRoleNone(_)) => None,
             None => return,
         };
-        self.role = role;
+        let identity = Identity {
+            role,
+            ..self.identity
+        };
+        self.set_identity(identity, set_scope(set_role.set_scope().as_ref()));
     }
 
     fn lower_set_session_auth(&mut self, set_session_auth: &ast::SetSessionAuth) {
@@ -5611,12 +5626,26 @@ impl Lowerer {
             Some(ast::SetSessionAuthTarget::SetSessionAuthDefault(_)) => None,
             None => return,
         };
-        self.role = None;
-        self.session_user = user;
+        let identity = Identity {
+            role: None,
+            session_user: user,
+        };
+        self.set_identity(identity, set_scope(set_session_auth.set_scope().as_ref()));
+    }
+
+    fn set_identity(&mut self, identity: Identity, scope: SearchPathScope) {
+        if let SearchPathScope::Transaction = scope {
+            if self.transaction.is_some() {
+                self.identity = identity;
+            }
+            return;
+        }
+        self.identity = identity;
+        self.session_identity = identity;
     }
 
     fn current_user(&self) -> Option<Name> {
-        self.role.or(self.session_user)
+        self.identity.role.or(self.identity.session_user)
     }
 
     fn lower_on_commit(&mut self, start: TableId, on_commit: Option<ast::OnCommit>) {
@@ -5646,8 +5675,7 @@ impl Lowerer {
             Some(ast::DiscardTarget::DiscardAll(_)) => {
                 self.drop_temp_relations();
                 self.prepared_statements.clear();
-                self.role = None;
-                self.session_user = None;
+                self.set_identity(Identity::default(), SearchPathScope::Session);
                 self.set_search_path(self.default_search_path(), SearchPathScope::Session);
             }
             Some(ast::DiscardTarget::DiscardTemp(_)) => self.drop_temp_relations(),
@@ -15467,10 +15495,7 @@ impl Lowerer {
     }
 
     fn lower_set(&mut self, set: &ast::Set) {
-        let scope = match set.set_scope() {
-            Some(ast::SetScope::LocalScope(_)) => SearchPathScope::Transaction,
-            Some(ast::SetScope::SessionScope(_)) | None => SearchPathScope::Session,
-        };
+        let scope = set_scope(set.set_scope().as_ref());
         let path = match set.set_target() {
             Some(ast::SetTarget::SetConfig(config))
                 if is_search_path(config.config_parameter_ref()) =>
@@ -31821,6 +31846,13 @@ fn schema_element_rank(element: &ast::SchemaElement) -> u8 {
         ast::SchemaElement::CreateIndex(_) => 4,
         ast::SchemaElement::CreateTrigger(_) => 5,
         ast::SchemaElement::Grant(_) => 6,
+    }
+}
+
+fn set_scope(scope: Option<&ast::SetScope>) -> SearchPathScope {
+    match scope {
+        Some(ast::SetScope::LocalScope(_)) => SearchPathScope::Transaction,
+        Some(ast::SetScope::SessionScope(_)) | None => SearchPathScope::Session,
     }
 }
 
