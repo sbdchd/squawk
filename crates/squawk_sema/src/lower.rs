@@ -142,6 +142,7 @@ impl Lowerer {
             session_user: None,
             search_cycle: None,
             preparing: false,
+            prepared_states: FxHashMap::default(),
             pending_set_config: smallvec![],
             prepared_select_into: FxHashMap::default(),
             object_owners: FxHashMap::default(),
@@ -497,6 +498,7 @@ pub(crate) struct Lowerer {
     session_user: Option<Name>,
     search_cycle: Option<SearchCycle>,
     preparing: bool,
+    prepared_states: FxHashMap<Name, PreparedState>,
     pending_set_config: SmallVec<[ast::CallExpr; 1]>,
     prepared_select_into: FxHashMap<PreparedStatementId, ast::SelectInto>,
     object_owners: FxHashMap<Object, Name>,
@@ -663,6 +665,12 @@ struct TriggerFlags {
     constraint: bool,
     instead_of_insert: bool,
     for_each_row: bool,
+}
+
+struct PreparedState {
+    start: Snapshot,
+    end: Snapshot,
+    undo: Vec<Undo>,
 }
 
 struct SearchCycle {
@@ -3193,6 +3201,12 @@ impl Lowerer {
             }
             ast::Commit::CommitPrepared(commit) => {
                 self.savepoints.clear();
+                if let Some(literal) = commit.literal()
+                    && let Some(name) = literal.string_value()
+                    && let Some(name) = self.index.names.lookup(&name)
+                {
+                    self.prepared_states.remove(&name);
+                }
                 if let Some(literal) = commit.literal() {
                     self.lower_prepared_transaction_ref(&literal);
                 }
@@ -3217,6 +3231,18 @@ impl Lowerer {
                 self.savepoints.clear();
                 if let Some(literal) = rollback.literal() {
                     self.lower_prepared_transaction_ref(&literal);
+                    if let Some(name) = literal.string_value()
+                        && let Some(name) = self.index.names.lookup(&name)
+                        && let Some(PreparedState {
+                            mut start,
+                            end,
+                            undo,
+                        }) = self.prepared_states.remove(&name)
+                    {
+                        start.undo_len = self.undo.len();
+                        self.undo.extend(undo);
+                        self.restore_between(&start, &end);
+                    }
                 }
             }
             ast::Rollback::RollbackToSavepoint(rollback) => {
@@ -3235,6 +3261,15 @@ impl Lowerer {
     }
 
     fn lower_prepare_transaction(&mut self, prepare: &ast::PrepareTransaction) {
+        let start = self
+            .transaction
+            .as_ref()
+            .map(|transaction| transaction.snapshot.clone());
+        let state = start.map(|start| {
+            let end = self.snapshot();
+            let undo = self.undo.drain(start.undo_len..).collect();
+            PreparedState { start, end, undo }
+        });
         self.end_transaction(prepare.prepare_token(), prepare.syntax());
         let Some(literal) = prepare.literal() else {
             return;
@@ -3243,6 +3278,9 @@ impl Lowerer {
             return;
         };
         let name = self.index.names.intern(&name);
+        if let Some(state) = state {
+            self.prepared_states.insert(name, state);
+        }
         let id = self.index.prepared_transactions.alloc(PreparedTransaction {
             name,
             ptr: self.ast_ptr(prepare),
@@ -3338,6 +3376,14 @@ impl Lowerer {
     }
 
     fn restore(&mut self, snapshot: &Snapshot) {
+        let end = self.snapshot();
+        self.restore_between(snapshot, &end);
+        self.search_path.clone_from(&snapshot.search_path);
+        self.session_search_path
+            .clone_from(&snapshot.session_search_path);
+    }
+
+    fn restore_between(&mut self, snapshot: &Snapshot, end: &Snapshot) {
         for undo in self.undo.drain(snapshot.undo_len..).rev() {
             match undo {
                 Undo::DropTable(table) => {
@@ -3568,105 +3614,90 @@ impl Lowerer {
             }
         }
         self.dropped_tables
-            .extend(self.index.tables.range_from(snapshot.tables));
+            .extend(IdxRange::new(snapshot.tables, end.tables));
         self.dropped_types
-            .extend(self.index.types.range_from(snapshot.types));
+            .extend(IdxRange::new(snapshot.types, end.types));
         self.dropped_indexes
-            .extend(self.index.indexes.range_from(snapshot.indexes));
+            .extend(IdxRange::new(snapshot.indexes, end.indexes));
         self.dropped_constraints
-            .extend(self.index.constraints.range_from(snapshot.constraints));
+            .extend(IdxRange::new(snapshot.constraints, end.constraints));
         self.dropped_triggers
-            .extend(self.index.triggers.range_from(snapshot.triggers));
+            .extend(IdxRange::new(snapshot.triggers, end.triggers));
         self.dropped_rules
-            .extend(self.index.rules.range_from(snapshot.rules));
+            .extend(IdxRange::new(snapshot.rules, end.rules));
         self.dropped_roles
-            .extend(self.index.roles.range_from(snapshot.roles));
+            .extend(IdxRange::new(snapshot.roles, end.roles));
         self.dropped_policies
-            .extend(self.index.policies.range_from(snapshot.policies));
-        self.dropped_access_methods.extend(
-            self.index
-                .access_methods
-                .range_from(snapshot.access_methods),
-        );
-        self.dropped_event_triggers.extend(
-            self.index
-                .event_triggers
-                .range_from(snapshot.event_triggers),
-        );
+            .extend(IdxRange::new(snapshot.policies, end.policies));
+        self.dropped_access_methods
+            .extend(IdxRange::new(snapshot.access_methods, end.access_methods));
+        self.dropped_event_triggers
+            .extend(IdxRange::new(snapshot.event_triggers, end.event_triggers));
         self.dropped_languages
-            .extend(self.index.languages.range_from(snapshot.languages));
-        self.dropped_foreign_data_wrappers.extend(
-            self.index
-                .foreign_data_wrappers
-                .range_from(snapshot.foreign_data_wrappers),
-        );
+            .extend(IdxRange::new(snapshot.languages, end.languages));
+        self.dropped_foreign_data_wrappers.extend(IdxRange::new(
+            snapshot.foreign_data_wrappers,
+            end.foreign_data_wrappers,
+        ));
         self.dropped_servers
-            .extend(self.index.servers.range_from(snapshot.servers));
+            .extend(IdxRange::new(snapshot.servers, end.servers));
         self.dropped_conversions
-            .extend(self.index.conversions.range_from(snapshot.conversions));
-        self.dropped_operator_families.extend(
-            self.index
-                .operator_families
-                .range_from(snapshot.operator_families),
-        );
-        self.dropped_operator_classes.extend(
-            self.index
-                .operator_classes
-                .range_from(snapshot.operator_classes),
-        );
+            .extend(IdxRange::new(snapshot.conversions, end.conversions));
+        self.dropped_operator_families.extend(IdxRange::new(
+            snapshot.operator_families,
+            end.operator_families,
+        ));
+        self.dropped_operator_classes.extend(IdxRange::new(
+            snapshot.operator_classes,
+            end.operator_classes,
+        ));
         self.dropped_statistics
-            .extend(self.index.statistics.range_from(snapshot.statistics));
+            .extend(IdxRange::new(snapshot.statistics, end.statistics));
         self.dropped_text_search
-            .extend(self.index.text_search.range_from(snapshot.text_search));
+            .extend(IdxRange::new(snapshot.text_search, end.text_search));
         self.dropped_publications
-            .extend(self.index.publications.range_from(snapshot.publications));
+            .extend(IdxRange::new(snapshot.publications, end.publications));
         self.dropped_subscriptions
-            .extend(self.index.subscriptions.range_from(snapshot.subscriptions));
-        self.dropped_graph_elements.extend(
-            self.index
-                .graph_elements
-                .range_from(snapshot.graph_elements),
-        );
+            .extend(IdxRange::new(snapshot.subscriptions, end.subscriptions));
+        self.dropped_graph_elements
+            .extend(IdxRange::new(snapshot.graph_elements, end.graph_elements));
         self.dropped_graph_labels
-            .extend(self.index.graph_labels.range_from(snapshot.graph_labels));
-        for label in self.index.enum_labels.range_from(snapshot.enum_labels) {
+            .extend(IdxRange::new(snapshot.graph_labels, end.graph_labels));
+        for label in IdxRange::new(snapshot.enum_labels, end.enum_labels) {
             let ty = self.index.enum_labels[label].ty;
             if let Some(labels) = self.index.type_enum_labels.get_mut(&ty) {
-                labels.retain(|label| *label < snapshot.enum_labels);
+                labels.retain(|label| *label < snapshot.enum_labels || *label >= end.enum_labels);
             }
         }
-        self.dropped_graph_properties.extend(
-            self.index
-                .graph_properties
-                .range_from(snapshot.graph_properties),
-        );
+        self.dropped_graph_properties.extend(IdxRange::new(
+            snapshot.graph_properties,
+            end.graph_properties,
+        ));
         self.dropped_collations
-            .extend(self.index.collations.range_from(snapshot.collations));
+            .extend(IdxRange::new(snapshot.collations, end.collations));
         self.dropped_tablespaces
-            .extend(self.index.tablespaces.range_from(snapshot.tablespaces));
+            .extend(IdxRange::new(snapshot.tablespaces, end.tablespaces));
         self.dropped_databases
-            .extend(self.index.databases.range_from(snapshot.databases));
+            .extend(IdxRange::new(snapshot.databases, end.databases));
         self.dropped_schemas
-            .extend(self.index.schemas.range_from(snapshot.schemas));
+            .extend(IdxRange::new(snapshot.schemas, end.schemas));
         self.dropped_extensions
-            .extend(self.index.extensions.range_from(snapshot.extensions));
+            .extend(IdxRange::new(snapshot.extensions, end.extensions));
         self.dropped_operators
-            .extend(self.index.operators.range_from(snapshot.operators));
+            .extend(IdxRange::new(snapshot.operators, end.operators));
         self.dropped_functions
-            .extend(self.index.functions.range_from(snapshot.functions));
-        self.dropped_operator_family_members.extend(
-            self.index
-                .operator_family_members
-                .range_from(snapshot.operator_family_members),
-        );
+            .extend(IdxRange::new(snapshot.functions, end.functions));
+        self.dropped_operator_family_members.extend(IdxRange::new(
+            snapshot.operator_family_members,
+            end.operator_family_members,
+        ));
         self.dropped_casts
-            .extend(self.index.casts.range_from(snapshot.casts));
-        self.transforms
-            .retain(|_, transform| *transform < snapshot.transforms);
-        self.cursors.retain(|_, cursor| *cursor < snapshot.cursors);
-        self.search_path.clone_from(&snapshot.search_path);
-        self.session_search_path
-            .clone_from(&snapshot.session_search_path);
+            .extend(IdxRange::new(snapshot.casts, end.casts));
+        self.transforms.retain(|_, transform| {
+            *transform < snapshot.transforms || *transform >= end.transforms
+        });
+        self.cursors
+            .retain(|_, cursor| *cursor < snapshot.cursors || *cursor >= end.cursors);
     }
 
     fn drop_table(&mut self, table: TableId) {

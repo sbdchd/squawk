@@ -28,6 +28,7 @@ pub(crate) struct OpenSavepoint {
     pub(crate) snapshot: Snapshot,
 }
 
+#[derive(Clone)]
 pub(crate) struct Snapshot {
     pub(crate) search_path: SmallVec<[Name; 4]>,
     pub(crate) session_search_path: SmallVec<[Name; 4]>,
