@@ -834,29 +834,32 @@ pub struct UnnestCall {
 
 impl ast::LikeClause {
     pub fn includes_indexes(&self) -> bool {
+        self.includes(|property| matches!(property, ast::TableProperty::PropertyIndexes(_)))
+    }
+
+    pub fn includes_statistics(&self) -> bool {
+        self.includes(|property| matches!(property, ast::TableProperty::PropertyStatistics(_)))
+    }
+
+    pub fn includes_generated(&self) -> bool {
+        self.includes(|property| matches!(property, ast::TableProperty::PropertyGenerated(_)))
+    }
+
+    pub fn includes_identity(&self) -> bool {
+        self.includes(|property| matches!(property, ast::TableProperty::PropertyIdentity(_)))
+    }
+
+    fn includes(&self, matches: impl Fn(&ast::TableProperty) -> bool) -> bool {
         let mut includes = false;
         for option in self.like_options() {
             let (property, including) = match option {
                 ast::LikeOption::IncludingProperty(property) => (property.table_property(), true),
                 ast::LikeOption::ExcludingProperty(property) => (property.table_property(), false),
             };
-            match property {
-                Some(
-                    ast::TableProperty::PropertyAll(_) | ast::TableProperty::PropertyIndexes(_),
-                ) => {
-                    includes = including;
-                }
-                Some(
-                    ast::TableProperty::PropertyComments(_)
-                    | ast::TableProperty::PropertyCompression(_)
-                    | ast::TableProperty::PropertyConstraints(_)
-                    | ast::TableProperty::PropertyDefaults(_)
-                    | ast::TableProperty::PropertyGenerated(_)
-                    | ast::TableProperty::PropertyIdentity(_)
-                    | ast::TableProperty::PropertyStatistics(_)
-                    | ast::TableProperty::PropertyStorage(_),
-                )
-                | None => {}
+            if let Some(property) = property
+                && (matches!(property, ast::TableProperty::PropertyAll(_)) || matches(&property))
+            {
+                includes = including;
             }
         }
         includes
