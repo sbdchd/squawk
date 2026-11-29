@@ -299,3 +299,25 @@ drop function cmp_big(bigint, bigint);
        ╰╴              ━━━
     ");
 }
+
+#[test]
+fn drop_operator_class_and_family_cascade_indexes() {
+    assert_snapshot!(check("
+create function zcmp(int, int) returns int language sql immutable return 0;
+create operator class zoc for type int using btree as
+  operator 1 <,
+  function 1 zcmp(int, int);
+create table t (a int);
+create index i on t (a zoc);
+drop operator class zoc using btree cascade;
+create index i on t (a);
+
+create operator family zf using btree;
+create operator class zoc2 for type int using btree family zf as
+  operator 1 <,
+  function 1 zcmp(int, int);
+create index j on t (a zoc2);
+drop operator family zf using btree cascade;
+create index j on t (a);
+"), @"no diagnostics");
+}

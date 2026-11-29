@@ -588,3 +588,19 @@ alter index x3 rename to y3;
        ╰╴            ━━
     ");
 }
+
+#[test]
+fn drop_column_cascade_detached_partition_generated() {
+    assert_snapshot!(check("
+create table p (
+  a int,
+  b int,
+  g int generated always as (b * 2) stored
+)
+  partition by range (a);
+create table p1 partition of p for values from (0) to (10);
+alter table p detach partition p1;
+alter table p1 drop column b cascade;
+alter table p1 add column g int;
+"), @"no diagnostics");
+}

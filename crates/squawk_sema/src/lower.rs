@@ -1212,6 +1212,14 @@ impl IfExists {
 }
 
 #[derive(Clone, Copy)]
+enum RegKind {
+    Class,
+    Proc,
+    Type,
+    Config,
+}
+
+#[derive(Clone, Copy)]
 enum SearchPathScope {
     Session,
     Transaction,
@@ -2671,8 +2679,16 @@ impl Lowerer {
                 sequences.push(sequence);
             }
         }
+        let cascade = matches!(
+            drop_sequence.drop_behavior(),
+            Some(ast::DropBehavior::Cascade(_))
+        );
         for sequence in sequences {
-            self.drop_table(sequence);
+            if cascade {
+                self.drop_object(Object::Table(sequence));
+            } else {
+                self.drop_table(sequence);
+            }
         }
     }
 
@@ -3672,14 +3688,38 @@ impl Lowerer {
                     self.drop_operator_with_dependents(operator);
                 }
             }
-            Object::AccessMethod(access_method) => self.drop_access_method(access_method),
+            Object::AccessMethod(access_method) => {
+                if !self.dropped_access_methods.contains(&access_method) {
+                    self.drop_with_dependents(object);
+                }
+            }
             Object::Language(language) => self.drop_language(language),
-            Object::ForeignDataWrapper(wrapper) => self.drop_foreign_data_wrapper(wrapper),
+            Object::ForeignDataWrapper(wrapper) => {
+                if !self.dropped_foreign_data_wrappers.contains(&wrapper) {
+                    self.drop_with_dependents(object);
+                }
+            }
             Object::Conversion(conversion) => self.drop_conversion(conversion),
-            Object::TextSearch(text_search) => self.drop_text_search_id(text_search),
-            Object::Collation(collation) => self.drop_collation(collation),
-            Object::OperatorFamily(family) => self.drop_operator_family(family),
-            Object::OperatorClass(class) => self.drop_operator_class(class),
+            Object::TextSearch(text_search) => {
+                if !self.dropped_text_search.contains(&text_search) {
+                    self.drop_with_dependents(object);
+                }
+            }
+            Object::Collation(collation) => {
+                if !self.dropped_collations.contains(&collation) {
+                    self.drop_with_dependents(object);
+                }
+            }
+            Object::OperatorFamily(family) => {
+                if !self.dropped_operator_families.contains(&family) {
+                    self.drop_with_dependents(object);
+                }
+            }
+            Object::OperatorClass(class) => {
+                if !self.dropped_operator_classes.contains(&class) {
+                    self.drop_with_dependents(object);
+                }
+            }
             Object::Statistics(statistics) => self.drop_statistics(statistics),
             Object::Extension(extension) => {
                 if !self.dropped_extensions.contains(&extension) {
@@ -3691,11 +3731,93 @@ impl Lowerer {
                     self.drop_schema_with_contents(schema);
                 }
             }
-            Object::Server(server) => self.drop_server(server),
+            Object::Server(server) => {
+                if !self.dropped_servers.contains(&server) {
+                    self.drop_with_dependents(object);
+                }
+            }
             Object::Publication(publication) => self.drop_publication(publication),
             Object::ColumnExpr(id) => self.drop_column_expr(id),
             Object::OperatorFamilyMember(member) => self.drop_operator_family_member(member),
         }
+    }
+
+    fn drop_with_dependents(&mut self, object: Object) {
+        let dependents = self.dependents(object);
+        match object {
+            Object::AccessMethod(access_method) => self.drop_access_method(access_method),
+            Object::ForeignDataWrapper(wrapper) => self.drop_foreign_data_wrapper(wrapper),
+            Object::Collation(collation) => {
+                self.drop_collation(collation);
+                self.drop_collated_columns(collation);
+            }
+            Object::OperatorFamily(family) => {
+                self.drop_operator_family(family);
+                let classes: SmallVec<[OperatorClassId; 2]> = self
+                    .index
+                    .operator_classes
+                    .iter()
+                    .filter(|(_, class)| class.family == Some(family))
+                    .map(|(id, _)| id)
+                    .collect();
+                for class in classes {
+                    self.drop_object(Object::OperatorClass(class));
+                }
+            }
+            Object::OperatorClass(class) => self.drop_operator_class(class),
+            Object::Server(server) => self.drop_server(server),
+            Object::TextSearch(text_search) => self.drop_text_search_id(text_search),
+            Object::Function(_)
+            | Object::ColumnExpr(_)
+            | Object::OperatorFamilyMember(_)
+            | Object::Table(_)
+            | Object::Type(_)
+            | Object::Trigger(_)
+            | Object::EventTrigger(_)
+            | Object::Index(_)
+            | Object::Constraint(_)
+            | Object::Policy(_)
+            | Object::Rule(_)
+            | Object::Cast(_)
+            | Object::Transform(_)
+            | Object::Operator(_)
+            | Object::Language(_)
+            | Object::Conversion(_)
+            | Object::Statistics(_)
+            | Object::Extension(_)
+            | Object::Schema(_)
+            | Object::Publication(_) => unreachable!("dropped elsewhere"),
+        }
+        for dependent in dependents {
+            if let Object::Index(index) = dependent {
+                self.drop_index_and_constraints(index);
+            } else {
+                self.drop_object(dependent);
+            }
+        }
+    }
+
+    fn drop_collated_columns(&mut self, collation: CollationId) {
+        let mut columns: SmallVec<[TypedColumn; 4]> = smallvec![];
+        for table in self.index.tables.local_ids() {
+            if self.dropped_tables.contains(&table) {
+                continue;
+            }
+            for column in self.index.tables[table].columns.range {
+                let Column {
+                    name, collation: c, ..
+                } = self.index.columns[column];
+                if let (Some(name), ColumnCollation::Known(c)) = (name, c)
+                    && c == collation
+                {
+                    columns.push(TypedColumn {
+                        owner: TypedColumnOwner::Table(table),
+                        name,
+                    });
+                }
+            }
+        }
+        self.drop_columns(&columns);
     }
 
     fn drop_operator_family_member(&mut self, member: OperatorFamilyMemberId) {
@@ -3732,6 +3854,8 @@ impl Lowerer {
     fn drop_table_column(&mut self, table: TableId, column: Name) {
         self.set_column_expr(table, column, None);
         self.drop_column_sequences(table, column);
+        self.drop_column_indexes(table, column);
+        self.drop_column_dependents(table, column);
         if !self.index.tables.is_local(table) {
             return;
         }
@@ -3740,6 +3864,57 @@ impl Lowerer {
             (columns[id].name != Some(column)).then_some(columns[id])
         });
         self.set_table_columns(table, range);
+    }
+
+    fn drop_column_dependents(&mut self, table: TableId, column: Name) {
+        let dependents: SmallVec<[Object; 4]> = self.column_dependents(table, column).collect();
+        for dependent in dependents {
+            if let Object::Index(index) = dependent {
+                self.drop_index_and_constraints(index);
+            } else {
+                self.drop_object(dependent);
+            }
+        }
+    }
+
+    fn inherit_generated_columns(&mut self, parent: TableId, child: TableId) {
+        for column in self.index.tables[child].columns.range {
+            let Some(name) = self.index.columns[column].name else {
+                continue;
+            };
+            let child_key = ColumnKey {
+                table: child,
+                column: name,
+            };
+            if self.column_exprs.get(child_key).is_some() {
+                continue;
+            }
+            let Some(ColumnExpr {
+                id: parent_id,
+                kind: kind @ ColumnExprKind::Generated { .. },
+            }) = self.column_exprs.get(ColumnKey {
+                table: parent,
+                column: name,
+            })
+            else {
+                continue;
+            };
+            let id = ColumnExprId(self.next_column_expr);
+            self.next_column_expr += 1;
+            self.set_column_expr(child, name, Some(ColumnExpr { id, kind }));
+            let len = self.generated_column_deps.len();
+            for i in 0..len {
+                let dep = &self.generated_column_deps[i];
+                if dep.expr == parent_id {
+                    let column = dep.column;
+                    self.generated_column_deps.push(GeneratedColumnDep {
+                        expr: id,
+                        table: child,
+                        column,
+                    });
+                }
+            }
+        }
     }
 
     fn drop_generated_dependents(
@@ -3971,6 +4146,25 @@ impl Lowerer {
                     Object::Table(table)
                 }
                 Resolution::Type(ty) if self.index.types.is_local(ty) => Object::Type(ty),
+                Resolution::TextSearch(text_search)
+                    if self.index.text_search.is_local(text_search) =>
+                {
+                    Object::TextSearch(text_search)
+                }
+                Resolution::Collation(collation) if self.index.collations.is_local(collation) => {
+                    Object::Collation(collation)
+                }
+                Resolution::Operator(operator) if self.index.operators.is_local(operator) => {
+                    Object::Operator(operator)
+                }
+                Resolution::OperatorClass(class) if self.index.operator_classes.is_local(class) => {
+                    Object::OperatorClass(class)
+                }
+                Resolution::OperatorFamily(family)
+                    if self.index.operator_families.is_local(family) =>
+                {
+                    Object::OperatorFamily(family)
+                }
                 Resolution::Table(_)
                 | Resolution::Column { .. }
                 | Resolution::SystemColumn { .. }
@@ -5465,11 +5659,19 @@ impl Lowerer {
 
     fn lower_drop_access_method(&mut self, drop_access_method: &ast::DropAccessMethod) {
         let if_missing = IfMissing::from_if_exists(drop_access_method.if_exists().as_ref());
+        let cascade = matches!(
+            drop_access_method.drop_behavior(),
+            Some(ast::DropBehavior::Cascade(_))
+        );
         for access_method_ref in drop_access_method.access_method_refs() {
             if let Some(access_method) =
                 self.lower_access_method_ref(&access_method_ref, None, if_missing)
             {
-                self.drop_access_method(access_method);
+                if cascade {
+                    self.drop_object(Object::AccessMethod(access_method));
+                } else {
+                    self.drop_access_method(access_method);
+                }
             }
         }
     }
@@ -5550,12 +5752,11 @@ impl Lowerer {
         {
             return;
         }
-        if let Some(server_ref) = create_table
+        let server = create_table
             .server_clause()
             .and_then(|clause| clause.server_ref())
-        {
-            self.lower_server_ref(&server_ref, IfMissing::Error);
-        }
+            .and_then(|server_ref| self.lower_server_ref(&server_ref, IfMissing::Error));
+        let start = self.index.tables.next_idx();
         self.lower_create_table(
             create_table,
             TableKind::ForeignTable,
@@ -5567,6 +5768,17 @@ impl Lowerer {
             None,
             None,
         );
+        if let Some(server) = server
+            && let Some(table) = self
+                .index
+                .tables
+                .range_from(start)
+                .iter()
+                .find(|&table| self.index.tables[table].kind == TableKind::ForeignTable)
+        {
+            self.dependencies
+                .add_dependency(Object::Table(table), Object::Server(server));
+        }
     }
 
     fn lower_import_foreign_schema(&mut self, import: &ast::ImportForeignSchema) {
@@ -5793,9 +6005,17 @@ impl Lowerer {
 
     fn lower_drop_server(&mut self, drop_server: &ast::DropServer) {
         let if_missing = IfMissing::from_if_exists(drop_server.if_exists().as_ref());
+        let cascade = matches!(
+            drop_server.drop_behavior(),
+            Some(ast::DropBehavior::Cascade(_))
+        );
         for server_ref in drop_server.server_refs() {
             if let Some(server) = self.lower_server_ref(&server_ref, if_missing) {
-                self.drop_server(server);
+                if cascade {
+                    self.drop_object(Object::Server(server));
+                } else {
+                    self.drop_server(server);
+                }
             }
         }
     }
@@ -6050,7 +6270,14 @@ impl Lowerer {
             .and_then(|family| family.path_ref())
             .and_then(|path| self.lower_operator_family_ref(&path, access_method, if_missing))
         {
-            self.drop_operator_family(family);
+            if matches!(
+                drop_family.drop_behavior(),
+                Some(ast::DropBehavior::Cascade(_))
+            ) {
+                self.drop_object(Object::OperatorFamily(family));
+            } else {
+                self.drop_operator_family(family);
+            }
         }
     }
 
@@ -6417,7 +6644,14 @@ impl Lowerer {
             .and_then(|class| class.path_ref())
             .and_then(|path| self.lower_operator_class_ref(&path, access_method, if_missing))
         {
-            self.drop_operator_class(class);
+            if matches!(
+                drop_class.drop_behavior(),
+                Some(ast::DropBehavior::Cascade(_))
+            ) {
+                self.drop_object(Object::OperatorClass(class));
+            } else {
+                self.drop_operator_class(class);
+            }
         }
     }
 
@@ -7082,6 +7316,7 @@ impl Lowerer {
             drop_parser
                 .text_search_parser_refs()
                 .filter_map(|parser| parser.path_ref()),
+            drop_parser.drop_behavior(),
         );
     }
 
@@ -7092,6 +7327,7 @@ impl Lowerer {
             drop_template
                 .text_search_template_refs()
                 .filter_map(|template| template.path_ref()),
+            drop_template.drop_behavior(),
         );
     }
 
@@ -7102,6 +7338,7 @@ impl Lowerer {
             drop_dictionary
                 .text_search_dictionary_refs()
                 .filter_map(|dictionary| dictionary.path_ref()),
+            drop_dictionary.drop_behavior(),
         );
     }
 
@@ -7115,6 +7352,7 @@ impl Lowerer {
             drop_configuration
                 .text_search_configuration_refs()
                 .filter_map(|configuration| configuration.path_ref()),
+            drop_configuration.drop_behavior(),
         );
     }
 
@@ -7123,12 +7361,18 @@ impl Lowerer {
         kind: TextSearchKind,
         if_missing: IfMissing,
         paths: impl Iterator<Item = ast::PathRef>,
+        drop_behavior: Option<ast::DropBehavior>,
     ) {
         let text_searches: SmallVec<[TextSearchId; 4]> = paths
             .filter_map(|path| self.lower_text_search_ref(kind, &path, if_missing))
             .collect();
+        let cascade = matches!(drop_behavior, Some(ast::DropBehavior::Cascade(_)));
         for text_search in text_searches {
-            self.drop_text_search_id(text_search);
+            if cascade {
+                self.drop_object(Object::TextSearch(text_search));
+            } else {
+                self.drop_text_search_id(text_search);
+            }
         }
     }
 
@@ -11037,9 +11281,9 @@ impl Lowerer {
         if let Some(partition_type) = partition_type {
             self.lower_partition_type(partition_type);
         }
-        if let Some(using_method) = using_method {
-            self.lower_using_method(&using_method, AccessMethodKind::Table);
-        }
+        let access_method = using_method.and_then(|using_method| {
+            self.lower_using_method(&using_method, AccessMethodKind::Table)
+        });
         if let Some(tablespace) = tablespace.and_then(|clause| clause.tablespace_ref()) {
             self.lower_tablespace_ref(&tablespace, IfMissing::Error);
         }
@@ -11179,8 +11423,15 @@ impl Lowerer {
         ) else {
             return;
         };
+        if let Some(access_method) = access_method
+            && self.index.access_methods.is_local(access_method)
+        {
+            self.dependencies
+                .add_dependency(Object::Table(table), Object::AccessMethod(access_method));
+        }
         for &parent in &parents {
             self.add_inheritance(parent, table, inheritance_kind);
+            self.inherit_generated_columns(parent, table);
             if inheritance_kind == InheritanceKind::Partition {
                 self.add_partition_indexes(parent, table);
             }
@@ -19347,15 +19598,7 @@ impl Lowerer {
                     self.push_error(column_ref.syntax(), error);
                     continue;
                 }
-                let dependents: SmallVec<[Object; 4]> =
-                    self.column_dependents(table, name).collect();
-                for dependent in dependents {
-                    if let Object::Index(index) = dependent {
-                        self.drop_index_and_constraints(index);
-                    } else {
-                        self.drop_object(dependent);
-                    }
-                }
+                self.drop_column_dependents(table, name);
             }
             if let Some(table) = table
                 && column.is_some()
@@ -21929,8 +22172,16 @@ impl Lowerer {
                 collations.push(collation);
             }
         }
+        let cascade = matches!(
+            drop_collation.drop_behavior(),
+            Some(ast::DropBehavior::Cascade(_))
+        );
         for collation in collations {
-            self.drop_collation(collation);
+            if cascade {
+                self.drop_object(Object::Collation(collation));
+            } else {
+                self.drop_collation(collation);
+            }
         }
     }
 
@@ -25775,6 +26026,7 @@ impl Lowerer {
                             .ty()
                             .map_or(Typmod::Unknown, |cast_ty| self.lower_typmod(ty, &cast_ty));
                         self.check_unknown_literal(ty, typmod, &literal);
+                        self.lower_reg_literal(ty, &literal);
                     } else if let Some(ast::Expr::TupleExpr(tuple)) =
                         cast.expr().map(|expr| expr.unparen())
                     {
@@ -28360,6 +28612,62 @@ impl Lowerer {
             decoded.source_range(name_range),
             resolution,
         );
+    }
+
+    fn lower_reg_literal(&mut self, ty: Ty, literal: &ast::Literal) {
+        let Ty::Type(id) = ty else {
+            return;
+        };
+        let Type { schema, name, .. } = self.index.types[id];
+        if schema != self.pg_catalog {
+            return;
+        }
+        let kind = match self.index.names.resolve(name) {
+            "regclass" => RegKind::Class,
+            "regproc" => RegKind::Proc,
+            "regtype" => RegKind::Type,
+            "regconfig" => RegKind::Config,
+            _ => return,
+        };
+        let Some(decoded) = literal.decoded_value() else {
+            return;
+        };
+        let Some(parts) = split_identifier_string(decoded.text(), '.') else {
+            return;
+        };
+        let (schema, name) = match parts.as_slice() {
+            [name] => (None, name),
+            [schema, name] => (Some(self.intern_schema(&schema.name)), name),
+            _ => return,
+        };
+        let name_range = name.range;
+        let name = self.intern(&name.name);
+        let found = match kind {
+            RegKind::Class => self
+                .find_table(schema, name)
+                .map(|table| (ReferenceKind::Table, Resolution::Table(table))),
+            RegKind::Proc => self
+                .find_function_by(schema, name, |_| true)
+                .map(|function| {
+                    (
+                        ReferenceKind::Function(RoutineKind::Function),
+                        Resolution::Function(function),
+                    )
+                }),
+            RegKind::Type => self
+                .search_path(schema, Lookup::Type)
+                .find_map(|schema| self.find_type_in(schema, name))
+                .map(|ty| (ReferenceKind::Type, Resolution::Type(ty))),
+            RegKind::Config => {
+                let kind = TextSearchKind::Configuration;
+                self.search_path(schema, Lookup::Relation)
+                    .find_map(|schema| self.find_text_search_in(kind, schema, name))
+                    .map(|id| (ReferenceKind::TextSearch(kind), Resolution::TextSearch(id)))
+            }
+        };
+        if let Some((kind, resolution)) = found {
+            self.add_ref_at(name, kind, decoded.source_range(name_range), resolution);
+        }
     }
 
     fn is_set_config(&self, function: FunctionId) -> bool {

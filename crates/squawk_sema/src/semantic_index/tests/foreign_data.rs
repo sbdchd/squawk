@@ -415,3 +415,19 @@ create server s2 foreign data wrapper nope;
        ╰╴                                      ━━━━
     ");
 }
+
+#[test]
+fn drop_server_and_wrapper_cascade_foreign_tables() {
+    assert_snapshot!(check("
+create foreign data wrapper w;
+create server s foreign data wrapper w;
+create foreign table ft (a int) server s;
+drop server s cascade;
+create table ft (a int);
+
+create server s2 foreign data wrapper w;
+create foreign table ft2 (a int) server s2;
+drop foreign data wrapper w cascade;
+create table ft2 (a int);
+"), @"no diagnostics");
+}

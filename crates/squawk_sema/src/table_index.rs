@@ -86,6 +86,10 @@ impl TableIndex {
         self.by_column_type.get(column_type)
     }
 
+    pub(crate) fn local_ids(&self) -> impl Iterator<Item = TableId> + '_ {
+        self.tables.local_ids()
+    }
+
     pub(crate) fn next_idx(&self) -> TableId {
         self.tables.next_idx()
     }
