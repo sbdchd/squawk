@@ -601,3 +601,24 @@ create function f() returns int
   as $$select a from t limit 1$$;
 "#), @"no diagnostics");
 }
+
+#[test]
+fn dollar_user_after_set_role() {
+    assert_snapshot!(check("
+create role r;
+create schema authorization r;
+
+set role r;
+create table t (a int);
+reset role;
+select * from r.t;
+
+set session authorization r;
+create table t2 (a int);
+reset session authorization;
+select * from r.t2;
+
+set role r;
+select * from t;
+"), @"no diagnostics");
+}

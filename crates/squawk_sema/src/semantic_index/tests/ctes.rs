@@ -469,3 +469,15 @@ fn nested_recursive_cte_recovery_doesnt_panic() {
     ));
     builder.build();
 }
+
+#[test]
+fn cycle_column_in_recursive_term() {
+    assert_snapshot!(check("
+with recursive r as (
+  select 0 as x
+  union all
+  select (x + 1) % 10 from r where not is_cycle
+) cycle x set is_cycle using path
+select * from r;
+"), @"no diagnostics");
+}

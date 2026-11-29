@@ -946,8 +946,8 @@ pub struct Body {
 pub struct Cte {
     pub name: Name,
     #[expect(dead_code)]
-    pub(crate) ptr: InIrFile<AstPtr<ast::WithTable>>,
-    pub name_ptr: InIrFile<AstPtr<ast::CteName>>,
+    pub(crate) ptr: InIrFile<SyntaxNodePtr>,
+    pub name_ptr: InIrFile<SyntaxNodePtr>,
     pub(crate) query: Option<QueryId>,
     pub columns: Columns,
 }

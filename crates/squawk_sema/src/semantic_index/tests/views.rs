@@ -982,3 +982,14 @@ create view v2 as select 1;
       ╰ note: view `v` depends on column `a`
     ");
 }
+
+#[test]
+fn recursive_view_self_reference() {
+    assert_snapshot!(check("
+create recursive view nums (n) as
+  values (1)
+  union all
+  select n + 1 from nums where n < 5;
+select n from nums;
+"), @"no diagnostics");
+}

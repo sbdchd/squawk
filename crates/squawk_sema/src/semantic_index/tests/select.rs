@@ -836,3 +836,30 @@ select t.nosuch from t;
        ╰╴         ━━━━━━
     ");
 }
+
+#[test]
+fn table_order_by_collate() {
+    assert_snapshot!(check(r#"
+create table t (a text);
+table t order by a collate "C";
+"#), @"no diagnostics");
+}
+
+#[test]
+fn schema_qualified_column_reference() {
+    assert_snapshot!(check("
+create schema s;
+create table public.t (f1 int);
+create table s.t (y1 int);
+select * from s.t where exists (select 1 from t where s.t.y1 = t.f1);
+
+create table s.u (a int);
+create table public.u (b int);
+select public.u.b from s.u, public.u;
+select s.u.a from public.u, s.u;
+select 1
+from s.u
+join public.u on public.u.b = s.u.a
+where s.u.a = public.u.b;
+"), @"no diagnostics");
+}
