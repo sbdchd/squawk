@@ -15354,7 +15354,8 @@ impl Lowerer {
         let has_body = body.is_some();
         if let Some(body) = body {
             let range = body.syntax().text_range();
-            self.with_search_path(&search_path, range, |this| match body {
+            let session_path = self.search_path.clone();
+            self.with_search_path(&session_path, range, |this| match body {
                 ast::RoutineBody::ReturnStmt(return_stmt) => this.lower_return_stmt(&return_stmt),
                 ast::RoutineBody::AtomicBody(body) => {
                     for stmt in body.routine_body_stmts() {

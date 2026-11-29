@@ -383,7 +383,7 @@ create function f() returns int
           language sql
           set search_path to app
           begin atomic
-            select app.t();
+            select public.t();
           end;
         "
         );

@@ -29,7 +29,7 @@ create table app.t (a int);
 create function f() returns int
   language sql
   set search_path = app
-  return (select a from t$0);
+  as $$select a from t$0$$;
 "), @"
     info: goto definition
       ╭▸ file0.sql:3:18
@@ -37,8 +37,8 @@ create function f() returns int
     3 │ create table app.t (a int);
       │                  ─ 2. destination
       ‡
-    7 │   return (select a from t);
-      ╰╴                        ─ 1. source
+    7 │   as $$select a from t$$;
+      ╰╴                     ─ 1. source
     ");
 }
 
