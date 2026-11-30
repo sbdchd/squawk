@@ -2223,7 +2223,10 @@ impl Lowerer {
                     ..owner
                 }),
             );
-            self.txn.on_rollback(Undo::SequenceOwner(id, Some(owner)));
+            self.txn.on_rollback(Undo::SequenceOwner {
+                sequence: id,
+                owner: Some(owner),
+            });
         }
         let constraints: SmallVec<[ConstraintId; 8]> = self
             .index
@@ -2240,7 +2243,10 @@ impl Lowerer {
                     .index
                     .constraints
                     .set_kind(id, ConstraintKind::NotNull { column: to });
-                self.txn.on_rollback(Undo::ConstraintKind(id, previous));
+                self.txn.on_rollback(Undo::ConstraintKind {
+                    constraint: id,
+                    kind: previous,
+                });
             }
         }
         for id in self.index.indexes.on_table(table) {
@@ -2250,7 +2256,10 @@ impl Lowerer {
             let columns = self.index.indexes[id].columns;
             let columns = self.index.indexes.alloc_renamed_key(columns, from, to);
             let previous = self.index.indexes.set_columns(id, columns);
-            self.txn.on_rollback(Undo::IndexColumns(id, previous));
+            self.txn.on_rollback(Undo::IndexColumns {
+                index: id,
+                columns: previous,
+            });
             if !self.index_key_contains(id, from) {
                 continue;
             }
@@ -2259,18 +2268,27 @@ impl Lowerer {
             };
             let key = self.index.indexes.alloc_renamed_key(key, from, to);
             let previous = self.index.indexes.set_key(id, Some(key));
-            self.txn.on_rollback(Undo::IndexKey(id, previous));
+            self.txn.on_rollback(Undo::IndexKey {
+                index: id,
+                key: previous,
+            });
         }
         for (i, dep) in self.column_deps.iter_mut().enumerate() {
             if dep.table == table && dep.column == from {
                 dep.column = to;
-                self.txn.on_rollback(Undo::ColumnDep(i, from));
+                self.txn.on_rollback(Undo::ColumnDep {
+                    dep: i,
+                    column: from,
+                });
             }
         }
         for (i, dep) in self.generated_column_deps.iter_mut().enumerate() {
             if dep.table == table && dep.column == from {
                 dep.column = to;
-                self.txn.on_rollback(Undo::GeneratedColumnDep(i, from));
+                self.txn.on_rollback(Undo::GeneratedColumnDep {
+                    dep: i,
+                    column: from,
+                });
             }
         }
         if let Some(&previous @ PartitionKey::Columns(key)) = self.partition_keys.get(&table)
@@ -2283,7 +2301,10 @@ impl Lowerer {
             let key = self.index.indexes.alloc_renamed_key(key, from, to);
             self.partition_keys
                 .insert(table, PartitionKey::Columns(key));
-            self.txn.on_rollback(Undo::PartitionKey(table, previous));
+            self.txn.on_rollback(Undo::PartitionKey {
+                table,
+                key: previous,
+            });
         }
     }
 
@@ -2325,7 +2346,10 @@ impl Lowerer {
                 .tables
                 .set_columns(table, Columns { range, ..columns }, &self.index.columns);
         self.index.record_table_columns(table, previous.range);
-        self.txn.on_rollback(Undo::TableColumns(table, previous));
+        self.txn.on_rollback(Undo::TableColumns {
+            table,
+            columns: previous,
+        });
         self.index
             .set_column_owner(range, ColumnOwner::Table(table));
     }
@@ -2401,7 +2425,12 @@ impl Lowerer {
                 continue;
             }
             let index = &self.index.indexes[id];
-            let previous = Undo::MoveIndex(id, index.schema, index.name, index.name_ptr);
+            let previous = Undo::MoveIndex {
+                index: id,
+                schema: index.schema,
+                name: index.name,
+                name_ptr: index.name_ptr,
+            };
             if !self.index.indexes.set_schema(id, schema) {
                 continue;
             }
@@ -2449,7 +2478,12 @@ impl Lowerer {
             self.move_array_name_out_of(schema, name);
         }
         let current = &self.index.tables[table];
-        let previous = Undo::MoveTable(table, current.schema, current.name, current.name_ptr);
+        let previous = Undo::MoveTable {
+            table,
+            schema: current.schema,
+            name: current.name,
+            name_ptr: current.name_ptr,
+        };
         let previous_name = current.name_ptr.file_range();
         let previous_object = ObjectName {
             schema: current.schema,
@@ -2718,8 +2752,10 @@ impl Lowerer {
                     {
                         let previous = self.index.tables[sequence].sequence_owner;
                         self.index.tables.set_sequence_owner(sequence, owner);
-                        self.txn
-                            .on_rollback(Undo::SequenceOwner(sequence, previous));
+                        self.txn.on_rollback(Undo::SequenceOwner {
+                            sequence,
+                            owner: previous,
+                        });
                     }
                 }
                 ast::AlterSequenceAction::OwnerTo(owner_to) => {
@@ -3385,7 +3421,7 @@ impl Lowerer {
                 Undo::DropRule(rule) => {
                     self.dropped.rules.remove(&rule);
                 }
-                Undo::RuleEnabled(rule, enabled) => {
+                Undo::RuleEnabled { rule, enabled } => {
                     self.index.rules.set_enabled(rule, enabled);
                 }
                 Undo::DropRole(role) => {
@@ -3418,7 +3454,7 @@ impl Lowerer {
                 Undo::DropSchema(schema) => {
                     self.dropped.schemas.remove(&schema);
                 }
-                Undo::RenameSchema(from, to) => rename_schema_objects(&mut self.index, to, from),
+                Undo::RenameSchema { from, to } => rename_schema_objects(&mut self.index, to, from),
                 Undo::DropOperatorFamily(family) => {
                     self.dropped.operator_families.remove(&family);
                 }
@@ -3464,10 +3500,10 @@ impl Lowerer {
                 Undo::DropCast(cast) => {
                     self.dropped.casts.remove(&cast);
                 }
-                Undo::DropTransform(key, transform) => {
+                Undo::DropTransform { key, transform } => {
                     self.transforms.insert(key, transform);
                 }
-                Undo::TableColumns(table, columns) => {
+                Undo::TableColumns { table, columns } => {
                     let previous =
                         self.index
                             .tables
@@ -3477,41 +3513,54 @@ impl Lowerer {
                 Undo::DropOperatorFamilyMember(member) => {
                     self.dropped.operator_family_members.remove(&member);
                 }
-                Undo::MemberOwner(member, owner) => {
+                Undo::MemberOwner { member, owner } => {
                     self.index.operator_family_members.set_owner(member, owner);
                 }
-                Undo::ColumnExpr(key, expression) => {
+                Undo::ColumnExpr { key, expression } => {
                     self.column_exprs.set(key, expression);
                 }
-                Undo::MoveTable(id, schema, name, name_ptr) => {
-                    let current = &self.index.tables[id];
+                Undo::MoveTable {
+                    table,
+                    schema,
+                    name,
+                    name_ptr,
+                } => {
+                    let current = &self.index.tables[table];
                     let previous = ObjectName {
                         schema: current.schema,
                         name: current.name,
                     };
                     let current = current.name_ptr.file_range();
                     self.index
-                        .record_rename(Item::Table(id), current, name_ptr.file_range());
+                        .record_rename(Item::Table(table), current, name_ptr.file_range());
                     self.index.record_object_name(
-                        Item::Table(id),
+                        Item::Table(table),
                         previous,
                         ObjectName { schema, name },
                     );
-                    self.index.tables.move_to(id, schema, name, name_ptr);
+                    self.index.tables.move_to(table, schema, name, name_ptr);
                 }
-                Undo::MoveIndex(id, schema, name, name_ptr) => {
-                    let current = self.index.indexes[id].name_ptr.file_range();
+                Undo::MoveIndex {
+                    index,
+                    schema,
+                    name,
+                    name_ptr,
+                } => {
+                    let current = self.index.indexes[index].name_ptr.file_range();
                     self.index
-                        .record_rename(Item::Index(id), current, name_ptr.file_range());
-                    self.index.indexes.move_to(id, schema, name, name_ptr);
+                        .record_rename(Item::Index(index), current, name_ptr.file_range());
+                    self.index.indexes.move_to(index, schema, name, name_ptr);
                 }
-                Undo::MoveExtension(id, schema) => {
-                    self.index.extensions.set_schema(id, schema);
+                Undo::MoveExtension { extension, schema } => {
+                    self.index.extensions.set_schema(extension, schema);
                 }
-                Undo::MoveObjectSchema(object, schema) => {
+                Undo::MoveObjectSchema { object, schema } => {
                     set_object_schema(&mut self.index, object, schema);
                 }
-                Undo::RemoveDependency(dependent, referenced) => {
+                Undo::RemoveDependency {
+                    dependent,
+                    referenced,
+                } => {
                     self.dependencies.add_dependency(dependent, referenced);
                 }
                 Undo::AddInheritance(inheritance) => {
@@ -3520,71 +3569,87 @@ impl Lowerer {
                 Undo::RemoveInheritance(inheritance) => {
                     self.inheritances.add(inheritance);
                 }
-                Undo::MoveEnumLabel(id, name, name_ptr) => {
-                    let current = self.index.enum_labels[id].name_ptr.file_range();
-                    self.index
-                        .record_rename(Item::EnumLabel(id), current, name_ptr.file_range());
-                    let label = &mut self.index.enum_labels[id];
+                Undo::MoveEnumLabel {
+                    label,
+                    name,
+                    name_ptr,
+                } => {
+                    let current = self.index.enum_labels[label].name_ptr.file_range();
+                    self.index.record_rename(
+                        Item::EnumLabel(label),
+                        current,
+                        name_ptr.file_range(),
+                    );
+                    let label = &mut self.index.enum_labels[label];
                     label.name = name;
                     label.name_ptr = name_ptr;
                 }
-                Undo::SequenceOwner(id, owner) => {
-                    self.index.tables.set_sequence_owner(id, owner);
+                Undo::SequenceOwner { sequence, owner } => {
+                    self.index.tables.set_sequence_owner(sequence, owner);
                 }
-                Undo::ConstraintKind(id, kind) => {
-                    self.index.constraints.set_kind(id, kind);
+                Undo::ConstraintKind { constraint, kind } => {
+                    self.index.constraints.set_kind(constraint, kind);
                 }
-                Undo::IndexKey(id, key) => {
-                    self.index.indexes.set_key(id, key);
+                Undo::IndexKey { index, key } => {
+                    self.index.indexes.set_key(index, key);
                 }
-                Undo::PartitionKey(table, key) => {
+                Undo::PartitionKey { table, key } => {
                     self.partition_keys.insert(table, key);
                 }
-                Undo::ColumnDep(dep, column) => {
+                Undo::ColumnDep { dep, column } => {
                     self.column_deps[dep].column = column;
                 }
-                Undo::GeneratedColumnDep(dep, column) => {
+                Undo::GeneratedColumnDep { dep, column } => {
                     self.generated_column_deps[dep].column = column;
                 }
-                Undo::IndexColumns(id, columns) => {
-                    self.index.indexes.set_columns(id, columns);
+                Undo::IndexColumns { index, columns } => {
+                    self.index.indexes.set_columns(index, columns);
                 }
-                Undo::IndexParent(id, parent) => {
-                    self.index.indexes.set_parent(id, parent);
+                Undo::IndexParent { index, parent } => {
+                    self.index.indexes.set_parent(index, parent);
                 }
-                Undo::TypeColumns(ty, columns) => {
+                Undo::TypeColumns { ty, columns } => {
                     self.index
                         .types
                         .set_columns(ty, Some(columns), &self.index.columns);
                 }
-                Undo::TableOfType(table, ty) => {
-                    self.index.tables.set_of_type(table, ty);
+                Undo::TableOfType { table, of_type } => {
+                    self.index.tables.set_of_type(table, of_type);
                 }
-                Undo::TypeSubscript(id, subscript, results) => {
+                Undo::TypeSubscript {
+                    ty,
+                    subscript,
+                    results,
+                } => {
                     self.index
                         .types
-                        .set_subscript(id, subscript, results.result, results.slice);
+                        .set_subscript(ty, subscript, results.result, results.slice);
                 }
-                Undo::MoveType(id, schema, name, name_ptr) => {
-                    let current = &self.index.types[id];
+                Undo::MoveType {
+                    ty,
+                    schema,
+                    name,
+                    name_ptr,
+                } => {
+                    let current = &self.index.types[ty];
                     let previous = ObjectName {
                         schema: current.schema,
                         name: current.name,
                     };
                     let current = current.name_ptr.file_range();
                     self.index
-                        .record_rename(Item::Type(id), current, name_ptr.file_range());
+                        .record_rename(Item::Type(ty), current, name_ptr.file_range());
                     self.index.record_object_name(
-                        Item::Type(id),
+                        Item::Type(ty),
                         previous,
                         ObjectName { schema, name },
                     );
-                    self.index.types.move_to(id, schema, name, name_ptr);
+                    self.index.types.move_to(ty, schema, name, name_ptr);
                 }
-                Undo::FinishShellType(id, shell) => {
-                    self.index.types.replace(id, *shell, &self.index.columns);
+                Undo::FinishShellType { ty, shell } => {
+                    self.index.types.replace(ty, *shell, &self.index.columns);
                 }
-                Undo::ArrayName(owner, name) => match owner {
+                Undo::ArrayName { owner, name } => match owner {
                     ArrayOwner::Type(ty) => {
                         self.index.types.set_array_name(ty, name);
                     }
@@ -3974,7 +4039,10 @@ impl Lowerer {
         }
         let ids = self.index.operator_family_members.move_owned(from, to);
         for id in ids {
-            self.txn.on_rollback(Undo::MemberOwner(id, from));
+            self.txn.on_rollback(Undo::MemberOwner {
+                member: id,
+                owner: from,
+            });
         }
     }
 
@@ -4166,7 +4234,10 @@ impl Lowerer {
         let key = ColumnKey { table, column };
         let previous = self.column_exprs.set(key, expression);
         if previous != expression {
-            self.txn.on_rollback(Undo::ColumnExpr(key, previous));
+            self.txn.on_rollback(Undo::ColumnExpr {
+                key,
+                expression: previous,
+            });
         }
     }
 
@@ -4731,7 +4802,7 @@ impl Lowerer {
             return;
         }
         self.transforms.remove(&key);
-        self.txn.on_rollback(Undo::DropTransform(key, transform));
+        self.txn.on_rollback(Undo::DropTransform { key, transform });
     }
 
     fn find_cast(&self, types: CastTypes) -> Option<CastId> {
@@ -4798,7 +4869,10 @@ impl Lowerer {
 
     fn set_index_parent(&mut self, index: IndexId, parent: Option<IndexId>) {
         let previous = self.index.indexes.set_parent(index, parent);
-        self.txn.on_rollback(Undo::IndexParent(index, previous));
+        self.txn.on_rollback(Undo::IndexParent {
+            index,
+            parent: previous,
+        });
     }
 
     fn add_partition_indexes(&mut self, parent: TableId, partition: TableId) {
@@ -4959,8 +5033,10 @@ impl Lowerer {
             return;
         }
         self.move_extension_members(extension, previous, schema);
-        self.txn
-            .on_rollback(Undo::MoveExtension(extension, previous));
+        self.txn.on_rollback(Undo::MoveExtension {
+            extension,
+            schema: previous,
+        });
     }
 
     fn drop_extension(&mut self, extension: ExtensionId) {
@@ -4972,7 +5048,10 @@ impl Lowerer {
     fn move_extension_members(&mut self, extension: ExtensionId, from: Name, to: Name) {
         for member in self.dependents(Object::Extension(extension)) {
             if self.in_schema(member, from) && set_object_schema(&mut self.index, member, to) {
-                self.txn.on_rollback(Undo::MoveObjectSchema(member, from));
+                self.txn.on_rollback(Undo::MoveObjectSchema {
+                    object: member,
+                    schema: from,
+                });
             }
         }
     }
@@ -5036,8 +5115,10 @@ impl Lowerer {
 
     fn remove_dependency(&mut self, dependent: Object, referenced: Object) {
         if self.dependencies.remove_dependency(dependent, referenced) {
-            self.txn
-                .on_rollback(Undo::RemoveDependency(dependent, referenced));
+            self.txn.on_rollback(Undo::RemoveDependency {
+                dependent,
+                referenced,
+            });
         }
     }
 
@@ -9722,7 +9803,7 @@ impl Lowerer {
         self.copy_comment(Item::Schema(schema), Item::Schema(id));
         self.add_item(name_node.syntax(), Item::Schema(id));
         rename_schema_objects(&mut self.index, from, name);
-        self.txn.on_rollback(Undo::RenameSchema(from, name));
+        self.txn.on_rollback(Undo::RenameSchema { from, to: name });
     }
 
     fn lower_drop_schema(&mut self, drop_schema: &ast::DropSchema) {
@@ -13314,9 +13395,10 @@ impl Lowerer {
             &self.index.columns,
         );
         if self.txn.is_open() {
-            self.txn
-                .undo
-                .push(Undo::FinishShellType(id, Box::new(shell)));
+            self.txn.undo.push(Undo::FinishShellType {
+                ty: id,
+                shell: Box::new(shell),
+            });
         }
         if let Some(columns) = columns {
             self.index
@@ -13740,7 +13822,11 @@ impl Lowerer {
         let Some(current) = self.index.enum_labels.get_local_mut(label) else {
             return;
         };
-        let previous = Undo::MoveEnumLabel(label, current.name, current.name_ptr);
+        let previous = Undo::MoveEnumLabel {
+            label,
+            name: current.name,
+            name_ptr: current.name_ptr,
+        };
         let previous_name = current.name_ptr.file_range();
         current.name = name;
         current.name_ptr = name_ptr;
@@ -14149,7 +14235,10 @@ impl Lowerer {
             return;
         }
         let previous = self.index.tables.set_of_type(table, ty);
-        self.txn.on_rollback(Undo::TableOfType(table, previous));
+        self.txn.on_rollback(Undo::TableOfType {
+            table,
+            of_type: previous,
+        });
     }
 
     fn add_typed_table_column(
@@ -14335,7 +14424,10 @@ impl Lowerer {
         self.index
             .types
             .set_columns(ty, Some(Columns { range, ..previous }), &self.index.columns);
-        self.txn.on_rollback(Undo::TypeColumns(ty, previous));
+        self.txn.on_rollback(Undo::TypeColumns {
+            ty,
+            columns: previous,
+        });
         self.index.set_column_owner(range, ColumnOwner::Type(ty));
     }
 
@@ -14345,14 +14437,14 @@ impl Lowerer {
         }
         let current = &self.index.types[ty];
         let results = subscript_results(ty, current.element, subscript);
-        let previous = Undo::TypeSubscript(
+        let previous = Undo::TypeSubscript {
             ty,
-            current.subscript,
-            SubscriptResults {
+            subscript: current.subscript,
+            results: SubscriptResults {
                 result: current.subscript_result,
                 slice: current.slice_result,
             },
-        );
+        };
         self.index
             .types
             .set_subscript(ty, subscript, results.result, results.slice);
@@ -14752,7 +14844,12 @@ impl Lowerer {
         }
         let current = &self.index.indexes[index];
         let schema = current.schema;
-        let previous = Undo::MoveIndex(index, schema, current.name, current.name_ptr);
+        let previous = Undo::MoveIndex {
+            index,
+            schema,
+            name: current.name,
+            name_ptr: current.name_ptr,
+        };
         let previous_name = current.name_ptr.file_range();
         self.index.indexes.move_to(index, schema, name, name_ptr);
         self.txn.on_rollback(previous);
@@ -14854,7 +14951,12 @@ impl Lowerer {
             self.move_array_name_out_of(schema, name);
         }
         let current = &self.index.types[ty];
-        let previous = Undo::MoveType(ty, current.schema, current.name, current.name_ptr);
+        let previous = Undo::MoveType {
+            ty,
+            schema: current.schema,
+            name: current.name,
+            name_ptr: current.name_ptr,
+        };
         let previous_name = current.name_ptr.file_range();
         let previous_object = ObjectName {
             schema: current.schema,
@@ -15231,7 +15333,10 @@ impl Lowerer {
             }
             ArrayOwner::Type(_) | ArrayOwner::Table(_) => return,
         };
-        self.txn.on_rollback(Undo::ArrayName(owner, previous));
+        self.txn.on_rollback(Undo::ArrayName {
+            owner,
+            name: previous,
+        });
     }
 
     fn drop_type(&mut self, ty: TypeId) {
@@ -20565,8 +20670,10 @@ impl Lowerer {
                 ..owner
             }),
         );
-        self.txn
-            .on_rollback(Undo::SequenceOwner(sequence, Some(owner)));
+        self.txn.on_rollback(Undo::SequenceOwner {
+            sequence,
+            owner: Some(owner),
+        });
     }
 
     fn identity_kind_of(&self, table: TableId, column: Name) -> Option<IdentityKind> {
@@ -21557,7 +21664,10 @@ impl Lowerer {
             return;
         };
         if let Some(previous) = self.index.rules.set_enabled(rule, enabled) {
-            self.txn.on_rollback(Undo::RuleEnabled(rule, previous));
+            self.txn.on_rollback(Undo::RuleEnabled {
+                rule,
+                enabled: previous,
+            });
         }
     }
 
