@@ -137,6 +137,10 @@ impl Lowerer {
             column_origins: FxHashMap::default(),
             percent_type_refs: FxHashSet::default(),
             join_columns: None,
+            on_commit_drop: smallvec![],
+            role: None,
+            session_user: None,
+            search_cycle: None,
             generated_column_deps: vec![],
             reserved_constraint_names: SmallVec::new(),
             merge_action_fn: MergeActionFn::Disallowed,
@@ -483,6 +487,10 @@ pub(crate) struct Lowerer {
     column_origins: FxHashMap<ColumnId, ColumnId>,
     percent_type_refs: FxHashSet<RefId>,
     join_columns: Option<Vec<ColumnId>>,
+    on_commit_drop: SmallVec<[TableId; 1]>,
+    role: Option<Name>,
+    session_user: Option<Name>,
+    search_cycle: Option<SearchCycle>,
     generated_column_deps: Vec<GeneratedColumnDep>,
     reserved_constraint_names: SmallVec<[ReservedConstraintName; 2]>,
     merge_action_fn: MergeActionFn,
@@ -645,6 +653,12 @@ struct TriggerFlags {
     constraint: bool,
     instead_of_insert: bool,
     for_each_row: bool,
+}
+
+struct SearchCycle {
+    cte: CteId,
+    with_table: ast::WithTable,
+    added: Option<IdxRange<Column>>,
 }
 
 #[derive(Clone, Copy)]
@@ -1282,17 +1296,21 @@ impl Lowerer {
         self.outer_aggregates.clear();
         self.srf_calls.clear();
         match stmt {
-            ast::Stmt::CreateTable(create_table) => self.lower_create_table(
-                create_table,
-                TableKind::Table,
-                IfExists::from_if_not_exists(create_table.if_not_exists().as_ref()),
-                create_table.partition_of(),
-                create_table.partition_type().as_ref(),
-                create_table.tablespace_clause(),
-                create_table.using_method(),
-                create_table.partition_by(),
-                create_table.of_type(),
-            ),
+            ast::Stmt::CreateTable(create_table) => {
+                let start = self.index.tables.next_idx();
+                self.lower_create_table(
+                    create_table,
+                    TableKind::Table,
+                    IfExists::from_if_not_exists(create_table.if_not_exists().as_ref()),
+                    create_table.partition_of(),
+                    create_table.partition_type().as_ref(),
+                    create_table.tablespace_clause(),
+                    create_table.using_method(),
+                    create_table.partition_by(),
+                    create_table.of_type(),
+                );
+                self.lower_on_commit(start, create_table.on_commit());
+            }
             ast::Stmt::CreateForeignTable(create_table) => {
                 self.lower_create_foreign_table(create_table);
             }
@@ -1422,7 +1440,9 @@ impl Lowerer {
                 self.lower_create_materialized_view(create_view);
             }
             ast::Stmt::CreateTableAs(create_table_as) => {
+                let start = self.index.tables.next_idx();
                 self.lower_create_table_as(create_table_as);
+                self.lower_on_commit(start, create_table_as.on_commit());
             }
             ast::Stmt::CreateType(create_type) => self.lower_create_type(create_type),
             ast::Stmt::CreateDomain(create_domain) => self.lower_create_domain(create_domain),
@@ -1489,6 +1509,12 @@ impl Lowerer {
             ast::Stmt::DropUser(drop_user) => self.lower_drop_user(drop_user),
             ast::Stmt::DropGroup(drop_group) => self.lower_drop_group(drop_group),
             ast::Stmt::SetRole(set_role) => self.lower_set_role(set_role),
+            ast::Stmt::ResetRole(_) => self.role = None,
+            ast::Stmt::ResetSessionAuth(_) => {
+                self.role = None;
+                self.session_user = None;
+            }
+            ast::Stmt::Discard(discard) => self.lower_discard(discard),
             ast::Stmt::SetSessionAuth(set_session_auth) => {
                 self.lower_set_session_auth(set_session_auth);
             }
@@ -1638,11 +1664,8 @@ impl Lowerer {
             ast::Stmt::DropTransform(drop_transform) => self.lower_drop_transform(drop_transform),
             ast::Stmt::AlterSystem(_)
             | ast::Stmt::Checkpoint(_)
-            | ast::Stmt::Discard(_)
             | ast::Stmt::EmptyStmt(_)
             | ast::Stmt::Load(_)
-            | ast::Stmt::ResetRole(_)
-            | ast::Stmt::ResetSessionAuth(_)
             | ast::Stmt::SetTransaction(_)
             | ast::Stmt::Show(_)
             | ast::Stmt::Wait(_) => {}
@@ -3120,10 +3143,14 @@ impl Lowerer {
     fn lower_commit(&mut self, commit: &ast::Commit) {
         match commit {
             ast::Commit::CommitTransaction(commit) => {
+                let on_commit_drop = std::mem::take(&mut self.on_commit_drop);
                 self.end_transaction(
                     commit.commit_token().or_else(|| commit.end_token()),
                     commit.syntax(),
                 );
+                for table in on_commit_drop {
+                    self.drop_object(Object::Table(table));
+                }
                 self.chain_transaction(commit.chain_clause().as_ref());
             }
             ast::Commit::CommitPrepared(commit) => {
@@ -3207,6 +3234,7 @@ impl Lowerer {
 
     fn end_transaction(&mut self, token: Option<SyntaxToken>, stmt: &SyntaxNode) {
         self.savepoints.clear();
+        self.on_commit_drop.clear();
         let cursors = &self.index.cursors;
         self.cursors.retain(|_, cursor| cursors[*cursor].hold);
         self.undo.clear();
@@ -5448,22 +5476,84 @@ impl Lowerer {
     }
 
     fn lower_set_role(&mut self, set_role: &ast::SetRole) {
-        match set_role.set_role_target() {
-            Some(ast::SetRoleTarget::RoleRef(role_ref)) => {
-                self.lower_role_ref(&role_ref, IfMissing::Error);
-            }
+        let role = match set_role.set_role_target() {
+            Some(ast::SetRoleTarget::RoleRef(role_ref)) => self
+                .lower_role_ref(&role_ref, IfMissing::Error)
+                .map(|role| self.index.roles[role].name),
             Some(ast::SetRoleTarget::Literal(literal)) => self.lower_role_literal(&literal),
-            Some(ast::SetRoleTarget::SetRoleNone(_)) | None => {}
-        }
+            Some(ast::SetRoleTarget::SetRoleNone(_)) => None,
+            None => return,
+        };
+        self.role = role;
     }
 
     fn lower_set_session_auth(&mut self, set_session_auth: &ast::SetSessionAuth) {
-        match set_session_auth.set_session_auth_target() {
-            Some(ast::SetSessionAuthTarget::RoleRef(role_ref)) => {
-                self.lower_role_ref(&role_ref, IfMissing::Error);
-            }
+        let user = match set_session_auth.set_session_auth_target() {
+            Some(ast::SetSessionAuthTarget::RoleRef(role_ref)) => self
+                .lower_role_ref(&role_ref, IfMissing::Error)
+                .map(|role| self.index.roles[role].name),
             Some(ast::SetSessionAuthTarget::Literal(literal)) => self.lower_role_literal(&literal),
-            Some(ast::SetSessionAuthTarget::SetSessionAuthDefault(_)) | None => {}
+            Some(ast::SetSessionAuthTarget::SetSessionAuthDefault(_)) => None,
+            None => return,
+        };
+        self.role = None;
+        self.session_user = user;
+    }
+
+    fn current_user(&self) -> Option<Name> {
+        self.role.or(self.session_user)
+    }
+
+    fn lower_on_commit(&mut self, start: TableId, on_commit: Option<ast::OnCommit>) {
+        let Some(ast::OnCommitAction::Drop(_)) =
+            on_commit.and_then(|on_commit| on_commit.on_commit_action())
+        else {
+            return;
+        };
+        let Some(table) = self
+            .index
+            .tables
+            .range_from(start)
+            .iter()
+            .find(|&table| self.index.tables[table].kind == TableKind::Table)
+        else {
+            return;
+        };
+        if self.in_transaction() {
+            self.on_commit_drop.push(table);
+        } else {
+            self.drop_object(Object::Table(table));
+        }
+    }
+
+    fn lower_discard(&mut self, discard: &ast::Discard) {
+        match discard.discard_target() {
+            Some(ast::DiscardTarget::DiscardAll(_)) => {
+                self.drop_temp_relations();
+                self.prepared_statements.clear();
+                self.role = None;
+                self.session_user = None;
+                self.set_search_path(self.default_search_path(), SearchPathScope::Session);
+            }
+            Some(ast::DiscardTarget::DiscardTemp(_)) => self.drop_temp_relations(),
+            Some(ast::DiscardTarget::DiscardPlans(_) | ast::DiscardTarget::DiscardSequences(_))
+            | None => {}
+        }
+    }
+
+    fn drop_temp_relations(&mut self) {
+        let tables: SmallVec<[TableId; 4]> = self
+            .index
+            .tables
+            .in_schema(self.pg_temp)
+            .filter(|&table| {
+                self.index.tables.is_local(table)
+                    && !self.dropped_tables.contains(&table)
+                    && self.visible(self.pg_temp, self.index.tables[table].ptr.file_id)
+            })
+            .collect();
+        for table in tables {
+            self.drop_object(Object::Table(table));
         }
     }
 
@@ -5506,11 +5596,11 @@ impl Lowerer {
         }
     }
 
-    fn lower_role_literal(&mut self, literal: &ast::Literal) {
-        if let Some(name) = literal.string_value() {
-            let name = self.intern(&name);
-            self.add_role_ref(name, literal.syntax(), IfMissing::Error);
-        }
+    fn lower_role_literal(&mut self, literal: &ast::Literal) -> Option<Name> {
+        let name = literal.string_value()?;
+        let name = self.intern(&name);
+        self.add_role_ref(name, literal.syntax(), IfMissing::Error);
+        Some(name)
     }
 
     fn add_role_ref(
@@ -12047,6 +12137,24 @@ impl Lowerer {
         self.find_column_in(self.index.columns.range_from(start), name)
     }
 
+    fn alloc_recursive_view_cte(&mut self, create_view: &ast::CreateView) -> Option<CteId> {
+        create_view.recursive_token()?;
+        let list = create_view.column_list()?;
+        let segment = create_view.view()?.path()?.segment()?;
+        let name = self.intern(&segment.text());
+        let columns = self.lower_column_list(&list);
+        let id = self.index.ctes.alloc(Cte {
+            name,
+            ptr: self.ptr(create_view.syntax()),
+            name_ptr: self.ptr(segment.syntax()),
+            query: None,
+            columns,
+        });
+        self.index
+            .set_column_owner(columns.range, ColumnOwner::Cte(id));
+        Some(id)
+    }
+
     fn lower_create_view(&mut self, create_view: &ast::CreateView) {
         let refs = self.index.references.next_idx();
         let stars = self.index.star_columns.next_idx();
@@ -12057,7 +12165,22 @@ impl Lowerer {
             srf: self.srf_calls.len(),
         };
         let outer_join_columns = self.join_columns.replace(vec![]);
-        let query = create_view.query().map(|query| self.lower_query(query));
+        let recursive = self.alloc_recursive_view_cte(create_view);
+        let query = create_view.query().map(|query| match recursive {
+            Some(cte) => {
+                self.ctes.push(cte);
+                let query = self.lower_cte_query(
+                    query,
+                    Some(RecursiveCte {
+                        id: cte,
+                        column_list: true,
+                    }),
+                );
+                self.ctes.pop();
+                query
+            }
+            None => self.lower_query(query),
+        });
         let join_columns = std::mem::replace(&mut self.join_columns, outer_join_columns);
         let Some(path) = create_view.view().and_then(|view| view.path()) else {
             return;
@@ -12066,9 +12189,15 @@ impl Lowerer {
             Some(query) => self.index.queries[query].columns,
             None => self.unknown_columns(),
         };
-        let columns = match create_view.column_list() {
-            Some(list) => self.rename_columns(list.column_names(), &columns, ColumnListOwner::View),
-            None => columns,
+        let columns = match (recursive, create_view.column_list()) {
+            (Some(cte), _) => {
+                let list = self.index.ctes[cte].columns;
+                self.apply_column_list(&list, &columns, ColumnListOwner::View)
+            }
+            (None, Some(list)) => {
+                self.rename_columns(list.column_names(), &columns, ColumnListOwner::View)
+            }
+            (None, None) => columns,
         };
         let persistence = Persistence::from_ast(create_view.persistence().as_ref());
         let Some(segment) = path.segment() else {
@@ -15369,8 +15498,19 @@ impl Lowerer {
         self.search_path
             .iter()
             .copied()
-            .find(|schema| *schema != self.dollar_user && *schema != self.pg_temp)
+            .find_map(|schema| {
+                if schema == self.dollar_user {
+                    self.current_user_schema()
+                } else {
+                    (schema != self.pg_temp).then_some(schema)
+                }
+            })
             .unwrap_or(self.public)
+    }
+
+    fn current_user_schema(&self) -> Option<Name> {
+        let user = self.current_user()?;
+        self.find_schema(user).map(|_| user)
     }
 
     fn same_signature(&self, a: IdxRange<Param>, b: IdxRange<Param>) -> bool {
@@ -15633,6 +15773,19 @@ impl Lowerer {
                 self.index.ctes[cte].columns = columns;
                 self.index
                     .set_column_owner(columns.range, ColumnOwner::Cte(cte));
+            }
+            if let Some(search_cycle) = self.search_cycle.take() {
+                if search_cycle.cte == cte && search_cycle.added.is_none() {
+                    let with_table = search_cycle.with_table.clone();
+                    let added = self.lower_search_cycle(cte, &with_table);
+                    self.append_cte_columns(cte, added);
+                    self.search_cycle = Some(SearchCycle {
+                        added: Some(added),
+                        ..search_cycle
+                    });
+                } else {
+                    self.search_cycle = Some(search_cycle);
+                }
             }
         }
         let mut columns = lhs.map(|lhs| self.index.queries[lhs].columns);
@@ -16047,7 +16200,10 @@ impl Lowerer {
             query.sources = smallvec![source];
             query.columns = columns;
         }
+        self.push_scope(id);
+        self.set_visible((0..self.index.queries[id].sources.len()).into());
         self.lower_tail_clauses_for_outputs(id, table.tail_clauses());
+        self.scopes.pop();
         self.ctes.truncate(mark);
         id
     }
@@ -17482,8 +17638,8 @@ impl Lowerer {
         };
         let id = self.index.ctes.alloc(Cte {
             name,
-            ptr: self.ast_ptr(with_table),
-            name_ptr: self.ast_ptr(&cte_name),
+            ptr: self.ptr(with_table.syntax()),
+            name_ptr: self.ptr(cte_name.syntax()),
             query: None,
             columns,
         });
@@ -17499,6 +17655,14 @@ impl Lowerer {
             .column_list()
             .is_some()
             .then(|| self.index.ctes[id].columns);
+        let search_cycle = (with_table.search_clause().is_some()
+            || with_table.cycle_clause().is_some())
+        .then(|| SearchCycle {
+            cte: id,
+            with_table: with_table.clone(),
+            added: None,
+        });
+        let outer_search_cycle = std::mem::replace(&mut self.search_cycle, search_cycle);
         if let Some(query) = with_table.query() {
             let recursive_cte = match kind {
                 CteKind::Recursive => Some(RecursiveCte {
@@ -17523,15 +17687,32 @@ impl Lowerer {
             self.index
                 .set_column_owner(columns.range, ColumnOwner::Cte(id));
         }
-        self.lower_search_cycle(id, with_table);
+        let search_cycle = std::mem::replace(&mut self.search_cycle, outer_search_cycle);
+        if let Some(search_cycle) = search_cycle {
+            let added = match search_cycle.added {
+                Some(added) => added,
+                None => self.lower_search_cycle(id, with_table),
+            };
+            self.append_cte_columns(id, added);
+        }
     }
 
-    fn lower_search_cycle(&mut self, cte: CteId, with_table: &ast::WithTable) {
+    fn append_cte_columns(&mut self, cte: CteId, added: IdxRange<Column>) {
+        let columns = self.index.ctes[cte].columns;
+        let range = self
+            .index
+            .columns
+            .alloc_copies(columns.range.iter().chain(added));
+        self.index.ctes[cte].columns = Columns {
+            range,
+            complete: columns.complete,
+        };
+        self.index.set_column_owner(range, ColumnOwner::Cte(cte));
+    }
+
+    fn lower_search_cycle(&mut self, cte: CteId, with_table: &ast::WithTable) -> IdxRange<Column> {
         let search = with_table.search_clause();
         let cycle = with_table.cycle_clause();
-        if search.is_none() && cycle.is_none() {
-            return;
-        }
         let columns = self.index.ctes[cte].columns;
         let start = self.index.columns.next_idx();
         if let Some(search) = search {
@@ -17581,16 +17762,7 @@ impl Lowerer {
                 self.alloc_column_def_ref(&column_ref, ty);
             }
         }
-        let added = self.index.columns.range_from(start);
-        let range = self
-            .index
-            .columns
-            .alloc_copies(columns.range.iter().chain(added));
-        self.index.ctes[cte].columns = Columns {
-            range,
-            complete: columns.complete,
-        };
-        self.index.set_column_owner(range, ColumnOwner::Cte(cte));
+        self.index.columns.range_from(start)
     }
 
     fn lower_with_query(
@@ -24876,10 +25048,14 @@ impl Lowerer {
             .into_iter()
             .chain(implicit_temp)
             .chain(implicit_catalog)
-            .chain(self.search_path.iter().copied().filter(move |schema| {
-                implicit
-                    && *schema != self.dollar_user
-                    && (lookup.searches_temp() || *schema != self.pg_temp)
+            .chain(self.search_path.iter().copied().filter_map(move |schema| {
+                if !implicit || (!lookup.searches_temp() && schema == self.pg_temp) {
+                    return None;
+                }
+                if schema == self.dollar_user {
+                    return self.current_user_schema();
+                }
+                Some(schema)
             }))
     }
 
@@ -29098,11 +29274,12 @@ impl Lowerer {
         {
             return Some(self.expr_field_base(self.resolution_type(resolution)));
         }
+        let mut schema = None;
         let qualifier = match &base {
             ast::Expr::NameRef(name_ref) => Some(name_ref.clone()),
             ast::Expr::FieldExpr(inner) => match inner.base() {
-                Some(ast::Expr::NameRef(schema)) => {
-                    self.lower_schema_ref(schema.syntax(), &schema.text());
+                Some(ast::Expr::NameRef(schema_ref)) => {
+                    schema = Some(self.lower_schema_ref(schema_ref.syntax(), &schema_ref.text()));
                     inner.field()
                 }
                 Some(ast::Expr::FieldExpr(qualified_schema))
@@ -29114,8 +29291,9 @@ impl Lowerer {
                     {
                         self.add_database_ref(name, database.syntax(), IfMissing::Error);
                     }
-                    if let Some(schema) = qualified_schema.field() {
-                        self.lower_schema_ref(schema.syntax(), &schema.text());
+                    if let Some(schema_ref) = qualified_schema.field() {
+                        schema =
+                            Some(self.lower_schema_ref(schema_ref.syntax(), &schema_ref.text()));
                     }
                     inner.field()
                 }
@@ -29138,7 +29316,7 @@ impl Lowerer {
             | ast::Expr::TupleExpr(_) => None,
         };
         Some(match qualifier {
-            Some(qualifier) => FieldBase::Source(self.lower_qualifier(&qualifier)),
+            Some(qualifier) => FieldBase::Source(self.lower_qualifier(schema, &qualifier)),
             None => {
                 let refs = self.index.references.next_idx();
                 let ty = self.lower_expr(&base);
@@ -29281,9 +29459,16 @@ impl Lowerer {
         }
     }
 
-    fn lower_qualifier(&mut self, qualifier: &ast::NameRef) -> Option<SourceId> {
+    fn lower_qualifier(
+        &mut self,
+        schema: Option<Name>,
+        qualifier: &ast::NameRef,
+    ) -> Option<SourceId> {
         let name = self.name_ref_name(qualifier)?;
-        let source = self.resolve_source(name);
+        let source = match schema {
+            Some(schema) => self.resolve_schema_source(schema, name),
+            None => self.resolve_source(name),
+        };
         let resolution = source.map_or(Resolution::Unresolved, Resolution::Source);
         self.add_ref_from(name, qualifier.syntax(), resolution, RefSource::Qualifier);
         source
@@ -29457,6 +29642,20 @@ impl Lowerer {
             self.index.names.resolve(name),
             None,
         )
+    }
+
+    fn resolve_schema_source(&self, schema: Name, name: Name) -> Option<SourceId> {
+        self.scopes.iter().rev().find_map(|scope| {
+            self.visible_sources(scope).find(|id| {
+                let source = &self.index.sources[*id];
+                source.name == Some(name)
+                    && source.alias_ptr.is_none()
+                    && matches!(
+                        source.kind,
+                        SourceKind::Table(table) if self.index.tables[table].schema == schema
+                    )
+            })
+        })
     }
 
     fn resolve_source(&self, name: Name) -> Option<SourceId> {
