@@ -66,15 +66,15 @@ use crate::{
         Type, TypeCategory, TypeId, TypeKind, Typmod, Window, WindowClauses, WindowId,
     },
     sema_error::{
-        ArgKeyword, ArgLabel, AssignmentCast, CandidateReason, ColumnDefListReason, ColumnListKind,
-        ColumnTypeName, Comparison, CompoundOp, ConflictAction, ConflictRuleEvent,
-        ConflictTargetKey, DefaultChange, DirectArgs, DocumentTest, DomainConstraint, DropRelation,
-        ErrorArg, ErrorArgs, ErrorCandidate, ErrorCandidates, ErrorParam, ErrorReturnType,
-        ForeignKeyPair, GeneratedKind, LockStrength, LockedSource, LookupKind, NumericOverflow,
-        ObjectKind, OperandName, OperatorReplacement, OrdinalityColumnDefListFix,
-        OutsideSearchPath, Quantifier, SemaError, SetReturningConstruct, Similar, SimilarColumn,
-        SimilarType, TriggerFunctionKind, TruncateCascade, UniqueKind, ViewColumnRename,
-        WindowClause,
+        ArgKeyword, ArgLabel, AssignmentCast, CandidateReason, ColumnDefListReason,
+        ColumnDependent, ColumnDependentKind, ColumnListKind, ColumnTypeName, Comparison,
+        CompoundOp, ConflictAction, ConflictRuleEvent, ConflictTargetKey, DefaultChange,
+        DirectArgs, DocumentTest, DomainConstraint, DropRelation, ErrorArg, ErrorArgs,
+        ErrorCandidate, ErrorCandidates, ErrorParam, ErrorReturnType, ForeignKeyPair,
+        GeneratedKind, LockStrength, LockedSource, LookupKind, NumericOverflow, ObjectKind,
+        OperandName, OperatorReplacement, OrdinalityColumnDefListFix, OutsideSearchPath,
+        Quantifier, SemaError, SetReturningConstruct, Similar, SimilarColumn, SimilarType,
+        TriggerFunctionKind, TruncateCascade, UniqueKind, ViewColumnRename, WindowClause,
     },
     semantic_index::{ColumnsVersion, IndexData, NameVersion, ObjectName, ObjectNameVersion},
 };
@@ -133,7 +133,10 @@ impl Lowerer {
             inheritances: InheritanceGraph::default(),
             column_exprs: ColumnExprs::default(),
             partition_keys: FxHashMap::default(),
-            view_column_deps: vec![],
+            column_deps: vec![],
+            column_origins: FxHashMap::default(),
+            percent_type_refs: FxHashSet::default(),
+            join_columns: None,
             generated_column_deps: vec![],
             reserved_constraint_names: SmallVec::new(),
             merge_action_fn: MergeActionFn::Disallowed,
@@ -194,6 +197,8 @@ impl Lowerer {
         for stmt in file.value.stmts() {
             self.lower_stmt(&stmt);
             self.check_foreign_keys();
+            self.column_origins.clear();
+            self.percent_type_refs.clear();
         }
     }
 
@@ -474,7 +479,10 @@ pub(crate) struct Lowerer {
     inheritances: InheritanceGraph,
     column_exprs: ColumnExprs,
     partition_keys: FxHashMap<TableId, PartitionKey>,
-    view_column_deps: Vec<ViewColumnDep>,
+    column_deps: Vec<ColumnDep>,
+    column_origins: FxHashMap<ColumnId, ColumnId>,
+    percent_type_refs: FxHashSet<RefId>,
+    join_columns: Option<Vec<ColumnId>>,
     generated_column_deps: Vec<GeneratedColumnDep>,
     reserved_constraint_names: SmallVec<[ReservedConstraintName; 2]>,
     merge_action_fn: MergeActionFn,
@@ -529,10 +537,17 @@ struct SubstitutedColumnsKey {
 }
 
 #[derive(Clone, Copy)]
-struct ViewColumnDep {
-    view: TableId,
+struct ColumnDep {
+    dependent: Object,
     table: TableId,
     column: Name,
+    kind: ColumnDepKind,
+}
+
+#[derive(Clone, Copy, PartialEq, Eq)]
+enum ColumnDepKind {
+    Reference,
+    ForeignKeyColumn,
 }
 
 struct GeneratedColumnDep {
@@ -2172,11 +2187,11 @@ impl Lowerer {
                 self.undo.push(Undo::IndexKey(id, previous));
             }
         }
-        for (i, dep) in self.view_column_deps.iter_mut().enumerate() {
+        for (i, dep) in self.column_deps.iter_mut().enumerate() {
             if dep.table == table && dep.column == from {
                 dep.column = to;
                 if in_transaction {
-                    self.undo.push(Undo::ViewColumnDep(i, from));
+                    self.undo.push(Undo::ColumnDep(i, from));
                 }
             }
         }
@@ -3383,8 +3398,8 @@ impl Lowerer {
                 Undo::PartitionKey(table, key) => {
                     self.partition_keys.insert(table, key);
                 }
-                Undo::ViewColumnDep(dep, column) => {
-                    self.view_column_deps[dep].column = column;
+                Undo::ColumnDep(dep, column) => {
+                    self.column_deps[dep].column = column;
                 }
                 Undo::GeneratedColumnDep(dep, column) => {
                     self.generated_column_deps[dep].column = column;
@@ -3932,7 +3947,24 @@ impl Lowerer {
         dependents: IdxRange<T>,
         object: fn(Idx<T>) -> Object,
     ) {
+        for dependent in dependents {
+            let dependent = object(dependent);
+            if self.column_dependent(dependent).is_none() {
+                continue;
+            }
+            for reference in self.index.references.range_from(refs) {
+                if let Resolution::Column { column, .. } =
+                    self.index.references[reference].resolution
+                    && !self.percent_type_refs.contains(&reference)
+                {
+                    self.record_column_dep(dependent, column);
+                }
+            }
+        }
         for reference in self.index.references.range_from(refs) {
+            if self.percent_type_refs.contains(&reference) {
+                continue;
+            }
             let referenced = match self.index.references[reference].resolution {
                 Resolution::Function(function) => Object::Function(function),
                 Resolution::Table(table) if self.index.tables.is_local(table) => {
@@ -5626,7 +5658,11 @@ impl Lowerer {
                 };
                 self.drop_foreign_data_wrapper(wrapper);
                 for dependent in dependents {
-                    self.drop_object(dependent);
+                    if let Object::Index(index) = dependent {
+                        self.drop_index_and_constraints(index);
+                    } else {
+                        self.drop_object(dependent);
+                    }
                 }
             }
         }
@@ -6566,6 +6602,7 @@ impl Lowerer {
             .and_then(|path| {
                 self.lower_table_ref(&path, IfMissing::Error, TableLookup::Statistics)
             });
+        let refs = self.index.references.next_idx();
         let on_clause = create_statistics.statistics_on_clause();
         if let Some(on_clause) = &on_clause {
             self.with_table_scope(
@@ -6603,6 +6640,7 @@ impl Lowerer {
                     name,
                     table,
                 );
+                self.depend_on_refs(refs, IdxRange::single(id), Object::Statistics);
                 self.record_comment(create_statistics.syntax(), Item::Statistics(id));
                 self.add_item(segment.syntax(), Item::Statistics(id));
             }
@@ -6648,6 +6686,7 @@ impl Lowerer {
                     name,
                     Some(table),
                 );
+                self.depend_on_refs(refs, IdxRange::single(id), Object::Statistics);
                 self.record_comment(create_statistics.syntax(), Item::Statistics(id));
             }
         }
@@ -11632,7 +11671,9 @@ impl Lowerer {
             outer_aggregate: self.outer_aggregates.len(),
             srf: self.srf_calls.len(),
         };
+        let outer_join_columns = self.join_columns.replace(vec![]);
         let query = create_view.query().map(|query| self.lower_query(query));
+        let join_columns = std::mem::replace(&mut self.join_columns, outer_join_columns);
         let Some(path) = create_view.view().and_then(|view| view.path()) else {
             return;
         };
@@ -11674,7 +11715,10 @@ impl Lowerer {
             columns,
         );
         self.alloc_return_rule(table);
-        self.record_view_column_deps(table, refs, stars);
+        self.record_view_star_deps(table, stars);
+        for column in join_columns.into_iter().flatten() {
+            self.record_column_dep(Object::Table(table), column);
+        }
         if let (Some(query), Some(query_node)) = (query, create_view.query())
             && let Some(base) = self.auto_updatable_view_base(query, &query_node, refs, calls)
         {
@@ -11801,60 +11845,165 @@ impl Lowerer {
             })
     }
 
-    fn record_view_column_deps(&mut self, view: TableId, refs: RefId, stars: Idx<ColumnId>) {
-        let referenced = self
-            .index
-            .references
-            .range_from(refs)
+    fn record_view_star_deps(&mut self, view: TableId, stars: Idx<ColumnId>) {
+        for id in self.index.star_columns.range_from(stars) {
+            let column = self.index.star_columns[id];
+            self.record_column_dep(Object::Table(view), column);
+        }
+    }
+
+    fn record_column_dep(&mut self, dependent: Object, column: ColumnId) {
+        for mut column in self.index.merged_columns(column) {
+            while let Some(&origin) = self.column_origins.get(&column) {
+                column = origin;
+            }
+            self.record_origin_column_dep(dependent, column);
+        }
+    }
+
+    fn record_origin_column_dep(&mut self, dependent: Object, column: ColumnId) {
+        let ColumnOwner::Table(table) = self.index.column_owner(column) else {
+            return;
+        };
+        let Some(name) = self.index.columns[column].name else {
+            return;
+        };
+        self.record_column_name_dep(dependent, table, name, ColumnDepKind::Reference);
+    }
+
+    fn record_column_name_dep(
+        &mut self,
+        dependent: Object,
+        table: TableId,
+        name: Name,
+        kind: ColumnDepKind,
+    ) {
+        if dependent == Object::Table(table) || !self.index.tables.is_local(table) {
+            return;
+        }
+        let exists = self
+            .column_deps
             .iter()
-            .filter_map(|reference| {
-                let Resolution::Column { column, .. } = self.index.references[reference].resolution
-                else {
-                    return None;
-                };
-                Some(column)
-            })
-            .chain(
-                self.index
-                    .star_columns
-                    .range_from(stars)
-                    .iter()
-                    .map(|id| self.index.star_columns[id]),
-            );
-        let mut deps: SmallVec<[ViewColumnDep; 8]> = smallvec![];
-        for column in referenced {
-            let ColumnOwner::Table(table) = self.index.column_owner(column) else {
-                continue;
-            };
-            let Some(name) = self.index.columns[column].name else {
-                continue;
-            };
-            let dep = ViewColumnDep {
-                view,
+            .rev()
+            .take_while(|existing| existing.dependent == dependent)
+            .any(|existing| {
+                existing.table == table && existing.column == name && existing.kind == kind
+            });
+        if !exists {
+            self.column_deps.push(ColumnDep {
+                dependent,
                 table,
                 column: name,
-            };
-            if table != view
-                && self.index.tables.is_local(table)
-                && !deps
-                    .iter()
-                    .any(|existing| existing.table == table && existing.column == name)
-            {
-                deps.push(dep);
-            }
+                kind,
+            });
         }
-        self.view_column_deps.extend(deps);
+    }
+
+    fn column_deps_on(&self, table: TableId, column: Name) -> impl Iterator<Item = &ColumnDep> {
+        self.column_deps.iter().filter(move |dep| {
+            dep.table == table && dep.column == column && !self.is_dropped(dep.dependent)
+        })
+    }
+
+    fn column_dependents(&self, table: TableId, column: Name) -> impl Iterator<Item = Object> + '_ {
+        self.column_deps_on(table, column).map(|dep| dep.dependent)
+    }
+
+    fn column_drop_cascades_to(&self, table: TableId, dep: &ColumnDep) -> bool {
+        match dep.dependent {
+            Object::Constraint(constraint) => {
+                let constraint = &self.index.constraints[constraint];
+                constraint.owner == ConstraintOwner::Table(table)
+                    && match dep.kind {
+                        ColumnDepKind::ForeignKeyColumn => true,
+                        ColumnDepKind::Reference => constraint.kind != ConstraintKind::ForeignKey,
+                    }
+            }
+            Object::Index(index) => self.index.indexes[index].table == Some(table),
+            Object::Statistics(_) => true,
+            Object::Function(_)
+            | Object::ColumnExpr(_)
+            | Object::OperatorFamilyMember(_)
+            | Object::Table(_)
+            | Object::Type(_)
+            | Object::Trigger(_)
+            | Object::EventTrigger(_)
+            | Object::Policy(_)
+            | Object::Rule(_)
+            | Object::Cast(_)
+            | Object::Transform(_)
+            | Object::Operator(_)
+            | Object::AccessMethod(_)
+            | Object::Language(_)
+            | Object::ForeignDataWrapper(_)
+            | Object::Conversion(_)
+            | Object::TextSearch(_)
+            | Object::Collation(_)
+            | Object::OperatorFamily(_)
+            | Object::OperatorClass(_)
+            | Object::Extension(_)
+            | Object::Schema(_)
+            | Object::Server(_)
+            | Object::Publication(_) => false,
+        }
+    }
+
+    fn column_dependent(&self, dependent: Object) -> Option<ColumnDependent> {
+        let (kind, name) = match dependent {
+            Object::Table(table) => (ColumnDependentKind::View, self.index.tables[table].name),
+            Object::Trigger(trigger) => (
+                ColumnDependentKind::Trigger,
+                self.index.triggers[trigger].name,
+            ),
+            Object::Rule(rule) => (ColumnDependentKind::Rule, self.index.rules[rule].name),
+            Object::Policy(policy) => (
+                ColumnDependentKind::Policy,
+                self.index.policies[policy].name,
+            ),
+            Object::Function(function) => (
+                ColumnDependentKind::Function,
+                self.index.functions[function].name,
+            ),
+            Object::Constraint(constraint) => (
+                ColumnDependentKind::Constraint,
+                self.index.constraints[constraint].name,
+            ),
+            Object::Index(index) => (ColumnDependentKind::Index, self.index.indexes[index].name),
+            Object::Statistics(statistics) => (
+                ColumnDependentKind::Statistics,
+                self.index.statistics[statistics].name,
+            ),
+            Object::ColumnExpr(_)
+            | Object::OperatorFamilyMember(_)
+            | Object::Type(_)
+            | Object::EventTrigger(_)
+            | Object::Cast(_)
+            | Object::Transform(_)
+            | Object::Operator(_)
+            | Object::AccessMethod(_)
+            | Object::Language(_)
+            | Object::ForeignDataWrapper(_)
+            | Object::Conversion(_)
+            | Object::TextSearch(_)
+            | Object::Collation(_)
+            | Object::OperatorFamily(_)
+            | Object::OperatorClass(_)
+            | Object::Extension(_)
+            | Object::Schema(_)
+            | Object::Server(_)
+            | Object::Publication(_) => return None,
+        };
+        Some(ColumnDependent { kind, name })
     }
 
     fn view_depending_on_column(&self, table: TableId, column: Name) -> Option<TableId> {
-        self.view_column_deps
-            .iter()
-            .find(|dep| {
-                dep.table == table
-                    && dep.column == column
-                    && !self.dropped_tables.contains(&dep.view)
-            })
-            .map(|dep| dep.view)
+        self.column_dependents(table, column).find_map(|dependent| {
+            if let Object::Table(view) = dependent {
+                Some(view)
+            } else {
+                None
+            }
+        })
     }
 
     fn view_replace_rejected(
@@ -11953,7 +12102,9 @@ impl Lowerer {
         let refs = self.index.references.next_idx();
         let stars = self.index.star_columns.next_idx();
         let start = self.index.tables.next_idx();
+        let outer_join_columns = self.join_columns.replace(vec![]);
         let query = create_view.query().map(|query| self.lower_query(query));
+        let join_columns = std::mem::replace(&mut self.join_columns, outer_join_columns);
         if let Some(using_method) = create_view.using_method() {
             self.lower_using_method(&using_method, AccessMethodKind::Table);
         }
@@ -11985,7 +12136,10 @@ impl Lowerer {
             columns,
         ) {
             self.alloc_return_rule(table);
-            self.record_view_column_deps(table, refs, stars);
+            self.record_view_star_deps(table, stars);
+            for column in join_columns.into_iter().flatten() {
+                self.record_column_dep(Object::Table(table), column);
+            }
         }
         self.depend_on_refs(refs, self.index.tables.range_from(start), Object::Table);
     }
@@ -14185,9 +14339,13 @@ impl Lowerer {
         if_missing: IfMissing,
     ) -> Option<Ty> {
         let path = percent_type.path_ref()?;
+        let refs = self.index.references.next_idx();
         let column = self
             .lower_qualified_column_ref(&path, TableLookup::Any, if_missing)
-            .column?;
+            .column;
+        self.percent_type_refs
+            .extend(self.index.references.range_from(refs));
+        let column = column?;
         let ty = self.index.columns[column].ty?;
         if percent_type.array_token().is_some() || percent_type.array_bounds().next().is_some() {
             Some(ty.array())
@@ -17892,12 +18050,16 @@ impl Lowerer {
                     .insert(self.index.columns[column].ptr, record);
             }
         }
+        let range = self.index.columns.alloc_copies(
+            list.range
+                .iter()
+                .chain(columns.range.iter().skip(list.range.len())),
+        );
+        for (column, origin) in range.iter().zip(columns.range.iter()) {
+            self.column_origins.insert(column, origin);
+        }
         Columns {
-            range: self.index.columns.alloc_copies(
-                list.range
-                    .iter()
-                    .chain(columns.range.iter().skip(list.range.len())),
-            ),
+            range,
             complete: columns.complete,
         }
     }
@@ -19159,23 +19321,34 @@ impl Lowerer {
             self.add_ref(name, ReferenceKind::Column, column_ref.syntax(), resolution);
             if let Some(table) = table
                 && column.is_some()
-                && let Some(view) = self.view_depending_on_column(table, name)
             {
-                if matches!(
+                let cascade = matches!(
                     drop_column.drop_behavior(),
                     Some(ast::DropBehavior::Cascade(_))
-                ) {
-                    while let Some(view) = self.view_depending_on_column(table, name) {
-                        self.drop_object(Object::Table(view));
-                    }
-                } else {
+                );
+                let blocking = self
+                    .column_deps_on(table, name)
+                    .find(|dep| !self.column_drop_cascades_to(table, dep))
+                    .and_then(|dep| self.column_dependent(dep.dependent));
+                if let Some(dependent) = blocking
+                    && !cascade
+                {
                     let error = SemaError::DropColumnWithDependents {
                         column: name,
                         table: self.index.tables[table].name,
-                        view: self.index.tables[view].name,
+                        dependent,
                     };
                     self.push_error(column_ref.syntax(), error);
                     continue;
+                }
+                let dependents: SmallVec<[Object; 4]> =
+                    self.column_dependents(table, name).collect();
+                for dependent in dependents {
+                    if let Object::Index(index) = dependent {
+                        self.drop_index_and_constraints(index);
+                    } else {
+                        self.drop_object(dependent);
+                    }
                 }
             }
             if let Some(table) = table
@@ -23263,6 +23436,17 @@ impl Lowerer {
     }
 
     fn add_foreign_key(&mut self, foreign_key: ForeignKey) {
+        let Referencing {
+            table, constraint, ..
+        } = foreign_key.referencing;
+        for &column in &foreign_key.referencing.columns {
+            self.record_column_name_dep(
+                Object::Constraint(constraint),
+                table,
+                column,
+                ColumnDepKind::ForeignKeyColumn,
+            );
+        }
         self.pending_foreign_keys.push(PendingForeignKey {
             foreign_key: self.foreign_keys.len(),
             alter: None,
@@ -23361,9 +23545,19 @@ impl Lowerer {
                     if self.index.indexes[index].deferrable {
                         SemaError::DeferrablePrimaryKeyForReferencedTable { table: name }
                     } else {
-                        let Some(key) = self.index.indexes.key(index) else {
+                        let Some(key) = self.index.indexes[index].key else {
                             return;
                         };
+                        for column in key {
+                            let column = self.index.indexes.key_name(column);
+                            self.record_column_name_dep(
+                                Object::Constraint(referencing.constraint),
+                                table,
+                                column,
+                                ColumnDepKind::Reference,
+                            );
+                        }
+                        let key = self.index.indexes.key_names(key);
                         let mismatch = self.foreign_key_type_mismatch(referencing, table, key);
                         if let Some(mismatch) = mismatch {
                             self.report_foreign_key_type_mismatch(referencing, mismatch);
@@ -24545,6 +24739,9 @@ impl Lowerer {
                 ColumnLookup::Found(Resolution::Column { column: left, .. }),
                 ColumnLookup::Found(Resolution::Column { column: right, .. }),
             ) => {
+                if let Some(join_columns) = &mut self.join_columns {
+                    join_columns.extend([left, right]);
+                }
                 let left_ty = self.index.columns[left].ty;
                 let right_ty = self.index.columns[right].ty;
                 let ty = match (left_ty, right_ty) {

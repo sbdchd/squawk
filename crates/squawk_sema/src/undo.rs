@@ -120,7 +120,7 @@ pub(crate) enum Undo {
     ConstraintKind(ConstraintId, ConstraintKind),
     IndexKey(IndexId, Option<IdxRange<Name>>),
     PartitionKey(TableId, PartitionKey),
-    ViewColumnDep(usize, Name),
+    ColumnDep(usize, Name),
     GeneratedColumnDep(usize, Name),
     IndexColumns(IndexId, IdxRange<Name>),
     IndexParent(IndexId, Option<IndexId>),
