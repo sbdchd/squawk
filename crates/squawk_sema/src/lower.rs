@@ -659,6 +659,16 @@ impl TransactionState {
         self.savepoints.clear();
         self.undo.clear();
     }
+
+    fn is_open(&self) -> bool {
+        self.open.is_some() || !self.savepoints.is_empty()
+    }
+
+    fn on_rollback(&mut self, undo: Undo) {
+        if self.is_open() {
+            self.undo.push(undo);
+        }
+    }
 }
 
 struct PreparedState {
@@ -2196,7 +2206,6 @@ impl Lowerer {
             self.set_column_expr(table, from, None);
             self.set_column_expr(table, to, Some(expression));
         }
-        let in_transaction = self.in_transaction();
         for id in self.index.tables.owned_sequences(table) {
             if self.dropped.tables.contains(&id) {
                 continue;
@@ -2214,9 +2223,7 @@ impl Lowerer {
                     ..owner
                 }),
             );
-            if in_transaction {
-                self.txn.undo.push(Undo::SequenceOwner(id, Some(owner)));
-            }
+            self.txn.on_rollback(Undo::SequenceOwner(id, Some(owner)));
         }
         let constraints: SmallVec<[ConstraintId; 8]> = self
             .index
@@ -2233,9 +2240,7 @@ impl Lowerer {
                     .index
                     .constraints
                     .set_kind(id, ConstraintKind::NotNull { column: to });
-                if in_transaction {
-                    self.txn.undo.push(Undo::ConstraintKind(id, previous));
-                }
+                self.txn.on_rollback(Undo::ConstraintKind(id, previous));
             }
         }
         for id in self.index.indexes.on_table(table) {
@@ -2245,9 +2250,7 @@ impl Lowerer {
             let columns = self.index.indexes[id].columns;
             let columns = self.index.indexes.alloc_renamed_key(columns, from, to);
             let previous = self.index.indexes.set_columns(id, columns);
-            if in_transaction {
-                self.txn.undo.push(Undo::IndexColumns(id, previous));
-            }
+            self.txn.on_rollback(Undo::IndexColumns(id, previous));
             if !self.index_key_contains(id, from) {
                 continue;
             }
@@ -2256,24 +2259,18 @@ impl Lowerer {
             };
             let key = self.index.indexes.alloc_renamed_key(key, from, to);
             let previous = self.index.indexes.set_key(id, Some(key));
-            if in_transaction {
-                self.txn.undo.push(Undo::IndexKey(id, previous));
-            }
+            self.txn.on_rollback(Undo::IndexKey(id, previous));
         }
         for (i, dep) in self.column_deps.iter_mut().enumerate() {
             if dep.table == table && dep.column == from {
                 dep.column = to;
-                if in_transaction {
-                    self.txn.undo.push(Undo::ColumnDep(i, from));
-                }
+                self.txn.on_rollback(Undo::ColumnDep(i, from));
             }
         }
         for (i, dep) in self.generated_column_deps.iter_mut().enumerate() {
             if dep.table == table && dep.column == from {
                 dep.column = to;
-                if in_transaction {
-                    self.txn.undo.push(Undo::GeneratedColumnDep(i, from));
-                }
+                self.txn.on_rollback(Undo::GeneratedColumnDep(i, from));
             }
         }
         if let Some(&previous @ PartitionKey::Columns(key)) = self.partition_keys.get(&table)
@@ -2286,9 +2283,7 @@ impl Lowerer {
             let key = self.index.indexes.alloc_renamed_key(key, from, to);
             self.partition_keys
                 .insert(table, PartitionKey::Columns(key));
-            if in_transaction {
-                self.txn.undo.push(Undo::PartitionKey(table, previous));
-            }
+            self.txn.on_rollback(Undo::PartitionKey(table, previous));
         }
     }
 
@@ -2321,7 +2316,6 @@ impl Lowerer {
     }
 
     fn set_table_columns(&mut self, table: TableId, range: IdxRange<Column>) {
-        let in_transaction = self.in_transaction();
         if !self.index.tables.is_local(table) {
             return;
         }
@@ -2331,9 +2325,7 @@ impl Lowerer {
                 .tables
                 .set_columns(table, Columns { range, ..columns }, &self.index.columns);
         self.index.record_table_columns(table, previous.range);
-        if in_transaction {
-            self.txn.undo.push(Undo::TableColumns(table, previous));
-        }
+        self.txn.on_rollback(Undo::TableColumns(table, previous));
         self.index
             .set_column_owner(range, ColumnOwner::Table(table));
     }
@@ -2404,7 +2396,6 @@ impl Lowerer {
                 self.move_table(sequence, schema, name, name_ptr);
             }
         }
-        let in_transaction = self.in_transaction();
         for id in self.index.indexes.on_table(table) {
             if self.dropped.indexes.contains(&id) {
                 continue;
@@ -2414,9 +2405,7 @@ impl Lowerer {
             if !self.index.indexes.set_schema(id, schema) {
                 continue;
             }
-            if in_transaction {
-                self.txn.undo.push(previous);
-            }
+            self.txn.on_rollback(previous);
         }
     }
 
@@ -2472,9 +2461,7 @@ impl Lowerer {
             ObjectName { schema, name },
         );
         self.index.tables.move_to(table, schema, name, name_ptr);
-        if self.in_transaction() {
-            self.txn.undo.push(previous);
-        }
+        self.txn.on_rollback(previous);
         self.index
             .record_rename(Item::Table(table), previous_name, name_ptr.file_range());
         if renamed {
@@ -2731,9 +2718,8 @@ impl Lowerer {
                     {
                         let previous = self.index.tables[sequence].sequence_owner;
                         self.index.tables.set_sequence_owner(sequence, owner);
-                        if self.in_transaction() {
-                            self.txn.undo.push(Undo::SequenceOwner(sequence, previous));
-                        }
+                        self.txn
+                            .on_rollback(Undo::SequenceOwner(sequence, previous));
                     }
                 }
                 ast::AlterSequenceAction::OwnerTo(owner_to) => {
@@ -3325,10 +3311,6 @@ impl Lowerer {
         }
     }
 
-    fn in_transaction(&self) -> bool {
-        self.txn.open.is_some() || !self.txn.savepoints.is_empty()
-    }
-
     fn snapshot(&self) -> Snapshot {
         Snapshot {
             search_path: self.search_path.clone(),
@@ -3727,74 +3709,74 @@ impl Lowerer {
     }
 
     fn drop_table(&mut self, table: TableId) {
-        if self.dropped.tables.insert(table) && self.in_transaction() {
-            self.txn.undo.push(Undo::DropTable(table));
+        if self.dropped.tables.insert(table) {
+            self.txn.on_rollback(Undo::DropTable(table));
         }
     }
 
     fn drop_trigger(&mut self, trigger: TriggerId) {
-        if self.dropped.triggers.insert(trigger) && self.in_transaction() {
-            self.txn.undo.push(Undo::DropTrigger(trigger));
+        if self.dropped.triggers.insert(trigger) {
+            self.txn.on_rollback(Undo::DropTrigger(trigger));
         }
     }
 
     fn drop_rule(&mut self, rule: RuleId) {
-        if self.dropped.rules.insert(rule) && self.in_transaction() {
-            self.txn.undo.push(Undo::DropRule(rule));
+        if self.dropped.rules.insert(rule) {
+            self.txn.on_rollback(Undo::DropRule(rule));
         }
     }
 
     fn drop_role(&mut self, role: RoleId) {
-        if self.dropped.roles.insert(role) && self.in_transaction() {
-            self.txn.undo.push(Undo::DropRole(role));
+        if self.dropped.roles.insert(role) {
+            self.txn.on_rollback(Undo::DropRole(role));
         }
     }
 
     fn drop_policy(&mut self, policy: PolicyId) {
-        if self.dropped.policies.insert(policy) && self.in_transaction() {
-            self.txn.undo.push(Undo::DropPolicy(policy));
+        if self.dropped.policies.insert(policy) {
+            self.txn.on_rollback(Undo::DropPolicy(policy));
         }
     }
 
     fn drop_access_method(&mut self, access_method: AccessMethodId) {
-        if self.dropped.access_methods.insert(access_method) && self.in_transaction() {
-            self.txn.undo.push(Undo::DropAccessMethod(access_method));
+        if self.dropped.access_methods.insert(access_method) {
+            self.txn.on_rollback(Undo::DropAccessMethod(access_method));
         }
     }
 
     fn drop_event_trigger(&mut self, event_trigger: EventTriggerId) {
-        if self.dropped.event_triggers.insert(event_trigger) && self.in_transaction() {
-            self.txn.undo.push(Undo::DropEventTrigger(event_trigger));
+        if self.dropped.event_triggers.insert(event_trigger) {
+            self.txn.on_rollback(Undo::DropEventTrigger(event_trigger));
         }
     }
 
     fn drop_language(&mut self, language: LanguageId) {
-        if self.dropped.languages.insert(language) && self.in_transaction() {
-            self.txn.undo.push(Undo::DropLanguage(language));
+        if self.dropped.languages.insert(language) {
+            self.txn.on_rollback(Undo::DropLanguage(language));
         }
     }
 
     fn drop_foreign_data_wrapper(&mut self, wrapper: ForeignDataWrapperId) {
-        if self.dropped.foreign_data_wrappers.insert(wrapper) && self.in_transaction() {
-            self.txn.undo.push(Undo::DropForeignDataWrapper(wrapper));
+        if self.dropped.foreign_data_wrappers.insert(wrapper) {
+            self.txn.on_rollback(Undo::DropForeignDataWrapper(wrapper));
         }
     }
 
     fn drop_server(&mut self, server: ServerId) {
-        if self.dropped.servers.insert(server) && self.in_transaction() {
-            self.txn.undo.push(Undo::DropServer(server));
+        if self.dropped.servers.insert(server) {
+            self.txn.on_rollback(Undo::DropServer(server));
         }
     }
 
     fn drop_function(&mut self, function: FunctionId) {
-        if self.dropped.functions.insert(function) && self.in_transaction() {
-            self.txn.undo.push(Undo::DropFunction(function));
+        if self.dropped.functions.insert(function) {
+            self.txn.on_rollback(Undo::DropFunction(function));
         }
     }
 
     fn drop_schema(&mut self, schema: SchemaId) {
-        if self.dropped.schemas.insert(schema) && self.in_transaction() {
-            self.txn.undo.push(Undo::DropSchema(schema));
+        if self.dropped.schemas.insert(schema) {
+            self.txn.on_rollback(Undo::DropSchema(schema));
         }
     }
 
@@ -3981,8 +3963,8 @@ impl Lowerer {
     }
 
     fn drop_operator_family_member(&mut self, member: OperatorFamilyMemberId) {
-        if self.dropped.operator_family_members.insert(member) && self.in_transaction() {
-            self.txn.undo.push(Undo::DropOperatorFamilyMember(member));
+        if self.dropped.operator_family_members.insert(member) {
+            self.txn.on_rollback(Undo::DropOperatorFamilyMember(member));
         }
     }
 
@@ -3991,10 +3973,8 @@ impl Lowerer {
             return;
         }
         let ids = self.index.operator_family_members.move_owned(from, to);
-        if self.in_transaction() {
-            self.txn
-                .undo
-                .extend(ids.into_iter().map(|id| Undo::MemberOwner(id, from)));
+        for id in ids {
+            self.txn.on_rollback(Undo::MemberOwner(id, from));
         }
     }
 
@@ -4185,8 +4165,8 @@ impl Lowerer {
     fn set_column_expr(&mut self, table: TableId, column: Name, expression: Option<ColumnExpr>) {
         let key = ColumnKey { table, column };
         let previous = self.column_exprs.set(key, expression);
-        if previous != expression && self.in_transaction() {
-            self.txn.undo.push(Undo::ColumnExpr(key, previous));
+        if previous != expression {
+            self.txn.on_rollback(Undo::ColumnExpr(key, previous));
         }
     }
 
@@ -4751,9 +4731,7 @@ impl Lowerer {
             return;
         }
         self.transforms.remove(&key);
-        if self.in_transaction() {
-            self.txn.undo.push(Undo::DropTransform(key, transform));
-        }
+        self.txn.on_rollback(Undo::DropTransform(key, transform));
     }
 
     fn find_cast(&self, types: CastTypes) -> Option<CastId> {
@@ -4761,32 +4739,32 @@ impl Lowerer {
     }
 
     fn drop_cast(&mut self, cast: CastId) {
-        if self.dropped.casts.insert(cast) && self.in_transaction() {
-            self.txn.undo.push(Undo::DropCast(cast));
+        if self.dropped.casts.insert(cast) {
+            self.txn.on_rollback(Undo::DropCast(cast));
         }
     }
 
     fn drop_conversion(&mut self, conversion: ConversionId) {
-        if self.dropped.conversions.insert(conversion) && self.in_transaction() {
-            self.txn.undo.push(Undo::DropConversion(conversion));
+        if self.dropped.conversions.insert(conversion) {
+            self.txn.on_rollback(Undo::DropConversion(conversion));
         }
     }
 
     fn drop_operator_family(&mut self, family: OperatorFamilyId) {
-        if self.dropped.operator_families.insert(family) && self.in_transaction() {
-            self.txn.undo.push(Undo::DropOperatorFamily(family));
+        if self.dropped.operator_families.insert(family) {
+            self.txn.on_rollback(Undo::DropOperatorFamily(family));
         }
     }
 
     fn drop_operator_class(&mut self, class: OperatorClassId) {
-        if self.dropped.operator_classes.insert(class) && self.in_transaction() {
-            self.txn.undo.push(Undo::DropOperatorClass(class));
+        if self.dropped.operator_classes.insert(class) {
+            self.txn.on_rollback(Undo::DropOperatorClass(class));
         }
     }
 
     fn drop_statistics(&mut self, statistics: StatisticsId) {
-        if self.dropped.statistics.insert(statistics) && self.in_transaction() {
-            self.txn.undo.push(Undo::DropStatistics(statistics));
+        if self.dropped.statistics.insert(statistics) {
+            self.txn.on_rollback(Undo::DropStatistics(statistics));
         }
     }
 
@@ -4794,9 +4772,7 @@ impl Lowerer {
         if !self.dropped.indexes.insert(index) {
             return;
         }
-        if self.in_transaction() {
-            self.txn.undo.push(Undo::DropIndex(index));
-        }
+        self.txn.on_rollback(Undo::DropIndex(index));
         let Some(table) = self.index.indexes[index].table else {
             return;
         };
@@ -4822,9 +4798,7 @@ impl Lowerer {
 
     fn set_index_parent(&mut self, index: IndexId, parent: Option<IndexId>) {
         let previous = self.index.indexes.set_parent(index, parent);
-        if self.in_transaction() {
-            self.txn.undo.push(Undo::IndexParent(index, previous));
-        }
+        self.txn.on_rollback(Undo::IndexParent(index, previous));
     }
 
     fn add_partition_indexes(&mut self, parent: TableId, partition: TableId) {
@@ -4980,31 +4954,25 @@ impl Lowerer {
     }
 
     fn move_extension(&mut self, extension: ExtensionId, schema: Name) {
-        let in_transaction = self.in_transaction();
         let previous = self.index.extensions[extension].schema;
         if !self.index.extensions.set_schema(extension, schema) {
             return;
         }
         self.move_extension_members(extension, previous, schema);
-        if in_transaction {
-            self.txn.undo.push(Undo::MoveExtension(extension, previous));
-        }
+        self.txn
+            .on_rollback(Undo::MoveExtension(extension, previous));
     }
 
     fn drop_extension(&mut self, extension: ExtensionId) {
-        if self.dropped.extensions.insert(extension) && self.in_transaction() {
-            self.txn.undo.push(Undo::DropExtension(extension));
+        if self.dropped.extensions.insert(extension) {
+            self.txn.on_rollback(Undo::DropExtension(extension));
         }
     }
 
     fn move_extension_members(&mut self, extension: ExtensionId, from: Name, to: Name) {
-        let in_transaction = self.in_transaction();
         for member in self.dependents(Object::Extension(extension)) {
-            if self.in_schema(member, from)
-                && set_object_schema(&mut self.index, member, to)
-                && in_transaction
-            {
-                self.txn.undo.push(Undo::MoveObjectSchema(member, from));
+            if self.in_schema(member, from) && set_object_schema(&mut self.index, member, to) {
+                self.txn.on_rollback(Undo::MoveObjectSchema(member, from));
             }
         }
     }
@@ -5027,8 +4995,8 @@ impl Lowerer {
             child,
             kind,
         };
-        if self.inheritances.add(inheritance) && self.in_transaction() {
-            self.txn.undo.push(Undo::AddInheritance(inheritance));
+        if self.inheritances.add(inheritance) {
+            self.txn.on_rollback(Undo::AddInheritance(inheritance));
         }
     }
 
@@ -5061,34 +5029,33 @@ impl Lowerer {
             child,
             kind,
         };
-        if self.inheritances.remove(inheritance) && self.in_transaction() {
-            self.txn.undo.push(Undo::RemoveInheritance(inheritance));
+        if self.inheritances.remove(inheritance) {
+            self.txn.on_rollback(Undo::RemoveInheritance(inheritance));
         }
     }
 
     fn remove_dependency(&mut self, dependent: Object, referenced: Object) {
-        if self.dependencies.remove_dependency(dependent, referenced) && self.in_transaction() {
+        if self.dependencies.remove_dependency(dependent, referenced) {
             self.txn
-                .undo
-                .push(Undo::RemoveDependency(dependent, referenced));
+                .on_rollback(Undo::RemoveDependency(dependent, referenced));
         }
     }
 
     fn drop_operator(&mut self, operator: OperatorId) {
-        if self.dropped.operators.insert(operator) && self.in_transaction() {
-            self.txn.undo.push(Undo::DropOperator(operator));
+        if self.dropped.operators.insert(operator) {
+            self.txn.on_rollback(Undo::DropOperator(operator));
         }
     }
 
     fn drop_collation(&mut self, collation: CollationId) {
-        if self.dropped.collations.insert(collation) && self.in_transaction() {
-            self.txn.undo.push(Undo::DropCollation(collation));
+        if self.dropped.collations.insert(collation) {
+            self.txn.on_rollback(Undo::DropCollation(collation));
         }
     }
 
     fn drop_constraint(&mut self, constraint: ConstraintId) {
-        if self.dropped.constraints.insert(constraint) && self.in_transaction() {
-            self.txn.undo.push(Undo::DropConstraint(constraint));
+        if self.dropped.constraints.insert(constraint) {
+            self.txn.on_rollback(Undo::DropConstraint(constraint));
         }
         if let Some(index) = self.index.constraints[constraint].index {
             self.drop_index(index);
@@ -5681,7 +5648,7 @@ impl Lowerer {
         else {
             return;
         };
-        if self.in_transaction() {
+        if self.txn.is_open() {
             self.on_commit_drop.push(table);
         } else {
             self.drop_object(Object::Table(table));
@@ -6945,7 +6912,6 @@ impl Lowerer {
     ) {
         let matches =
             |a: Operand, b: Operand| a == Operand::Unknown || b == Operand::Unknown || a == b;
-        let in_transaction = self.in_transaction();
         for id in self.index.operator_family_members.get(owner) {
             let member = &self.index.operator_family_members[id];
             if member.kind == kind
@@ -6953,9 +6919,8 @@ impl Lowerer {
                 && matches(member.operands.left, operands.left)
                 && matches(member.operands.right, operands.right)
                 && self.dropped.operator_family_members.insert(id)
-                && in_transaction
             {
-                self.txn.undo.push(Undo::DropOperatorFamilyMember(id));
+                self.txn.on_rollback(Undo::DropOperatorFamilyMember(id));
             }
         }
     }
@@ -7907,20 +7872,20 @@ impl Lowerer {
     }
 
     fn drop_publication(&mut self, publication: PublicationId) {
-        if self.dropped.publications.insert(publication) && self.in_transaction() {
-            self.txn.undo.push(Undo::DropPublication(publication));
+        if self.dropped.publications.insert(publication) {
+            self.txn.on_rollback(Undo::DropPublication(publication));
         }
     }
 
     fn drop_subscription(&mut self, subscription: SubscriptionId) {
-        if self.dropped.subscriptions.insert(subscription) && self.in_transaction() {
-            self.txn.undo.push(Undo::DropSubscription(subscription));
+        if self.dropped.subscriptions.insert(subscription) {
+            self.txn.on_rollback(Undo::DropSubscription(subscription));
         }
     }
 
     fn drop_text_search_id(&mut self, text_search: TextSearchId) {
-        if self.dropped.text_search.insert(text_search) && self.in_transaction() {
-            self.txn.undo.push(Undo::DropTextSearch(text_search));
+        if self.dropped.text_search.insert(text_search) {
+            self.txn.on_rollback(Undo::DropTextSearch(text_search));
         }
     }
 
@@ -8749,8 +8714,8 @@ impl Lowerer {
     }
 
     fn drop_graph_property(&mut self, property: GraphPropertyId) {
-        if self.dropped.graph_properties.insert(property) && self.in_transaction() {
-            self.txn.undo.push(Undo::DropGraphProperty(property));
+        if self.dropped.graph_properties.insert(property) {
+            self.txn.on_rollback(Undo::DropGraphProperty(property));
         }
     }
 
@@ -9168,14 +9133,14 @@ impl Lowerer {
     }
 
     fn drop_graph_element(&mut self, element: GraphElementId) {
-        if self.dropped.graph_elements.insert(element) && self.in_transaction() {
-            self.txn.undo.push(Undo::DropGraphElement(element));
+        if self.dropped.graph_elements.insert(element) {
+            self.txn.on_rollback(Undo::DropGraphElement(element));
         }
     }
 
     fn drop_graph_label(&mut self, label: GraphLabelId) {
-        if self.dropped.graph_labels.insert(label) && self.in_transaction() {
-            self.txn.undo.push(Undo::DropGraphLabel(label));
+        if self.dropped.graph_labels.insert(label) {
+            self.txn.on_rollback(Undo::DropGraphLabel(label));
         }
     }
 
@@ -9757,9 +9722,7 @@ impl Lowerer {
         self.copy_comment(Item::Schema(schema), Item::Schema(id));
         self.add_item(name_node.syntax(), Item::Schema(id));
         rename_schema_objects(&mut self.index, from, name);
-        if self.in_transaction() {
-            self.txn.undo.push(Undo::RenameSchema(from, name));
-        }
+        self.txn.on_rollback(Undo::RenameSchema(from, name));
     }
 
     fn lower_drop_schema(&mut self, drop_schema: &ast::DropSchema) {
@@ -9973,8 +9936,8 @@ impl Lowerer {
     }
 
     fn drop_tablespace(&mut self, tablespace: TablespaceId) {
-        if self.dropped.tablespaces.insert(tablespace) && self.in_transaction() {
-            self.txn.undo.push(Undo::DropTablespace(tablespace));
+        if self.dropped.tablespaces.insert(tablespace) {
+            self.txn.on_rollback(Undo::DropTablespace(tablespace));
         }
     }
 
@@ -10084,8 +10047,8 @@ impl Lowerer {
     }
 
     fn drop_database(&mut self, database: DatabaseId) {
-        if self.dropped.databases.insert(database) && self.in_transaction() {
-            self.txn.undo.push(Undo::DropDatabase(database));
+        if self.dropped.databases.insert(database) {
+            self.txn.on_rollback(Undo::DropDatabase(database));
         }
     }
 
@@ -13350,7 +13313,7 @@ impl Lowerer {
             },
             &self.index.columns,
         );
-        if self.in_transaction() {
+        if self.txn.is_open() {
             self.txn
                 .undo
                 .push(Undo::FinishShellType(id, Box::new(shell)));
@@ -13773,7 +13736,6 @@ impl Lowerer {
     }
 
     fn move_enum_label(&mut self, label: EnumLabelId, name: Name, name_node: &SyntaxNode) {
-        let in_transaction = self.in_transaction();
         let name_ptr = self.ptr(name_node);
         let Some(current) = self.index.enum_labels.get_local_mut(label) else {
             return;
@@ -13782,9 +13744,7 @@ impl Lowerer {
         let previous_name = current.name_ptr.file_range();
         current.name = name;
         current.name_ptr = name_ptr;
-        if in_transaction {
-            self.txn.undo.push(previous);
-        }
+        self.txn.on_rollback(previous);
         self.index
             .record_rename(Item::EnumLabel(label), previous_name, name_ptr.file_range());
         self.add_item(name_node, Item::EnumLabel(label));
@@ -14185,14 +14145,11 @@ impl Lowerer {
     }
 
     fn set_table_of_type(&mut self, table: TableId, ty: Option<TypeId>) {
-        let in_transaction = self.in_transaction();
         if !self.index.tables.is_local(table) {
             return;
         }
         let previous = self.index.tables.set_of_type(table, ty);
-        if in_transaction {
-            self.txn.undo.push(Undo::TableOfType(table, previous));
-        }
+        self.txn.on_rollback(Undo::TableOfType(table, previous));
     }
 
     fn add_typed_table_column(
@@ -14369,7 +14326,6 @@ impl Lowerer {
     }
 
     fn set_type_columns(&mut self, ty: TypeId, range: IdxRange<Column>) {
-        let in_transaction = self.in_transaction();
         if !self.index.types.is_local(ty) {
             return;
         }
@@ -14379,14 +14335,11 @@ impl Lowerer {
         self.index
             .types
             .set_columns(ty, Some(Columns { range, ..previous }), &self.index.columns);
-        if in_transaction {
-            self.txn.undo.push(Undo::TypeColumns(ty, previous));
-        }
+        self.txn.on_rollback(Undo::TypeColumns(ty, previous));
         self.index.set_column_owner(range, ColumnOwner::Type(ty));
     }
 
     fn set_type_subscript(&mut self, ty: TypeId, subscript: Option<Subscript>) {
-        let in_transaction = self.in_transaction();
         if !self.index.types.is_local(ty) {
             return;
         }
@@ -14403,9 +14356,7 @@ impl Lowerer {
         self.index
             .types
             .set_subscript(ty, subscript, results.result, results.slice);
-        if in_transaction {
-            self.txn.undo.push(previous);
-        }
+        self.txn.on_rollback(previous);
     }
 
     fn lower_base_type_options(
@@ -14768,8 +14719,8 @@ impl Lowerer {
             ..
         } = self.index.constraints[constraint];
         let moved = self.index.constraints.next_idx();
-        if self.dropped.constraints.insert(constraint) && self.in_transaction() {
-            self.txn.undo.push(Undo::DropConstraint(constraint));
+        if self.dropped.constraints.insert(constraint) {
+            self.txn.on_rollback(Undo::DropConstraint(constraint));
         }
         let id = self.index.constraints.alloc(Constraint {
             kind,
@@ -14795,7 +14746,6 @@ impl Lowerer {
     }
 
     fn move_index_to(&mut self, index: IndexId, name: Name, name_node: &SyntaxNode) -> bool {
-        let in_transaction = self.in_transaction();
         let name_ptr = self.ptr(name_node);
         if !self.index.indexes.is_local(index) {
             return false;
@@ -14805,9 +14755,7 @@ impl Lowerer {
         let previous = Undo::MoveIndex(index, schema, current.name, current.name_ptr);
         let previous_name = current.name_ptr.file_range();
         self.index.indexes.move_to(index, schema, name, name_ptr);
-        if in_transaction {
-            self.txn.undo.push(previous);
-        }
+        self.txn.on_rollback(previous);
         self.index
             .record_rename(Item::Index(index), previous_name, name_ptr.file_range());
         true
@@ -14915,9 +14863,7 @@ impl Lowerer {
         self.index
             .record_object_name(Item::Type(ty), previous_object, ObjectName { schema, name });
         self.index.types.move_to(ty, schema, name, name_ptr);
-        if self.in_transaction() {
-            self.txn.undo.push(previous);
-        }
+        self.txn.on_rollback(previous);
         self.index
             .record_rename(Item::Type(ty), previous_name, name_ptr.file_range());
         if renamed {
@@ -15285,16 +15231,13 @@ impl Lowerer {
             }
             ArrayOwner::Type(_) | ArrayOwner::Table(_) => return,
         };
-        if self.in_transaction() {
-            self.txn.undo.push(Undo::ArrayName(owner, previous));
-        }
+        self.txn.on_rollback(Undo::ArrayName(owner, previous));
     }
 
     fn drop_type(&mut self, ty: TypeId) {
-        let in_transaction = self.in_transaction();
         for id in self.companion_types(ty) {
-            if self.dropped.types.insert(id) && in_transaction {
-                self.txn.undo.push(Undo::DropType(id));
+            if self.dropped.types.insert(id) {
+                self.txn.on_rollback(Undo::DropType(id));
             }
         }
     }
@@ -20622,11 +20565,8 @@ impl Lowerer {
                 ..owner
             }),
         );
-        if self.in_transaction() {
-            self.txn
-                .undo
-                .push(Undo::SequenceOwner(sequence, Some(owner)));
-        }
+        self.txn
+            .on_rollback(Undo::SequenceOwner(sequence, Some(owner)));
     }
 
     fn identity_kind_of(&self, table: TableId, column: Name) -> Option<IdentityKind> {
@@ -21616,10 +21556,8 @@ impl Lowerer {
         let Some(rule) = self.lower_rule_ref(table, rule_ref, IfMissing::Error) else {
             return;
         };
-        if let Some(previous) = self.index.rules.set_enabled(rule, enabled)
-            && self.in_transaction()
-        {
-            self.txn.undo.push(Undo::RuleEnabled(rule, previous));
+        if let Some(previous) = self.index.rules.set_enabled(rule, enabled) {
+            self.txn.on_rollback(Undo::RuleEnabled(rule, previous));
         }
     }
 
