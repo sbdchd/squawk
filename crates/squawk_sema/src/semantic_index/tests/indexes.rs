@@ -545,3 +545,27 @@ reindex index pg_index_indrelid_index;
 reindex index pg_catalog.pg_depend_reference_index;
 "), @"no diagnostics");
 }
+
+#[test]
+fn index_name_multiple_expressions() {
+    assert_snapshot!(check("
+create table t (a int, b text);
+create index on t (a, (a + 1), (b || 'x'));
+drop index t_a_expr_expr1_idx;
+"), @"no diagnostics");
+}
+
+#[test]
+fn like_including_indexes_and_statistics() {
+    assert_snapshot!(check("
+create table r4 (a int, b int);
+create index on r4 (a);
+create statistics on a, (a + b) from r4;
+
+create table r9 (like r4 including all);
+drop index r9_a_idx;
+
+create table r10 (like r4 including statistics);
+drop statistics r10_a_expr_stat;
+"), @"no diagnostics");
+}

@@ -103,6 +103,24 @@ pub(crate) fn join_names(names: impl Iterator<Item = impl fmt::Display>) -> Stri
     joined
 }
 
+// see: https://github.com/postgres/postgres/blob/b82d69abf64fc0c2fc6fdd491d7cecb8244680c2/src/backend/commands/indexcmds.c#L2777
+pub(crate) fn choose_index_column_names<'a>(names: impl Iterator<Item = Cow<'a, str>>) -> String {
+    let mut chosen: Vec<String> = vec![];
+    for name in names {
+        let base = truncate_identifier(&name);
+        let mut candidate = base.to_owned();
+        let mut suffix = 1;
+        while chosen.contains(&candidate) {
+            let suffix_text = suffix.to_string();
+            let len = base.len().min(MAX_IDENT_BYTES - suffix_text.len());
+            candidate = format!("{}{suffix_text}", clip_to_char_boundary(base, len));
+            suffix += 1;
+        }
+        chosen.push(candidate);
+    }
+    join_names(chosen.iter())
+}
+
 // see: https://github.com/postgres/postgres/blob/b82d69abf64fc0c2fc6fdd491d7cecb8244680c2/src/backend/catalog/pg_type.c#L948
 pub(crate) fn make_multirange_type_name(range_type_name: &str) -> String {
     const SUFFIX: &str = "_multirange";

@@ -484,6 +484,21 @@ alter table lp add primary key (b);
 }
 
 #[test]
+fn like_including_indexes_constraint_names() {
+    assert_snapshot!(check("
+create table a (
+  id int,
+  x int,
+  constraint uq unique (id),
+  constraint ex exclude (x with =)
+);
+create table b (like a including indexes);
+alter index b_id_key rename to b1;
+alter index b_x_excl rename to b2;
+"), @"no diagnostics");
+}
+
+#[test]
 fn rename_builtin_table_column() {
     assert_snapshot!(check("
 create index on pg_class (relname);
@@ -1216,5 +1231,31 @@ create table u (a int);
 create unique index i on u (a);
 alter table u add constraint pk primary key using index i;
 create index i on u (a);
+"), @"no diagnostics");
+}
+
+#[test]
+fn exclusion_constraint_expression_names() {
+    assert_snapshot!(check("
+create table circles (
+  c1 circle,
+  c2 box,
+  exclude using gist (c1 with &&, (c2::circle) with &&)
+);
+insert into circles values (null, null)
+  on conflict on constraint circles_c1_c2_excl do nothing;
+reindex index circles_c1_c2_excl;
+
+create table t (
+  r int4range,
+  exclude using gist (coalesce(r, 'empty'::int4range) with &&)
+);
+alter table t drop constraint t_coalesce_excl;
+
+create table u (
+  r int4range,
+  exclude using gist ((case when isempty(r) then r else r end) with &&)
+);
+alter table u drop constraint u_r_excl;
 "), @"no diagnostics");
 }

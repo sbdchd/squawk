@@ -113,6 +113,13 @@ impl DependencyGraph {
             .map_or(&[], |dependents| dependents.as_slice())
     }
 
+    pub(crate) fn referenced_by(&self, dependent: Object) -> impl Iterator<Item = Object> + '_ {
+        self.edges
+            .iter()
+            .filter(move |edge| edge.dependent == dependent)
+            .map(|edge| edge.referenced)
+    }
+
     pub(crate) fn moved_from(&self, to: Object) -> &[Object] {
         self.moved_from.get(&to).map_or(&[], |from| from.as_slice())
     }

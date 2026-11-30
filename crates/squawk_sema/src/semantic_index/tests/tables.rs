@@ -1219,3 +1219,22 @@ select othlen(persons) from persons;
        ╰ hint: consider adding explicit type casts
     ");
 }
+
+#[test]
+fn like_including_generated_and_identity() {
+    assert_snapshot!(check("
+create function f(int) returns int immutable language sql as $$select $1$$;
+create table t (a int, b int generated always as (f(a)) stored);
+create table u (like t including generated);
+drop function f(int) cascade;
+alter table u add column b int;
+
+create table t2 (a int generated always as identity);
+create table u2 (like t2 including identity);
+select nextval('u2_a_seq');
+alter sequence u2_a_seq restart;
+
+create table u3 (like t2 including all);
+select nextval('u3_a_seq');
+"), @"no diagnostics");
+}

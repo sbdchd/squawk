@@ -792,7 +792,7 @@ enum KeyMatch {
     Set,
 }
 
-struct LikePrimaryKey {
+struct LikeSource {
     like: ast::LikeClause,
     source: TableId,
 }
@@ -1209,6 +1209,12 @@ impl IfExists {
             None => IfExists::Error,
         }
     }
+}
+
+#[derive(Clone, Copy)]
+enum OwnedBy {
+    Column(SequenceOwner),
+    None,
 }
 
 #[derive(Clone, Copy)]
@@ -2150,7 +2156,7 @@ impl Lowerer {
                 }),
             );
             if in_transaction {
-                self.undo.push(Undo::SequenceOwner(id, owner));
+                self.undo.push(Undo::SequenceOwner(id, Some(owner)));
             }
         }
         let constraints: SmallVec<[ConstraintId; 8]> = self
@@ -2440,16 +2446,28 @@ impl Lowerer {
     }
 
     fn lower_create_sequence(&mut self, create_sequence: &ast::CreateSequence) {
-        let mut sequence_owner = None;
-        for option in create_sequence.sequence_options() {
-            sequence_owner = self.lower_sequence_option(&option).or(sequence_owner);
-        }
         let Some(path) = create_sequence
             .sequence()
             .and_then(|sequence| sequence.path())
         else {
             return;
         };
+        let if_exists = IfExists::from_if_not_exists(create_sequence.if_not_exists().as_ref());
+        if self.skips_existing_relation(
+            if_exists,
+            Persistence::from_ast(create_sequence.persistence().as_ref()),
+            &path,
+        ) {
+            return;
+        }
+        let mut sequence_owner = None;
+        for option in create_sequence.sequence_options() {
+            match self.lower_sequence_option(&option) {
+                Some(OwnedBy::Column(owner)) => sequence_owner = Some(owner),
+                Some(OwnedBy::None) => sequence_owner = None,
+                None => {}
+            }
+        }
         let Some(segment) = path.segment() else {
             return;
         };
@@ -2457,7 +2475,7 @@ impl Lowerer {
         if let Some(sequence) = self.alloc_table(
             TableKind::Sequence,
             Persistence::from_ast(create_sequence.persistence().as_ref()),
-            IfExists::from_if_not_exists(create_sequence.if_not_exists().as_ref()),
+            if_exists,
             create_sequence.syntax(),
             &path,
             columns,
@@ -2528,6 +2546,7 @@ impl Lowerer {
                 identity: Some(kind),
             }),
         );
+        self.add_not_null_constraint(table, column, node, None);
     }
 
     fn lower_serial_column(
@@ -2643,7 +2662,20 @@ impl Lowerer {
         for action in alter_sequence.actions() {
             match action {
                 ast::AlterSequenceAction::SequenceOption(option) => {
-                    self.lower_sequence_option(&option);
+                    let owner = match self.lower_sequence_option(&option) {
+                        Some(OwnedBy::Column(owner)) => Some(owner),
+                        Some(OwnedBy::None) => None,
+                        None => continue,
+                    };
+                    if let Some(sequence) = sequence
+                        && self.index.tables.is_local(sequence)
+                    {
+                        let previous = self.index.tables[sequence].sequence_owner;
+                        self.index.tables.set_sequence_owner(sequence, owner);
+                        if self.in_transaction() {
+                            self.undo.push(Undo::SequenceOwner(sequence, previous));
+                        }
+                    }
                 }
                 ast::AlterSequenceAction::OwnerTo(owner_to) => self.lower_owner_to(&owner_to),
                 ast::AlterSequenceAction::SequenceRenameTo(rename) => {
@@ -2692,7 +2724,7 @@ impl Lowerer {
         }
     }
 
-    fn lower_sequence_option(&mut self, option: &ast::SequenceOption) -> Option<SequenceOwner> {
+    fn lower_sequence_option(&mut self, option: &ast::SequenceOption) -> Option<OwnedBy> {
         match option {
             ast::SequenceOption::OptionAsType(as_type) => {
                 if let Some(ty) = as_type.ty() {
@@ -2711,13 +2743,14 @@ impl Lowerer {
                             IfMissing::Error,
                         )
                         .table?;
-                    Some(SequenceOwner {
+                    Some(OwnedBy::Column(SequenceOwner {
                         table,
                         column: self.intern(&segment.text()),
                         identity: None,
-                    })
+                    }))
                 }
-                Some(ast::OwnedByTarget::OwnedByNone(_)) | None => None,
+                Some(ast::OwnedByTarget::OwnedByNone(_)) => Some(OwnedBy::None),
+                None => None,
             },
             ast::SequenceOption::OptionSequenceName(_)
             | ast::SequenceOption::OptionCache(_)
@@ -3403,7 +3436,7 @@ impl Lowerer {
                     label.name_ptr = name_ptr;
                 }
                 Undo::SequenceOwner(id, owner) => {
-                    self.index.tables.set_sequence_owner(id, Some(owner));
+                    self.index.tables.set_sequence_owner(id, owner);
                 }
                 Undo::ConstraintKind(id, kind) => {
                     self.index.constraints.set_kind(id, kind);
@@ -3877,7 +3910,7 @@ impl Lowerer {
         }
     }
 
-    fn inherit_generated_columns(&mut self, parent: TableId, child: TableId) {
+    fn copy_generated_columns(&mut self, parent: TableId, child: TableId) {
         for column in self.index.tables[child].columns.range {
             let Some(name) = self.index.columns[column].name else {
                 continue;
@@ -3902,6 +3935,14 @@ impl Lowerer {
             let id = ColumnExprId(self.next_column_expr);
             self.next_column_expr += 1;
             self.set_column_expr(child, name, Some(ColumnExpr { id, kind }));
+            let referenced: SmallVec<[Object; 2]> = self
+                .dependencies
+                .referenced_by(Object::ColumnExpr(parent_id))
+                .collect();
+            for referenced in referenced {
+                self.dependencies
+                    .add_dependency(Object::ColumnExpr(id), referenced);
+            }
             let len = self.generated_column_deps.len();
             for i in 0..len {
                 let dep = &self.generated_column_deps[i];
@@ -3914,6 +3955,56 @@ impl Lowerer {
                     });
                 }
             }
+        }
+    }
+
+    fn copy_identity_columns(&mut self, source: TableId, table: TableId, node: &SyntaxNode) {
+        for column in self.index.tables[table].columns.range {
+            let Column { name, ptr, .. } = self.index.columns[column];
+            let Some(name) = name else {
+                continue;
+            };
+            let Some(kind) = self.identity_kind_of(source, name) else {
+                continue;
+            };
+            let sequence = self.alloc_column_sequence(table, name, ptr, node);
+            self.index.tables.set_sequence_owner(
+                sequence,
+                Some(SequenceOwner {
+                    table,
+                    column: name,
+                    identity: Some(kind),
+                }),
+            );
+        }
+    }
+
+    fn copy_statistics(&mut self, source: TableId, table: TableId, node: &SyntaxNode) {
+        let statistics: SmallVec<[StatisticsId; 2]> = self
+            .index
+            .statistics
+            .on_table(source)
+            .filter(|id| !self.dropped_statistics.contains(id))
+            .collect();
+        let Table {
+            schema,
+            name: table_name,
+            ..
+        } = self.index.tables[table];
+        for id in statistics {
+            let generated_name_part = self.index.statistics[id].generated_name_part;
+            let name = pg_names::choose_extended_statistic_name(
+                self.index.names.resolve(table_name),
+                self.index.names.resolve(generated_name_part),
+                |name| {
+                    self.index
+                        .names
+                        .lookup(name)
+                        .is_some_and(|name| self.find_statistics_in(schema, name).is_some())
+                },
+            );
+            let name = self.intern(&name);
+            self.alloc_statistics(node, node, schema, name, Some(table), generated_name_part);
         }
     }
 
@@ -4642,7 +4733,7 @@ impl Lowerer {
             self.set_index_parent(index, Some(parent));
             return;
         }
-        let index = self.clone_partition_index(parent, partition);
+        let index = self.clone_index(parent, partition, Some(parent));
         self.add_index_to_partitions(index);
     }
 
@@ -4674,7 +4765,12 @@ impl Lowerer {
             .find(|constraint| !self.dropped_constraints.contains(constraint))
     }
 
-    fn clone_partition_index(&mut self, parent: IndexId, partition: TableId) -> IndexId {
+    fn clone_index(
+        &mut self,
+        source: IndexId,
+        partition: TableId,
+        parent: Option<IndexId>,
+    ) -> IndexId {
         let Index {
             schema: _,
             name: _,
@@ -4682,14 +4778,14 @@ impl Lowerer {
             key,
             columns,
             parent: _,
-            name_addition,
+            generated_name_part,
             unique,
             partial,
             deferrable,
             ptr,
             name_ptr,
-        } = self.index.indexes[parent];
-        let constraint = self.index_constraint(parent);
+        } = self.index.indexes[source];
+        let constraint = self.index_constraint(source);
         let kind = constraint.map(|constraint| self.index.constraints[constraint].kind);
         let label = match kind {
             Some(ConstraintKind::PrimaryKey) => "pkey",
@@ -4706,7 +4802,7 @@ impl Lowerer {
         let Table { schema, name, .. } = self.index.tables[partition];
         let name = pg_names::choose_relation_name(
             self.index.names.resolve(name),
-            name_addition.map(|addition| self.index.names.resolve(addition)),
+            generated_name_part.map(|addition| self.index.names.resolve(addition)),
             label,
             |name| self.relation_name_exists(schema, name),
             |name| kind.is_some() && self.constraint_name_exists(schema, name),
@@ -4718,8 +4814,8 @@ impl Lowerer {
             table: Some(partition),
             key,
             columns,
-            parent: Some(parent),
-            name_addition,
+            parent,
+            generated_name_part,
             unique,
             partial,
             deferrable,
@@ -6850,6 +6946,18 @@ impl Lowerer {
                 },
             );
         }
+        let mut addition = String::new();
+        for expr in on_clause.iter().flat_map(|on_clause| on_clause.exprs()) {
+            if !addition.is_empty() {
+                addition.push('_');
+            }
+            if let ast::Expr::NameRef(name_ref) = expr {
+                addition.push_str(&name_ref.text());
+            } else {
+                addition.push_str("expr");
+            }
+        }
+        let generated_name_part = self.intern(&addition);
         let if_not_exists = create_statistics.if_not_exists().is_some();
         match create_statistics
             .statistics()
@@ -6873,6 +6981,7 @@ impl Lowerer {
                     schema,
                     name,
                     table,
+                    generated_name_part,
                 );
                 self.depend_on_refs(refs, IdxRange::single(id), Object::Statistics);
                 self.record_comment(create_statistics.syntax(), Item::Statistics(id));
@@ -6887,17 +6996,6 @@ impl Lowerer {
                     name: table_name,
                     ..
                 } = self.index.tables[table];
-                let mut addition = String::new();
-                for expr in on_clause.iter().flat_map(|on_clause| on_clause.exprs()) {
-                    if !addition.is_empty() {
-                        addition.push('_');
-                    }
-                    if let ast::Expr::NameRef(name_ref) = expr {
-                        addition.push_str(&name_ref.text());
-                    } else {
-                        addition.push_str("expr");
-                    }
-                }
                 let name = pg_names::choose_extended_statistic_name(
                     self.index.names.resolve(table_name),
                     &addition,
@@ -6919,6 +7017,7 @@ impl Lowerer {
                     schema,
                     name,
                     Some(table),
+                    generated_name_part,
                 );
                 self.depend_on_refs(refs, IdxRange::single(id), Object::Statistics);
                 self.record_comment(create_statistics.syntax(), Item::Statistics(id));
@@ -6940,7 +7039,12 @@ impl Lowerer {
                         .and_then(|statistics| statistics.path())
                         .and_then(|path| path.segment())
                 {
-                    let Statistics { schema, table, .. } = self.index.statistics[statistics];
+                    let Statistics {
+                        schema,
+                        table,
+                        generated_name_part,
+                        ..
+                    } = self.index.statistics[statistics];
                     let name = self.intern(&segment.text());
                     if self.find_statistics_in(schema, name).is_some() {
                         self.report_duplicate(ObjectKind::Statistics, segment.syntax(), name);
@@ -6953,6 +7057,7 @@ impl Lowerer {
                         schema,
                         name,
                         table,
+                        generated_name_part,
                     );
                     self.copy_comment(Item::Statistics(statistics), Item::Statistics(id));
                     self.add_item(segment.syntax(), Item::Statistics(id));
@@ -6970,6 +7075,7 @@ impl Lowerer {
                         name,
                         table,
                         name_ptr,
+                        generated_name_part,
                         ..
                     } = self.index.statistics[statistics];
                     if self.index.statistics[statistics].schema == schema {
@@ -6989,6 +7095,7 @@ impl Lowerer {
                         schema,
                         name,
                         table,
+                        generated_name_part,
                         ptr: self.ptr(alter_statistics.syntax()),
                         name_ptr,
                     });
@@ -7024,11 +7131,13 @@ impl Lowerer {
         schema: Name,
         name: Name,
         table: Option<TableId>,
+        generated_name_part: Name,
     ) -> StatisticsId {
         self.index.statistics.alloc(Statistics {
             schema,
             name,
             table,
+            generated_name_part,
             ptr: self.ptr(node),
             name_ptr: self.ptr(name_node),
         })
@@ -11349,7 +11458,7 @@ impl Lowerer {
             }
         }
         let inherited_end = self.index.columns.next_idx();
-        let mut like_primary_keys: SmallVec<[LikePrimaryKey; 1]> = SmallVec::new();
+        let mut like_sources: SmallVec<[LikeSource; 1]> = SmallVec::new();
         for arg in create_table
             .table_arg_list()
             .into_iter()
@@ -11385,12 +11494,10 @@ impl Lowerer {
                         complete = false;
                         continue;
                     };
-                    if like.includes_indexes() && self.has_primary_key(source) {
-                        like_primary_keys.push(LikePrimaryKey {
-                            like: like.clone(),
-                            source,
-                        });
-                    }
+                    like_sources.push(LikeSource {
+                        like: like.clone(),
+                        source,
+                    });
                     let source_columns = &self.index.tables[source].columns;
                     complete &= source_columns.complete;
                     for id in source_columns.range {
@@ -11431,7 +11538,7 @@ impl Lowerer {
         }
         for &parent in &parents {
             self.add_inheritance(parent, table, inheritance_kind);
-            self.inherit_generated_columns(parent, table);
+            self.copy_generated_columns(parent, table);
             if inheritance_kind == InheritanceKind::Partition {
                 self.add_partition_indexes(parent, table);
             }
@@ -11442,7 +11549,34 @@ impl Lowerer {
         {
             self.check_partition_bound(parent, table, partition_type);
         }
-        for LikePrimaryKey { like, source } in like_primary_keys {
+        for LikeSource { like, source } in &like_sources {
+            let (like, source) = (like, *source);
+            if like.includes_generated() {
+                self.copy_generated_columns(source, table);
+            }
+            if like.includes_identity() {
+                self.copy_identity_columns(source, table, like.syntax());
+            }
+            if like.includes_statistics() {
+                self.copy_statistics(source, table, like.syntax());
+            }
+            if !like.includes_indexes() {
+                continue;
+            }
+            for index in self.index.indexes.on_table(source) {
+                if self.dropped_indexes.contains(&index) {
+                    continue;
+                }
+                let kind = self
+                    .index_constraint(index)
+                    .map(|constraint| self.index.constraints[constraint].kind);
+                if kind != Some(ConstraintKind::PrimaryKey) {
+                    self.clone_index(index, table, None);
+                }
+            }
+            if !self.has_primary_key(source) {
+                continue;
+            }
             let key = self.copy_primary_key(source);
             let columns = key.unwrap_or_else(|| self.index.indexes.alloc_key([]));
             let deferrable = self
@@ -19970,7 +20104,7 @@ impl Lowerer {
             }),
         );
         if self.in_transaction() {
-            self.undo.push(Undo::SequenceOwner(sequence, owner));
+            self.undo.push(Undo::SequenceOwner(sequence, Some(owner)));
         }
     }
 
@@ -20362,9 +20496,7 @@ impl Lowerer {
                 let Some(segment) = index.path().and_then(|path| path.segment()) else {
                     return;
                 };
-                let name_addition = table
-                    .is_some_and(|table| self.index.tables[table].partitioned)
-                    .then(|| self.intern(&index_column_names(create_index)));
+                let generated_name_part = Some(self.intern(&index_column_names(create_index)));
                 let schema = match table {
                     Some(table) => self.index.tables[table].schema,
                     None => self
@@ -20379,7 +20511,7 @@ impl Lowerer {
                     table,
                     key,
                     columns,
-                    name_addition,
+                    generated_name_part,
                     unique,
                     partial,
                 );
@@ -20390,9 +20522,7 @@ impl Lowerer {
                 };
                 let Table { schema, name, .. } = self.index.tables[table];
                 let addition = index_column_names(create_index);
-                let name_addition = self.index.tables[table]
-                    .partitioned
-                    .then(|| self.intern(&addition));
+                let generated_name_part = Some(self.intern(&addition));
                 let name = pg_names::choose_relation_name(
                     self.index.names.resolve(name),
                     Some(&addition),
@@ -20409,7 +20539,7 @@ impl Lowerer {
                     key,
                     columns,
                     parent: None,
-                    name_addition,
+                    generated_name_part,
                     unique,
                     partial,
                     deferrable: false,
@@ -23456,7 +23586,7 @@ impl Lowerer {
         {
             self.lower_tablespace_ref(&tablespace, IfMissing::Error);
         }
-        let mut addition = String::new();
+        let mut names: SmallVec<[String; 4]> = smallvec![];
         for exclusion in exclude
             .constraint_exclusion_list()
             .into_iter()
@@ -23485,19 +23615,11 @@ impl Lowerer {
             if let Some(op) = op {
                 self.lower_exclusion_operator_ref(&op, ty);
             }
-            if !addition.is_empty() {
-                addition.push('_');
-            }
             let column = match &expr {
                 ast::Expr::Collate(collate) => collate.expr(),
                 _ => Some(expr),
             };
-            match &column {
-                Some(ast::Expr::NameRef(name_ref)) => {
-                    addition.push_str(&name_ref.text());
-                }
-                _ => addition.push_str("expr"),
-            }
+            names.push(index_expr_column_name(column).text().into_owned());
         }
         for column_ref in exclude
             .constraint_include_clause()
@@ -23506,11 +23628,11 @@ impl Lowerer {
             .flat_map(|list| list.column_name_refs())
         {
             let column = self.lower_constraint_column_ref(table, &column_ref);
-            if !addition.is_empty() {
-                addition.push('_');
-            }
-            addition.push_str(self.index.names.resolve(column));
+            names.push(self.index.names.resolve(column).to_owned());
         }
+        let addition = pg_names::choose_index_column_names(
+            names.iter().map(|name| Cow::Borrowed(name.as_str())),
+        );
         if let Some(expr) = exclude
             .where_condition_clause()
             .and_then(|clause| clause.expr())
@@ -29597,7 +29719,7 @@ impl Lowerer {
         table: Option<TableId>,
         key: Option<IdxRange<Name>>,
         columns: IdxRange<Name>,
-        name_addition: Option<Name>,
+        generated_name_part: Option<Name>,
         unique: bool,
         partial: bool,
     ) -> Option<IndexId> {
@@ -29615,7 +29737,7 @@ impl Lowerer {
             key,
             columns,
             parent: None,
-            name_addition,
+            generated_name_part,
             unique,
             partial,
             deferrable: false,
@@ -30272,9 +30394,7 @@ impl Lowerer {
             | ConstraintKind::Exclude
             | ConstraintKind::DomainNotNull => false,
         };
-        let name_addition = addition
-            .filter(|_| self.index.tables[table].partitioned)
-            .map(|addition| self.intern(addition));
+        let generated_name_part = addition.map(|addition| self.intern(addition));
         let constraint = &self.index.constraints[constraint_id];
         let index = self.index.indexes.alloc(Index {
             schema,
@@ -30283,7 +30403,7 @@ impl Lowerer {
             key,
             columns,
             parent: None,
-            name_addition,
+            generated_name_part,
             unique,
             partial: false,
             deferrable,
@@ -31311,14 +31431,19 @@ fn index_column_names(create_index: &ast::CreateIndex) -> String {
                 .and_then(|include| include.partition_item_list()),
         )
         .flat_map(|list| list.partition_items());
-    pg_names::join_names(items.map(
-        |item| match item.expr().and_then(ColumnName::inferred_from_expr) {
-            Some(ColumnName::Column(name) | ColumnName::UnknownColumn(Some(name))) => name,
-            Some(ColumnName::UnknownColumn(None) | ColumnName::Star) | None => {
-                ColumnNameValue::Static("expr")
-            }
-        },
-    ))
+    let names: SmallVec<[ColumnNameValue; 4]> = items
+        .map(|item| index_expr_column_name(item.expr()))
+        .collect();
+    pg_names::choose_index_column_names(names.iter().map(ColumnNameValue::text))
+}
+
+fn index_expr_column_name(expr: Option<ast::Expr>) -> ColumnNameValue {
+    match expr.and_then(ColumnName::inferred_from_expr) {
+        Some(ColumnName::Column(name) | ColumnName::UnknownColumn(Some(name))) => name,
+        Some(ColumnName::UnknownColumn(None) | ColumnName::Star) | None => {
+            ColumnNameValue::Static("expr")
+        }
+    }
 }
 
 fn standalone_select_keyword(call: &ast::CallExpr) -> Option<SyntaxToken> {

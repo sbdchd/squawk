@@ -116,7 +116,7 @@ pub(crate) enum Undo {
     RemoveDependency(Object, Object),
     AddInheritance(Inheritance),
     RemoveInheritance(Inheritance),
-    SequenceOwner(TableId, SequenceOwner),
+    SequenceOwner(TableId, Option<SequenceOwner>),
     ConstraintKind(ConstraintId, ConstraintKind),
     IndexKey(IndexId, Option<IdxRange<Name>>),
     PartitionKey(TableId, PartitionKey),
