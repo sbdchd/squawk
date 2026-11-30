@@ -1192,3 +1192,29 @@ create table y (
        ╰╴                   ━━━━━━━━━━━━
     ");
 }
+
+#[test]
+fn add_constraint_using_index_in_table_schema() {
+    assert_snapshot!(check("
+create schema s;
+create table s.t (a int);
+create unique index i on s.t (a);
+alter table s.t add primary key using index i;
+"), @"no diagnostics");
+}
+
+#[test]
+fn add_constraint_using_index_renames_index() {
+    assert_snapshot!(check("
+create table t (a int);
+create unique index i on t (a);
+alter table t add constraint c unique using index i;
+alter index c rename to d;
+alter table t drop constraint d;
+
+create table u (a int);
+create unique index i on u (a);
+alter table u add constraint pk primary key using index i;
+create index i on u (a);
+"), @"no diagnostics");
+}

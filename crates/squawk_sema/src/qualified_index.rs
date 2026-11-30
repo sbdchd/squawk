@@ -70,6 +70,10 @@ impl<T: Qualified> QualifiedIndex<T> {
         self.arena.iter()
     }
 
+    pub(crate) fn local_ids(&self) -> impl Iterator<Item = Idx<T>> + '_ {
+        self.arena.iter_local().map(|(id, _)| id)
+    }
+
     pub(crate) fn next_idx(&self) -> Idx<T> {
         self.arena.next_idx()
     }

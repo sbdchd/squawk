@@ -277,3 +277,23 @@ drop type t;
       ╰╴                  ━
     ");
 }
+
+#[test]
+fn drop_type_cascade_column_dependents() {
+    assert_snapshot!(check("
+create type e as enum ('a');
+create table t (a e, c int);
+create index i on t (a);
+drop type e cascade;
+create index i on t ((1));
+
+create domain d as int check (value > 0);
+create table u (a d, c int);
+create index j on u (a);
+create table w (b d);
+create view v as select b from w;
+drop domain d cascade;
+create index j on u ((1));
+create view v as select 1;
+"), @"no diagnostics");
+}

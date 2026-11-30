@@ -577,3 +577,27 @@ select quoted(1);
        ╰╴       +++++++++
     "#);
 }
+
+#[test]
+fn set_search_path_quoted_mixed_case() {
+    assert_snapshot!(check(r#"
+create schema s;
+create table s.t (a int);
+create table public.u (b int);
+
+set "SEARCH_PATH" = s;
+select a from t;
+
+set "Search_Path" = public;
+select b from u;
+
+set "SEARCH_PATH" = s;
+reset "SEARCH_PATH";
+select b from u;
+
+create function f() returns int
+  language sql
+  set "SEARCH_PATH" = s
+  as $$select a from t limit 1$$;
+"#), @"no diagnostics");
+}

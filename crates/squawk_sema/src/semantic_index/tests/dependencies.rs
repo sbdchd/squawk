@@ -1722,3 +1722,58 @@ create function g() returns u.a%type language sql return 1;
 drop table u;
 "), @"no diagnostics");
 }
+
+#[test]
+fn drop_operator_and_access_method_cascade() {
+    assert_snapshot!(check("
+create function ff(int, int) returns int language sql return 1;
+create operator ### (function = ff, leftarg = int, rightarg = int);
+create view v as select 1 ### 2 as x;
+drop operator ### (int, int) cascade;
+create view v as select 1;
+
+create access method am type table handler heap_tableam_handler;
+create table t (a int) using am;
+drop access method am cascade;
+create table t (a int);
+"), @"no diagnostics");
+}
+
+#[test]
+fn reg_constant_dependencies() {
+    assert_snapshot!(check("
+create table t (a int);
+create view v as select 't'::regclass as x;
+drop table t cascade;
+create view v as select 1;
+
+create function f() returns int language sql return 1;
+create view v2 as select 'f'::regproc as x;
+drop function f cascade;
+create view v2 as select 1;
+
+create type e as enum ('a');
+create view v3 as select 'e'::regtype as x;
+drop type e cascade;
+create view v3 as select 1;
+
+create sequence s;
+create view v4 as select nextval('s');
+drop sequence s cascade;
+create view v4 as select 1;
+
+create text search configuration cfg (copy = simple);
+create view v5 as select to_tsvector('cfg'::regconfig, 'x');
+drop text search configuration cfg cascade;
+create view v5 as select 1;
+
+create table u (a int);
+create view v6 as select 'u'::regclass as x;
+drop table u;
+"), @"
+    error: cannot drop table `u` because other objects depend on it
+       ╭▸ 
+    29 │ drop table u;
+       ╰╴           ━
+    ");
+}

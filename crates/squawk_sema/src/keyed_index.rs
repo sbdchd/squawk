@@ -56,6 +56,10 @@ impl<T: Keyed> KeyedIndex<T> {
         self.arena.iter()
     }
 
+    pub(crate) fn is_local(&self, id: Idx<T>) -> bool {
+        self.arena.is_local(id)
+    }
+
     pub(crate) fn next_idx(&self) -> Idx<T> {
         self.arena.next_idx()
     }

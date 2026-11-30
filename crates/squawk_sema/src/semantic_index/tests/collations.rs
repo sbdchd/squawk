@@ -212,3 +212,28 @@ create collation c (locale = 'C');
 drop collation c, c;
 "), @"no diagnostics");
 }
+
+#[test]
+fn drop_collation_cascade_dependents() {
+    assert_snapshot!(check("
+create collation c (provider = icu, locale = 'und');
+create table t (a text collate c, b int);
+create table u (a text, b int);
+create index i on u ((a collate c));
+create view v as select 'x' collate c as x;
+create domain d as text collate c;
+
+drop collation c cascade;
+
+alter table t add column a int;
+create index i on u (b);
+create view v as select 1;
+create domain d as int;
+
+create schema s;
+create collation s.c (provider = icu, locale = 'und');
+create table w (a text collate s.c, b int);
+drop schema s cascade;
+alter table w add column a int;
+"), @"no diagnostics");
+}
