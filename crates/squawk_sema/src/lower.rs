@@ -7316,7 +7316,7 @@ impl Lowerer {
             drop_parser
                 .text_search_parser_refs()
                 .filter_map(|parser| parser.path_ref()),
-            drop_parser.drop_behavior(),
+            drop_parser.drop_behavior().as_ref(),
         );
     }
 
@@ -7327,7 +7327,7 @@ impl Lowerer {
             drop_template
                 .text_search_template_refs()
                 .filter_map(|template| template.path_ref()),
-            drop_template.drop_behavior(),
+            drop_template.drop_behavior().as_ref(),
         );
     }
 
@@ -7338,7 +7338,7 @@ impl Lowerer {
             drop_dictionary
                 .text_search_dictionary_refs()
                 .filter_map(|dictionary| dictionary.path_ref()),
-            drop_dictionary.drop_behavior(),
+            drop_dictionary.drop_behavior().as_ref(),
         );
     }
 
@@ -7352,7 +7352,7 @@ impl Lowerer {
             drop_configuration
                 .text_search_configuration_refs()
                 .filter_map(|configuration| configuration.path_ref()),
-            drop_configuration.drop_behavior(),
+            drop_configuration.drop_behavior().as_ref(),
         );
     }
 
@@ -7361,7 +7361,7 @@ impl Lowerer {
         kind: TextSearchKind,
         if_missing: IfMissing,
         paths: impl Iterator<Item = ast::PathRef>,
-        drop_behavior: Option<ast::DropBehavior>,
+        drop_behavior: Option<&ast::DropBehavior>,
     ) {
         let text_searches: SmallVec<[TextSearchId; 4]> = paths
             .filter_map(|path| self.lower_text_search_ref(kind, &path, if_missing))
