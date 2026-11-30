@@ -179,6 +179,39 @@ pub(crate) struct ErrorArg {
 }
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub(crate) struct ColumnDependent {
+    pub(crate) kind: ColumnDependentKind,
+    pub(crate) name: Name,
+}
+
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub(crate) enum ColumnDependentKind {
+    View,
+    Trigger,
+    Rule,
+    Policy,
+    Function,
+    Constraint,
+    Index,
+    Statistics,
+}
+
+impl fmt::Display for ColumnDependentKind {
+    fn fmt(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {
+        f.write_str(match self {
+            ColumnDependentKind::View => "view",
+            ColumnDependentKind::Trigger => "trigger",
+            ColumnDependentKind::Rule => "rule",
+            ColumnDependentKind::Policy => "policy",
+            ColumnDependentKind::Function => "function",
+            ColumnDependentKind::Constraint => "constraint",
+            ColumnDependentKind::Index => "index",
+            ColumnDependentKind::Statistics => "statistics object",
+        })
+    }
+}
+
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub(crate) enum ObjectKind {
     Relation,
     Type,
@@ -909,7 +942,7 @@ pub(crate) enum SemaError {
     DropColumnWithDependents {
         column: Name,
         table: Name,
-        view: Name,
+        dependent: ColumnDependent,
     },
     AlterColumnTypeWithDependents {
         column: Name,
@@ -2607,8 +2640,15 @@ impl SemaError {
                 "a field with precision {} and scale {} cannot hold an infinite value",
                 typmod.precision, typmod.scale
             )),
-            SemaError::DropColumnWithDependents { column, view, .. }
-            | SemaError::AlterColumnTypeWithDependents { column, view } => Cow::Owned(format!(
+            SemaError::DropColumnWithDependents {
+                column, dependent, ..
+            } => Cow::Owned(format!(
+                "{} `{}` depends on column `{}`",
+                dependent.kind,
+                names.resolve(dependent.name),
+                names.resolve(column)
+            )),
+            SemaError::AlterColumnTypeWithDependents { column, view } => Cow::Owned(format!(
                 "view `{}` depends on column `{}`",
                 names.resolve(view),
                 names.resolve(column)

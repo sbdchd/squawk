@@ -1,3 +1,4 @@
+use la_arena::Idx;
 use smallvec::SmallVec;
 use squawk_syntax::SyntaxNodePtr;
 
@@ -48,6 +49,10 @@ impl IndexIndex {
     ) -> IdxRange<Name> {
         self.keys
             .alloc_mapped_copies(key, |column| if column == from { to } else { column })
+    }
+
+    pub(crate) fn key_name(&self, column: Idx<Name>) -> Name {
+        self.keys[column]
     }
 
     pub(crate) fn key_names(&self, key: IdxRange<Name>) -> impl Iterator<Item = Name> + '_ {

@@ -1531,3 +1531,194 @@ select a from v;"), @"
        ╰╴
     ");
 }
+
+#[test]
+fn drop_column_drops_foreign_key() {
+    assert_snapshot!(check("
+create table p (a int primary key);
+create table u (b int references p);
+alter table u drop b;
+truncate p;
+drop table p;
+"), @"no diagnostics");
+}
+
+#[test]
+fn drop_column_drops_statistics_and_checks() {
+    assert_snapshot!(check("
+create table t (
+  a int check (a > 0),
+  b int,
+  c int,
+  check (a > c)
+);
+create statistics st on a, b from t;
+
+alter table t drop column b;
+create statistics st on a, c from t;
+
+alter table t drop column c;
+alter table t add constraint t_check check (a > 1);
+
+alter table t drop column a;
+alter table t add column a int constraint t_a_check check (a > 0);
+"), @"no diagnostics");
+}
+
+#[test]
+fn drop_column_with_policy() {
+    assert_snapshot!(check("
+create table t (a int, b int);
+create policy p on t using (a > 0);
+alter table t drop column a;
+alter table t drop column a cascade;
+create policy p on t using (b > 0);
+"), @"
+    error: cannot drop column `a` of table `t` because other objects depend on it
+      ╭▸ 
+    4 │ alter table t drop column a;
+      │                           ━
+      │
+      ├ note: policy `p` depends on column `a`
+      ╰ hint: use `drop column ... cascade` to drop the dependent objects too
+    ");
+}
+
+#[test]
+fn drop_column_with_triggers_and_rules() {
+    assert_snapshot!(check("
+create table log (b int);
+create function f() returns trigger
+  language plpgsql
+  as $$begin return new; end$$;
+
+create table t (a int, b int);
+create trigger tr after update of b on t for each row execute function f();
+alter table t drop column b;
+alter table t drop column b cascade;
+create trigger tr after update on t for each row execute function f();
+
+create table u (a int, b int);
+create trigger tr after update on u for each row when (new.b > 0) execute function f();
+alter table u drop column b cascade;
+create trigger tr after update on u for each row execute function f();
+
+create table w (a int, b int);
+create rule r as on update to w do also insert into log values (new.b);
+alter table w drop column b;
+alter table w drop column b cascade;
+create rule r as on update to w do also insert into log values (new.a);
+"), @"
+    error: cannot drop column `b` of table `t` because other objects depend on it
+      ╭▸ 
+    9 │ alter table t drop column b;
+      │                           ━
+      │
+      ├ note: trigger `tr` depends on column `b`
+      ╰ hint: use `drop column ... cascade` to drop the dependent objects too
+    error: cannot drop column `b` of table `w` because other objects depend on it
+       ╭▸ 
+    20 │ alter table w drop column b;
+       │                           ━
+       │
+       ├ note: rule `r` depends on column `b`
+       ╰ hint: use `drop column ... cascade` to drop the dependent objects too
+    ");
+}
+
+#[test]
+fn drop_column_cascade_sql_body_routines() {
+    assert_snapshot!(check("
+create table t (a int, b int);
+create function f() returns int
+  language sql
+  begin atomic
+    select b from t;
+  end;
+create function g() returns int language sql return (select b from t);
+create procedure p()
+  language sql
+  begin atomic
+    update t set b = 1;
+  end;
+create function h() returns int language sql as 'select b from t';
+
+alter table t drop column b;
+alter table t drop column b cascade;
+
+create function f() returns int language sql return 1;
+create function g() returns int language sql return 1;
+create procedure p()
+  language sql
+  begin atomic
+    select 1;
+  end;
+create function h() returns int language sql as 'select 1';
+"), @"
+    error: cannot drop column `b` of table `t` because other objects depend on it
+       ╭▸ 
+    16 │ alter table t drop column b;
+       │                           ━
+       │
+       ├ note: function `f` depends on column `b`
+       ╰ hint: use `drop column ... cascade` to drop the dependent objects too
+    error: function `h` already exists with same argument types
+       ╭▸ 
+    26 │ create function h() returns int language sql as 'select 1';
+       ╰╴                ━
+    ");
+}
+
+#[test]
+fn drop_column_percent_type_routine() {
+    assert_snapshot!(check("
+create table t (a int, b int);
+create function f(x t.a%type) returns t.b%type language sql return 1;
+
+alter table t drop column a;
+alter table t drop column b;
+"), @"no diagnostics");
+}
+
+#[test]
+fn drop_column_referenced_by_foreign_key() {
+    assert_snapshot!(check("
+create table p (a int primary key, b int references p (a));
+alter table p drop column a;
+
+create table q (a int primary key);
+create table r (b int references q);
+alter table q drop column a;
+alter table r rename b to c;
+alter table r drop column c;
+alter table q drop column a;
+"), @"
+    error: cannot drop column `a` of table `p` because other objects depend on it
+      ╭▸ 
+    3 │ alter table p drop column a;
+      │                           ━
+      │
+      ├ note: constraint `p_b_fkey` depends on column `a`
+      ╰ hint: use `drop column ... cascade` to drop the dependent objects too
+    error: cannot drop column `a` of table `q` because other objects depend on it
+      ╭▸ 
+    7 │ alter table q drop column a;
+      │                           ━
+      │
+      ├ note: constraint `r_b_fkey` depends on column `a`
+      ╰ hint: use `drop column ... cascade` to drop the dependent objects too
+    ");
+}
+
+#[test]
+fn drop_table_percent_type_routine() {
+    assert_snapshot!(check("
+create table t (a int);
+create function f(x t.a%type) returns int language sql return 1;
+drop table t;
+
+create table u (a int);
+create function g() returns u.a%type language sql return 1;
+drop table u;
+"), @"no diagnostics");
+}

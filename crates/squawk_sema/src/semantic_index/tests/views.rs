@@ -920,3 +920,65 @@ create table v2 (b int);
        ╰╴             ━━
     ");
 }
+
+#[test]
+fn drop_column_used_through_column_aliases() {
+    assert_snapshot!(check("
+create table t (a int, b int, c int);
+create view v as select x.a from t as x(a);
+alter table t drop column a;
+alter table t drop column a cascade;
+create view v as select 1;
+
+create view w as select z from t as x(y, z);
+alter table t drop column c;
+"), @"
+    error: cannot drop column `a` of table `t` because other objects depend on it
+      ╭▸ 
+    4 │ alter table t drop column a;
+      │                           ━
+      │
+      ├ note: view `v` depends on column `a`
+      ╰ hint: use `drop column ... cascade` to drop the dependent objects too
+    error: cannot drop column `c` of table `t` because other objects depend on it
+      ╭▸ 
+    9 │ alter table t drop column c;
+      │                           ━
+      │
+      ├ note: view `w` depends on column `c`
+      ╰ hint: use `drop column ... cascade` to drop the dependent objects too
+    ");
+}
+
+#[test]
+fn drop_column_used_by_join_using() {
+    assert_snapshot!(check("
+create table t (a int);
+create table u (a int, b int);
+create view v as select count(*) from t join u using (a);
+alter table u drop column a;
+alter table u alter column a type bigint;
+alter table u drop column a cascade;
+create view v as select 1;
+
+create table t2 (a int);
+create table u2 (a int);
+create view v2 as select count(*) from t2 natural join u2;
+alter table u2 drop column a cascade;
+create view v2 as select 1;
+"), @"
+    error: cannot drop column `a` of table `u` because other objects depend on it
+      ╭▸ 
+    5 │ alter table u drop column a;
+      │                           ━
+      │
+      ├ note: view `v` depends on column `a`
+      ╰ hint: use `drop column ... cascade` to drop the dependent objects too
+    error: cannot alter type of a column used by a view or rule
+      ╭▸ 
+    6 │ alter table u alter column a type bigint;
+      │                            ━
+      │
+      ╰ note: view `v` depends on column `a`
+    ");
+}
