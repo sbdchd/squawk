@@ -13997,10 +13997,16 @@ impl Lowerer {
     }
 
     fn move_index(&mut self, index: IndexId, name: Name, name_node: &SyntaxNode) {
+        if self.move_index_to(index, name, name_node) {
+            self.add_item(name_node, Item::Index(index));
+        }
+    }
+
+    fn move_index_to(&mut self, index: IndexId, name: Name, name_node: &SyntaxNode) -> bool {
         let in_transaction = self.in_transaction();
         let name_ptr = self.ptr(name_node);
         if !self.index.indexes.is_local(index) {
-            return;
+            return false;
         }
         let current = &self.index.indexes[index];
         let schema = current.schema;
@@ -14012,7 +14018,7 @@ impl Lowerer {
         }
         self.index
             .record_rename(Item::Index(index), previous_name, name_ptr.file_range());
-        self.add_item(name_node, Item::Index(index));
+        true
     }
 
     fn rename_index(&mut self, index: IndexId, path: &ast::Path, node: &SyntaxNode) {
@@ -22270,7 +22276,7 @@ impl Lowerer {
             self.lower_index_parameters(table, column, primary_key.index_parameters());
         let index = primary_key
             .using_index()
-            .and_then(|using| self.lower_using_index(&using));
+            .and_then(|using| self.lower_using_index(table, &using));
         let Some(table) = table else {
             return;
         };
@@ -22358,7 +22364,7 @@ impl Lowerer {
             self.lower_index_parameters(table, column, unique.index_parameters());
         let index = unique
             .using_index()
-            .and_then(|using| self.lower_using_index(&using));
+            .and_then(|using| self.lower_using_index(table, &using));
         let Some(table) = table else {
             return;
         };
@@ -24234,9 +24240,21 @@ impl Lowerer {
         IndexColumns { columns, key_len }
     }
 
-    fn lower_using_index(&mut self, using: &ast::UsingIndexName) -> Option<IndexId> {
+    fn lower_using_index(
+        &mut self,
+        table: Option<TableId>,
+        using: &ast::UsingIndexName,
+    ) -> Option<IndexId> {
         let path = using.index_ref()?.path_ref()?;
-        self.lower_index_ref(&path, IfMissing::Error)
+        let Some(table) = table else {
+            return self.lower_index_ref(&path, IfMissing::Error);
+        };
+        let segment = path.segment()?;
+        let name = self.intern(&segment.text());
+        let index = self.find_index_in(self.index.tables[table].schema, name);
+        let resolution = index.map_or(Resolution::Unresolved, Resolution::Index);
+        self.add_ref(name, ReferenceKind::Index, segment.syntax(), resolution);
+        index
     }
 
     fn lower_constraint_column_ref(
@@ -29922,8 +29940,19 @@ impl Lowerer {
                 ConstraintName::Generated(self.intern(&name))
             }
         };
+        let rename = match (&name, using_index) {
+            (ConstraintName::Explicit(name), Some(index)) => {
+                Some((name.syntax().clone(), self.intern(&name.text()), index))
+            }
+            (ConstraintName::Explicit(_), None) | (ConstraintName::Generated(_), _) => None,
+        };
         let constraint_id =
             self.alloc_constraint(kind, ConstraintOwner::Table(table), node, name, using_index);
+        if let Some((name_node, name, index)) = rename
+            && self.index.indexes[index].name != name
+        {
+            self.move_index_to(index, name, &name_node);
+        }
         if using_index.is_some() {
             return constraint_id;
         }
