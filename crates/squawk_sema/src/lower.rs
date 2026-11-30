@@ -132,8 +132,7 @@ impl Lowerer {
             column_exprs: ColumnExprs::default(),
             partition_keys: FxHashMap::default(),
             column_deps: vec![],
-            column_origins: FxHashMap::default(),
-            percent_type_refs: FxHashSet::default(),
+            stmt: StmtScratch::default(),
             join_columns: None,
             on_commit_drop: smallvec![],
             identity: Identity::default(),
@@ -171,8 +170,7 @@ impl Lowerer {
         for stmt in file.value.stmts() {
             self.lower_stmt(&stmt);
             self.check_foreign_keys();
-            self.column_origins.clear();
-            self.percent_type_refs.clear();
+            self.stmt.clear();
         }
     }
 
@@ -447,8 +445,7 @@ pub(crate) struct Lowerer {
     column_exprs: ColumnExprs,
     partition_keys: FxHashMap<TableId, PartitionKey>,
     column_deps: Vec<ColumnDep>,
-    column_origins: FxHashMap<ColumnId, ColumnId>,
-    percent_type_refs: FxHashSet<RefId>,
+    stmt: StmtScratch,
     join_columns: Option<Vec<ColumnId>>,
     on_commit_drop: SmallVec<[TableId; 1]>,
     identity: Identity,
@@ -473,6 +470,19 @@ pub(crate) struct Lowerer {
     builtin_types: BuiltinTypes,
     transforms: FxHashMap<TransformKey, TransformId>,
     substituted_columns: FxHashMap<SubstitutedColumnsKey, IdxRange<Column>>,
+}
+
+#[derive(Default)]
+struct StmtScratch {
+    column_origins: FxHashMap<ColumnId, ColumnId>,
+    percent_type_refs: FxHashSet<RefId>,
+}
+
+impl StmtScratch {
+    fn clear(&mut self) {
+        self.column_origins.clear();
+        self.percent_type_refs.clear();
+    }
 }
 
 #[derive(Clone, Copy)]
@@ -4339,14 +4349,14 @@ impl Lowerer {
             for reference in self.index.references.range_from(refs) {
                 if let Resolution::Column { column, .. } =
                     self.index.references[reference].resolution
-                    && !self.percent_type_refs.contains(&reference)
+                    && !self.stmt.percent_type_refs.contains(&reference)
                 {
                     self.record_column_dep(dependent, column);
                 }
             }
         }
         for reference in self.index.references.range_from(refs) {
-            if self.percent_type_refs.contains(&reference) {
+            if self.stmt.percent_type_refs.contains(&reference) {
                 continue;
             }
             let referenced = match self.index.references[reference].resolution {
@@ -12634,7 +12644,7 @@ impl Lowerer {
 
     fn record_column_dep(&mut self, dependent: Object, column: ColumnId) {
         for mut column in self.index.merged_columns(column) {
-            while let Some(&origin) = self.column_origins.get(&column) {
+            while let Some(&origin) = self.stmt.column_origins.get(&column) {
                 column = origin;
             }
             self.record_origin_column_dep(dependent, column);
@@ -15131,7 +15141,8 @@ impl Lowerer {
         let column = self
             .lower_qualified_column_ref(&path, TableLookup::Any, if_missing)
             .column;
-        self.percent_type_refs
+        self.stmt
+            .percent_type_refs
             .extend(self.index.references.range_from(refs));
         let column = column?;
         let ty = self.index.columns[column].ty?;
@@ -18905,7 +18916,7 @@ impl Lowerer {
                 .chain(columns.range.iter().skip(list.range.len())),
         );
         for (column, origin) in range.iter().zip(columns.range.iter()) {
-            self.column_origins.insert(column, origin);
+            self.stmt.column_origins.insert(column, origin);
         }
         Columns {
             range,
