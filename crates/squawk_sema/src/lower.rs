@@ -133,6 +133,7 @@ impl Lowerer {
             partition_keys: FxHashMap::default(),
             column_deps: vec![],
             stmt: StmtScratch::default(),
+            schema_foreign_keys: None,
             join_columns: None,
             on_commit_drop: smallvec![],
             identity: Identity::default(),
@@ -401,6 +402,12 @@ struct FutureCtes {
     current: usize,
 }
 
+struct SchemaForeignKey {
+    table: TableId,
+    column: Option<Name>,
+    constraint: ast::Constraint,
+}
+
 struct FromSubquery {
     scope: usize,
     sources: usize,
@@ -446,6 +453,7 @@ pub(crate) struct Lowerer {
     partition_keys: FxHashMap<TableId, PartitionKey>,
     column_deps: Vec<ColumnDep>,
     stmt: StmtScratch,
+    schema_foreign_keys: Option<Vec<SchemaForeignKey>>,
     join_columns: Option<Vec<ColumnId>>,
     on_commit_drop: SmallVec<[TableId; 1]>,
     identity: Identity,
@@ -9762,8 +9770,23 @@ impl Lowerer {
             let mut elements: SmallVec<[ast::SchemaElement; 4]> =
                 create_schema.schema_elements().collect();
             elements.sort_by_key(schema_element_rank);
+            let outer = this.schema_foreign_keys.replace(vec![]);
             for element in elements {
                 this.lower_stmt(&element.into());
+            }
+            let foreign_keys = std::mem::replace(&mut this.schema_foreign_keys, outer);
+            for SchemaForeignKey {
+                table,
+                column,
+                constraint,
+            } in foreign_keys.into_iter().flatten()
+            {
+                this.with_table_scope(
+                    QueryKind::Constraint,
+                    Some(table),
+                    constraint.syntax(),
+                    |this| this.lower_constraint(Some(table), column, &constraint),
+                );
             }
         });
     }
@@ -12060,10 +12083,10 @@ impl Lowerer {
                             for clause in column.clauses() {
                                 match clause {
                                     ast::ColumnClause::ColumnConstraint(constraint) => {
-                                        this.lower_constraint(
-                                            Some(table),
+                                        this.lower_table_constraint(
+                                            table,
                                             column_name,
-                                            &constraint.into(),
+                                            constraint.into(),
                                         );
                                     }
                                     ast::ColumnClause::AlterOptionList(_)
@@ -12075,7 +12098,7 @@ impl Lowerer {
                             }
                         }
                         ast::TableArg::TableConstraint(constraint) => {
-                            this.lower_constraint(Some(table), None, &constraint.into());
+                            this.lower_table_constraint(table, None, constraint.into());
                         }
                         ast::TableArg::LikeClause(_) => {}
                     }
@@ -12083,6 +12106,28 @@ impl Lowerer {
             },
         );
         self.reserved_constraint_names.clear();
+    }
+
+    fn lower_table_constraint(
+        &mut self,
+        table: TableId,
+        column: Option<Name>,
+        constraint: ast::Constraint,
+    ) {
+        if let Some(foreign_keys) = &mut self.schema_foreign_keys
+            && matches!(
+                constraint,
+                ast::Constraint::ForeignKeyConstraint(_) | ast::Constraint::ReferencesConstraint(_)
+            )
+        {
+            foreign_keys.push(SchemaForeignKey {
+                table,
+                column,
+                constraint,
+            });
+            return;
+        }
+        self.lower_constraint(Some(table), column, &constraint);
     }
 
     fn reserve_constraint_names(&mut self, args: &ast::TableArgList) {
