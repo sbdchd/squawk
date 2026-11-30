@@ -156,39 +156,8 @@ impl Lowerer {
             insert_values: vec![],
             partition_bounds: FxHashMap::default(),
             next_column_expr: 0,
-            dropped_operator_family_members: FxHashSet::default(),
+            dropped: Dropped::default(),
             undo: vec![],
-            dropped_types: FxHashSet::default(),
-            dropped_tables: FxHashSet::default(),
-            dropped_indexes: FxHashSet::default(),
-            dropped_constraints: FxHashSet::default(),
-            dropped_triggers: FxHashSet::default(),
-            dropped_rules: FxHashSet::default(),
-            dropped_roles: FxHashSet::default(),
-            dropped_policies: FxHashSet::default(),
-            dropped_access_methods: FxHashSet::default(),
-            dropped_event_triggers: FxHashSet::default(),
-            dropped_languages: FxHashSet::default(),
-            dropped_foreign_data_wrappers: FxHashSet::default(),
-            dropped_servers: FxHashSet::default(),
-            dropped_conversions: FxHashSet::default(),
-            dropped_operator_families: FxHashSet::default(),
-            dropped_operator_classes: FxHashSet::default(),
-            dropped_statistics: FxHashSet::default(),
-            dropped_text_search: FxHashSet::default(),
-            dropped_publications: FxHashSet::default(),
-            dropped_subscriptions: FxHashSet::default(),
-            dropped_graph_elements: FxHashSet::default(),
-            dropped_graph_labels: FxHashSet::default(),
-            dropped_graph_properties: FxHashSet::default(),
-            dropped_collations: FxHashSet::default(),
-            dropped_schemas: FxHashSet::default(),
-            dropped_tablespaces: FxHashSet::default(),
-            dropped_databases: FxHashSet::default(),
-            dropped_extensions: FxHashSet::default(),
-            dropped_operators: FxHashSet::default(),
-            dropped_casts: FxHashSet::default(),
-            dropped_functions: FxHashSet::default(),
             builtin_types,
             transforms: FxHashMap::default(),
             substituted_columns: FxHashMap::default(),
@@ -512,42 +481,47 @@ pub(crate) struct Lowerer {
     insert_values: Vec<InsertValue>,
     partition_bounds: FxHashMap<TableId, PartitionBound>,
     next_column_expr: u32,
-    dropped_operator_family_members: FxHashSet<OperatorFamilyMemberId>,
+    dropped: Dropped,
     undo: Vec<Undo>,
-    dropped_types: FxHashSet<TypeId>,
-    dropped_tables: FxHashSet<TableId>,
-    dropped_indexes: FxHashSet<IndexId>,
-    dropped_constraints: FxHashSet<ConstraintId>,
-    dropped_triggers: FxHashSet<TriggerId>,
-    dropped_rules: FxHashSet<RuleId>,
-    dropped_roles: FxHashSet<RoleId>,
-    dropped_policies: FxHashSet<PolicyId>,
-    dropped_access_methods: FxHashSet<AccessMethodId>,
-    dropped_event_triggers: FxHashSet<EventTriggerId>,
-    dropped_languages: FxHashSet<LanguageId>,
-    dropped_foreign_data_wrappers: FxHashSet<ForeignDataWrapperId>,
-    dropped_servers: FxHashSet<ServerId>,
-    dropped_conversions: FxHashSet<ConversionId>,
-    dropped_operator_families: FxHashSet<OperatorFamilyId>,
-    dropped_operator_classes: FxHashSet<OperatorClassId>,
-    dropped_statistics: FxHashSet<StatisticsId>,
-    dropped_text_search: FxHashSet<TextSearchId>,
-    dropped_publications: FxHashSet<PublicationId>,
-    dropped_subscriptions: FxHashSet<SubscriptionId>,
-    dropped_graph_elements: FxHashSet<GraphElementId>,
-    dropped_graph_labels: FxHashSet<GraphLabelId>,
-    dropped_graph_properties: FxHashSet<GraphPropertyId>,
-    dropped_collations: FxHashSet<CollationId>,
-    dropped_schemas: FxHashSet<SchemaId>,
-    dropped_tablespaces: FxHashSet<TablespaceId>,
-    dropped_databases: FxHashSet<DatabaseId>,
-    dropped_extensions: FxHashSet<ExtensionId>,
-    dropped_operators: FxHashSet<OperatorId>,
-    dropped_casts: FxHashSet<CastId>,
-    dropped_functions: FxHashSet<FunctionId>,
     builtin_types: BuiltinTypes,
     transforms: FxHashMap<TransformKey, TransformId>,
     substituted_columns: FxHashMap<SubstitutedColumnsKey, IdxRange<Column>>,
+}
+
+#[derive(Default)]
+struct Dropped {
+    operator_family_members: FxHashSet<OperatorFamilyMemberId>,
+    types: FxHashSet<TypeId>,
+    tables: FxHashSet<TableId>,
+    indexes: FxHashSet<IndexId>,
+    constraints: FxHashSet<ConstraintId>,
+    triggers: FxHashSet<TriggerId>,
+    rules: FxHashSet<RuleId>,
+    roles: FxHashSet<RoleId>,
+    policies: FxHashSet<PolicyId>,
+    access_methods: FxHashSet<AccessMethodId>,
+    event_triggers: FxHashSet<EventTriggerId>,
+    languages: FxHashSet<LanguageId>,
+    foreign_data_wrappers: FxHashSet<ForeignDataWrapperId>,
+    servers: FxHashSet<ServerId>,
+    conversions: FxHashSet<ConversionId>,
+    operator_families: FxHashSet<OperatorFamilyId>,
+    operator_classes: FxHashSet<OperatorClassId>,
+    statistics: FxHashSet<StatisticsId>,
+    text_search: FxHashSet<TextSearchId>,
+    publications: FxHashSet<PublicationId>,
+    subscriptions: FxHashSet<SubscriptionId>,
+    graph_elements: FxHashSet<GraphElementId>,
+    graph_labels: FxHashSet<GraphLabelId>,
+    graph_properties: FxHashSet<GraphPropertyId>,
+    collations: FxHashSet<CollationId>,
+    schemas: FxHashSet<SchemaId>,
+    tablespaces: FxHashSet<TablespaceId>,
+    databases: FxHashSet<DatabaseId>,
+    extensions: FxHashSet<ExtensionId>,
+    operators: FxHashSet<OperatorId>,
+    casts: FxHashSet<CastId>,
+    functions: FxHashSet<FunctionId>,
 }
 
 #[derive(PartialEq, Eq, Hash)]
@@ -2129,7 +2103,7 @@ impl Lowerer {
             .parents(table)
             .iter()
             .map(|inheritance| inheritance.parent)
-            .filter(|parent| !self.dropped_tables.contains(parent))
+            .filter(|parent| !self.dropped.tables.contains(parent))
     }
 
     fn inherited_from_outside(
@@ -2172,7 +2146,7 @@ impl Lowerer {
         std::iter::once(table)
             .chain(
                 self.inheritances
-                    .ancestors(table, |parent| !self.dropped_tables.contains(&parent)),
+                    .ancestors(table, |parent| !self.dropped.tables.contains(&parent)),
             )
             .any(|table| {
                 self.find_constraint(ConstraintOwner::Table(table), name)
@@ -2206,7 +2180,7 @@ impl Lowerer {
         }
         let in_transaction = self.in_transaction();
         for id in self.index.tables.owned_sequences(table) {
-            if self.dropped_tables.contains(&id) {
+            if self.dropped.tables.contains(&id) {
                 continue;
             }
             let Some(owner) = self.index.tables[id].sequence_owner else {
@@ -2233,7 +2207,7 @@ impl Lowerer {
             .rev()
             .collect();
         for id in constraints {
-            if self.dropped_constraints.contains(&id) {
+            if self.dropped.constraints.contains(&id) {
                 continue;
             }
             if self.index.constraints[id].kind == (ConstraintKind::NotNull { column: from }) {
@@ -2247,7 +2221,7 @@ impl Lowerer {
             }
         }
         for id in self.index.indexes.on_table(table) {
-            if self.dropped_indexes.contains(&id) || !self.index_columns_contain(id, from) {
+            if self.dropped.indexes.contains(&id) || !self.index_columns_contain(id, from) {
                 continue;
             }
             let columns = self.index.indexes[id].columns;
@@ -2394,7 +2368,7 @@ impl Lowerer {
             return;
         }
         for sequence in self.index.tables.owned_sequences(table) {
-            if !self.dropped_tables.contains(&sequence)
+            if !self.dropped.tables.contains(&sequence)
                 && self.report_relation_name_taken(
                     schema,
                     self.index.tables[sequence].name,
@@ -2407,14 +2381,14 @@ impl Lowerer {
         }
         self.move_table(table, schema, name, name_ptr);
         for sequence in self.index.tables.owned_sequences(table) {
-            if !self.dropped_tables.contains(&sequence) {
+            if !self.dropped.tables.contains(&sequence) {
                 let Table { name, name_ptr, .. } = self.index.tables[sequence];
                 self.move_table(sequence, schema, name, name_ptr);
             }
         }
         let in_transaction = self.in_transaction();
         for id in self.index.indexes.on_table(table) {
-            if self.dropped_indexes.contains(&id) {
+            if self.dropped.indexes.contains(&id) {
                 continue;
             }
             let index = &self.index.indexes[id];
@@ -2499,7 +2473,7 @@ impl Lowerer {
             && let Some(view) = view
             && self.index.tables[view].kind == TableKind::MaterializedView
             && self.index.tables.is_local(view)
-            && !self.dropped_tables.contains(&view)
+            && !self.dropped.tables.contains(&view)
             && self
                 .find_unique_index(view, &|_, index| !index.partial && index.key.is_some())
                 .is_none()
@@ -3398,101 +3372,101 @@ impl Lowerer {
         for undo in self.undo.drain(snapshot.undo_len..).rev() {
             match undo {
                 Undo::DropTable(table) => {
-                    self.dropped_tables.remove(&table);
+                    self.dropped.tables.remove(&table);
                 }
                 Undo::DropType(ty) => {
-                    self.dropped_types.remove(&ty);
+                    self.dropped.types.remove(&ty);
                 }
                 Undo::DropIndex(index) => {
-                    self.dropped_indexes.remove(&index);
+                    self.dropped.indexes.remove(&index);
                 }
                 Undo::DropConstraint(constraint) => {
-                    self.dropped_constraints.remove(&constraint);
+                    self.dropped.constraints.remove(&constraint);
                 }
                 Undo::DropTrigger(trigger) => {
-                    self.dropped_triggers.remove(&trigger);
+                    self.dropped.triggers.remove(&trigger);
                 }
                 Undo::DropRule(rule) => {
-                    self.dropped_rules.remove(&rule);
+                    self.dropped.rules.remove(&rule);
                 }
                 Undo::RuleEnabled(rule, enabled) => {
                     self.index.rules.set_enabled(rule, enabled);
                 }
                 Undo::DropRole(role) => {
-                    self.dropped_roles.remove(&role);
+                    self.dropped.roles.remove(&role);
                 }
                 Undo::DropPolicy(policy) => {
-                    self.dropped_policies.remove(&policy);
+                    self.dropped.policies.remove(&policy);
                 }
                 Undo::DropAccessMethod(access_method) => {
-                    self.dropped_access_methods.remove(&access_method);
+                    self.dropped.access_methods.remove(&access_method);
                 }
                 Undo::DropEventTrigger(event_trigger) => {
-                    self.dropped_event_triggers.remove(&event_trigger);
+                    self.dropped.event_triggers.remove(&event_trigger);
                 }
                 Undo::DropLanguage(language) => {
-                    self.dropped_languages.remove(&language);
+                    self.dropped.languages.remove(&language);
                 }
                 Undo::DropForeignDataWrapper(wrapper) => {
-                    self.dropped_foreign_data_wrappers.remove(&wrapper);
+                    self.dropped.foreign_data_wrappers.remove(&wrapper);
                 }
                 Undo::DropServer(server) => {
-                    self.dropped_servers.remove(&server);
+                    self.dropped.servers.remove(&server);
                 }
                 Undo::DropConversion(conversion) => {
-                    self.dropped_conversions.remove(&conversion);
+                    self.dropped.conversions.remove(&conversion);
                 }
                 Undo::DropFunction(function) => {
-                    self.dropped_functions.remove(&function);
+                    self.dropped.functions.remove(&function);
                 }
                 Undo::DropSchema(schema) => {
-                    self.dropped_schemas.remove(&schema);
+                    self.dropped.schemas.remove(&schema);
                 }
                 Undo::RenameSchema(from, to) => rename_schema_objects(&mut self.index, to, from),
                 Undo::DropOperatorFamily(family) => {
-                    self.dropped_operator_families.remove(&family);
+                    self.dropped.operator_families.remove(&family);
                 }
                 Undo::DropOperatorClass(class) => {
-                    self.dropped_operator_classes.remove(&class);
+                    self.dropped.operator_classes.remove(&class);
                 }
                 Undo::DropStatistics(statistics) => {
-                    self.dropped_statistics.remove(&statistics);
+                    self.dropped.statistics.remove(&statistics);
                 }
                 Undo::DropTextSearch(text_search) => {
-                    self.dropped_text_search.remove(&text_search);
+                    self.dropped.text_search.remove(&text_search);
                 }
                 Undo::DropPublication(publication) => {
-                    self.dropped_publications.remove(&publication);
+                    self.dropped.publications.remove(&publication);
                 }
                 Undo::DropSubscription(subscription) => {
-                    self.dropped_subscriptions.remove(&subscription);
+                    self.dropped.subscriptions.remove(&subscription);
                 }
                 Undo::DropGraphElement(element) => {
-                    self.dropped_graph_elements.remove(&element);
+                    self.dropped.graph_elements.remove(&element);
                 }
                 Undo::DropGraphLabel(label) => {
-                    self.dropped_graph_labels.remove(&label);
+                    self.dropped.graph_labels.remove(&label);
                 }
                 Undo::DropGraphProperty(property) => {
-                    self.dropped_graph_properties.remove(&property);
+                    self.dropped.graph_properties.remove(&property);
                 }
                 Undo::DropCollation(collation) => {
-                    self.dropped_collations.remove(&collation);
+                    self.dropped.collations.remove(&collation);
                 }
                 Undo::DropTablespace(tablespace) => {
-                    self.dropped_tablespaces.remove(&tablespace);
+                    self.dropped.tablespaces.remove(&tablespace);
                 }
                 Undo::DropDatabase(database) => {
-                    self.dropped_databases.remove(&database);
+                    self.dropped.databases.remove(&database);
                 }
                 Undo::DropExtension(extension) => {
-                    self.dropped_extensions.remove(&extension);
+                    self.dropped.extensions.remove(&extension);
                 }
                 Undo::DropOperator(operator) => {
-                    self.dropped_operators.remove(&operator);
+                    self.dropped.operators.remove(&operator);
                 }
                 Undo::DropCast(cast) => {
-                    self.dropped_casts.remove(&cast);
+                    self.dropped.casts.remove(&cast);
                 }
                 Undo::DropTransform(key, transform) => {
                     self.transforms.insert(key, transform);
@@ -3505,7 +3479,7 @@ impl Lowerer {
                     self.index.record_table_columns(table, previous.range);
                 }
                 Undo::DropOperatorFamilyMember(member) => {
-                    self.dropped_operator_family_members.remove(&member);
+                    self.dropped.operator_family_members.remove(&member);
                 }
                 Undo::MemberOwner(member, owner) => {
                     self.index.operator_family_members.set_owner(member, owner);
@@ -3624,55 +3598,74 @@ impl Lowerer {
                 },
             }
         }
-        self.dropped_tables
+        self.dropped
+            .tables
             .extend(IdxRange::new(snapshot.tables, end.tables));
-        self.dropped_types
+        self.dropped
+            .types
             .extend(IdxRange::new(snapshot.types, end.types));
-        self.dropped_indexes
+        self.dropped
+            .indexes
             .extend(IdxRange::new(snapshot.indexes, end.indexes));
-        self.dropped_constraints
+        self.dropped
+            .constraints
             .extend(IdxRange::new(snapshot.constraints, end.constraints));
-        self.dropped_triggers
+        self.dropped
+            .triggers
             .extend(IdxRange::new(snapshot.triggers, end.triggers));
-        self.dropped_rules
+        self.dropped
+            .rules
             .extend(IdxRange::new(snapshot.rules, end.rules));
-        self.dropped_roles
+        self.dropped
+            .roles
             .extend(IdxRange::new(snapshot.roles, end.roles));
-        self.dropped_policies
+        self.dropped
+            .policies
             .extend(IdxRange::new(snapshot.policies, end.policies));
-        self.dropped_access_methods
+        self.dropped
+            .access_methods
             .extend(IdxRange::new(snapshot.access_methods, end.access_methods));
-        self.dropped_event_triggers
+        self.dropped
+            .event_triggers
             .extend(IdxRange::new(snapshot.event_triggers, end.event_triggers));
-        self.dropped_languages
+        self.dropped
+            .languages
             .extend(IdxRange::new(snapshot.languages, end.languages));
-        self.dropped_foreign_data_wrappers.extend(IdxRange::new(
+        self.dropped.foreign_data_wrappers.extend(IdxRange::new(
             snapshot.foreign_data_wrappers,
             end.foreign_data_wrappers,
         ));
-        self.dropped_servers
+        self.dropped
+            .servers
             .extend(IdxRange::new(snapshot.servers, end.servers));
-        self.dropped_conversions
+        self.dropped
+            .conversions
             .extend(IdxRange::new(snapshot.conversions, end.conversions));
-        self.dropped_operator_families.extend(IdxRange::new(
+        self.dropped.operator_families.extend(IdxRange::new(
             snapshot.operator_families,
             end.operator_families,
         ));
-        self.dropped_operator_classes.extend(IdxRange::new(
+        self.dropped.operator_classes.extend(IdxRange::new(
             snapshot.operator_classes,
             end.operator_classes,
         ));
-        self.dropped_statistics
+        self.dropped
+            .statistics
             .extend(IdxRange::new(snapshot.statistics, end.statistics));
-        self.dropped_text_search
+        self.dropped
+            .text_search
             .extend(IdxRange::new(snapshot.text_search, end.text_search));
-        self.dropped_publications
+        self.dropped
+            .publications
             .extend(IdxRange::new(snapshot.publications, end.publications));
-        self.dropped_subscriptions
+        self.dropped
+            .subscriptions
             .extend(IdxRange::new(snapshot.subscriptions, end.subscriptions));
-        self.dropped_graph_elements
+        self.dropped
+            .graph_elements
             .extend(IdxRange::new(snapshot.graph_elements, end.graph_elements));
-        self.dropped_graph_labels
+        self.dropped
+            .graph_labels
             .extend(IdxRange::new(snapshot.graph_labels, end.graph_labels));
         for label in IdxRange::new(snapshot.enum_labels, end.enum_labels) {
             let ty = self.index.enum_labels[label].ty;
@@ -3680,29 +3673,37 @@ impl Lowerer {
                 labels.retain(|label| *label < snapshot.enum_labels || *label >= end.enum_labels);
             }
         }
-        self.dropped_graph_properties.extend(IdxRange::new(
+        self.dropped.graph_properties.extend(IdxRange::new(
             snapshot.graph_properties,
             end.graph_properties,
         ));
-        self.dropped_collations
+        self.dropped
+            .collations
             .extend(IdxRange::new(snapshot.collations, end.collations));
-        self.dropped_tablespaces
+        self.dropped
+            .tablespaces
             .extend(IdxRange::new(snapshot.tablespaces, end.tablespaces));
-        self.dropped_databases
+        self.dropped
+            .databases
             .extend(IdxRange::new(snapshot.databases, end.databases));
-        self.dropped_schemas
+        self.dropped
+            .schemas
             .extend(IdxRange::new(snapshot.schemas, end.schemas));
-        self.dropped_extensions
+        self.dropped
+            .extensions
             .extend(IdxRange::new(snapshot.extensions, end.extensions));
-        self.dropped_operators
+        self.dropped
+            .operators
             .extend(IdxRange::new(snapshot.operators, end.operators));
-        self.dropped_functions
+        self.dropped
+            .functions
             .extend(IdxRange::new(snapshot.functions, end.functions));
-        self.dropped_operator_family_members.extend(IdxRange::new(
+        self.dropped.operator_family_members.extend(IdxRange::new(
             snapshot.operator_family_members,
             end.operator_family_members,
         ));
-        self.dropped_casts
+        self.dropped
+            .casts
             .extend(IdxRange::new(snapshot.casts, end.casts));
         self.transforms.retain(|_, transform| {
             *transform < snapshot.transforms || *transform >= end.transforms
@@ -3712,73 +3713,73 @@ impl Lowerer {
     }
 
     fn drop_table(&mut self, table: TableId) {
-        if self.dropped_tables.insert(table) && self.in_transaction() {
+        if self.dropped.tables.insert(table) && self.in_transaction() {
             self.undo.push(Undo::DropTable(table));
         }
     }
 
     fn drop_trigger(&mut self, trigger: TriggerId) {
-        if self.dropped_triggers.insert(trigger) && self.in_transaction() {
+        if self.dropped.triggers.insert(trigger) && self.in_transaction() {
             self.undo.push(Undo::DropTrigger(trigger));
         }
     }
 
     fn drop_rule(&mut self, rule: RuleId) {
-        if self.dropped_rules.insert(rule) && self.in_transaction() {
+        if self.dropped.rules.insert(rule) && self.in_transaction() {
             self.undo.push(Undo::DropRule(rule));
         }
     }
 
     fn drop_role(&mut self, role: RoleId) {
-        if self.dropped_roles.insert(role) && self.in_transaction() {
+        if self.dropped.roles.insert(role) && self.in_transaction() {
             self.undo.push(Undo::DropRole(role));
         }
     }
 
     fn drop_policy(&mut self, policy: PolicyId) {
-        if self.dropped_policies.insert(policy) && self.in_transaction() {
+        if self.dropped.policies.insert(policy) && self.in_transaction() {
             self.undo.push(Undo::DropPolicy(policy));
         }
     }
 
     fn drop_access_method(&mut self, access_method: AccessMethodId) {
-        if self.dropped_access_methods.insert(access_method) && self.in_transaction() {
+        if self.dropped.access_methods.insert(access_method) && self.in_transaction() {
             self.undo.push(Undo::DropAccessMethod(access_method));
         }
     }
 
     fn drop_event_trigger(&mut self, event_trigger: EventTriggerId) {
-        if self.dropped_event_triggers.insert(event_trigger) && self.in_transaction() {
+        if self.dropped.event_triggers.insert(event_trigger) && self.in_transaction() {
             self.undo.push(Undo::DropEventTrigger(event_trigger));
         }
     }
 
     fn drop_language(&mut self, language: LanguageId) {
-        if self.dropped_languages.insert(language) && self.in_transaction() {
+        if self.dropped.languages.insert(language) && self.in_transaction() {
             self.undo.push(Undo::DropLanguage(language));
         }
     }
 
     fn drop_foreign_data_wrapper(&mut self, wrapper: ForeignDataWrapperId) {
-        if self.dropped_foreign_data_wrappers.insert(wrapper) && self.in_transaction() {
+        if self.dropped.foreign_data_wrappers.insert(wrapper) && self.in_transaction() {
             self.undo.push(Undo::DropForeignDataWrapper(wrapper));
         }
     }
 
     fn drop_server(&mut self, server: ServerId) {
-        if self.dropped_servers.insert(server) && self.in_transaction() {
+        if self.dropped.servers.insert(server) && self.in_transaction() {
             self.undo.push(Undo::DropServer(server));
         }
     }
 
     fn drop_function(&mut self, function: FunctionId) {
-        if self.dropped_functions.insert(function) && self.in_transaction() {
+        if self.dropped.functions.insert(function) && self.in_transaction() {
             self.undo.push(Undo::DropFunction(function));
         }
     }
 
     fn drop_schema(&mut self, schema: SchemaId) {
-        if self.dropped_schemas.insert(schema) && self.in_transaction() {
+        if self.dropped.schemas.insert(schema) && self.in_transaction() {
             self.undo.push(Undo::DropSchema(schema));
         }
     }
@@ -3802,17 +3803,17 @@ impl Lowerer {
     fn drop_object(&mut self, object: Object) {
         match object {
             Object::Function(function) => {
-                if !self.dropped_functions.contains(&function) {
+                if !self.dropped.functions.contains(&function) {
                     self.drop_function_with_dependents(function);
                 }
             }
             Object::Table(table) => {
-                if !self.dropped_tables.contains(&table) {
+                if !self.dropped.tables.contains(&table) {
                     self.drop_table_with_dependents(table);
                 }
             }
             Object::Type(ty) => {
-                if !self.dropped_types.contains(&ty) {
+                if !self.dropped.types.contains(&ty) {
                     self.drop_type_with_dependents(ty);
                 }
             }
@@ -3825,59 +3826,59 @@ impl Lowerer {
             Object::Cast(cast) => self.drop_cast(cast),
             Object::Transform(transform) => self.drop_transform(transform),
             Object::Operator(operator) => {
-                if !self.dropped_operators.contains(&operator) {
+                if !self.dropped.operators.contains(&operator) {
                     self.drop_operator_with_dependents(operator);
                 }
             }
             Object::AccessMethod(access_method) => {
-                if !self.dropped_access_methods.contains(&access_method) {
+                if !self.dropped.access_methods.contains(&access_method) {
                     self.drop_with_dependents(object);
                 }
             }
             Object::Language(language) => {
-                if !self.dropped_languages.contains(&language) {
+                if !self.dropped.languages.contains(&language) {
                     self.drop_with_dependents(object);
                 }
             }
             Object::ForeignDataWrapper(wrapper) => {
-                if !self.dropped_foreign_data_wrappers.contains(&wrapper) {
+                if !self.dropped.foreign_data_wrappers.contains(&wrapper) {
                     self.drop_with_dependents(object);
                 }
             }
             Object::Conversion(conversion) => self.drop_conversion(conversion),
             Object::TextSearch(text_search) => {
-                if !self.dropped_text_search.contains(&text_search) {
+                if !self.dropped.text_search.contains(&text_search) {
                     self.drop_with_dependents(object);
                 }
             }
             Object::Collation(collation) => {
-                if !self.dropped_collations.contains(&collation) {
+                if !self.dropped.collations.contains(&collation) {
                     self.drop_with_dependents(object);
                 }
             }
             Object::OperatorFamily(family) => {
-                if !self.dropped_operator_families.contains(&family) {
+                if !self.dropped.operator_families.contains(&family) {
                     self.drop_with_dependents(object);
                 }
             }
             Object::OperatorClass(class) => {
-                if !self.dropped_operator_classes.contains(&class) {
+                if !self.dropped.operator_classes.contains(&class) {
                     self.drop_with_dependents(object);
                 }
             }
             Object::Statistics(statistics) => self.drop_statistics(statistics),
             Object::Extension(extension) => {
-                if !self.dropped_extensions.contains(&extension) {
+                if !self.dropped.extensions.contains(&extension) {
                     self.drop_extension_with_dependents(extension);
                 }
             }
             Object::Schema(schema) => {
-                if !self.dropped_schemas.contains(&schema) {
+                if !self.dropped.schemas.contains(&schema) {
                     self.drop_schema_with_contents(schema);
                 }
             }
             Object::Server(server) => {
-                if !self.dropped_servers.contains(&server) {
+                if !self.dropped.servers.contains(&server) {
                     self.drop_with_dependents(object);
                 }
             }
@@ -3945,7 +3946,7 @@ impl Lowerer {
     fn drop_collated_columns(&mut self, collation: CollationId) {
         let mut columns: SmallVec<[TypedColumn; 4]> = smallvec![];
         for table in self.index.tables.local_ids() {
-            if self.dropped_tables.contains(&table) {
+            if self.dropped.tables.contains(&table) {
                 continue;
             }
             for column in self.index.tables[table].columns.range {
@@ -3966,7 +3967,7 @@ impl Lowerer {
     }
 
     fn drop_operator_family_member(&mut self, member: OperatorFamilyMemberId) {
-        if self.dropped_operator_family_members.insert(member) && self.in_transaction() {
+        if self.dropped.operator_family_members.insert(member) && self.in_transaction() {
             self.undo.push(Undo::DropOperatorFamilyMember(member));
         }
     }
@@ -4096,7 +4097,7 @@ impl Lowerer {
             .index
             .statistics
             .on_table(source)
-            .filter(|id| !self.dropped_statistics.contains(id))
+            .filter(|id| !self.dropped.statistics.contains(id))
             .collect();
         let Table {
             schema,
@@ -4148,7 +4149,7 @@ impl Lowerer {
 
     fn drop_column_indexes(&mut self, table: TableId, column: Name) {
         for index in self.index.indexes.on_table(table) {
-            if self.dropped_indexes.contains(&index) || !self.index_columns_contain(index, column) {
+            if self.dropped.indexes.contains(&index) || !self.index_columns_contain(index, column) {
                 continue;
             }
             self.drop_index_and_constraints(index);
@@ -4231,50 +4232,50 @@ impl Lowerer {
 
     fn is_dropped(&self, object: Object) -> bool {
         match object {
-            Object::Function(function) => self.dropped_functions.contains(&function),
-            Object::Table(table) => self.dropped_tables.contains(&table),
-            Object::Type(ty) => self.dropped_types.contains(&ty),
-            Object::Trigger(trigger) => self.dropped_triggers.contains(&trigger),
+            Object::Function(function) => self.dropped.functions.contains(&function),
+            Object::Table(table) => self.dropped.tables.contains(&table),
+            Object::Type(ty) => self.dropped.types.contains(&ty),
+            Object::Trigger(trigger) => self.dropped.triggers.contains(&trigger),
             Object::EventTrigger(event_trigger) => {
-                self.dropped_event_triggers.contains(&event_trigger)
+                self.dropped.event_triggers.contains(&event_trigger)
             }
-            Object::Index(index) => self.dropped_indexes.contains(&index),
-            Object::Constraint(constraint) => self.dropped_constraints.contains(&constraint),
-            Object::Policy(policy) => self.dropped_policies.contains(&policy),
-            Object::Rule(rule) => self.dropped_rules.contains(&rule),
-            Object::Cast(cast) => self.dropped_casts.contains(&cast),
+            Object::Index(index) => self.dropped.indexes.contains(&index),
+            Object::Constraint(constraint) => self.dropped.constraints.contains(&constraint),
+            Object::Policy(policy) => self.dropped.policies.contains(&policy),
+            Object::Rule(rule) => self.dropped.rules.contains(&rule),
+            Object::Cast(cast) => self.dropped.casts.contains(&cast),
             Object::Transform(transform) => {
                 let key = self.index.transforms[transform].key;
                 self.transforms.get(&key) != Some(&transform)
             }
-            Object::Operator(operator) => self.dropped_operators.contains(&operator),
+            Object::Operator(operator) => self.dropped.operators.contains(&operator),
             Object::AccessMethod(access_method) => {
-                self.dropped_access_methods.contains(&access_method)
+                self.dropped.access_methods.contains(&access_method)
             }
-            Object::Language(language) => self.dropped_languages.contains(&language),
+            Object::Language(language) => self.dropped.languages.contains(&language),
             Object::ForeignDataWrapper(wrapper) => {
-                self.dropped_foreign_data_wrappers.contains(&wrapper)
+                self.dropped.foreign_data_wrappers.contains(&wrapper)
             }
-            Object::Conversion(conversion) => self.dropped_conversions.contains(&conversion),
-            Object::TextSearch(text_search) => self.dropped_text_search.contains(&text_search),
-            Object::Collation(collation) => self.dropped_collations.contains(&collation),
-            Object::OperatorFamily(family) => self.dropped_operator_families.contains(&family),
-            Object::OperatorClass(class) => self.dropped_operator_classes.contains(&class),
-            Object::Statistics(statistics) => self.dropped_statistics.contains(&statistics),
-            Object::Extension(extension) => self.dropped_extensions.contains(&extension),
-            Object::Schema(schema) => self.dropped_schemas.contains(&schema),
-            Object::Server(server) => self.dropped_servers.contains(&server),
-            Object::Publication(publication) => self.dropped_publications.contains(&publication),
+            Object::Conversion(conversion) => self.dropped.conversions.contains(&conversion),
+            Object::TextSearch(text_search) => self.dropped.text_search.contains(&text_search),
+            Object::Collation(collation) => self.dropped.collations.contains(&collation),
+            Object::OperatorFamily(family) => self.dropped.operator_families.contains(&family),
+            Object::OperatorClass(class) => self.dropped.operator_classes.contains(&class),
+            Object::Statistics(statistics) => self.dropped.statistics.contains(&statistics),
+            Object::Extension(extension) => self.dropped.extensions.contains(&extension),
+            Object::Schema(schema) => self.dropped.schemas.contains(&schema),
+            Object::Server(server) => self.dropped.servers.contains(&server),
+            Object::Publication(publication) => self.dropped.publications.contains(&publication),
             Object::ColumnExpr(id) => self
                 .column_exprs
                 .column_of(id)
-                .is_none_or(|key| self.dropped_tables.contains(&key.table)),
+                .is_none_or(|key| self.dropped.tables.contains(&key.table)),
             Object::OperatorFamilyMember(member) => {
-                self.dropped_operator_family_members.contains(&member)
+                self.dropped.operator_family_members.contains(&member)
                     || match self.index.operator_family_members[member].owner {
-                        MemberOwner::Class(class) => self.dropped_operator_classes.contains(&class),
+                        MemberOwner::Class(class) => self.dropped.operator_classes.contains(&class),
                         MemberOwner::Family(family) => {
-                            self.dropped_operator_families.contains(&family)
+                            self.dropped.operator_families.contains(&family)
                         }
                     }
             }
@@ -4556,7 +4557,7 @@ impl Lowerer {
         for id in tables {
             let table = &self.index.tables[id];
             if self.index.tables.is_local(id)
-                && !self.dropped_tables.contains(&id)
+                && !self.dropped.tables.contains(&id)
                 && matches!(table.kind, TableKind::Table | TableKind::ForeignTable)
             {
                 push(TypedColumnOwner::Table(id), table.columns.range);
@@ -4570,7 +4571,7 @@ impl Lowerer {
         types.dedup();
         for id in types {
             if self.index.types.is_local(id)
-                && !self.dropped_types.contains(&id)
+                && !self.dropped.types.contains(&id)
                 && let Some(type_columns) = self.index.types[id].columns
             {
                 push(TypedColumnOwner::Type(id), type_columns.range);
@@ -4587,7 +4588,7 @@ impl Lowerer {
         {
             match owner {
                 TypedColumnOwner::Table(table) => {
-                    if self.dropped_tables.contains(&table) {
+                    if self.dropped.tables.contains(&table) {
                         continue;
                     }
                     if let Some(&PartitionKey::Columns(key)) = self.partition_keys.get(&table)
@@ -4599,7 +4600,7 @@ impl Lowerer {
                     }
                 }
                 TypedColumnOwner::Type(ty) => {
-                    if !self.dropped_types.contains(&ty)
+                    if !self.dropped.types.contains(&ty)
                         && let Some(type_columns) = self.index.types[ty].columns
                     {
                         let range = self.copy_columns(type_columns.range, |columns, id| {
@@ -4741,41 +4742,41 @@ impl Lowerer {
     }
 
     fn find_cast(&self, types: CastTypes) -> Option<CastId> {
-        find_live(&self.index.casts, &self.dropped_casts, types)
+        find_live(&self.index.casts, &self.dropped.casts, types)
     }
 
     fn drop_cast(&mut self, cast: CastId) {
-        if self.dropped_casts.insert(cast) && self.in_transaction() {
+        if self.dropped.casts.insert(cast) && self.in_transaction() {
             self.undo.push(Undo::DropCast(cast));
         }
     }
 
     fn drop_conversion(&mut self, conversion: ConversionId) {
-        if self.dropped_conversions.insert(conversion) && self.in_transaction() {
+        if self.dropped.conversions.insert(conversion) && self.in_transaction() {
             self.undo.push(Undo::DropConversion(conversion));
         }
     }
 
     fn drop_operator_family(&mut self, family: OperatorFamilyId) {
-        if self.dropped_operator_families.insert(family) && self.in_transaction() {
+        if self.dropped.operator_families.insert(family) && self.in_transaction() {
             self.undo.push(Undo::DropOperatorFamily(family));
         }
     }
 
     fn drop_operator_class(&mut self, class: OperatorClassId) {
-        if self.dropped_operator_classes.insert(class) && self.in_transaction() {
+        if self.dropped.operator_classes.insert(class) && self.in_transaction() {
             self.undo.push(Undo::DropOperatorClass(class));
         }
     }
 
     fn drop_statistics(&mut self, statistics: StatisticsId) {
-        if self.dropped_statistics.insert(statistics) && self.in_transaction() {
+        if self.dropped.statistics.insert(statistics) && self.in_transaction() {
             self.undo.push(Undo::DropStatistics(statistics));
         }
     }
 
     fn drop_index(&mut self, index: IndexId) {
-        if !self.dropped_indexes.insert(index) {
+        if !self.dropped.indexes.insert(index) {
             return;
         }
         if self.in_transaction() {
@@ -4813,7 +4814,7 @@ impl Lowerer {
 
     fn add_partition_indexes(&mut self, parent: TableId, partition: TableId) {
         for index in self.index.indexes.on_table(parent) {
-            if !self.dropped_indexes.contains(&index) {
+            if !self.dropped.indexes.contains(&index) {
                 self.add_partition_index(index, partition);
             }
         }
@@ -4850,7 +4851,7 @@ impl Lowerer {
             .on_table(partition)
             .into_iter()
             .find(|&index| {
-                !self.dropped_indexes.contains(&index)
+                !self.dropped.indexes.contains(&index)
                     && self.index.indexes[index]
                         .parent
                         .is_none_or(|existing| existing == parent)
@@ -4889,7 +4890,7 @@ impl Lowerer {
         self.index
             .constraints
             .backed_by(index)
-            .find(|constraint| !self.dropped_constraints.contains(constraint))
+            .find(|constraint| !self.dropped.constraints.contains(constraint))
     }
 
     fn clone_index(
@@ -4976,7 +4977,7 @@ impl Lowerer {
     }
 
     fn drop_extension(&mut self, extension: ExtensionId) {
-        if self.dropped_extensions.insert(extension) && self.in_transaction() {
+        if self.dropped.extensions.insert(extension) && self.in_transaction() {
             self.undo.push(Undo::DropExtension(extension));
         }
     }
@@ -5025,7 +5026,7 @@ impl Lowerer {
         if parent != child
             && !self
                 .inheritances
-                .ancestors(parent, |table| !self.dropped_tables.contains(&table))
+                .ancestors(parent, |table| !self.dropped.tables.contains(&table))
                 .contains(&child)
         {
             return false;
@@ -5058,19 +5059,19 @@ impl Lowerer {
     }
 
     fn drop_operator(&mut self, operator: OperatorId) {
-        if self.dropped_operators.insert(operator) && self.in_transaction() {
+        if self.dropped.operators.insert(operator) && self.in_transaction() {
             self.undo.push(Undo::DropOperator(operator));
         }
     }
 
     fn drop_collation(&mut self, collation: CollationId) {
-        if self.dropped_collations.insert(collation) && self.in_transaction() {
+        if self.dropped.collations.insert(collation) && self.in_transaction() {
             self.undo.push(Undo::DropCollation(collation));
         }
     }
 
     fn drop_constraint(&mut self, constraint: ConstraintId) {
-        if self.dropped_constraints.insert(constraint) && self.in_transaction() {
+        if self.dropped.constraints.insert(constraint) && self.in_transaction() {
             self.undo.push(Undo::DropConstraint(constraint));
         }
         if let Some(index) = self.index.constraints[constraint].index {
@@ -5691,7 +5692,7 @@ impl Lowerer {
             .in_schema(self.pg_temp)
             .filter(|&table| {
                 self.index.tables.is_local(table)
-                    && !self.dropped_tables.contains(&table)
+                    && !self.dropped.tables.contains(&table)
                     && self.visible(self.pg_temp, self.index.tables[table].ptr.file_id)
             })
             .collect();
@@ -5715,7 +5716,7 @@ impl Lowerer {
             .policy_roles
             .iter()
             .filter(|(policy, policy_roles)| {
-                !self.dropped_policies.contains(policy)
+                !self.dropped.policies.contains(policy)
                     && !policy_roles.is_empty()
                     && policy_roles.iter().all(|role| roles.contains(role))
             })
@@ -5827,7 +5828,7 @@ impl Lowerer {
     }
 
     fn find_role(&self, name: Name) -> Option<RoleId> {
-        find_live(&self.index.roles, &self.dropped_roles, name)
+        find_live(&self.index.roles, &self.dropped.roles, name)
     }
 
     fn lower_create_policy(&mut self, create_policy: &ast::CreatePolicy) {
@@ -6031,7 +6032,7 @@ impl Lowerer {
         self.index
             .policies
             .get(table)
-            .find(|id| self.index.policies[*id].name == name && !self.dropped_policies.contains(id))
+            .find(|id| self.index.policies[*id].name == name && !self.dropped.policies.contains(id))
     }
 
     fn lower_create_access_method(&mut self, create_access_method: &ast::CreateAccessMethod) {
@@ -6156,7 +6157,7 @@ impl Lowerer {
     fn find_access_method(&self, name: Name) -> Option<AccessMethodId> {
         find_live(
             &self.index.access_methods,
-            &self.dropped_access_methods,
+            &self.dropped.access_methods,
             name,
         )
     }
@@ -6355,7 +6356,7 @@ impl Lowerer {
     fn find_foreign_data_wrapper(&self, name: Name) -> Option<ForeignDataWrapperId> {
         find_live(
             &self.index.foreign_data_wrappers,
-            &self.dropped_foreign_data_wrappers,
+            &self.dropped.foreign_data_wrappers,
             name,
         )
     }
@@ -6462,7 +6463,7 @@ impl Lowerer {
     }
 
     fn find_server(&self, name: Name) -> Option<ServerId> {
-        find_live(&self.index.servers, &self.dropped_servers, name)
+        find_live(&self.index.servers, &self.dropped.servers, name)
     }
 
     fn lower_create_user_mapping(&mut self, create_user_mapping: &ast::CreateUserMapping) {
@@ -6934,7 +6935,7 @@ impl Lowerer {
                 && member.number == number
                 && matches(member.operands.left, operands.left)
                 && matches(member.operands.right, operands.right)
-                && self.dropped_operator_family_members.insert(id)
+                && self.dropped.operator_family_members.insert(id)
                 && in_transaction
             {
                 self.undo.push(Undo::DropOperatorFamilyMember(id));
@@ -7173,7 +7174,7 @@ impl Lowerer {
     ) -> impl Iterator<Item = OperatorFamilyId> + '_ {
         self.live_named(
             &self.index.operator_families,
-            &self.dropped_operator_families,
+            &self.dropped.operator_families,
             schema,
             name,
         )
@@ -7186,7 +7187,7 @@ impl Lowerer {
     ) -> impl Iterator<Item = OperatorClassId> + '_ {
         self.live_named(
             &self.index.operator_classes,
-            &self.dropped_operator_classes,
+            &self.dropped.operator_classes,
             schema,
             name,
         )
@@ -7481,14 +7482,14 @@ impl Lowerer {
     fn find_statistics_in(&self, schema: Name, name: Name) -> Option<StatisticsId> {
         self.live_named(
             self.index.statistics.qualified(),
-            &self.dropped_statistics,
+            &self.dropped.statistics,
             schema,
             name,
         )
         .find(|id| {
             self.index.statistics[*id]
                 .table
-                .is_none_or(|table| !self.dropped_tables.contains(&table))
+                .is_none_or(|table| !self.dropped.tables.contains(&table))
         })
     }
 
@@ -7889,19 +7890,19 @@ impl Lowerer {
     }
 
     fn drop_publication(&mut self, publication: PublicationId) {
-        if self.dropped_publications.insert(publication) && self.in_transaction() {
+        if self.dropped.publications.insert(publication) && self.in_transaction() {
             self.undo.push(Undo::DropPublication(publication));
         }
     }
 
     fn drop_subscription(&mut self, subscription: SubscriptionId) {
-        if self.dropped_subscriptions.insert(subscription) && self.in_transaction() {
+        if self.dropped.subscriptions.insert(subscription) && self.in_transaction() {
             self.undo.push(Undo::DropSubscription(subscription));
         }
     }
 
     fn drop_text_search_id(&mut self, text_search: TextSearchId) {
-        if self.dropped_text_search.insert(text_search) && self.in_transaction() {
+        if self.dropped.text_search.insert(text_search) && self.in_transaction() {
             self.undo.push(Undo::DropTextSearch(text_search));
         }
     }
@@ -7952,7 +7953,7 @@ impl Lowerer {
     ) -> Option<TextSearchId> {
         self.live_named(
             &self.index.text_search,
-            &self.dropped_text_search,
+            &self.dropped.text_search,
             schema,
             name,
         )
@@ -8157,7 +8158,7 @@ impl Lowerer {
     }
 
     fn find_publication(&self, name: Name) -> Option<PublicationId> {
-        find_live(&self.index.publications, &self.dropped_publications, name)
+        find_live(&self.index.publications, &self.dropped.publications, name)
     }
 
     fn lower_create_subscription(&mut self, create_subscription: &ast::CreateSubscription) {
@@ -8261,7 +8262,7 @@ impl Lowerer {
     }
 
     fn find_subscription(&self, name: Name) -> Option<SubscriptionId> {
-        find_live(&self.index.subscriptions, &self.dropped_subscriptions, name)
+        find_live(&self.index.subscriptions, &self.dropped.subscriptions, name)
     }
 
     fn lower_create_property_graph(&mut self, create_property_graph: &ast::CreatePropertyGraph) {
@@ -8726,12 +8727,12 @@ impl Lowerer {
     fn find_graph_property(&self, label: GraphLabelId, name: Name) -> Option<GraphPropertyId> {
         self.index.graph_properties.get(label).find(|id| {
             self.index.graph_properties[*id].name == name
-                && !self.dropped_graph_properties.contains(id)
+                && !self.dropped.graph_properties.contains(id)
         })
     }
 
     fn drop_graph_property(&mut self, property: GraphPropertyId) {
-        if self.dropped_graph_properties.insert(property) && self.in_transaction() {
+        if self.dropped.graph_properties.insert(property) && self.in_transaction() {
             self.undo.push(Undo::DropGraphProperty(property));
         }
     }
@@ -8857,15 +8858,15 @@ impl Lowerer {
     fn graph_element_live(&self, id: GraphElementId) -> bool {
         graph_element_live(
             &self.index.graph_elements,
-            &self.dropped_graph_elements,
-            &self.dropped_tables,
+            &self.dropped.graph_elements,
+            &self.dropped.tables,
             id,
         )
     }
 
     fn find_graph_label(&self, element: GraphElementId, name: Name) -> Option<GraphLabelId> {
         self.index.graph_labels.get(element).find(|id| {
-            self.index.graph_labels[*id].name == name && !self.dropped_graph_labels.contains(id)
+            self.index.graph_labels[*id].name == name && !self.dropped.graph_labels.contains(id)
         })
     }
 
@@ -9037,10 +9038,10 @@ impl Lowerer {
         let elements = &self.index.graph_elements;
         let labels = &self.index.graph_labels;
         let properties = &self.index.graph_properties;
-        let dropped_elements = &self.dropped_graph_elements;
-        let dropped_labels = &self.dropped_graph_labels;
-        let dropped_properties = &self.dropped_graph_properties;
-        let dropped_tables = &self.dropped_tables;
+        let dropped_elements = &self.dropped.graph_elements;
+        let dropped_labels = &self.dropped.graph_labels;
+        let dropped_properties = &self.dropped.graph_properties;
+        let dropped_tables = &self.dropped.tables;
         let label_matches = |id: GraphLabelId| {
             let label = &labels[id];
             let element = &elements[label.element];
@@ -9080,7 +9081,7 @@ impl Lowerer {
             .filter(|element| self.graph_element_live(*element))
             .flat_map(|element| self.index.graph_labels.get(element))
             .filter(|id| {
-                self.index.graph_labels[*id].name == name && !self.dropped_graph_labels.contains(id)
+                self.index.graph_labels[*id].name == name && !self.dropped.graph_labels.contains(id)
             })
             .max()
     }
@@ -9150,13 +9151,13 @@ impl Lowerer {
     }
 
     fn drop_graph_element(&mut self, element: GraphElementId) {
-        if self.dropped_graph_elements.insert(element) && self.in_transaction() {
+        if self.dropped.graph_elements.insert(element) && self.in_transaction() {
             self.undo.push(Undo::DropGraphElement(element));
         }
     }
 
     fn drop_graph_label(&mut self, label: GraphLabelId) {
-        if self.dropped_graph_labels.insert(label) && self.in_transaction() {
+        if self.dropped.graph_labels.insert(label) && self.in_transaction() {
             self.undo.push(Undo::DropGraphLabel(label));
         }
     }
@@ -9331,7 +9332,7 @@ impl Lowerer {
     fn find_conversion_in(&self, schema: Name, name: Name) -> Option<ConversionId> {
         self.live_named(
             &self.index.conversions,
-            &self.dropped_conversions,
+            &self.dropped.conversions,
             schema,
             name,
         )
@@ -9539,7 +9540,7 @@ impl Lowerer {
     }
 
     fn find_language(&self, name: Name) -> Option<LanguageId> {
-        find_live(&self.index.languages, &self.dropped_languages, name)
+        find_live(&self.index.languages, &self.dropped.languages, name)
     }
 
     fn lower_create_event_trigger(&mut self, create_event_trigger: &ast::CreateEventTrigger) {
@@ -9644,7 +9645,7 @@ impl Lowerer {
     fn find_event_trigger(&self, name: Name) -> Option<EventTriggerId> {
         find_live(
             &self.index.event_triggers,
-            &self.dropped_event_triggers,
+            &self.dropped.event_triggers,
             name,
         )
     }
@@ -9955,7 +9956,7 @@ impl Lowerer {
     }
 
     fn drop_tablespace(&mut self, tablespace: TablespaceId) {
-        if self.dropped_tablespaces.insert(tablespace) && self.in_transaction() {
+        if self.dropped.tablespaces.insert(tablespace) && self.in_transaction() {
             self.undo.push(Undo::DropTablespace(tablespace));
         }
     }
@@ -10066,7 +10067,7 @@ impl Lowerer {
     }
 
     fn drop_database(&mut self, database: DatabaseId) {
-        if self.dropped_databases.insert(database) && self.in_transaction() {
+        if self.dropped.databases.insert(database) && self.in_transaction() {
             self.undo.push(Undo::DropDatabase(database));
         }
     }
@@ -10503,7 +10504,7 @@ impl Lowerer {
         self.index
             .extensions
             .named(name)
-            .find(|id| !self.dropped_extensions.contains(id))
+            .find(|id| !self.dropped.extensions.contains(id))
     }
 
     fn lower_create_operator(&mut self, create_operator: &ast::CreateOperator) {
@@ -10901,7 +10902,7 @@ impl Lowerer {
                 self.index.operators.named(schema, name).find(|id| {
                     let operator = &self.index.operators[*id];
                     self.visible(operator.schema, operator.ptr.file_id)
-                        && !self.dropped_operators.contains(id)
+                        && !self.dropped.operators.contains(id)
                         && operator.left.matches(left)
                         && operator.right.matches(right)
                 })
@@ -10924,7 +10925,7 @@ impl Lowerer {
                     .map(|id| (id, &self.index.operators[id]))
                     .filter(move |(id, operator)| {
                         self.visible(operator.schema, operator.ptr.file_id)
-                            && !self.dropped_operators.contains(id)
+                            && !self.dropped.operators.contains(id)
                     })
             });
         self.overloads().select_operator(candidates, left, right)
@@ -11321,7 +11322,7 @@ impl Lowerer {
                     let function = &self.index.functions[*id];
                     kind.matches(function.kind)
                         && self.visible(function.schema, function.ptr.file_id)
-                        && !self.dropped_functions.contains(id)
+                        && !self.dropped.functions.contains(id)
                 })
             });
         match (functions.next(), functions.next()) {
@@ -11714,11 +11715,11 @@ impl Lowerer {
     }
 
     fn find_database(&self, name: Name) -> Option<DatabaseId> {
-        find_live(&self.index.databases, &self.dropped_databases, name)
+        find_live(&self.index.databases, &self.dropped.databases, name)
     }
 
     fn find_tablespace(&self, name: Name) -> Option<TablespaceId> {
-        find_live(&self.index.tablespaces, &self.dropped_tablespaces, name)
+        find_live(&self.index.tablespaces, &self.dropped.tablespaces, name)
     }
 
     fn lower_create_table(
@@ -11916,7 +11917,7 @@ impl Lowerer {
                 continue;
             }
             for index in self.index.indexes.on_table(source) {
-                if self.dropped_indexes.contains(&index) {
+                if self.dropped.indexes.contains(&index) {
                     continue;
                 }
                 let kind = self
@@ -12851,8 +12852,8 @@ impl Lowerer {
             if let (ColumnCollation::Known(old_collation), ColumnCollation::Known(new_collation)) =
                 (old_column.collation, new_column.collation)
                 && old_collation != new_collation
-                && !self.dropped_collations.contains(&old_collation)
-                && !self.dropped_collations.contains(&new_collation)
+                && !self.dropped.collations.contains(&old_collation)
+                && !self.dropped.collations.contains(&new_collation)
             {
                 self.push_error_ptr(
                     new_column.ptr,
@@ -14150,7 +14151,7 @@ impl Lowerer {
         self.index
             .tables
             .of_type(ty)
-            .filter(move |id| !self.dropped_tables.contains(id))
+            .filter(move |id| !self.dropped.tables.contains(id))
     }
 
     fn typed_tables_to_alter(
@@ -14711,7 +14712,7 @@ impl Lowerer {
     fn find_domain_not_null_constraint(&self, owner: ConstraintOwner) -> Option<ConstraintId> {
         self.index.constraints.owned_by(owner).rev().find(|id| {
             self.index.constraints[*id].kind == ConstraintKind::DomainNotNull
-                && !self.dropped_constraints.contains(id)
+                && !self.dropped.constraints.contains(id)
         })
     }
 
@@ -14752,7 +14753,7 @@ impl Lowerer {
             ..
         } = self.index.constraints[constraint];
         let moved = self.index.constraints.next_idx();
-        if self.dropped_constraints.insert(constraint) && self.in_transaction() {
+        if self.dropped.constraints.insert(constraint) && self.in_transaction() {
             self.undo.push(Undo::DropConstraint(constraint));
         }
         let id = self.index.constraints.alloc(Constraint {
@@ -14812,7 +14813,7 @@ impl Lowerer {
             .constraints
             .backed_by(index)
             .rev()
-            .find(|id| !self.dropped_constraints.contains(id));
+            .find(|id| !self.dropped.constraints.contains(id));
         if let Some(constraint) = constraint {
             self.move_constraint(constraint, name, segment.syntax(), node);
         }
@@ -15201,7 +15202,7 @@ impl Lowerer {
     fn find_array_owner(&self, schema: Name, name: Name) -> Option<ArrayOwner> {
         let ty = self.index.types.with_array_name(schema, name).find(|id| {
             let ty = &self.index.types[*id];
-            self.visible(ty.schema, ty.ptr.file_id) && !self.dropped_types.contains(id)
+            self.visible(ty.schema, ty.ptr.file_id) && !self.dropped.types.contains(id)
         });
         if let Some(ty) = ty {
             return Some(ArrayOwner::Type(ty));
@@ -15211,7 +15212,7 @@ impl Lowerer {
             .with_array_name(schema, name)
             .find(|id| {
                 let table = &self.index.tables[*id];
-                self.visible(table.schema, table.ptr.file_id) && !self.dropped_tables.contains(id)
+                self.visible(table.schema, table.ptr.file_id) && !self.dropped.tables.contains(id)
             })
             .map(ArrayOwner::Table)
     }
@@ -15276,7 +15277,7 @@ impl Lowerer {
     fn drop_type(&mut self, ty: TypeId) {
         let in_transaction = self.in_transaction();
         for id in self.companion_types(ty) {
-            if self.dropped_types.insert(id) && in_transaction {
+            if self.dropped.types.insert(id) && in_transaction {
                 self.undo.push(Undo::DropType(id));
             }
         }
@@ -15304,7 +15305,7 @@ impl Lowerer {
     fn find_type_in(&self, schema: Name, name: Name) -> Option<TypeId> {
         self.index.types.named(schema, name).find(|id| {
             let ty = &self.index.types[*id];
-            self.visible(ty.schema, ty.ptr.file_id) && !self.dropped_types.contains(id)
+            self.visible(ty.schema, ty.ptr.file_id) && !self.dropped.types.contains(id)
         })
     }
 
@@ -15760,7 +15761,7 @@ impl Lowerer {
     }
 
     fn find_schema(&self, name: Name) -> Option<SchemaId> {
-        find_live(&self.index.schemas, &self.dropped_schemas, name)
+        find_live(&self.index.schemas, &self.dropped.schemas, name)
     }
 
     fn default_creation_schema(&self) -> Name {
@@ -20504,7 +20505,7 @@ impl Lowerer {
                     .rev()
                     .find(|id| {
                         self.index.constraints[*id].kind == kind
-                            && !self.dropped_constraints.contains(id)
+                            && !self.dropped.constraints.contains(id)
                     });
                 if let Some(constraint) = constraint {
                     self.drop_constraint(constraint);
@@ -20649,7 +20650,7 @@ impl Lowerer {
                 self.index.tables[*id]
                     .sequence_owner
                     .is_some_and(|owner| owner.column == column && owner.identity.is_some())
-                    && !self.dropped_tables.contains(id)
+                    && !self.dropped.tables.contains(id)
             })
     }
 
@@ -20740,7 +20741,7 @@ impl Lowerer {
     }
 
     fn is_live_child(&self, child: TableId) -> bool {
-        !self.dropped_tables.contains(&child) && self.index.tables.is_local(child)
+        !self.dropped.tables.contains(&child) && self.index.tables.is_local(child)
     }
 
     fn add_inherited_column(&mut self, parent: TableId, column: Column) {
@@ -20805,7 +20806,7 @@ impl Lowerer {
             .parents(child)
             .iter()
             .find_map(|inheritance| {
-                if inheritance.parent == parent || self.dropped_tables.contains(&inheritance.parent)
+                if inheritance.parent == parent || self.dropped.tables.contains(&inheritance.parent)
                 {
                     return None;
                 }
@@ -21065,7 +21066,7 @@ impl Lowerer {
         let Some(&key) = self.partition_keys.get(&table) else {
             return;
         };
-        if !self.index.tables[table].partitioned || self.dropped_tables.contains(&table) {
+        if !self.index.tables[table].partitioned || self.dropped.tables.contains(&table) {
             return;
         }
         let table_name = self.index.tables[table].name;
@@ -21396,7 +21397,7 @@ impl Lowerer {
         self.index
             .triggers
             .get(table)
-            .find(|id| self.index.triggers[*id].name == name && !self.dropped_triggers.contains(id))
+            .find(|id| self.index.triggers[*id].name == name && !self.dropped.triggers.contains(id))
             .or_else(|| self.find_partitioned_trigger(table, name))
     }
 
@@ -21692,7 +21693,7 @@ impl Lowerer {
         self.index
             .rules
             .get(table)
-            .find(|id| self.index.rules[*id].name == name && !self.dropped_rules.contains(id))
+            .find(|id| self.index.rules[*id].name == name && !self.dropped.rules.contains(id))
     }
 
     fn lower_alter_index(&mut self, alter_index: &ast::AlterIndex) {
@@ -22594,11 +22595,11 @@ impl Lowerer {
                 }
 
                 let referencing = &foreign_key.referencing;
-                if self.dropped_constraints.contains(&referencing.constraint) {
+                if self.dropped.constraints.contains(&referencing.constraint) {
                     continue;
                 }
 
-                if self.dropped_tables.contains(&referencing.table) {
+                if self.dropped.tables.contains(&referencing.table) {
                     continue;
                 }
 
@@ -22618,7 +22619,7 @@ impl Lowerer {
                 .iter()
                 .find(|inheritance| inheritance.kind == InheritanceKind::Partition)
                 .map(|inheritance| inheritance.parent)
-                .filter(|parent| !self.dropped_tables.contains(parent));
+                .filter(|parent| !self.dropped.tables.contains(parent));
         }
         None
     }
@@ -22875,7 +22876,7 @@ impl Lowerer {
     fn find_collation_in(&self, schema: Name, name: Name) -> Option<CollationId> {
         self.live_named(
             &self.index.collations,
-            &self.dropped_collations,
+            &self.dropped.collations,
             schema,
             name,
         )
@@ -23152,7 +23153,7 @@ impl Lowerer {
             .constraints
             .owned_by(ConstraintOwner::Table(table))
             .any(|id| {
-                self.index.constraints[id].kind == kind && !self.dropped_constraints.contains(&id)
+                self.index.constraints[id].kind == kind && !self.dropped.constraints.contains(&id)
             })
         {
             return;
@@ -23256,7 +23257,7 @@ impl Lowerer {
             .owned_by(ConstraintOwner::Table(table))
             .find(|id| {
                 self.index.constraints[*id].kind == ConstraintKind::PrimaryKey
-                    && !self.dropped_constraints.contains(id)
+                    && !self.dropped.constraints.contains(id)
             })
     }
 
@@ -24537,7 +24538,7 @@ impl Lowerer {
             columns,
             constraint,
         } = referencing;
-        if self.dropped_constraints.contains(constraint) {
+        if self.dropped.constraints.contains(constraint) {
             return None;
         }
         let referencing_range = self.index.tables[*referencing_table].columns.range;
@@ -24660,7 +24661,7 @@ impl Lowerer {
         for (id, class) in self.index.operator_classes.iter() {
             if !class.default
                 || class.access_method != Some(access_method)
-                || self.dropped_operator_classes.contains(&id)
+                || self.dropped.operator_classes.contains(&id)
             {
                 continue;
             }
@@ -24697,7 +24698,7 @@ impl Lowerer {
             .operator_classes
             .iter()
             .filter(|(id, class)| {
-                class.family == Some(family) && !self.dropped_operator_classes.contains(id)
+                class.family == Some(family) && !self.dropped.operator_classes.contains(id)
             })
             .map(|(id, _)| MemberOwner::Class(id));
         std::iter::once(MemberOwner::Family(family))
@@ -24893,7 +24894,7 @@ impl Lowerer {
             let auto_updatable = is_view
                 && !instead_insert
                 && !self.index.triggers.get(table).any(|id| {
-                    !self.dropped_triggers.contains(&id)
+                    !self.dropped.triggers.contains(&id)
                         && self.index.triggers[id].instead_of_insert
                 });
             if !auto_updatable {
@@ -24908,7 +24909,7 @@ impl Lowerer {
         let mut instead_insert = false;
         let mut found = None;
         for id in self.index.rules.get(table) {
-            if self.dropped_rules.contains(&id) {
+            if self.dropped.rules.contains(&id) {
                 continue;
             }
             let Rule {
@@ -24996,7 +24997,7 @@ impl Lowerer {
                 || index.deferrable
                 || index.partial
                 || index.key.is_none()
-                || self.dropped_indexes.contains(&id)
+                || self.dropped.indexes.contains(&id)
             {
                 continue;
             }
@@ -25026,7 +25027,7 @@ impl Lowerer {
             | TableKind::Sequence
             | TableKind::PropertyGraph => false,
         };
-        is_table && constraints_complete && !self.dropped_tables.contains(&table)
+        is_table && constraints_complete && !self.dropped.tables.contains(&table)
     }
 
     fn find_unique_index(
@@ -25037,7 +25038,7 @@ impl Lowerer {
         let mut found = None;
         for id in self.index.indexes.on_table(table) {
             let index = &self.index.indexes[id];
-            if !index.unique || self.dropped_indexes.contains(&id) || !matches(id, index) {
+            if !index.unique || self.dropped.indexes.contains(&id) || !matches(id, index) {
                 continue;
             }
             if !index.deferrable {
@@ -25241,7 +25242,7 @@ impl Lowerer {
             self.index.constraints.named(name).any(|id| {
                 let owner = self.index.constraints[id].owner;
                 self.constraint_owner_schema(owner) == schema
-                    && !self.dropped_constraints.contains(&id)
+                    && !self.dropped.constraints.contains(&id)
                     && !self.constraint_owner_dropped(owner)
             })
         })
@@ -25286,8 +25287,8 @@ impl Lowerer {
 
     fn constraint_owner_dropped(&self, owner: ConstraintOwner) -> bool {
         match owner {
-            ConstraintOwner::Table(table) => self.dropped_tables.contains(&table),
-            ConstraintOwner::Domain(domain) => self.dropped_types.contains(&domain),
+            ConstraintOwner::Table(table) => self.dropped.tables.contains(&table),
+            ConstraintOwner::Domain(domain) => self.dropped.types.contains(&domain),
         }
     }
 
@@ -25302,7 +25303,7 @@ impl Lowerer {
 
     fn find_constraint(&self, owner: ConstraintOwner, name: Name) -> Option<ConstraintId> {
         self.index.constraints.owned_by(owner).find(|id| {
-            self.index.constraints[*id].name == name && !self.dropped_constraints.contains(id)
+            self.index.constraints[*id].name == name && !self.dropped.constraints.contains(id)
         })
     }
 
@@ -25343,8 +25344,8 @@ impl Lowerer {
                 && trigger.name == name
                 && table.schema == schema
                 && self.visible(table.schema, table.ptr.file_id)
-                && !self.dropped_triggers.contains(&id)
-                && !self.dropped_tables.contains(&trigger.table))
+                && !self.dropped.triggers.contains(&id)
+                && !self.dropped.tables.contains(&trigger.table))
             .then_some(id)
         })
     }
@@ -25357,8 +25358,8 @@ impl Lowerer {
             let table = &self.index.tables[table_id];
             table.schema == schema
                 && self.visible(table.schema, table.ptr.file_id)
-                && !self.dropped_constraints.contains(id)
-                && !self.dropped_tables.contains(&table_id)
+                && !self.dropped.constraints.contains(id)
+                && !self.dropped.tables.contains(&table_id)
         })
     }
 
@@ -25370,14 +25371,14 @@ impl Lowerer {
     fn find_index_in(&self, schema: Name, name: Name) -> Option<IndexId> {
         self.live_named(
             self.index.indexes.qualified(),
-            &self.dropped_indexes,
+            &self.dropped.indexes,
             schema,
             name,
         )
         .find(|id| {
             self.index.indexes[*id]
                 .table
-                .is_none_or(|table| !self.dropped_tables.contains(&table))
+                .is_none_or(|table| !self.dropped.tables.contains(&table))
         })
     }
 
@@ -25387,10 +25388,10 @@ impl Lowerer {
                 self.index.tables.named(schema, name).find(|id| {
                     let table = &self.index.tables[*id];
                     self.visible(table.schema, table.ptr.file_id)
-                        && !self.dropped_tables.contains(id)
+                        && !self.dropped.tables.contains(id)
                         && table
                             .sequence_owner
-                            .is_none_or(|owner| !self.dropped_tables.contains(&owner.table))
+                            .is_none_or(|owner| !self.dropped.tables.contains(&owner.table))
                 })
             })
     }
@@ -28895,7 +28896,7 @@ impl Lowerer {
                     let function = &self.index.functions[*id];
                     (function.kind == FunctionKind::Procedure) == (kind == FunctionKind::Procedure)
                         && self.visible(function.schema, function.ptr.file_id)
-                        && !self.dropped_functions.contains(id)
+                        && !self.dropped.functions.contains(id)
                 })
             })
     }
@@ -28993,7 +28994,7 @@ impl Lowerer {
             .index
             .schemas
             .iter()
-            .filter(|(id, _)| !self.dropped_schemas.contains(id))
+            .filter(|(id, _)| !self.dropped.schemas.contains(id))
             .map(|(_, schema)| schema.name)
             .filter(|schema| {
                 *schema != self.pg_temp
@@ -29006,7 +29007,7 @@ impl Lowerer {
                     let function = &self.index.functions[id];
                     (function.kind == FunctionKind::Procedure) == (kind == FunctionKind::Procedure)
                         && self.visible(function.schema, function.ptr.file_id)
-                        && !self.dropped_functions.contains(&id)
+                        && !self.dropped.functions.contains(&id)
                 })
             });
         let schema = schemas.next()?;
@@ -29163,7 +29164,7 @@ impl Lowerer {
             &self.index,
             self.pg_catalog,
             self.builtin_types,
-            &self.dropped_casts,
+            &self.dropped.casts,
             &self.inheritances,
         )
     }
@@ -29252,7 +29253,7 @@ impl Lowerer {
                 self.index.functions.named(schema, name).find(|id| {
                     let function = &self.index.functions[*id];
                     self.visible(function.schema, function.ptr.file_id)
-                        && !self.dropped_functions.contains(id)
+                        && !self.dropped.functions.contains(id)
                         && accepts(function)
                 })
             })
@@ -29933,7 +29934,7 @@ impl Lowerer {
                 let table = &self.index.tables[id];
                 (lookup.accepts(table.kind)
                     && self.visible(table.schema, table.ptr.file_id)
-                    && !self.dropped_tables.contains(&id))
+                    && !self.dropped.tables.contains(&id))
                 .then_some(table.name)
             });
         find_best_match_for_name_with_substrings(
@@ -29968,7 +29969,7 @@ impl Lowerer {
                     (kind.is_none_or(|kind| ty.kind == kind)
                         && ty.category != Some(TypeCategory::Array)
                         && self.visible(ty.schema, ty.ptr.file_id)
-                        && !self.dropped_types.contains(&id))
+                        && !self.dropped.types.contains(&id))
                     .then_some(SimilarType::Named(ty.name))
                 });
                 let tables = (type_names && schema != self.pg_catalog)
@@ -29978,7 +29979,7 @@ impl Lowerer {
                     .filter_map(|id| {
                         let table = &self.index.tables[id];
                         (self.visible(table.schema, table.ptr.file_id)
-                            && !self.dropped_tables.contains(&id))
+                            && !self.dropped.tables.contains(&id))
                         .then_some(SimilarType::Named(table.name))
                     });
                 types.chain(tables)
@@ -30015,7 +30016,7 @@ impl Lowerer {
                 };
                 (accepts
                     && self.visible(function.schema, function.ptr.file_id)
-                    && !self.dropped_functions.contains(&id))
+                    && !self.dropped.functions.contains(&id))
                 .then_some(function.name)
             });
         find_best_match_for_name(
@@ -30725,7 +30726,7 @@ impl Lowerer {
                 .set_column_owner(columns.range, ColumnOwner::Function(id));
         }
         if rejected {
-            self.dropped_functions.insert(id);
+            self.dropped.functions.insert(id);
         }
         if let Some(replaced) = replaced {
             self.dependencies.add_replacement(replaced, id);
