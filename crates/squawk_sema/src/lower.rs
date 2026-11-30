@@ -38,7 +38,7 @@ use crate::pg_int::{IntInputError, IntType};
 use crate::pg_json::{JsonInputError, JsonType};
 use crate::pg_numeric::{NumericInputError, NumericTypmod};
 use crate::qualified_index::{Qualified, QualifiedIndex};
-use crate::undo::{Identity, OpenSavepoint, OpenTransaction, Snapshot, Undo};
+use crate::undo::{Identity, OpenSavepoint, OpenTransaction, SearchPaths, Snapshot, Undo};
 use squawk_syntax::comments::preceding_comment;
 
 use crate::{
@@ -115,8 +115,10 @@ impl Lowerer {
             generated_refs: vec![],
             function: None,
             known,
-            search_path: default_search_path.clone(),
-            session_search_path: default_search_path,
+            search_path: SearchPaths {
+                current: default_search_path.clone(),
+                session: default_search_path,
+            },
             txn: TransactionState::default(),
             cursors: FxHashMap::default(),
             scalar_sources: FxHashMap::default(),
@@ -431,8 +433,7 @@ pub(crate) struct Lowerer {
     generated_refs: Vec<GeneratedRefs>,
     function: Option<FunctionId>,
     known: WellKnownNames,
-    search_path: SmallVec<[Name; 4]>,
-    session_search_path: SmallVec<[Name; 4]>,
+    search_path: SearchPaths,
     txn: TransactionState,
     cursors: FxHashMap<Name, CursorId>,
     scalar_sources: FxHashMap<SourceId, Ty>,
@@ -3301,7 +3302,9 @@ impl Lowerer {
         let cursors = &self.index.cursors;
         self.cursors.retain(|_, cursor| cursors[*cursor].hold);
         self.txn.undo.clear();
-        self.search_path.clone_from(&self.session_search_path);
+        self.search_path
+            .current
+            .clone_from(&self.search_path.session);
         self.identity = self.session_identity;
         let Some(id) = self.txn.open.take().and_then(|transaction| transaction.id) else {
             return;
@@ -3319,7 +3322,6 @@ impl Lowerer {
     fn snapshot(&self) -> Snapshot {
         Snapshot {
             search_path: self.search_path.clone(),
-            session_search_path: self.session_search_path.clone(),
             identity: self.identity,
             session_identity: self.session_identity,
             undo_len: self.txn.undo.len(),
@@ -3365,8 +3367,6 @@ impl Lowerer {
         let end = self.snapshot();
         self.restore_between(snapshot, &end);
         self.search_path.clone_from(&snapshot.search_path);
-        self.session_search_path
-            .clone_from(&snapshot.session_search_path);
         self.identity = snapshot.identity;
         self.session_identity = snapshot.session_identity;
         self.on_commit_drop.retain(|table| *table < snapshot.tables);
@@ -9700,7 +9700,7 @@ impl Lowerer {
             first.syntax().text_range().start(),
             create_schema.syntax().text_range().end(),
         );
-        let mut search_path = self.search_path.clone();
+        let mut search_path = self.search_path.current.clone();
         search_path.insert(0, name);
         self.with_search_path(&search_path, range, |this| {
             let mut elements: SmallVec<[ast::SchemaElement; 4]> =
@@ -15414,12 +15414,12 @@ impl Lowerer {
     ) {
         let search_path = options
             .and_then(|options| self.lower_func_options(&options))
-            .unwrap_or_else(|| self.search_path.clone());
+            .unwrap_or_else(|| self.search_path.current.clone());
         let outer = self.function.replace(id);
         let has_body = body.is_some();
         if let Some(body) = body {
             let range = body.syntax().text_range();
-            let session_path = self.search_path.clone();
+            let session_path = self.search_path.current.clone();
             self.with_search_path(&session_path, range, |this| match body {
                 ast::RoutineBody::ReturnStmt(return_stmt) => this.lower_return_stmt(&return_stmt),
                 ast::RoutineBody::AtomicBody(body) => {
@@ -15448,12 +15448,16 @@ impl Lowerer {
         range: TextRange,
         f: impl FnOnce(&mut Self),
     ) {
-        let outer_session = std::mem::replace(&mut self.session_search_path, search_path.into());
-        let outer = std::mem::replace(&mut self.search_path, search_path.into());
+        let outer = std::mem::replace(
+            &mut self.search_path,
+            SearchPaths {
+                current: search_path.into(),
+                session: search_path.into(),
+            },
+        );
         self.record_search_path(range.start());
         f(self);
         self.search_path = outer;
-        self.session_search_path = outer_session;
         self.record_search_path(range.end());
     }
 
@@ -15543,7 +15547,7 @@ impl Lowerer {
     fn lower_search_path(&mut self, assignment: ast::ConfigAssignment) -> SmallVec<[Name; 4]> {
         let value = match assignment {
             ast::ConfigAssignment::ToConfigValue(value) => value,
-            ast::ConfigAssignment::FromCurrent(_) => return self.search_path.clone(),
+            ast::ConfigAssignment::FromCurrent(_) => return self.search_path.current.clone(),
         };
         if value.default_token().is_some() {
             return self.default_search_path();
@@ -15633,17 +15637,17 @@ impl Lowerer {
     fn set_search_path(&mut self, path: SmallVec<[Name; 4]>, scope: SearchPathScope) {
         if let SearchPathScope::Transaction = scope {
             if self.txn.open.is_some() {
-                self.search_path = path;
+                self.search_path.current = path;
             }
             return;
         }
-        self.session_search_path.clone_from(&path);
-        self.search_path = path;
+        self.search_path.session.clone_from(&path);
+        self.search_path.current = path;
     }
 
     fn reset_search_path(&mut self) {
-        self.search_path = self.default_search_path();
-        self.session_search_path = self.default_search_path();
+        self.search_path.current = self.default_search_path();
+        self.search_path.session = self.default_search_path();
     }
 
     fn default_search_path(&self) -> SmallVec<[Name; 4]> {
@@ -15767,6 +15771,7 @@ impl Lowerer {
 
     fn default_creation_schema(&self) -> Name {
         self.search_path
+            .current
             .iter()
             .copied()
             .find_map(|schema| {
@@ -25405,24 +25410,32 @@ impl Lowerer {
 
     fn search_path(&self, schema: Option<Name>, lookup: Lookup) -> impl Iterator<Item = Name> {
         let implicit = schema.is_none();
-        let implicit_temp =
-            (implicit && lookup.searches_temp() && !self.search_path.contains(&self.known.pg_temp))
-                .then_some(self.known.pg_temp);
-        let implicit_catalog = (implicit && !self.search_path.contains(&self.known.pg_catalog))
-            .then_some(self.known.pg_catalog);
+        let implicit_temp = (implicit
+            && lookup.searches_temp()
+            && !self.search_path.current.contains(&self.known.pg_temp))
+        .then_some(self.known.pg_temp);
+        let implicit_catalog = (implicit
+            && !self.search_path.current.contains(&self.known.pg_catalog))
+        .then_some(self.known.pg_catalog);
         schema
             .into_iter()
             .chain(implicit_temp)
             .chain(implicit_catalog)
-            .chain(self.search_path.iter().copied().filter_map(move |schema| {
-                if !implicit || (!lookup.searches_temp() && schema == self.known.pg_temp) {
-                    return None;
-                }
-                if schema == self.known.dollar_user {
-                    return self.current_user_schema();
-                }
-                Some(schema)
-            }))
+            .chain(
+                self.search_path
+                    .current
+                    .iter()
+                    .copied()
+                    .filter_map(move |schema| {
+                        if !implicit || (!lookup.searches_temp() && schema == self.known.pg_temp) {
+                            return None;
+                        }
+                        if schema == self.known.dollar_user {
+                            return self.current_user_schema();
+                        }
+                        Some(schema)
+                    }),
+            )
     }
 
     fn live_named<T: Qualified>(
@@ -31377,7 +31390,7 @@ impl Lowerer {
             .index
             .range(InIrFile::new(self.file_id, TextRange::empty(offset)));
         if self.index.search_paths.last().is_some_and(|change| {
-            change.file_id == range.file_id && *change.value.path == *self.search_path
+            change.file_id == range.file_id && *change.value.path == *self.search_path.current
         }) {
             return;
         }
@@ -31385,7 +31398,7 @@ impl Lowerer {
             .search_paths
             .push(range.map(|range| SearchPathChange {
                 start: range.start(),
-                path: self.search_path.as_slice().into(),
+                path: self.search_path.current.as_slice().into(),
             }));
     }
 

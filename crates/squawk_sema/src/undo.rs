@@ -28,6 +28,12 @@ pub(crate) struct OpenSavepoint {
     pub(crate) snapshot: Snapshot,
 }
 
+#[derive(Clone)]
+pub(crate) struct SearchPaths {
+    pub(crate) current: SmallVec<[Name; 4]>,
+    pub(crate) session: SmallVec<[Name; 4]>,
+}
+
 #[derive(Clone, Copy, Default)]
 pub(crate) struct Identity {
     pub(crate) role: Option<Name>,
@@ -36,8 +42,7 @@ pub(crate) struct Identity {
 
 #[derive(Clone)]
 pub(crate) struct Snapshot {
-    pub(crate) search_path: SmallVec<[Name; 4]>,
-    pub(crate) session_search_path: SmallVec<[Name; 4]>,
+    pub(crate) search_path: SearchPaths,
     pub(crate) identity: Identity,
     pub(crate) session_identity: Identity,
     pub(crate) undo_len: usize,
