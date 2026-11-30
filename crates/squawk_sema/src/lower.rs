@@ -106,9 +106,7 @@ impl Lowerer {
             json_paths: vec![],
             from_subqueries: vec![],
             expr_context: ExprContext::Unrestricted,
-            aggregate_calls: vec![],
-            outer_aggregates: vec![],
-            srf_calls: vec![],
+            calls: Calls::default(),
             array_cast: ArrayCast::None,
             foreign_keys: vec![],
             pending_foreign_keys: vec![],
@@ -431,9 +429,7 @@ pub(crate) struct Lowerer {
     json_paths: Vec<JsonPathId>,
     from_subqueries: Vec<FromSubquery>,
     expr_context: ExprContext,
-    aggregate_calls: Vec<AggregateCall>,
-    outer_aggregates: Vec<usize>,
-    srf_calls: Vec<SrfCall>,
+    calls: Calls,
     array_cast: ArrayCast,
     foreign_keys: Vec<ForeignKey>,
     pending_foreign_keys: Vec<PendingForeignKey>,
@@ -1284,9 +1280,7 @@ fn named_type_path(ty: &ast::Type) -> Option<ast::PathRef> {
 impl Lowerer {
     fn lower_stmt(&mut self, stmt: &ast::Stmt) {
         self.record_search_path(stmt.syntax().text_range().start());
-        self.aggregate_calls.clear();
-        self.outer_aggregates.clear();
-        self.srf_calls.clear();
+        self.calls.clear();
         match stmt {
             ast::Stmt::CreateTable(create_table) => {
                 let start = self.index.tables.next_idx();
@@ -12422,11 +12416,7 @@ impl Lowerer {
         let refs = self.index.references.next_idx();
         let stars = self.index.star_columns.next_idx();
         let start = self.index.tables.next_idx();
-        let calls = CallMarks {
-            aggregate: self.aggregate_calls.len(),
-            outer_aggregate: self.outer_aggregates.len(),
-            srf: self.srf_calls.len(),
-        };
+        let calls = self.calls.marks();
         let outer_join_columns = self.join_columns.replace(vec![]);
         let recursive = self.alloc_recursive_view_cte(create_view);
         let query = create_view.query().map(|query| match recursive {
@@ -12556,11 +12546,11 @@ impl Lowerer {
             return None;
         }
         let depth = self.scopes.len() + 1;
-        if self.aggregate_calls[calls.aggregate..]
+        if self.calls.aggregates[calls.aggregate..]
             .iter()
             .any(|call| call.depth == depth)
-            || self.outer_aggregates[calls.outer_aggregate..].contains(&depth)
-            || self.srf_calls[calls.srf..]
+            || self.calls.outer_aggregates[calls.outer_aggregate..].contains(&depth)
+            || self.calls.srfs[calls.srf..]
                 .iter()
                 .any(|call| call.depth == depth)
         {
@@ -18138,13 +18128,13 @@ impl Lowerer {
     }
 
     fn lower_tablesample_arg(&mut self, expr: &ast::Expr) {
-        let srf_calls = self.srf_calls.len();
+        let srf_calls = self.calls.srfs.len();
         self.lower_expr_in(ExprContext::FromFunction, expr);
         let inner = self.contained_set_returning(srf_calls).next();
         if let Some(inner) = inner {
             self.push_error_ptr(inner.ptr, SemaError::TablesampleSetArgument);
         }
-        self.srf_calls.truncate(srf_calls);
+        self.calls.srfs.truncate(srf_calls);
     }
 
     fn lower_tablesample(&mut self, tablesample: &ast::TablesampleClause) {
@@ -19003,7 +18993,7 @@ impl Lowerer {
                     if let ColumnDefs::List(outer) = outer_column_defs {
                         self.push_error(outer.syntax(), SemaError::DuplicateColumnDefList);
                     }
-                    let srf_calls = self.srf_calls.len();
+                    let srf_calls = self.calls.srfs.len();
                     let LoweredCall { args, callee, ty } =
                         self.with_from_function(|this| this.lower_call_with_args(&call));
                     self.check_from_set_returning(srf_calls, Some(&call));
@@ -19087,7 +19077,7 @@ impl Lowerer {
             }
             return self.lower_expanded_unnest(call, &name_ref);
         }
-        let srf_calls = self.srf_calls.len();
+        let srf_calls = self.calls.srfs.len();
         let LoweredCall { args, callee, ty } =
             self.with_from_function(|this| this.lower_call_with_args(call));
         self.check_from_set_returning(srf_calls, Some(call));
@@ -19180,7 +19170,7 @@ impl Lowerer {
         call: &ast::CallExpr,
         name_ref: &ast::NameRef,
     ) -> FunctionSource {
-        let srf_calls = self.srf_calls.len();
+        let srf_calls = self.calls.srfs.len();
         let CallArgs { args, .. } =
             self.with_from_function(|this| this.lower_call_args(call.arg_list()));
         self.check_from_set_returning(srf_calls, None);
@@ -26607,7 +26597,7 @@ impl Lowerer {
                 return ty;
             }
             ast::Expr::CaseExpr(case) => {
-                let srf_calls = self.srf_calls.len();
+                let srf_calls = self.calls.srfs.len();
                 self.lower_case_keywords(case);
                 let operand = case.expr();
                 let operand_ty = match &operand {
@@ -27643,8 +27633,8 @@ impl Lowerer {
 
     fn lower_call_with_args(&mut self, call: &ast::CallExpr) -> LoweredCall {
         let refs = self.index.references.next_idx();
-        let aggregate_calls = self.aggregate_calls.len();
-        let srf_calls = self.srf_calls.len();
+        let aggregate_calls = self.calls.aggregates.len();
+        let srf_calls = self.calls.srfs.len();
         let callee = call.expr();
         let row_source = self.row_source_arg(call);
         let CallArgs {
@@ -27821,9 +27811,9 @@ impl Lowerer {
         let json_aggregate = is_json_aggregate(call).then(|| self.lower_special_fn(call));
         self.check_set_returning_call(call, function, srf_calls);
         if let Some(expr) = call.filter_clause().and_then(|clause| clause.expr()) {
-            let filter_calls = self.aggregate_calls.len();
+            let filter_calls = self.calls.aggregates.len();
             self.lower_condition(ConditionKind::Filter, &expr);
-            self.aggregate_calls.truncate(filter_calls);
+            self.calls.aggregates.truncate(filter_calls);
         }
         self.check_aggregate_call(call, function, refs, aggregate_calls);
         if call.over_clause().is_some()
@@ -28028,7 +28018,7 @@ impl Lowerer {
         if context.allows_set_returning() {
             let ptr = self.ptr(call.syntax());
             let depth = self.scopes.len();
-            self.srf_calls.push(SrfCall { depth, ptr });
+            self.calls.srfs.push(SrfCall { depth, ptr });
         } else {
             self.push_error(
                 call.syntax(),
@@ -28039,7 +28029,7 @@ impl Lowerer {
 
     fn contained_set_returning(&self, start: usize) -> impl Iterator<Item = SrfCall> + '_ {
         let depth = self.scopes.len();
-        self.srf_calls[start..]
+        self.calls.srfs[start..]
             .iter()
             .copied()
             .filter(move |call| call.depth == depth)
@@ -28054,7 +28044,7 @@ impl Lowerer {
         };
         if let Some(inner) = inner {
             self.push_error_ptr(inner.ptr, SemaError::SetReturningFunctionIn { construct });
-            self.srf_calls.truncate(start);
+            self.calls.srfs.truncate(start);
         }
     }
 
@@ -28067,7 +28057,7 @@ impl Lowerer {
         if let Some(inner) = inner {
             self.push_error_ptr(inner.ptr, SemaError::SetReturningFunctionNotTopLevel);
         }
-        self.srf_calls.truncate(start);
+        self.calls.srfs.truncate(start);
     }
 
     fn is_aggregate_call(&self, call: &ast::CallExpr, function: Option<FunctionId>) -> bool {
@@ -28112,7 +28102,7 @@ impl Lowerer {
         };
         let depth = owner.depth;
         if depth != self.scopes.len() {
-            self.outer_aggregates.push(depth);
+            self.calls.outer_aggregates.push(depth);
             if owner.certainty == Certainty::Uncertain {
                 return;
             }
@@ -28129,8 +28119,8 @@ impl Lowerer {
         if let Some(error) = misplaced {
             self.push_error_ptr(ptr, error);
         } else {
-            for index in aggregate_calls..self.aggregate_calls.len() {
-                let inner = self.aggregate_calls[index];
+            for index in aggregate_calls..self.calls.aggregates.len() {
+                let inner = self.calls.aggregates[index];
                 if inner.depth != depth {
                     continue;
                 }
@@ -28147,12 +28137,13 @@ impl Lowerer {
                     (AggregateCallKind::Window, AggregateCallKind::Aggregate) => continue,
                 };
                 self.push_error_ptr(inner.ptr, error);
-                self.aggregate_calls.truncate(aggregate_calls);
+                self.calls.aggregates.truncate(aggregate_calls);
                 return;
             }
         }
-        self.aggregate_calls.truncate(aggregate_calls);
-        self.aggregate_calls
+        self.calls.aggregates.truncate(aggregate_calls);
+        self.calls
+            .aggregates
             .push(AggregateCall { kind, depth, ptr });
     }
 
@@ -31440,6 +31431,29 @@ struct AggregateCall {
     kind: AggregateCallKind,
     depth: usize,
     ptr: InIrFile<SyntaxNodePtr>,
+}
+
+#[derive(Default)]
+struct Calls {
+    aggregates: Vec<AggregateCall>,
+    outer_aggregates: Vec<usize>,
+    srfs: Vec<SrfCall>,
+}
+
+impl Calls {
+    fn clear(&mut self) {
+        self.aggregates.clear();
+        self.outer_aggregates.clear();
+        self.srfs.clear();
+    }
+
+    fn marks(&self) -> CallMarks {
+        CallMarks {
+            aggregate: self.aggregates.len(),
+            outer_aggregate: self.outer_aggregates.len(),
+            srf: self.srfs.len(),
+        }
+    }
 }
 
 #[derive(Clone, Copy)]
