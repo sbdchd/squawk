@@ -30741,7 +30741,7 @@ fn is_search_path(param: Option<ast::ConfigParameterRef>) -> bool {
     param
         .and_then(|param| param.path_ref())
         .and_then(|path| path.unqualified_segment())
-        .is_some_and(|segment| segment.text() == "search_path")
+        .is_some_and(|segment| segment.text().eq_ignore_ascii_case("search_path"))
 }
 
 fn is_temp_schema_alias(schema: &str) -> bool {
