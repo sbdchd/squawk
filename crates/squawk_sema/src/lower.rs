@@ -88,12 +88,14 @@ use crate::{
 
 impl Lowerer {
     pub(crate) fn new(mut index: IndexData) -> Lowerer {
-        let public = index.names.intern("public");
-        let pg_catalog = index.names.intern("pg_catalog");
-        let pg_temp = index.names.intern("pg_temp");
-        let dollar_user = index.names.intern("$user");
-        let default_search_path = smallvec![dollar_user, public];
-        let builtin_types = BuiltinTypes::new(&mut index, pg_catalog);
+        let known = WellKnownNames {
+            public: index.names.intern("public"),
+            pg_catalog: index.names.intern("pg_catalog"),
+            pg_temp: index.names.intern("pg_temp"),
+            dollar_user: index.names.intern("$user"),
+        };
+        let default_search_path = smallvec![known.dollar_user, known.public];
+        let builtin_types = BuiltinTypes::new(&mut index, known.pg_catalog);
         Lowerer {
             index,
             file_id: FileId::Builtins.into(),
@@ -112,10 +114,7 @@ impl Lowerer {
             pending_foreign_keys: vec![],
             generated_refs: vec![],
             function: None,
-            public,
-            pg_catalog,
-            pg_temp,
-            dollar_user,
+            known,
             search_path: default_search_path.clone(),
             session_search_path: default_search_path,
             txn: TransactionState::default(),
@@ -431,10 +430,7 @@ pub(crate) struct Lowerer {
     pending_foreign_keys: Vec<PendingForeignKey>,
     generated_refs: Vec<GeneratedRefs>,
     function: Option<FunctionId>,
-    public: Name,
-    pg_catalog: Name,
-    pg_temp: Name,
-    dollar_user: Name,
+    known: WellKnownNames,
     search_path: SmallVec<[Name; 4]>,
     session_search_path: SmallVec<[Name; 4]>,
     txn: TransactionState,
@@ -476,6 +472,14 @@ pub(crate) struct Lowerer {
     builtin_types: BuiltinTypes,
     transforms: FxHashMap<TransformKey, TransformId>,
     substituted_columns: FxHashMap<SubstitutedColumnsKey, IdxRange<Column>>,
+}
+
+#[derive(Clone, Copy)]
+struct WellKnownNames {
+    public: Name,
+    pg_catalog: Name,
+    pg_temp: Name,
+    dollar_user: Name,
 }
 
 #[derive(Default)]
@@ -2562,7 +2566,7 @@ impl Lowerer {
                 let Some(segment) = path.segment() else {
                     return;
                 };
-                let persistence = if schema == self.pg_temp {
+                let persistence = if schema == self.known.pg_temp {
                     Persistence::Temp
                 } else {
                     Persistence::Permanent
@@ -5692,11 +5696,11 @@ impl Lowerer {
         let tables: SmallVec<[TableId; 4]> = self
             .index
             .tables
-            .in_schema(self.pg_temp)
+            .in_schema(self.known.pg_temp)
             .filter(|&table| {
                 self.index.tables.is_local(table)
                     && !self.dropped.tables.contains(&table)
-                    && self.visible(self.pg_temp, self.index.tables[table].ptr.file_id)
+                    && self.visible(self.known.pg_temp, self.index.tables[table].ptr.file_id)
             })
             .collect();
         for table in tables {
@@ -9759,7 +9763,7 @@ impl Lowerer {
                 continue;
             };
             let name = self.index.schemas[schema].name;
-            if name == self.pg_catalog {
+            if name == self.known.pg_catalog {
                 self.push_error(
                     schema_ref.syntax(),
                     SemaError::RequiredBySystem { schema: name },
@@ -12468,7 +12472,7 @@ impl Lowerer {
         let name = self.intern(&segment.text());
         let schema = match path.qualifier() {
             None if persistence == Persistence::Temp || self.refs_use_temp_relation(refs) => {
-                self.pg_temp
+                self.known.pg_temp
             }
             _ => self.creation_schema(&path),
         };
@@ -12510,7 +12514,7 @@ impl Lowerer {
             .iter()
             .any(|reference| {
                 if let Resolution::Table(table) = self.index.references[reference].resolution {
-                    self.index.tables[table].schema == self.pg_temp
+                    self.index.tables[table].schema == self.known.pg_temp
                 } else {
                     false
                 }
@@ -13448,7 +13452,7 @@ impl Lowerer {
         if ty.kind == TypeKind::Enum {
             return Some(LiteralTarget::Enum(id));
         }
-        if ty.schema != self.pg_catalog {
+        if ty.schema != self.known.pg_catalog {
             return None;
         }
         match self.index.names.resolve(ty.name) {
@@ -13477,7 +13481,7 @@ impl Lowerer {
         if ty.kind == TypeKind::Domain {
             return Typmod::Unspecified;
         }
-        if ty.schema == self.pg_catalog {
+        if ty.schema == self.known.pg_catalog {
             builtin_typmod(self.index.names.resolve(ty.name), &ast_ty)
         } else if ast_ty.arg_list().is_some() {
             Typmod::Unknown
@@ -13529,7 +13533,7 @@ impl Lowerer {
             "default"
         };
         let collation = self.intern(collation);
-        self.find_collation_in(self.pg_catalog, collation)
+        self.find_collation_in(self.known.pg_catalog, collation)
             .map_or(ColumnCollation::Unknown, ColumnCollation::Known)
     }
 
@@ -14441,7 +14445,7 @@ impl Lowerer {
                         subscript = function
                             .and_then(|id| {
                                 let function = &self.index.functions[id];
-                                if function.schema != self.pg_catalog {
+                                if function.schema != self.known.pg_catalog {
                                     return None;
                                 }
                                 match self.index.names.resolve(function.name) {
@@ -14947,7 +14951,7 @@ impl Lowerer {
                 return match path_type.keyword_type_name() {
                     Some(name) => self.lookup_type_name(
                         segment.syntax(),
-                        Some(self.pg_catalog),
+                        Some(self.known.pg_catalog),
                         name,
                         if_missing,
                     ),
@@ -14968,7 +14972,7 @@ impl Lowerer {
                 let Some(name) = ty.builtin_type_name() else {
                     return TypeLookup::Unknown;
                 };
-                (ty.syntax().clone(), Some(self.pg_catalog), name)
+                (ty.syntax().clone(), Some(self.known.pg_catalog), name)
             }
         };
         self.lookup_type_name(&node, schema, name, if_missing)
@@ -14981,7 +14985,7 @@ impl Lowerer {
             return self
                 .lookup_type_name(
                     segment.syntax(),
-                    Some(self.pg_catalog),
+                    Some(self.known.pg_catalog),
                     name,
                     IfMissing::Error,
                 )
@@ -15073,7 +15077,7 @@ impl Lowerer {
 
     fn builtin_ty(&mut self, ty: BuiltinTy) -> Option<Ty> {
         let name = self.intern(ty.name());
-        self.find_type_in(self.pg_catalog, name).map(Ty::Type)
+        self.find_type_in(self.known.pg_catalog, name).map(Ty::Type)
     }
 
     fn literal_type(&mut self, literal: &ast::Literal) -> Option<Ty> {
@@ -15643,7 +15647,7 @@ impl Lowerer {
     }
 
     fn default_search_path(&self) -> SmallVec<[Name; 4]> {
-        smallvec![self.dollar_user, self.public]
+        smallvec![self.known.dollar_user, self.known.public]
     }
 
     fn intern(&mut self, text: &str) -> Name {
@@ -15657,7 +15661,7 @@ impl Lowerer {
 
     fn intern_schema(&mut self, schema: &str) -> Name {
         if is_temp_schema_alias(schema) {
-            return self.pg_temp;
+            return self.known.pg_temp;
         }
         self.intern(schema)
     }
@@ -15766,13 +15770,13 @@ impl Lowerer {
             .iter()
             .copied()
             .find_map(|schema| {
-                if schema == self.dollar_user {
+                if schema == self.known.dollar_user {
                     self.current_user_schema()
                 } else {
-                    (schema != self.pg_temp).then_some(schema)
+                    (schema != self.known.pg_temp).then_some(schema)
                 }
             })
-            .unwrap_or(self.public)
+            .unwrap_or(self.known.public)
     }
 
     fn current_user_schema(&self) -> Option<Name> {
@@ -17020,7 +17024,7 @@ impl Lowerer {
             Ty::Array(_) => true,
             Ty::Type(id) => {
                 self.index.element_type(ty).is_some()
-                    && !(self.index.types[id].schema == self.pg_catalog
+                    && !(self.index.types[id].schema == self.known.pg_catalog
                         && matches!(
                             self.index.names.resolve(self.index.types[id].name),
                             "int2vector" | "oidvector"
@@ -18212,7 +18216,7 @@ impl Lowerer {
 
     fn is_builtin_tablesample_method(&self, function: FunctionId) -> bool {
         let function = &self.index.functions[function];
-        function.schema == self.pg_catalog
+        function.schema == self.known.pg_catalog
             && matches!(
                 self.index.names.resolve(function.name),
                 "bernoulli" | "system"
@@ -19186,8 +19190,12 @@ impl Lowerer {
         let mut items: SmallVec<[FunctionColumns; 4]> = smallvec![];
         for arg in &args {
             let arg = std::slice::from_ref(arg);
-            let resolution =
-                self.find_routine(Some(self.pg_catalog), name, arg, FunctionKind::Function);
+            let resolution = self.find_routine(
+                Some(self.known.pg_catalog),
+                name,
+                arg,
+                FunctionKind::Function,
+            );
             let columns = match resolution {
                 Resolution::Function(function) => {
                     if self.call_returns_anonymous_record(function, arg) {
@@ -22861,7 +22869,7 @@ impl Lowerer {
             .find_map(|schema| self.find_collation_in(schema, name));
         let resolution = match collation {
             Some(collation) => Resolution::Collation(collation),
-            None if schema.is_none_or(|schema| schema == self.pg_catalog)
+            None if schema.is_none_or(|schema| schema == self.known.pg_catalog)
                 && self.index.names.resolve(name).ends_with("-x-icu") =>
             {
                 Resolution::Unknown
@@ -24822,7 +24830,7 @@ impl Lowerer {
             | TableKind::Sequence
             | TableKind::PropertyGraph => false,
         };
-        if !is_table || schema != self.pg_catalog || self.index.tables.is_local(table) {
+        if !is_table || schema != self.known.pg_catalog || self.index.tables.is_local(table) {
             return false;
         }
         if let (Some(on), Some(conflict)) = (on_conflict.on_token(), on_conflict.conflict_token()) {
@@ -25398,19 +25406,19 @@ impl Lowerer {
     fn search_path(&self, schema: Option<Name>, lookup: Lookup) -> impl Iterator<Item = Name> {
         let implicit = schema.is_none();
         let implicit_temp =
-            (implicit && lookup.searches_temp() && !self.search_path.contains(&self.pg_temp))
-                .then_some(self.pg_temp);
-        let implicit_catalog =
-            (implicit && !self.search_path.contains(&self.pg_catalog)).then_some(self.pg_catalog);
+            (implicit && lookup.searches_temp() && !self.search_path.contains(&self.known.pg_temp))
+                .then_some(self.known.pg_temp);
+        let implicit_catalog = (implicit && !self.search_path.contains(&self.known.pg_catalog))
+            .then_some(self.known.pg_catalog);
         schema
             .into_iter()
             .chain(implicit_temp)
             .chain(implicit_catalog)
             .chain(self.search_path.iter().copied().filter_map(move |schema| {
-                if !implicit || (!lookup.searches_temp() && schema == self.pg_temp) {
+                if !implicit || (!lookup.searches_temp() && schema == self.known.pg_temp) {
                     return None;
                 }
-                if schema == self.dollar_user {
+                if schema == self.known.dollar_user {
                     return self.current_user_schema();
                 }
                 Some(schema)
@@ -25431,7 +25439,7 @@ impl Lowerer {
     }
 
     fn visible(&self, schema: Name, file_id: IrFileId) -> bool {
-        schema != self.pg_temp || self.index.file(file_id) == self.index.file(self.file_id)
+        schema != self.known.pg_temp || self.index.file(file_id) == self.index.file(self.file_id)
     }
 
     fn lower_join_condition(
@@ -26817,7 +26825,7 @@ impl Lowerer {
                 .index
                 .names
                 .lookup(column.type_name())
-                .and_then(|name| self.find_type_in(self.pg_catalog, name))
+                .and_then(|name| self.find_type_in(self.known.pg_catalog, name))
                 .map(Ty::Type),
             Resolution::Source(source) => self
                 .scalar_sources
@@ -28642,7 +28650,7 @@ impl Lowerer {
             variadic: false,
         }];
         let callee = self.lower_function_name(
-            Some(self.pg_catalog),
+            Some(self.known.pg_catalog),
             name,
             &args,
             CalleeKind::Plain,
@@ -28833,8 +28841,12 @@ impl Lowerer {
         range: TextRange,
     ) -> Callee {
         let name = self.intern(function.name());
-        let resolution =
-            self.find_routine(Some(self.pg_catalog), name, args, FunctionKind::Function);
+        let resolution = self.find_routine(
+            Some(self.known.pg_catalog),
+            name,
+            args,
+            FunctionKind::Function,
+        );
         let reference = self.add_ref_at(
             name,
             ReferenceKind::Function(RoutineKind::Function),
@@ -28851,9 +28863,12 @@ impl Lowerer {
 
     fn system_call_type(&mut self, function: BuiltinFn, args: &[CallArg]) -> Option<Ty> {
         let name = self.intern(function.name());
-        let Resolution::Function(function) =
-            self.find_routine(Some(self.pg_catalog), name, args, FunctionKind::Function)
-        else {
+        let Resolution::Function(function) = self.find_routine(
+            Some(self.known.pg_catalog),
+            name,
+            args,
+            FunctionKind::Function,
+        ) else {
             return None;
         };
         self.call_type(function, args)
@@ -28997,7 +29012,7 @@ impl Lowerer {
             .filter(|(id, _)| !self.dropped.schemas.contains(id))
             .map(|(_, schema)| schema.name)
             .filter(|schema| {
-                *schema != self.pg_temp
+                *schema != self.known.pg_temp
                     && !self
                         .search_path(None, Lookup::Function)
                         .any(|path| path == *schema)
@@ -29162,7 +29177,7 @@ impl Lowerer {
     fn overloads(&self) -> Overloads<'_> {
         Overloads::new(
             &self.index,
-            self.pg_catalog,
+            self.known.pg_catalog,
             self.builtin_types,
             &self.dropped.casts,
             &self.inheritances,
@@ -29261,7 +29276,7 @@ impl Lowerer {
 
     fn is_sequence_fn(&self, function: FunctionId) -> bool {
         let function = &self.index.functions[function];
-        function.schema == self.pg_catalog
+        function.schema == self.known.pg_catalog
             && matches!(
                 self.index.names.resolve(function.name),
                 "nextval" | "currval" | "setval"
@@ -29315,7 +29330,7 @@ impl Lowerer {
             return;
         };
         let Type { schema, name, .. } = self.index.types[id];
-        if schema != self.pg_catalog {
+        if schema != self.known.pg_catalog {
             return;
         }
         let kind = match self.index.names.resolve(name) {
@@ -29368,7 +29383,7 @@ impl Lowerer {
 
     fn is_set_config(&self, function: FunctionId) -> bool {
         let function = &self.index.functions[function];
-        function.schema == self.pg_catalog
+        function.schema == self.known.pg_catalog
             && self.index.names.resolve(function.name) == "set_config"
     }
 
@@ -29972,7 +29987,7 @@ impl Lowerer {
                         && !self.dropped.types.contains(&id))
                     .then_some(SimilarType::Named(ty.name))
                 });
-                let tables = (type_names && schema != self.pg_catalog)
+                let tables = (type_names && schema != self.known.pg_catalog)
                     .then(|| self.index.tables.in_schema(schema))
                     .into_iter()
                     .flatten()
@@ -30387,7 +30402,7 @@ impl Lowerer {
         let name = self.intern(&segment.text());
         let schema = match path.qualifier().and_then(|qualifier| qualifier.segment()) {
             Some(qualifier) => self.intern_schema(&qualifier.text()),
-            None if persistence == Persistence::Temp => self.pg_temp,
+            None if persistence == Persistence::Temp => self.known.pg_temp,
             None => self.default_creation_schema(),
         };
         self.relation_exists(schema, name)
@@ -30405,7 +30420,7 @@ impl Lowerer {
         let segment = path.segment()?;
         let name = self.intern(&segment.text());
         let schema = match path.qualifier() {
-            None if persistence == Persistence::Temp => self.pg_temp,
+            None if persistence == Persistence::Temp => self.known.pg_temp,
             _ => self.creation_schema(path),
         };
         if if_exists == IfExists::Ignore && self.relation_exists(schema, name) {
