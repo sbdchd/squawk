@@ -47,5 +47,23 @@ select json_object('a': 1 returning text format json encoding utf99);
 
 select percentile_cont(0.5 order by x) within group (order by x) from t;
 
+select * from t as;
+
+select current_date.f(1);
+
+select * from f() with ordinality as where (a, b);
+
+select null[1] from t;
+
 select * from cast;
+
+select ''[];
+
+select * from generate_series(1, 2) as (a);
+
+select * from (values (1)) (x);
+
+select a[] from t;
+
+select f().x;
 

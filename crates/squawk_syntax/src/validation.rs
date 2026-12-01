@@ -112,6 +112,17 @@ pub(crate) fn validate(root: &SyntaxNode, errors: &mut Vec<SyntaxError>) {
                 ast::Do(it) => validate_do(&it, errors),
                 ast::DistinctOn(it) => validate_distinct_on(&it, errors),
                 ast::ExceptTableClause(it) => validate_except_table_clause(&it, errors),
+                ast::FieldExpr(it) => validate_indirection_base(it.base(), errors),
+                ast::IndexExpr(it) => {
+                    validate_indirection_base(it.base(), errors);
+                    if it.index().is_none() {
+                        errors.push(SyntaxError::new(
+                            "expected a subscript",
+                            it.syntax().text_range(),
+                        ));
+                    }
+                },
+                ast::FromAlias(it) => validate_from_alias(&it, errors),
                 ast::FuncOptionList(it) => validate_func_option_list(&it, errors),
                 ast::FunctionFromItem(it) => {
                     validate_function_only(it.only_token(), errors);
@@ -211,6 +222,7 @@ pub(crate) fn validate(root: &SyntaxNode, errors: &mut Vec<SyntaxError>) {
                 ast::Select(it) => validate_select(&it, errors),
                 ast::SelectClause(it) => validate_select_clause(&it, errors),
                 ast::SelectInto(it) => validate_select_into(&it, errors),
+                ast::SliceExpr(it) => validate_indirection_base(it.base(), errors),
                 ast::SetColumnList(it) => validate_set_column_list(&it, errors),
                 ast::SetSingleColumn(it) => validate_set_single_column(&it, errors),
                 ast::ToConfigValue(it) => validate_to_config_value(&it, errors),
@@ -252,6 +264,63 @@ fn validate_except_table_clause(clause: &ast::ExceptTableClause, acc: &mut Vec<S
                 name.syntax().text_range(),
             ));
         }
+    }
+}
+
+fn validate_from_alias(alias: &ast::FromAlias, acc: &mut Vec<SyntaxError>) {
+    if alias.name().is_some()
+        || alias
+            .syntax()
+            .parent()
+            .is_some_and(|parent| parent.kind() == FROM_TABLE)
+    {
+        return;
+    }
+    match alias.columns() {
+        Some(ast::FromAliasColumns::ColumnDefList(_)) if alias.as_token().is_some() => (),
+        Some(ast::FromAliasColumns::ColumnDefList(_) | ast::FromAliasColumns::ColumnList(_))
+        | None => {
+            acc.push(SyntaxError::new(
+                "expected an alias",
+                alias.syntax().text_range(),
+            ));
+        }
+    }
+}
+
+fn validate_indirection_base(base: Option<ast::Expr>, acc: &mut Vec<SyntaxError>) {
+    let Some(base) = base else {
+        return;
+    };
+    let valid = match &base {
+        ast::Expr::NameRef(name_ref) => name_ref
+            .syntax()
+            .first_token()
+            .is_none_or(|token| !is_reserved_keyword(token.kind())),
+        ast::Expr::Literal(lit) => matches!(lit.kind(), Some(LitKind::PositionalParam(_))),
+        ast::Expr::FieldExpr(_)
+        | ast::Expr::IndexExpr(_)
+        | ast::Expr::SliceExpr(_)
+        | ast::Expr::ParenExpr(_) => true,
+        ast::Expr::ArrayExpr(_)
+        | ast::Expr::BetweenExpr(_)
+        | ast::Expr::BinExpr(_)
+        | ast::Expr::CallExpr(_)
+        | ast::Expr::CaseExpr(_)
+        | ast::Expr::CastExpr(_)
+        | ast::Expr::Collate(_)
+        | ast::Expr::PostfixExpr(_)
+        | ast::Expr::PrefixExpr(_)
+        | ast::Expr::TupleExpr(_) => false,
+    };
+    if !valid {
+        acc.push(
+            SyntaxError::new(
+                "expected a column or parenthesized expression before indirection",
+                base.syntax().text_range(),
+            )
+            .with_hint("wrap the expression in parentheses"),
+        );
     }
 }
 

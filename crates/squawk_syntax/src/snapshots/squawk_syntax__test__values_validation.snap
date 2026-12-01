@@ -1,0 +1,28 @@
+---
+source: crates/squawk_syntax/src/test.rs
+input_file: crates/squawk_syntax/test_data/validation/values.sql
+---
+SOURCE_FILE@0..16
+  VALUES@0..15
+    VALUES_KW@0..6 "values"
+    WHITESPACE@6..7 " "
+    ROW_LIST@7..14
+      ROW@7..14
+        L_PAREN@7..8 "("
+        INDEX_EXPR@8..13
+          LITERAL@8..9
+            INT_NUMBER@8..9 "5"
+          L_BRACK@9..10 "["
+          LITERAL@10..12
+            STRING@10..12 "''"
+          R_BRACK@12..13 "]"
+        R_PAREN@13..14 ")"
+    SEMICOLON@14..15 ";"
+  WHITESPACE@15..16 "\n"
+
+error[syntax-error]: expected a column or parenthesized expression before indirection
+  ╭▸ 
+1 │ values (5['']);
+  │         ━
+  │
+  ╰ hint: wrap the expression in parentheses
