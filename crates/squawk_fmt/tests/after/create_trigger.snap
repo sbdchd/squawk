@@ -44,9 +44,8 @@ create trigger a_trigger_with_a_very_long_name
 create constraint trigger constraint_options
   after insert
   on foo
-  not valid
-  no inherit
-  not enforced
+  not deferrable
+  initially immediate
   enforced
   for each row
   execute function foo();
@@ -54,11 +53,10 @@ create constraint trigger constraint_options
 create constraint trigger commented_constraint_options
   after insert
   on foo
-  /*a*/ not /*b*/ valid
-  /*c*/ no /*d*/ inherit
-  /*e*/ not /*f*/ enforced
-  /*g*/ enforced
-  /*h*/ for each row
+  /*a*/ not /*b*/ deferrable
+  /*c*/ initially /*d*/ immediate
+  /*e*/ enforced
+  /*f*/ for each row
   execute function foo();
 
 -- comments in every position

@@ -1580,15 +1580,15 @@ drop function parted_trigfunc();
 --
 -- Constraint triggers
 --
-create constraint trigger crtr
-  after insert on foo not valid
-  for each row execute procedure foo ();
-create constraint trigger crtr
-  after insert on foo no inherit
-  for each row execute procedure foo ();
-create constraint trigger crtr
-  after insert on foo not enforced
-  for each row execute procedure foo ();
+-- create constraint trigger crtr
+--   after insert on foo not valid
+--   for each row execute procedure foo ();
+-- create constraint trigger crtr
+--   after insert on foo no inherit
+--   for each row execute procedure foo ();
+-- create constraint trigger crtr
+--   after insert on foo not enforced
+--   for each row execute procedure foo ();
 
 --
 -- Constraint triggers and partitioned tables

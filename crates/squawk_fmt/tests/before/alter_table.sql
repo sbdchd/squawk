@@ -48,7 +48,7 @@ ALTER /* table */ TABLE /* relation */ child_table /* add */ ADD /* not */ NOT /
 
 ALTER TABLE parent_table ALTER CONSTRAINT source_ordered_constraint /* enforced */ ENFORCED /* not */ NOT /* deferrable */ DEFERRABLE;
 
-ALTER TABLE parent_table ALTER CONSTRAINT invalid_constraint /* not */ NOT /* valid */ VALID;
+ALTER TABLE parent_table ALTER CONSTRAINT invalid_constraint /* no */ NO /* inherit */ INHERIT;
 
 ALTER TABLE comment_test ALTER COLUMN id SET DATA TYPE int COLLATE "C";
 

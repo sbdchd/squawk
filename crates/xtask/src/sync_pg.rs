@@ -78,6 +78,11 @@ const START_END_MARKERS: &[(&str, &str, &str)] = &[
         "-- NOT MATCHED BY TARGET/UPDATE",
         "\tUPDATE SET balance = 0;",
     ),
+    (
+        "triggers.sql",
+        "create constraint trigger crtr",
+        "  for each row execute procedure foo ();",
+    ),
 ];
 
 const AFTER_START_END_MARKERS: &[(&str, &str, &str)] = &[(
@@ -217,7 +222,17 @@ const IGNORED_LINES: &[&str] = &[
     "DO LANGUAGE plpgsql :'dobody';",
     "    Johnny Yuma;",
     "  return query select 10 into no_such_table;",
+    "alter table renameColumn add column y int check (x > 0) not enforced enforced;",
+    "ALTER TABLE unique_tbl ALTER CONSTRAINT unique_tbl_i_key NOT VALID;",
     "copy (select * from test1) from stdin;",
+    "CREATE DOMAIN constraint_enforced_dom AS int CONSTRAINT the_constraint CHECK (value > 0) ENFORCED;",
+    "CREATE DOMAIN constraint_not_enforced_dom AS int CONSTRAINT the_constraint CHECK (value > 0) NOT ENFORCED;",
+    "ALTER DOMAIN constraint_enforced_dom ADD CONSTRAINT the_constraint CHECK (value > 0) ENFORCED;",
+    "ALTER DOMAIN constraint_enforced_dom ADD CONSTRAINT the_constraint CHECK (value > 0) NOT ENFORCED;",
+    "ALTER TABLE fktable ALTER CONSTRAINT fktable_fk_fkey NOT DEFERRABLE INITIALLY DEFERRED;",
+    "ALTER TABLE fktable ALTER CONSTRAINT fktable_fk_fkey NOT VALID;",
+    "ALTER TABLE fktable ALTER CONSTRAINT fktable_fk_fkey ENFORCED NOT ENFORCED;",
+    "CREATE TEMP TABLE fktable2 (fk int references pktable ENFORCED NOT ENFORCED);",
     "CREATE STATISTICS tst FROM sometab;",
     "SELECT * FROM XMLTABLE (ROW () PASSING null COLUMNS v1 timestamp __pg__is_not_null 1) AS f (v1);",
 ];

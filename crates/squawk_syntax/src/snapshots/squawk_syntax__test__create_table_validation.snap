@@ -2,7 +2,7 @@
 source: crates/squawk_syntax/src/test.rs
 input_file: crates/squawk_syntax/test_data/validation/create_table.sql
 ---
-SOURCE_FILE@0..75
+SOURCE_FILE@0..242
   CREATE_TABLE@0..74
     CREATE_KW@0..6 "create"
     WHITESPACE@6..7 " "
@@ -35,8 +35,132 @@ SOURCE_FILE@0..75
       R_PAREN@72..73 ")"
     SEMICOLON@73..74 ";"
   WHITESPACE@74..75 "\n"
+  CREATE_TABLE@75..139
+    CREATE_KW@75..81 "create"
+    WHITESPACE@81..82 " "
+    TABLE_KW@82..87 "table"
+    WHITESPACE@87..88 " "
+    TABLE_NAME@88..89
+      PATH@88..89
+        PATH_SEGMENT@88..89
+          IDENT@88..89 "t"
+    WHITESPACE@89..90 " "
+    TABLE_ARG_LIST@90..138
+      L_PAREN@90..91 "("
+      COLUMN@91..137
+        COLUMN_NAME@91..92
+          IDENT@91..92 "a"
+        WHITESPACE@92..93 " "
+        PATH_TYPE@93..96
+          PATH_REF@93..96
+            PATH_SEGMENT_REF@93..96
+              INT_KW@93..96 "int"
+        WHITESPACE@96..97 " "
+        UNIQUE_CONSTRAINT@97..137
+          UNIQUE_KW@97..103 "unique"
+          WHITESPACE@103..104 " "
+          NOT_DEFERRABLE_CONSTRAINT_OPTION@104..118
+            NOT_KW@104..107 "not"
+            WHITESPACE@107..108 " "
+            DEFERRABLE_KW@108..118 "deferrable"
+          WHITESPACE@118..119 " "
+          INITIALLY_DEFERRED_CONSTRAINT_OPTION@119..137
+            INITIALLY_KW@119..128 "initially"
+            WHITESPACE@128..129 " "
+            DEFERRED_KW@129..137 "deferred"
+      R_PAREN@137..138 ")"
+    SEMICOLON@138..139 ";"
+  WHITESPACE@139..141 "\n\n"
+  CREATE_TABLE@141..200
+    CREATE_KW@141..147 "create"
+    WHITESPACE@147..148 " "
+    TABLE_KW@148..153 "table"
+    WHITESPACE@153..154 " "
+    TABLE_NAME@154..155
+      PATH@154..155
+        PATH_SEGMENT@154..155
+          IDENT@154..155 "t"
+    WHITESPACE@155..156 " "
+    TABLE_ARG_LIST@156..199
+      L_PAREN@156..157 "("
+      COLUMN@157..198
+        COLUMN_NAME@157..158
+          IDENT@157..158 "a"
+        WHITESPACE@158..159 " "
+        PATH_TYPE@159..162
+          PATH_REF@159..162
+            PATH_SEGMENT_REF@159..162
+              INT_KW@159..162 "int"
+        WHITESPACE@162..163 " "
+        CHECK_CONSTRAINT@163..198
+          CHECK_KW@163..168 "check"
+          WHITESPACE@168..169 " "
+          L_PAREN@169..170 "("
+          BIN_EXPR@170..175
+            NAME_REF@170..171
+              IDENT@170..171 "a"
+            WHITESPACE@171..172 " "
+            R_ANGLE@172..173 ">"
+            WHITESPACE@173..174 " "
+            LITERAL@174..175
+              INT_NUMBER@174..175 "0"
+          R_PAREN@175..176 ")"
+          WHITESPACE@176..177 " "
+          ENFORCED@177..185
+            ENFORCED_KW@177..185 "enforced"
+          WHITESPACE@185..186 " "
+          NOT_ENFORCED@186..198
+            NOT_KW@186..189 "not"
+            WHITESPACE@189..190 " "
+            ENFORCED_KW@190..198 "enforced"
+      R_PAREN@198..199 ")"
+    SEMICOLON@199..200 ";"
+  WHITESPACE@200..202 "\n\n"
+  CREATE_TABLE@202..241
+    CREATE_KW@202..208 "create"
+    WHITESPACE@208..209 " "
+    TABLE_KW@209..214 "table"
+    WHITESPACE@214..215 " "
+    TABLE_NAME@215..216
+      PATH@215..216
+        PATH_SEGMENT@215..216
+          IDENT@215..216 "t"
+    WHITESPACE@216..217 " "
+    TABLE_ARG_LIST@217..240
+      L_PAREN@217..218 "("
+      COLUMN@218..239
+        COLUMN_NAME@218..219
+          IDENT@218..219 "a"
+        WHITESPACE@219..220 " "
+        PATH_TYPE@220..223
+          PATH_REF@220..223
+            PATH_SEGMENT_REF@220..223
+              INT_KW@220..223 "int"
+        WHITESPACE@223..224 " "
+        NULL_CONSTRAINT@224..239
+          NULL_KW@224..228 "null"
+          WHITESPACE@228..229 " "
+          NO_INHERIT@229..239
+            NO_KW@229..231 "no"
+            WHITESPACE@231..232 " "
+            INHERIT_KW@232..239 "inherit"
+      R_PAREN@239..240 ")"
+    SEMICOLON@240..241 ";"
+  WHITESPACE@241..242 "\n"
 
 error[syntax-error]: missing column type
   ╭▸ 
 3 │   description
   ╰╴             ━
+error[syntax-error]: `initially deferred` requires `deferrable`
+  ╭▸ 
+6 │ create table t (a int unique not deferrable initially deferred);
+  ╰╴                                            ━━━━━━━━━━━━━━━━━━
+error[syntax-error]: conflicting or redundant options
+  ╭▸ 
+8 │ create table t (a int check (a > 0) enforced not enforced);
+  ╰╴                                             ━━━━━━━━━━━━
+error[syntax-error]: `no inherit` is only allowed on `check` and `not null` constraints
+   ╭▸ 
+10 │ create table t (a int null no inherit);
+   ╰╴                           ━━━━━━━━━━
