@@ -1,0 +1,35 @@
+---
+source: crates/squawk_parser/tests/tests.rs
+input_file: crates/squawk_parser/tests/data/err/alter_type.sql
+---
+SOURCE_FILE
+  ALTER_TYPE
+    ALTER_KW "alter"
+    WHITESPACE " "
+    TYPE_KW "type"
+    WHITESPACE " "
+    TYPE_NAME_REF
+      PATH_REF
+        PATH_SEGMENT_REF
+          IDENT "t"
+    WHITESPACE " "
+    TYPE_RENAME_TO
+      RENAME_KW "rename"
+      WHITESPACE " "
+      TO_KW "to"
+      WHITESPACE " "
+      TYPE_NAME
+        PATH
+          PATH_REF
+            PATH_SEGMENT_REF
+              IDENT "s"
+          DOT "."
+          PATH_SEGMENT
+            IDENT "t"
+    SEMICOLON ";"
+  WHITESPACE "\n\n"
+---
+error[syntax-error]: the new name can't be schema-qualified
+  ╭▸ 
+1 │ alter type t rename to s.t;
+  ╰╴                      ━

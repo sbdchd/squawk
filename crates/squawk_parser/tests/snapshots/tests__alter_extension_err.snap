@@ -36,6 +36,24 @@ SOURCE_FILE
         PROCEDURAL_KW "procedural"
         LANGUAGE_REF
     SEMICOLON ";"
+  WHITESPACE "\n\n"
+  ALTER_EXTENSION
+    ALTER_KW "alter"
+    WHITESPACE " "
+    EXTENSION_KW "extension"
+    WHITESPACE " "
+    EXTENSION_REF
+      IDENT "e"
+    WHITESPACE " "
+    ALTER_EXTENSION_UPDATE
+      UPDATE_KW "update"
+      WHITESPACE " "
+      UPDATE_TO
+        TO_KW "to"
+        WHITESPACE " "
+        LITERAL
+          NATIONAL_STRING "n''"
+    SEMICOLON ";"
   WHITESPACE "\n"
 ---
 error[syntax-error]: expected `language`
@@ -54,3 +72,7 @@ error[syntax-error]: expected name
   ╭▸ 
 3 │ alter extension e drop procedural;
   ╰╴                                 ━
+error[syntax-error]: expected a string literal without a prefix
+  ╭▸ 
+5 │ alter extension e update to n'';
+  ╰╴                           ━

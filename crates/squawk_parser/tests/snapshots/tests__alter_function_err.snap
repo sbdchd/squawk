@@ -1,0 +1,35 @@
+---
+source: crates/squawk_parser/tests/tests.rs
+input_file: crates/squawk_parser/tests/data/err/alter_function.sql
+---
+SOURCE_FILE
+  ALTER_FUNCTION
+    ALTER_KW "alter"
+    WHITESPACE " "
+    FUNCTION_KW "function"
+    WHITESPACE " "
+    FUNCTION_SIG
+      FUNCTION_NAME_REF
+        PATH_REF
+          PATH_SEGMENT_REF
+            IDENT "f"
+    WHITESPACE " "
+    OWNER_TO
+      OWNER_KW "owner"
+      WHITESPACE " "
+      TO_KW "to"
+      WHITESPACE " "
+      ROLE_REF
+        ROLE_NAME_REF
+          IDENT "e"
+  WHITESPACE " "
+  ERROR
+    RESTRICT_KW "restrict"
+  EMPTY_STMT
+    SEMICOLON ";"
+  WHITESPACE "\n"
+---
+error[syntax-error]: expected command, found `restrict`
+  ╭▸ 
+1 │ alter function f owner to e restrict;
+  ╰╴                            ━

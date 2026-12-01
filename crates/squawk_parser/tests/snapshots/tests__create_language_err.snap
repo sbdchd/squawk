@@ -1,0 +1,19 @@
+---
+source: crates/squawk_parser/tests/tests.rs
+input_file: crates/squawk_parser/tests/data/err/create_language.sql
+---
+SOURCE_FILE
+  CREATE_LANGUAGE
+    CREATE_KW "create"
+    WHITESPACE " "
+    PROCEDURAL_KW "procedural"
+    WHITESPACE " "
+    LANGUAGE
+      IDENT "t"
+    SEMICOLON ";"
+  WHITESPACE "\n"
+---
+error[syntax-error]: expected `language`
+  ╭▸ 
+1 │ create procedural t;
+  ╰╴                 ━

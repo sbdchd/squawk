@@ -1164,7 +1164,7 @@ fn type_literal_string(p: &mut Parser<'_>) {
     if let Some(error) = error {
         let m = p.start();
         p.error(error);
-        string_literal(p);
+        let _ = opt_string_literal(p);
         m.complete(p, ERROR);
     } else {
         string_literal(p);
@@ -7282,6 +7282,9 @@ fn rename_to(
     let m = p.start();
     p.bump(RENAME_KW);
     p.expect(TO_KW);
+    if p.nth_at(1, DOT) {
+        p.error("the new name can't be schema-qualified");
+    }
     name(p);
     m.complete(p, kind)
 }
@@ -8289,6 +8292,9 @@ pub(crate) fn opt_string_literal(p: &mut Parser<'_>) -> Option<CompletedMarker> 
 }
 
 fn string_literal(p: &mut Parser<'_>) {
+    if matches!(p.current(), BIT_STRING | HEX_STRING | NATIONAL_STRING) {
+        p.error("expected a string literal without a prefix");
+    }
     if opt_string_literal(p).is_none() {
         p.error("expected string literal");
     }
@@ -8979,9 +8985,9 @@ fn alter_routine(p: &mut Parser<'_>) -> CompletedMarker {
         }
         _ => {
             func_option_list(p, FuncOptionListKind::OptionsOnly);
+            p.eat(RESTRICT_KW);
         }
     }
-    p.eat(RESTRICT_KW);
     p.eat(SEMICOLON);
     m.complete(p, ALTER_ROUTINE)
 }
@@ -9665,9 +9671,9 @@ fn alter_function(p: &mut Parser<'_>) -> CompletedMarker {
         }
         _ => {
             func_option_list(p, FuncOptionListKind::OptionsOnly);
+            p.eat(RESTRICT_KW);
         }
     }
-    p.eat(RESTRICT_KW);
     p.eat(SEMICOLON);
     m.complete(p, ALTER_FUNCTION)
 }
@@ -12904,7 +12910,7 @@ fn create_language(p: &mut Parser<'_>) -> CompletedMarker {
     opt_or_replace(p);
     p.eat(TRUSTED_KW);
     p.eat(PROCEDURAL_KW);
-    p.eat(LANGUAGE_KW);
+    p.expect(LANGUAGE_KW);
     language(p);
     if p.at(HANDLER_KW) {
         handler_clause(p);
