@@ -874,8 +874,7 @@ select
   json_serialize(doc format json returning text format json),
   json_serialize(
     a_very_long_json_serialize_document
-    format json
-    encoding a_very_long_json_encoding_name_that_forces_the_json_format_clause_to_wrap
+    format json encoding utf8
     returning a_very_long_json_serialize_return_type_name_that_forces_returning_to_wrap
       format json
   ),

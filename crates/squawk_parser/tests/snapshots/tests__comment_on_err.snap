@@ -1,0 +1,42 @@
+---
+source: crates/squawk_parser/tests/tests.rs
+input_file: crates/squawk_parser/tests/data/err/comment_on.sql
+---
+SOURCE_FILE
+  COMMENT_ON
+    COMMENT_KW "comment"
+    WHITESPACE " "
+    ON_KW "on"
+    WHITESPACE " "
+    OBJECT_OPERATOR
+      OPERATOR_KW "operator"
+      WHITESPACE " "
+      OP
+        CUSTOM_OP
+          POUND "#"
+          POUND "#"
+          POUND "#"
+      WHITESPACE " "
+      PATH_TYPE
+        PATH_REF
+          PATH_SEGMENT_REF
+            IDENT "int4"
+      COMMA ","
+      WHITESPACE " "
+      PATH_TYPE
+        PATH_REF
+          PATH_SEGMENT_REF
+            IDENT "int8"
+      R_PAREN ")"
+    WHITESPACE " "
+    IS_KW "is"
+    WHITESPACE " "
+    LITERAL
+      STRING "'x'"
+    SEMICOLON ";"
+  WHITESPACE "\n"
+---
+error[syntax-error]: expected `(`
+  ╭▸ 
+1 │ comment on operator ### int4, int8) is 'x';
+  ╰╴                       ━

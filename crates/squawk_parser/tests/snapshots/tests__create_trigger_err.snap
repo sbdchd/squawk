@@ -1,0 +1,45 @@
+---
+source: crates/squawk_parser/tests/tests.rs
+input_file: crates/squawk_parser/tests/data/err/create_trigger.sql
+---
+SOURCE_FILE
+  CREATE_TRIGGER
+    CREATE_KW "create"
+    WHITESPACE " "
+    TRIGGER_KW "trigger"
+    WHITESPACE " "
+    TRIGGER
+      FROM_KW "from"
+    WHITESPACE " "
+    TIMING_AFTER
+      AFTER_KW "after"
+    WHITESPACE " "
+    TRIGGER_EVENT_LIST
+      TRIGGER_EVENT_INSERT
+        INSERT_KW "insert"
+    WHITESPACE " "
+    ON_RELATION
+      ON_KW "on"
+      WHITESPACE " "
+      RELATION_NAME_REF
+        PATH_REF
+          PATH_SEGMENT_REF
+            IDENT "t"
+    WHITESPACE " "
+    EXECUTE_KW "execute"
+    WHITESPACE " "
+    FUNCTION_KW "function"
+    WHITESPACE " "
+    CALL_EXPR
+      NAME_REF
+        IDENT "f"
+      ARG_LIST
+        L_PAREN "("
+        R_PAREN ")"
+    SEMICOLON ";"
+  WHITESPACE "\n"
+---
+error[syntax-error]: `from` is a reserved keyword
+  ╭▸ 
+1 │ create trigger from after insert on t execute function f();
+  ╰╴               ━

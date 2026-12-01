@@ -1,0 +1,26 @@
+---
+source: crates/squawk_syntax/src/test.rs
+input_file: crates/squawk_syntax/test_data/validation/delete.sql
+---
+SOURCE_FILE@0..17
+  DELETE@0..16
+    DELETE_KW@0..6 "delete"
+    WHITESPACE@6..7 " "
+    FROM_KW@7..11 "from"
+    WHITESPACE@11..12 " "
+    RELATION_NAME@12..15
+      RELATION_NAME_REF@12..14
+        PATH_REF@12..14
+          PATH_REF@12..13
+            PATH_SEGMENT_REF@12..13
+              IDENT@12..13 "t"
+          DOT@13..14 "."
+          PATH_SEGMENT_REF@14..14
+      STAR@14..15 "*"
+    SEMICOLON@15..16 ";"
+  WHITESPACE@16..17 "\n"
+
+error[syntax-error]: expected a name after `.`
+  ╭▸ 
+1 │ delete from t.*;
+  ╰╴              ━

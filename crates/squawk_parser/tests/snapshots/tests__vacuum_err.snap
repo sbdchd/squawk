@@ -31,6 +31,41 @@ SOURCE_FILE
             TRUE_KW "true"
       R_PAREN ")"
     SEMICOLON ";"
+  WHITESPACE "\n\n"
+  VACUUM
+    VACUUM_KW "vacuum"
+    WHITESPACE " "
+    VACUUM_OPTION_LIST
+      L_PAREN "("
+      VACUUM_OPTION
+        VACUUM_OPTION_VALUE
+          LITERAL
+            TRUE_KW "true"
+      R_PAREN ")"
+    WHITESPACE " "
+    TABLE_AND_COLUMNS_LIST
+      TABLE_AND_COLUMNS
+        TABLE_RELATION_NAME
+          TABLE_NAME_REF
+            PATH_REF
+              PATH_SEGMENT_REF
+                IDENT "t"
+    SEMICOLON ";"
+  WHITESPACE "\n\n"
+  VACUUM
+    VACUUM_KW "vacuum"
+    WHITESPACE " "
+    VERBOSE_KW "verbose"
+    WHITESPACE " "
+    ANALYSE_KW "analyse"
+    WHITESPACE " "
+    VACUUM_OPTION_LIST
+      L_PAREN "("
+      VACUUM_OPTION
+        VACUUM_OPTION_NAME
+          IDENT "s"
+      R_PAREN ")"
+    SEMICOLON ";"
   WHITESPACE "\n"
 ---
 error[syntax-error]: expected `,`
@@ -41,3 +76,11 @@ error[syntax-error]: expected `,`
   ╭▸ 
 2 │ vacuum (full analyze false skip_locked true);
   ╰╴                          ━
+error[syntax-error]: expected option name
+  ╭▸ 
+4 │ vacuum (true) t;
+  ╰╴        ━
+error[syntax-error]: parenthesized options must directly follow `vacuum`
+  ╭▸ 
+6 │ vacuum verbose analyse (s);
+  ╰╴                      ━

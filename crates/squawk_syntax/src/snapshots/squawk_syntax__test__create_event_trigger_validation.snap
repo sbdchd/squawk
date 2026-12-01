@@ -1,0 +1,70 @@
+---
+source: crates/squawk_syntax/src/test.rs
+input_file: crates/squawk_syntax/test_data/validation/create_event_trigger.sql
+---
+SOURCE_FILE@0..144
+  CREATE_EVENT_TRIGGER@0..66
+    CREATE_KW@0..6 "create"
+    WHITESPACE@6..7 " "
+    EVENT_KW@7..12 "event"
+    WHITESPACE@12..13 " "
+    TRIGGER_KW@13..20 "trigger"
+    WHITESPACE@20..21 " "
+    EVENT_TRIGGER@21..22
+      IDENT@21..22 "e"
+    WHITESPACE@22..23 " "
+    ON_KW@23..25 "on"
+    WHITESPACE@25..26 " "
+    EVENT_TRIGGER_EVENT@26..43
+      IDENT@26..43 "ddl_command_start"
+    WHITESPACE@43..44 " "
+    EXECUTE_KW@44..51 "execute"
+    WHITESPACE@51..52 " "
+    FUNCTION_KW@52..60 "function"
+    WHITESPACE@60..61 " "
+    CALL_EXPR@61..65
+      NAME_REF@61..62
+        IDENT@61..62 "f"
+      ARG_LIST@62..65
+        L_PAREN@62..63 "("
+        ARG@63..64
+          LITERAL@63..64
+            INT_NUMBER@63..64 "1"
+        R_PAREN@64..65 ")"
+    SEMICOLON@65..66 ";"
+  WHITESPACE@66..68 "\n\n"
+  CREATE_EVENT_TRIGGER@68..143
+    CREATE_KW@68..74 "create"
+    WHITESPACE@74..75 " "
+    EVENT_KW@75..80 "event"
+    WHITESPACE@80..81 " "
+    TRIGGER_KW@81..88 "trigger"
+    WHITESPACE@88..89 " "
+    EVENT_TRIGGER@89..90
+      IDENT@89..90 "e"
+    WHITESPACE@90..91 " "
+    ON_KW@91..93 "on"
+    WHITESPACE@93..94 " "
+    EVENT_TRIGGER_EVENT@94..111
+      IDENT@94..111 "ddl_command_start"
+    WHITESPACE@111..112 " "
+    EXECUTE_KW@112..119 "execute"
+    WHITESPACE@119..120 " "
+    FUNCTION_KW@120..128 "function"
+    WHITESPACE@128..129 " "
+    CALL_EXPR@129..142
+      JSON_OBJECT_FN@129..142
+        JSON_OBJECT_KW@129..140 "json_object"
+        L_PAREN@140..141 "("
+        R_PAREN@141..142 ")"
+    SEMICOLON@142..143 ";"
+  WHITESPACE@143..144 "\n"
+
+error[syntax-error]: event trigger functions can't take arguments
+  ╭▸ 
+1 │ create event trigger e on ddl_command_start execute function f(1);
+  ╰╴                                                              ━━━
+error[syntax-error]: expected a function name
+  ╭▸ 
+3 │ create event trigger e on ddl_command_start execute function json_object();
+  ╰╴                                                             ━━━━━━━━━━━━━

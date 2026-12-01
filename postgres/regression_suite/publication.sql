@@ -261,10 +261,10 @@ DROP PUBLICATION regress_pub_forallsequences2;
 DROP PUBLICATION regress_pub_for_allsequences_alltables;
 
 -- fail - Specifying ALL TABLES more than once
-CREATE PUBLICATION regress_pub_for_allsequences_alltables FOR ALL SEQUENCES, ALL TABLES, ALL TABLES;
+-- CREATE PUBLICATION regress_pub_for_allsequences_alltables FOR ALL SEQUENCES, ALL TABLES, ALL TABLES;
 
 -- fail - Specifying ALL SEQUENCES more than once
-CREATE PUBLICATION regress_pub_for_allsequences_alltables FOR ALL SEQUENCES, ALL TABLES, ALL SEQUENCES;
+-- CREATE PUBLICATION regress_pub_for_allsequences_alltables FOR ALL SEQUENCES, ALL TABLES, ALL SEQUENCES;
 
 -- Tests for partitioned tables
 SET client_min_messages = 'ERROR';
@@ -344,7 +344,7 @@ RESET client_min_messages;
 DROP PUBLICATION testpub_syntax2;
 -- fail - schemas don't allow WHERE clause
 SET client_min_messages = 'ERROR';
-CREATE PUBLICATION testpub_syntax3 FOR TABLES IN SCHEMA testpub_rf_schema1 WHERE (a = 123);
+-- CREATE PUBLICATION testpub_syntax3 FOR TABLES IN SCHEMA testpub_rf_schema1 WHERE (a = 123);
 CREATE PUBLICATION testpub_syntax3 FOR TABLES IN SCHEMA testpub_rf_schema1, testpub_rf_schema1 WHERE (a = 123);
 RESET client_min_messages;
 -- fail - duplicate tables are not allowed if that table has any WHERE clause
@@ -1124,10 +1124,10 @@ RESET SEARCH_PATH;
 
 -- check create publication on CURRENT_SCHEMA where TABLE/TABLES in SCHEMA
 -- is not specified
-CREATE PUBLICATION testpub_forschema1 FOR CURRENT_SCHEMA;
+-- CREATE PUBLICATION testpub_forschema1 FOR CURRENT_SCHEMA;
 
 -- check create publication on CURRENT_SCHEMA along with FOR TABLE
-CREATE PUBLICATION testpub_forschema1 FOR TABLE CURRENT_SCHEMA;
+-- CREATE PUBLICATION testpub_forschema1 FOR TABLE CURRENT_SCHEMA;
 
 -- check create publication on a schema that does not exist
 CREATE PUBLICATION testpub_forschema FOR TABLES IN SCHEMA non_existent_schema;
@@ -1270,7 +1270,7 @@ RESET client_min_messages;
 
 -- fail specifying table without any of 'FOR TABLES IN SCHEMA' or
 --'FOR TABLE' or 'FOR ALL TABLES'
-CREATE PUBLICATION testpub_error FOR pub_test2.tbl1;
+-- CREATE PUBLICATION testpub_error FOR pub_test2.tbl1;
 
 DROP VIEW testpub_view;
 

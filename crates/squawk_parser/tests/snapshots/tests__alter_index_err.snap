@@ -19,6 +19,47 @@ SOURCE_FILE
       NO_KW "no"
       EXTENSION_REF
     SEMICOLON ";"
+  WHITESPACE "\n\n"
+  ALTER_INDEX
+    ALTER_KW "alter"
+    WHITESPACE " "
+    INDEX_KW "index"
+    WHITESPACE " "
+    ALL_IN_TABLESPACE
+      ALL_KW "all"
+      WHITESPACE " "
+      IN_KW "in"
+      WHITESPACE " "
+      TABLESPACE_KW "tablespace"
+      WHITESPACE " "
+      TABLESPACE_REF
+        IDENT "x"
+    SEMICOLON ";"
+  WHITESPACE "\n\n"
+  ALTER_INDEX
+    ALTER_KW "alter"
+    WHITESPACE " "
+    INDEX_KW "index"
+    WHITESPACE " "
+    INDEX_REF
+      PATH_REF
+        PATH_SEGMENT_REF
+          IDENT "o"
+    WHITESPACE " "
+    INDEX_RENAME_TO
+      RENAME_KW "rename"
+      WHITESPACE " "
+      TO_KW "to"
+      WHITESPACE " "
+      INDEX
+        PATH
+          PATH_REF
+            PATH_SEGMENT_REF
+              IDENT "o"
+          DOT "."
+          PATH_SEGMENT
+            IDENT "t"
+    SEMICOLON ";"
   WHITESPACE "\n"
 ---
 error[syntax-error]: expected `depends`
@@ -37,3 +78,11 @@ error[syntax-error]: expected name
   ╭▸ 
 2 │ alter index idx no;
   ╰╴                  ━
+error[syntax-error]: expected `set tablespace`
+  ╭▸ 
+4 │ alter index all in tablespace x;
+  ╰╴                               ━
+error[syntax-error]: the new name can't be schema-qualified
+  ╭▸ 
+6 │ alter index o rename to o.t;
+  ╰╴                       ━

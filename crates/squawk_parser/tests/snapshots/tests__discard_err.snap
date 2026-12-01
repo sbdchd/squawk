@@ -1,0 +1,14 @@
+---
+source: crates/squawk_parser/tests/tests.rs
+input_file: crates/squawk_parser/tests/data/err/discard.sql
+---
+SOURCE_FILE
+  DISCARD
+    DISCARD_KW "discard"
+    SEMICOLON ";"
+  WHITESPACE "\n"
+---
+error[syntax-error]: expected `all`, `plans`, `sequences`, or `temp`
+  ╭▸ 
+1 │ discard;
+  ╰╴       ━

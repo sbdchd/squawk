@@ -1,0 +1,28 @@
+---
+source: crates/squawk_parser/tests/tests.rs
+input_file: crates/squawk_parser/tests/data/err/do.sql
+---
+SOURCE_FILE
+  DO
+    DO_KW "do"
+    WHITESPACE " "
+    LITERAL
+      NATIONAL_STRING "N''"
+    SEMICOLON ";"
+  WHITESPACE "\n\n"
+  DO
+    DO_KW "do"
+    WHITESPACE " "
+    LITERAL
+      HEX_STRING "X'1F'"
+    SEMICOLON ";"
+  WHITESPACE "\n"
+---
+error[syntax-error]: expected a string literal without a prefix
+  ╭▸ 
+1 │ do N'';
+  ╰╴  ━
+error[syntax-error]: expected a string literal without a prefix
+  ╭▸ 
+3 │ do X'1F';
+  ╰╴  ━

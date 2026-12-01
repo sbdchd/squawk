@@ -6,11 +6,11 @@ create user app_user;
 
 create user service_user login;
 
-create user u "admin" foo;
+create user u createdb nologin;
 
-create user u "role" foo;
+create user u nologin createdb;
 
-create user u "encrypted" password 'x';
+create user u nosuperuser password 'x';
 
 create user extraordinarily_long_application_reporting_user
   with login

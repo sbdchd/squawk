@@ -1,0 +1,49 @@
+---
+source: crates/squawk_syntax/src/test.rs
+input_file: crates/squawk_syntax/test_data/validation/create_role.sql
+---
+SOURCE_FILE@0..73
+  CREATE_ROLE@0..17
+    CREATE_KW@0..6 "create"
+    WHITESPACE@6..7 " "
+    ROLE_KW@7..11 "role"
+    WHITESPACE@11..12 " "
+    ROLE@12..16
+      NONE_KW@12..16 "none"
+    SEMICOLON@16..17 ";"
+  WHITESPACE@17..19 "\n\n"
+  CREATE_ROLE@19..44
+    CREATE_KW@19..25 "create"
+    WHITESPACE@25..26 " "
+    ROLE_KW@26..30 "role"
+    WHITESPACE@30..31 " "
+    ROLE@31..43
+      CURRENT_USER_KW@31..43 "current_user"
+    SEMICOLON@43..44 ";"
+  WHITESPACE@44..46 "\n\n"
+  CREATE_ROLE@46..72
+    CREATE_KW@46..52 "create"
+    WHITESPACE@52..53 " "
+    ROLE_KW@53..57 "role"
+    WHITESPACE@57..58 " "
+    ROLE@58..67
+      IDENT@58..67 "superuser"
+    WHITESPACE@67..68 " "
+    ROLE_OPTION_LIST@68..71
+      ROLE_OPTION_GENERIC@68..71
+        IDENT@68..71 "foo"
+    SEMICOLON@71..72 ";"
+  WHITESPACE@72..73 "\n"
+
+error[syntax-error]: role name `none` is reserved
+  ╭▸ 
+1 │ create role none;
+  ╰╴            ━━━━
+error[syntax-error]: `current_user` can't be used as a role name
+  ╭▸ 
+3 │ create role current_user;
+  ╰╴            ━━━━━━━━━━━━
+error[syntax-error]: unrecognized role option `foo`
+  ╭▸ 
+5 │ create role superuser foo;
+  ╰╴                      ━━━

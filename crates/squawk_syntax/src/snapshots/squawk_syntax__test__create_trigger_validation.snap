@@ -1,0 +1,115 @@
+---
+source: crates/squawk_syntax/src/test.rs
+input_file: crates/squawk_syntax/test_data/validation/create_trigger.sql
+---
+SOURCE_FILE@0..194
+  CREATE_TRIGGER@0..91
+    CREATE_KW@0..6 "create"
+    WHITESPACE@6..7 " "
+    CONSTRAINT_KW@7..17 "constraint"
+    WHITESPACE@17..18 " "
+    TRIGGER_KW@18..25 "trigger"
+    WHITESPACE@25..26 " "
+    TRIGGER@26..28
+      IDENT@26..28 "tr"
+    WHITESPACE@28..29 " "
+    TIMING_AFTER@29..34
+      AFTER_KW@29..34 "after"
+    WHITESPACE@34..35 " "
+    TRIGGER_EVENT_LIST@35..41
+      TRIGGER_EVENT_INSERT@35..41
+        INSERT_KW@35..41 "insert"
+    WHITESPACE@41..42 " "
+    ON_RELATION@42..46
+      ON_KW@42..44 "on"
+      WHITESPACE@44..45 " "
+      RELATION_NAME_REF@45..46
+        PATH_REF@45..46
+          PATH_SEGMENT_REF@45..46
+            IDENT@45..46 "t"
+    WHITESPACE@46..47 " "
+    NOT_VALID@47..56
+      NOT_KW@47..50 "not"
+      WHITESPACE@50..51 " "
+      VALID_KW@51..56 "valid"
+    WHITESPACE@56..57 " "
+    FOR_EACH_ROW@57..69
+      FOR_KW@57..60 "for"
+      WHITESPACE@60..61 " "
+      EACH_KW@61..65 "each"
+      WHITESPACE@65..66 " "
+      ROW_KW@66..69 "row"
+    WHITESPACE@69..70 " "
+    EXECUTE_KW@70..77 "execute"
+    WHITESPACE@77..78 " "
+    FUNCTION_KW@78..86 "function"
+    WHITESPACE@86..87 " "
+    CALL_EXPR@87..90
+      NAME_REF@87..88
+        IDENT@87..88 "f"
+      ARG_LIST@88..90
+        L_PAREN@88..89 "("
+        R_PAREN@89..90 ")"
+    SEMICOLON@90..91 ";"
+  WHITESPACE@91..93 "\n\n"
+  CREATE_TRIGGER@93..193
+    CREATE_KW@93..99 "create"
+    WHITESPACE@99..100 " "
+    TRIGGER_KW@100..107 "trigger"
+    WHITESPACE@107..108 " "
+    TRIGGER@108..110
+      IDENT@108..110 "tr"
+    WHITESPACE@110..111 " "
+    TIMING_AFTER@111..116
+      AFTER_KW@111..116 "after"
+    WHITESPACE@116..117 " "
+    TRIGGER_EVENT_LIST@117..123
+      TRIGGER_EVENT_DELETE@117..123
+        DELETE_KW@117..123 "delete"
+    WHITESPACE@123..124 " "
+    ON_RELATION@124..128
+      ON_KW@124..126 "on"
+      WHITESPACE@126..127 " "
+      RELATION_NAME_REF@127..128
+        PATH_REF@127..128
+          PATH_SEGMENT_REF@127..128
+            IDENT@127..128 "t"
+    WHITESPACE@128..129 " "
+    DEFERRABLE_CONSTRAINT_OPTION@129..139
+      DEFERRABLE_KW@129..139 "deferrable"
+    WHITESPACE@139..140 " "
+    INITIALLY_DEFERRED_CONSTRAINT_OPTION@140..158
+      INITIALLY_KW@140..149 "initially"
+      WHITESPACE@149..150 " "
+      DEFERRED_KW@150..158 "deferred"
+    WHITESPACE@158..159 " "
+    FOR_EACH_ROW@159..171
+      FOR_KW@159..162 "for"
+      WHITESPACE@162..163 " "
+      EACH_KW@163..167 "each"
+      WHITESPACE@167..168 " "
+      ROW_KW@168..171 "row"
+    WHITESPACE@171..172 " "
+    EXECUTE_KW@172..179 "execute"
+    WHITESPACE@179..180 " "
+    FUNCTION_KW@180..188 "function"
+    WHITESPACE@188..189 " "
+    CALL_EXPR@189..192
+      NAME_REF@189..190
+        IDENT@189..190 "f"
+      ARG_LIST@190..192
+        L_PAREN@190..191 "("
+        R_PAREN@191..192 ")"
+    SEMICOLON@192..193 ";"
+  WHITESPACE@193..194 "\n"
+
+error[syntax-error]: constraint triggers can't be `not valid`
+  ╭▸ 
+1 │ create constraint trigger tr after insert on t not valid for each row execute function f();
+  ╰╴                                               ━━━━━━━━━
+error[syntax-error]: constraint attributes require a constraint trigger
+  ╭▸ 
+3 │ create trigger tr after delete on t deferrable initially deferred for each row execute function f();
+  │                                     ━━━━━━━━━━
+  │
+  ╰ hint: use `create constraint trigger`

@@ -1,0 +1,17 @@
+---
+source: crates/squawk_parser/tests/tests.rs
+input_file: crates/squawk_parser/tests/data/err/move.sql
+---
+SOURCE_FILE
+  MOVE
+    MOVE_KW "move"
+    WHITESPACE " "
+    CURSOR_REF
+      ALL_KW "all"
+    SEMICOLON ";"
+  WHITESPACE "\n"
+---
+error[syntax-error]: `all` is a reserved keyword
+  ╭▸ 
+1 │ move all;
+  ╰╴     ━

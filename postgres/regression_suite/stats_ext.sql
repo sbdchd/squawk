@@ -31,7 +31,7 @@ $$;
 CREATE TABLE ext_stats_test (x text, y int, z int, w xid);
 -- CREATE STATISTICS tst;
 -- CREATE STATISTICS tst ON a, b;
-CREATE STATISTICS tst FROM sometab;
+-- CREATE STATISTICS tst FROM sometab;
 CREATE STATISTICS tst ON a, b FROM nonexistent;
 CREATE STATISTICS tst ON a, b FROM ext_stats_test;
 CREATE STATISTICS tst ON x, x, y FROM ext_stats_test;
@@ -54,8 +54,8 @@ $$ LANGUAGE sql IMMUTABLE STRICT;
 DROP FUNCTION tftest;
 -- incorrect expressions
 CREATE STATISTICS tst ON (y) FROM ext_stats_test; -- single column reference
-CREATE STATISTICS tst ON y + z FROM ext_stats_test; -- missing parentheses
-CREATE STATISTICS tst ON (x, y) FROM ext_stats_test; -- tuple expression
+-- CREATE STATISTICS tst ON y + z FROM ext_stats_test; -- missing parentheses
+-- CREATE STATISTICS tst ON (x, y) FROM ext_stats_test; -- tuple expression
 -- statistics on system column not allowed
 CREATE STATISTICS tst on tableoid from ext_stats_test;
 CREATE STATISTICS tst on (tableoid) from ext_stats_test;

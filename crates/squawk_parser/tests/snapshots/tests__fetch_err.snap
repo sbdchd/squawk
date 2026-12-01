@@ -1,0 +1,36 @@
+---
+source: crates/squawk_parser/tests/tests.rs
+input_file: crates/squawk_parser/tests/data/err/fetch.sql
+---
+SOURCE_FILE
+  FETCH
+    FETCH_KW "fetch"
+    WHITESPACE " "
+    CURSOR_REF
+      ALL_KW "all"
+    SEMICOLON ";"
+  WHITESPACE "\n\n"
+  FETCH
+    FETCH_KW "fetch"
+    WHITESPACE " "
+    PREFIX_EXPR
+      MINUS "-"
+      WHITESPACE " "
+      NAME_REF
+        IDENT "foo"
+    WHITESPACE " "
+    FROM_KW "from"
+    WHITESPACE " "
+    CURSOR_REF
+      IDENT "c"
+    SEMICOLON ";"
+  WHITESPACE "\n"
+---
+error[syntax-error]: `all` is a reserved keyword
+  ╭▸ 
+1 │ fetch all;
+  ╰╴      ━
+error[syntax-error]: expected an integer count
+  ╭▸ 
+3 │ fetch - foo from c;
+  ╰╴     ━

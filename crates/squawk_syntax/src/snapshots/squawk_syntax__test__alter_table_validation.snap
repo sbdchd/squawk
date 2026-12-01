@@ -1,0 +1,120 @@
+---
+source: crates/squawk_syntax/src/test.rs
+input_file: crates/squawk_syntax/test_data/validation/alter_table.sql
+---
+SOURCE_FILE@0..163
+  ALTER_TABLE@0..43
+    ALTER_KW@0..5 "alter"
+    WHITESPACE@5..6 " "
+    TABLE_KW@6..11 "table"
+    WHITESPACE@11..12 " "
+    TABLE_RELATION_NAME@12..13
+      TABLE_NAME_REF@12..13
+        PATH_REF@12..13
+          PATH_SEGMENT_REF@12..13
+            IDENT@12..13 "t"
+    WHITESPACE@13..14 " "
+    ALTER_CONSTRAINT@14..42
+      ALTER_KW@14..19 "alter"
+      WHITESPACE@19..20 " "
+      CONSTRAINT_KW@20..30 "constraint"
+      WHITESPACE@30..31 " "
+      CONSTRAINT_NAME_REF@31..32
+        PATH_REF@31..32
+          PATH_SEGMENT_REF@31..32
+            IDENT@31..32 "c"
+      WHITESPACE@32..33 " "
+      NOT_VALID@33..42
+        NOT_KW@33..36 "not"
+        WHITESPACE@36..37 " "
+        VALID_KW@37..42 "valid"
+    SEMICOLON@42..43 ";"
+  WHITESPACE@43..45 "\n\n"
+  ALTER_TABLE@45..76
+    ALTER_KW@45..50 "alter"
+    WHITESPACE@50..51 " "
+    TABLE_KW@51..56 "table"
+    WHITESPACE@56..57 " "
+    TABLE_RELATION_NAME@57..58
+      TABLE_NAME_REF@57..58
+        PATH_REF@57..58
+          PATH_SEGMENT_REF@57..58
+            IDENT@57..58 "t"
+    WHITESPACE@58..59 " "
+    OWNER_TO@59..75
+      OWNER_KW@59..64 "owner"
+      WHITESPACE@64..65 " "
+      TO_KW@65..67 "to"
+      WHITESPACE@67..68 " "
+      ROLE_REF@68..75
+        GROUP_KW@68..73 "group"
+        WHITESPACE@73..74 " "
+        ROLE_NAME_REF@74..75
+          IDENT@74..75 "r"
+    SEMICOLON@75..76 ";"
+  WHITESPACE@76..78 "\n\n"
+  ALTER_TABLE@78..122
+    ALTER_KW@78..83 "alter"
+    WHITESPACE@83..84 " "
+    TABLE_KW@84..89 "table"
+    WHITESPACE@89..90 " "
+    TABLE_RELATION_NAME@90..91
+      TABLE_NAME_REF@90..91
+        PATH_REF@90..91
+          PATH_SEGMENT_REF@90..91
+            IDENT@90..91 "t"
+    WHITESPACE@91..92 " "
+    DETACH_PARTITION@92..121
+      DETACH_KW@92..98 "detach"
+      WHITESPACE@98..99 " "
+      PARTITION_KW@99..108 "partition"
+      WHITESPACE@108..109 " "
+      TABLE_NAME_REF@109..121
+        PATH_REF@109..121
+          PATH_SEGMENT_REF@109..121
+            CONCURRENTLY_KW@109..121 "concurrently"
+    SEMICOLON@121..122 ";"
+  WHITESPACE@122..124 "\n\n"
+  ALTER_TABLE@124..162
+    ALTER_KW@124..129 "alter"
+    WHITESPACE@129..130 " "
+    TABLE_KW@130..135 "table"
+    WHITESPACE@135..136 " "
+    TABLE_RELATION_NAME@136..137
+      TABLE_NAME_REF@136..137
+        PATH_REF@136..137
+          PATH_SEGMENT_REF@136..137
+            IDENT@136..137 "t"
+    WHITESPACE@137..138 " "
+    ADD_CONSTRAINT@138..161
+      ADD_KW@138..141 "add"
+      WHITESPACE@141..142 " "
+      NOT_NULL_CONSTRAINT@142..161
+        NOT_KW@142..145 "not"
+        WHITESPACE@145..146 " "
+        NULL_KW@146..150 "null"
+        WHITESPACE@150..151 " "
+        COLUMN_NAME_REF@151..153
+          NO_KW@151..153 "no"
+        WHITESPACE@153..154 " "
+        INHERIT@154..161
+          INHERIT_KW@154..161 "inherit"
+    SEMICOLON@161..162 ";"
+  WHITESPACE@162..163 "\n"
+
+error[syntax-error]: constraints can't be altered to be `not valid`
+  ╭▸ 
+1 │ alter table t alter constraint c not valid;
+  ╰╴                                 ━━━━━━━━━
+error[syntax-error]: `group` is only allowed when granting or revoking privileges
+  ╭▸ 
+3 │ alter table t owner to group r;
+  ╰╴                       ━━━━━
+error[syntax-error]: `concurrently` is a reserved keyword
+  ╭▸ 
+5 │ alter table t detach partition concurrently;
+  ╰╴                               ━━━━━━━━━━━━
+error[syntax-error]: `inherit` is only allowed with `alter constraint`
+  ╭▸ 
+7 │ alter table t add not null no inherit;
+  ╰╴                              ━━━━━━━

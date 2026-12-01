@@ -130,7 +130,7 @@ fn insert_on_conflict() {
     assert_snapshot!(check("
 create table t(a int unique, b int);
 insert into t values (1, 2) on conflict (a, z) do nothing;
-insert into t values (1, 2) on conflict (excluded.a) do nothing;
+insert into t values (1, 2) on conflict ((excluded.a)) do nothing;
 insert into t values (1, 2) on conflict (a) where b > 0 do update set b = excluded.b + t.b, z = 1 where excluded.y = 1;
 insert into t values (1, 2) on conflict (a) do update set b = b;
 insert into t values (1, 2) on conflict (a) do update set b = (select b);
@@ -148,8 +148,8 @@ insert into t values (1, 2) on conflict (a) do update set (a, b) = (excluded.a, 
       ╰╴
     error: missing `from` clause entry for table `excluded`
       ╭▸ 
-    4 │ insert into t values (1, 2) on conflict (excluded.a) do nothing;
-      ╰╴                                         ━━━━━━━━
+    4 │ insert into t values (1, 2) on conflict ((excluded.a)) do nothing;
+      ╰╴                                          ━━━━━━━━
     error: column `t.z` does not exist
       ╭▸ 
     5 │ insert into t values (1, 2) on conflict (a) where b > 0 do update set b = excluded.b + t.b, z = 1 where excluded.y = 1;

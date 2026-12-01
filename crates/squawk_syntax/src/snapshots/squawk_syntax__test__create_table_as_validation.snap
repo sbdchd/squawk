@@ -1,0 +1,84 @@
+---
+source: crates/squawk_syntax/src/test.rs
+input_file: crates/squawk_syntax/test_data/validation/create_table_as.sql
+---
+SOURCE_FILE@0..75
+  CREATE_TABLE_AS@0..42
+    CREATE_KW@0..6 "create"
+    WHITESPACE@6..7 " "
+    TABLE_KW@7..12 "table"
+    WHITESPACE@12..13 " "
+    TABLE_NAME@13..14
+      PATH@13..14
+        PATH_SEGMENT@13..14
+          IDENT@13..14 "t"
+    WHITESPACE@14..15 " "
+    TABLE_ARG_LIST@15..26
+      L_PAREN@15..16 "("
+      COLUMN@16..21
+        COLUMN_NAME@16..18
+          IDENT@16..18 "ii"
+        WHITESPACE@18..19 " "
+        PATH_TYPE@19..21
+          PATH_REF@19..21
+            PATH_SEGMENT_REF@19..21
+              IDENT@19..21 "jj"
+      COMMA@21..22 ","
+      WHITESPACE@22..23 " "
+      COLUMN@23..25
+        COLUMN_NAME@23..25
+          IDENT@23..25 "kk"
+      R_PAREN@25..26 ")"
+    WHITESPACE@26..27 " "
+    AS_KW@27..29 "as"
+    WHITESPACE@29..30 " "
+    SELECT@30..41
+      SELECT_CLAUSE@30..41
+        SELECT_KW@30..36 "select"
+        WHITESPACE@36..37 " "
+        TARGET_LIST@37..41
+          TARGET@37..38
+            LITERAL@37..38
+              INT_NUMBER@37..38 "1"
+          COMMA@38..39 ","
+          WHITESPACE@39..40 " "
+          TARGET@40..41
+            LITERAL@40..41
+              INT_NUMBER@40..41 "2"
+    SEMICOLON@41..42 ";"
+  WHITESPACE@42..44 "\n\n"
+  CREATE_TABLE_AS@44..74
+    CREATE_KW@44..50 "create"
+    WHITESPACE@50..51 " "
+    TABLE_KW@51..56 "table"
+    WHITESPACE@56..57 " "
+    TABLE_NAME@57..58
+      PATH@57..58
+        PATH_SEGMENT@57..58
+          IDENT@57..58 "t"
+    WHITESPACE@58..59 " "
+    TABLE_ARG_LIST@59..61
+      L_PAREN@59..60 "("
+      R_PAREN@60..61 ")"
+    WHITESPACE@61..62 " "
+    AS_KW@62..64 "as"
+    WHITESPACE@64..65 " "
+    SELECT@65..73
+      SELECT_CLAUSE@65..73
+        SELECT_KW@65..71 "select"
+        WHITESPACE@71..72 " "
+        TARGET_LIST@72..73
+          TARGET@72..73
+            LITERAL@72..73
+              INT_NUMBER@72..73 "1"
+    SEMICOLON@73..74 ";"
+  WHITESPACE@74..75 "\n"
+
+error[syntax-error]: expected only a column name
+  ╭▸ 
+1 │ create table t (ii jj, kk) as select 1, 2;
+  ╰╴                ━━━━━
+error[syntax-error]: expected at least one column name
+  ╭▸ 
+3 │ create table t () as select 1;
+  ╰╴               ━━

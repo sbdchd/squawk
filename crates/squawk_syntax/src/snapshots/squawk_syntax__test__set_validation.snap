@@ -1,0 +1,90 @@
+---
+source: crates/squawk_syntax/src/test.rs
+input_file: crates/squawk_syntax/test_data/validation/set.sql
+---
+SOURCE_FILE@0..97
+  SET@0..29
+    SET_KW@0..3 "set"
+    WHITESPACE@3..4 " "
+    SET_CONFIG@4..28
+      CONFIG_PARAMETER_REF@4..15
+        PATH_REF@4..15
+          PATH_SEGMENT_REF@4..15
+            IDENT@4..15 "search_path"
+      WHITESPACE@15..16 " "
+      TO_CONFIG_VALUE@16..28
+        EQ@16..17 "="
+        WHITESPACE@17..18 " "
+        LITERAL@18..22
+          NULL_KW@18..22 "null"
+        COMMA@22..23 ","
+        WHITESPACE@23..24 " "
+        LITERAL@24..28
+          NULL_KW@24..28 "null"
+    SEMICOLON@28..29 ";"
+  WHITESPACE@29..31 "\n\n"
+  SET@31..51
+    SET_KW@31..34 "set"
+    WHITESPACE@34..35 " "
+    SET_TIME_ZONE@35..50
+      TIME_KW@35..39 "time"
+      WHITESPACE@39..40 " "
+      ZONE_KW@40..44 "zone"
+      WHITESPACE@44..45 " "
+      CONFIG_VALUE_NAME@45..50
+        ABORT_KW@45..50 "abort"
+    SEMICOLON@50..51 ";"
+  WHITESPACE@51..53 "\n\n"
+  SET@53..72
+    SET_KW@53..56 "set"
+    WHITESPACE@56..57 " "
+    SET_TIME_ZONE@57..71
+      TIME_KW@57..61 "time"
+      WHITESPACE@61..62 " "
+      ZONE_KW@62..66 "zone"
+      WHITESPACE@66..67 " "
+      CONFIG_VALUE_NAME@67..71
+        TIME_KW@67..71 "time"
+    SEMICOLON@71..72 ";"
+  WHITESPACE@72..74 "\n\n"
+  SET@74..96
+    SET_KW@74..77 "set"
+    WHITESPACE@77..78 " "
+    SET_CONFIG@78..95
+      CONFIG_PARAMETER_REF@78..91
+        PATH_REF@78..91
+          PATH_SEGMENT_REF@78..91
+            AUTHORIZATION_KW@78..91 "authorization"
+      WHITESPACE@91..92 " "
+      TO_CONFIG_VALUE@92..95
+        EQ@92..93 "="
+        WHITESPACE@93..94 " "
+        LITERAL@94..95
+          INT_NUMBER@94..95 "1"
+    SEMICOLON@95..96 ";"
+  WHITESPACE@96..97 "\n"
+
+error[syntax-error]: `null` can't be used in a list of values
+  ╭▸ 
+1 │ set search_path = null, null;
+  ╰╴                  ━━━━
+error[syntax-error]: `null` can't be used in a list of values
+  ╭▸ 
+1 │ set search_path = null, null;
+  ╰╴                        ━━━━
+error[syntax-error]: `abort` is not a valid time zone
+  ╭▸ 
+3 │ set time zone abort;
+  │               ━━━━━
+  │
+  ╰ hint: use a string literal
+error[syntax-error]: `time` is not a valid time zone
+  ╭▸ 
+5 │ set time zone time;
+  │               ━━━━
+  │
+  ╰ hint: use a string literal
+error[syntax-error]: `authorization` is a reserved keyword
+  ╭▸ 
+7 │ set authorization = 1;
+  ╰╴    ━━━━━━━━━━━━━

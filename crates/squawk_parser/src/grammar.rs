@@ -1164,7 +1164,7 @@ fn type_literal_string(p: &mut Parser<'_>) {
     if let Some(error) = error {
         let m = p.start();
         p.error(error);
-        string_literal(p);
+        let _ = opt_string_literal(p);
         m.complete(p, ERROR);
     } else {
         string_literal(p);
@@ -3051,6 +3051,14 @@ fn at_field_selection(p: &Parser<'_>) -> bool {
 
 fn field_name(p: &mut Parser<'_>) {
     assert!(p.at(IDENT) || p.at_ts(TYPE_KEYWORDS) || p.at_ts(ALL_KEYWORDS));
+    if p.at(NOT_KW)
+        && matches!(
+            p.nth(1),
+            BETWEEN_KW | IN_KW | LIKE_KW | ILIKE_KW | SIMILAR_KW
+        )
+    {
+        p.error("expected a field name");
+    }
     let m = p.start();
     pg_name(p);
     m.complete(p, NAME_REF);
@@ -3350,6 +3358,11 @@ fn expr_bp(p: &mut Parser<'_>, bp: u8, r: Restrictions) -> Option<(CompletedMark
             continue;
         }
         if matches!(op, IS_KW | IS_NOT | IN_KW | NOT_IN) {
+            if matches!(op, IS_KW | IS_NOT)
+                && !matches!(p.current(), NULL_KW | TRUE_KW | FALSE_KW | UNKNOWN_KW)
+            {
+                p.error("expected `null`, `true`, `false`, or `unknown`");
+            }
             let rhs = if matches!(op, IN_KW | NOT_IN) && !p.at(L_PAREN) {
                 self::lhs(p, r)
             } else {
@@ -3363,6 +3376,9 @@ fn expr_bp(p: &mut Parser<'_>, bp: u8, r: Restrictions) -> Option<(CompletedMark
             continue;
         }
         if matches!(op, COLON_COLON) {
+            if p.at(FORMAT_KW) && p.nth_at(1, JSON_KW) {
+                p.error("expected type name");
+            }
             type_name(p);
             let cast_expr = m.complete(p, CAST_EXPR);
             lhs = postfix_expr(p, cast_expr);
@@ -4467,7 +4483,7 @@ fn xmltable_column_list(p: &mut Parser<'_>) {
 
 fn xmltable_column_el(p: &mut Parser<'_>) {
     let m = p.start();
-    column_name(p);
+    non_reserved_column_name(p);
     if p.eat(FOR_KW) {
         p.expect(ORDINALITY_KW);
     } else {
@@ -4505,6 +4521,7 @@ fn opt_xmltable_column_option_el(p: &mut Parser<'_>) -> Option<CompletedMarker> 
             OPTION_PATH
         }
         IDENT => {
+            p.error("unrecognized column option");
             p.bump(IDENT);
             if expr(p).is_none() {
                 p.error("expected expression");
@@ -4611,7 +4628,9 @@ fn paren_data_source(p: &mut Parser<'_>, in_parens: bool) -> Option<(CompletedMa
 fn merge_using_clause(p: &mut Parser<'_>) {
     let m = p.start();
     p.expect(USING_KW);
-    opt_from_item(p);
+    if opt_from_item(p).is_none() {
+        p.error("expected a data source");
+    }
     if p.at(ON_KW) {
         on_clause(p);
     } else {
@@ -5998,7 +6017,7 @@ fn opt_nulls_not_distinct(p: &mut Parser<'_>) -> Option<CompletedMarker> {
         } else {
             NULLS_DISTINCT
         };
-        p.eat(DISTINCT_KW);
+        p.expect(DISTINCT_KW);
         Some(m.complete(p, kind))
     } else {
         m.abandon(p);
@@ -6916,6 +6935,9 @@ fn drop_table(p: &mut Parser<'_>) -> CompletedMarker {
     p.bump(DROP_KW);
     p.bump(TABLE_KW);
     opt_if_exists(p);
+    if !p.at_ts(PATH_FIRST) {
+        p.error("expected table name");
+    }
     separated(
         p,
         COMMA,
@@ -6960,6 +6982,9 @@ fn partition_item(p: &mut Parser<'_>, part_kind: PartitionItemKind) -> Completed
         escape_disabled: true,
         ..Restrictions::default()
     };
+    if p.at(NULLS_KW) && matches!(p.nth(1), FIRST_KW | LAST_KW) {
+        p.error("expected an expression");
+    }
     if expr_bp(p, 1, r).is_none() {
         p.error("expected an expression");
     }
@@ -7279,6 +7304,9 @@ fn rename_to(
     let m = p.start();
     p.bump(RENAME_KW);
     p.expect(TO_KW);
+    if p.nth_at(1, DOT) {
+        p.error("the new name can't be schema-qualified");
+    }
     name(p);
     m.complete(p, kind)
 }
@@ -7339,6 +7367,12 @@ fn column_name(p: &mut Parser<'_>) {
     m.complete(p, COLUMN_NAME);
 }
 
+fn non_reserved_column_name(p: &mut Parser<'_>) {
+    let m = p.start();
+    non_reserved_name(p);
+    m.complete(p, COLUMN_NAME);
+}
+
 fn column_name_ref(p: &mut Parser<'_>) {
     let m = p.start();
     pg_name(p);
@@ -7385,7 +7419,7 @@ fn opt_config_value_name(p: &mut Parser<'_>) -> bool {
 
 fn constraint_name(p: &mut Parser<'_>) {
     let m = p.start();
-    pg_name(p);
+    non_reserved_name(p);
     m.complete(p, CONSTRAINT_NAME);
 }
 
@@ -7397,7 +7431,7 @@ fn constraint_name_ref(p: &mut Parser<'_>) {
 
 fn cte_name(p: &mut Parser<'_>) {
     let m = p.start();
-    pg_name(p);
+    non_reserved_name(p);
     m.complete(p, CTE_NAME);
 }
 
@@ -7454,7 +7488,7 @@ fn param_name(p: &mut Parser<'_>) {
 
 fn policy(p: &mut Parser<'_>) {
     let m = p.start();
-    pg_name(p);
+    non_reserved_name(p);
     m.complete(p, POLICY);
 }
 
@@ -7608,7 +7642,7 @@ fn view_ref(p: &mut Parser<'_>) {
 
 fn rule(p: &mut Parser<'_>) {
     let m = p.start();
-    pg_name(p);
+    non_reserved_name(p);
     m.complete(p, RULE);
 }
 
@@ -7620,13 +7654,13 @@ fn rule_ref(p: &mut Parser<'_>) {
 
 fn trigger(p: &mut Parser<'_>) {
     let m = p.start();
-    pg_name(p);
+    non_reserved_name(p);
     m.complete(p, TRIGGER);
 }
 
 fn trigger_ref(p: &mut Parser<'_>) {
     let m = p.start();
-    pg_name(p);
+    non_reserved_name(p);
     m.complete(p, TRIGGER_REF);
 }
 
@@ -7680,7 +7714,7 @@ fn type_name_ref(p: &mut Parser<'_>) {
 
 fn channel(p: &mut Parser<'_>) {
     let m = p.start();
-    pg_name(p);
+    non_reserved_name(p);
     m.complete(p, CHANNEL);
 }
 
@@ -7692,19 +7726,19 @@ fn channel_ref(p: &mut Parser<'_>) {
 
 fn cursor(p: &mut Parser<'_>) {
     let m = p.start();
-    pg_name(p);
+    non_reserved_name(p);
     m.complete(p, CURSOR);
 }
 
 fn cursor_ref(p: &mut Parser<'_>) {
     let m = p.start();
-    pg_name(p);
+    non_reserved_name(p);
     m.complete(p, CURSOR_REF);
 }
 
 fn prepared_statement(p: &mut Parser<'_>) {
     let m = p.start();
-    pg_name(p);
+    non_reserved_name(p);
     m.complete(p, PREPARED_STATEMENT);
 }
 
@@ -7716,7 +7750,7 @@ fn prepared_statement_ref(p: &mut Parser<'_>) {
 
 fn savepoint(p: &mut Parser<'_>) {
     let m = p.start();
-    pg_name(p);
+    non_reserved_name(p);
     m.complete(p, SAVEPOINT);
 }
 
@@ -7728,7 +7762,7 @@ fn savepoint_ref(p: &mut Parser<'_>) {
 
 fn window(p: &mut Parser<'_>) {
     let m = p.start();
-    pg_name(p);
+    non_reserved_name(p);
     m.complete(p, WINDOW);
 }
 
@@ -7764,7 +7798,7 @@ fn event_trigger_ref(p: &mut Parser<'_>) {
 
 fn extension(p: &mut Parser<'_>) {
     let m = p.start();
-    pg_name(p);
+    non_reserved_name(p);
     m.complete(p, EXTENSION);
 }
 
@@ -7854,7 +7888,7 @@ fn publication_ref(p: &mut Parser<'_>) {
 
 fn schema(p: &mut Parser<'_>) {
     let m = p.start();
-    pg_name(p);
+    non_reserved_name(p);
     m.complete(p, SCHEMA);
 }
 
@@ -8025,7 +8059,7 @@ fn opt_database_ref(p: &mut Parser<'_>) -> Option<CompletedMarker> {
         return None;
     }
     let m = p.start();
-    pg_name(p);
+    non_reserved_name(p);
     Some(m.complete(p, DATABASE_REF))
 }
 
@@ -8280,6 +8314,9 @@ pub(crate) fn opt_string_literal(p: &mut Parser<'_>) -> Option<CompletedMarker> 
 }
 
 fn string_literal(p: &mut Parser<'_>) {
+    if matches!(p.current(), BIT_STRING | HEX_STRING | NATIONAL_STRING) {
+        p.error("expected a string literal without a prefix");
+    }
     if opt_string_literal(p).is_none() {
         p.error("expected string literal");
     }
@@ -8970,9 +9007,9 @@ fn alter_routine(p: &mut Parser<'_>) -> CompletedMarker {
         }
         _ => {
             func_option_list(p, FuncOptionListKind::OptionsOnly);
+            p.eat(RESTRICT_KW);
         }
     }
-    p.eat(RESTRICT_KW);
     p.eat(SEMICOLON);
     m.complete(p, ALTER_ROUTINE)
 }
@@ -9398,7 +9435,7 @@ fn alter_materialized_view(p: &mut Parser<'_>) -> CompletedMarker {
                 depends_on_extension(p);
             }
             ALTER_KW | CLUSTER_KW | SET_KW | RESET_KW | OWNER_KW => {
-                opt_alter_table_action_list(p);
+                alter_table_action_list(p);
             }
             _ => {
                 p.error("expected `rename`, `set schema`, `depends`, `no depends`, `alter`, `cluster`, `set`, `reset`, or `owner`");
@@ -9424,7 +9461,11 @@ fn depends_on_extension(p: &mut Parser<'_>) {
     m.complete(p, kind);
 }
 
-fn opt_alter_table_action_list(p: &mut Parser<'_>) {
+fn alter_table_action_list(p: &mut Parser<'_>) {
+    if !p.at_ts(ALTER_TABLE_ACTION_FIRST) {
+        p.error("expected an action");
+        return;
+    }
     while !p.at(EOF) {
         if opt_alter_table_action(p).is_none() {
             break;
@@ -9652,9 +9693,9 @@ fn alter_function(p: &mut Parser<'_>) -> CompletedMarker {
         }
         _ => {
             func_option_list(p, FuncOptionListKind::OptionsOnly);
+            p.eat(RESTRICT_KW);
         }
     }
-    p.eat(RESTRICT_KW);
     p.eat(SEMICOLON);
     m.complete(p, ALTER_FUNCTION)
 }
@@ -9711,7 +9752,7 @@ fn alter_foreign_table(p: &mut Parser<'_>) -> CompletedMarker {
             set_schema(p);
         }
         _ => {
-            opt_alter_table_action_list(p);
+            alter_table_action_list(p);
         }
     }
     p.eat(SEMICOLON);
@@ -10383,7 +10424,7 @@ fn alter_default_privileges(p: &mut Parser<'_>) -> CompletedMarker {
             p.expect(TO_KW);
             role_list(p);
             if p.at(WITH_KW) {
-                grant_with_clause(p);
+                grant_with_clause(p, true);
             }
             m.complete(p, GRANT_DEFAULT_PRIVILEGES);
         }
@@ -11198,7 +11239,7 @@ fn alter_type_attribute_action(p: &mut Parser<'_>) {
         p.expect(ATTRIBUTE_KW);
         composite_field_ref(p);
         if p.eat(SET_KW) {
-            p.eat(DATA_KW);
+            p.expect(DATA_KW);
         }
         p.expect(TYPE_KW);
         type_name(p);
@@ -11601,11 +11642,11 @@ fn comment_object(p: &mut Parser<'_>) {
         OPERATOR_KW if !matches!(p.nth(1), CLASS_KW | FAMILY_KW) => {
             p.bump(OPERATOR_KW);
             qual_op(p);
-            p.eat(L_PAREN);
+            p.expect(L_PAREN);
             type_name(p);
             p.expect(COMMA);
             type_name(p);
-            p.eat(R_PAREN);
+            p.expect(R_PAREN);
             Some(OBJECT_OPERATOR)
         }
         POLICY_KW => {
@@ -12504,12 +12545,10 @@ fn create_conversion(p: &mut Parser<'_>) -> CompletedMarker {
 
 fn opt_option_value(p: &mut Parser<'_>) -> bool {
     let m = p.start();
-    if opt_numeric_literal(p).is_none()
-        && opt_string_literal(p).is_none()
-        && !opt_bool_literal(p)
-        && !p.eat(DEFAULT_KW)
-    {
-        if p.at_ts(NON_RESERVED_WORD) {
+    if opt_numeric_literal(p).is_none() && opt_string_literal(p).is_none() && !opt_bool_literal(p) {
+        if p.at(DEFAULT_KW) {
+            p.err_and_bump("`default` isn't a valid option value");
+        } else if p.at_ts(NON_RESERVED_WORD) {
             let m = p.start();
             p.bump_any();
             m.complete(p, OPTION_ITEM_VALUE_NAME);
@@ -12891,7 +12930,7 @@ fn create_language(p: &mut Parser<'_>) -> CompletedMarker {
     opt_or_replace(p);
     p.eat(TRUSTED_KW);
     p.eat(PROCEDURAL_KW);
-    p.eat(LANGUAGE_KW);
+    p.expect(LANGUAGE_KW);
     language(p);
     if p.at(HANDLER_KW) {
         handler_clause(p);
@@ -13522,6 +13561,8 @@ fn create_statistics(p: &mut Parser<'_>) -> CompletedMarker {
             p.error("expected expression");
         }
         m.complete(p, STATISTICS_ON_CLAUSE);
+    } else {
+        p.error("expected `on`");
     }
     statistics_from_table(p);
     p.eat(SEMICOLON);
@@ -14952,6 +14993,15 @@ fn merge_when_clause(p: &mut Parser<'_>) {
     };
     opt_merge_condition(p);
     p.expect(THEN_KW);
+    match (kind, p.current()) {
+        (MERGE_WHEN_NOT_MATCHED_TARGET, UPDATE_KW | DELETE_KW) => {
+            p.error("`not matched` can only `insert` or `do nothing`");
+        }
+        (MERGE_WHEN_MATCHED | MERGE_WHEN_NOT_MATCHED_SOURCE, INSERT_KW) => {
+            p.error("`matched` can only `update`, `delete`, or `do nothing`");
+        }
+        _ => (),
+    }
     merge_action(p);
     m.complete(p, kind);
 }
@@ -14970,9 +15020,9 @@ fn opt_merge_condition(p: &mut Parser<'_>) {
 }
 
 // [ OVERRIDING { SYSTEM | USER } VALUE ]
-fn opt_overriding_clause(p: &mut Parser<'_>) {
+fn opt_overriding_clause(p: &mut Parser<'_>) -> bool {
     if !p.at(OVERRIDING_KW) {
-        return;
+        return false;
     }
     let m = p.start();
     p.bump(OVERRIDING_KW);
@@ -14993,6 +15043,16 @@ fn opt_overriding_clause(p: &mut Parser<'_>) {
             m.abandon(p);
         }
     }
+    true
+}
+
+fn default_values_after(p: &mut Parser<'_>, has_columns: bool, has_overriding: bool) {
+    if has_columns {
+        p.error("`default values` can't follow a column list");
+    } else if has_overriding {
+        p.error("`default values` can't follow `overriding`");
+    }
+    default_values(p);
 }
 
 // DEFAULT VALUES
@@ -15022,14 +15082,14 @@ fn merge_action(p: &mut Parser<'_>) {
         INSERT_KW => {
             p.bump(INSERT_KW);
             // [ ( column_name [, ...] ) ]
-            opt_column_target_list(p);
+            let has_columns = opt_column_target_list(p);
             // [ OVERRIDING { SYSTEM | USER } VALUE ]
-            opt_overriding_clause(p);
+            let has_overriding = opt_overriding_clause(p);
             // { VALUES ( { expression | DEFAULT } [, ...] ) | DEFAULT VALUES }
             if p.at(VALUES_KW) {
                 values(p, None, &SelectRestrictions::none());
             } else if p.at(DEFAULT_KW) {
-                default_values(p);
+                default_values_after(p, has_columns, has_overriding);
             } else {
                 p.error("expected `values` or `default values`");
             }
@@ -15098,7 +15158,7 @@ fn grant(p: &mut Parser<'_>, semi_allowed: bool) -> CompletedMarker {
     // [, ...] | ALL [ PRIVILEGES ] ( column_name [, ...] ) }
     // { { SELECT | INSERT | UPDATE | DELETE | TRUNCATE | REFERENCES | TRIGGER | MAINTAIN }
     //  [, ...] | ALL [ PRIVILEGES ] }
-    privileges(p);
+    let is_all = privileges(p);
     // ON { [ TABLE ] table_name [, ...]
     //      | ALL TABLES IN SCHEMA schema_name [, ...] }
     // ON { SEQUENCE sequence_name [, ...]
@@ -15108,15 +15168,14 @@ fn grant(p: &mut Parser<'_>, semi_allowed: bool) -> CompletedMarker {
     // ON { { FUNCTION | PROCEDURE | ROUTINE } function_name [ ( [ [ argmode ] [ arg_name ] arg_type [, ...] ] ) ] [, ...]
     //       | ALL { FUNCTIONS | PROCEDURES | ROUTINES } IN SCHEMA schema_name [, ...] }
     // ON PARAMETER configuration_parameter [, ...]
-    opt_on_privilege_objects_clause(p);
+    let has_on = on_privilege_objects_clause(p, is_all);
     // TO role_specification [, ...]
     p.expect(TO_KW);
     role_list(p);
-    // TODO: need more validation here
     // [ WITH GRANT OPTION ]
     // [ WITH { ADMIN | INHERIT | SET } { OPTION | TRUE | FALSE } ]
     if p.at(WITH_KW) {
-        grant_with_clause(p);
+        grant_with_clause(p, has_on);
     }
     opt_granted_by(p);
     if semi_allowed {
@@ -15134,7 +15193,7 @@ fn revoke_command_list(p: &mut Parser<'_>) {
     m.complete(p, REVOKE_COMMAND_LIST);
 }
 
-fn grant_with_clause(p: &mut Parser<'_>) {
+fn grant_with_clause(p: &mut Parser<'_>, has_on: bool) {
     let m = p.start();
     p.expect(WITH_KW);
     if p.at(GRANT_KW) {
@@ -15143,6 +15202,9 @@ fn grant_with_clause(p: &mut Parser<'_>) {
         p.expect(OPTION_KW);
         m.complete(p, GRANT_OPTION);
     } else {
+        if has_on {
+            p.error("expected `grant option`");
+        }
         grant_role_option_list(p);
     }
     m.complete(p, GRANT_WITH_CLAUSE);
@@ -15192,13 +15254,18 @@ fn grant_role_option_name(p: &mut Parser<'_>) {
     m.complete(p, GRANT_ROLE_OPTION_NAME);
 }
 
-fn opt_on_privilege_objects_clause(p: &mut Parser<'_>) {
+fn on_privilege_objects_clause(p: &mut Parser<'_>, is_all: bool) -> bool {
     if p.at(ON_KW) {
         let m = p.start();
         p.bump(ON_KW);
         privilege_target(p);
         m.complete(p, ON_PRIVILEGE_OBJECTS_CLAUSE);
+        return true;
     }
+    if is_all {
+        p.error("expected `on`");
+    }
+    false
 }
 
 const PRIVILEGE_TARGET_FOLLOW: TokenSet = TokenSet::new(&[TO_KW, FROM_KW, COMMA, DOT]);
@@ -15382,7 +15449,7 @@ fn revoke(p: &mut Parser<'_>) -> CompletedMarker {
     // idents not purely keywords
     // TODO: we can cleanup this function a lot
     opt_revoke_option_for(p);
-    privileges(p);
+    let is_all = privileges(p);
     // ON { [ TABLE ] table_name [, ...]
     //      | ALL TABLES IN SCHEMA schema_name [, ...] }
     // ON { SEQUENCE sequence_name [, ...]
@@ -15392,7 +15459,7 @@ fn revoke(p: &mut Parser<'_>) -> CompletedMarker {
     // ON { { FUNCTION | PROCEDURE | ROUTINE } function_name [ ( [ [ argmode ] [ arg_name ] arg_type [, ...] ] ) ] [, ...]
     //       | ALL { FUNCTIONS | PROCEDURES | ROUTINES } IN SCHEMA schema_name [, ...] }
     // ON PARAMETER configuration_parameter [, ...]
-    opt_on_privilege_objects_clause(p);
+    on_privilege_objects_clause(p, is_all);
     // FROM role_specification [, ...]
     p.expect(FROM_KW);
     role_list(p);
@@ -15407,7 +15474,7 @@ fn revoke(p: &mut Parser<'_>) -> CompletedMarker {
 // [, ...] | ALL [ PRIVILEGES ] ( column_name [, ...] ) }
 // { { SELECT | INSERT | UPDATE | DELETE | TRUNCATE | REFERENCES | TRIGGER | MAINTAIN }
 //  [, ...] | ALL [ PRIVILEGES ] }
-fn privileges(p: &mut Parser<'_>) {
+fn privileges(p: &mut Parser<'_>) -> bool {
     // ALL [ PRIVILEGES ] [ ( column_name [, ...] ) ]
     if p.at(ALL_KW) {
         let m = p.start();
@@ -15415,9 +15482,14 @@ fn privileges(p: &mut Parser<'_>) {
         p.eat(PRIVILEGES_KW);
         opt_column_ref_list(p);
         m.complete(p, ALL_PRIVILEGES);
-    } else if !p.at(FROM_KW) && !p.at(TO_KW) {
+        return true;
+    }
+    if p.at(FROM_KW) || p.at(TO_KW) {
+        p.error("expected privileges or roles");
+    } else {
         revoke_command_list(p);
     }
+    false
 }
 
 const REVOKE_COMMAND_FIRST: TokenSet = TokenSet::new(&[
@@ -16124,6 +16196,9 @@ fn execute(p: &mut Parser<'_>, semi_allowed: bool) -> CompletedMarker {
     prepared_statement_ref(p);
     // [ ( parameter [, ...] ) ]
     if p.at(L_PAREN) {
+        if matches!(p.nth(1), R_PAREN | STAR) {
+            p.error("expected a parameter");
+        }
         arg_list(p);
     }
     if semi_allowed {
@@ -16138,6 +16213,9 @@ fn prepare(p: &mut Parser<'_>) -> CompletedMarker {
     let m = p.start();
     p.bump(PREPARE_KW);
     prepared_statement(p);
+    if p.at(L_PAREN) && p.nth_at(1, R_PAREN) {
+        p.error("expected a parameter type");
+    }
     opt_param_list(p, ParamKind::TypeOnly);
     p.expect(AS_KW);
     preparable_stmt(p);
@@ -16310,7 +16388,7 @@ fn discard(p: &mut Parser<'_>) -> CompletedMarker {
     assert!(p.at(DISCARD_KW));
     let m = p.start();
     p.bump(DISCARD_KW);
-    opt_discard_target(p);
+    discard_target(p);
     p.eat(SEMICOLON);
     m.complete(p, DISCARD)
 }
@@ -16318,8 +16396,9 @@ fn discard(p: &mut Parser<'_>) -> CompletedMarker {
 const DISCARD_TARGET_FIRST: TokenSet =
     TokenSet::new(&[ALL_KW, PLANS_KW, SEQUENCES_KW, TEMP_KW, TEMPORARY_KW]);
 
-fn opt_discard_target(p: &mut Parser<'_>) {
+fn discard_target(p: &mut Parser<'_>) {
     if !p.at_ts(DISCARD_TARGET_FIRST) {
+        p.error("expected `all`, `plans`, `sequences`, or `temp`");
         return;
     }
     let m = p.start();
@@ -16463,7 +16542,13 @@ fn declare(p: &mut Parser<'_>) -> CompletedMarker {
     m.complete(p, DECLARE)
 }
 
-pub(crate) fn opt_direction(p: &mut Parser<'_>) -> bool {
+#[derive(Clone, Copy, PartialEq, Eq)]
+pub(crate) enum DirectionCount {
+    Integer,
+    Expr,
+}
+
+pub(crate) fn opt_direction(p: &mut Parser<'_>, count: DirectionCount) -> bool {
     match p.current() {
         NEXT_KW => {
             let m = p.start();
@@ -16493,24 +16578,20 @@ pub(crate) fn opt_direction(p: &mut Parser<'_>) -> bool {
         RELATIVE_KW => {
             let m = p.start();
             p.bump(RELATIVE_KW);
-            if b_expr(p).is_none() {
-                p.error("expected count");
-            }
+            direction_count(p, count);
             m.complete(p, RELATIVE);
         }
         ABSOLUTE_KW => {
             let m = p.start();
             p.bump(ABSOLUTE_KW);
-            if b_expr(p).is_none() {
-                p.error("expected count");
-            }
+            direction_count(p, count);
             m.complete(p, ABSOLUTE);
         }
         FORWARD_KW => {
             let m = p.start();
             p.bump(FORWARD_KW);
             if !p.eat(ALL_KW) && (p.at_ts(NUMERIC_FIRST) || p.at(MINUS) || p.at(PLUS)) {
-                let _ = b_expr(p);
+                direction_count(p, count);
             }
             m.complete(p, FORWARD);
         }
@@ -16518,19 +16599,27 @@ pub(crate) fn opt_direction(p: &mut Parser<'_>) -> bool {
             let m = p.start();
             p.bump(BACKWARD_KW);
             if !p.eat(ALL_KW) && (p.at_ts(NUMERIC_FIRST) || p.at(MINUS) || p.at(PLUS)) {
-                let _ = b_expr(p);
+                direction_count(p, count);
             }
             m.complete(p, BACKWARD);
         }
         // count
         _ if p.at_ts(NUMERIC_FIRST) || p.at(MINUS) || p.at(PLUS) => {
-            if b_expr(p).is_none() {
-                p.error("expected count");
-            }
+            direction_count(p, count);
         }
         _ => return false,
     }
     true
+}
+
+fn direction_count(p: &mut Parser<'_>, count: DirectionCount) {
+    let int_at = usize::from(matches!(p.current(), MINUS | PLUS));
+    if count == DirectionCount::Integer && !p.nth_at(int_at, INT_NUMBER) {
+        p.error("expected an integer count");
+    }
+    if b_expr(p).is_none() {
+        p.error("expected count");
+    }
 }
 
 // MOVE [ direction ] [ FROM | IN ] cursor_name
@@ -16554,7 +16643,7 @@ fn move_(p: &mut Parser<'_>) -> CompletedMarker {
     let m = p.start();
     p.bump(MOVE_KW);
     if p.nth_at_ts(1, DIRECTION_FOLLOW) {
-        opt_direction(p);
+        opt_direction(p, DirectionCount::Integer);
     }
     let _ = p.eat(FROM_KW) || p.eat(IN_KW);
     // cursor_name
@@ -16584,7 +16673,7 @@ fn fetch(p: &mut Parser<'_>) -> CompletedMarker {
     let m = p.start();
     p.bump(FETCH_KW);
     if p.nth_at_ts(1, DIRECTION_FOLLOW) {
-        opt_direction(p);
+        opt_direction(p, DirectionCount::Integer);
     }
     let _ = p.eat(FROM_KW) || p.eat(IN_KW);
     // cursor_name
@@ -16659,13 +16748,16 @@ fn vacuum(p: &mut Parser<'_>) -> CompletedMarker {
     let m = p.start();
     p.bump(VACUUM_KW);
     // [ FULL ]
-    p.eat(FULL_KW);
+    let full = p.eat(FULL_KW);
     // [ FREEZE ]
-    p.eat(FREEZE_KW);
+    let freeze = p.eat(FREEZE_KW);
     // [ VERBOSE ]
-    p.eat(VERBOSE_KW);
+    let verbose = p.eat(VERBOSE_KW);
     // [ ANALYZE ]
-    let _ = p.eat(ANALYZE_KW) || p.eat(ANALYSE_KW);
+    let analyze = p.eat(ANALYZE_KW) || p.eat(ANALYSE_KW);
+    if (full || freeze || verbose || analyze) && p.at(L_PAREN) {
+        p.error("parenthesized options must directly follow `vacuum`");
+    }
     opt_vacuum_option_list(p);
     opt_table_and_columns_list(p);
     p.eat(SEMICOLON);
@@ -16745,6 +16837,8 @@ fn opt_vacuum_option(p: &mut Parser<'_>) -> Option<CompletedMarker> {
     // utility_option_name
     if p.at_ts(NON_RESERVED_WORD) || p.at(ANALYZE_KW) || p.at(ANALYSE_KW) || p.at(FORMAT_KW) {
         vacuum_option_name(p);
+    } else {
+        p.error("expected option name");
     }
     opt_vacuum_option_value(p);
     Some(m.complete(p, VACUUM_OPTION))
@@ -17049,7 +17143,8 @@ fn copy(p: &mut Parser<'_>) -> CompletedMarker {
     assert!(p.at(COPY_KW));
     let m = p.start();
     p.bump(COPY_KW);
-    if p.at(L_PAREN) {
+    let is_query = p.at(L_PAREN);
+    if is_query {
         let m = p.start();
         p.bump(L_PAREN);
         preparable_stmt(p);
@@ -17064,7 +17159,7 @@ fn copy(p: &mut Parser<'_>) -> CompletedMarker {
         opt_column_ref_list(p);
         m.complete(p, COPY_TABLE);
     }
-    if p.at(FROM_KW) {
+    if p.at(FROM_KW) && !is_query {
         let m = p.start();
         p.bump(FROM_KW);
         copy_source(p);
@@ -17074,6 +17169,10 @@ fn copy(p: &mut Parser<'_>) -> CompletedMarker {
         p.bump(TO_KW);
         copy_source(p);
         m.complete(p, COPY_TO);
+    } else if is_query {
+        p.error("expected `to`");
+    } else {
+        p.error("expected `from` or `to`");
     }
     p.eat(WITH_KW);
     // [ ( option [, ...] ) ]
@@ -17555,14 +17654,13 @@ fn insert(p: &mut Parser<'_>, m: Option<Marker>, semi_allowed: bool) -> Complete
     // a leading `(` may open a parenthesized query instead of a column list
     let at_values_column =
         p.nth_at(1, VALUES_KW) && matches!(p.nth(2), R_PAREN | COMMA | DOT | L_BRACK);
-    if !(p.at(L_PAREN) && p.nth_at_ts(1, SELECT_FIRST)) || at_values_column {
-        opt_column_target_list(p);
-    }
+    let has_columns = (!(p.at(L_PAREN) && p.nth_at_ts(1, SELECT_FIRST)) || at_values_column)
+        && opt_column_target_list(p);
     // [ OVERRIDING { SYSTEM | USER } VALUE ]
-    opt_overriding_clause(p);
+    let has_overriding = opt_overriding_clause(p);
     // { DEFAULT VALUES | VALUES ( { expression | DEFAULT } [, ...] ) [, ...] | query }
     if p.at(DEFAULT_KW) {
-        default_values(p);
+        default_values_after(p, has_columns, has_overriding);
     } else {
         query(p);
     }
@@ -19048,6 +19146,15 @@ fn opt_ident(p: &mut Parser<'_>) -> bool {
     }
 }
 
+fn non_reserved_name(p: &mut Parser<'_>) {
+    if p.at_ts(RESERVED_KEYWORDS) || p.at_ts(TYPE_FUNC_NAME_KEYWORDS) {
+        p.error(format!("{} is a reserved keyword", p.current()));
+        p.bump_any();
+        return;
+    }
+    pg_name(p);
+}
+
 fn pg_name(p: &mut Parser<'_>) {
     if !p.at_ts(COL_LABEL_FIRST) {
         p.error("expected name");
@@ -19394,7 +19501,7 @@ fn alter_table(p: &mut Parser<'_>) -> CompletedMarker {
     } else {
         opt_if_exists(p);
         table_relation_name(p);
-        opt_alter_table_action_list(p);
+        alter_table_action_list(p);
     }
     p.eat(SEMICOLON);
     m.complete(p, ALTER_TABLE)
@@ -19411,6 +19518,8 @@ fn all_in_tablespace(p: &mut Parser<'_>) {
     opt_owned_by_roles(p);
     if p.at(SET_KW) && p.nth_at(1, TABLESPACE_KW) {
         set_tablespace(p);
+    } else {
+        p.error("expected `set tablespace`");
     }
     opt_nowait(p);
     m.complete(p, ALL_IN_TABLESPACE);
@@ -19701,7 +19810,7 @@ fn opt_alter_table_action(p: &mut Parser<'_>) -> Option<CompletedMarker> {
                 p.eat(COLUMN_KW);
                 opt_if_not_exists(p);
                 // column_name
-                column_name(p);
+                non_reserved_column_name(p);
                 setof_not_allowed(p);
                 type_name(p);
                 opt_storage(p);

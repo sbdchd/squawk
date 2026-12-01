@@ -1,0 +1,30 @@
+---
+source: crates/squawk_parser/tests/tests.rs
+input_file: crates/squawk_parser/tests/data/err/analyze.sql
+---
+SOURCE_FILE
+  ANALYZE
+    ANALYSE_KW "analyse"
+    WHITESPACE " "
+    OPTION_ITEM_LIST
+      L_PAREN "("
+      OPTION_ITEM
+        OPTION_ITEM_KEY
+          IDENT "t"
+        WHITESPACE " "
+        OPTION_ITEM_VALUE
+          ERROR
+            DEFAULT_KW "default"
+      COMMA ","
+      WHITESPACE " "
+      OPTION_ITEM
+        OPTION_ITEM_KEY
+          IDENT "o"
+      R_PAREN ")"
+    SEMICOLON ";"
+  WHITESPACE "\n"
+---
+error[syntax-error]: `default` isn't a valid option value
+  ╭▸ 
+1 │ analyse (t default, o);
+  ╰╴           ━

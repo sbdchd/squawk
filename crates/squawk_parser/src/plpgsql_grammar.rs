@@ -896,7 +896,7 @@ fn move_stmt(p: &mut Parser) {
 }
 
 fn fetch_direction(p: &mut Parser) {
-    let direction = grammar::opt_direction(p);
+    let direction = grammar::opt_direction(p, grammar::DirectionCount::Expr);
     let from_or_in = p.eat(FROM_KW) || p.eat(IN_KW);
     if direction && !from_or_in {
         p.error("expected `from` or `in`");

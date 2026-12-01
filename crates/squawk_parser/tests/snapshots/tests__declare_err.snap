@@ -1,0 +1,30 @@
+---
+source: crates/squawk_parser/tests/tests.rs
+input_file: crates/squawk_parser/tests/data/err/declare.sql
+---
+SOURCE_FILE
+  DECLARE
+    DECLARE_KW "declare"
+    WHITESPACE " "
+    CURSOR
+      SELECT_KW "select"
+    WHITESPACE " "
+    CURSOR_KW "cursor"
+    WHITESPACE " "
+    FOR_KW "for"
+    WHITESPACE " "
+    SELECT
+      SELECT_CLAUSE
+        SELECT_KW "select"
+        WHITESPACE " "
+        TARGET_LIST
+          TARGET
+            LITERAL
+              INT_NUMBER "1"
+    SEMICOLON ";"
+  WHITESPACE "\n"
+---
+error[syntax-error]: `select` is a reserved keyword
+  ╭▸ 
+1 │ declare select cursor for select 1;
+  ╰╴        ━

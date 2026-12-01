@@ -379,7 +379,7 @@ alter table t add column b timestamptz default (now() - interval '1 day');
 
 alter table t add column c int default -1;
 
-alter table t add column d bool default not (true);
+alter table t add column d bool default (not true);
         "#;
 
         lint_ok(sql, Rule::AddingFieldWithDefault);

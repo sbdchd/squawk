@@ -1,0 +1,41 @@
+---
+source: crates/squawk_syntax/src/test.rs
+input_file: crates/squawk_syntax/test_data/validation/create_type.sql
+---
+SOURCE_FILE@0..29
+  CREATE_TYPE@0..28
+    CREATE_KW@0..6 "create"
+    WHITESPACE@6..7 " "
+    TYPE_KW@7..11 "type"
+    WHITESPACE@11..12 " "
+    TYPE_NAME@12..13
+      PATH@12..13
+        PATH_SEGMENT@12..13
+          IDENT@12..13 "t"
+    WHITESPACE@13..14 " "
+    COMPOSITE_TYPE@14..27
+      AS_KW@14..16 "as"
+      WHITESPACE@16..17 " "
+      COMPOSITE_FIELD_LIST@17..27
+        L_PAREN@17..18 "("
+        COMPOSITE_FIELD_DEF@18..23
+          COMPOSITE_FIELD@18..19
+            IDENT@18..19 "a"
+          WHITESPACE@19..20 " "
+          PATH_TYPE@20..23
+            PATH_REF@20..23
+              PATH_SEGMENT_REF@20..23
+                INT_KW@20..23 "int"
+        COMMA@23..24 ","
+        WHITESPACE@24..25 " "
+        COMPOSITE_FIELD_DEF@25..26
+          COMPOSITE_FIELD@25..26
+            IDENT@25..26 "b"
+        R_PAREN@26..27 ")"
+    SEMICOLON@27..28 ";"
+  WHITESPACE@28..29 "\n"
+
+error[syntax-error]: missing attribute type
+  ╭▸ 
+1 │ create type t as (a int, b);
+  ╰╴                          ━

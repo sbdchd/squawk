@@ -143,7 +143,7 @@ COPY x from stdin WITH DELIMITER AS ':' NULL AS E'\\X' ENCODING 'sql_ascii';
 -- 4008:8:Delimiter:\::\:
 \.
 
-COPY x TO stdout WHERE a = 1;
+-- COPY x TO stdout WHERE a = 1;
 COPY x from stdin WHERE a = 50004;
 -- 50003	24	34	44	54
 -- 50004	25	35	45	55

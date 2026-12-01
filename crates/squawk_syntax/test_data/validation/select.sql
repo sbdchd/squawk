@@ -38,3 +38,61 @@ select group by a, order by;
 
 -- trailing ORDER BY comma at EOF
 select 1 order by a,
+
+select json_serialize();
+
+select xmlserialize(document 'x' as text), convert_from('x', 'x'), json_serialize('{}' returning bytea format json encoding utf99);
+
+select json_object('a': 1 returning text format json encoding utf99);
+
+select percentile_cont(0.5 order by x) within group (order by x) from t;
+
+select * from t as;
+
+select current_date.f(1);
+
+select * from f() with ordinality as where (a, b);
+
+select null[1] from t;
+
+select * from cast;
+
+select ''[];
+
+select * from generate_series(1, 2) as (a);
+
+select * from (values (1)) (x);
+
+select a[] from t;
+
+select f().x;
+
+select 1::coalesce;
+
+select * from t tablesample coalesce (1);
+
+select between '';
+
+select localtime();
+
+select localtimestamp();
+
+select current_time();
+
+select current_timestamp();
+
+select * from t tablesample system ();
+
+select 1::precision;
+
+select * from json_table('{}', '$' columns (a exists path '$'));
+
+select json_object '{}';
+
+select <= n;
+
+select f(=> 1);
+
+select a similar to any (array['x']) from t;
+
+select a operator(pg_catalog.~~) 'x' escape '\' from t;

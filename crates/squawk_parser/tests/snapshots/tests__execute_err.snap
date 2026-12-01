@@ -1,0 +1,35 @@
+---
+source: crates/squawk_parser/tests/tests.rs
+input_file: crates/squawk_parser/tests/data/err/execute.sql
+---
+SOURCE_FILE
+  EXECUTE
+    EXECUTE_KW "execute"
+    WHITESPACE " "
+    PREPARED_STATEMENT_REF
+      IDENT "p"
+    ARG_LIST
+      L_PAREN "("
+      STAR "*"
+      R_PAREN ")"
+    SEMICOLON ";"
+  WHITESPACE "\n\n"
+  EXECUTE
+    EXECUTE_KW "execute"
+    WHITESPACE " "
+    PREPARED_STATEMENT_REF
+      IDENT "p"
+    ARG_LIST
+      L_PAREN "("
+      R_PAREN ")"
+    SEMICOLON ";"
+  WHITESPACE "\n"
+---
+error[syntax-error]: expected a parameter
+  ╭▸ 
+1 │ execute p(*);
+  ╰╴         ━
+error[syntax-error]: expected a parameter
+  ╭▸ 
+3 │ execute p();
+  ╰╴         ━

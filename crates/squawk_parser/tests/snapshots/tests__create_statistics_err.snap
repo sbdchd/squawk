@@ -1,0 +1,29 @@
+---
+source: crates/squawk_parser/tests/tests.rs
+input_file: crates/squawk_parser/tests/data/err/create_statistics.sql
+---
+SOURCE_FILE
+  CREATE_STATISTICS
+    CREATE_KW "create"
+    WHITESPACE " "
+    STATISTICS_KW "statistics"
+    WHITESPACE " "
+    STATISTICS
+      PATH
+        PATH_SEGMENT
+          IDENT "tst"
+    WHITESPACE " "
+    FROM_TABLE
+      FROM_KW "from"
+      WHITESPACE " "
+      TABLE_NAME_REF
+        PATH_REF
+          PATH_SEGMENT_REF
+            IDENT "t"
+    SEMICOLON ";"
+  WHITESPACE "\n"
+---
+error[syntax-error]: expected `on`
+  ╭▸ 
+1 │ create statistics tst from t;
+  ╰╴                     ━

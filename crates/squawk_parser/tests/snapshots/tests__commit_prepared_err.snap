@@ -1,0 +1,19 @@
+---
+source: crates/squawk_parser/tests/tests.rs
+input_file: crates/squawk_parser/tests/data/err/commit_prepared.sql
+---
+SOURCE_FILE
+  COMMIT_PREPARED
+    COMMIT_KW "commit"
+    WHITESPACE " "
+    PREPARED_KW "prepared"
+    WHITESPACE " "
+    LITERAL
+      NATIONAL_STRING "N'x'"
+    SEMICOLON ";"
+  WHITESPACE "\n"
+---
+error[syntax-error]: expected a string literal without a prefix
+  ╭▸ 
+1 │ commit prepared N'x';
+  ╰╴               ━

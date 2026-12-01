@@ -1208,7 +1208,7 @@ alter table only renameColumn add column x int;
 alter table renameColumn add column x int check (x > 0) not enforced;
 
 -- this should fail
-alter table renameColumn add column y int check (x > 0) not enforced enforced;
+-- alter table renameColumn add column y int check (x > 0) not enforced enforced;
 
 -- Test corner cases in dropping of inherited columns
 

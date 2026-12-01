@@ -1,0 +1,77 @@
+---
+source: crates/squawk_parser/tests/tests.rs
+input_file: crates/squawk_parser/tests/data/err/grant.sql
+---
+SOURCE_FILE
+  GRANT
+    GRANT_KW "grant"
+    WHITESPACE " "
+    ALL_PRIVILEGES
+      ALL_KW "all"
+    WHITESPACE " "
+    TO_KW "to"
+    WHITESPACE " "
+    ROLE_REF_LIST
+      ROLE_REF
+        ROLE_NAME_REF
+          IDENT "x"
+    SEMICOLON ";"
+  WHITESPACE "\n\n"
+  GRANT
+    GRANT_KW "grant"
+    WHITESPACE " "
+    TO_KW "to"
+    WHITESPACE " "
+    ROLE_REF_LIST
+      ROLE_REF
+        ROLE_NAME_REF
+          IDENT "r"
+    SEMICOLON ";"
+  WHITESPACE "\n\n"
+  GRANT
+    GRANT_KW "grant"
+    WHITESPACE " "
+    REVOKE_COMMAND_LIST
+      REVOKE_COMMAND
+        SELECT_KW "select"
+    WHITESPACE " "
+    ON_PRIVILEGE_OBJECTS_CLAUSE
+      ON_KW "on"
+      WHITESPACE " "
+      PRIVILEGE_DEFAULT
+        RELATION_NAME_REF
+          PATH_REF
+            PATH_SEGMENT_REF
+              IDENT "t"
+    WHITESPACE " "
+    TO_KW "to"
+    WHITESPACE " "
+    ROLE_REF_LIST
+      ROLE_REF
+        ROLE_NAME_REF
+          IDENT "r"
+    WHITESPACE " "
+    GRANT_WITH_CLAUSE
+      WITH_KW "with"
+      WHITESPACE " "
+      GRANT_ROLE_OPTION_LIST
+        GRANT_ROLE_OPTION
+          GRANT_ROLE_OPTION_NAME
+            IDENT "foo"
+          WHITESPACE " "
+          OPTION_KW "option"
+    SEMICOLON ";"
+  WHITESPACE "\n"
+---
+error[syntax-error]: expected `on`
+  ╭▸ 
+1 │ grant all to x;
+  ╰╴         ━
+error[syntax-error]: expected privileges or roles
+  ╭▸ 
+3 │ grant to r;
+  ╰╴     ━
+error[syntax-error]: expected `grant option`
+  ╭▸ 
+5 │ grant select on t to r with foo option;
+  ╰╴                           ━

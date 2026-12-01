@@ -222,6 +222,32 @@ SOURCE_FILE
     WHITESPACE " "
     VALUES
       VALUES_KW "values"
+      WHITESPACE "\n\n"
+      ERROR
+        INSERT_KW "insert"
+      WHITESPACE " "
+      ERROR
+        INTO_KW "into"
+      WHITESPACE " "
+      ERROR
+        IDENT "t"
+      WHITESPACE " "
+      ERROR
+        OVERRIDING_KW "overriding"
+      WHITESPACE " "
+      ERROR
+        SYSTEM_KW "system"
+      WHITESPACE " "
+      ERROR
+        VALUE_KW "value"
+      WHITESPACE " "
+      ERROR
+        DEFAULT_KW "default"
+      WHITESPACE " "
+      ERROR
+        VALUES_KW "values"
+      ERROR
+        SEMICOLON ";"
   WHITESPACE "\n"
 ---
 error[syntax-error]: expected `,`
@@ -248,7 +274,43 @@ error[syntax-error]: `without overlaps` is only allowed in `primary key` and `un
    ╭▸ 
 17 │ insert into t (a without overlaps) values (1);
    ╰╴                 ━
+error[syntax-error]: expected `(`
+   ╭▸ 
+21 │ insert into t overriding system value default values;
+   ╰╴━
+error[syntax-error]: expected `(`
+   ╭▸ 
+21 │ insert into t overriding system value default values;
+   ╰╴       ━
+error[syntax-error]: expected `(`
+   ╭▸ 
+21 │ insert into t overriding system value default values;
+   ╰╴            ━
+error[syntax-error]: expected `(`
+   ╭▸ 
+21 │ insert into t overriding system value default values;
+   ╰╴              ━
+error[syntax-error]: expected `(`
+   ╭▸ 
+21 │ insert into t overriding system value default values;
+   ╰╴                         ━
+error[syntax-error]: expected `(`
+   ╭▸ 
+21 │ insert into t overriding system value default values;
+   ╰╴                                ━
+error[syntax-error]: expected `(`
+   ╭▸ 
+21 │ insert into t overriding system value default values;
+   ╰╴                                      ━
+error[syntax-error]: expected `(`
+   ╭▸ 
+21 │ insert into t overriding system value default values;
+   ╰╴                                              ━
+error[syntax-error]: expected `(`
+   ╭▸ 
+21 │ insert into t overriding system value default values;
+   ╰╴                                                    ━
 error[syntax-error]: expected row list
    ╭▸ 
-19 │ insert into t values
-   ╰╴                    ━
+21 │ insert into t overriding system value default values;
+   ╰╴                                                     ━

@@ -489,7 +489,7 @@ select
   JSON_SCALAR /* before opening paren */ (/* before expression */ 1 /* before closing paren */),
   JSON_SERIALIZE(doc),
   JSON_SERIALIZE(doc FORMAT JSON RETURNING text FORMAT JSON),
-  JSON_SERIALIZE(a_very_long_json_serialize_document FORMAT JSON ENCODING a_very_long_json_encoding_name_that_forces_the_json_format_clause_to_wrap RETURNING a_very_long_json_serialize_return_type_name_that_forces_returning_to_wrap FORMAT JSON),
+  JSON_SERIALIZE(a_very_long_json_serialize_document FORMAT JSON ENCODING utf8 RETURNING a_very_long_json_serialize_return_type_name_that_forces_returning_to_wrap FORMAT JSON),
   JSON_SERIALIZE /* before opening paren */ (/* before document */ doc /* before format */ FORMAT /* before json */ JSON /* before returning */ RETURNING /* before type */ text /* before returning format */ FORMAT /* before returning json */ JSON /* before closing paren */),
   JSON_QUERY(doc, '$.a'),
   JSON_QUERY(doc, '$.a' WITH WRAPPER),

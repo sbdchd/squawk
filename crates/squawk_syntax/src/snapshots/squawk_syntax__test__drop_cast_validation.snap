@@ -1,0 +1,31 @@
+---
+source: crates/squawk_syntax/src/test.rs
+input_file: crates/squawk_syntax/test_data/validation/drop_cast.sql
+---
+SOURCE_FILE@0..27
+  DROP_CAST@0..26
+    DROP_KW@0..4 "drop"
+    WHITESPACE@4..5 " "
+    CAST_KW@5..9 "cast"
+    WHITESPACE@9..10 " "
+    CAST_SIG@10..25
+      L_PAREN@10..11 "("
+      PATH_TYPE@11..12
+        PATH_REF@11..12
+          PATH_SEGMENT_REF@11..12
+            IDENT@11..12 "p"
+      WHITESPACE@12..13 " "
+      AS_KW@13..15 "as"
+      WHITESPACE@15..16 " "
+      PATH_TYPE@16..24
+        PATH_REF@16..24
+          PATH_SEGMENT_REF@16..24
+            NATIONAL_KW@16..24 "national"
+      R_PAREN@24..25 ")"
+    SEMICOLON@25..26 ";"
+  WHITESPACE@26..27 "\n"
+
+error[syntax-error]: `national` is not a valid type name
+  ╭▸ 
+1 │ drop cast (p as national);
+  ╰╴                ━━━━━━━━

@@ -41,7 +41,7 @@ copy (select t from test1 where id=3 for update) to stdout;
 --
 -- This should fail
 --
-copy (select * from test1) from stdin;
+-- copy (select * from test1) from stdin;
 -- --
 -- This should fail
 --

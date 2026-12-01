@@ -8,7 +8,7 @@ ALTER STATISTICS reporting.user_activity_statistics SET STATISTICS 1000;
 
 ALTER STATISTICS reporting.user_activity_statistics SET STATISTICS DEFAULT;
 
-ALTER /* statistics */ STATISTICS /* name */ reporting.commented_statistics /* action */ RENAME /* to */ TO /* new name */ reporting.renamed_commented_statistics /* semicolon */;
+ALTER /* statistics */ STATISTICS /* name */ reporting.commented_statistics /* action */ RENAME /* to */ TO /* new name */ renamed_commented_statistics /* semicolon */;
 
 ALTER STATISTICS reporting.statistics_with_a_very_long_and_descriptive_name SET STATISTICS /* expression */ 10000;
 

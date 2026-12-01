@@ -360,8 +360,65 @@ SOURCE_FILE
               L_PAREN "("
               R_PAREN ")"
             R_PAREN ")"
-    ERROR
-      COMMA ","
+    COMMA ","
+    WHITESPACE "\n\n"
+    ALTER_COLUMN
+      ALTER_KW "alter"
+  WHITESPACE " "
+  TABLE
+    TABLE_KW "table"
+    WHITESPACE " "
+    RELATION_NAME
+      RELATION_NAME_REF
+        PATH_REF
+          PATH_SEGMENT_REF
+            RENAME_KW "rename"
+    SEMICOLON ";"
+  WHITESPACE "\n\n"
+  ALTER_TABLE
+    ALTER_KW "alter"
+    WHITESPACE " "
+    TABLE_KW "table"
+    WHITESPACE " "
+    TABLE_RELATION_NAME
+      TABLE_NAME_REF
+        PATH_REF
+          PATH_SEGMENT_REF
+            IDENT "t"
+    WHITESPACE " "
+    ENABLE_TRIGGER
+      ENABLE_KW "enable"
+      WHITESPACE " "
+      TRIGGER_KW "trigger"
+      WHITESPACE " "
+      TRIGGER_REF
+        SELECT_KW "select"
+    SEMICOLON ";"
+  WHITESPACE "\n\n"
+  ALTER_TABLE
+    ALTER_KW "alter"
+    WHITESPACE " "
+    TABLE_KW "table"
+    WHITESPACE " "
+    TABLE_RELATION_NAME
+      TABLE_NAME_REF
+        PATH_REF
+          PATH_SEGMENT_REF
+            IDENT "t"
+    WHITESPACE " "
+    ADD_COLUMN
+      ADD_KW "add"
+      WHITESPACE " "
+      COLUMN_KW "column"
+      WHITESPACE " "
+      COLUMN_NAME
+        SELECT_KW "select"
+      WHITESPACE " "
+      PATH_TYPE
+        PATH_REF
+          PATH_SEGMENT_REF
+            INT_KW "int"
+    SEMICOLON ";"
   WHITESPACE "\n"
 ---
 error[syntax-error]: expected command, found `add`
@@ -412,7 +469,19 @@ error[syntax-error]: expected at least one expression
    ╭▸ 
 29 │   ALTER c SET DEFAULT ''::d + (()),
    ╰╴                                ━
-error[syntax-error]: unexpected trailing `,`
+error[syntax-error]: expected a column name
    ╭▸ 
-29 │   ALTER c SET DEFAULT ''::d + (()),
-   ╰╴                                  ━
+31 │ alter table rename;
+   ╰╴     ━
+error[syntax-error]: expected alter column option
+   ╭▸ 
+31 │ alter table rename;
+   ╰╴     ━
+error[syntax-error]: `select` is a reserved keyword
+   ╭▸ 
+33 │ alter table t enable trigger select;
+   ╰╴                             ━
+error[syntax-error]: `select` is a reserved keyword
+   ╭▸ 
+35 │ alter table t add column select int;
+   ╰╴                         ━

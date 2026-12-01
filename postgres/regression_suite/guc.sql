@@ -17,7 +17,7 @@ SET search_path = 'pg_catalog', Foo, 'Bar', '';
 SHOW search_path;
 SET search_path = null;  -- means empty list
 SHOW search_path;
-SET search_path = null, null;  -- syntax error
+-- SET search_path = null, null;  -- syntax error
 SET enable_seqscan = null;  -- error
 RESET search_path;
 

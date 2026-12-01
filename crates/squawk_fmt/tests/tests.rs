@@ -156,7 +156,7 @@ fn configurable_width() {
 
 #[test]
 fn empty_delimiters_at_narrow_width() {
-    let sql = "select count(*) over (), json_object(), json_array(), json_serialize(), overlay(), substring() from t window w as ();\n";
+    let sql = "select count(*) over (), json_object(), json_array(), overlay(), substring() from t window w as ();\n";
     let options = squawk_fmt::FormatOptions {
         width: 5,
         ..Default::default()
@@ -171,7 +171,6 @@ fn empty_delimiters_at_narrow_width() {
       ) over (),
       json_object(),
       json_array(),
-      json_serialize(),
       overlay(),
       substring()
     from t

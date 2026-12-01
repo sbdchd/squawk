@@ -122,15 +122,6 @@ merge into t
     insert
     default values;
 
--- merge_insert_default
-merge into t
-  using u
-    on t.id = u.id
-  when not matched then
-    insert (a, b, c)
-    overriding user value
-    default values;
-
 -- merge_insert_values
 merge into t
   using u

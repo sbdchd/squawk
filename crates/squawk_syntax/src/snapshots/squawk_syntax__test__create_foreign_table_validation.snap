@@ -1,0 +1,46 @@
+---
+source: crates/squawk_syntax/src/test.rs
+input_file: crates/squawk_syntax/test_data/validation/create_foreign_table.sql
+---
+SOURCE_FILE@0..45
+  CREATE_FOREIGN_TABLE@0..44
+    CREATE_KW@0..6 "create"
+    WHITESPACE@6..7 " "
+    FOREIGN_KW@7..14 "foreign"
+    WHITESPACE@14..15 " "
+    TABLE_KW@15..20 "table"
+    WHITESPACE@20..21 " "
+    TABLE_NAME@21..23
+      PATH@21..23
+        PATH_SEGMENT@21..23
+          IDENT@21..23 "ft"
+    WHITESPACE@23..24 " "
+    TABLE_ARG_LIST@24..34
+      L_PAREN@24..25 "("
+      COLUMN@25..30
+        COLUMN_NAME@25..26
+          IDENT@25..26 "a"
+        WHITESPACE@26..27 " "
+        PATH_TYPE@27..30
+          PATH_REF@27..30
+            PATH_SEGMENT_REF@27..30
+              INT_KW@27..30 "int"
+      COMMA@30..31 ","
+      WHITESPACE@31..32 " "
+      COLUMN@32..33
+        COLUMN_NAME@32..33
+          IDENT@32..33 "b"
+      R_PAREN@33..34 ")"
+    WHITESPACE@34..35 " "
+    SERVER_CLAUSE@35..43
+      SERVER_KW@35..41 "server"
+      WHITESPACE@41..42 " "
+      SERVER_REF@42..43
+        IDENT@42..43 "s"
+    SEMICOLON@43..44 ";"
+  WHITESPACE@44..45 "\n"
+
+error[syntax-error]: missing column type
+  ╭▸ 
+1 │ create foreign table ft (a int, b) server s;
+  ╰╴                                 ━

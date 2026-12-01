@@ -14,8 +14,9 @@ create publication everything
 create publication selected_tables
   for
     table only public.accounts (id, email) where (id > 100),
-    table (public.orders)*,
-    tables in schema reporting where (tenant_id = 42),
+    table only (public.orders),
+    table public.order_items*,
+    tables in schema reporting,
     current_schema;
 
 create publication no_tables with (publish = 'insert');
@@ -47,7 +48,7 @@ create publication omitted_schema_keywords
 
 create /* after create */ publication /* after publication */ commented_pub
   for
-    /* after for */ table /* after table */ only /* after only */ (/* before table name */ public.commented /* before close */) /* before star */ * /* before columns */ (
+    /* after for */ table /* after table */ only /* after only */ (/* before table name */ public.commented /* before close */) /* before columns */ (
       /* before column */ id /* before comma */,
       /* after comma */ payload /* before columns close */
     )

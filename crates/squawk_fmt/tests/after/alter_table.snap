@@ -98,7 +98,7 @@ alter table parent_table
   alter constraint source_ordered_constraint /* enforced */ enforced /* not */ not /* deferrable */ deferrable;
 
 alter table parent_table
-  alter constraint invalid_constraint /* not */ not /* valid */ valid;
+  alter constraint invalid_constraint /* no */ no /* inherit */ inherit;
 
 alter table comment_test alter column id set data type int collate "C";
 

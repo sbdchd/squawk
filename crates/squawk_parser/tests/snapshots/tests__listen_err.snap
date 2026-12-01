@@ -1,0 +1,17 @@
+---
+source: crates/squawk_parser/tests/tests.rs
+input_file: crates/squawk_parser/tests/data/err/listen.sql
+---
+SOURCE_FILE
+  LISTEN
+    LISTEN_KW "listen"
+    WHITESPACE " "
+    CHANNEL
+      WHERE_KW "where"
+    SEMICOLON ";"
+  WHITESPACE "\n"
+---
+error[syntax-error]: `where` is a reserved keyword
+  ╭▸ 
+1 │ listen where;
+  ╰╴       ━

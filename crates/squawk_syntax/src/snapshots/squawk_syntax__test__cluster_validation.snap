@@ -1,0 +1,32 @@
+---
+source: crates/squawk_syntax/src/test.rs
+input_file: crates/squawk_syntax/test_data/validation/cluster.sql
+---
+SOURCE_FILE@0..18
+  CLUSTER@0..17
+    CLUSTER_KW@0..7 "cluster"
+    WHITESPACE@7..8 " "
+    CLUSTER_LEGACY@8..16
+      INDEX_REF@8..11
+        PATH_REF@8..11
+          PATH_REF@8..9
+            PATH_SEGMENT_REF@8..9
+              IDENT@8..9 "v"
+          DOT@9..10 "."
+          PATH_SEGMENT_REF@10..11
+            IDENT@10..11 "o"
+      WHITESPACE@11..12 " "
+      ON_PATH@12..16
+        ON_KW@12..14 "on"
+        WHITESPACE@14..15 " "
+        TABLE_NAME_REF@15..16
+          PATH_REF@15..16
+            PATH_SEGMENT_REF@15..16
+              IDENT@15..16 "t"
+    SEMICOLON@16..17 ";"
+  WHITESPACE@17..18 "\n"
+
+error[syntax-error]: the index name can't be schema-qualified
+  ╭▸ 
+1 │ cluster v.o on t;
+  ╰╴        ━

@@ -1,0 +1,27 @@
+---
+source: crates/squawk_parser/tests/tests.rs
+input_file: crates/squawk_parser/tests/data/err/create_policy.sql
+---
+SOURCE_FILE
+  CREATE_POLICY
+    CREATE_KW "create"
+    WHITESPACE " "
+    POLICY_KW "policy"
+    WHITESPACE " "
+    POLICY
+      SELECT_KW "select"
+    WHITESPACE " "
+    ON_TABLE
+      ON_KW "on"
+      WHITESPACE " "
+      TABLE_NAME_REF
+        PATH_REF
+          PATH_SEGMENT_REF
+            IDENT "t"
+    SEMICOLON ";"
+  WHITESPACE "\n"
+---
+error[syntax-error]: `select` is a reserved keyword
+  ╭▸ 
+1 │ create policy select on t;
+  ╰╴              ━

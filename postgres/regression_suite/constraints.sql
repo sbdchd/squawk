@@ -45,7 +45,7 @@ SELECT * FROM DEFAULTEXPR_TBL;
 --  this will fail because gram.y uses b_expr not a_expr for defaults,
 --  to avoid a shift/reduce conflict that arises from NOT NULL being
 --  part of the column definition syntax:
-CREATE TABLE error_tbl (b1 bool DEFAULT 1 IN (1, 2));
+-- CREATE TABLE error_tbl (b1 bool DEFAULT 1 IN (1, 2));
 --  this should work, however:
 CREATE TABLE error_tbl (b1 bool DEFAULT (1 IN (1, 2)));
 
@@ -591,7 +591,7 @@ ALTER TABLE unique_tbl ALTER CONSTRAINT unique_tbl_i_key ENFORCED;
 ALTER TABLE unique_tbl ALTER CONSTRAINT unique_tbl_i_key NOT ENFORCED;
 
 -- can't make an existing constraint NOT VALID
-ALTER TABLE unique_tbl ALTER CONSTRAINT unique_tbl_i_key NOT VALID;
+-- ALTER TABLE unique_tbl ALTER CONSTRAINT unique_tbl_i_key NOT VALID;
 
 DROP TABLE unique_tbl;
 
