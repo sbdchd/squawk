@@ -4467,7 +4467,7 @@ fn xmltable_column_list(p: &mut Parser<'_>) {
 
 fn xmltable_column_el(p: &mut Parser<'_>) {
     let m = p.start();
-    column_name(p);
+    non_reserved_column_name(p);
     if p.eat(FOR_KW) {
         p.expect(ORDINALITY_KW);
     } else {
@@ -7342,6 +7342,12 @@ fn column_name(p: &mut Parser<'_>) {
     m.complete(p, COLUMN_NAME);
 }
 
+fn non_reserved_column_name(p: &mut Parser<'_>) {
+    let m = p.start();
+    non_reserved_name(p);
+    m.complete(p, COLUMN_NAME);
+}
+
 fn column_name_ref(p: &mut Parser<'_>) {
     let m = p.start();
     pg_name(p);
@@ -7388,7 +7394,7 @@ fn opt_config_value_name(p: &mut Parser<'_>) -> bool {
 
 fn constraint_name(p: &mut Parser<'_>) {
     let m = p.start();
-    pg_name(p);
+    non_reserved_name(p);
     m.complete(p, CONSTRAINT_NAME);
 }
 
@@ -7400,7 +7406,7 @@ fn constraint_name_ref(p: &mut Parser<'_>) {
 
 fn cte_name(p: &mut Parser<'_>) {
     let m = p.start();
-    pg_name(p);
+    non_reserved_name(p);
     m.complete(p, CTE_NAME);
 }
 
@@ -7457,7 +7463,7 @@ fn param_name(p: &mut Parser<'_>) {
 
 fn policy(p: &mut Parser<'_>) {
     let m = p.start();
-    pg_name(p);
+    non_reserved_name(p);
     m.complete(p, POLICY);
 }
 
@@ -7611,7 +7617,7 @@ fn view_ref(p: &mut Parser<'_>) {
 
 fn rule(p: &mut Parser<'_>) {
     let m = p.start();
-    pg_name(p);
+    non_reserved_name(p);
     m.complete(p, RULE);
 }
 
@@ -7623,13 +7629,13 @@ fn rule_ref(p: &mut Parser<'_>) {
 
 fn trigger(p: &mut Parser<'_>) {
     let m = p.start();
-    pg_name(p);
+    non_reserved_name(p);
     m.complete(p, TRIGGER);
 }
 
 fn trigger_ref(p: &mut Parser<'_>) {
     let m = p.start();
-    pg_name(p);
+    non_reserved_name(p);
     m.complete(p, TRIGGER_REF);
 }
 
@@ -7683,7 +7689,7 @@ fn type_name_ref(p: &mut Parser<'_>) {
 
 fn channel(p: &mut Parser<'_>) {
     let m = p.start();
-    pg_name(p);
+    non_reserved_name(p);
     m.complete(p, CHANNEL);
 }
 
@@ -7695,19 +7701,19 @@ fn channel_ref(p: &mut Parser<'_>) {
 
 fn cursor(p: &mut Parser<'_>) {
     let m = p.start();
-    pg_name(p);
+    non_reserved_name(p);
     m.complete(p, CURSOR);
 }
 
 fn cursor_ref(p: &mut Parser<'_>) {
     let m = p.start();
-    pg_name(p);
+    non_reserved_name(p);
     m.complete(p, CURSOR_REF);
 }
 
 fn prepared_statement(p: &mut Parser<'_>) {
     let m = p.start();
-    pg_name(p);
+    non_reserved_name(p);
     m.complete(p, PREPARED_STATEMENT);
 }
 
@@ -7719,7 +7725,7 @@ fn prepared_statement_ref(p: &mut Parser<'_>) {
 
 fn savepoint(p: &mut Parser<'_>) {
     let m = p.start();
-    pg_name(p);
+    non_reserved_name(p);
     m.complete(p, SAVEPOINT);
 }
 
@@ -7731,7 +7737,7 @@ fn savepoint_ref(p: &mut Parser<'_>) {
 
 fn window(p: &mut Parser<'_>) {
     let m = p.start();
-    pg_name(p);
+    non_reserved_name(p);
     m.complete(p, WINDOW);
 }
 
@@ -7767,7 +7773,7 @@ fn event_trigger_ref(p: &mut Parser<'_>) {
 
 fn extension(p: &mut Parser<'_>) {
     let m = p.start();
-    pg_name(p);
+    non_reserved_name(p);
     m.complete(p, EXTENSION);
 }
 
@@ -7857,7 +7863,7 @@ fn publication_ref(p: &mut Parser<'_>) {
 
 fn schema(p: &mut Parser<'_>) {
     let m = p.start();
-    pg_name(p);
+    non_reserved_name(p);
     m.complete(p, SCHEMA);
 }
 
@@ -8028,7 +8034,7 @@ fn opt_database_ref(p: &mut Parser<'_>) -> Option<CompletedMarker> {
         return None;
     }
     let m = p.start();
-    pg_name(p);
+    non_reserved_name(p);
     Some(m.complete(p, DATABASE_REF))
 }
 
@@ -19073,6 +19079,15 @@ fn opt_ident(p: &mut Parser<'_>) -> bool {
     }
 }
 
+fn non_reserved_name(p: &mut Parser<'_>) {
+    if p.at_ts(RESERVED_KEYWORDS) || p.at_ts(TYPE_FUNC_NAME_KEYWORDS) {
+        p.error(format!("{} is a reserved keyword", p.current()));
+        p.bump_any();
+        return;
+    }
+    pg_name(p);
+}
+
 fn pg_name(p: &mut Parser<'_>) {
     if !p.at_ts(COL_LABEL_FIRST) {
         p.error("expected name");
@@ -19728,7 +19743,7 @@ fn opt_alter_table_action(p: &mut Parser<'_>) -> Option<CompletedMarker> {
                 p.eat(COLUMN_KW);
                 opt_if_not_exists(p);
                 // column_name
-                column_name(p);
+                non_reserved_column_name(p);
                 setof_not_allowed(p);
                 type_name(p);
                 opt_storage(p);

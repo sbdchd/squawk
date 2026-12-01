@@ -30,3 +30,6 @@ ALTER TABLE t
 
 alter table rename;
 
+alter table t enable trigger select;
+
+alter table t add column select int;

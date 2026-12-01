@@ -1,0 +1,32 @@
+---
+source: crates/squawk_parser/tests/tests.rs
+input_file: crates/squawk_parser/tests/data/err/alter_database.sql
+---
+SOURCE_FILE
+  ALTER_DATABASE
+    ALTER_KW "alter"
+    WHITESPACE " "
+    DATABASE_KW "database"
+    WHITESPACE " "
+    DATABASE_REF
+      DEFAULT_KW "default"
+    SEMICOLON ";"
+  WHITESPACE "\n\n"
+  ALTER_DATABASE
+    ALTER_KW "alter"
+    WHITESPACE " "
+    DATABASE_KW "database"
+    WHITESPACE " "
+    DATABASE_REF
+      ALL_KW "all"
+    SEMICOLON ";"
+  WHITESPACE "\n"
+---
+error[syntax-error]: `default` is a reserved keyword
+  ╭▸ 
+1 │ alter database default;
+  ╰╴               ━
+error[syntax-error]: `all` is a reserved keyword
+  ╭▸ 
+3 │ alter database all;
+  ╰╴               ━

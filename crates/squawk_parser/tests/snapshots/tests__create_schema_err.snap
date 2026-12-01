@@ -1,0 +1,20 @@
+---
+source: crates/squawk_parser/tests/tests.rs
+input_file: crates/squawk_parser/tests/data/err/create_schema.sql
+---
+SOURCE_FILE
+  CREATE_SCHEMA
+    CREATE_KW "create"
+    WHITESPACE " "
+    SCHEMA_KW "schema"
+    WHITESPACE " "
+    NAMED_SCHEMA
+      SCHEMA
+        FROM_KW "from"
+    SEMICOLON ";"
+  WHITESPACE "\n"
+---
+error[syntax-error]: `from` is a reserved keyword
+  ╭▸ 
+1 │ create schema from;
+  ╰╴              ━

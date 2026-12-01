@@ -2423,6 +2423,106 @@ SOURCE_FILE
           INT_NUMBER "2"
     SEMICOLON ";"
   WHITESPACE "\n"
+  SELECT
+    WITH_CLAUSE
+      WITH_KW "with"
+      WHITESPACE " "
+      WITH_TABLE
+        CTE_NAME
+          ALL_KW "all"
+        WHITESPACE " "
+        AS_KW "as"
+        WHITESPACE " "
+        L_PAREN "("
+        SELECT
+          SELECT_CLAUSE
+            SELECT_KW "select"
+            WHITESPACE " "
+            TARGET_LIST
+              TARGET
+                LITERAL
+                  INT_NUMBER "1"
+        R_PAREN ")"
+    WHITESPACE " "
+    SELECT_CLAUSE
+      SELECT_KW "select"
+      WHITESPACE " "
+      TARGET_LIST
+        TARGET
+          LITERAL
+            INT_NUMBER "1"
+    SEMICOLON ";"
+  WHITESPACE "\n\n"
+  SELECT
+    SELECT_CLAUSE
+      SELECT_KW "select"
+      WHITESPACE " "
+      TARGET_LIST
+        TARGET
+          LITERAL
+            INT_NUMBER "1"
+    WHITESPACE " "
+    FROM_CLAUSE
+      FROM_KW "from"
+      WHITESPACE " "
+      RELATION_FROM_ITEM
+        RELATION_NAME_REF
+          PATH_REF
+            PATH_SEGMENT_REF
+              IDENT "t"
+    WHITESPACE " "
+    WINDOW_CLAUSE
+      WINDOW_KW "window"
+      WHITESPACE " "
+      WINDOW_DEF
+        WINDOW
+          FROM_KW "from"
+        WHITESPACE " "
+        AS_KW "as"
+        WHITESPACE " "
+        L_PAREN "("
+        R_PAREN ")"
+    SEMICOLON ";"
+  WHITESPACE "\n\n"
+  SELECT
+    SELECT_CLAUSE
+      SELECT_KW "select"
+      WHITESPACE " "
+      TARGET_LIST
+        TARGET
+          STAR "*"
+    WHITESPACE " "
+    FROM_CLAUSE
+      FROM_KW "from"
+      WHITESPACE " "
+      XML_TABLE_FROM_ITEM
+        XML_TABLE
+          XMLTABLE_KW "xmltable"
+          L_PAREN "("
+          XML_ROW_PASSING_CLAUSE
+            LITERAL
+              STRING "'/a'"
+            WHITESPACE " "
+            PASSING_KW "passing"
+            WHITESPACE " "
+            XML_PASSING_DOC
+              LITERAL
+                STRING "'<a/>'"
+          WHITESPACE " "
+          XML_TABLE_COLUMN_LIST
+            COLUMNS_KW "columns"
+            WHITESPACE " "
+            XML_TABLE_COLUMN
+              COLUMN_NAME
+                FROM_KW "from"
+              WHITESPACE " "
+              PATH_TYPE
+                PATH_REF
+                  PATH_SEGMENT_REF
+                    INT_KW "int"
+          R_PAREN ")"
+    SEMICOLON ";"
+  WHITESPACE "\n\n"
 ---
 error[syntax-error]: unexpected trailing `,`
   ╭▸ 
@@ -2762,3 +2862,15 @@ error[syntax-error]: `limit x, y` is not supported, use `limit y offset x`
     ╭▸ 
 203 │ select * from t limit 1, 2;
     ╰╴                       ━
+error[syntax-error]: `all` is a reserved keyword
+    ╭▸ 
+204 │ with all as (select 1) select 1;
+    ╰╴     ━
+error[syntax-error]: `from` is a reserved keyword
+    ╭▸ 
+206 │ select 1 from t window from as ();
+    ╰╴                       ━
+error[syntax-error]: `from` is a reserved keyword
+    ╭▸ 
+208 │ select * from xmltable('/a' passing '<a/>' columns from int);
+    ╰╴                                                   ━

@@ -1088,6 +1088,44 @@ SOURCE_FILE
       DEFAULT_KW "default"
     SEMICOLON ";"
   WHITESPACE "\n"
+  CREATE_TABLE
+    CREATE_KW "create"
+    WHITESPACE " "
+    TABLE_KW "table"
+    WHITESPACE " "
+    TABLE_NAME
+      PATH
+        PATH_SEGMENT
+          IDENT "t"
+    WHITESPACE " "
+    TABLE_ARG_LIST
+      L_PAREN "("
+      COLUMN
+        COLUMN_NAME
+          IDENT "a"
+        WHITESPACE " "
+        PATH_TYPE
+          PATH_REF
+            PATH_SEGMENT_REF
+              INT_KW "int"
+      COMMA ","
+      WHITESPACE " "
+      CHECK_CONSTRAINT
+        CONSTRAINT_NAME_CLAUSE
+          CONSTRAINT_KW "constraint"
+          WHITESPACE " "
+          CONSTRAINT_NAME
+            CHECK_KW "check"
+        WHITESPACE " "
+        CHECK_KW "check"
+        WHITESPACE " "
+        L_PAREN "("
+        LITERAL
+          TRUE_KW "true"
+        R_PAREN ")"
+      R_PAREN ")"
+    SEMICOLON ";"
+  WHITESPACE "\n\n"
 ---
 error[syntax-error]: expected path name
   ╭▸ 
@@ -1181,3 +1219,7 @@ error[syntax-error]: expected `,`
    ╭▸ 
 94 │ create table t partition of p (x enforced) default;
    ╰╴                                ━
+error[syntax-error]: `check` is a reserved keyword
+   ╭▸ 
+95 │ create table t (a int, constraint check check (true));
+   ╰╴                                  ━

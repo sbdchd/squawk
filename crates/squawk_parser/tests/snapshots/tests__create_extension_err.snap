@@ -1,0 +1,25 @@
+---
+source: crates/squawk_parser/tests/tests.rs
+input_file: crates/squawk_parser/tests/data/err/create_extension.sql
+---
+SOURCE_FILE
+  CREATE_EXTENSION
+    CREATE_KW "create"
+    WHITESPACE " "
+    EXTENSION_KW "extension"
+    WHITESPACE " "
+    EXTENSION
+      WITH_KW "with"
+    WHITESPACE " "
+    EXTENSION_VERSION_CLAUSE
+      VERSION_KW "version"
+      WHITESPACE " "
+      LITERAL
+        STRING "'1.4'"
+    SEMICOLON ";"
+  WHITESPACE "\n"
+---
+error[syntax-error]: `with` is a reserved keyword
+  ╭▸ 
+1 │ create extension with version '1.4';
+  ╰╴                 ━

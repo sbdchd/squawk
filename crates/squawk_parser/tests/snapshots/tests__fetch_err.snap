@@ -1,0 +1,17 @@
+---
+source: crates/squawk_parser/tests/tests.rs
+input_file: crates/squawk_parser/tests/data/err/fetch.sql
+---
+SOURCE_FILE
+  FETCH
+    FETCH_KW "fetch"
+    WHITESPACE " "
+    CURSOR_REF
+      ALL_KW "all"
+    SEMICOLON ";"
+  WHITESPACE "\n\n"
+---
+error[syntax-error]: `all` is a reserved keyword
+  ╭▸ 
+1 │ fetch all;
+  ╰╴      ━

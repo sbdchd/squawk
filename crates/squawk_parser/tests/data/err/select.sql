@@ -201,3 +201,9 @@ SELECT (
 );
 
 select * from t limit 1, 2;
+with all as (select 1) select 1;
+
+select 1 from t window from as ();
+
+select * from xmltable('/a' passing '<a/>' columns from int);
+
