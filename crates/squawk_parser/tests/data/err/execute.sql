@@ -1,0 +1,3 @@
+execute p(*);
+
+execute p();

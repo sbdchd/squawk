@@ -12523,12 +12523,10 @@ fn create_conversion(p: &mut Parser<'_>) -> CompletedMarker {
 
 fn opt_option_value(p: &mut Parser<'_>) -> bool {
     let m = p.start();
-    if opt_numeric_literal(p).is_none()
-        && opt_string_literal(p).is_none()
-        && !opt_bool_literal(p)
-        && !p.eat(DEFAULT_KW)
-    {
-        if p.at_ts(NON_RESERVED_WORD) {
+    if opt_numeric_literal(p).is_none() && opt_string_literal(p).is_none() && !opt_bool_literal(p) {
+        if p.at(DEFAULT_KW) {
+            p.err_and_bump("`default` isn't a valid option value");
+        } else if p.at_ts(NON_RESERVED_WORD) {
             let m = p.start();
             p.bump_any();
             m.complete(p, OPTION_ITEM_VALUE_NAME);
@@ -16155,6 +16153,9 @@ fn execute(p: &mut Parser<'_>, semi_allowed: bool) -> CompletedMarker {
     prepared_statement_ref(p);
     // [ ( parameter [, ...] ) ]
     if p.at(L_PAREN) {
+        if matches!(p.nth(1), R_PAREN | STAR) {
+            p.error("expected a parameter");
+        }
         arg_list(p);
     }
     if semi_allowed {
@@ -16169,6 +16170,9 @@ fn prepare(p: &mut Parser<'_>) -> CompletedMarker {
     let m = p.start();
     p.bump(PREPARE_KW);
     prepared_statement(p);
+    if p.at(L_PAREN) && p.nth_at(1, R_PAREN) {
+        p.error("expected a parameter type");
+    }
     opt_param_list(p, ParamKind::TypeOnly);
     p.expect(AS_KW);
     preparable_stmt(p);
@@ -16495,7 +16499,13 @@ fn declare(p: &mut Parser<'_>) -> CompletedMarker {
     m.complete(p, DECLARE)
 }
 
-pub(crate) fn opt_direction(p: &mut Parser<'_>) -> bool {
+#[derive(Clone, Copy, PartialEq, Eq)]
+pub(crate) enum DirectionCount {
+    Integer,
+    Expr,
+}
+
+pub(crate) fn opt_direction(p: &mut Parser<'_>, count: DirectionCount) -> bool {
     match p.current() {
         NEXT_KW => {
             let m = p.start();
@@ -16525,24 +16535,20 @@ pub(crate) fn opt_direction(p: &mut Parser<'_>) -> bool {
         RELATIVE_KW => {
             let m = p.start();
             p.bump(RELATIVE_KW);
-            if b_expr(p).is_none() {
-                p.error("expected count");
-            }
+            direction_count(p, count);
             m.complete(p, RELATIVE);
         }
         ABSOLUTE_KW => {
             let m = p.start();
             p.bump(ABSOLUTE_KW);
-            if b_expr(p).is_none() {
-                p.error("expected count");
-            }
+            direction_count(p, count);
             m.complete(p, ABSOLUTE);
         }
         FORWARD_KW => {
             let m = p.start();
             p.bump(FORWARD_KW);
             if !p.eat(ALL_KW) && (p.at_ts(NUMERIC_FIRST) || p.at(MINUS) || p.at(PLUS)) {
-                let _ = b_expr(p);
+                direction_count(p, count);
             }
             m.complete(p, FORWARD);
         }
@@ -16550,19 +16556,27 @@ pub(crate) fn opt_direction(p: &mut Parser<'_>) -> bool {
             let m = p.start();
             p.bump(BACKWARD_KW);
             if !p.eat(ALL_KW) && (p.at_ts(NUMERIC_FIRST) || p.at(MINUS) || p.at(PLUS)) {
-                let _ = b_expr(p);
+                direction_count(p, count);
             }
             m.complete(p, BACKWARD);
         }
         // count
         _ if p.at_ts(NUMERIC_FIRST) || p.at(MINUS) || p.at(PLUS) => {
-            if b_expr(p).is_none() {
-                p.error("expected count");
-            }
+            direction_count(p, count);
         }
         _ => return false,
     }
     true
+}
+
+fn direction_count(p: &mut Parser<'_>, count: DirectionCount) {
+    let int_at = usize::from(matches!(p.current(), MINUS | PLUS));
+    if count == DirectionCount::Integer && !p.nth_at(int_at, INT_NUMBER) {
+        p.error("expected an integer count");
+    }
+    if b_expr(p).is_none() {
+        p.error("expected count");
+    }
 }
 
 // MOVE [ direction ] [ FROM | IN ] cursor_name
@@ -16586,7 +16600,7 @@ fn move_(p: &mut Parser<'_>) -> CompletedMarker {
     let m = p.start();
     p.bump(MOVE_KW);
     if p.nth_at_ts(1, DIRECTION_FOLLOW) {
-        opt_direction(p);
+        opt_direction(p, DirectionCount::Integer);
     }
     let _ = p.eat(FROM_KW) || p.eat(IN_KW);
     // cursor_name
@@ -16616,7 +16630,7 @@ fn fetch(p: &mut Parser<'_>) -> CompletedMarker {
     let m = p.start();
     p.bump(FETCH_KW);
     if p.nth_at_ts(1, DIRECTION_FOLLOW) {
-        opt_direction(p);
+        opt_direction(p, DirectionCount::Integer);
     }
     let _ = p.eat(FROM_KW) || p.eat(IN_KW);
     // cursor_name
@@ -16691,13 +16705,16 @@ fn vacuum(p: &mut Parser<'_>) -> CompletedMarker {
     let m = p.start();
     p.bump(VACUUM_KW);
     // [ FULL ]
-    p.eat(FULL_KW);
+    let full = p.eat(FULL_KW);
     // [ FREEZE ]
-    p.eat(FREEZE_KW);
+    let freeze = p.eat(FREEZE_KW);
     // [ VERBOSE ]
-    p.eat(VERBOSE_KW);
+    let verbose = p.eat(VERBOSE_KW);
     // [ ANALYZE ]
-    let _ = p.eat(ANALYZE_KW) || p.eat(ANALYSE_KW);
+    let analyze = p.eat(ANALYZE_KW) || p.eat(ANALYSE_KW);
+    if (full || freeze || verbose || analyze) && p.at(L_PAREN) {
+        p.error("parenthesized options must directly follow `vacuum`");
+    }
     opt_vacuum_option_list(p);
     opt_table_and_columns_list(p);
     p.eat(SEMICOLON);
@@ -16777,6 +16794,8 @@ fn opt_vacuum_option(p: &mut Parser<'_>) -> Option<CompletedMarker> {
     // utility_option_name
     if p.at_ts(NON_RESERVED_WORD) || p.at(ANALYZE_KW) || p.at(ANALYSE_KW) || p.at(FORMAT_KW) {
         vacuum_option_name(p);
+    } else {
+        p.error("expected option name");
     }
     opt_vacuum_option_value(p);
     Some(m.complete(p, VACUUM_OPTION))

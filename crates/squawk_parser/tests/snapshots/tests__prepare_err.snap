@@ -72,6 +72,27 @@ SOURCE_FILE
               POSITIONAL_PARAM "$4"
             R_PAREN ")"
     SEMICOLON ";"
+  WHITESPACE "\n\n"
+  PREPARE
+    PREPARE_KW "prepare"
+    WHITESPACE " "
+    PREPARED_STATEMENT
+      IDENT "t"
+    PARAM_LIST
+      L_PAREN "("
+      R_PAREN ")"
+    WHITESPACE " "
+    AS_KW "as"
+    WHITESPACE " "
+    SELECT
+      SELECT_CLAUSE
+        SELECT_KW "select"
+        WHITESPACE " "
+        TARGET_LIST
+          TARGET
+            LITERAL
+              INT_NUMBER "1"
+    SEMICOLON ";"
   WHITESPACE "\n"
 ---
 error[syntax-error]: expected `,`
@@ -82,3 +103,7 @@ error[syntax-error]: expected `,`
   ╭▸ 
 2 │ PREPARE fooplan (int  text  bool, numeric) AS
   ╰╴                          ━
+error[syntax-error]: expected a parameter type
+  ╭▸ 
+5 │ prepare t() as select 1;
+  ╰╴         ━
