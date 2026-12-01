@@ -161,6 +161,7 @@ pub(crate) fn validate(root: &SyntaxNode, errors: &mut Vec<SyntaxError>) {
                 ),
                 ast::RelationFromItem(it) => validate_relation_from_item(&it, errors),
                 ast::Copy(it) => validate_copy(&it, errors),
+                ast::CreateEventTrigger(it) => validate_create_event_trigger(&it, errors),
                 ast::PartitionStrategy(it) => validate_partition_strategy(&it, errors),
                 ast::OnUpdateAction(it) => validate_on_update_action(&it, errors),
                 ast::GeneratedStored(it) => validate_generated_stored(&it, errors),
@@ -444,6 +445,38 @@ fn validate_table_name(table_name: &ast::TableName, acc: &mut Vec<SyntaxError>) 
         format!("`{}` is a reserved keyword", token.text()),
         token.text_range(),
     ));
+}
+
+fn validate_create_event_trigger(it: &ast::CreateEventTrigger, acc: &mut Vec<SyntaxError>) {
+    let Some(call) = it.call_expr() else {
+        return;
+    };
+    if call.expr().is_none() {
+        acc.push(SyntaxError::new(
+            "expected a function name",
+            call.syntax().text_range(),
+        ));
+        return;
+    }
+    if let Some(token) = call
+        .expr()
+        .and_then(|expr| expr.as_name_ref())
+        .and_then(|name_ref| name_ref.syntax().first_token())
+        && (is_col_name_keyword(token.kind()) || is_reserved_keyword(token.kind()))
+    {
+        acc.push(SyntaxError::new(
+            format!("`{}` is not a valid function name", token.text()),
+            token.text_range(),
+        ));
+    }
+    if let Some(arg_list) = call.arg_list()
+        && arg_list.args().next().is_some()
+    {
+        acc.push(SyntaxError::new(
+            "event trigger functions can't take arguments",
+            arg_list.syntax().text_range(),
+        ));
+    }
 }
 
 fn validate_default_constraint_expr(expr: &ast::Expr, acc: &mut Vec<SyntaxError>) {

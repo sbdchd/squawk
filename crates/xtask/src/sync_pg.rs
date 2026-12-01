@@ -84,6 +84,11 @@ const START_END_MARKERS: &[(&str, &str, &str)] = &[
         ") PARTITION BY MAGIC (a);",
     ),
     (
+        "event_trigger.sql",
+        "-- should fail, can't have arguments",
+        "   execute procedure test_event_trigger('argument not allowed');",
+    ),
+    (
         "triggers.sql",
         "create constraint trigger crtr",
         "  for each row execute procedure foo ();",
