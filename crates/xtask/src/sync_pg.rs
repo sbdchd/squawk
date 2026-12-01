@@ -223,6 +223,7 @@ const IGNORED_LINES: &[&str] = &[
     "    Johnny Yuma;",
     "  return query select 10 into no_such_table;",
     "alter table renameColumn add column y int check (x > 0) not enforced enforced;",
+    "CREATE TABLE error_tbl (b1 bool DEFAULT 1 IN (1, 2));",
     "ALTER TABLE unique_tbl ALTER CONSTRAINT unique_tbl_i_key NOT VALID;",
     "copy (select * from test1) from stdin;",
     "CREATE DOMAIN constraint_enforced_dom AS int CONSTRAINT the_constraint CHECK (value > 0) ENFORCED;",

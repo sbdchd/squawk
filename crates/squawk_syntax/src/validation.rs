@@ -63,11 +63,16 @@ pub(crate) fn validate(root: &SyntaxNode, errors: &mut Vec<SyntaxError>) {
                     constraint_options_context(it.syntax()),
                     errors,
                 ),
-                ast::DefaultConstraint(it) => validate_constraint_options(
-                    it.constraint_options(),
-                    ConstraintOptionsContext::Constraint,
-                    errors,
-                ),
+                ast::DefaultConstraint(it) => {
+                    validate_constraint_options(
+                        it.constraint_options(),
+                        ConstraintOptionsContext::Constraint,
+                        errors,
+                    );
+                    if let Some(expr) = it.expr() {
+                        validate_default_constraint_expr(&expr, errors);
+                    }
+                },
                 ast::ForeignKeyConstraint(it) => validate_constraint_options(
                     it.constraint_options(),
                     ConstraintOptionsContext::Constraint,
@@ -435,6 +440,82 @@ fn validate_table_name(table_name: &ast::TableName, acc: &mut Vec<SyntaxError>) 
         format!("`{}` is a reserved keyword", token.text()),
         token.text_range(),
     ));
+}
+
+fn validate_default_constraint_expr(expr: &ast::Expr, acc: &mut Vec<SyntaxError>) {
+    let needs_parens = match expr {
+        ast::Expr::BinExpr(bin_expr) => match bin_expr.op() {
+            Some(
+                ast::BinOp::And(_)
+                | ast::BinOp::AtTimeZone(_)
+                | ast::BinOp::Escape(_)
+                | ast::BinOp::Ilike(_)
+                | ast::BinOp::In(_)
+                | ast::BinOp::Is(_)
+                | ast::BinOp::IsNot(_)
+                | ast::BinOp::Like(_)
+                | ast::BinOp::NotIlike(_)
+                | ast::BinOp::NotIn(_)
+                | ast::BinOp::NotLike(_)
+                | ast::BinOp::NotSimilarTo(_)
+                | ast::BinOp::Or(_)
+                | ast::BinOp::Overlaps(_)
+                | ast::BinOp::SimilarTo(_),
+            ) => true,
+            Some(
+                ast::BinOp::Caret(_)
+                | ast::BinOp::ColonColon(_)
+                | ast::BinOp::ColonEq(_)
+                | ast::BinOp::CustomOp(_)
+                | ast::BinOp::Eq(_)
+                | ast::BinOp::FatArrow(_)
+                | ast::BinOp::Gteq(_)
+                | ast::BinOp::IsDistinctFrom(_)
+                | ast::BinOp::IsNotDistinctFrom(_)
+                | ast::BinOp::LAngle(_)
+                | ast::BinOp::Lteq(_)
+                | ast::BinOp::Minus(_)
+                | ast::BinOp::Neq(_)
+                | ast::BinOp::Neqb(_)
+                | ast::BinOp::OperatorCall(_)
+                | ast::BinOp::Percent(_)
+                | ast::BinOp::Plus(_)
+                | ast::BinOp::RAngle(_)
+                | ast::BinOp::Slash(_)
+                | ast::BinOp::Star(_),
+            )
+            | None => false,
+        },
+        ast::Expr::PrefixExpr(prefix_expr) => {
+            matches!(prefix_expr.op(), Some(ast::PrefixOp::Not(_)))
+        }
+        ast::Expr::PostfixExpr(postfix_expr) => !matches!(
+            postfix_expr.op(),
+            Some(ast::PostfixOp::IsDocument(_) | ast::PostfixOp::IsNotDocument(_)) | None
+        ),
+        ast::Expr::BetweenExpr(_) => true,
+        ast::Expr::ArrayExpr(_)
+        | ast::Expr::Collate(_)
+        | ast::Expr::CallExpr(_)
+        | ast::Expr::CaseExpr(_)
+        | ast::Expr::CastExpr(_)
+        | ast::Expr::FieldExpr(_)
+        | ast::Expr::IndexExpr(_)
+        | ast::Expr::Literal(_)
+        | ast::Expr::NameRef(_)
+        | ast::Expr::ParenExpr(_)
+        | ast::Expr::SliceExpr(_)
+        | ast::Expr::TupleExpr(_) => false,
+    };
+    if needs_parens {
+        acc.push(
+            SyntaxError::new(
+                "this default expression needs parentheses",
+                expr.syntax().text_range(),
+            )
+            .with_hint("wrap the expression in parentheses"),
+        );
+    }
 }
 
 fn validate_call_expr(call_expr: &ast::CallExpr, acc: &mut Vec<SyntaxError>) {
