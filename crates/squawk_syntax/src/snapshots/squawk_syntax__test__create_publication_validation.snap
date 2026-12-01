@@ -1,0 +1,252 @@
+---
+source: crates/squawk_syntax/src/test.rs
+input_file: crates/squawk_syntax/test_data/validation/create_publication.sql
+---
+SOURCE_FILE@0..419
+  CREATE_PUBLICATION@0..58
+    CREATE_KW@0..6 "create"
+    WHITESPACE@6..7 " "
+    PUBLICATION_KW@7..18 "publication"
+    WHITESPACE@18..19 " "
+    PUBLICATION@19..20
+      IDENT@19..20 "p"
+    WHITESPACE@20..21 " "
+    FOR_PUBLICATION_OBJECTS@21..57
+      FOR_KW@21..24 "for"
+      WHITESPACE@24..25 " "
+      PUBLICATION_OBJECT_TABLES_IN_SCHEMA@25..57
+        TABLES_KW@25..31 "tables"
+        WHITESPACE@31..32 " "
+        IN_KW@32..34 "in"
+        WHITESPACE@34..35 " "
+        SCHEMA_KW@35..41 "schema"
+        WHITESPACE@41..42 " "
+        SCHEMA_REF@42..43
+          IDENT@42..43 "s"
+        WHITESPACE@43..44 " "
+        WHERE_CONDITION_CLAUSE@44..57
+          WHERE_KW@44..49 "where"
+          WHITESPACE@49..50 " "
+          L_PAREN@50..51 "("
+          BIN_EXPR@51..56
+            NAME_REF@51..52
+              IDENT@51..52 "a"
+            WHITESPACE@52..53 " "
+            R_ANGLE@53..54 ">"
+            WHITESPACE@54..55 " "
+            LITERAL@55..56
+              INT_NUMBER@55..56 "1"
+          R_PAREN@56..57 ")"
+    SEMICOLON@57..58 ";"
+  WHITESPACE@58..60 "\n\n"
+  CREATE_PUBLICATION@60..106
+    CREATE_KW@60..66 "create"
+    WHITESPACE@66..67 " "
+    PUBLICATION_KW@67..78 "publication"
+    WHITESPACE@78..79 " "
+    PUBLICATION@79..80
+      IDENT@79..80 "p"
+    WHITESPACE@80..81 " "
+    FOR_PUBLICATION_OBJECTS@81..105
+      FOR_KW@81..84 "for"
+      WHITESPACE@84..85 " "
+      PUBLICATION_OBJECT_TABLE@85..105
+        TABLE_KW@85..90 "table"
+        WHITESPACE@90..91 " "
+        TABLE_NAME_REF@91..105
+          PATH_REF@91..105
+            PATH_SEGMENT_REF@91..105
+              CURRENT_SCHEMA_KW@91..105 "current_schema"
+    SEMICOLON@105..106 ";"
+  WHITESPACE@106..108 "\n\n"
+  CREATE_PUBLICATION@108..171
+    CREATE_KW@108..114 "create"
+    WHITESPACE@114..115 " "
+    PUBLICATION_KW@115..126 "publication"
+    WHITESPACE@126..127 " "
+    PUBLICATION@127..128
+      IDENT@127..128 "p"
+    WHITESPACE@128..129 " "
+    FOR_ALL_PUBLICATION_OBJECTS@129..170
+      FOR_KW@129..132 "for"
+      WHITESPACE@132..133 " "
+      ALL_PUBLICATION_SEQUENCES@133..146
+        ALL_KW@133..136 "all"
+        WHITESPACE@136..137 " "
+        SEQUENCES_KW@137..146 "sequences"
+      COMMA@146..147 ","
+      WHITESPACE@147..148 " "
+      ALL_PUBLICATION_TABLES@148..158
+        ALL_KW@148..151 "all"
+        WHITESPACE@151..152 " "
+        TABLES_KW@152..158 "tables"
+      COMMA@158..159 ","
+      WHITESPACE@159..160 " "
+      ALL_PUBLICATION_TABLES@160..170
+        ALL_KW@160..163 "all"
+        WHITESPACE@163..164 " "
+        TABLES_KW@164..170 "tables"
+    SEMICOLON@170..171 ";"
+  WHITESPACE@171..173 "\n\n"
+  CREATE_PUBLICATION@173..211
+    CREATE_KW@173..179 "create"
+    WHITESPACE@179..180 " "
+    PUBLICATION_KW@180..191 "publication"
+    WHITESPACE@191..192 " "
+    PUBLICATION@192..193
+      IDENT@192..193 "p"
+    WHITESPACE@193..194 " "
+    FOR_PUBLICATION_OBJECTS@194..210
+      FOR_KW@194..197 "for"
+      WHITESPACE@197..198 " "
+      PUBLICATION_OBJECT_TABLE@198..210
+        TABLE_NAME_REF@198..210
+          PATH_REF@198..210
+            PATH_SEGMENT_REF@198..210
+              IDENT@198..210 "testpub_view"
+    SEMICOLON@210..211 ";"
+  WHITESPACE@211..213 "\n\n"
+  CREATE_PUBLICATION@213..260
+    CREATE_KW@213..219 "create"
+    WHITESPACE@219..220 " "
+    PUBLICATION_KW@220..231 "publication"
+    WHITESPACE@231..232 " "
+    PUBLICATION@232..233
+      IDENT@232..233 "p"
+    WHITESPACE@233..234 " "
+    FOR_PUBLICATION_OBJECTS@234..259
+      FOR_KW@234..237 "for"
+      WHITESPACE@237..238 " "
+      PUBLICATION_OBJECT_TABLE@238..259
+        TABLE_KW@238..243 "table"
+        WHITESPACE@243..244 " "
+        L_PAREN@244..245 "("
+        TABLE_NAME_REF@245..258
+          PATH_REF@245..258
+            PATH_REF@245..251
+              PATH_SEGMENT_REF@245..251
+                IDENT@245..251 "public"
+            DOT@251..252 "."
+            PATH_SEGMENT_REF@252..258
+              IDENT@252..258 "orders"
+        R_PAREN@258..259 ")"
+    SEMICOLON@259..260 ";"
+  WHITESPACE@260..262 "\n\n"
+  CREATE_PUBLICATION@262..310
+    CREATE_KW@262..268 "create"
+    WHITESPACE@268..269 " "
+    PUBLICATION_KW@269..280 "publication"
+    WHITESPACE@280..281 " "
+    PUBLICATION@281..282
+      IDENT@281..282 "p"
+    WHITESPACE@282..283 " "
+    FOR_PUBLICATION_OBJECTS@283..309
+      FOR_KW@283..286 "for"
+      WHITESPACE@286..287 " "
+      PUBLICATION_OBJECT_TABLE@287..309
+        TABLE_KW@287..292 "table"
+        WHITESPACE@292..293 " "
+        L_PAREN@293..294 "("
+        TABLE_NAME_REF@294..307
+          PATH_REF@294..307
+            PATH_REF@294..300
+              PATH_SEGMENT_REF@294..300
+                IDENT@294..300 "public"
+            DOT@300..301 "."
+            PATH_SEGMENT_REF@301..307
+              IDENT@301..307 "orders"
+        R_PAREN@307..308 ")"
+        STAR@308..309 "*"
+    SEMICOLON@309..310 ";"
+  WHITESPACE@310..312 "\n\n"
+  CREATE_PUBLICATION@312..363
+    CREATE_KW@312..318 "create"
+    WHITESPACE@318..319 " "
+    PUBLICATION_KW@319..330 "publication"
+    WHITESPACE@330..331 " "
+    PUBLICATION@331..332
+      IDENT@331..332 "p"
+    WHITESPACE@332..333 " "
+    FOR_PUBLICATION_OBJECTS@333..362
+      FOR_KW@333..336 "for"
+      WHITESPACE@336..337 " "
+      PUBLICATION_OBJECT_TABLE@337..362
+        TABLE_KW@337..342 "table"
+        WHITESPACE@342..343 " "
+        ONLY_KW@343..347 "only"
+        WHITESPACE@347..348 " "
+        TABLE_NAME_REF@348..361
+          PATH_REF@348..361
+            PATH_REF@348..354
+              PATH_SEGMENT_REF@348..354
+                IDENT@348..354 "public"
+            DOT@354..355 "."
+            PATH_SEGMENT_REF@355..361
+              IDENT@355..361 "orders"
+        STAR@361..362 "*"
+    SEMICOLON@362..363 ";"
+  WHITESPACE@363..365 "\n\n"
+  CREATE_PUBLICATION@365..418
+    CREATE_KW@365..371 "create"
+    WHITESPACE@371..372 " "
+    PUBLICATION_KW@372..383 "publication"
+    WHITESPACE@383..384 " "
+    PUBLICATION@384..385
+      IDENT@384..385 "p"
+    WHITESPACE@385..386 " "
+    FOR_PUBLICATION_OBJECTS@386..417
+      FOR_KW@386..389 "for"
+      WHITESPACE@389..390 " "
+      PUBLICATION_OBJECT_TABLE@390..417
+        TABLE_KW@390..395 "table"
+        WHITESPACE@395..396 " "
+        ONLY_KW@396..400 "only"
+        WHITESPACE@400..401 " "
+        L_PAREN@401..402 "("
+        TABLE_NAME_REF@402..415
+          PATH_REF@402..415
+            PATH_REF@402..408
+              PATH_SEGMENT_REF@402..408
+                IDENT@402..408 "public"
+            DOT@408..409 "."
+            PATH_SEGMENT_REF@409..415
+              IDENT@409..415 "orders"
+        R_PAREN@415..416 ")"
+        STAR@416..417 "*"
+    SEMICOLON@417..418 ";"
+  WHITESPACE@418..419 "\n"
+
+error[syntax-error]: `where` isn't allowed with `tables in schema`
+  ╭▸ 
+1 │ create publication p for tables in schema s where (a > 1);
+  ╰╴                                            ━━━━━━━━━━━━━
+error[syntax-error]: conflicting or redundant options
+  ╭▸ 
+5 │ create publication p for all sequences, all tables, all tables;
+  ╰╴                                                    ━━━━━━━━━━
+error[syntax-error]: expected `table` or `tables in schema`
+  ╭▸ 
+7 │ create publication p for testpub_view;
+  │                          ━━━━━━━━━━━━
+  │
+  ╰ hint: the first publication object must say what kind of object it is
+error[syntax-error]: parentheses around the table name require `only`
+  ╭▸ 
+9 │ create publication p for table (public.orders);
+  │                                ━
+  │
+  ╰ hint: remove the parentheses or add `only`
+error[syntax-error]: parentheses around the table name require `only`
+   ╭▸ 
+11 │ create publication p for table (public.orders)*;
+   │                                ━
+   │
+   ╰ hint: remove the parentheses or add `only`
+error[syntax-error]: `*` can't be used with `only`
+   ╭▸ 
+13 │ create publication p for table only public.orders*;
+   ╰╴                                                 ━
+error[syntax-error]: `*` can't be used with `only`
+   ╭▸ 
+15 │ create publication p for table only (public.orders)*;
+   ╰╴                                                   ━

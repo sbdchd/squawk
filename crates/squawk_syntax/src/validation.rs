@@ -170,6 +170,24 @@ pub(crate) fn validate(root: &SyntaxNode, errors: &mut Vec<SyntaxError>) {
                 ast::RelationFromItem(it) => validate_relation_from_item(&it, errors),
                 ast::Copy(it) => validate_copy(&it, errors),
                 ast::CreateEventTrigger(it) => validate_create_event_trigger(&it, errors),
+                ast::ForPublicationObjects(it) => {
+                    validate_publication_objects(it.publication_objects(), errors);
+                },
+                ast::SetPublicationObjects(it) => {
+                    validate_publication_objects(it.publication_objects(), errors);
+                },
+                ast::AddPublicationObjects(it) => {
+                    validate_publication_objects(it.publication_objects(), errors);
+                },
+                ast::DropPublicationObjects(it) => {
+                    validate_publication_objects(it.publication_objects(), errors);
+                },
+                ast::ForAllPublicationObjects(it) => {
+                    validate_all_publication_objects(it.all_publication_objects(), errors);
+                },
+                ast::SetAllPublicationObjectList(it) => {
+                    validate_all_publication_objects(it.all_publication_objects(), errors);
+                },
                 ast::PartitionStrategy(it) => validate_partition_strategy(&it, errors),
                 ast::OnUpdateAction(it) => validate_on_update_action(&it, errors),
                 ast::GeneratedStored(it) => validate_generated_stored(&it, errors),
@@ -455,6 +473,88 @@ fn validate_table_name(table_name: &ast::TableName, acc: &mut Vec<SyntaxError>) 
         format!("`{}` is a reserved keyword", token.text()),
         token.text_range(),
     ));
+}
+
+fn validate_publication_objects(
+    objects: ast::AstChildren<ast::PublicationObject>,
+    acc: &mut Vec<SyntaxError>,
+) {
+    let mut objects = objects.peekable();
+    if let Some(first) = objects.peek() {
+        let has_kind = match first {
+            ast::PublicationObject::PublicationObjectTable(table) => table.table_token().is_some(),
+            ast::PublicationObject::PublicationObjectTablesInSchema(_) => true,
+            ast::PublicationObject::PublicationObjectCurrentSchema(_) => false,
+        };
+        if !has_kind {
+            acc.push(
+                SyntaxError::new(
+                    "expected `table` or `tables in schema`",
+                    first.syntax().text_range(),
+                )
+                .with_hint("the first publication object must say what kind of object it is"),
+            );
+        }
+    }
+    for object in objects {
+        validate_publication_object(&object, acc);
+    }
+}
+
+fn validate_publication_object(object: &ast::PublicationObject, acc: &mut Vec<SyntaxError>) {
+    match object {
+        ast::PublicationObject::PublicationObjectTable(table) => {
+            if table.only_token().is_none()
+                && let Some(l_paren) = table.l_paren_token()
+            {
+                acc.push(
+                    SyntaxError::new(
+                        "parentheses around the table name require `only`",
+                        l_paren.text_range(),
+                    )
+                    .with_hint("remove the parentheses or add `only`"),
+                );
+            }
+            if table.only_token().is_some()
+                && let Some(star) = table.star_token()
+            {
+                acc.push(SyntaxError::new(
+                    "`*` can't be used with `only`",
+                    star.text_range(),
+                ));
+            }
+        }
+        ast::PublicationObject::PublicationObjectCurrentSchema(_) => (),
+        ast::PublicationObject::PublicationObjectTablesInSchema(schema) => {
+            if let Some(where_clause) = schema.where_condition_clause() {
+                acc.push(SyntaxError::new(
+                    "`where` isn't allowed with `tables in schema`",
+                    where_clause.syntax().text_range(),
+                ));
+            }
+        }
+    }
+}
+
+fn validate_all_publication_objects(
+    objects: ast::AstChildren<ast::AllPublicationObject>,
+    acc: &mut Vec<SyntaxError>,
+) {
+    let mut seen_tables = false;
+    let mut seen_sequences = false;
+    for object in objects {
+        let seen = match object {
+            ast::AllPublicationObject::AllPublicationTables(_) => &mut seen_tables,
+            ast::AllPublicationObject::AllPublicationSequences(_) => &mut seen_sequences,
+        };
+        if *seen {
+            acc.push(SyntaxError::new(
+                CONFLICTING_OPTIONS,
+                object.syntax().text_range(),
+            ));
+        }
+        *seen = true;
+    }
 }
 
 fn validate_create_event_trigger(it: &ast::CreateEventTrigger, acc: &mut Vec<SyntaxError>) {
