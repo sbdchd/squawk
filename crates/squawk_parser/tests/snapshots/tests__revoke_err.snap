@@ -1,0 +1,39 @@
+---
+source: crates/squawk_parser/tests/tests.rs
+input_file: crates/squawk_parser/tests/data/err/revoke.sql
+---
+SOURCE_FILE
+  REVOKE
+    REVOKE_KW "revoke"
+    WHITESPACE " "
+    FROM_KW "from"
+    WHITESPACE " "
+    ROLE_REF_LIST
+      ROLE_REF
+        ROLE_NAME_REF
+          IDENT "r"
+    SEMICOLON ";"
+  WHITESPACE "\n\n"
+  REVOKE
+    REVOKE_KW "revoke"
+    WHITESPACE " "
+    ALL_PRIVILEGES
+      ALL_KW "all"
+    WHITESPACE " "
+    FROM_KW "from"
+    WHITESPACE " "
+    ROLE_REF_LIST
+      ROLE_REF
+        ROLE_NAME_REF
+          IDENT "e"
+    SEMICOLON ";"
+  WHITESPACE "\n"
+---
+error[syntax-error]: expected privileges or roles
+  ╭▸ 
+1 │ revoke from r;
+  ╰╴      ━
+error[syntax-error]: expected `on`
+  ╭▸ 
+3 │ revoke all from e;
+  ╰╴          ━

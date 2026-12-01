@@ -10390,7 +10390,7 @@ fn alter_default_privileges(p: &mut Parser<'_>) -> CompletedMarker {
             p.expect(TO_KW);
             role_list(p);
             if p.at(WITH_KW) {
-                grant_with_clause(p);
+                grant_with_clause(p, true);
             }
             m.complete(p, GRANT_DEFAULT_PRIVILEGES);
         }
@@ -15105,7 +15105,7 @@ fn grant(p: &mut Parser<'_>, semi_allowed: bool) -> CompletedMarker {
     // [, ...] | ALL [ PRIVILEGES ] ( column_name [, ...] ) }
     // { { SELECT | INSERT | UPDATE | DELETE | TRUNCATE | REFERENCES | TRIGGER | MAINTAIN }
     //  [, ...] | ALL [ PRIVILEGES ] }
-    privileges(p);
+    let is_all = privileges(p);
     // ON { [ TABLE ] table_name [, ...]
     //      | ALL TABLES IN SCHEMA schema_name [, ...] }
     // ON { SEQUENCE sequence_name [, ...]
@@ -15115,15 +15115,14 @@ fn grant(p: &mut Parser<'_>, semi_allowed: bool) -> CompletedMarker {
     // ON { { FUNCTION | PROCEDURE | ROUTINE } function_name [ ( [ [ argmode ] [ arg_name ] arg_type [, ...] ] ) ] [, ...]
     //       | ALL { FUNCTIONS | PROCEDURES | ROUTINES } IN SCHEMA schema_name [, ...] }
     // ON PARAMETER configuration_parameter [, ...]
-    opt_on_privilege_objects_clause(p);
+    let has_on = on_privilege_objects_clause(p, is_all);
     // TO role_specification [, ...]
     p.expect(TO_KW);
     role_list(p);
-    // TODO: need more validation here
     // [ WITH GRANT OPTION ]
     // [ WITH { ADMIN | INHERIT | SET } { OPTION | TRUE | FALSE } ]
     if p.at(WITH_KW) {
-        grant_with_clause(p);
+        grant_with_clause(p, has_on);
     }
     opt_granted_by(p);
     if semi_allowed {
@@ -15141,7 +15140,7 @@ fn revoke_command_list(p: &mut Parser<'_>) {
     m.complete(p, REVOKE_COMMAND_LIST);
 }
 
-fn grant_with_clause(p: &mut Parser<'_>) {
+fn grant_with_clause(p: &mut Parser<'_>, has_on: bool) {
     let m = p.start();
     p.expect(WITH_KW);
     if p.at(GRANT_KW) {
@@ -15150,6 +15149,9 @@ fn grant_with_clause(p: &mut Parser<'_>) {
         p.expect(OPTION_KW);
         m.complete(p, GRANT_OPTION);
     } else {
+        if has_on {
+            p.error("expected `grant option`");
+        }
         grant_role_option_list(p);
     }
     m.complete(p, GRANT_WITH_CLAUSE);
@@ -15199,13 +15201,18 @@ fn grant_role_option_name(p: &mut Parser<'_>) {
     m.complete(p, GRANT_ROLE_OPTION_NAME);
 }
 
-fn opt_on_privilege_objects_clause(p: &mut Parser<'_>) {
+fn on_privilege_objects_clause(p: &mut Parser<'_>, is_all: bool) -> bool {
     if p.at(ON_KW) {
         let m = p.start();
         p.bump(ON_KW);
         privilege_target(p);
         m.complete(p, ON_PRIVILEGE_OBJECTS_CLAUSE);
+        return true;
     }
+    if is_all {
+        p.error("expected `on`");
+    }
+    false
 }
 
 const PRIVILEGE_TARGET_FOLLOW: TokenSet = TokenSet::new(&[TO_KW, FROM_KW, COMMA, DOT]);
@@ -15389,7 +15396,7 @@ fn revoke(p: &mut Parser<'_>) -> CompletedMarker {
     // idents not purely keywords
     // TODO: we can cleanup this function a lot
     opt_revoke_option_for(p);
-    privileges(p);
+    let is_all = privileges(p);
     // ON { [ TABLE ] table_name [, ...]
     //      | ALL TABLES IN SCHEMA schema_name [, ...] }
     // ON { SEQUENCE sequence_name [, ...]
@@ -15399,7 +15406,7 @@ fn revoke(p: &mut Parser<'_>) -> CompletedMarker {
     // ON { { FUNCTION | PROCEDURE | ROUTINE } function_name [ ( [ [ argmode ] [ arg_name ] arg_type [, ...] ] ) ] [, ...]
     //       | ALL { FUNCTIONS | PROCEDURES | ROUTINES } IN SCHEMA schema_name [, ...] }
     // ON PARAMETER configuration_parameter [, ...]
-    opt_on_privilege_objects_clause(p);
+    on_privilege_objects_clause(p, is_all);
     // FROM role_specification [, ...]
     p.expect(FROM_KW);
     role_list(p);
@@ -15414,7 +15421,7 @@ fn revoke(p: &mut Parser<'_>) -> CompletedMarker {
 // [, ...] | ALL [ PRIVILEGES ] ( column_name [, ...] ) }
 // { { SELECT | INSERT | UPDATE | DELETE | TRUNCATE | REFERENCES | TRIGGER | MAINTAIN }
 //  [, ...] | ALL [ PRIVILEGES ] }
-fn privileges(p: &mut Parser<'_>) {
+fn privileges(p: &mut Parser<'_>) -> bool {
     // ALL [ PRIVILEGES ] [ ( column_name [, ...] ) ]
     if p.at(ALL_KW) {
         let m = p.start();
@@ -15422,9 +15429,14 @@ fn privileges(p: &mut Parser<'_>) {
         p.eat(PRIVILEGES_KW);
         opt_column_ref_list(p);
         m.complete(p, ALL_PRIVILEGES);
-    } else if !p.at(FROM_KW) && !p.at(TO_KW) {
+        return true;
+    }
+    if p.at(FROM_KW) || p.at(TO_KW) {
+        p.error("expected privileges or roles");
+    } else {
         revoke_command_list(p);
     }
+    false
 }
 
 const REVOKE_COMMAND_FIRST: TokenSet = TokenSet::new(&[
