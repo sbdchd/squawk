@@ -219,6 +219,14 @@ create function g() returns int language sql
 select f(), g(), app.f();
 select a from t;
 "), @"
+    error: relation `t` does not exist
+      ╭▸ 
+    6 │   return (select a from t);
+      ╰╴                        ━
+    error: relation `t` does not exist
+       ╭▸ 
+    10 │     select a from t;
+       ╰╴                  ━
     error: function `app.f()` does not exist
        ╭▸ 
     12 │ select f(), g(), app.f();
@@ -423,7 +431,7 @@ fn search_path_at_return_body() {
 create function f() returns int
   set search_path = other
   return $01;
-"), @"other");
+"), @"$user, public");
 }
 
 #[test]
@@ -452,7 +460,7 @@ create function f() returns int
   begin atomic
     select $01;
   end;
-"), @"other");
+"), @"$user, public");
 }
 
 #[test]
@@ -624,6 +632,67 @@ select * from t;
 }
 
 #[test]
+fn dollar_user_set_role_transaction_scope() {
+    assert_snapshot!(check("
+create role r;
+create schema authorization r;
+create schema other;
+set search_path = '$user', other;
+
+begin;
+set local role r;
+commit;
+create table t (a int);
+select * from other.t;
+
+begin;
+set role r;
+rollback;
+create table t2 (a int);
+select * from other.t2;
+
+begin;
+savepoint s;
+set role r;
+rollback to s;
+create table t3 (a int);
+commit;
+select * from other.t3;
+
+begin;
+set role r;
+commit;
+create table t4 (a int);
+select * from r.t4;
+"), @"no diagnostics");
+}
+
+#[test]
+fn set_config_in_unexecuted_query() {
+    assert_snapshot!(check("
+create schema s;
+create table t (a int);
+
+select set_config('search_path', 's', false) where false;
+select a from t;
+
+explain select set_config('search_path', 's', false);
+select a from t;
+
+prepare q as select set_config('search_path', 's', false);
+select a from t;
+
+create view v as select set_config('search_path', 's', false);
+select a from t;
+
+select case when false then set_config('search_path', 's', false) end;
+select a from t;
+
+select set_config('search_path', 's', false), (select a from t);
+"), @"no diagnostics");
+}
+
+#[test]
 fn set_search_path_from_current() {
     assert_snapshot!(check("
 create schema a;
@@ -637,5 +706,40 @@ commit;
 
 create table t (v int);
 select v from b.t;
+"), @"no diagnostics");
+}
+
+#[test]
+fn atomic_body_ignores_function_search_path() {
+    assert_snapshot!(check("
+create schema s;
+create table s.t (a int);
+create table t (b int);
+
+create function f() returns int
+  language sql
+  set search_path = s
+  begin atomic
+    select b from t;
+  end;
+
+create function f2() returns int
+  language sql
+  set search_path = s
+  return (select b from t);
+
+create procedure p()
+  language sql
+  set search_path = s
+  begin atomic
+    insert into t (b) values (1);
+  end;
+
+create function s.g() returns text language sql return 'x';
+create function g() returns int language sql return 1;
+create function h() returns int
+  language sql
+  set search_path = s
+  return g() + 1;
 "), @"no diagnostics");
 }

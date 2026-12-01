@@ -349,3 +349,35 @@ create schema s4
   create table t (a int);
 "), @"no diagnostics");
 }
+
+#[test]
+fn schema_element_foreign_key_forward_reference() {
+    assert_snapshot!(check("
+create schema
+  s
+  create table b (
+    x int references a (x),
+    y int,
+    foreign key (y) references a (y)
+  )
+  create table a (
+    x int primary key,
+    y int unique
+  );
+"), @"no diagnostics");
+}
+
+#[test]
+fn schema_element_foreign_key_forward_reference_missing_column() {
+    assert_snapshot!(check("
+create schema
+  s
+  create table b (x int references a (z))
+  create table a (x int primary key);
+"), @"
+    error: column `z` does not exist
+      ╭▸ 
+    4 │   create table b (x int references a (z))
+      ╰╴                                      ━
+    ");
+}

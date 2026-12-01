@@ -207,3 +207,28 @@ select a from public.pt;
 prepare p as select 1;
 "), @"no diagnostics");
 }
+
+#[test]
+fn rollback_prepared_catalog_changes() {
+    assert_snapshot!(check("
+begin;
+create table t (a int);
+prepare transaction 'g';
+rollback prepared 'g';
+create table t (b text);
+
+create table u (a int);
+begin;
+drop table u;
+prepare transaction 'g2';
+rollback prepared 'g2';
+select a from u;
+
+create table w (a int);
+begin;
+alter table w add column b int;
+prepare transaction 'g3';
+rollback prepared 'g3';
+alter table w add column b int;
+"), @"no diagnostics");
+}

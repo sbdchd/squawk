@@ -28,9 +28,23 @@ pub(crate) struct OpenSavepoint {
     pub(crate) snapshot: Snapshot,
 }
 
+#[derive(Clone)]
+pub(crate) struct SearchPaths {
+    pub(crate) current: SmallVec<[Name; 4]>,
+    pub(crate) session: SmallVec<[Name; 4]>,
+}
+
+#[derive(Clone, Copy, Default)]
+pub(crate) struct Identity {
+    pub(crate) role: Option<Name>,
+    pub(crate) session_user: Option<Name>,
+}
+
+#[derive(Clone)]
 pub(crate) struct Snapshot {
-    pub(crate) search_path: SmallVec<[Name; 4]>,
-    pub(crate) session_search_path: SmallVec<[Name; 4]>,
+    pub(crate) search_path: SearchPaths,
+    pub(crate) identity: Identity,
+    pub(crate) session_identity: Identity,
     pub(crate) undo_len: usize,
     pub(crate) tables: TableId,
     pub(crate) types: TypeId,
@@ -76,7 +90,10 @@ pub(crate) enum Undo {
     DropConstraint(ConstraintId),
     DropTrigger(TriggerId),
     DropRule(RuleId),
-    RuleEnabled(RuleId, RuleEnabled),
+    RuleEnabled {
+        rule: RuleId,
+        enabled: RuleEnabled,
+    },
     DropRole(RoleId),
     DropPolicy(PolicyId),
     DropAccessMethod(AccessMethodId),
@@ -87,7 +104,10 @@ pub(crate) enum Undo {
     DropConversion(ConversionId),
     DropFunction(FunctionId),
     DropSchema(SchemaId),
-    RenameSchema(Name, Name),
+    RenameSchema {
+        from: Name,
+        to: Name,
+    },
     DropOperatorFamily(OperatorFamilyId),
     DropOperatorClass(OperatorClassId),
     DropStatistics(StatisticsId),
@@ -103,31 +123,111 @@ pub(crate) enum Undo {
     DropExtension(ExtensionId),
     DropOperator(OperatorId),
     DropCast(CastId),
-    DropTransform(TransformKey, TransformId),
-    TableColumns(TableId, Columns),
-    ColumnExpr(ColumnKey, Option<ColumnExpr>),
+    DropTransform {
+        key: TransformKey,
+        transform: TransformId,
+    },
+    TableColumns {
+        table: TableId,
+        columns: Columns,
+    },
+    ColumnExpr {
+        key: ColumnKey,
+        expression: Option<ColumnExpr>,
+    },
     DropOperatorFamilyMember(OperatorFamilyMemberId),
-    MemberOwner(OperatorFamilyMemberId, MemberOwner),
-    MoveTable(TableId, Name, Name, InIrFile<SyntaxNodePtr>),
-    MoveIndex(IndexId, Name, Name, InIrFile<SyntaxNodePtr>),
-    MoveEnumLabel(EnumLabelId, Name, InIrFile<SyntaxNodePtr>),
-    MoveExtension(ExtensionId, Name),
-    MoveObjectSchema(Object, Name),
-    RemoveDependency(Object, Object),
+    MemberOwner {
+        member: OperatorFamilyMemberId,
+        owner: MemberOwner,
+    },
+    MoveTable {
+        table: TableId,
+        schema: Name,
+        name: Name,
+        name_ptr: InIrFile<SyntaxNodePtr>,
+    },
+    MoveIndex {
+        index: IndexId,
+        schema: Name,
+        name: Name,
+        name_ptr: InIrFile<SyntaxNodePtr>,
+    },
+    MoveEnumLabel {
+        label: EnumLabelId,
+        name: Name,
+        name_ptr: InIrFile<SyntaxNodePtr>,
+    },
+    MoveExtension {
+        extension: ExtensionId,
+        schema: Name,
+    },
+    MoveObjectSchema {
+        object: Object,
+        schema: Name,
+    },
+    RemoveDependency {
+        dependent: Object,
+        referenced: Object,
+    },
     AddInheritance(Inheritance),
     RemoveInheritance(Inheritance),
-    SequenceOwner(TableId, Option<SequenceOwner>),
-    ConstraintKind(ConstraintId, ConstraintKind),
-    IndexKey(IndexId, Option<IdxRange<Name>>),
-    PartitionKey(TableId, PartitionKey),
-    ColumnDep(usize, Name),
-    GeneratedColumnDep(usize, Name),
-    IndexColumns(IndexId, IdxRange<Name>),
-    IndexParent(IndexId, Option<IndexId>),
-    TypeColumns(TypeId, Columns),
-    TableOfType(TableId, Option<TypeId>),
-    TypeSubscript(TypeId, Option<Subscript>, SubscriptResults),
-    FinishShellType(TypeId, Box<Type>),
-    MoveType(TypeId, Name, Name, InIrFile<SyntaxNodePtr>),
-    ArrayName(ArrayOwner, Option<Name>),
+    SequenceOwner {
+        sequence: TableId,
+        owner: Option<SequenceOwner>,
+    },
+    ConstraintKind {
+        constraint: ConstraintId,
+        kind: ConstraintKind,
+    },
+    IndexKey {
+        index: IndexId,
+        key: Option<IdxRange<Name>>,
+    },
+    PartitionKey {
+        table: TableId,
+        key: PartitionKey,
+    },
+    ColumnDep {
+        dep: usize,
+        column: Name,
+    },
+    GeneratedColumnDep {
+        dep: usize,
+        column: Name,
+    },
+    IndexColumns {
+        index: IndexId,
+        columns: IdxRange<Name>,
+    },
+    IndexParent {
+        index: IndexId,
+        parent: Option<IndexId>,
+    },
+    TypeColumns {
+        ty: TypeId,
+        columns: Columns,
+    },
+    TableOfType {
+        table: TableId,
+        of_type: Option<TypeId>,
+    },
+    TypeSubscript {
+        ty: TypeId,
+        subscript: Option<Subscript>,
+        results: SubscriptResults,
+    },
+    FinishShellType {
+        ty: TypeId,
+        shell: Box<Type>,
+    },
+    MoveType {
+        ty: TypeId,
+        schema: Name,
+        name: Name,
+        name_ptr: InIrFile<SyntaxNodePtr>,
+    },
+    ArrayName {
+        owner: ArrayOwner,
+        name: Option<Name>,
+    },
 }
