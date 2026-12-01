@@ -197,6 +197,7 @@ const IGNORED_LINES: &[&str] = &[
     "DO LANGUAGE plpgsql :'dobody';",
     "    Johnny Yuma;",
     "  return query select 10 into no_such_table;",
+    "copy (select * from test1) from stdin;",
 ];
 
 const VARIABLE_REPLACEMENTS: &[(&str, &str)] = &[

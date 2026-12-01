@@ -121,6 +121,42 @@ SOURCE_FILE
     IDENT "zzz"
   EMPTY_STMT
     SEMICOLON ";"
+  WHITESPACE "\n\n"
+  COPY
+    COPY_KW "copy"
+    WHITESPACE " "
+    COPY_QUERY
+      L_PAREN "("
+      SELECT
+        SELECT_CLAUSE
+          SELECT_KW "select"
+          WHITESPACE " "
+          TARGET_LIST
+            TARGET
+              LITERAL
+                INT_NUMBER "1"
+      R_PAREN ")"
+  WHITESPACE " "
+  SELECT
+    FROM_CLAUSE
+      FROM_KW "from"
+      WHITESPACE " "
+      RELATION_FROM_ITEM
+        RELATION_NAME_REF
+          PATH_REF
+            PATH_SEGMENT_REF
+              STDIN_KW "stdin"
+    SEMICOLON ";"
+  WHITESPACE "\n\n"
+  COPY
+    COPY_KW "copy"
+    WHITESPACE " "
+    COPY_TABLE
+      TABLE_NAME_REF
+        PATH_REF
+          PATH_SEGMENT_REF
+            IDENT "c"
+    SEMICOLON ";"
   WHITESPACE "\n"
 ---
 error[syntax-error]: expected `,`
@@ -143,3 +179,11 @@ error[syntax-error]: expected command, found identifier
   ╭▸ 
 7 │ copy t from 's' with force zzz;
   ╰╴                           ━
+error[syntax-error]: expected `to`
+  ╭▸ 
+9 │ copy (select 1) from stdin;
+  ╰╴               ━
+error[syntax-error]: expected `from` or `to`
+   ╭▸ 
+11 │ copy c;
+   ╰╴      ━

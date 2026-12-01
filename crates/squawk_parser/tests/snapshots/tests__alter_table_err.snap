@@ -360,9 +360,21 @@ SOURCE_FILE
               L_PAREN "("
               R_PAREN ")"
             R_PAREN ")"
-    ERROR
-      COMMA ","
-  WHITESPACE "\n"
+    COMMA ","
+    WHITESPACE "\n\n"
+    ALTER_COLUMN
+      ALTER_KW "alter"
+  WHITESPACE " "
+  TABLE
+    TABLE_KW "table"
+    WHITESPACE " "
+    RELATION_NAME
+      RELATION_NAME_REF
+        PATH_REF
+          PATH_SEGMENT_REF
+            RENAME_KW "rename"
+    SEMICOLON ";"
+  WHITESPACE "\n\n"
 ---
 error[syntax-error]: expected command, found `add`
   ╭▸ 
@@ -412,7 +424,11 @@ error[syntax-error]: expected at least one expression
    ╭▸ 
 29 │   ALTER c SET DEFAULT ''::d + (()),
    ╰╴                                ━
-error[syntax-error]: unexpected trailing `,`
+error[syntax-error]: expected a column name
    ╭▸ 
-29 │   ALTER c SET DEFAULT ''::d + (()),
-   ╰╴                                  ━
+31 │ alter table rename;
+   ╰╴     ━
+error[syntax-error]: expected alter column option
+   ╭▸ 
+31 │ alter table rename;
+   ╰╴     ━

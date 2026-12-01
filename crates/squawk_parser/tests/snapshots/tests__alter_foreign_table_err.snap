@@ -1,0 +1,24 @@
+---
+source: crates/squawk_parser/tests/tests.rs
+input_file: crates/squawk_parser/tests/data/err/alter_foreign_table.sql
+---
+SOURCE_FILE
+  ALTER_FOREIGN_TABLE
+    ALTER_KW "alter"
+    WHITESPACE " "
+    FOREIGN_KW "foreign"
+    WHITESPACE " "
+    TABLE_KW "table"
+    WHITESPACE " "
+    TABLE_RELATION_NAME
+      TABLE_NAME_REF
+        PATH_REF
+          PATH_SEGMENT_REF
+            IDENT "t"
+    SEMICOLON ";"
+  WHITESPACE "\n"
+---
+error[syntax-error]: expected an action
+  ╭▸ 
+1 │ alter foreign table t;
+  ╰╴                     ━

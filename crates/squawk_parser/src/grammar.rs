@@ -6916,6 +6916,9 @@ fn drop_table(p: &mut Parser<'_>) -> CompletedMarker {
     p.bump(DROP_KW);
     p.bump(TABLE_KW);
     opt_if_exists(p);
+    if !p.at_ts(PATH_FIRST) {
+        p.error("expected table name");
+    }
     separated(
         p,
         COMMA,
@@ -9398,7 +9401,7 @@ fn alter_materialized_view(p: &mut Parser<'_>) -> CompletedMarker {
                 depends_on_extension(p);
             }
             ALTER_KW | CLUSTER_KW | SET_KW | RESET_KW | OWNER_KW => {
-                opt_alter_table_action_list(p);
+                alter_table_action_list(p);
             }
             _ => {
                 p.error("expected `rename`, `set schema`, `depends`, `no depends`, `alter`, `cluster`, `set`, `reset`, or `owner`");
@@ -9424,7 +9427,11 @@ fn depends_on_extension(p: &mut Parser<'_>) {
     m.complete(p, kind);
 }
 
-fn opt_alter_table_action_list(p: &mut Parser<'_>) {
+fn alter_table_action_list(p: &mut Parser<'_>) {
+    if !p.at_ts(ALTER_TABLE_ACTION_FIRST) {
+        p.error("expected an action");
+        return;
+    }
     while !p.at(EOF) {
         if opt_alter_table_action(p).is_none() {
             break;
@@ -9711,7 +9718,7 @@ fn alter_foreign_table(p: &mut Parser<'_>) -> CompletedMarker {
             set_schema(p);
         }
         _ => {
-            opt_alter_table_action_list(p);
+            alter_table_action_list(p);
         }
     }
     p.eat(SEMICOLON);
@@ -16310,7 +16317,7 @@ fn discard(p: &mut Parser<'_>) -> CompletedMarker {
     assert!(p.at(DISCARD_KW));
     let m = p.start();
     p.bump(DISCARD_KW);
-    opt_discard_target(p);
+    discard_target(p);
     p.eat(SEMICOLON);
     m.complete(p, DISCARD)
 }
@@ -16318,8 +16325,9 @@ fn discard(p: &mut Parser<'_>) -> CompletedMarker {
 const DISCARD_TARGET_FIRST: TokenSet =
     TokenSet::new(&[ALL_KW, PLANS_KW, SEQUENCES_KW, TEMP_KW, TEMPORARY_KW]);
 
-fn opt_discard_target(p: &mut Parser<'_>) {
+fn discard_target(p: &mut Parser<'_>) {
     if !p.at_ts(DISCARD_TARGET_FIRST) {
+        p.error("expected `all`, `plans`, `sequences`, or `temp`");
         return;
     }
     let m = p.start();
@@ -17049,7 +17057,8 @@ fn copy(p: &mut Parser<'_>) -> CompletedMarker {
     assert!(p.at(COPY_KW));
     let m = p.start();
     p.bump(COPY_KW);
-    if p.at(L_PAREN) {
+    let is_query = p.at(L_PAREN);
+    if is_query {
         let m = p.start();
         p.bump(L_PAREN);
         preparable_stmt(p);
@@ -17064,7 +17073,7 @@ fn copy(p: &mut Parser<'_>) -> CompletedMarker {
         opt_column_ref_list(p);
         m.complete(p, COPY_TABLE);
     }
-    if p.at(FROM_KW) {
+    if p.at(FROM_KW) && !is_query {
         let m = p.start();
         p.bump(FROM_KW);
         copy_source(p);
@@ -17074,6 +17083,10 @@ fn copy(p: &mut Parser<'_>) -> CompletedMarker {
         p.bump(TO_KW);
         copy_source(p);
         m.complete(p, COPY_TO);
+    } else if is_query {
+        p.error("expected `to`");
+    } else {
+        p.error("expected `from` or `to`");
     }
     p.eat(WITH_KW);
     // [ ( option [, ...] ) ]
@@ -19394,7 +19407,7 @@ fn alter_table(p: &mut Parser<'_>) -> CompletedMarker {
     } else {
         opt_if_exists(p);
         table_relation_name(p);
-        opt_alter_table_action_list(p);
+        alter_table_action_list(p);
     }
     p.eat(SEMICOLON);
     m.complete(p, ALTER_TABLE)
@@ -19411,6 +19424,8 @@ fn all_in_tablespace(p: &mut Parser<'_>) {
     opt_owned_by_roles(p);
     if p.at(SET_KW) && p.nth_at(1, TABLESPACE_KW) {
         set_tablespace(p);
+    } else {
+        p.error("expected `set tablespace`");
     }
     opt_nowait(p);
     m.complete(p, ALL_IN_TABLESPACE);

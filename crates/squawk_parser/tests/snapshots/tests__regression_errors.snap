@@ -7,6 +7,14 @@ error[syntax-error]: expected relation name
    ╭▸ 
 49 │ delete from;
    ╰╴           ━
+error[syntax-error]: expected table name
+   ╭▸ 
+59 │ drop table;
+   ╰╴          ━
+error[syntax-error]: expected an action
+   ╭▸ 
+71 │ alter table rename;
+   ╰╴                  ━
 error[syntax-error]: expected path name
     ╭▸ 
 131 │ drop index;

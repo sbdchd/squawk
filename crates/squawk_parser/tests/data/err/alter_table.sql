@@ -27,3 +27,6 @@ ALTER TABLE t MERGE PARTITIONS (a, CURRENT_USER) INTO b;
 ALTER TABLE t
   ADD c t[] DEFAULT (())::t[],
   ALTER c SET DEFAULT ''::d + (()),
+
+alter table rename;
+

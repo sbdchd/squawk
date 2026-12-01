@@ -7,3 +7,5 @@ drop table foo,   , buzz cascade;
 -- trailing comma
 drop table p,;
 drop table p,
+
+drop table;
