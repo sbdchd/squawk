@@ -229,6 +229,8 @@ pub(crate) fn validate(root: &SyntaxNode, errors: &mut Vec<SyntaxError>) {
                 ast::SelectClause(it) => validate_select_clause(&it, errors),
                 ast::SelectInto(it) => validate_select_into(&it, errors),
                 ast::SliceExpr(it) => validate_indirection_base(it.base(), errors),
+                ast::SetTimeZone(it) => validate_set_time_zone(&it, errors),
+                ast::ConfigParameterRef(it) => validate_config_parameter_ref(&it, errors),
                 ast::SetColumnList(it) => validate_set_column_list(&it, errors),
                 ast::SetSingleColumn(it) => validate_set_single_column(&it, errors),
                 ast::ToConfigValue(it) => validate_to_config_value(&it, errors),
@@ -1110,6 +1112,44 @@ fn validate_path_type(ty: &ast::PathType, acc: &mut Vec<SyntaxError>) {
     ));
 }
 
+fn validate_set_time_zone(it: &ast::SetTimeZone, acc: &mut Vec<SyntaxError>) {
+    let Some(ast::ConfigValue::ConfigValueName(name)) = it.config_value() else {
+        return;
+    };
+    let Some(token) = name.syntax().first_token() else {
+        return;
+    };
+    if token.kind() == IDENT {
+        return;
+    }
+    acc.push(
+        SyntaxError::new(
+            format!("`{}` is not a valid time zone", token.text()),
+            token.text_range(),
+        )
+        .with_hint("use a string literal"),
+    );
+}
+
+fn validate_config_parameter_ref(it: &ast::ConfigParameterRef, acc: &mut Vec<SyntaxError>) {
+    let Some(path) = it.path_ref() else {
+        return;
+    };
+    let Some(token) = path
+        .segments()
+        .next()
+        .and_then(|it| it.syntax().first_token())
+    else {
+        return;
+    };
+    if is_reserved_keyword(token.kind()) || is_type_func_name_keyword(token.kind()) {
+        acc.push(SyntaxError::new(
+            format!("`{}` is a reserved keyword", token.text()),
+            token.text_range(),
+        ));
+    }
+}
+
 fn validate_call_expr(call_expr: &ast::CallExpr, acc: &mut Vec<SyntaxError>) {
     validate_sub_type_fn(call_expr, acc);
     if let Some(arg_list) = call_expr.arg_list() {
@@ -1843,6 +1883,19 @@ fn validate_to_config_value(it: &ast::ToConfigValue, acc: &mut Vec<SyntaxError>)
             it.syntax().text_range(),
         ));
     }
+    if it.config_values().nth(1).is_none() {
+        return;
+    }
+    for value in it.config_values() {
+        if let ast::ConfigValue::Literal(lit) = &value
+            && matches!(lit.kind(), Some(LitKind::Null(_)))
+        {
+            acc.push(SyntaxError::new(
+                "`null` can't be used in a list of values",
+                lit.syntax().text_range(),
+            ));
+        }
+    }
 }
 
 fn validate_set_single_column(it: &ast::SetSingleColumn, acc: &mut Vec<SyntaxError>) {
@@ -2006,7 +2059,56 @@ fn validate_bin_expr(bin_expr: &ast::BinExpr, acc: &mut Vec<SyntaxError>) {
     match bin_expr.op() {
         Some(ast::BinOp::In(_) | ast::BinOp::NotIn(_)) => validate_in_expr(bin_expr, acc),
         Some(ast::BinOp::Overlaps(_)) => validate_overlaps_expr(bin_expr, acc),
+        Some(ast::BinOp::Escape(escape)) => validate_escape_expr(bin_expr, &escape, acc),
+        Some(ast::BinOp::SimilarTo(_) | ast::BinOp::NotSimilarTo(_)) => {
+            validate_similar_to_expr(bin_expr, acc);
+        }
         _ => (),
+    }
+}
+
+fn validate_escape_expr(bin_expr: &ast::BinExpr, escape: &SyntaxToken, acc: &mut Vec<SyntaxError>) {
+    let parent = bin_expr.syntax().parent().and_then(ast::BinExpr::cast);
+    let is_rhs = parent
+        .as_ref()
+        .and_then(|parent| parent.rhs())
+        .is_some_and(|rhs| rhs.syntax() == bin_expr.syntax());
+    let follows_pattern_match = match parent {
+        Some(parent) if is_rhs => matches!(
+            parent.op(),
+            Some(
+                ast::BinOp::Like(_)
+                    | ast::BinOp::Ilike(_)
+                    | ast::BinOp::NotLike(_)
+                    | ast::BinOp::NotIlike(_)
+                    | ast::BinOp::SimilarTo(_)
+                    | ast::BinOp::NotSimilarTo(_)
+            )
+        ),
+        _ => false,
+    };
+    if !follows_pattern_match {
+        acc.push(SyntaxError::new(
+            "`escape` must follow `like`, `ilike`, or `similar to`",
+            escape.text_range(),
+        ));
+    }
+}
+
+fn validate_similar_to_expr(bin_expr: &ast::BinExpr, acc: &mut Vec<SyntaxError>) {
+    let Some(ast::Expr::CallExpr(call)) = bin_expr.rhs() else {
+        return;
+    };
+    let token = call
+        .any_fn()
+        .and_then(|it| it.any_token())
+        .or_else(|| call.some_fn().and_then(|it| it.some_token()))
+        .or_else(|| call.all_fn().and_then(|it| it.all_token()));
+    if let Some(token) = token {
+        acc.push(SyntaxError::new(
+            format!("`similar to` can't be used with `{}`", token.text()),
+            token.text_range(),
+        ));
     }
 }
 
@@ -2173,6 +2275,14 @@ fn validate_prefix_expr(prefix_expr: &ast::PrefixExpr, acc: &mut Vec<SyntaxError
     let Some(ast::PrefixOp::CustomOp(op)) = prefix_expr.op() else {
         return;
     };
+    let text = op.syntax().text();
+    if ["<=", ">=", "<>", "!=", "=>"].iter().any(|it| text == *it) {
+        acc.push(SyntaxError::new(
+            format!("`{text}` can't be used as a prefix operator"),
+            op.syntax().text_range(),
+        ));
+        return;
+    }
     validate_custom_op(&op, acc);
 }
 

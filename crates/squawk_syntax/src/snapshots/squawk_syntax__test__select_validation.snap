@@ -2,7 +2,7 @@
 source: crates/squawk_syntax/src/test.rs
 input_file: crates/squawk_syntax/test_data/validation/select.sql
 ---
-SOURCE_FILE@0..1644
+SOURCE_FILE@0..1778
   WHITESPACE@0..1 "\n"
   SELECT@1..17
     FROM_CLAUSE@1..7
@@ -1151,7 +1151,125 @@ SOURCE_FILE@0..1644
             LITERAL@1638..1642
               STRING@1638..1642 "'{}'"
     SEMICOLON@1642..1643 ";"
-  WHITESPACE@1643..1644 "\n"
+  WHITESPACE@1643..1645 "\n\n"
+  SELECT@1645..1657
+    SELECT_CLAUSE@1645..1656
+      SELECT_KW@1645..1651 "select"
+      WHITESPACE@1651..1652 " "
+      TARGET_LIST@1652..1656
+        TARGET@1652..1656
+          PREFIX_EXPR@1652..1656
+            CUSTOM_OP@1652..1654
+              L_ANGLE@1652..1653 "<"
+              EQ@1653..1654 "="
+            WHITESPACE@1654..1655 " "
+            NAME_REF@1655..1656
+              IDENT@1655..1656 "n"
+    SEMICOLON@1656..1657 ";"
+  WHITESPACE@1657..1659 "\n\n"
+  SELECT@1659..1674
+    SELECT_CLAUSE@1659..1673
+      SELECT_KW@1659..1665 "select"
+      WHITESPACE@1665..1666 " "
+      TARGET_LIST@1666..1673
+        TARGET@1666..1673
+          CALL_EXPR@1666..1673
+            NAME_REF@1666..1667
+              IDENT@1666..1667 "f"
+            ARG_LIST@1667..1673
+              L_PAREN@1667..1668 "("
+              ARG@1668..1672
+                PREFIX_EXPR@1668..1672
+                  CUSTOM_OP@1668..1670
+                    EQ@1668..1669 "="
+                    R_ANGLE@1669..1670 ">"
+                  WHITESPACE@1670..1671 " "
+                  LITERAL@1671..1672
+                    INT_NUMBER@1671..1672 "1"
+              R_PAREN@1672..1673 ")"
+    SEMICOLON@1673..1674 ";"
+  WHITESPACE@1674..1676 "\n\n"
+  SELECT@1676..1720
+    SELECT_CLAUSE@1676..1712
+      SELECT_KW@1676..1682 "select"
+      WHITESPACE@1682..1683 " "
+      TARGET_LIST@1683..1712
+        TARGET@1683..1712
+          BIN_EXPR@1683..1712
+            NAME_REF@1683..1684
+              IDENT@1683..1684 "a"
+            WHITESPACE@1684..1685 " "
+            SIMILAR_TO@1685..1695
+              SIMILAR_KW@1685..1692 "similar"
+              WHITESPACE@1692..1693 " "
+              TO_KW@1693..1695 "to"
+            WHITESPACE@1695..1696 " "
+            CALL_EXPR@1696..1712
+              ANY_FN@1696..1712
+                ANY_KW@1696..1699 "any"
+                WHITESPACE@1699..1700 " "
+                L_PAREN@1700..1701 "("
+                ARRAY_EXPR@1701..1711
+                  ARRAY_KW@1701..1706 "array"
+                  L_BRACK@1706..1707 "["
+                  LITERAL@1707..1710
+                    STRING@1707..1710 "'x'"
+                  R_BRACK@1710..1711 "]"
+                R_PAREN@1711..1712 ")"
+    WHITESPACE@1712..1713 " "
+    FROM_CLAUSE@1713..1719
+      FROM_KW@1713..1717 "from"
+      WHITESPACE@1717..1718 " "
+      RELATION_FROM_ITEM@1718..1719
+        RELATION_NAME_REF@1718..1719
+          PATH_REF@1718..1719
+            PATH_SEGMENT_REF@1718..1719
+              IDENT@1718..1719 "t"
+    SEMICOLON@1719..1720 ";"
+  WHITESPACE@1720..1722 "\n\n"
+  SELECT@1722..1777
+    SELECT_CLAUSE@1722..1769
+      SELECT_KW@1722..1728 "select"
+      WHITESPACE@1728..1729 " "
+      TARGET_LIST@1729..1769
+        TARGET@1729..1769
+          BIN_EXPR@1729..1769
+            BIN_EXPR@1729..1758
+              NAME_REF@1729..1730
+                IDENT@1729..1730 "a"
+              WHITESPACE@1730..1731 " "
+              OPERATOR_CALL@1731..1754
+                OPERATOR_KW@1731..1739 "operator"
+                L_PAREN@1739..1740 "("
+                OP@1740..1753
+                  PATH_REF@1740..1751
+                    PATH_REF@1740..1750
+                      PATH_SEGMENT_REF@1740..1750
+                        IDENT@1740..1750 "pg_catalog"
+                    DOT@1750..1751 "."
+                  CUSTOM_OP@1751..1753
+                    TILDE@1751..1752 "~"
+                    TILDE@1752..1753 "~"
+                R_PAREN@1753..1754 ")"
+              WHITESPACE@1754..1755 " "
+              LITERAL@1755..1758
+                STRING@1755..1758 "'x'"
+            WHITESPACE@1758..1759 " "
+            ESCAPE_KW@1759..1765 "escape"
+            WHITESPACE@1765..1766 " "
+            LITERAL@1766..1769
+              STRING@1766..1769 "'\\'"
+    WHITESPACE@1769..1770 " "
+    FROM_CLAUSE@1770..1776
+      FROM_KW@1770..1774 "from"
+      WHITESPACE@1774..1775 " "
+      RELATION_FROM_ITEM@1775..1776
+        RELATION_NAME_REF@1775..1776
+          PATH_REF@1775..1776
+            PATH_SEGMENT_REF@1775..1776
+              IDENT@1775..1776 "t"
+    SEMICOLON@1776..1777 ";"
+  WHITESPACE@1777..1778 "\n"
 
 error[syntax-error]: leading `from` clauses are not supported
   ╭▸ 
@@ -1371,3 +1489,19 @@ error[syntax-error]: `json_object` is not a valid type name
    ╭▸ 
 90 │ select json_object '{}';
    ╰╴       ━━━━━━━━━━━
+error[syntax-error]: `<=` can't be used as a prefix operator
+   ╭▸ 
+92 │ select <= n;
+   ╰╴       ━━
+error[syntax-error]: `=>` can't be used as a prefix operator
+   ╭▸ 
+94 │ select f(=> 1);
+   ╰╴         ━━
+error[syntax-error]: `similar to` can't be used with `any`
+   ╭▸ 
+96 │ select a similar to any (array['x']) from t;
+   ╰╴                    ━━━
+error[syntax-error]: `escape` must follow `like`, `ilike`, or `similar to`
+   ╭▸ 
+98 │ select a operator(pg_catalog.~~) 'x' escape '\' from t;
+   ╰╴                                     ━━━━━━

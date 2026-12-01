@@ -88,3 +88,11 @@ select 1::precision;
 select * from json_table('{}', '$' columns (a exists path '$'));
 
 select json_object '{}';
+
+select <= n;
+
+select f(=> 1);
+
+select a similar to any (array['x']) from t;
+
+select a operator(pg_catalog.~~) 'x' escape '\' from t;
