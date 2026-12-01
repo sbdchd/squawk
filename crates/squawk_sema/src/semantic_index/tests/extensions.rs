@@ -291,3 +291,19 @@ select akeys(null::hstore);
       ╰╴                 ━━━━━━
     ");
 }
+
+#[test]
+fn default_plpgsql_extension() {
+    assert_snapshot!(check("
+create table t (a int);
+comment on extension plpgsql is 'PL/pgSQL procedural language';
+alter extension plpgsql update;
+alter extension plpgsql add table t;
+
+create function g() returns int
+  language plpgsql
+  as $$begin return 1; end$$;
+drop extension plpgsql cascade;
+create function g() returns int language sql return 1;
+"), @"no diagnostics");
+}

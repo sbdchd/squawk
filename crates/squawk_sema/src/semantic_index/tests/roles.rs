@@ -444,3 +444,93 @@ alter type boolean owner to current_user;
       ╰╴           ━━━━━━━
     ");
 }
+
+#[test]
+fn grant_and_comment_system_columns() {
+    assert_snapshot!(check("
+create table t (a int);
+grant select (a, tableoid) on t to public;
+comment on column t.ctid is 'x';
+comment on column t.tableoid is 'x';
+comment on column t.xmin is 'x';
+
+create materialized view m as select 1 as x;
+comment on column m.tableoid is 'x';
+"), @"no diagnostics");
+}
+
+#[test]
+fn drop_owned_by_role() {
+    assert_snapshot!(check("
+create role r;
+create table t (a int);
+alter table t owner to r;
+create table u (a int);
+create policy p on u to r using (true);
+create policy q on u to r, public using (true);
+
+drop owned by r;
+
+create table t (b int);
+create policy p on u using (true);
+create policy q on u using (true);
+"), @"
+    error: policy `q` for table `u` already exists
+       ╭▸ 
+    13 │ create policy q on u using (true);
+       ╰╴              ━
+    ");
+}
+
+#[test]
+fn drop_owned_after_reassign() {
+    assert_snapshot!(check("
+create role bob;
+create role alice;
+create table t (a int);
+alter table t owner to bob;
+create view v as select 1 as x;
+alter view v owner to bob;
+create sequence s;
+alter sequence s owner to bob;
+
+reassign owned by bob to alice;
+drop owned by bob;
+select a from t;
+select x from v;
+select nextval('s');
+
+create table u (a int);
+alter view v owner to bob;
+alter sequence s owner to bob;
+drop owned by bob;
+create view v as select 1 as x;
+create sequence s;
+"), @"no diagnostics");
+}
+
+#[test]
+fn drop_owned_policy_with_missing_role() {
+    assert_snapshot!(check("
+create role bob;
+create table t (a int);
+create policy p on t to bob, missing_role using (true);
+drop owned by bob;
+create policy p on t using (true);
+"), @"
+    error: role `missing_role` does not exist
+      ╭▸ 
+    4 │ create policy p on t to bob, missing_role using (true);
+      ╰╴                             ━━━━━━━━━━━━
+    ");
+}
+
+#[test]
+fn drop_user_mapping_if_exists_missing_role() {
+    assert_snapshot!(check("
+create foreign data wrapper w;
+create server sv foreign data wrapper w;
+drop user mapping if exists for nonexistent_role server sv;
+drop user mapping if exists for nonexistent_role server nosv;
+"), @"no diagnostics");
+}

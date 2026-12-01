@@ -48652,3 +48652,6 @@ create text search configuration pg_catalog.turkish (
 create text search configuration pg_catalog.yiddish (
   parser = pg_catalog.default
 );
+
+-- PL/pgSQL procedural language
+create extension plpgsql schema pg_catalog;

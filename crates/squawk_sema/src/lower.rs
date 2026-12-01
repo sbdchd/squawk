@@ -141,6 +141,8 @@ impl Lowerer {
             role: None,
             session_user: None,
             search_cycle: None,
+            object_owners: FxHashMap::default(),
+            policy_roles: FxHashMap::default(),
             generated_column_deps: vec![],
             reserved_constraint_names: SmallVec::new(),
             merge_action_fn: MergeActionFn::Disallowed,
@@ -491,6 +493,8 @@ pub(crate) struct Lowerer {
     role: Option<Name>,
     session_user: Option<Name>,
     search_cycle: Option<SearchCycle>,
+    object_owners: FxHashMap<Object, Name>,
+    policy_roles: FxHashMap<PolicyId, SmallVec<[Name; 2]>>,
     generated_column_deps: Vec<GeneratedColumnDep>,
     reserved_constraint_names: SmallVec<[ReservedConstraintName; 2]>,
     merge_action_fn: MergeActionFn,
@@ -1874,6 +1878,9 @@ impl Lowerer {
                     lookup,
                 )
             });
+        if view.is_none() && alter_view.if_exists().is_some() {
+            return;
+        }
         for action in alter_view.action() {
             match action {
                 ast::AlterMaterializedViewAction::RenameColumn(rename) => {
@@ -1976,7 +1983,9 @@ impl Lowerer {
             Some(ast::AlterViewAction::SetSchema(set_schema)) => {
                 self.set_table_schema(view, &set_schema);
             }
-            Some(ast::AlterViewAction::OwnerTo(owner_to)) => self.lower_owner_to(&owner_to),
+            Some(ast::AlterViewAction::OwnerTo(owner_to)) => {
+                self.lower_table_owner_to(view, &owner_to);
+            }
             Some(ast::AlterViewAction::SetOptions(_) | ast::AlterViewAction::ResetOptions(_))
             | None => {}
         }
@@ -2700,7 +2709,9 @@ impl Lowerer {
                         }
                     }
                 }
-                ast::AlterSequenceAction::OwnerTo(owner_to) => self.lower_owner_to(&owner_to),
+                ast::AlterSequenceAction::OwnerTo(owner_to) => {
+                    self.lower_table_owner_to(sequence, &owner_to);
+                }
                 ast::AlterSequenceAction::SequenceRenameTo(rename) => {
                     if let Some(sequence) = sequence
                         && let Some(path) = rename.sequence().and_then(|sequence| sequence.path())
@@ -2826,7 +2837,8 @@ impl Lowerer {
             },
             (Some(table), None)
                 if self.index.tables[table].columns.complete
-                    && matches!(if_missing, IfMissing::Error) =>
+                    && matches!(if_missing, IfMissing::Error)
+                    && !self.table_has_system_column(table, name) =>
             {
                 let Table {
                     name: relation,
@@ -3754,7 +3766,11 @@ impl Lowerer {
                     self.drop_with_dependents(object);
                 }
             }
-            Object::Language(language) => self.drop_language(language),
+            Object::Language(language) => {
+                if !self.dropped_languages.contains(&language) {
+                    self.drop_with_dependents(object);
+                }
+            }
             Object::ForeignDataWrapper(wrapper) => {
                 if !self.dropped_foreign_data_wrappers.contains(&wrapper) {
                     self.drop_with_dependents(object);
@@ -3828,6 +3844,7 @@ impl Lowerer {
             Object::OperatorClass(class) => self.drop_operator_class(class),
             Object::Server(server) => self.drop_server(server),
             Object::TextSearch(text_search) => self.drop_text_search_id(text_search),
+            Object::Language(language) => self.drop_language(language),
             Object::Function(_)
             | Object::ColumnExpr(_)
             | Object::OperatorFamilyMember(_)
@@ -3842,7 +3859,6 @@ impl Lowerer {
             | Object::Cast(_)
             | Object::Transform(_)
             | Object::Operator(_)
-            | Object::Language(_)
             | Object::Conversion(_)
             | Object::Statistics(_)
             | Object::Extension(_)
@@ -4265,6 +4281,7 @@ impl Lowerer {
                     Object::Table(table)
                 }
                 Resolution::Type(ty) if self.index.types.is_local(ty) => Object::Type(ty),
+                Resolution::Language(language) => Object::Language(language),
                 Resolution::TextSearch(text_search)
                     if self.index.text_search.is_local(text_search) =>
                 {
@@ -4301,7 +4318,6 @@ impl Lowerer {
                 | Resolution::Policy(_)
                 | Resolution::AccessMethod(_)
                 | Resolution::EventTrigger(_)
-                | Resolution::Language(_)
                 | Resolution::ForeignDataWrapper(_)
                 | Resolution::Server(_)
                 | Resolution::Conversion(_)
@@ -4503,7 +4519,14 @@ impl Lowerer {
         {
             match owner {
                 TypedColumnOwner::Table(table) => {
-                    if !self.dropped_tables.contains(&table) {
+                    if self.dropped_tables.contains(&table) {
+                        continue;
+                    }
+                    if let Some(&PartitionKey::Columns(key)) = self.partition_keys.get(&table)
+                        && self.index.indexes.key_names(key).any(|name| name == column)
+                    {
+                        self.drop_object(Object::Table(table));
+                    } else {
                         self.drop_table_column(table, column);
                     }
                 }
@@ -4592,12 +4615,20 @@ impl Lowerer {
         }
     }
 
+    fn is_target_or_partition(&self, table: TableId, is_target: &dyn Fn(TableId) -> bool) -> bool {
+        is_target(table)
+            || self.inheritances.parents(table).iter().any(|inheritance| {
+                inheritance.kind == InheritanceKind::Partition
+                    && self.is_target_or_partition(inheritance.parent, is_target)
+            })
+    }
+
     fn drop_blocked(&self, table: TableId, is_target: &dyn Fn(TableId) -> bool) -> bool {
         self.dependents(Object::Table(table))
             .into_iter()
             .any(|dependent| {
                 self.owner_table(dependent)
-                    .is_none_or(|owner| !is_target(owner))
+                    .is_none_or(|owner| !self.is_target_or_partition(owner, is_target))
             })
             || self
                 .table_typed_columns(table)
@@ -4899,6 +4930,10 @@ impl Lowerer {
         self.drop_extension(extension);
         for dependent in dependents {
             self.drop_object(dependent);
+        }
+        let name = self.index.extensions[extension].name;
+        if let Some(language) = self.find_language(name) {
+            self.drop_object(Object::Language(language));
         }
     }
 
@@ -5558,21 +5593,78 @@ impl Lowerer {
     }
 
     fn lower_drop_owned(&mut self, drop_owned: &ast::DropOwned) {
-        if let Some(list) = drop_owned.role_ref_list() {
-            self.lower_role_ref_list(&list, IfMissing::Error);
+        let Some(list) = drop_owned.role_ref_list() else {
+            return;
+        };
+        let roles = self.lower_role_names(&list);
+        let owned: SmallVec<[Object; 4]> = self
+            .object_owners
+            .iter()
+            .filter(|(object, owner)| roles.contains(owner) && !self.is_dropped(**object))
+            .map(|(object, _)| *object)
+            .collect();
+        let policies: SmallVec<[PolicyId; 2]> = self
+            .policy_roles
+            .iter()
+            .filter(|(policy, policy_roles)| {
+                !self.dropped_policies.contains(policy)
+                    && !policy_roles.is_empty()
+                    && policy_roles.iter().all(|role| roles.contains(role))
+            })
+            .map(|(policy, _)| *policy)
+            .collect();
+        for object in owned {
+            self.drop_object(object);
+        }
+        for policy in policies {
+            self.drop_object(Object::Policy(policy));
         }
     }
 
+    fn lower_role_names(&mut self, list: &ast::RoleRefList) -> SmallVec<[Name; 2]> {
+        let mut roles = smallvec![];
+        for role_ref in list.role_refs() {
+            if let Some(role) = self.lower_role_ref(&role_ref, IfMissing::Error) {
+                roles.push(self.index.roles[role].name);
+            }
+        }
+        roles
+    }
+
     fn lower_reassign(&mut self, reassign: &ast::Reassign) {
-        for list in [reassign.before(), reassign.after()].into_iter().flatten() {
-            self.lower_role_ref_list(&list, IfMissing::Error);
+        let before = match reassign.before() {
+            Some(list) => self.lower_role_names(&list),
+            None => smallvec![],
+        };
+        let Some(after) = reassign
+            .after()
+            .and_then(|list| self.lower_role_names(&list).first().copied())
+        else {
+            return;
+        };
+        for owner in self.object_owners.values_mut() {
+            if before.contains(owner) {
+                *owner = after;
+            }
         }
     }
 
     fn lower_owner_to(&mut self, owner_to: &ast::OwnerTo) {
-        if let Some(role_ref) = owner_to.role_ref() {
-            self.lower_role_ref(&role_ref, IfMissing::Error);
+        self.lower_owner_to_role(owner_to);
+    }
+
+    fn lower_table_owner_to(&mut self, table: Option<TableId>, owner_to: &ast::OwnerTo) {
+        if let Some(owner) = self.lower_owner_to_role(owner_to)
+            && let Some(table) = table
+        {
+            self.object_owners.insert(Object::Table(table), owner);
         }
+    }
+
+    fn lower_owner_to_role(&mut self, owner_to: &ast::OwnerTo) -> Option<Name> {
+        let role_ref = owner_to.role_ref()?;
+        let role = self.lower_role_ref(&role_ref, IfMissing::Error)?;
+        Some(self.index.roles[role].name)
     }
 
     fn lower_role_ref_list(&mut self, list: &ast::RoleRefList, if_missing: IfMissing) {
@@ -5636,9 +5728,10 @@ impl Lowerer {
         let table = create_policy
             .on_table()
             .and_then(|on_table| self.lower_policy_table(&on_table, IfMissing::Error));
-        if let Some(roles) = create_policy.policy_roles() {
-            self.lower_policy_roles(&roles);
-        }
+        let roles = create_policy
+            .policy_roles()
+            .map(|roles| self.lower_policy_roles(&roles))
+            .unwrap_or_default();
         self.lower_policy_exprs(
             table,
             create_policy.syntax(),
@@ -5651,7 +5744,8 @@ impl Lowerer {
             if self.find_policy(table, policy_name).is_some() {
                 self.report_duplicate_policy(name_node, policy_name, table);
             }
-            self.alloc_policy(create_policy.syntax(), name_node, policy_name, table);
+            let policy = self.alloc_policy(create_policy.syntax(), name_node, policy_name, table);
+            self.policy_roles.insert(policy, roles);
         }
         self.depend_on_refs(refs, self.index.policies.range_from(start), Object::Policy);
     }
@@ -5666,14 +5760,21 @@ impl Lowerer {
         match alter_policy.action() {
             Some(ast::AlterPolicyAction::AlterPolicyTo(alter_to)) => {
                 if let Some(roles) = alter_to.policy_roles() {
-                    self.lower_policy_roles(&roles);
+                    let roles = self.lower_policy_roles(&roles);
+                    if let Some(policy) = policy {
+                        self.policy_roles.insert(policy, roles);
+                    }
                 }
+                let refs = self.index.references.next_idx();
                 self.lower_policy_exprs(
                     table,
                     alter_policy.syntax(),
                     alter_to.using_expr_clause(),
                     alter_to.with_check_expr_clause(),
                 );
+                if let Some(policy) = policy {
+                    self.depend_on_refs(refs, IdxRange::single(policy), Object::Policy);
+                }
             }
             Some(ast::AlterPolicyAction::PolicyRenameTo(rename)) => {
                 if let Some(policy) = policy
@@ -5720,23 +5821,43 @@ impl Lowerer {
         self.lower_table_ref(&path, if_missing, TableLookup::Table)
     }
 
-    fn lower_policy_roles(&mut self, roles: &ast::PolicyRoles) {
+    fn lower_policy_roles(&mut self, roles: &ast::PolicyRoles) -> SmallVec<[Name; 2]> {
+        let mut names = smallvec![];
+        let mut public = false;
         for role_ref in roles
             .role_ref_list()
             .into_iter()
             .flat_map(|list| list.role_refs())
         {
-            self.lower_grantee_role_ref(&role_ref);
+            if let Some(ast::RoleRefValue::RoleNameRef(name_ref)) = role_ref.role_ref_value()
+                && name_ref.is_public()
+            {
+                public = true;
+            } else if let Some(role) = self.lower_role_ref(&role_ref, IfMissing::Error) {
+                names.push(self.index.roles[role].name);
+            }
         }
+        if public {
+            names.clear();
+        }
+        names
     }
 
-    fn lower_grantee_role_ref(&mut self, role_ref: &ast::RoleRef) {
+    fn lower_grantee_role_ref(&mut self, role_ref: &ast::RoleRef) -> Option<RoleId> {
+        self.lower_grantee_role_ref_or(role_ref, IfMissing::Error)
+    }
+
+    fn lower_grantee_role_ref_or(
+        &mut self,
+        role_ref: &ast::RoleRef,
+        if_missing: IfMissing,
+    ) -> Option<RoleId> {
         if let Some(ast::RoleRefValue::RoleNameRef(name_ref)) = role_ref.role_ref_value()
             && name_ref.is_public()
         {
-            return;
+            return None;
         }
-        self.lower_role_ref(role_ref, IfMissing::Error);
+        self.lower_role_ref(role_ref, if_missing)
     }
 
     fn lower_policy_exprs(
@@ -5765,7 +5886,7 @@ impl Lowerer {
         name_node: &SyntaxNode,
         name: Name,
         table: TableId,
-    ) {
+    ) -> PolicyId {
         let id = self.index.policies.alloc(Policy {
             name,
             table,
@@ -5774,6 +5895,7 @@ impl Lowerer {
         });
         self.record_comment(node, Item::Policy(id));
         self.add_item(name_node, Item::Policy(id));
+        id
     }
 
     fn report_duplicate_policy(&mut self, name_node: &SyntaxNode, name: Name, table: TableId) {
@@ -6271,7 +6393,7 @@ impl Lowerer {
             .user_mapping_role()
             .and_then(|role| role.role_ref())
         {
-            self.lower_grantee_role_ref(&role_ref);
+            self.lower_grantee_role_ref_or(&role_ref, if_missing);
         }
         if let Some(server_ref) = drop_user_mapping
             .server_clause()
@@ -7732,9 +7854,7 @@ impl Lowerer {
     fn lower_create_publication(&mut self, create_publication: &ast::CreatePublication) {
         match create_publication.publication_for_clause() {
             Some(ast::PublicationForClause::ForPublicationObjects(objects)) => {
-                for object in objects.publication_objects() {
-                    self.lower_publication_object(&object);
-                }
+                self.lower_publication_objects(objects.publication_objects());
             }
             Some(ast::PublicationForClause::ForAllPublicationObjects(all)) => {
                 self.lower_all_publication_objects(all.all_publication_objects());
@@ -7752,19 +7872,13 @@ impl Lowerer {
             .and_then(|publication| self.lower_publication_ref(&publication, IfMissing::Error));
         match alter_publication.action() {
             Some(ast::AlterPublicationAction::AddPublicationObjects(add)) => {
-                for object in add.publication_objects() {
-                    self.lower_publication_object(&object);
-                }
+                self.lower_publication_objects(add.publication_objects());
             }
             Some(ast::AlterPublicationAction::DropPublicationObjects(drop)) => {
-                for object in drop.publication_objects() {
-                    self.lower_publication_object(&object);
-                }
+                self.lower_publication_objects(drop.publication_objects());
             }
             Some(ast::AlterPublicationAction::SetPublicationObjects(set)) => {
-                for object in set.publication_objects() {
-                    self.lower_publication_object(&object);
-                }
+                self.lower_publication_objects(set.publication_objects());
             }
             Some(ast::AlterPublicationAction::SetAllPublicationObjectList(set_all)) => {
                 self.lower_all_publication_objects(set_all.all_publication_objects());
@@ -7798,6 +7912,32 @@ impl Lowerer {
             if let Some(publication) = self.lower_publication_ref(&publication_ref, if_missing) {
                 self.drop_publication(publication);
             }
+        }
+    }
+
+    fn lower_publication_objects(&mut self, objects: impl Iterator<Item = ast::PublicationObject>) {
+        let mut in_schema = false;
+        for object in objects {
+            if let ast::PublicationObject::PublicationObjectTable(table_object) = &object
+                && in_schema
+                && table_object.table_token().is_none()
+                && let Some(path) = table_object
+                    .table_name_ref()
+                    .and_then(|name| name.path_ref())
+                && path.qualifier().is_none()
+                && let Some(segment) = path.segment()
+            {
+                if !segment.text().eq_ignore_ascii_case("current_schema") {
+                    self.lower_schema_ref(segment.syntax(), &segment.text());
+                }
+                continue;
+            }
+            in_schema = match &object {
+                ast::PublicationObject::PublicationObjectTable(_) => false,
+                ast::PublicationObject::PublicationObjectTablesInSchema(_)
+                | ast::PublicationObject::PublicationObjectCurrentSchema(_) => true,
+            };
+            self.lower_publication_object(&object);
         }
     }
 
@@ -8054,6 +8194,9 @@ impl Lowerer {
                     TableLookup::PropertyGraph,
                 )
             });
+        if graph.is_none() && alter_property_graph.if_exists().is_some() {
+            return;
+        }
         match alter_property_graph.action() {
             Some(ast::AlterPropertyGraphAction::AddVertexEdgeTables(add)) => {
                 if let Some(vertex_tables) =
@@ -19647,7 +19790,7 @@ impl Lowerer {
                     continue;
                 }
                 ast::AlterTableAction::OwnerTo(owner_to) => {
-                    self.lower_owner_to(&owner_to);
+                    self.lower_table_owner_to(table, &owner_to);
                     continue;
                 }
                 ast::AlterTableAction::SetAccessMethod(set_access_method) => {
@@ -21387,6 +21530,9 @@ impl Lowerer {
                     IfMissing::from_if_exists(alter_index.if_exists().as_ref()),
                 )
             });
+        if index.is_none() && alter_index.if_exists().is_some() {
+            return;
+        }
         match alter_index.action() {
             Some(ast::AlterIndexAction::AttachIndexPartition(attach)) => {
                 if let Some(path) = attach.index_ref().and_then(|index| index.path_ref())
@@ -21616,8 +21762,33 @@ impl Lowerer {
 
     fn lower_privilege_columns(&mut self, table: Option<TableId>, list: &ast::ColumnRefList) {
         for column_ref in list.column_name_refs() {
+            if let Some(table) = table {
+                let name = self.intern(&column_ref.text());
+                if self.find_table_column(table, name).is_none()
+                    && self.table_has_system_column(table, name)
+                {
+                    self.add_ref(
+                        name,
+                        ReferenceKind::Column,
+                        column_ref.syntax(),
+                        Resolution::Unknown,
+                    );
+                    continue;
+                }
+            }
             self.lower_constraint_column_ref(table, &column_ref);
         }
+    }
+
+    fn table_has_system_column(&self, table: TableId, name: Name) -> bool {
+        let has_system_columns = match self.index.tables[table].kind {
+            TableKind::Table
+            | TableKind::ForeignTable
+            | TableKind::MaterializedView
+            | TableKind::Sequence => true,
+            TableKind::View | TableKind::PropertyGraph => false,
+        };
+        has_system_columns && SystemColumn::from_name(self.index.names.resolve(name)).is_some()
     }
 
     fn lower_privilege_objects(&mut self, objects: &ast::PrivilegeObjects) -> Option<TableId> {
@@ -22833,7 +23004,7 @@ impl Lowerer {
         let Some(table) = table else {
             return;
         };
-        if self.has_primary_key(table) {
+        if self.find_primary_key(table).is_some() {
             let table = self.index.tables[table].name;
             self.push_error(
                 primary_key.syntax(),
@@ -30066,6 +30237,9 @@ impl Lowerer {
         );
         self.index
             .set_column_owner(columns.range, ColumnOwner::Table(id));
+        if let Some(owner) = self.current_user() {
+            self.object_owners.insert(Object::Table(id), owner);
+        }
         if let Some(replaced) = replaced {
             self.drop_table(replaced);
             self.dependencies

@@ -604,3 +604,34 @@ alter table p1 drop column b cascade;
 alter table p1 add column g int;
 "), @"no diagnostics");
 }
+
+#[test]
+fn alter_table_only_partitioned_primary_key() {
+    assert_snapshot!(check("
+create table p (id int not null) partition by range (id);
+create table p1 partition of p for values from (0) to (10);
+alter table only p add constraint p_pkey primary key (id);
+alter table only p1 add constraint p1_pkey primary key (id);
+"), @"no diagnostics");
+}
+
+#[test]
+fn drop_partitioned_with_referenced_table() {
+    assert_snapshot!(check("
+create table pk (a int primary key);
+create table fk (a int) partition by range (a);
+create table fk1 partition of fk for values from (0) to (10);
+alter table fk1 add foreign key (a) references pk;
+drop table pk, fk;
+"), @"no diagnostics");
+}
+
+#[test]
+fn drop_domain_cascade_partition_key() {
+    assert_snapshot!(check("
+create domain d as int;
+create table t (a d, b text) partition by range (a);
+drop domain d cascade;
+create table t (c int);
+"), @"no diagnostics");
+}

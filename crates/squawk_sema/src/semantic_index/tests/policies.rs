@@ -149,3 +149,16 @@ drop policy p3 on t;
        ╰╴                  ━━━━━━━━━━━━━
     ");
 }
+
+#[test]
+fn drop_cascade_altered_policy() {
+    assert_snapshot!(check("
+create table rec1 (x int, y int);
+create table rec2 (a int, b int);
+create view rec2v as select * from rec2;
+create policy r1 on rec1 using (true);
+alter policy r1 on rec1 using (x = (select a from rec2v where b = y));
+drop view rec2v cascade;
+create policy r1 on rec1 using (true);
+"), @"no diagnostics");
+}
