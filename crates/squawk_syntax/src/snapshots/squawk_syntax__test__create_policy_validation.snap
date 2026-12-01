@@ -1,0 +1,32 @@
+---
+source: crates/squawk_syntax/src/test.rs
+input_file: crates/squawk_syntax/test_data/validation/create_policy.sql
+---
+SOURCE_FILE@0..30
+  CREATE_POLICY@0..29
+    CREATE_KW@0..6 "create"
+    WHITESPACE@6..7 " "
+    POLICY_KW@7..13 "policy"
+    WHITESPACE@13..14 " "
+    POLICY@14..15
+      IDENT@14..15 "p"
+    WHITESPACE@15..16 " "
+    ON_TABLE@16..20
+      ON_KW@16..18 "on"
+      WHITESPACE@18..19 " "
+      TABLE_NAME_REF@19..20
+        PATH_REF@19..20
+          PATH_SEGMENT_REF@19..20
+            IDENT@19..20 "t"
+    WHITESPACE@20..21 " "
+    AS_POLICY_TYPE@21..28
+      AS_KW@21..23 "as"
+      WHITESPACE@23..24 " "
+      IDENT@24..28 "ugly"
+    SEMICOLON@28..29 ";"
+  WHITESPACE@29..30 "\n"
+
+error[syntax-error]: unrecognized row security option `ugly`
+  ╭▸ 
+1 │ create policy p on t as ugly;
+  ╰╴                        ━━━━

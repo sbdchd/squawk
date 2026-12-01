@@ -38,3 +38,12 @@ select group by a, order by;
 
 -- trailing ORDER BY comma at EOF
 select 1 order by a,
+
+select json_serialize();
+
+select xmlserialize(document 'x' as text), convert_from('x', 'x'), json_serialize('{}' returning bytea format json encoding utf99);
+
+select json_object('a': 1 returning text format json encoding utf99);
+
+select percentile_cont(0.5 order by x) within group (order by x) from t;
+

@@ -2,7 +2,7 @@
 source: crates/squawk_syntax/src/test.rs
 input_file: crates/squawk_syntax/test_data/validation/select.sql
 ---
-SOURCE_FILE@0..730
+SOURCE_FILE@0..1035
   WHITESPACE@0..1 "\n"
   SELECT@1..17
     FROM_CLAUSE@1..7
@@ -497,7 +497,184 @@ SOURCE_FILE@0..730
           NAME_REF@727..728
             IDENT@727..728 "a"
         COMMA@728..729 ","
-  WHITESPACE@729..730 "\n"
+  WHITESPACE@729..731 "\n\n"
+  SELECT@731..755
+    SELECT_CLAUSE@731..754
+      SELECT_KW@731..737 "select"
+      WHITESPACE@737..738 " "
+      TARGET_LIST@738..754
+        TARGET@738..754
+          CALL_EXPR@738..754
+            JSON_SERIALIZE_FN@738..754
+              JSON_SERIALIZE_KW@738..752 "json_serialize"
+              L_PAREN@752..753 "("
+              R_PAREN@753..754 ")"
+    SEMICOLON@754..755 ";"
+  WHITESPACE@755..757 "\n\n"
+  SELECT@757..888
+    SELECT_CLAUSE@757..887
+      SELECT_KW@757..763 "select"
+      WHITESPACE@763..764 " "
+      TARGET_LIST@764..887
+        TARGET@764..798
+          CALL_EXPR@764..798
+            XML_SERIALIZE_FN@764..798
+              XMLSERIALIZE_KW@764..776 "xmlserialize"
+              L_PAREN@776..777 "("
+              XML_DOCUMENT@777..785
+                DOCUMENT_KW@777..785 "document"
+              WHITESPACE@785..786 " "
+              LITERAL@786..789
+                STRING@786..789 "'x'"
+              WHITESPACE@789..790 " "
+              AS_KW@790..792 "as"
+              WHITESPACE@792..793 " "
+              PATH_TYPE@793..797
+                PATH_REF@793..797
+                  PATH_SEGMENT_REF@793..797
+                    TEXT_KW@793..797 "text"
+              R_PAREN@797..798 ")"
+        COMMA@798..799 ","
+        WHITESPACE@799..800 " "
+        TARGET@800..822
+          CALL_EXPR@800..822
+            NAME_REF@800..812
+              IDENT@800..812 "convert_from"
+            ARG_LIST@812..822
+              L_PAREN@812..813 "("
+              ARG@813..816
+                LITERAL@813..816
+                  STRING@813..816 "'x'"
+              COMMA@816..817 ","
+              WHITESPACE@817..818 " "
+              ARG@818..821
+                LITERAL@818..821
+                  STRING@818..821 "'x'"
+              R_PAREN@821..822 ")"
+        COMMA@822..823 ","
+        WHITESPACE@823..824 " "
+        TARGET@824..887
+          CALL_EXPR@824..887
+            JSON_SERIALIZE_FN@824..887
+              JSON_SERIALIZE_KW@824..838 "json_serialize"
+              L_PAREN@838..839 "("
+              LITERAL@839..843
+                STRING@839..843 "'{}'"
+              WHITESPACE@843..844 " "
+              JSON_RETURNING_CLAUSE@844..886
+                RETURNING_KW@844..853 "returning"
+                WHITESPACE@853..854 " "
+                PATH_TYPE@854..859
+                  PATH_REF@854..859
+                    PATH_SEGMENT_REF@854..859
+                      IDENT@854..859 "bytea"
+                WHITESPACE@859..860 " "
+                JSON_FORMAT_CLAUSE@860..886
+                  FORMAT_KW@860..866 "format"
+                  WHITESPACE@866..867 " "
+                  JSON_KW@867..871 "json"
+                  WHITESPACE@871..872 " "
+                  JSON_ENCODING_CLAUSE@872..886
+                    ENCODING_KW@872..880 "encoding"
+                    WHITESPACE@880..881 " "
+                    JSON_ENCODING@881..886
+                      IDENT@881..886 "utf99"
+              R_PAREN@886..887 ")"
+    SEMICOLON@887..888 ";"
+  WHITESPACE@888..890 "\n\n"
+  SELECT@890..959
+    SELECT_CLAUSE@890..958
+      SELECT_KW@890..896 "select"
+      WHITESPACE@896..897 " "
+      TARGET_LIST@897..958
+        TARGET@897..958
+          CALL_EXPR@897..958
+            JSON_OBJECT_FN@897..958
+              JSON_OBJECT_KW@897..908 "json_object"
+              L_PAREN@908..909 "("
+              JSON_KEY_VALUE@909..915
+                LITERAL@909..912
+                  STRING@909..912 "'a'"
+                COLON@912..913 ":"
+                WHITESPACE@913..914 " "
+                JSON_VALUE_EXPR@914..915
+                  LITERAL@914..915
+                    INT_NUMBER@914..915 "1"
+              WHITESPACE@915..916 " "
+              JSON_RETURNING_CLAUSE@916..957
+                RETURNING_KW@916..925 "returning"
+                WHITESPACE@925..926 " "
+                PATH_TYPE@926..930
+                  PATH_REF@926..930
+                    PATH_SEGMENT_REF@926..930
+                      TEXT_KW@926..930 "text"
+                WHITESPACE@930..931 " "
+                JSON_FORMAT_CLAUSE@931..957
+                  FORMAT_KW@931..937 "format"
+                  WHITESPACE@937..938 " "
+                  JSON_KW@938..942 "json"
+                  WHITESPACE@942..943 " "
+                  JSON_ENCODING_CLAUSE@943..957
+                    ENCODING_KW@943..951 "encoding"
+                    WHITESPACE@951..952 " "
+                    JSON_ENCODING@952..957
+                      IDENT@952..957 "utf99"
+              R_PAREN@957..958 ")"
+    SEMICOLON@958..959 ";"
+  WHITESPACE@959..961 "\n\n"
+  SELECT@961..1033
+    SELECT_CLAUSE@961..1025
+      SELECT_KW@961..967 "select"
+      WHITESPACE@967..968 " "
+      TARGET_LIST@968..1025
+        TARGET@968..1025
+          CALL_EXPR@968..1025
+            NAME_REF@968..983
+              IDENT@968..983 "percentile_cont"
+            ARG_LIST@983..999
+              L_PAREN@983..984 "("
+              ARG@984..998
+                LITERAL@984..987
+                  NUMERIC_NUMBER@984..987 "0.5"
+                WHITESPACE@987..988 " "
+                ORDER_BY_CLAUSE@988..998
+                  ORDER_KW@988..993 "order"
+                  WHITESPACE@993..994 " "
+                  BY_KW@994..996 "by"
+                  WHITESPACE@996..997 " "
+                  SORT_BY_LIST@997..998
+                    SORT_BY@997..998
+                      NAME_REF@997..998
+                        IDENT@997..998 "x"
+              R_PAREN@998..999 ")"
+            WHITESPACE@999..1000 " "
+            WITHIN_CLAUSE@1000..1025
+              WITHIN_KW@1000..1006 "within"
+              WHITESPACE@1006..1007 " "
+              GROUP_KW@1007..1012 "group"
+              WHITESPACE@1012..1013 " "
+              L_PAREN@1013..1014 "("
+              ORDER_BY_CLAUSE@1014..1024
+                ORDER_KW@1014..1019 "order"
+                WHITESPACE@1019..1020 " "
+                BY_KW@1020..1022 "by"
+                WHITESPACE@1022..1023 " "
+                SORT_BY_LIST@1023..1024
+                  SORT_BY@1023..1024
+                    NAME_REF@1023..1024
+                      IDENT@1023..1024 "x"
+              R_PAREN@1024..1025 ")"
+    WHITESPACE@1025..1026 " "
+    FROM_CLAUSE@1026..1032
+      FROM_KW@1026..1030 "from"
+      WHITESPACE@1030..1031 " "
+      RELATION_FROM_ITEM@1031..1032
+        RELATION_NAME_REF@1031..1032
+          PATH_REF@1031..1032
+            PATH_SEGMENT_REF@1031..1032
+              IDENT@1031..1032 "t"
+    SEMICOLON@1032..1033 ";"
+  WHITESPACE@1033..1035 "\n\n"
 
 error[syntax-error]: leading `from` clauses are not supported
   ╭▸ 
@@ -595,3 +772,23 @@ error[syntax-error]: expected an `order by` item after comma
    ╭▸ 
 40 │ select 1 order by a,
    ╰╴                    ━
+error[syntax-error]: missing semicolon between statements
+   ╭▸ 
+40 │ select 1 order by a,
+   ╰╴                    ━
+error[syntax-error]: expected an expression
+   ╭▸ 
+42 │ select json_serialize();
+   ╰╴       ━━━━━━━━━━━━━━━━
+error[syntax-error]: unrecognized JSON encoding `utf99`
+   ╭▸ 
+44 │ select xmlserialize(document 'x' as text), convert_from('x', 'x'), json_serialize('{}' returning bytea format json encoding utf99);
+   ╰╴                                                                                                                            ━━━━━
+error[syntax-error]: unrecognized JSON encoding `utf99`
+   ╭▸ 
+46 │ select json_object('a': 1 returning text format json encoding utf99);
+   ╰╴                                                              ━━━━━
+error[syntax-error]: `order by` can't be used in the arguments with `within group`
+   ╭▸ 
+48 │ select percentile_cont(0.5 order by x) within group (order by x) from t;
+   ╰╴                           ━━━━━━━━━━

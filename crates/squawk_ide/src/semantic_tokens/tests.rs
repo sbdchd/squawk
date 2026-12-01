@@ -1263,7 +1263,6 @@ create function g() returns int
 fn policy_type() {
     assert_snapshot!(check_semantic_tokens(r#"
 create policy p on t as restrictive;
-create policy q on t as bogus;
 "#), @r#"
     "create" @ 1..7: Keyword
     "policy" @ 8..14: Keyword
@@ -1273,14 +1272,6 @@ create policy q on t as bogus;
     "as" @ 22..24: Keyword
     "restrictive" @ 25..36: Keyword
     ";" @ 36..37: Punctuation
-    "create" @ 38..44: Keyword
-    "policy" @ 45..51: Keyword
-    "q" @ 52..53: NameRef
-    "on" @ 54..56: Keyword
-    "t" @ 57..58: NameRef
-    "as" @ 59..61: Keyword
-    "bogus" @ 62..67: NameRef
-    ";" @ 67..68: Punctuation
     "#);
 }
 
@@ -1305,7 +1296,6 @@ create role r with superuser nologin inherit bogus;
 fn json_encoding() {
     assert_snapshot!(check_semantic_tokens(r#"
 select json_object('a': 1 returning bytea format json encoding utf8);
-select json_object('a': 1 returning bytea format json encoding latin1);
 "#), @r#"
     "select" @ 1..7: Keyword
     "json_object" @ 8..19: Keyword
@@ -1321,20 +1311,6 @@ select json_object('a': 1 returning bytea format json encoding latin1);
     "utf8" @ 64..68: Keyword
     ")" @ 68..69: Punctuation
     ";" @ 69..70: Punctuation
-    "select" @ 71..77: Keyword
-    "json_object" @ 78..89: Keyword
-    "(" @ 89..90: Punctuation
-    "'a'" @ 90..93: String
-    ":" @ 93..94: Operator
-    "1" @ 95..96: Number
-    "returning" @ 97..106: Keyword
-    "bytea" @ 107..112: Type
-    "format" @ 113..119: Keyword
-    "json" @ 120..124: Keyword
-    "encoding" @ 125..133: Keyword
-    "latin1" @ 134..140: NameRef
-    ")" @ 140..141: Punctuation
-    ";" @ 141..142: Punctuation
     "#);
 }
 

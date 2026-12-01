@@ -126,6 +126,14 @@ pub(crate) fn validate(root: &SyntaxNode, errors: &mut Vec<SyntaxError>) {
                 ast::ArrayExpr(it) => validate_array_expr(&it, errors),
                 ast::JoinExpr(it) => validate_join_expr(&it, errors),
                 ast::JsonArrayFn(it) => validate_json_array_fn(&it, errors),
+                ast::JsonSerializeFn(it) => {
+                    if it.expr().is_none() {
+                        errors.push(SyntaxError::new(
+                            "expected an expression",
+                            it.syntax().text_range(),
+                        ));
+                    }
+                },
                 ast::JsonObjectFn(it) => validate_json_object_fn(&it, errors),
                 ast::Literal(it) => validate_literal(&it, errors),
                 ast::NameRef(it) => validate_name_ref(&it, errors),
@@ -165,6 +173,8 @@ pub(crate) fn validate(root: &SyntaxNode, errors: &mut Vec<SyntaxError>) {
                 ast::PartitionStrategy(it) => validate_partition_strategy(&it, errors),
                 ast::OnUpdateAction(it) => validate_on_update_action(&it, errors),
                 ast::GeneratedStored(it) => validate_generated_stored(&it, errors),
+                ast::AsPolicyType(it) => validate_as_policy_type(&it, errors),
+                ast::JsonEncoding(it) => validate_json_encoding(&it, errors),
                 ast::RuleStmtList(it) => validate_rule_stmt_list(&it, errors),
                 ast::Select(it) => validate_select(&it, errors),
                 ast::SelectClause(it) => validate_select_clause(&it, errors),
@@ -608,10 +618,48 @@ fn validate_generated_stored(it: &ast::GeneratedStored, acc: &mut Vec<SyntaxErro
     }
 }
 
+fn validate_as_policy_type(it: &ast::AsPolicyType, acc: &mut Vec<SyntaxError>) {
+    let Some(ident) = it.ident_token() else {
+        return;
+    };
+    let text = ident.text();
+    let unquoted = text.strip_prefix('"').and_then(|it| it.strip_suffix('"'));
+    let valid = ["permissive", "restrictive"]
+        .iter()
+        .any(|it| unquoted.map_or_else(|| text.eq_ignore_ascii_case(it), |name| name == *it));
+    if !valid {
+        acc.push(SyntaxError::new(
+            format!("unrecognized row security option `{text}`"),
+            ident.text_range(),
+        ));
+    }
+}
+
+fn validate_json_encoding(it: &ast::JsonEncoding, acc: &mut Vec<SyntaxError>) {
+    let Some(ident) = it.ident_token() else {
+        return;
+    };
+    let name = ast::normalize_name_node(it.syntax());
+    if !matches!(name.as_ref(), "utf8" | "utf16" | "utf32") {
+        acc.push(SyntaxError::new(
+            format!("unrecognized JSON encoding `{name}`"),
+            ident.text_range(),
+        ));
+    }
+}
+
 fn validate_call_expr(call_expr: &ast::CallExpr, acc: &mut Vec<SyntaxError>) {
     validate_sub_type_fn(call_expr, acc);
     if let Some(arg_list) = call_expr.arg_list() {
         validate_variadic_arg_last(&arg_list, acc);
+        if call_expr.within_clause().is_some()
+            && let Some(order_by) = arg_list.args().find_map(|arg| arg.order_by_clause())
+        {
+            acc.push(SyntaxError::new(
+                "`order by` can't be used in the arguments with `within group`",
+                order_by.syntax().text_range(),
+            ));
+        }
     }
     let Some(name_ref) = call_expr.expr().and_then(|expr| expr.as_name_ref()) else {
         return;
