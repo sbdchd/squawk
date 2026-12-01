@@ -262,11 +262,14 @@ const IGNORED_LINES: &[&str] = &[
     "CREATE PUBLICATION regress_pub_for_allsequences_alltables FOR ALL SEQUENCES, ALL TABLES, ALL SEQUENCES;",
     "CREATE PUBLICATION testpub_syntax3 FOR TABLES IN SCHEMA testpub_rf_schema1 WHERE (a = 123);",
     "CREATE PUBLICATION testpub_forschema1 FOR CURRENT_SCHEMA;",
+    "CREATE PUBLICATION testpub_forschema1 FOR TABLE CURRENT_SCHEMA;",
     "CREATE PUBLICATION testpub_error FOR pub_test2.tbl1;",
     "SELECT JSON_SERIALIZE();",
     "SELECT JSON_OBJECT(RETURNING text FORMAT JSON ENCODING INVALID_ENCODING);",
     "SELECT JSON_ARRAY(RETURNING text FORMAT JSON ENCODING INVALID_ENCODING);",
     "CREATE STATISTICS tst FROM sometab;",
+    "CREATE STATISTICS tst ON y + z FROM ext_stats_test;",
+    "CREATE STATISTICS tst ON (x, y) FROM ext_stats_test;",
     "SELECT * FROM XMLTABLE (ROW () PASSING null COLUMNS v1 timestamp __pg__is_not_null 1) AS f (v1);",
 ];
 

@@ -54,8 +54,8 @@ $$ LANGUAGE sql IMMUTABLE STRICT;
 DROP FUNCTION tftest;
 -- incorrect expressions
 CREATE STATISTICS tst ON (y) FROM ext_stats_test; -- single column reference
-CREATE STATISTICS tst ON y + z FROM ext_stats_test; -- missing parentheses
-CREATE STATISTICS tst ON (x, y) FROM ext_stats_test; -- tuple expression
+-- CREATE STATISTICS tst ON y + z FROM ext_stats_test; -- missing parentheses
+-- CREATE STATISTICS tst ON (x, y) FROM ext_stats_test; -- tuple expression
 -- statistics on system column not allowed
 CREATE STATISTICS tst on tableoid from ext_stats_test;
 CREATE STATISTICS tst on (tableoid) from ext_stats_test;

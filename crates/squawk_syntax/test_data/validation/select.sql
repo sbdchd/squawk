@@ -47,3 +47,5 @@ select json_object('a': 1 returning text format json encoding utf99);
 
 select percentile_cont(0.5 order by x) within group (order by x) from t;
 
+select * from cast;
+

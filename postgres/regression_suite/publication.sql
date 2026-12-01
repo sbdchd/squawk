@@ -1127,7 +1127,7 @@ RESET SEARCH_PATH;
 -- CREATE PUBLICATION testpub_forschema1 FOR CURRENT_SCHEMA;
 
 -- check create publication on CURRENT_SCHEMA along with FOR TABLE
-CREATE PUBLICATION testpub_forschema1 FOR TABLE CURRENT_SCHEMA;
+-- CREATE PUBLICATION testpub_forschema1 FOR TABLE CURRENT_SCHEMA;
 
 -- check create publication on a schema that does not exist
 CREATE PUBLICATION testpub_forschema FOR TABLES IN SCHEMA non_existent_schema;

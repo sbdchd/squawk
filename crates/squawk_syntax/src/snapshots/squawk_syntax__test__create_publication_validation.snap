@@ -220,6 +220,10 @@ error[syntax-error]: `where` isn't allowed with `tables in schema`
   ╭▸ 
 1 │ create publication p for tables in schema s where (a > 1);
   ╰╴                                            ━━━━━━━━━━━━━
+error[syntax-error]: `current_schema` is a reserved keyword
+  ╭▸ 
+3 │ create publication p for table current_schema;
+  ╰╴                               ━━━━━━━━━━━━━━
 error[syntax-error]: conflicting or redundant options
   ╭▸ 
 5 │ create publication p for all sequences, all tables, all tables;

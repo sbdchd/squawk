@@ -2,7 +2,7 @@
 source: crates/squawk_syntax/src/test.rs
 input_file: crates/squawk_syntax/test_data/validation/select.sql
 ---
-SOURCE_FILE@0..1035
+SOURCE_FILE@0..1056
   WHITESPACE@0..1 "\n"
   SELECT@1..17
     FROM_CLAUSE@1..7
@@ -675,6 +675,24 @@ SOURCE_FILE@0..1035
               IDENT@1031..1032 "t"
     SEMICOLON@1032..1033 ";"
   WHITESPACE@1033..1035 "\n\n"
+  SELECT@1035..1054
+    SELECT_CLAUSE@1035..1043
+      SELECT_KW@1035..1041 "select"
+      WHITESPACE@1041..1042 " "
+      TARGET_LIST@1042..1043
+        TARGET@1042..1043
+          STAR@1042..1043 "*"
+    WHITESPACE@1043..1044 " "
+    FROM_CLAUSE@1044..1053
+      FROM_KW@1044..1048 "from"
+      WHITESPACE@1048..1049 " "
+      RELATION_FROM_ITEM@1049..1053
+        RELATION_NAME_REF@1049..1053
+          PATH_REF@1049..1053
+            PATH_SEGMENT_REF@1049..1053
+              CAST_KW@1049..1053 "cast"
+    SEMICOLON@1053..1054 ";"
+  WHITESPACE@1054..1056 "\n\n"
 
 error[syntax-error]: leading `from` clauses are not supported
   ╭▸ 
@@ -792,3 +810,7 @@ error[syntax-error]: `order by` can't be used in the arguments with `within grou
    ╭▸ 
 48 │ select percentile_cont(0.5 order by x) within group (order by x) from t;
    ╰╴                           ━━━━━━━━━━
+error[syntax-error]: `cast` is a reserved keyword
+   ╭▸ 
+50 │ select * from cast;
+   ╰╴              ━━━━

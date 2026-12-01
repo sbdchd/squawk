@@ -139,6 +139,8 @@ pub(crate) fn validate(root: &SyntaxNode, errors: &mut Vec<SyntaxError>) {
                 ast::NameRef(it) => validate_name_ref(&it, errors),
                 ast::NonStandardParam(it) => validate_non_standard_param(&it, errors),
                 ast::ParenFromItem(it) => validate_paren_from_item(&it, errors),
+                ast::PartitionItem(it) => validate_index_elem(it.expr(), errors),
+                ast::ConflictIndexItem(it) => validate_index_elem(it.expr(), errors),
                 ast::PartitionForValuesWith(it) => validate_hash_partition_bounds(&it, errors),
                 ast::PercentType(it) => validate_plpgsql_percent_type(
                     it.syntax(),
@@ -168,8 +170,14 @@ pub(crate) fn validate(root: &SyntaxNode, errors: &mut Vec<SyntaxError>) {
                     errors,
                 ),
                 ast::RelationFromItem(it) => validate_relation_from_item(&it, errors),
+                ast::RelationNameRef(it) => validate_relation_name_ref(&it, errors),
                 ast::Copy(it) => validate_copy(&it, errors),
                 ast::CreateEventTrigger(it) => validate_create_event_trigger(&it, errors),
+                ast::StatisticsOnClause(it) => {
+                    for expr in it.exprs() {
+                        validate_index_elem(Some(expr), errors);
+                    }
+                },
                 ast::ForPublicationObjects(it) => {
                     validate_publication_objects(it.publication_objects(), errors);
                 },
@@ -193,6 +201,7 @@ pub(crate) fn validate(root: &SyntaxNode, errors: &mut Vec<SyntaxError>) {
                 ast::GeneratedStored(it) => validate_generated_stored(&it, errors),
                 ast::AsPolicyType(it) => validate_as_policy_type(&it, errors),
                 ast::JsonEncoding(it) => validate_json_encoding(&it, errors),
+                ast::ClusterLegacy(it) => validate_cluster_legacy(&it, errors),
                 ast::CreateGroup(it) => validate_new_role(it.role(), errors),
                 ast::CreateRole(it) => validate_new_role(it.role(), errors),
                 ast::CreateUser(it) => validate_new_role(it.role(), errors),
@@ -208,6 +217,7 @@ pub(crate) fn validate(root: &SyntaxNode, errors: &mut Vec<SyntaxError>) {
                 ast::SourceFile(it) => validate_source_file(&it, errors),
                 ast::StorageMode(it) => validate_storage_mode(&it, errors),
                 ast::TableName(it) => validate_table_name(&it, errors),
+                ast::TableNameRef(it) => validate_reserved_first_token(it.syntax(), errors),
                 ast::Type(it) => validate_type_modifiers(&it, errors),
                 _ => (),
             }
@@ -378,6 +388,43 @@ fn validate_constraint_options(
     }
 }
 
+fn validate_index_elem(expr: Option<ast::Expr>, acc: &mut Vec<SyntaxError>) {
+    let Some(expr) = expr else {
+        return;
+    };
+    if !is_bare_index_expr(&expr) {
+        acc.push(
+            SyntaxError::new(
+                "expected a column name or function call",
+                expr.syntax().text_range(),
+            )
+            .with_hint("wrap the expression in parentheses"),
+        );
+    }
+}
+
+fn is_bare_index_expr(expr: &ast::Expr) -> bool {
+    match expr {
+        ast::Expr::NameRef(name_ref) => name_ref.syntax().first_token().is_none_or(|token| {
+            !is_reserved_keyword(token.kind()) && !is_type_func_name_keyword(token.kind())
+        }),
+        ast::Expr::CastExpr(cast) => cast.cast_token().is_some() || cast.treat_token().is_some(),
+        ast::Expr::Collate(collate) => collate.expr().is_some_and(|it| is_bare_index_expr(&it)),
+        ast::Expr::CallExpr(_) | ast::Expr::ParenExpr(_) => true,
+        ast::Expr::ArrayExpr(_)
+        | ast::Expr::BetweenExpr(_)
+        | ast::Expr::BinExpr(_)
+        | ast::Expr::CaseExpr(_)
+        | ast::Expr::FieldExpr(_)
+        | ast::Expr::IndexExpr(_)
+        | ast::Expr::Literal(_)
+        | ast::Expr::PostfixExpr(_)
+        | ast::Expr::PrefixExpr(_)
+        | ast::Expr::SliceExpr(_)
+        | ast::Expr::TupleExpr(_) => false,
+    }
+}
+
 fn validate_from_function(call: Option<ast::CallExpr>, acc: &mut Vec<SyntaxError>) {
     if let Some(call) = call
         && call.function_like_keyword() == Some(ast::FunctionLikeKeyword::Grouping)
@@ -478,6 +525,31 @@ fn validate_table_name(table_name: &ast::TableName, acc: &mut Vec<SyntaxError>) 
         format!("`{}` is a reserved keyword", token.text()),
         token.text_range(),
     ));
+}
+
+fn validate_reserved_first_token(node: &SyntaxNode, acc: &mut Vec<SyntaxError>) {
+    let Some(token) = node.first_token() else {
+        return;
+    };
+    if is_reserved_keyword(token.kind()) || is_type_func_name_keyword(token.kind()) {
+        acc.push(SyntaxError::new(
+            format!("`{}` is a reserved keyword", token.text()),
+            token.text_range(),
+        ));
+    }
+}
+
+fn validate_relation_name_ref(name_ref: &ast::RelationNameRef, acc: &mut Vec<SyntaxError>) {
+    if let Some(segment) = name_ref.path_ref().and_then(|it| it.segment())
+        && segment.syntax().text_range().is_empty()
+    {
+        acc.push(SyntaxError::new(
+            "expected a name after `.`",
+            segment.syntax().text_range(),
+        ));
+        return;
+    }
+    validate_reserved_first_token(name_ref.syntax(), acc);
 }
 
 fn validate_role_ref_group(role_ref: &ast::RoleRef, acc: &mut Vec<SyntaxError>) {
@@ -778,6 +850,19 @@ fn validate_json_encoding(it: &ast::JsonEncoding, acc: &mut Vec<SyntaxError>) {
         acc.push(SyntaxError::new(
             format!("unrecognized JSON encoding `{name}`"),
             ident.text_range(),
+        ));
+    }
+}
+
+fn validate_cluster_legacy(it: &ast::ClusterLegacy, acc: &mut Vec<SyntaxError>) {
+    if let Some(qualifier) = it
+        .index_ref()
+        .and_then(|index| index.path_ref())
+        .and_then(|path| path.qualifier())
+    {
+        acc.push(SyntaxError::new(
+            "the index name can't be schema-qualified",
+            qualifier.syntax().text_range(),
         ));
     }
 }

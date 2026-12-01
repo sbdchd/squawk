@@ -2,7 +2,7 @@
 source: crates/squawk_syntax/src/test.rs
 input_file: crates/squawk_syntax/test_data/validation/alter_table.sql
 ---
-SOURCE_FILE@0..117
+SOURCE_FILE@0..163
   ALTER_TABLE@0..43
     ALTER_KW@0..5 "alter"
     WHITESPACE@5..6 " "
@@ -53,7 +53,7 @@ SOURCE_FILE@0..117
           IDENT@74..75 "r"
     SEMICOLON@75..76 ";"
   WHITESPACE@76..78 "\n\n"
-  ALTER_TABLE@78..116
+  ALTER_TABLE@78..122
     ALTER_KW@78..83 "alter"
     WHITESPACE@83..84 " "
     TABLE_KW@84..89 "table"
@@ -64,21 +64,43 @@ SOURCE_FILE@0..117
           PATH_SEGMENT_REF@90..91
             IDENT@90..91 "t"
     WHITESPACE@91..92 " "
-    ADD_CONSTRAINT@92..115
-      ADD_KW@92..95 "add"
-      WHITESPACE@95..96 " "
-      NOT_NULL_CONSTRAINT@96..115
-        NOT_KW@96..99 "not"
-        WHITESPACE@99..100 " "
-        NULL_KW@100..104 "null"
-        WHITESPACE@104..105 " "
-        COLUMN_NAME_REF@105..107
-          NO_KW@105..107 "no"
-        WHITESPACE@107..108 " "
-        INHERIT@108..115
-          INHERIT_KW@108..115 "inherit"
-    SEMICOLON@115..116 ";"
-  WHITESPACE@116..117 "\n"
+    DETACH_PARTITION@92..121
+      DETACH_KW@92..98 "detach"
+      WHITESPACE@98..99 " "
+      PARTITION_KW@99..108 "partition"
+      WHITESPACE@108..109 " "
+      TABLE_NAME_REF@109..121
+        PATH_REF@109..121
+          PATH_SEGMENT_REF@109..121
+            CONCURRENTLY_KW@109..121 "concurrently"
+    SEMICOLON@121..122 ";"
+  WHITESPACE@122..124 "\n\n"
+  ALTER_TABLE@124..162
+    ALTER_KW@124..129 "alter"
+    WHITESPACE@129..130 " "
+    TABLE_KW@130..135 "table"
+    WHITESPACE@135..136 " "
+    TABLE_RELATION_NAME@136..137
+      TABLE_NAME_REF@136..137
+        PATH_REF@136..137
+          PATH_SEGMENT_REF@136..137
+            IDENT@136..137 "t"
+    WHITESPACE@137..138 " "
+    ADD_CONSTRAINT@138..161
+      ADD_KW@138..141 "add"
+      WHITESPACE@141..142 " "
+      NOT_NULL_CONSTRAINT@142..161
+        NOT_KW@142..145 "not"
+        WHITESPACE@145..146 " "
+        NULL_KW@146..150 "null"
+        WHITESPACE@150..151 " "
+        COLUMN_NAME_REF@151..153
+          NO_KW@151..153 "no"
+        WHITESPACE@153..154 " "
+        INHERIT@154..161
+          INHERIT_KW@154..161 "inherit"
+    SEMICOLON@161..162 ";"
+  WHITESPACE@162..163 "\n"
 
 error[syntax-error]: constraints can't be altered to be `not valid`
   ╭▸ 
@@ -88,7 +110,11 @@ error[syntax-error]: `group` is only allowed when granting or revoking privilege
   ╭▸ 
 3 │ alter table t owner to group r;
   ╰╴                       ━━━━━
+error[syntax-error]: `concurrently` is a reserved keyword
+  ╭▸ 
+5 │ alter table t detach partition concurrently;
+  ╰╴                               ━━━━━━━━━━━━
 error[syntax-error]: `inherit` is only allowed with `alter constraint`
   ╭▸ 
-5 │ alter table t add not null no inherit;
+7 │ alter table t add not null no inherit;
   ╰╴                              ━━━━━━━
