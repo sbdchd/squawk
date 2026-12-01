@@ -145,3 +145,11 @@ select mfr();
        ╰╴       ━━━
     ");
 }
+
+#[test]
+fn range_to_multirange_cast() {
+    assert_snapshot!(check("
+create type textrange2 as range (subtype = text);
+select textrange2('a', 'c')::textmultirange2;
+"), @"no diagnostics");
+}

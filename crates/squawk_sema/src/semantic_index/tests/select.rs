@@ -863,3 +863,20 @@ join public.u on public.u.b = s.u.a
 where s.u.a = public.u.b;
 "), @"no diagnostics");
 }
+
+#[test]
+fn select_into_before_set_operation() {
+    assert_snapshot!(check("
+select 1 a into t union select 2;
+select a from t;
+
+select 1 a into t2 union all select 2 order by 1 limit 5;
+select a from t2;
+
+select 1 a into t3 except select 2;
+select a from t3;
+
+select 1 a into t4 intersect select 2;
+select a from t4;
+"), @"no diagnostics");
+}

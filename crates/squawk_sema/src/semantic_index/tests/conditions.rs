@@ -561,3 +561,19 @@ select case 1 when 'x' then 1 end;
       ╰╴                   ━━━
     ");
 }
+
+#[test]
+fn in_list_literal_common_type() {
+    assert_snapshot!(check("
+select 1 in ('1.5', 2.5);
+select 2 in ('2.0', 3.5);
+select 1::int2 in ('40000', 1);
+
+select 1 in ('1.5');
+"), @"
+    error: invalid input value for type `int4`: `1.5`
+      ╭▸ 
+    6 │ select 1 in ('1.5');
+      ╰╴             ━━━━━
+    ");
+}

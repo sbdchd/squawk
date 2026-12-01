@@ -99,3 +99,14 @@ refresh materialized view nosuch;
       ╰╴                          ━━━━━━
     ");
 }
+
+#[test]
+fn explain_analyze_last_option_wins() {
+    assert_snapshot!(check("
+explain (analyze true, analyze false) create table t as select 1 a;
+create table t (a int);
+
+explain (analyse true, analyze false) select 1 a into t2;
+create table t2 (a int);
+"), @"no diagnostics");
+}
