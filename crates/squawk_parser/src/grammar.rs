@@ -3051,6 +3051,14 @@ fn at_field_selection(p: &Parser<'_>) -> bool {
 
 fn field_name(p: &mut Parser<'_>) {
     assert!(p.at(IDENT) || p.at_ts(TYPE_KEYWORDS) || p.at_ts(ALL_KEYWORDS));
+    if p.at(NOT_KW)
+        && matches!(
+            p.nth(1),
+            BETWEEN_KW | IN_KW | LIKE_KW | ILIKE_KW | SIMILAR_KW
+        )
+    {
+        p.error("expected a field name");
+    }
     let m = p.start();
     pg_name(p);
     m.complete(p, NAME_REF);
@@ -3350,6 +3358,11 @@ fn expr_bp(p: &mut Parser<'_>, bp: u8, r: Restrictions) -> Option<(CompletedMark
             continue;
         }
         if matches!(op, IS_KW | IS_NOT | IN_KW | NOT_IN) {
+            if matches!(op, IS_KW | IS_NOT)
+                && !matches!(p.current(), NULL_KW | TRUE_KW | FALSE_KW | UNKNOWN_KW)
+            {
+                p.error("expected `null`, `true`, `false`, or `unknown`");
+            }
             let rhs = if matches!(op, IN_KW | NOT_IN) && !p.at(L_PAREN) {
                 self::lhs(p, r)
             } else {
@@ -3363,6 +3376,9 @@ fn expr_bp(p: &mut Parser<'_>, bp: u8, r: Restrictions) -> Option<(CompletedMark
             continue;
         }
         if matches!(op, COLON_COLON) {
+            if p.at(FORMAT_KW) && p.nth_at(1, JSON_KW) {
+                p.error("expected type name");
+            }
             type_name(p);
             let cast_expr = m.complete(p, CAST_EXPR);
             lhs = postfix_expr(p, cast_expr);
@@ -4505,6 +4521,7 @@ fn opt_xmltable_column_option_el(p: &mut Parser<'_>) -> Option<CompletedMarker> 
             OPTION_PATH
         }
         IDENT => {
+            p.error("unrecognized column option");
             p.bump(IDENT);
             if expr(p).is_none() {
                 p.error("expected expression");
@@ -5998,7 +6015,7 @@ fn opt_nulls_not_distinct(p: &mut Parser<'_>) -> Option<CompletedMarker> {
         } else {
             NULLS_DISTINCT
         };
-        p.eat(DISTINCT_KW);
+        p.expect(DISTINCT_KW);
         Some(m.complete(p, kind))
     } else {
         m.abandon(p);
@@ -6963,6 +6980,9 @@ fn partition_item(p: &mut Parser<'_>, part_kind: PartitionItemKind) -> Completed
         escape_disabled: true,
         ..Restrictions::default()
     };
+    if p.at(NULLS_KW) && matches!(p.nth(1), FIRST_KW | LAST_KW) {
+        p.error("expected an expression");
+    }
     if expr_bp(p, 1, r).is_none() {
         p.error("expected an expression");
     }
@@ -11217,7 +11237,7 @@ fn alter_type_attribute_action(p: &mut Parser<'_>) {
         p.expect(ATTRIBUTE_KW);
         composite_field_ref(p);
         if p.eat(SET_KW) {
-            p.eat(DATA_KW);
+            p.expect(DATA_KW);
         }
         p.expect(TYPE_KW);
         type_name(p);
@@ -11620,11 +11640,11 @@ fn comment_object(p: &mut Parser<'_>) {
         OPERATOR_KW if !matches!(p.nth(1), CLASS_KW | FAMILY_KW) => {
             p.bump(OPERATOR_KW);
             qual_op(p);
-            p.eat(L_PAREN);
+            p.expect(L_PAREN);
             type_name(p);
             p.expect(COMMA);
             type_name(p);
-            p.eat(R_PAREN);
+            p.expect(R_PAREN);
             Some(OBJECT_OPERATOR)
         }
         POLICY_KW => {

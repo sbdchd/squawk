@@ -92,5 +92,9 @@ create table t partition of p for values from (1) to ();
 -- enforced isn't a type in a typed table
 create table t of ty (x enforced);
 create table t partition of p (x enforced) default;
+
+create table t (a int, unique (a) include (true));
+
 create table t (a int, constraint check check (true));
 
+create table t (a int unique nulls not);

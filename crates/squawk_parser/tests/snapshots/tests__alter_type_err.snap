@@ -28,8 +28,41 @@ SOURCE_FILE
             IDENT "t"
     SEMICOLON ";"
   WHITESPACE "\n\n"
+  ALTER_TYPE
+    ALTER_KW "alter"
+    WHITESPACE " "
+    TYPE_KW "type"
+    WHITESPACE " "
+    TYPE_NAME_REF
+      PATH_REF
+        PATH_SEGMENT_REF
+          IDENT "t"
+    WHITESPACE " "
+    ALTER_TYPE_ATTRIBUTE_ACTION_LIST
+      ALTER_ATTRIBUTE
+        ALTER_KW "alter"
+        WHITESPACE " "
+        ATTRIBUTE_KW "attribute"
+        WHITESPACE " "
+        COMPOSITE_FIELD_REF
+          IDENT "b"
+        WHITESPACE " "
+        SET_KW "set"
+        WHITESPACE " "
+        TYPE_KW "type"
+        WHITESPACE " "
+        PATH_TYPE
+          PATH_REF
+            PATH_SEGMENT_REF
+              INTEGER_KW "integer"
+    SEMICOLON ";"
+  WHITESPACE "\n"
 ---
 error[syntax-error]: the new name can't be schema-qualified
   ╭▸ 
 1 │ alter type t rename to s.t;
   ╰╴                      ━
+error[syntax-error]: expected `data`
+  ╭▸ 
+3 │ alter type t alter attribute b set type integer;
+  ╰╴                                  ━

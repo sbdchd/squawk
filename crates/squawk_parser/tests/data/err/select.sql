@@ -201,9 +201,19 @@ SELECT (
 );
 
 select * from t limit 1, 2;
+
+select a is system_user;
+
 with all as (select 1) select 1;
 
 select 1 from t window from as ();
 
 select * from xmltable('/a' passing '<a/>' columns from int);
 
+select json_array(select '1':: format json);
+
+select 1 is nullnull;
+
+select * from xmltable('/a' passing '<a/>' columns x int foo 1);
+
+select 1 from pg_class where pg_class. not in (1);

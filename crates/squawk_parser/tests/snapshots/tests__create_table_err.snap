@@ -1087,7 +1087,53 @@ SOURCE_FILE
     PARTITION_DEFAULT
       DEFAULT_KW "default"
     SEMICOLON ";"
-  WHITESPACE "\n"
+  WHITESPACE "\n\n"
+  CREATE_TABLE
+    CREATE_KW "create"
+    WHITESPACE " "
+    TABLE_KW "table"
+    WHITESPACE " "
+    TABLE_NAME
+      PATH
+        PATH_SEGMENT
+          IDENT "t"
+    WHITESPACE " "
+    TABLE_ARG_LIST
+      L_PAREN "("
+      COLUMN
+        COLUMN_NAME
+          IDENT "a"
+        WHITESPACE " "
+        PATH_TYPE
+          PATH_REF
+            PATH_SEGMENT_REF
+              INT_KW "int"
+      COMMA ","
+      WHITESPACE " "
+      UNIQUE_CONSTRAINT
+        UNIQUE_KW "unique"
+        WHITESPACE " "
+        INDEX_PARAMETERS
+          CONSTRAINT_COLUMN_REF_LIST
+            L_PAREN "("
+            COLUMN_NAME_REF
+              IDENT "a"
+            R_PAREN ")"
+          WHITESPACE " "
+          CONSTRAINT_INCLUDE_CLAUSE
+            INCLUDE_KW "include"
+  WHITESPACE " "
+  ERROR
+    L_PAREN "("
+  ERROR
+    TRUE_KW "true"
+  ERROR
+    R_PAREN ")"
+  ERROR
+    R_PAREN ")"
+  EMPTY_STMT
+    SEMICOLON ";"
+  WHITESPACE "\n\n"
   CREATE_TABLE
     CREATE_KW "create"
     WHITESPACE " "
@@ -1126,6 +1172,38 @@ SOURCE_FILE
       R_PAREN ")"
     SEMICOLON ";"
   WHITESPACE "\n\n"
+  CREATE_TABLE
+    CREATE_KW "create"
+    WHITESPACE " "
+    TABLE_KW "table"
+    WHITESPACE " "
+    TABLE_NAME
+      PATH
+        PATH_SEGMENT
+          IDENT "t"
+    WHITESPACE " "
+    TABLE_ARG_LIST
+      L_PAREN "("
+      COLUMN
+        COLUMN_NAME
+          IDENT "a"
+        WHITESPACE " "
+        PATH_TYPE
+          PATH_REF
+            PATH_SEGMENT_REF
+              INT_KW "int"
+        WHITESPACE " "
+        UNIQUE_CONSTRAINT
+          UNIQUE_KW "unique"
+          WHITESPACE " "
+          INDEX_PARAMETERS
+            NULLS_NOT_DISTINCT
+              NULLS_KW "nulls"
+              WHITESPACE " "
+              NOT_KW "not"
+      R_PAREN ")"
+    SEMICOLON ";"
+  WHITESPACE "\n"
 ---
 error[syntax-error]: expected path name
   ╭▸ 
@@ -1219,7 +1297,35 @@ error[syntax-error]: expected `,`
    ╭▸ 
 94 │ create table t partition of p (x enforced) default;
    ╰╴                                ━
+error[syntax-error]: expected column list
+   ╭▸ 
+96 │ create table t (a int, unique (a) include (true));
+   ╰╴                                         ━
+error[syntax-error]: expected `)`
+   ╭▸ 
+96 │ create table t (a int, unique (a) include (true));
+   ╰╴                                         ━
+error[syntax-error]: expected command, found `(`
+   ╭▸ 
+96 │ create table t (a int, unique (a) include (true));
+   ╰╴                                          ━
+error[syntax-error]: expected command, found `true`
+   ╭▸ 
+96 │ create table t (a int, unique (a) include (true));
+   ╰╴                                           ━
+error[syntax-error]: expected command, found `)`
+   ╭▸ 
+96 │ create table t (a int, unique (a) include (true));
+   ╰╴                                               ━
+error[syntax-error]: expected command, found `)`
+   ╭▸ 
+96 │ create table t (a int, unique (a) include (true));
+   ╰╴                                                ━
 error[syntax-error]: `check` is a reserved keyword
    ╭▸ 
-95 │ create table t (a int, constraint check check (true));
+98 │ create table t (a int, constraint check check (true));
    ╰╴                                  ━
+error[syntax-error]: expected `distinct`
+    ╭▸ 
+100 │ create table t (a int unique nulls not);
+    ╰╴                                      ━

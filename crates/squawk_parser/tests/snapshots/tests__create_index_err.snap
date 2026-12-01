@@ -44,9 +44,57 @@ SOURCE_FILE
           FIRST_KW "first"
       R_PAREN ")"
     SEMICOLON ";"
+  WHITESPACE "\n\n"
+  CREATE_INDEX
+    CREATE_KW "create"
+    WHITESPACE " "
+    INDEX_KW "index"
+    WHITESPACE " "
+    INDEX
+      PATH
+        PATH_SEGMENT
+          IDENT "i"
+    WHITESPACE " "
+    ON_KW "on"
+    WHITESPACE " "
+    TABLE_RELATION_NAME
+      TABLE_NAME_REF
+        PATH_REF
+          PATH_SEGMENT_REF
+            IDENT "t"
+    WHITESPACE " "
+    PARTITION_ITEM_LIST
+      L_PAREN "("
+      PARTITION_ITEM
+        NAME_REF
+          IDENT "f1"
+        WHITESPACE " "
+        SORT_DESC
+          DESC_KW "desc"
+      COMMA ","
+      WHITESPACE " "
+      PARTITION_ITEM
+        NAME_REF
+          NULLS_KW "nulls"
+        WHITESPACE " "
+        OP_CLASS_REF
+          PATH_REF
+            PATH_SEGMENT_REF
+              FIRST_KW "first"
+      COMMA ","
+      WHITESPACE " "
+      PARTITION_ITEM
+        NAME_REF
+          IDENT "f4"
+      R_PAREN ")"
+    SEMICOLON ";"
   WHITESPACE "\n"
 ---
 error[syntax-error]: expected `,`
   ╭▸ 
 2 │ create index i on t (a nulls first b nulls first);
   ╰╴                                  ━
+error[syntax-error]: expected an expression
+  ╭▸ 
+4 │ create index i on t (f1 desc, nulls first, f4);
+  ╰╴                              ━

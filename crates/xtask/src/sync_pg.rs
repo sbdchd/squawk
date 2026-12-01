@@ -198,6 +198,7 @@ const IGNORED_LINES: &[&str] = &[
     "    Johnny Yuma;",
     "  return query select 10 into no_such_table;",
     "copy (select * from test1) from stdin;",
+    "SELECT * FROM XMLTABLE (ROW () PASSING null COLUMNS v1 timestamp __pg__is_not_null 1) AS f (v1);",
 ];
 
 const VARIABLE_REPLACEMENTS: &[(&str, &str)] = &[
