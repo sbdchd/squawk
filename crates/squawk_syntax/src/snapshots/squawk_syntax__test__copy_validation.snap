@@ -1,0 +1,38 @@
+---
+source: crates/squawk_syntax/src/test.rs
+input_file: crates/squawk_syntax/test_data/validation/copy.sql
+---
+SOURCE_FILE@0..30
+  COPY@0..29
+    COPY_KW@0..4 "copy"
+    WHITESPACE@4..5 " "
+    COPY_TABLE@5..6
+      TABLE_NAME_REF@5..6
+        PATH_REF@5..6
+          PATH_SEGMENT_REF@5..6
+            IDENT@5..6 "t"
+    WHITESPACE@6..7 " "
+    COPY_TO@7..16
+      TO_KW@7..9 "to"
+      WHITESPACE@9..10 " "
+      COPY_STDOUT@10..16
+        STDOUT_KW@10..16 "stdout"
+    WHITESPACE@16..17 " "
+    WHERE_CLAUSE@17..28
+      WHERE_KW@17..22 "where"
+      WHITESPACE@22..23 " "
+      BIN_EXPR@23..28
+        NAME_REF@23..24
+          IDENT@23..24 "a"
+        WHITESPACE@24..25 " "
+        R_ANGLE@25..26 ">"
+        WHITESPACE@26..27 " "
+        LITERAL@27..28
+          INT_NUMBER@27..28 "1"
+    SEMICOLON@28..29 ";"
+  WHITESPACE@29..30 "\n"
+
+error[syntax-error]: `where` isn't allowed with `copy to`
+  ╭▸ 
+1 │ copy t to stdout where a > 1;
+  ╰╴                 ━━━━━━━━━━━

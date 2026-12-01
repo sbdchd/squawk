@@ -389,8 +389,8 @@ create table operator (
 create table t (
   a int,
   b int references foo.bar ( bar ) match partial
-    on delete no action
-    on update set null ( a, b )
+    on delete set null ( a, b )
+    on update no action
 );
 
 

@@ -2,7 +2,7 @@
 source: crates/squawk_syntax/src/test.rs
 input_file: crates/squawk_syntax/test_data/validation/create_table.sql
 ---
-SOURCE_FILE@0..290
+SOURCE_FILE@0..459
   CREATE_TABLE@0..74
     CREATE_KW@0..6 "create"
     WHITESPACE@6..7 " "
@@ -77,7 +77,7 @@ SOURCE_FILE@0..290
       R_PAREN@119..120 ")"
     SEMICOLON@120..121 ";"
   WHITESPACE@121..123 "\n\n"
-  CREATE_TABLE@123..187
+  CREATE_TABLE@123..169
     CREATE_KW@123..129 "create"
     WHITESPACE@129..130 " "
     TABLE_KW@130..135 "table"
@@ -87,9 +87,9 @@ SOURCE_FILE@0..290
         PATH_SEGMENT@136..137
           IDENT@136..137 "t"
     WHITESPACE@137..138 " "
-    TABLE_ARG_LIST@138..186
+    TABLE_ARG_LIST@138..145
       L_PAREN@138..139 "("
-      COLUMN@139..185
+      COLUMN@139..144
         COLUMN_NAME@139..140
           IDENT@139..140 "a"
         WHITESPACE@140..141 " "
@@ -97,98 +97,225 @@ SOURCE_FILE@0..290
           PATH_REF@141..144
             PATH_SEGMENT_REF@141..144
               INT_KW@141..144 "int"
-        WHITESPACE@144..145 " "
-        UNIQUE_CONSTRAINT@145..185
-          UNIQUE_KW@145..151 "unique"
-          WHITESPACE@151..152 " "
-          NOT_DEFERRABLE_CONSTRAINT_OPTION@152..166
-            NOT_KW@152..155 "not"
-            WHITESPACE@155..156 " "
-            DEFERRABLE_KW@156..166 "deferrable"
-          WHITESPACE@166..167 " "
-          INITIALLY_DEFERRED_CONSTRAINT_OPTION@167..185
-            INITIALLY_KW@167..176 "initially"
-            WHITESPACE@176..177 " "
-            DEFERRED_KW@177..185 "deferred"
-      R_PAREN@185..186 ")"
-    SEMICOLON@186..187 ";"
-  WHITESPACE@187..189 "\n\n"
-  CREATE_TABLE@189..248
-    CREATE_KW@189..195 "create"
-    WHITESPACE@195..196 " "
-    TABLE_KW@196..201 "table"
-    WHITESPACE@201..202 " "
-    TABLE_NAME@202..203
-      PATH@202..203
-        PATH_SEGMENT@202..203
-          IDENT@202..203 "t"
-    WHITESPACE@203..204 " "
-    TABLE_ARG_LIST@204..247
-      L_PAREN@204..205 "("
-      COLUMN@205..246
-        COLUMN_NAME@205..206
-          IDENT@205..206 "a"
-        WHITESPACE@206..207 " "
-        PATH_TYPE@207..210
-          PATH_REF@207..210
-            PATH_SEGMENT_REF@207..210
-              INT_KW@207..210 "int"
-        WHITESPACE@210..211 " "
-        CHECK_CONSTRAINT@211..246
-          CHECK_KW@211..216 "check"
-          WHITESPACE@216..217 " "
-          L_PAREN@217..218 "("
-          BIN_EXPR@218..223
-            NAME_REF@218..219
-              IDENT@218..219 "a"
-            WHITESPACE@219..220 " "
-            R_ANGLE@220..221 ">"
-            WHITESPACE@221..222 " "
-            LITERAL@222..223
-              INT_NUMBER@222..223 "0"
-          R_PAREN@223..224 ")"
-          WHITESPACE@224..225 " "
-          ENFORCED@225..233
-            ENFORCED_KW@225..233 "enforced"
-          WHITESPACE@233..234 " "
-          NOT_ENFORCED@234..246
-            NOT_KW@234..237 "not"
-            WHITESPACE@237..238 " "
-            ENFORCED_KW@238..246 "enforced"
-      R_PAREN@246..247 ")"
-    SEMICOLON@247..248 ";"
-  WHITESPACE@248..250 "\n\n"
-  CREATE_TABLE@250..289
-    CREATE_KW@250..256 "create"
-    WHITESPACE@256..257 " "
-    TABLE_KW@257..262 "table"
-    WHITESPACE@262..263 " "
-    TABLE_NAME@263..264
-      PATH@263..264
-        PATH_SEGMENT@263..264
-          IDENT@263..264 "t"
-    WHITESPACE@264..265 " "
-    TABLE_ARG_LIST@265..288
-      L_PAREN@265..266 "("
-      COLUMN@266..287
-        COLUMN_NAME@266..267
-          IDENT@266..267 "a"
-        WHITESPACE@267..268 " "
-        PATH_TYPE@268..271
-          PATH_REF@268..271
-            PATH_SEGMENT_REF@268..271
-              INT_KW@268..271 "int"
-        WHITESPACE@271..272 " "
-        NULL_CONSTRAINT@272..287
-          NULL_KW@272..276 "null"
-          WHITESPACE@276..277 " "
-          NO_INHERIT@277..287
-            NO_KW@277..279 "no"
-            WHITESPACE@279..280 " "
-            INHERIT_KW@280..287 "inherit"
-      R_PAREN@287..288 ")"
-    SEMICOLON@288..289 ";"
-  WHITESPACE@289..290 "\n"
+      R_PAREN@144..145 ")"
+    WHITESPACE@145..146 " "
+    PARTITION_BY@146..168
+      PARTITION_KW@146..155 "partition"
+      WHITESPACE@155..156 " "
+      BY_KW@156..158 "by"
+      WHITESPACE@158..159 " "
+      PARTITION_STRATEGY@159..164
+        IDENT@159..164 "magic"
+      WHITESPACE@164..165 " "
+      PARTITION_ITEM_LIST@165..168
+        L_PAREN@165..166 "("
+        PARTITION_ITEM@166..167
+          NAME_REF@166..167
+            IDENT@166..167 "a"
+        R_PAREN@167..168 ")"
+    SEMICOLON@168..169 ";"
+  WHITESPACE@169..171 "\n\n"
+  CREATE_TABLE@171..230
+    CREATE_KW@171..177 "create"
+    WHITESPACE@177..178 " "
+    TABLE_KW@178..183 "table"
+    WHITESPACE@183..184 " "
+    TABLE_NAME@184..185
+      PATH@184..185
+        PATH_SEGMENT@184..185
+          IDENT@184..185 "t"
+    WHITESPACE@185..186 " "
+    TABLE_ARG_LIST@186..229
+      L_PAREN@186..187 "("
+      COLUMN@187..228
+        COLUMN_NAME@187..188
+          IDENT@187..188 "a"
+        WHITESPACE@188..189 " "
+        PATH_TYPE@189..192
+          PATH_REF@189..192
+            PATH_SEGMENT_REF@189..192
+              INT_KW@189..192 "int"
+        WHITESPACE@192..193 " "
+        REFERENCES_CONSTRAINT@193..228
+          REFERENCES_KW@193..203 "references"
+          WHITESPACE@203..204 " "
+          TABLE_NAME_REF@204..205
+            PATH_REF@204..205
+              PATH_SEGMENT_REF@204..205
+                IDENT@204..205 "u"
+          WHITESPACE@205..206 " "
+          ON_UPDATE_ACTION@206..228
+            ON_KW@206..208 "on"
+            WHITESPACE@208..209 " "
+            UPDATE_KW@209..215 "update"
+            WHITESPACE@215..216 " "
+            SET_NULL_COLUMNS@216..228
+              SET_KW@216..219 "set"
+              WHITESPACE@219..220 " "
+              NULL_KW@220..224 "null"
+              WHITESPACE@224..225 " "
+              COLUMN_REF_LIST@225..228
+                L_PAREN@225..226 "("
+                COLUMN_NAME_REF@226..227
+                  IDENT@226..227 "a"
+                R_PAREN@227..228 ")"
+      R_PAREN@228..229 ")"
+    SEMICOLON@229..230 ";"
+  WHITESPACE@230..232 "\n\n"
+  CREATE_TABLE@232..296
+    CREATE_KW@232..238 "create"
+    WHITESPACE@238..239 " "
+    TABLE_KW@239..244 "table"
+    WHITESPACE@244..245 " "
+    TABLE_NAME@245..246
+      PATH@245..246
+        PATH_SEGMENT@245..246
+          IDENT@245..246 "t"
+    WHITESPACE@246..247 " "
+    TABLE_ARG_LIST@247..295
+      L_PAREN@247..248 "("
+      COLUMN@248..294
+        COLUMN_NAME@248..249
+          IDENT@248..249 "a"
+        WHITESPACE@249..250 " "
+        PATH_TYPE@250..253
+          PATH_REF@250..253
+            PATH_SEGMENT_REF@250..253
+              INT_KW@250..253 "int"
+        WHITESPACE@253..254 " "
+        UNIQUE_CONSTRAINT@254..294
+          UNIQUE_KW@254..260 "unique"
+          WHITESPACE@260..261 " "
+          NOT_DEFERRABLE_CONSTRAINT_OPTION@261..275
+            NOT_KW@261..264 "not"
+            WHITESPACE@264..265 " "
+            DEFERRABLE_KW@265..275 "deferrable"
+          WHITESPACE@275..276 " "
+          INITIALLY_DEFERRED_CONSTRAINT_OPTION@276..294
+            INITIALLY_KW@276..285 "initially"
+            WHITESPACE@285..286 " "
+            DEFERRED_KW@286..294 "deferred"
+      R_PAREN@294..295 ")"
+    SEMICOLON@295..296 ";"
+  WHITESPACE@296..298 "\n\n"
+  CREATE_TABLE@298..357
+    CREATE_KW@298..304 "create"
+    WHITESPACE@304..305 " "
+    TABLE_KW@305..310 "table"
+    WHITESPACE@310..311 " "
+    TABLE_NAME@311..312
+      PATH@311..312
+        PATH_SEGMENT@311..312
+          IDENT@311..312 "t"
+    WHITESPACE@312..313 " "
+    TABLE_ARG_LIST@313..356
+      L_PAREN@313..314 "("
+      COLUMN@314..355
+        COLUMN_NAME@314..315
+          IDENT@314..315 "a"
+        WHITESPACE@315..316 " "
+        PATH_TYPE@316..319
+          PATH_REF@316..319
+            PATH_SEGMENT_REF@316..319
+              INT_KW@316..319 "int"
+        WHITESPACE@319..320 " "
+        CHECK_CONSTRAINT@320..355
+          CHECK_KW@320..325 "check"
+          WHITESPACE@325..326 " "
+          L_PAREN@326..327 "("
+          BIN_EXPR@327..332
+            NAME_REF@327..328
+              IDENT@327..328 "a"
+            WHITESPACE@328..329 " "
+            R_ANGLE@329..330 ">"
+            WHITESPACE@330..331 " "
+            LITERAL@331..332
+              INT_NUMBER@331..332 "0"
+          R_PAREN@332..333 ")"
+          WHITESPACE@333..334 " "
+          ENFORCED@334..342
+            ENFORCED_KW@334..342 "enforced"
+          WHITESPACE@342..343 " "
+          NOT_ENFORCED@343..355
+            NOT_KW@343..346 "not"
+            WHITESPACE@346..347 " "
+            ENFORCED_KW@347..355 "enforced"
+      R_PAREN@355..356 ")"
+    SEMICOLON@356..357 ";"
+  WHITESPACE@357..359 "\n\n"
+  CREATE_TABLE@359..417
+    CREATE_KW@359..365 "create"
+    WHITESPACE@365..366 " "
+    TABLE_KW@366..371 "table"
+    WHITESPACE@371..372 " "
+    TABLE_NAME@372..373
+      PATH@372..373
+        PATH_SEGMENT@372..373
+          IDENT@372..373 "t"
+    WHITESPACE@373..374 " "
+    TABLE_ARG_LIST@374..416
+      L_PAREN@374..375 "("
+      COLUMN@375..415
+        COLUMN_NAME@375..376
+          IDENT@375..376 "a"
+        WHITESPACE@376..377 " "
+        PATH_TYPE@377..380
+          PATH_REF@377..380
+            PATH_SEGMENT_REF@377..380
+              INT_KW@377..380 "int"
+        WHITESPACE@380..381 " "
+        GENERATED_CONSTRAINT@381..415
+          GENERATED_KW@381..390 "generated"
+          WHITESPACE@390..391 " "
+          GENERATED_STORED@391..415
+            GENERATED_BY_DEFAULT@391..401
+              BY_KW@391..393 "by"
+              WHITESPACE@393..394 " "
+              DEFAULT_KW@394..401 "default"
+            WHITESPACE@401..402 " "
+            AS_KW@402..404 "as"
+            WHITESPACE@404..405 " "
+            L_PAREN@405..406 "("
+            LITERAL@406..407
+              INT_NUMBER@406..407 "1"
+            R_PAREN@407..408 ")"
+            WHITESPACE@408..409 " "
+            STORED@409..415
+              STORED_KW@409..415 "stored"
+      R_PAREN@415..416 ")"
+    SEMICOLON@416..417 ";"
+  WHITESPACE@417..419 "\n\n"
+  CREATE_TABLE@419..458
+    CREATE_KW@419..425 "create"
+    WHITESPACE@425..426 " "
+    TABLE_KW@426..431 "table"
+    WHITESPACE@431..432 " "
+    TABLE_NAME@432..433
+      PATH@432..433
+        PATH_SEGMENT@432..433
+          IDENT@432..433 "t"
+    WHITESPACE@433..434 " "
+    TABLE_ARG_LIST@434..457
+      L_PAREN@434..435 "("
+      COLUMN@435..456
+        COLUMN_NAME@435..436
+          IDENT@435..436 "a"
+        WHITESPACE@436..437 " "
+        PATH_TYPE@437..440
+          PATH_REF@437..440
+            PATH_SEGMENT_REF@437..440
+              INT_KW@437..440 "int"
+        WHITESPACE@440..441 " "
+        NULL_CONSTRAINT@441..456
+          NULL_KW@441..445 "null"
+          WHITESPACE@445..446 " "
+          NO_INHERIT@446..456
+            NO_KW@446..448 "no"
+            WHITESPACE@448..449 " "
+            INHERIT_KW@449..456 "inherit"
+      R_PAREN@456..457 ")"
+    SEMICOLON@457..458 ";"
+  WHITESPACE@458..459 "\n"
 
 error[syntax-error]: missing column type
   ╭▸ 
@@ -200,15 +327,29 @@ error[syntax-error]: this default expression needs parentheses
   │                                 ━━━━━━━━━━━
   │
   ╰ hint: wrap the expression in parentheses
-error[syntax-error]: `initially deferred` requires `deferrable`
+error[syntax-error]: unrecognized partitioning strategy `magic`
   ╭▸ 
-9 │ create table t (a int unique not deferrable initially deferred);
-  ╰╴                                            ━━━━━━━━━━━━━━━━━━
+9 │ create table t (a int) partition by magic (a);
+  ╰╴                                    ━━━━━
+error[syntax-error]: a column list is only allowed with `on delete`
+   ╭▸ 
+11 │ create table t (a int references u on update set null (a));
+   ╰╴                                                      ━━━
+error[syntax-error]: `initially deferred` requires `deferrable`
+   ╭▸ 
+13 │ create table t (a int unique not deferrable initially deferred);
+   ╰╴                                            ━━━━━━━━━━━━━━━━━━
 error[syntax-error]: conflicting or redundant options
    ╭▸ 
-11 │ create table t (a int check (a > 0) enforced not enforced);
+15 │ create table t (a int check (a > 0) enforced not enforced);
    ╰╴                                             ━━━━━━━━━━━━
+error[syntax-error]: generated columns must be `generated always`
+   ╭▸ 
+17 │ create table t (a int generated by default as (1) stored);
+   │                                 ━━━━━━━━━━
+   │
+   ╰ hint: use `generated always as (...)`
 error[syntax-error]: `no inherit` is only allowed on `check` and `not null` constraints
    ╭▸ 
-13 │ create table t (a int null no inherit);
+19 │ create table t (a int null no inherit);
    ╰╴                           ━━━━━━━━━━

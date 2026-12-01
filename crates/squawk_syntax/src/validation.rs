@@ -160,6 +160,10 @@ pub(crate) fn validate(root: &SyntaxNode, errors: &mut Vec<SyntaxError>) {
                     errors,
                 ),
                 ast::RelationFromItem(it) => validate_relation_from_item(&it, errors),
+                ast::Copy(it) => validate_copy(&it, errors),
+                ast::PartitionStrategy(it) => validate_partition_strategy(&it, errors),
+                ast::OnUpdateAction(it) => validate_on_update_action(&it, errors),
+                ast::GeneratedStored(it) => validate_generated_stored(&it, errors),
                 ast::RuleStmtList(it) => validate_rule_stmt_list(&it, errors),
                 ast::Select(it) => validate_select(&it, errors),
                 ast::SelectClause(it) => validate_select_clause(&it, errors),
@@ -514,6 +518,59 @@ fn validate_default_constraint_expr(expr: &ast::Expr, acc: &mut Vec<SyntaxError>
                 expr.syntax().text_range(),
             )
             .with_hint("wrap the expression in parentheses"),
+        );
+    }
+}
+
+fn validate_copy(it: &ast::Copy, acc: &mut Vec<SyntaxError>) {
+    if let Some(ast::CopyDirection::CopyTo(_)) = it.copy_direction()
+        && let Some(where_clause) = it.where_clause()
+    {
+        acc.push(SyntaxError::new(
+            "`where` isn't allowed with `copy to`",
+            where_clause.syntax().text_range(),
+        ));
+    }
+}
+
+fn validate_partition_strategy(it: &ast::PartitionStrategy, acc: &mut Vec<SyntaxError>) {
+    let Some(ident) = it.ident_token() else {
+        return;
+    };
+    let name = ast::normalize_name_node(it.syntax());
+    if !matches!(name.as_ref(), "list" | "hash") {
+        acc.push(SyntaxError::new(
+            format!("unrecognized partitioning strategy `{name}`"),
+            ident.text_range(),
+        ));
+    }
+}
+
+fn validate_on_update_action(it: &ast::OnUpdateAction, acc: &mut Vec<SyntaxError>) {
+    let column_list = match it.ref_action() {
+        Some(ast::RefAction::SetNullColumns(it)) => it.column_ref_list(),
+        Some(ast::RefAction::SetDefaultColumns(it)) => it.column_ref_list(),
+        Some(
+            ast::RefAction::Cascade(_) | ast::RefAction::NoAction(_) | ast::RefAction::Restrict(_),
+        )
+        | None => None,
+    };
+    if let Some(column_list) = column_list {
+        acc.push(SyntaxError::new(
+            "a column list is only allowed with `on delete`",
+            column_list.syntax().text_range(),
+        ));
+    }
+}
+
+fn validate_generated_stored(it: &ast::GeneratedStored, acc: &mut Vec<SyntaxError>) {
+    if let Some(ast::GeneratedWhen::GeneratedByDefault(by_default)) = it.generated_when() {
+        acc.push(
+            SyntaxError::new(
+                "generated columns must be `generated always`",
+                by_default.syntax().text_range(),
+            )
+            .with_hint("use `generated always as (...)`"),
         );
     }
 }
