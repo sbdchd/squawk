@@ -1575,7 +1575,7 @@ create function is_contained_2d(geometry, box2df) returns boolean
   parallel safe
   cost 1;
 
-create function json(geometry) returns json
+create function "json"(geometry) returns json
   language c
   immutable
   strict

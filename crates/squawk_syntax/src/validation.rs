@@ -131,6 +131,12 @@ pub(crate) fn validate(root: &SyntaxNode, errors: &mut Vec<SyntaxError>) {
                 ast::RowsFromArg(it) => validate_from_function(it.call_expr(), errors),
                 ast::ExprFromItem(it) => validate_function_only(it.only_token(), errors),
                 ast::FunctionSig(it) => validate_param_defaults(it.param_list(), errors),
+                ast::FunctionName(it) => validate_function_name(&it, errors),
+                ast::PathType(it) => {
+                    validate_path_type(&it, errors);
+                    validate_type_modifiers(&ast::Type::PathType(it), errors);
+                },
+                ast::TablesampleClause(it) => validate_tablesample_clause(&it, errors),
                 ast::PrefixExpr(it) => validate_prefix_expr(&it, errors),
                 ast::ProcedureSig(it) => validate_param_defaults(it.param_list(), errors),
                 ast::RoutineSig(it) => validate_param_defaults(it.param_list(), errors),
@@ -1023,6 +1029,87 @@ fn validate_role_option_list(list: &ast::RoleOptionList, acc: &mut Vec<SyntaxErr
     }
 }
 
+fn validate_function_name(name: &ast::FunctionName, acc: &mut Vec<SyntaxError>) {
+    let Some(path) = name.path() else {
+        return;
+    };
+    if path.qualifier().is_some() {
+        return;
+    }
+    let Some(token) = path.syntax().first_token() else {
+        return;
+    };
+    if is_col_name_keyword(token.kind()) || is_reserved_keyword(token.kind()) {
+        acc.push(SyntaxError::new(
+            format!("`{}` is not a valid function name", token.text()),
+            token.text_range(),
+        ));
+    }
+}
+
+fn validate_tablesample_clause(clause: &ast::TablesampleClause, acc: &mut Vec<SyntaxError>) {
+    let Some(call) = clause.call_expr() else {
+        return;
+    };
+    if let Some(name_ref) = call.expr().and_then(|expr| expr.as_name_ref())
+        && let Some(token) = name_ref.syntax().first_token()
+        && (is_col_name_keyword(token.kind()) || is_reserved_keyword(token.kind()))
+    {
+        acc.push(SyntaxError::new(
+            format!("`{}` is not a valid sampling method", token.text()),
+            token.text_range(),
+        ));
+    }
+    if let Some(arg_list) = call.arg_list()
+        && arg_list.args().next().is_none()
+    {
+        acc.push(SyntaxError::new(
+            "expected at least one argument",
+            arg_list.syntax().text_range(),
+        ));
+    }
+}
+
+fn validate_path_type(ty: &ast::PathType, acc: &mut Vec<SyntaxError>) {
+    let Some(segment) = ty.path_ref().and_then(|it| it.unqualified_segment()) else {
+        return;
+    };
+    let Some(token) = segment.syntax().first_token() else {
+        return;
+    };
+    let kind = token.kind();
+    let is_type_keyword = matches!(
+        kind,
+        BIGINT_KW
+            | BIT_KW
+            | BOOLEAN_KW
+            | CHAR_KW
+            | CHARACTER_KW
+            | DEC_KW
+            | DECIMAL_KW
+            | FLOAT_KW
+            | INT_KW
+            | INTEGER_KW
+            | INTERVAL_KW
+            | JSON_KW
+            | NCHAR_KW
+            | NONE_KW
+            | NUMERIC_KW
+            | REAL_KW
+            | SMALLINT_KW
+            | TIME_KW
+            | TIMESTAMP_KW
+            | VARCHAR_KW
+    );
+    if is_type_keyword || !(is_col_name_keyword(kind) || is_reserved_keyword(kind)) {
+        return;
+    }
+    acc.push(SyntaxError::new(
+        format!("`{}` is not a valid type name", token.text()),
+        token.text_range(),
+    ));
+}
+
 fn validate_call_expr(call_expr: &ast::CallExpr, acc: &mut Vec<SyntaxError>) {
     validate_sub_type_fn(call_expr, acc);
     if let Some(arg_list) = call_expr.arg_list() {
@@ -1061,6 +1148,11 @@ fn validate_call_expr(call_expr: &ast::CallExpr, acc: &mut Vec<SyntaxError>) {
         COALESCE_KW | GRAPH_TABLE_KW | GREATEST_KW | GROUPING_KW | LEAST_KW | MERGE_ACTION_KW
         | NULLIF_KW | XMLCONCAT_KW => return,
         // `current_time` and `current_time(0)` both valid
+        CURRENT_TIME_KW | CURRENT_TIMESTAMP_KW | LOCALTIME_KW | LOCALTIMESTAMP_KW
+            if arg_count == 0 =>
+        {
+            format!("`{}` requires a precision inside parentheses", token.text())
+        }
         CURRENT_TIME_KW | CURRENT_TIMESTAMP_KW | LOCALTIME_KW | LOCALTIMESTAMP_KW => return,
         _ => format!("`{}` is not a valid function name", token.text()),
     };

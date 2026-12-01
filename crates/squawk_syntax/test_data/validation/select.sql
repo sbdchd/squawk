@@ -67,3 +67,24 @@ select a[] from t;
 
 select f().x;
 
+select 1::coalesce;
+
+select * from t tablesample coalesce (1);
+
+select between '';
+
+select localtime();
+
+select localtimestamp();
+
+select current_time();
+
+select current_timestamp();
+
+select * from t tablesample system ();
+
+select 1::precision;
+
+select * from json_table('{}', '$' columns (a exists path '$'));
+
+select json_object '{}';

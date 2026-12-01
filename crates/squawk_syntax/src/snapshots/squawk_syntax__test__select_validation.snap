@@ -2,7 +2,7 @@
 source: crates/squawk_syntax/src/test.rs
 input_file: crates/squawk_syntax/test_data/validation/select.sql
 ---
-SOURCE_FILE@0..1307
+SOURCE_FILE@0..1644
   WHITESPACE@0..1 "\n"
   SELECT@1..17
     FROM_CLAUSE@1..7
@@ -923,6 +923,235 @@ SOURCE_FILE@0..1307
               IDENT@1303..1304 "x"
     SEMICOLON@1304..1305 ";"
   WHITESPACE@1305..1307 "\n\n"
+  SELECT@1307..1326
+    SELECT_CLAUSE@1307..1325
+      SELECT_KW@1307..1313 "select"
+      WHITESPACE@1313..1314 " "
+      TARGET_LIST@1314..1325
+        TARGET@1314..1325
+          CAST_EXPR@1314..1325
+            LITERAL@1314..1315
+              INT_NUMBER@1314..1315 "1"
+            COLON_COLON@1315..1317
+              COLON@1315..1316 ":"
+              COLON@1316..1317 ":"
+            PATH_TYPE@1317..1325
+              PATH_REF@1317..1325
+                PATH_SEGMENT_REF@1317..1325
+                  COALESCE_KW@1317..1325 "coalesce"
+    SEMICOLON@1325..1326 ";"
+  WHITESPACE@1326..1328 "\n\n"
+  SELECT@1328..1369
+    SELECT_CLAUSE@1328..1336
+      SELECT_KW@1328..1334 "select"
+      WHITESPACE@1334..1335 " "
+      TARGET_LIST@1335..1336
+        TARGET@1335..1336
+          STAR@1335..1336 "*"
+    WHITESPACE@1336..1337 " "
+    FROM_CLAUSE@1337..1368
+      FROM_KW@1337..1341 "from"
+      WHITESPACE@1341..1342 " "
+      RELATION_FROM_ITEM@1342..1368
+        RELATION_NAME_REF@1342..1343
+          PATH_REF@1342..1343
+            PATH_SEGMENT_REF@1342..1343
+              IDENT@1342..1343 "t"
+        WHITESPACE@1343..1344 " "
+        TABLESAMPLE_CLAUSE@1344..1368
+          TABLESAMPLE_KW@1344..1355 "tablesample"
+          WHITESPACE@1355..1356 " "
+          CALL_EXPR@1356..1368
+            NAME_REF@1356..1364
+              COALESCE_KW@1356..1364 "coalesce"
+            WHITESPACE@1364..1365 " "
+            ARG_LIST@1365..1368
+              L_PAREN@1365..1366 "("
+              ARG@1366..1367
+                LITERAL@1366..1367
+                  INT_NUMBER@1366..1367 "1"
+              R_PAREN@1367..1368 ")"
+    SEMICOLON@1368..1369 ";"
+  WHITESPACE@1369..1371 "\n\n"
+  SELECT@1371..1389
+    SELECT_CLAUSE@1371..1388
+      SELECT_KW@1371..1377 "select"
+      WHITESPACE@1377..1378 " "
+      TARGET_LIST@1378..1388
+        TARGET@1378..1388
+          CAST_EXPR@1378..1388
+            PATH_TYPE@1378..1385
+              PATH_REF@1378..1385
+                PATH_SEGMENT_REF@1378..1385
+                  BETWEEN_KW@1378..1385 "between"
+            WHITESPACE@1385..1386 " "
+            LITERAL@1386..1388
+              STRING@1386..1388 "''"
+    SEMICOLON@1388..1389 ";"
+  WHITESPACE@1389..1391 "\n\n"
+  SELECT@1391..1410
+    SELECT_CLAUSE@1391..1409
+      SELECT_KW@1391..1397 "select"
+      WHITESPACE@1397..1398 " "
+      TARGET_LIST@1398..1409
+        TARGET@1398..1409
+          CALL_EXPR@1398..1409
+            NAME_REF@1398..1407
+              LOCALTIME_KW@1398..1407 "localtime"
+            ARG_LIST@1407..1409
+              L_PAREN@1407..1408 "("
+              R_PAREN@1408..1409 ")"
+    SEMICOLON@1409..1410 ";"
+  WHITESPACE@1410..1412 "\n\n"
+  SELECT@1412..1436
+    SELECT_CLAUSE@1412..1435
+      SELECT_KW@1412..1418 "select"
+      WHITESPACE@1418..1419 " "
+      TARGET_LIST@1419..1435
+        TARGET@1419..1435
+          CALL_EXPR@1419..1435
+            NAME_REF@1419..1433
+              LOCALTIMESTAMP_KW@1419..1433 "localtimestamp"
+            ARG_LIST@1433..1435
+              L_PAREN@1433..1434 "("
+              R_PAREN@1434..1435 ")"
+    SEMICOLON@1435..1436 ";"
+  WHITESPACE@1436..1438 "\n\n"
+  SELECT@1438..1460
+    SELECT_CLAUSE@1438..1459
+      SELECT_KW@1438..1444 "select"
+      WHITESPACE@1444..1445 " "
+      TARGET_LIST@1445..1459
+        TARGET@1445..1459
+          CALL_EXPR@1445..1459
+            NAME_REF@1445..1457
+              CURRENT_TIME_KW@1445..1457 "current_time"
+            ARG_LIST@1457..1459
+              L_PAREN@1457..1458 "("
+              R_PAREN@1458..1459 ")"
+    SEMICOLON@1459..1460 ";"
+  WHITESPACE@1460..1462 "\n\n"
+  SELECT@1462..1489
+    SELECT_CLAUSE@1462..1488
+      SELECT_KW@1462..1468 "select"
+      WHITESPACE@1468..1469 " "
+      TARGET_LIST@1469..1488
+        TARGET@1469..1488
+          CALL_EXPR@1469..1488
+            NAME_REF@1469..1486
+              CURRENT_TIMESTAMP_KW@1469..1486 "current_timestamp"
+            ARG_LIST@1486..1488
+              L_PAREN@1486..1487 "("
+              R_PAREN@1487..1488 ")"
+    SEMICOLON@1488..1489 ";"
+  WHITESPACE@1489..1491 "\n\n"
+  SELECT@1491..1529
+    SELECT_CLAUSE@1491..1499
+      SELECT_KW@1491..1497 "select"
+      WHITESPACE@1497..1498 " "
+      TARGET_LIST@1498..1499
+        TARGET@1498..1499
+          STAR@1498..1499 "*"
+    WHITESPACE@1499..1500 " "
+    FROM_CLAUSE@1500..1528
+      FROM_KW@1500..1504 "from"
+      WHITESPACE@1504..1505 " "
+      RELATION_FROM_ITEM@1505..1528
+        RELATION_NAME_REF@1505..1506
+          PATH_REF@1505..1506
+            PATH_SEGMENT_REF@1505..1506
+              IDENT@1505..1506 "t"
+        WHITESPACE@1506..1507 " "
+        TABLESAMPLE_CLAUSE@1507..1528
+          TABLESAMPLE_KW@1507..1518 "tablesample"
+          WHITESPACE@1518..1519 " "
+          CALL_EXPR@1519..1528
+            NAME_REF@1519..1525
+              SYSTEM_KW@1519..1525 "system"
+            WHITESPACE@1525..1526 " "
+            ARG_LIST@1526..1528
+              L_PAREN@1526..1527 "("
+              R_PAREN@1527..1528 ")"
+    SEMICOLON@1528..1529 ";"
+  WHITESPACE@1529..1531 "\n\n"
+  SELECT@1531..1551
+    SELECT_CLAUSE@1531..1550
+      SELECT_KW@1531..1537 "select"
+      WHITESPACE@1537..1538 " "
+      TARGET_LIST@1538..1550
+        TARGET@1538..1550
+          CAST_EXPR@1538..1550
+            LITERAL@1538..1539
+              INT_NUMBER@1538..1539 "1"
+            COLON_COLON@1539..1541
+              COLON@1539..1540 ":"
+              COLON@1540..1541 ":"
+            PATH_TYPE@1541..1550
+              PATH_REF@1541..1550
+                PATH_SEGMENT_REF@1541..1550
+                  PRECISION_KW@1541..1550 "precision"
+    SEMICOLON@1550..1551 ";"
+  WHITESPACE@1551..1553 "\n\n"
+  SELECT@1553..1617
+    SELECT_CLAUSE@1553..1561
+      SELECT_KW@1553..1559 "select"
+      WHITESPACE@1559..1560 " "
+      TARGET_LIST@1560..1561
+        TARGET@1560..1561
+          STAR@1560..1561 "*"
+    WHITESPACE@1561..1562 " "
+    FROM_CLAUSE@1562..1616
+      FROM_KW@1562..1566 "from"
+      WHITESPACE@1566..1567 " "
+      JSON_TABLE_FROM_ITEM@1567..1616
+        JSON_TABLE@1567..1616
+          JSON_TABLE_KW@1567..1577 "json_table"
+          L_PAREN@1577..1578 "("
+          LITERAL@1578..1582
+            STRING@1578..1582 "'{}'"
+          COMMA@1582..1583 ","
+          WHITESPACE@1583..1584 " "
+          LITERAL@1584..1587
+            STRING@1584..1587 "'$'"
+          WHITESPACE@1587..1588 " "
+          JSON_TABLE_COLUMN_LIST@1588..1615
+            COLUMNS_KW@1588..1595 "columns"
+            WHITESPACE@1595..1596 " "
+            L_PAREN@1596..1597 "("
+            JSON_TABLE_VALUE_COLUMN@1597..1614
+              COLUMN_NAME@1597..1598
+                IDENT@1597..1598 "a"
+              WHITESPACE@1598..1599 " "
+              PATH_TYPE@1599..1605
+                PATH_REF@1599..1605
+                  PATH_SEGMENT_REF@1599..1605
+                    EXISTS_KW@1599..1605 "exists"
+              WHITESPACE@1605..1606 " "
+              JSON_PATH_CLAUSE@1606..1614
+                PATH_KW@1606..1610 "path"
+                WHITESPACE@1610..1611 " "
+                LITERAL@1611..1614
+                  STRING@1611..1614 "'$'"
+            R_PAREN@1614..1615 ")"
+          R_PAREN@1615..1616 ")"
+    SEMICOLON@1616..1617 ";"
+  WHITESPACE@1617..1619 "\n\n"
+  SELECT@1619..1643
+    SELECT_CLAUSE@1619..1642
+      SELECT_KW@1619..1625 "select"
+      WHITESPACE@1625..1626 " "
+      TARGET_LIST@1626..1642
+        TARGET@1626..1642
+          CAST_EXPR@1626..1642
+            PATH_TYPE@1626..1637
+              PATH_REF@1626..1637
+                PATH_SEGMENT_REF@1626..1637
+                  JSON_OBJECT_KW@1626..1637 "json_object"
+            WHITESPACE@1637..1638 " "
+            LITERAL@1638..1642
+              STRING@1638..1642 "'{}'"
+    SEMICOLON@1642..1643 ";"
+  WHITESPACE@1643..1644 "\n"
 
 error[syntax-error]: leading `from` clauses are not supported
   ╭▸ 
@@ -1098,3 +1327,47 @@ error[syntax-error]: expected a column or parenthesized expression before indire
    │        ━━━
    │
    ╰ hint: wrap the expression in parentheses
+error[syntax-error]: `coalesce` is not a valid type name
+   ╭▸ 
+70 │ select 1::coalesce;
+   ╰╴          ━━━━━━━━
+error[syntax-error]: `coalesce` is not a valid sampling method
+   ╭▸ 
+72 │ select * from t tablesample coalesce (1);
+   ╰╴                            ━━━━━━━━
+error[syntax-error]: `between` is not a valid type name
+   ╭▸ 
+74 │ select between '';
+   ╰╴       ━━━━━━━
+error[syntax-error]: `localtime` requires a precision inside parentheses
+   ╭▸ 
+76 │ select localtime();
+   ╰╴       ━━━━━━━━━
+error[syntax-error]: `localtimestamp` requires a precision inside parentheses
+   ╭▸ 
+78 │ select localtimestamp();
+   ╰╴       ━━━━━━━━━━━━━━
+error[syntax-error]: `current_time` requires a precision inside parentheses
+   ╭▸ 
+80 │ select current_time();
+   ╰╴       ━━━━━━━━━━━━
+error[syntax-error]: `current_timestamp` requires a precision inside parentheses
+   ╭▸ 
+82 │ select current_timestamp();
+   ╰╴       ━━━━━━━━━━━━━━━━━
+error[syntax-error]: expected at least one argument
+   ╭▸ 
+84 │ select * from t tablesample system ();
+   ╰╴                                   ━━
+error[syntax-error]: `precision` is not a valid type name
+   ╭▸ 
+86 │ select 1::precision;
+   ╰╴          ━━━━━━━━━
+error[syntax-error]: `exists` is not a valid type name
+   ╭▸ 
+88 │ select * from json_table('{}', '$' columns (a exists path '$'));
+   ╰╴                                              ━━━━━━
+error[syntax-error]: `json_object` is not a valid type name
+   ╭▸ 
+90 │ select json_object '{}';
+   ╰╴       ━━━━━━━━━━━

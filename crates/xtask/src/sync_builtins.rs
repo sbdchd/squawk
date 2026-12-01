@@ -470,7 +470,10 @@ select
     when ext.extname is null or ext.extname = 'plpgsql' then n.nspname || '.'
     else ''
   end as schema,
-  p.proname as name,
+  case
+    when ext.extname is null or ext.extname = 'plpgsql' then p.proname
+    else quote_ident(p.proname)
+  end as name,
   pg_get_function_arguments(p.oid) as args,
   coalesce(pg_get_function_result(p.oid), '') as result,
   l.lanname as language,

@@ -1,0 +1,46 @@
+---
+source: crates/squawk_syntax/src/test.rs
+input_file: crates/squawk_syntax/test_data/validation/create_function.sql
+---
+SOURCE_FILE@0..67
+  CREATE_FUNCTION@0..65
+    CREATE_KW@0..6 "create"
+    WHITESPACE@6..7 " "
+    FUNCTION_KW@7..15 "function"
+    WHITESPACE@15..16 " "
+    FUNCTION_NAME@16..23
+      PATH@16..23
+        PATH_SEGMENT@16..23
+          BETWEEN_KW@16..23 "between"
+    PARAM_LIST@23..25
+      L_PAREN@23..24 "("
+      R_PAREN@24..25 ")"
+    WHITESPACE@25..26 " "
+    RET_TYPE@26..37
+      RETURNS_KW@26..33 "returns"
+      WHITESPACE@33..34 " "
+      PATH_TYPE@34..37
+        PATH_REF@34..37
+          PATH_SEGMENT_REF@34..37
+            INT_KW@34..37 "int"
+    WHITESPACE@37..38 " "
+    FUNC_OPTION_LIST@38..64
+      AS_FUNC_OPTION@38..51
+        AS_KW@38..40 "as"
+        WHITESPACE@40..41 " "
+        AS_DEFINITION@41..51
+          LITERAL@41..51
+            STRING@41..51 "'select 1'"
+      WHITESPACE@51..52 " "
+      LANGUAGE_FUNC_OPTION@52..64
+        LANGUAGE_KW@52..60 "language"
+        WHITESPACE@60..61 " "
+        LANGUAGE_REF@61..64
+          SQL_KW@61..64 "sql"
+    SEMICOLON@64..65 ";"
+  WHITESPACE@65..67 "\n\n"
+
+error[syntax-error]: `between` is not a valid function name
+  ╭▸ 
+1 │ create function between() returns int as 'select 1' language sql;
+  ╰╴                ━━━━━━━
