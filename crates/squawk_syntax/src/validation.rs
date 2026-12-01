@@ -45,6 +45,10 @@ pub(crate) fn validate(root: &SyntaxNode, errors: &mut Vec<SyntaxError>) {
                     }
                 },
                 ast::CreateTable(it) => validate_create_table(&it, errors),
+                ast::CreateForeignTable(it) => validate_create_foreign_table(&it, errors),
+                ast::CreateTableAs(it) => validate_create_table_as(&it, errors),
+                ast::CompositeFieldDef(it) => validate_composite_field_def(&it, errors),
+                ast::ArrayBound(it) => validate_array_bound(&it, errors),
                 ast::CreateTrigger(it) => {
                     let context = if it.constraint_token().is_some() {
                         ConstraintOptionsContext::ConstraintTrigger
@@ -1737,9 +1741,82 @@ fn validate_create_table(it: &ast::CreateTable, acc: &mut Vec<SyntaxError>) {
     let Some(arg_list) = it.table_arg_list() else {
         return;
     };
-
+    if it.of_type().is_some() && arg_list.args().next().is_none() {
+        acc.push(SyntaxError::new(
+            "expected at least one column or constraint",
+            arg_list.syntax().text_range(),
+        ));
+    }
     let type_required = it.partition_of().is_none() && it.of_type().is_none();
+    validate_column_types(&arg_list, type_required, acc);
+}
 
+fn validate_create_foreign_table(it: &ast::CreateForeignTable, acc: &mut Vec<SyntaxError>) {
+    let Some(arg_list) = it.table_arg_list() else {
+        return;
+    };
+    validate_column_types(&arg_list, it.partition_of().is_none(), acc);
+}
+
+fn validate_create_table_as(it: &ast::CreateTableAs, acc: &mut Vec<SyntaxError>) {
+    let Some(arg_list) = it.table_arg_list() else {
+        return;
+    };
+    let mut args = arg_list.args().peekable();
+    if args.peek().is_none() {
+        acc.push(SyntaxError::new(
+            "expected at least one column name",
+            arg_list.syntax().text_range(),
+        ));
+    }
+    for arg in args {
+        let message = match &arg {
+            ast::TableArg::Column(column) => {
+                if column.ty().is_none() && column.clauses().next().is_none() {
+                    continue;
+                }
+                "expected only a column name"
+            }
+            ast::TableArg::LikeClause(_) | ast::TableArg::TableConstraint(_) => {
+                "expected a column name"
+            }
+        };
+        acc.push(SyntaxError::new(message, arg.syntax().text_range()));
+    }
+}
+
+fn validate_composite_field_def(it: &ast::CompositeFieldDef, acc: &mut Vec<SyntaxError>) {
+    if let Some(name) = it.name()
+        && it.ty().is_none()
+    {
+        let end = name.syntax().text_range().end();
+        acc.push(SyntaxError::new(
+            "missing attribute type",
+            TextRange::new(end, end),
+        ));
+    }
+}
+
+fn validate_array_bound(it: &ast::ArrayBound, acc: &mut Vec<SyntaxError>) {
+    let Some(expr) = it.expr() else {
+        return;
+    };
+    if let ast::Expr::Literal(lit) = &expr
+        && matches!(lit.kind(), Some(LitKind::IntNumber(_)))
+    {
+        return;
+    }
+    acc.push(SyntaxError::new(
+        "array bounds must be integer constants",
+        expr.syntax().text_range(),
+    ));
+}
+
+fn validate_column_types(
+    arg_list: &ast::TableArgList,
+    type_required: bool,
+    acc: &mut Vec<SyntaxError>,
+) {
     for arg in arg_list.args() {
         match arg {
             ast::TableArg::Column(column) => {

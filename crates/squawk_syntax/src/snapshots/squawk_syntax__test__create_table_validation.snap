@@ -2,7 +2,7 @@
 source: crates/squawk_syntax/src/test.rs
 input_file: crates/squawk_syntax/test_data/validation/create_table.sql
 ---
-SOURCE_FILE@0..459
+SOURCE_FILE@0..512
   CREATE_TABLE@0..74
     CREATE_KW@0..6 "create"
     WHITESPACE@6..7 " "
@@ -285,7 +285,7 @@ SOURCE_FILE@0..459
       R_PAREN@415..416 ")"
     SEMICOLON@416..417 ";"
   WHITESPACE@417..419 "\n\n"
-  CREATE_TABLE@419..458
+  CREATE_TABLE@419..442
     CREATE_KW@419..425 "create"
     WHITESPACE@425..426 " "
     TABLE_KW@426..431 "table"
@@ -295,27 +295,79 @@ SOURCE_FILE@0..459
         PATH_SEGMENT@432..433
           IDENT@432..433 "t"
     WHITESPACE@433..434 " "
-    TABLE_ARG_LIST@434..457
-      L_PAREN@434..435 "("
-      COLUMN@435..456
-        COLUMN_NAME@435..436
-          IDENT@435..436 "a"
-        WHITESPACE@436..437 " "
-        PATH_TYPE@437..440
-          PATH_REF@437..440
-            PATH_SEGMENT_REF@437..440
-              INT_KW@437..440 "int"
-        WHITESPACE@440..441 " "
-        NULL_CONSTRAINT@441..456
-          NULL_KW@441..445 "null"
-          WHITESPACE@445..446 " "
-          NO_INHERIT@446..456
-            NO_KW@446..448 "no"
-            WHITESPACE@448..449 " "
-            INHERIT_KW@449..456 "inherit"
-      R_PAREN@456..457 ")"
-    SEMICOLON@457..458 ";"
-  WHITESPACE@458..459 "\n"
+    OF_TYPE@434..438
+      OF_KW@434..436 "of"
+      WHITESPACE@436..437 " "
+      PATH_TYPE@437..438
+        PATH_REF@437..438
+          PATH_SEGMENT_REF@437..438
+            IDENT@437..438 "i"
+    WHITESPACE@438..439 " "
+    TABLE_ARG_LIST@439..441
+      L_PAREN@439..440 "("
+      R_PAREN@440..441 ")"
+    SEMICOLON@441..442 ";"
+  WHITESPACE@442..444 "\n\n"
+  CREATE_TABLE@444..470
+    CREATE_KW@444..450 "create"
+    WHITESPACE@450..451 " "
+    TABLE_KW@451..456 "table"
+    WHITESPACE@456..457 " "
+    TABLE_NAME@457..458
+      PATH@457..458
+        PATH_SEGMENT@457..458
+          IDENT@457..458 "t"
+    WHITESPACE@458..459 " "
+    TABLE_ARG_LIST@459..469
+      L_PAREN@459..460 "("
+      COLUMN@460..468
+        COLUMN_NAME@460..461
+          IDENT@460..461 "a"
+        WHITESPACE@461..462 " "
+        ARRAY_TYPE@462..468
+          PATH_TYPE@462..465
+            PATH_REF@462..465
+              PATH_SEGMENT_REF@462..465
+                INT_KW@462..465 "int"
+          ARRAY_BOUND@465..468
+            L_BRACK@465..466 "["
+            NAME_REF@466..467
+              IDENT@466..467 "x"
+            R_BRACK@467..468 "]"
+      R_PAREN@468..469 ")"
+    SEMICOLON@469..470 ";"
+  WHITESPACE@470..472 "\n\n"
+  CREATE_TABLE@472..511
+    CREATE_KW@472..478 "create"
+    WHITESPACE@478..479 " "
+    TABLE_KW@479..484 "table"
+    WHITESPACE@484..485 " "
+    TABLE_NAME@485..486
+      PATH@485..486
+        PATH_SEGMENT@485..486
+          IDENT@485..486 "t"
+    WHITESPACE@486..487 " "
+    TABLE_ARG_LIST@487..510
+      L_PAREN@487..488 "("
+      COLUMN@488..509
+        COLUMN_NAME@488..489
+          IDENT@488..489 "a"
+        WHITESPACE@489..490 " "
+        PATH_TYPE@490..493
+          PATH_REF@490..493
+            PATH_SEGMENT_REF@490..493
+              INT_KW@490..493 "int"
+        WHITESPACE@493..494 " "
+        NULL_CONSTRAINT@494..509
+          NULL_KW@494..498 "null"
+          WHITESPACE@498..499 " "
+          NO_INHERIT@499..509
+            NO_KW@499..501 "no"
+            WHITESPACE@501..502 " "
+            INHERIT_KW@502..509 "inherit"
+      R_PAREN@509..510 ")"
+    SEMICOLON@510..511 ";"
+  WHITESPACE@511..512 "\n"
 
 error[syntax-error]: missing column type
   ╭▸ 
@@ -349,7 +401,15 @@ error[syntax-error]: generated columns must be `generated always`
    │                                 ━━━━━━━━━━
    │
    ╰ hint: use `generated always as (...)`
+error[syntax-error]: expected at least one column or constraint
+   ╭▸ 
+19 │ create table t of i ();
+   ╰╴                    ━━
+error[syntax-error]: array bounds must be integer constants
+   ╭▸ 
+21 │ create table t (a int[x]);
+   ╰╴                      ━
 error[syntax-error]: `no inherit` is only allowed on `check` and `not null` constraints
    ╭▸ 
-19 │ create table t (a int null no inherit);
+23 │ create table t (a int null no inherit);
    ╰╴                           ━━━━━━━━━━
