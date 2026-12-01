@@ -1,0 +1,60 @@
+---
+source: crates/squawk_syntax/src/test.rs
+input_file: crates/squawk_syntax/test_data/validation/alter_role.sql
+---
+SOURCE_FILE@0..86
+  ALTER_ROLE@0..19
+    ALTER_KW@0..5 "alter"
+    WHITESPACE@5..6 " "
+    ROLE_KW@6..10 "role"
+    WHITESPACE@10..11 " "
+    ROLE_REF@11..18
+      GROUP_KW@11..16 "group"
+      WHITESPACE@16..17 " "
+      ROLE_NAME_REF@17..18
+        IDENT@17..18 "s"
+    SEMICOLON@18..19 ";"
+  WHITESPACE@19..21 "\n\n"
+  ALTER_ROLE@21..53
+    ALTER_KW@21..26 "alter"
+    WHITESPACE@26..27 " "
+    ROLE_KW@27..31 "role"
+    WHITESPACE@31..32 " "
+    ALL_KW@32..35 "all"
+    WHITESPACE@35..36 " "
+    ROLE_OPTION_LIST@36..52
+      ROLE_OPTION_GENERIC@36..52
+        IDENT@36..52 "application_name"
+    SEMICOLON@52..53 ";"
+  WHITESPACE@53..55 "\n\n"
+  ALTER_ROLE@55..85
+    ALTER_KW@55..60 "alter"
+    WHITESPACE@60..61 " "
+    ROLE_KW@61..65 "role"
+    WHITESPACE@65..66 " "
+    ROLE_REF@66..67
+      ROLE_NAME_REF@66..67
+        IDENT@66..67 "r"
+    WHITESPACE@67..68 " "
+    ROLE_OPTION_LIST@68..84
+      ROLE_OPTION_GENERIC@68..84
+        IDENT@68..84 "application_name"
+    SEMICOLON@84..85 ";"
+  WHITESPACE@85..86 "\n"
+
+error[syntax-error]: `group` is only allowed when granting or revoking privileges
+  ╭▸ 
+1 │ alter role group s;
+  ╰╴           ━━━━━
+error[syntax-error]: role options can't be used with `all`
+  ╭▸ 
+3 │ alter role all application_name;
+  ╰╴           ━━━
+error[syntax-error]: unrecognized role option `application_name`
+  ╭▸ 
+3 │ alter role all application_name;
+  ╰╴               ━━━━━━━━━━━━━━━━
+error[syntax-error]: unrecognized role option `application_name`
+  ╭▸ 
+5 │ alter role r application_name;
+  ╰╴             ━━━━━━━━━━━━━━━━

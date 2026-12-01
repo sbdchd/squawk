@@ -193,6 +193,11 @@ pub(crate) fn validate(root: &SyntaxNode, errors: &mut Vec<SyntaxError>) {
                 ast::GeneratedStored(it) => validate_generated_stored(&it, errors),
                 ast::AsPolicyType(it) => validate_as_policy_type(&it, errors),
                 ast::JsonEncoding(it) => validate_json_encoding(&it, errors),
+                ast::CreateGroup(it) => validate_new_role(it.role(), errors),
+                ast::CreateRole(it) => validate_new_role(it.role(), errors),
+                ast::CreateUser(it) => validate_new_role(it.role(), errors),
+                ast::RoleRef(it) => validate_role_ref_group(&it, errors),
+                ast::RoleOptionList(it) => validate_role_option_list(&it, errors),
                 ast::RuleStmtList(it) => validate_rule_stmt_list(&it, errors),
                 ast::Select(it) => validate_select(&it, errors),
                 ast::SelectClause(it) => validate_select_clause(&it, errors),
@@ -475,6 +480,35 @@ fn validate_table_name(table_name: &ast::TableName, acc: &mut Vec<SyntaxError>) 
     ));
 }
 
+fn validate_role_ref_group(role_ref: &ast::RoleRef, acc: &mut Vec<SyntaxError>) {
+    let Some(group) = role_ref.group_token() else {
+        return;
+    };
+    let stmt = role_ref
+        .syntax()
+        .parent()
+        .filter(|it| it.kind() == ROLE_REF_LIST)
+        .and_then(|it| it.parent());
+    let allowed = stmt.is_some_and(|stmt| {
+        if let Some(grant) = ast::Grant::cast(stmt.clone()) {
+            grant.on_privilege_objects_clause().is_some()
+        } else if let Some(revoke) = ast::Revoke::cast(stmt.clone()) {
+            revoke.on_privilege_objects_clause().is_some()
+        } else {
+            matches!(
+                stmt.kind(),
+                GRANT_DEFAULT_PRIVILEGES | REVOKE_DEFAULT_PRIVILEGES
+            )
+        }
+    });
+    if !allowed {
+        acc.push(SyntaxError::new(
+            "`group` is only allowed when granting or revoking privileges",
+            group.text_range(),
+        ));
+    }
+}
+
 fn validate_publication_objects(
     objects: ast::AstChildren<ast::PublicationObject>,
     acc: &mut Vec<SyntaxError>,
@@ -745,6 +779,93 @@ fn validate_json_encoding(it: &ast::JsonEncoding, acc: &mut Vec<SyntaxError>) {
             format!("unrecognized JSON encoding `{name}`"),
             ident.text_range(),
         ));
+    }
+}
+
+fn validate_new_role(role: Option<ast::Role>, acc: &mut Vec<SyntaxError>) {
+    let Some(role) = role else {
+        return;
+    };
+    let Some(token) = role.syntax().first_token() else {
+        return;
+    };
+    let message = match token.kind() {
+        CURRENT_ROLE_KW | CURRENT_USER_KW | SESSION_USER_KW | USER_KW => {
+            format!("`{}` can't be used as a role name", token.text())
+        }
+        _ => {
+            let name = ast::normalize_name_node(role.syntax());
+            if !matches!(name.as_ref(), "none" | "public") {
+                return;
+            }
+            format!("role name `{name}` is reserved")
+        }
+    };
+    acc.push(SyntaxError::new(message, role.syntax().text_range()));
+}
+
+const ROLE_OPTION_NAMES: &[&str] = &[
+    "superuser",
+    "nosuperuser",
+    "createrole",
+    "nocreaterole",
+    "replication",
+    "noreplication",
+    "createdb",
+    "nocreatedb",
+    "login",
+    "nologin",
+    "bypassrls",
+    "nobypassrls",
+    "noinherit",
+];
+
+fn validate_role_option_list(list: &ast::RoleOptionList, acc: &mut Vec<SyntaxError>) {
+    let parent = list.syntax().parent();
+    let alter_all = parent
+        .clone()
+        .and_then(ast::AlterRole::cast)
+        .and_then(|it| it.all_token())
+        .or_else(|| {
+            parent
+                .clone()
+                .and_then(ast::AlterUser::cast)
+                .and_then(|it| it.all_token())
+        });
+    if let Some(all) = alter_all {
+        acc.push(SyntaxError::new(
+            "role options can't be used with `all`",
+            all.text_range(),
+        ));
+    }
+    let is_alter = parent.is_some_and(|it| matches!(it.kind(), ALTER_ROLE | ALTER_USER));
+    for option in list.role_options() {
+        let message = match &option {
+            ast::RoleOption::RoleOptionGeneric(_) => {
+                let name = ast::normalize_name_node(option.syntax());
+                if ROLE_OPTION_NAMES.contains(&name.as_ref()) {
+                    continue;
+                }
+                format!("unrecognized role option `{name}`")
+            }
+            ast::RoleOption::RoleOptionAdmin(_)
+            | ast::RoleOption::RoleOptionInGroup(_)
+            | ast::RoleOption::RoleOptionInRole(_)
+            | ast::RoleOption::RoleOptionRole(_)
+            | ast::RoleOption::RoleOptionSysid(_)
+            | ast::RoleOption::RoleOptionUser(_) => {
+                if !is_alter {
+                    continue;
+                }
+                "this role option is only allowed when creating a role".to_string()
+            }
+            ast::RoleOption::RoleOptionConnectionLimit(_)
+            | ast::RoleOption::RoleOptionEncryptedPassword(_)
+            | ast::RoleOption::RoleOptionInherit(_)
+            | ast::RoleOption::RoleOptionPassword(_)
+            | ast::RoleOption::RoleOptionValidUntil(_) => continue,
+        };
+        acc.push(SyntaxError::new(message, option.syntax().text_range()));
     }
 }
 

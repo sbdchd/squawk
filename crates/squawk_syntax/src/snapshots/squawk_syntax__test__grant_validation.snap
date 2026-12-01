@@ -1,0 +1,29 @@
+---
+source: crates/squawk_syntax/src/test.rs
+input_file: crates/squawk_syntax/test_data/validation/grant.sql
+---
+SOURCE_FILE@0..20
+  GRANT@0..19
+    GRANT_KW@0..5 "grant"
+    WHITESPACE@5..6 " "
+    REVOKE_COMMAND_LIST@6..7
+      REVOKE_COMMAND@6..7
+        ROLE_REF@6..7
+          ROLE_NAME_REF@6..7
+            IDENT@6..7 "m"
+    WHITESPACE@7..8 " "
+    TO_KW@8..10 "to"
+    WHITESPACE@10..11 " "
+    ROLE_REF_LIST@11..18
+      ROLE_REF@11..18
+        GROUP_KW@11..16 "group"
+        WHITESPACE@16..17 " "
+        ROLE_NAME_REF@17..18
+          IDENT@17..18 "x"
+    SEMICOLON@18..19 ";"
+  WHITESPACE@19..20 "\n"
+
+error[syntax-error]: `group` is only allowed when granting or revoking privileges
+  ╭▸ 
+1 │ grant m to group x;
+  ╰╴           ━━━━━

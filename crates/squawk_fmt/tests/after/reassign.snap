@@ -6,7 +6,7 @@ reassign owned by alice to bob;
 
 reassign owned by
   alice,
-  group legacy_owner,
+  legacy_owner,
   current_user
   to an_intentionally_long_role_name_that_makes_this_statement_longer_than_eighty_characters;
 

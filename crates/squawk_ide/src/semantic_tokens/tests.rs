@@ -1278,7 +1278,7 @@ create policy p on t as restrictive;
 #[test]
 fn role_options() {
     assert_snapshot!(check_semantic_tokens(r#"
-create role r with superuser nologin inherit bogus;
+create role r with superuser nologin inherit;
 "#), @r#"
     "create" @ 1..7: Keyword
     "role" @ 8..12: Keyword
@@ -1287,8 +1287,7 @@ create role r with superuser nologin inherit bogus;
     "superuser" @ 20..29: Keyword
     "nologin" @ 30..37: Keyword
     "inherit" @ 38..45: Keyword
-    "bogus" @ 46..51: NameRef
-    ";" @ 51..52: Punctuation
+    ";" @ 45..46: Punctuation
     "#);
 }
 

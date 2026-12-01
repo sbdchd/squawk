@@ -2,7 +2,7 @@
 source: crates/squawk_syntax/src/test.rs
 input_file: crates/squawk_syntax/test_data/validation/alter_table.sql
 ---
-SOURCE_FILE@0..84
+SOURCE_FILE@0..117
   ALTER_TABLE@0..43
     ALTER_KW@0..5 "alter"
     WHITESPACE@5..6 " "
@@ -30,7 +30,7 @@ SOURCE_FILE@0..84
         VALID_KW@37..42 "valid"
     SEMICOLON@42..43 ";"
   WHITESPACE@43..45 "\n\n"
-  ALTER_TABLE@45..83
+  ALTER_TABLE@45..76
     ALTER_KW@45..50 "alter"
     WHITESPACE@50..51 " "
     TABLE_KW@51..56 "table"
@@ -41,27 +41,54 @@ SOURCE_FILE@0..84
           PATH_SEGMENT_REF@57..58
             IDENT@57..58 "t"
     WHITESPACE@58..59 " "
-    ADD_CONSTRAINT@59..82
-      ADD_KW@59..62 "add"
-      WHITESPACE@62..63 " "
-      NOT_NULL_CONSTRAINT@63..82
-        NOT_KW@63..66 "not"
-        WHITESPACE@66..67 " "
-        NULL_KW@67..71 "null"
-        WHITESPACE@71..72 " "
-        COLUMN_NAME_REF@72..74
-          NO_KW@72..74 "no"
-        WHITESPACE@74..75 " "
-        INHERIT@75..82
-          INHERIT_KW@75..82 "inherit"
-    SEMICOLON@82..83 ";"
-  WHITESPACE@83..84 "\n"
+    OWNER_TO@59..75
+      OWNER_KW@59..64 "owner"
+      WHITESPACE@64..65 " "
+      TO_KW@65..67 "to"
+      WHITESPACE@67..68 " "
+      ROLE_REF@68..75
+        GROUP_KW@68..73 "group"
+        WHITESPACE@73..74 " "
+        ROLE_NAME_REF@74..75
+          IDENT@74..75 "r"
+    SEMICOLON@75..76 ";"
+  WHITESPACE@76..78 "\n\n"
+  ALTER_TABLE@78..116
+    ALTER_KW@78..83 "alter"
+    WHITESPACE@83..84 " "
+    TABLE_KW@84..89 "table"
+    WHITESPACE@89..90 " "
+    TABLE_RELATION_NAME@90..91
+      TABLE_NAME_REF@90..91
+        PATH_REF@90..91
+          PATH_SEGMENT_REF@90..91
+            IDENT@90..91 "t"
+    WHITESPACE@91..92 " "
+    ADD_CONSTRAINT@92..115
+      ADD_KW@92..95 "add"
+      WHITESPACE@95..96 " "
+      NOT_NULL_CONSTRAINT@96..115
+        NOT_KW@96..99 "not"
+        WHITESPACE@99..100 " "
+        NULL_KW@100..104 "null"
+        WHITESPACE@104..105 " "
+        COLUMN_NAME_REF@105..107
+          NO_KW@105..107 "no"
+        WHITESPACE@107..108 " "
+        INHERIT@108..115
+          INHERIT_KW@108..115 "inherit"
+    SEMICOLON@115..116 ";"
+  WHITESPACE@116..117 "\n"
 
 error[syntax-error]: constraints can't be altered to be `not valid`
   ╭▸ 
 1 │ alter table t alter constraint c not valid;
   ╰╴                                 ━━━━━━━━━
+error[syntax-error]: `group` is only allowed when granting or revoking privileges
+  ╭▸ 
+3 │ alter table t owner to group r;
+  ╰╴                       ━━━━━
 error[syntax-error]: `inherit` is only allowed with `alter constraint`
   ╭▸ 
-3 │ alter table t add not null no inherit;
+5 │ alter table t add not null no inherit;
   ╰╴                              ━━━━━━━

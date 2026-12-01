@@ -1,0 +1,29 @@
+---
+source: crates/squawk_syntax/src/test.rs
+input_file: crates/squawk_syntax/test_data/validation/alter_user.sql
+---
+SOURCE_FILE@0..22
+  ALTER_USER@0..21
+    ALTER_KW@0..5 "alter"
+    WHITESPACE@5..6 " "
+    USER_KW@6..10 "user"
+    WHITESPACE@10..11 " "
+    ROLE_REF@11..12
+      ROLE_NAME_REF@11..12
+        IDENT@11..12 "s"
+    WHITESPACE@12..13 " "
+    ROLE_OPTION_LIST@13..20
+      ROLE_OPTION_ADMIN@13..20
+        ADMIN_KW@13..18 "admin"
+        WHITESPACE@18..19 " "
+        ROLE_REF_LIST@19..20
+          ROLE_REF@19..20
+            ROLE_NAME_REF@19..20
+              IDENT@19..20 "g"
+    SEMICOLON@20..21 ";"
+  WHITESPACE@21..22 "\n"
+
+error[syntax-error]: this role option is only allowed when creating a role
+  ╭▸ 
+1 │ alter user s admin g;
+  ╰╴             ━━━━━━━
