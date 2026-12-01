@@ -1,0 +1,236 @@
+---
+source: crates/squawk_parser/tests/tests.rs
+input_file: crates/squawk_parser/tests/data/err/merge.sql
+---
+SOURCE_FILE
+  MERGE
+    MERGE_KW "merge"
+    WHITESPACE " "
+    INTO_KW "into"
+    WHITESPACE " "
+    TABLE_RELATION_NAME
+      TABLE_NAME_REF
+        PATH_REF
+          PATH_SEGMENT_REF
+            IDENT "t"
+    WHITESPACE " "
+    USING_ON_CLAUSE
+      USING_KW "using"
+      WHITESPACE " "
+      RELATION_FROM_ITEM
+        RELATION_NAME_REF
+          PATH_REF
+            PATH_SEGMENT_REF
+              IDENT "u"
+      WHITESPACE " "
+      ON_CLAUSE
+        ON_KW "on"
+        WHITESPACE " "
+        LITERAL
+          TRUE_KW "true"
+    WHITESPACE " "
+    MERGE_WHEN_MATCHED
+      WHEN_KW "when"
+      WHITESPACE " "
+      MATCHED_KW "matched"
+      WHITESPACE " "
+      THEN_KW "then"
+      WHITESPACE " "
+      MERGE_INSERT
+        INSERT_KW "insert"
+        WHITESPACE " "
+        VALUES
+          VALUES_KW "values"
+          WHITESPACE " "
+          ROW_LIST
+            ROW
+              L_PAREN "("
+              LITERAL
+                INT_NUMBER "1"
+              R_PAREN ")"
+    SEMICOLON ";"
+  WHITESPACE "\n\n"
+  MERGE
+    MERGE_KW "merge"
+    WHITESPACE " "
+    INTO_KW "into"
+    WHITESPACE " "
+    TABLE_RELATION_NAME
+      TABLE_NAME_REF
+        PATH_REF
+          PATH_SEGMENT_REF
+            IDENT "t"
+    WHITESPACE " "
+    USING_ON_CLAUSE
+      USING_KW "using"
+      WHITESPACE " "
+      RELATION_FROM_ITEM
+        RELATION_NAME_REF
+          PATH_REF
+            PATH_SEGMENT_REF
+              IDENT "u"
+      WHITESPACE " "
+      ON_CLAUSE
+        ON_KW "on"
+        WHITESPACE " "
+        LITERAL
+          TRUE_KW "true"
+    WHITESPACE " "
+    MERGE_WHEN_NOT_MATCHED_TARGET
+      WHEN_KW "when"
+      WHITESPACE " "
+      NOT_KW "not"
+      WHITESPACE " "
+      MATCHED_KW "matched"
+      WHITESPACE " "
+      THEN_KW "then"
+      WHITESPACE " "
+      MERGE_UPDATE
+        UPDATE_KW "update"
+        WHITESPACE " "
+        SET_CLAUSE
+          SET_KW "set"
+          WHITESPACE " "
+          SET_COLUMN_LIST
+            SET_SINGLE_COLUMN
+              COLUMN_TARGET
+                COLUMN_NAME_REF
+                  IDENT "a"
+              WHITESPACE " "
+              EQ "="
+              WHITESPACE " "
+              SET_EXPR
+                LITERAL
+                  INT_NUMBER "1"
+    SEMICOLON ";"
+  WHITESPACE "\n\n"
+  MERGE
+    MERGE_KW "merge"
+    WHITESPACE " "
+    INTO_KW "into"
+    WHITESPACE " "
+    TABLE_RELATION_NAME
+      TABLE_NAME_REF
+        PATH_REF
+          PATH_SEGMENT_REF
+            IDENT "t"
+    WHITESPACE " "
+    USING_ON_CLAUSE
+      USING_KW "using"
+      WHITESPACE " "
+      ON_CLAUSE
+        ON_KW "on"
+        WHITESPACE " "
+        LITERAL
+          TRUE_KW "true"
+    WHITESPACE " "
+    MERGE_WHEN_MATCHED
+      WHEN_KW "when"
+      WHITESPACE " "
+      MATCHED_KW "matched"
+      WHITESPACE " "
+      THEN_KW "then"
+      WHITESPACE " "
+      MERGE_DELETE
+        DELETE_KW "delete"
+    SEMICOLON ";"
+  WHITESPACE "\n\n"
+  MERGE
+    MERGE_KW "merge"
+    WHITESPACE " "
+    INTO_KW "into"
+    WHITESPACE " "
+    TABLE_RELATION_NAME
+      TABLE_NAME_REF
+        PATH_REF
+          PATH_SEGMENT_REF
+            IDENT "t"
+    WHITESPACE " "
+    USING_ON_CLAUSE
+      USING_KW "using"
+      WHITESPACE " "
+      RELATION_FROM_ITEM
+        RELATION_NAME_REF
+          PATH_REF
+            PATH_SEGMENT_REF
+              IDENT "u"
+      WHITESPACE " "
+      ON_CLAUSE
+        ON_KW "on"
+        WHITESPACE " "
+        BIN_EXPR
+          FIELD_EXPR
+            NAME_REF
+              IDENT "t"
+            DOT "."
+            NAME_REF
+              IDENT "id"
+          WHITESPACE " "
+          EQ "="
+          WHITESPACE " "
+          FIELD_EXPR
+            NAME_REF
+              IDENT "u"
+            DOT "."
+            NAME_REF
+              IDENT "id"
+    WHITESPACE " "
+    MERGE_WHEN_NOT_MATCHED_TARGET
+      WHEN_KW "when"
+      WHITESPACE " "
+      NOT_KW "not"
+      WHITESPACE " "
+      MATCHED_KW "matched"
+      WHITESPACE " "
+      THEN_KW "then"
+      WHITESPACE " "
+      MERGE_INSERT
+        INSERT_KW "insert"
+        WHITESPACE " "
+        COLUMN_TARGET_LIST
+          L_PAREN "("
+          COLUMN_TARGET
+            COLUMN_NAME_REF
+              IDENT "a"
+          COMMA ","
+          WHITESPACE " "
+          COLUMN_TARGET
+            COLUMN_NAME_REF
+              IDENT "b"
+          COMMA ","
+          WHITESPACE " "
+          COLUMN_TARGET
+            COLUMN_NAME_REF
+              IDENT "c"
+          R_PAREN ")"
+        WHITESPACE " "
+        OVERRIDING_USER_VALUE
+          OVERRIDING_KW "overriding"
+          WHITESPACE " "
+          USER_KW "user"
+          WHITESPACE " "
+          VALUE_KW "value"
+        WHITESPACE " "
+        DEFAULT_VALUES
+          DEFAULT_KW "default"
+          WHITESPACE " "
+          VALUES_KW "values"
+    SEMICOLON ";"
+  WHITESPACE "\n"
+---
+error[syntax-error]: `matched` can only `update`, `delete`, or `do nothing`
+  ╭▸ 
+1 │ merge into t using u on true when matched then insert values (1);
+  ╰╴                                              ━
+error[syntax-error]: `not matched` can only `insert` or `do nothing`
+  ╭▸ 
+3 │ merge into t using u on true when not matched then update set a = 1;
+  ╰╴                                                  ━
+error[syntax-error]: expected a data source
+  ╭▸ 
+5 │ merge into t using on true when matched then delete;
+  ╰╴                  ━
+error[syntax-error]: `default values` can't follow a column list
+  ╭▸ 
+7 │ merge into t using u on t.id = u.id when not matched then insert (a, b, c) overriding user value default values;
+  ╰╴                                                                                                ━

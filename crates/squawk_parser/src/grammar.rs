@@ -4628,7 +4628,9 @@ fn paren_data_source(p: &mut Parser<'_>, in_parens: bool) -> Option<(CompletedMa
 fn merge_using_clause(p: &mut Parser<'_>) {
     let m = p.start();
     p.expect(USING_KW);
-    opt_from_item(p);
+    if opt_from_item(p).is_none() {
+        p.error("expected a data source");
+    }
     if p.at(ON_KW) {
         on_clause(p);
     } else {
@@ -13559,6 +13561,8 @@ fn create_statistics(p: &mut Parser<'_>) -> CompletedMarker {
             p.error("expected expression");
         }
         m.complete(p, STATISTICS_ON_CLAUSE);
+    } else {
+        p.error("expected `on`");
     }
     statistics_from_table(p);
     p.eat(SEMICOLON);
@@ -14989,6 +14993,15 @@ fn merge_when_clause(p: &mut Parser<'_>) {
     };
     opt_merge_condition(p);
     p.expect(THEN_KW);
+    match (kind, p.current()) {
+        (MERGE_WHEN_NOT_MATCHED_TARGET, UPDATE_KW | DELETE_KW) => {
+            p.error("`not matched` can only `insert` or `do nothing`");
+        }
+        (MERGE_WHEN_MATCHED | MERGE_WHEN_NOT_MATCHED_SOURCE, INSERT_KW) => {
+            p.error("`matched` can only `update`, `delete`, or `do nothing`");
+        }
+        _ => (),
+    }
     merge_action(p);
     m.complete(p, kind);
 }
@@ -15007,9 +15020,9 @@ fn opt_merge_condition(p: &mut Parser<'_>) {
 }
 
 // [ OVERRIDING { SYSTEM | USER } VALUE ]
-fn opt_overriding_clause(p: &mut Parser<'_>) {
+fn opt_overriding_clause(p: &mut Parser<'_>) -> bool {
     if !p.at(OVERRIDING_KW) {
-        return;
+        return false;
     }
     let m = p.start();
     p.bump(OVERRIDING_KW);
@@ -15030,6 +15043,16 @@ fn opt_overriding_clause(p: &mut Parser<'_>) {
             m.abandon(p);
         }
     }
+    true
+}
+
+fn default_values_after(p: &mut Parser<'_>, has_columns: bool, has_overriding: bool) {
+    if has_columns {
+        p.error("`default values` can't follow a column list");
+    } else if has_overriding {
+        p.error("`default values` can't follow `overriding`");
+    }
+    default_values(p);
 }
 
 // DEFAULT VALUES
@@ -15059,14 +15082,14 @@ fn merge_action(p: &mut Parser<'_>) {
         INSERT_KW => {
             p.bump(INSERT_KW);
             // [ ( column_name [, ...] ) ]
-            opt_column_target_list(p);
+            let has_columns = opt_column_target_list(p);
             // [ OVERRIDING { SYSTEM | USER } VALUE ]
-            opt_overriding_clause(p);
+            let has_overriding = opt_overriding_clause(p);
             // { VALUES ( { expression | DEFAULT } [, ...] ) | DEFAULT VALUES }
             if p.at(VALUES_KW) {
                 values(p, None, &SelectRestrictions::none());
             } else if p.at(DEFAULT_KW) {
-                default_values(p);
+                default_values_after(p, has_columns, has_overriding);
             } else {
                 p.error("expected `values` or `default values`");
             }
@@ -17631,14 +17654,13 @@ fn insert(p: &mut Parser<'_>, m: Option<Marker>, semi_allowed: bool) -> Complete
     // a leading `(` may open a parenthesized query instead of a column list
     let at_values_column =
         p.nth_at(1, VALUES_KW) && matches!(p.nth(2), R_PAREN | COMMA | DOT | L_BRACK);
-    if !(p.at(L_PAREN) && p.nth_at_ts(1, SELECT_FIRST)) || at_values_column {
-        opt_column_target_list(p);
-    }
+    let has_columns = (!(p.at(L_PAREN) && p.nth_at_ts(1, SELECT_FIRST)) || at_values_column)
+        && opt_column_target_list(p);
     // [ OVERRIDING { SYSTEM | USER } VALUE ]
-    opt_overriding_clause(p);
+    let has_overriding = opt_overriding_clause(p);
     // { DEFAULT VALUES | VALUES ( { expression | DEFAULT } [, ...] ) [, ...] | query }
     if p.at(DEFAULT_KW) {
-        default_values(p);
+        default_values_after(p, has_columns, has_overriding);
     } else {
         query(p);
     }

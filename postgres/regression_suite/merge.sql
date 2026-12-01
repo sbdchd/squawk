@@ -47,18 +47,18 @@ WHEN MATCHED THEN
 -- ON t.tid = s.sid
 -- WHEN MATCHED THEN
 -- 	UPDATE SET balance = 0;
--- MATCHED/INSERT error
-MERGE INTO target t
-USING source AS s
-ON t.tid = s.sid
-WHEN MATCHED THEN
-	INSERT DEFAULT VALUES;
--- NOT MATCHED BY SOURCE/INSERT error
-MERGE INTO target t
-USING source AS s
-ON t.tid = s.sid
-WHEN NOT MATCHED BY SOURCE THEN
-	INSERT DEFAULT VALUES;
+-- -- MATCHED/INSERT error
+-- MERGE INTO target t
+-- USING source AS s
+-- ON t.tid = s.sid
+-- WHEN MATCHED THEN
+-- 	INSERT DEFAULT VALUES;
+-- -- NOT MATCHED BY SOURCE/INSERT error
+-- MERGE INTO target t
+-- USING source AS s
+-- ON t.tid = s.sid
+-- WHEN NOT MATCHED BY SOURCE THEN
+-- 	INSERT DEFAULT VALUES;
 -- -- incorrectly specifying INTO target
 -- MERGE INTO target t
 -- USING source AS s
@@ -77,18 +77,18 @@ WHEN NOT MATCHED BY SOURCE THEN
 -- ON t.tid = s.sid
 -- WHEN NOT MATCHED THEN
 -- 	INSERT SELECT (1, 1);
--- NOT MATCHED/UPDATE
-MERGE INTO target t
-USING source AS s
-ON t.tid = s.sid
-WHEN NOT MATCHED THEN
-	UPDATE SET balance = 0;
--- NOT MATCHED BY TARGET/UPDATE
-MERGE INTO target t
-USING source AS s
-ON t.tid = s.sid
-WHEN NOT MATCHED BY TARGET THEN
-	UPDATE SET balance = 0;
+-- -- NOT MATCHED/UPDATE
+-- MERGE INTO target t
+-- USING source AS s
+-- ON t.tid = s.sid
+-- WHEN NOT MATCHED THEN
+-- 	UPDATE SET balance = 0;
+-- -- NOT MATCHED BY TARGET/UPDATE
+-- MERGE INTO target t
+-- USING source AS s
+-- ON t.tid = s.sid
+-- WHEN NOT MATCHED BY TARGET THEN
+-- 	UPDATE SET balance = 0;
 -- -- UPDATE tablename
 -- MERGE INTO target t
 -- USING source AS s

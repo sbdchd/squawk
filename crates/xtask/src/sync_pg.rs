@@ -58,6 +58,26 @@ const START_END_MARKERS: &[(&str, &str, &str)] = &[
         "  for x[1], y in select 1, 2 loop  -- fail (currently, unsupported syntax)",
         "  end loop;",
     ),
+    (
+        "merge.sql",
+        "-- MATCHED/INSERT error",
+        "\tINSERT DEFAULT VALUES;",
+    ),
+    (
+        "merge.sql",
+        "-- NOT MATCHED BY SOURCE/INSERT error",
+        "\tINSERT DEFAULT VALUES;",
+    ),
+    (
+        "merge.sql",
+        "-- NOT MATCHED/UPDATE",
+        "\tUPDATE SET balance = 0;",
+    ),
+    (
+        "merge.sql",
+        "-- NOT MATCHED BY TARGET/UPDATE",
+        "\tUPDATE SET balance = 0;",
+    ),
 ];
 
 const AFTER_START_END_MARKERS: &[(&str, &str, &str)] = &[(
@@ -198,6 +218,7 @@ const IGNORED_LINES: &[&str] = &[
     "    Johnny Yuma;",
     "  return query select 10 into no_such_table;",
     "copy (select * from test1) from stdin;",
+    "CREATE STATISTICS tst FROM sometab;",
     "SELECT * FROM XMLTABLE (ROW () PASSING null COLUMNS v1 timestamp __pg__is_not_null 1) AS f (v1);",
 ];
 

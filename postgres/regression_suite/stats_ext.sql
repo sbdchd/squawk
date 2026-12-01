@@ -31,7 +31,7 @@ $$;
 CREATE TABLE ext_stats_test (x text, y int, z int, w xid);
 -- CREATE STATISTICS tst;
 -- CREATE STATISTICS tst ON a, b;
-CREATE STATISTICS tst FROM sometab;
+-- CREATE STATISTICS tst FROM sometab;
 CREATE STATISTICS tst ON a, b FROM nonexistent;
 CREATE STATISTICS tst ON a, b FROM ext_stats_test;
 CREATE STATISTICS tst ON x, x, y FROM ext_stats_test;
