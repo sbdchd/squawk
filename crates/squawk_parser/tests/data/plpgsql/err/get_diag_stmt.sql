@@ -9,3 +9,16 @@ begin
   get diagnostics;
 end
 $$;
+
+do $$
+declare
+  t text;
+  n bigint;
+begin
+  get current diagnostics t = message_text;
+  get diagnostics t = pg_exception_detail;
+  get stacked diagnostics n = row_count;
+  get stacked diagnostics t = pg_context;
+  get diagnostics t = pg_context;
+end
+$$;

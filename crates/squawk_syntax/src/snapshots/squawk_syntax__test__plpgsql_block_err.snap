@@ -81,6 +81,102 @@ PLPGSQL@0..71
     END_KW@67..70 "end"
   WHITESPACE@70..71 "\n"
 ---
+PLPGSQL@0..64
+  WHITESPACE@0..1 "\n"
+  PLPGSQL_BLOCK@1..63
+    PLPGSQL_DECLARE_SECTION@1..45
+      DECLARE_KW@1..8 "declare"
+      WHITESPACE@8..11 "\n  "
+      PLPGSQL_VAR_DECL@11..17
+        PLPGSQL_VAR_NAME@11..12
+          IDENT@11..12 "a"
+        WHITESPACE@12..13 " "
+        PATH_TYPE@13..16
+          PATH_REF@13..16
+            PATH_SEGMENT_REF@13..16
+              INT_KW@13..16 "int"
+        SEMICOLON@16..17 ";"
+      WHITESPACE@17..20 "\n  "
+      PLPGSQL_VAR_DECL@20..27
+        PLPGSQL_VAR_NAME@20..21
+          IDENT@20..21 "a"
+        WHITESPACE@21..22 " "
+        PATH_TYPE@22..26
+          PATH_REF@22..26
+            PATH_SEGMENT_REF@22..26
+              TEXT_KW@22..26 "text"
+        SEMICOLON@26..27 ";"
+      WHITESPACE@27..30 "\n  "
+      PLPGSQL_VAR_DECL@30..45
+        PLPGSQL_VAR_NAME@30..31
+          IDENT@30..31 "b"
+        WHITESPACE@31..32 " "
+        PATH_TYPE@32..35
+          PATH_REF@32..35
+            PATH_SEGMENT_REF@32..35
+              INT_KW@32..35 "int"
+        WHITESPACE@35..36 " "
+        PLPGSQL_NOT_NULL@36..44
+          NOT_KW@36..39 "not"
+          WHITESPACE@39..40 " "
+          NULL_KW@40..44 "null"
+        SEMICOLON@44..45 ";"
+    WHITESPACE@45..46 "\n"
+    BEGIN_KW@46..51 "begin"
+    WHITESPACE@51..54 "\n  "
+    PLPGSQL_BODY@54..59
+      PLPGSQL_NULL_STMT@54..59
+        NULL_KW@54..58 "null"
+        SEMICOLON@58..59 ";"
+    WHITESPACE@59..60 "\n"
+    END_KW@60..63 "end"
+  WHITESPACE@63..64 "\n"
+---
+PLPGSQL@0..27
+  WHITESPACE@0..1 "\n"
+  PLPGSQL_BLOCK@1..26
+    PLPGSQL_LABEL@1..6
+      LESS_LESS@1..3 "<<"
+      PLPGSQL_LABEL_NAME@3..4
+        IDENT@3..4 "a"
+      GREATER_GREATER@4..6 ">>"
+    WHITESPACE@6..7 "\n"
+    BEGIN_KW@7..12 "begin"
+    WHITESPACE@12..15 "\n  "
+    PLPGSQL_BODY@15..20
+      PLPGSQL_NULL_STMT@15..20
+        NULL_KW@15..19 "null"
+        SEMICOLON@19..20 ";"
+    WHITESPACE@20..21 "\n"
+    END_KW@21..24 "end"
+    WHITESPACE@24..25 " "
+    PLPGSQL_LABEL_NAME_REF@25..26
+      IDENT@25..26 "b"
+  WHITESPACE@26..27 "\n"
+---
+PLPGSQL@0..41
+  WHITESPACE@0..1 "\n"
+  PLPGSQL_BLOCK@1..40
+    BEGIN_KW@1..6 "begin"
+    WHITESPACE@6..9 "\n  "
+    PLPGSQL_BODY@9..36
+      PLPGSQL_BLOCK@9..36
+        BEGIN_KW@9..14 "begin"
+        WHITESPACE@14..19 "\n    "
+        PLPGSQL_BODY@19..24
+          PLPGSQL_NULL_STMT@19..24
+            NULL_KW@19..23 "null"
+            SEMICOLON@23..24 ";"
+        WHITESPACE@24..27 "\n  "
+        END_KW@27..30 "end"
+        WHITESPACE@30..31 " "
+        PLPGSQL_LABEL_NAME_REF@31..35
+          IDENT@31..35 "nope"
+        SEMICOLON@35..36 ";"
+    WHITESPACE@36..37 "\n"
+    END_KW@37..40 "end"
+  WHITESPACE@40..41 "\n"
+---
 PLPGSQL@0..29
   WHITESPACE@0..1 "\n"
   PLPGSQL_BLOCK@1..28
@@ -109,7 +205,23 @@ error[syntax-error]: expected a condition, found `or`
    ╭▸ 
 22 │   when division_by_zero or then
    ╰╴                        ━
+error[syntax-error]: duplicate declaration of `a`
+   ╭▸ 
+30 │   a text;
+   ╰╴  ━
+error[syntax-error]: `not null` variable `b` must have a default value
+   ╭▸ 
+31 │   b int not null;
+   ╰╴        ━━━━━━━━
+error[syntax-error]: end label `b` differs from label `a`
+   ╭▸ 
+41 │ end b
+   ╰╴    ━
+error[syntax-error]: end label `nope` specified for unlabeled block
+   ╭▸ 
+48 │   end nope;
+   ╰╴      ━━━━
 error[syntax-error]: expected `when`, found `end`
    ╭▸ 
-30 │ exception
+55 │ exception
    ╰╴         ━

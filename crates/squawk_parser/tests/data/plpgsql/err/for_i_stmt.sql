@@ -54,3 +54,21 @@ begin
   end loop;
 end
 $$;
+
+do $$
+begin
+  for absolute in 1 .. 2 loop
+  end loop;
+  for "alias" in 1 .. 2 loop
+  end loop;
+end
+$$;
+
+do $$
+declare
+  absolute int;
+begin
+  for absolute in 1 .. 2 loop
+  end loop;
+end
+$$;

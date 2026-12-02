@@ -1,11 +1,12 @@
 use squawk_rowan::GreenNode;
 
 use crate::{
-    ast,
+    SyntaxNode, ast,
     ast::AstNode,
     body::{Body, BodyLanguage},
     parsing,
     syntax_error::SyntaxError,
+    validation,
 };
 
 pub type SqlBody = Body<ast::SourceFile>;
@@ -13,8 +14,14 @@ pub type SqlBody = Body<ast::SourceFile>;
 impl BodyLanguage for ast::SourceFile {
     const LANGUAGE: &'static str = "sql";
 
+    type Context = ();
+
     fn parse_text(text: &str) -> (GreenNode, Vec<SyntaxError>) {
         parsing::parse_text(text)
+    }
+
+    fn validate(root: &SyntaxNode, _context: (), acc: &mut Vec<SyntaxError>) {
+        validation::validate(root, acc);
     }
 }
 
@@ -28,19 +35,19 @@ impl ast::Literal {
             .syntax()
             .ancestors()
             .find_map(ast::FuncOptionList::cast)?;
-        SqlBody::from_options(&options)
+        SqlBody::from_options(&options, ())
     }
 }
 
 impl ast::CreateFunction {
     pub fn sql_body(&self) -> Option<SqlBody> {
-        SqlBody::from_options(&self.option_list()?)
+        SqlBody::from_options(&self.option_list()?, ())
     }
 }
 
 impl ast::CreateProcedure {
     pub fn sql_body(&self) -> Option<SqlBody> {
-        SqlBody::from_options(&self.option_list()?)
+        SqlBody::from_options(&self.option_list()?, ())
     }
 }
 

@@ -25,6 +25,31 @@ end
 $$;
 
 do $$
+declare
+  a int;
+  a text;
+  b int not null;
+begin
+  null;
+end
+$$;
+
+do $$
+<<a>>
+begin
+  null;
+end b
+$$;
+
+do $$
+begin
+  begin
+    null;
+  end nope;
+end
+$$;
+
+do $$
 begin
   null;
 exception

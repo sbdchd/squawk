@@ -1,31 +1,91 @@
 use squawk_rowan::GreenNode;
 
 use crate::{
-    ast,
+    SyntaxNode,
+    ast::{self, AstNode},
     body::{Body, BodyLanguage},
-    parsing,
+    parsing, plpgsql_validation,
     syntax_error::SyntaxError,
 };
 
 pub type Plpgsql = Body<ast::Plpgsql>;
 
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum PlpgsqlReturns {
+    Value,
+    Void,
+    Set,
+    OutParams,
+    Procedure,
+}
+
 impl BodyLanguage for ast::Plpgsql {
     const LANGUAGE: &'static str = "plpgsql";
 
+    type Context = PlpgsqlReturns;
+
     fn parse_text(text: &str) -> (GreenNode, Vec<SyntaxError>) {
         parsing::parse_plpgsql_text(text)
+    }
+
+    fn validate(root: &SyntaxNode, returns: PlpgsqlReturns, acc: &mut Vec<SyntaxError>) {
+        plpgsql_validation::validate(root, returns, acc);
     }
 }
 
 impl ast::CreateFunction {
     pub fn plpgsql(&self) -> Option<Plpgsql> {
-        Plpgsql::from_options(&self.option_list()?)
+        Plpgsql::from_options(&self.option_list()?, self.plpgsql_returns())
     }
+
+    fn plpgsql_returns(&self) -> PlpgsqlReturns {
+        match self.ret_type() {
+            Some(ret) if ret.table_token().is_some() => return PlpgsqlReturns::Set,
+            Some(ret) => match ret.func_type() {
+                Some(ast::FuncType::Type(ast::Type::SetofType(_))) => return PlpgsqlReturns::Set,
+                Some(ast::FuncType::Type(ast::Type::PathType(path))) if is_void(&path) => {
+                    return PlpgsqlReturns::Void;
+                }
+                Some(ast::FuncType::Type(_) | ast::FuncType::PercentType(_)) | None => (),
+            },
+            None => (),
+        }
+        let has_out_params = self
+            .param_list()
+            .into_iter()
+            .flat_map(|list| list.params())
+            .any(|param| {
+                matches!(
+                    param.mode(),
+                    Some(ast::ParamMode::ParamOut(_) | ast::ParamMode::ParamInOut(_))
+                )
+            });
+        if has_out_params {
+            PlpgsqlReturns::OutParams
+        } else {
+            PlpgsqlReturns::Value
+        }
+    }
+}
+
+fn is_void(path: &ast::PathType) -> bool {
+    let Some(path) = path.path_ref() else {
+        return false;
+    };
+    if let Some(qualifier) = path.qualifier()
+        && qualifier
+            .segment()
+            .is_none_or(|segment| ast::normalize_name_node(segment.syntax()) != "pg_catalog")
+    {
+        return false;
+    }
+    path.segment()
+        .is_some_and(|segment| ast::normalize_name_node(segment.syntax()) == "void")
 }
 
 impl ast::CreateProcedure {
     pub fn plpgsql(&self) -> Option<Plpgsql> {
-        Plpgsql::from_options(&self.option_list()?)
+        Plpgsql::from_options(&self.option_list()?, PlpgsqlReturns::Procedure)
     }
 }
 
@@ -36,7 +96,10 @@ impl ast::Do {
         {
             return None;
         }
-        Some(Plpgsql::parse(self.body()?.decoded_value()?))
+        Some(Plpgsql::parse(
+            self.body()?.decoded_value()?,
+            PlpgsqlReturns::Void,
+        ))
     }
 }
 

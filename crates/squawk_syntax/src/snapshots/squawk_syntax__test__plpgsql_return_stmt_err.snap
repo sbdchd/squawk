@@ -64,24 +64,141 @@ PLPGSQL@0..121
     WHITESPACE@116..117 "\n"
     END_KW@117..120 "end"
   WHITESPACE@120..121 "\n"
+---
+PLPGSQL@0..23
+  WHITESPACE@0..1 "\n"
+  PLPGSQL_BLOCK@1..22
+    BEGIN_KW@1..6 "begin"
+    WHITESPACE@6..9 "\n  "
+    PLPGSQL_BODY@9..18
+      PLPGSQL_RETURN_STMT@9..18
+        RETURN_KW@9..15 "return"
+        WHITESPACE@15..16 " "
+        PLPGSQL_EXPR@16..17
+          TARGET_LIST@16..17
+            TARGET@16..17
+              LITERAL@16..17
+                INT_NUMBER@16..17 "5"
+        SEMICOLON@17..18 ";"
+    WHITESPACE@18..19 "\n"
+    END_KW@19..22 "end"
+  WHITESPACE@22..23 "\n"
+---
+PLPGSQL@0..23
+  WHITESPACE@0..1 "\n"
+  PLPGSQL_BLOCK@1..22
+    BEGIN_KW@1..6 "begin"
+    WHITESPACE@6..9 "\n  "
+    PLPGSQL_BODY@9..18
+      PLPGSQL_RETURN_STMT@9..18
+        RETURN_KW@9..15 "return"
+        WHITESPACE@15..16 " "
+        PLPGSQL_EXPR@16..17
+          TARGET_LIST@16..17
+            TARGET@16..17
+              LITERAL@16..17
+                INT_NUMBER@16..17 "5"
+        SEMICOLON@17..18 ";"
+    WHITESPACE@18..19 "\n"
+    END_KW@19..22 "end"
+  WHITESPACE@22..23 "\n"
+---
+PLPGSQL@0..23
+  WHITESPACE@0..1 "\n"
+  PLPGSQL_BLOCK@1..22
+    BEGIN_KW@1..6 "begin"
+    WHITESPACE@6..9 "\n  "
+    PLPGSQL_BODY@9..18
+      PLPGSQL_RETURN_STMT@9..18
+        RETURN_KW@9..15 "return"
+        WHITESPACE@15..16 " "
+        PLPGSQL_EXPR@16..17
+          TARGET_LIST@16..17
+            TARGET@16..17
+              LITERAL@16..17
+                INT_NUMBER@16..17 "5"
+        SEMICOLON@17..18 ";"
+    WHITESPACE@18..19 "\n"
+    END_KW@19..22 "end"
+  WHITESPACE@22..23 "\n"
+---
+PLPGSQL@0..23
+  WHITESPACE@0..1 "\n"
+  PLPGSQL_BLOCK@1..22
+    BEGIN_KW@1..6 "begin"
+    WHITESPACE@6..9 "\n  "
+    PLPGSQL_BODY@9..18
+      PLPGSQL_RETURN_STMT@9..18
+        RETURN_KW@9..15 "return"
+        WHITESPACE@15..16 " "
+        PLPGSQL_EXPR@16..17
+          TARGET_LIST@16..17
+            TARGET@16..17
+              LITERAL@16..17
+                INT_NUMBER@16..17 "5"
+        SEMICOLON@17..18 ";"
+    WHITESPACE@18..19 "\n"
+    END_KW@19..22 "end"
+  WHITESPACE@22..23 "\n"
+---
+PLPGSQL@0..23
+  WHITESPACE@0..1 "\n"
+  PLPGSQL_BLOCK@1..22
+    BEGIN_KW@1..6 "begin"
+    WHITESPACE@6..9 "\n  "
+    PLPGSQL_BODY@9..18
+      PLPGSQL_RETURN_STMT@9..18
+        RETURN_KW@9..15 "return"
+        WHITESPACE@15..16 " "
+        PLPGSQL_EXPR@16..17
+          TARGET_LIST@16..17
+            TARGET@16..17
+              LITERAL@16..17
+                INT_NUMBER@16..17 "5"
+        SEMICOLON@17..18 ";"
+    WHITESPACE@18..19 "\n"
+    END_KW@19..22 "end"
+  WHITESPACE@22..23 "\n"
 
 error[syntax-error]: array missing `array` keyword
   ╭▸ 
-3 │   return next[1];
+5 │   return next[1];
   ╰╴             ━
 error[syntax-error]: expected a query
   ╭▸ 
-4 │   return query;
+6 │   return query;
   ╰╴              ━
 error[syntax-error]: expected an expression
   ╭▸ 
-5 │   return query execute;
+7 │   return query execute;
   ╰╴                      ━
 error[syntax-error]: expected an expression
   ╭▸ 
-6 │   return query execute 'select 1' using;
+8 │   return query execute 'select 1' using;
   ╰╴                                       ━
 error[syntax-error]: expected `;`
   ╭▸ 
-7 │   return 1
+9 │   return 1
   ╰╴          ━
+error[syntax-error]: `return` cannot have a value in a function returning `void`
+   ╭▸ 
+17 │   return 5;
+   ╰╴         ━
+error[syntax-error]: `return` cannot have a value in a procedure
+   ╭▸ 
+25 │   return 5;
+   ╰╴         ━
+error[syntax-error]: `return` cannot have a value in a function returning a set
+   ╭▸ 
+33 │   return 5;
+   │          ━
+   │
+   ╰ hint: use `return next` or `return query`
+error[syntax-error]: `return` cannot have a value in a function with `out` parameters
+   ╭▸ 
+41 │   return 5;
+   ╰╴         ━
+error[syntax-error]: `return` cannot have a value in a function returning `void`
+   ╭▸ 
+47 │   return 5;
+   ╰╴         ━

@@ -1,24 +1,29 @@
+use std::fmt;
 use std::marker::PhantomData;
 
 use squawk_rowan::{GreenNode, TextRange};
 
 use crate::{
     Parse, SyntaxNode, ast, ast::AstNode, decoded_text::DecodedText, syntax_error::SyntaxError,
-    validation,
 };
 
 #[derive(Debug, Clone, PartialEq, Eq)]
-pub struct Body<T> {
+pub struct Body<T: BodyLanguage> {
     green: GreenNode,
     errors: Vec<SyntaxError>,
     decoded: DecodedText,
+    context: T::Context,
     _ty: PhantomData<fn() -> T>,
 }
 
 pub trait BodyLanguage: AstNode {
     const LANGUAGE: &'static str;
 
+    type Context: Copy + fmt::Debug + Eq;
+
     fn parse_text(text: &str) -> (GreenNode, Vec<SyntaxError>);
+
+    fn validate(root: &SyntaxNode, context: Self::Context, acc: &mut Vec<SyntaxError>);
 
     fn is_language(language: Option<ast::LanguageName>) -> bool {
         language.is_some_and(|language| language.name == Self::LANGUAGE)
@@ -28,7 +33,7 @@ pub trait BodyLanguage: AstNode {
 impl<T: BodyLanguage> Body<T> {
     pub const LANGUAGE: &'static str = T::LANGUAGE;
 
-    pub(crate) fn parse(decoded: DecodedText) -> Self {
+    pub(crate) fn parse(decoded: DecodedText, context: T::Context) -> Self {
         let (green, errors) = T::parse_text(decoded.text());
         let errors = errors
             .into_iter()
@@ -42,11 +47,12 @@ impl<T: BodyLanguage> Body<T> {
             green,
             errors,
             decoded,
+            context,
             _ty: PhantomData,
         }
     }
 
-    pub(crate) fn from_options(options: &ast::FuncOptionList) -> Option<Self> {
+    pub(crate) fn from_options(options: &ast::FuncOptionList, context: T::Context) -> Option<Self> {
         let mut matches = false;
         let mut body = None;
 
@@ -67,7 +73,7 @@ impl<T: BodyLanguage> Body<T> {
         }
 
         matches.then_some(())?;
-        Some(Self::parse(body?.decoded_value()?))
+        Some(Self::parse(body?.decoded_value()?, context))
     }
 
     pub fn to_parse(&self) -> Parse<T> {
@@ -96,7 +102,7 @@ impl<T: BodyLanguage> Body<T> {
 
     pub fn errors(&self) -> Vec<SyntaxError> {
         let mut validation_errors = vec![];
-        validation::validate(&self.syntax(), &mut validation_errors);
+        T::validate(&self.syntax(), self.context, &mut validation_errors);
 
         let mut errors = self.errors.clone();
         errors.extend(validation_errors.into_iter().map(|error| {

@@ -82,7 +82,7 @@ pub fn needs_quoting(text: &str) -> bool {
     false
 }
 
-fn is_keyword_in(keywords: &[&str], text: &str) -> bool {
+pub(crate) fn is_keyword_in(keywords: &[&str], text: &str) -> bool {
     keywords
         .binary_search_by(|keyword| {
             keyword
