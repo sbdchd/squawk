@@ -1313,15 +1313,20 @@ fn at_block_start(p: &Parser) -> bool {
 }
 
 fn at_block_label(p: &Parser) -> bool {
-    at_label(p) && p.nth_at_ts(5, BLOCK_FIRST)
+    label_end(p).is_some_and(|n| p.nth_at_ts(n, BLOCK_FIRST))
 }
 
 fn at_label(p: &Parser) -> bool {
-    p.at(LESS_LESS) && nth_at_name(p, 2) && p.nth_at(3, GREATER_GREATER)
+    label_end(p).is_some()
+}
+
+// `<<` and `>>` are composite tokens that each take up two lookahead slots
+fn label_end(p: &Parser) -> Option<usize> {
+    (p.at(LESS_LESS) && nth_at_name(p, 2) && p.nth_at(3, GREATER_GREATER)).then_some(5)
 }
 
 fn at_loop_start(p: &Parser) -> bool {
-    at_loop_kw(p, 0) || (at_label(p) && at_loop_kw(p, 5))
+    at_loop_kw(p, 0) || label_end(p).is_some_and(|n| at_loop_kw(p, n))
 }
 
 fn at_loop_kw(p: &Parser, n: usize) -> bool {

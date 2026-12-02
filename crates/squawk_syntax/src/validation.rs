@@ -570,9 +570,12 @@ fn validate_name_ref(name_ref: &ast::NameRef, acc: &mut Vec<SyntaxError>) {
 }
 
 fn is_trigger_arg(arg: &SyntaxNode) -> bool {
-    arg.ancestors()
-        .nth(3)
-        .is_some_and(|node| node.kind() == CREATE_TRIGGER)
+    arg.parent()
+        .and_then(ast::ArgList::cast)
+        .and_then(|list| list.syntax().parent())
+        .and_then(ast::CallExpr::cast)
+        .and_then(|call| call.syntax().parent())
+        .is_some_and(|node| ast::CreateTrigger::can_cast(node.kind()))
 }
 
 // err: `create table left ()`
