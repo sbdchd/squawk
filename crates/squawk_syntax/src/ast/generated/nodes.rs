@@ -21353,6 +21353,10 @@ impl PlpgsqlReturnStmt {
         support::child(&self.syntax)
     }
     #[inline]
+    pub fn var(&self) -> Option<PlpgsqlVarNameRef> {
+        support::child(&self.syntax)
+    }
+    #[inline]
     pub fn semicolon_token(&self) -> Option<SyntaxToken> {
         support::token(&self.syntax, SyntaxKind::SEMICOLON)
     }

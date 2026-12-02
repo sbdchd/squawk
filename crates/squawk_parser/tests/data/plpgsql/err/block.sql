@@ -23,3 +23,10 @@ exception
     null;
 end
 $$;
+
+do $$
+begin
+  null;
+exception
+end
+$$;

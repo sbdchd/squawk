@@ -1,0 +1,417 @@
+---
+source: crates/squawk_syntax/src/test.rs
+input_file: crates/squawk_parser/tests/data/plpgsql/ok/bare_label_case.sql
+---
+PLPGSQL@0..576
+  WHITESPACE@0..1 "\n"
+  PLPGSQL_BLOCK@1..575
+    PLPGSQL_DECLARE_SECTION@1..42
+      DECLARE_KW@1..8 "declare"
+      WHITESPACE@8..11 "\n  "
+      PLPGSQL_VAR_DECL@11..17
+        PLPGSQL_VAR_NAME@11..12
+          IDENT@11..12 "v"
+        WHITESPACE@12..13 " "
+        PATH_TYPE@13..16
+          PATH_REF@13..16
+            PATH_SEGMENT_REF@13..16
+              INT_KW@13..16 "int"
+        SEMICOLON@16..17 ";"
+      WHITESPACE@17..20 "\n  "
+      PLPGSQL_VAR_DECL@20..30
+        PLPGSQL_VAR_NAME@20..23
+          IDENT@20..23 "arr"
+        WHITESPACE@23..24 " "
+        ARRAY_TYPE@24..29
+          PATH_TYPE@24..27
+            PATH_REF@24..27
+              PATH_SEGMENT_REF@24..27
+                INT_KW@24..27 "int"
+          ARRAY_BOUND@27..29
+            L_BRACK@27..28 "["
+            R_BRACK@28..29 "]"
+        SEMICOLON@29..30 ";"
+      WHITESPACE@30..33 "\n  "
+      PLPGSQL_VAR_DECL@33..42
+        PLPGSQL_VAR_NAME@33..34
+          IDENT@33..34 "r"
+        WHITESPACE@34..35 " "
+        PATH_TYPE@35..41
+          PATH_REF@35..41
+            PATH_SEGMENT_REF@35..41
+              IDENT@35..41 "record"
+        SEMICOLON@41..42 ";"
+    WHITESPACE@42..43 "\n"
+    BEGIN_KW@43..48 "begin"
+    WHITESPACE@48..51 "\n  "
+    PLPGSQL_BODY@51..571
+      PLPGSQL_WHILE_STMT@51..93
+        WHILE_KW@51..56 "while"
+        WHITESPACE@56..57 " "
+        PLPGSQL_EXPR@57..76
+          TARGET_LIST@57..76
+            TARGET@57..76
+              PAREN_EXPR@57..76
+                L_PAREN@57..58 "("
+                SELECT@58..75
+                  SELECT_CLAUSE@58..75
+                    SELECT_KW@58..64 "select"
+                    WHITESPACE@64..65 " "
+                    TARGET_LIST@65..75
+                      TARGET@65..75
+                        LITERAL@65..70
+                          FALSE_KW@65..70 "false"
+                        WHITESPACE@70..71 " "
+                        AS_NAME@71..75
+                          COLUMN_NAME@71..75
+                            CASE_KW@71..75 "case"
+                R_PAREN@75..76 ")"
+        WHITESPACE@76..77 " "
+        LOOP_KW@77..81 "loop"
+        WHITESPACE@81..84 "\n  "
+        PLPGSQL_BODY@84..84
+        END_KW@84..87 "end"
+        WHITESPACE@87..88 " "
+        LOOP_KW@88..92 "loop"
+        SEMICOLON@92..93 ";"
+      WHITESPACE@93..97 "\n\n  "
+      PLPGSQL_FOR_I_STMT@97..134
+        FOR_KW@97..100 "for"
+        WHITESPACE@100..101 " "
+        PLPGSQL_FOR_VARIABLE@101..102
+          PLPGSQL_VAR_NAME_REF@101..102
+            IDENT@101..102 "v"
+        WHITESPACE@102..103 " "
+        IN_KW@103..105 "in"
+        WHITESPACE@105..106 " "
+        PLPGSQL_FOR_RANGE@106..117
+          PLPGSQL_EXPR@106..112
+            TARGET_LIST@106..112
+              TARGET@106..112
+                LITERAL@106..107
+                  INT_NUMBER@106..107 "1"
+                WHITESPACE@107..108 " "
+                AS_NAME@108..112
+                  COLUMN_NAME@108..112
+                    CASE_KW@108..112 "case"
+          WHITESPACE@112..113 " "
+          DOT_DOT@113..115 ".."
+          WHITESPACE@115..116 " "
+          PLPGSQL_EXPR@116..117
+            TARGET_LIST@116..117
+              TARGET@116..117
+                LITERAL@116..117
+                  INT_NUMBER@116..117 "2"
+        WHITESPACE@117..118 " "
+        LOOP_KW@118..122 "loop"
+        WHITESPACE@122..125 "\n  "
+        PLPGSQL_BODY@125..125
+        END_KW@125..128 "end"
+        WHITESPACE@128..129 " "
+        LOOP_KW@129..133 "loop"
+        SEMICOLON@133..134 ";"
+      WHITESPACE@134..138 "\n\n  "
+      PLPGSQL_FOR_I_STMT@138..189
+        FOR_KW@138..141 "for"
+        WHITESPACE@141..142 " "
+        PLPGSQL_FOR_VARIABLE@142..143
+          PLPGSQL_VAR_NAME_REF@142..143
+            IDENT@142..143 "v"
+        WHITESPACE@143..144 " "
+        IN_KW@144..146 "in"
+        WHITESPACE@146..147 " "
+        PLPGSQL_FOR_RANGE@147..172
+          PLPGSQL_EXPR@147..148
+            TARGET_LIST@147..148
+              TARGET@147..148
+                LITERAL@147..148
+                  INT_NUMBER@147..148 "1"
+          WHITESPACE@148..149 " "
+          DOT_DOT@149..151 ".."
+          WHITESPACE@151..152 " "
+          PLPGSQL_EXPR@152..153
+            TARGET_LIST@152..153
+              TARGET@152..153
+                LITERAL@152..153
+                  INT_NUMBER@152..153 "2"
+          WHITESPACE@153..154 " "
+          BY_KW@154..156 "by"
+          WHITESPACE@156..157 " "
+          PLPGSQL_EXPR@157..172
+            TARGET_LIST@157..172
+              TARGET@157..172
+                PAREN_EXPR@157..172
+                  L_PAREN@157..158 "("
+                  SELECT@158..171
+                    SELECT_CLAUSE@158..171
+                      SELECT_KW@158..164 "select"
+                      WHITESPACE@164..165 " "
+                      TARGET_LIST@165..171
+                        TARGET@165..171
+                          LITERAL@165..166
+                            INT_NUMBER@165..166 "1"
+                          WHITESPACE@166..167 " "
+                          AS_NAME@167..171
+                            COLUMN_NAME@167..171
+                              CASE_KW@167..171 "case"
+                  R_PAREN@171..172 ")"
+        WHITESPACE@172..173 " "
+        LOOP_KW@173..177 "loop"
+        WHITESPACE@177..180 "\n  "
+        PLPGSQL_BODY@180..180
+        END_KW@180..183 "end"
+        WHITESPACE@183..184 " "
+        LOOP_KW@184..188 "loop"
+        SEMICOLON@188..189 ";"
+      WHITESPACE@189..193 "\n\n  "
+      PLPGSQL_FOR_EACH_STMT@193..237
+        FOREACH_KW@193..200 "foreach"
+        WHITESPACE@200..201 " "
+        PLPGSQL_FOR_VARIABLE@201..202
+          PLPGSQL_VAR_NAME_REF@201..202
+            IDENT@201..202 "v"
+        WHITESPACE@202..203 " "
+        IN_KW@203..205 "in"
+        WHITESPACE@205..206 " "
+        ARRAY_KW@206..211 "array"
+        WHITESPACE@211..212 " "
+        PLPGSQL_EXPR@212..220
+          TARGET_LIST@212..220
+            TARGET@212..220
+              NAME_REF@212..215
+                IDENT@212..215 "arr"
+              WHITESPACE@215..216 " "
+              AS_NAME@216..220
+                COLUMN_NAME@216..220
+                  CASE_KW@216..220 "case"
+        WHITESPACE@220..221 " "
+        LOOP_KW@221..225 "loop"
+        WHITESPACE@225..228 "\n  "
+        PLPGSQL_BODY@228..228
+        END_KW@228..231 "end"
+        WHITESPACE@231..232 " "
+        LOOP_KW@232..236 "loop"
+        SEMICOLON@236..237 ";"
+      WHITESPACE@237..241 "\n\n  "
+      PLPGSQL_FOR_QUERY_STMT@241..280
+        FOR_KW@241..244 "for"
+        WHITESPACE@244..245 " "
+        PLPGSQL_FOR_VARIABLE@245..246
+          PLPGSQL_VAR_NAME_REF@245..246
+            IDENT@245..246 "r"
+        WHITESPACE@246..247 " "
+        IN_KW@247..249 "in"
+        WHITESPACE@249..250 " "
+        SELECT@250..263
+          SELECT_CLAUSE@250..263
+            SELECT_KW@250..256 "select"
+            WHITESPACE@256..257 " "
+            TARGET_LIST@257..263
+              TARGET@257..263
+                LITERAL@257..258
+                  INT_NUMBER@257..258 "1"
+                WHITESPACE@258..259 " "
+                AS_NAME@259..263
+                  COLUMN_NAME@259..263
+                    CASE_KW@259..263 "case"
+        WHITESPACE@263..264 " "
+        LOOP_KW@264..268 "loop"
+        WHITESPACE@268..271 "\n  "
+        PLPGSQL_BODY@271..271
+        END_KW@271..274 "end"
+        WHITESPACE@274..275 " "
+        LOOP_KW@275..279 "loop"
+        SEMICOLON@279..280 ";"
+      WHITESPACE@280..284 "\n\n  "
+      PLPGSQL_FOR_DYN_STMT@284..350
+        FOR_KW@284..287 "for"
+        WHITESPACE@287..288 " "
+        PLPGSQL_FOR_VARIABLE@288..289
+          PLPGSQL_VAR_NAME_REF@288..289
+            IDENT@288..289 "r"
+        WHITESPACE@289..290 " "
+        IN_KW@290..292 "in"
+        WHITESPACE@292..293 " "
+        EXECUTE_KW@293..300 "execute"
+        WHITESPACE@300..301 " "
+        PLPGSQL_EXPR@301..311
+          TARGET_LIST@301..311
+            TARGET@301..311
+              LITERAL@301..311
+                STRING@301..311 "'select 1'"
+        WHITESPACE@311..312 " "
+        PLPGSQL_USING_CLAUSE@312..333
+          USING_KW@312..317 "using"
+          WHITESPACE@317..318 " "
+          PLPGSQL_EXPR@318..333
+            TARGET_LIST@318..333
+              TARGET@318..333
+                PAREN_EXPR@318..333
+                  L_PAREN@318..319 "("
+                  SELECT@319..332
+                    SELECT_CLAUSE@319..332
+                      SELECT_KW@319..325 "select"
+                      WHITESPACE@325..326 " "
+                      TARGET_LIST@326..332
+                        TARGET@326..332
+                          LITERAL@326..327
+                            INT_NUMBER@326..327 "1"
+                          WHITESPACE@327..328 " "
+                          AS_NAME@328..332
+                            COLUMN_NAME@328..332
+                              CASE_KW@328..332 "case"
+                  R_PAREN@332..333 ")"
+        WHITESPACE@333..334 " "
+        LOOP_KW@334..338 "loop"
+        WHITESPACE@338..341 "\n  "
+        PLPGSQL_BODY@341..341
+        END_KW@341..344 "end"
+        WHITESPACE@344..345 " "
+        LOOP_KW@345..349 "loop"
+        SEMICOLON@349..350 ";"
+      WHITESPACE@350..354 "\n\n  "
+      PLPGSQL_IF_STMT@354..442
+        IF_KW@354..356 "if"
+        WHITESPACE@356..357 " "
+        PLPGSQL_EXPR@357..375
+          TARGET_LIST@357..375
+            TARGET@357..375
+              PAREN_EXPR@357..375
+                L_PAREN@357..358 "("
+                SELECT@358..374
+                  SELECT_CLAUSE@358..374
+                    SELECT_KW@358..364 "select"
+                    WHITESPACE@364..365 " "
+                    TARGET_LIST@365..374
+                      TARGET@365..374
+                        LITERAL@365..369
+                          TRUE_KW@365..369 "true"
+                        WHITESPACE@369..370 " "
+                        AS_NAME@370..374
+                          COLUMN_NAME@370..374
+                            CASE_KW@370..374 "case"
+                R_PAREN@374..375 ")"
+        WHITESPACE@375..376 " "
+        THEN_KW@376..380 "then"
+        WHITESPACE@380..385 "\n    "
+        PLPGSQL_BODY@385..390
+          PLPGSQL_NULL_STMT@385..390
+            NULL_KW@385..389 "null"
+            SEMICOLON@389..390 ";"
+        WHITESPACE@390..393 "\n  "
+        PLPGSQL_ELSIF_CLAUSE@393..432
+          ELSIF_KW@393..398 "elsif"
+          WHITESPACE@398..399 " "
+          PLPGSQL_EXPR@399..417
+            TARGET_LIST@399..417
+              TARGET@399..417
+                PAREN_EXPR@399..417
+                  L_PAREN@399..400 "("
+                  SELECT@400..416
+                    SELECT_CLAUSE@400..416
+                      SELECT_KW@400..406 "select"
+                      WHITESPACE@406..407 " "
+                      TARGET_LIST@407..416
+                        TARGET@407..416
+                          LITERAL@407..411
+                            TRUE_KW@407..411 "true"
+                          WHITESPACE@411..412 " "
+                          AS_NAME@412..416
+                            COLUMN_NAME@412..416
+                              CASE_KW@412..416 "case"
+                  R_PAREN@416..417 ")"
+          WHITESPACE@417..418 " "
+          THEN_KW@418..422 "then"
+          WHITESPACE@422..427 "\n    "
+          PLPGSQL_BODY@427..432
+            PLPGSQL_NULL_STMT@427..432
+              NULL_KW@427..431 "null"
+              SEMICOLON@431..432 ";"
+        WHITESPACE@432..435 "\n  "
+        END_KW@435..438 "end"
+        WHITESPACE@438..439 " "
+        IF_KW@439..441 "if"
+        SEMICOLON@441..442 ";"
+      WHITESPACE@442..446 "\n\n  "
+      PLPGSQL_CASE_STMT@446..506
+        CASE_KW@446..450 "case"
+        WHITESPACE@450..451 " "
+        PLPGSQL_EXPR@451..466
+          TARGET_LIST@451..466
+            TARGET@451..466
+              PAREN_EXPR@451..466
+                L_PAREN@451..452 "("
+                SELECT@452..465
+                  SELECT_CLAUSE@452..465
+                    SELECT_KW@452..458 "select"
+                    WHITESPACE@458..459 " "
+                    TARGET_LIST@459..465
+                      TARGET@459..465
+                        LITERAL@459..460
+                          INT_NUMBER@459..460 "1"
+                        WHITESPACE@460..461 " "
+                        AS_NAME@461..465
+                          COLUMN_NAME@461..465
+                            CASE_KW@461..465 "case"
+                R_PAREN@465..466 ")"
+        WHITESPACE@466..471 "\n    "
+        PLPGSQL_CASE_WHEN@471..494
+          WHEN_KW@471..475 "when"
+          WHITESPACE@475..476 " "
+          PLPGSQL_EXPR@476..477
+            TARGET_LIST@476..477
+              TARGET@476..477
+                LITERAL@476..477
+                  INT_NUMBER@476..477 "1"
+          WHITESPACE@477..478 " "
+          THEN_KW@478..482 "then"
+          WHITESPACE@482..489 "\n      "
+          PLPGSQL_BODY@489..494
+            PLPGSQL_NULL_STMT@489..494
+              NULL_KW@489..493 "null"
+              SEMICOLON@493..494 ";"
+        WHITESPACE@494..497 "\n  "
+        END_KW@497..500 "end"
+        WHITESPACE@500..501 " "
+        CASE_KW@501..505 "case"
+        SEMICOLON@505..506 ";"
+      WHITESPACE@506..510 "\n\n  "
+      PLPGSQL_CASE_STMT@510..571
+        CASE_KW@510..514 "case"
+        WHITESPACE@514..519 "\n    "
+        PLPGSQL_CASE_WHEN@519..559
+          WHEN_KW@519..523 "when"
+          WHITESPACE@523..524 " "
+          PLPGSQL_EXPR@524..542
+            TARGET_LIST@524..542
+              TARGET@524..542
+                PAREN_EXPR@524..542
+                  L_PAREN@524..525 "("
+                  SELECT@525..541
+                    SELECT_CLAUSE@525..541
+                      SELECT_KW@525..531 "select"
+                      WHITESPACE@531..532 " "
+                      TARGET_LIST@532..541
+                        TARGET@532..541
+                          LITERAL@532..536
+                            TRUE_KW@532..536 "true"
+                          WHITESPACE@536..537 " "
+                          AS_NAME@537..541
+                            COLUMN_NAME@537..541
+                              CASE_KW@537..541 "case"
+                  R_PAREN@541..542 ")"
+          WHITESPACE@542..543 " "
+          THEN_KW@543..547 "then"
+          WHITESPACE@547..554 "\n      "
+          PLPGSQL_BODY@554..559
+            PLPGSQL_NULL_STMT@554..559
+              NULL_KW@554..558 "null"
+              SEMICOLON@558..559 ";"
+        WHITESPACE@559..562 "\n  "
+        END_KW@562..565 "end"
+        WHITESPACE@565..566 " "
+        CASE_KW@566..570 "case"
+        SEMICOLON@570..571 ";"
+    WHITESPACE@571..572 "\n"
+    END_KW@572..575 "end"
+  WHITESPACE@575..576 "\n"
