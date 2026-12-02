@@ -2236,7 +2236,7 @@ PlpgsqlPerformStmt =
 
 PlpgsqlReturnStmt =
   'return'
-  expr:PlpgsqlExpr?
+  (expr:PlpgsqlExpr | var:PlpgsqlVarNameRef)?
   ';'
 
 PlpgsqlReturnNextStmt =

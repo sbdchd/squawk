@@ -1,0 +1,164 @@
+---
+source: crates/squawk_syntax/src/test.rs
+input_file: crates/squawk_parser/tests/data/plpgsql/ok/keyword_variables.sql
+---
+PLPGSQL@0..260
+  WHITESPACE@0..1 "\n"
+  PLPGSQL_BLOCK@1..259
+    PLPGSQL_DECLARE_SECTION@1..112
+      DECLARE_KW@1..8 "declare"
+      WHITESPACE@8..11 "\n  "
+      PLPGSQL_VAR_DECL@11..33
+        PLPGSQL_VAR_NAME@11..14
+          AND_KW@11..14 "and"
+        WHITESPACE@14..15 " "
+        CONSTANT_KW@15..23 "constant"
+        WHITESPACE@23..24 " "
+        PATH_TYPE@24..27
+          PATH_REF@24..27
+            PATH_SEGMENT_REF@24..27
+              INT_KW@24..27 "int"
+        WHITESPACE@27..28 " "
+        PLPGSQL_VAR_INIT@28..32
+          COLON_EQ@28..30 ":="
+          WHITESPACE@30..31 " "
+          PLPGSQL_EXPR@31..32
+            TARGET_LIST@31..32
+              TARGET@31..32
+                LITERAL@31..32
+                  INT_NUMBER@31..32 "1"
+        SEMICOLON@32..33 ";"
+      WHITESPACE@33..36 "\n  "
+      PLPGSQL_VAR_DECL@36..68
+        PLPGSQL_VAR_NAME@36..49
+          AUTHORIZATION_KW@36..49 "authorization"
+        WHITESPACE@49..50 " "
+        CONSTANT_KW@50..58 "constant"
+        WHITESPACE@58..59 " "
+        PATH_TYPE@59..62
+          PATH_REF@59..62
+            PATH_SEGMENT_REF@59..62
+              INT_KW@59..62 "int"
+        WHITESPACE@62..63 " "
+        PLPGSQL_VAR_INIT@63..67
+          COLON_EQ@63..65 ":="
+          WHITESPACE@65..66 " "
+          PLPGSQL_EXPR@66..67
+            TARGET_LIST@66..67
+              TARGET@66..67
+                LITERAL@66..67
+                  INT_NUMBER@66..67 "2"
+        SEMICOLON@67..68 ";"
+      WHITESPACE@68..71 "\n  "
+      PLPGSQL_VAR_DECL@71..95
+        PLPGSQL_VAR_NAME@71..76
+          WHERE_KW@71..76 "where"
+        WHITESPACE@76..77 " "
+        CONSTANT_KW@77..85 "constant"
+        WHITESPACE@85..86 " "
+        PATH_TYPE@86..89
+          PATH_REF@86..89
+            PATH_SEGMENT_REF@86..89
+              INT_KW@86..89 "int"
+        WHITESPACE@89..90 " "
+        PLPGSQL_VAR_INIT@90..94
+          COLON_EQ@90..92 ":="
+          WHITESPACE@92..93 " "
+          PLPGSQL_EXPR@93..94
+            TARGET_LIST@93..94
+              TARGET@93..94
+                LITERAL@93..94
+                  INT_NUMBER@93..94 "3"
+        SEMICOLON@94..95 ";"
+      WHITESPACE@95..98 "\n  "
+      PLPGSQL_VAR_DECL@98..112
+        PLPGSQL_VAR_NAME@98..107
+          IDENT@98..107 "exception"
+        WHITESPACE@107..108 " "
+        PATH_TYPE@108..111
+          PATH_REF@108..111
+            PATH_SEGMENT_REF@108..111
+              INT_KW@108..111 "int"
+        SEMICOLON@111..112 ";"
+    WHITESPACE@112..113 "\n"
+    BEGIN_KW@113..118 "begin"
+    WHITESPACE@118..121 "\n  "
+    PLPGSQL_BODY@121..255
+      PLPGSQL_ASSIGN_STMT@121..136
+        PLPGSQL_ASSIGN_TARGET@121..130
+          PLPGSQL_VAR_NAME_REF@121..130
+            IDENT@121..130 "exception"
+        WHITESPACE@130..131 " "
+        COLON_EQ@131..133 ":="
+        WHITESPACE@133..134 " "
+        PLPGSQL_EXPR@134..135
+          TARGET_LIST@134..135
+            TARGET@134..135
+              LITERAL@134..135
+                INT_NUMBER@134..135 "4"
+        SEMICOLON@135..136 ";"
+      WHITESPACE@136..139 "\n  "
+      PLPGSQL_IF_STMT@139..239
+        IF_KW@139..141 "if"
+        WHITESPACE@141..142 " "
+        PLPGSQL_EXPR@142..155
+          TARGET_LIST@142..155
+            TARGET@142..155
+              BIN_EXPR@142..155
+                NAME_REF@142..151
+                  IDENT@142..151 "exception"
+                WHITESPACE@151..152 " "
+                EQ@152..153 "="
+                WHITESPACE@153..154 " "
+                LITERAL@154..155
+                  INT_NUMBER@154..155 "4"
+        WHITESPACE@155..156 " "
+        THEN_KW@156..160 "then"
+        WHITESPACE@160..165 "\n    "
+        PLPGSQL_BODY@165..176
+          PLPGSQL_RETURN_STMT@165..176
+            RETURN_KW@165..171 "return"
+            WHITESPACE@171..172 " "
+            PLPGSQL_VAR_NAME_REF@172..175
+              AND_KW@172..175 "and"
+            SEMICOLON@175..176 ";"
+        WHITESPACE@176..179 "\n  "
+        PLPGSQL_ELSIF_CLAUSE@179..229
+          ELSIF_KW@179..184 "elsif"
+          WHITESPACE@184..185 " "
+          PLPGSQL_EXPR@185..198
+            TARGET_LIST@185..198
+              TARGET@185..198
+                BIN_EXPR@185..198
+                  NAME_REF@185..194
+                    IDENT@185..194 "exception"
+                  WHITESPACE@194..195 " "
+                  EQ@195..196 "="
+                  WHITESPACE@196..197 " "
+                  LITERAL@197..198
+                    INT_NUMBER@197..198 "5"
+          WHITESPACE@198..199 " "
+          THEN_KW@199..203 "then"
+          WHITESPACE@203..208 "\n    "
+          PLPGSQL_BODY@208..229
+            PLPGSQL_RETURN_STMT@208..229
+              RETURN_KW@208..214 "return"
+              WHITESPACE@214..215 " "
+              PLPGSQL_VAR_NAME_REF@215..228
+                AUTHORIZATION_KW@215..228 "authorization"
+              SEMICOLON@228..229 ";"
+        WHITESPACE@229..232 "\n  "
+        END_KW@232..235 "end"
+        WHITESPACE@235..236 " "
+        IF_KW@236..238 "if"
+        SEMICOLON@238..239 ";"
+      WHITESPACE@239..242 "\n  "
+      PLPGSQL_RETURN_STMT@242..255
+        RETURN_KW@242..248 "return"
+        WHITESPACE@248..249 " "
+        PLPGSQL_VAR_NAME_REF@249..254
+          WHERE_KW@249..254 "where"
+        SEMICOLON@254..255 ";"
+    WHITESPACE@255..256 "\n"
+    END_KW@256..259 "end"
+  WHITESPACE@259..260 "\n"

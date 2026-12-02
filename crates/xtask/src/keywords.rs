@@ -134,6 +134,7 @@ pub(crate) struct KeywordKinds {
     pub(crate) types: Vec<String>,
     pub(crate) plpgsql_reserved: Vec<String>,
     pub(crate) plpgsql_reserved_contextual: Vec<String>,
+    pub(crate) plpgsql_unreserved: Vec<String>,
 }
 
 pub(crate) fn keyword_kinds() -> Result<KeywordKinds> {
@@ -235,6 +236,8 @@ pub(crate) fn keyword_kinds() -> Result<KeywordKinds> {
         .map(|keyword| keyword.to_owned())
         .collect::<Vec<String>>();
     plpgsql_reserved_contextual_keywords.sort();
+    let mut plpgsql_unreserved_keywords = parse_pl_header(PL_UNRESERVED_KWLIST)?;
+    plpgsql_unreserved_keywords.sort();
 
     Ok(KeywordKinds {
         all: all_keywords,
@@ -248,6 +251,7 @@ pub(crate) fn keyword_kinds() -> Result<KeywordKinds> {
         types: type_keywords,
         plpgsql_reserved: plpgsql_reserved_keywords,
         plpgsql_reserved_contextual: plpgsql_reserved_contextual_keywords,
+        plpgsql_unreserved: plpgsql_unreserved_keywords,
     })
 }
 

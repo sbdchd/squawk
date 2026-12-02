@@ -163,6 +163,7 @@ pub enum DiagnosticKind {
     FeatureNotSupported,
     InvalidColumnReference,
     InvalidTableDefinition,
+    InvalidFunctionDefinition,
 }
 
 #[derive(Debug, Clone, PartialEq, Eq, PartialOrd, Ord)]

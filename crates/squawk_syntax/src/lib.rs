@@ -33,6 +33,7 @@ mod generated;
 pub mod identifier;
 mod parsing;
 pub mod plpgsql;
+mod plpgsql_validation;
 mod ptr;
 pub mod quote;
 pub mod sql_body;

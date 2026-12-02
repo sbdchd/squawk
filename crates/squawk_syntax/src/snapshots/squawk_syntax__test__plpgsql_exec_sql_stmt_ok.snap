@@ -400,3 +400,20 @@ PLPGSQL@0..864
     WHITESPACE@859..860 "\n"
     END_KW@860..863 "end"
   WHITESPACE@863..864 "\n"
+---
+PLPGSQL@0..27
+  WHITESPACE@0..1 "\n"
+  PLPGSQL_BLOCK@1..26
+    BEGIN_KW@1..6 "begin"
+    WHITESPACE@6..9 "\n  "
+    PLPGSQL_BODY@9..22
+      PLPGSQL_EXEC_SQL_STMT@9..22
+        NOTIFY@9..21
+          NOTIFY_KW@9..15 "notify"
+          WHITESPACE@15..16 " "
+          CHANNEL_REF@16..21
+            BEGIN_KW@16..21 "begin"
+        SEMICOLON@21..22 ";"
+    WHITESPACE@22..23 "\n"
+    END_KW@23..26 "end"
+  WHITESPACE@26..27 "\n"

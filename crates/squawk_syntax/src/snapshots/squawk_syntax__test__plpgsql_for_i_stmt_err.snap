@@ -272,6 +272,133 @@ PLPGSQL@0..83
     WHITESPACE@78..79 "\n"
     END_KW@79..82 "end"
   WHITESPACE@82..83 "\n"
+---
+PLPGSQL@0..94
+  WHITESPACE@0..1 "\n"
+  PLPGSQL_BLOCK@1..93
+    BEGIN_KW@1..6 "begin"
+    WHITESPACE@6..9 "\n  "
+    PLPGSQL_BODY@9..89
+      PLPGSQL_FOR_I_STMT@9..48
+        FOR_KW@9..12 "for"
+        WHITESPACE@12..13 " "
+        PLPGSQL_FOR_VARIABLE@13..21
+          PLPGSQL_VAR_NAME_REF@13..21
+            ABSOLUTE_KW@13..21 "absolute"
+        WHITESPACE@21..22 " "
+        IN_KW@22..24 "in"
+        WHITESPACE@24..25 " "
+        PLPGSQL_FOR_RANGE@25..31
+          PLPGSQL_EXPR@25..26
+            TARGET_LIST@25..26
+              TARGET@25..26
+                LITERAL@25..26
+                  INT_NUMBER@25..26 "1"
+          WHITESPACE@26..27 " "
+          DOT_DOT@27..29 ".."
+          WHITESPACE@29..30 " "
+          PLPGSQL_EXPR@30..31
+            TARGET_LIST@30..31
+              TARGET@30..31
+                LITERAL@30..31
+                  INT_NUMBER@30..31 "2"
+        WHITESPACE@31..32 " "
+        LOOP_KW@32..36 "loop"
+        WHITESPACE@36..39 "\n  "
+        PLPGSQL_BODY@39..39
+        END_KW@39..42 "end"
+        WHITESPACE@42..43 " "
+        LOOP_KW@43..47 "loop"
+        SEMICOLON@47..48 ";"
+      WHITESPACE@48..51 "\n  "
+      PLPGSQL_FOR_I_STMT@51..89
+        FOR_KW@51..54 "for"
+        WHITESPACE@54..55 " "
+        PLPGSQL_FOR_VARIABLE@55..62
+          PLPGSQL_VAR_NAME_REF@55..62
+            IDENT@55..62 "\"alias\""
+        WHITESPACE@62..63 " "
+        IN_KW@63..65 "in"
+        WHITESPACE@65..66 " "
+        PLPGSQL_FOR_RANGE@66..72
+          PLPGSQL_EXPR@66..67
+            TARGET_LIST@66..67
+              TARGET@66..67
+                LITERAL@66..67
+                  INT_NUMBER@66..67 "1"
+          WHITESPACE@67..68 " "
+          DOT_DOT@68..70 ".."
+          WHITESPACE@70..71 " "
+          PLPGSQL_EXPR@71..72
+            TARGET_LIST@71..72
+              TARGET@71..72
+                LITERAL@71..72
+                  INT_NUMBER@71..72 "2"
+        WHITESPACE@72..73 " "
+        LOOP_KW@73..77 "loop"
+        WHITESPACE@77..80 "\n  "
+        PLPGSQL_BODY@80..80
+        END_KW@80..83 "end"
+        WHITESPACE@83..84 " "
+        LOOP_KW@84..88 "loop"
+        SEMICOLON@88..89 ";"
+    WHITESPACE@89..90 "\n"
+    END_KW@90..93 "end"
+  WHITESPACE@93..94 "\n"
+---
+PLPGSQL@0..77
+  WHITESPACE@0..1 "\n"
+  PLPGSQL_BLOCK@1..76
+    PLPGSQL_DECLARE_SECTION@1..24
+      DECLARE_KW@1..8 "declare"
+      WHITESPACE@8..11 "\n  "
+      PLPGSQL_VAR_DECL@11..24
+        PLPGSQL_VAR_NAME@11..19
+          ABSOLUTE_KW@11..19 "absolute"
+        WHITESPACE@19..20 " "
+        PATH_TYPE@20..23
+          PATH_REF@20..23
+            PATH_SEGMENT_REF@20..23
+              INT_KW@20..23 "int"
+        SEMICOLON@23..24 ";"
+    WHITESPACE@24..25 "\n"
+    BEGIN_KW@25..30 "begin"
+    WHITESPACE@30..33 "\n  "
+    PLPGSQL_BODY@33..72
+      PLPGSQL_FOR_I_STMT@33..72
+        FOR_KW@33..36 "for"
+        WHITESPACE@36..37 " "
+        PLPGSQL_FOR_VARIABLE@37..45
+          PLPGSQL_VAR_NAME_REF@37..45
+            ABSOLUTE_KW@37..45 "absolute"
+        WHITESPACE@45..46 " "
+        IN_KW@46..48 "in"
+        WHITESPACE@48..49 " "
+        PLPGSQL_FOR_RANGE@49..55
+          PLPGSQL_EXPR@49..50
+            TARGET_LIST@49..50
+              TARGET@49..50
+                LITERAL@49..50
+                  INT_NUMBER@49..50 "1"
+          WHITESPACE@50..51 " "
+          DOT_DOT@51..53 ".."
+          WHITESPACE@53..54 " "
+          PLPGSQL_EXPR@54..55
+            TARGET_LIST@54..55
+              TARGET@54..55
+                LITERAL@54..55
+                  INT_NUMBER@54..55 "2"
+        WHITESPACE@55..56 " "
+        LOOP_KW@56..60 "loop"
+        WHITESPACE@60..63 "\n  "
+        PLPGSQL_BODY@63..63
+        END_KW@63..66 "end"
+        WHITESPACE@66..67 " "
+        LOOP_KW@67..71 "loop"
+        SEMICOLON@71..72 ";"
+    WHITESPACE@72..73 "\n"
+    END_KW@73..76 "end"
+  WHITESPACE@76..77 "\n"
 
 error[syntax-error]: cannot specify `reverse` in query `for` loop
   ╭▸ 
@@ -305,3 +432,7 @@ error[syntax-error]: integer `for` loop takes one variable
    ╭▸ 
 52 │   for i, j in 1..2 loop
    ╰╴         ━
+error[syntax-error]: expected a loop variable, found keyword `absolute`
+   ╭▸ 
+60 │   for absolute in 1 .. 2 loop
+   ╰╴      ━━━━━━━━

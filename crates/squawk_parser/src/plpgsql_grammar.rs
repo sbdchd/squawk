@@ -2,6 +2,7 @@ use crate::{
     Parser, SyntaxKind,
     generated::token_sets::{
         ALL_KEYWORDS, PLPGSQL_RESERVED_CONTEXTUAL_KEYWORDS, PLPGSQL_RESERVED_KEYWORDS,
+        RESERVED_KEYWORDS, TYPE_FUNC_NAME_KEYWORDS,
     },
     grammar,
     syntax_kind::SyntaxKind::*,
@@ -13,12 +14,22 @@ pub(crate) fn plpgsql_entry_point(p: &mut Parser) {
     while !p.at(EOF) && p.at(POUND) {
         comp_option(p);
     }
+    let mut has_block = false;
     while !p.at(EOF) {
-        if at_block_start(p) {
-            opt_block(p);
-        } else {
+        if !at_block_start(p) {
             err_recover_stmt(p, "expected a block", at_block_start);
+        } else if has_block {
+            let m = p.start();
+            p.error(format!("expected end of input, found {}", p.current()));
+            opt_block(p);
+            m.complete(p, ERROR);
+        } else {
+            opt_block(p);
+            has_block = true;
         }
+    }
+    if !has_block {
+        p.error("expected a block, found end of input");
     }
     m.complete(p, PLPGSQL);
 }
@@ -102,6 +113,7 @@ fn opt_label_name_ref(p: &mut Parser) {
 }
 
 fn name(p: &mut Parser, kind: SyntaxKind) {
+    assert!(at_name(p));
     let m = p.start();
     p.bump_any();
     m.complete(p, kind);
@@ -128,6 +140,7 @@ fn opt_declare_section(p: &mut Parser) {
 }
 
 fn var_decl(p: &mut Parser) {
+    assert!(at_name(p));
     let m = p.start();
     name(p, PLPGSQL_VAR_NAME);
     if p.at_contextual_kw(CONSTANT_KW) {
@@ -142,6 +155,7 @@ fn var_decl(p: &mut Parser) {
 }
 
 fn alias_decl(p: &mut Parser) {
+    assert!(at_alias_decl(p));
     let m = p.start();
     name(p, PLPGSQL_VAR_NAME);
     p.bump_remap(ALIAS_KW);
@@ -162,6 +176,7 @@ fn alias_target(p: &mut Parser) {
 }
 
 fn cursor_decl(p: &mut Parser) {
+    assert!(at_cursor_decl(p));
     let m = p.start();
     name(p, PLPGSQL_VAR_NAME);
     grammar::opt_cursor_scroll(p);
@@ -239,6 +254,7 @@ fn path_name_ref(p: &mut Parser) {
 }
 
 fn path_segment_ref(p: &mut Parser) {
+    assert!(at_name(p));
     let m = p.start();
     let unicode_ident = p.at(IDENT);
     p.bump_any();
@@ -271,11 +287,14 @@ fn opt_var_init(p: &mut Parser) {
 }
 
 fn opt_exception_section(p: &mut Parser) {
-    if !p.at_contextual_kw(EXCEPTION_KW) {
+    if !at_exception_section(p) {
         return;
     }
     let m = p.start();
     p.bump_remap(EXCEPTION_KW);
+    if !p.at(WHEN_KW) {
+        p.error(format!("expected `when`, found {}", p.current()));
+    }
     while !p.at(EOF) && p.at(WHEN_KW) {
         exception_handler(p);
     }
@@ -340,6 +359,10 @@ fn expr_until_ts(p: &mut Parser, stop: TokenSet, contextual_stop: TokenSet) {
     expr_until(p, terminator);
 }
 
+const BEFORE_ALIAS: TokenSet =
+    TokenSet::new(&[IDENT, POSITIONAL_PARAM, R_PAREN, R_BRACK, END_KW, AS_KW])
+        .union(grammar::LITERAL_FIRST);
+
 // postgres does a similar thing to look ahead until it sees a loop token
 fn top_level_terminator(
     p: &Parser,
@@ -353,8 +376,10 @@ fn top_level_terminator(
         match p.nth(n) {
             L_PAREN | L_BRACK => depth += 1,
             R_PAREN | R_BRACK if depth > 0 => depth -= 1,
-            CASE_KW => case_depth += 1,
-            END_KW if case_depth > 0 => case_depth -= 1,
+            CASE_KW if depth == 0 && (n == 0 || !BEFORE_ALIAS.contains(p.nth(n - 1))) => {
+                case_depth += 1;
+            }
+            END_KW if depth == 0 && case_depth > 0 => case_depth -= 1,
             kind if depth == 0 && case_depth == 0 && stop.contains(kind) => {
                 return Some((kind, n));
             }
@@ -495,6 +520,7 @@ fn stmt(p: &mut Parser, kind: BodyKind) {
 }
 
 fn exec_sql_stmt(p: &mut Parser, kind: BodyKind) {
+    assert!(at_name(p));
     let m = p.start();
     // Another hack since postgres just looks for certain tokens and passes the
     // text in between to the sql parser.
@@ -582,6 +608,9 @@ fn return_stmt(p: &mut Parser) {
             p.error("expected a query");
         }
         PLPGSQL_RETURN_QUERY_STMT
+    } else if at_keyword_var(p) && p.nth_at(1, SEMICOLON) {
+        name(p, PLPGSQL_VAR_NAME_REF);
+        PLPGSQL_RETURN_STMT
     } else {
         if !p.at(SEMICOLON) {
             expr_until_semi(p);
@@ -590,6 +619,12 @@ fn return_stmt(p: &mut Parser) {
     };
     p.expect(SEMICOLON);
     m.complete(p, kind);
+}
+
+fn at_keyword_var(p: &Parser) -> bool {
+    at_name(p)
+        && p.at_ts(RESERVED_KEYWORDS.union(TYPE_FUNC_NAME_KEYWORDS))
+        && !p.at_ts(grammar::LITERAL_FIRST.union(grammar::FUNC_KEYWORDS))
 }
 
 fn assert_stmt(p: &mut Parser) {
@@ -999,6 +1034,7 @@ fn assign_stmt(p: &mut Parser) {
 }
 
 fn assign_target(p: &mut Parser) {
+    assert!(at_assign_target(p));
     let m = p.start();
     name(p, PLPGSQL_VAR_NAME_REF);
     grammar::accessors(p);
@@ -1277,15 +1313,20 @@ fn at_block_start(p: &Parser) -> bool {
 }
 
 fn at_block_label(p: &Parser) -> bool {
-    at_label(p) && p.nth_at_ts(5, BLOCK_FIRST)
+    label_end(p).is_some_and(|n| p.nth_at_ts(n, BLOCK_FIRST))
 }
 
 fn at_label(p: &Parser) -> bool {
-    p.at(LESS_LESS) && nth_at_name(p, 2) && p.nth_at(3, GREATER_GREATER)
+    label_end(p).is_some()
+}
+
+// `<<` and `>>` are composite tokens that each take up two lookahead slots
+fn label_end(p: &Parser) -> Option<usize> {
+    (p.at(LESS_LESS) && nth_at_name(p, 2) && p.nth_at(3, GREATER_GREATER)).then_some(5)
 }
 
 fn at_loop_start(p: &Parser) -> bool {
-    at_loop_kw(p, 0) || (at_label(p) && at_loop_kw(p, 5))
+    at_loop_kw(p, 0) || label_end(p).is_some_and(|n| at_loop_kw(p, n))
 }
 
 fn at_loop_kw(p: &Parser, n: usize) -> bool {
@@ -1359,6 +1400,7 @@ fn at_exec_sql_stmt(p: &Parser) -> bool {
 }
 
 fn exec_sql_end(p: &Parser) -> Option<usize> {
+    let routine = at_create_routine(p);
     let mut paren = 0i32;
     let mut begin = 0i32;
     let mut n = 0;
@@ -1366,14 +1408,24 @@ fn exec_sql_end(p: &Parser) -> Option<usize> {
         match p.nth(n) {
             L_PAREN => paren += 1,
             R_PAREN => paren -= 1,
-            BEGIN_KW | CASE_KW => begin += 1,
-            END_KW if begin > 0 => begin -= 1,
+            BEGIN_KW | CASE_KW if routine && paren == 0 => begin += 1,
+            END_KW if routine && paren == 0 && begin > 0 => begin -= 1,
             SEMICOLON if paren == 0 && begin == 0 => return Some(n),
             _ => (),
         }
         n += 1;
     }
     None
+}
+
+fn at_create_routine(p: &Parser) -> bool {
+    match (p.nth(0), p.nth(1)) {
+        (CREATE_KW, FUNCTION_KW | PROCEDURE_KW) => true,
+        (CREATE_KW, OR_KW) => {
+            p.nth_at(2, REPLACE_KW) && (p.nth_at(3, FUNCTION_KW) || p.nth_at(3, PROCEDURE_KW))
+        }
+        _ => false,
+    }
 }
 
 fn at_assign_stmt(p: &Parser) -> bool {
@@ -1443,14 +1495,18 @@ fn at_body_end(p: &Parser, kind: BodyKind) -> bool {
         return true;
     }
     match kind {
-        BodyKind::Block => p.at_contextual_kw(EXCEPTION_KW),
-        BodyKind::ExceptionHandler => p.at_contextual_kw(EXCEPTION_KW) || p.at(WHEN_KW),
+        BodyKind::Block => at_exception_section(p),
+        BodyKind::ExceptionHandler => at_exception_section(p) || p.at(WHEN_KW),
         BodyKind::IfThen => at_end_if(p) || p.at(ELSE_KW) || at_elsif(p),
         BodyKind::IfElse => at_end_if(p),
         BodyKind::CaseWhen => at_end_case(p) || p.at(WHEN_KW) || p.at(ELSE_KW),
         BodyKind::CaseElse => at_end_case(p),
         BodyKind::Loop => at_end_loop(p),
     }
+}
+
+fn at_exception_section(p: &Parser) -> bool {
+    p.at_contextual_kw(EXCEPTION_KW) && !at_assign_op(p)
 }
 
 fn at_end_if(p: &Parser) -> bool {

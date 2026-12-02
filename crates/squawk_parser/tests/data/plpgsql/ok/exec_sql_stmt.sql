@@ -20,3 +20,9 @@ begin
   abort;
 end
 $$;
+
+do $$
+begin
+  notify begin;
+end
+$$;

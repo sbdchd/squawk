@@ -16,12 +16,21 @@ use crate::{
 use squawk_parser::{
     SyntaxKind::*, is_col_name_keyword, is_reserved_keyword, is_type_func_name_keyword,
 };
-use squawk_rowan::{TextRange, TextSize, WalkEvent};
+use squawk_rowan::{TextRange, TextSize};
 pub(crate) fn validate(root: &SyntaxNode, errors: &mut Vec<SyntaxError>) {
+    validate_with(root, errors, |_, _| {});
+}
+
+pub(crate) fn validate_with(
+    root: &SyntaxNode,
+    errors: &mut Vec<SyntaxError>,
+    mut validate_node: impl FnMut(&SyntaxNode, &mut Vec<SyntaxError>),
+) {
     for token in root.descendant_tokens_of_kind(IDENT) {
         validate_unicode_esc_ident(&token, errors);
     }
     for node in root.descendants() {
+        validate_node(&node, errors);
         match_ast! {
             match node {
                 ast::Aggregate(it) => validate_aggregate_params(it.param_list(), errors),
@@ -163,33 +172,6 @@ pub(crate) fn validate(root: &SyntaxNode, errors: &mut Vec<SyntaxError>) {
                 ast::PartitionItem(it) => validate_index_elem(it.expr(), errors),
                 ast::ConflictIndexItem(it) => validate_index_elem(it.expr(), errors),
                 ast::PartitionForValuesWith(it) => validate_hash_partition_bounds(&it, errors),
-                ast::PercentType(it) => validate_plpgsql_percent_type(
-                    it.syntax(),
-                    it.percent_type_clause().and_then(|it| it.percent_token()),
-                    "`%type`",
-                    errors,
-                ),
-                ast::PlpgsqlBlock(it) => validate_plpgsql_block(&it, errors),
-                ast::PlpgsqlCaseStmt(it) => validate_no_bare_case(it.subject(), errors),
-                ast::PlpgsqlCompOptionPrintStrictParams(it) => {
-                    validate_print_strict_params(&it, errors);
-                },
-                ast::PlpgsqlCaseWhen(it) => validate_no_bare_case(it.cond(), errors),
-                ast::PlpgsqlElsifClause(it) => validate_no_bare_case(it.cond(), errors),
-                ast::PlpgsqlFetchStmt(it) => {
-                    validate_fetch_no_strict(it.into_clause(), errors);
-                    validate_fetch_single_row(&it, errors);
-                },
-                ast::PlpgsqlForCursorStmt(it) => validate_for_cursor_single_var(&it, errors),
-                ast::PlpgsqlForIStmt(it) => validate_for_i_single_var(&it, errors),
-                ast::PlpgsqlForQueryStmt(it) => validate_for_query_no_reverse(&it, errors),
-                ast::PlpgsqlIfStmt(it) => validate_no_bare_case(it.cond(), errors),
-                ast::PlpgsqlPercentRowtype(it) => validate_plpgsql_percent_type(
-                    it.syntax(),
-                    it.percent_token(),
-                    "`%rowtype`",
-                    errors,
-                ),
                 ast::RelationFromItem(it) => validate_relation_from_item(&it, errors),
                 ast::RelationNameRef(it) => validate_relation_name_ref(&it, errors),
                 ast::Copy(it) => validate_copy(&it, errors),
@@ -588,9 +570,12 @@ fn validate_name_ref(name_ref: &ast::NameRef, acc: &mut Vec<SyntaxError>) {
 }
 
 fn is_trigger_arg(arg: &SyntaxNode) -> bool {
-    arg.ancestors()
-        .nth(3)
-        .is_some_and(|node| node.kind() == CREATE_TRIGGER)
+    arg.parent()
+        .and_then(ast::ArgList::cast)
+        .and_then(|list| list.syntax().parent())
+        .and_then(ast::CallExpr::cast)
+        .and_then(|call| call.syntax().parent())
+        .is_some_and(|node| ast::CreateTrigger::can_cast(node.kind()))
 }
 
 // err: `create table left ()`
@@ -1340,170 +1325,6 @@ fn validate_atomic_body(it: &ast::AtomicBody, acc: &mut Vec<SyntaxError>) {
 // -- err
 // declare x U&"tbl" UESCAPE '!'%type;
 // declare x U&"tbl" UESCAPE '!'%rowtype;
-fn validate_plpgsql_percent_type(
-    syntax: &SyntaxNode,
-    percent: Option<SyntaxToken>,
-    percent_type: &str,
-    acc: &mut Vec<SyntaxError>,
-) {
-    if !syntax
-        .parent()
-        .is_some_and(|parent| matches!(parent.kind(), PLPGSQL_VAR_DECL | PLPGSQL_CURSOR_ARG))
-    {
-        return;
-    }
-    let has_uescape = syntax
-        .descendants_with_tokens()
-        .any(|element| element.kind() == UESCAPE_KW);
-    if !has_uescape {
-        return;
-    }
-    let Some(percent) = percent else {
-        return;
-    };
-    acc.push(SyntaxError::new(
-        format!("`uescape` is not allowed before {percent_type}"),
-        percent.text_range(),
-    ));
-}
-
-fn validate_plpgsql_block(it: &ast::PlpgsqlBlock, acc: &mut Vec<SyntaxError>) {
-    if it.semicolon_token().is_some()
-        || it
-            .syntax()
-            .parent()
-            .is_none_or(|parent| parent.kind() != PLPGSQL_BODY)
-    {
-        return;
-    }
-    acc.push(SyntaxError::new(
-        "missing semicolon after block",
-        TextRange::empty(it.syntax().text_range().end()),
-    ));
-}
-
-fn validate_print_strict_params(
-    it: &ast::PlpgsqlCompOptionPrintStrictParams,
-    acc: &mut Vec<SyntaxError>,
-) {
-    let Some(value) = it.option_value() else {
-        return;
-    };
-    let text = value.text();
-    if text != "on" && text != "off" {
-        acc.push(SyntaxError::new(
-            format!("unrecognized print_strict_params option {text}"),
-            value.syntax().text_range(),
-        ));
-    }
-}
-
-// -- err
-// fetch all from c into x;
-// fetch forward 2 from c into x;
-// -- ok
-// fetch forward from c into x;
-fn validate_fetch_single_row(it: &ast::PlpgsqlFetchStmt, acc: &mut Vec<SyntaxError>) {
-    let Some(direction) = it.direction() else {
-        return;
-    };
-    let multiple_rows = match &direction {
-        ast::CursorAction::All(_) | ast::CursorAction::Expr(_) => true,
-        ast::CursorAction::Forward(it) => it.all_token().is_some() || it.expr().is_some(),
-        ast::CursorAction::Backward(it) => it.all_token().is_some() || it.expr().is_some(),
-        _ => false,
-    };
-    if multiple_rows {
-        acc.push(SyntaxError::new(
-            "`fetch` statement cannot return multiple rows",
-            direction.syntax().text_range(),
-        ));
-    }
-}
-
-// -- err
-// fetch c into strict x;
-// -- ok
-// execute q into strict x;
-fn validate_fetch_no_strict(it: Option<ast::PlpgsqlIntoClause>, acc: &mut Vec<SyntaxError>) {
-    let Some(strict) = it.and_then(|it| it.strict_token()) else {
-        return;
-    };
-    acc.push(SyntaxError::new(
-        "`fetch` does not support `strict`",
-        strict.text_range(),
-    ));
-}
-
-// -- err
-// for i, j in 1..2 loop null; end loop;
-// -- ok
-// for i in 1..2 loop null; end loop;
-fn validate_for_i_single_var(it: &ast::PlpgsqlForIStmt, acc: &mut Vec<SyntaxError>) {
-    for var in it.vars().skip(1) {
-        acc.push(SyntaxError::new(
-            "integer `for` loop takes one variable",
-            var.syntax().text_range(),
-        ));
-    }
-}
-
-// -- err
-// for a, b in c loop null; end loop;
-// -- ok
-// for a in c loop null; end loop;
-fn validate_for_cursor_single_var(it: &ast::PlpgsqlForCursorStmt, acc: &mut Vec<SyntaxError>) {
-    for var in it.vars().skip(1) {
-        acc.push(SyntaxError::new(
-            "cursor `for` loop takes one variable",
-            var.syntax().text_range(),
-        ));
-    }
-}
-
-// -- err
-// for r in reverse select 1 loop null; end loop;
-// -- ok
-// for r in select 1 loop null; end loop;
-fn validate_for_query_no_reverse(it: &ast::PlpgsqlForQueryStmt, acc: &mut Vec<SyntaxError>) {
-    let Some(reverse) = it.reverse_token() else {
-        return;
-    };
-    acc.push(SyntaxError::new(
-        "cannot specify `reverse` in query `for` loop",
-        reverse.text_range(),
-    ));
-}
-
-// -- err
-// if case when a then 1 end then
-// -- ok
-// if (case when a then 1 end) then
-fn validate_no_bare_case(cond: Option<ast::PlpgsqlExpr>, acc: &mut Vec<SyntaxError>) {
-    let Some(cond) = cond else {
-        return;
-    };
-    let mut depth = 0i32;
-    let mut preorder = cond.syntax().preorder_with_tokens();
-    while let Some(event) = preorder.next() {
-        let WalkEvent::Enter(element) = event else {
-            continue;
-        };
-        match element.kind() {
-            L_PAREN | L_BRACK => depth += 1,
-            R_PAREN | R_BRACK => depth -= 1,
-            CASE_EXPR if depth == 0 => {
-                acc.push(SyntaxError::new(
-                    "`case` expression must be parenthesized",
-                    element.text_range(),
-                ));
-                preorder.skip_subtree();
-            }
-            _ => (),
-        }
-    }
-}
-
 fn validate_rule_stmt_list(it: &ast::RuleStmtList, acc: &mut Vec<SyntaxError>) {
     let mut stmts = it.rule_stmts().peekable();
     while let Some(stmt) = stmts.next() {

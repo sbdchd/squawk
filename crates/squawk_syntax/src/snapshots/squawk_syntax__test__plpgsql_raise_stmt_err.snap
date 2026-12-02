@@ -88,6 +88,132 @@ PLPGSQL@0..155
     WHITESPACE@150..151 "\n"
     END_KW@151..154 "end"
   WHITESPACE@154..155 "\n"
+---
+PLPGSQL@0..249
+  WHITESPACE@0..1 "\n"
+  PLPGSQL_BLOCK@1..248
+    BEGIN_KW@1..6 "begin"
+    WHITESPACE@6..9 "\n  "
+    PLPGSQL_BODY@9..196
+      PLPGSQL_RAISE_STMT@9..26
+        RAISE_KW@9..14 "raise"
+        WHITESPACE@14..15 " "
+        PLPGSQL_RAISE_LEVEL@15..21
+          NOTICE_KW@15..21 "notice"
+        WHITESPACE@21..22 " "
+        PLPGSQL_RAISE_MESSAGE@22..25
+          LITERAL@22..25
+            STRING@22..25 "'%'"
+        SEMICOLON@25..26 ";"
+      WHITESPACE@26..29 "\n  "
+      PLPGSQL_RAISE_STMT@29..63
+        RAISE_KW@29..34 "raise"
+        WHITESPACE@34..35 " "
+        PLPGSQL_RAISE_LEVEL@35..41
+          NOTICE_KW@35..41 "notice"
+        WHITESPACE@41..42 " "
+        PLPGSQL_RAISE_MESSAGE@42..59
+          LITERAL@42..59
+            STRING@42..59 "'no placeholders'"
+        COMMA@59..60 ","
+        WHITESPACE@60..61 " "
+        PLPGSQL_EXPR@61..62
+          TARGET_LIST@61..62
+            TARGET@61..62
+              LITERAL@61..62
+                INT_NUMBER@61..62 "1"
+        SEMICOLON@62..63 ";"
+      WHITESPACE@63..66 "\n  "
+      PLPGSQL_RAISE_STMT@66..87
+        RAISE_KW@66..71 "raise"
+        WHITESPACE@71..72 " "
+        PLPGSQL_RAISE_LEVEL@72..78
+          NOTICE_KW@72..78 "notice"
+        WHITESPACE@78..79 " "
+        PLPGSQL_RAISE_MESSAGE@79..83
+          LITERAL@79..83
+            STRING@79..83 "'%%'"
+        COMMA@83..84 ","
+        WHITESPACE@84..85 " "
+        PLPGSQL_EXPR@85..86
+          TARGET_LIST@85..86
+            TARGET@85..86
+              LITERAL@85..86
+                INT_NUMBER@85..86 "1"
+        SEMICOLON@86..87 ";"
+      WHITESPACE@87..90 "\n  "
+      PLPGSQL_RAISE_STMT@90..119
+        RAISE_KW@90..95 "raise"
+        WHITESPACE@95..96 " "
+        PLPGSQL_RAISE_LEVEL@96..102
+          NOTICE_KW@96..102 "notice"
+        WHITESPACE@102..103 " "
+        PLPGSQL_RAISE_MESSAGE@103..112
+          LITERAL@103..112
+            STRING@103..112 "'% and %'"
+        COMMA@112..113 ","
+        WHITESPACE@113..114 " "
+        PLPGSQL_EXPR@114..115
+          TARGET_LIST@114..115
+            TARGET@114..115
+              LITERAL@114..115
+                INT_NUMBER@114..115 "1"
+        COMMA@115..116 ","
+        WHITESPACE@116..117 " "
+        PLPGSQL_EXPR@117..118
+          TARGET_LIST@117..118
+            TARGET@117..118
+              LITERAL@117..118
+                INT_NUMBER@117..118 "2"
+        SEMICOLON@118..119 ";"
+      WHITESPACE@119..122 "\n  "
+      PLPGSQL_RAISE_STMT@122..144
+        RAISE_KW@122..127 "raise"
+        WHITESPACE@127..128 " "
+        PLPGSQL_CONDITION@128..143
+          SQLSTATE_KW@128..136 "sqlstate"
+          WHITESPACE@136..137 " "
+          STRING@137..143 "'1234'"
+        SEMICOLON@143..144 ";"
+      WHITESPACE@144..147 "\n  "
+      PLPGSQL_RAISE_STMT@147..170
+        RAISE_KW@147..152 "raise"
+        WHITESPACE@152..153 " "
+        PLPGSQL_CONDITION@153..169
+          SQLSTATE_KW@153..161 "sqlstate"
+          WHITESPACE@161..162 " "
+          STRING@162..169 "'abcde'"
+        SEMICOLON@169..170 ";"
+      WHITESPACE@170..173 "\n  "
+      PLPGSQL_RAISE_STMT@173..196
+        RAISE_KW@173..178 "raise"
+        WHITESPACE@178..179 " "
+        PLPGSQL_CONDITION@179..195
+          SQLSTATE_KW@179..187 "sqlstate"
+          WHITESPACE@187..188 " "
+          STRING@188..195 "'22012'"
+        SEMICOLON@195..196 ";"
+    WHITESPACE@196..197 "\n"
+    PLPGSQL_EXCEPTION_SECTION@197..244
+      EXCEPTION_KW@197..206 "exception"
+      WHITESPACE@206..209 "\n  "
+      PLPGSQL_EXCEPTION_HANDLER@209..244
+        WHEN_KW@209..213 "when"
+        WHITESPACE@213..214 " "
+        PLPGSQL_CONDITION@214..229
+          SQLSTATE_KW@214..222 "sqlstate"
+          WHITESPACE@222..223 " "
+          STRING@223..229 "'P000'"
+        WHITESPACE@229..230 " "
+        THEN_KW@230..234 "then"
+        WHITESPACE@234..239 "\n    "
+        PLPGSQL_BODY@239..244
+          PLPGSQL_NULL_STMT@239..244
+            NULL_KW@239..243 "null"
+            SEMICOLON@243..244 ";"
+    WHITESPACE@244..245 "\n"
+    END_KW@245..248 "end"
+  WHITESPACE@248..249 "\n"
 
 error[syntax-error]: unrecognized `raise` statement option
   ╭▸ 
@@ -117,3 +243,33 @@ error[syntax-error]: expected a condition name, found `;`
   ╭▸ 
 7 │   raise exception;
   ╰╴                 ━
+error[syntax-error]: `raise` message expects 1 parameter, found 0
+   ╭▸ 
+13 │   raise notice '%';
+   ╰╴               ━━━
+error[syntax-error]: `raise` message expects 0 parameters, found 1
+   ╭▸ 
+14 │   raise notice 'no placeholders', 1;
+   ╰╴               ━━━━━━━━━━━━━━━━━
+error[syntax-error]: `raise` message expects 0 parameters, found 1
+   ╭▸ 
+15 │   raise notice '%%', 1;
+   ╰╴               ━━━━
+error[syntax-error]: invalid SQLSTATE code `1234`
+   ╭▸ 
+17 │   raise sqlstate '1234';
+   │                  ━━━━━━
+   │
+   ╰ hint: SQLSTATE codes are five digits or uppercase letters
+error[syntax-error]: invalid SQLSTATE code `abcde`
+   ╭▸ 
+18 │   raise sqlstate 'abcde';
+   │                  ━━━━━━━
+   │
+   ╰ hint: SQLSTATE codes are five digits or uppercase letters
+error[syntax-error]: invalid SQLSTATE code `P000`
+   ╭▸ 
+21 │   when sqlstate 'P000' then
+   │                 ━━━━━━
+   │
+   ╰ hint: SQLSTATE codes are five digits or uppercase letters

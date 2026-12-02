@@ -279,6 +279,7 @@ fn generate_keyword_arrays(keyword_kinds: &KeywordKinds) -> String {
     let type_func_name_keywords = sorted(&keyword_kinds.type_func_name);
     let col_name_keywords = sorted(&keyword_kinds.col_name);
     let as_label_keywords = sorted(&keyword_kinds.as_label);
+    let plpgsql_unreserved_keywords = sorted(&keyword_kinds.plpgsql_unreserved);
 
     let output = reformat(
         quote! {
@@ -296,6 +297,10 @@ fn generate_keyword_arrays(keyword_kinds: &KeywordKinds) -> String {
 
             pub(crate) const AS_LABEL_KEYWORDS: &[&str] = &[
                 #(#as_label_keywords),*
+            ];
+
+            pub(crate) const PLPGSQL_UNRESERVED_KEYWORDS: &[&str] = &[
+                #(#plpgsql_unreserved_keywords),*
             ];
         }
         .to_string(),

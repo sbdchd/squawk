@@ -847,6 +847,9 @@ pub(crate) enum SemaError {
         name: Name,
         kind: TriggerFunctionKind,
     },
+    TriggerFunctionArgs {
+        kind: TriggerFunctionKind,
+    },
     OutParamResultType {
         expected: TyName,
         returns: Option<TextRange>,
@@ -1826,6 +1829,7 @@ impl SemaError {
             SemaError::KeywordArgType { .. } => DiagnosticKind::TypeMismatch,
             SemaError::QuantifiedNonArray { .. } => DiagnosticKind::TypeMismatch,
             SemaError::NonBoolComparison { .. } => DiagnosticKind::TypeMismatch,
+            SemaError::TriggerFunctionArgs { .. } => DiagnosticKind::InvalidFunctionDefinition,
             SemaError::TriggerReturnType { .. } | SemaError::OutParamResultType { .. } => {
                 DiagnosticKind::WrongReturnType
             }
@@ -2319,6 +2323,9 @@ impl SemaError {
             SemaError::TypedTableAlter { .. } => {
                 Some("use `alter ... cascade` to alter the typed tables too")
             }
+            SemaError::TriggerFunctionArgs {
+                kind: TriggerFunctionKind::Trigger,
+            } => Some("use `tg_nargs` and `tg_argv` to access the trigger's arguments"),
             SemaError::ConflictConstraintWithoutIndex => Some(
                 "only primary key, unique, and exclusion constraints can be used as arbiters",
             ),
@@ -2487,6 +2494,12 @@ impl SemaError {
     fn static_message(&self) -> Option<&'static str> {
         match *self {
             SemaError::CannotChangeDatabase => Some("current database cannot be changed"),
+            SemaError::TriggerFunctionArgs {
+                kind: TriggerFunctionKind::Trigger,
+            } => Some("trigger functions cannot have declared arguments"),
+            SemaError::TriggerFunctionArgs {
+                kind: TriggerFunctionKind::EventTrigger,
+            } => Some("event trigger functions cannot have declared arguments"),
             SemaError::PositionalAfterNamed => {
                 Some("positional argument cannot follow named argument")
             }
@@ -2924,6 +2937,7 @@ impl fmt::Display for ErrorMessage<'_> {
         let n = |name| self.names.resolve(name);
         match *self.error {
             SemaError::CannotChangeDatabase
+            | SemaError::TriggerFunctionArgs { .. }
             | SemaError::PositionalAfterNamed
             | SemaError::ValuesLengthMismatch
             | SemaError::InsertMoreExpressionsThanTargets

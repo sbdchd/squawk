@@ -1,4 +1,6 @@
-do $$
+create function f() returns int
+  language plpgsql
+  as $$
 declare
   return int := 1;
   next rec;

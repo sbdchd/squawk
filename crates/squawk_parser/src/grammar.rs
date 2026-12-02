@@ -6718,7 +6718,7 @@ const TARGET_LIST_START: TokenSet = TokenSet::new(&[STAR])
     .union(EXPR_FIRST)
     .union(TYPE_KEYWORDS);
 
-const LITERAL_FIRST: TokenSet = TokenSet::new(&[TRUE_KW, FALSE_KW, NULL_KW, DEFAULT_KW])
+pub(crate) const LITERAL_FIRST: TokenSet = TokenSet::new(&[TRUE_KW, FALSE_KW, NULL_KW, DEFAULT_KW])
     .union(NUMERIC_FIRST)
     .union(STRING_FIRST);
 
@@ -6768,7 +6768,7 @@ const LHS_FIRST: TokenSet = TokenSet::new(&[
 
 const IDENTS: TokenSet = TokenSet::new(&[IDENT]).union(FUNC_KEYWORDS);
 
-const FUNC_KEYWORDS: TokenSet = TokenSet::new(&[
+pub(crate) const FUNC_KEYWORDS: TokenSet = TokenSet::new(&[
     CURRENT_DATE_KW,
     CURRENT_TIME_KW,
     CURRENT_TIMESTAMP_KW,
