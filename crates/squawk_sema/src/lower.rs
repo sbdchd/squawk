@@ -15458,6 +15458,13 @@ impl Lowerer {
         }) {
             self.index.functions.set_window(id);
         }
+        if let Some(param_list) = create_function.param_list()
+            && create_function
+                .option_list()
+                .is_some_and(|options| is_language(&options, "plpgsql"))
+        {
+            self.check_trigger_function_args(id, &param_list);
+        }
         self.lower_routine_body(
             id,
             refs,
@@ -15465,6 +15472,30 @@ impl Lowerer {
             create_function.body(),
             create_function.sql_body(),
         );
+    }
+
+    fn check_trigger_function_args(&mut self, id: FunctionId, param_list: &ast::ParamList) {
+        let Function { ret, params, .. } = self.index.functions[id];
+        let Some(ret) = ret else {
+            return;
+        };
+        let kind = if Some(ret) == self.builtin_ty(BuiltinTy::Trigger) {
+            TriggerFunctionKind::Trigger
+        } else if Some(ret) == self.builtin_ty(BuiltinTy::EventTrigger) {
+            TriggerFunctionKind::EventTrigger
+        } else {
+            return;
+        };
+        if !params.is_empty()
+            && params
+                .iter()
+                .all(|param| match self.index.params[param].mode {
+                    ParamMode::In | ParamMode::Variadic => true,
+                    ParamMode::Out | ParamMode::InOut => false,
+                })
+        {
+            self.push_error(param_list.syntax(), SemaError::TriggerFunctionArgs { kind });
+        }
     }
 
     fn alloc_implicit_shell_type(&mut self, node: &SyntaxNode, path: &ast::PathRef) {
@@ -31937,14 +31968,17 @@ fn same_access_method(a: Option<AccessMethodId>, b: Option<AccessMethodId>) -> b
 }
 
 fn creates_shell_return_type(options: &ast::FuncOptionList) -> bool {
+    is_language(options, "c") || is_language(options, "internal")
+}
+
+fn is_language(options: &ast::FuncOptionList, name: &str) -> bool {
     options.options().any(|option| {
         matches!(
             option,
             ast::FuncOption::LanguageFuncOption(language)
-                if language.language_name().is_some_and(|language| {
-                    language.name.eq_ignore_ascii_case("c")
-                        || language.name.eq_ignore_ascii_case("internal")
-                })
+                if language
+                    .language_name()
+                    .is_some_and(|language| language.name.eq_ignore_ascii_case(name))
         )
     })
 }

@@ -31,7 +31,7 @@ fn create_trigger_unresolved() {
     assert_snapshot!(check("
 create trigger tr after insert on missing_table
   for each row execute function missing_fn();
-create function f(int) returns trigger language plpgsql as 'begin return new; end';
+create function f(int) returns trigger language c as 'lib', 'f';
 create table t (a int);
 create trigger tr after insert on t
   from missing_from
@@ -392,5 +392,51 @@ set constraints plain deferred;
        ╭▸ 
     18 │ set constraints plain deferred;
        ╰╴                ━━━━━
+    ");
+}
+
+#[test]
+fn trigger_function_args() {
+    assert_snapshot!(check("
+create function f1(a int) returns trigger
+  language plpgsql
+  as 'begin return null; end';
+
+create function f2(variadic a int[]) returns event_trigger
+  language plpgsql
+  as 'begin end';
+
+create function f3(inout a int) returns event_trigger
+  language plpgsql
+  as 'begin end';
+
+create function f4(a int) returns trigger
+  language c
+  as 'lib', 'f4';
+
+create function f5() returns trigger
+  language plpgsql
+  as 'begin return null; end';
+"), @"
+    error: trigger functions cannot have declared arguments
+      ╭▸ 
+    2 │ create function f1(a int) returns trigger
+      │                   ━━━━━━━
+      │
+      ╰ hint: use `tg_nargs` and `tg_argv` to access the trigger's arguments
+    error: event trigger functions cannot have declared arguments
+      ╭▸ 
+    6 │ create function f2(variadic a int[]) returns event_trigger
+      ╰╴                  ━━━━━━━━━━━━━━━━━━
+    error: function result type must be `int4` because of `out` parameters
+       ╭▸ 
+    10 │ create function f3(inout a int) returns event_trigger
+       │                                         ━━━━━━━━━━━━━
+       ╰╴
+    help: the `out` parameters already determine the result type
+       ╭╴
+    10 - create function f3(inout a int) returns event_trigger
+    10 + create function f3(inout a int)
+       ╰╴
     ");
 }
