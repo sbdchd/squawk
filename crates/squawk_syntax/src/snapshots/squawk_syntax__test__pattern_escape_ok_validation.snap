@@ -1,0 +1,147 @@
+---
+source: crates/squawk_syntax/src/test.rs
+input_file: crates/squawk_syntax/test_data/validation/pattern_escape_ok.sql
+---
+SOURCE_FILE@0..191
+  SELECT@0..36
+    SELECT_CLAUSE@0..35
+      SELECT_KW@0..6 "select"
+      WHITESPACE@6..7 " "
+      TARGET_LIST@7..35
+        TARGET@7..35
+          BIN_EXPR@7..35
+            LITERAL@7..10
+              STRING@7..10 "'a'"
+            WHITESPACE@10..11 " "
+            LIKE_KW@11..15 "like"
+            WHITESPACE@15..16 " "
+            BIN_EXPR@16..35
+              LITERAL@16..19
+                STRING@16..19 "'a'"
+              WHITESPACE@19..20 " "
+              ESCAPE_KW@20..26 "escape"
+              WHITESPACE@26..27 " "
+              BIN_EXPR@27..35
+                LITERAL@27..29
+                  STRING@27..29 "''"
+                WHITESPACE@29..30 " "
+                CUSTOM_OP@30..32
+                  PIPE@30..31 "|"
+                  PIPE@31..32 "|"
+                WHITESPACE@32..33 " "
+                LITERAL@33..35
+                  STRING@33..35 "''"
+    SEMICOLON@35..36 ";"
+  WHITESPACE@36..37 "\n"
+  SELECT@37..99
+    SELECT_CLAUSE@37..98
+      SELECT_KW@37..43 "select"
+      WHITESPACE@43..44 " "
+      TARGET_LIST@44..98
+        TARGET@44..98
+          BIN_EXPR@44..98
+            LITERAL@44..47
+              STRING@44..47 "'a'"
+            WHITESPACE@47..48 " "
+            NOT_ILIKE@48..57
+              NOT_KW@48..51 "not"
+              WHITESPACE@51..52 " "
+              ILIKE_KW@52..57 "ilike"
+            WHITESPACE@57..58 " "
+            BIN_EXPR@58..98
+              LITERAL@58..61
+                STRING@58..61 "'a'"
+              WHITESPACE@61..62 " "
+              ESCAPE_KW@62..68 "escape"
+              WHITESPACE@68..69 " "
+              BIN_EXPR@69..98
+                LITERAL@69..71
+                  STRING@69..71 "''"
+                WHITESPACE@71..72 " "
+                OPERATOR_CALL@72..95
+                  OPERATOR_KW@72..80 "operator"
+                  L_PAREN@80..81 "("
+                  OP@81..94
+                    PATH_REF@81..92
+                      PATH_REF@81..91
+                        PATH_SEGMENT_REF@81..91
+                          IDENT@81..91 "pg_catalog"
+                      DOT@91..92 "."
+                    CUSTOM_OP@92..94
+                      PIPE@92..93 "|"
+                      PIPE@93..94 "|"
+                  R_PAREN@94..95 ")"
+                WHITESPACE@95..96 " "
+                LITERAL@96..98
+                  STRING@96..98 "''"
+    SEMICOLON@98..99 ";"
+  WHITESPACE@99..100 "\n"
+  SELECT@100..151
+    SELECT_CLAUSE@100..150
+      SELECT_KW@100..106 "select"
+      WHITESPACE@106..107 " "
+      TARGET_LIST@107..150
+        TARGET@107..150
+          BIN_EXPR@107..150
+            BIN_EXPR@107..141
+              LITERAL@107..110
+                STRING@107..110 "'a'"
+              WHITESPACE@110..111 " "
+              SIMILAR_TO@111..121
+                SIMILAR_KW@111..118 "similar"
+                WHITESPACE@118..119 " "
+                TO_KW@119..121 "to"
+              WHITESPACE@121..122 " "
+              BIN_EXPR@122..141
+                LITERAL@122..125
+                  STRING@122..125 "'a'"
+                WHITESPACE@125..126 " "
+                ESCAPE_KW@126..132 "escape"
+                WHITESPACE@132..133 " "
+                BIN_EXPR@133..141
+                  LITERAL@133..135
+                    STRING@133..135 "''"
+                  WHITESPACE@135..136 " "
+                  CUSTOM_OP@136..138
+                    PIPE@136..137 "|"
+                    PIPE@137..138 "|"
+                  WHITESPACE@138..139 " "
+                  LITERAL@139..141
+                    STRING@139..141 "''"
+            WHITESPACE@141..142 " "
+            AND_KW@142..145 "and"
+            WHITESPACE@145..146 " "
+            LITERAL@146..150
+              TRUE_KW@146..150 "true"
+    SEMICOLON@150..151 ";"
+  WHITESPACE@151..152 "\n"
+  SELECT@152..190
+    SELECT_CLAUSE@152..189
+      SELECT_KW@152..158 "select"
+      WHITESPACE@158..159 " "
+      TARGET_LIST@159..189
+        TARGET@159..189
+          BIN_EXPR@159..189
+            LITERAL@159..162
+              STRING@159..162 "'a'"
+            WHITESPACE@162..163 " "
+            LIKE_KW@163..167 "like"
+            WHITESPACE@167..168 " "
+            BIN_EXPR@168..189
+              BIN_EXPR@168..178
+                LITERAL@168..171
+                  STRING@168..171 "'b'"
+                WHITESPACE@171..172 " "
+                CUSTOM_OP@172..174
+                  PIPE@172..173 "|"
+                  PIPE@173..174 "|"
+                WHITESPACE@174..175 " "
+                LITERAL@175..178
+                  STRING@175..178 "'c'"
+              WHITESPACE@178..179 " "
+              ESCAPE_KW@179..185 "escape"
+              WHITESPACE@185..186 " "
+              LITERAL@186..189
+                STRING@186..189 "'d'"
+    SEMICOLON@189..190 ";"
+  WHITESPACE@190..191 "\n"

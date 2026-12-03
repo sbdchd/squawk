@@ -699,6 +699,8 @@ pub enum SyntaxKind {
     ALTER_RULE,
     ALTER_SCHEMA,
     ALTER_SEQUENCE,
+    ALTER_SEQUENCE_CMD_LIST,
+    ALTER_SEQUENCE_OPTIONS,
     ALTER_SERVER,
     ALTER_SET_STATISTICS,
     ALTER_STATISTICS,
@@ -830,6 +832,7 @@ pub enum SyntaxKind {
     CONVERSION_REF,
     CONVERSION_RENAME_TO,
     COPY,
+    COPY_DELIMITERS,
     COPY_FROM,
     COPY_LEGACY_OPTION,
     COPY_OPTION,
@@ -906,6 +909,7 @@ pub enum SyntaxKind {
     DATABASE_OPTION_ENCODING,
     DATABASE_OPTION_GENERIC,
     DATABASE_OPTION_LIST,
+    DATABASE_OPTION_LOCATION,
     DATABASE_OPTION_OWNER,
     DATABASE_OPTION_TABLESPACE,
     DATABASE_OPTION_TEMPLATE,
@@ -1346,6 +1350,7 @@ pub enum SyntaxKind {
     NO_OTHERS,
     NO_PROPERTIES,
     NO_SCROLL,
+    NO_VALIDATOR_CLAUSE,
     NULLS_DISTINCT,
     NULLS_FIRST,
     NULLS_LAST,
@@ -2788,6 +2793,8 @@ impl SyntaxKind {
             | SyntaxKind::ALTER_RULE
             | SyntaxKind::ALTER_SCHEMA
             | SyntaxKind::ALTER_SEQUENCE
+            | SyntaxKind::ALTER_SEQUENCE_CMD_LIST
+            | SyntaxKind::ALTER_SEQUENCE_OPTIONS
             | SyntaxKind::ALTER_SERVER
             | SyntaxKind::ALTER_SET_STATISTICS
             | SyntaxKind::ALTER_STATISTICS
@@ -2919,6 +2926,7 @@ impl SyntaxKind {
             | SyntaxKind::CONVERSION_REF
             | SyntaxKind::CONVERSION_RENAME_TO
             | SyntaxKind::COPY
+            | SyntaxKind::COPY_DELIMITERS
             | SyntaxKind::COPY_FROM
             | SyntaxKind::COPY_LEGACY_OPTION
             | SyntaxKind::COPY_OPTION
@@ -2995,6 +3003,7 @@ impl SyntaxKind {
             | SyntaxKind::DATABASE_OPTION_ENCODING
             | SyntaxKind::DATABASE_OPTION_GENERIC
             | SyntaxKind::DATABASE_OPTION_LIST
+            | SyntaxKind::DATABASE_OPTION_LOCATION
             | SyntaxKind::DATABASE_OPTION_OWNER
             | SyntaxKind::DATABASE_OPTION_TABLESPACE
             | SyntaxKind::DATABASE_OPTION_TEMPLATE
@@ -3435,6 +3444,7 @@ impl SyntaxKind {
             | SyntaxKind::NO_OTHERS
             | SyntaxKind::NO_PROPERTIES
             | SyntaxKind::NO_SCROLL
+            | SyntaxKind::NO_VALIDATOR_CLAUSE
             | SyntaxKind::NULLS_DISTINCT
             | SyntaxKind::NULLS_FIRST
             | SyntaxKind::NULLS_LAST
@@ -6094,6 +6104,8 @@ impl std::fmt::Display for SyntaxKind {
             SyntaxKind::ALTER_RULE => "alter rule",
             SyntaxKind::ALTER_SCHEMA => "alter schema",
             SyntaxKind::ALTER_SEQUENCE => "alter sequence",
+            SyntaxKind::ALTER_SEQUENCE_CMD_LIST => "alter sequence cmd list",
+            SyntaxKind::ALTER_SEQUENCE_OPTIONS => "alter sequence options",
             SyntaxKind::ALTER_SERVER => "alter server",
             SyntaxKind::ALTER_SET_STATISTICS => "alter set statistics",
             SyntaxKind::ALTER_STATISTICS => "alter statistics",
@@ -6225,6 +6237,7 @@ impl std::fmt::Display for SyntaxKind {
             SyntaxKind::CONVERSION_REF => "conversion ref",
             SyntaxKind::CONVERSION_RENAME_TO => "conversion rename to",
             SyntaxKind::COPY => "copy",
+            SyntaxKind::COPY_DELIMITERS => "copy delimiters",
             SyntaxKind::COPY_FROM => "copy from",
             SyntaxKind::COPY_LEGACY_OPTION => "copy legacy option",
             SyntaxKind::COPY_OPTION => "copy option",
@@ -6301,6 +6314,7 @@ impl std::fmt::Display for SyntaxKind {
             SyntaxKind::DATABASE_OPTION_ENCODING => "database option encoding",
             SyntaxKind::DATABASE_OPTION_GENERIC => "database option generic",
             SyntaxKind::DATABASE_OPTION_LIST => "database option list",
+            SyntaxKind::DATABASE_OPTION_LOCATION => "database option location",
             SyntaxKind::DATABASE_OPTION_OWNER => "database option owner",
             SyntaxKind::DATABASE_OPTION_TABLESPACE => "database option tablespace",
             SyntaxKind::DATABASE_OPTION_TEMPLATE => "database option template",
@@ -6745,6 +6759,7 @@ impl std::fmt::Display for SyntaxKind {
             SyntaxKind::NO_OTHERS => "no others",
             SyntaxKind::NO_PROPERTIES => "no properties",
             SyntaxKind::NO_SCROLL => "no scroll",
+            SyntaxKind::NO_VALIDATOR_CLAUSE => "no validator clause",
             SyntaxKind::NULLS_DISTINCT => "nulls distinct",
             SyntaxKind::NULLS_FIRST => "nulls first",
             SyntaxKind::NULLS_LAST => "nulls last",

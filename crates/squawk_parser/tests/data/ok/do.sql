@@ -13,3 +13,7 @@ do language plpgsql 'select 1';
 
 
 do language 'plpgsql' 'begin end';
+
+do language U&'plpgsql' 'begin end';
+
+do language e'plpgsql' 'begin end';

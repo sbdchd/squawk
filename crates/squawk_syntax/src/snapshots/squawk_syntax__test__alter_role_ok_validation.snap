@@ -1,0 +1,50 @@
+---
+source: crates/squawk_syntax/src/test.rs
+input_file: crates/squawk_syntax/test_data/validation/alter_role_ok.sql
+---
+SOURCE_FILE@0..56
+  ALTER_ROLE@0..22
+    ALTER_KW@0..5 "alter"
+    WHITESPACE@5..6 " "
+    ROLE_KW@6..10 "role"
+    WHITESPACE@10..11 " "
+    ROLE_REF@11..13
+      ROLE_NAME_REF@11..13
+        IDENT@11..13 "r1"
+    WHITESPACE@13..14 " "
+    ROLE_OPTION_LIST@14..21
+      ROLE_OPTION_USER@14..21
+        USER_KW@14..18 "user"
+        WHITESPACE@18..19 " "
+        ROLE_REF_LIST@19..21
+          ROLE_REF@19..21
+            ROLE_NAME_REF@19..21
+              IDENT@19..21 "r2"
+    SEMICOLON@21..22 ";"
+  WHITESPACE@22..24 "\n\n"
+  ALTER_ROLE@24..55
+    ALTER_KW@24..29 "alter"
+    WHITESPACE@29..30 " "
+    ROLE_KW@30..34 "role"
+    WHITESPACE@34..35 " "
+    ROLE_REF@35..37
+      ROLE_NAME_REF@35..37
+        IDENT@35..37 "r1"
+    WHITESPACE@37..38 " "
+    ROLE_OPTION_LIST@38..54
+      WITH_KW@38..42 "with"
+      WHITESPACE@42..43 " "
+      ROLE_OPTION_USER@43..54
+        USER_KW@43..47 "user"
+        WHITESPACE@47..48 " "
+        ROLE_REF_LIST@48..54
+          ROLE_REF@48..50
+            ROLE_NAME_REF@48..50
+              IDENT@48..50 "r2"
+          COMMA@50..51 ","
+          WHITESPACE@51..52 " "
+          ROLE_REF@52..54
+            ROLE_NAME_REF@52..54
+              IDENT@52..54 "r3"
+    SEMICOLON@54..55 ";"
+  WHITESPACE@55..56 "\n"

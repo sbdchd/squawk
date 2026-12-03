@@ -2734,6 +2734,19 @@ fn build_copy<'a>(ctx: &Ctx, copy: &ast::Copy) -> Doc<'a> {
         doc = doc.append(line_before(direction.syntax()).append(build_copy_direction(direction)));
     }
 
+    if let Some(delimiters) = copy.copy_delimiters() {
+        let mut delimiters_doc = build_keyword_tokens([
+            (delimiters.using_token(), "using"),
+            (delimiters.delimiters_token(), "delimiters"),
+        ]);
+        if let Some(literal) = delimiters.literal() {
+            delimiters_doc = delimiters_doc
+                .append(space_before(literal.syntax()))
+                .append(build_literal(&literal));
+        }
+        doc = doc.append(line_before(delimiters.syntax()).append(delimiters_doc));
+    }
+
     let has_with = copy.with_token().is_some();
     if let Some(with) = copy.with_token() {
         doc = doc.append(line_before(&with)).append(Doc::text("with"));
@@ -3171,10 +3184,10 @@ fn build_alter_view<'a>(ctx: &Ctx, stmt: &ast::AlterView) -> Doc<'a> {
             .append(Doc::space())
             .append(build_extension_path_value(&view));
     }
-    if let Some(action) = stmt.action() {
-        doc = append_nested_node(ctx, doc, action, |value| {
-            build_alter_view_action(ctx, &value)
-        });
+    if let Some(actions) = build_comma_separated_nodes(stmt.actions(), |action| {
+        build_alter_view_action(ctx, action)
+    }) {
+        doc = doc.append(Doc::line_or_space().append(actions).nest(ctx.indent));
     }
     doc.group().append(build_semicolon(stmt.semicolon_token()))
 }
@@ -4718,6 +4731,9 @@ fn build_statistics_from_table<'a>(ctx: &Ctx, from: &ast::FromTable) -> Doc<'a> 
             .append(Doc::space())
             .append(build_extension_path_value(&table));
     }
+    if let Some(star) = from.star_token() {
+        doc = doc.append(space_before(&star)).append(Doc::text("*"));
+    }
     doc.append(build_from_alias(ctx, from.from_alias()))
 }
 
@@ -4921,6 +4937,17 @@ fn build_create_language<'a>(ctx: &Ctx, stmt: &ast::CreateLanguage) -> Doc<'a> {
                 "validator",
                 validator.function_name_ref(),
             ),
+        );
+    }
+    if let Some(no_validator) = stmt.no_validator_clause() {
+        doc = append_nested_clause(
+            ctx,
+            doc,
+            no_validator.syntax(),
+            build_keyword_tokens([
+                (no_validator.no_token(), "no"),
+                (no_validator.validator_token(), "validator"),
+            ]),
         );
     }
     doc.group().append(build_semicolon(stmt.semicolon_token()))
@@ -7242,12 +7269,10 @@ fn build_create_table<'a>(ctx: &Ctx, create_table: &ast::CreateTable) -> Doc<'a>
     }
 
     if let Some(of_type) = create_table.of_type() {
-        let mut of_type_doc = leading_comments(of_type.syntax()).append(Doc::text("of"));
-        if let Some(ty) = of_type.ty() {
-            of_type_doc = of_type_doc
-                .append(space_before(ty.syntax()))
-                .append(build_type(ctx, &ty));
-        }
+        let of_type_doc = append_commented_path_ref(
+            leading_comments(of_type.syntax()).append(Doc::text("of")),
+            of_type.type_name_ref(),
+        );
         doc = doc.append(Doc::hard_line().append(of_type_doc).nest(ctx.indent));
     }
 
@@ -9789,13 +9814,7 @@ fn build_alter_foreign_table_action<'a>(ctx: &Ctx, action: &ast::AlterTableActio
             build_keyword_tokens([(node.not_token(), "not"), (node.of_token(), "of")])
         }
         ast::AlterTableAction::OfType(node) => {
-            let mut doc = Doc::text("of");
-            if let Some(ty) = node.ty() {
-                doc = doc
-                    .append(space_before(ty.syntax()))
-                    .append(build_type(ctx, &ty));
-            }
-            doc
+            append_commented_path_ref(Doc::text("of"), node.type_name_ref())
         }
         ast::AlterTableAction::OptionItemList(node) => build_option_item_list(ctx, node),
         ast::AlterTableAction::OwnerTo(node) => build_owner_to(node),
@@ -10475,35 +10494,62 @@ fn build_alter_sequence<'a>(ctx: &Ctx, stmt: &ast::AlterSequence) -> Doc<'a> {
     }
     doc = append_if_exists(doc, stmt.if_exists());
     doc = append_commented_path_ref(doc, stmt.sequence_ref());
-    for action in stmt.actions() {
-        let part = leading_comments(action.syntax());
-        let part = part.append(match action {
-            ast::AlterSequenceAction::OwnerTo(owner) => build_owner_to(&owner),
-            ast::AlterSequenceAction::SequenceRenameTo(rename) => {
-                let target = rename.sequence().map(|sequence| {
-                    leading_comments(sequence.syntax()).append(
-                        sequence
-                            .path()
-                            .map(|path| build_path(&path))
-                            .unwrap_or_else(Doc::nil),
-                    )
-                });
-                build_rename_to(rename.to_token(), target)
+    match stmt.action() {
+        Some(ast::AlterSequenceAction::AlterSequenceOptions(options)) => {
+            let mut leading = leading_comments(options.syntax());
+            for option in options.sequence_options() {
+                let part = leading
+                    .append(leading_comments(option.syntax()))
+                    .append(build_sequence_option(ctx, option));
+                leading = Doc::nil();
+                doc = doc.append(Doc::line_or_space().append(part).nest(ctx.indent));
             }
-            ast::AlterSequenceAction::SetLogged(action) => build_keyword_tokens([
-                (action.set_token(), "set"),
-                (action.logged_token(), "logged"),
-            ]),
-            ast::AlterSequenceAction::SetSchema(action) => build_set_schema(&action),
-            ast::AlterSequenceAction::SetUnlogged(action) => build_keyword_tokens([
-                (action.set_token(), "set"),
-                (action.unlogged_token(), "unlogged"),
-            ]),
-            ast::AlterSequenceAction::SequenceOption(option) => build_sequence_option(ctx, option),
-        });
-        doc = doc.append(Doc::line_or_space().append(part).nest(ctx.indent));
+        }
+        Some(ast::AlterSequenceAction::AlterSequenceCmdList(cmds)) => {
+            let leading = leading_comments(cmds.syntax());
+            if let Some(cmds) =
+                build_comma_separated_nodes(cmds.alter_sequence_cmds(), build_alter_sequence_cmd)
+            {
+                doc = doc.append(
+                    Doc::line_or_space()
+                        .append(leading)
+                        .append(cmds)
+                        .nest(ctx.indent),
+                );
+            }
+        }
+        Some(ast::AlterSequenceAction::SequenceRenameTo(rename)) => {
+            let target = rename.sequence().map(|sequence| {
+                leading_comments(sequence.syntax()).append(
+                    sequence
+                        .path()
+                        .map(|path| build_path(&path))
+                        .unwrap_or_else(Doc::nil),
+                )
+            });
+            let part = leading_comments(rename.syntax())
+                .append(build_rename_to(rename.to_token(), target));
+            doc = doc.append(Doc::line_or_space().append(part).nest(ctx.indent));
+        }
+        Some(ast::AlterSequenceAction::SetSchema(set_schema)) => {
+            let part = leading_comments(set_schema.syntax()).append(build_set_schema(&set_schema));
+            doc = doc.append(Doc::line_or_space().append(part).nest(ctx.indent));
+        }
+        None => {}
     }
     doc.group().append(build_semicolon(stmt.semicolon_token()))
+}
+
+fn build_alter_sequence_cmd<'a>(cmd: &ast::AlterSequenceCmd) -> Doc<'a> {
+    match cmd {
+        ast::AlterSequenceCmd::OwnerTo(owner) => build_owner_to(owner),
+        ast::AlterSequenceCmd::SetLogged(cmd) => {
+            build_keyword_tokens([(cmd.set_token(), "set"), (cmd.logged_token(), "logged")])
+        }
+        ast::AlterSequenceCmd::SetUnlogged(cmd) => {
+            build_keyword_tokens([(cmd.set_token(), "set"), (cmd.unlogged_token(), "unlogged")])
+        }
+    }
 }
 
 fn build_alter_server<'a>(ctx: &Ctx, stmt: &ast::AlterServer) -> Doc<'a> {
@@ -12060,10 +12106,10 @@ fn build_alter_index<'a>(ctx: &Ctx, stmt: &ast::AlterIndex) -> Doc<'a> {
     } else {
         doc = append_if_exists(doc, stmt.if_exists());
         doc = append_commented_path_ref(doc, stmt.index_ref());
-        if let Some(action) = stmt.action() {
-            doc = append_nested_node(ctx, doc, action, |value| {
-                build_alter_index_action(ctx, value)
-            });
+        if let Some(actions) = build_comma_separated_nodes(stmt.actions(), |action| {
+            build_alter_index_action(ctx, action.clone())
+        }) {
+            doc = doc.append(Doc::line_or_space().append(actions).nest(ctx.indent));
         }
     }
     doc.group().append(build_semicolon(stmt.semicolon_token()))
@@ -12143,6 +12189,7 @@ fn build_alter_index_action<'a>(ctx: &Ctx, action: ast::AlterIndexAction) -> Doc
         }
         ast::AlterIndexAction::SetOptions(action) => build_set_options(ctx, &action),
         ast::AlterIndexAction::SetTablespace(action) => build_set_tablespace(&action),
+        ast::AlterIndexAction::OwnerTo(action) => build_owner_to(&action),
     }
 }
 
@@ -12975,6 +13022,16 @@ fn build_database_option<'a>(ctx: &Ctx, option: ast::DatabaseOption) -> Doc<'a> 
         ast::DatabaseOption::DatabaseOptionGeneric(option) => build_database_option_assignment(
             ctx,
             build_name(option.syntax()),
+            option.eq_token(),
+            option.expr(),
+            option.default_token(),
+            option
+                .config_value_name()
+                .map(|value| build_commented_name(&value)),
+        ),
+        ast::DatabaseOption::DatabaseOptionLocation(option) => build_database_option_assignment(
+            ctx,
+            Doc::text("location"),
             option.eq_token(),
             option.expr(),
             option.default_token(),

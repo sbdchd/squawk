@@ -833,4 +833,61 @@ SOURCE_FILE
       COPY_STDIN
         STDIN_KW "stdin"
     SEMICOLON ";"
+  WHITESPACE "\n\n"
+  COPY
+    COPY_KW "copy"
+    WHITESPACE " "
+    COPY_TABLE
+      TABLE_NAME_REF
+        PATH_REF
+          PATH_SEGMENT_REF
+            IDENT "t"
+    WHITESPACE " "
+    COPY_TO
+      TO_KW "to"
+      WHITESPACE " "
+      COPY_PROGRAM
+        LITERAL
+          STRING "'/dev/null'"
+    WHITESPACE " "
+    COPY_DELIMITERS
+      DELIMITERS_KW "delimiters"
+      WHITESPACE " "
+      LITERAL
+        STRING "'|'"
+    SEMICOLON ";"
+  WHITESPACE "\n\n"
+  COPY
+    COPY_KW "copy"
+    WHITESPACE " "
+    COPY_TABLE
+      TABLE_NAME_REF
+        PATH_REF
+          PATH_SEGMENT_REF
+            IDENT "t"
+    WHITESPACE " "
+    COPY_FROM
+      FROM_KW "from"
+      WHITESPACE " "
+      COPY_STDIN
+        STDIN_KW "stdin"
+    WHITESPACE " "
+    COPY_DELIMITERS
+      USING_KW "using"
+      WHITESPACE " "
+      DELIMITERS_KW "delimiters"
+      WHITESPACE " "
+      LITERAL
+        STRING "'|'"
+    WHITESPACE " "
+    WITH_KW "with"
+    WHITESPACE " "
+    COPY_LEGACY_OPTION
+      NULL_KW "null"
+      WHITESPACE " "
+      AS_KW "as"
+      WHITESPACE " "
+      LITERAL
+        STRING "'x'"
+    SEMICOLON ";"
   WHITESPACE "\n"

@@ -3268,7 +3268,7 @@ SOURCE_FILE
     OF_TYPE
       OF_KW "of"
       WHITESPACE " "
-      PATH_TYPE
+      TYPE_NAME_REF
         PATH_REF
           PATH_REF
             PATH_SEGMENT_REF
@@ -3293,7 +3293,7 @@ SOURCE_FILE
     OF_TYPE
       OF_KW "of"
       WHITESPACE " "
-      PATH_TYPE
+      TYPE_NAME_REF
         PATH_REF
           PATH_REF
             PATH_SEGMENT_REF

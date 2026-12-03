@@ -1,0 +1,63 @@
+---
+source: crates/squawk_syntax/src/test.rs
+input_file: crates/squawk_syntax/test_data/validation/typed_table_ok.sql
+---
+SOURCE_FILE@0..82
+  CREATE_TABLE@0..27
+    CREATE_KW@0..6 "create"
+    WHITESPACE@6..7 " "
+    TABLE_KW@7..12 "table"
+    WHITESPACE@12..13 " "
+    TABLE_NAME@13..14
+      PATH@13..14
+        PATH_SEGMENT@13..14
+          IDENT@13..14 "t"
+    WHITESPACE@14..15 " "
+    OF_TYPE@15..26
+      OF_KW@15..17 "of"
+      WHITESPACE@17..18 " "
+      TYPE_NAME_REF@18..26
+        PATH_REF@18..26
+          PATH_SEGMENT_REF@18..26
+            COALESCE_KW@18..26 "coalesce"
+    SEMICOLON@26..27 ";"
+  WHITESPACE@27..28 "\n"
+  ALTER_TABLE@28..54
+    ALTER_KW@28..33 "alter"
+    WHITESPACE@33..34 " "
+    TABLE_KW@34..39 "table"
+    WHITESPACE@39..40 " "
+    TABLE_RELATION_NAME@40..41
+      TABLE_NAME_REF@40..41
+        PATH_REF@40..41
+          PATH_SEGMENT_REF@40..41
+            IDENT@40..41 "t"
+    WHITESPACE@41..42 " "
+    OF_TYPE@42..53
+      OF_KW@42..44 "of"
+      WHITESPACE@44..45 " "
+      TYPE_NAME_REF@45..53
+        PATH_REF@45..53
+          PATH_SEGMENT_REF@45..53
+            COALESCE_KW@45..53 "coalesce"
+    SEMICOLON@53..54 ";"
+  WHITESPACE@54..55 "\n"
+  CREATE_TABLE@55..81
+    CREATE_KW@55..61 "create"
+    WHITESPACE@61..62 " "
+    TABLE_KW@62..67 "table"
+    WHITESPACE@67..68 " "
+    TABLE_NAME@68..69
+      PATH@68..69
+        PATH_SEGMENT@68..69
+          IDENT@68..69 "t"
+    WHITESPACE@69..70 " "
+    OF_TYPE@70..80
+      OF_KW@70..72 "of"
+      WHITESPACE@72..73 " "
+      TYPE_NAME_REF@73..80
+        PATH_REF@73..80
+          PATH_SEGMENT_REF@73..80
+            NUMERIC_KW@73..80 "numeric"
+    SEMICOLON@80..81 ";"
+  WHITESPACE@81..82 "\n"

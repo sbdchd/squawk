@@ -17,3 +17,5 @@ CREATE STATISTICS s3 (ndistinct) ON date_trunc('month', a), date_trunc('day', a)
 
 
 create statistics on operator(x => 1, y => 2) from x;
+
+create statistics s on a, b from t *;

@@ -37,7 +37,7 @@ pub(crate) fn renaming_column(ctx: &mut Linter, file: &ast::SourceFile) {
                 }
             }
             ast::Stmt::AlterView(view) => {
-                if let Some(ast::AlterViewAction::RenameColumn(node)) = view.action() {
+                if let Some(ast::AlterViewAction::RenameColumn(node)) = view.actions().next() {
                     ctx.report(Violation::for_node(
                         Rule::RenamingColumn,
                         "renaming a column may break existing clients".into(),

@@ -72,3 +72,7 @@ copy t from stdin with (default ('x'));
 copy t from stdin with (format ('csv', off, on, true, false));
 
 copy x to stdin;
+
+copy t to '/dev/null' delimiters '|';
+
+copy t from stdin using delimiters '|' with null as 'x';

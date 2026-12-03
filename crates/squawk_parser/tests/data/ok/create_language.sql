@@ -11,3 +11,5 @@ create or replace trusted procedural language l
 create trusted language l;
 create trusted procedural language l;
 create procedural language l;
+
+create language l handler plpgsql_call_handler no validator;

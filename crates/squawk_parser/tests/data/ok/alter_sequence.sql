@@ -39,3 +39,5 @@ alter sequence s
 alter sequence s
   set schema x;
 
+-- action list
+alter sequence s owner to current_user, set logged;

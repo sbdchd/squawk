@@ -25,24 +25,24 @@ pub(super) fn check_table_action(ctx: &mut Linter, action: &ast::AlterTableActio
 }
 
 pub(super) fn check_sequence(ctx: &mut Linter, seq: &ast::AlterSequence) {
-    for action in seq.actions() {
-        if let ast::AlterSequenceAction::SequenceOption(option) = action {
-            if matches!(
-                option,
-                ast::SequenceOption::OptionOwnedBy(_)
-                    | ast::SequenceOption::OptionLogged(_)
-                    | ast::SequenceOption::OptionUnlogged(_)
-                    | ast::SequenceOption::OptionSequenceName(_)
-            ) {
-                continue;
-            }
-            ctx.report(Violation::for_node(
-                Rule::BanAlterSequenceValues,
-                "changing a sequence option can change values generated for existing clients"
-                    .into(),
-                option.syntax(),
-            ));
+    let Some(ast::AlterSequenceAction::AlterSequenceOptions(options)) = seq.action() else {
+        return;
+    };
+    for option in options.sequence_options() {
+        if matches!(
+            option,
+            ast::SequenceOption::OptionOwnedBy(_)
+                | ast::SequenceOption::OptionLogged(_)
+                | ast::SequenceOption::OptionUnlogged(_)
+                | ast::SequenceOption::OptionSequenceName(_)
+        ) {
+            continue;
         }
+        ctx.report(Violation::for_node(
+            Rule::BanAlterSequenceValues,
+            "changing a sequence option can change values generated for existing clients".into(),
+            option.syntax(),
+        ));
     }
 }
 

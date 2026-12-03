@@ -202,4 +202,40 @@ SOURCE_FILE
           LITERAL
             INT_NUMBER "1"
     SEMICOLON ";"
+  WHITESPACE "\n\n"
+  CREATE_DATABASE
+    CREATE_KW "create"
+    WHITESPACE " "
+    DATABASE_KW "database"
+    WHITESPACE " "
+    DATABASE
+      IDENT "d"
+    WHITESPACE " "
+    DATABASE_OPTION_LIST
+      DATABASE_OPTION_LOCATION
+        LOCATION_KW "location"
+        WHITESPACE " "
+        LITERAL
+          STRING "'x'"
+    SEMICOLON ";"
+  WHITESPACE "\n\n"
+  CREATE_DATABASE
+    CREATE_KW "create"
+    WHITESPACE " "
+    DATABASE_KW "database"
+    WHITESPACE " "
+    DATABASE
+      IDENT "d"
+    WHITESPACE " "
+    DATABASE_OPTION_LIST
+      WITH_KW "with"
+      WHITESPACE " "
+      DATABASE_OPTION_LOCATION
+        LOCATION_KW "location"
+        WHITESPACE " "
+        EQ "="
+        WHITESPACE " "
+        LITERAL
+          STRING "'x'"
+    SEMICOLON ";"
   WHITESPACE "\n"

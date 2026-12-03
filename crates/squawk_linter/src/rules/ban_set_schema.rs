@@ -35,9 +35,7 @@ pub(crate) fn ban_set_schema(ctx: &mut Linter, file: &ast::SourceFile) {
                 }
             }
             ast::Stmt::AlterView(node) => {
-                if let Some(action) = node.action()
-                    && let ast::AlterViewAction::SetSchema(node) = action
-                {
+                if let Some(ast::AlterViewAction::SetSchema(node)) = node.actions().next() {
                     ctx.report(Violation::for_node(
                         Rule::BanSetSchema,
                         "moving an object to another schema may break existing clients".into(),
@@ -115,14 +113,12 @@ pub(crate) fn ban_set_schema(ctx: &mut Linter, file: &ast::SourceFile) {
                 }
             }
             ast::Stmt::AlterSequence(node) => {
-                for action in node.actions() {
-                    if let ast::AlterSequenceAction::SetSchema(node) = action {
-                        ctx.report(Violation::for_node(
-                            Rule::BanSetSchema,
-                            "moving an object to another schema may break existing clients".into(),
-                            node.syntax(),
-                        ));
-                    }
+                if let Some(ast::AlterSequenceAction::SetSchema(node)) = node.action() {
+                    ctx.report(Violation::for_node(
+                        Rule::BanSetSchema,
+                        "moving an object to another schema may break existing clients".into(),
+                        node.syntax(),
+                    ));
                 }
             }
             ast::Stmt::AlterDomain(node) => {

@@ -64,15 +64,17 @@ pub(crate) fn visit_default_actions(file: &ast::SourceFile, mut visit: impl FnMu
                 _ => (),
             },
             ast::Stmt::AlterView(view) => {
-                if let Some(ast::AlterViewAction::AlterViewColumn(column)) = view.action() {
-                    match column.alter_view_column_action() {
-                        Some(ast::AlterViewColumnAction::SetDefault(node)) => {
-                            visit(DefaultAction::SetColumn(node));
+                for action in view.actions() {
+                    if let ast::AlterViewAction::AlterViewColumn(column) = action {
+                        match column.alter_view_column_action() {
+                            Some(ast::AlterViewColumnAction::SetDefault(node)) => {
+                                visit(DefaultAction::SetColumn(node));
+                            }
+                            Some(ast::AlterViewColumnAction::DropDefault(node)) => {
+                                visit(DefaultAction::DropColumn(node));
+                            }
+                            None => (),
                         }
-                        Some(ast::AlterViewColumnAction::DropDefault(node)) => {
-                            visit(DefaultAction::DropColumn(node));
-                        }
-                        None => (),
                     }
                 }
             }

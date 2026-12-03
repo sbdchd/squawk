@@ -138,6 +138,7 @@ fn fold_kind(kind: SyntaxKind) -> Option<FoldKind> {
         SyntaxKind::WHERE_CLAUSE => Some(FoldKind::WhereClause),
         SyntaxKind::WHEN_CLAUSE_LIST
         | SyntaxKind::ALTER_OPTION_LIST
+        | SyntaxKind::ALTER_SEQUENCE_CMD_LIST
         | SyntaxKind::ALTER_TYPE_ATTRIBUTE_ACTION_LIST
         | SyntaxKind::ATTRIBUTE_LIST
         | SyntaxKind::ATOMIC_BODY

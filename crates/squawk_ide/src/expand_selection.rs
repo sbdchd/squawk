@@ -36,6 +36,7 @@ use squawk_syntax::{
 
 const DELIMITED_LIST_KINDS: &[SyntaxKind] = &[
     SyntaxKind::ALTER_OPTION_LIST,
+    SyntaxKind::ALTER_SEQUENCE_CMD_LIST,
     SyntaxKind::ALTER_TYPE_ATTRIBUTE_ACTION_LIST,
     SyntaxKind::ARG_LIST,
     SyntaxKind::ATTRIBUTE_LIST,

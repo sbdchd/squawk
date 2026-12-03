@@ -25,3 +25,7 @@ create database d
 create database x connection limit -1;
 
 create database x x = + 1;
+
+create database d location 'x';
+
+create database d with location = 'x';

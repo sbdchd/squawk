@@ -40,3 +40,5 @@ create trigger tr after update on t
   execute function tf();
 
 create trigger tr before insert on t for each row execute procedure f(natural, x);
+
+create trigger tr before insert on t for each row execute function f(, 'a');
