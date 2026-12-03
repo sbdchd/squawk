@@ -2,7 +2,7 @@
 source: crates/squawk_syntax/src/test.rs
 input_file: crates/squawk_syntax/test_data/validation/create_domain.sql
 ---
-SOURCE_FILE@0..55
+SOURCE_FILE@0..134
   CREATE_DOMAIN@0..54
     CREATE_KW@0..6 "create"
     WHITESPACE@6..7 " "
@@ -39,9 +39,47 @@ SOURCE_FILE@0..55
         WHITESPACE@44..45 " "
         ENFORCED_KW@45..53 "enforced"
     SEMICOLON@53..54 ";"
-  WHITESPACE@54..55 "\n"
+  WHITESPACE@54..56 "\n\n"
+  COMMENT@56..83 "-- multiple collate c ..."
+  WHITESPACE@83..84 "\n"
+  CREATE_DOMAIN@84..133
+    CREATE_KW@84..90 "create"
+    WHITESPACE@90..91 " "
+    DOMAIN_KW@91..97 "domain"
+    WHITESPACE@97..98 " "
+    DOMAIN@98..99
+      PATH@98..99
+        PATH_SEGMENT@98..99
+          IDENT@98..99 "d"
+    WHITESPACE@99..100 " "
+    PATH_TYPE@100..104
+      PATH_REF@100..104
+        PATH_SEGMENT_REF@100..104
+          TEXT_KW@100..104 "text"
+    WHITESPACE@104..105 " "
+    COLLATE@105..116
+      COLLATE_KW@105..112 "collate"
+      WHITESPACE@112..113 " "
+      COLLATION_REF@113..116
+        PATH_REF@113..116
+          PATH_SEGMENT_REF@113..116
+            IDENT@113..116 "\"C\""
+    WHITESPACE@116..117 " "
+    COLLATE@117..132
+      COLLATE_KW@117..124 "collate"
+      WHITESPACE@124..125 " "
+      COLLATION_REF@125..132
+        PATH_REF@125..132
+          PATH_SEGMENT_REF@125..132
+            IDENT@125..132 "\"POSIX\""
+    SEMICOLON@132..133 ";"
+  WHITESPACE@133..134 "\n"
 
 error[syntax-error]: `enforced` and `not enforced` aren't supported here
   ╭▸ 
 1 │ create domain d as int check (value > 0) not enforced;
   ╰╴                                         ━━━━━━━━━━━━
+error[syntax-error]: multiple `collate` clauses aren't allowed
+  ╭▸ 
+4 │ create domain d text collate "C" collate "POSIX";
+  ╰╴                                 ━━━━━━━━━━━━━━━

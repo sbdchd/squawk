@@ -103,6 +103,21 @@ pub(crate) fn validate_with(
                         ));
                     }
                 },
+                ast::CreateDomain(it) => {
+                    for collate in it
+                        .domain_qualifiers()
+                        .filter_map(|qualifier| match qualifier {
+                            ast::DomainQualifier::Collate(collate) => Some(collate),
+                            ast::DomainQualifier::Constraint(_) => None,
+                        })
+                        .skip(1)
+                    {
+                        errors.push(SyntaxError::new(
+                            "multiple `collate` clauses aren't allowed",
+                            collate.syntax().text_range(),
+                        ));
+                    }
+                },
                 ast::ParamList(it) => validate_ordered_set_variadic(&it, errors),
                 ast::ForeignKeyColumnList(it) => {
                     if let Some(period) = it.period_column()
