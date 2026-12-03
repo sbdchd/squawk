@@ -207,6 +207,18 @@ pub(crate) fn validate_with(
                     }
                 },
                 ast::JsonObjectFn(it) => validate_json_object_fn(&it, errors),
+                ast::JsonKeyValue(it) => {
+                    if it.value_token().is_some()
+                        && let Some(expr) = it.expr()
+                    {
+                        validate_simple_expr(&expr, errors);
+                    }
+                },
+                ast::XmlPassingDoc(it) => {
+                    if let Some(expr) = it.expr() {
+                        validate_simple_expr(&expr, errors);
+                    }
+                },
                 ast::Literal(it) => validate_literal(&it, errors),
                 ast::NameRef(it) => validate_name_ref(&it, errors),
                 ast::NonStandardParam(it) => validate_non_standard_param(&it, errors),
@@ -332,6 +344,36 @@ fn validate_from_alias(alias: &ast::FromAlias, acc: &mut Vec<SyntaxError>) {
                 alias.syntax().text_range(),
             ));
         }
+    }
+}
+
+fn validate_simple_expr(expr: &ast::Expr, acc: &mut Vec<SyntaxError>) {
+    let valid = match expr {
+        ast::Expr::CastExpr(cast) => cast.colon_colon().is_none(),
+        ast::Expr::ArrayExpr(_)
+        | ast::Expr::CallExpr(_)
+        | ast::Expr::CaseExpr(_)
+        | ast::Expr::FieldExpr(_)
+        | ast::Expr::IndexExpr(_)
+        | ast::Expr::Literal(_)
+        | ast::Expr::NameRef(_)
+        | ast::Expr::ParenExpr(_)
+        | ast::Expr::SliceExpr(_)
+        | ast::Expr::TupleExpr(_) => true,
+        ast::Expr::BetweenExpr(_)
+        | ast::Expr::BinExpr(_)
+        | ast::Expr::Collate(_)
+        | ast::Expr::PostfixExpr(_)
+        | ast::Expr::PrefixExpr(_) => false,
+    };
+    if !valid {
+        acc.push(
+            SyntaxError::new(
+                "expected a parenthesized expression",
+                expr.syntax().text_range(),
+            )
+            .with_hint("wrap the expression in parentheses"),
+        );
     }
 }
 

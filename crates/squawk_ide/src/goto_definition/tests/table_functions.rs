@@ -213,7 +213,7 @@ fn xmltable_ordinality_column() {
     assert_snapshot!(goto("
 select n$0
 from xmltable(
-  '/r' passing '<r/>'::xml
+  '/r' passing ('<r/>'::xml)
   columns
     n for ordinality,
     v text path 'v'
