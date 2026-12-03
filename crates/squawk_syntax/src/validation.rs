@@ -94,6 +94,7 @@ pub(crate) fn validate_with(
                 ast::CreateTable(it) => validate_create_table(&it, errors),
                 ast::CreateForeignTable(it) => validate_create_foreign_table(&it, errors),
                 ast::CreateTableAs(it) => validate_create_table_as(&it, errors),
+                ast::CreateView(it) => validate_create_view(&it, errors),
                 ast::Truncate(it) => {
                     for action in it.identity_actions().skip(1) {
                         errors.push(SyntaxError::new(
@@ -383,6 +384,29 @@ fn validate_dotted_name(segments: usize, node: &SyntaxNode, acc: &mut Vec<Syntax
             SyntaxError::new("too many dotted names", node.text_range())
                 .with_hint("a qualified name has at most three parts, like `database.schema.name`"),
         );
+    }
+}
+
+fn validate_create_view(it: &ast::CreateView, acc: &mut Vec<SyntaxError>) {
+    if it.recursive_token().is_none() {
+        return;
+    }
+    if it.column_list().is_none()
+        && let Some(view) = it.view()
+    {
+        acc.push(
+            SyntaxError::new(
+                "recursive views require a column list",
+                view.syntax().text_range(),
+            )
+            .with_hint("add a column list after the view name"),
+        );
+    }
+    if let Some(check_option) = it.with_check_option() {
+        acc.push(SyntaxError::new(
+            "recursive views can't have `with check option`",
+            check_option.syntax().text_range(),
+        ));
     }
 }
 
