@@ -401,6 +401,15 @@ fn validate_indirection_base(base: Option<ast::Expr>, acc: &mut Vec<SyntaxError>
     let Some(base) = base else {
         return;
     };
+    if let ast::Expr::FieldExpr(field) = &base
+        && let Some(star) = field.star_token()
+    {
+        acc.push(SyntaxError::new(
+            "`*` can't be followed by a field or subscript",
+            star.text_range(),
+        ));
+        return;
+    }
     let valid = match &base {
         ast::Expr::NameRef(name_ref) => name_ref
             .syntax()
