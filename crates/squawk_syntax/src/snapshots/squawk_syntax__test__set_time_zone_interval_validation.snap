@@ -1,0 +1,106 @@
+---
+source: crates/squawk_syntax/src/test.rs
+input_file: crates/squawk_syntax/test_data/validation/set_time_zone_interval.sql
+---
+SOURCE_FILE@0..151
+  SET@0..31
+    SET_KW@0..3 "set"
+    WHITESPACE@3..4 " "
+    SET_TIME_ZONE@4..30
+      TIME_KW@4..8 "time"
+      WHITESPACE@8..9 " "
+      ZONE_KW@9..13 "zone"
+      WHITESPACE@13..14 " "
+      CAST_EXPR@14..30
+        INTERVAL_TYPE@14..22
+          INTERVAL_KW@14..22 "interval"
+        WHITESPACE@22..23 " "
+        LITERAL@23..26
+          STRING@23..26 "'1'"
+        WHITESPACE@26..27 " "
+        INTERVAL_DAY@27..30
+          DAY_KW@27..30 "day"
+    SEMICOLON@30..31 ";"
+  WHITESPACE@31..33 "\n\n"
+  SET@33..65
+    SET_KW@33..36 "set"
+    WHITESPACE@36..37 " "
+    SET_TIME_ZONE@37..64
+      TIME_KW@37..41 "time"
+      WHITESPACE@41..42 " "
+      ZONE_KW@42..46 "zone"
+      WHITESPACE@46..47 " "
+      CAST_EXPR@47..64
+        INTERVAL_TYPE@47..55
+          INTERVAL_KW@47..55 "interval"
+        WHITESPACE@55..56 " "
+        LITERAL@56..59
+          STRING@56..59 "'1'"
+        WHITESPACE@59..60 " "
+        INTERVAL_YEAR@60..64
+          YEAR_KW@60..64 "year"
+    SEMICOLON@64..65 ";"
+  WHITESPACE@65..67 "\n\n"
+  SET@67..109
+    SET_KW@67..70 "set"
+    WHITESPACE@70..71 " "
+    SET_TIME_ZONE@71..108
+      TIME_KW@71..75 "time"
+      WHITESPACE@75..76 " "
+      ZONE_KW@76..80 "zone"
+      WHITESPACE@80..81 " "
+      CAST_EXPR@81..108
+        INTERVAL_TYPE@81..89
+          INTERVAL_KW@81..89 "interval"
+        WHITESPACE@89..90 " "
+        LITERAL@90..93
+          STRING@90..93 "'1'"
+        WHITESPACE@93..94 " "
+        INTERVAL_SECOND@94..108
+          HOUR_KW@94..98 "hour"
+          WHITESPACE@98..99 " "
+          TO_KW@99..101 "to"
+          WHITESPACE@101..102 " "
+          SECOND_KW@102..108 "second"
+    SEMICOLON@108..109 ";"
+  WHITESPACE@109..111 "\n\n"
+  SET@111..150
+    SET_KW@111..114 "set"
+    WHITESPACE@114..115 " "
+    SET_TIME_ZONE@115..149
+      TIME_KW@115..119 "time"
+      WHITESPACE@119..120 " "
+      ZONE_KW@120..124 "zone"
+      WHITESPACE@124..125 " "
+      CAST_EXPR@125..149
+        INTERVAL_TYPE@125..133
+          INTERVAL_KW@125..133 "interval"
+        WHITESPACE@133..134 " "
+        LITERAL@134..137
+          STRING@134..137 "'1'"
+        WHITESPACE@137..138 " "
+        INTERVAL_HOUR@138..149
+          DAY_KW@138..141 "day"
+          WHITESPACE@141..142 " "
+          TO_KW@142..144 "to"
+          WHITESPACE@144..145 " "
+          HOUR_KW@145..149 "hour"
+    SEMICOLON@149..150 ";"
+  WHITESPACE@150..151 "\n"
+
+error[syntax-error]: time zone interval must be `hour`, `minute`, or `hour to minute`
+  ╭▸ 
+1 │ set time zone interval '1' day;
+  ╰╴                           ━━━
+error[syntax-error]: time zone interval must be `hour`, `minute`, or `hour to minute`
+  ╭▸ 
+3 │ set time zone interval '1' year;
+  ╰╴                           ━━━━
+error[syntax-error]: time zone interval must be `hour`, `minute`, or `hour to minute`
+  ╭▸ 
+5 │ set time zone interval '1' hour to second;
+  ╰╴                           ━━━━━━━━━━━━━━
+error[syntax-error]: time zone interval must be `hour`, `minute`, or `hour to minute`
+  ╭▸ 
+7 │ set time zone interval '1' day to hour;
+  ╰╴                           ━━━━━━━━━━━

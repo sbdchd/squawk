@@ -1445,6 +1445,23 @@ fn validate_keyword_type_args(
 }
 
 fn validate_set_time_zone(it: &ast::SetTimeZone, acc: &mut Vec<SyntaxError>) {
+    if let Some(qualifier) = it.cast_expr().and_then(|cast| cast.interval_qualifier()) {
+        let valid = match &qualifier {
+            ast::IntervalQualifier::IntervalHour(it) => it.day_token().is_none(),
+            ast::IntervalQualifier::IntervalMinute(it) => it.day_token().is_none(),
+            ast::IntervalQualifier::IntervalDay(_)
+            | ast::IntervalQualifier::IntervalMonth(_)
+            | ast::IntervalQualifier::IntervalSecond(_)
+            | ast::IntervalQualifier::IntervalYear(_) => false,
+        };
+        if !valid {
+            acc.push(SyntaxError::new(
+                "time zone interval must be `hour`, `minute`, or `hour to minute`",
+                qualifier.syntax().text_range(),
+            ));
+        }
+        return;
+    }
     let Some(ast::ConfigValue::ConfigValueName(name)) = it.config_value() else {
         return;
     };
