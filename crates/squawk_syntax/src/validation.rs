@@ -1360,6 +1360,9 @@ fn validate_path_type(ty: &ast::PathType, acc: &mut Vec<SyntaxError>) {
         return;
     };
     let kind = token.kind();
+    if let Some(arg_list) = ty.arg_list() {
+        validate_keyword_type_args(&token, &arg_list, acc);
+    }
     let is_type_keyword = matches!(
         kind,
         BIGINT_KW
@@ -1390,6 +1393,35 @@ fn validate_path_type(ty: &ast::PathType, acc: &mut Vec<SyntaxError>) {
         format!("`{}` is not a valid type name", token.text()),
         token.text_range(),
     ));
+}
+
+fn validate_keyword_type_args(
+    token: &SyntaxToken,
+    arg_list: &ast::ArgList,
+    acc: &mut Vec<SyntaxError>,
+) {
+    match token.kind() {
+        BIGINT_KW | BOOLEAN_KW | INT_KW | INTEGER_KW | JSON_KW | REAL_KW | SMALLINT_KW => {
+            acc.push(SyntaxError::new(
+                format!("`{}` doesn't take type modifiers", token.text()),
+                arg_list.syntax().text_range(),
+            ));
+        }
+        FLOAT_KW => {
+            let mut args = arg_list.args();
+            if let (Some(arg), None) = (args.next(), args.next())
+                && let Some(ast::FuncArgExpr::Expr(ast::Expr::Literal(lit))) = arg.func_arg_expr()
+                && let Some(precision) = lit.integer_value_u64()
+                && !(1..=53).contains(&precision)
+            {
+                acc.push(SyntaxError::new(
+                    "`float` precision must be between 1 and 53",
+                    lit.syntax().text_range(),
+                ));
+            }
+        }
+        _ => (),
+    }
 }
 
 fn validate_set_time_zone(it: &ast::SetTimeZone, acc: &mut Vec<SyntaxError>) {
