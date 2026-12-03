@@ -1,0 +1,40 @@
+---
+source: crates/squawk_syntax/src/test.rs
+input_file: crates/squawk_syntax/test_data/validation/truncate_identity_ok.sql
+---
+SOURCE_FILE@0..68
+  TRUNCATE@0..36
+    TRUNCATE_KW@0..8 "truncate"
+    WHITESPACE@8..9 " "
+    TABLE_LIST@9..10
+      TABLE_RELATION_NAME@9..10
+        TABLE_NAME_REF@9..10
+          PATH_REF@9..10
+            PATH_SEGMENT_REF@9..10
+              IDENT@9..10 "t"
+    WHITESPACE@10..11 " "
+    RESTART_IDENTITY@11..27
+      RESTART_KW@11..18 "restart"
+      WHITESPACE@18..19 " "
+      IDENTITY_KW@19..27 "identity"
+    WHITESPACE@27..28 " "
+    CASCADE@28..35
+      CASCADE_KW@28..35 "cascade"
+    SEMICOLON@35..36 ";"
+  WHITESPACE@36..38 "\n\n"
+  TRUNCATE@38..67
+    TRUNCATE_KW@38..46 "truncate"
+    WHITESPACE@46..47 " "
+    TABLE_LIST@47..48
+      TABLE_RELATION_NAME@47..48
+        TABLE_NAME_REF@47..48
+          PATH_REF@47..48
+            PATH_SEGMENT_REF@47..48
+              IDENT@47..48 "t"
+    WHITESPACE@48..49 " "
+    CONTINUE_IDENTITY@49..66
+      CONTINUE_KW@49..57 "continue"
+      WHITESPACE@57..58 " "
+      IDENTITY_KW@58..66 "identity"
+    SEMICOLON@66..67 ";"
+  WHITESPACE@67..68 "\n"

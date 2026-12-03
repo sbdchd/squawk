@@ -1,0 +1,56 @@
+---
+source: crates/squawk_syntax/src/test.rs
+input_file: crates/squawk_syntax/test_data/validation/truncate_identity.sql
+---
+SOURCE_FILE@0..95
+  TRUNCATE@0..46
+    TRUNCATE_KW@0..8 "truncate"
+    WHITESPACE@8..9 " "
+    TABLE_LIST@9..10
+      TABLE_RELATION_NAME@9..10
+        TABLE_NAME_REF@9..10
+          PATH_REF@9..10
+            PATH_SEGMENT_REF@9..10
+              IDENT@9..10 "t"
+    WHITESPACE@10..11 " "
+    RESTART_IDENTITY@11..27
+      RESTART_KW@11..18 "restart"
+      WHITESPACE@18..19 " "
+      IDENTITY_KW@19..27 "identity"
+    WHITESPACE@27..28 " "
+    CONTINUE_IDENTITY@28..45
+      CONTINUE_KW@28..36 "continue"
+      WHITESPACE@36..37 " "
+      IDENTITY_KW@37..45 "identity"
+    SEMICOLON@45..46 ";"
+  WHITESPACE@46..48 "\n\n"
+  TRUNCATE@48..94
+    TRUNCATE_KW@48..56 "truncate"
+    WHITESPACE@56..57 " "
+    TABLE_LIST@57..58
+      TABLE_RELATION_NAME@57..58
+        TABLE_NAME_REF@57..58
+          PATH_REF@57..58
+            PATH_SEGMENT_REF@57..58
+              IDENT@57..58 "t"
+    WHITESPACE@58..59 " "
+    CONTINUE_IDENTITY@59..76
+      CONTINUE_KW@59..67 "continue"
+      WHITESPACE@67..68 " "
+      IDENTITY_KW@68..76 "identity"
+    WHITESPACE@76..77 " "
+    RESTART_IDENTITY@77..93
+      RESTART_KW@77..84 "restart"
+      WHITESPACE@84..85 " "
+      IDENTITY_KW@85..93 "identity"
+    SEMICOLON@93..94 ";"
+  WHITESPACE@94..95 "\n"
+
+error[syntax-error]: only one of `restart identity` or `continue identity` is allowed
+  ╭▸ 
+1 │ truncate t restart identity continue identity;
+  ╰╴                            ━━━━━━━━━━━━━━━━━
+error[syntax-error]: only one of `restart identity` or `continue identity` is allowed
+  ╭▸ 
+3 │ truncate t continue identity restart identity;
+  ╰╴                             ━━━━━━━━━━━━━━━━

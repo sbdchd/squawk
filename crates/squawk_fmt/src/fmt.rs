@@ -1313,7 +1313,7 @@ fn build_truncate<'a>(ctx: &Ctx, truncate: &ast::Truncate) -> Doc<'a> {
         doc = append_nested_clause(ctx, doc, table_list.syntax(), tables);
     }
 
-    if let Some(identity_action) = truncate.identity_action() {
+    for identity_action in truncate.identity_actions() {
         doc = doc
             .append(line_before(identity_action.syntax()))
             .append(build_keyword_node(identity_action.syntax()));

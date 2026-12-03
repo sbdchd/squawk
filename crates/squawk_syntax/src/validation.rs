@@ -94,6 +94,14 @@ pub(crate) fn validate_with(
                 ast::CreateTable(it) => validate_create_table(&it, errors),
                 ast::CreateForeignTable(it) => validate_create_foreign_table(&it, errors),
                 ast::CreateTableAs(it) => validate_create_table_as(&it, errors),
+                ast::Truncate(it) => {
+                    for action in it.identity_actions().skip(1) {
+                        errors.push(SyntaxError::new(
+                            "only one of `restart identity` or `continue identity` is allowed",
+                            action.syntax().text_range(),
+                        ));
+                    }
+                },
                 ast::CompositeFieldDef(it) => validate_composite_field_def(&it, errors),
                 ast::ArrayBound(it) => validate_array_bound(&it, errors),
                 ast::CreateTrigger(it) => {

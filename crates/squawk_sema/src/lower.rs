@@ -22725,7 +22725,8 @@ impl Lowerer {
             }
             None => {
                 let Some(end) = truncate
-                    .identity_action()
+                    .identity_actions()
+                    .last()
                     .map(|action| action.syntax().text_range().end())
                     .or_else(|| {
                         truncate

@@ -16772,17 +16772,16 @@ fn truncate(p: &mut Parser<'_>) -> CompletedMarker {
     p.bump(TRUNCATE_KW);
     p.eat(TABLE_KW);
     table_list(p);
-    if p.at(RESTART_KW) {
+    while p.at(RESTART_KW) || p.at(CONTINUE_KW) {
         let m = p.start();
-        p.bump(RESTART_KW);
+        let kind = if p.eat(RESTART_KW) {
+            RESTART_IDENTITY
+        } else {
+            p.bump(CONTINUE_KW);
+            CONTINUE_IDENTITY
+        };
         p.expect(IDENTITY_KW);
-        m.complete(p, RESTART_IDENTITY);
-    }
-    if p.at(CONTINUE_KW) {
-        let m = p.start();
-        p.bump(CONTINUE_KW);
-        p.expect(IDENTITY_KW);
-        m.complete(p, CONTINUE_IDENTITY);
+        m.complete(p, kind);
     }
     opt_cascade_or_restrict(p);
     p.eat(SEMICOLON);
