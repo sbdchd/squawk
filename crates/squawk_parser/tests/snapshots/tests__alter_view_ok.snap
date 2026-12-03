@@ -366,3 +366,103 @@ SOURCE_FILE
         R_PAREN ")"
     SEMICOLON ";"
   WHITESPACE "\n\n"
+  COMMENT "-- action list"
+  WHITESPACE "\n"
+  ALTER_VIEW
+    ALTER_KW "alter"
+    WHITESPACE " "
+    VIEW_KW "view"
+    WHITESPACE " "
+    VIEW_REF
+      PATH_REF
+        PATH_SEGMENT_REF
+          IDENT "v"
+    WHITESPACE " "
+    OWNER_TO
+      OWNER_KW "owner"
+      WHITESPACE " "
+      TO_KW "to"
+      WHITESPACE " "
+      ROLE_REF
+        ROLE_REF_CURRENT_USER
+          CURRENT_USER_KW "current_user"
+    COMMA ","
+    WHITESPACE " "
+    SET_OPTIONS
+      SET_KW "set"
+      WHITESPACE " "
+      ATTRIBUTE_LIST
+        L_PAREN "("
+        ATTRIBUTE_OPTION
+          ATTRIBUTE_NAME
+            IDENT "security_barrier"
+        R_PAREN ")"
+    SEMICOLON ";"
+  WHITESPACE "\n"
+  ALTER_VIEW
+    ALTER_KW "alter"
+    WHITESPACE " "
+    VIEW_KW "view"
+    WHITESPACE " "
+    VIEW_REF
+      PATH_REF
+        PATH_SEGMENT_REF
+          IDENT "v"
+    WHITESPACE " "
+    SET_OPTIONS
+      SET_KW "set"
+      WHITESPACE " "
+      ATTRIBUTE_LIST
+        L_PAREN "("
+        ATTRIBUTE_OPTION
+          ATTRIBUTE_NAME
+            IDENT "security_barrier"
+        R_PAREN ")"
+    COMMA ","
+    WHITESPACE " "
+    RESET_OPTIONS
+      RESET_KW "reset"
+      WHITESPACE " "
+      ATTRIBUTE_LIST
+        L_PAREN "("
+        ATTRIBUTE_OPTION
+          ATTRIBUTE_NAME
+            IDENT "check_option"
+        R_PAREN ")"
+    SEMICOLON ";"
+  WHITESPACE "\n"
+  ALTER_VIEW
+    ALTER_KW "alter"
+    WHITESPACE " "
+    VIEW_KW "view"
+    WHITESPACE " "
+    VIEW_REF
+      PATH_REF
+        PATH_SEGMENT_REF
+          IDENT "v"
+    WHITESPACE " "
+    ALTER_VIEW_COLUMN
+      ALTER_KW "alter"
+      WHITESPACE " "
+      COLUMN_NAME_REF
+        IDENT "a"
+      WHITESPACE " "
+      SET_DEFAULT
+        SET_KW "set"
+        WHITESPACE " "
+        DEFAULT_KW "default"
+        WHITESPACE " "
+        LITERAL
+          INT_NUMBER "1"
+    COMMA ","
+    WHITESPACE " "
+    OWNER_TO
+      OWNER_KW "owner"
+      WHITESPACE " "
+      TO_KW "to"
+      WHITESPACE " "
+      ROLE_REF
+        ROLE_REF_CURRENT_USER
+          CURRENT_USER_KW "current_user"
+    SEMICOLON ";"
+  WHITESPACE "\n"

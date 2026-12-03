@@ -2,7 +2,7 @@
 source: crates/squawk_syntax/src/test.rs
 input_file: crates/squawk_syntax/test_data/validation/do_language_ok.sql
 ---
-SOURCE_FILE@0..181
+SOURCE_FILE@0..254
   DO@0..25
     DO_KW@0..2 "do"
     WHITESPACE@2..3 " "
@@ -62,3 +62,29 @@ SOURCE_FILE@0..181
       DOLLAR_QUOTED_STRING@165..179 "$$ anything $$"
     SEMICOLON@179..180 ";"
   WHITESPACE@180..181 "\n"
+  DO@181..217
+    DO_KW@181..183 "do"
+    WHITESPACE@183..184 " "
+    DO_LANGUAGE@184..204
+      LANGUAGE_KW@184..192 "language"
+      WHITESPACE@192..193 " "
+      LITERAL@193..204
+        UNICODE_ESC_STRING@193..204 "U&'plpgsql'"
+    WHITESPACE@204..205 " "
+    LITERAL@205..216
+      STRING@205..216 "'begin end'"
+    SEMICOLON@216..217 ";"
+  WHITESPACE@217..218 "\n"
+  DO@218..253
+    DO_KW@218..220 "do"
+    WHITESPACE@220..221 " "
+    DO_LANGUAGE@221..240
+      LANGUAGE_KW@221..229 "language"
+      WHITESPACE@229..230 " "
+      LITERAL@230..240
+        ESC_STRING@230..240 "e'plpgsql'"
+    WHITESPACE@240..241 " "
+    LITERAL@241..252
+      STRING@241..252 "'begin end'"
+    SEMICOLON@252..253 ";"
+  WHITESPACE@253..254 "\n"

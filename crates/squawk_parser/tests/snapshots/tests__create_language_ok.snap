@@ -104,4 +104,26 @@ SOURCE_FILE
     LANGUAGE
       IDENT "l"
     SEMICOLON ";"
+  WHITESPACE "\n\n"
+  CREATE_LANGUAGE
+    CREATE_KW "create"
+    WHITESPACE " "
+    LANGUAGE_KW "language"
+    WHITESPACE " "
+    LANGUAGE
+      IDENT "l"
+    WHITESPACE " "
+    HANDLER_CLAUSE
+      HANDLER_KW "handler"
+      WHITESPACE " "
+      FUNCTION_NAME_REF
+        PATH_REF
+          PATH_SEGMENT_REF
+            IDENT "plpgsql_call_handler"
+    WHITESPACE " "
+    NO_VALIDATOR_CLAUSE
+      NO_KW "no"
+      WHITESPACE " "
+      VALIDATOR_KW "validator"
+    SEMICOLON ";"
   WHITESPACE "\n"

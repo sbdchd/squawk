@@ -1195,8 +1195,8 @@ pub struct AlterIndex {
 }
 impl AlterIndex {
     #[inline]
-    pub fn action(&self) -> Option<AlterIndexAction> {
-        support::child(&self.syntax)
+    pub fn actions(&self) -> AstChildren<AlterIndexAction> {
+        support::children(&self.syntax)
     }
     #[inline]
     pub fn all_in_tablespace(&self) -> Option<AllInTablespace> {
@@ -1784,8 +1784,8 @@ pub struct AlterSequence {
 }
 impl AlterSequence {
     #[inline]
-    pub fn actions(&self) -> AstChildren<AlterSequenceAction> {
-        support::children(&self.syntax)
+    pub fn action(&self) -> Option<AlterSequenceAction> {
+        support::child(&self.syntax)
     }
     #[inline]
     pub fn if_exists(&self) -> Option<IfExists> {
@@ -1806,6 +1806,28 @@ impl AlterSequence {
     #[inline]
     pub fn sequence_token(&self) -> Option<SyntaxToken> {
         support::token(&self.syntax, SyntaxKind::SEQUENCE_KW)
+    }
+}
+
+#[derive(Debug, Clone, PartialEq, Eq, Hash)]
+pub struct AlterSequenceCmdList {
+    pub(crate) syntax: SyntaxNode,
+}
+impl AlterSequenceCmdList {
+    #[inline]
+    pub fn alter_sequence_cmds(&self) -> AstChildren<AlterSequenceCmd> {
+        support::children(&self.syntax)
+    }
+}
+
+#[derive(Debug, Clone, PartialEq, Eq, Hash)]
+pub struct AlterSequenceOptions {
+    pub(crate) syntax: SyntaxNode,
+}
+impl AlterSequenceOptions {
+    #[inline]
+    pub fn sequence_options(&self) -> AstChildren<SequenceOption> {
+        support::children(&self.syntax)
     }
 }
 
@@ -2330,8 +2352,8 @@ pub struct AlterView {
 }
 impl AlterView {
     #[inline]
-    pub fn action(&self) -> Option<AlterViewAction> {
-        support::child(&self.syntax)
+    pub fn actions(&self) -> AstChildren<AlterViewAction> {
+        support::children(&self.syntax)
     }
     #[inline]
     pub fn if_exists(&self) -> Option<IfExists> {
@@ -4684,6 +4706,10 @@ pub struct Copy {
 }
 impl Copy {
     #[inline]
+    pub fn copy_delimiters(&self) -> Option<CopyDelimiters> {
+        support::child(&self.syntax)
+    }
+    #[inline]
     pub fn copy_direction(&self) -> Option<CopyDirection> {
         support::child(&self.syntax)
     }
@@ -4718,6 +4744,25 @@ impl Copy {
     #[inline]
     pub fn with_token(&self) -> Option<SyntaxToken> {
         support::token(&self.syntax, SyntaxKind::WITH_KW)
+    }
+}
+
+#[derive(Debug, Clone, PartialEq, Eq, Hash)]
+pub struct CopyDelimiters {
+    pub(crate) syntax: SyntaxNode,
+}
+impl CopyDelimiters {
+    #[inline]
+    pub fn literal(&self) -> Option<Literal> {
+        support::child(&self.syntax)
+    }
+    #[inline]
+    pub fn delimiters_token(&self) -> Option<SyntaxToken> {
+        support::token(&self.syntax, SyntaxKind::DELIMITERS_KW)
+    }
+    #[inline]
+    pub fn using_token(&self) -> Option<SyntaxToken> {
+        support::token(&self.syntax, SyntaxKind::USING_KW)
     }
 }
 
@@ -5622,6 +5667,10 @@ impl CreateLanguage {
     }
     #[inline]
     pub fn language(&self) -> Option<Language> {
+        support::child(&self.syntax)
+    }
+    #[inline]
+    pub fn no_validator_clause(&self) -> Option<NoValidatorClause> {
         support::child(&self.syntax)
     }
     #[inline]
@@ -7190,6 +7239,33 @@ impl DatabaseOptionList {
     #[inline]
     pub fn with_token(&self) -> Option<SyntaxToken> {
         support::token(&self.syntax, SyntaxKind::WITH_KW)
+    }
+}
+
+#[derive(Debug, Clone, PartialEq, Eq, Hash)]
+pub struct DatabaseOptionLocation {
+    pub(crate) syntax: SyntaxNode,
+}
+impl DatabaseOptionLocation {
+    #[inline]
+    pub fn config_value_name(&self) -> Option<ConfigValueName> {
+        support::child(&self.syntax)
+    }
+    #[inline]
+    pub fn expr(&self) -> Option<Expr> {
+        support::child(&self.syntax)
+    }
+    #[inline]
+    pub fn eq_token(&self) -> Option<SyntaxToken> {
+        support::token(&self.syntax, SyntaxKind::EQ)
+    }
+    #[inline]
+    pub fn default_token(&self) -> Option<SyntaxToken> {
+        support::token(&self.syntax, SyntaxKind::DEFAULT_KW)
+    }
+    #[inline]
+    pub fn location_token(&self) -> Option<SyntaxToken> {
+        support::token(&self.syntax, SyntaxKind::LOCATION_KW)
     }
 }
 
@@ -11939,6 +12015,10 @@ impl FromTable {
         support::child(&self.syntax)
     }
     #[inline]
+    pub fn star_token(&self) -> Option<SyntaxToken> {
+        support::token(&self.syntax, SyntaxKind::STAR)
+    }
+    #[inline]
     pub fn from_token(&self) -> Option<SyntaxToken> {
         support::token(&self.syntax, SyntaxKind::FROM_KW)
     }
@@ -16022,6 +16102,21 @@ impl NoScroll {
 }
 
 #[derive(Debug, Clone, PartialEq, Eq, Hash)]
+pub struct NoValidatorClause {
+    pub(crate) syntax: SyntaxNode,
+}
+impl NoValidatorClause {
+    #[inline]
+    pub fn no_token(&self) -> Option<SyntaxToken> {
+        support::token(&self.syntax, SyntaxKind::NO_KW)
+    }
+    #[inline]
+    pub fn validator_token(&self) -> Option<SyntaxToken> {
+        support::token(&self.syntax, SyntaxKind::VALIDATOR_KW)
+    }
+}
+
+#[derive(Debug, Clone, PartialEq, Eq, Hash)]
 pub struct NonStandardParam {
     pub(crate) syntax: SyntaxNode,
 }
@@ -17194,7 +17289,7 @@ pub struct OfType {
 }
 impl OfType {
     #[inline]
-    pub fn ty(&self) -> Option<Type> {
+    pub fn type_name_ref(&self) -> Option<TypeNameRef> {
         support::child(&self.syntax)
     }
     #[inline]
@@ -30530,6 +30625,7 @@ pub enum AlterIndexAction {
     DependsOnExtension(DependsOnExtension),
     IndexRenameTo(IndexRenameTo),
     NoDependsOnExtension(NoDependsOnExtension),
+    OwnerTo(OwnerTo),
     ResetOptions(ResetOptions),
     SetOptions(SetOptions),
     SetTablespace(SetTablespace),
@@ -30648,12 +30744,17 @@ pub enum AlterSchemaAction {
 
 #[derive(Debug, Clone, PartialEq, Eq, Hash)]
 pub enum AlterSequenceAction {
-    OwnerTo(OwnerTo),
+    AlterSequenceCmdList(AlterSequenceCmdList),
+    AlterSequenceOptions(AlterSequenceOptions),
     SequenceRenameTo(SequenceRenameTo),
-    SetLogged(SetLogged),
     SetSchema(SetSchema),
+}
+
+#[derive(Debug, Clone, PartialEq, Eq, Hash)]
+pub enum AlterSequenceCmd {
+    OwnerTo(OwnerTo),
+    SetLogged(SetLogged),
     SetUnlogged(SetUnlogged),
-    SequenceOption(SequenceOption),
 }
 
 #[derive(Debug, Clone, PartialEq, Eq, Hash)]
@@ -31256,6 +31357,7 @@ pub enum DatabaseOption {
     DatabaseOptionConnectionLimit(DatabaseOptionConnectionLimit),
     DatabaseOptionEncoding(DatabaseOptionEncoding),
     DatabaseOptionGeneric(DatabaseOptionGeneric),
+    DatabaseOptionLocation(DatabaseOptionLocation),
     DatabaseOptionOwner(DatabaseOptionOwner),
     DatabaseOptionTablespace(DatabaseOptionTablespace),
     DatabaseOptionTemplate(DatabaseOptionTemplate),
@@ -34005,6 +34107,42 @@ impl AstNode for AlterSequence {
         &self.syntax
     }
 }
+impl AstNode for AlterSequenceCmdList {
+    #[inline]
+    fn can_cast(kind: SyntaxKind) -> bool {
+        kind == SyntaxKind::ALTER_SEQUENCE_CMD_LIST
+    }
+    #[inline]
+    fn cast(syntax: SyntaxNode) -> Option<Self> {
+        if Self::can_cast(syntax.kind()) {
+            Some(Self { syntax })
+        } else {
+            None
+        }
+    }
+    #[inline]
+    fn syntax(&self) -> &SyntaxNode {
+        &self.syntax
+    }
+}
+impl AstNode for AlterSequenceOptions {
+    #[inline]
+    fn can_cast(kind: SyntaxKind) -> bool {
+        kind == SyntaxKind::ALTER_SEQUENCE_OPTIONS
+    }
+    #[inline]
+    fn cast(syntax: SyntaxNode) -> Option<Self> {
+        if Self::can_cast(syntax.kind()) {
+            Some(Self { syntax })
+        } else {
+            None
+        }
+    }
+    #[inline]
+    fn syntax(&self) -> &SyntaxNode {
+        &self.syntax
+    }
+}
 impl AstNode for AlterServer {
     #[inline]
     fn can_cast(kind: SyntaxKind) -> bool {
@@ -36363,6 +36501,24 @@ impl AstNode for Copy {
         &self.syntax
     }
 }
+impl AstNode for CopyDelimiters {
+    #[inline]
+    fn can_cast(kind: SyntaxKind) -> bool {
+        kind == SyntaxKind::COPY_DELIMITERS
+    }
+    #[inline]
+    fn cast(syntax: SyntaxNode) -> Option<Self> {
+        if Self::can_cast(syntax.kind()) {
+            Some(Self { syntax })
+        } else {
+            None
+        }
+    }
+    #[inline]
+    fn syntax(&self) -> &SyntaxNode {
+        &self.syntax
+    }
+}
 impl AstNode for CopyFrom {
     #[inline]
     fn can_cast(kind: SyntaxKind) -> bool {
@@ -37717,6 +37873,24 @@ impl AstNode for DatabaseOptionList {
     #[inline]
     fn can_cast(kind: SyntaxKind) -> bool {
         kind == SyntaxKind::DATABASE_OPTION_LIST
+    }
+    #[inline]
+    fn cast(syntax: SyntaxNode) -> Option<Self> {
+        if Self::can_cast(syntax.kind()) {
+            Some(Self { syntax })
+        } else {
+            None
+        }
+    }
+    #[inline]
+    fn syntax(&self) -> &SyntaxNode {
+        &self.syntax
+    }
+}
+impl AstNode for DatabaseOptionLocation {
+    #[inline]
+    fn can_cast(kind: SyntaxKind) -> bool {
+        kind == SyntaxKind::DATABASE_OPTION_LOCATION
     }
     #[inline]
     fn cast(syntax: SyntaxNode) -> Option<Self> {
@@ -45331,6 +45505,24 @@ impl AstNode for NoScroll {
     #[inline]
     fn can_cast(kind: SyntaxKind) -> bool {
         kind == SyntaxKind::NO_SCROLL
+    }
+    #[inline]
+    fn cast(syntax: SyntaxNode) -> Option<Self> {
+        if Self::can_cast(syntax.kind()) {
+            Some(Self { syntax })
+        } else {
+            None
+        }
+    }
+    #[inline]
+    fn syntax(&self) -> &SyntaxNode {
+        &self.syntax
+    }
+}
+impl AstNode for NoValidatorClause {
+    #[inline]
+    fn can_cast(kind: SyntaxKind) -> bool {
+        kind == SyntaxKind::NO_VALIDATOR_CLAUSE
     }
     #[inline]
     fn cast(syntax: SyntaxNode) -> Option<Self> {
@@ -60196,6 +60388,7 @@ impl AstNode for AlterIndexAction {
                 | SyntaxKind::DEPENDS_ON_EXTENSION
                 | SyntaxKind::INDEX_RENAME_TO
                 | SyntaxKind::NO_DEPENDS_ON_EXTENSION
+                | SyntaxKind::OWNER_TO
                 | SyntaxKind::RESET_OPTIONS
                 | SyntaxKind::SET_OPTIONS
                 | SyntaxKind::SET_TABLESPACE
@@ -60219,6 +60412,7 @@ impl AstNode for AlterIndexAction {
             SyntaxKind::NO_DEPENDS_ON_EXTENSION => {
                 AlterIndexAction::NoDependsOnExtension(NoDependsOnExtension { syntax })
             }
+            SyntaxKind::OWNER_TO => AlterIndexAction::OwnerTo(OwnerTo { syntax }),
             SyntaxKind::RESET_OPTIONS => AlterIndexAction::ResetOptions(ResetOptions { syntax }),
             SyntaxKind::SET_OPTIONS => AlterIndexAction::SetOptions(SetOptions { syntax }),
             SyntaxKind::SET_TABLESPACE => AlterIndexAction::SetTablespace(SetTablespace { syntax }),
@@ -60236,6 +60430,7 @@ impl AstNode for AlterIndexAction {
             AlterIndexAction::DependsOnExtension(it) => &it.syntax,
             AlterIndexAction::IndexRenameTo(it) => &it.syntax,
             AlterIndexAction::NoDependsOnExtension(it) => &it.syntax,
+            AlterIndexAction::OwnerTo(it) => &it.syntax,
             AlterIndexAction::ResetOptions(it) => &it.syntax,
             AlterIndexAction::SetOptions(it) => &it.syntax,
             AlterIndexAction::SetTablespace(it) => &it.syntax,
@@ -60270,6 +60465,12 @@ impl From<NoDependsOnExtension> for AlterIndexAction {
     #[inline]
     fn from(node: NoDependsOnExtension) -> AlterIndexAction {
         AlterIndexAction::NoDependsOnExtension(node)
+    }
+}
+impl From<OwnerTo> for AlterIndexAction {
+    #[inline]
+    fn from(node: OwnerTo) -> AlterIndexAction {
+        AlterIndexAction::OwnerTo(node)
     }
 }
 impl From<ResetOptions> for AlterIndexAction {
@@ -61178,27 +61379,26 @@ impl AstNode for AlterSequenceAction {
     fn can_cast(kind: SyntaxKind) -> bool {
         matches!(
             kind,
-            SyntaxKind::OWNER_TO
+            SyntaxKind::ALTER_SEQUENCE_CMD_LIST
+                | SyntaxKind::ALTER_SEQUENCE_OPTIONS
                 | SyntaxKind::SEQUENCE_RENAME_TO
-                | SyntaxKind::SET_LOGGED
                 | SyntaxKind::SET_SCHEMA
-                | SyntaxKind::SET_UNLOGGED
-        ) || SequenceOption::can_cast(kind)
+        )
     }
     #[inline]
     fn cast(syntax: SyntaxNode) -> Option<Self> {
         let res = match syntax.kind() {
-            SyntaxKind::OWNER_TO => AlterSequenceAction::OwnerTo(OwnerTo { syntax }),
+            SyntaxKind::ALTER_SEQUENCE_CMD_LIST => {
+                AlterSequenceAction::AlterSequenceCmdList(AlterSequenceCmdList { syntax })
+            }
+            SyntaxKind::ALTER_SEQUENCE_OPTIONS => {
+                AlterSequenceAction::AlterSequenceOptions(AlterSequenceOptions { syntax })
+            }
             SyntaxKind::SEQUENCE_RENAME_TO => {
                 AlterSequenceAction::SequenceRenameTo(SequenceRenameTo { syntax })
             }
-            SyntaxKind::SET_LOGGED => AlterSequenceAction::SetLogged(SetLogged { syntax }),
             SyntaxKind::SET_SCHEMA => AlterSequenceAction::SetSchema(SetSchema { syntax }),
-            SyntaxKind::SET_UNLOGGED => AlterSequenceAction::SetUnlogged(SetUnlogged { syntax }),
             _ => {
-                if let Some(result) = SequenceOption::cast(syntax) {
-                    return Some(AlterSequenceAction::SequenceOption(result));
-                }
                 return None;
             }
         };
@@ -61207,19 +61407,23 @@ impl AstNode for AlterSequenceAction {
     #[inline]
     fn syntax(&self) -> &SyntaxNode {
         match self {
-            AlterSequenceAction::OwnerTo(it) => &it.syntax,
+            AlterSequenceAction::AlterSequenceCmdList(it) => &it.syntax,
+            AlterSequenceAction::AlterSequenceOptions(it) => &it.syntax,
             AlterSequenceAction::SequenceRenameTo(it) => &it.syntax,
-            AlterSequenceAction::SetLogged(it) => &it.syntax,
             AlterSequenceAction::SetSchema(it) => &it.syntax,
-            AlterSequenceAction::SetUnlogged(it) => &it.syntax,
-            AlterSequenceAction::SequenceOption(it) => it.syntax(),
         }
     }
 }
-impl From<OwnerTo> for AlterSequenceAction {
+impl From<AlterSequenceCmdList> for AlterSequenceAction {
     #[inline]
-    fn from(node: OwnerTo) -> AlterSequenceAction {
-        AlterSequenceAction::OwnerTo(node)
+    fn from(node: AlterSequenceCmdList) -> AlterSequenceAction {
+        AlterSequenceAction::AlterSequenceCmdList(node)
+    }
+}
+impl From<AlterSequenceOptions> for AlterSequenceAction {
+    #[inline]
+    fn from(node: AlterSequenceOptions) -> AlterSequenceAction {
+        AlterSequenceAction::AlterSequenceOptions(node)
     }
 }
 impl From<SequenceRenameTo> for AlterSequenceAction {
@@ -61228,22 +61432,57 @@ impl From<SequenceRenameTo> for AlterSequenceAction {
         AlterSequenceAction::SequenceRenameTo(node)
     }
 }
-impl From<SetLogged> for AlterSequenceAction {
-    #[inline]
-    fn from(node: SetLogged) -> AlterSequenceAction {
-        AlterSequenceAction::SetLogged(node)
-    }
-}
 impl From<SetSchema> for AlterSequenceAction {
     #[inline]
     fn from(node: SetSchema) -> AlterSequenceAction {
         AlterSequenceAction::SetSchema(node)
     }
 }
-impl From<SetUnlogged> for AlterSequenceAction {
+impl AstNode for AlterSequenceCmd {
     #[inline]
-    fn from(node: SetUnlogged) -> AlterSequenceAction {
-        AlterSequenceAction::SetUnlogged(node)
+    fn can_cast(kind: SyntaxKind) -> bool {
+        matches!(
+            kind,
+            SyntaxKind::OWNER_TO | SyntaxKind::SET_LOGGED | SyntaxKind::SET_UNLOGGED
+        )
+    }
+    #[inline]
+    fn cast(syntax: SyntaxNode) -> Option<Self> {
+        let res = match syntax.kind() {
+            SyntaxKind::OWNER_TO => AlterSequenceCmd::OwnerTo(OwnerTo { syntax }),
+            SyntaxKind::SET_LOGGED => AlterSequenceCmd::SetLogged(SetLogged { syntax }),
+            SyntaxKind::SET_UNLOGGED => AlterSequenceCmd::SetUnlogged(SetUnlogged { syntax }),
+            _ => {
+                return None;
+            }
+        };
+        Some(res)
+    }
+    #[inline]
+    fn syntax(&self) -> &SyntaxNode {
+        match self {
+            AlterSequenceCmd::OwnerTo(it) => &it.syntax,
+            AlterSequenceCmd::SetLogged(it) => &it.syntax,
+            AlterSequenceCmd::SetUnlogged(it) => &it.syntax,
+        }
+    }
+}
+impl From<OwnerTo> for AlterSequenceCmd {
+    #[inline]
+    fn from(node: OwnerTo) -> AlterSequenceCmd {
+        AlterSequenceCmd::OwnerTo(node)
+    }
+}
+impl From<SetLogged> for AlterSequenceCmd {
+    #[inline]
+    fn from(node: SetLogged) -> AlterSequenceCmd {
+        AlterSequenceCmd::SetLogged(node)
+    }
+}
+impl From<SetUnlogged> for AlterSequenceCmd {
+    #[inline]
+    fn from(node: SetUnlogged) -> AlterSequenceCmd {
+        AlterSequenceCmd::SetUnlogged(node)
     }
 }
 impl AstNode for AlterServerAction {
@@ -66149,6 +66388,7 @@ impl AstNode for DatabaseOption {
             SyntaxKind::DATABASE_OPTION_CONNECTION_LIMIT
                 | SyntaxKind::DATABASE_OPTION_ENCODING
                 | SyntaxKind::DATABASE_OPTION_GENERIC
+                | SyntaxKind::DATABASE_OPTION_LOCATION
                 | SyntaxKind::DATABASE_OPTION_OWNER
                 | SyntaxKind::DATABASE_OPTION_TABLESPACE
                 | SyntaxKind::DATABASE_OPTION_TEMPLATE
@@ -66167,6 +66407,9 @@ impl AstNode for DatabaseOption {
             }
             SyntaxKind::DATABASE_OPTION_GENERIC => {
                 DatabaseOption::DatabaseOptionGeneric(DatabaseOptionGeneric { syntax })
+            }
+            SyntaxKind::DATABASE_OPTION_LOCATION => {
+                DatabaseOption::DatabaseOptionLocation(DatabaseOptionLocation { syntax })
             }
             SyntaxKind::DATABASE_OPTION_OWNER => {
                 DatabaseOption::DatabaseOptionOwner(DatabaseOptionOwner { syntax })
@@ -66189,6 +66432,7 @@ impl AstNode for DatabaseOption {
             DatabaseOption::DatabaseOptionConnectionLimit(it) => &it.syntax,
             DatabaseOption::DatabaseOptionEncoding(it) => &it.syntax,
             DatabaseOption::DatabaseOptionGeneric(it) => &it.syntax,
+            DatabaseOption::DatabaseOptionLocation(it) => &it.syntax,
             DatabaseOption::DatabaseOptionOwner(it) => &it.syntax,
             DatabaseOption::DatabaseOptionTablespace(it) => &it.syntax,
             DatabaseOption::DatabaseOptionTemplate(it) => &it.syntax,
@@ -66211,6 +66455,12 @@ impl From<DatabaseOptionGeneric> for DatabaseOption {
     #[inline]
     fn from(node: DatabaseOptionGeneric) -> DatabaseOption {
         DatabaseOption::DatabaseOptionGeneric(node)
+    }
+}
+impl From<DatabaseOptionLocation> for DatabaseOption {
+    #[inline]
+    fn from(node: DatabaseOptionLocation) -> DatabaseOption {
+        DatabaseOption::DatabaseOptionLocation(node)
     }
 }
 impl From<DatabaseOptionOwner> for DatabaseOption {
@@ -77528,6 +77778,16 @@ impl From<AlterRoleAction> for AlterUserAction {
             AlterRoleAction::RoleOptionList(it) => AlterUserAction::RoleOptionList(it),
             AlterRoleAction::RoleRenameTo(it) => AlterUserAction::RoleRenameTo(it),
             AlterRoleAction::SetConfigParam(it) => AlterUserAction::SetConfigParam(it),
+        }
+    }
+}
+impl From<AlterSequenceCmd> for AlterTableAction {
+    #[inline]
+    fn from(node: AlterSequenceCmd) -> AlterTableAction {
+        match node {
+            AlterSequenceCmd::OwnerTo(it) => AlterTableAction::OwnerTo(it),
+            AlterSequenceCmd::SetLogged(it) => AlterTableAction::SetLogged(it),
+            AlterSequenceCmd::SetUnlogged(it) => AlterTableAction::SetUnlogged(it),
         }
     }
 }

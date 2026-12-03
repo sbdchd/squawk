@@ -1974,7 +1974,7 @@ impl Lowerer {
 
     fn lower_alter_view(&mut self, alter_view: &ast::AlterView) {
         let lookup = if matches!(
-            alter_view.action(),
+            alter_view.actions().next(),
             Some(ast::AlterViewAction::RenameColumn(_))
         ) {
             TableLookup::Any
@@ -1989,50 +1989,56 @@ impl Lowerer {
         if view.is_none() && if_missing == IfMissing::Ignore {
             return;
         }
-        match alter_view.action() {
-            Some(ast::AlterViewAction::AlterViewColumn(alter_column)) => {
-                let column = alter_column
-                    .name()
-                    .map(|column_ref| self.lower_constraint_column_ref(view, &column_ref));
-                match alter_column.alter_view_column_action() {
-                    Some(ast::AlterViewColumnAction::SetDefault(set_default)) => {
-                        if let Some(expr) = set_default.expr() {
-                            self.lower_column_expr(view, column, &expr, ColumnExprKind::Default);
+        for action in alter_view.actions() {
+            match action {
+                ast::AlterViewAction::AlterViewColumn(alter_column) => {
+                    let column = alter_column
+                        .name()
+                        .map(|column_ref| self.lower_constraint_column_ref(view, &column_ref));
+                    match alter_column.alter_view_column_action() {
+                        Some(ast::AlterViewColumnAction::SetDefault(set_default)) => {
+                            if let Some(expr) = set_default.expr() {
+                                self.lower_column_expr(
+                                    view,
+                                    column,
+                                    &expr,
+                                    ColumnExprKind::Default,
+                                );
+                            }
                         }
-                    }
-                    Some(ast::AlterViewColumnAction::DropDefault(_)) => {
-                        if let (Some(view), Some(column)) = (view, column) {
-                            self.set_column_expr(view, column, None);
+                        Some(ast::AlterViewColumnAction::DropDefault(_)) => {
+                            if let (Some(view), Some(column)) = (view, column) {
+                                self.set_column_expr(view, column, None);
+                            }
                         }
+                        None => {}
                     }
-                    None => {}
                 }
-            }
-            Some(ast::AlterViewAction::RenameColumn(rename)) => {
-                if let Some(column_ref) = rename.column_name_ref() {
-                    let name = self.lower_constraint_column_ref(view, &column_ref);
+                ast::AlterViewAction::RenameColumn(rename) => {
+                    if let Some(column_ref) = rename.column_name_ref() {
+                        let name = self.lower_constraint_column_ref(view, &column_ref);
+                        if let Some(view) = view
+                            && let Some(new_name) = rename.column_name()
+                        {
+                            self.rename_table_column(view, name, &new_name);
+                        }
+                    }
+                }
+                ast::AlterViewAction::ViewRenameTo(rename) => {
                     if let Some(view) = view
-                        && let Some(new_name) = rename.column_name()
+                        && let Some(path) = rename.view().and_then(|view| view.path())
                     {
-                        self.rename_table_column(view, name, &new_name);
+                        self.rename_table(view, &path);
                     }
                 }
-            }
-            Some(ast::AlterViewAction::ViewRenameTo(rename)) => {
-                if let Some(view) = view
-                    && let Some(path) = rename.view().and_then(|view| view.path())
-                {
-                    self.rename_table(view, &path);
+                ast::AlterViewAction::SetSchema(set_schema) => {
+                    self.set_table_schema(view, &set_schema);
                 }
+                ast::AlterViewAction::OwnerTo(owner_to) => {
+                    self.lower_table_owner_to(view, &owner_to);
+                }
+                ast::AlterViewAction::SetOptions(_) | ast::AlterViewAction::ResetOptions(_) => {}
             }
-            Some(ast::AlterViewAction::SetSchema(set_schema)) => {
-                self.set_table_schema(view, &set_schema);
-            }
-            Some(ast::AlterViewAction::OwnerTo(owner_to)) => {
-                self.lower_table_owner_to(view, &owner_to);
-            }
-            Some(ast::AlterViewAction::SetOptions(_) | ast::AlterViewAction::ResetOptions(_))
-            | None => {}
         }
     }
 
@@ -2747,9 +2753,9 @@ impl Lowerer {
         if sequence.is_none() && if_missing == IfMissing::Ignore {
             return;
         }
-        for action in alter_sequence.actions() {
-            match action {
-                ast::AlterSequenceAction::SequenceOption(option) => {
+        match alter_sequence.action() {
+            Some(ast::AlterSequenceAction::AlterSequenceOptions(options)) => {
+                for option in options.sequence_options() {
                     let owner = match self.lower_sequence_option(&option) {
                         Some(OwnedBy::Column(owner)) => Some(owner),
                         Some(OwnedBy::None) => None,
@@ -2766,22 +2772,29 @@ impl Lowerer {
                         });
                     }
                 }
-                ast::AlterSequenceAction::OwnerTo(owner_to) => {
-                    self.lower_table_owner_to(sequence, &owner_to);
-                }
-                ast::AlterSequenceAction::SequenceRenameTo(rename) => {
-                    if let Some(sequence) = sequence
-                        && let Some(path) = rename.sequence().and_then(|sequence| sequence.path())
-                    {
-                        self.rename_table(sequence, &path);
+            }
+            Some(ast::AlterSequenceAction::AlterSequenceCmdList(cmds)) => {
+                for cmd in cmds.alter_sequence_cmds() {
+                    match cmd {
+                        ast::AlterSequenceCmd::OwnerTo(owner_to) => {
+                            self.lower_table_owner_to(sequence, &owner_to);
+                        }
+                        ast::AlterSequenceCmd::SetLogged(_)
+                        | ast::AlterSequenceCmd::SetUnlogged(_) => {}
                     }
                 }
-                ast::AlterSequenceAction::SetSchema(set_schema) => {
-                    self.set_table_schema(sequence, &set_schema);
-                }
-                ast::AlterSequenceAction::SetLogged(_)
-                | ast::AlterSequenceAction::SetUnlogged(_) => {}
             }
+            Some(ast::AlterSequenceAction::SequenceRenameTo(rename)) => {
+                if let Some(sequence) = sequence
+                    && let Some(path) = rename.sequence().and_then(|sequence| sequence.path())
+                {
+                    self.rename_table(sequence, &path);
+                }
+            }
+            Some(ast::AlterSequenceAction::SetSchema(set_schema)) => {
+                self.set_table_schema(sequence, &set_schema);
+            }
+            None => {}
         }
     }
 
@@ -11772,7 +11785,8 @@ impl Lowerer {
                 }
                 ast::DatabaseOption::DatabaseOptionConnectionLimit(_)
                 | ast::DatabaseOption::DatabaseOptionEncoding(_)
-                | ast::DatabaseOption::DatabaseOptionGeneric(_) => {}
+                | ast::DatabaseOption::DatabaseOptionGeneric(_)
+                | ast::DatabaseOption::DatabaseOptionLocation(_) => {}
             }
         }
     }
@@ -11881,9 +11895,12 @@ impl Lowerer {
             }
         }
         let mut typed_table_of = None;
-        if let Some(ty) = of_type.and_then(|of_type| of_type.ty()) {
-            match self.lower_type(&ty) {
-                Some(Ty::Type(ty)) => match self.index.types[ty].columns {
+        if let Some(path) = of_type
+            .and_then(|of_type| of_type.type_name_ref())
+            .and_then(|name| name.path_ref())
+        {
+            match self.lower_type_path_ref(&path, IfMissing::Error, None) {
+                Some(ty) => match self.index.types[ty].columns {
                     Some(columns) => {
                         complete &= columns.complete;
                         self.index.columns.alloc_copies(columns.range);
@@ -11891,7 +11908,7 @@ impl Lowerer {
                     }
                     None => complete = false,
                 },
-                Some(Ty::Table(_) | Ty::Cte(_) | Ty::Array(_)) | None => complete = false,
+                None => complete = false,
             }
         }
         let inherited_end = self.index.columns.next_idx();
@@ -20159,9 +20176,12 @@ impl Lowerer {
                     continue;
                 }
                 ast::AlterTableAction::OfType(of_type) => {
-                    let ty = of_type.ty().and_then(|ty| self.lower_type(&ty));
+                    let ty = of_type
+                        .type_name_ref()
+                        .and_then(|name| name.path_ref())
+                        .and_then(|path| self.lower_type_path_ref(&path, IfMissing::Error, None));
                     if let Some(table) = table
-                        && let Some(Ty::Type(ty)) = ty
+                        && let Some(ty) = ty
                     {
                         self.set_table_of_type(table, Some(ty));
                     }
@@ -21863,47 +21883,48 @@ impl Lowerer {
         if index.is_none() && alter_index.if_exists().is_some() {
             return;
         }
-        match alter_index.action() {
-            Some(ast::AlterIndexAction::AttachIndexPartition(attach)) => {
-                if let Some(path) = attach.index_ref().and_then(|index| index.path_ref())
-                    && let Some(partition_index) = self.lower_index_ref(&path, IfMissing::Error)
-                    && let Some(index) = index
-                    && self.index.indexes.is_local(partition_index)
-                {
-                    self.set_index_parent(partition_index, Some(index));
+        for action in alter_index.actions() {
+            match action {
+                ast::AlterIndexAction::AttachIndexPartition(attach) => {
+                    if let Some(path) = attach.index_ref().and_then(|index| index.path_ref())
+                        && let Some(partition_index) = self.lower_index_ref(&path, IfMissing::Error)
+                        && let Some(index) = index
+                        && self.index.indexes.is_local(partition_index)
+                    {
+                        self.set_index_parent(partition_index, Some(index));
+                    }
                 }
-            }
-            Some(ast::AlterIndexAction::SetTablespace(set_tablespace)) => {
-                self.lower_set_tablespace(&set_tablespace);
-            }
-            Some(ast::AlterIndexAction::DependsOnExtension(depends)) => {
-                if let Some(extension) = depends.extension_ref() {
-                    self.lower_extension_ref(&extension, IfMissing::Error);
+                ast::AlterIndexAction::SetTablespace(set_tablespace) => {
+                    self.lower_set_tablespace(&set_tablespace);
                 }
-            }
-            Some(ast::AlterIndexAction::NoDependsOnExtension(depends)) => {
-                if let Some(extension) = depends.extension_ref() {
-                    self.lower_extension_ref(&extension, IfMissing::Error);
+                ast::AlterIndexAction::DependsOnExtension(depends) => {
+                    if let Some(extension) = depends.extension_ref() {
+                        self.lower_extension_ref(&extension, IfMissing::Error);
+                    }
                 }
-            }
-            Some(ast::AlterIndexAction::IndexRenameTo(rename)) => {
-                if let Some(index) = index
-                    && let Some(path) = rename.index().and_then(|index| index.path())
-                {
-                    self.rename_index(index, &path, alter_index.syntax());
+                ast::AlterIndexAction::NoDependsOnExtension(depends) => {
+                    if let Some(extension) = depends.extension_ref() {
+                        self.lower_extension_ref(&extension, IfMissing::Error);
+                    }
                 }
-            }
-            Some(
+                ast::AlterIndexAction::IndexRenameTo(rename) => {
+                    if let Some(index) = index
+                        && let Some(path) = rename.index().and_then(|index| index.path())
+                    {
+                        self.rename_index(index, &path, alter_index.syntax());
+                    }
+                }
                 ast::AlterIndexAction::AlterSetStatistics(_)
+                | ast::AlterIndexAction::OwnerTo(_)
                 | ast::AlterIndexAction::ResetOptions(_)
-                | ast::AlterIndexAction::SetOptions(_),
-            )
-            | None => {}
+                | ast::AlterIndexAction::SetOptions(_) => {}
+            }
         }
     }
 
     fn lower_alter_index_rename_table(&mut self, alter_index: &ast::AlterIndex) -> bool {
-        let Some(ast::AlterIndexAction::IndexRenameTo(rename)) = alter_index.action() else {
+        let Some(ast::AlterIndexAction::IndexRenameTo(rename)) = alter_index.actions().next()
+        else {
             return false;
         };
         let Some(path) = alter_index.index_ref().and_then(|index| index.path_ref()) else {

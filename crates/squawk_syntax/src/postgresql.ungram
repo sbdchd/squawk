@@ -3761,14 +3761,23 @@ ForeignOptionName =
   '#name'?
 
 AlterSequence =
-  'alter' 'sequence' IfExists? SequenceRef actions:AlterSequenceAction* ';'?
+  'alter' 'sequence' IfExists? SequenceRef action:AlterSequenceAction? ';'?
 
 AlterSequenceAction =
-  OwnerTo
-| SequenceOption
+  AlterSequenceOptions
+| AlterSequenceCmdList
 | SequenceRenameTo
-| SetLogged
 | SetSchema
+
+AlterSequenceOptions =
+  SequenceOption*
+
+AlterSequenceCmdList =
+  AlterSequenceCmd (',' AlterSequenceCmd)*
+
+AlterSequenceCmd =
+  OwnerTo
+| SetLogged
 | SetUnlogged
 
 AlterSchema =
@@ -3957,7 +3966,7 @@ AlterLanguageAction =
 AlterIndex =
   'alter' 'index' (
   AllInTablespace
-| IfExists? IndexRef action:AlterIndexAction
+| IfExists? IndexRef actions:AlterIndexAction*
 ) ';'?
 
 OwnedByRoles =
@@ -3967,6 +3976,7 @@ AlterIndexAction =
   AttachIndexPartition
 | DependsOnExtension
 | NoDependsOnExtension
+| OwnerTo
 | ResetOptions
 | IndexRenameTo
 | SetTablespace
@@ -4332,6 +4342,7 @@ DatabaseOption =
   DatabaseOptionConnectionLimit
 | DatabaseOptionEncoding
 | DatabaseOptionGeneric
+| DatabaseOptionLocation
 | DatabaseOptionOwner
 | DatabaseOptionTablespace
 | DatabaseOptionTemplate
@@ -4344,6 +4355,9 @@ DatabaseOptionEncoding =
 
 DatabaseOptionGeneric =
   '#ident' '='? (Expr | 'default' | ConfigValueName)
+
+DatabaseOptionLocation =
+  'location' '='? (Expr | 'default' | ConfigValueName)
 
 DatabaseOptionOwner =
   'owner' '='? (Expr | 'default' | RoleRef)
@@ -4585,7 +4599,7 @@ AlterUserMapping =
   'alter' 'user' 'mapping' 'for' UserMappingRole ServerClause AlterOptionList ';'?
 
 AlterView =
-  'alter' 'view' IfExists? ViewRef action:AlterViewAction ';'?
+  'alter' 'view' IfExists? ViewRef actions:AlterViewAction* ';'?
 
 AlterViewAction =
   AlterViewColumn
@@ -5106,13 +5120,16 @@ RoleOptionValidUntil =
 
 CreateLanguage =
   'create' OrReplace? 'trusted'? 'procedural'? 'language' Language
-  (HandlerClause InlineClause? ValidatorClause?)? ';'?
+  (HandlerClause InlineClause? (ValidatorClause | NoValidatorClause)?)? ';'?
 
 InlineClause =
   'inline' FunctionNameRef
 
 ValidatorClause =
   'validator' FunctionNameRef
+
+NoValidatorClause =
+  'no' 'validator'
 
 CreateOperator =
   'create' 'operator' Op AttributeList ';'?
@@ -6148,9 +6165,13 @@ Copy =
   'copy'
   (CopyQuery | CopyTable)
   CopyDirection?
+  CopyDelimiters?
   'with'?
   (CopyOptionList | CopyLegacyOption*)?
   WhereClause? ';'?
+
+CopyDelimiters =
+  'using'? 'delimiters' Literal
 
 CopyQuery =
   '(' PreparableStmt ')'
@@ -6304,7 +6325,7 @@ WhenCondition =
   'when' '(' Expr ')'
 
 FromTable =
-  'from' TableNameRef FromAlias?
+  'from' TableNameRef '*'? FromAlias?
 
 TriggerEventList =
   (TriggerEvent ('or' TriggerEvent)*)
@@ -6610,7 +6631,7 @@ ReplicaIdentityNothing =
   'nothing'
 
 OfType =
-  'of' Type
+  'of' TypeNameRef
 
 NotOf =
   'not' 'of'

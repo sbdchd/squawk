@@ -43,6 +43,9 @@ pub(crate) fn validate_with(
                 },
                 ast::CreateFunction(it) => {
                     validate_create_function(&it, errors);
+                    if let Some(name) = it.name() {
+                        validate_function_name(&name, errors);
+                    }
                     if let Some(body) = it.sql_body() {
                         errors.extend(body.errors());
                     }
@@ -144,7 +147,6 @@ pub(crate) fn validate_with(
                 ast::RowsFromArg(it) => validate_from_function(it.call_expr(), errors),
                 ast::ExprFromItem(it) => validate_function_only(it.only_token(), errors),
                 ast::FunctionSig(it) => validate_param_defaults(it.param_list(), errors),
-                ast::FunctionName(it) => validate_function_name(&it, errors),
                 ast::PathType(it) => {
                     validate_path_type(&it, errors);
                     validate_type_modifiers(&ast::Type::PathType(it), errors);
@@ -1003,8 +1005,7 @@ fn validate_role_option_list(list: &ast::RoleOptionList, acc: &mut Vec<SyntaxErr
             | ast::RoleOption::RoleOptionInGroup(_)
             | ast::RoleOption::RoleOptionInRole(_)
             | ast::RoleOption::RoleOptionRole(_)
-            | ast::RoleOption::RoleOptionSysid(_)
-            | ast::RoleOption::RoleOptionUser(_) => {
+            | ast::RoleOption::RoleOptionSysid(_) => {
                 if !is_alter {
                     continue;
                 }
@@ -1014,6 +1015,7 @@ fn validate_role_option_list(list: &ast::RoleOptionList, acc: &mut Vec<SyntaxErr
             | ast::RoleOption::RoleOptionEncryptedPassword(_)
             | ast::RoleOption::RoleOptionInherit(_)
             | ast::RoleOption::RoleOptionPassword(_)
+            | ast::RoleOption::RoleOptionUser(_)
             | ast::RoleOption::RoleOptionValidUntil(_) => continue,
         };
         acc.push(SyntaxError::new(message, option.syntax().text_range()));

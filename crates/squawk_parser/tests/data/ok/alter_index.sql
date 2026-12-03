@@ -36,3 +36,11 @@ alter index all in tablespace t
   nowait;
 
 alter index i alter column 1 set statistics default;
+
+-- owner
+alter index i owner to current_user;
+
+-- action list
+alter index i set tablespace pg_default, set (fillfactor = 50);
+alter index i set (fillfactor = 50), reset (deduplicate_items);
+alter index i alter 1 set statistics 100, owner to current_user;

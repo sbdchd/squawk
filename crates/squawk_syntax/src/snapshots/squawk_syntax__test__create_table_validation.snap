@@ -298,7 +298,7 @@ SOURCE_FILE@0..512
     OF_TYPE@434..438
       OF_KW@434..436 "of"
       WHITESPACE@436..437 " "
-      PATH_TYPE@437..438
+      TYPE_NAME_REF@437..438
         PATH_REF@437..438
           PATH_SEGMENT_REF@437..438
             IDENT@437..438 "i"

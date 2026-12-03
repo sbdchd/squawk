@@ -90,9 +90,7 @@ pub(crate) fn renaming_object(ctx: &mut Linter, file: &ast::SourceFile) {
                 }
             }
             ast::Stmt::AlterView(node) => {
-                if let Some(action) = node.action()
-                    && let ast::AlterViewAction::ViewRenameTo(node) = action
-                {
+                if let Some(ast::AlterViewAction::ViewRenameTo(node)) = node.actions().next() {
                     ctx.report(Violation::for_node(
                         Rule::RenamingObject,
                         "renaming a view may break existing clients".into(),
@@ -162,14 +160,12 @@ pub(crate) fn renaming_object(ctx: &mut Linter, file: &ast::SourceFile) {
                 }
             }
             ast::Stmt::AlterSequence(node) => {
-                for action in node.actions() {
-                    if let ast::AlterSequenceAction::SequenceRenameTo(node) = action {
-                        ctx.report(Violation::for_node(
-                            Rule::RenamingObject,
-                            "renaming a sequence may break existing clients".into(),
-                            node.syntax(),
-                        ));
-                    }
+                if let Some(ast::AlterSequenceAction::SequenceRenameTo(node)) = node.action() {
+                    ctx.report(Violation::for_node(
+                        Rule::RenamingObject,
+                        "renaming a sequence may break existing clients".into(),
+                        node.syntax(),
+                    ));
                 }
             }
             ast::Stmt::AlterSchema(node) => {
@@ -205,9 +201,7 @@ pub(crate) fn renaming_object(ctx: &mut Linter, file: &ast::SourceFile) {
                 }
             }
             ast::Stmt::AlterIndex(node) => {
-                if let Some(action) = node.action()
-                    && let ast::AlterIndexAction::IndexRenameTo(node) = action
-                {
+                if let Some(ast::AlterIndexAction::IndexRenameTo(node)) = node.actions().next() {
                     ctx.report(Violation::for_node(
                         Rule::RenamingObject,
                         "renaming an index may break existing clients".into(),

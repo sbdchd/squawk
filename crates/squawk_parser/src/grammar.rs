@@ -2624,16 +2624,6 @@ pub(crate) fn func_type(p: &mut Parser<'_>) {
     }
 }
 
-fn simple_type_name(p: &mut Parser<'_>) {
-    if !at_path_type(p) {
-        p.error("expected simple type name");
-        return;
-    }
-    let m = p.start();
-    path_name_ref(p);
-    m.complete(p, PATH_TYPE);
-}
-
 // param_name ( ':=' | '=>' ) a_expr
 fn opt_named_arg(p: &mut Parser<'_>) -> Option<CompletedMarker> {
     if !p.at_ts(PARAM_NAME_FIRST) {
@@ -3163,7 +3153,7 @@ fn current_op(p: &Parser<'_>, r: Restrictions) -> (u8, SyntaxKind, Associativity
         // overlaps
         OVERLAPS_KW => (7, OVERLAPS_KW, Left),
         // escape
-        ESCAPE_KW if !r.escape_disabled => (7, ESCAPE_KW, Left),
+        ESCAPE_KW if !r.escape_disabled => (7, ESCAPE_KW, Right),
         // like
         LIKE_KW => (6, LIKE_KW, Left),
         // ilike
@@ -7255,7 +7245,7 @@ fn of_type(p: &mut Parser<'_>) {
     assert!(p.at(OF_KW));
     let m = p.start();
     p.bump(OF_KW);
-    simple_type_name(p);
+    type_name_ref(p);
     m.complete(p, OF_TYPE);
 }
 
@@ -8889,6 +8879,39 @@ fn alter_sequence(p: &mut Parser<'_>) -> CompletedMarker {
         SET_KW if p.nth_at(1, SCHEMA_KW) => {
             set_schema(p);
         }
+        SET_KW | OWNER_KW => {
+            let m = p.start();
+            alter_cmd_list(p, ALTER_SEQUENCE_CMD_FIRST, opt_alter_sequence_cmd);
+            m.complete(p, ALTER_SEQUENCE_CMD_LIST);
+        }
+        RENAME_KW => {
+            rename_to(p, SEQUENCE_RENAME_TO, sequence);
+        }
+        _ => {
+            let m = p.start();
+            let mut found_option = false;
+            while !p.at(EOF) {
+                if opt_sequence_option(p).is_none() {
+                    break;
+                }
+                found_option = true;
+            }
+            if found_option {
+                m.complete(p, ALTER_SEQUENCE_OPTIONS);
+            } else {
+                m.abandon(p);
+                p.error("expected `alter sequence` option");
+            }
+        }
+    }
+    p.eat(SEMICOLON);
+    m.complete(p, ALTER_SEQUENCE)
+}
+
+const ALTER_SEQUENCE_CMD_FIRST: TokenSet = TokenSet::new(&[SET_KW, OWNER_KW]);
+
+fn opt_alter_sequence_cmd(p: &mut Parser<'_>) -> Option<CompletedMarker> {
+    match p.current() {
         SET_KW => {
             let m = p.start();
             p.bump(SET_KW);
@@ -8900,29 +8923,34 @@ fn alter_sequence(p: &mut Parser<'_>) -> CompletedMarker {
                 p.error("expected `logged` or `unlogged`");
                 SET_LOGGED
             };
-            m.complete(p, kind);
+            Some(m.complete(p, kind))
         }
-        OWNER_KW => {
-            owner_to(p);
+        OWNER_KW => Some(owner_to(p)),
+        _ => None,
+    }
+}
+
+fn alter_cmd_list(
+    p: &mut Parser<'_>,
+    first: TokenSet,
+    cmd: fn(&mut Parser<'_>) -> Option<CompletedMarker>,
+) {
+    while !p.at(EOF) {
+        if cmd(p).is_none() {
+            break;
         }
-        RENAME_KW => {
-            rename_to(p, SEQUENCE_RENAME_TO, sequence);
+        if p.at(COMMA) && matches!(p.nth(1), EOF | SEMICOLON) {
+            p.err_and_bump("unexpected trailing `,`");
+            break;
         }
-        _ => {
-            let mut found_option = false;
-            while !p.at(EOF) {
-                if opt_sequence_option(p).is_none() {
-                    break;
-                }
-                found_option = true;
-            }
-            if !found_option {
-                p.error("expected `alter sequence` option");
+        if !p.eat(COMMA) {
+            if p.at_ts(first) {
+                p.error("missing comma");
+            } else {
+                break;
             }
         }
     }
-    p.eat(SEMICOLON);
-    m.complete(p, ALTER_SEQUENCE)
 }
 
 // ALTER SCHEMA name RENAME TO new_name
@@ -9549,15 +9577,8 @@ fn alter_index(p: &mut Parser<'_>) -> CompletedMarker {
             RENAME_KW => {
                 rename_to(p, INDEX_RENAME_TO, index);
             }
-            SET_KW if p.nth_at(1, L_PAREN) => {
-                set_options(p);
-            }
-            SET_KW => {
-                let m = p.start();
-                p.bump(SET_KW);
-                p.expect(TABLESPACE_KW);
-                tablespace_ref(p);
-                m.complete(p, SET_TABLESPACE);
+            SET_KW | RESET_KW | ALTER_KW | OWNER_KW => {
+                alter_cmd_list(p, ALTER_INDEX_CMD_FIRST, opt_alter_index_cmd);
             }
             ATTACH_KW => {
                 let m = p.start();
@@ -9579,38 +9600,55 @@ fn alter_index(p: &mut Parser<'_>) -> CompletedMarker {
                 extension_ref(p);
                 m.complete(p, kind);
             }
-            RESET_KW => {
-                reset_options(p);
-            }
-            ALTER_KW => {
-                let m = p.start();
-                p.bump(ALTER_KW);
-                p.eat(COLUMN_KW);
-                if p.at_ts(COLUMN_FIRST) && p.nth_at(1, SET_KW) && p.nth_at(2, L_PAREN) {
-                    column_name_ref(p);
-                } else {
-                    uint_literal(p);
-                }
-                if p.at(SET_KW) && p.nth_at(1, L_PAREN) {
-                    set_options(p);
-                } else {
-                    let m = p.start();
-                    p.expect(SET_KW);
-                    p.expect(STATISTICS_KW);
-                    if !p.eat(DEFAULT_KW) {
-                        int_literal(p);
-                    }
-                    m.complete(p, SET_STATISTICS);
-                }
-                m.complete(p, ALTER_SET_STATISTICS);
-            }
             _ => {
-                p.error("expected `rename`, `set`, `attach`, `depends`, `reset`, or `alter`");
+                p.error(
+                    "expected `rename`, `set`, `attach`, `depends`, `reset`, `alter`, or `owner`",
+                );
             }
         }
     }
     p.eat(SEMICOLON);
     m.complete(p, ALTER_INDEX)
+}
+
+const ALTER_INDEX_CMD_FIRST: TokenSet = TokenSet::new(&[SET_KW, RESET_KW, ALTER_KW, OWNER_KW]);
+
+fn opt_alter_index_cmd(p: &mut Parser<'_>) -> Option<CompletedMarker> {
+    match p.current() {
+        SET_KW if p.nth_at(1, L_PAREN) => Some(set_options(p)),
+        SET_KW => {
+            let m = p.start();
+            p.bump(SET_KW);
+            p.expect(TABLESPACE_KW);
+            tablespace_ref(p);
+            Some(m.complete(p, SET_TABLESPACE))
+        }
+        RESET_KW => Some(reset_options(p)),
+        ALTER_KW => {
+            let m = p.start();
+            p.bump(ALTER_KW);
+            p.eat(COLUMN_KW);
+            if p.at_ts(COLUMN_FIRST) && p.nth_at(1, SET_KW) && p.nth_at(2, L_PAREN) {
+                column_name_ref(p);
+            } else {
+                uint_literal(p);
+            }
+            if p.at(SET_KW) && p.nth_at(1, L_PAREN) {
+                set_options(p);
+            } else {
+                let m = p.start();
+                p.expect(SET_KW);
+                p.expect(STATISTICS_KW);
+                if !p.eat(DEFAULT_KW) {
+                    int_literal(p);
+                }
+                m.complete(p, SET_STATISTICS);
+            }
+            Some(m.complete(p, ALTER_SET_STATISTICS))
+        }
+        OWNER_KW => Some(owner_to(p)),
+        _ => None,
+    }
 }
 
 // ALTER GROUP role_specification ADD USER user_name [, ... ]
@@ -11477,6 +11515,28 @@ fn alter_view(p: &mut Parser<'_>) -> CompletedMarker {
     opt_if_exists(p);
     view_ref(p);
     match p.current() {
+        RENAME_KW if p.nth_at(1, TO_KW) => {
+            rename_to(p, VIEW_RENAME_TO, view);
+        }
+        RENAME_KW => {
+            rename_column(p);
+        }
+        SET_KW if p.nth_at(1, SCHEMA_KW) => {
+            set_schema(p);
+        }
+        ALTER_KW | OWNER_KW | SET_KW | RESET_KW => {
+            alter_cmd_list(p, ALTER_VIEW_CMD_FIRST, opt_alter_view_cmd);
+        }
+        _ => p.error("expected `alter`, `owner`, `rename`, or `set`"),
+    }
+    p.eat(SEMICOLON);
+    m.complete(p, ALTER_VIEW)
+}
+
+const ALTER_VIEW_CMD_FIRST: TokenSet = TokenSet::new(&[ALTER_KW, OWNER_KW, SET_KW, RESET_KW]);
+
+fn opt_alter_view_cmd(p: &mut Parser<'_>) -> Option<CompletedMarker> {
+    match p.current() {
         ALTER_KW => {
             let m = p.start();
             p.bump(ALTER_KW);
@@ -11498,30 +11558,13 @@ fn alter_view(p: &mut Parser<'_>) -> CompletedMarker {
             } else {
                 p.error("expected `set` or `drop`");
             }
-            m.complete(p, ALTER_VIEW_COLUMN);
+            Some(m.complete(p, ALTER_VIEW_COLUMN))
         }
-        OWNER_KW => {
-            owner_to(p);
-        }
-        RENAME_KW if p.nth_at(1, TO_KW) => {
-            rename_to(p, VIEW_RENAME_TO, view);
-        }
-        RENAME_KW => {
-            rename_column(p);
-        }
-        SET_KW if p.nth_at(1, SCHEMA_KW) => {
-            set_schema(p);
-        }
-        SET_KW => {
-            set_options(p);
-        }
-        RESET_KW => {
-            reset_options(p);
-        }
-        _ => p.error("expected `alter`, `owner`, `rename`, or `set`"),
+        OWNER_KW => Some(owner_to(p)),
+        SET_KW if !p.nth_at(1, SCHEMA_KW) => Some(set_options(p)),
+        RESET_KW => Some(reset_options(p)),
+        _ => None,
     }
-    p.eat(SEMICOLON);
-    m.complete(p, ALTER_VIEW)
 }
 
 // ANALYZE [ ( option [, ...] ) ] [ table_and_columns [, ...] ]
@@ -12600,6 +12643,10 @@ fn opt_database_option(p: &mut Parser<'_>) -> bool {
             p.bump(IDENT);
             DATABASE_OPTION_GENERIC
         }
+        LOCATION_KW => {
+            p.bump(LOCATION_KW);
+            DATABASE_OPTION_LOCATION
+        }
         OWNER_KW => {
             p.bump(OWNER_KW);
             DATABASE_OPTION_OWNER
@@ -12945,6 +12992,11 @@ fn create_language(p: &mut Parser<'_>) -> CompletedMarker {
             p.bump(VALIDATOR_KW);
             function_name_ref(p);
             m.complete(p, VALIDATOR_CLAUSE);
+        } else if p.at(NO_KW) && p.nth_at(1, VALIDATOR_KW) {
+            let m = p.start();
+            p.bump(NO_KW);
+            p.bump(VALIDATOR_KW);
+            m.complete(p, NO_VALIDATOR_CLAUSE);
         }
     }
     p.eat(SEMICOLON);
@@ -13573,6 +13625,7 @@ fn statistics_from_table(p: &mut Parser<'_>) {
     let m = p.start();
     p.expect(FROM_KW);
     table_name_ref(p);
+    p.eat(STAR);
     opt_from_alias(p);
     m.complete(p, FROM_TABLE);
 }
@@ -16438,9 +16491,17 @@ fn opt_do_language(p: &mut Parser<'_>) {
     p.bump(LANGUAGE_KW);
     if p.at_ts(NON_RESERVED_WORD) {
         language_ref(p);
-    } else if p.at(STRING) {
+    } else if p.at(STRING) || p.at(ESC_STRING) {
         let lit = p.start();
-        p.bump(STRING);
+        p.bump_any();
+        lit.complete(p, LITERAL);
+    } else if p.at(UNICODE_ESC_STRING) {
+        let lit = p.start();
+        p.bump(UNICODE_ESC_STRING);
+        if p.at(UESCAPE_KW) && p.nth_at(1, STRING) {
+            p.bump(UESCAPE_KW);
+            p.bump(STRING);
+        }
         lit.complete(p, LITERAL);
     } else {
         string_literal(p);
@@ -17174,6 +17235,13 @@ fn copy(p: &mut Parser<'_>) -> CompletedMarker {
     } else {
         p.error("expected `from` or `to`");
     }
+    if p.at(DELIMITERS_KW) || (p.at(USING_KW) && p.nth_at(1, DELIMITERS_KW)) {
+        let m = p.start();
+        p.eat(USING_KW);
+        p.bump(DELIMITERS_KW);
+        string_literal(p);
+        m.complete(p, COPY_DELIMITERS);
+    }
     p.eat(WITH_KW);
     // [ ( option [, ...] ) ]
     if p.at(L_PAREN) {
@@ -17279,15 +17347,19 @@ fn trigger_call_expr(p: &mut Parser<'_>) {
     }
     let m = lhs.precede(p);
     let args = p.start();
-    delimited(
+    p.expect(L_PAREN);
+    if p.at(COMMA) && p.nth_at_ts(1, TRIGGER_ARG_FIRST) {
+        p.bump(COMMA);
+    }
+    separated(
         p,
-        L_PAREN,
-        R_PAREN,
         COMMA,
-        ListItems::Optional(ListItem::Argument),
+        ListItem::Argument,
         TRIGGER_ARG_FIRST,
+        TokenSet::new(&[R_PAREN]),
         opt_trigger_arg,
     );
+    p.expect(R_PAREN);
     args.complete(p, ARG_LIST);
     m.complete(p, CALL_EXPR);
 }
@@ -19586,7 +19658,7 @@ fn opt_alter_table_action(p: &mut Parser<'_>) -> Option<CompletedMarker> {
         OF_KW => {
             let m = p.start();
             p.bump(OF_KW);
-            simple_type_name(p);
+            type_name_ref(p);
             m.complete(p, OF_TYPE)
         }
         // NOT OF

@@ -69,7 +69,7 @@ pub(crate) fn security_compatibility(ctx: &mut Linter, file: &ast::SourceFile) {
                 }
             }
             ast::Stmt::AlterView(node) => {
-                if let Some(action) = node.action() {
+                for action in node.actions() {
                     match action {
                         ast::AlterViewAction::SetOptions(options) => report(
                             ctx,

@@ -285,4 +285,35 @@ SOURCE_FILE
           PATH_SEGMENT_REF
             IDENT "x"
     SEMICOLON ";"
+  WHITESPACE "\n\n"
+  CREATE_STATISTICS
+    CREATE_KW "create"
+    WHITESPACE " "
+    STATISTICS_KW "statistics"
+    WHITESPACE " "
+    STATISTICS
+      PATH
+        PATH_SEGMENT
+          IDENT "s"
+    WHITESPACE " "
+    STATISTICS_ON_CLAUSE
+      ON_KW "on"
+      WHITESPACE " "
+      NAME_REF
+        IDENT "a"
+      COMMA ","
+      WHITESPACE " "
+      NAME_REF
+        IDENT "b"
+    WHITESPACE " "
+    FROM_TABLE
+      FROM_KW "from"
+      WHITESPACE " "
+      TABLE_NAME_REF
+        PATH_REF
+          PATH_SEGMENT_REF
+            IDENT "t"
+      WHITESPACE " "
+      STAR "*"
+    SEMICOLON ";"
   WHITESPACE "\n"

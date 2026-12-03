@@ -1,0 +1,49 @@
+---
+source: crates/squawk_syntax/src/test.rs
+input_file: crates/squawk_syntax/test_data/validation/alter_function_ok.sql
+---
+SOURCE_FILE@0..72
+  ALTER_FUNCTION@0..35
+    ALTER_KW@0..5 "alter"
+    WHITESPACE@5..6 " "
+    FUNCTION_KW@6..14 "function"
+    WHITESPACE@14..15 " "
+    FUNCTION_SIG@15..16
+      FUNCTION_NAME_REF@15..16
+        PATH_REF@15..16
+          PATH_SEGMENT_REF@15..16
+            IDENT@15..16 "f"
+    WHITESPACE@16..17 " "
+    FUNCTION_RENAME_TO@17..34
+      RENAME_KW@17..23 "rename"
+      WHITESPACE@23..24 " "
+      TO_KW@24..26 "to"
+      WHITESPACE@26..27 " "
+      FUNCTION_NAME@27..34
+        PATH@27..34
+          PATH_SEGMENT@27..34
+            NUMERIC_KW@27..34 "numeric"
+    SEMICOLON@34..35 ";"
+  WHITESPACE@35..37 "\n\n"
+  ALTER_FUNCTION@37..71
+    ALTER_KW@37..42 "alter"
+    WHITESPACE@42..43 " "
+    FUNCTION_KW@43..51 "function"
+    WHITESPACE@51..52 " "
+    FUNCTION_SIG@52..53
+      FUNCTION_NAME_REF@52..53
+        PATH_REF@52..53
+          PATH_SEGMENT_REF@52..53
+            IDENT@52..53 "f"
+    WHITESPACE@53..54 " "
+    FUNCTION_RENAME_TO@54..70
+      RENAME_KW@54..60 "rename"
+      WHITESPACE@60..61 " "
+      TO_KW@61..63 "to"
+      WHITESPACE@63..64 " "
+      FUNCTION_NAME@64..70
+        PATH@64..70
+          PATH_SEGMENT@64..70
+            VALUES_KW@64..70 "values"
+    SEMICOLON@70..71 ";"
+  WHITESPACE@71..72 "\n"

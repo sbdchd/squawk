@@ -34,3 +34,7 @@ alter view v set (a = 'x', b = 100, c, d = true);
 -- reset_options
 alter view v reset (a, b, c);
 
+-- action list
+alter view v owner to current_user, set (security_barrier);
+alter view v set (security_barrier), reset (check_option);
+alter view v alter a set default 1, owner to current_user;

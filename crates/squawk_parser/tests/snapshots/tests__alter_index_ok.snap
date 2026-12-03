@@ -522,4 +522,137 @@ SOURCE_FILE
         WHITESPACE " "
         DEFAULT_KW "default"
     SEMICOLON ";"
+  WHITESPACE "\n\n"
+  COMMENT "-- owner"
+  WHITESPACE "\n"
+  ALTER_INDEX
+    ALTER_KW "alter"
+    WHITESPACE " "
+    INDEX_KW "index"
+    WHITESPACE " "
+    INDEX_REF
+      PATH_REF
+        PATH_SEGMENT_REF
+          IDENT "i"
+    WHITESPACE " "
+    OWNER_TO
+      OWNER_KW "owner"
+      WHITESPACE " "
+      TO_KW "to"
+      WHITESPACE " "
+      ROLE_REF
+        ROLE_REF_CURRENT_USER
+          CURRENT_USER_KW "current_user"
+    SEMICOLON ";"
+  WHITESPACE "\n\n"
+  COMMENT "-- action list"
+  WHITESPACE "\n"
+  ALTER_INDEX
+    ALTER_KW "alter"
+    WHITESPACE " "
+    INDEX_KW "index"
+    WHITESPACE " "
+    INDEX_REF
+      PATH_REF
+        PATH_SEGMENT_REF
+          IDENT "i"
+    WHITESPACE " "
+    SET_TABLESPACE
+      SET_KW "set"
+      WHITESPACE " "
+      TABLESPACE_KW "tablespace"
+      WHITESPACE " "
+      TABLESPACE_REF
+        IDENT "pg_default"
+    COMMA ","
+    WHITESPACE " "
+    SET_OPTIONS
+      SET_KW "set"
+      WHITESPACE " "
+      ATTRIBUTE_LIST
+        L_PAREN "("
+        ATTRIBUTE_OPTION
+          ATTRIBUTE_NAME
+            IDENT "fillfactor"
+          WHITESPACE " "
+          EQ "="
+          WHITESPACE " "
+          ATTRIBUTE_VALUE
+            LITERAL
+              INT_NUMBER "50"
+        R_PAREN ")"
+    SEMICOLON ";"
+  WHITESPACE "\n"
+  ALTER_INDEX
+    ALTER_KW "alter"
+    WHITESPACE " "
+    INDEX_KW "index"
+    WHITESPACE " "
+    INDEX_REF
+      PATH_REF
+        PATH_SEGMENT_REF
+          IDENT "i"
+    WHITESPACE " "
+    SET_OPTIONS
+      SET_KW "set"
+      WHITESPACE " "
+      ATTRIBUTE_LIST
+        L_PAREN "("
+        ATTRIBUTE_OPTION
+          ATTRIBUTE_NAME
+            IDENT "fillfactor"
+          WHITESPACE " "
+          EQ "="
+          WHITESPACE " "
+          ATTRIBUTE_VALUE
+            LITERAL
+              INT_NUMBER "50"
+        R_PAREN ")"
+    COMMA ","
+    WHITESPACE " "
+    RESET_OPTIONS
+      RESET_KW "reset"
+      WHITESPACE " "
+      ATTRIBUTE_LIST
+        L_PAREN "("
+        ATTRIBUTE_OPTION
+          ATTRIBUTE_NAME
+            IDENT "deduplicate_items"
+        R_PAREN ")"
+    SEMICOLON ";"
+  WHITESPACE "\n"
+  ALTER_INDEX
+    ALTER_KW "alter"
+    WHITESPACE " "
+    INDEX_KW "index"
+    WHITESPACE " "
+    INDEX_REF
+      PATH_REF
+        PATH_SEGMENT_REF
+          IDENT "i"
+    WHITESPACE " "
+    ALTER_SET_STATISTICS
+      ALTER_KW "alter"
+      WHITESPACE " "
+      LITERAL
+        INT_NUMBER "1"
+      WHITESPACE " "
+      SET_STATISTICS
+        SET_KW "set"
+        WHITESPACE " "
+        STATISTICS_KW "statistics"
+        WHITESPACE " "
+        LITERAL
+          INT_NUMBER "100"
+    COMMA ","
+    WHITESPACE " "
+    OWNER_TO
+      OWNER_KW "owner"
+      WHITESPACE " "
+      TO_KW "to"
+      WHITESPACE " "
+      ROLE_REF
+        ROLE_REF_CURRENT_USER
+          CURRENT_USER_KW "current_user"
+    SEMICOLON ";"
   WHITESPACE "\n"

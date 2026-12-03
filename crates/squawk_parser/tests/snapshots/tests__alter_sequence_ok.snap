@@ -24,114 +24,115 @@ SOURCE_FILE
         PATH_SEGMENT_REF
           IDENT "s"
     WHITESPACE "\n  "
-    OPTION_AS_TYPE
-      AS_KW "as"
-      WHITESPACE " "
-      VARCHAR_TYPE
-        VARCHAR_KW "varchar"
-        ARG_LIST
-          L_PAREN "("
-          ARG
-            LITERAL
-              INT_NUMBER "100"
-          R_PAREN ")"
-    WHITESPACE "\n  "
-    OPTION_INCREMENT
-      INCREMENT_KW "increment"
-      WHITESPACE " "
-      BY_KW "by"
-      WHITESPACE " "
-      LITERAL
-        INT_NUMBER "2"
-    WHITESPACE "\n  "
-    OPTION_MIN_VALUE
-      MINVALUE_KW "minvalue"
-      WHITESPACE " "
-      LITERAL
-        INT_NUMBER "1"
-    WHITESPACE "\n  "
-    OPTION_NO_MIN_VALUE
-      NO_KW "no"
-      WHITESPACE " "
-      MINVALUE_KW "minvalue"
-    WHITESPACE "\n  "
-    OPTION_MAX_VALUE
-      MAXVALUE_KW "maxvalue"
-      WHITESPACE " "
-      LITERAL
-        INT_NUMBER "100"
-    WHITESPACE "\n  "
-    OPTION_NO_MAX_VALUE
-      NO_KW "no"
-      WHITESPACE " "
-      MAXVALUE_KW "maxvalue"
-    WHITESPACE "\n  "
-    OPTION_START
-      START_KW "start"
-      WHITESPACE " "
-      LITERAL
-        INT_NUMBER "10"
-    WHITESPACE "\n  "
-    OPTION_START
-      START_KW "start"
-      WHITESPACE " "
-      WITH_KW "with"
-      WHITESPACE " "
-      LITERAL
-        INT_NUMBER "10"
-    WHITESPACE "\n  "
-    OPTION_RESTART
-      RESTART_KW "restart"
-    WHITESPACE "\n  "
-    OPTION_RESTART
-      RESTART_KW "restart"
-      WHITESPACE " "
-      LITERAL
-        INT_NUMBER "10"
-    WHITESPACE "\n  "
-    OPTION_RESTART
-      RESTART_KW "restart"
-      WHITESPACE " "
-      WITH_KW "with"
-      WHITESPACE " "
-      LITERAL
-        INT_NUMBER "10"
-    WHITESPACE "\n  "
-    OPTION_CACHE
-      CACHE_KW "cache"
-      WHITESPACE " "
-      LITERAL
-        INT_NUMBER "10"
-    WHITESPACE "\n  "
-    OPTION_NO_CYCLE
-      NO_KW "no"
-      WHITESPACE " "
-      CYCLE_KW "cycle"
-    WHITESPACE "\n  "
-    OPTION_CYCLE
-      CYCLE_KW "cycle"
-    WHITESPACE "\n  "
-    OPTION_OWNED_BY
-      OWNED_KW "owned"
-      WHITESPACE " "
-      BY_KW "by"
-      WHITESPACE " "
-      QUALIFIED_COLUMN_NAME_REF
-        PATH_REF
+    ALTER_SEQUENCE_OPTIONS
+      OPTION_AS_TYPE
+        AS_KW "as"
+        WHITESPACE " "
+        VARCHAR_TYPE
+          VARCHAR_KW "varchar"
+          ARG_LIST
+            L_PAREN "("
+            ARG
+              LITERAL
+                INT_NUMBER "100"
+            R_PAREN ")"
+      WHITESPACE "\n  "
+      OPTION_INCREMENT
+        INCREMENT_KW "increment"
+        WHITESPACE " "
+        BY_KW "by"
+        WHITESPACE " "
+        LITERAL
+          INT_NUMBER "2"
+      WHITESPACE "\n  "
+      OPTION_MIN_VALUE
+        MINVALUE_KW "minvalue"
+        WHITESPACE " "
+        LITERAL
+          INT_NUMBER "1"
+      WHITESPACE "\n  "
+      OPTION_NO_MIN_VALUE
+        NO_KW "no"
+        WHITESPACE " "
+        MINVALUE_KW "minvalue"
+      WHITESPACE "\n  "
+      OPTION_MAX_VALUE
+        MAXVALUE_KW "maxvalue"
+        WHITESPACE " "
+        LITERAL
+          INT_NUMBER "100"
+      WHITESPACE "\n  "
+      OPTION_NO_MAX_VALUE
+        NO_KW "no"
+        WHITESPACE " "
+        MAXVALUE_KW "maxvalue"
+      WHITESPACE "\n  "
+      OPTION_START
+        START_KW "start"
+        WHITESPACE " "
+        LITERAL
+          INT_NUMBER "10"
+      WHITESPACE "\n  "
+      OPTION_START
+        START_KW "start"
+        WHITESPACE " "
+        WITH_KW "with"
+        WHITESPACE " "
+        LITERAL
+          INT_NUMBER "10"
+      WHITESPACE "\n  "
+      OPTION_RESTART
+        RESTART_KW "restart"
+      WHITESPACE "\n  "
+      OPTION_RESTART
+        RESTART_KW "restart"
+        WHITESPACE " "
+        LITERAL
+          INT_NUMBER "10"
+      WHITESPACE "\n  "
+      OPTION_RESTART
+        RESTART_KW "restart"
+        WHITESPACE " "
+        WITH_KW "with"
+        WHITESPACE " "
+        LITERAL
+          INT_NUMBER "10"
+      WHITESPACE "\n  "
+      OPTION_CACHE
+        CACHE_KW "cache"
+        WHITESPACE " "
+        LITERAL
+          INT_NUMBER "10"
+      WHITESPACE "\n  "
+      OPTION_NO_CYCLE
+        NO_KW "no"
+        WHITESPACE " "
+        CYCLE_KW "cycle"
+      WHITESPACE "\n  "
+      OPTION_CYCLE
+        CYCLE_KW "cycle"
+      WHITESPACE "\n  "
+      OPTION_OWNED_BY
+        OWNED_KW "owned"
+        WHITESPACE " "
+        BY_KW "by"
+        WHITESPACE " "
+        QUALIFIED_COLUMN_NAME_REF
           PATH_REF
+            PATH_REF
+              PATH_SEGMENT_REF
+                IDENT "foo"
+            DOT "."
             PATH_SEGMENT_REF
-              IDENT "foo"
-          DOT "."
-          PATH_SEGMENT_REF
-            IDENT "c"
-    WHITESPACE "\n  "
-    OPTION_OWNED_BY
-      OWNED_KW "owned"
-      WHITESPACE " "
-      BY_KW "by"
-      WHITESPACE " "
-      OWNED_BY_NONE
-        NONE_KW "none"
+              IDENT "c"
+      WHITESPACE "\n  "
+      OPTION_OWNED_BY
+        OWNED_KW "owned"
+        WHITESPACE " "
+        BY_KW "by"
+        WHITESPACE " "
+        OWNED_BY_NONE
+          NONE_KW "none"
     SEMICOLON ";"
   WHITESPACE "\n\n"
   COMMENT "-- set_logged"
@@ -146,10 +147,11 @@ SOURCE_FILE
         PATH_SEGMENT_REF
           IDENT "s"
     WHITESPACE "\n  "
-    SET_LOGGED
-      SET_KW "set"
-      WHITESPACE " "
-      LOGGED_KW "logged"
+    ALTER_SEQUENCE_CMD_LIST
+      SET_LOGGED
+        SET_KW "set"
+        WHITESPACE " "
+        LOGGED_KW "logged"
     SEMICOLON ";"
   WHITESPACE "\n\n"
   ALTER_SEQUENCE
@@ -162,10 +164,11 @@ SOURCE_FILE
         PATH_SEGMENT_REF
           IDENT "s"
     WHITESPACE "\n  "
-    SET_UNLOGGED
-      SET_KW "set"
-      WHITESPACE " "
-      UNLOGGED_KW "unlogged"
+    ALTER_SEQUENCE_CMD_LIST
+      SET_UNLOGGED
+        SET_KW "set"
+        WHITESPACE " "
+        UNLOGGED_KW "unlogged"
     SEMICOLON ";"
   WHITESPACE "\n\n"
   COMMENT "-- owner_to"
@@ -180,14 +183,15 @@ SOURCE_FILE
         PATH_SEGMENT_REF
           IDENT "s"
     WHITESPACE "\n  "
-    OWNER_TO
-      OWNER_KW "owner"
-      WHITESPACE " "
-      TO_KW "to"
-      WHITESPACE " "
-      ROLE_REF
-        ROLE_NAME_REF
-          IDENT "u"
+    ALTER_SEQUENCE_CMD_LIST
+      OWNER_TO
+        OWNER_KW "owner"
+        WHITESPACE " "
+        TO_KW "to"
+        WHITESPACE " "
+        ROLE_REF
+          ROLE_NAME_REF
+            IDENT "u"
     SEMICOLON ";"
   WHITESPACE "\n\n"
   ALTER_SEQUENCE
@@ -200,14 +204,15 @@ SOURCE_FILE
         PATH_SEGMENT_REF
           IDENT "s"
     WHITESPACE "\n  "
-    OWNER_TO
-      OWNER_KW "owner"
-      WHITESPACE " "
-      TO_KW "to"
-      WHITESPACE " "
-      ROLE_REF
-        ROLE_REF_CURRENT_USER
-          CURRENT_USER_KW "current_user"
+    ALTER_SEQUENCE_CMD_LIST
+      OWNER_TO
+        OWNER_KW "owner"
+        WHITESPACE " "
+        TO_KW "to"
+        WHITESPACE " "
+        ROLE_REF
+          ROLE_REF_CURRENT_USER
+            CURRENT_USER_KW "current_user"
     SEMICOLON ";"
   WHITESPACE "\n\n"
   COMMENT "-- rename"
@@ -254,3 +259,32 @@ SOURCE_FILE
         IDENT "x"
     SEMICOLON ";"
   WHITESPACE "\n\n"
+  COMMENT "-- action list"
+  WHITESPACE "\n"
+  ALTER_SEQUENCE
+    ALTER_KW "alter"
+    WHITESPACE " "
+    SEQUENCE_KW "sequence"
+    WHITESPACE " "
+    SEQUENCE_REF
+      PATH_REF
+        PATH_SEGMENT_REF
+          IDENT "s"
+    WHITESPACE " "
+    ALTER_SEQUENCE_CMD_LIST
+      OWNER_TO
+        OWNER_KW "owner"
+        WHITESPACE " "
+        TO_KW "to"
+        WHITESPACE " "
+        ROLE_REF
+          ROLE_REF_CURRENT_USER
+            CURRENT_USER_KW "current_user"
+      COMMA ","
+      WHITESPACE " "
+      SET_LOGGED
+        SET_KW "set"
+        WHITESPACE " "
+        LOGGED_KW "logged"
+    SEMICOLON ";"
+  WHITESPACE "\n"
