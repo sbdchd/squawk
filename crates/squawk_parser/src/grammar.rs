@@ -3826,11 +3826,20 @@ fn opt_select_trailing_clauses(p: &mut Parser<'_>) -> bool {
             has_locking_clause = true;
         }
     }
-    opt_limit_clause(p);
-    opt_offset_clause(p);
-    opt_limit_clause(p);
-    opt_fetch_clause(p);
-    opt_offset_clause(p);
+    while !p.at(EOF) {
+        match p.current() {
+            LIMIT_KW => {
+                opt_limit_clause(p);
+            }
+            FETCH_KW => {
+                opt_fetch_clause(p);
+            }
+            OFFSET_KW => {
+                opt_offset_clause(p);
+            }
+            _ => break,
+        }
+    }
     if !has_locking_clause {
         while p.at(FOR_KW) {
             opt_locking_clause(p);

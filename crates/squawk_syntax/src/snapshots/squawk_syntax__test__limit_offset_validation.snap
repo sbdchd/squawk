@@ -1,0 +1,198 @@
+---
+source: crates/squawk_syntax/src/test.rs
+input_file: crates/squawk_syntax/test_data/validation/limit_offset.sql
+---
+SOURCE_FILE@0..221
+  SELECT@0..25
+    SELECT_CLAUSE@0..8
+      SELECT_KW@0..6 "select"
+      WHITESPACE@6..7 " "
+      TARGET_LIST@7..8
+        TARGET@7..8
+          LITERAL@7..8
+            INT_NUMBER@7..8 "1"
+    WHITESPACE@8..9 " "
+    LIMIT_CLAUSE@9..16
+      LIMIT_KW@9..14 "limit"
+      WHITESPACE@14..15 " "
+      LITERAL@15..16
+        INT_NUMBER@15..16 "1"
+    WHITESPACE@16..17 " "
+    LIMIT_CLAUSE@17..24
+      LIMIT_KW@17..22 "limit"
+      WHITESPACE@22..23 " "
+      LITERAL@23..24
+        INT_NUMBER@23..24 "2"
+    SEMICOLON@24..25 ";"
+  WHITESPACE@25..27 "\n\n"
+  SELECT@27..54
+    SELECT_CLAUSE@27..35
+      SELECT_KW@27..33 "select"
+      WHITESPACE@33..34 " "
+      TARGET_LIST@34..35
+        TARGET@34..35
+          LITERAL@34..35
+            INT_NUMBER@34..35 "1"
+    WHITESPACE@35..36 " "
+    OFFSET_CLAUSE@36..44
+      OFFSET_KW@36..42 "offset"
+      WHITESPACE@42..43 " "
+      LITERAL@43..44
+        INT_NUMBER@43..44 "1"
+    WHITESPACE@44..45 " "
+    OFFSET_CLAUSE@45..53
+      OFFSET_KW@45..51 "offset"
+      WHITESPACE@51..52 " "
+      LITERAL@52..53
+        INT_NUMBER@52..53 "2"
+    SEMICOLON@53..54 ";"
+  WHITESPACE@54..56 "\n\n"
+  SELECT@56..105
+    SELECT_CLAUSE@56..64
+      SELECT_KW@56..62 "select"
+      WHITESPACE@62..63 " "
+      TARGET_LIST@63..64
+        TARGET@63..64
+          LITERAL@63..64
+            INT_NUMBER@63..64 "1"
+    WHITESPACE@64..65 " "
+    LIMIT_CLAUSE@65..72
+      LIMIT_KW@65..70 "limit"
+      WHITESPACE@70..71 " "
+      LITERAL@71..72
+        INT_NUMBER@71..72 "1"
+    WHITESPACE@72..73 " "
+    OFFSET_CLAUSE@73..81
+      OFFSET_KW@73..79 "offset"
+      WHITESPACE@79..80 " "
+      LITERAL@80..81
+        INT_NUMBER@80..81 "1"
+    WHITESPACE@81..82 " "
+    FETCH_CLAUSE@82..104
+      FETCH_KW@82..87 "fetch"
+      WHITESPACE@87..88 " "
+      FIRST_KW@88..93 "first"
+      WHITESPACE@93..94 " "
+      LITERAL@94..95
+        INT_NUMBER@94..95 "1"
+      WHITESPACE@95..96 " "
+      ROW_KW@96..99 "row"
+      WHITESPACE@99..100 " "
+      FETCH_ONLY@100..104
+        ONLY_KW@100..104 "only"
+    SEMICOLON@104..105 ";"
+  WHITESPACE@105..107 "\n\n"
+  SELECT@107..147
+    SELECT_CLAUSE@107..115
+      SELECT_KW@107..113 "select"
+      WHITESPACE@113..114 " "
+      TARGET_LIST@114..115
+        TARGET@114..115
+          LITERAL@114..115
+            INT_NUMBER@114..115 "1"
+    WHITESPACE@115..116 " "
+    FETCH_CLAUSE@116..138
+      FETCH_KW@116..121 "fetch"
+      WHITESPACE@121..122 " "
+      FIRST_KW@122..127 "first"
+      WHITESPACE@127..128 " "
+      LITERAL@128..129
+        INT_NUMBER@128..129 "1"
+      WHITESPACE@129..130 " "
+      ROW_KW@130..133 "row"
+      WHITESPACE@133..134 " "
+      FETCH_ONLY@134..138
+        ONLY_KW@134..138 "only"
+    WHITESPACE@138..139 " "
+    LIMIT_CLAUSE@139..146
+      LIMIT_KW@139..144 "limit"
+      WHITESPACE@144..145 " "
+      LITERAL@145..146
+        INT_NUMBER@145..146 "1"
+    SEMICOLON@146..147 ";"
+  WHITESPACE@147..149 "\n\n"
+  PAREN_SELECT@149..176
+    L_PAREN@149..150 "("
+    SELECT@150..158
+      SELECT_CLAUSE@150..158
+        SELECT_KW@150..156 "select"
+        WHITESPACE@156..157 " "
+        TARGET_LIST@157..158
+          TARGET@157..158
+            LITERAL@157..158
+              INT_NUMBER@157..158 "1"
+    R_PAREN@158..159 ")"
+    WHITESPACE@159..160 " "
+    LIMIT_CLAUSE@160..167
+      LIMIT_KW@160..165 "limit"
+      WHITESPACE@165..166 " "
+      LITERAL@166..167
+        INT_NUMBER@166..167 "1"
+    WHITESPACE@167..168 " "
+    LIMIT_CLAUSE@168..175
+      LIMIT_KW@168..173 "limit"
+      WHITESPACE@173..174 " "
+      LITERAL@174..175
+        INT_NUMBER@174..175 "2"
+    SEMICOLON@175..176 ";"
+  WHITESPACE@176..178 "\n\n"
+  COMPOUND_SELECT@178..220
+    SELECT@178..186
+      SELECT_CLAUSE@178..186
+        SELECT_KW@178..184 "select"
+        WHITESPACE@184..185 " "
+        TARGET_LIST@185..186
+          TARGET@185..186
+            LITERAL@185..186
+              INT_NUMBER@185..186 "1"
+    WHITESPACE@186..187 " "
+    UNION@187..192
+      UNION_KW@187..192 "union"
+    WHITESPACE@192..193 " "
+    SELECT@193..201
+      SELECT_CLAUSE@193..201
+        SELECT_KW@193..199 "select"
+        WHITESPACE@199..200 " "
+        TARGET_LIST@200..201
+          TARGET@200..201
+            LITERAL@200..201
+              INT_NUMBER@200..201 "2"
+    WHITESPACE@201..202 " "
+    OFFSET_CLAUSE@202..210
+      OFFSET_KW@202..208 "offset"
+      WHITESPACE@208..209 " "
+      LITERAL@209..210
+        INT_NUMBER@209..210 "1"
+    WHITESPACE@210..211 " "
+    OFFSET_CLAUSE@211..219
+      OFFSET_KW@211..217 "offset"
+      WHITESPACE@217..218 " "
+      LITERAL@218..219
+        INT_NUMBER@218..219 "2"
+    SEMICOLON@219..220 ";"
+  WHITESPACE@220..221 "\n"
+
+error[syntax-error]: multiple `limit` clauses aren't allowed
+  ╭▸ 
+1 │ select 1 limit 1 limit 2;
+  ╰╴                 ━━━━━━━
+error[syntax-error]: multiple `offset` clauses aren't allowed
+  ╭▸ 
+3 │ select 1 offset 1 offset 2;
+  ╰╴                  ━━━━━━━━
+error[syntax-error]: multiple `limit` clauses aren't allowed
+  ╭▸ 
+5 │ select 1 limit 1 offset 1 fetch first 1 row only;
+  ╰╴                          ━━━━━━━━━━━━━━━━━━━━━━
+error[syntax-error]: multiple `limit` clauses aren't allowed
+  ╭▸ 
+7 │ select 1 fetch first 1 row only limit 1;
+  ╰╴                                ━━━━━━━
+error[syntax-error]: multiple `limit` clauses aren't allowed
+  ╭▸ 
+9 │ (select 1) limit 1 limit 2;
+  ╰╴                   ━━━━━━━
+error[syntax-error]: multiple `offset` clauses aren't allowed
+   ╭▸ 
+11 │ select 1 union select 2 offset 1 offset 2;
+   ╰╴                                 ━━━━━━━━

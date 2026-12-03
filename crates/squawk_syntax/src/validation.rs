@@ -213,9 +213,20 @@ pub(crate) fn validate_with(
                 ast::RoleRef(it) => validate_role_ref_group(&it, errors),
                 ast::RoleOptionList(it) => validate_role_option_list(&it, errors),
                 ast::RuleStmtList(it) => validate_rule_stmt_list(&it, errors),
-                ast::Select(it) => validate_select(&it, errors),
+                ast::Select(it) => {
+                    validate_select(&it, errors);
+                    validate_tail_clauses(it.tail_clauses(), errors);
+                },
                 ast::SelectClause(it) => validate_select_clause(&it, errors),
-                ast::SelectInto(it) => validate_select_into(&it, errors),
+                ast::SelectInto(it) => {
+                    validate_select_into(&it, errors);
+                    validate_tail_clauses(it.tail_clauses(), errors);
+                },
+                ast::CompoundSelect(it) => validate_tail_clauses(it.tail_clauses(), errors),
+                ast::ParenSelect(it) => validate_tail_clauses(it.tail_clauses(), errors),
+                ast::PlpgsqlExpr(it) => validate_tail_clauses(it.tail_clauses(), errors),
+                ast::Table(it) => validate_tail_clauses(it.tail_clauses(), errors),
+                ast::Values(it) => validate_tail_clauses(it.tail_clauses(), errors),
                 ast::SliceExpr(it) => validate_indirection_base(it.base(), errors),
                 ast::SetTimeZone(it) => validate_set_time_zone(&it, errors),
                 ast::ConfigParameterRef(it) => validate_config_parameter_ref(&it, errors),
@@ -1381,6 +1392,31 @@ fn validate_select_clause(clause: &ast::SelectClause, acc: &mut Vec<SyntaxError>
             "expected a target after `select distinct`",
             distinct.syntax().text_range(),
         ));
+    }
+}
+
+fn validate_tail_clauses(
+    clauses: impl Iterator<Item = ast::SelectTailClause>,
+    acc: &mut Vec<SyntaxError>,
+) {
+    let mut has_limit = false;
+    let mut has_offset = false;
+    for clause in clauses {
+        let (seen, message) = match &clause {
+            ast::SelectTailClause::LimitClause(_) | ast::SelectTailClause::FetchClause(_) => {
+                (&mut has_limit, "multiple `limit` clauses aren't allowed")
+            }
+            ast::SelectTailClause::OffsetClause(_) => {
+                (&mut has_offset, "multiple `offset` clauses aren't allowed")
+            }
+            ast::SelectTailClause::LockingClause(_) | ast::SelectTailClause::OrderByClause(_) => {
+                continue;
+            }
+        };
+        if *seen {
+            acc.push(SyntaxError::new(message, clause.syntax().text_range()));
+        }
+        *seen = true;
     }
 }
 
