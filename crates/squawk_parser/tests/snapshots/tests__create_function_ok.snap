@@ -385,18 +385,14 @@ SOURCE_FILE
       PATH
         PATH_REF
           PATH_REF
-            PATH_REF
-              PATH_SEGMENT_REF
-                IDENT "a"
-            DOT "."
             PATH_SEGMENT_REF
-              IDENT "b"
+              IDENT "a"
           DOT "."
           PATH_SEGMENT_REF
-            IDENT "c"
+            IDENT "b"
         DOT "."
         PATH_SEGMENT
-          IDENT "d"
+          IDENT "c"
     PARAM_LIST
       L_PAREN "("
       R_PAREN ")"

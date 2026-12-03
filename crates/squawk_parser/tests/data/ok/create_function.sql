@@ -44,7 +44,7 @@ create function public.f()
 returns int
 as 'select 1' language 'sql';
 
-create function a.b.c.d()
+create function a.b.c()
 returns int
 as 'select 1' language 'sql';
 

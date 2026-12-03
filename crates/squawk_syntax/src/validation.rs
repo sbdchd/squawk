@@ -227,7 +227,13 @@ pub(crate) fn validate_with(
                 ast::ConflictIndexItem(it) => validate_index_elem(it.expr(), errors),
                 ast::PartitionForValuesWith(it) => validate_hash_partition_bounds(&it, errors),
                 ast::RelationFromItem(it) => validate_relation_from_item(&it, errors),
-                ast::RelationNameRef(it) => validate_relation_name_ref(&it, errors),
+                ast::RelationNameRef(it) => {
+                    validate_relation_name_ref(&it, errors);
+                    if let Some(path) = it.path_ref() {
+                        validate_dotted_name(path.segments().count(), path.syntax(), errors);
+                    }
+                },
+                ast::Path(it) => validate_dotted_name(it.segments().count(), it.syntax(), errors),
                 ast::Copy(it) => validate_copy(&it, errors),
                 ast::CreateEventTrigger(it) => validate_create_event_trigger(&it, errors),
                 ast::StatisticsOnClause(it) => {
@@ -288,7 +294,12 @@ pub(crate) fn validate_with(
                 ast::SourceFile(it) => validate_source_file(&it, errors),
                 ast::StorageMode(it) => validate_storage_mode(&it, errors),
                 ast::TableName(it) => validate_table_name(&it, errors),
-                ast::TableNameRef(it) => validate_reserved_first_token(it.syntax(), errors),
+                ast::TableNameRef(it) => {
+                    validate_reserved_first_token(it.syntax(), errors);
+                    if let Some(path) = it.path_ref() {
+                        validate_dotted_name(path.segments().count(), path.syntax(), errors);
+                    }
+                },
                 ast::Type(it) => validate_type_modifiers(&it, errors),
                 _ => (),
             }
@@ -344,6 +355,15 @@ fn validate_from_alias(alias: &ast::FromAlias, acc: &mut Vec<SyntaxError>) {
                 alias.syntax().text_range(),
             ));
         }
+    }
+}
+
+fn validate_dotted_name(segments: usize, node: &SyntaxNode, acc: &mut Vec<SyntaxError>) {
+    if segments > 3 {
+        acc.push(
+            SyntaxError::new("too many dotted names", node.text_range())
+                .with_hint("a qualified name has at most three parts, like `database.schema.name`"),
+        );
     }
 }
 

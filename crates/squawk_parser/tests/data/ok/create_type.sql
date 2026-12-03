@@ -34,7 +34,7 @@ create type t as range (
 
 -- schema
 create type public.t;
-create type a.b.c.d;
+create type a.b.c;
 
 -- create_type_name
 create type t;
