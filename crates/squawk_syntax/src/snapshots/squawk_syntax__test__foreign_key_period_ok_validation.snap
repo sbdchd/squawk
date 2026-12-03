@@ -1,0 +1,77 @@
+---
+source: crates/squawk_syntax/src/test.rs
+input_file: crates/squawk_syntax/test_data/validation/foreign_key_period_ok.sql
+---
+SOURCE_FILE@0..94
+  CREATE_TABLE@0..93
+    CREATE_KW@0..6 "create"
+    WHITESPACE@6..7 " "
+    TABLE_KW@7..12 "table"
+    WHITESPACE@12..13 " "
+    TABLE_NAME@13..14
+      PATH@13..14
+        PATH_SEGMENT@13..14
+          IDENT@13..14 "c"
+    WHITESPACE@14..15 " "
+    TABLE_ARG_LIST@15..92
+      L_PAREN@15..16 "("
+      COLUMN@16..22
+        COLUMN_NAME@16..18
+          IDENT@16..18 "id"
+        WHITESPACE@18..19 " "
+        PATH_TYPE@19..22
+          PATH_REF@19..22
+            PATH_SEGMENT_REF@19..22
+              INT_KW@19..22 "int"
+      COMMA@22..23 ","
+      WHITESPACE@23..24 " "
+      COLUMN@24..35
+        COLUMN_NAME@24..25
+          IDENT@24..25 "s"
+        WHITESPACE@25..26 " "
+        PATH_TYPE@26..35
+          PATH_REF@26..35
+            PATH_SEGMENT_REF@26..35
+              IDENT@26..35 "int4range"
+      COMMA@35..36 ","
+      WHITESPACE@36..37 " "
+      FOREIGN_KEY_CONSTRAINT@37..91
+        FOREIGN_KW@37..44 "foreign"
+        WHITESPACE@44..45 " "
+        KEY_KW@45..48 "key"
+        WHITESPACE@48..49 " "
+        FOREIGN_KEY_COLUMN_LIST@49..63
+          L_PAREN@49..50 "("
+          COLUMN_NAME_REF@50..52
+            IDENT@50..52 "id"
+          COMMA@52..53 ","
+          WHITESPACE@53..54 " "
+          PERIOD_COLUMN@54..62
+            PERIOD_KW@54..60 "period"
+            WHITESPACE@60..61 " "
+            COLUMN_NAME_REF@61..62
+              IDENT@61..62 "s"
+          R_PAREN@62..63 ")"
+        WHITESPACE@63..64 " "
+        REFERENCES_KW@64..74 "references"
+        WHITESPACE@74..75 " "
+        TABLE_NAME_REF@75..76
+          PATH_REF@75..76
+            PATH_SEGMENT_REF@75..76
+              IDENT@75..76 "t"
+        WHITESPACE@76..77 " "
+        FOREIGN_KEY_COLUMN_LIST@77..91
+          L_PAREN@77..78 "("
+          COLUMN_NAME_REF@78..80
+            IDENT@78..80 "id"
+          COMMA@80..81 ","
+          WHITESPACE@81..82 " "
+          PERIOD_COLUMN@82..90
+            PERIOD_KW@82..88 "period"
+            WHITESPACE@88..89 " "
+            COLUMN_NAME_REF@89..90
+              IDENT@89..90 "r"
+          R_PAREN@90..91 ")"
+      R_PAREN@91..92 ")"
+    SEMICOLON@92..93 ";"
+  WHITESPACE@93..94 "\n"

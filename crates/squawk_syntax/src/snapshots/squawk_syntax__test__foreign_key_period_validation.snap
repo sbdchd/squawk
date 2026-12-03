@@ -1,0 +1,68 @@
+---
+source: crates/squawk_syntax/src/test.rs
+input_file: crates/squawk_syntax/test_data/validation/foreign_key_period.sql
+---
+SOURCE_FILE@0..78
+  CREATE_TABLE@0..77
+    CREATE_KW@0..6 "create"
+    WHITESPACE@6..7 " "
+    TABLE_KW@7..12 "table"
+    WHITESPACE@12..13 " "
+    TABLE_NAME@13..14
+      PATH@13..14
+        PATH_SEGMENT@13..14
+          IDENT@13..14 "c"
+    WHITESPACE@14..15 " "
+    TABLE_ARG_LIST@15..76
+      L_PAREN@15..16 "("
+      COLUMN@16..27
+        COLUMN_NAME@16..17
+          IDENT@16..17 "s"
+        WHITESPACE@17..18 " "
+        PATH_TYPE@18..27
+          PATH_REF@18..27
+            PATH_SEGMENT_REF@18..27
+              IDENT@18..27 "int4range"
+      COMMA@27..28 ","
+      WHITESPACE@28..29 " "
+      FOREIGN_KEY_CONSTRAINT@29..75
+        FOREIGN_KW@29..36 "foreign"
+        WHITESPACE@36..37 " "
+        KEY_KW@37..40 "key"
+        WHITESPACE@40..41 " "
+        FOREIGN_KEY_COLUMN_LIST@41..51
+          L_PAREN@41..42 "("
+          PERIOD_COLUMN@42..50
+            PERIOD_KW@42..48 "period"
+            WHITESPACE@48..49 " "
+            COLUMN_NAME_REF@49..50
+              IDENT@49..50 "s"
+          R_PAREN@50..51 ")"
+        WHITESPACE@51..52 " "
+        REFERENCES_KW@52..62 "references"
+        WHITESPACE@62..63 " "
+        TABLE_NAME_REF@63..64
+          PATH_REF@63..64
+            PATH_SEGMENT_REF@63..64
+              IDENT@63..64 "t"
+        WHITESPACE@64..65 " "
+        FOREIGN_KEY_COLUMN_LIST@65..75
+          L_PAREN@65..66 "("
+          PERIOD_COLUMN@66..74
+            PERIOD_KW@66..72 "period"
+            WHITESPACE@72..73 " "
+            COLUMN_NAME_REF@73..74
+              IDENT@73..74 "r"
+          R_PAREN@74..75 ")"
+      R_PAREN@75..76 ")"
+    SEMICOLON@76..77 ";"
+  WHITESPACE@77..78 "\n"
+
+error[syntax-error]: `period` must follow at least one key column
+  ╭▸ 
+1 │ create table c (s int4range, foreign key (period s) references t (period r));
+  ╰╴                                          ━━━━━━━━
+error[syntax-error]: `period` must follow at least one key column
+  ╭▸ 
+1 │ create table c (s int4range, foreign key (period s) references t (period r));
+  ╰╴                                                                  ━━━━━━━━

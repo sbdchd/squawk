@@ -104,6 +104,16 @@ pub(crate) fn validate_with(
                     }
                 },
                 ast::ParamList(it) => validate_ordered_set_variadic(&it, errors),
+                ast::ForeignKeyColumnList(it) => {
+                    if let Some(period) = it.period_column()
+                        && it.column_name_refs().next().is_none()
+                    {
+                        errors.push(SyntaxError::new(
+                            "`period` must follow at least one key column",
+                            period.syntax().text_range(),
+                        ));
+                    }
+                },
                 ast::CompositeFieldDef(it) => validate_composite_field_def(&it, errors),
                 ast::ArrayBound(it) => validate_array_bound(&it, errors),
                 ast::CreateTrigger(it) => {
