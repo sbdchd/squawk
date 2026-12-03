@@ -2,7 +2,7 @@
 source: crates/squawk_syntax/src/test.rs
 input_file: crates/squawk_syntax/test_data/validation/create_publication.sql
 ---
-SOURCE_FILE@0..419
+SOURCE_FILE@0..618
   CREATE_PUBLICATION@0..58
     CREATE_KW@0..6 "create"
     WHITESPACE@6..7 " "
@@ -214,7 +214,120 @@ SOURCE_FILE@0..419
         R_PAREN@415..416 ")"
         STAR@416..417 "*"
     SEMICOLON@417..418 ";"
-  WHITESPACE@418..419 "\n"
+  WHITESPACE@418..420 "\n\n"
+  COMMENT@420..453 "-- tables in schema c ..."
+  WHITESPACE@453..454 "\n"
+  CREATE_PUBLICATION@454..515
+    CREATE_KW@454..460 "create"
+    WHITESPACE@460..461 " "
+    PUBLICATION_KW@461..472 "publication"
+    WHITESPACE@472..473 " "
+    PUBLICATION@473..474
+      IDENT@473..474 "p"
+    WHITESPACE@474..475 " "
+    FOR_PUBLICATION_OBJECTS@475..514
+      FOR_KW@475..478 "for"
+      WHITESPACE@478..479 " "
+      PUBLICATION_OBJECT_TABLES_IN_SCHEMA@479..497
+        TABLES_KW@479..485 "tables"
+        WHITESPACE@485..486 " "
+        IN_KW@486..488 "in"
+        WHITESPACE@488..489 " "
+        SCHEMA_KW@489..495 "schema"
+        WHITESPACE@495..496 " "
+        SCHEMA_REF@496..497
+          IDENT@496..497 "s"
+      COMMA@497..498 ","
+      WHITESPACE@498..499 " "
+      PUBLICATION_OBJECT_TABLE@499..514
+        TABLE_NAME_REF@499..500
+          PATH_REF@499..500
+            PATH_SEGMENT_REF@499..500
+              IDENT@499..500 "t"
+        WHITESPACE@500..501 " "
+        WHERE_CONDITION_CLAUSE@501..514
+          WHERE_KW@501..506 "where"
+          WHITESPACE@506..507 " "
+          L_PAREN@507..508 "("
+          BIN_EXPR@508..513
+            NAME_REF@508..509
+              IDENT@508..509 "a"
+            WHITESPACE@509..510 " "
+            R_ANGLE@510..511 ">"
+            WHITESPACE@511..512 " "
+            LITERAL@512..513
+              INT_NUMBER@512..513 "1"
+          R_PAREN@513..514 ")"
+    SEMICOLON@514..515 ";"
+  WHITESPACE@515..516 "\n"
+  CREATE_PUBLICATION@516..565
+    CREATE_KW@516..522 "create"
+    WHITESPACE@522..523 " "
+    PUBLICATION_KW@523..534 "publication"
+    WHITESPACE@534..535 " "
+    PUBLICATION@535..536
+      IDENT@535..536 "p"
+    WHITESPACE@536..537 " "
+    FOR_PUBLICATION_OBJECTS@537..564
+      FOR_KW@537..540 "for"
+      WHITESPACE@540..541 " "
+      PUBLICATION_OBJECT_TABLES_IN_SCHEMA@541..559
+        TABLES_KW@541..547 "tables"
+        WHITESPACE@547..548 " "
+        IN_KW@548..550 "in"
+        WHITESPACE@550..551 " "
+        SCHEMA_KW@551..557 "schema"
+        WHITESPACE@557..558 " "
+        SCHEMA_REF@558..559
+          IDENT@558..559 "s"
+      COMMA@559..560 ","
+      WHITESPACE@560..561 " "
+      PUBLICATION_OBJECT_TABLE@561..564
+        TABLE_NAME_REF@561..564
+          PATH_REF@561..564
+            PATH_REF@561..562
+              PATH_SEGMENT_REF@561..562
+                IDENT@561..562 "a"
+            DOT@562..563 "."
+            PATH_SEGMENT_REF@563..564
+              IDENT@563..564 "b"
+    SEMICOLON@564..565 ";"
+  WHITESPACE@565..566 "\n"
+  CREATE_PUBLICATION@566..617
+    CREATE_KW@566..572 "create"
+    WHITESPACE@572..573 " "
+    PUBLICATION_KW@573..584 "publication"
+    WHITESPACE@584..585 " "
+    PUBLICATION@585..586
+      IDENT@585..586 "p"
+    WHITESPACE@586..587 " "
+    FOR_PUBLICATION_OBJECTS@587..616
+      FOR_KW@587..590 "for"
+      WHITESPACE@590..591 " "
+      PUBLICATION_OBJECT_TABLES_IN_SCHEMA@591..609
+        TABLES_KW@591..597 "tables"
+        WHITESPACE@597..598 " "
+        IN_KW@598..600 "in"
+        WHITESPACE@600..601 " "
+        SCHEMA_KW@601..607 "schema"
+        WHITESPACE@607..608 " "
+        SCHEMA_REF@608..609
+          IDENT@608..609 "s"
+      COMMA@609..610 ","
+      WHITESPACE@610..611 " "
+      PUBLICATION_OBJECT_TABLE@611..616
+        TABLE_NAME_REF@611..612
+          PATH_REF@611..612
+            PATH_SEGMENT_REF@611..612
+              IDENT@611..612 "t"
+        WHITESPACE@612..613 " "
+        COLUMN_REF_LIST@613..616
+          L_PAREN@613..614 "("
+          COLUMN_NAME_REF@614..615
+            IDENT@614..615 "a"
+          R_PAREN@615..616 ")"
+    SEMICOLON@616..617 ";"
+  WHITESPACE@617..618 "\n"
 
 error[syntax-error]: `where` isn't allowed with `tables in schema`
   ╭▸ 
@@ -254,3 +367,15 @@ error[syntax-error]: `*` can't be used with `only`
    ╭▸ 
 15 │ create publication p for table only (public.orders)*;
    ╰╴                                                   ━
+error[syntax-error]: `where` isn't allowed with `tables in schema`
+   ╭▸ 
+18 │ create publication p for tables in schema s, t where (a > 1);
+   ╰╴                                               ━━━━━━━━━━━━━
+error[syntax-error]: schema names can't be qualified
+   ╭▸ 
+19 │ create publication p for tables in schema s, a.b;
+   ╰╴                                             ━━━
+error[syntax-error]: column lists aren't allowed with `tables in schema`
+   ╭▸ 
+20 │ create publication p for tables in schema s, t (a);
+   ╰╴                                               ━━━

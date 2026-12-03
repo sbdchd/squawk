@@ -1129,8 +1129,59 @@ fn validate_publication_objects(
             );
         }
     }
+    let mut in_schema = false;
     for object in objects {
         validate_publication_object(&object, acc);
+        in_schema = match &object {
+            ast::PublicationObject::PublicationObjectTable(table) => {
+                if in_schema && table.table_token().is_none() {
+                    validate_publication_schema_continuation(table, acc);
+                    true
+                } else {
+                    false
+                }
+            }
+            ast::PublicationObject::PublicationObjectTablesInSchema(_)
+            | ast::PublicationObject::PublicationObjectCurrentSchema(_) => true,
+        };
+    }
+}
+
+fn validate_publication_schema_continuation(
+    table: &ast::PublicationObjectTable,
+    acc: &mut Vec<SyntaxError>,
+) {
+    if let Some(path) = table.table_name_ref().and_then(|name| name.path_ref())
+        && path.qualifier().is_some()
+    {
+        acc.push(SyntaxError::new(
+            "schema names can't be qualified",
+            path.syntax().text_range(),
+        ));
+    }
+    if let Some(where_clause) = table.where_condition_clause() {
+        acc.push(SyntaxError::new(
+            "`where` isn't allowed with `tables in schema`",
+            where_clause.syntax().text_range(),
+        ));
+    }
+    if let Some(columns) = table.column_ref_list() {
+        acc.push(SyntaxError::new(
+            "column lists aren't allowed with `tables in schema`",
+            columns.syntax().text_range(),
+        ));
+    }
+    if let Some(only) = table.only_token() {
+        acc.push(SyntaxError::new(
+            "`only` isn't allowed with `tables in schema`",
+            only.text_range(),
+        ));
+    }
+    if let Some(star) = table.star_token() {
+        acc.push(SyntaxError::new(
+            "`*` isn't allowed with `tables in schema`",
+            star.text_range(),
+        ));
     }
 }
 

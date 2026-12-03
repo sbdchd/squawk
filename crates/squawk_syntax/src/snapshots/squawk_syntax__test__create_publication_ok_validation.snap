@@ -1,0 +1,148 @@
+---
+source: crates/squawk_syntax/src/test.rs
+input_file: crates/squawk_syntax/test_data/validation/create_publication_ok.sql
+---
+SOURCE_FILE@0..183
+  CREATE_PUBLICATION@0..47
+    CREATE_KW@0..6 "create"
+    WHITESPACE@6..7 " "
+    PUBLICATION_KW@7..18 "publication"
+    WHITESPACE@18..19 " "
+    PUBLICATION@19..20
+      IDENT@19..20 "p"
+    WHITESPACE@20..21 " "
+    FOR_PUBLICATION_OBJECTS@21..46
+      FOR_KW@21..24 "for"
+      WHITESPACE@24..25 " "
+      PUBLICATION_OBJECT_TABLES_IN_SCHEMA@25..43
+        TABLES_KW@25..31 "tables"
+        WHITESPACE@31..32 " "
+        IN_KW@32..34 "in"
+        WHITESPACE@34..35 " "
+        SCHEMA_KW@35..41 "schema"
+        WHITESPACE@41..42 " "
+        SCHEMA_REF@42..43
+          IDENT@42..43 "s"
+      COMMA@43..44 ","
+      WHITESPACE@44..45 " "
+      PUBLICATION_OBJECT_TABLE@45..46
+        TABLE_NAME_REF@45..46
+          PATH_REF@45..46
+            PATH_SEGMENT_REF@45..46
+              IDENT@45..46 "t"
+    SEMICOLON@46..47 ";"
+  WHITESPACE@47..49 "\n\n"
+  CREATE_PUBLICATION@49..121
+    CREATE_KW@49..55 "create"
+    WHITESPACE@55..56 " "
+    PUBLICATION_KW@56..67 "publication"
+    WHITESPACE@67..68 " "
+    PUBLICATION@68..69
+      IDENT@68..69 "p"
+    WHITESPACE@69..70 " "
+    FOR_PUBLICATION_OBJECTS@70..120
+      FOR_KW@70..73 "for"
+      WHITESPACE@73..74 " "
+      PUBLICATION_OBJECT_TABLES_IN_SCHEMA@74..92
+        TABLES_KW@74..80 "tables"
+        WHITESPACE@80..81 " "
+        IN_KW@81..83 "in"
+        WHITESPACE@83..84 " "
+        SCHEMA_KW@84..90 "schema"
+        WHITESPACE@90..91 " "
+        SCHEMA_REF@91..92
+          IDENT@91..92 "s"
+      COMMA@92..93 ","
+      WHITESPACE@93..94 " "
+      PUBLICATION_OBJECT_TABLE@94..117
+        TABLE_KW@94..99 "table"
+        WHITESPACE@99..100 " "
+        TABLE_NAME_REF@100..103
+          PATH_REF@100..103
+            PATH_REF@100..101
+              PATH_SEGMENT_REF@100..101
+                IDENT@100..101 "a"
+            DOT@101..102 "."
+            PATH_SEGMENT_REF@102..103
+              IDENT@102..103 "b"
+        WHITESPACE@103..104 " "
+        WHERE_CONDITION_CLAUSE@104..117
+          WHERE_KW@104..109 "where"
+          WHITESPACE@109..110 " "
+          L_PAREN@110..111 "("
+          BIN_EXPR@111..116
+            NAME_REF@111..112
+              IDENT@111..112 "x"
+            WHITESPACE@112..113 " "
+            R_ANGLE@113..114 ">"
+            WHITESPACE@114..115 " "
+            LITERAL@115..116
+              INT_NUMBER@115..116 "1"
+          R_PAREN@116..117 ")"
+      COMMA@117..118 ","
+      WHITESPACE@118..119 " "
+      PUBLICATION_OBJECT_TABLE@119..120
+        TABLE_NAME_REF@119..120
+          PATH_REF@119..120
+            PATH_SEGMENT_REF@119..120
+              IDENT@119..120 "c"
+    SEMICOLON@120..121 ";"
+  WHITESPACE@121..123 "\n\n"
+  CREATE_PUBLICATION@123..182
+    CREATE_KW@123..129 "create"
+    WHITESPACE@129..130 " "
+    PUBLICATION_KW@130..141 "publication"
+    WHITESPACE@141..142 " "
+    PUBLICATION@142..143
+      IDENT@142..143 "p"
+    WHITESPACE@143..144 " "
+    FOR_PUBLICATION_OBJECTS@144..181
+      FOR_KW@144..147 "for"
+      WHITESPACE@147..148 " "
+      PUBLICATION_OBJECT_TABLE@148..155
+        TABLE_KW@148..153 "table"
+        WHITESPACE@153..154 " "
+        TABLE_NAME_REF@154..155
+          PATH_REF@154..155
+            PATH_SEGMENT_REF@154..155
+              IDENT@154..155 "a"
+      COMMA@155..156 ","
+      WHITESPACE@156..157 " "
+      PUBLICATION_OBJECT_TABLE@157..162
+        TABLE_NAME_REF@157..158
+          PATH_REF@157..158
+            PATH_SEGMENT_REF@157..158
+              IDENT@157..158 "b"
+        WHITESPACE@158..159 " "
+        COLUMN_REF_LIST@159..162
+          L_PAREN@159..160 "("
+          COLUMN_NAME_REF@160..161
+            IDENT@160..161 "x"
+          R_PAREN@161..162 ")"
+      COMMA@162..163 ","
+      WHITESPACE@163..164 " "
+      PUBLICATION_OBJECT_TABLE@164..181
+        TABLE_NAME_REF@164..167
+          PATH_REF@164..167
+            PATH_REF@164..165
+              PATH_SEGMENT_REF@164..165
+                IDENT@164..165 "c"
+            DOT@165..166 "."
+            PATH_SEGMENT_REF@166..167
+              IDENT@166..167 "d"
+        WHITESPACE@167..168 " "
+        WHERE_CONDITION_CLAUSE@168..181
+          WHERE_KW@168..173 "where"
+          WHITESPACE@173..174 " "
+          L_PAREN@174..175 "("
+          BIN_EXPR@175..180
+            NAME_REF@175..176
+              IDENT@175..176 "x"
+            WHITESPACE@176..177 " "
+            R_ANGLE@177..178 ">"
+            WHITESPACE@178..179 " "
+            LITERAL@179..180
+              INT_NUMBER@179..180 "1"
+          R_PAREN@180..181 ")"
+    SEMICOLON@181..182 ";"
+  WHITESPACE@182..183 "\n"
