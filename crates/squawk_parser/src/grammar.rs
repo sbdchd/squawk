@@ -3139,7 +3139,7 @@ fn current_op(p: &Parser<'_>, r: Restrictions) -> (u8, SyntaxKind, Associativity
         // `=>` is only valid in a func arg
         EQ if p.at(FAT_ARROW) => NOT_AN_OP,
         // =
-        EQ if p.next_not_joined_op() => (5, EQ, Right), // symbol
+        EQ if p.next_not_joined_op() => (5, EQ, Left), // symbol
         // in
         IN_KW if !r.in_disabled => (6, IN_KW, Left),
         // <>

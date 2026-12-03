@@ -1,0 +1,283 @@
+---
+source: crates/squawk_syntax/src/test.rs
+input_file: crates/squawk_syntax/test_data/validation/comparison_chain.sql
+---
+SOURCE_FILE@0..297
+  SELECT@0..26
+    SELECT_CLAUSE@0..25
+      SELECT_KW@0..6 "select"
+      WHITESPACE@6..7 " "
+      TARGET_LIST@7..25
+        TARGET@7..25
+          BIN_EXPR@7..25
+            BIN_EXPR@7..18
+              LITERAL@7..11
+                TRUE_KW@7..11 "true"
+              WHITESPACE@11..12 " "
+              EQ@12..13 "="
+              WHITESPACE@13..14 " "
+              LITERAL@14..18
+                TRUE_KW@14..18 "true"
+            WHITESPACE@18..19 " "
+            EQ@19..20 "="
+            WHITESPACE@20..21 " "
+            LITERAL@21..25
+              TRUE_KW@21..25 "true"
+    SEMICOLON@25..26 ";"
+  WHITESPACE@26..28 "\n\n"
+  SELECT@28..57
+    SELECT_CLAUSE@28..56
+      SELECT_KW@28..34 "select"
+      WHITESPACE@34..35 " "
+      TARGET_LIST@35..56
+        TARGET@35..56
+          BIN_EXPR@35..56
+            BIN_EXPR@35..48
+              LITERAL@35..39
+                TRUE_KW@35..39 "true"
+              WHITESPACE@39..40 " "
+              NEQB@40..42 "<>"
+              WHITESPACE@42..43 " "
+              LITERAL@43..48
+                FALSE_KW@43..48 "false"
+            WHITESPACE@48..49 " "
+            NEQB@49..51 "<>"
+            WHITESPACE@51..52 " "
+            LITERAL@52..56
+              TRUE_KW@52..56 "true"
+    SEMICOLON@56..57 ";"
+  WHITESPACE@57..59 "\n\n"
+  SELECT@59..79
+    SELECT_CLAUSE@59..78
+      SELECT_KW@59..65 "select"
+      WHITESPACE@65..66 " "
+      TARGET_LIST@66..78
+        TARGET@66..78
+          BIN_EXPR@66..78
+            BIN_EXPR@66..71
+              LITERAL@66..67
+                INT_NUMBER@66..67 "1"
+              WHITESPACE@67..68 " "
+              L_ANGLE@68..69 "<"
+              WHITESPACE@69..70 " "
+              LITERAL@70..71
+                INT_NUMBER@70..71 "2"
+            WHITESPACE@71..72 " "
+            EQ@72..73 "="
+            WHITESPACE@73..74 " "
+            LITERAL@74..78
+              TRUE_KW@74..78 "true"
+    SEMICOLON@78..79 ";"
+  WHITESPACE@79..81 "\n\n"
+  SELECT@81..101
+    SELECT_CLAUSE@81..100
+      SELECT_KW@81..87 "select"
+      WHITESPACE@87..88 " "
+      TARGET_LIST@88..100
+        TARGET@88..100
+          BIN_EXPR@88..100
+            BIN_EXPR@88..96
+              LITERAL@88..92
+                TRUE_KW@88..92 "true"
+              WHITESPACE@92..93 " "
+              EQ@93..94 "="
+              WHITESPACE@94..95 " "
+              LITERAL@95..96
+                INT_NUMBER@95..96 "1"
+            WHITESPACE@96..97 " "
+            L_ANGLE@97..98 "<"
+            WHITESPACE@98..99 " "
+            LITERAL@99..100
+              INT_NUMBER@99..100 "2"
+    SEMICOLON@100..101 ";"
+  WHITESPACE@101..103 "\n\n"
+  SELECT@103..125
+    SELECT_CLAUSE@103..124
+      SELECT_KW@103..109 "select"
+      WHITESPACE@109..110 " "
+      TARGET_LIST@110..124
+        TARGET@110..124
+          BIN_EXPR@110..124
+            BIN_EXPR@110..116
+              LITERAL@110..111
+                INT_NUMBER@110..111 "1"
+              WHITESPACE@111..112 " "
+              LTEQ@112..114 "<="
+              WHITESPACE@114..115 " "
+              LITERAL@115..116
+                INT_NUMBER@115..116 "2"
+            WHITESPACE@116..117 " "
+            GTEQ@117..119 ">="
+            WHITESPACE@119..120 " "
+            LITERAL@120..124
+              TRUE_KW@120..124 "true"
+    SEMICOLON@124..125 ";"
+  WHITESPACE@125..127 "\n\n"
+  SELECT@127..174
+    SELECT_CLAUSE@127..173
+      SELECT_KW@127..133 "select"
+      WHITESPACE@133..134 " "
+      TARGET_LIST@134..173
+        TARGET@134..173
+          BETWEEN_EXPR@134..173
+            BETWEEN_EXPR@134..151
+              LITERAL@134..135
+                INT_NUMBER@134..135 "1"
+              WHITESPACE@135..136 " "
+              BETWEEN_KW@136..143 "between"
+              WHITESPACE@143..144 " "
+              LITERAL@144..145
+                INT_NUMBER@144..145 "1"
+              WHITESPACE@145..146 " "
+              AND_KW@146..149 "and"
+              WHITESPACE@149..150 " "
+              LITERAL@150..151
+                INT_NUMBER@150..151 "2"
+            WHITESPACE@151..152 " "
+            BETWEEN_KW@152..159 "between"
+            WHITESPACE@159..160 " "
+            LITERAL@160..164
+              TRUE_KW@160..164 "true"
+            WHITESPACE@164..165 " "
+            AND_KW@165..168 "and"
+            WHITESPACE@168..169 " "
+            LITERAL@169..173
+              TRUE_KW@169..173 "true"
+    SEMICOLON@173..174 ";"
+  WHITESPACE@174..176 "\n\n"
+  SELECT@176..226
+    SELECT_CLAUSE@176..225
+      SELECT_KW@176..182 "select"
+      WHITESPACE@182..183 " "
+      TARGET_LIST@183..225
+        TARGET@183..225
+          BIN_EXPR@183..225
+            BIN_EXPR@183..203
+              LITERAL@183..184
+                INT_NUMBER@183..184 "1"
+              WHITESPACE@184..185 " "
+              IS_DISTINCT_FROM@185..201
+                IS_KW@185..187 "is"
+                WHITESPACE@187..188 " "
+                DISTINCT_KW@188..196 "distinct"
+                WHITESPACE@196..197 " "
+                FROM_KW@197..201 "from"
+              WHITESPACE@201..202 " "
+              LITERAL@202..203
+                INT_NUMBER@202..203 "2"
+            WHITESPACE@203..204 " "
+            IS_DISTINCT_FROM@204..220
+              IS_KW@204..206 "is"
+              WHITESPACE@206..207 " "
+              DISTINCT_KW@207..215 "distinct"
+              WHITESPACE@215..216 " "
+              FROM_KW@216..220 "from"
+            WHITESPACE@220..221 " "
+            LITERAL@221..225
+              TRUE_KW@221..225 "true"
+    SEMICOLON@225..226 ";"
+  WHITESPACE@226..228 "\n\n"
+  SELECT@228..264
+    SELECT_CLAUSE@228..263
+      SELECT_KW@228..234 "select"
+      WHITESPACE@234..235 " "
+      TARGET_LIST@235..263
+        TARGET@235..263
+          BIN_EXPR@235..263
+            BIN_EXPR@235..255
+              LITERAL@235..236
+                INT_NUMBER@235..236 "1"
+              WHITESPACE@236..237 " "
+              IS_DISTINCT_FROM@237..253
+                IS_KW@237..239 "is"
+                WHITESPACE@239..240 " "
+                DISTINCT_KW@240..248 "distinct"
+                WHITESPACE@248..249 " "
+                FROM_KW@249..253 "from"
+              WHITESPACE@253..254 " "
+              LITERAL@254..255
+                INT_NUMBER@254..255 "2"
+            WHITESPACE@255..256 " "
+            IS_KW@256..258 "is"
+            WHITESPACE@258..259 " "
+            LITERAL@259..263
+              NULL_KW@259..263 "null"
+    SEMICOLON@263..264 ";"
+  WHITESPACE@264..266 "\n\n"
+  SELECT@266..296
+    SELECT_CLAUSE@266..295
+      SELECT_KW@266..272 "select"
+      WHITESPACE@272..273 " "
+      TARGET_LIST@273..295
+        TARGET@273..295
+          BIN_EXPR@273..295
+            BIN_EXPR@273..285
+              LITERAL@273..276
+                STRING@273..276 "'a'"
+              WHITESPACE@276..277 " "
+              LIKE_KW@277..281 "like"
+              WHITESPACE@281..282 " "
+              LITERAL@282..285
+                STRING@282..285 "'a'"
+            WHITESPACE@285..286 " "
+            LIKE_KW@286..290 "like"
+            WHITESPACE@290..291 " "
+            LITERAL@291..295
+              TRUE_KW@291..295 "true"
+    SEMICOLON@295..296 ";"
+  WHITESPACE@296..297 "\n"
+
+error[syntax-error]: comparison operators can't be chained
+  ╭▸ 
+1 │ select true = true = true;
+  │        ━━━━━━━━━━━━━━━━━━
+  │
+  ╰ hint: wrap one side in parentheses
+error[syntax-error]: comparison operators can't be chained
+  ╭▸ 
+3 │ select true <> false <> true;
+  │        ━━━━━━━━━━━━━━━━━━━━━
+  │
+  ╰ hint: wrap one side in parentheses
+error[syntax-error]: comparison operators can't be chained
+  ╭▸ 
+5 │ select 1 < 2 = true;
+  │        ━━━━━━━━━━━━
+  │
+  ╰ hint: wrap one side in parentheses
+error[syntax-error]: comparison operators can't be chained
+  ╭▸ 
+7 │ select true = 1 < 2;
+  │        ━━━━━━━━━━━━
+  │
+  ╰ hint: wrap one side in parentheses
+error[syntax-error]: comparison operators can't be chained
+  ╭▸ 
+9 │ select 1 <= 2 >= true;
+  │        ━━━━━━━━━━━━━━
+  │
+  ╰ hint: wrap one side in parentheses
+error[syntax-error]: comparison operators can't be chained
+   ╭▸ 
+11 │ select 1 between 1 and 2 between true and true;
+   │                          ━━━━━━━
+   │
+   ╰ hint: wrap one side in parentheses
+error[syntax-error]: comparison operators can't be chained
+   ╭▸ 
+13 │ select 1 is distinct from 2 is distinct from true;
+   │        ━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━
+   │
+   ╰ hint: wrap one side in parentheses
+error[syntax-error]: comparison operators can't be chained
+   ╭▸ 
+15 │ select 1 is distinct from 2 is null;
+   │        ━━━━━━━━━━━━━━━━━━━━━━━━━━━━
+   │
+   ╰ hint: wrap one side in parentheses
+error[syntax-error]: comparison operators can't be chained
+   ╭▸ 
+17 │ select 'a' like 'a' like true;
+   │        ━━━━━━━━━━━━━━━━━━━━━━
+   │
+   ╰ hint: wrap one side in parentheses

@@ -38,7 +38,39 @@ pub(crate) fn validate_with(
             match node {
                 ast::Aggregate(it) => validate_aggregate_params(it.param_list(), errors),
                 ast::AtomicBody(it) => validate_atomic_body(&it, errors),
-                ast::BinExpr(it) => validate_bin_expr(&it, errors),
+                ast::BinExpr(it) => {
+                    validate_bin_expr(&it, errors);
+                    if let Some(kind) = it.op().and_then(|op| ComparisonKind::from_bin_op(&op))
+                        && let Some(lhs) = it.lhs()
+                    {
+                        validate_compare_op(kind, &lhs, it.syntax().text_range(), errors);
+                    }
+                },
+                ast::BetweenExpr(it) => {
+                    if let Some(between) = it.between_token()
+                        && let Some(target) = it.target()
+                    {
+                        validate_compare_op(
+                            ComparisonKind::Pattern,
+                            &target,
+                            between.text_range(),
+                            errors,
+                        );
+                    }
+                },
+                ast::PostfixExpr(it) => {
+                    if let Some(op) = it.op()
+                        && let Some(kind) = ComparisonKind::from_postfix_op(&op)
+                        && let Some(expr) = it.expr()
+                    {
+                        validate_compare_op(
+                            kind,
+                            &expr,
+                            op.syntax_element().text_range(),
+                            errors,
+                        );
+                    }
+                },
                 ast::CallExpr(it) => validate_call_expr(&it, errors),
                 ast::CreateAggregate(it) => {
                     validate_aggregate_params(it.param_list(), errors);
@@ -2226,6 +2258,163 @@ fn offset_range(start: TextSize, range: Range<usize>) -> TextRange {
     let begin = start + TextSize::try_from(range.start).unwrap();
     let end = start + TextSize::try_from(range.end).unwrap();
     TextRange::new(begin, end)
+}
+
+#[derive(Clone, Copy, PartialEq, Eq)]
+enum ComparisonKind {
+    Relational,
+    Pattern,
+    Is,
+}
+
+impl ComparisonKind {
+    fn from_bin_op(op: &ast::BinOp) -> Option<Self> {
+        match op {
+            ast::BinOp::Eq(_)
+            | ast::BinOp::Neq(_)
+            | ast::BinOp::Neqb(_)
+            | ast::BinOp::LAngle(_)
+            | ast::BinOp::RAngle(_)
+            | ast::BinOp::Lteq(_)
+            | ast::BinOp::Gteq(_) => Some(ComparisonKind::Relational),
+            ast::BinOp::Like(_)
+            | ast::BinOp::Ilike(_)
+            | ast::BinOp::NotLike(_)
+            | ast::BinOp::NotIlike(_)
+            | ast::BinOp::SimilarTo(_)
+            | ast::BinOp::NotSimilarTo(_) => Some(ComparisonKind::Pattern),
+            ast::BinOp::Is(_)
+            | ast::BinOp::IsNot(_)
+            | ast::BinOp::IsDistinctFrom(_)
+            | ast::BinOp::IsNotDistinctFrom(_) => Some(ComparisonKind::Is),
+            ast::BinOp::And(_)
+            | ast::BinOp::AtTimeZone(_)
+            | ast::BinOp::Caret(_)
+            | ast::BinOp::ColonColon(_)
+            | ast::BinOp::ColonEq(_)
+            | ast::BinOp::CustomOp(_)
+            | ast::BinOp::Escape(_)
+            | ast::BinOp::FatArrow(_)
+            | ast::BinOp::In(_)
+            | ast::BinOp::Minus(_)
+            | ast::BinOp::NotIn(_)
+            | ast::BinOp::OperatorCall(_)
+            | ast::BinOp::Or(_)
+            | ast::BinOp::Overlaps(_)
+            | ast::BinOp::Percent(_)
+            | ast::BinOp::Plus(_)
+            | ast::BinOp::Slash(_)
+            | ast::BinOp::Star(_) => None,
+        }
+    }
+
+    fn from_postfix_op(op: &ast::PostfixOp) -> Option<Self> {
+        match op {
+            ast::PostfixOp::AtLocal(_) => None,
+            ast::PostfixOp::IsDocument(_)
+            | ast::PostfixOp::IsJson(_)
+            | ast::PostfixOp::IsJsonArray(_)
+            | ast::PostfixOp::IsJsonObject(_)
+            | ast::PostfixOp::IsJsonScalar(_)
+            | ast::PostfixOp::IsJsonValue(_)
+            | ast::PostfixOp::IsNormalized(_)
+            | ast::PostfixOp::IsNotDocument(_)
+            | ast::PostfixOp::IsNotJson(_)
+            | ast::PostfixOp::IsNotJsonArray(_)
+            | ast::PostfixOp::IsNotJsonObject(_)
+            | ast::PostfixOp::IsNotJsonScalar(_)
+            | ast::PostfixOp::IsNotJsonValue(_)
+            | ast::PostfixOp::IsNotNormalized(_)
+            | ast::PostfixOp::IsNull(_)
+            | ast::PostfixOp::NotNull(_) => Some(ComparisonKind::Is),
+        }
+    }
+}
+
+fn is_any_all_fn(expr: &ast::Expr) -> bool {
+    matches!(
+        expr,
+        ast::Expr::CallExpr(call)
+            if call.any_fn().is_some() || call.some_fn().is_some() || call.all_fn().is_some()
+    )
+}
+
+fn operand_comparison_kind(expr: &ast::Expr) -> Option<ComparisonKind> {
+    match expr {
+        ast::Expr::BinExpr(bin_expr) => match bin_expr.op()? {
+            ast::BinOp::IsDistinctFrom(_) | ast::BinOp::IsNotDistinctFrom(_) => {
+                Some(ComparisonKind::Is)
+            }
+            op @ (ast::BinOp::Eq(_)
+            | ast::BinOp::Neq(_)
+            | ast::BinOp::Neqb(_)
+            | ast::BinOp::LAngle(_)
+            | ast::BinOp::RAngle(_)
+            | ast::BinOp::Lteq(_)
+            | ast::BinOp::Gteq(_)
+            | ast::BinOp::Like(_)
+            | ast::BinOp::Ilike(_)
+            | ast::BinOp::NotLike(_)
+            | ast::BinOp::NotIlike(_)
+            | ast::BinOp::SimilarTo(_)
+            | ast::BinOp::NotSimilarTo(_)) => {
+                if bin_expr.rhs().is_some_and(|rhs| is_any_all_fn(&rhs)) {
+                    None
+                } else {
+                    ComparisonKind::from_bin_op(&op)
+                }
+            }
+            ast::BinOp::And(_)
+            | ast::BinOp::AtTimeZone(_)
+            | ast::BinOp::Caret(_)
+            | ast::BinOp::ColonColon(_)
+            | ast::BinOp::ColonEq(_)
+            | ast::BinOp::CustomOp(_)
+            | ast::BinOp::Escape(_)
+            | ast::BinOp::FatArrow(_)
+            | ast::BinOp::In(_)
+            | ast::BinOp::Is(_)
+            | ast::BinOp::IsNot(_)
+            | ast::BinOp::Minus(_)
+            | ast::BinOp::NotIn(_)
+            | ast::BinOp::OperatorCall(_)
+            | ast::BinOp::Or(_)
+            | ast::BinOp::Overlaps(_)
+            | ast::BinOp::Percent(_)
+            | ast::BinOp::Plus(_)
+            | ast::BinOp::Slash(_)
+            | ast::BinOp::Star(_) => None,
+        },
+        ast::Expr::BetweenExpr(_) => Some(ComparisonKind::Pattern),
+        ast::Expr::ArrayExpr(_)
+        | ast::Expr::CallExpr(_)
+        | ast::Expr::CaseExpr(_)
+        | ast::Expr::CastExpr(_)
+        | ast::Expr::Collate(_)
+        | ast::Expr::FieldExpr(_)
+        | ast::Expr::IndexExpr(_)
+        | ast::Expr::Literal(_)
+        | ast::Expr::NameRef(_)
+        | ast::Expr::ParenExpr(_)
+        | ast::Expr::PostfixExpr(_)
+        | ast::Expr::PrefixExpr(_)
+        | ast::Expr::SliceExpr(_)
+        | ast::Expr::TupleExpr(_) => None,
+    }
+}
+
+fn validate_compare_op(
+    kind: ComparisonKind,
+    operand: &ast::Expr,
+    op_range: TextRange,
+    acc: &mut Vec<SyntaxError>,
+) {
+    if operand_comparison_kind(operand) == Some(kind) {
+        acc.push(
+            SyntaxError::new("comparison operators can't be chained", op_range)
+                .with_hint("wrap one side in parentheses"),
+        );
+    }
 }
 
 fn validate_bin_expr(bin_expr: &ast::BinExpr, acc: &mut Vec<SyntaxError>) {

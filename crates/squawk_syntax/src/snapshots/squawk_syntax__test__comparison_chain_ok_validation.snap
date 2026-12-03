@@ -1,0 +1,265 @@
+---
+source: crates/squawk_syntax/src/test.rs
+input_file: crates/squawk_syntax/test_data/validation/comparison_chain_ok.sql
+---
+SOURCE_FILE@0..300
+  SELECT@0..22
+    SELECT_CLAUSE@0..21
+      SELECT_KW@0..6 "select"
+      WHITESPACE@6..7 " "
+      TARGET_LIST@7..21
+        TARGET@7..21
+          BIN_EXPR@7..21
+            PAREN_EXPR@7..14
+              L_PAREN@7..8 "("
+              BIN_EXPR@8..13
+                LITERAL@8..9
+                  INT_NUMBER@8..9 "1"
+                WHITESPACE@9..10 " "
+                EQ@10..11 "="
+                WHITESPACE@11..12 " "
+                LITERAL@12..13
+                  INT_NUMBER@12..13 "1"
+              R_PAREN@13..14 ")"
+            WHITESPACE@14..15 " "
+            EQ@15..16 "="
+            WHITESPACE@16..17 " "
+            LITERAL@17..21
+              TRUE_KW@17..21 "true"
+    SEMICOLON@21..22 ";"
+  WHITESPACE@22..24 "\n\n"
+  SELECT@24..52
+    SELECT_CLAUSE@24..51
+      SELECT_KW@24..30 "select"
+      WHITESPACE@30..31 " "
+      TARGET_LIST@31..51
+        TARGET@31..51
+          BIN_EXPR@31..51
+            BIN_EXPR@31..43
+              LITERAL@31..35
+                NULL_KW@31..35 "null"
+              WHITESPACE@35..36 " "
+              IS_KW@36..38 "is"
+              WHITESPACE@38..39 " "
+              LITERAL@39..43
+                NULL_KW@39..43 "null"
+            WHITESPACE@43..44 " "
+            IS_KW@44..46 "is"
+            WHITESPACE@46..47 " "
+            LITERAL@47..51
+              TRUE_KW@47..51 "true"
+    SEMICOLON@51..52 ";"
+  WHITESPACE@52..54 "\n\n"
+  SELECT@54..75
+    SELECT_CLAUSE@54..74
+      SELECT_KW@54..60 "select"
+      WHITESPACE@60..61 " "
+      TARGET_LIST@61..74
+        TARGET@61..74
+          BIN_EXPR@61..74
+            BIN_EXPR@61..66
+              LITERAL@61..62
+                INT_NUMBER@61..62 "1"
+              WHITESPACE@62..63 " "
+              EQ@63..64 "="
+              WHITESPACE@64..65 " "
+              LITERAL@65..66
+                INT_NUMBER@65..66 "2"
+            WHITESPACE@66..67 " "
+            IS_KW@67..69 "is"
+            WHITESPACE@69..70 " "
+            LITERAL@70..74
+              NULL_KW@70..74 "null"
+    SEMICOLON@74..75 ";"
+  WHITESPACE@75..77 "\n\n"
+  SELECT@77..101
+    SELECT_CLAUSE@77..100
+      SELECT_KW@77..83 "select"
+      WHITESPACE@83..84 " "
+      TARGET_LIST@84..100
+        TARGET@84..100
+          BIN_EXPR@84..100
+            BIN_EXPR@84..93
+              LITERAL@84..85
+                INT_NUMBER@84..85 "1"
+              WHITESPACE@85..86 " "
+              IS_KW@86..88 "is"
+              WHITESPACE@88..89 " "
+              LITERAL@89..93
+                NULL_KW@89..93 "null"
+            WHITESPACE@93..94 " "
+            EQ@94..95 "="
+            WHITESPACE@95..96 " "
+            LITERAL@96..100
+              TRUE_KW@96..100 "true"
+    SEMICOLON@100..101 ";"
+  WHITESPACE@101..103 "\n\n"
+  SELECT@103..129
+    SELECT_CLAUSE@103..128
+      SELECT_KW@103..109 "select"
+      WHITESPACE@109..110 " "
+      TARGET_LIST@110..128
+        TARGET@110..128
+          BIN_EXPR@110..128
+            BIN_EXPR@110..118
+              LITERAL@110..111
+                INT_NUMBER@110..111 "1"
+              WHITESPACE@111..112 " "
+              IN_KW@112..114 "in"
+              WHITESPACE@114..115 " "
+              PAREN_EXPR@115..118
+                L_PAREN@115..116 "("
+                LITERAL@116..117
+                  INT_NUMBER@116..117 "1"
+                R_PAREN@117..118 ")"
+            WHITESPACE@118..119 " "
+            IN_KW@119..121 "in"
+            WHITESPACE@121..122 " "
+            PAREN_EXPR@122..128
+              L_PAREN@122..123 "("
+              LITERAL@123..127
+                TRUE_KW@123..127 "true"
+              R_PAREN@127..128 ")"
+    SEMICOLON@128..129 ";"
+  WHITESPACE@129..131 "\n\n"
+  SELECT@131..165
+    SELECT_CLAUSE@131..164
+      SELECT_KW@131..137 "select"
+      WHITESPACE@137..138 " "
+      TARGET_LIST@138..164
+        TARGET@138..164
+          BIN_EXPR@138..164
+            BIN_EXPR@138..150
+              LITERAL@138..139
+                INT_NUMBER@138..139 "1"
+              WHITESPACE@139..140 " "
+              NOT_IN@140..146
+                NOT_KW@140..143 "not"
+                WHITESPACE@143..144 " "
+                IN_KW@144..146 "in"
+              WHITESPACE@146..147 " "
+              PAREN_EXPR@147..150
+                L_PAREN@147..148 "("
+                LITERAL@148..149
+                  INT_NUMBER@148..149 "2"
+                R_PAREN@149..150 ")"
+            WHITESPACE@150..151 " "
+            NOT_IN@151..157
+              NOT_KW@151..154 "not"
+              WHITESPACE@154..155 " "
+              IN_KW@155..157 "in"
+            WHITESPACE@157..158 " "
+            PAREN_EXPR@158..164
+              L_PAREN@158..159 "("
+              LITERAL@159..163
+                TRUE_KW@159..163 "true"
+              R_PAREN@163..164 ")"
+    SEMICOLON@164..165 ";"
+  WHITESPACE@165..167 "\n\n"
+  SELECT@167..199
+    SELECT_CLAUSE@167..198
+      SELECT_KW@167..173 "select"
+      WHITESPACE@173..174 " "
+      TARGET_LIST@174..198
+        TARGET@174..198
+          BIN_EXPR@174..198
+            BETWEEN_EXPR@174..191
+              LITERAL@174..175
+                INT_NUMBER@174..175 "1"
+              WHITESPACE@175..176 " "
+              BETWEEN_KW@176..183 "between"
+              WHITESPACE@183..184 " "
+              LITERAL@184..185
+                INT_NUMBER@184..185 "0"
+              WHITESPACE@185..186 " "
+              AND_KW@186..189 "and"
+              WHITESPACE@189..190 " "
+              LITERAL@190..191
+                INT_NUMBER@190..191 "2"
+            WHITESPACE@191..192 " "
+            EQ@192..193 "="
+            WHITESPACE@193..194 " "
+            LITERAL@194..198
+              TRUE_KW@194..198 "true"
+    SEMICOLON@198..199 ";"
+  WHITESPACE@199..201 "\n\n"
+  SELECT@201..236
+    SELECT_CLAUSE@201..235
+      SELECT_KW@201..207 "select"
+      WHITESPACE@207..208 " "
+      TARGET_LIST@208..235
+        TARGET@208..235
+          BIN_EXPR@208..235
+            BIN_EXPR@208..213
+              LITERAL@208..209
+                INT_NUMBER@208..209 "1"
+              WHITESPACE@209..210 " "
+              EQ@210..211 "="
+              WHITESPACE@211..212 " "
+              LITERAL@212..213
+                INT_NUMBER@212..213 "2"
+            WHITESPACE@213..214 " "
+            IS_DISTINCT_FROM@214..230
+              IS_KW@214..216 "is"
+              WHITESPACE@216..217 " "
+              DISTINCT_KW@217..225 "distinct"
+              WHITESPACE@225..226 " "
+              FROM_KW@226..230 "from"
+            WHITESPACE@230..231 " "
+            LITERAL@231..235
+              TRUE_KW@231..235 "true"
+    SEMICOLON@235..236 ";"
+  WHITESPACE@236..238 "\n\n"
+  SELECT@238..265
+    SELECT_CLAUSE@238..264
+      SELECT_KW@238..244 "select"
+      WHITESPACE@244..245 " "
+      TARGET_LIST@245..264
+        TARGET@245..264
+          BIN_EXPR@245..264
+            BIN_EXPR@245..257
+              LITERAL@245..248
+                STRING@245..248 "'a'"
+              WHITESPACE@248..249 " "
+              LIKE_KW@249..253 "like"
+              WHITESPACE@253..254 " "
+              LITERAL@254..257
+                STRING@254..257 "'b'"
+            WHITESPACE@257..258 " "
+            EQ@258..259 "="
+            WHITESPACE@259..260 " "
+            LITERAL@260..264
+              TRUE_KW@260..264 "true"
+    SEMICOLON@264..265 ";"
+  WHITESPACE@265..267 "\n\n"
+  SELECT@267..299
+    SELECT_CLAUSE@267..298
+      SELECT_KW@267..273 "select"
+      WHITESPACE@273..274 " "
+      TARGET_LIST@274..298
+        TARGET@274..298
+          BIN_EXPR@274..298
+            BIN_EXPR@274..291
+              LITERAL@274..275
+                INT_NUMBER@274..275 "1"
+              WHITESPACE@275..276 " "
+              EQ@276..277 "="
+              WHITESPACE@277..278 " "
+              CALL_EXPR@278..291
+                ANY_FN@278..291
+                  ANY_KW@278..281 "any"
+                  L_PAREN@281..282 "("
+                  ARRAY_EXPR@282..290
+                    ARRAY_KW@282..287 "array"
+                    L_BRACK@287..288 "["
+                    LITERAL@288..289
+                      INT_NUMBER@288..289 "1"
+                    R_BRACK@289..290 "]"
+                  R_PAREN@290..291 ")"
+            WHITESPACE@291..292 " "
+            EQ@292..293 "="
+            WHITESPACE@293..294 " "
+            LITERAL@294..298
+              TRUE_KW@294..298 "true"
+    SEMICOLON@298..299 ";"
+  WHITESPACE@299..300 "\n"

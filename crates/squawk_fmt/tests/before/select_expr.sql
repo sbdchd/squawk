@@ -253,9 +253,9 @@ select fooo(a_very_long_first_operand operator(public.||) a_very_long_second_ope
 
 select fooo(a_very_long_first_operand at time zone 'America/Los_Angeles' at time zone 'America/New_York');
 
-select fooo(a_very_long_first_operand = a_very_long_second_operand = a_very_long_third_operand);
+select fooo((a_very_long_first_operand = a_very_long_second_operand) = a_very_long_third_operand);
 
-select fooo(a_very_long_first_operand is distinct from a_very_long_second_operand is distinct from a_very_long_third_operand);
+select fooo((a_very_long_first_operand is distinct from a_very_long_second_operand) is distinct from a_very_long_third_operand);
 
 select fooo(a_very_long_first_operand || a_very_long_second_operand + a_very_long_third_operand + a_very_long_fourth_operand || 5);
 
