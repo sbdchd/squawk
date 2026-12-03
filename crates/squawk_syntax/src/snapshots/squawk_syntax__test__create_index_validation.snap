@@ -2,7 +2,7 @@
 source: crates/squawk_syntax/src/test.rs
 input_file: crates/squawk_syntax/test_data/validation/create_index.sql
 ---
-SOURCE_FILE@0..62
+SOURCE_FILE@0..155
   CREATE_INDEX@0..32
     CREATE_KW@0..6 "create"
     WHITESPACE@6..7 " "
@@ -53,7 +53,63 @@ SOURCE_FILE@0..62
           R_PAREN@58..59 ")"
       R_PAREN@59..60 ")"
     SEMICOLON@60..61 ";"
-  WHITESPACE@61..62 "\n"
+  WHITESPACE@61..63 "\n\n"
+  COMMENT@63..92 "-- using is only for  ..."
+  WHITESPACE@92..93 "\n"
+  CREATE_INDEX@93..123
+    CREATE_KW@93..99 "create"
+    WHITESPACE@99..100 " "
+    INDEX_KW@100..105 "index"
+    WHITESPACE@105..106 " "
+    ON_KW@106..108 "on"
+    WHITESPACE@108..109 " "
+    TABLE_RELATION_NAME@109..110
+      TABLE_NAME_REF@109..110
+        PATH_REF@109..110
+          PATH_SEGMENT_REF@109..110
+            IDENT@109..110 "t"
+    WHITESPACE@110..111 " "
+    PARTITION_ITEM_LIST@111..122
+      L_PAREN@111..112 "("
+      PARTITION_ITEM@112..121
+        NAME_REF@112..113
+          IDENT@112..113 "a"
+        WHITESPACE@113..114 " "
+        SORT_USING@114..121
+          USING_KW@114..119 "using"
+          WHITESPACE@119..120 " "
+          OP@120..121
+            L_ANGLE@120..121 "<"
+      R_PAREN@121..122 ")"
+    SEMICOLON@122..123 ";"
+  WHITESPACE@123..124 "\n"
+  CREATE_INDEX@124..154
+    CREATE_KW@124..130 "create"
+    WHITESPACE@130..131 " "
+    INDEX_KW@131..136 "index"
+    WHITESPACE@136..137 " "
+    ON_KW@137..139 "on"
+    WHITESPACE@139..140 " "
+    TABLE_RELATION_NAME@140..141
+      TABLE_NAME_REF@140..141
+        PATH_REF@140..141
+          PATH_SEGMENT_REF@140..141
+            IDENT@140..141 "t"
+    WHITESPACE@141..142 " "
+    PARTITION_ITEM_LIST@142..153
+      L_PAREN@142..143 "("
+      PARTITION_ITEM@143..152
+        NAME_REF@143..144
+          IDENT@143..144 "a"
+        WHITESPACE@144..145 " "
+        SORT_USING@145..152
+          USING_KW@145..150 "using"
+          WHITESPACE@150..151 " "
+          OP@151..152
+            R_ANGLE@151..152 ">"
+      R_PAREN@152..153 ")"
+    SEMICOLON@153..154 ";"
+  WHITESPACE@154..155 "\n"
 
 error[syntax-error]: expected a column name or function call
   ╭▸ 
@@ -67,3 +123,15 @@ error[syntax-error]: expected a column name or function call
   │                    ━━━━━━
   │
   ╰ hint: wrap the expression in parentheses
+error[syntax-error]: `using` is only allowed in `order by`
+  ╭▸ 
+6 │ create index on t (a using <);
+  │                      ━━━━━━━
+  │
+  ╰ hint: use `asc` or `desc`
+error[syntax-error]: `using` is only allowed in `order by`
+  ╭▸ 
+7 │ create index on t (a using >);
+  │                      ━━━━━━━
+  │
+  ╰ hint: use `asc` or `desc`

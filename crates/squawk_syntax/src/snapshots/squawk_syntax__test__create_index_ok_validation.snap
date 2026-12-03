@@ -1,0 +1,69 @@
+---
+source: crates/squawk_syntax/src/test.rs
+input_file: crates/squawk_syntax/test_data/validation/create_index_ok.sql
+---
+SOURCE_FILE@0..76
+  CREATE_INDEX@0..38
+    CREATE_KW@0..6 "create"
+    WHITESPACE@6..7 " "
+    INDEX_KW@7..12 "index"
+    WHITESPACE@12..13 " "
+    ON_KW@13..15 "on"
+    WHITESPACE@15..16 " "
+    TABLE_RELATION_NAME@16..17
+      TABLE_NAME_REF@16..17
+        PATH_REF@16..17
+          PATH_SEGMENT_REF@16..17
+            IDENT@16..17 "t"
+    WHITESPACE@17..18 " "
+    PARTITION_ITEM_LIST@18..37
+      L_PAREN@18..19 "("
+      PARTITION_ITEM@19..36
+        NAME_REF@19..20
+          IDENT@19..20 "a"
+        WHITESPACE@20..21 " "
+        SORT_DESC@21..25
+          DESC_KW@21..25 "desc"
+        WHITESPACE@25..26 " "
+        NULLS_LAST@26..36
+          NULLS_KW@26..31 "nulls"
+          WHITESPACE@31..32 " "
+          LAST_KW@32..36 "last"
+      R_PAREN@36..37 ")"
+    SEMICOLON@37..38 ";"
+  WHITESPACE@38..40 "\n\n"
+  SELECT@40..75
+    SELECT_CLAUSE@40..48
+      SELECT_KW@40..46 "select"
+      WHITESPACE@46..47 " "
+      TARGET_LIST@47..48
+        TARGET@47..48
+          LITERAL@47..48
+            INT_NUMBER@47..48 "1"
+    WHITESPACE@48..49 " "
+    FROM_CLAUSE@49..55
+      FROM_KW@49..53 "from"
+      WHITESPACE@53..54 " "
+      RELATION_FROM_ITEM@54..55
+        RELATION_NAME_REF@54..55
+          PATH_REF@54..55
+            PATH_SEGMENT_REF@54..55
+              IDENT@54..55 "t"
+    WHITESPACE@55..56 " "
+    ORDER_BY_CLAUSE@56..74
+      ORDER_KW@56..61 "order"
+      WHITESPACE@61..62 " "
+      BY_KW@62..64 "by"
+      WHITESPACE@64..65 " "
+      SORT_BY_LIST@65..74
+        SORT_BY@65..74
+          NAME_REF@65..66
+            IDENT@65..66 "a"
+          WHITESPACE@66..67 " "
+          SORT_USING@67..74
+            USING_KW@67..72 "using"
+            WHITESPACE@72..73 " "
+            OP@73..74
+              L_ANGLE@73..74 "<"
+    SEMICOLON@74..75 ";"
+  WHITESPACE@75..76 "\n"

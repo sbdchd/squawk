@@ -223,7 +223,18 @@ pub(crate) fn validate_with(
                 ast::NameRef(it) => validate_name_ref(&it, errors),
                 ast::NonStandardParam(it) => validate_non_standard_param(&it, errors),
                 ast::ParenFromItem(it) => validate_paren_from_item(&it, errors),
-                ast::PartitionItem(it) => validate_index_elem(it.expr(), errors),
+                ast::PartitionItem(it) => {
+                    validate_index_elem(it.expr(), errors);
+                    if let Some(ast::SortOrder::SortUsing(sort_using)) = it.sort_order() {
+                        errors.push(
+                            SyntaxError::new(
+                                "`using` is only allowed in `order by`",
+                                sort_using.syntax().text_range(),
+                            )
+                            .with_hint("use `asc` or `desc`"),
+                        );
+                    }
+                },
                 ast::ConflictIndexItem(it) => validate_index_elem(it.expr(), errors),
                 ast::PartitionForValuesWith(it) => validate_hash_partition_bounds(&it, errors),
                 ast::RelationFromItem(it) => validate_relation_from_item(&it, errors),
