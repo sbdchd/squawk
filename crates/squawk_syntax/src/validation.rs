@@ -1449,6 +1449,15 @@ fn validate_call_expr(call_expr: &ast::CallExpr, acc: &mut Vec<SyntaxError>) {
     let Some(token) = name_ref.syntax().first_token() else {
         return;
     };
+    if matches!(
+        token.kind(),
+        CURRENT_TIME_KW | CURRENT_TIMESTAMP_KW | LOCALTIME_KW | LOCALTIMESTAMP_KW
+    ) && let Some(arg_list) = call_expr.arg_list()
+        && arg_list.args().next().is_some()
+    {
+        validate_datetime_precision(&arg_list, acc);
+        return;
+    }
     if !is_col_name_keyword(token.kind()) && !is_reserved_keyword(token.kind()) {
         return;
     }
@@ -1491,6 +1500,32 @@ fn validate_variadic_arg_last(arg_list: &ast::ArgList, acc: &mut Vec<SyntaxError
             ));
         }
     }
+}
+
+fn validate_datetime_precision(arg_list: &ast::ArgList, acc: &mut Vec<SyntaxError>) {
+    if !is_integer_precision(arg_list) {
+        acc.push(SyntaxError::new(
+            "expected an integer precision",
+            arg_list.syntax().text_range(),
+        ));
+    }
+}
+
+fn is_integer_precision(arg_list: &ast::ArgList) -> bool {
+    let mut args = arg_list.args();
+    let Some(arg) = args.next() else {
+        return false;
+    };
+    if args.next().is_some() || arg.variadic_token().is_some() || arg.order_by_clause().is_some() {
+        return false;
+    }
+    let Some(ast::FuncArgExpr::Expr(ast::Expr::Literal(lit))) = arg.func_arg_expr() else {
+        return false;
+    };
+    let Some(value) = lit.integer_value_u64() else {
+        return false;
+    };
+    i32::try_from(value).is_ok()
 }
 
 fn validate_sub_type_fn(call_expr: &ast::CallExpr, acc: &mut Vec<SyntaxError>) {
