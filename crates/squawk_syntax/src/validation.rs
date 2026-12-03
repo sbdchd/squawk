@@ -1635,6 +1635,14 @@ fn validate_relation_from_item(item: &ast::RelationFromItem, acc: &mut Vec<Synta
             lateral.text_range(),
         ));
     }
+    if item.only_token().is_some()
+        && let Some(star) = item.star_token()
+    {
+        acc.push(
+            SyntaxError::new("`only` and `*` can't be used together", star.text_range())
+                .with_hint("remove the `*`"),
+        );
+    }
 }
 
 fn validate_paren_from_item(item: &ast::ParenFromItem, acc: &mut Vec<SyntaxError>) {

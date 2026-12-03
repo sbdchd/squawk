@@ -1,0 +1,85 @@
+---
+source: crates/squawk_syntax/src/test.rs
+input_file: crates/squawk_syntax/test_data/validation/from_only_star.sql
+---
+SOURCE_FILE@0..69
+  SELECT@0..23
+    SELECT_CLAUSE@0..8
+      SELECT_KW@0..6 "select"
+      WHITESPACE@6..7 " "
+      TARGET_LIST@7..8
+        TARGET@7..8
+          STAR@7..8 "*"
+    WHITESPACE@8..9 " "
+    FROM_CLAUSE@9..22
+      FROM_KW@9..13 "from"
+      WHITESPACE@13..14 " "
+      RELATION_FROM_ITEM@14..22
+        ONLY_KW@14..18 "only"
+        WHITESPACE@18..19 " "
+        RELATION_NAME_REF@19..20
+          PATH_REF@19..20
+            PATH_SEGMENT_REF@19..20
+              IDENT@19..20 "t"
+        WHITESPACE@20..21 " "
+        STAR@21..22 "*"
+    SEMICOLON@22..23 ";"
+  WHITESPACE@23..25 "\n\n"
+  SELECT@25..68
+    SELECT_CLAUSE@25..33
+      SELECT_KW@25..31 "select"
+      WHITESPACE@31..32 " "
+      TARGET_LIST@32..33
+        TARGET@32..33
+          STAR@32..33 "*"
+    WHITESPACE@33..34 " "
+    FROM_CLAUSE@34..67
+      FROM_KW@34..38 "from"
+      WHITESPACE@38..39 " "
+      JOIN_EXPR@39..67
+        RELATION_FROM_ITEM@39..40
+          RELATION_NAME_REF@39..40
+            PATH_REF@39..40
+              PATH_SEGMENT_REF@39..40
+                IDENT@39..40 "t"
+        WHITESPACE@40..41 " "
+        JOIN@41..67
+          JOIN_INNER@41..45
+            JOIN_KW@41..45 "join"
+          WHITESPACE@45..46 " "
+          RELATION_FROM_ITEM@46..59
+            ONLY_KW@46..50 "only"
+            WHITESPACE@50..51 " "
+            RELATION_NAME_REF@51..52
+              PATH_REF@51..52
+                PATH_SEGMENT_REF@51..52
+                  IDENT@51..52 "t"
+            WHITESPACE@52..53 " "
+            STAR@53..54 "*"
+            WHITESPACE@54..55 " "
+            FROM_ALIAS@55..59
+              AS_KW@55..57 "as"
+              WHITESPACE@57..58 " "
+              TABLE_ALIAS@58..59
+                IDENT@58..59 "u"
+          WHITESPACE@59..60 " "
+          ON_CLAUSE@60..67
+            ON_KW@60..62 "on"
+            WHITESPACE@62..63 " "
+            LITERAL@63..67
+              TRUE_KW@63..67 "true"
+    SEMICOLON@67..68 ";"
+  WHITESPACE@68..69 "\n"
+
+error[syntax-error]: `only` and `*` can't be used together
+  ╭▸ 
+1 │ select * from only t *;
+  │                      ━
+  │
+  ╰ hint: remove the `*`
+error[syntax-error]: `only` and `*` can't be used together
+  ╭▸ 
+3 │ select * from t join only t * as u on true;
+  │                             ━
+  │
+  ╰ hint: remove the `*`

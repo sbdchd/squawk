@@ -171,7 +171,7 @@ from /* before lateral */ lateral /* before json table */ json_table /* before o
   /* before on error */ error /* before on */ on /* before error */ error /* before closing paren */
 ) /* before alias */ as /* before alias name */ jt;
 select *
-/* before from */ from /* before item */ only /* before relation */ public /* before dot */ . /* before table */ foo /* before star */ * /* before alias */ as /* before alias name */ f /* before item comma */,
+/* before from */ from /* before item */ /* before relation */ public /* before dot */ . /* before table */ foo /* before star */ * /* before alias */ as /* before alias name */ f /* before item comma */,
   /* before second item */ other /* before second alias */ o;
 
 select *
@@ -199,7 +199,7 @@ from a_very_long_relation_name tablesample bernoulli (
   a_very_long_sampling_percentage_expression
 ) repeatable (a_very_long_repeatable_seed_expression);
 select *
-from only a_very_long_schema_name.a_very_long_first_relation_name * as a_very_long_first_alias,
+from a_very_long_schema_name.a_very_long_first_relation_name * as a_very_long_first_alias,
   a_very_long_schema_name.a_very_long_second_relation_name as a_very_long_second_alias;
 
 select * from users join profiles on users.id = profiles.user_id;

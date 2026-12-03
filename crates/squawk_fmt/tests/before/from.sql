@@ -31,7 +31,7 @@ select * from lateral json_table(a_very_long_json_document_expression format jso
 select * from /* before lateral */ lateral /* before json table */ json_table /* before opening paren */ ( /* before document */ doc /* before format */ format /* before json */ json /* before comma */, /* before path */ '$[*]' /* before path as */ as /* before path name */ root /* before passing */ passing /* before argument */ x /* before argument as */ as /* before variable */ foo /* before columns */ columns /* before columns opening paren */ ( /* before ordinality column */ ord /* before for */ for /* before ordinality */ ordinality /* before column comma */, /* before value column */ value /* before type */ text /* before path keyword */ path /* before column path */ '$.value' /* before second column comma */, /* before exists column */ has_value /* before exists type */ bool /* before exists */ exists /* before exists path */ path /* before exists path expression */ '$.value' /* before nested comma */, /* before nested */ nested /* before nested path */ path /* before nested expression */ '$.items[*]' /* before nested as */ as /* before nested name */ items /* before nested columns */ columns /* before nested opening paren */ ( /* before nested column */ item /* before nested type */ text /* before nested closing paren */ ) /* before columns closing paren */ ) /* before plan */ plan /* before plan opening paren */ ( /* before plan name */ items /* before plan closing paren */ ) /* before on error */ error /* before on */ on /* before error */ error /* before closing paren */ ) /* before alias */ as /* before alias name */ jt;
 select *
 /* before from */ from
-  /* before item */ only /* before relation */ public /* before dot */ . /* before table */ foo
+  /* before item */ /* before relation */ public /* before dot */ . /* before table */ foo
   /* before star */ *
   /* before alias */ as /* before alias name */ f /* before item comma */,
   /* before second item */ other /* before second alias */ o;
@@ -40,7 +40,7 @@ select * from lateral a_very_long_function_name(a_very_long_first_argument_name,
 select * from a_very_long_schema_name.a_very_long_relation_name as a_very_long_relation_alias (a_very_long_first_column_alias, a_very_long_second_column_alias, a_very_long_third_column_alias);
 select * from a_very_long_relation_name a_very_long_relation_alias (a_very_long_first_column_name a_very_long_type_schema.a_very_long_first_type_name, a_very_long_second_column_name a_very_long_type_schema.a_very_long_second_type_name collate a_very_long_collation_name);
 select * from a_very_long_relation_name tablesample bernoulli(a_very_long_sampling_percentage_expression) repeatable (a_very_long_repeatable_seed_expression);
-select * from only a_very_long_schema_name.a_very_long_first_relation_name * as a_very_long_first_alias, a_very_long_schema_name.a_very_long_second_relation_name as a_very_long_second_alias;
+select * from a_very_long_schema_name.a_very_long_first_relation_name * as a_very_long_first_alias, a_very_long_schema_name.a_very_long_second_relation_name as a_very_long_second_alias;
 
 select * from users join profiles on users.id = profiles.user_id;
 

@@ -1,0 +1,45 @@
+---
+source: crates/squawk_syntax/src/test.rs
+input_file: crates/squawk_syntax/test_data/validation/from_only_star_ok.sql
+---
+SOURCE_FILE@0..37
+  SELECT@0..36
+    SELECT_CLAUSE@0..8
+      SELECT_KW@0..6 "select"
+      WHITESPACE@6..7 " "
+      TARGET_LIST@7..8
+        TARGET@7..8
+          STAR@7..8 "*"
+    WHITESPACE@8..9 " "
+    FROM_CLAUSE@9..35
+      FROM_KW@9..13 "from"
+      WHITESPACE@13..14 " "
+      RELATION_FROM_ITEM@14..20
+        ONLY_KW@14..18 "only"
+        WHITESPACE@18..19 " "
+        RELATION_NAME_REF@19..20
+          PATH_REF@19..20
+            PATH_SEGMENT_REF@19..20
+              IDENT@19..20 "t"
+      COMMA@20..21 ","
+      WHITESPACE@21..22 " "
+      RELATION_FROM_ITEM@22..25
+        RELATION_NAME_REF@22..23
+          PATH_REF@22..23
+            PATH_SEGMENT_REF@22..23
+              IDENT@22..23 "t"
+        WHITESPACE@23..24 " "
+        STAR@24..25 "*"
+      COMMA@25..26 ","
+      WHITESPACE@26..27 " "
+      RELATION_FROM_ITEM@27..35
+        ONLY_KW@27..31 "only"
+        WHITESPACE@31..32 " "
+        L_PAREN@32..33 "("
+        RELATION_NAME_REF@33..34
+          PATH_REF@33..34
+            PATH_SEGMENT_REF@33..34
+              IDENT@33..34 "t"
+        R_PAREN@34..35 ")"
+    SEMICOLON@35..36 ";"
+  WHITESPACE@36..37 "\n"
