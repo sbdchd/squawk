@@ -1,0 +1,269 @@
+---
+source: crates/squawk_syntax/src/test.rs
+input_file: crates/squawk_syntax/test_data/validation/create_trigger_ok.sql
+---
+SOURCE_FILE@0..508
+  CREATE_TRIGGER@0..118
+    CREATE_KW@0..6 "create"
+    WHITESPACE@6..7 " "
+    CONSTRAINT_KW@7..17 "constraint"
+    WHITESPACE@17..18 " "
+    TRIGGER_KW@18..25 "trigger"
+    WHITESPACE@25..26 " "
+    TRIGGER@26..28
+      IDENT@26..28 "tr"
+    WHITESPACE@28..29 " "
+    TIMING_AFTER@29..34
+      AFTER_KW@29..34 "after"
+    WHITESPACE@34..35 " "
+    TRIGGER_EVENT_LIST@35..41
+      TRIGGER_EVENT_INSERT@35..41
+        INSERT_KW@35..41 "insert"
+    WHITESPACE@41..42 " "
+    ON_RELATION@42..46
+      ON_KW@42..44 "on"
+      WHITESPACE@44..45 " "
+      RELATION_NAME_REF@45..46
+        PATH_REF@45..46
+          PATH_SEGMENT_REF@45..46
+            IDENT@45..46 "t"
+    WHITESPACE@46..47 " "
+    FROM_TABLE@47..53
+      FROM_KW@47..51 "from"
+      WHITESPACE@51..52 " "
+      TABLE_NAME_REF@52..53
+        PATH_REF@52..53
+          PATH_SEGMENT_REF@52..53
+            IDENT@52..53 "t"
+    WHITESPACE@53..54 " "
+    DEFERRABLE_CONSTRAINT_OPTION@54..64
+      DEFERRABLE_KW@54..64 "deferrable"
+    WHITESPACE@64..65 " "
+    INITIALLY_DEFERRED_CONSTRAINT_OPTION@65..83
+      INITIALLY_KW@65..74 "initially"
+      WHITESPACE@74..75 " "
+      DEFERRED_KW@75..83 "deferred"
+    WHITESPACE@83..84 " "
+    FOR_EACH_ROW@84..96
+      FOR_KW@84..87 "for"
+      WHITESPACE@87..88 " "
+      EACH_KW@88..92 "each"
+      WHITESPACE@92..93 " "
+      ROW_KW@93..96 "row"
+    WHITESPACE@96..97 " "
+    EXECUTE_KW@97..104 "execute"
+    WHITESPACE@104..105 " "
+    FUNCTION_KW@105..113 "function"
+    WHITESPACE@113..114 " "
+    CALL_EXPR@114..117
+      NAME_REF@114..115
+        IDENT@114..115 "f"
+      ARG_LIST@115..117
+        L_PAREN@115..116 "("
+        R_PAREN@116..117 ")"
+    SEMICOLON@117..118 ";"
+  WHITESPACE@118..120 "\n\n"
+  CREATE_TRIGGER@120..240
+    CREATE_KW@120..126 "create"
+    WHITESPACE@126..127 " "
+    CONSTRAINT_KW@127..137 "constraint"
+    WHITESPACE@137..138 " "
+    TRIGGER_KW@138..145 "trigger"
+    WHITESPACE@145..146 " "
+    TRIGGER@146..148
+      IDENT@146..148 "tr"
+    WHITESPACE@148..149 " "
+    TIMING_AFTER@149..154
+      AFTER_KW@149..154 "after"
+    WHITESPACE@154..155 " "
+    TRIGGER_EVENT_LIST@155..161
+      TRIGGER_EVENT_INSERT@155..161
+        INSERT_KW@155..161 "insert"
+    WHITESPACE@161..162 " "
+    ON_RELATION@162..166
+      ON_KW@162..164 "on"
+      WHITESPACE@164..165 " "
+      RELATION_NAME_REF@165..166
+        PATH_REF@165..166
+          PATH_SEGMENT_REF@165..166
+            IDENT@165..166 "t"
+    WHITESPACE@166..167 " "
+    DEFERRABLE_CONSTRAINT_OPTION@167..177
+      DEFERRABLE_KW@167..177 "deferrable"
+    WHITESPACE@177..178 " "
+    INITIALLY_DEFERRED_CONSTRAINT_OPTION@178..196
+      INITIALLY_KW@178..187 "initially"
+      WHITESPACE@187..188 " "
+      DEFERRED_KW@188..196 "deferred"
+    WHITESPACE@196..197 " "
+    ENFORCED@197..205
+      ENFORCED_KW@197..205 "enforced"
+    WHITESPACE@205..206 " "
+    FOR_EACH_ROW@206..218
+      FOR_KW@206..209 "for"
+      WHITESPACE@209..210 " "
+      EACH_KW@210..214 "each"
+      WHITESPACE@214..215 " "
+      ROW_KW@215..218 "row"
+    WHITESPACE@218..219 " "
+    EXECUTE_KW@219..226 "execute"
+    WHITESPACE@226..227 " "
+    FUNCTION_KW@227..235 "function"
+    WHITESPACE@235..236 " "
+    CALL_EXPR@236..239
+      NAME_REF@236..237
+        IDENT@236..237 "f"
+      ARG_LIST@237..239
+        L_PAREN@237..238 "("
+        R_PAREN@238..239 ")"
+    SEMICOLON@239..240 ";"
+  WHITESPACE@240..242 "\n\n"
+  CREATE_TRIGGER@242..324
+    CREATE_KW@242..248 "create"
+    WHITESPACE@248..249 " "
+    OR_REPLACE@249..259
+      OR_KW@249..251 "or"
+      WHITESPACE@251..252 " "
+      REPLACE_KW@252..259 "replace"
+    WHITESPACE@259..260 " "
+    TRIGGER_KW@260..267 "trigger"
+    WHITESPACE@267..268 " "
+    TRIGGER@268..270
+      IDENT@268..270 "tr"
+    WHITESPACE@270..271 " "
+    TIMING_BEFORE@271..277
+      BEFORE_KW@271..277 "before"
+    WHITESPACE@277..278 " "
+    TRIGGER_EVENT_LIST@278..284
+      TRIGGER_EVENT_INSERT@278..284
+        INSERT_KW@278..284 "insert"
+    WHITESPACE@284..285 " "
+    ON_RELATION@285..289
+      ON_KW@285..287 "on"
+      WHITESPACE@287..288 " "
+      RELATION_NAME_REF@288..289
+        PATH_REF@288..289
+          PATH_SEGMENT_REF@288..289
+            IDENT@288..289 "t"
+    WHITESPACE@289..290 " "
+    FOR_EACH_ROW@290..302
+      FOR_KW@290..293 "for"
+      WHITESPACE@293..294 " "
+      EACH_KW@294..298 "each"
+      WHITESPACE@298..299 " "
+      ROW_KW@299..302 "row"
+    WHITESPACE@302..303 " "
+    EXECUTE_KW@303..310 "execute"
+    WHITESPACE@310..311 " "
+    FUNCTION_KW@311..319 "function"
+    WHITESPACE@319..320 " "
+    CALL_EXPR@320..323
+      NAME_REF@320..321
+        IDENT@320..321 "f"
+      ARG_LIST@321..323
+        L_PAREN@321..322 "("
+        R_PAREN@322..323 ")"
+    SEMICOLON@323..324 ";"
+  WHITESPACE@324..326 "\n\n"
+  CREATE_TRIGGER@326..429
+    CREATE_KW@326..332 "create"
+    WHITESPACE@332..333 " "
+    TRIGGER_KW@333..340 "trigger"
+    WHITESPACE@340..341 " "
+    TRIGGER@341..343
+      IDENT@341..343 "tr"
+    WHITESPACE@343..344 " "
+    TIMING_AFTER@344..349
+      AFTER_KW@344..349 "after"
+    WHITESPACE@349..350 " "
+    TRIGGER_EVENT_LIST@350..356
+      TRIGGER_EVENT_INSERT@350..356
+        INSERT_KW@350..356 "insert"
+    WHITESPACE@356..357 " "
+    ON_RELATION@357..361
+      ON_KW@357..359 "on"
+      WHITESPACE@359..360 " "
+      RELATION_NAME_REF@360..361
+        PATH_REF@360..361
+          PATH_SEGMENT_REF@360..361
+            IDENT@360..361 "t"
+    WHITESPACE@361..362 " "
+    REFERENCING@362..388
+      REFERENCING_KW@362..373 "referencing"
+      WHITESPACE@373..374 " "
+      NEW_TABLE@374..388
+        NEW_KW@374..377 "new"
+        WHITESPACE@377..378 " "
+        TABLE_KW@378..383 "table"
+        WHITESPACE@383..384 " "
+        AS_KW@384..386 "as"
+        WHITESPACE@386..387 " "
+        TRANSITION_RELATION_NAME@387..388
+          IDENT@387..388 "n"
+    WHITESPACE@388..389 " "
+    FOR_EACH_STATEMENT@389..407
+      FOR_KW@389..392 "for"
+      WHITESPACE@392..393 " "
+      EACH_KW@393..397 "each"
+      WHITESPACE@397..398 " "
+      STATEMENT_KW@398..407 "statement"
+    WHITESPACE@407..408 " "
+    EXECUTE_KW@408..415 "execute"
+    WHITESPACE@415..416 " "
+    FUNCTION_KW@416..424 "function"
+    WHITESPACE@424..425 " "
+    CALL_EXPR@425..428
+      NAME_REF@425..426
+        IDENT@425..426 "f"
+      ARG_LIST@426..428
+        L_PAREN@426..427 "("
+        R_PAREN@427..428 ")"
+    SEMICOLON@428..429 ";"
+  WHITESPACE@429..431 "\n\n"
+  CREATE_TRIGGER@431..507
+    CREATE_KW@431..437 "create"
+    WHITESPACE@437..438 " "
+    TRIGGER_KW@438..445 "trigger"
+    WHITESPACE@445..446 " "
+    TRIGGER@446..448
+      IDENT@446..448 "tr"
+    WHITESPACE@448..449 " "
+    TIMING_BEFORE@449..455
+      BEFORE_KW@449..455 "before"
+    WHITESPACE@455..456 " "
+    TRIGGER_EVENT_LIST@456..462
+      TRIGGER_EVENT_INSERT@456..462
+        INSERT_KW@456..462 "insert"
+    WHITESPACE@462..463 " "
+    ON_RELATION@463..467
+      ON_KW@463..465 "on"
+      WHITESPACE@465..466 " "
+      RELATION_NAME_REF@466..467
+        PATH_REF@466..467
+          PATH_SEGMENT_REF@466..467
+            IDENT@466..467 "t"
+    WHITESPACE@467..468 " "
+    FOR_EACH_ROW@468..480
+      FOR_KW@468..471 "for"
+      WHITESPACE@471..472 " "
+      EACH_KW@472..476 "each"
+      WHITESPACE@476..477 " "
+      ROW_KW@477..480 "row"
+    WHITESPACE@480..481 " "
+    EXECUTE_KW@481..488 "execute"
+    WHITESPACE@488..489 " "
+    FUNCTION_KW@489..497 "function"
+    WHITESPACE@497..498 " "
+    CALL_EXPR@498..506
+      NAME_REF@498..499
+        IDENT@498..499 "f"
+      ARG_LIST@499..506
+        L_PAREN@499..500 "("
+        COMMA@500..501 ","
+        WHITESPACE@501..502 " "
+        ARG@502..505
+          LITERAL@502..505
+            STRING@502..505 "'a'"
+        R_PAREN@505..506 ")"
+    SEMICOLON@506..507 ";"
+  WHITESPACE@507..508 "\n"

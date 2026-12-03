@@ -327,7 +327,6 @@ pub(crate) enum SemaError {
     InsertMoreExpressionsThanTargets,
     ViewTooManyColumnNames,
     CreateAsTooManyColumnNames,
-    ReplaceConstraintTrigger,
     RenameSelectRule,
     NestedAggregate,
     AggregateContainsWindow,
@@ -1640,7 +1639,6 @@ impl SemaError {
             | SemaError::InsertMoreExpressionsThanTargets
             | SemaError::ViewTooManyColumnNames
             | SemaError::CreateAsTooManyColumnNames => DiagnosticKind::ColumnCountMismatch,
-            SemaError::ReplaceConstraintTrigger => DiagnosticKind::ReplaceConstraintTrigger,
             SemaError::RenameSelectRule => DiagnosticKind::RenameSelectRule,
             SemaError::NestedAggregate
             | SemaError::AggregateContainsWindow
@@ -2532,9 +2530,6 @@ impl SemaError {
                 Some("`create view` specifies more column names than columns")
             }
             SemaError::CreateAsTooManyColumnNames => Some("too many column names were specified"),
-            SemaError::ReplaceConstraintTrigger => {
-                Some("`create or replace constraint trigger` is not supported")
-            }
             SemaError::RenameSelectRule => Some("renaming an `on select` rule is not allowed"),
             SemaError::NestedAggregate => Some("aggregate calls cannot be nested"),
             SemaError::AggregateContainsWindow => {
@@ -2943,7 +2938,6 @@ impl fmt::Display for ErrorMessage<'_> {
             | SemaError::InsertMoreExpressionsThanTargets
             | SemaError::ViewTooManyColumnNames
             | SemaError::CreateAsTooManyColumnNames
-            | SemaError::ReplaceConstraintTrigger
             | SemaError::RenameSelectRule
             | SemaError::NestedAggregate
             | SemaError::AggregateContainsWindow

@@ -106,6 +106,7 @@ pub(crate) fn validate_with(
                 ast::CompositeFieldDef(it) => validate_composite_field_def(&it, errors),
                 ast::ArrayBound(it) => validate_array_bound(&it, errors),
                 ast::CreateTrigger(it) => {
+                    validate_create_trigger(&it, errors);
                     let context = if it.constraint_token().is_some() {
                         ConstraintOptionsContext::ConstraintTrigger
                     } else {
@@ -384,6 +385,73 @@ fn validate_dotted_name(segments: usize, node: &SyntaxNode, acc: &mut Vec<Syntax
             SyntaxError::new("too many dotted names", node.text_range())
                 .with_hint("a qualified name has at most three parts, like `database.schema.name`"),
         );
+    }
+}
+
+fn validate_create_trigger(it: &ast::CreateTrigger, acc: &mut Vec<SyntaxError>) {
+    if it.constraint_token().is_none() {
+        if let Some(from_table) = it.from_table() {
+            acc.push(
+                SyntaxError::new(
+                    "`from` is only allowed on constraint triggers",
+                    from_table.syntax().text_range(),
+                )
+                .with_hint("use `create constraint trigger`"),
+            );
+        }
+        return;
+    }
+    if let Some(or_replace) = it.or_replace() {
+        acc.push(SyntaxError::new(
+            "constraint triggers can't use `or replace`",
+            or_replace.syntax().text_range(),
+        ));
+    }
+    match it.timing() {
+        Some(ast::Timing::TimingAfter(_)) | None => (),
+        Some(timing @ (ast::Timing::TimingBefore(_) | ast::Timing::TimingInsteadOf(_))) => {
+            acc.push(
+                SyntaxError::new(
+                    "constraint triggers must be `after` triggers",
+                    timing.syntax().text_range(),
+                )
+                .with_hint("use `after`"),
+            );
+        }
+    }
+    if let Some(referencing) = it.referencing() {
+        acc.push(SyntaxError::new(
+            "constraint triggers can't use `referencing`",
+            referencing.syntax().text_range(),
+        ));
+    }
+    match it.trigger_level() {
+        Some(ast::TriggerLevel::ForEachRow(_)) => (),
+        Some(ast::TriggerLevel::ForEachStatement(level)) => {
+            acc.push(
+                SyntaxError::new(
+                    "constraint triggers must be `for each row`",
+                    level.syntax().text_range(),
+                )
+                .with_hint("use `for each row`"),
+            );
+        }
+        None => {
+            let (range, hint) = if let Some(when) = it.when_condition() {
+                (
+                    when.syntax().text_range(),
+                    "add `for each row` before `when`",
+                )
+            } else if let Some(execute) = it.execute_token() {
+                (execute.text_range(), "add `for each row` before `execute`")
+            } else {
+                return;
+            };
+            acc.push(
+                SyntaxError::new("constraint triggers must be `for each row`", range)
+                    .with_hint(hint),
+            );
+        }
     }
 }
 
