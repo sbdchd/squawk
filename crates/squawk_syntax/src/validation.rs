@@ -1944,8 +1944,23 @@ fn validate_atomic_body(it: &ast::AtomicBody, acc: &mut Vec<SyntaxError>) {
             continue;
         };
         let syntax = stmt.syntax();
-        if syntax.kind() == EMPTY_STMT {
-            continue;
+        match syntax.kind() {
+            EMPTY_STMT => continue,
+            SELECT | SELECT_INTO | COMPOUND_SELECT | PAREN_SELECT | VALUES | TABLE | INSERT
+            | UPDATE | DELETE | MERGE => (),
+            _ => {
+                if let Some(token) = syntax.first_token() {
+                    acc.push(
+                        SyntaxError::new(
+                            "this statement isn't allowed in `begin atomic`",
+                            token.text_range(),
+                        )
+                        .with_hint(
+                            "only `select`, `insert`, `update`, `delete`, and `merge` are allowed",
+                        ),
+                    );
+                }
+            }
         }
         let ends_with_semi = syntax.last_token().is_some_and(|t| t.kind() == SEMICOLON);
         if ends_with_semi {

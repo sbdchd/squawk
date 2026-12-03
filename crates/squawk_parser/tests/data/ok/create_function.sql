@@ -440,5 +440,3 @@ create function f() returns int language sql set schema 'public' as 'select 1';
 create function f() returns int set role x return 1;
 create function f() returns table (full int) language sql as 'select 1';
 
-create function f() returns int begin atomic alter user x; end;
-create function f() returns int begin atomic alter user x with login; end;

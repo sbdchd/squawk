@@ -49,6 +49,11 @@ const START_END_MARKERS: &[(&str, &str, &str)] = &[
         ");",
     ),
     (
+        "create_procedure.sql",
+        "-- utility functions currently not supported here",
+        "END;",
+    ),
+    (
         "plpgsql.sql",
         "    for r in select I fought the law, the law won LOOP",
         "    end loop;",
