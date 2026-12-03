@@ -103,6 +103,7 @@ pub(crate) fn validate_with(
                         ));
                     }
                 },
+                ast::ParamList(it) => validate_ordered_set_variadic(&it, errors),
                 ast::CompositeFieldDef(it) => validate_composite_field_def(&it, errors),
                 ast::ArrayBound(it) => validate_array_bound(&it, errors),
                 ast::CreateTrigger(it) => {
@@ -385,6 +386,35 @@ fn validate_dotted_name(segments: usize, node: &SyntaxNode, acc: &mut Vec<Syntax
             SyntaxError::new("too many dotted names", node.text_range())
                 .with_hint("a qualified name has at most three parts, like `database.schema.name`"),
         );
+    }
+}
+
+fn validate_ordered_set_variadic(params: &ast::ParamList, acc: &mut Vec<SyntaxError>) {
+    let Some(order_by) = params.aggregate_order_by() else {
+        return;
+    };
+    let Some(last_direct) = params.params().last() else {
+        return;
+    };
+    if !matches!(last_direct.mode(), Some(ast::ParamMode::ParamVariadic(_))) {
+        return;
+    }
+    let mut ordered = order_by.params();
+    let Some(first_ordered) = ordered.next() else {
+        return;
+    };
+    let valid = ordered.next().is_none()
+        && matches!(first_ordered.mode(), Some(ast::ParamMode::ParamVariadic(_)));
+    if !valid {
+        let error = SyntaxError::new(
+            "a `variadic` direct argument requires exactly one `variadic` aggregated argument",
+            order_by.syntax().text_range(),
+        );
+        let error = match last_direct.func_type() {
+            Some(ty) => error.with_hint(format!("use `order by variadic {}`", ty.syntax().text())),
+            None => error,
+        };
+        acc.push(error);
     }
 }
 

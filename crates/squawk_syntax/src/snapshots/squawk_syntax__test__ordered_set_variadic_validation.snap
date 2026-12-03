@@ -1,0 +1,206 @@
+---
+source: crates/squawk_syntax/src/test.rs
+input_file: crates/squawk_syntax/test_data/validation/ordered_set_variadic.sql
+---
+SOURCE_FILE@0..217
+  CREATE_AGGREGATE@0..75
+    CREATE_KW@0..6 "create"
+    WHITESPACE@6..7 " "
+    AGGREGATE_KW@7..16 "aggregate"
+    WHITESPACE@16..17 " "
+    AGGREGATE_NAME@17..18
+      PATH@17..18
+        PATH_SEGMENT@17..18
+          IDENT@17..18 "a"
+    WHITESPACE@18..19 " "
+    PARAM_LIST@19..48
+      L_PAREN@19..20 "("
+      PARAM@20..34
+        PARAM_VARIADIC@20..28
+          VARIADIC_KW@20..28 "variadic"
+        WHITESPACE@28..29 " "
+        ARRAY_TYPE@29..34
+          PATH_TYPE@29..32
+            PATH_REF@29..32
+              PATH_SEGMENT_REF@29..32
+                INT_KW@29..32 "int"
+          ARRAY_BOUND@32..34
+            L_BRACK@32..33 "["
+            R_BRACK@33..34 "]"
+      WHITESPACE@34..35 " "
+      AGGREGATE_ORDER_BY@35..47
+        ORDER_KW@35..40 "order"
+        WHITESPACE@40..41 " "
+        BY_KW@41..43 "by"
+        WHITESPACE@43..44 " "
+        PARAM@44..47
+          PATH_TYPE@44..47
+            PATH_REF@44..47
+              PATH_SEGMENT_REF@44..47
+                INT_KW@44..47 "int"
+      R_PAREN@47..48 ")"
+    WHITESPACE@48..49 " "
+    ATTRIBUTE_LIST@49..74
+      L_PAREN@49..50 "("
+      ATTRIBUTE_OPTION@50..60
+        ATTRIBUTE_NAME@50..55
+          IDENT@50..55 "sfunc"
+        WHITESPACE@55..56 " "
+        EQ@56..57 "="
+        WHITESPACE@57..58 " "
+        ATTRIBUTE_VALUE@58..60
+          PATH_TYPE@58..60
+            PATH_REF@58..60
+              PATH_SEGMENT_REF@58..60
+                IDENT@58..60 "sf"
+      COMMA@60..61 ","
+      WHITESPACE@61..62 " "
+      ATTRIBUTE_OPTION@62..73
+        ATTRIBUTE_NAME@62..67
+          IDENT@62..67 "stype"
+        WHITESPACE@67..68 " "
+        EQ@68..69 "="
+        WHITESPACE@69..70 " "
+        ATTRIBUTE_VALUE@70..73
+          PATH_TYPE@70..73
+            PATH_REF@70..73
+              PATH_SEGMENT_REF@70..73
+                INT_KW@70..73 "int"
+      R_PAREN@73..74 ")"
+    SEMICOLON@74..75 ";"
+  WHITESPACE@75..77 "\n\n"
+  CREATE_AGGREGATE@77..157
+    CREATE_KW@77..83 "create"
+    WHITESPACE@83..84 " "
+    AGGREGATE_KW@84..93 "aggregate"
+    WHITESPACE@93..94 " "
+    AGGREGATE_NAME@94..95
+      PATH@94..95
+        PATH_SEGMENT@94..95
+          IDENT@94..95 "a"
+    WHITESPACE@95..96 " "
+    PARAM_LIST@96..130
+      L_PAREN@96..97 "("
+      PARAM@97..111
+        PARAM_VARIADIC@97..105
+          VARIADIC_KW@97..105 "variadic"
+        WHITESPACE@105..106 " "
+        ARRAY_TYPE@106..111
+          PATH_TYPE@106..109
+            PATH_REF@106..109
+              PATH_SEGMENT_REF@106..109
+                INT_KW@106..109 "int"
+          ARRAY_BOUND@109..111
+            L_BRACK@109..110 "["
+            R_BRACK@110..111 "]"
+      WHITESPACE@111..112 " "
+      AGGREGATE_ORDER_BY@112..129
+        ORDER_KW@112..117 "order"
+        WHITESPACE@117..118 " "
+        BY_KW@118..120 "by"
+        WHITESPACE@120..121 " "
+        PARAM@121..124
+          PATH_TYPE@121..124
+            PATH_REF@121..124
+              PATH_SEGMENT_REF@121..124
+                INT_KW@121..124 "int"
+        COMMA@124..125 ","
+        WHITESPACE@125..126 " "
+        PARAM@126..129
+          PATH_TYPE@126..129
+            PATH_REF@126..129
+              PATH_SEGMENT_REF@126..129
+                INT_KW@126..129 "int"
+      R_PAREN@129..130 ")"
+    WHITESPACE@130..131 " "
+    ATTRIBUTE_LIST@131..156
+      L_PAREN@131..132 "("
+      ATTRIBUTE_OPTION@132..142
+        ATTRIBUTE_NAME@132..137
+          IDENT@132..137 "sfunc"
+        WHITESPACE@137..138 " "
+        EQ@138..139 "="
+        WHITESPACE@139..140 " "
+        ATTRIBUTE_VALUE@140..142
+          PATH_TYPE@140..142
+            PATH_REF@140..142
+              PATH_SEGMENT_REF@140..142
+                IDENT@140..142 "sf"
+      COMMA@142..143 ","
+      WHITESPACE@143..144 " "
+      ATTRIBUTE_OPTION@144..155
+        ATTRIBUTE_NAME@144..149
+          IDENT@144..149 "stype"
+        WHITESPACE@149..150 " "
+        EQ@150..151 "="
+        WHITESPACE@151..152 " "
+        ATTRIBUTE_VALUE@152..155
+          PATH_TYPE@152..155
+            PATH_REF@152..155
+              PATH_SEGMENT_REF@152..155
+                INT_KW@152..155 "int"
+      R_PAREN@155..156 ")"
+    SEMICOLON@156..157 ";"
+  WHITESPACE@157..159 "\n\n"
+  DROP_AGGREGATE@159..216
+    DROP_KW@159..163 "drop"
+    WHITESPACE@163..164 " "
+    AGGREGATE_KW@164..173 "aggregate"
+    WHITESPACE@173..174 " "
+    IF_EXISTS@174..183
+      IF_KW@174..176 "if"
+      WHITESPACE@176..177 " "
+      EXISTS_KW@177..183 "exists"
+    WHITESPACE@183..184 " "
+    AGGREGATE@184..215
+      PATH_REF@184..185
+        PATH_SEGMENT_REF@184..185
+          IDENT@184..185 "a"
+      WHITESPACE@185..186 " "
+      PARAM_LIST@186..215
+        L_PAREN@186..187 "("
+        PARAM@187..201
+          PARAM_VARIADIC@187..195
+            VARIADIC_KW@187..195 "variadic"
+          WHITESPACE@195..196 " "
+          ARRAY_TYPE@196..201
+            PATH_TYPE@196..199
+              PATH_REF@196..199
+                PATH_SEGMENT_REF@196..199
+                  INT_KW@196..199 "int"
+            ARRAY_BOUND@199..201
+              L_BRACK@199..200 "["
+              R_BRACK@200..201 "]"
+        WHITESPACE@201..202 " "
+        AGGREGATE_ORDER_BY@202..214
+          ORDER_KW@202..207 "order"
+          WHITESPACE@207..208 " "
+          BY_KW@208..210 "by"
+          WHITESPACE@210..211 " "
+          PARAM@211..214
+            PATH_TYPE@211..214
+              PATH_REF@211..214
+                PATH_SEGMENT_REF@211..214
+                  INT_KW@211..214 "int"
+        R_PAREN@214..215 ")"
+    SEMICOLON@215..216 ";"
+  WHITESPACE@216..217 "\n"
+
+error[syntax-error]: a `variadic` direct argument requires exactly one `variadic` aggregated argument
+  ╭▸ 
+1 │ create aggregate a (variadic int[] order by int) (sfunc = sf, stype = int);
+  │                                    ━━━━━━━━━━━━
+  │
+  ╰ hint: use `order by variadic int[]`
+error[syntax-error]: a `variadic` direct argument requires exactly one `variadic` aggregated argument
+  ╭▸ 
+3 │ create aggregate a (variadic int[] order by int, int) (sfunc = sf, stype = int);
+  │                                    ━━━━━━━━━━━━━━━━━
+  │
+  ╰ hint: use `order by variadic int[]`
+error[syntax-error]: a `variadic` direct argument requires exactly one `variadic` aggregated argument
+  ╭▸ 
+5 │ drop aggregate if exists a (variadic int[] order by int);
+  │                                            ━━━━━━━━━━━━
+  │
+  ╰ hint: use `order by variadic int[]`
