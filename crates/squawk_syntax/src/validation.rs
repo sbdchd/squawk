@@ -1442,6 +1442,14 @@ fn validate_call_expr(call_expr: &ast::CallExpr, acc: &mut Vec<SyntaxError>) {
                 order_by.syntax().text_range(),
             ));
         }
+        if call_expr.within_clause().is_some()
+            && let Some(variadic) = arg_list.args().find_map(|arg| arg.variadic_token())
+        {
+            acc.push(SyntaxError::new(
+                "`variadic` can't be used with `within group`",
+                variadic.text_range(),
+            ));
+        }
     }
     let Some(name_ref) = call_expr.expr().and_then(|expr| expr.as_name_ref()) else {
         return;
