@@ -1,9 +1,20 @@
 use std::fmt;
+use std::iter::Peekable;
 use std::ops::{Range, RangeInclusive};
+use std::str::CharIndices;
 
 use squawk_rowan::TextSize;
 
 use crate::decoded_text::DecodedText;
+
+const HIGH_SURROGATE: RangeInclusive<u32> = 0xD800..=0xDBFF;
+const LOW_SURROGATE: RangeInclusive<u32> = 0xDC00..=0xDFFF;
+const MAX_CODEPOINT: u32 = 0x0010_FFFF;
+
+struct HighSurrogate {
+    range: Range<usize>,
+    value: u32,
+}
 
 pub enum UnicodeEscapeKind {
     Extended,
@@ -65,17 +76,13 @@ pub fn escape_unicode_esc_str<F>(text: &str, escape_char: char, mut callback: F)
 where
     F: FnMut(Range<usize>, Result<char, UnicodeEscError>),
 {
-    const HIGH_SURROGATE: RangeInclusive<u32> = 0xD800..=0xDBFF;
-    const LOW_SURROGATE: RangeInclusive<u32> = 0xDC00..=0xDFFF;
-    const MAX_CODEPOINT: u32 = 0x0010_FFFF;
-
     let mut chars = text.char_indices().peekable();
-    let mut high_surrogate: Option<(Range<usize>, u32)> = None;
+    let mut high_surrogate: Option<HighSurrogate> = None;
 
     while let Some((escape_start, c)) = chars.next() {
         if c != escape_char {
-            if let Some((hi_range, _)) = high_surrogate.take() {
-                callback(hi_range, Err(UnicodeEscError::InvalidSurrogatePair));
+            if let Some(high) = high_surrogate.take() {
+                callback(high.range, Err(UnicodeEscError::InvalidSurrogatePair));
             }
             callback(escape_start..escape_start + c.len_utf8(), Ok(c));
             continue;
@@ -83,8 +90,8 @@ where
         let kind = match chars.peek() {
             Some(&(_, c)) if c == escape_char => {
                 chars.next();
-                if let Some((hi_range, _)) = high_surrogate.take() {
-                    callback(hi_range, Err(UnicodeEscError::InvalidSurrogatePair));
+                if let Some(high) = high_surrogate.take() {
+                    callback(high.range, Err(UnicodeEscError::InvalidSurrogatePair));
                 }
                 let end = escape_start + escape_char.len_utf8() * 2;
                 callback(escape_start..end, Ok(escape_char));
@@ -100,8 +107,8 @@ where
                     .next()
                     .map(|(i, c)| i + c.len_utf8())
                     .unwrap_or(text.len());
-                if let Some((hi_range, _)) = high_surrogate.take() {
-                    callback(hi_range, Err(UnicodeEscError::InvalidSurrogatePair));
+                if let Some(high) = high_surrogate.take() {
+                    callback(high.range, Err(UnicodeEscError::InvalidSurrogatePair));
                 }
                 callback(escape_start..end, Err(UnicodeEscError::InvalidEscape));
                 continue;
@@ -125,8 +132,8 @@ where
             last_end = i + ch.len_utf8();
         }
         if !got_all {
-            if let Some((hi_range, _)) = high_surrogate.take() {
-                callback(hi_range, Err(UnicodeEscError::InvalidSurrogatePair));
+            if let Some(high) = high_surrogate.take() {
+                callback(high.range, Err(UnicodeEscError::InvalidSurrogatePair));
             }
             callback(
                 escape_start..last_end,
@@ -134,15 +141,15 @@ where
             );
             continue;
         }
-        if let Some((hi_range, hi_cp)) = high_surrogate.take() {
+        if let Some(high) = high_surrogate.take() {
             if LOW_SURROGATE.contains(&codepoint) {
-                let combined = 0x10000 + ((hi_cp - 0xD800) << 10) + (codepoint - 0xDC00);
+                let combined = 0x10000 + ((high.value - 0xD800) << 10) + (codepoint - 0xDC00);
                 let ch = char::from_u32(combined).unwrap();
-                callback(hi_range.start..last_end, Ok(ch));
+                callback(high.range.start..last_end, Ok(ch));
                 continue;
             }
             callback(
-                hi_range.start..last_end,
+                high.range.start..last_end,
                 Err(UnicodeEscError::InvalidSurrogatePair),
             );
             continue;
@@ -152,7 +159,10 @@ where
         } else if codepoint > MAX_CODEPOINT {
             callback(escape_start..last_end, Err(UnicodeEscError::OutOfRange));
         } else if HIGH_SURROGATE.contains(&codepoint) {
-            high_surrogate = Some((escape_start..last_end, codepoint));
+            high_surrogate = Some(HighSurrogate {
+                range: escape_start..last_end,
+                value: codepoint,
+            });
         } else if LOW_SURROGATE.contains(&codepoint) {
             callback(
                 escape_start..last_end,
@@ -163,8 +173,145 @@ where
             callback(escape_start..last_end, Ok(ch));
         }
     }
-    if let Some((range, _)) = high_surrogate {
-        callback(range, Err(UnicodeEscError::InvalidSurrogatePair));
+    if let Some(high) = high_surrogate {
+        callback(high.range, Err(UnicodeEscError::InvalidSurrogatePair));
+    }
+}
+
+pub enum EscUnit {
+    Char(char),
+    Byte(u8),
+}
+
+struct Digits {
+    value: u32,
+    count: usize,
+    end: usize,
+}
+
+fn take_digits(
+    chars: &mut Peekable<CharIndices<'_>>,
+    radix: u32,
+    max: usize,
+    mut value: u32,
+    mut end: usize,
+) -> Digits {
+    let mut count = 0;
+    while count < max
+        && let Some((i, d)) = chars.next_if(|&(_, d)| d.is_digit(radix))
+    {
+        value = value * radix + d.to_digit(radix).unwrap();
+        end = i + 1;
+        count += 1;
+    }
+    Digits { value, count, end }
+}
+
+pub fn escape_esc_str<F>(text: &str, mut callback: F)
+where
+    F: FnMut(Range<usize>, Result<EscUnit, UnicodeEscError>),
+{
+    let mut chars = text.char_indices().peekable();
+    let mut high_surrogate: Option<HighSurrogate> = None;
+
+    while let Some((start, c)) = chars.next() {
+        let unicode = c == '\\' && matches!(chars.peek(), Some(&(_, 'u' | 'U')));
+        if !unicode && let Some(high) = high_surrogate.take() {
+            callback(high.range, Err(UnicodeEscError::InvalidSurrogatePair));
+        }
+        if c == '\'' && chars.next_if(|&(_, next)| next == '\'').is_some() {
+            callback(start..start + 2, Ok(EscUnit::Char('\'')));
+            continue;
+        }
+        if c != '\\' {
+            callback(start..start + c.len_utf8(), Ok(EscUnit::Char(c)));
+            continue;
+        }
+        let Some((_, next)) = chars.next() else {
+            callback(start..start + 1, Ok(EscUnit::Char('\\')));
+            break;
+        };
+        let end = start + 1 + next.len_utf8();
+        let simple = match next {
+            'b' => Some('\x08'),
+            'f' => Some('\x0C'),
+            'n' => Some('\n'),
+            'r' => Some('\r'),
+            't' => Some('\t'),
+            _ => None,
+        };
+        if let Some(ch) = simple {
+            callback(start..end, Ok(EscUnit::Char(ch)));
+            continue;
+        }
+        let byte_digits = match next {
+            '0'..='7' => Some(take_digits(
+                &mut chars,
+                8,
+                2,
+                next.to_digit(8).unwrap(),
+                end,
+            )),
+            'x' if chars.peek().is_some_and(|&(_, d)| d.is_ascii_hexdigit()) => {
+                Some(take_digits(&mut chars, 16, 2, 0, end))
+            }
+            _ => None,
+        };
+        if let Some(digits) = byte_digits {
+            let byte = digits.value.to_le_bytes()[0];
+            let result = if byte == 0 {
+                Err(UnicodeEscError::Nul)
+            } else {
+                Ok(EscUnit::Byte(byte))
+            };
+            callback(start..digits.end, result);
+            continue;
+        }
+        if !matches!(next, 'u' | 'U') {
+            callback(start..end, Ok(EscUnit::Char(next)));
+            continue;
+        }
+        let required = if next == 'u' { 4 } else { 8 };
+        let digits = take_digits(&mut chars, 16, required, 0, end);
+        if digits.count < required {
+            if let Some(high) = high_surrogate.take() {
+                callback(high.range, Err(UnicodeEscError::InvalidSurrogatePair));
+            }
+            continue;
+        }
+        let codepoint = digits.value;
+        let end = digits.end;
+        if let Some(high) = high_surrogate.take() {
+            if LOW_SURROGATE.contains(&codepoint) {
+                let combined = 0x10000 + ((high.value - 0xD800) << 10) + (codepoint - 0xDC00);
+                let ch = char::from_u32(combined).unwrap();
+                callback(high.range.start..end, Ok(EscUnit::Char(ch)));
+            } else {
+                callback(
+                    high.range.start..end,
+                    Err(UnicodeEscError::InvalidSurrogatePair),
+                );
+            }
+            continue;
+        }
+        if codepoint == 0 {
+            callback(start..end, Err(UnicodeEscError::Nul));
+        } else if codepoint > MAX_CODEPOINT {
+            callback(start..end, Err(UnicodeEscError::OutOfRange));
+        } else if HIGH_SURROGATE.contains(&codepoint) {
+            high_surrogate = Some(HighSurrogate {
+                range: start..end,
+                value: codepoint,
+            });
+        } else if LOW_SURROGATE.contains(&codepoint) {
+            callback(start..end, Err(UnicodeEscError::InvalidSurrogatePair));
+        } else {
+            let ch = char::from_u32(codepoint).unwrap();
+            callback(start..end, Ok(EscUnit::Char(ch)));
+        }
+    }
+    if let Some(high) = high_surrogate {
+        callback(high.range, Err(UnicodeEscError::InvalidSurrogatePair));
     }
 }
 
@@ -216,15 +363,6 @@ impl EscBuffer {
         self.bytes.push(byte);
     }
 
-    fn push_char(&mut self, c: char, pos: TextSize) {
-        if self.bytes.is_empty() {
-            self.pos = pos;
-        }
-        let mut buf = [0; 4];
-        self.bytes
-            .extend_from_slice(c.encode_utf8(&mut buf).as_bytes());
-    }
-
     fn drain(&mut self, out: &mut DecodedText) {
         if self.bytes.is_empty() {
             return;
@@ -249,118 +387,21 @@ impl EscBuffer {
 }
 
 pub fn decode_esc_string(inner: &str, start_pos: TextSize, out: &mut DecodedText) {
-    let mut chars = inner.char_indices().peekable();
     let mut esc = EscBuffer::new(start_pos);
-
-    while let Some((i, c)) = chars.next() {
-        let pos = start_pos + TextSize::try_from(i).unwrap();
-
-        if c == '\'' && chars.peek().is_some_and(|&(_, next)| next == '\'') {
-            chars.next();
-            esc.flush(out);
-            out.push_char('\'', pos);
-            continue;
+    escape_esc_str(inner, |range, result| {
+        let pos = start_pos + TextSize::try_from(range.start).unwrap();
+        match result {
+            Ok(EscUnit::Byte(byte)) => {
+                esc.push(byte, pos);
+                esc.drain(out);
+            }
+            Ok(EscUnit::Char(c)) => {
+                esc.flush(out);
+                out.push_char(c, pos);
+            }
+            Err(_) => (),
         }
-        if c != '\\' {
-            esc.flush(out);
-            out.push_char(c, pos);
-            continue;
-        }
-        let Some(&(_, next)) = chars.peek() else {
-            esc.flush(out);
-            out.push_char('\\', pos);
-            break;
-        };
-        match next {
-            'b' => {
-                chars.next();
-                esc.push(b'\x08', pos);
-            }
-            'f' => {
-                chars.next();
-                esc.push(b'\x0C', pos);
-            }
-            'n' => {
-                chars.next();
-                esc.push(b'\n', pos);
-            }
-            'r' => {
-                chars.next();
-                esc.push(b'\r', pos);
-            }
-            't' => {
-                chars.next();
-                esc.push(b'\t', pos);
-            }
-            '0'..='7' => {
-                let mut value: u32 = 0;
-                for _ in 0..3 {
-                    match chars.peek() {
-                        Some(&(_, d)) if ('0'..='7').contains(&d) => {
-                            chars.next();
-                            value = value * 8 + d.to_digit(8).unwrap();
-                        }
-                        _ => break,
-                    }
-                }
-                if value != 0 {
-                    esc.push(value.to_le_bytes()[0], pos);
-                }
-            }
-            'x' => {
-                chars.next();
-                let mut value: u8 = 0;
-                let mut got_any = false;
-                for _ in 0..2 {
-                    match chars.peek() {
-                        Some(&(_, d)) if d.is_ascii_hexdigit() => {
-                            chars.next();
-                            value = value * 16 + u8::try_from(d.to_digit(16).unwrap()).unwrap();
-                            got_any = true;
-                        }
-                        _ => break,
-                    }
-                }
-                if got_any {
-                    if value != 0 {
-                        esc.push(value, pos);
-                    }
-                } else {
-                    esc.push(b'x', pos);
-                }
-            }
-            'u' | 'U' => {
-                chars.next();
-                let required = if next == 'u' { 4 } else { 8 };
-                let mut value: u32 = 0;
-                let mut got_all = true;
-                for _ in 0..required {
-                    match chars.peek() {
-                        Some(&(_, d)) if d.is_ascii_hexdigit() => {
-                            chars.next();
-                            value = value * 16 + d.to_digit(16).unwrap();
-                        }
-                        _ => {
-                            got_all = false;
-                            break;
-                        }
-                    }
-                }
-                if got_all
-                    && let Some(ch) = char::from_u32(value)
-                    && ch != '\0'
-                {
-                    esc.push_char(ch, pos);
-                }
-            }
-            _ => {
-                chars.next();
-                esc.push_char(next, pos);
-            }
-        }
-        esc.drain(out);
-    }
-
+    });
     esc.flush(out);
 }
 
@@ -493,6 +534,11 @@ mod tests {
     fn escape_string_trailing_backslash() {
         assert_snapshot!(decode_escape_string(r"a\"), @r"a\");
         assert_snapshot!(decode_escape_string(r"\xC3\"), @r"�\");
+    }
+
+    #[test]
+    fn decode_escape_string_surrogate_pair() {
+        assert_snapshot!(decode_escape_string(r"\uD83D\uDE00"), @"😀");
     }
 
     #[test]
