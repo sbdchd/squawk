@@ -3494,6 +3494,12 @@ fn integer_value_without_digits() {
 fn decode_literal(sql: &str) -> String {
     let parse = SourceFile::parse(sql);
     assert!(parse.errors().is_empty(), "{:?}", parse.errors());
+    decode_literal_allowing_errors(sql)
+}
+
+#[cfg(test)]
+fn decode_literal_allowing_errors(sql: &str) -> String {
+    let parse = SourceFile::parse(sql);
     let literal = parse
         .tree()
         .syntax()
@@ -3587,7 +3593,7 @@ fn decoded_value_maps_doubled_quote_before_unicode_escape() {
 
 #[test]
 fn decoded_value_maps_escape_that_produces_nothing() {
-    assert_snapshot!(decode_literal(r"select E'ab\udb99';"), @r#"
+    assert_snapshot!(decode_literal_allowing_errors(r"select E'ab\udb99';"), @r#"
     "ab"
       0 -> 9 Some('a')
       1 -> 10 Some('b')

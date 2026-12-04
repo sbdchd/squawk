@@ -2,7 +2,7 @@
 source: crates/squawk_syntax/src/test.rs
 input_file: crates/squawk_syntax/test_data/validation/escape_string.sql
 ---
-SOURCE_FILE@0..148
+SOURCE_FILE@0..438
   COMMENT@0..5 "-- ok"
   WHITESPACE@5..6 "\n"
   SELECT@6..28
@@ -66,7 +66,143 @@ SOURCE_FILE@0..148
           LITERAL@125..146
             ESC_STRING@125..146 "E'hello \\UFGFF world'"
     SEMICOLON@146..147 ";"
-  WHITESPACE@147..148 "\n"
+  WHITESPACE@147..149 "\n\n"
+  COMMENT@149..167 "-- null characters"
+  WHITESPACE@167..168 "\n"
+  SELECT@168..181
+    SELECT_CLAUSE@168..180
+      SELECT_KW@168..174 "select"
+      WHITESPACE@174..175 " "
+      TARGET_LIST@175..180
+        TARGET@175..180
+          LITERAL@175..180
+            ESC_STRING@175..180 "e'\\0'"
+    SEMICOLON@180..181 ";"
+  WHITESPACE@181..182 "\n"
+  SELECT@182..197
+    SELECT_CLAUSE@182..196
+      SELECT_KW@182..188 "select"
+      WHITESPACE@188..189 " "
+      TARGET_LIST@189..196
+        TARGET@189..196
+          LITERAL@189..196
+            ESC_STRING@189..196 "e'\\x00'"
+    SEMICOLON@196..197 ";"
+  WHITESPACE@197..198 "\n"
+  SELECT@198..214
+    SELECT_CLAUSE@198..213
+      SELECT_KW@198..204 "select"
+      WHITESPACE@204..205 " "
+      TARGET_LIST@205..213
+        TARGET@205..213
+          LITERAL@205..213
+            ESC_STRING@205..213 "e'a\\400'"
+    SEMICOLON@213..214 ";"
+  WHITESPACE@214..215 "\n"
+  SELECT@215..232
+    SELECT_CLAUSE@215..231
+      SELECT_KW@215..221 "select"
+      WHITESPACE@221..222 " "
+      TARGET_LIST@222..231
+        TARGET@222..231
+          LITERAL@222..231
+            ESC_STRING@222..231 "e'\\u0000'"
+    SEMICOLON@231..232 ";"
+  WHITESPACE@232..234 "\n\n"
+  COMMENT@234..250 "-- invalid UTF-8"
+  WHITESPACE@250..251 "\n"
+  SELECT@251..266
+    SELECT_CLAUSE@251..265
+      SELECT_KW@251..257 "select"
+      WHITESPACE@257..258 " "
+      TARGET_LIST@258..265
+        TARGET@258..265
+          LITERAL@258..265
+            ESC_STRING@258..265 "e'\\377'"
+    SEMICOLON@265..266 ";"
+  WHITESPACE@266..267 "\n"
+  SELECT@267..282
+    SELECT_CLAUSE@267..281
+      SELECT_KW@267..273 "select"
+      WHITESPACE@273..274 " "
+      TARGET_LIST@274..281
+        TARGET@274..281
+          LITERAL@274..281
+            ESC_STRING@274..281 "e'\\x80'"
+    SEMICOLON@281..282 ";"
+  WHITESPACE@282..283 "\n"
+  SELECT@283..298
+    SELECT_CLAUSE@283..297
+      SELECT_KW@283..289 "select"
+      WHITESPACE@289..290 " "
+      TARGET_LIST@290..297
+        TARGET@290..297
+          LITERAL@290..297
+            ESC_STRING@290..297 "e'\\xc3'"
+    SEMICOLON@297..298 ";"
+  WHITESPACE@298..299 "\n"
+  SELECT@299..316
+    SELECT_CLAUSE@299..315
+      SELECT_KW@299..305 "select"
+      WHITESPACE@305..306 " "
+      TARGET_LIST@306..315
+        TARGET@306..315
+          LITERAL@306..315
+            ESC_STRING@306..315 "e'é\\xa9'"
+    SEMICOLON@315..316 ";"
+  WHITESPACE@316..318 "\n\n"
+  COMMENT@318..341 "-- surrogates and range"
+  WHITESPACE@341..342 "\n"
+  SELECT@342..359
+    SELECT_CLAUSE@342..358
+      SELECT_KW@342..348 "select"
+      WHITESPACE@348..349 " "
+      TARGET_LIST@349..358
+        TARGET@349..358
+          LITERAL@349..358
+            ESC_STRING@349..358 "e'\\uD800'"
+    SEMICOLON@358..359 ";"
+  WHITESPACE@359..360 "\n"
+  SELECT@360..377
+    SELECT_CLAUSE@360..376
+      SELECT_KW@360..366 "select"
+      WHITESPACE@366..367 " "
+      TARGET_LIST@367..376
+        TARGET@367..376
+          LITERAL@367..376
+            ESC_STRING@367..376 "e'\\uDE00'"
+    SEMICOLON@376..377 ";"
+  WHITESPACE@377..378 "\n"
+  SELECT@378..397
+    SELECT_CLAUSE@378..396
+      SELECT_KW@378..384 "select"
+      WHITESPACE@384..385 " "
+      TARGET_LIST@385..396
+        TARGET@385..396
+          LITERAL@385..396
+            ESC_STRING@385..396 "e'\\uD83D x'"
+    SEMICOLON@396..397 ";"
+  WHITESPACE@397..398 "\n"
+  SELECT@398..415
+    SELECT_CLAUSE@398..414
+      SELECT_KW@398..404 "select"
+      WHITESPACE@404..405 " "
+      TARGET_LIST@405..414
+        TARGET@405..414
+          LITERAL@405..414
+            ESC_STRING@405..414 "e'\\uD83D'"
+    SEMICOLON@414..415 ";"
+  WHITESPACE@415..416 "\n"
+  SELECT@416..437
+    SELECT_CLAUSE@416..436
+      SELECT_KW@416..422 "select"
+      WHITESPACE@422..423 " "
+      TARGET_LIST@423..436
+        TARGET@423..436
+          LITERAL@423..436
+            ESC_STRING@423..436 "e'\\U00110000'"
+    SEMICOLON@436..437 ";"
+  WHITESPACE@437..438 "\n"
 
 error[syntax-error]: incomplete unicode escape
   ╭▸ 
@@ -86,3 +222,55 @@ error[syntax-error]: incomplete unicode escape
   │                ━━━
   │
   ╰ hint: expected 8 hex digits, like `\UXXXXXXXX`
+error[syntax-error]: null characters aren't allowed in strings
+   ╭▸ 
+12 │ select e'\0';
+   ╰╴         ━━
+error[syntax-error]: null characters aren't allowed in strings
+   ╭▸ 
+13 │ select e'\x00';
+   ╰╴         ━━━━
+error[syntax-error]: null characters aren't allowed in strings
+   ╭▸ 
+14 │ select e'a\400';
+   ╰╴          ━━━━
+error[syntax-error]: null characters aren't allowed in strings
+   ╭▸ 
+15 │ select e'\u0000';
+   ╰╴         ━━━━━━
+error[syntax-error]: invalid UTF-8 byte sequence
+   ╭▸ 
+18 │ select e'\377';
+   ╰╴         ━━━━
+error[syntax-error]: invalid UTF-8 byte sequence
+   ╭▸ 
+19 │ select e'\x80';
+   ╰╴         ━━━━
+error[syntax-error]: invalid UTF-8 byte sequence
+   ╭▸ 
+20 │ select e'\xc3';
+   ╰╴         ━━━━
+error[syntax-error]: invalid UTF-8 byte sequence
+   ╭▸ 
+21 │ select e'é\xa9';
+   ╰╴          ━━━━
+error[syntax-error]: invalid unicode surrogate pair
+   ╭▸ 
+24 │ select e'\uD800';
+   ╰╴         ━━━━━━
+error[syntax-error]: invalid unicode surrogate pair
+   ╭▸ 
+25 │ select e'\uDE00';
+   ╰╴         ━━━━━━
+error[syntax-error]: invalid unicode surrogate pair
+   ╭▸ 
+26 │ select e'\uD83D x';
+   ╰╴         ━━━━━━
+error[syntax-error]: invalid unicode surrogate pair
+   ╭▸ 
+27 │ select e'\uD83D';
+   ╰╴         ━━━━━━
+error[syntax-error]: unicode escape value out of range
+   ╭▸ 
+28 │ select e'\U00110000';
+   ╰╴         ━━━━━━━━━━

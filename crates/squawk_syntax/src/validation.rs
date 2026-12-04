@@ -9,7 +9,10 @@ use std::ops::Range;
 use either::Either;
 
 use crate::ast::{AstNode, LitKind, PrefixOp};
-use crate::unescape::{UnicodeEscError, escape_unicode_esc_str, uescape_char};
+use crate::quote::{strip_prefixed_quotes, strip_quotes};
+use crate::unescape::{
+    EscStrError, EscStrValidator, UnicodeEscError, escape_unicode_esc_str, uescape_char,
+};
 use crate::{
     SyntaxNode, SyntaxToken, ast, match_ast, sql_body::SqlBody, syntax_error::SyntaxError,
 };
@@ -1763,7 +1766,40 @@ fn validate_literal(lit: &ast::Literal, acc: &mut Vec<SyntaxError>) {
     }
 
     validate_unicode_esc_string(lit, acc);
+    validate_esc_string(lit, acc);
     validate_default_literal(lit, acc);
+}
+
+fn validate_esc_string(lit: &ast::Literal, acc: &mut Vec<SyntaxError>) {
+    let Some(LitKind::EscString(_)) = lit.kind() else {
+        return;
+    };
+    let lit_start = lit.syntax().text_range().start();
+    let mut report = |range, err| acc.push(esc_str_error(err, offset_range(lit_start, range)));
+    let mut validator = EscStrValidator::default();
+    for element in lit.syntax().children_with_tokens() {
+        let Some(token) = element.into_token() else {
+            continue;
+        };
+        let (inner, prefix_len) = match token.kind() {
+            ESC_STRING => (strip_prefixed_quotes(token.text(), ['e', 'E']), 2),
+            STRING => (strip_quotes(token.text()), 1),
+            _ => continue,
+        };
+        let Some(inner) = inner else {
+            continue;
+        };
+        let inner_start = token.text_range().start() + TextSize::new(prefix_len);
+        validator.part(inner, usize::from(inner_start - lit_start), &mut report);
+    }
+    validator.finish(&mut report);
+}
+
+fn esc_str_error(err: EscStrError, range: TextRange) -> SyntaxError {
+    match err {
+        EscStrError::Unicode(err) => unicode_esc_error(&err, range),
+        EscStrError::InvalidUtf8 => SyntaxError::new("invalid UTF-8 byte sequence", range),
+    }
 }
 
 fn validate_default_literal(lit: &ast::Literal, acc: &mut Vec<SyntaxError>) {

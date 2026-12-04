@@ -41,12 +41,12 @@ SELECT E'd\u0061t\U00000061' AS "data";
 SELECT E'a\\b' AS "a\b";
 -- SELECT E'wrong: \u061';
 -- SELECT E'wrong: \U0061';
-SELECT E'wrong: \udb99';
-SELECT E'wrong: \udb99xy';
-SELECT E'wrong: \udb99\\';
-SELECT E'wrong: \udb99\u0061';
-SELECT E'wrong: \U0000db99\U00000061';
-SELECT E'wrong: \U002FFFFF';
+-- SELECT E'wrong: \udb99';
+-- SELECT E'wrong: \udb99xy';
+-- SELECT E'wrong: \udb99\\';
+-- SELECT E'wrong: \udb99\u0061';
+-- SELECT E'wrong: \U0000db99\U00000061';
+-- SELECT E'wrong: \U002FFFFF';
 
 -- this is no longer allowed:
 SET standard_conforming_strings TO off;

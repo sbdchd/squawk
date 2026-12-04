@@ -315,6 +315,64 @@ where
     }
 }
 
+pub enum EscStrError {
+    Unicode(UnicodeEscError),
+    InvalidUtf8,
+}
+
+#[derive(Default)]
+pub struct EscStrValidator {
+    bytes: Vec<u8>,
+    ranges: Vec<Range<usize>>,
+}
+
+impl EscStrValidator {
+    pub fn part<F>(&mut self, text: &str, offset: usize, callback: &mut F)
+    where
+        F: FnMut(Range<usize>, EscStrError),
+    {
+        escape_esc_str(text, |range, result| {
+            let range = offset + range.start..offset + range.end;
+            match result {
+                Ok(EscUnit::Byte(byte)) => {
+                    self.bytes.push(byte);
+                    self.ranges.push(range);
+                }
+                Ok(EscUnit::Char(_)) => self.check_bytes(callback),
+                Err(err) => {
+                    self.check_bytes(callback);
+                    callback(range, EscStrError::Unicode(err));
+                }
+            }
+        });
+    }
+
+    pub fn finish<F>(mut self, callback: &mut F)
+    where
+        F: FnMut(Range<usize>, EscStrError),
+    {
+        self.check_bytes(callback);
+    }
+
+    fn check_bytes<F>(&mut self, callback: &mut F)
+    where
+        F: FnMut(Range<usize>, EscStrError),
+    {
+        let mut i = 0;
+        for chunk in self.bytes.utf8_chunks() {
+            i += chunk.valid().len();
+            let len = chunk.invalid().len();
+            if len > 0 {
+                let range = self.ranges[i].start..self.ranges[i + len - 1].end;
+                callback(range, EscStrError::InvalidUtf8);
+                i += len;
+            }
+        }
+        self.bytes.clear();
+        self.ranges.clear();
+    }
+}
+
 // https://github.com/postgres/postgres/blob/228a1f9542792c6533ef74c2e7aefad0da1d9a7a/src/backend/parser/parser.c#L350
 const fn is_valid_uescape_char(byte: u8) -> bool {
     !byte.is_ascii_hexdigit()
