@@ -23,6 +23,7 @@ pub enum UnicodeEscError {
     InvalidEscape,
     InvalidSurrogatePair,
     OutOfRange,
+    Nul,
     RequiresHexDigits {
         kind: UnicodeEscapeKind,
         escape_char: char,
@@ -35,6 +36,7 @@ impl fmt::Display for UnicodeEscError {
             Self::InvalidEscape => f.write_str("invalid unicode escape sequence"),
             Self::InvalidSurrogatePair => f.write_str("invalid unicode surrogate pair"),
             Self::OutOfRange => f.write_str("unicode escape value out of range"),
+            Self::Nul => f.write_str("null characters aren't allowed in strings"),
             Self::RequiresHexDigits { .. } => f.write_str("incomplete unicode escape"),
         }
     }
@@ -43,7 +45,7 @@ impl fmt::Display for UnicodeEscError {
 impl UnicodeEscError {
     pub fn hint(&self) -> Option<String> {
         match self {
-            Self::InvalidEscape | Self::InvalidSurrogatePair | Self::OutOfRange => None,
+            Self::InvalidEscape | Self::InvalidSurrogatePair | Self::OutOfRange | Self::Nul => None,
             Self::RequiresHexDigits { kind, escape_char } => {
                 let required = kind.count();
                 let plus = match kind {
@@ -145,7 +147,9 @@ where
             );
             continue;
         }
-        if codepoint > MAX_CODEPOINT {
+        if codepoint == 0 {
+            callback(escape_start..last_end, Err(UnicodeEscError::Nul));
+        } else if codepoint > MAX_CODEPOINT {
             callback(escape_start..last_end, Err(UnicodeEscError::OutOfRange));
         } else if HIGH_SURROGATE.contains(&codepoint) {
             high_surrogate = Some((escape_start..last_end, codepoint));

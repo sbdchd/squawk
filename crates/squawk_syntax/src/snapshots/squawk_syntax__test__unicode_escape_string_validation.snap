@@ -2,7 +2,7 @@
 source: crates/squawk_syntax/src/test.rs
 input_file: crates/squawk_syntax/test_data/validation/unicode_escape_string.sql
 ---
-SOURCE_FILE@0..507
+SOURCE_FILE@0..526
   COMMENT@0..5 "-- ok"
   WHITESPACE@5..6 "\n"
   SELECT@6..31
@@ -226,7 +226,17 @@ SOURCE_FILE@0..507
             WHITESPACE@499..500 " "
             STRING@500..505 "'foo'"
     SEMICOLON@505..506 ";"
-  WHITESPACE@506..507 "\n"
+  WHITESPACE@506..508 "\n\n"
+  SELECT@508..525
+    SELECT_CLAUSE@508..524
+      SELECT_KW@508..514 "select"
+      WHITESPACE@514..515 " "
+      TARGET_LIST@515..524
+        TARGET@515..524
+          LITERAL@515..524
+            UNICODE_ESC_STRING@515..524 "U&'\\0000'"
+    SEMICOLON@524..525 ";"
+  WHITESPACE@525..526 "\n"
 
 error[syntax-error]: incomplete unicode escape
   ╭▸ 
@@ -308,3 +318,7 @@ error[syntax-error]: invalid unicode escape character
    ╭▸ 
 21 │ select U&'error' UESCAPE 'foo';
    ╰╴                         ━━━━━
+error[syntax-error]: null characters aren't allowed in strings
+   ╭▸ 
+23 │ select U&'\0000';
+   ╰╴          ━━━━━
