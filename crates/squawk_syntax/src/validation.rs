@@ -346,8 +346,37 @@ enum ConstraintKind {
     Unique,
 }
 
+impl ConstraintKind {
+    fn name(self) -> &'static str {
+        match self {
+            ConstraintKind::Check => "check",
+            ConstraintKind::Default => "default",
+            ConstraintKind::ForeignKey => "foreign key",
+            ConstraintKind::Generated => "generated",
+            ConstraintKind::NotNull => "not null",
+            ConstraintKind::Null => "null",
+            ConstraintKind::PrimaryKey => "primary key",
+            ConstraintKind::Unique => "unique",
+        }
+    }
+
+    fn supports_deferrable(self) -> bool {
+        match self {
+            ConstraintKind::ForeignKey | ConstraintKind::PrimaryKey | ConstraintKind::Unique => {
+                true
+            }
+            ConstraintKind::Check
+            | ConstraintKind::Default
+            | ConstraintKind::Generated
+            | ConstraintKind::NotNull
+            | ConstraintKind::Null => false,
+        }
+    }
+}
+
 #[derive(Clone, Copy, PartialEq, Eq)]
 enum ConstraintPosition {
+    Column,
     Table,
     CreateDomain,
     AlterDomain,
@@ -359,6 +388,7 @@ impl ConstraintPosition {
             return ConstraintPosition::Table;
         };
         match parent.kind() {
+            COLUMN | ADD_COLUMN => ConstraintPosition::Column,
             CREATE_DOMAIN => ConstraintPosition::CreateDomain,
             ADD_CONSTRAINT
                 if parent
@@ -375,6 +405,13 @@ impl ConstraintPosition {
         matches!(
             self,
             ConstraintPosition::CreateDomain | ConstraintPosition::AlterDomain
+        )
+    }
+
+    fn uses_column_rules(self) -> bool {
+        matches!(
+            self,
+            ConstraintPosition::Column | ConstraintPosition::CreateDomain
         )
     }
 }
@@ -395,6 +432,31 @@ fn constraint_context(constraint: &SyntaxNode, kind: ConstraintKind) -> Constrai
         kind,
         position: ConstraintPosition::of(constraint),
     }
+}
+
+fn constraint_option_keyword(option: &ast::ConstraintOption) -> &'static str {
+    match option {
+        ast::ConstraintOption::DeferrableConstraintOption(_) => "deferrable",
+        ast::ConstraintOption::NotDeferrableConstraintOption(_) => "not deferrable",
+        ast::ConstraintOption::InitiallyDeferredConstraintOption(_) => "initially deferred",
+        ast::ConstraintOption::InitiallyImmediateConstraintOption(_) => "initially immediate",
+        ast::ConstraintOption::Enforced(_) => "enforced",
+        ast::ConstraintOption::NotEnforced(_) => "not enforced",
+        ast::ConstraintOption::NotValid(_) => "not valid",
+        ast::ConstraintOption::NoInherit(_) => "no inherit",
+        ast::ConstraintOption::Inherit(_) => "inherit",
+    }
+}
+
+fn unsupported_option(option: &ast::ConstraintOption, kind: ConstraintKind) -> SyntaxError {
+    SyntaxError::new(
+        format!(
+            "`{}` isn't allowed on `{}` constraints",
+            constraint_option_keyword(option),
+            kind.name()
+        ),
+        option.syntax().text_range(),
+    )
 }
 
 fn validate_constraint_options(
@@ -441,9 +503,20 @@ fn validate_constraint_options(
                 } else {
                     initially_deferred.replace(enables)
                 };
-                previous
-                    .is_some()
-                    .then(|| SyntaxError::new(CONFLICTING_OPTIONS, range))
+                match context {
+                    ConstraintOptionsContext::Constraint { kind, position }
+                        if !kind.supports_deferrable()
+                            && (enables || position.uses_column_rules()) =>
+                    {
+                        Some(unsupported_option(&option, kind))
+                    }
+                    ConstraintOptionsContext::AlterConstraint
+                    | ConstraintOptionsContext::Constraint { .. }
+                    | ConstraintOptionsContext::ConstraintTrigger
+                    | ConstraintOptionsContext::Trigger => previous
+                        .is_some()
+                        .then(|| SyntaxError::new(CONFLICTING_OPTIONS, range)),
+                }
             }
             ast::ConstraintOption::Enforced(_) | ast::ConstraintOption::NotEnforced(_) => {
                 let is_enforced = matches!(option, ast::ConstraintOption::Enforced(_));

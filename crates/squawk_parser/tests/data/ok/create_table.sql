@@ -165,10 +165,10 @@ create table t (
 
 -- defer
 create table t (
-  a int check (a > 10) deferrable,
-  b int not null not deferrable,
-  c int not null initially deferred,
-  d int not null initially immediate
+  a int unique deferrable,
+  b int primary key not deferrable,
+  c int references u initially deferred deferrable,
+  d int unique initially immediate
 );
 
 -- constraint
