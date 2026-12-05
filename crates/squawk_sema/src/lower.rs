@@ -38,7 +38,9 @@ use crate::pg_int::{IntInputError, IntType};
 use crate::pg_json::{JsonInputError, JsonType};
 use crate::pg_numeric::{NumericInputError, NumericTypmod};
 use crate::qualified_index::{Qualified, QualifiedIndex};
-use crate::undo::{Identity, OpenSavepoint, OpenTransaction, SearchPaths, Snapshot, Undo};
+use crate::undo::{
+    CheckFunctionBodies, Identity, OpenSavepoint, OpenTransaction, SearchPaths, Snapshot, Undo,
+};
 use squawk_syntax::comments::preceding_comment;
 
 use crate::{
@@ -119,6 +121,7 @@ impl Lowerer {
                 current: default_search_path.clone(),
                 session: default_search_path,
             },
+            check_function_bodies: CheckFunctionBodies::new(true),
             txn: TransactionState::default(),
             cursors: FxHashMap::default(),
             scalar_sources: FxHashMap::default(),
@@ -164,6 +167,7 @@ impl Lowerer {
     pub(crate) fn lower_file(&mut self, file: InFile<&ast::SourceFile>) {
         self.file_id = file.file_id.into();
         self.reset_search_path();
+        self.check_function_bodies = CheckFunctionBodies::new(true);
         self.txn.clear();
         self.cursors.clear();
         self.prepared_statements.clear();
@@ -439,6 +443,7 @@ pub(crate) struct Lowerer {
     function: Option<FunctionId>,
     known: WellKnownNames,
     search_path: SearchPaths,
+    check_function_bodies: CheckFunctionBodies,
     txn: TransactionState,
     cursors: FxHashMap<Name, CursorId>,
     scalar_sources: FxHashMap<SourceId, Ty>,
@@ -3358,6 +3363,7 @@ impl Lowerer {
         self.search_path
             .current
             .clone_from(&self.search_path.session);
+        self.check_function_bodies.current = self.check_function_bodies.session;
         self.identity = self.session_identity;
         let Some(id) = self.txn.open.take().and_then(|transaction| transaction.id) else {
             return;
@@ -3371,6 +3377,7 @@ impl Lowerer {
     fn snapshot(&self) -> Snapshot {
         Snapshot {
             search_path: self.search_path.clone(),
+            check_function_bodies: self.check_function_bodies,
             identity: self.identity,
             session_identity: self.session_identity,
             undo_len: self.txn.undo.len(),
@@ -3416,6 +3423,7 @@ impl Lowerer {
         let end = self.snapshot();
         self.restore_between(snapshot, &end);
         self.search_path.clone_from(&snapshot.search_path);
+        self.check_function_bodies = snapshot.check_function_bodies;
         self.identity = snapshot.identity;
         self.session_identity = snapshot.session_identity;
         self.on_commit_drop.retain(|table| *table < snapshot.tables);
@@ -15585,7 +15593,11 @@ impl Lowerer {
         self.depend_on_refs(refs, IdxRange::single(id), Object::Function);
         if !has_body && let Some(sql_body) = sql_body {
             let range = sql_body.source_range(TextRange::up_to(TextSize::of(sql_body.text())));
+            let errors = self.index.errors.len();
             self.with_search_path(&search_path, range, |this| this.lower_sql_body(sql_body));
+            if !self.check_function_bodies.current {
+                self.index.errors.truncate(errors);
+            }
         }
         self.function = outer;
     }
@@ -15650,6 +15662,13 @@ impl Lowerer {
 
     fn lower_set(&mut self, set: &ast::Set) {
         let scope = set_scope(set.set_scope().as_ref());
+        if let Some(ast::SetTarget::SetConfig(config)) = set.set_target()
+            && is_config_param(config.config_parameter_ref(), "check_function_bodies")
+            && let Some(value) = config.config_assignment().and_then(|a| config_bool(&a))
+        {
+            self.set_check_function_bodies(value, scope);
+            return;
+        }
         let path = match set.set_target() {
             Some(ast::SetTarget::SetConfig(config))
                 if is_search_path(config.config_parameter_ref()) =>
@@ -15677,6 +15696,21 @@ impl Lowerer {
     }
 
     fn lower_reset(&mut self, reset: &ast::Reset) {
+        let reset_check_function_bodies = match reset.reset_target() {
+            Some(ast::ResetTarget::All(_)) => true,
+            Some(ast::ResetTarget::ConfigParameterRef(param)) => {
+                is_config_param(Some(param), "check_function_bodies")
+            }
+            Some(
+                ast::ResetTarget::ResetTimeZone(_)
+                | ast::ResetTarget::ResetTransactionIsolation(_)
+                | ast::ResetTarget::SessionAuthorization(_),
+            )
+            | None => false,
+        };
+        if reset_check_function_bodies {
+            self.set_check_function_bodies(true, SearchPathScope::Session);
+        }
         let reset_search_path = match reset.reset_target() {
             Some(ast::ResetTarget::All(_)) => true,
             Some(ast::ResetTarget::ConfigParameterRef(param)) => is_search_path(Some(param)),
@@ -15791,6 +15825,16 @@ impl Lowerer {
         }
         self.search_path.session.clone_from(&path);
         self.search_path.current = path;
+    }
+
+    fn set_check_function_bodies(&mut self, value: bool, scope: SearchPathScope) {
+        if let SearchPathScope::Transaction = scope {
+            if self.txn.open.is_some() {
+                self.check_function_bodies.current = value;
+            }
+            return;
+        }
+        self.check_function_bodies = CheckFunctionBodies::new(value);
     }
 
     fn reset_search_path(&mut self) {
@@ -32098,10 +32142,36 @@ fn set_scope(scope: Option<&ast::SetScope>) -> SearchPathScope {
 }
 
 fn is_search_path(param: Option<ast::ConfigParameterRef>) -> bool {
+    is_config_param(param, "search_path")
+}
+
+fn is_config_param(param: Option<ast::ConfigParameterRef>, name: &str) -> bool {
     param
         .and_then(|param| param.path_ref())
         .and_then(|path| path.unqualified_segment())
-        .is_some_and(|segment| segment.text().eq_ignore_ascii_case("search_path"))
+        .is_some_and(|segment| segment.text().eq_ignore_ascii_case(name))
+}
+
+fn config_bool(assignment: &ast::ConfigAssignment) -> Option<bool> {
+    let ast::ConfigAssignment::ToConfigValue(value) = assignment else {
+        return None;
+    };
+    if value.default_token().is_some() {
+        return Some(true);
+    }
+    let mut values = value.config_values();
+    let first = values.next()?;
+    if values.next().is_some() {
+        return None;
+    }
+    match first {
+        ast::ConfigValue::ConfigValueName(name) => pg_bool::parse_bool(&name.text()),
+        ast::ConfigValue::Literal(literal) => match literal.string_value() {
+            Some(text) => pg_bool::parse_bool(&text),
+            None => pg_bool::parse_bool(&literal.syntax().text().to_string()),
+        },
+        ast::ConfigValue::PrefixExpr(_) => None,
+    }
 }
 
 fn is_temp_schema_alias(schema: &str) -> bool {

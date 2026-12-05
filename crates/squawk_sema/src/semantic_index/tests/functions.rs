@@ -2024,3 +2024,80 @@ $$;
        ╰╴                                                                        ━━━━━━
     ");
 }
+
+#[test]
+fn check_function_bodies_off() {
+    assert_snapshot!(check("
+set check_function_bodies = false;
+create function f1() returns int
+  language sql
+  as 'select a from t';
+create function f2() returns int
+  language sql
+  return (select a from t);
+create procedure p1()
+  language sql
+  as $$insert into t values (1)$$;
+reset check_function_bodies;
+
+create function f3() returns int
+  language sql
+  as 'select a from t';
+
+begin;
+set local check_function_bodies = off;
+create function f4() returns int
+  language sql
+  as 'select a from t';
+commit;
+create function f5() returns int
+  language sql
+  as 'select a from t';
+
+set local check_function_bodies = off;
+create function f6() returns int
+  language sql
+  as 'select a from t';
+
+begin;
+set check_function_bodies = off;
+rollback;
+create function f7() returns int
+  language sql
+  as 'select a from t';
+
+set check_function_bodies = 0;
+create function f8() returns int
+  language sql
+  as 'select a from t';
+set check_function_bodies to default;
+create function f9() returns int
+  language sql
+  as 'select a from t';
+"), @"
+    error: relation `t` does not exist
+      ╭▸ 
+    8 │   return (select a from t);
+      ╰╴                        ━
+    error: relation `t` does not exist
+       ╭▸ 
+    16 │   as 'select a from t';
+       ╰╴                    ━
+    error: relation `t` does not exist
+       ╭▸ 
+    26 │   as 'select a from t';
+       ╰╴                    ━
+    error: relation `t` does not exist
+       ╭▸ 
+    31 │   as 'select a from t';
+       ╰╴                    ━
+    error: relation `t` does not exist
+       ╭▸ 
+    38 │   as 'select a from t';
+       ╰╴                    ━
+    error: relation `t` does not exist
+       ╭▸ 
+    47 │   as 'select a from t';
+       ╰╴                    ━
+    ");
+}

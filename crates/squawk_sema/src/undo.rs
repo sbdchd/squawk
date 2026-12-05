@@ -34,6 +34,21 @@ pub(crate) struct SearchPaths {
     pub(crate) session: SmallVec<[Name; 4]>,
 }
 
+#[derive(Clone, Copy)]
+pub(crate) struct CheckFunctionBodies {
+    pub(crate) current: bool,
+    pub(crate) session: bool,
+}
+
+impl CheckFunctionBodies {
+    pub(crate) fn new(value: bool) -> CheckFunctionBodies {
+        CheckFunctionBodies {
+            current: value,
+            session: value,
+        }
+    }
+}
+
 #[derive(Clone, Copy, Default)]
 pub(crate) struct Identity {
     pub(crate) role: Option<Name>,
@@ -43,6 +58,7 @@ pub(crate) struct Identity {
 #[derive(Clone)]
 pub(crate) struct Snapshot {
     pub(crate) search_path: SearchPaths,
+    pub(crate) check_function_bodies: CheckFunctionBodies,
     pub(crate) identity: Identity,
     pub(crate) session_identity: Identity,
     pub(crate) undo_len: usize,
