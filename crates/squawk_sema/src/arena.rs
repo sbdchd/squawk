@@ -251,6 +251,14 @@ impl<T> IdxRange<T> {
         self.range.is_empty()
     }
 
+    pub(crate) fn without_last(self, count: usize) -> Self {
+        let count = u32::try_from(count.min(self.len())).unwrap();
+        IdxRange {
+            range: Range::from(self.range.start..self.range.end - count),
+            _ty: PhantomData,
+        }
+    }
+
     pub fn iter(self) -> <Self as IntoIterator>::IntoIter {
         self.into_iter()
     }

@@ -142,6 +142,9 @@ impl Lowerer {
             identity: Identity::default(),
             session_identity: Identity::default(),
             search_cycle: None,
+            cte_levels: FxHashMap::default(),
+            search_cycle_columns: FxHashMap::default(),
+            unexpanded_columns: FxHashMap::default(),
             preparing: false,
             prepared_states: FxHashMap::default(),
             pending_set_config: smallvec![],
@@ -317,11 +320,18 @@ struct ScopeMerge {
     sources: Range<usize>,
 }
 
+#[derive(Clone, Copy)]
+struct CteLevel {
+    scopes: usize,
+    query_contexts: usize,
+}
+
 struct JoinColumns<'a> {
     join_merges: &'a [ScopeMerge],
     query: &'a Query,
     source_arena: &'a LayeredArena<Source>,
     column_arena: &'a mut LayeredArena<Column>,
+    unexpanded: &'a FxHashMap<SourceId, usize>,
 }
 
 impl JoinColumns<'_> {
@@ -360,12 +370,14 @@ impl JoinColumns<'_> {
                 index = end;
                 continue;
             }
-            let source = &self.source_arena[self.query.sources[index]];
+            let id = self.query.sources[index];
+            let source = &self.source_arena[id];
             if !source.kind.is_qualified_only()
                 && !matches!(source.kind, SourceKind::Excluded(_))
                 && !self.query.is_aliased(index)
             {
-                for column in source.columns.range {
+                let unexpanded = self.unexpanded.get(&id).copied().unwrap_or(0);
+                for column in source.columns.range.without_last(unexpanded) {
                     if !self.is_merged(index, self.column_arena[column].name) {
                         f(self.column_arena, column);
                     }
@@ -467,6 +479,9 @@ pub(crate) struct Lowerer {
     identity: Identity,
     session_identity: Identity,
     search_cycle: Option<SearchCycle>,
+    cte_levels: FxHashMap<CteId, CteLevel>,
+    search_cycle_columns: FxHashMap<CteId, usize>,
+    unexpanded_columns: FxHashMap<SourceId, usize>,
     preparing: bool,
     prepared_states: FxHashMap<Name, PreparedState>,
     pending_set_config: SmallVec<[ast::CallExpr; 1]>,
@@ -16239,6 +16254,11 @@ impl Lowerer {
             && let Some(with_clause) = compound.leftmost_with_clause()
         {
             self.lower_with(&with_clause);
+            for cte in &self.ctes[mark..] {
+                if let Some(level) = self.cte_levels.get_mut(cte) {
+                    level.scopes -= 1;
+                }
+            }
         }
         let lhs = compound.lhs().map(|lhs| self.lower_query(lhs));
         if let (Some(recursive), Some(lhs)) = (recursive_cte, lhs)
@@ -18140,6 +18160,13 @@ impl Lowerer {
             .set_column_owner(columns.range, ColumnOwner::Cte(id));
         self.record_comment(with_table.syntax(), Item::Cte(id));
         self.add_item(cte_name.syntax(), Item::Cte(id));
+        self.cte_levels.insert(
+            id,
+            CteLevel {
+                scopes: self.scopes.len() + 1,
+                query_contexts: self.query_contexts.len(),
+            },
+        );
         Some(id)
     }
 
@@ -18191,6 +18218,7 @@ impl Lowerer {
     }
 
     fn append_cte_columns(&mut self, cte: CteId, added: IdxRange<Column>) {
+        self.search_cycle_columns.insert(cte, added.len());
         let columns = self.index.ctes[cte].columns;
         let range = self
             .index
@@ -18777,6 +18805,7 @@ impl Lowerer {
             query,
             source_arena: &index.sources,
             column_arena: &mut index.columns,
+            unexpanded: &self.unexpanded_columns,
         }
         .expand_from(start, |column_arena, id| {
             column_arena.alloc(column_arena[id]);
@@ -18819,13 +18848,39 @@ impl Lowerer {
 
     fn push_source(&mut self, source: Source) -> SourceId {
         let alias_ptr = source.alias_ptr;
+        let unexpanded = match source.kind {
+            SourceKind::Cte(cte) if self.is_nested_cte_ref(cte) => {
+                self.search_cycle_columns.get(&cte).copied()
+            }
+            SourceKind::Cte(_)
+            | SourceKind::Table(_)
+            | SourceKind::External
+            | SourceKind::Subquery(_)
+            | SourceKind::Function(_)
+            | SourceKind::Join
+            | SourceKind::UsingAlias
+            | SourceKind::Returning(_)
+            | SourceKind::Excluded(_)
+            | SourceKind::RuleRelation(_)
+            | SourceKind::ElementVariable
+            | SourceKind::Other => None,
+        };
         let id = self.index.sources.alloc(source);
+        if let Some(unexpanded) = unexpanded {
+            self.unexpanded_columns.insert(id, unexpanded);
+        }
         if let Some(alias_ptr) = alias_ptr {
             self.add_item_range(alias_ptr.file_range(), Item::Source(id));
         }
         let query = self.scope().query;
         self.index.queries[query].sources.push(id);
         id
+    }
+
+    fn is_nested_cte_ref(&self, cte: CteId) -> bool {
+        self.cte_levels.get(&cte).is_some_and(|level| {
+            self.scopes.len() > level.scopes || self.query_contexts.len() > level.query_contexts
+        })
     }
 
     fn push_scope(&mut self, query: QueryId) {
@@ -26031,6 +26086,7 @@ impl Lowerer {
                     query: from_query,
                     source_arena: &index.sources,
                     column_arena: &mut index.columns,
+                    unexpanded: &self.unexpanded_columns,
                 }
                 .expand_from(0, |column_arena, id| {
                     columns.push(column_arena[id]);
@@ -26407,10 +26463,17 @@ impl Lowerer {
 
     fn field_base_star(&self, base: Option<&FieldBase>) -> FieldStar {
         let (ty, columns) = match base {
-            Some(FieldBase::Source(Some(source))) => (
-                self.index.source_type(*source),
-                Some(self.index.sources[*source].columns),
-            ),
+            Some(FieldBase::Source(Some(source))) => {
+                let columns = self.index.sources[*source].columns;
+                let unexpanded = self.unexpanded_columns.get(source).copied().unwrap_or(0);
+                (
+                    self.index.source_type(*source),
+                    Some(Columns {
+                        range: columns.range.without_last(unexpanded),
+                        ..columns
+                    }),
+                )
+            }
             Some(FieldBase::Scalar(ty)) => (Some(*ty), None),
             Some(FieldBase::OpaqueRecord(ty)) => (*ty, None),
             Some(FieldBase::Expr(Some(ty))) => (Some(*ty), self.ty_columns(*ty).copied()),
