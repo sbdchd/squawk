@@ -2,7 +2,7 @@
 source: crates/squawk_syntax/src/test.rs
 input_file: crates/squawk_syntax/test_data/validation/constraint_options.sql
 ---
-SOURCE_FILE@0..924
+SOURCE_FILE@0..1034
   CREATE_TABLE@0..45
     CREATE_KW@0..6 "create"
     WHITESPACE@6..7 " "
@@ -666,7 +666,65 @@ SOURCE_FILE@0..924
           INHERIT_KW@914..921 "inherit"
       R_PAREN@921..922 ")"
     SEMICOLON@922..923 ";"
-  WHITESPACE@923..924 "\n"
+  WHITESPACE@923..925 "\n\n"
+  ALTER_TABLE@925..977
+    ALTER_KW@925..930 "alter"
+    WHITESPACE@930..931 " "
+    TABLE_KW@931..936 "table"
+    WHITESPACE@936..937 " "
+    TABLE_RELATION_NAME@937..938
+      TABLE_NAME_REF@937..938
+        PATH_REF@937..938
+          PATH_SEGMENT_REF@937..938
+            IDENT@937..938 "t"
+    WHITESPACE@938..939 " "
+    ALTER_CONSTRAINT@939..976
+      ALTER_KW@939..944 "alter"
+      WHITESPACE@944..945 " "
+      CONSTRAINT_KW@945..955 "constraint"
+      WHITESPACE@955..956 " "
+      CONSTRAINT_NAME_REF@956..957
+        PATH_REF@956..957
+          PATH_SEGMENT_REF@956..957
+            IDENT@956..957 "c"
+      WHITESPACE@957..958 " "
+      DEFERRABLE_CONSTRAINT_OPTION@958..968
+        DEFERRABLE_KW@958..968 "deferrable"
+      WHITESPACE@968..969 " "
+      INHERIT@969..976
+        INHERIT_KW@969..976 "inherit"
+    SEMICOLON@976..977 ";"
+  WHITESPACE@977..979 "\n\n"
+  ALTER_TABLE@979..1033
+    ALTER_KW@979..984 "alter"
+    WHITESPACE@984..985 " "
+    TABLE_KW@985..990 "table"
+    WHITESPACE@990..991 " "
+    TABLE_RELATION_NAME@991..992
+      TABLE_NAME_REF@991..992
+        PATH_REF@991..992
+          PATH_SEGMENT_REF@991..992
+            IDENT@991..992 "t"
+    WHITESPACE@992..993 " "
+    ALTER_CONSTRAINT@993..1032
+      ALTER_KW@993..998 "alter"
+      WHITESPACE@998..999 " "
+      CONSTRAINT_KW@999..1009 "constraint"
+      WHITESPACE@1009..1010 " "
+      CONSTRAINT_NAME_REF@1010..1011
+        PATH_REF@1010..1011
+          PATH_SEGMENT_REF@1010..1011
+            IDENT@1010..1011 "c"
+      WHITESPACE@1011..1012 " "
+      INHERIT@1012..1019
+        INHERIT_KW@1012..1019 "inherit"
+      WHITESPACE@1019..1020 " "
+      NOT_ENFORCED@1020..1032
+        NOT_KW@1020..1023 "not"
+        WHITESPACE@1023..1024 " "
+        ENFORCED_KW@1024..1032 "enforced"
+    SEMICOLON@1032..1033 ";"
+  WHITESPACE@1033..1034 "\n"
 
 error[syntax-error]: `not valid` isn't allowed on column constraints
   ╭▸ 
@@ -746,3 +804,11 @@ error[syntax-error]: `no inherit` is only allowed on `check` and `not null` cons
    ╭▸ 
 35 │ create table t (a int, exclude (a with =) no inherit);
    ╰╴                                          ━━━━━━━━━━
+error[syntax-error]: `inherit` can't be combined with other constraint options
+   ╭▸ 
+37 │ alter table t alter constraint c deferrable inherit;
+   ╰╴                                            ━━━━━━━
+error[syntax-error]: `inherit` can't be combined with other constraint options
+   ╭▸ 
+39 │ alter table t alter constraint c inherit not enforced;
+   ╰╴                                 ━━━━━━━

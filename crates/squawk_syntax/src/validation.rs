@@ -489,14 +489,21 @@ fn validate_constraint_options(
     let mut initially_deferred: Option<bool> = None;
     let mut enforced: Option<bool> = None;
     let mut initially_deferred_range = None;
+    let mut inherit_range = None;
+    let mut has_other_option = false;
     for option in options {
         let range = option.syntax().text_range();
         if context == ConstraintOptionsContext::Trigger {
             acc.push(
-                SyntaxError::new("constraint attributes require a constraint trigger", range)
+                SyntaxError::new("constraint options require a constraint trigger", range)
                     .with_hint("use `create constraint trigger`"),
             );
             return;
+        }
+        if matches!(option, ast::ConstraintOption::Inherit(_)) {
+            inherit_range = Some(range);
+        } else {
+            has_other_option = true;
         }
         let error = match &option {
             ast::ConstraintOption::DeferrableConstraintOption(_)
@@ -641,6 +648,15 @@ fn validate_constraint_options(
         if let Some(error) = error {
             acc.push(error);
         }
+    }
+    if context == ConstraintOptionsContext::AlterConstraint
+        && has_other_option
+        && let Some(range) = inherit_range
+    {
+        acc.push(SyntaxError::new(
+            "`inherit` can't be combined with other constraint options",
+            range,
+        ));
     }
     if deferrable == Some(false)
         && let Some(range) = initially_deferred_range

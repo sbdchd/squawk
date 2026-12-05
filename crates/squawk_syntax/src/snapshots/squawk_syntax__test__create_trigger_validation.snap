@@ -107,7 +107,7 @@ error[syntax-error]: constraint triggers can't be `not valid`
   ╭▸ 
 1 │ create constraint trigger tr after insert on t not valid for each row execute function f();
   ╰╴                                               ━━━━━━━━━
-error[syntax-error]: constraint attributes require a constraint trigger
+error[syntax-error]: constraint options require a constraint trigger
   ╭▸ 
 3 │ create trigger tr after delete on t deferrable initially deferred for each row execute function f();
   │                                     ━━━━━━━━━━

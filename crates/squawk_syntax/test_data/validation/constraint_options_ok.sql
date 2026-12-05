@@ -18,6 +18,12 @@ alter table t9 add constraint c1 not null a not valid;
 
 alter table t2 add constraint c2 check (a > 0) not valid;
 
+alter table t9 alter constraint c1 inherit;
+
+alter table t9 alter constraint c1 no inherit;
+
+alter table t7 alter constraint c3 deferrable initially deferred;
+
 create domain d as int check (value > 0) not null;
 
 alter domain d add constraint c3 check (value > 0) not valid;
