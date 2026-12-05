@@ -239,6 +239,8 @@ const IGNORED_LINES: &[&str] = &[
     r#"SELECT E'wrong: \udb99\u0061';"#,
     r#"SELECT E'wrong: \U0000db99\U00000061';"#,
     r#"SELECT E'wrong: \U002FFFFF';"#,
+    "CREATE TABLE UNIQUE_EN_TBL(i int UNIQUE ENFORCED);",
+    "CREATE TABLE UNIQUE_NOTEN_TBL(i int UNIQUE NOT ENFORCED);",
     "create domain d_fail as int4 constraint cc check (values > 1) deferrable;",
     r#"SELECT x'0 ';"#,
     r#"SELECT x' 0';"#,

@@ -372,6 +372,18 @@ impl ConstraintKind {
             | ConstraintKind::Null => false,
         }
     }
+
+    fn supports_enforced(self) -> bool {
+        match self {
+            ConstraintKind::Check | ConstraintKind::ForeignKey => true,
+            ConstraintKind::Default
+            | ConstraintKind::Generated
+            | ConstraintKind::NotNull
+            | ConstraintKind::Null
+            | ConstraintKind::PrimaryKey
+            | ConstraintKind::Unique => false,
+        }
+    }
 }
 
 #[derive(Clone, Copy, PartialEq, Eq)]
@@ -534,6 +546,11 @@ fn validate_constraint_options(
                             "`enforced` and `not enforced` aren't supported here",
                             range,
                         ))
+                    }
+                    ConstraintOptionsContext::Constraint { kind, .. }
+                        if !kind.supports_enforced() =>
+                    {
+                        Some(unsupported_option(&option, kind))
                     }
                     ConstraintOptionsContext::AlterConstraint
                     | ConstraintOptionsContext::Constraint { .. }
