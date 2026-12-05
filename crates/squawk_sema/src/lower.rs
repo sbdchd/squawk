@@ -361,7 +361,10 @@ impl JoinColumns<'_> {
                 continue;
             }
             let source = &self.source_arena[self.query.sources[index]];
-            if !source.kind.is_qualified_only() && !self.query.is_aliased(index) {
+            if !source.kind.is_qualified_only()
+                && !matches!(source.kind, SourceKind::Excluded(_))
+                && !self.query.is_aliased(index)
+            {
                 for column in source.columns.range {
                     if !self.is_merged(index, self.column_arena[column].name) {
                         f(self.column_arena, column);

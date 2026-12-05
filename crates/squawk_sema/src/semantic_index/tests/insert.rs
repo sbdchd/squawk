@@ -1348,3 +1348,38 @@ create table fk (a text references tt (n));
        ╰╴                                         ━━━
     ");
 }
+
+#[test]
+fn upsert_returning_star_excludes_excluded() {
+    assert_snapshot!(check("
+create table w (
+  k int primary key,
+  v text
+);
+create table y (a int);
+with t as (
+  insert into w values (1, 'a') on conflict (k) do nothing returning *
+)
+select k from t;
+with t as (
+  insert into w as x
+  values (1, 'a')
+  on conflict (k) do update set v = excluded.v
+  returning *
+)
+select k, v from t;
+with t as (
+  insert into w values (1, 'a') on conflict (k) do nothing returning *
+)
+select * from t join y on t.k = y.a order by k;
+insert into w
+values (1, 'a')
+on conflict (k) do update set v = excluded.v
+returning excluded.k;
+"), @"
+    error: missing `from` clause entry for table `excluded`
+       ╭▸ 
+    25 │ returning excluded.k;
+       ╰╴          ━━━━━━━━
+    ");
+}
