@@ -19874,55 +19874,19 @@ impl Lowerer {
         alter_table: &ast::AlterTable,
         path: &ast::PathRef,
     ) -> bool {
-        let mut actions = alter_table.actions();
-        let (Some(action), None) = (actions.next(), actions.next()) else {
+        let mut rename = None;
+        let mut count = 0;
+        for action in alter_table.actions() {
+            count += 1;
+            match index_alter_table_action(action) {
+                IndexAlterTableAction::Rename(action) => rename = Some(action),
+                IndexAlterTableAction::Supported => {}
+                IndexAlterTableAction::Unsupported => return false,
+            }
+        }
+        if count == 0 || (rename.is_some() && count > 1) {
             return false;
-        };
-        let rename = match action {
-            ast::AlterTableAction::TableRenameTo(rename) => Some(rename),
-            ast::AlterTableAction::SetOptions(_) | ast::AlterTableAction::ResetOptions(_) => None,
-            ast::AlterTableAction::AddColumn(_)
-            | ast::AlterTableAction::AddConstraint(_)
-            | ast::AlterTableAction::AlterColumn(_)
-            | ast::AlterTableAction::AlterConstraint(_)
-            | ast::AlterTableAction::AlterOptionList(_)
-            | ast::AlterTableAction::AttachPartition(_)
-            | ast::AlterTableAction::ClusterOn(_)
-            | ast::AlterTableAction::DetachPartition(_)
-            | ast::AlterTableAction::DisableRls(_)
-            | ast::AlterTableAction::DisableRule(_)
-            | ast::AlterTableAction::DisableTrigger(_)
-            | ast::AlterTableAction::DropColumn(_)
-            | ast::AlterTableAction::DropConstraint(_)
-            | ast::AlterTableAction::EnableAlwaysRule(_)
-            | ast::AlterTableAction::EnableAlwaysTrigger(_)
-            | ast::AlterTableAction::EnableReplicaRule(_)
-            | ast::AlterTableAction::EnableReplicaTrigger(_)
-            | ast::AlterTableAction::EnableRls(_)
-            | ast::AlterTableAction::EnableRule(_)
-            | ast::AlterTableAction::EnableTrigger(_)
-            | ast::AlterTableAction::ForceRls(_)
-            | ast::AlterTableAction::InheritTable(_)
-            | ast::AlterTableAction::MergePartitions(_)
-            | ast::AlterTableAction::NoForceRls(_)
-            | ast::AlterTableAction::NoInheritTable(_)
-            | ast::AlterTableAction::NotOf(_)
-            | ast::AlterTableAction::OfType(_)
-            | ast::AlterTableAction::OptionItemList(_)
-            | ast::AlterTableAction::OwnerTo(_)
-            | ast::AlterTableAction::RenameColumn(_)
-            | ast::AlterTableAction::RenameConstraint(_)
-            | ast::AlterTableAction::ReplicaIdentity(_)
-            | ast::AlterTableAction::SetAccessMethod(_)
-            | ast::AlterTableAction::SetLogged(_)
-            | ast::AlterTableAction::SetSchema(_)
-            | ast::AlterTableAction::SetTablespace(_)
-            | ast::AlterTableAction::SetUnlogged(_)
-            | ast::AlterTableAction::SetWithoutCluster(_)
-            | ast::AlterTableAction::SetWithoutOids(_)
-            | ast::AlterTableAction::SplitPartition(_)
-            | ast::AlterTableAction::ValidateConstraint(_) => return false,
-        };
+        }
         let Some(segment) = path.segment() else {
             return false;
         };
@@ -19937,6 +19901,13 @@ impl Lowerer {
         let Some(index) = self.lower_index_ref(path, IfMissing::Error) else {
             return false;
         };
+        for action in alter_table.actions() {
+            if let ast::AlterTableAction::OwnerTo(owner_to) = action
+                && let Some(role) = owner_to.role_ref()
+            {
+                self.lower_role_ref(&role, IfMissing::Error);
+            }
+        }
         if let Some(new_name) = rename
             .and_then(|rename| rename.table_name())
             .and_then(|name| name.path())
@@ -32568,7 +32539,63 @@ enum AlterTableTarget {
     TableViewOrForeignTable,
     TableMatviewOrForeignTable,
     TableOrSequence,
+    TableOrMaterializedView,
     TableOrForeignTable,
+}
+
+enum IndexAlterTableAction {
+    Rename(ast::TableRenameTo),
+    Supported,
+    Unsupported,
+}
+
+fn index_alter_table_action(action: ast::AlterTableAction) -> IndexAlterTableAction {
+    match action {
+        ast::AlterTableAction::TableRenameTo(action) => IndexAlterTableAction::Rename(action),
+        ast::AlterTableAction::SetOptions(_)
+        | ast::AlterTableAction::ResetOptions(_)
+        | ast::AlterTableAction::OwnerTo(_)
+        | ast::AlterTableAction::SetTablespace(_) => IndexAlterTableAction::Supported,
+        ast::AlterTableAction::AddColumn(_)
+        | ast::AlterTableAction::AddConstraint(_)
+        | ast::AlterTableAction::AlterColumn(_)
+        | ast::AlterTableAction::AlterConstraint(_)
+        | ast::AlterTableAction::AlterOptionList(_)
+        | ast::AlterTableAction::AttachPartition(_)
+        | ast::AlterTableAction::ClusterOn(_)
+        | ast::AlterTableAction::DetachPartition(_)
+        | ast::AlterTableAction::DisableRls(_)
+        | ast::AlterTableAction::DisableRule(_)
+        | ast::AlterTableAction::DisableTrigger(_)
+        | ast::AlterTableAction::DropColumn(_)
+        | ast::AlterTableAction::DropConstraint(_)
+        | ast::AlterTableAction::EnableAlwaysRule(_)
+        | ast::AlterTableAction::EnableAlwaysTrigger(_)
+        | ast::AlterTableAction::EnableReplicaRule(_)
+        | ast::AlterTableAction::EnableReplicaTrigger(_)
+        | ast::AlterTableAction::EnableRls(_)
+        | ast::AlterTableAction::EnableRule(_)
+        | ast::AlterTableAction::EnableTrigger(_)
+        | ast::AlterTableAction::ForceRls(_)
+        | ast::AlterTableAction::InheritTable(_)
+        | ast::AlterTableAction::MergePartitions(_)
+        | ast::AlterTableAction::NoForceRls(_)
+        | ast::AlterTableAction::NoInheritTable(_)
+        | ast::AlterTableAction::NotOf(_)
+        | ast::AlterTableAction::OfType(_)
+        | ast::AlterTableAction::OptionItemList(_)
+        | ast::AlterTableAction::RenameColumn(_)
+        | ast::AlterTableAction::RenameConstraint(_)
+        | ast::AlterTableAction::ReplicaIdentity(_)
+        | ast::AlterTableAction::SetAccessMethod(_)
+        | ast::AlterTableAction::SetLogged(_)
+        | ast::AlterTableAction::SetSchema(_)
+        | ast::AlterTableAction::SetUnlogged(_)
+        | ast::AlterTableAction::SetWithoutCluster(_)
+        | ast::AlterTableAction::SetWithoutOids(_)
+        | ast::AlterTableAction::SplitPartition(_)
+        | ast::AlterTableAction::ValidateConstraint(_) => IndexAlterTableAction::Unsupported,
+    }
 }
 
 fn alter_table_lookup(actions: impl Iterator<Item = ast::AlterTableAction>) -> TableLookup {
@@ -32583,6 +32610,7 @@ fn alter_table_lookup(actions: impl Iterator<Item = ast::AlterTableAction>) -> T
         AlterTableTarget::TableViewOrForeignTable => TableLookup::TableViewOrForeignTable,
         AlterTableTarget::TableMatviewOrForeignTable => TableLookup::Statistics,
         AlterTableTarget::TableOrSequence => TableLookup::TableOrSequence,
+        AlterTableTarget::TableOrMaterializedView => TableLookup::TableOrMaterializedView,
         AlterTableTarget::TableOrForeignTable => TableLookup::TableOrForeignTable,
     }
 }
@@ -32631,6 +32659,9 @@ fn alter_table_target(action: &ast::AlterTableAction) -> AlterTableTarget {
         ast::AlterTableAction::SetLogged(_) | ast::AlterTableAction::SetUnlogged(_) => {
             AlterTableTarget::TableOrSequence
         }
+        ast::AlterTableAction::ReplicaIdentity(_)
+        | ast::AlterTableAction::SetAccessMethod(_)
+        | ast::AlterTableAction::SetTablespace(_) => AlterTableTarget::TableOrMaterializedView,
         ast::AlterTableAction::AddColumn(_)
         | ast::AlterTableAction::AddConstraint(_)
         | ast::AlterTableAction::AlterConstraint(_)
@@ -32658,9 +32689,6 @@ fn alter_table_target(action: &ast::AlterTableAction) -> AlterTableTarget {
         | ast::AlterTableAction::OfType(_)
         | ast::AlterTableAction::OptionItemList(_)
         | ast::AlterTableAction::RenameConstraint(_)
-        | ast::AlterTableAction::ReplicaIdentity(_)
-        | ast::AlterTableAction::SetAccessMethod(_)
-        | ast::AlterTableAction::SetTablespace(_)
         | ast::AlterTableAction::SetWithoutOids(_)
         | ast::AlterTableAction::SplitPartition(_)
         | ast::AlterTableAction::ValidateConstraint(_) => AlterTableTarget::TableOrForeignTable,
