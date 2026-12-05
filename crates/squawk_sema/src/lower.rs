@@ -2848,7 +2848,7 @@ impl Lowerer {
                     let table = self
                         .lower_qualified_column_ref(
                             &path,
-                            TableLookup::TableOrForeignTable,
+                            TableLookup::TableViewOrForeignTable,
                             IfMissing::Error,
                         )
                         .table?;
