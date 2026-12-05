@@ -570,6 +570,34 @@ fn validate_constraint_options(
                     "constraint triggers can't be `not valid`",
                     range,
                 )),
+                ConstraintOptionsContext::Constraint {
+                    position: ConstraintPosition::Column,
+                    ..
+                } => Some(
+                    SyntaxError::new("`not valid` isn't allowed on column constraints", range)
+                        .with_hint("use a table constraint instead"),
+                ),
+                ConstraintOptionsContext::Constraint {
+                    position: ConstraintPosition::CreateDomain,
+                    ..
+                } => Some(
+                    SyntaxError::new("`not valid` isn't allowed in `create domain`", range)
+                        .with_hint("add the constraint with `alter domain` instead"),
+                ),
+                ConstraintOptionsContext::Constraint {
+                    kind,
+                    position: ConstraintPosition::Table,
+                } if !matches!(
+                    kind,
+                    ConstraintKind::Check | ConstraintKind::NotNull | ConstraintKind::ForeignKey
+                ) =>
+                {
+                    Some(unsupported_option(&option, kind))
+                }
+                ConstraintOptionsContext::Constraint {
+                    kind,
+                    position: ConstraintPosition::AlterDomain,
+                } if kind != ConstraintKind::Check => Some(unsupported_option(&option, kind)),
                 ConstraintOptionsContext::Constraint { .. } | ConstraintOptionsContext::Trigger => {
                     None
                 }
