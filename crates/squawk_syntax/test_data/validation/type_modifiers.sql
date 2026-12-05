@@ -26,3 +26,17 @@ select numeric(n'1') '1';
 select numeric(variadic 1) '1';
 select''::timestamp(())with time zone;
 select interval''hour to second(->>2);
+
+-- keyword types without modifiers
+select '1'::int(5);
+select '1'::integer(5);
+select '1'::smallint(5);
+select '1'::bigint(5);
+select '1'::real(5);
+select '1'::boolean(1);
+select '1'::json(1);
+
+-- float precision
+select 1::float(54);
+select 1::float(0);
+create table t (a float(60));

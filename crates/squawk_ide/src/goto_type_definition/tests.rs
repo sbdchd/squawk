@@ -1410,7 +1410,7 @@ select p$0 from t;
 #[test]
 fn xmlexists_type() {
     assert_snapshot!(goto("
-with t as (select xmlexists('//town' passing '<town/>'::xml) as e)
+with t as (select xmlexists('//town' passing ('<town/>'::xml)) as e)
 select e$0 from t;
 "), @"
     info: goto type definition

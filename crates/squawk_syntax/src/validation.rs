@@ -9,7 +9,10 @@ use std::ops::Range;
 use either::Either;
 
 use crate::ast::{AstNode, LitKind, PrefixOp};
-use crate::unescape::{UnicodeEscError, escape_unicode_esc_str, uescape_char};
+use crate::quote::{strip_prefixed_quotes, strip_quotes};
+use crate::unescape::{
+    EscStrError, EscStrValidator, UnicodeEscError, escape_unicode_esc_str, uescape_char,
+};
 use crate::{
     SyntaxNode, SyntaxToken, ast, match_ast, sql_body::SqlBody, syntax_error::SyntaxError,
 };
@@ -35,7 +38,39 @@ pub(crate) fn validate_with(
             match node {
                 ast::Aggregate(it) => validate_aggregate_params(it.param_list(), errors),
                 ast::AtomicBody(it) => validate_atomic_body(&it, errors),
-                ast::BinExpr(it) => validate_bin_expr(&it, errors),
+                ast::BinExpr(it) => {
+                    validate_bin_expr(&it, errors);
+                    if let Some(kind) = it.op().and_then(|op| ComparisonKind::from_bin_op(&op))
+                        && let Some(lhs) = it.lhs()
+                    {
+                        validate_compare_op(kind, &lhs, it.syntax().text_range(), errors);
+                    }
+                },
+                ast::BetweenExpr(it) => {
+                    if let Some(between) = it.between_token()
+                        && let Some(target) = it.target()
+                    {
+                        validate_compare_op(
+                            ComparisonKind::Pattern,
+                            &target,
+                            between.text_range(),
+                            errors,
+                        );
+                    }
+                },
+                ast::PostfixExpr(it) => {
+                    if let Some(op) = it.op()
+                        && let Some(kind) = ComparisonKind::from_postfix_op(&op)
+                        && let Some(expr) = it.expr()
+                    {
+                        validate_compare_op(
+                            kind,
+                            &expr,
+                            op.syntax_element().text_range(),
+                            errors,
+                        );
+                    }
+                },
                 ast::CallExpr(it) => validate_call_expr(&it, errors),
                 ast::CreateAggregate(it) => {
                     validate_aggregate_params(it.param_list(), errors);
@@ -59,9 +94,45 @@ pub(crate) fn validate_with(
                 ast::CreateTable(it) => validate_create_table(&it, errors),
                 ast::CreateForeignTable(it) => validate_create_foreign_table(&it, errors),
                 ast::CreateTableAs(it) => validate_create_table_as(&it, errors),
+                ast::CreateView(it) => validate_create_view(&it, errors),
+                ast::Truncate(it) => {
+                    for action in it.identity_actions().skip(1) {
+                        errors.push(SyntaxError::new(
+                            "only one of `restart identity` or `continue identity` is allowed",
+                            action.syntax().text_range(),
+                        ));
+                    }
+                },
+                ast::CreateDomain(it) => {
+                    for collate in it
+                        .domain_qualifiers()
+                        .filter_map(|qualifier| match qualifier {
+                            ast::DomainQualifier::Collate(collate) => Some(collate),
+                            ast::DomainQualifier::Constraint(_) => None,
+                        })
+                        .skip(1)
+                    {
+                        errors.push(SyntaxError::new(
+                            "multiple `collate` clauses aren't allowed",
+                            collate.syntax().text_range(),
+                        ));
+                    }
+                },
+                ast::ParamList(it) => validate_ordered_set_variadic(&it, errors),
+                ast::ForeignKeyColumnList(it) => {
+                    if let Some(period) = it.period_column()
+                        && it.column_name_refs().next().is_none()
+                    {
+                        errors.push(SyntaxError::new(
+                            "`period` must follow at least one key column",
+                            period.syntax().text_range(),
+                        ));
+                    }
+                },
                 ast::CompositeFieldDef(it) => validate_composite_field_def(&it, errors),
                 ast::ArrayBound(it) => validate_array_bound(&it, errors),
                 ast::CreateTrigger(it) => {
+                    validate_create_trigger(&it, errors);
                     let context = if it.constraint_token().is_some() {
                         ConstraintOptionsContext::ConstraintTrigger
                     } else {
@@ -76,13 +147,13 @@ pub(crate) fn validate_with(
                 ),
                 ast::CheckConstraint(it) => validate_constraint_options(
                     it.constraint_options(),
-                    constraint_options_context(it.syntax()),
+                    constraint_context(it.syntax(), ConstraintKind::Check),
                     errors,
                 ),
                 ast::DefaultConstraint(it) => {
                     validate_constraint_options(
                         it.constraint_options(),
-                        ConstraintOptionsContext::Constraint,
+                        constraint_context(it.syntax(), ConstraintKind::Default),
                         errors,
                     );
                     if let Some(expr) = it.expr() {
@@ -91,37 +162,42 @@ pub(crate) fn validate_with(
                 },
                 ast::ForeignKeyConstraint(it) => validate_constraint_options(
                     it.constraint_options(),
-                    ConstraintOptionsContext::Constraint,
+                    constraint_context(it.syntax(), ConstraintKind::ForeignKey),
                     errors,
                 ),
                 ast::GeneratedConstraint(it) => validate_constraint_options(
                     it.constraint_options(),
-                    ConstraintOptionsContext::Constraint,
+                    constraint_context(it.syntax(), ConstraintKind::Generated),
                     errors,
                 ),
                 ast::NotNullConstraint(it) => validate_constraint_options(
                     it.constraint_options(),
-                    constraint_options_context(it.syntax()),
+                    constraint_context(it.syntax(), ConstraintKind::NotNull),
                     errors,
                 ),
                 ast::NullConstraint(it) => validate_constraint_options(
                     it.constraint_options(),
-                    ConstraintOptionsContext::Constraint,
+                    constraint_context(it.syntax(), ConstraintKind::Null),
                     errors,
                 ),
                 ast::PrimaryKeyConstraint(it) => validate_constraint_options(
                     it.constraint_options(),
-                    ConstraintOptionsContext::Constraint,
+                    constraint_context(it.syntax(), ConstraintKind::PrimaryKey),
                     errors,
                 ),
                 ast::ReferencesConstraint(it) => validate_constraint_options(
                     it.constraint_options(),
-                    ConstraintOptionsContext::Constraint,
+                    constraint_context(it.syntax(), ConstraintKind::ForeignKey),
                     errors,
                 ),
                 ast::UniqueConstraint(it) => validate_constraint_options(
                     it.constraint_options(),
-                    ConstraintOptionsContext::Constraint,
+                    constraint_context(it.syntax(), ConstraintKind::Unique),
+                    errors,
+                ),
+                ast::ExcludeConstraint(it) => validate_constraint_options(
+                    it.constraint_options(),
+                    constraint_context(it.syntax(), ConstraintKind::Exclude),
                     errors,
                 ),
                 ast::CustomOp(it) => validate_custom_op_length(&it, errors),
@@ -167,15 +243,44 @@ pub(crate) fn validate_with(
                     }
                 },
                 ast::JsonObjectFn(it) => validate_json_object_fn(&it, errors),
+                ast::JsonKeyValue(it) => {
+                    if it.value_token().is_some()
+                        && let Some(expr) = it.expr()
+                    {
+                        validate_simple_expr(&expr, errors);
+                    }
+                },
+                ast::XmlPassingDoc(it) => {
+                    if let Some(expr) = it.expr() {
+                        validate_simple_expr(&expr, errors);
+                    }
+                },
                 ast::Literal(it) => validate_literal(&it, errors),
                 ast::NameRef(it) => validate_name_ref(&it, errors),
                 ast::NonStandardParam(it) => validate_non_standard_param(&it, errors),
                 ast::ParenFromItem(it) => validate_paren_from_item(&it, errors),
-                ast::PartitionItem(it) => validate_index_elem(it.expr(), errors),
+                ast::PartitionItem(it) => {
+                    validate_index_elem(it.expr(), errors);
+                    if let Some(ast::SortOrder::SortUsing(sort_using)) = it.sort_order() {
+                        errors.push(
+                            SyntaxError::new(
+                                "`using` is only allowed in `order by`",
+                                sort_using.syntax().text_range(),
+                            )
+                            .with_hint("use `asc` or `desc`"),
+                        );
+                    }
+                },
                 ast::ConflictIndexItem(it) => validate_index_elem(it.expr(), errors),
                 ast::PartitionForValuesWith(it) => validate_hash_partition_bounds(&it, errors),
                 ast::RelationFromItem(it) => validate_relation_from_item(&it, errors),
-                ast::RelationNameRef(it) => validate_relation_name_ref(&it, errors),
+                ast::RelationNameRef(it) => {
+                    validate_relation_name_ref(&it, errors);
+                    if let Some(path) = it.path_ref() {
+                        validate_dotted_name(path.segments().count(), path.syntax(), errors);
+                    }
+                },
+                ast::Path(it) => validate_dotted_name(it.segments().count(), it.syntax(), errors),
                 ast::Copy(it) => validate_copy(&it, errors),
                 ast::CreateEventTrigger(it) => validate_create_event_trigger(&it, errors),
                 ast::StatisticsOnClause(it) => {
@@ -213,9 +318,20 @@ pub(crate) fn validate_with(
                 ast::RoleRef(it) => validate_role_ref_group(&it, errors),
                 ast::RoleOptionList(it) => validate_role_option_list(&it, errors),
                 ast::RuleStmtList(it) => validate_rule_stmt_list(&it, errors),
-                ast::Select(it) => validate_select(&it, errors),
+                ast::Select(it) => {
+                    validate_select(&it, errors);
+                    validate_tail_clauses(it.tail_clauses(), errors);
+                },
                 ast::SelectClause(it) => validate_select_clause(&it, errors),
-                ast::SelectInto(it) => validate_select_into(&it, errors),
+                ast::SelectInto(it) => {
+                    validate_select_into(&it, errors);
+                    validate_tail_clauses(it.tail_clauses(), errors);
+                },
+                ast::CompoundSelect(it) => validate_tail_clauses(it.tail_clauses(), errors),
+                ast::ParenSelect(it) => validate_tail_clauses(it.tail_clauses(), errors),
+                ast::PlpgsqlExpr(it) => validate_tail_clauses(it.tail_clauses(), errors),
+                ast::Table(it) => validate_tail_clauses(it.tail_clauses(), errors),
+                ast::Values(it) => validate_tail_clauses(it.tail_clauses(), errors),
                 ast::SliceExpr(it) => validate_indirection_base(it.base(), errors),
                 ast::SetTimeZone(it) => validate_set_time_zone(&it, errors),
                 ast::ConfigParameterRef(it) => validate_config_parameter_ref(&it, errors),
@@ -225,7 +341,12 @@ pub(crate) fn validate_with(
                 ast::SourceFile(it) => validate_source_file(&it, errors),
                 ast::StorageMode(it) => validate_storage_mode(&it, errors),
                 ast::TableName(it) => validate_table_name(&it, errors),
-                ast::TableNameRef(it) => validate_reserved_first_token(it.syntax(), errors),
+                ast::TableNameRef(it) => {
+                    validate_reserved_first_token(it.syntax(), errors);
+                    if let Some(path) = it.path_ref() {
+                        validate_dotted_name(path.segments().count(), path.syntax(), errors);
+                    }
+                },
                 ast::Type(it) => validate_type_modifiers(&it, errors),
                 _ => (),
             }
@@ -284,10 +405,177 @@ fn validate_from_alias(alias: &ast::FromAlias, acc: &mut Vec<SyntaxError>) {
     }
 }
 
+fn validate_dotted_name(segments: usize, node: &SyntaxNode, acc: &mut Vec<SyntaxError>) {
+    if segments > 3 {
+        acc.push(
+            SyntaxError::new("too many dotted names", node.text_range())
+                .with_hint("a qualified name has at most three parts, like `database.schema.name`"),
+        );
+    }
+}
+
+fn validate_ordered_set_variadic(params: &ast::ParamList, acc: &mut Vec<SyntaxError>) {
+    let Some(order_by) = params.aggregate_order_by() else {
+        return;
+    };
+    let Some(last_direct) = params.params().last() else {
+        return;
+    };
+    if !matches!(last_direct.mode(), Some(ast::ParamMode::ParamVariadic(_))) {
+        return;
+    }
+    let mut ordered = order_by.params();
+    let Some(first_ordered) = ordered.next() else {
+        return;
+    };
+    let valid = ordered.next().is_none()
+        && matches!(first_ordered.mode(), Some(ast::ParamMode::ParamVariadic(_)));
+    if !valid {
+        let error = SyntaxError::new(
+            "a `variadic` direct argument requires exactly one `variadic` aggregated argument",
+            order_by.syntax().text_range(),
+        );
+        let error = match last_direct.func_type() {
+            Some(ty) => error.with_hint(format!("use `order by variadic {}`", ty.syntax().text())),
+            None => error,
+        };
+        acc.push(error);
+    }
+}
+
+fn validate_create_trigger(it: &ast::CreateTrigger, acc: &mut Vec<SyntaxError>) {
+    if it.constraint_token().is_none() {
+        if let Some(from_table) = it.from_table() {
+            acc.push(
+                SyntaxError::new(
+                    "`from` is only allowed on constraint triggers",
+                    from_table.syntax().text_range(),
+                )
+                .with_hint("use `create constraint trigger`"),
+            );
+        }
+        return;
+    }
+    if let Some(or_replace) = it.or_replace() {
+        acc.push(SyntaxError::new(
+            "constraint triggers can't use `or replace`",
+            or_replace.syntax().text_range(),
+        ));
+    }
+    match it.timing() {
+        Some(ast::Timing::TimingAfter(_)) | None => (),
+        Some(timing @ (ast::Timing::TimingBefore(_) | ast::Timing::TimingInsteadOf(_))) => {
+            acc.push(
+                SyntaxError::new(
+                    "constraint triggers must be `after` triggers",
+                    timing.syntax().text_range(),
+                )
+                .with_hint("use `after`"),
+            );
+        }
+    }
+    if let Some(referencing) = it.referencing() {
+        acc.push(SyntaxError::new(
+            "constraint triggers can't use `referencing`",
+            referencing.syntax().text_range(),
+        ));
+    }
+    match it.trigger_level() {
+        Some(ast::TriggerLevel::ForEachRow(_)) => (),
+        Some(ast::TriggerLevel::ForEachStatement(level)) => {
+            acc.push(
+                SyntaxError::new(
+                    "constraint triggers must be `for each row`",
+                    level.syntax().text_range(),
+                )
+                .with_hint("use `for each row`"),
+            );
+        }
+        None => {
+            let (range, hint) = if let Some(when) = it.when_condition() {
+                (
+                    when.syntax().text_range(),
+                    "add `for each row` before `when`",
+                )
+            } else if let Some(execute) = it.execute_token() {
+                (execute.text_range(), "add `for each row` before `execute`")
+            } else {
+                return;
+            };
+            acc.push(
+                SyntaxError::new("constraint triggers must be `for each row`", range)
+                    .with_hint(hint),
+            );
+        }
+    }
+}
+
+fn validate_create_view(it: &ast::CreateView, acc: &mut Vec<SyntaxError>) {
+    if it.recursive_token().is_none() {
+        return;
+    }
+    if it.column_list().is_none()
+        && let Some(view) = it.view()
+    {
+        acc.push(
+            SyntaxError::new(
+                "recursive views require a column list",
+                view.syntax().text_range(),
+            )
+            .with_hint("add a column list after the view name"),
+        );
+    }
+    if let Some(check_option) = it.with_check_option() {
+        acc.push(SyntaxError::new(
+            "recursive views can't have `with check option`",
+            check_option.syntax().text_range(),
+        ));
+    }
+}
+
+fn validate_simple_expr(expr: &ast::Expr, acc: &mut Vec<SyntaxError>) {
+    let valid = match expr {
+        ast::Expr::CastExpr(cast) => cast.colon_colon().is_none(),
+        ast::Expr::ArrayExpr(_)
+        | ast::Expr::CallExpr(_)
+        | ast::Expr::CaseExpr(_)
+        | ast::Expr::FieldExpr(_)
+        | ast::Expr::IndexExpr(_)
+        | ast::Expr::Literal(_)
+        | ast::Expr::NameRef(_)
+        | ast::Expr::ParenExpr(_)
+        | ast::Expr::SliceExpr(_)
+        | ast::Expr::TupleExpr(_) => true,
+        ast::Expr::BetweenExpr(_)
+        | ast::Expr::BinExpr(_)
+        | ast::Expr::Collate(_)
+        | ast::Expr::PostfixExpr(_)
+        | ast::Expr::PrefixExpr(_) => false,
+    };
+    if !valid {
+        acc.push(
+            SyntaxError::new(
+                "expected a parenthesized expression",
+                expr.syntax().text_range(),
+            )
+            .with_hint("wrap the expression in parentheses"),
+        );
+    }
+}
+
 fn validate_indirection_base(base: Option<ast::Expr>, acc: &mut Vec<SyntaxError>) {
     let Some(base) = base else {
         return;
     };
+    if let ast::Expr::FieldExpr(field) = &base
+        && let Some(star) = field.star_token()
+    {
+        acc.push(SyntaxError::new(
+            "`*` can't be followed by a field or subscript",
+            star.text_range(),
+        ));
+        return;
+    }
     let valid = match &base {
         ast::Expr::NameRef(name_ref) => name_ref
             .syntax()
@@ -312,7 +600,7 @@ fn validate_indirection_base(base: Option<ast::Expr>, acc: &mut Vec<SyntaxError>
     if !valid {
         acc.push(
             SyntaxError::new(
-                "expected a column or parenthesized expression before indirection",
+                "a field or subscript can't follow this expression",
                 base.syntax().text_range(),
             )
             .with_hint("wrap the expression in parentheses"),
@@ -321,30 +609,144 @@ fn validate_indirection_base(base: Option<ast::Expr>, acc: &mut Vec<SyntaxError>
 }
 
 #[derive(Clone, Copy, PartialEq, Eq)]
+enum ConstraintKind {
+    Check,
+    Default,
+    Exclude,
+    ForeignKey,
+    Generated,
+    NotNull,
+    Null,
+    PrimaryKey,
+    Unique,
+}
+
+impl ConstraintKind {
+    fn name(self) -> &'static str {
+        match self {
+            ConstraintKind::Check => "check",
+            ConstraintKind::Default => "default",
+            ConstraintKind::Exclude => "exclude",
+            ConstraintKind::ForeignKey => "foreign key",
+            ConstraintKind::Generated => "generated",
+            ConstraintKind::NotNull => "not null",
+            ConstraintKind::Null => "null",
+            ConstraintKind::PrimaryKey => "primary key",
+            ConstraintKind::Unique => "unique",
+        }
+    }
+
+    fn supports_deferrable(self) -> bool {
+        match self {
+            ConstraintKind::Exclude
+            | ConstraintKind::ForeignKey
+            | ConstraintKind::PrimaryKey
+            | ConstraintKind::Unique => true,
+            ConstraintKind::Check
+            | ConstraintKind::Default
+            | ConstraintKind::Generated
+            | ConstraintKind::NotNull
+            | ConstraintKind::Null => false,
+        }
+    }
+
+    fn supports_enforced(self) -> bool {
+        match self {
+            ConstraintKind::Check | ConstraintKind::ForeignKey => true,
+            ConstraintKind::Default
+            | ConstraintKind::Exclude
+            | ConstraintKind::Generated
+            | ConstraintKind::NotNull
+            | ConstraintKind::Null
+            | ConstraintKind::PrimaryKey
+            | ConstraintKind::Unique => false,
+        }
+    }
+}
+
+#[derive(Clone, Copy, PartialEq, Eq)]
+enum ConstraintPosition {
+    Column,
+    Table,
+    CreateDomain,
+    AlterDomain,
+}
+
+impl ConstraintPosition {
+    fn of(constraint: &SyntaxNode) -> ConstraintPosition {
+        let Some(parent) = constraint.parent() else {
+            return ConstraintPosition::Table;
+        };
+        match parent.kind() {
+            COLUMN | ADD_COLUMN => ConstraintPosition::Column,
+            CREATE_DOMAIN => ConstraintPosition::CreateDomain,
+            ADD_CONSTRAINT
+                if parent
+                    .parent()
+                    .is_some_and(|grandparent| grandparent.kind() == ALTER_DOMAIN) =>
+            {
+                ConstraintPosition::AlterDomain
+            }
+            _ => ConstraintPosition::Table,
+        }
+    }
+
+    fn is_domain(self) -> bool {
+        matches!(
+            self,
+            ConstraintPosition::CreateDomain | ConstraintPosition::AlterDomain
+        )
+    }
+
+    fn uses_column_rules(self) -> bool {
+        matches!(
+            self,
+            ConstraintPosition::Column | ConstraintPosition::CreateDomain
+        )
+    }
+}
+
+#[derive(Clone, Copy, PartialEq, Eq)]
 enum ConstraintOptionsContext {
     AlterConstraint,
-    Constraint,
-    InheritableConstraint,
+    Constraint {
+        kind: ConstraintKind,
+        position: ConstraintPosition,
+    },
     ConstraintTrigger,
-    Domain,
     Trigger,
 }
 
-fn constraint_options_context(constraint: &SyntaxNode) -> ConstraintOptionsContext {
-    let is_domain = constraint
-        .parent()
-        .is_some_and(|parent| match parent.kind() {
-            CREATE_DOMAIN => true,
-            ADD_CONSTRAINT => parent
-                .parent()
-                .is_some_and(|grandparent| grandparent.kind() == ALTER_DOMAIN),
-            _ => false,
-        });
-    if is_domain {
-        ConstraintOptionsContext::Domain
-    } else {
-        ConstraintOptionsContext::InheritableConstraint
+fn constraint_context(constraint: &SyntaxNode, kind: ConstraintKind) -> ConstraintOptionsContext {
+    ConstraintOptionsContext::Constraint {
+        kind,
+        position: ConstraintPosition::of(constraint),
     }
+}
+
+fn constraint_option_keyword(option: &ast::ConstraintOption) -> &'static str {
+    match option {
+        ast::ConstraintOption::DeferrableConstraintOption(_) => "deferrable",
+        ast::ConstraintOption::NotDeferrableConstraintOption(_) => "not deferrable",
+        ast::ConstraintOption::InitiallyDeferredConstraintOption(_) => "initially deferred",
+        ast::ConstraintOption::InitiallyImmediateConstraintOption(_) => "initially immediate",
+        ast::ConstraintOption::Enforced(_) => "enforced",
+        ast::ConstraintOption::NotEnforced(_) => "not enforced",
+        ast::ConstraintOption::NotValid(_) => "not valid",
+        ast::ConstraintOption::NoInherit(_) => "no inherit",
+        ast::ConstraintOption::Inherit(_) => "inherit",
+    }
+}
+
+fn unsupported_option(option: &ast::ConstraintOption, kind: ConstraintKind) -> SyntaxError {
+    SyntaxError::new(
+        format!(
+            "`{}` isn't allowed on `{}` constraints",
+            constraint_option_keyword(option),
+            kind.name()
+        ),
+        option.syntax().text_range(),
+    )
 }
 
 fn validate_constraint_options(
@@ -356,92 +758,174 @@ fn validate_constraint_options(
     let mut initially_deferred: Option<bool> = None;
     let mut enforced: Option<bool> = None;
     let mut initially_deferred_range = None;
+    let mut inherit_range = None;
+    let mut has_other_option = false;
     for option in options {
         let range = option.syntax().text_range();
         if context == ConstraintOptionsContext::Trigger {
             acc.push(
-                SyntaxError::new("constraint attributes require a constraint trigger", range)
+                SyntaxError::new("constraint options require a constraint trigger", range)
                     .with_hint("use `create constraint trigger`"),
             );
             return;
         }
-        let message = match option {
+        if matches!(option, ast::ConstraintOption::Inherit(_)) {
+            inherit_range = Some(range);
+        } else {
+            has_other_option = true;
+        }
+        let error = match &option {
             ast::ConstraintOption::DeferrableConstraintOption(_)
-            | ast::ConstraintOption::NotDeferrableConstraintOption(_) => {
-                let is_deferrable =
-                    matches!(option, ast::ConstraintOption::DeferrableConstraintOption(_));
-                if deferrable.replace(is_deferrable).is_some() {
-                    Some(CONFLICTING_OPTIONS)
-                } else {
-                    None
-                }
-            }
-            ast::ConstraintOption::InitiallyDeferredConstraintOption(_)
+            | ast::ConstraintOption::NotDeferrableConstraintOption(_)
+            | ast::ConstraintOption::InitiallyDeferredConstraintOption(_)
             | ast::ConstraintOption::InitiallyImmediateConstraintOption(_) => {
-                let is_deferred = matches!(
+                let is_deferral = matches!(
+                    option,
+                    ast::ConstraintOption::DeferrableConstraintOption(_)
+                        | ast::ConstraintOption::NotDeferrableConstraintOption(_)
+                );
+                let enables = matches!(
+                    option,
+                    ast::ConstraintOption::DeferrableConstraintOption(_)
+                        | ast::ConstraintOption::InitiallyDeferredConstraintOption(_)
+                );
+                if matches!(
                     option,
                     ast::ConstraintOption::InitiallyDeferredConstraintOption(_)
-                );
-                if is_deferred {
+                ) {
                     initially_deferred_range = Some(range);
                 }
-                if initially_deferred.replace(is_deferred).is_some() {
-                    Some(CONFLICTING_OPTIONS)
+                let previous = if is_deferral {
+                    deferrable.replace(enables)
                 } else {
-                    None
+                    initially_deferred.replace(enables)
+                };
+                match context {
+                    ConstraintOptionsContext::Constraint { kind, position }
+                        if !kind.supports_deferrable()
+                            && (enables || position.uses_column_rules()) =>
+                    {
+                        Some(unsupported_option(&option, kind))
+                    }
+                    ConstraintOptionsContext::AlterConstraint
+                    | ConstraintOptionsContext::Constraint { .. }
+                    | ConstraintOptionsContext::ConstraintTrigger
+                    | ConstraintOptionsContext::Trigger => previous
+                        .is_some()
+                        .then(|| SyntaxError::new(CONFLICTING_OPTIONS, range)),
                 }
             }
             ast::ConstraintOption::Enforced(_) | ast::ConstraintOption::NotEnforced(_) => {
-                if context == ConstraintOptionsContext::Domain
-                    || (context == ConstraintOptionsContext::ConstraintTrigger
-                        && matches!(option, ast::ConstraintOption::NotEnforced(_)))
-                {
-                    Some("`enforced` and `not enforced` aren't supported here")
-                } else if enforced
-                    .replace(matches!(option, ast::ConstraintOption::Enforced(_)))
-                    .is_some()
-                {
-                    Some(CONFLICTING_OPTIONS)
-                } else {
-                    None
+                let is_enforced = matches!(option, ast::ConstraintOption::Enforced(_));
+                match context {
+                    ConstraintOptionsContext::Constraint { position, .. }
+                        if position.is_domain() =>
+                    {
+                        Some(SyntaxError::new(
+                            "`enforced` and `not enforced` aren't supported here",
+                            range,
+                        ))
+                    }
+                    ConstraintOptionsContext::ConstraintTrigger if !is_enforced => {
+                        Some(SyntaxError::new(
+                            "`enforced` and `not enforced` aren't supported here",
+                            range,
+                        ))
+                    }
+                    ConstraintOptionsContext::Constraint { kind, .. }
+                        if !kind.supports_enforced() =>
+                    {
+                        Some(unsupported_option(&option, kind))
+                    }
+                    ConstraintOptionsContext::AlterConstraint
+                    | ConstraintOptionsContext::Constraint { .. }
+                    | ConstraintOptionsContext::ConstraintTrigger
+                    | ConstraintOptionsContext::Trigger => enforced
+                        .replace(is_enforced)
+                        .is_some()
+                        .then(|| SyntaxError::new(CONFLICTING_OPTIONS, range)),
                 }
             }
             ast::ConstraintOption::NotValid(_) => match context {
-                ConstraintOptionsContext::AlterConstraint => {
-                    Some("constraints can't be altered to be `not valid`")
+                ConstraintOptionsContext::AlterConstraint => Some(SyntaxError::new(
+                    "constraints can't be altered to be `not valid`",
+                    range,
+                )),
+                ConstraintOptionsContext::ConstraintTrigger => Some(SyntaxError::new(
+                    "constraint triggers can't be `not valid`",
+                    range,
+                )),
+                ConstraintOptionsContext::Constraint {
+                    position: ConstraintPosition::Column,
+                    ..
+                } => Some(
+                    SyntaxError::new("`not valid` isn't allowed on column constraints", range)
+                        .with_hint("use a table constraint instead"),
+                ),
+                ConstraintOptionsContext::Constraint {
+                    position: ConstraintPosition::CreateDomain,
+                    ..
+                } => Some(
+                    SyntaxError::new("`not valid` isn't allowed in `create domain`", range)
+                        .with_hint("add the constraint with `alter domain` instead"),
+                ),
+                ConstraintOptionsContext::Constraint {
+                    kind,
+                    position: ConstraintPosition::Table,
+                } if !matches!(
+                    kind,
+                    ConstraintKind::Check | ConstraintKind::NotNull | ConstraintKind::ForeignKey
+                ) =>
+                {
+                    Some(unsupported_option(&option, kind))
                 }
-                ConstraintOptionsContext::ConstraintTrigger => {
-                    Some("constraint triggers can't be `not valid`")
+                ConstraintOptionsContext::Constraint {
+                    kind,
+                    position: ConstraintPosition::AlterDomain,
+                } if kind != ConstraintKind::Check => Some(unsupported_option(&option, kind)),
+                ConstraintOptionsContext::Constraint { .. } | ConstraintOptionsContext::Trigger => {
+                    None
                 }
-                ConstraintOptionsContext::Constraint
-                | ConstraintOptionsContext::InheritableConstraint
-                | ConstraintOptionsContext::Domain
-                | ConstraintOptionsContext::Trigger => None,
             },
             ast::ConstraintOption::NoInherit(_) => match context {
-                ConstraintOptionsContext::ConstraintTrigger
-                | ConstraintOptionsContext::Constraint => {
-                    Some("`no inherit` is only allowed on `check` and `not null` constraints")
+                ConstraintOptionsContext::ConstraintTrigger => Some(SyntaxError::new(
+                    "`no inherit` is only allowed on `check` and `not null` constraints",
+                    range,
+                )),
+                ConstraintOptionsContext::Constraint { kind, .. }
+                    if !matches!(kind, ConstraintKind::Check | ConstraintKind::NotNull) =>
+                {
+                    Some(SyntaxError::new(
+                        "`no inherit` is only allowed on `check` and `not null` constraints",
+                        range,
+                    ))
                 }
                 ConstraintOptionsContext::AlterConstraint
-                | ConstraintOptionsContext::InheritableConstraint
-                | ConstraintOptionsContext::Domain
+                | ConstraintOptionsContext::Constraint { .. }
                 | ConstraintOptionsContext::Trigger => None,
             },
             ast::ConstraintOption::Inherit(_) => match context {
                 ConstraintOptionsContext::AlterConstraint => None,
-                ConstraintOptionsContext::Constraint
-                | ConstraintOptionsContext::InheritableConstraint
+                ConstraintOptionsContext::Constraint { .. }
                 | ConstraintOptionsContext::ConstraintTrigger
-                | ConstraintOptionsContext::Domain
-                | ConstraintOptionsContext::Trigger => {
-                    Some("`inherit` is only allowed with `alter constraint`")
-                }
+                | ConstraintOptionsContext::Trigger => Some(SyntaxError::new(
+                    "`inherit` is only allowed with `alter constraint`",
+                    range,
+                )),
             },
         };
-        if let Some(message) = message {
-            acc.push(SyntaxError::new(message, range));
+        if let Some(error) = error {
+            acc.push(error);
         }
+    }
+    if context == ConstraintOptionsContext::AlterConstraint
+        && has_other_option
+        && let Some(range) = inherit_range
+    {
+        acc.push(SyntaxError::new(
+            "`inherit` can't be combined with other constraint options",
+            range,
+        ));
     }
     if deferrable == Some(false)
         && let Some(range) = initially_deferred_range
@@ -670,8 +1154,59 @@ fn validate_publication_objects(
             );
         }
     }
+    let mut in_schema = false;
     for object in objects {
         validate_publication_object(&object, acc);
+        in_schema = match &object {
+            ast::PublicationObject::PublicationObjectTable(table) => {
+                if in_schema && table.table_token().is_none() {
+                    validate_publication_schema_continuation(table, acc);
+                    true
+                } else {
+                    false
+                }
+            }
+            ast::PublicationObject::PublicationObjectTablesInSchema(_)
+            | ast::PublicationObject::PublicationObjectCurrentSchema(_) => true,
+        };
+    }
+}
+
+fn validate_publication_schema_continuation(
+    table: &ast::PublicationObjectTable,
+    acc: &mut Vec<SyntaxError>,
+) {
+    if let Some(path) = table.table_name_ref().and_then(|name| name.path_ref())
+        && path.qualifier().is_some()
+    {
+        acc.push(SyntaxError::new(
+            "schema names can't be qualified",
+            path.syntax().text_range(),
+        ));
+    }
+    if let Some(where_clause) = table.where_condition_clause() {
+        acc.push(SyntaxError::new(
+            "`where` isn't allowed with `tables in schema`",
+            where_clause.syntax().text_range(),
+        ));
+    }
+    if let Some(columns) = table.column_ref_list() {
+        acc.push(SyntaxError::new(
+            "column lists aren't allowed with `tables in schema`",
+            columns.syntax().text_range(),
+        ));
+    }
+    if let Some(only) = table.only_token() {
+        acc.push(SyntaxError::new(
+            "`only` isn't allowed with `tables in schema`",
+            only.text_range(),
+        ));
+    }
+    if let Some(star) = table.star_token() {
+        acc.push(SyntaxError::new(
+            "`*` isn't allowed with `tables in schema`",
+            star.text_range(),
+        ));
     }
 }
 
@@ -1071,6 +1606,9 @@ fn validate_path_type(ty: &ast::PathType, acc: &mut Vec<SyntaxError>) {
         return;
     };
     let kind = token.kind();
+    if let Some(arg_list) = ty.arg_list() {
+        validate_keyword_type_args(&token, &arg_list, acc);
+    }
     let is_type_keyword = matches!(
         kind,
         BIGINT_KW
@@ -1103,7 +1641,53 @@ fn validate_path_type(ty: &ast::PathType, acc: &mut Vec<SyntaxError>) {
     ));
 }
 
+fn validate_keyword_type_args(
+    token: &SyntaxToken,
+    arg_list: &ast::ArgList,
+    acc: &mut Vec<SyntaxError>,
+) {
+    match token.kind() {
+        BIGINT_KW | BOOLEAN_KW | INT_KW | INTEGER_KW | JSON_KW | REAL_KW | SMALLINT_KW => {
+            acc.push(SyntaxError::new(
+                format!("`{}` doesn't take type modifiers", token.text()),
+                arg_list.syntax().text_range(),
+            ));
+        }
+        FLOAT_KW => {
+            let mut args = arg_list.args();
+            if let (Some(arg), None) = (args.next(), args.next())
+                && let Some(ast::FuncArgExpr::Expr(ast::Expr::Literal(lit))) = arg.func_arg_expr()
+                && let Some(precision) = lit.integer_value_u64()
+                && !(1..=53).contains(&precision)
+            {
+                acc.push(SyntaxError::new(
+                    "`float` precision must be between 1 and 53",
+                    lit.syntax().text_range(),
+                ));
+            }
+        }
+        _ => (),
+    }
+}
+
 fn validate_set_time_zone(it: &ast::SetTimeZone, acc: &mut Vec<SyntaxError>) {
+    if let Some(qualifier) = it.cast_expr().and_then(|cast| cast.interval_qualifier()) {
+        let valid = match &qualifier {
+            ast::IntervalQualifier::IntervalHour(it) => it.day_token().is_none(),
+            ast::IntervalQualifier::IntervalMinute(it) => it.day_token().is_none(),
+            ast::IntervalQualifier::IntervalDay(_)
+            | ast::IntervalQualifier::IntervalMonth(_)
+            | ast::IntervalQualifier::IntervalSecond(_)
+            | ast::IntervalQualifier::IntervalYear(_) => false,
+        };
+        if !valid {
+            acc.push(SyntaxError::new(
+                "time zone interval must be `hour`, `minute`, or `hour to minute`",
+                qualifier.syntax().text_range(),
+            ));
+        }
+        return;
+    }
     let Some(ast::ConfigValue::ConfigValueName(name)) = it.config_value() else {
         return;
     };
@@ -1153,6 +1737,14 @@ fn validate_call_expr(call_expr: &ast::CallExpr, acc: &mut Vec<SyntaxError>) {
                 order_by.syntax().text_range(),
             ));
         }
+        if call_expr.within_clause().is_some()
+            && let Some(variadic) = arg_list.args().find_map(|arg| arg.variadic_token())
+        {
+            acc.push(SyntaxError::new(
+                "`variadic` can't be used with `within group`",
+                variadic.text_range(),
+            ));
+        }
     }
     let Some(name_ref) = call_expr.expr().and_then(|expr| expr.as_name_ref()) else {
         return;
@@ -1160,6 +1752,15 @@ fn validate_call_expr(call_expr: &ast::CallExpr, acc: &mut Vec<SyntaxError>) {
     let Some(token) = name_ref.syntax().first_token() else {
         return;
     };
+    if matches!(
+        token.kind(),
+        CURRENT_TIME_KW | CURRENT_TIMESTAMP_KW | LOCALTIME_KW | LOCALTIMESTAMP_KW
+    ) && let Some(arg_list) = call_expr.arg_list()
+        && arg_list.args().next().is_some()
+    {
+        validate_datetime_precision(&arg_list, acc);
+        return;
+    }
     if !is_col_name_keyword(token.kind()) && !is_reserved_keyword(token.kind()) {
         return;
     }
@@ -1204,6 +1805,32 @@ fn validate_variadic_arg_last(arg_list: &ast::ArgList, acc: &mut Vec<SyntaxError
     }
 }
 
+fn validate_datetime_precision(arg_list: &ast::ArgList, acc: &mut Vec<SyntaxError>) {
+    if !is_integer_precision(arg_list) {
+        acc.push(SyntaxError::new(
+            "expected an integer precision",
+            arg_list.syntax().text_range(),
+        ));
+    }
+}
+
+fn is_integer_precision(arg_list: &ast::ArgList) -> bool {
+    let mut args = arg_list.args();
+    let Some(arg) = args.next() else {
+        return false;
+    };
+    if args.next().is_some() || arg.variadic_token().is_some() || arg.order_by_clause().is_some() {
+        return false;
+    }
+    let Some(ast::FuncArgExpr::Expr(ast::Expr::Literal(lit))) = arg.func_arg_expr() else {
+        return false;
+    };
+    let Some(value) = lit.integer_value_u64() else {
+        return false;
+    };
+    i32::try_from(value).is_ok()
+}
+
 fn validate_sub_type_fn(call_expr: &ast::CallExpr, acc: &mut Vec<SyntaxError>) {
     let token = call_expr
         .any_fn()
@@ -1233,6 +1860,14 @@ fn validate_relation_from_item(item: &ast::RelationFromItem, acc: &mut Vec<Synta
             "`lateral` cannot be used with a bare relation",
             lateral.text_range(),
         ));
+    }
+    if item.only_token().is_some()
+        && let Some(star) = item.star_token()
+    {
+        acc.push(
+            SyntaxError::new("`only` and `*` can't be used together", star.text_range())
+                .with_hint("remove the `*`"),
+        );
     }
 }
 
@@ -1309,8 +1944,23 @@ fn validate_atomic_body(it: &ast::AtomicBody, acc: &mut Vec<SyntaxError>) {
             continue;
         };
         let syntax = stmt.syntax();
-        if syntax.kind() == EMPTY_STMT {
-            continue;
+        match syntax.kind() {
+            EMPTY_STMT => continue,
+            SELECT | SELECT_INTO | COMPOUND_SELECT | PAREN_SELECT | VALUES | TABLE | INSERT
+            | UPDATE | DELETE | MERGE => (),
+            _ => {
+                if let Some(token) = syntax.first_token() {
+                    acc.push(
+                        SyntaxError::new(
+                            "this statement isn't allowed in `begin atomic`",
+                            token.text_range(),
+                        )
+                        .with_hint(
+                            "only `select`, `insert`, `update`, `delete`, and `merge` are allowed",
+                        ),
+                    );
+                }
+            }
         }
         let ends_with_semi = syntax.last_token().is_some_and(|t| t.kind() == SEMICOLON);
         if ends_with_semi {
@@ -1381,6 +2031,31 @@ fn validate_select_clause(clause: &ast::SelectClause, acc: &mut Vec<SyntaxError>
             "expected a target after `select distinct`",
             distinct.syntax().text_range(),
         ));
+    }
+}
+
+fn validate_tail_clauses(
+    clauses: impl Iterator<Item = ast::SelectTailClause>,
+    acc: &mut Vec<SyntaxError>,
+) {
+    let mut has_limit = false;
+    let mut has_offset = false;
+    for clause in clauses {
+        let (seen, message) = match &clause {
+            ast::SelectTailClause::LimitClause(_) | ast::SelectTailClause::FetchClause(_) => {
+                (&mut has_limit, "multiple `limit` clauses aren't allowed")
+            }
+            ast::SelectTailClause::OffsetClause(_) => {
+                (&mut has_offset, "multiple `offset` clauses aren't allowed")
+            }
+            ast::SelectTailClause::LockingClause(_) | ast::SelectTailClause::OrderByClause(_) => {
+                continue;
+            }
+        };
+        if *seen {
+            acc.push(SyntaxError::new(message, clause.syntax().text_range()));
+        }
+        *seen = true;
     }
 }
 
@@ -1727,7 +2402,40 @@ fn validate_literal(lit: &ast::Literal, acc: &mut Vec<SyntaxError>) {
     }
 
     validate_unicode_esc_string(lit, acc);
+    validate_esc_string(lit, acc);
     validate_default_literal(lit, acc);
+}
+
+fn validate_esc_string(lit: &ast::Literal, acc: &mut Vec<SyntaxError>) {
+    let Some(LitKind::EscString(_)) = lit.kind() else {
+        return;
+    };
+    let lit_start = lit.syntax().text_range().start();
+    let mut report = |range, err| acc.push(esc_str_error(err, offset_range(lit_start, range)));
+    let mut validator = EscStrValidator::default();
+    for element in lit.syntax().children_with_tokens() {
+        let Some(token) = element.into_token() else {
+            continue;
+        };
+        let (inner, prefix_len) = match token.kind() {
+            ESC_STRING => (strip_prefixed_quotes(token.text(), ['e', 'E']), 2),
+            STRING => (strip_quotes(token.text()), 1),
+            _ => continue,
+        };
+        let Some(inner) = inner else {
+            continue;
+        };
+        let inner_start = token.text_range().start() + TextSize::new(prefix_len);
+        validator.part(inner, usize::from(inner_start - lit_start), &mut report);
+    }
+    validator.finish(&mut report);
+}
+
+fn esc_str_error(err: EscStrError, range: TextRange) -> SyntaxError {
+    match err {
+        EscStrError::Unicode(err) => unicode_esc_error(&err, range),
+        EscStrError::InvalidUtf8 => SyntaxError::new("invalid UTF-8 byte sequence", range),
+    }
 }
 
 fn validate_default_literal(lit: &ast::Literal, acc: &mut Vec<SyntaxError>) {
@@ -1953,6 +2661,163 @@ fn offset_range(start: TextSize, range: Range<usize>) -> TextRange {
     let begin = start + TextSize::try_from(range.start).unwrap();
     let end = start + TextSize::try_from(range.end).unwrap();
     TextRange::new(begin, end)
+}
+
+#[derive(Clone, Copy, PartialEq, Eq)]
+enum ComparisonKind {
+    Relational,
+    Pattern,
+    Is,
+}
+
+impl ComparisonKind {
+    fn from_bin_op(op: &ast::BinOp) -> Option<Self> {
+        match op {
+            ast::BinOp::Eq(_)
+            | ast::BinOp::Neq(_)
+            | ast::BinOp::Neqb(_)
+            | ast::BinOp::LAngle(_)
+            | ast::BinOp::RAngle(_)
+            | ast::BinOp::Lteq(_)
+            | ast::BinOp::Gteq(_) => Some(ComparisonKind::Relational),
+            ast::BinOp::Like(_)
+            | ast::BinOp::Ilike(_)
+            | ast::BinOp::NotLike(_)
+            | ast::BinOp::NotIlike(_)
+            | ast::BinOp::SimilarTo(_)
+            | ast::BinOp::NotSimilarTo(_) => Some(ComparisonKind::Pattern),
+            ast::BinOp::Is(_)
+            | ast::BinOp::IsNot(_)
+            | ast::BinOp::IsDistinctFrom(_)
+            | ast::BinOp::IsNotDistinctFrom(_) => Some(ComparisonKind::Is),
+            ast::BinOp::And(_)
+            | ast::BinOp::AtTimeZone(_)
+            | ast::BinOp::Caret(_)
+            | ast::BinOp::ColonColon(_)
+            | ast::BinOp::ColonEq(_)
+            | ast::BinOp::CustomOp(_)
+            | ast::BinOp::Escape(_)
+            | ast::BinOp::FatArrow(_)
+            | ast::BinOp::In(_)
+            | ast::BinOp::Minus(_)
+            | ast::BinOp::NotIn(_)
+            | ast::BinOp::OperatorCall(_)
+            | ast::BinOp::Or(_)
+            | ast::BinOp::Overlaps(_)
+            | ast::BinOp::Percent(_)
+            | ast::BinOp::Plus(_)
+            | ast::BinOp::Slash(_)
+            | ast::BinOp::Star(_) => None,
+        }
+    }
+
+    fn from_postfix_op(op: &ast::PostfixOp) -> Option<Self> {
+        match op {
+            ast::PostfixOp::AtLocal(_) => None,
+            ast::PostfixOp::IsDocument(_)
+            | ast::PostfixOp::IsJson(_)
+            | ast::PostfixOp::IsJsonArray(_)
+            | ast::PostfixOp::IsJsonObject(_)
+            | ast::PostfixOp::IsJsonScalar(_)
+            | ast::PostfixOp::IsJsonValue(_)
+            | ast::PostfixOp::IsNormalized(_)
+            | ast::PostfixOp::IsNotDocument(_)
+            | ast::PostfixOp::IsNotJson(_)
+            | ast::PostfixOp::IsNotJsonArray(_)
+            | ast::PostfixOp::IsNotJsonObject(_)
+            | ast::PostfixOp::IsNotJsonScalar(_)
+            | ast::PostfixOp::IsNotJsonValue(_)
+            | ast::PostfixOp::IsNotNormalized(_)
+            | ast::PostfixOp::IsNull(_)
+            | ast::PostfixOp::NotNull(_) => Some(ComparisonKind::Is),
+        }
+    }
+}
+
+fn is_any_all_fn(expr: &ast::Expr) -> bool {
+    matches!(
+        expr,
+        ast::Expr::CallExpr(call)
+            if call.any_fn().is_some() || call.some_fn().is_some() || call.all_fn().is_some()
+    )
+}
+
+fn operand_comparison_kind(expr: &ast::Expr) -> Option<ComparisonKind> {
+    match expr {
+        ast::Expr::BinExpr(bin_expr) => match bin_expr.op()? {
+            ast::BinOp::IsDistinctFrom(_) | ast::BinOp::IsNotDistinctFrom(_) => {
+                Some(ComparisonKind::Is)
+            }
+            op @ (ast::BinOp::Eq(_)
+            | ast::BinOp::Neq(_)
+            | ast::BinOp::Neqb(_)
+            | ast::BinOp::LAngle(_)
+            | ast::BinOp::RAngle(_)
+            | ast::BinOp::Lteq(_)
+            | ast::BinOp::Gteq(_)
+            | ast::BinOp::Like(_)
+            | ast::BinOp::Ilike(_)
+            | ast::BinOp::NotLike(_)
+            | ast::BinOp::NotIlike(_)
+            | ast::BinOp::SimilarTo(_)
+            | ast::BinOp::NotSimilarTo(_)) => {
+                if bin_expr.rhs().is_some_and(|rhs| is_any_all_fn(&rhs)) {
+                    None
+                } else {
+                    ComparisonKind::from_bin_op(&op)
+                }
+            }
+            ast::BinOp::And(_)
+            | ast::BinOp::AtTimeZone(_)
+            | ast::BinOp::Caret(_)
+            | ast::BinOp::ColonColon(_)
+            | ast::BinOp::ColonEq(_)
+            | ast::BinOp::CustomOp(_)
+            | ast::BinOp::Escape(_)
+            | ast::BinOp::FatArrow(_)
+            | ast::BinOp::In(_)
+            | ast::BinOp::Is(_)
+            | ast::BinOp::IsNot(_)
+            | ast::BinOp::Minus(_)
+            | ast::BinOp::NotIn(_)
+            | ast::BinOp::OperatorCall(_)
+            | ast::BinOp::Or(_)
+            | ast::BinOp::Overlaps(_)
+            | ast::BinOp::Percent(_)
+            | ast::BinOp::Plus(_)
+            | ast::BinOp::Slash(_)
+            | ast::BinOp::Star(_) => None,
+        },
+        ast::Expr::BetweenExpr(_) => Some(ComparisonKind::Pattern),
+        ast::Expr::ArrayExpr(_)
+        | ast::Expr::CallExpr(_)
+        | ast::Expr::CaseExpr(_)
+        | ast::Expr::CastExpr(_)
+        | ast::Expr::Collate(_)
+        | ast::Expr::FieldExpr(_)
+        | ast::Expr::IndexExpr(_)
+        | ast::Expr::Literal(_)
+        | ast::Expr::NameRef(_)
+        | ast::Expr::ParenExpr(_)
+        | ast::Expr::PostfixExpr(_)
+        | ast::Expr::PrefixExpr(_)
+        | ast::Expr::SliceExpr(_)
+        | ast::Expr::TupleExpr(_) => None,
+    }
+}
+
+fn validate_compare_op(
+    kind: ComparisonKind,
+    operand: &ast::Expr,
+    op_range: TextRange,
+    acc: &mut Vec<SyntaxError>,
+) {
+    if operand_comparison_kind(operand) == Some(kind) {
+        acc.push(
+            SyntaxError::new("comparison operators can't be chained", op_range)
+                .with_hint("wrap one side in parentheses"),
+        );
+    }
 }
 
 fn validate_bin_expr(bin_expr: &ast::BinExpr, acc: &mut Vec<SyntaxError>) {

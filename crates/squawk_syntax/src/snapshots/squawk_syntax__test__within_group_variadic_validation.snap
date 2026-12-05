@@ -1,0 +1,59 @@
+---
+source: crates/squawk_syntax/src/test.rs
+input_file: crates/squawk_syntax/test_data/validation/within_group_variadic.sql
+---
+SOURCE_FILE@0..78
+  SELECT@0..77
+    SELECT_CLAUSE@0..69
+      SELECT_KW@0..6 "select"
+      WHITESPACE@6..7 " "
+      TARGET_LIST@7..69
+        TARGET@7..69
+          CALL_EXPR@7..69
+            NAME_REF@7..22
+              IDENT@7..22 "percentile_cont"
+            ARG_LIST@22..43
+              L_PAREN@22..23 "("
+              ARG@23..42
+                VARIADIC_KW@23..31 "variadic"
+                WHITESPACE@31..32 " "
+                ARRAY_EXPR@32..42
+                  ARRAY_KW@32..37 "array"
+                  L_BRACK@37..38 "["
+                  LITERAL@38..41
+                    NUMERIC_NUMBER@38..41 "0.5"
+                  R_BRACK@41..42 "]"
+              R_PAREN@42..43 ")"
+            WHITESPACE@43..44 " "
+            WITHIN_CLAUSE@44..69
+              WITHIN_KW@44..50 "within"
+              WHITESPACE@50..51 " "
+              GROUP_KW@51..56 "group"
+              WHITESPACE@56..57 " "
+              L_PAREN@57..58 "("
+              ORDER_BY_CLAUSE@58..68
+                ORDER_KW@58..63 "order"
+                WHITESPACE@63..64 " "
+                BY_KW@64..66 "by"
+                WHITESPACE@66..67 " "
+                SORT_BY_LIST@67..68
+                  SORT_BY@67..68
+                    NAME_REF@67..68
+                      IDENT@67..68 "a"
+              R_PAREN@68..69 ")"
+    WHITESPACE@69..70 " "
+    FROM_CLAUSE@70..76
+      FROM_KW@70..74 "from"
+      WHITESPACE@74..75 " "
+      RELATION_FROM_ITEM@75..76
+        RELATION_NAME_REF@75..76
+          PATH_REF@75..76
+            PATH_SEGMENT_REF@75..76
+              IDENT@75..76 "t"
+    SEMICOLON@76..77 ";"
+  WHITESPACE@77..78 "\n"
+
+error[syntax-error]: `variadic` can't be used with `within group`
+  ╭▸ 
+1 │ select percentile_cont(variadic array[0.5]) within group (order by a) from t;
+  ╰╴                       ━━━━━━━━

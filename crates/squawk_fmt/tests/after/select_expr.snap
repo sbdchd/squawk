@@ -317,14 +317,12 @@ select fooo(
 );
 
 select fooo(
-  a_very_long_first_operand
-  = a_very_long_second_operand
+  (a_very_long_first_operand = a_very_long_second_operand)
   = a_very_long_third_operand
 );
 
 select fooo(
-  a_very_long_first_operand
-  is distinct from a_very_long_second_operand
+  (a_very_long_first_operand is distinct from a_very_long_second_operand)
   is distinct from a_very_long_third_operand
 );
 

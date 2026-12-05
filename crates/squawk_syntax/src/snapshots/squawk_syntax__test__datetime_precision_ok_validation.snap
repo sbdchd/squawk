@@ -1,0 +1,75 @@
+---
+source: crates/squawk_syntax/src/test.rs
+input_file: crates/squawk_syntax/test_data/validation/datetime_precision_ok.sql
+---
+SOURCE_FILE@0..127
+  SELECT@0..126
+    SELECT_CLAUSE@0..125
+      SELECT_KW@0..6 "select"
+      WHITESPACE@6..7 " "
+      TARGET_LIST@7..125
+        TARGET@7..19
+          NAME_REF@7..19
+            CURRENT_TIME_KW@7..19 "current_time"
+        COMMA@19..20 ","
+        WHITESPACE@20..21 " "
+        TARGET@21..36
+          CALL_EXPR@21..36
+            NAME_REF@21..33
+              CURRENT_TIME_KW@21..33 "current_time"
+            ARG_LIST@33..36
+              L_PAREN@33..34 "("
+              ARG@34..35
+                LITERAL@34..35
+                  INT_NUMBER@34..35 "3"
+              R_PAREN@35..36 ")"
+        COMMA@36..37 ","
+        WHITESPACE@37..38 " "
+        TARGET@38..50
+          CALL_EXPR@38..50
+            NAME_REF@38..47
+              LOCALTIME_KW@38..47 "localtime"
+            ARG_LIST@47..50
+              L_PAREN@47..48 "("
+              ARG@48..49
+                LITERAL@48..49
+                  INT_NUMBER@48..49 "0"
+              R_PAREN@49..50 ")"
+        COMMA@50..51 ","
+        WHITESPACE@51..52 " "
+        TARGET@52..72
+          CALL_EXPR@52..72
+            NAME_REF@52..69
+              CURRENT_TIMESTAMP_KW@52..69 "current_timestamp"
+            ARG_LIST@69..72
+              L_PAREN@69..70 "("
+              ARG@70..71
+                LITERAL@70..71
+                  INT_NUMBER@70..71 "6"
+              R_PAREN@71..72 ")"
+        COMMA@72..73 ","
+        WHITESPACE@73..74 " "
+        TARGET@74..100
+          CALL_EXPR@74..100
+            NAME_REF@74..88
+              LOCALTIMESTAMP_KW@74..88 "localtimestamp"
+            ARG_LIST@88..100
+              L_PAREN@88..89 "("
+              ARG@89..99
+                LITERAL@89..99
+                  INT_NUMBER@89..99 "2147483647"
+              R_PAREN@99..100 ")"
+        COMMA@100..101 ","
+        WHITESPACE@101..102 " "
+        TARGET@102..125
+          CALL_EXPR@102..125
+            NAME_REF@102..119
+              CURRENT_TIMESTAMP_KW@102..119 "current_timestamp"
+            ARG_LIST@119..125
+              L_PAREN@119..120 "("
+              ARG@120..124
+                LITERAL@120..124
+                  INT_NUMBER@120..124 "0x10"
+              R_PAREN@124..125 ")"
+    SEMICOLON@125..126 ";"
+  WHITESPACE@126..127 "\n"

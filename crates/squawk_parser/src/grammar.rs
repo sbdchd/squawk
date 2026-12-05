@@ -3139,7 +3139,7 @@ fn current_op(p: &Parser<'_>, r: Restrictions) -> (u8, SyntaxKind, Associativity
         // `=>` is only valid in a func arg
         EQ if p.at(FAT_ARROW) => NOT_AN_OP,
         // =
-        EQ if p.next_not_joined_op() => (5, EQ, Right), // symbol
+        EQ if p.next_not_joined_op() => (5, EQ, Left), // symbol
         // in
         IN_KW if !r.in_disabled => (6, IN_KW, Left),
         // <>
@@ -3826,11 +3826,20 @@ fn opt_select_trailing_clauses(p: &mut Parser<'_>) -> bool {
             has_locking_clause = true;
         }
     }
-    opt_limit_clause(p);
-    opt_offset_clause(p);
-    opt_limit_clause(p);
-    opt_fetch_clause(p);
-    opt_offset_clause(p);
+    while !p.at(EOF) {
+        match p.current() {
+            LIMIT_KW => {
+                opt_limit_clause(p);
+            }
+            FETCH_KW => {
+                opt_fetch_clause(p);
+            }
+            OFFSET_KW => {
+                opt_offset_clause(p);
+            }
+            _ => break,
+        }
+    }
     if !has_locking_clause {
         while p.at(FOR_KW) {
             opt_locking_clause(p);
@@ -16763,17 +16772,16 @@ fn truncate(p: &mut Parser<'_>) -> CompletedMarker {
     p.bump(TRUNCATE_KW);
     p.eat(TABLE_KW);
     table_list(p);
-    if p.at(RESTART_KW) {
+    while p.at(RESTART_KW) || p.at(CONTINUE_KW) {
         let m = p.start();
-        p.bump(RESTART_KW);
+        let kind = if p.eat(RESTART_KW) {
+            RESTART_IDENTITY
+        } else {
+            p.bump(CONTINUE_KW);
+            CONTINUE_IDENTITY
+        };
         p.expect(IDENTITY_KW);
-        m.complete(p, RESTART_IDENTITY);
-    }
-    if p.at(CONTINUE_KW) {
-        let m = p.start();
-        p.bump(CONTINUE_KW);
-        p.expect(IDENTITY_KW);
-        m.complete(p, CONTINUE_IDENTITY);
+        m.complete(p, kind);
     }
     opt_cascade_or_restrict(p);
     p.eat(SEMICOLON);

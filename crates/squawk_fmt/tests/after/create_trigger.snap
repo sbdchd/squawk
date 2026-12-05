@@ -60,8 +60,25 @@ create constraint trigger commented_constraint_options
   execute function foo();
 
 -- comments in every position
-create /*a*/ or /*b*/ replace /*c*/ constraint /*d*/ trigger /*e*/ commented_trigger
+create /*a*/ or /*b*/ replace /*c*/ trigger /*e*/ commented_trigger
   /*f*/ instead /*g*/ of
+  /*h*/ update /*i*/ of /*j*/ first_column /*k*/, /*l*/ second_column /*m*/
+  or
+  /*n*/ delete
+  /*o*/ on /*p*/ app /*q*/ . /*r*/ records
+  /*s*/ referencing
+    /*aa*/ old /*ab*/ table /*ac*/ as /*ad*/ old_rows
+    /*ae*/ new /*af*/ table /*ag*/ new_rows
+  /*ah*/ for /*ai*/ each /*aj*/ row
+  /*ak*/ when /*al*/ (/*am*/ old_rows.first_column /*an*/ > /*ao*/ 1 /*ap*/)
+  /*aq*/ execute /*ar*/ function
+    /*as*/ app /*at*/ . /*au*/ handle_records(
+      /*av*/ 1 /*aw*/,
+      /*ax*/ 'two' /*ay*/
+    ) /*az*/;
+
+create /*c*/ constraint /*d*/ trigger /*e*/ commented_constraint_trigger
+  /*f*/ after
   /*h*/ update /*i*/ of /*j*/ first_column /*k*/, /*l*/ second_column /*m*/
   or
   /*n*/ delete
@@ -69,11 +86,8 @@ create /*a*/ or /*b*/ replace /*c*/ constraint /*d*/ trigger /*e*/ commented_tri
   /*s*/ from /*t*/ app /*u*/ . /*v*/ source_records
   /*w*/ deferrable
   /*x*/ initially /*y*/ deferred
-  /*z*/ referencing
-    /*aa*/ old /*ab*/ table /*ac*/ as /*ad*/ old_rows
-    /*ae*/ new /*af*/ table /*ag*/ new_rows
   /*ah*/ for /*ai*/ each /*aj*/ row
-  /*ak*/ when /*al*/ (/*am*/ old_rows.first_column /*an*/ > /*ao*/ 1 /*ap*/)
+  /*ak*/ when /*al*/ (/*am*/ new.first_column /*an*/ > /*ao*/ 1 /*ap*/)
   /*aq*/ execute /*ar*/ function
     /*as*/ app /*at*/ . /*au*/ handle_records(
       /*av*/ 1 /*aw*/,

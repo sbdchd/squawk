@@ -1,0 +1,221 @@
+---
+source: crates/squawk_syntax/src/test.rs
+input_file: crates/squawk_syntax/test_data/validation/qualified_names.sql
+---
+SOURCE_FILE@0..198
+  CREATE_TABLE@0..29
+    CREATE_KW@0..6 "create"
+    WHITESPACE@6..7 " "
+    TABLE_KW@7..12 "table"
+    WHITESPACE@12..13 " "
+    TABLE_NAME@13..20
+      PATH@13..20
+        PATH_REF@13..18
+          PATH_REF@13..16
+            PATH_REF@13..14
+              PATH_SEGMENT_REF@13..14
+                IDENT@13..14 "a"
+            DOT@14..15 "."
+            PATH_SEGMENT_REF@15..16
+              IDENT@15..16 "b"
+          DOT@16..17 "."
+          PATH_SEGMENT_REF@17..18
+            IDENT@17..18 "c"
+        DOT@18..19 "."
+        PATH_SEGMENT@19..20
+          IDENT@19..20 "d"
+    WHITESPACE@20..21 " "
+    TABLE_ARG_LIST@21..28
+      L_PAREN@21..22 "("
+      COLUMN@22..27
+        COLUMN_NAME@22..23
+          IDENT@22..23 "x"
+        WHITESPACE@23..24 " "
+        PATH_TYPE@24..27
+          PATH_REF@24..27
+            PATH_SEGMENT_REF@24..27
+              INT_KW@24..27 "int"
+      R_PAREN@27..28 ")"
+    SEMICOLON@28..29 ";"
+  WHITESPACE@29..31 "\n\n"
+  CREATE_PUBLICATION@31..73
+    CREATE_KW@31..37 "create"
+    WHITESPACE@37..38 " "
+    PUBLICATION_KW@38..49 "publication"
+    WHITESPACE@49..50 " "
+    PUBLICATION@50..51
+      IDENT@50..51 "p"
+    WHITESPACE@51..52 " "
+    FOR_PUBLICATION_OBJECTS@52..72
+      FOR_KW@52..55 "for"
+      WHITESPACE@55..56 " "
+      PUBLICATION_OBJECT_TABLE@56..63
+        TABLE_KW@56..61 "table"
+        WHITESPACE@61..62 " "
+        TABLE_NAME_REF@62..63
+          PATH_REF@62..63
+            PATH_SEGMENT_REF@62..63
+              IDENT@62..63 "t"
+      COMMA@63..64 ","
+      WHITESPACE@64..65 " "
+      PUBLICATION_OBJECT_TABLE@65..72
+        TABLE_NAME_REF@65..72
+          PATH_REF@65..72
+            PATH_REF@65..70
+              PATH_REF@65..68
+                PATH_REF@65..66
+                  PATH_SEGMENT_REF@65..66
+                    IDENT@65..66 "a"
+                DOT@66..67 "."
+                PATH_SEGMENT_REF@67..68
+                  IDENT@67..68 "b"
+              DOT@68..69 "."
+              PATH_SEGMENT_REF@69..70
+                IDENT@69..70 "c"
+            DOT@70..71 "."
+            PATH_SEGMENT_REF@71..72
+              IDENT@71..72 "d"
+    SEMICOLON@72..73 ";"
+  WHITESPACE@73..75 "\n\n"
+  SELECT@75..97
+    SELECT_CLAUSE@75..83
+      SELECT_KW@75..81 "select"
+      WHITESPACE@81..82 " "
+      TARGET_LIST@82..83
+        TARGET@82..83
+          STAR@82..83 "*"
+    WHITESPACE@83..84 " "
+    FROM_CLAUSE@84..96
+      FROM_KW@84..88 "from"
+      WHITESPACE@88..89 " "
+      RELATION_FROM_ITEM@89..96
+        RELATION_NAME_REF@89..96
+          PATH_REF@89..96
+            PATH_REF@89..94
+              PATH_REF@89..92
+                PATH_REF@89..90
+                  PATH_SEGMENT_REF@89..90
+                    IDENT@89..90 "a"
+                DOT@90..91 "."
+                PATH_SEGMENT_REF@91..92
+                  IDENT@91..92 "b"
+              DOT@92..93 "."
+              PATH_SEGMENT_REF@93..94
+                IDENT@93..94 "c"
+            DOT@94..95 "."
+            PATH_SEGMENT_REF@95..96
+              IDENT@95..96 "d"
+    SEMICOLON@96..97 ";"
+  WHITESPACE@97..99 "\n\n"
+  INSERT@99..130
+    INSERT_KW@99..105 "insert"
+    WHITESPACE@105..106 " "
+    INTO_KW@106..110 "into"
+    WHITESPACE@110..111 " "
+    RELATION_NAME_REF@111..118
+      PATH_REF@111..118
+        PATH_REF@111..116
+          PATH_REF@111..114
+            PATH_REF@111..112
+              PATH_SEGMENT_REF@111..112
+                IDENT@111..112 "a"
+            DOT@112..113 "."
+            PATH_SEGMENT_REF@113..114
+              IDENT@113..114 "b"
+          DOT@114..115 "."
+          PATH_SEGMENT_REF@115..116
+            IDENT@115..116 "c"
+        DOT@116..117 "."
+        PATH_SEGMENT_REF@117..118
+          IDENT@117..118 "d"
+    WHITESPACE@118..119 " "
+    VALUES@119..129
+      VALUES_KW@119..125 "values"
+      WHITESPACE@125..126 " "
+      ROW_LIST@126..129
+        ROW@126..129
+          L_PAREN@126..127 "("
+          LITERAL@127..128
+            INT_NUMBER@127..128 "1"
+          R_PAREN@128..129 ")"
+    SEMICOLON@129..130 ";"
+  WHITESPACE@130..132 "\n\n"
+  CREATE_FUNCTION@132..197
+    CREATE_KW@132..138 "create"
+    WHITESPACE@138..139 " "
+    FUNCTION_KW@139..147 "function"
+    WHITESPACE@147..148 " "
+    FUNCTION_NAME@148..155
+      PATH@148..155
+        PATH_REF@148..153
+          PATH_REF@148..151
+            PATH_REF@148..149
+              PATH_SEGMENT_REF@148..149
+                IDENT@148..149 "a"
+            DOT@149..150 "."
+            PATH_SEGMENT_REF@150..151
+              IDENT@150..151 "b"
+          DOT@151..152 "."
+          PATH_SEGMENT_REF@152..153
+            IDENT@152..153 "c"
+        DOT@153..154 "."
+        PATH_SEGMENT@154..155
+          IDENT@154..155 "d"
+    PARAM_LIST@155..157
+      L_PAREN@155..156 "("
+      R_PAREN@156..157 ")"
+    WHITESPACE@157..158 " "
+    RET_TYPE@158..169
+      RETURNS_KW@158..165 "returns"
+      WHITESPACE@165..166 " "
+      PATH_TYPE@166..169
+        PATH_REF@166..169
+          PATH_SEGMENT_REF@166..169
+            INT_KW@166..169 "int"
+    WHITESPACE@169..170 " "
+    FUNC_OPTION_LIST@170..196
+      LANGUAGE_FUNC_OPTION@170..182
+        LANGUAGE_KW@170..178 "language"
+        WHITESPACE@178..179 " "
+        LANGUAGE_REF@179..182
+          SQL_KW@179..182 "sql"
+      WHITESPACE@182..183 " "
+      AS_FUNC_OPTION@183..196
+        AS_KW@183..185 "as"
+        WHITESPACE@185..186 " "
+        AS_DEFINITION@186..196
+          LITERAL@186..196
+            STRING@186..196 "'select 1'"
+    SEMICOLON@196..197 ";"
+  WHITESPACE@197..198 "\n"
+
+error[syntax-error]: too many dotted names
+  ╭▸ 
+1 │ create table a.b.c.d (x int);
+  │              ━━━━━━━
+  │
+  ╰ hint: a qualified name has at most three parts, like `database.schema.name`
+error[syntax-error]: too many dotted names
+  ╭▸ 
+3 │ create publication p for table t, a.b.c.d;
+  │                                   ━━━━━━━
+  │
+  ╰ hint: a qualified name has at most three parts, like `database.schema.name`
+error[syntax-error]: too many dotted names
+  ╭▸ 
+5 │ select * from a.b.c.d;
+  │               ━━━━━━━
+  │
+  ╰ hint: a qualified name has at most three parts, like `database.schema.name`
+error[syntax-error]: too many dotted names
+  ╭▸ 
+7 │ insert into a.b.c.d values (1);
+  │             ━━━━━━━
+  │
+  ╰ hint: a qualified name has at most three parts, like `database.schema.name`
+error[syntax-error]: too many dotted names
+  ╭▸ 
+9 │ create function a.b.c.d() returns int language sql as 'select 1';
+  │                 ━━━━━━━
+  │
+  ╰ hint: a qualified name has at most three parts, like `database.schema.name`

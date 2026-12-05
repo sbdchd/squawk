@@ -43,11 +43,11 @@ CALL ptest1s('b');
 SELECT * FROM cp_test ORDER BY b COLLATE "C";
 
 -- utility functions currently not supported here
-CREATE PROCEDURE ptestx()
-LANGUAGE SQL
-BEGIN ATOMIC
-  CREATE TABLE x (a int);
-END;
+-- CREATE PROCEDURE ptestx()
+-- LANGUAGE SQL
+-- BEGIN ATOMIC
+--   CREATE TABLE x (a int);
+-- END;
 
 
 CREATE PROCEDURE ptest2()

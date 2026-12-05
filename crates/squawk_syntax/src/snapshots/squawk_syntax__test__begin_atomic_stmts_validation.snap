@@ -2,7 +2,7 @@
 source: crates/squawk_syntax/src/test.rs
 input_file: crates/squawk_syntax/test_data/validation/begin_atomic_stmts.sql
 ---
-SOURCE_FILE@0..239
+SOURCE_FILE@0..973
   CREATE_FUNCTION@0..118
     CREATE_KW@0..6 "create"
     WHITESPACE@6..7 " "
@@ -156,7 +156,462 @@ SOURCE_FILE@0..239
       WHITESPACE@233..234 "\n"
       END_KW@234..237 "end"
     SEMICOLON@237..238 ";"
-  WHITESPACE@238..239 "\n"
+  WHITESPACE@238..240 "\n\n"
+  CREATE_FUNCTION@240..303
+    CREATE_KW@240..246 "create"
+    WHITESPACE@246..247 " "
+    FUNCTION_KW@247..255 "function"
+    WHITESPACE@255..256 " "
+    FUNCTION_NAME@256..257
+      PATH@256..257
+        PATH_SEGMENT@256..257
+          IDENT@256..257 "f"
+    PARAM_LIST@257..259
+      L_PAREN@257..258 "("
+      R_PAREN@258..259 ")"
+    WHITESPACE@259..260 " "
+    RET_TYPE@260..271
+      RETURNS_KW@260..267 "returns"
+      WHITESPACE@267..268 " "
+      PATH_TYPE@268..271
+        PATH_REF@268..271
+          PATH_SEGMENT_REF@268..271
+            INT_KW@268..271 "int"
+    WHITESPACE@271..272 " "
+    ATOMIC_BODY@272..302
+      BEGIN_KW@272..277 "begin"
+      WHITESPACE@277..278 " "
+      ATOMIC_KW@278..284 "atomic"
+      WHITESPACE@284..285 " "
+      ALTER_USER@285..298
+        ALTER_KW@285..290 "alter"
+        WHITESPACE@290..291 " "
+        USER_KW@291..295 "user"
+        WHITESPACE@295..296 " "
+        ROLE_REF@296..297
+          ROLE_NAME_REF@296..297
+            IDENT@296..297 "x"
+        SEMICOLON@297..298 ";"
+      WHITESPACE@298..299 " "
+      END_KW@299..302 "end"
+    SEMICOLON@302..303 ";"
+  WHITESPACE@303..304 "\n"
+  CREATE_FUNCTION@304..378
+    CREATE_KW@304..310 "create"
+    WHITESPACE@310..311 " "
+    FUNCTION_KW@311..319 "function"
+    WHITESPACE@319..320 " "
+    FUNCTION_NAME@320..321
+      PATH@320..321
+        PATH_SEGMENT@320..321
+          IDENT@320..321 "f"
+    PARAM_LIST@321..323
+      L_PAREN@321..322 "("
+      R_PAREN@322..323 ")"
+    WHITESPACE@323..324 " "
+    RET_TYPE@324..335
+      RETURNS_KW@324..331 "returns"
+      WHITESPACE@331..332 " "
+      PATH_TYPE@332..335
+        PATH_REF@332..335
+          PATH_SEGMENT_REF@332..335
+            INT_KW@332..335 "int"
+    WHITESPACE@335..336 " "
+    ATOMIC_BODY@336..377
+      BEGIN_KW@336..341 "begin"
+      WHITESPACE@341..342 " "
+      ATOMIC_KW@342..348 "atomic"
+      WHITESPACE@348..349 " "
+      ALTER_USER@349..373
+        ALTER_KW@349..354 "alter"
+        WHITESPACE@354..355 " "
+        USER_KW@355..359 "user"
+        WHITESPACE@359..360 " "
+        ROLE_REF@360..361
+          ROLE_NAME_REF@360..361
+            IDENT@360..361 "x"
+        WHITESPACE@361..362 " "
+        ROLE_OPTION_LIST@362..372
+          WITH_KW@362..366 "with"
+          WHITESPACE@366..367 " "
+          ROLE_OPTION_GENERIC@367..372
+            IDENT@367..372 "login"
+        SEMICOLON@372..373 ";"
+      WHITESPACE@373..374 " "
+      END_KW@374..377 "end"
+    SEMICOLON@377..378 ";"
+  WHITESPACE@378..380 "\n\n"
+  COMMENT@380..401 "-- utility statements"
+  WHITESPACE@401..402 "\n"
+  CREATE_FUNCTION@402..498
+    CREATE_KW@402..408 "create"
+    WHITESPACE@408..409 " "
+    FUNCTION_KW@409..417 "function"
+    WHITESPACE@417..418 " "
+    FUNCTION_NAME@418..419
+      PATH@418..419
+        PATH_SEGMENT@418..419
+          IDENT@418..419 "f"
+    PARAM_LIST@419..421
+      L_PAREN@419..420 "("
+      R_PAREN@420..421 ")"
+    WHITESPACE@421..422 " "
+    RET_TYPE@422..433
+      RETURNS_KW@422..429 "returns"
+      WHITESPACE@429..430 " "
+      PATH_TYPE@430..433
+        PATH_REF@430..433
+          PATH_SEGMENT_REF@430..433
+            INT_KW@430..433 "int"
+    WHITESPACE@433..434 " "
+    FUNC_OPTION_LIST@434..446
+      LANGUAGE_FUNC_OPTION@434..446
+        LANGUAGE_KW@434..442 "language"
+        WHITESPACE@442..443 " "
+        LANGUAGE_REF@443..446
+          SQL_KW@443..446 "sql"
+    WHITESPACE@446..447 " "
+    ATOMIC_BODY@447..497
+      BEGIN_KW@447..452 "begin"
+      WHITESPACE@452..453 " "
+      ATOMIC_KW@453..459 "atomic"
+      WHITESPACE@459..460 " "
+      CREATE_TABLE@460..483
+        CREATE_KW@460..466 "create"
+        WHITESPACE@466..467 " "
+        TABLE_KW@467..472 "table"
+        WHITESPACE@472..473 " "
+        TABLE_NAME@473..474
+          PATH@473..474
+            PATH_SEGMENT@473..474
+              IDENT@473..474 "u"
+        WHITESPACE@474..475 " "
+        TABLE_ARG_LIST@475..482
+          L_PAREN@475..476 "("
+          COLUMN@476..481
+            COLUMN_NAME@476..477
+              IDENT@476..477 "a"
+            WHITESPACE@477..478 " "
+            PATH_TYPE@478..481
+              PATH_REF@478..481
+                PATH_SEGMENT_REF@478..481
+                  INT_KW@478..481 "int"
+          R_PAREN@481..482 ")"
+        SEMICOLON@482..483 ";"
+      WHITESPACE@483..484 " "
+      SELECT@484..493
+        SELECT_CLAUSE@484..492
+          SELECT_KW@484..490 "select"
+          WHITESPACE@490..491 " "
+          TARGET_LIST@491..492
+            TARGET@491..492
+              LITERAL@491..492
+                INT_NUMBER@491..492 "1"
+        SEMICOLON@492..493 ";"
+      WHITESPACE@493..494 " "
+      END_KW@494..497 "end"
+    SEMICOLON@497..498 ";"
+  WHITESPACE@498..499 "\n"
+  CREATE_FUNCTION@499..579
+    CREATE_KW@499..505 "create"
+    WHITESPACE@505..506 " "
+    FUNCTION_KW@506..514 "function"
+    WHITESPACE@514..515 " "
+    FUNCTION_NAME@515..516
+      PATH@515..516
+        PATH_SEGMENT@515..516
+          IDENT@515..516 "f"
+    PARAM_LIST@516..518
+      L_PAREN@516..517 "("
+      R_PAREN@517..518 ")"
+    WHITESPACE@518..519 " "
+    RET_TYPE@519..530
+      RETURNS_KW@519..526 "returns"
+      WHITESPACE@526..527 " "
+      PATH_TYPE@527..530
+        PATH_REF@527..530
+          PATH_SEGMENT_REF@527..530
+            INT_KW@527..530 "int"
+    WHITESPACE@530..531 " "
+    FUNC_OPTION_LIST@531..543
+      LANGUAGE_FUNC_OPTION@531..543
+        LANGUAGE_KW@531..539 "language"
+        WHITESPACE@539..540 " "
+        LANGUAGE_REF@540..543
+          SQL_KW@540..543 "sql"
+    WHITESPACE@543..544 " "
+    ATOMIC_BODY@544..578
+      BEGIN_KW@544..549 "begin"
+      WHITESPACE@549..550 " "
+      ATOMIC_KW@550..556 "atomic"
+      WHITESPACE@556..557 " "
+      VACUUM@557..564
+        VACUUM_KW@557..563 "vacuum"
+        SEMICOLON@563..564 ";"
+      WHITESPACE@564..565 " "
+      SELECT@565..574
+        SELECT_CLAUSE@565..573
+          SELECT_KW@565..571 "select"
+          WHITESPACE@571..572 " "
+          TARGET_LIST@572..573
+            TARGET@572..573
+              LITERAL@572..573
+                INT_NUMBER@572..573 "1"
+        SEMICOLON@573..574 ";"
+      WHITESPACE@574..575 " "
+      END_KW@575..578 "end"
+    SEMICOLON@578..579 ";"
+  WHITESPACE@579..580 "\n"
+  CREATE_FUNCTION@580..674
+    CREATE_KW@580..586 "create"
+    WHITESPACE@586..587 " "
+    FUNCTION_KW@587..595 "function"
+    WHITESPACE@595..596 " "
+    FUNCTION_NAME@596..597
+      PATH@596..597
+        PATH_SEGMENT@596..597
+          IDENT@596..597 "f"
+    PARAM_LIST@597..599
+      L_PAREN@597..598 "("
+      R_PAREN@598..599 ")"
+    WHITESPACE@599..600 " "
+    RET_TYPE@600..611
+      RETURNS_KW@600..607 "returns"
+      WHITESPACE@607..608 " "
+      PATH_TYPE@608..611
+        PATH_REF@608..611
+          PATH_SEGMENT_REF@608..611
+            INT_KW@608..611 "int"
+    WHITESPACE@611..612 " "
+    FUNC_OPTION_LIST@612..624
+      LANGUAGE_FUNC_OPTION@612..624
+        LANGUAGE_KW@612..620 "language"
+        WHITESPACE@620..621 " "
+        LANGUAGE_REF@621..624
+          SQL_KW@621..624 "sql"
+    WHITESPACE@624..625 " "
+    ATOMIC_BODY@625..673
+      BEGIN_KW@625..630 "begin"
+      WHITESPACE@630..631 " "
+      ATOMIC_KW@631..637 "atomic"
+      WHITESPACE@637..638 " "
+      SET@638..659
+        SET_KW@638..641 "set"
+        WHITESPACE@641..642 " "
+        SET_CONFIG@642..658
+          CONFIG_PARAMETER_REF@642..650
+            PATH_REF@642..650
+              PATH_SEGMENT_REF@642..650
+                IDENT@642..650 "work_mem"
+          WHITESPACE@650..651 " "
+          TO_CONFIG_VALUE@651..658
+            EQ@651..652 "="
+            WHITESPACE@652..653 " "
+            LITERAL@653..658
+              STRING@653..658 "'1MB'"
+        SEMICOLON@658..659 ";"
+      WHITESPACE@659..660 " "
+      SELECT@660..669
+        SELECT_CLAUSE@660..668
+          SELECT_KW@660..666 "select"
+          WHITESPACE@666..667 " "
+          TARGET_LIST@667..668
+            TARGET@667..668
+              LITERAL@667..668
+                INT_NUMBER@667..668 "1"
+        SEMICOLON@668..669 ";"
+      WHITESPACE@669..670 " "
+      END_KW@670..673 "end"
+    SEMICOLON@673..674 ";"
+  WHITESPACE@674..675 "\n"
+  CREATE_FUNCTION@675..765
+    CREATE_KW@675..681 "create"
+    WHITESPACE@681..682 " "
+    FUNCTION_KW@682..690 "function"
+    WHITESPACE@690..691 " "
+    FUNCTION_NAME@691..692
+      PATH@691..692
+        PATH_SEGMENT@691..692
+          IDENT@691..692 "f"
+    PARAM_LIST@692..694
+      L_PAREN@692..693 "("
+      R_PAREN@693..694 ")"
+    WHITESPACE@694..695 " "
+    RET_TYPE@695..706
+      RETURNS_KW@695..702 "returns"
+      WHITESPACE@702..703 " "
+      PATH_TYPE@703..706
+        PATH_REF@703..706
+          PATH_SEGMENT_REF@703..706
+            INT_KW@703..706 "int"
+    WHITESPACE@706..707 " "
+    FUNC_OPTION_LIST@707..719
+      LANGUAGE_FUNC_OPTION@707..719
+        LANGUAGE_KW@707..715 "language"
+        WHITESPACE@715..716 " "
+        LANGUAGE_REF@716..719
+          SQL_KW@716..719 "sql"
+    WHITESPACE@719..720 " "
+    ATOMIC_BODY@720..764
+      BEGIN_KW@720..725 "begin"
+      WHITESPACE@725..726 " "
+      ATOMIC_KW@726..732 "atomic"
+      WHITESPACE@732..733 " "
+      EXPLAIN@733..750
+        EXPLAIN_KW@733..740 "explain"
+        WHITESPACE@740..741 " "
+        SELECT@741..749
+          SELECT_CLAUSE@741..749
+            SELECT_KW@741..747 "select"
+            WHITESPACE@747..748 " "
+            TARGET_LIST@748..749
+              TARGET@748..749
+                LITERAL@748..749
+                  INT_NUMBER@748..749 "1"
+        SEMICOLON@749..750 ";"
+      WHITESPACE@750..751 " "
+      SELECT@751..760
+        SELECT_CLAUSE@751..759
+          SELECT_KW@751..757 "select"
+          WHITESPACE@757..758 " "
+          TARGET_LIST@758..759
+            TARGET@758..759
+              LITERAL@758..759
+                INT_NUMBER@758..759 "1"
+        SEMICOLON@759..760 ";"
+      WHITESPACE@760..761 " "
+      END_KW@761..764 "end"
+    SEMICOLON@764..765 ";"
+  WHITESPACE@765..766 "\n"
+  CREATE_FUNCTION@766..850
+    CREATE_KW@766..772 "create"
+    WHITESPACE@772..773 " "
+    FUNCTION_KW@773..781 "function"
+    WHITESPACE@781..782 " "
+    FUNCTION_NAME@782..783
+      PATH@782..783
+        PATH_SEGMENT@782..783
+          IDENT@782..783 "f"
+    PARAM_LIST@783..785
+      L_PAREN@783..784 "("
+      R_PAREN@784..785 ")"
+    WHITESPACE@785..786 " "
+    RET_TYPE@786..797
+      RETURNS_KW@786..793 "returns"
+      WHITESPACE@793..794 " "
+      PATH_TYPE@794..797
+        PATH_REF@794..797
+          PATH_SEGMENT_REF@794..797
+            INT_KW@794..797 "int"
+    WHITESPACE@797..798 " "
+    FUNC_OPTION_LIST@798..810
+      LANGUAGE_FUNC_OPTION@798..810
+        LANGUAGE_KW@798..806 "language"
+        WHITESPACE@806..807 " "
+        LANGUAGE_REF@807..810
+          SQL_KW@807..810 "sql"
+    WHITESPACE@810..811 " "
+    ATOMIC_BODY@811..849
+      BEGIN_KW@811..816 "begin"
+      WHITESPACE@816..817 " "
+      ATOMIC_KW@817..823 "atomic"
+      WHITESPACE@823..824 " "
+      TRUNCATE@824..835
+        TRUNCATE_KW@824..832 "truncate"
+        WHITESPACE@832..833 " "
+        TABLE_LIST@833..834
+          TABLE_RELATION_NAME@833..834
+            TABLE_NAME_REF@833..834
+              PATH_REF@833..834
+                PATH_SEGMENT_REF@833..834
+                  IDENT@833..834 "t"
+        SEMICOLON@834..835 ";"
+      WHITESPACE@835..836 " "
+      SELECT@836..845
+        SELECT_CLAUSE@836..844
+          SELECT_KW@836..842 "select"
+          WHITESPACE@842..843 " "
+          TARGET_LIST@843..844
+            TARGET@843..844
+              LITERAL@843..844
+                INT_NUMBER@843..844 "1"
+        SEMICOLON@844..845 ";"
+      WHITESPACE@845..846 " "
+      END_KW@846..849 "end"
+    SEMICOLON@849..850 ";"
+  WHITESPACE@850..851 "\n"
+  CREATE_PROCEDURE@851..910
+    CREATE_KW@851..857 "create"
+    WHITESPACE@857..858 " "
+    PROCEDURE_KW@858..867 "procedure"
+    WHITESPACE@867..868 " "
+    PROCEDURE_NAME@868..869
+      PATH@868..869
+        PATH_SEGMENT@868..869
+          IDENT@868..869 "p"
+    PARAM_LIST@869..871
+      L_PAREN@869..870 "("
+      R_PAREN@870..871 ")"
+    WHITESPACE@871..872 " "
+    FUNC_OPTION_LIST@872..884
+      LANGUAGE_FUNC_OPTION@872..884
+        LANGUAGE_KW@872..880 "language"
+        WHITESPACE@880..881 " "
+        LANGUAGE_REF@881..884
+          SQL_KW@881..884 "sql"
+    WHITESPACE@884..885 " "
+    ATOMIC_BODY@885..909
+      BEGIN_KW@885..890 "begin"
+      WHITESPACE@890..891 " "
+      ATOMIC_KW@891..897 "atomic"
+      WHITESPACE@897..898 " "
+      COMMIT_TRANSACTION@898..905
+        COMMIT_KW@898..904 "commit"
+        SEMICOLON@904..905 ";"
+      WHITESPACE@905..906 " "
+      END_KW@906..909 "end"
+    SEMICOLON@909..910 ";"
+  WHITESPACE@910..911 "\n"
+  CREATE_PROCEDURE@911..972
+    CREATE_KW@911..917 "create"
+    WHITESPACE@917..918 " "
+    PROCEDURE_KW@918..927 "procedure"
+    WHITESPACE@927..928 " "
+    PROCEDURE_NAME@928..929
+      PATH@928..929
+        PATH_SEGMENT@928..929
+          IDENT@928..929 "p"
+    PARAM_LIST@929..931
+      L_PAREN@929..930 "("
+      R_PAREN@930..931 ")"
+    WHITESPACE@931..932 " "
+    FUNC_OPTION_LIST@932..944
+      LANGUAGE_FUNC_OPTION@932..944
+        LANGUAGE_KW@932..940 "language"
+        WHITESPACE@940..941 " "
+        LANGUAGE_REF@941..944
+          SQL_KW@941..944 "sql"
+    WHITESPACE@944..945 " "
+    ATOMIC_BODY@945..971
+      BEGIN_KW@945..950 "begin"
+      WHITESPACE@950..951 " "
+      ATOMIC_KW@951..957 "atomic"
+      WHITESPACE@957..958 " "
+      CALL@958..967
+        CALL_KW@958..962 "call"
+        WHITESPACE@962..963 " "
+        PROCEDURE_NAME_REF@963..964
+          PATH_REF@963..964
+            PATH_SEGMENT_REF@963..964
+              IDENT@963..964 "q"
+        ARG_LIST@964..966
+          L_PAREN@964..965 "("
+          R_PAREN@965..966 ")"
+        SEMICOLON@966..967 ";"
+      WHITESPACE@967..968 " "
+      END_KW@968..971 "end"
+    SEMICOLON@971..972 ";"
+  WHITESPACE@972..973 "\n"
 
 error[syntax-error]: missing semicolon after statement
   ╭▸ 
@@ -166,3 +621,57 @@ error[syntax-error]: missing semicolon after statement
    ╭▸ 
 13 │   insert into t values (1)
    ╰╴                          ━
+error[syntax-error]: this statement isn't allowed in `begin atomic`
+   ╭▸ 
+17 │ create function f() returns int begin atomic alter user x; end;
+   │                                              ━━━━━
+   │
+   ╰ hint: only `select`, `insert`, `update`, `delete`, and `merge` are allowed
+error[syntax-error]: this statement isn't allowed in `begin atomic`
+   ╭▸ 
+18 │ create function f() returns int begin atomic alter user x with login; end;
+   │                                              ━━━━━
+   │
+   ╰ hint: only `select`, `insert`, `update`, `delete`, and `merge` are allowed
+error[syntax-error]: this statement isn't allowed in `begin atomic`
+   ╭▸ 
+21 │ create function f() returns int language sql begin atomic create table u (a int); select 1; end;
+   │                                                           ━━━━━━
+   │
+   ╰ hint: only `select`, `insert`, `update`, `delete`, and `merge` are allowed
+error[syntax-error]: this statement isn't allowed in `begin atomic`
+   ╭▸ 
+22 │ create function f() returns int language sql begin atomic vacuum; select 1; end;
+   │                                                           ━━━━━━
+   │
+   ╰ hint: only `select`, `insert`, `update`, `delete`, and `merge` are allowed
+error[syntax-error]: this statement isn't allowed in `begin atomic`
+   ╭▸ 
+23 │ create function f() returns int language sql begin atomic set work_mem = '1MB'; select 1; end;
+   │                                                           ━━━
+   │
+   ╰ hint: only `select`, `insert`, `update`, `delete`, and `merge` are allowed
+error[syntax-error]: this statement isn't allowed in `begin atomic`
+   ╭▸ 
+24 │ create function f() returns int language sql begin atomic explain select 1; select 1; end;
+   │                                                           ━━━━━━━
+   │
+   ╰ hint: only `select`, `insert`, `update`, `delete`, and `merge` are allowed
+error[syntax-error]: this statement isn't allowed in `begin atomic`
+   ╭▸ 
+25 │ create function f() returns int language sql begin atomic truncate t; select 1; end;
+   │                                                           ━━━━━━━━
+   │
+   ╰ hint: only `select`, `insert`, `update`, `delete`, and `merge` are allowed
+error[syntax-error]: this statement isn't allowed in `begin atomic`
+   ╭▸ 
+26 │ create procedure p() language sql begin atomic commit; end;
+   │                                                ━━━━━━
+   │
+   ╰ hint: only `select`, `insert`, `update`, `delete`, and `merge` are allowed
+error[syntax-error]: this statement isn't allowed in `begin atomic`
+   ╭▸ 
+27 │ create procedure p() language sql begin atomic call q(); end;
+   │                                                ━━━━
+   │
+   ╰ hint: only `select`, `insert`, `update`, `delete`, and `merge` are allowed

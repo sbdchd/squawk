@@ -67,7 +67,7 @@ create table column_option_comments (
 /*g*/ with /*h*/ options
 /*i*/ options /*j*/ (/*k*/ add /*l*/ formatter /*m*/ 'x' /*n*/, /*o*/ set /*p*/ formatter /*q*/ 'y' /*r*/, /*s*/ drop /*t*/ formatter /*u*/)
 /*v*/ collate /*w*/ public /*x*/ . /*y*/ "C"
-/*z*/ constraint /*aa*/ payload_required /*ab*/ not /*ac*/ null /*ad*/ deferrable,
+/*z*/ constraint /*aa*/ payload_required /*ab*/ not /*ac*/ null /*ad*/ no inherit,
 /*ae*/ id /*af*/ bigint /*ag*/ generated /*ah*/ by /*ai*/ default /*aj*/ as /*ak*/ identity /*al*/ (/*am*/ increment /*an*/ by /*ao*/ 2 /*ap*/ start /*aq*/ with /*ar*/ 3 /*as*/ restart /*at*/ with /*au*/ 4 /*av*/ owned /*aw*/ by /*ax*/ none /*ay*/ sequence /*az*/ name /*ba*/ public.seq /*bb*/)
 );
 

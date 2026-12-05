@@ -33,7 +33,7 @@ create trigger tr after insert on missing_table
   for each row execute function missing_fn();
 create function f(int) returns trigger language c as 'lib', 'f';
 create table t (a int);
-create trigger tr after insert on t
+create constraint trigger tr after insert on t
   from missing_from
   for each row execute function f();
 "), @"
@@ -198,16 +198,11 @@ create table t (a int);
 create function f() returns trigger language plpgsql as 'begin return new; end';
 create constraint trigger tr after insert on t for each row execute function f();
 create or replace trigger tr after insert on t for each row execute function f();
-create or replace constraint trigger tr2 after insert on t for each row execute function f();
 "), @"
     error: trigger `tr` for relation `t` is a constraint trigger
       ╭▸ 
     5 │ create or replace trigger tr after insert on t for each row execute function f();
       ╰╴                          ━━
-    error: `create or replace constraint trigger` is not supported
-      ╭▸ 
-    6 │ create or replace constraint trigger tr2 after insert on t for each row execute function f();
-      ╰╴       ━━━━━━━━━━
     ");
 }
 

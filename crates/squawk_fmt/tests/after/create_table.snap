@@ -128,7 +128,7 @@ create table column_option_comments (
     /*s*/ drop /*t*/ formatter /*u*/
   ) /*v*/ collate /*w*/ public /*x*/ . /*y*/ "C"
     /*z*/ constraint /*aa*/ payload_required /*ab*/ not /*ac*/ null
-      /*ad*/ deferrable,
+      /*ad*/ no inherit,
   /*ae*/ id /*af*/ bigint
     /*ag*/ generated /*ah*/ by /*ai*/ default /*aj*/ as /*ak*/ identity /*al*/ (
       /*am*/ increment /*an*/ by /*ao*/ 2

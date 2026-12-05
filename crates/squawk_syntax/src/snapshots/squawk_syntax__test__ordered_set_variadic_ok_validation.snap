@@ -1,0 +1,180 @@
+---
+source: crates/squawk_syntax/src/test.rs
+input_file: crates/squawk_syntax/test_data/validation/ordered_set_variadic_ok.sql
+---
+SOURCE_FILE@0..224
+  DROP_AGGREGATE@0..68
+    DROP_KW@0..4 "drop"
+    WHITESPACE@4..5 " "
+    AGGREGATE_KW@5..14 "aggregate"
+    WHITESPACE@14..15 " "
+    IF_EXISTS@15..24
+      IF_KW@15..17 "if"
+      WHITESPACE@17..18 " "
+      EXISTS_KW@18..24 "exists"
+    WHITESPACE@24..25 " "
+    AGGREGATE@25..67
+      PATH_REF@25..26
+        PATH_SEGMENT_REF@25..26
+          IDENT@25..26 "a"
+      WHITESPACE@26..27 " "
+      PARAM_LIST@27..67
+        L_PAREN@27..28 "("
+        PARAM@28..42
+          PARAM_VARIADIC@28..36
+            VARIADIC_KW@28..36 "variadic"
+          WHITESPACE@36..37 " "
+          PATH_TYPE@37..42
+            PATH_REF@37..42
+              PATH_SEGMENT_REF@37..42
+                IDENT@37..42 "\"any\""
+        WHITESPACE@42..43 " "
+        AGGREGATE_ORDER_BY@43..66
+          ORDER_KW@43..48 "order"
+          WHITESPACE@48..49 " "
+          BY_KW@49..51 "by"
+          WHITESPACE@51..52 " "
+          PARAM@52..66
+            PARAM_VARIADIC@52..60
+              VARIADIC_KW@52..60 "variadic"
+            WHITESPACE@60..61 " "
+            PATH_TYPE@61..66
+              PATH_REF@61..66
+                PATH_SEGMENT_REF@61..66
+                  IDENT@61..66 "\"any\""
+        R_PAREN@66..67 ")"
+    SEMICOLON@67..68 ";"
+  WHITESPACE@68..70 "\n\n"
+  CREATE_AGGREGATE@70..134
+    CREATE_KW@70..76 "create"
+    WHITESPACE@76..77 " "
+    AGGREGATE_KW@77..86 "aggregate"
+    WHITESPACE@86..87 " "
+    AGGREGATE_NAME@87..88
+      PATH@87..88
+        PATH_SEGMENT@87..88
+          IDENT@87..88 "a"
+    WHITESPACE@88..89 " "
+    PARAM_LIST@89..107
+      L_PAREN@89..90 "("
+      PARAM@90..93
+        PATH_TYPE@90..93
+          PATH_REF@90..93
+            PATH_SEGMENT_REF@90..93
+              INT_KW@90..93 "int"
+      WHITESPACE@93..94 " "
+      AGGREGATE_ORDER_BY@94..106
+        ORDER_KW@94..99 "order"
+        WHITESPACE@99..100 " "
+        BY_KW@100..102 "by"
+        WHITESPACE@102..103 " "
+        PARAM@103..106
+          PATH_TYPE@103..106
+            PATH_REF@103..106
+              PATH_SEGMENT_REF@103..106
+                INT_KW@103..106 "int"
+      R_PAREN@106..107 ")"
+    WHITESPACE@107..108 " "
+    ATTRIBUTE_LIST@108..133
+      L_PAREN@108..109 "("
+      ATTRIBUTE_OPTION@109..119
+        ATTRIBUTE_NAME@109..114
+          IDENT@109..114 "sfunc"
+        WHITESPACE@114..115 " "
+        EQ@115..116 "="
+        WHITESPACE@116..117 " "
+        ATTRIBUTE_VALUE@117..119
+          PATH_TYPE@117..119
+            PATH_REF@117..119
+              PATH_SEGMENT_REF@117..119
+                IDENT@117..119 "sf"
+      COMMA@119..120 ","
+      WHITESPACE@120..121 " "
+      ATTRIBUTE_OPTION@121..132
+        ATTRIBUTE_NAME@121..126
+          IDENT@121..126 "stype"
+        WHITESPACE@126..127 " "
+        EQ@127..128 "="
+        WHITESPACE@128..129 " "
+        ATTRIBUTE_VALUE@129..132
+          PATH_TYPE@129..132
+            PATH_REF@129..132
+              PATH_SEGMENT_REF@129..132
+                INT_KW@129..132 "int"
+      R_PAREN@132..133 ")"
+    SEMICOLON@133..134 ";"
+  WHITESPACE@134..136 "\n\n"
+  CREATE_AGGREGATE@136..223
+    CREATE_KW@136..142 "create"
+    WHITESPACE@142..143 " "
+    AGGREGATE_KW@143..152 "aggregate"
+    WHITESPACE@152..153 " "
+    AGGREGATE_NAME@153..154
+      PATH@153..154
+        PATH_SEGMENT@153..154
+          IDENT@153..154 "a"
+    WHITESPACE@154..155 " "
+    PARAM_LIST@155..196
+      L_PAREN@155..156 "("
+      PARAM@156..170
+        PARAM_VARIADIC@156..164
+          VARIADIC_KW@156..164 "variadic"
+        WHITESPACE@164..165 " "
+        ARRAY_TYPE@165..170
+          PATH_TYPE@165..168
+            PATH_REF@165..168
+              PATH_SEGMENT_REF@165..168
+                INT_KW@165..168 "int"
+          ARRAY_BOUND@168..170
+            L_BRACK@168..169 "["
+            R_BRACK@169..170 "]"
+      WHITESPACE@170..171 " "
+      AGGREGATE_ORDER_BY@171..195
+        ORDER_KW@171..176 "order"
+        WHITESPACE@176..177 " "
+        BY_KW@177..179 "by"
+        WHITESPACE@179..180 " "
+        PARAM@180..195
+          PARAM_VARIADIC@180..188
+            VARIADIC_KW@180..188 "variadic"
+          WHITESPACE@188..189 " "
+          ARRAY_TYPE@189..195
+            PATH_TYPE@189..192
+              PATH_REF@189..192
+                PATH_SEGMENT_REF@189..192
+                  INT_KW@189..192 "int"
+            WHITESPACE@192..193 " "
+            ARRAY_BOUND@193..195
+              L_BRACK@193..194 "["
+              R_BRACK@194..195 "]"
+      R_PAREN@195..196 ")"
+    WHITESPACE@196..197 " "
+    ATTRIBUTE_LIST@197..222
+      L_PAREN@197..198 "("
+      ATTRIBUTE_OPTION@198..208
+        ATTRIBUTE_NAME@198..203
+          IDENT@198..203 "sfunc"
+        WHITESPACE@203..204 " "
+        EQ@204..205 "="
+        WHITESPACE@205..206 " "
+        ATTRIBUTE_VALUE@206..208
+          PATH_TYPE@206..208
+            PATH_REF@206..208
+              PATH_SEGMENT_REF@206..208
+                IDENT@206..208 "sf"
+      COMMA@208..209 ","
+      WHITESPACE@209..210 " "
+      ATTRIBUTE_OPTION@210..221
+        ATTRIBUTE_NAME@210..215
+          IDENT@210..215 "stype"
+        WHITESPACE@215..216 " "
+        EQ@216..217 "="
+        WHITESPACE@217..218 " "
+        ATTRIBUTE_VALUE@218..221
+          PATH_TYPE@218..221
+            PATH_REF@218..221
+              PATH_SEGMENT_REF@218..221
+                INT_KW@218..221 "int"
+      R_PAREN@221..222 ")"
+    SEMICOLON@222..223 ";"
+  WHITESPACE@223..224 "\n"

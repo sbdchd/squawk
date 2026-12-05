@@ -1,0 +1,137 @@
+---
+source: crates/squawk_syntax/src/test.rs
+input_file: crates/squawk_syntax/test_data/validation/star_indirection.sql
+---
+SOURCE_FILE@0..94
+  SELECT@0..20
+    SELECT_CLAUSE@0..12
+      SELECT_KW@0..6 "select"
+      WHITESPACE@6..7 " "
+      TARGET_LIST@7..12
+        TARGET@7..12
+          FIELD_EXPR@7..12
+            FIELD_EXPR@7..10
+              NAME_REF@7..8
+                IDENT@7..8 "t"
+              DOT@8..9 "."
+              STAR@9..10 "*"
+            DOT@10..11 "."
+            NAME_REF@11..12
+              IDENT@11..12 "a"
+    WHITESPACE@12..13 " "
+    FROM_CLAUSE@13..19
+      FROM_KW@13..17 "from"
+      WHITESPACE@17..18 " "
+      RELATION_FROM_ITEM@18..19
+        RELATION_NAME_REF@18..19
+          PATH_REF@18..19
+            PATH_SEGMENT_REF@18..19
+              IDENT@18..19 "t"
+    SEMICOLON@19..20 ";"
+  WHITESPACE@20..22 "\n\n"
+  SELECT@22..43
+    SELECT_CLAUSE@22..35
+      SELECT_KW@22..28 "select"
+      WHITESPACE@28..29 " "
+      TARGET_LIST@29..35
+        TARGET@29..35
+          INDEX_EXPR@29..35
+            FIELD_EXPR@29..32
+              NAME_REF@29..30
+                IDENT@29..30 "t"
+              DOT@30..31 "."
+              STAR@31..32 "*"
+            L_BRACK@32..33 "["
+            LITERAL@33..34
+              INT_NUMBER@33..34 "1"
+            R_BRACK@34..35 "]"
+    WHITESPACE@35..36 " "
+    FROM_CLAUSE@36..42
+      FROM_KW@36..40 "from"
+      WHITESPACE@40..41 " "
+      RELATION_FROM_ITEM@41..42
+        RELATION_NAME_REF@41..42
+          PATH_REF@41..42
+            PATH_SEGMENT_REF@41..42
+              IDENT@41..42 "t"
+    SEMICOLON@42..43 ";"
+  WHITESPACE@43..45 "\n\n"
+  SELECT@45..68
+    SELECT_CLAUSE@45..60
+      SELECT_KW@45..51 "select"
+      WHITESPACE@51..52 " "
+      TARGET_LIST@52..60
+        TARGET@52..60
+          SLICE_EXPR@52..60
+            FIELD_EXPR@52..55
+              NAME_REF@52..53
+                IDENT@52..53 "t"
+              DOT@53..54 "."
+              STAR@54..55 "*"
+            L_BRACK@55..56 "["
+            LITERAL@56..57
+              INT_NUMBER@56..57 "1"
+            COLON@57..58 ":"
+            LITERAL@58..59
+              INT_NUMBER@58..59 "2"
+            R_BRACK@59..60 "]"
+    WHITESPACE@60..61 " "
+    FROM_CLAUSE@61..67
+      FROM_KW@61..65 "from"
+      WHITESPACE@65..66 " "
+      RELATION_FROM_ITEM@66..67
+        RELATION_NAME_REF@66..67
+          PATH_REF@66..67
+            PATH_SEGMENT_REF@66..67
+              IDENT@66..67 "t"
+    SEMICOLON@67..68 ";"
+  WHITESPACE@68..70 "\n\n"
+  UPDATE@70..93
+    UPDATE_KW@70..76 "update"
+    WHITESPACE@76..77 " "
+    RELATION_NAME@77..78
+      RELATION_NAME_REF@77..78
+        PATH_REF@77..78
+          PATH_SEGMENT_REF@77..78
+            IDENT@77..78 "t"
+    WHITESPACE@78..79 " "
+    SET_CLAUSE@79..92
+      SET_KW@79..82 "set"
+      WHITESPACE@82..83 " "
+      SET_COLUMN_LIST@83..92
+        SET_SINGLE_COLUMN@83..92
+          COLUMN_TARGET@83..84
+            COLUMN_NAME_REF@83..84
+              IDENT@83..84 "a"
+          WHITESPACE@84..85 " "
+          EQ@85..86 "="
+          WHITESPACE@86..87 " "
+          SET_EXPR@87..92
+            FIELD_EXPR@87..92
+              FIELD_EXPR@87..90
+                NAME_REF@87..88
+                  IDENT@87..88 "t"
+                DOT@88..89 "."
+                STAR@89..90 "*"
+              DOT@90..91 "."
+              NAME_REF@91..92
+                IDENT@91..92 "a"
+    SEMICOLON@92..93 ";"
+  WHITESPACE@93..94 "\n"
+
+error[syntax-error]: `*` can't be followed by a field or subscript
+  ╭▸ 
+1 │ select t.*.a from t;
+  ╰╴         ━
+error[syntax-error]: `*` can't be followed by a field or subscript
+  ╭▸ 
+3 │ select t.*[1] from t;
+  ╰╴         ━
+error[syntax-error]: `*` can't be followed by a field or subscript
+  ╭▸ 
+5 │ select t.*[1:2] from t;
+  ╰╴         ━
+error[syntax-error]: `*` can't be followed by a field or subscript
+  ╭▸ 
+7 │ update t set a = t.*.a;
+  ╰╴                   ━

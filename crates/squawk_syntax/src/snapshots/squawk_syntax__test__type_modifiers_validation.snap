@@ -2,7 +2,7 @@
 source: crates/squawk_syntax/src/test.rs
 input_file: crates/squawk_syntax/test_data/validation/type_modifiers.sql
 ---
-SOURCE_FILE@0..733
+SOURCE_FILE@0..1018
   COMMENT@0..5 "-- ok"
   WHITESPACE@5..6 "\n"
   SELECT@6..32
@@ -652,7 +652,256 @@ SOURCE_FILE@0..733
                     INT_NUMBER@729..730 "2"
               R_PAREN@730..731 ")"
     SEMICOLON@731..732 ";"
-  WHITESPACE@732..733 "\n"
+  WHITESPACE@732..734 "\n\n"
+  COMMENT@734..768 "-- keyword types with ..."
+  WHITESPACE@768..769 "\n"
+  SELECT@769..788
+    SELECT_CLAUSE@769..787
+      SELECT_KW@769..775 "select"
+      WHITESPACE@775..776 " "
+      TARGET_LIST@776..787
+        TARGET@776..787
+          CAST_EXPR@776..787
+            LITERAL@776..779
+              STRING@776..779 "'1'"
+            COLON_COLON@779..781
+              COLON@779..780 ":"
+              COLON@780..781 ":"
+            PATH_TYPE@781..787
+              PATH_REF@781..784
+                PATH_SEGMENT_REF@781..784
+                  INT_KW@781..784 "int"
+              ARG_LIST@784..787
+                L_PAREN@784..785 "("
+                ARG@785..786
+                  LITERAL@785..786
+                    INT_NUMBER@785..786 "5"
+                R_PAREN@786..787 ")"
+    SEMICOLON@787..788 ";"
+  WHITESPACE@788..789 "\n"
+  SELECT@789..812
+    SELECT_CLAUSE@789..811
+      SELECT_KW@789..795 "select"
+      WHITESPACE@795..796 " "
+      TARGET_LIST@796..811
+        TARGET@796..811
+          CAST_EXPR@796..811
+            LITERAL@796..799
+              STRING@796..799 "'1'"
+            COLON_COLON@799..801
+              COLON@799..800 ":"
+              COLON@800..801 ":"
+            PATH_TYPE@801..811
+              PATH_REF@801..808
+                PATH_SEGMENT_REF@801..808
+                  INTEGER_KW@801..808 "integer"
+              ARG_LIST@808..811
+                L_PAREN@808..809 "("
+                ARG@809..810
+                  LITERAL@809..810
+                    INT_NUMBER@809..810 "5"
+                R_PAREN@810..811 ")"
+    SEMICOLON@811..812 ";"
+  WHITESPACE@812..813 "\n"
+  SELECT@813..837
+    SELECT_CLAUSE@813..836
+      SELECT_KW@813..819 "select"
+      WHITESPACE@819..820 " "
+      TARGET_LIST@820..836
+        TARGET@820..836
+          CAST_EXPR@820..836
+            LITERAL@820..823
+              STRING@820..823 "'1'"
+            COLON_COLON@823..825
+              COLON@823..824 ":"
+              COLON@824..825 ":"
+            PATH_TYPE@825..836
+              PATH_REF@825..833
+                PATH_SEGMENT_REF@825..833
+                  SMALLINT_KW@825..833 "smallint"
+              ARG_LIST@833..836
+                L_PAREN@833..834 "("
+                ARG@834..835
+                  LITERAL@834..835
+                    INT_NUMBER@834..835 "5"
+                R_PAREN@835..836 ")"
+    SEMICOLON@836..837 ";"
+  WHITESPACE@837..838 "\n"
+  SELECT@838..860
+    SELECT_CLAUSE@838..859
+      SELECT_KW@838..844 "select"
+      WHITESPACE@844..845 " "
+      TARGET_LIST@845..859
+        TARGET@845..859
+          CAST_EXPR@845..859
+            LITERAL@845..848
+              STRING@845..848 "'1'"
+            COLON_COLON@848..850
+              COLON@848..849 ":"
+              COLON@849..850 ":"
+            PATH_TYPE@850..859
+              PATH_REF@850..856
+                PATH_SEGMENT_REF@850..856
+                  BIGINT_KW@850..856 "bigint"
+              ARG_LIST@856..859
+                L_PAREN@856..857 "("
+                ARG@857..858
+                  LITERAL@857..858
+                    INT_NUMBER@857..858 "5"
+                R_PAREN@858..859 ")"
+    SEMICOLON@859..860 ";"
+  WHITESPACE@860..861 "\n"
+  SELECT@861..881
+    SELECT_CLAUSE@861..880
+      SELECT_KW@861..867 "select"
+      WHITESPACE@867..868 " "
+      TARGET_LIST@868..880
+        TARGET@868..880
+          CAST_EXPR@868..880
+            LITERAL@868..871
+              STRING@868..871 "'1'"
+            COLON_COLON@871..873
+              COLON@871..872 ":"
+              COLON@872..873 ":"
+            PATH_TYPE@873..880
+              PATH_REF@873..877
+                PATH_SEGMENT_REF@873..877
+                  REAL_KW@873..877 "real"
+              ARG_LIST@877..880
+                L_PAREN@877..878 "("
+                ARG@878..879
+                  LITERAL@878..879
+                    INT_NUMBER@878..879 "5"
+                R_PAREN@879..880 ")"
+    SEMICOLON@880..881 ";"
+  WHITESPACE@881..882 "\n"
+  SELECT@882..905
+    SELECT_CLAUSE@882..904
+      SELECT_KW@882..888 "select"
+      WHITESPACE@888..889 " "
+      TARGET_LIST@889..904
+        TARGET@889..904
+          CAST_EXPR@889..904
+            LITERAL@889..892
+              STRING@889..892 "'1'"
+            COLON_COLON@892..894
+              COLON@892..893 ":"
+              COLON@893..894 ":"
+            PATH_TYPE@894..904
+              PATH_REF@894..901
+                PATH_SEGMENT_REF@894..901
+                  BOOLEAN_KW@894..901 "boolean"
+              ARG_LIST@901..904
+                L_PAREN@901..902 "("
+                ARG@902..903
+                  LITERAL@902..903
+                    INT_NUMBER@902..903 "1"
+                R_PAREN@903..904 ")"
+    SEMICOLON@904..905 ";"
+  WHITESPACE@905..906 "\n"
+  SELECT@906..926
+    SELECT_CLAUSE@906..925
+      SELECT_KW@906..912 "select"
+      WHITESPACE@912..913 " "
+      TARGET_LIST@913..925
+        TARGET@913..925
+          CAST_EXPR@913..925
+            LITERAL@913..916
+              STRING@913..916 "'1'"
+            COLON_COLON@916..918
+              COLON@916..917 ":"
+              COLON@917..918 ":"
+            PATH_TYPE@918..925
+              PATH_REF@918..922
+                PATH_SEGMENT_REF@918..922
+                  JSON_KW@918..922 "json"
+              ARG_LIST@922..925
+                L_PAREN@922..923 "("
+                ARG@923..924
+                  LITERAL@923..924
+                    INT_NUMBER@923..924 "1"
+                R_PAREN@924..925 ")"
+    SEMICOLON@925..926 ";"
+  WHITESPACE@926..928 "\n\n"
+  COMMENT@928..946 "-- float precision"
+  WHITESPACE@946..947 "\n"
+  SELECT@947..967
+    SELECT_CLAUSE@947..966
+      SELECT_KW@947..953 "select"
+      WHITESPACE@953..954 " "
+      TARGET_LIST@954..966
+        TARGET@954..966
+          CAST_EXPR@954..966
+            LITERAL@954..955
+              INT_NUMBER@954..955 "1"
+            COLON_COLON@955..957
+              COLON@955..956 ":"
+              COLON@956..957 ":"
+            PATH_TYPE@957..966
+              PATH_REF@957..962
+                PATH_SEGMENT_REF@957..962
+                  FLOAT_KW@957..962 "float"
+              ARG_LIST@962..966
+                L_PAREN@962..963 "("
+                ARG@963..965
+                  LITERAL@963..965
+                    INT_NUMBER@963..965 "54"
+                R_PAREN@965..966 ")"
+    SEMICOLON@966..967 ";"
+  WHITESPACE@967..968 "\n"
+  SELECT@968..987
+    SELECT_CLAUSE@968..986
+      SELECT_KW@968..974 "select"
+      WHITESPACE@974..975 " "
+      TARGET_LIST@975..986
+        TARGET@975..986
+          CAST_EXPR@975..986
+            LITERAL@975..976
+              INT_NUMBER@975..976 "1"
+            COLON_COLON@976..978
+              COLON@976..977 ":"
+              COLON@977..978 ":"
+            PATH_TYPE@978..986
+              PATH_REF@978..983
+                PATH_SEGMENT_REF@978..983
+                  FLOAT_KW@978..983 "float"
+              ARG_LIST@983..986
+                L_PAREN@983..984 "("
+                ARG@984..985
+                  LITERAL@984..985
+                    INT_NUMBER@984..985 "0"
+                R_PAREN@985..986 ")"
+    SEMICOLON@986..987 ";"
+  WHITESPACE@987..988 "\n"
+  CREATE_TABLE@988..1017
+    CREATE_KW@988..994 "create"
+    WHITESPACE@994..995 " "
+    TABLE_KW@995..1000 "table"
+    WHITESPACE@1000..1001 " "
+    TABLE_NAME@1001..1002
+      PATH@1001..1002
+        PATH_SEGMENT@1001..1002
+          IDENT@1001..1002 "t"
+    WHITESPACE@1002..1003 " "
+    TABLE_ARG_LIST@1003..1016
+      L_PAREN@1003..1004 "("
+      COLUMN@1004..1015
+        COLUMN_NAME@1004..1005
+          IDENT@1004..1005 "a"
+        WHITESPACE@1005..1006 " "
+        PATH_TYPE@1006..1015
+          PATH_REF@1006..1011
+            PATH_SEGMENT_REF@1006..1011
+              FLOAT_KW@1006..1011 "float"
+          ARG_LIST@1011..1015
+            L_PAREN@1011..1012 "("
+            ARG@1012..1014
+              LITERAL@1012..1014
+                INT_NUMBER@1012..1014 "60"
+            R_PAREN@1014..1015 ")"
+      R_PAREN@1015..1016 ")"
+    SEMICOLON@1016..1017 ";"
+  WHITESPACE@1017..1018 "\n"
 
 error[syntax-error]: type modifier cannot have parameter name
    ╭▸ 
@@ -722,3 +971,43 @@ error[syntax-error]: expected unsigned integer literal
    ╭▸ 
 28 │ select interval''hour to second(->>2);
    ╰╴                                ━
+error[syntax-error]: `int` doesn't take type modifiers
+   ╭▸ 
+31 │ select '1'::int(5);
+   ╰╴               ━━━
+error[syntax-error]: `integer` doesn't take type modifiers
+   ╭▸ 
+32 │ select '1'::integer(5);
+   ╰╴                   ━━━
+error[syntax-error]: `smallint` doesn't take type modifiers
+   ╭▸ 
+33 │ select '1'::smallint(5);
+   ╰╴                    ━━━
+error[syntax-error]: `bigint` doesn't take type modifiers
+   ╭▸ 
+34 │ select '1'::bigint(5);
+   ╰╴                  ━━━
+error[syntax-error]: `real` doesn't take type modifiers
+   ╭▸ 
+35 │ select '1'::real(5);
+   ╰╴                ━━━
+error[syntax-error]: `boolean` doesn't take type modifiers
+   ╭▸ 
+36 │ select '1'::boolean(1);
+   ╰╴                   ━━━
+error[syntax-error]: `json` doesn't take type modifiers
+   ╭▸ 
+37 │ select '1'::json(1);
+   ╰╴                ━━━
+error[syntax-error]: `float` precision must be between 1 and 53
+   ╭▸ 
+40 │ select 1::float(54);
+   ╰╴                ━━
+error[syntax-error]: `float` precision must be between 1 and 53
+   ╭▸ 
+41 │ select 1::float(0);
+   ╰╴                ━
+error[syntax-error]: `float` precision must be between 1 and 53
+   ╭▸ 
+42 │ create table t (a float(60));
+   ╰╴                        ━━

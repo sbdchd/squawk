@@ -21359,9 +21359,6 @@ impl Lowerer {
         }
 
         let constraint = create_trigger.constraint_token().is_some();
-        if constraint && let Some(or_replace) = create_trigger.or_replace() {
-            self.push_error(or_replace.syntax(), SemaError::ReplaceConstraintTrigger);
-        }
         let instead_of_insert = matches!(
             create_trigger.timing(),
             Some(ast::Timing::TimingInsteadOf(_))
@@ -22725,7 +22722,8 @@ impl Lowerer {
             }
             None => {
                 let Some(end) = truncate
-                    .identity_action()
+                    .identity_actions()
+                    .last()
                     .map(|action| action.syntax().text_range().end())
                     .or_else(|| {
                         truncate

@@ -1441,19 +1441,8 @@ SOURCE_FILE
             PATH_SEGMENT_REF
               INT_KW "int"
         WHITESPACE " "
-        CHECK_CONSTRAINT
-          CHECK_KW "check"
-          WHITESPACE " "
-          L_PAREN "("
-          BIN_EXPR
-            NAME_REF
-              IDENT "a"
-            WHITESPACE " "
-            R_ANGLE ">"
-            WHITESPACE " "
-            LITERAL
-              INT_NUMBER "10"
-          R_PAREN ")"
+        UNIQUE_CONSTRAINT
+          UNIQUE_KW "unique"
           WHITESPACE " "
           DEFERRABLE_CONSTRAINT_OPTION
             DEFERRABLE_KW "deferrable"
@@ -1468,10 +1457,10 @@ SOURCE_FILE
             PATH_SEGMENT_REF
               INT_KW "int"
         WHITESPACE " "
-        NOT_NULL_CONSTRAINT
-          NOT_KW "not"
+        PRIMARY_KEY_CONSTRAINT
+          PRIMARY_KW "primary"
           WHITESPACE " "
-          NULL_KW "null"
+          KEY_KW "key"
           WHITESPACE " "
           NOT_DEFERRABLE_CONSTRAINT_OPTION
             NOT_KW "not"
@@ -1488,15 +1477,21 @@ SOURCE_FILE
             PATH_SEGMENT_REF
               INT_KW "int"
         WHITESPACE " "
-        NOT_NULL_CONSTRAINT
-          NOT_KW "not"
+        REFERENCES_CONSTRAINT
+          REFERENCES_KW "references"
           WHITESPACE " "
-          NULL_KW "null"
+          TABLE_NAME_REF
+            PATH_REF
+              PATH_SEGMENT_REF
+                IDENT "u"
           WHITESPACE " "
           INITIALLY_DEFERRED_CONSTRAINT_OPTION
             INITIALLY_KW "initially"
             WHITESPACE " "
             DEFERRED_KW "deferred"
+          WHITESPACE " "
+          DEFERRABLE_CONSTRAINT_OPTION
+            DEFERRABLE_KW "deferrable"
       COMMA ","
       WHITESPACE "\n  "
       COLUMN
@@ -1508,10 +1503,8 @@ SOURCE_FILE
             PATH_SEGMENT_REF
               INT_KW "int"
         WHITESPACE " "
-        NOT_NULL_CONSTRAINT
-          NOT_KW "not"
-          WHITESPACE " "
-          NULL_KW "null"
+        UNIQUE_CONSTRAINT
+          UNIQUE_KW "unique"
           WHITESPACE " "
           INITIALLY_IMMEDIATE_CONSTRAINT_OPTION
             INITIALLY_KW "initially"

@@ -28404,8 +28404,8 @@ impl Truncate {
         support::child(&self.syntax)
     }
     #[inline]
-    pub fn identity_action(&self) -> Option<IdentityAction> {
-        support::child(&self.syntax)
+    pub fn identity_actions(&self) -> AstChildren<IdentityAction> {
+        support::children(&self.syntax)
     }
     #[inline]
     pub fn table_list(&self) -> Option<TableList> {

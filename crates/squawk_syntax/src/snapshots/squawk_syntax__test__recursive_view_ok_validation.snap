@@ -1,0 +1,64 @@
+---
+source: crates/squawk_syntax/src/test.rs
+input_file: crates/squawk_syntax/test_data/validation/recursive_view_ok.sql
+---
+SOURCE_FILE@0..87
+  CREATE_VIEW@0..40
+    CREATE_KW@0..6 "create"
+    WHITESPACE@6..7 " "
+    RECURSIVE_KW@7..16 "recursive"
+    WHITESPACE@16..17 " "
+    VIEW_KW@17..21 "view"
+    WHITESPACE@21..22 " "
+    VIEW@22..23
+      PATH@22..23
+        PATH_SEGMENT@22..23
+          IDENT@22..23 "v"
+    WHITESPACE@23..24 " "
+    COLUMN_LIST@24..27
+      L_PAREN@24..25 "("
+      COLUMN_NAME@25..26
+        IDENT@25..26 "n"
+      R_PAREN@26..27 ")"
+    WHITESPACE@27..28 " "
+    AS_KW@28..30 "as"
+    WHITESPACE@30..31 " "
+    SELECT@31..39
+      SELECT_CLAUSE@31..39
+        SELECT_KW@31..37 "select"
+        WHITESPACE@37..38 " "
+        TARGET_LIST@38..39
+          TARGET@38..39
+            LITERAL@38..39
+              INT_NUMBER@38..39 "1"
+    SEMICOLON@39..40 ";"
+  WHITESPACE@40..42 "\n\n"
+  CREATE_VIEW@42..86
+    CREATE_KW@42..48 "create"
+    WHITESPACE@48..49 " "
+    VIEW_KW@49..53 "view"
+    WHITESPACE@53..54 " "
+    VIEW@54..55
+      PATH@54..55
+        PATH_SEGMENT@54..55
+          IDENT@54..55 "v"
+    WHITESPACE@55..56 " "
+    AS_KW@56..58 "as"
+    WHITESPACE@58..59 " "
+    SELECT@59..67
+      SELECT_CLAUSE@59..67
+        SELECT_KW@59..65 "select"
+        WHITESPACE@65..66 " "
+        TARGET_LIST@66..67
+          TARGET@66..67
+            LITERAL@66..67
+              INT_NUMBER@66..67 "1"
+    WHITESPACE@67..68 " "
+    WITH_CHECK_OPTION@68..85
+      WITH_KW@68..72 "with"
+      WHITESPACE@72..73 " "
+      CHECK_KW@73..78 "check"
+      WHITESPACE@78..79 " "
+      OPTION_KW@79..85 "option"
+    SEMICOLON@85..86 ";"
+  WHITESPACE@86..87 "\n"

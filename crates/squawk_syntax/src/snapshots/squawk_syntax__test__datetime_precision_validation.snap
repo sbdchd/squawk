@@ -1,0 +1,140 @@
+---
+source: crates/squawk_syntax/src/test.rs
+input_file: crates/squawk_syntax/test_data/validation/datetime_precision.sql
+---
+SOURCE_FILE@0..181
+  SELECT@0..25
+    SELECT_CLAUSE@0..24
+      SELECT_KW@0..6 "select"
+      WHITESPACE@6..7 " "
+      TARGET_LIST@7..24
+        TARGET@7..24
+          CALL_EXPR@7..24
+            NAME_REF@7..19
+              CURRENT_TIME_KW@7..19 "current_time"
+            ARG_LIST@19..24
+              L_PAREN@19..20 "("
+              ARG@20..23
+                LITERAL@20..23
+                  NUMERIC_NUMBER@20..23 "1.5"
+              R_PAREN@23..24 ")"
+    SEMICOLON@24..25 ";"
+  WHITESPACE@25..27 "\n\n"
+  SELECT@27..49
+    SELECT_CLAUSE@27..48
+      SELECT_KW@27..33 "select"
+      WHITESPACE@33..34 " "
+      TARGET_LIST@34..48
+        TARGET@34..48
+          CALL_EXPR@34..48
+            NAME_REF@34..43
+              LOCALTIME_KW@34..43 "localtime"
+            ARG_LIST@43..48
+              L_PAREN@43..44 "("
+              ARG@44..47
+                LITERAL@44..47
+                  STRING@44..47 "'1'"
+              R_PAREN@47..48 ")"
+    SEMICOLON@48..49 ";"
+  WHITESPACE@49..51 "\n\n"
+  SELECT@51..83
+    SELECT_CLAUSE@51..82
+      SELECT_KW@51..57 "select"
+      WHITESPACE@57..58 " "
+      TARGET_LIST@58..82
+        TARGET@58..82
+          CALL_EXPR@58..82
+            NAME_REF@58..75
+              CURRENT_TIMESTAMP_KW@58..75 "current_timestamp"
+            ARG_LIST@75..82
+              L_PAREN@75..76 "("
+              ARG@76..81
+                BIN_EXPR@76..81
+                  LITERAL@76..77
+                    INT_NUMBER@76..77 "1"
+                  WHITESPACE@77..78 " "
+                  PLUS@78..79 "+"
+                  WHITESPACE@79..80 " "
+                  LITERAL@80..81
+                    INT_NUMBER@80..81 "1"
+              R_PAREN@81..82 ")"
+    SEMICOLON@82..83 ";"
+  WHITESPACE@83..85 "\n\n"
+  SELECT@85..113
+    SELECT_CLAUSE@85..112
+      SELECT_KW@85..91 "select"
+      WHITESPACE@91..92 " "
+      TARGET_LIST@92..112
+        TARGET@92..112
+          CALL_EXPR@92..112
+            NAME_REF@92..106
+              LOCALTIMESTAMP_KW@92..106 "localtimestamp"
+            ARG_LIST@106..112
+              L_PAREN@106..107 "("
+              ARG@107..111
+                LITERAL@107..111
+                  NULL_KW@107..111 "null"
+              R_PAREN@111..112 ")"
+    SEMICOLON@112..113 ";"
+  WHITESPACE@113..115 "\n\n"
+  SELECT@115..141
+    SELECT_CLAUSE@115..140
+      SELECT_KW@115..121 "select"
+      WHITESPACE@121..122 " "
+      TARGET_LIST@122..140
+        TARGET@122..140
+          CALL_EXPR@122..140
+            NAME_REF@122..136
+              LOCALTIMESTAMP_KW@122..136 "localtimestamp"
+            ARG_LIST@136..140
+              L_PAREN@136..137 "("
+              ARG@137..139
+                PREFIX_EXPR@137..139
+                  MINUS@137..138 "-"
+                  LITERAL@138..139
+                    INT_NUMBER@138..139 "1"
+              R_PAREN@139..140 ")"
+    SEMICOLON@140..141 ";"
+  WHITESPACE@141..143 "\n\n"
+  SELECT@143..180
+    SELECT_CLAUSE@143..179
+      SELECT_KW@143..149 "select"
+      WHITESPACE@149..150 " "
+      TARGET_LIST@150..179
+        TARGET@150..179
+          CALL_EXPR@150..179
+            NAME_REF@150..167
+              CURRENT_TIMESTAMP_KW@150..167 "current_timestamp"
+            ARG_LIST@167..179
+              L_PAREN@167..168 "("
+              ARG@168..178
+                LITERAL@168..178
+                  INT_NUMBER@168..178 "2147483648"
+              R_PAREN@178..179 ")"
+    SEMICOLON@179..180 ";"
+  WHITESPACE@180..181 "\n"
+
+error[syntax-error]: expected an integer precision
+  ╭▸ 
+1 │ select current_time(1.5);
+  ╰╴                   ━━━━━
+error[syntax-error]: expected an integer precision
+  ╭▸ 
+3 │ select localtime('1');
+  ╰╴                ━━━━━
+error[syntax-error]: expected an integer precision
+  ╭▸ 
+5 │ select current_timestamp(1 + 1);
+  ╰╴                        ━━━━━━━
+error[syntax-error]: expected an integer precision
+  ╭▸ 
+7 │ select localtimestamp(null);
+  ╰╴                     ━━━━━━
+error[syntax-error]: expected an integer precision
+  ╭▸ 
+9 │ select localtimestamp(-1);
+  ╰╴                     ━━━━
+error[syntax-error]: expected an integer precision
+   ╭▸ 
+11 │ select current_timestamp(2147483648);
+   ╰╴                        ━━━━━━━━━━━━

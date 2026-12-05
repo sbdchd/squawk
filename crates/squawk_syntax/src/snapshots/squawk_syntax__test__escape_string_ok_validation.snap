@@ -1,0 +1,72 @@
+---
+source: crates/squawk_syntax/src/test.rs
+input_file: crates/squawk_syntax/test_data/validation/escape_string_ok.sql
+---
+SOURCE_FILE@0..150
+  SELECT@0..56
+    SELECT_CLAUSE@0..55
+      SELECT_KW@0..6 "select"
+      WHITESPACE@6..7 " "
+      TARGET_LIST@7..55
+        TARGET@7..18
+          LITERAL@7..18
+            ESC_STRING@7..18 "e'\\303\\251'"
+        COMMA@18..19 ","
+        WHITESPACE@19..20 " "
+        TARGET@20..31
+          LITERAL@20..31
+            ESC_STRING@20..31 "e'\\xc3\\xa9'"
+        COMMA@31..32 ","
+        WHITESPACE@32..33 " "
+        TARGET@33..40
+          LITERAL@33..40
+            ESC_STRING@33..40 "e'\\177'"
+        COMMA@40..41 ","
+        WHITESPACE@41..42 " "
+        TARGET@42..47
+          LITERAL@42..47
+            ESC_STRING@42..47 "e'\\x'"
+        COMMA@47..48 ","
+        WHITESPACE@48..49 " "
+        TARGET@49..55
+          LITERAL@49..55
+            ESC_STRING@49..55 "e'\\\\x'"
+    SEMICOLON@55..56 ";"
+  WHITESPACE@56..58 "\n\n"
+  SELECT@58..94
+    SELECT_CLAUSE@58..93
+      SELECT_KW@58..64 "select"
+      WHITESPACE@64..65 " "
+      TARGET_LIST@65..93
+        TARGET@65..72
+          LITERAL@65..72
+            ESC_STRING@65..72 "e'😀'"
+        COMMA@72..73 ","
+        WHITESPACE@73..74 " "
+        TARGET@74..93
+          LITERAL@74..93
+            ESC_STRING@74..93 "e'\\uD83D\\U0000DE00'"
+    SEMICOLON@93..94 ";"
+  WHITESPACE@94..96 "\n\n"
+  SELECT@96..123
+    SELECT_CLAUSE@96..122
+      SELECT_KW@96..102 "select"
+      WHITESPACE@102..103 " "
+      TARGET_LIST@103..122
+        TARGET@103..122
+          LITERAL@103..122
+            ESC_STRING@103..122 "e'it''s \\'quoted\\''"
+    SEMICOLON@122..123 ";"
+  WHITESPACE@123..125 "\n\n"
+  SELECT@125..149
+    SELECT_CLAUSE@125..148
+      SELECT_KW@125..131 "select"
+      WHITESPACE@131..132 " "
+      TARGET_LIST@132..148
+        TARGET@132..148
+          LITERAL@132..148
+            ESC_STRING@132..139 "e'\\xc3'"
+            WHITESPACE@139..142 "\n  "
+            STRING@142..148 "'\\xa9'"
+    SEMICOLON@148..149 ";"
+  WHITESPACE@149..150 "\n"

@@ -1404,7 +1404,7 @@ TableList =
 
 Truncate =
   'truncate' 'table'? TableList
-  IdentityAction?
+  identity_actions:IdentityAction*
   DropBehavior? ';'?
 
 IdentityAction =

@@ -81,9 +81,9 @@ mod test {
         assert_snapshot!(
             apply_code_action(
                 rewrite_xmlexists_as_function_call,
-                "select xmlexists(path passing xmlexists(inner_path pass$0ing document)::xml) FILTER (WHERE ok);",
+                "select xmlexists(path passing (xmlexists(inner_path pass$0ing document)::xml)) FILTER (WHERE ok);",
             ),
-            @"select xmlexists(path passing pg_catalog.xmlexists(inner_path, document)::xml) FILTER (WHERE ok);"
+            @"select xmlexists(path passing (pg_catalog.xmlexists(inner_path, document)::xml)) FILTER (WHERE ok);"
         );
     }
 

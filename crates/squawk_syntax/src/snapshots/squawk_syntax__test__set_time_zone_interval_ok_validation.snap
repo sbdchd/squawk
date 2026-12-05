@@ -1,0 +1,105 @@
+---
+source: crates/squawk_syntax/src/test.rs
+input_file: crates/squawk_syntax/test_data/validation/set_time_zone_interval_ok.sql
+---
+SOURCE_FILE@0..186
+  SET@0..32
+    SET_KW@0..3 "set"
+    WHITESPACE@3..4 " "
+    SET_TIME_ZONE@4..31
+      TIME_KW@4..8 "time"
+      WHITESPACE@8..9 " "
+      ZONE_KW@9..13 "zone"
+      WHITESPACE@13..14 " "
+      CAST_EXPR@14..31
+        INTERVAL_TYPE@14..22
+          INTERVAL_KW@14..22 "interval"
+        WHITESPACE@22..23 " "
+        LITERAL@23..26
+          STRING@23..26 "'1'"
+        WHITESPACE@26..27 " "
+        INTERVAL_HOUR@27..31
+          HOUR_KW@27..31 "hour"
+    SEMICOLON@31..32 ";"
+  WHITESPACE@32..34 "\n\n"
+  SET@34..68
+    SET_KW@34..37 "set"
+    WHITESPACE@37..38 " "
+    SET_TIME_ZONE@38..67
+      TIME_KW@38..42 "time"
+      WHITESPACE@42..43 " "
+      ZONE_KW@43..47 "zone"
+      WHITESPACE@47..48 " "
+      CAST_EXPR@48..67
+        INTERVAL_TYPE@48..56
+          INTERVAL_KW@48..56 "interval"
+        WHITESPACE@56..57 " "
+        LITERAL@57..60
+          STRING@57..60 "'1'"
+        WHITESPACE@60..61 " "
+        INTERVAL_MINUTE@61..67
+          MINUTE_KW@61..67 "minute"
+    SEMICOLON@67..68 ";"
+  WHITESPACE@68..70 "\n\n"
+  SET@70..112
+    SET_KW@70..73 "set"
+    WHITESPACE@73..74 " "
+    SET_TIME_ZONE@74..111
+      TIME_KW@74..78 "time"
+      WHITESPACE@78..79 " "
+      ZONE_KW@79..83 "zone"
+      WHITESPACE@83..84 " "
+      CAST_EXPR@84..111
+        INTERVAL_TYPE@84..92
+          INTERVAL_KW@84..92 "interval"
+        WHITESPACE@92..93 " "
+        LITERAL@93..96
+          STRING@93..96 "'1'"
+        WHITESPACE@96..97 " "
+        INTERVAL_MINUTE@97..111
+          HOUR_KW@97..101 "hour"
+          WHITESPACE@101..102 " "
+          TO_KW@102..104 "to"
+          WHITESPACE@104..105 " "
+          MINUTE_KW@105..111 "minute"
+    SEMICOLON@111..112 ";"
+  WHITESPACE@112..114 "\n\n"
+  SET@114..141
+    SET_KW@114..117 "set"
+    WHITESPACE@117..118 " "
+    SET_TIME_ZONE@118..140
+      TIME_KW@118..122 "time"
+      WHITESPACE@122..123 " "
+      ZONE_KW@123..127 "zone"
+      WHITESPACE@127..128 " "
+      CAST_EXPR@128..140
+        INTERVAL_TYPE@128..136
+          INTERVAL_KW@128..136 "interval"
+        WHITESPACE@136..137 " "
+        LITERAL@137..140
+          STRING@137..140 "'1'"
+    SEMICOLON@140..141 ";"
+  WHITESPACE@141..143 "\n\n"
+  SET@143..163
+    SET_KW@143..146 "set"
+    WHITESPACE@146..147 " "
+    SET_TIME_ZONE@147..162
+      TIME_KW@147..151 "time"
+      WHITESPACE@151..152 " "
+      ZONE_KW@152..156 "zone"
+      WHITESPACE@156..157 " "
+      LITERAL@157..162
+        STRING@157..162 "'UTC'"
+    SEMICOLON@162..163 ";"
+  WHITESPACE@163..165 "\n\n"
+  SET@165..185
+    SET_KW@165..168 "set"
+    WHITESPACE@168..169 " "
+    SET_TIME_ZONE@169..184
+      TIME_KW@169..173 "time"
+      WHITESPACE@173..174 " "
+      ZONE_KW@174..178 "zone"
+      WHITESPACE@178..179 " "
+      LOCAL_KW@179..184 "local"
+    SEMICOLON@184..185 ";"
+  WHITESPACE@185..186 "\n"

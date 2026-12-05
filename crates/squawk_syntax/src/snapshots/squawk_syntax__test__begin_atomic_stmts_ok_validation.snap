@@ -1,0 +1,272 @@
+---
+source: crates/squawk_syntax/src/test.rs
+input_file: crates/squawk_syntax/test_data/validation/begin_atomic_stmts_ok.sql
+---
+SOURCE_FILE@0..348
+  CREATE_FUNCTION@0..273
+    CREATE_KW@0..6 "create"
+    WHITESPACE@6..7 " "
+    FUNCTION_KW@7..15 "function"
+    WHITESPACE@15..16 " "
+    FUNCTION_NAME@16..17
+      PATH@16..17
+        PATH_SEGMENT@16..17
+          IDENT@16..17 "f"
+    PARAM_LIST@17..19
+      L_PAREN@17..18 "("
+      R_PAREN@18..19 ")"
+    WHITESPACE@19..20 " "
+    RET_TYPE@20..31
+      RETURNS_KW@20..27 "returns"
+      WHITESPACE@27..28 " "
+      PATH_TYPE@28..31
+        PATH_REF@28..31
+          PATH_SEGMENT_REF@28..31
+            INT_KW@28..31 "int"
+    WHITESPACE@31..32 " "
+    FUNC_OPTION_LIST@32..44
+      LANGUAGE_FUNC_OPTION@32..44
+        LANGUAGE_KW@32..40 "language"
+        WHITESPACE@40..41 " "
+        LANGUAGE_REF@41..44
+          SQL_KW@41..44 "sql"
+    WHITESPACE@44..45 " "
+    ATOMIC_BODY@45..272
+      BEGIN_KW@45..50 "begin"
+      WHITESPACE@50..51 " "
+      ATOMIC_KW@51..57 "atomic"
+      WHITESPACE@57..58 " "
+      INSERT@58..83
+        INSERT_KW@58..64 "insert"
+        WHITESPACE@64..65 " "
+        INTO_KW@65..69 "into"
+        WHITESPACE@69..70 " "
+        RELATION_NAME_REF@70..71
+          PATH_REF@70..71
+            PATH_SEGMENT_REF@70..71
+              IDENT@70..71 "t"
+        WHITESPACE@71..72 " "
+        VALUES@72..82
+          VALUES_KW@72..78 "values"
+          WHITESPACE@78..79 " "
+          ROW_LIST@79..82
+            ROW@79..82
+              L_PAREN@79..80 "("
+              LITERAL@80..81
+                INT_NUMBER@80..81 "1"
+              R_PAREN@81..82 ")"
+        SEMICOLON@82..83 ";"
+      WHITESPACE@83..84 " "
+      MERGE@84..144
+        MERGE_KW@84..89 "merge"
+        WHITESPACE@89..90 " "
+        INTO_KW@90..94 "into"
+        WHITESPACE@94..95 " "
+        TABLE_RELATION_NAME@95..96
+          TABLE_NAME_REF@95..96
+            PATH_REF@95..96
+              PATH_SEGMENT_REF@95..96
+                IDENT@95..96 "t"
+        WHITESPACE@96..97 " "
+        USING_ON_CLAUSE@97..114
+          USING_KW@97..102 "using"
+          WHITESPACE@102..103 " "
+          RELATION_FROM_ITEM@103..106
+            RELATION_NAME_REF@103..104
+              PATH_REF@103..104
+                PATH_SEGMENT_REF@103..104
+                  IDENT@103..104 "t"
+            WHITESPACE@104..105 " "
+            FROM_ALIAS@105..106
+              TABLE_ALIAS@105..106
+                IDENT@105..106 "s"
+          WHITESPACE@106..107 " "
+          ON_CLAUSE@107..114
+            ON_KW@107..109 "on"
+            WHITESPACE@109..110 " "
+            LITERAL@110..114
+              TRUE_KW@110..114 "true"
+        WHITESPACE@114..115 " "
+        MERGE_WHEN_MATCHED@115..143
+          WHEN_KW@115..119 "when"
+          WHITESPACE@119..120 " "
+          MATCHED_KW@120..127 "matched"
+          WHITESPACE@127..128 " "
+          THEN_KW@128..132 "then"
+          WHITESPACE@132..133 " "
+          MERGE_DO_NOTHING@133..143
+            DO_KW@133..135 "do"
+            WHITESPACE@135..136 " "
+            NOTHING_KW@136..143 "nothing"
+        SEMICOLON@143..144 ";"
+      WHITESPACE@144..145 " "
+      SELECT@145..175
+        WITH_CLAUSE@145..165
+          WITH_KW@145..149 "with"
+          WHITESPACE@149..150 " "
+          WITH_TABLE@150..165
+            CTE_NAME@150..151
+              IDENT@150..151 "x"
+            WHITESPACE@151..152 " "
+            AS_KW@152..154 "as"
+            WHITESPACE@154..155 " "
+            L_PAREN@155..156 "("
+            SELECT@156..164
+              SELECT_CLAUSE@156..164
+                SELECT_KW@156..162 "select"
+                WHITESPACE@162..163 " "
+                TARGET_LIST@163..164
+                  TARGET@163..164
+                    LITERAL@163..164
+                      INT_NUMBER@163..164 "1"
+            R_PAREN@164..165 ")"
+        WHITESPACE@165..166 " "
+        SELECT_CLAUSE@166..174
+          SELECT_KW@166..172 "select"
+          WHITESPACE@172..173 " "
+          TARGET_LIST@173..174
+            TARGET@173..174
+              LITERAL@173..174
+                INT_NUMBER@173..174 "1"
+        SEMICOLON@174..175 ";"
+      WHITESPACE@175..176 " "
+      PAREN_SELECT@176..187
+        L_PAREN@176..177 "("
+        SELECT@177..185
+          SELECT_CLAUSE@177..185
+            SELECT_KW@177..183 "select"
+            WHITESPACE@183..184 " "
+            TARGET_LIST@184..185
+              TARGET@184..185
+                LITERAL@184..185
+                  INT_NUMBER@184..185 "1"
+        R_PAREN@185..186 ")"
+        SEMICOLON@186..187 ";"
+      WHITESPACE@187..188 " "
+      VALUES@188..199
+        VALUES_KW@188..194 "values"
+        WHITESPACE@194..195 " "
+        ROW_LIST@195..198
+          ROW@195..198
+            L_PAREN@195..196 "("
+            LITERAL@196..197
+              INT_NUMBER@196..197 "1"
+            R_PAREN@197..198 ")"
+        SEMICOLON@198..199 ";"
+      WHITESPACE@199..200 " "
+      TABLE@200..208
+        TABLE_KW@200..205 "table"
+        WHITESPACE@205..206 " "
+        RELATION_NAME@206..207
+          RELATION_NAME_REF@206..207
+            PATH_REF@206..207
+              PATH_SEGMENT_REF@206..207
+                IDENT@206..207 "t"
+        SEMICOLON@207..208 ";"
+      WHITESPACE@208..209 " "
+      UPDATE@209..228
+        UPDATE_KW@209..215 "update"
+        WHITESPACE@215..216 " "
+        RELATION_NAME@216..217
+          RELATION_NAME_REF@216..217
+            PATH_REF@216..217
+              PATH_SEGMENT_REF@216..217
+                IDENT@216..217 "t"
+        WHITESPACE@217..218 " "
+        SET_CLAUSE@218..227
+          SET_KW@218..221 "set"
+          WHITESPACE@221..222 " "
+          SET_COLUMN_LIST@222..227
+            SET_SINGLE_COLUMN@222..227
+              COLUMN_TARGET@222..223
+                COLUMN_NAME_REF@222..223
+                  IDENT@222..223 "a"
+              WHITESPACE@223..224 " "
+              EQ@224..225 "="
+              WHITESPACE@225..226 " "
+              SET_EXPR@226..227
+                LITERAL@226..227
+                  INT_NUMBER@226..227 "1"
+        SEMICOLON@227..228 ";"
+      WHITESPACE@228..229 " "
+      DELETE@229..243
+        DELETE_KW@229..235 "delete"
+        WHITESPACE@235..236 " "
+        FROM_KW@236..240 "from"
+        WHITESPACE@240..241 " "
+        RELATION_NAME@241..242
+          RELATION_NAME_REF@241..242
+            PATH_REF@241..242
+              PATH_SEGMENT_REF@241..242
+                IDENT@241..242 "t"
+        SEMICOLON@242..243 ";"
+      WHITESPACE@243..244 " "
+      COMPOUND_SELECT@244..268
+        SELECT@244..252
+          SELECT_CLAUSE@244..252
+            SELECT_KW@244..250 "select"
+            WHITESPACE@250..251 " "
+            TARGET_LIST@251..252
+              TARGET@251..252
+                LITERAL@251..252
+                  INT_NUMBER@251..252 "1"
+        WHITESPACE@252..253 " "
+        UNION@253..258
+          UNION_KW@253..258 "union"
+        WHITESPACE@258..259 " "
+        SELECT@259..267
+          SELECT_CLAUSE@259..267
+            SELECT_KW@259..265 "select"
+            WHITESPACE@265..266 " "
+            TARGET_LIST@266..267
+              TARGET@266..267
+                LITERAL@266..267
+                  INT_NUMBER@266..267 "2"
+        SEMICOLON@267..268 ";"
+      WHITESPACE@268..269 " "
+      END_KW@269..272 "end"
+    SEMICOLON@272..273 ";"
+  WHITESPACE@273..275 "\n\n"
+  CREATE_FUNCTION@275..347
+    CREATE_KW@275..281 "create"
+    WHITESPACE@281..282 " "
+    FUNCTION_KW@282..290 "function"
+    WHITESPACE@290..291 " "
+    FUNCTION_NAME@291..292
+      PATH@291..292
+        PATH_SEGMENT@291..292
+          IDENT@291..292 "f"
+    PARAM_LIST@292..294
+      L_PAREN@292..293 "("
+      R_PAREN@293..294 ")"
+    WHITESPACE@294..295 " "
+    RET_TYPE@295..306
+      RETURNS_KW@295..302 "returns"
+      WHITESPACE@302..303 " "
+      PATH_TYPE@303..306
+        PATH_REF@303..306
+          PATH_SEGMENT_REF@303..306
+            INT_KW@303..306 "int"
+    WHITESPACE@306..307 " "
+    FUNC_OPTION_LIST@307..319
+      LANGUAGE_FUNC_OPTION@307..319
+        LANGUAGE_KW@307..315 "language"
+        WHITESPACE@315..316 " "
+        LANGUAGE_REF@316..319
+          SQL_KW@316..319 "sql"
+    WHITESPACE@319..320 " "
+    ATOMIC_BODY@320..346
+      BEGIN_KW@320..325 "begin"
+      WHITESPACE@325..326 " "
+      ATOMIC_KW@326..332 "atomic"
+      WHITESPACE@332..333 " "
+      RETURN_STMT@333..342
+        RETURN_KW@333..339 "return"
+        WHITESPACE@339..340 " "
+        LITERAL@340..341
+          INT_NUMBER@340..341 "1"
+        SEMICOLON@341..342 ";"
+      WHITESPACE@342..343 " "
+      END_KW@343..346 "end"
+    SEMICOLON@346..347 ";"
+  WHITESPACE@347..348 "\n"

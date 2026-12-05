@@ -1,0 +1,296 @@
+---
+source: crates/squawk_syntax/src/test.rs
+input_file: crates/squawk_syntax/test_data/validation/simple_expr_args_ok.sql
+---
+SOURCE_FILE@0..370
+  SELECT@0..45
+    SELECT_CLAUSE@0..44
+      SELECT_KW@0..6 "select"
+      WHITESPACE@6..7 " "
+      TARGET_LIST@7..44
+        TARGET@7..44
+          CALL_EXPR@7..44
+            XML_EXISTS_FN@7..44
+              XMLEXISTS_KW@7..16 "xmlexists"
+              L_PAREN@16..17 "("
+              XML_ROW_PASSING_CLAUSE@17..43
+                LITERAL@17..21
+                  STRING@17..21 "'/a'"
+                WHITESPACE@21..22 " "
+                PASSING_KW@22..29 "passing"
+                WHITESPACE@29..30 " "
+                XML_PASSING_DOC@30..43
+                  PAREN_EXPR@30..43
+                    L_PAREN@30..31 "("
+                    CAST_EXPR@31..42
+                      LITERAL@31..37
+                        STRING@31..37 "'<a/>'"
+                      COLON_COLON@37..39
+                        COLON@37..38 ":"
+                        COLON@38..39 ":"
+                      PATH_TYPE@39..42
+                        PATH_REF@39..42
+                          PATH_SEGMENT_REF@39..42
+                            XML_KW@39..42 "xml"
+                    R_PAREN@42..43 ")"
+              R_PAREN@43..44 ")"
+    SEMICOLON@44..45 ";"
+  WHITESPACE@45..47 "\n\n"
+  SELECT@47..96
+    SELECT_CLAUSE@47..95
+      SELECT_KW@47..53 "select"
+      WHITESPACE@53..54 " "
+      TARGET_LIST@54..95
+        TARGET@54..95
+          CALL_EXPR@54..95
+            XML_EXISTS_FN@54..95
+              XMLEXISTS_KW@54..63 "xmlexists"
+              L_PAREN@63..64 "("
+              XML_ROW_PASSING_CLAUSE@64..94
+                LITERAL@64..68
+                  STRING@64..68 "'/a'"
+                WHITESPACE@68..69 " "
+                PASSING_KW@69..76 "passing"
+                WHITESPACE@76..77 " "
+                XML_PASSING_DOC@77..94
+                  CAST_EXPR@77..87
+                    PATH_TYPE@77..80
+                      PATH_REF@77..80
+                        PATH_SEGMENT_REF@77..80
+                          XML_KW@77..80 "xml"
+                    WHITESPACE@80..81 " "
+                    LITERAL@81..87
+                      STRING@81..87 "'<a/>'"
+                  WHITESPACE@87..88 " "
+                  XML_PASSING_MECH_BY_REF@88..94
+                    BY_KW@88..90 "by"
+                    WHITESPACE@90..91 " "
+                    REF_KW@91..94 "ref"
+              R_PAREN@94..95 ")"
+    SEMICOLON@95..96 ";"
+  WHITESPACE@96..98 "\n\n"
+  SELECT@98..140
+    SELECT_CLAUSE@98..132
+      SELECT_KW@98..104 "select"
+      WHITESPACE@104..105 " "
+      TARGET_LIST@105..132
+        TARGET@105..132
+          CALL_EXPR@105..132
+            XML_EXISTS_FN@105..132
+              XMLEXISTS_KW@105..114 "xmlexists"
+              L_PAREN@114..115 "("
+              XML_ROW_PASSING_CLAUSE@115..131
+                LITERAL@115..119
+                  STRING@115..119 "'/a'"
+                WHITESPACE@119..120 " "
+                PASSING_KW@120..127 "passing"
+                WHITESPACE@127..128 " "
+                XML_PASSING_DOC@128..131
+                  FIELD_EXPR@128..131
+                    NAME_REF@128..129
+                      IDENT@128..129 "t"
+                    DOT@129..130 "."
+                    NAME_REF@130..131
+                      IDENT@130..131 "x"
+              R_PAREN@131..132 ")"
+    WHITESPACE@132..133 " "
+    FROM_CLAUSE@133..139
+      FROM_KW@133..137 "from"
+      WHITESPACE@137..138 " "
+      RELATION_FROM_ITEM@138..139
+        RELATION_NAME_REF@138..139
+          PATH_REF@138..139
+            PATH_SEGMENT_REF@138..139
+              IDENT@138..139 "t"
+    SEMICOLON@139..140 ";"
+  WHITESPACE@140..142 "\n\n"
+  SELECT@142..221
+    SELECT_CLAUSE@142..150
+      SELECT_KW@142..148 "select"
+      WHITESPACE@148..149 " "
+      TARGET_LIST@149..150
+        TARGET@149..150
+          STAR@149..150 "*"
+    WHITESPACE@150..151 " "
+    FROM_CLAUSE@151..220
+      FROM_KW@151..155 "from"
+      WHITESPACE@155..156 " "
+      XML_TABLE_FROM_ITEM@156..220
+        XML_TABLE@156..220
+          XMLTABLE_KW@156..164 "xmltable"
+          L_PAREN@164..165 "("
+          XML_ROW_PASSING_CLAUSE@165..196
+            LITERAL@165..169
+              STRING@165..169 "'/a'"
+            WHITESPACE@169..170 " "
+            PASSING_KW@170..177 "passing"
+            WHITESPACE@177..178 " "
+            XML_PASSING_DOC@178..196
+              PAREN_EXPR@178..196
+                L_PAREN@178..179 "("
+                BIN_EXPR@179..195
+                  CAST_EXPR@179..189
+                    PATH_TYPE@179..182
+                      PATH_REF@179..182
+                        PATH_SEGMENT_REF@179..182
+                          XML_KW@179..182 "xml"
+                    WHITESPACE@182..183 " "
+                    LITERAL@183..189
+                      STRING@183..189 "'<a/>'"
+                  WHITESPACE@189..190 " "
+                  CUSTOM_OP@190..192
+                    PIPE@190..191 "|"
+                    PIPE@191..192 "|"
+                  WHITESPACE@192..193 " "
+                  LITERAL@193..195
+                    STRING@193..195 "''"
+                R_PAREN@195..196 ")"
+          WHITESPACE@196..197 " "
+          XML_TABLE_COLUMN_LIST@197..219
+            COLUMNS_KW@197..204 "columns"
+            WHITESPACE@204..205 " "
+            XML_TABLE_COLUMN@205..219
+              COLUMN_NAME@205..206
+                IDENT@205..206 "x"
+              WHITESPACE@206..207 " "
+              PATH_TYPE@207..210
+                PATH_REF@207..210
+                  PATH_SEGMENT_REF@207..210
+                    INT_KW@207..210 "int"
+              WHITESPACE@210..211 " "
+              XML_COLUMN_OPTION_LIST@211..219
+                OPTION_PATH@211..219
+                  PATH_KW@211..215 "path"
+                  WHITESPACE@215..216 " "
+                  LITERAL@216..219
+                    STRING@216..219 "'x'"
+          R_PAREN@219..220 ")"
+    SEMICOLON@220..221 ";"
+  WHITESPACE@221..223 "\n\n"
+  SELECT@223..319
+    SELECT_CLAUSE@223..318
+      SELECT_KW@223..229 "select"
+      WHITESPACE@229..230 " "
+      TARGET_LIST@230..318
+        TARGET@230..318
+          CALL_EXPR@230..318
+            JSON_OBJECT_FN@230..318
+              JSON_OBJECT_KW@230..241 "json_object"
+              L_PAREN@241..242 "("
+              JSON_KEY_VALUE@242..256
+                BIN_EXPR@242..252
+                  LITERAL@242..245
+                    STRING@242..245 "'a'"
+                  WHITESPACE@245..246 " "
+                  CUSTOM_OP@246..248
+                    PIPE@246..247 "|"
+                    PIPE@247..248 "|"
+                  WHITESPACE@248..249 " "
+                  LITERAL@249..252
+                    STRING@249..252 "'b'"
+                WHITESPACE@252..253 " "
+                COLON@253..254 ":"
+                WHITESPACE@254..255 " "
+                JSON_VALUE_EXPR@255..256
+                  LITERAL@255..256
+                    INT_NUMBER@255..256 "1"
+              COMMA@256..257 ","
+              WHITESPACE@257..258 " "
+              JSON_KEY_VALUE@258..277
+                PAREN_EXPR@258..269
+                  L_PAREN@258..259 "("
+                  CAST_EXPR@259..268
+                    LITERAL@259..262
+                      STRING@259..262 "'a'"
+                    COLON_COLON@262..264
+                      COLON@262..263 ":"
+                      COLON@263..264 ":"
+                    PATH_TYPE@264..268
+                      PATH_REF@264..268
+                        PATH_SEGMENT_REF@264..268
+                          TEXT_KW@264..268 "text"
+                  R_PAREN@268..269 ")"
+                WHITESPACE@269..270 " "
+                VALUE_KW@270..275 "value"
+                WHITESPACE@275..276 " "
+                JSON_VALUE_EXPR@276..277
+                  LITERAL@276..277
+                    INT_NUMBER@276..277 "1"
+              COMMA@277..278 ","
+              WHITESPACE@278..279 " "
+              JSON_KEY_VALUE@279..290
+                LITERAL@279..282
+                  STRING@279..282 "'a'"
+                WHITESPACE@282..283 " "
+                VALUE_KW@283..288 "value"
+                WHITESPACE@288..289 " "
+                JSON_VALUE_EXPR@289..290
+                  LITERAL@289..290
+                    INT_NUMBER@289..290 "1"
+              COMMA@290..291 ","
+              WHITESPACE@291..292 " "
+              JSON_KEY_VALUE@292..317
+                CAST_EXPR@292..309
+                  CAST_KW@292..296 "cast"
+                  L_PAREN@296..297 "("
+                  LITERAL@297..300
+                    STRING@297..300 "'a'"
+                  WHITESPACE@300..301 " "
+                  AS_KW@301..303 "as"
+                  WHITESPACE@303..304 " "
+                  PATH_TYPE@304..308
+                    PATH_REF@304..308
+                      PATH_SEGMENT_REF@304..308
+                        TEXT_KW@304..308 "text"
+                  R_PAREN@308..309 ")"
+                WHITESPACE@309..310 " "
+                VALUE_KW@310..315 "value"
+                WHITESPACE@315..316 " "
+                JSON_VALUE_EXPR@316..317
+                  LITERAL@316..317
+                    INT_NUMBER@316..317 "2"
+              R_PAREN@317..318 ")"
+    SEMICOLON@318..319 ";"
+  WHITESPACE@319..321 "\n\n"
+  SELECT@321..369
+    SELECT_CLAUSE@321..361
+      SELECT_KW@321..327 "select"
+      WHITESPACE@327..328 " "
+      TARGET_LIST@328..361
+        TARGET@328..361
+          CALL_EXPR@328..361
+            JSON_OBJECT_AGG_FN@328..361
+              JSON_OBJECTAGG_KW@328..342 "json_objectagg"
+              L_PAREN@342..343 "("
+              JSON_KEY_VALUE@343..360
+                PAREN_EXPR@343..352
+                  L_PAREN@343..344 "("
+                  CAST_EXPR@344..351
+                    NAME_REF@344..345
+                      IDENT@344..345 "k"
+                    COLON_COLON@345..347
+                      COLON@345..346 ":"
+                      COLON@346..347 ":"
+                    PATH_TYPE@347..351
+                      PATH_REF@347..351
+                        PATH_SEGMENT_REF@347..351
+                          TEXT_KW@347..351 "text"
+                  R_PAREN@351..352 ")"
+                WHITESPACE@352..353 " "
+                VALUE_KW@353..358 "value"
+                WHITESPACE@358..359 " "
+                JSON_VALUE_EXPR@359..360
+                  NAME_REF@359..360
+                    IDENT@359..360 "v"
+              R_PAREN@360..361 ")"
+    WHITESPACE@361..362 " "
+    FROM_CLAUSE@362..368
+      FROM_KW@362..366 "from"
+      WHITESPACE@366..367 " "
+      RELATION_FROM_ITEM@367..368
+        RELATION_NAME_REF@367..368
+          PATH_REF@367..368
+            PATH_SEGMENT_REF@367..368
+              IDENT@367..368 "t"
+    SEMICOLON@368..369 ";"
+  WHITESPACE@369..370 "\n"
