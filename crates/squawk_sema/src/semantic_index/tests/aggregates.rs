@@ -28,6 +28,56 @@ select s(1);
 }
 
 #[test]
+fn create_aggregate_finalfunc_extra_false() {
+    assert_snapshot!(check("
+create aggregate a1(int) (
+  sfunc = int4pl,
+  stype = int,
+  finalfunc = abs,
+  finalfunc_extra = false,
+  initcond = '0'
+);
+create aggregate a2(int) (
+  sfunc = int4pl,
+  stype = int,
+  finalfunc = abs,
+  finalfunc_extra = 'false',
+  initcond = '0'
+);
+create aggregate a3(int) (
+  sfunc = int4pl,
+  stype = int,
+  finalfunc = abs,
+  finalfunc_extra = off,
+  initcond = '0'
+);
+create aggregate a4(int) (
+  sfunc = int4pl,
+  stype = int,
+  msfunc = int4pl,
+  minvfunc = int4mi,
+  mstype = int,
+  mfinalfunc = abs,
+  mfinalfunc_extra = false,
+  initcond = '0',
+  minitcond = '0'
+);
+create aggregate a5(int) (
+  sfunc = int4pl,
+  stype = int,
+  finalfunc = abs,
+  finalfunc_extra = true,
+  initcond = '0'
+);
+"), @"
+    error: function `abs` does not exist
+       ╭▸ 
+    37 │   finalfunc = abs,
+       ╰╴              ━━━
+    ");
+}
+
+#[test]
 fn create_aggregate_finalfunc_extra() {
     assert_snapshot!(check("
 create function sfn(internal, int) returns internal language c as 'x';

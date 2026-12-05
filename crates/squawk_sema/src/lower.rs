@@ -3048,8 +3048,8 @@ impl Lowerer {
                         self.lower_func_type(&ty);
                     }
                 }
-                "finalfunc_extra" => finalfunc_extra = true,
-                "mfinalfunc_extra" => mfinalfunc_extra = true,
+                "finalfunc_extra" => finalfunc_extra = attribute_bool(&option),
+                "mfinalfunc_extra" => mfinalfunc_extra = attribute_bool(&option),
                 _ => {}
             }
         }
@@ -32172,6 +32172,17 @@ fn config_bool(assignment: &ast::ConfigAssignment) -> Option<bool> {
         },
         ast::ConfigValue::PrefixExpr(_) => None,
     }
+}
+
+fn attribute_bool(option: &ast::AttributeOption) -> bool {
+    let Some(value) = option.attribute_value() else {
+        return true;
+    };
+    let value = match value.literal().and_then(|literal| literal.string_value()) {
+        Some(text) => pg_bool::parse_bool(&text),
+        None => pg_bool::parse_bool(&value.syntax().text().to_string()),
+    };
+    value.unwrap_or(true)
 }
 
 fn is_temp_schema_alias(schema: &str) -> bool {

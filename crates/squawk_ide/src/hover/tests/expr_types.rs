@@ -244,6 +244,26 @@ select f(nullif(row(1)::d, row(2)::d)) x$0;
 }
 
 #[test]
+fn sema_type_aggregate_finalfunc_extra_false() {
+    assert_snapshot!(hover_title("
+create function f(int) returns int
+  language sql
+  return $1;
+create function f(int, int) returns text
+  language sql
+  return 'extra';
+create aggregate agg(int) (
+  sfunc = int4pl,
+  stype = int,
+  finalfunc = f,
+  finalfunc_extra = false,
+  initcond = '0'
+);
+select agg(1) x$0;
+"), @"hover: column x int4");
+}
+
+#[test]
 fn sema_type_multiple_subscripts() {
     assert_snapshot!(hover_title("select ('{{1,2},{3,4}}'::int[])[1][1] x$0;"), @"hover: column x int4");
     assert_snapshot!(hover_title("select ('{{1,2},{3,4}}'::int[])[1:1][2] x$0;"), @"hover: column x int4[]");
