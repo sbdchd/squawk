@@ -422,6 +422,23 @@ alter table pt add unique (kk, v);
 }
 
 #[test]
+fn range_bound_negating_i128_min() {
+    assert_snapshot!(check("
+create table p (a int) partition by range (a);
+create table c
+  partition of p
+  for values from (-'-170141183460469231731687303715884105728') to (0);
+"), @"
+    error: operator is not unique: `- unknown`
+      ╭▸ 
+    5 │   for values from (-'-170141183460469231731687303715884105728') to (0);
+      │                    ━
+      │
+      ╰ hint: could not choose a best candidate operator; consider adding explicit type casts
+    ");
+}
+
+#[test]
 fn overlapping_partitions() {
     assert_snapshot!(check("
 create table pt (k int) partition by range (k);

@@ -159,6 +159,91 @@ insert into t select null x$0;
 }
 
 #[test]
+fn sema_type_unknown_set_operation() {
+    assert_snapshot!(hover_title("select x$0 from (select null x union select null) s;"), @"hover: column x text");
+    assert_snapshot!(hover_title("select x$0 from (select null x union all select '1') s;"), @"hover: column x text");
+    assert_snapshot!(hover_title("select x$0 from (select null x intersect select null) s;"), @"hover: column x text");
+    assert_snapshot!(hover_title("select x$0 from (select null x except select '1') s;"), @"hover: column x text");
+}
+
+#[test]
+fn sema_type_all_null_array() {
+    assert_snapshot!(hover_title("select x$0 from (select array[null] x) s;"), @"hover: column x text[]");
+    assert_snapshot!(hover_title("select x$0 from (select array[null, null] x) s;"), @"hover: column x text[]");
+    assert_snapshot!(hover_title("select x$0 from (select array[array[null]] x) s;"), @"hover: column x text[]");
+    assert_snapshot!(hover_title("select x$0 from (select array[null] = array[null] x) s;"), @"hover: column x bool");
+}
+
+#[test]
+fn sema_type_collated_null() {
+    assert_snapshot!(hover_title(r#"select x$0 from (select null collate "C" x) s;"#), @"hover: column x text");
+    assert_snapshot!(hover_title(r#"select x$0 from (select length(null collate "C") x) s;"#), @"hover: column x int4");
+    assert_snapshot!(hover_title(r#"select x$0 from (select array_prepend(1, null collate "C") x) s;"#), @"hover: column x int4[]");
+    assert_snapshot!(hover_title(r#"select x$0 from (select (null collate "C") + 1 x) s;"#), @"hover: column x int4");
+}
+
+#[test]
+fn sema_type_case_else_priority() {
+    assert_snapshot!(hover_title("
+create type a as enum ('x');
+create type b as enum ('x');
+create cast (a as b) with inout as implicit;
+create cast (b as a) with inout as implicit;
+select case when true then 'x'::a else 'x'::b end x$0;
+"), @"hover: column x b");
+    assert_snapshot!(hover_title("
+create type a as enum ('x');
+create type b as enum ('x');
+create cast (a as b) with inout as implicit;
+create cast (b as a) with inout as implicit;
+select case when true then 'x'::b else 'x'::a end x$0;
+"), @"hover: column x a");
+    assert_snapshot!(hover_title("
+create type a as enum ('x');
+create type b as enum ('x');
+create cast (a as b) with inout as implicit;
+create cast (b as a) with inout as implicit;
+create function f(a) returns int
+  language sql
+  return 1;
+create function f(b) returns text
+  language sql
+  return 'b';
+select f(case when true then 'x'::a else 'x'::b end) x$0;
+"), @"hover: column x text");
+}
+
+#[test]
+fn sema_type_nullif_composite_domain() {
+    assert_snapshot!(hover_title("
+create type pair as (a int);
+create domain d as pair;
+select nullif(row(1)::d, row(2)::d) x$0;
+"), @"hover: column x d");
+    assert_snapshot!(hover_title("
+create type pair as (a int);
+create domain d as pair;
+select nullif(row(1)::d, row(2)::pair) x$0;
+"), @"hover: column x d");
+    assert_snapshot!(hover_title("
+create type pair as (a int);
+create domain d as pair;
+select nullif(row(1)::d, null) x$0;
+"), @"hover: column x d");
+    assert_snapshot!(hover_title("
+create type pair as (a int);
+create domain d as pair;
+create function f(d) returns text
+  language sql
+  return 'domain';
+create function f(pair) returns int
+  language sql
+  return 1;
+select f(nullif(row(1)::d, row(2)::d)) x$0;
+"), @"hover: column x text");
+}
+
+#[test]
 fn sema_type_multiple_subscripts() {
     assert_snapshot!(hover_title("select ('{{1,2},{3,4}}'::int[])[1][1] x$0;"), @"hover: column x int4");
     assert_snapshot!(hover_title("select ('{{1,2},{3,4}}'::int[])[1:1][2] x$0;"), @"hover: column x int4[]");

@@ -13694,9 +13694,7 @@ impl Lowerer {
             let expr = expr.unparen();
             if let ast::Expr::TupleExpr(tuple) = &expr {
                 self.check_row_literals(ty, tuple);
-            } else if expr.is_unknown_literal()
-                && let Some(literal) = expr.as_literal()
-            {
+            } else if let Some(literal) = unknown_literal(&expr) {
                 self.check_unknown_literal(ty, column.typmod, &literal);
             }
         }
@@ -15212,9 +15210,7 @@ impl Lowerer {
     }
 
     fn record_unknown_literal(&mut self, expr: &ast::Expr, ty: Ty) {
-        if expr.is_unknown_literal()
-            && let Some(literal) = expr.unparen().as_literal()
-        {
+        if let Some(literal) = unknown_literal(expr) {
             self.record_literal_type(&literal, ty);
         }
     }
@@ -15981,7 +15977,7 @@ impl Lowerer {
             .and_then(|default| default.expr())
             .and_then(|expr| {
                 let ty = self.lower_expr_in(ExprContext::Default, &expr);
-                ty.filter(|_| !expr.is_unknown_literal())
+                ty.filter(|_| !is_unknown_expr(&expr))
             });
         Param {
             name: param_name.as_ref().map(|name| self.intern(&name.text())),
@@ -16365,7 +16361,7 @@ impl Lowerer {
         let left_unknown = output_is_unknown_literal(operands.lhs_node, position);
         let right_unknown = output_is_unknown_literal(operands.rhs_node, position);
         match (left_ty, right_ty) {
-            _ if left_unknown && right_unknown => left_ty,
+            _ if left_unknown && right_unknown => self.builtin_ty(BuiltinTy::Text),
             (_, Some(right_ty)) if left_unknown => {
                 let ty = self.index.base_type(right_ty)?;
                 if let Some(expr) = operands.lhs_node.nth_output_expr(position) {
@@ -17168,7 +17164,7 @@ impl Lowerer {
         }
         let element = if multidimensional { target } else { element };
         for (expr, source) in array.exprs().zip(types) {
-            if expr.is_unknown_literal() {
+            if is_unknown_expr(&expr) {
                 self.record_unknown_literal(&expr, element);
             } else if let Some(source) = source {
                 self.check_explicit_cast(source, element, expr.syntax());
@@ -23877,6 +23873,7 @@ impl Lowerer {
             return fallback;
         };
         match self.index.operators[operator].left {
+            Operand::Ty(ty) if self.overloads().is_record_pseudo(ty) => known,
             Operand::Ty(ty) if self.overloads().is_pseudo(ty) => {
                 known.and_then(|ty| self.index.base_type(ty))
             }
@@ -23924,7 +23921,7 @@ impl Lowerer {
             return Some(ArgType::Untyped);
         };
         let ty = self.lower_expr(&expr);
-        if expr.is_unknown_literal() {
+        if is_unknown_expr(&expr) {
             if width == 1
                 && let ArgType::Known(left) = left
                 && let Some(base) = self.index.base_type(left)
@@ -26019,7 +26016,7 @@ impl Lowerer {
                 collation,
             } = self.expr_column_type(ty, &expr, refs);
             if let Some(text) = text
-                && (expr.is_unknown_literal() || (ty.is_some() && ty == unknown))
+                && (is_unknown_expr(&expr) || (ty.is_some() && ty == unknown))
             {
                 self.record_unknown_literal(&expr, text);
                 ty = Some(text);
@@ -26414,9 +26411,7 @@ impl Lowerer {
     }
 
     fn check_unknown_literal_expr(&mut self, target: LiteralTarget, expr: &ast::Expr) {
-        if expr.is_unknown_literal()
-            && let Some(literal) = expr.unparen().as_literal()
-        {
+        if let Some(literal) = unknown_literal(expr) {
             self.lower_literal_value(target, &literal);
         }
     }
@@ -26631,7 +26626,14 @@ impl Lowerer {
                     common.push(&self.overloads(), expr_arg_type(Some(&expr), ty));
                     element = element.or(ty);
                 }
-                if let ArgType::Known(ty) = common.finish(&self.overloads()) {
+                let common = match common.finish(&self.overloads()) {
+                    ArgType::Known(ty) => Some(ty),
+                    ArgType::UnknownLiteral if array.exprs().next().is_some() => {
+                        self.builtin_ty(BuiltinTy::Text)
+                    }
+                    ArgType::UnknownLiteral | ArgType::Untyped => None,
+                };
+                if let Some(ty) = common {
                     element = Some(ty);
                     for expr in array.exprs() {
                         self.record_unknown_literal(&expr, ty);
@@ -26787,10 +26789,10 @@ impl Lowerer {
                 let operand_ty = match &operand {
                     Some(operand) => self
                         .lower_expr(operand)
-                        .filter(|_| !operand.is_unknown_literal()),
+                        .filter(|_| !is_unknown_expr(operand)),
                     None => None,
                 };
-                let mut common = CommonType::empty();
+                let mut results: SmallVec<[ArgType; 4]> = SmallVec::new();
                 for when in case
                     .when_clause_list()
                     .into_iter()
@@ -26807,12 +26809,21 @@ impl Lowerer {
                         }
                     }
                     if let Some(then) = when.then() {
-                        self.lower_common_expr(&mut common, &then);
+                        let ty = self.lower_expr(&then);
+                        results.push(expr_arg_type(Some(&then), ty));
                     }
                 }
-                match case.else_clause().and_then(|clause| clause.expr()) {
-                    Some(expr) => self.lower_common_expr(&mut common, &expr),
-                    None => common.push(&self.overloads(), ArgType::UnknownLiteral),
+                let else_result = match case.else_clause().and_then(|clause| clause.expr()) {
+                    Some(expr) => {
+                        let ty = self.lower_expr(&expr);
+                        expr_arg_type(Some(&expr), ty)
+                    }
+                    None => ArgType::UnknownLiteral,
+                };
+                let mut common = CommonType::empty();
+                common.push(&self.overloads(), else_result);
+                for result in results {
+                    common.push(&self.overloads(), result);
                 }
                 self.check_contained_set_returning(srf_calls, SetReturningConstruct::Case);
                 let ty = common.resolve(&self.overloads());
@@ -26842,7 +26853,7 @@ impl Lowerer {
                     self.array_cast = ArrayCast::None;
                     if let Some(source) = source
                         && let Some(target) = ty
-                        && !expr.is_unknown_literal()
+                        && !is_unknown_expr(&expr)
                     {
                         self.check_explicit_cast(source, target, cast.syntax());
                     }
@@ -27838,7 +27849,7 @@ impl Lowerer {
                 Some(expr) => {
                     let ty = self.lower_expr(&expr);
                     match ty {
-                        _ if expr.is_unknown_literal() => ArgType::UnknownLiteral,
+                        _ if is_unknown_expr(&expr) => ArgType::UnknownLiteral,
                         Some(ty) => ArgType::Known(ty),
                         None => ArgType::Untyped,
                     }
@@ -28167,8 +28178,7 @@ impl Lowerer {
         for (expr, param) in direct_args.chain(within_args).zip(params) {
             if let Some(expr) = expr
                 && let Some(param) = param
-                && expr.is_unknown_literal()
-                && let Some(literal) = expr.unparen().as_literal()
+                && let Some(literal) = unknown_literal(&expr)
             {
                 self.check_unknown_literal(param, Typmod::Unspecified, &literal);
             }
@@ -28459,8 +28469,8 @@ impl Lowerer {
     }
 
     fn check_condition(&mut self, condition: ConditionKind, expr: &ast::Expr, found: Option<Ty>) {
-        if expr.is_unknown_literal() {
-            if let Some(literal) = expr.unparen().as_literal() {
+        if is_unknown_expr(expr) {
+            if let Some(literal) = unknown_literal(expr) {
                 self.check_bool_value(&literal);
             }
             return;
@@ -28499,7 +28509,9 @@ impl Lowerer {
                 Some(arg_expr) => {
                     let ty = self.lower_func_arg_expr(arg_expr);
                     match ty {
-                        _ if arg_expr.is_unknown_literal() => ArgType::UnknownLiteral,
+                        _ if arg_expr.expr().is_some_and(|expr| is_unknown_expr(&expr)) => {
+                            ArgType::UnknownLiteral
+                        }
                         Some(ty) => ArgType::Known(ty),
                         None => ArgType::Untyped,
                     }
@@ -28802,7 +28814,7 @@ impl Lowerer {
             Some(expr) => {
                 let ty = self.lower_expr(&expr);
                 match ty {
-                    _ if expr.is_unknown_literal() => ArgType::UnknownLiteral,
+                    _ if is_unknown_expr(&expr) => ArgType::UnknownLiteral,
                     Some(ty) => ArgType::Known(ty),
                     None => ArgType::Untyped,
                 }
@@ -28906,7 +28918,9 @@ impl Lowerer {
     ) -> SmallVec<[CallArg; 4]> {
         args.map(|arg| {
             let ty = match self.lower_func_arg_expr(&arg) {
-                _ if arg.is_unknown_literal() => ArgType::UnknownLiteral,
+                _ if arg.expr().is_some_and(|expr| is_unknown_expr(&expr)) => {
+                    ArgType::UnknownLiteral
+                }
                 Some(ty) => ArgType::Known(ty),
                 None => ArgType::Untyped,
             };
@@ -28957,7 +28971,7 @@ impl Lowerer {
             return CallArg::default();
         };
         let ty = match self.lower_expr(&expr) {
-            _ if expr.is_unknown_literal() => ArgType::UnknownLiteral,
+            _ if is_unknown_expr(&expr) => ArgType::UnknownLiteral,
             Some(ty) => ArgType::Known(ty),
             None => ArgType::Untyped,
         };
@@ -29900,7 +29914,7 @@ impl Lowerer {
             None => {
                 let refs = self.index.references.next_idx();
                 let ty = self.lower_expr(&base);
-                let ty = if base.is_unknown_literal() {
+                let ty = if is_unknown_expr(&base) {
                     self.builtin_ty(BuiltinTy::Unknown)
                 } else {
                     ty
@@ -31741,9 +31755,27 @@ fn regclass_literal(expr: &ast::Expr) -> Option<ast::Literal> {
     None
 }
 
+fn unknown_literal(expr: &ast::Expr) -> Option<ast::Literal> {
+    let mut expr = expr.unparen();
+    while let ast::Expr::Collate(collate) = &expr
+        && let Some(inner) = collate.expr()
+    {
+        expr = inner.unparen();
+    }
+    if expr.is_unknown_literal() {
+        expr.as_literal()
+    } else {
+        None
+    }
+}
+
+fn is_unknown_expr(expr: &ast::Expr) -> bool {
+    unknown_literal(expr).is_some()
+}
+
 fn expr_arg_type(expr: Option<&ast::Expr>, ty: Option<Ty>) -> ArgType {
     match ty {
-        _ if expr.is_some_and(ast::Expr::is_unknown_literal) => ArgType::UnknownLiteral,
+        _ if expr.is_some_and(is_unknown_expr) => ArgType::UnknownLiteral,
         Some(ty) => ArgType::Known(ty),
         None => ArgType::Untyped,
     }
@@ -32188,7 +32220,7 @@ fn insert_output_is_unknown_literal(source: &ast::SelectVariant, position: usize
             list.rows().all(|row| {
                 row.exprs()
                     .nth(position)
-                    .is_some_and(|expr| expr.is_unknown_literal())
+                    .is_some_and(|expr| is_unknown_expr(&expr))
             })
         }),
         ast::SelectVariant::ParenSelect(paren) => paren
@@ -32223,7 +32255,7 @@ fn output_is_unknown_literal(query: &ast::SelectVariant, position: usize) -> boo
             .and_then(|clause| clause.target_list())
             .and_then(|list| list.targets().nth(position))
             .and_then(|target| target.expr())
-            .is_some_and(|expr| expr.is_unknown_literal()),
+            .is_some_and(|expr| is_unknown_expr(&expr)),
         ast::SelectVariant::ParenSelect(paren) => paren
             .select()
             .is_some_and(|inner| output_is_unknown_literal(&inner, position)),
@@ -32272,7 +32304,7 @@ fn is_opaque_record(expr: &ast::Expr) -> bool {
             cast.literal().is_some()
                 || cast
                     .expr()
-                    .is_some_and(|expr| expr.is_unknown_literal() || is_opaque_record(&expr))
+                    .is_some_and(|expr| is_unknown_expr(&expr) || is_opaque_record(&expr))
         }
         ast::Expr::CallExpr(call) => call.function_like_keyword().is_some(),
         ast::Expr::ArrayExpr(_)

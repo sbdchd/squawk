@@ -1541,6 +1541,10 @@ impl<'a> Overloads<'a> {
         self.pseudo(ty).is_some()
     }
 
+    pub(crate) fn is_record_pseudo(&self, ty: Ty) -> bool {
+        matches!(self.pseudo(ty), Some(Pseudo::Record))
+    }
+
     pub(crate) fn is_preferred_in_category(&self, ty: Ty, category_of: Ty) -> bool {
         self.is_preferred(ty) && self.category(ty) == self.category(category_of)
     }
