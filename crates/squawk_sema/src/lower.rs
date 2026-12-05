@@ -20867,6 +20867,9 @@ impl Lowerer {
         ty: Ty,
         set_type: &ast::SetType,
     ) -> bool {
+        if self.index.tables[table].kind == TableKind::ForeignTable {
+            return false;
+        }
         let Some(current) = self
             .find_table_column(table, column)
             .and_then(|id| self.index.columns[id].ty)
