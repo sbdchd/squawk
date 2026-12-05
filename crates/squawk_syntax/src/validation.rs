@@ -600,7 +600,7 @@ fn validate_indirection_base(base: Option<ast::Expr>, acc: &mut Vec<SyntaxError>
     if !valid {
         acc.push(
             SyntaxError::new(
-                "expected a column or parenthesized expression before indirection",
+                "a field or subscript can't follow this expression",
                 base.syntax().text_range(),
             )
             .with_hint("wrap the expression in parentheses"),

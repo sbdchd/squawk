@@ -1291,7 +1291,7 @@ error[syntax-error]: expected a target after `select`
   ╭▸ 
 8 │ SELECT(o,select)WHERE''::r;
   ╰╴         ━━━━━━
-error[syntax-error]: expected a column or parenthesized expression before indirection
+error[syntax-error]: a field or subscript can't follow this expression
    ╭▸ 
 10 │ SELECT().n()FROM ONLY p();
    │       ━━
@@ -1397,7 +1397,7 @@ error[syntax-error]: expected an alias
    ╭▸ 
 50 │ select * from t as;
    ╰╴                ━━
-error[syntax-error]: expected a column or parenthesized expression before indirection
+error[syntax-error]: a field or subscript can't follow this expression
    ╭▸ 
 52 │ select current_date.f(1);
    │        ━━━━━━━━━━━━
@@ -1407,7 +1407,7 @@ error[syntax-error]: expected an alias
    ╭▸ 
 54 │ select * from f() with ordinality as where (a, b);
    ╰╴                                  ━━
-error[syntax-error]: expected a column or parenthesized expression before indirection
+error[syntax-error]: a field or subscript can't follow this expression
    ╭▸ 
 56 │ select null[1] from t;
    │        ━━━━
@@ -1417,7 +1417,7 @@ error[syntax-error]: `cast` is a reserved keyword
    ╭▸ 
 58 │ select * from cast;
    ╰╴              ━━━━
-error[syntax-error]: expected a column or parenthesized expression before indirection
+error[syntax-error]: a field or subscript can't follow this expression
    ╭▸ 
 60 │ select ''[];
    │        ━━
@@ -1439,7 +1439,7 @@ error[syntax-error]: expected a subscript
    ╭▸ 
 66 │ select a[] from t;
    ╰╴       ━━━
-error[syntax-error]: expected a column or parenthesized expression before indirection
+error[syntax-error]: a field or subscript can't follow this expression
    ╭▸ 
 68 │ select f().x;
    │        ━━━

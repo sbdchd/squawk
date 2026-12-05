@@ -20,7 +20,7 @@ SOURCE_FILE@0..16
     SEMICOLON@14..15 ";"
   WHITESPACE@15..16 "\n"
 
-error[syntax-error]: expected a column or parenthesized expression before indirection
+error[syntax-error]: a field or subscript can't follow this expression
   ╭▸ 
 1 │ values (5['']);
   │         ━
