@@ -26884,6 +26884,9 @@ impl Lowerer {
                 {
                     self.check_condition(condition, lhs, lhs_ty);
                 }
+                if is_row_constructor_comparison(op.as_ref(), lhs.as_ref(), rhs.as_ref()) {
+                    return self.builtin_ty(BuiltinTy::Bool);
+                }
                 let LoweredOperator { ty, operator } = op
                     .as_ref()
                     .map(|op| self.lower_bin_operator(op, left, right))
@@ -32561,6 +32564,18 @@ fn standalone_select_keyword(call: &ast::CallExpr) -> Option<SyntaxToken> {
         return None;
     }
     select_clause.select_token()
+}
+
+fn is_row_constructor_comparison(
+    op: Option<&ast::BinOp>,
+    lhs: Option<&ast::Expr>,
+    rhs: Option<&ast::Expr>,
+) -> bool {
+    matches!(
+        op,
+        Some(ast::BinOp::CustomOp(_) | ast::BinOp::OperatorCall(_))
+    ) && matches!(lhs.map(ast::Expr::unparen), Some(ast::Expr::TupleExpr(_)))
+        && matches!(rhs.map(ast::Expr::unparen), Some(ast::Expr::TupleExpr(_)))
 }
 
 fn bool_test_condition(op: &ast::BinOp, rhs: &ast::Expr) -> Option<ConditionKind> {

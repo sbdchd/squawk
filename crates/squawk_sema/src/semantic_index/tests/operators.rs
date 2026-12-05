@@ -521,3 +521,19 @@ create operator ### (
        ╰╴            ━━━━━━━━━━━━━━
     ");
 }
+
+#[test]
+fn row_comparison_custom_operator() {
+    assert_snapshot!(check("
+select row('ABC', 'DEF') ~<=~ row('DEF', 'ABC');
+select row('a', 'b') ~>~ row('a', 'c');
+select (1, 2) operator(pg_catalog.<) (1, 3);
+select ('a', 'b') ~<~ ('x', 'y') as x;
+select row(1, 2) ~<=~ row(1, 2, 3);
+"), @"
+    error: unequal number of entries in row expressions
+      ╭▸ 
+    6 │ select row(1, 2) ~<=~ row(1, 2, 3);
+      ╰╴                      ━━━━━━━━━━━━
+    ");
+}
