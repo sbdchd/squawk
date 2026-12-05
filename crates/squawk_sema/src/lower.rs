@@ -10207,6 +10207,12 @@ impl Lowerer {
     }
 
     fn lower_create_extension(&mut self, create_extension: &ast::CreateExtension) {
+        let Some(extension) = create_extension.extension() else {
+            return;
+        };
+        let name = self.intern(&extension.text());
+        let duplicate = self.find_extension(name).is_some();
+        let skipped = duplicate && create_extension.if_not_exists().is_some();
         let schema = match create_extension
             .options()
             .find_map(|option| match option {
@@ -10216,14 +10222,9 @@ impl Lowerer {
             })
             .and_then(|schema| schema.schema_ref())
         {
-            Some(schema) => self.lower_schema_ref(schema.syntax(), &schema.text()),
-            None => self.default_creation_schema(),
+            Some(schema) if !skipped => self.lower_schema_ref(schema.syntax(), &schema.text()),
+            Some(_) | None => self.default_creation_schema(),
         };
-        let Some(extension) = create_extension.extension() else {
-            return;
-        };
-        let name = self.intern(&extension.text());
-        let duplicate = self.find_extension(name).is_some();
         let Some(id) = self.alloc_extension(
             IfExists::from_if_not_exists(create_extension.if_not_exists().as_ref()),
             create_extension,
@@ -20882,9 +20883,18 @@ impl Lowerer {
         add_column: &ast::AddColumn,
         node: &SyntaxNode,
     ) {
+        let column_name = add_column.column_name();
+        if add_column.if_not_exists().is_some()
+            && let Some(table) = table
+            && let Some(column_name) = &column_name
+        {
+            let name = self.intern(&column_name.text());
+            if self.columns_contain(self.index.tables[table].columns.range, name) {
+                return;
+            }
+        }
         let ty = add_column.ty().and_then(|ty| self.lower_column_type(&ty));
         let column_type = self.column_type(ty, add_column.ty(), add_column.collate());
-        let column_name = add_column.column_name();
         let name = column_name
             .as_ref()
             .map(|column_name| self.intern(&column_name.text()));
