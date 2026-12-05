@@ -31,3 +31,5 @@ alter domain d add constraint c check (value > 0) deferrable;
 create table t (a int, primary key (a) enforced);
 
 create table t (a int, unique (a) enforced);
+
+create table t (a int, exclude (a with =) no inherit);

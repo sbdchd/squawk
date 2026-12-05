@@ -127,6 +127,11 @@ pub(crate) fn validate_with(
                     constraint_context(it.syntax(), ConstraintKind::Unique),
                     errors,
                 ),
+                ast::ExcludeConstraint(it) => validate_constraint_options(
+                    it.constraint_options(),
+                    constraint_context(it.syntax(), ConstraintKind::Exclude),
+                    errors,
+                ),
                 ast::CustomOp(it) => validate_custom_op_length(&it, errors),
                 ast::Do(it) => validate_do(&it, errors),
                 ast::DistinctOn(it) => validate_distinct_on(&it, errors),
@@ -338,6 +343,7 @@ fn validate_indirection_base(base: Option<ast::Expr>, acc: &mut Vec<SyntaxError>
 enum ConstraintKind {
     Check,
     Default,
+    Exclude,
     ForeignKey,
     Generated,
     NotNull,
@@ -351,6 +357,7 @@ impl ConstraintKind {
         match self {
             ConstraintKind::Check => "check",
             ConstraintKind::Default => "default",
+            ConstraintKind::Exclude => "exclude",
             ConstraintKind::ForeignKey => "foreign key",
             ConstraintKind::Generated => "generated",
             ConstraintKind::NotNull => "not null",
@@ -362,9 +369,10 @@ impl ConstraintKind {
 
     fn supports_deferrable(self) -> bool {
         match self {
-            ConstraintKind::ForeignKey | ConstraintKind::PrimaryKey | ConstraintKind::Unique => {
-                true
-            }
+            ConstraintKind::Exclude
+            | ConstraintKind::ForeignKey
+            | ConstraintKind::PrimaryKey
+            | ConstraintKind::Unique => true,
             ConstraintKind::Check
             | ConstraintKind::Default
             | ConstraintKind::Generated
@@ -377,6 +385,7 @@ impl ConstraintKind {
         match self {
             ConstraintKind::Check | ConstraintKind::ForeignKey => true,
             ConstraintKind::Default
+            | ConstraintKind::Exclude
             | ConstraintKind::Generated
             | ConstraintKind::NotNull
             | ConstraintKind::Null

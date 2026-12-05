@@ -2,7 +2,7 @@
 source: crates/squawk_syntax/src/test.rs
 input_file: crates/squawk_syntax/test_data/validation/constraint_options.sql
 ---
-SOURCE_FILE@0..868
+SOURCE_FILE@0..924
   CREATE_TABLE@0..45
     CREATE_KW@0..6 "create"
     WHITESPACE@6..7 " "
@@ -621,7 +621,52 @@ SOURCE_FILE@0..868
           ENFORCED_KW@857..865 "enforced"
       R_PAREN@865..866 ")"
     SEMICOLON@866..867 ";"
-  WHITESPACE@867..868 "\n"
+  WHITESPACE@867..869 "\n\n"
+  CREATE_TABLE@869..923
+    CREATE_KW@869..875 "create"
+    WHITESPACE@875..876 " "
+    TABLE_KW@876..881 "table"
+    WHITESPACE@881..882 " "
+    TABLE_NAME@882..883
+      PATH@882..883
+        PATH_SEGMENT@882..883
+          IDENT@882..883 "t"
+    WHITESPACE@883..884 " "
+    TABLE_ARG_LIST@884..922
+      L_PAREN@884..885 "("
+      COLUMN@885..890
+        COLUMN_NAME@885..886
+          IDENT@885..886 "a"
+        WHITESPACE@886..887 " "
+        PATH_TYPE@887..890
+          PATH_REF@887..890
+            PATH_SEGMENT_REF@887..890
+              INT_KW@887..890 "int"
+      COMMA@890..891 ","
+      WHITESPACE@891..892 " "
+      EXCLUDE_CONSTRAINT@892..921
+        EXCLUDE_KW@892..899 "exclude"
+        WHITESPACE@899..900 " "
+        CONSTRAINT_EXCLUSION_LIST@900..910
+          L_PAREN@900..901 "("
+          CONSTRAINT_EXCLUSION@901..909
+            PARTITION_ITEM@901..902
+              NAME_REF@901..902
+                IDENT@901..902 "a"
+            WHITESPACE@902..903 " "
+            WITH_KW@903..907 "with"
+            WHITESPACE@907..908 " "
+            OP@908..909
+              EQ@908..909 "="
+          R_PAREN@909..910 ")"
+        WHITESPACE@910..911 " "
+        NO_INHERIT@911..921
+          NO_KW@911..913 "no"
+          WHITESPACE@913..914 " "
+          INHERIT_KW@914..921 "inherit"
+      R_PAREN@921..922 ")"
+    SEMICOLON@922..923 ";"
+  WHITESPACE@923..924 "\n"
 
 error[syntax-error]: `not valid` isn't allowed on column constraints
   ╭▸ 
@@ -697,3 +742,7 @@ error[syntax-error]: `enforced` isn't allowed on `unique` constraints
    ╭▸ 
 33 │ create table t (a int, unique (a) enforced);
    ╰╴                                  ━━━━━━━━
+error[syntax-error]: `no inherit` is only allowed on `check` and `not null` constraints
+   ╭▸ 
+35 │ create table t (a int, exclude (a with =) no inherit);
+   ╰╴                                          ━━━━━━━━━━
