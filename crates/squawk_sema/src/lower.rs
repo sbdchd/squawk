@@ -26788,7 +26788,12 @@ impl Lowerer {
                             .and_then(|column| self.index.columns[column].ty)
                     });
                 }
-                return element.map(Ty::array);
+                let element = element?;
+                if let Some(name) = self.overloads().polymorphic_array_name(element) {
+                    let name = self.intern(name);
+                    return self.find_type_in(self.known.pg_catalog, name).map(Ty::Type);
+                }
+                return Some(element.array());
             }
             ast::Expr::BetweenExpr(between) => {
                 let mut common = CommonType::empty();

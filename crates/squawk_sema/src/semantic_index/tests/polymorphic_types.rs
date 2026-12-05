@@ -440,3 +440,18 @@ select f(2.5);
       ╰ hint: pass the parameter explicitly, or cast the arguments to the default's type
     ");
 }
+
+#[test]
+fn polymorphic_array_constructor() {
+    assert_snapshot!(check("
+create function f1(anycompatible, anycompatiblearray) returns anycompatiblearray
+  language sql
+  as 'select array[$1] || $2';
+create function f2(anycompatiblearray, anycompatible) returns anycompatiblearray
+  language sql
+  as 'select $1 || array[$2]';
+create function f3(anyelement, anyarray) returns anyarray
+  language sql
+  as 'select array[$1] || $2';
+"), @"no diagnostics");
+}
