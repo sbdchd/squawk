@@ -1,0 +1,75 @@
+---
+source: crates/squawk_syntax/src/test.rs
+input_file: crates/squawk_syntax/test_data/validation/constraint_options_ok.sql
+---
+SOURCE_FILE@0..97
+  CREATE_TABLE@0..44
+    CREATE_KW@0..6 "create"
+    WHITESPACE@6..7 " "
+    TABLE_KW@7..12 "table"
+    WHITESPACE@12..13 " "
+    TABLE_NAME@13..15
+      PATH@13..15
+        PATH_SEGMENT@13..15
+          IDENT@13..15 "t3"
+    WHITESPACE@15..16 " "
+    TABLE_ARG_LIST@16..43
+      L_PAREN@16..17 "("
+      COLUMN@17..42
+        COLUMN_NAME@17..18
+          IDENT@17..18 "a"
+        WHITESPACE@18..19 " "
+        PATH_TYPE@19..22
+          PATH_REF@19..22
+            PATH_SEGMENT_REF@19..22
+              INT_KW@19..22 "int"
+        WHITESPACE@22..23 " "
+        NOT_NULL_CONSTRAINT@23..42
+          NOT_KW@23..26 "not"
+          WHITESPACE@26..27 " "
+          NULL_KW@27..31 "null"
+          WHITESPACE@31..32 " "
+          NO_INHERIT@32..42
+            NO_KW@32..34 "no"
+            WHITESPACE@34..35 " "
+            INHERIT_KW@35..42 "inherit"
+      R_PAREN@42..43 ")"
+    SEMICOLON@43..44 ";"
+  WHITESPACE@44..46 "\n\n"
+  CREATE_DOMAIN@46..96
+    CREATE_KW@46..52 "create"
+    WHITESPACE@52..53 " "
+    DOMAIN_KW@53..59 "domain"
+    WHITESPACE@59..60 " "
+    DOMAIN@60..61
+      PATH@60..61
+        PATH_SEGMENT@60..61
+          IDENT@60..61 "d"
+    WHITESPACE@61..62 " "
+    AS_KW@62..64 "as"
+    WHITESPACE@64..65 " "
+    PATH_TYPE@65..68
+      PATH_REF@65..68
+        PATH_SEGMENT_REF@65..68
+          INT_KW@65..68 "int"
+    WHITESPACE@68..69 " "
+    CHECK_CONSTRAINT@69..86
+      CHECK_KW@69..74 "check"
+      WHITESPACE@74..75 " "
+      L_PAREN@75..76 "("
+      BIN_EXPR@76..85
+        NAME_REF@76..81
+          VALUE_KW@76..81 "value"
+        WHITESPACE@81..82 " "
+        R_ANGLE@82..83 ">"
+        WHITESPACE@83..84 " "
+        LITERAL@84..85
+          INT_NUMBER@84..85 "0"
+      R_PAREN@85..86 ")"
+    WHITESPACE@86..87 " "
+    NOT_NULL_CONSTRAINT@87..95
+      NOT_KW@87..90 "not"
+      WHITESPACE@90..91 " "
+      NULL_KW@91..95 "null"
+    SEMICOLON@95..96 ";"
+  WHITESPACE@96..97 "\n"

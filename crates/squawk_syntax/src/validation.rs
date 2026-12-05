@@ -79,13 +79,13 @@ pub(crate) fn validate_with(
                 ),
                 ast::CheckConstraint(it) => validate_constraint_options(
                     it.constraint_options(),
-                    constraint_options_context(it.syntax()),
+                    constraint_context(it.syntax(), ConstraintKind::Check),
                     errors,
                 ),
                 ast::DefaultConstraint(it) => {
                     validate_constraint_options(
                         it.constraint_options(),
-                        ConstraintOptionsContext::Constraint,
+                        constraint_context(it.syntax(), ConstraintKind::Default),
                         errors,
                     );
                     if let Some(expr) = it.expr() {
@@ -94,37 +94,37 @@ pub(crate) fn validate_with(
                 },
                 ast::ForeignKeyConstraint(it) => validate_constraint_options(
                     it.constraint_options(),
-                    ConstraintOptionsContext::Constraint,
+                    constraint_context(it.syntax(), ConstraintKind::ForeignKey),
                     errors,
                 ),
                 ast::GeneratedConstraint(it) => validate_constraint_options(
                     it.constraint_options(),
-                    ConstraintOptionsContext::Constraint,
+                    constraint_context(it.syntax(), ConstraintKind::Generated),
                     errors,
                 ),
                 ast::NotNullConstraint(it) => validate_constraint_options(
                     it.constraint_options(),
-                    constraint_options_context(it.syntax()),
+                    constraint_context(it.syntax(), ConstraintKind::NotNull),
                     errors,
                 ),
                 ast::NullConstraint(it) => validate_constraint_options(
                     it.constraint_options(),
-                    ConstraintOptionsContext::Constraint,
+                    constraint_context(it.syntax(), ConstraintKind::Null),
                     errors,
                 ),
                 ast::PrimaryKeyConstraint(it) => validate_constraint_options(
                     it.constraint_options(),
-                    ConstraintOptionsContext::Constraint,
+                    constraint_context(it.syntax(), ConstraintKind::PrimaryKey),
                     errors,
                 ),
                 ast::ReferencesConstraint(it) => validate_constraint_options(
                     it.constraint_options(),
-                    ConstraintOptionsContext::Constraint,
+                    constraint_context(it.syntax(), ConstraintKind::ForeignKey),
                     errors,
                 ),
                 ast::UniqueConstraint(it) => validate_constraint_options(
                     it.constraint_options(),
-                    ConstraintOptionsContext::Constraint,
+                    constraint_context(it.syntax(), ConstraintKind::Unique),
                     errors,
                 ),
                 ast::CustomOp(it) => validate_custom_op_length(&it, errors),
@@ -335,29 +335,65 @@ fn validate_indirection_base(base: Option<ast::Expr>, acc: &mut Vec<SyntaxError>
 }
 
 #[derive(Clone, Copy, PartialEq, Eq)]
+enum ConstraintKind {
+    Check,
+    Default,
+    ForeignKey,
+    Generated,
+    NotNull,
+    Null,
+    PrimaryKey,
+    Unique,
+}
+
+#[derive(Clone, Copy, PartialEq, Eq)]
+enum ConstraintPosition {
+    Table,
+    CreateDomain,
+    AlterDomain,
+}
+
+impl ConstraintPosition {
+    fn of(constraint: &SyntaxNode) -> ConstraintPosition {
+        let Some(parent) = constraint.parent() else {
+            return ConstraintPosition::Table;
+        };
+        match parent.kind() {
+            CREATE_DOMAIN => ConstraintPosition::CreateDomain,
+            ADD_CONSTRAINT
+                if parent
+                    .parent()
+                    .is_some_and(|grandparent| grandparent.kind() == ALTER_DOMAIN) =>
+            {
+                ConstraintPosition::AlterDomain
+            }
+            _ => ConstraintPosition::Table,
+        }
+    }
+
+    fn is_domain(self) -> bool {
+        matches!(
+            self,
+            ConstraintPosition::CreateDomain | ConstraintPosition::AlterDomain
+        )
+    }
+}
+
+#[derive(Clone, Copy, PartialEq, Eq)]
 enum ConstraintOptionsContext {
     AlterConstraint,
-    Constraint,
-    InheritableConstraint,
+    Constraint {
+        kind: ConstraintKind,
+        position: ConstraintPosition,
+    },
     ConstraintTrigger,
-    Domain,
     Trigger,
 }
 
-fn constraint_options_context(constraint: &SyntaxNode) -> ConstraintOptionsContext {
-    let is_domain = constraint
-        .parent()
-        .is_some_and(|parent| match parent.kind() {
-            CREATE_DOMAIN => true,
-            ADD_CONSTRAINT => parent
-                .parent()
-                .is_some_and(|grandparent| grandparent.kind() == ALTER_DOMAIN),
-            _ => false,
-        });
-    if is_domain {
-        ConstraintOptionsContext::Domain
-    } else {
-        ConstraintOptionsContext::InheritableConstraint
+fn constraint_context(constraint: &SyntaxNode, kind: ConstraintKind) -> ConstraintOptionsContext {
+    ConstraintOptionsContext::Constraint {
+        kind,
+        position: ConstraintPosition::of(constraint),
     }
 }
 
@@ -379,82 +415,104 @@ fn validate_constraint_options(
             );
             return;
         }
-        let message = match option {
+        let error = match &option {
             ast::ConstraintOption::DeferrableConstraintOption(_)
-            | ast::ConstraintOption::NotDeferrableConstraintOption(_) => {
-                let is_deferrable =
-                    matches!(option, ast::ConstraintOption::DeferrableConstraintOption(_));
-                if deferrable.replace(is_deferrable).is_some() {
-                    Some(CONFLICTING_OPTIONS)
-                } else {
-                    None
-                }
-            }
-            ast::ConstraintOption::InitiallyDeferredConstraintOption(_)
+            | ast::ConstraintOption::NotDeferrableConstraintOption(_)
+            | ast::ConstraintOption::InitiallyDeferredConstraintOption(_)
             | ast::ConstraintOption::InitiallyImmediateConstraintOption(_) => {
-                let is_deferred = matches!(
+                let is_deferral = matches!(
+                    option,
+                    ast::ConstraintOption::DeferrableConstraintOption(_)
+                        | ast::ConstraintOption::NotDeferrableConstraintOption(_)
+                );
+                let enables = matches!(
+                    option,
+                    ast::ConstraintOption::DeferrableConstraintOption(_)
+                        | ast::ConstraintOption::InitiallyDeferredConstraintOption(_)
+                );
+                if matches!(
                     option,
                     ast::ConstraintOption::InitiallyDeferredConstraintOption(_)
-                );
-                if is_deferred {
+                ) {
                     initially_deferred_range = Some(range);
                 }
-                if initially_deferred.replace(is_deferred).is_some() {
-                    Some(CONFLICTING_OPTIONS)
+                let previous = if is_deferral {
+                    deferrable.replace(enables)
                 } else {
-                    None
-                }
+                    initially_deferred.replace(enables)
+                };
+                previous
+                    .is_some()
+                    .then(|| SyntaxError::new(CONFLICTING_OPTIONS, range))
             }
             ast::ConstraintOption::Enforced(_) | ast::ConstraintOption::NotEnforced(_) => {
-                if context == ConstraintOptionsContext::Domain
-                    || (context == ConstraintOptionsContext::ConstraintTrigger
-                        && matches!(option, ast::ConstraintOption::NotEnforced(_)))
-                {
-                    Some("`enforced` and `not enforced` aren't supported here")
-                } else if enforced
-                    .replace(matches!(option, ast::ConstraintOption::Enforced(_)))
-                    .is_some()
-                {
-                    Some(CONFLICTING_OPTIONS)
-                } else {
-                    None
+                let is_enforced = matches!(option, ast::ConstraintOption::Enforced(_));
+                match context {
+                    ConstraintOptionsContext::Constraint { position, .. }
+                        if position.is_domain() =>
+                    {
+                        Some(SyntaxError::new(
+                            "`enforced` and `not enforced` aren't supported here",
+                            range,
+                        ))
+                    }
+                    ConstraintOptionsContext::ConstraintTrigger if !is_enforced => {
+                        Some(SyntaxError::new(
+                            "`enforced` and `not enforced` aren't supported here",
+                            range,
+                        ))
+                    }
+                    ConstraintOptionsContext::AlterConstraint
+                    | ConstraintOptionsContext::Constraint { .. }
+                    | ConstraintOptionsContext::ConstraintTrigger
+                    | ConstraintOptionsContext::Trigger => enforced
+                        .replace(is_enforced)
+                        .is_some()
+                        .then(|| SyntaxError::new(CONFLICTING_OPTIONS, range)),
                 }
             }
             ast::ConstraintOption::NotValid(_) => match context {
-                ConstraintOptionsContext::AlterConstraint => {
-                    Some("constraints can't be altered to be `not valid`")
+                ConstraintOptionsContext::AlterConstraint => Some(SyntaxError::new(
+                    "constraints can't be altered to be `not valid`",
+                    range,
+                )),
+                ConstraintOptionsContext::ConstraintTrigger => Some(SyntaxError::new(
+                    "constraint triggers can't be `not valid`",
+                    range,
+                )),
+                ConstraintOptionsContext::Constraint { .. } | ConstraintOptionsContext::Trigger => {
+                    None
                 }
-                ConstraintOptionsContext::ConstraintTrigger => {
-                    Some("constraint triggers can't be `not valid`")
-                }
-                ConstraintOptionsContext::Constraint
-                | ConstraintOptionsContext::InheritableConstraint
-                | ConstraintOptionsContext::Domain
-                | ConstraintOptionsContext::Trigger => None,
             },
             ast::ConstraintOption::NoInherit(_) => match context {
-                ConstraintOptionsContext::ConstraintTrigger
-                | ConstraintOptionsContext::Constraint => {
-                    Some("`no inherit` is only allowed on `check` and `not null` constraints")
+                ConstraintOptionsContext::ConstraintTrigger => Some(SyntaxError::new(
+                    "`no inherit` is only allowed on `check` and `not null` constraints",
+                    range,
+                )),
+                ConstraintOptionsContext::Constraint { kind, .. }
+                    if !matches!(kind, ConstraintKind::Check | ConstraintKind::NotNull) =>
+                {
+                    Some(SyntaxError::new(
+                        "`no inherit` is only allowed on `check` and `not null` constraints",
+                        range,
+                    ))
                 }
                 ConstraintOptionsContext::AlterConstraint
-                | ConstraintOptionsContext::InheritableConstraint
-                | ConstraintOptionsContext::Domain
+                | ConstraintOptionsContext::Constraint { .. }
                 | ConstraintOptionsContext::Trigger => None,
             },
             ast::ConstraintOption::Inherit(_) => match context {
                 ConstraintOptionsContext::AlterConstraint => None,
-                ConstraintOptionsContext::Constraint
-                | ConstraintOptionsContext::InheritableConstraint
+                ConstraintOptionsContext::Constraint { .. }
                 | ConstraintOptionsContext::ConstraintTrigger
-                | ConstraintOptionsContext::Domain
-                | ConstraintOptionsContext::Trigger => {
-                    Some("`inherit` is only allowed with `alter constraint`")
-                }
+                | ConstraintOptionsContext::Trigger => Some(SyntaxError::new(
+                    "`inherit` is only allowed with `alter constraint`",
+                    range,
+                )),
             },
         };
-        if let Some(message) = message {
-            acc.push(SyntaxError::new(message, range));
+        if let Some(error) = error {
+            acc.push(error);
         }
     }
     if deferrable == Some(false)
