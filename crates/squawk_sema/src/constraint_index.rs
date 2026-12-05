@@ -77,6 +77,11 @@ impl ConstraintIndex {
         }
     }
 
+    pub(crate) fn set_created_triggers(&mut self, id: ConstraintId, value: bool) -> Option<bool> {
+        let constraint = self.arena.get_local_mut(id)?;
+        Some(std::mem::replace(&mut constraint.created_triggers, value))
+    }
+
     fn local_mut(&mut self, id: ConstraintId) -> &mut Constraint {
         self.arena
             .get_local_mut(id)

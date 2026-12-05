@@ -187,6 +187,7 @@ pub struct Constraint {
     pub owner: ConstraintOwner,
     pub(crate) index: Option<IndexId>,
     pub(crate) no_inherit: bool,
+    pub(crate) created_triggers: bool,
     pub(crate) ptr: InIrFile<SyntaxNodePtr>,
     pub name_ptr: InIrFile<SyntaxNodePtr>,
 }

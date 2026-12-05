@@ -933,6 +933,11 @@ impl ast::Constraint {
         self.constraint_options()
             .any(|option| matches!(option, ast::ConstraintOption::NotValid(_)))
     }
+
+    pub fn is_not_enforced(&self) -> bool {
+        self.constraint_options()
+            .any(|option| matches!(option, ast::ConstraintOption::NotEnforced(_)))
+    }
 }
 
 impl ast::CreateSchema {

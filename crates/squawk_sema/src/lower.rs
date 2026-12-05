@@ -3453,6 +3453,14 @@ impl Lowerer {
                 Undo::RuleEnabled { rule, enabled } => {
                     self.index.rules.set_enabled(rule, enabled);
                 }
+                Undo::ConstraintCreatedTriggers {
+                    constraint,
+                    created_triggers,
+                } => {
+                    self.index
+                        .constraints
+                        .set_created_triggers(constraint, created_triggers);
+                }
                 Undo::DropRole(role) => {
                     self.dropped.roles.remove(&role);
                 }
@@ -5049,6 +5057,7 @@ impl Lowerer {
                 owner: ConstraintOwner::Table(partition),
                 index: Some(index),
                 no_inherit: false,
+                created_triggers: true,
                 ptr,
                 name_ptr,
             });
@@ -14876,6 +14885,7 @@ impl Lowerer {
             owner,
             index,
             no_inherit,
+            created_triggers,
             ..
         } = self.index.constraints[constraint];
         let moved = self.index.constraints.next_idx();
@@ -14888,6 +14898,7 @@ impl Lowerer {
             owner,
             index,
             no_inherit,
+            created_triggers,
             ptr: self.ptr(node),
             name_ptr: self.ptr(name_node),
         });
@@ -20131,12 +20142,14 @@ impl Lowerer {
                     continue;
                 }
                 ast::AlterTableAction::AlterConstraint(alter_constraint) => {
-                    if let Some(name_ref) = alter_constraint.constraint_name_ref() {
-                        self.lower_constraint_ref(
+                    if let Some(name_ref) = alter_constraint.constraint_name_ref()
+                        && let Some(constraint) = self.lower_constraint_ref(
                             table.map(ConstraintOwner::Table),
                             &name_ref,
                             IfMissing::Error,
-                        );
+                        )
+                    {
+                        self.alter_constraint_triggers(constraint, &alter_constraint);
                     }
                     continue;
                 }
@@ -22792,11 +22805,45 @@ impl Lowerer {
         );
     }
 
+    fn alter_constraint_triggers(
+        &mut self,
+        constraint: ConstraintId,
+        alter_constraint: &ast::AlterConstraint,
+    ) {
+        if !alter_constraint
+            .constraint_options()
+            .any(|option| matches!(option, ast::ConstraintOption::Enforced(_)))
+        {
+            return;
+        }
+        if let Some(previous) = self
+            .index
+            .constraints
+            .set_created_triggers(constraint, true)
+            && !previous
+        {
+            self.txn.on_rollback(Undo::ConstraintCreatedTriggers {
+                constraint,
+                created_triggers: previous,
+            });
+        }
+    }
+
+    fn has_triggers(&self, table: TableId) -> bool {
+        self.partition_keys.contains_key(&table)
+            || self.index.triggers.get(table).next().is_some()
+            || self.foreign_keys.iter().any(|foreign_key| {
+                (foreign_key.table == table || foreign_key.referencing.table == table)
+                    && self.index.constraints[foreign_key.referencing.constraint].created_triggers
+            })
+    }
+
     fn truncate_referencer(&self, table: TableId, targets: &[TruncateTarget]) -> Option<TableId> {
         let mut referenced = Some(table);
         while let Some(current) = referenced {
+            let checked = self.has_triggers(current);
             for foreign_key in &self.foreign_keys {
-                if foreign_key.table != current {
+                if !checked || foreign_key.table != current {
                     continue;
                 }
 
@@ -31293,6 +31340,8 @@ impl Lowerer {
             index,
             no_inherit: ast::Constraint::cast(node.clone())
                 .is_some_and(|constraint| constraint.is_no_inherit()),
+            created_triggers: !ast::Constraint::cast(node.clone())
+                .is_some_and(|constraint| constraint.is_not_enforced()),
             ptr: self.ptr(node),
             name_ptr: self.ptr(name_node.as_ref().map_or(node, |name| name.syntax())),
         });

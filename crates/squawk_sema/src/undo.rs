@@ -110,6 +110,10 @@ pub(crate) enum Undo {
         rule: RuleId,
         enabled: RuleEnabled,
     },
+    ConstraintCreatedTriggers {
+        constraint: ConstraintId,
+        created_triggers: bool,
+    },
     DropRole(RoleId),
     DropPolicy(PolicyId),
     DropAccessMethod(AccessMethodId),
