@@ -948,8 +948,14 @@ fn move_stmt(p: &mut Parser) {
     m.complete(p, PLPGSQL_MOVE_STMT);
 }
 
+const FETCH_COUNT_FOLLOW: TokenSet = TokenSet::new(&[FROM_KW, IN_KW, SEMICOLON, EOF]);
+
 fn fetch_direction(p: &mut Parser) {
-    let direction = grammar::opt_direction(p, grammar::DirectionCount::Expr);
+    let mut direction = grammar::opt_direction(p, grammar::DirectionCount::Expr);
+    if !direction && !at_name(p) && !p.at_ts(FETCH_COUNT_FOLLOW) {
+        grammar::direction_count(p, grammar::DirectionCount::Expr);
+        direction = true;
+    }
     let from_or_in = p.eat(FROM_KW) || p.eat(IN_KW);
     if direction && !from_or_in {
         p.error("expected `from` or `in`");
