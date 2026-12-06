@@ -9,3 +9,13 @@ begin
   null;
 end
 $$;
+
+-- `default` isn't reserved in PL/pgSQL, so it can name a collation
+do $$
+declare
+  a varchar collate default := 'a';
+  b text collate pg_catalog."C";
+begin
+  null;
+end
+$$;

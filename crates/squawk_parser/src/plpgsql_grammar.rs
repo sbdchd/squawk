@@ -149,7 +149,7 @@ fn var_decl(p: &mut Parser) {
         p.bump_remap(CONSTANT_KW);
     }
     decl_datatype(p);
-    grammar::opt_collate(p);
+    opt_collate(p);
     opt_not_null(p);
     opt_var_init(p);
     p.expect(SEMICOLON);
@@ -264,6 +264,22 @@ fn path_segment_ref(p: &mut Parser) {
         p.expect(STRING);
     }
     m.complete(p, PATH_SEGMENT_REF);
+}
+
+fn opt_collate(p: &mut Parser) {
+    if !p.at(COLLATE_KW) {
+        return;
+    }
+    let m = p.start();
+    p.bump(COLLATE_KW);
+    if at_path(p).is_some() {
+        let m = p.start();
+        path_name_ref(p);
+        m.complete(p, COLLATION_REF);
+    } else {
+        p.error(format!("expected a collation, found {}", p.current()));
+    }
+    m.complete(p, COLLATE);
 }
 
 fn opt_not_null(p: &mut Parser) {
