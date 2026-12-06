@@ -38,9 +38,7 @@ use crate::pg_int::{IntInputError, IntType};
 use crate::pg_json::{JsonInputError, JsonType};
 use crate::pg_numeric::{NumericInputError, NumericTypmod};
 use crate::qualified_index::{Qualified, QualifiedIndex};
-use crate::undo::{
-    CheckFunctionBodies, Identity, OpenSavepoint, OpenTransaction, SearchPaths, Snapshot, Undo,
-};
+use crate::undo::{Identity, OpenSavepoint, OpenTransaction, SetScope, Setting, Snapshot, Undo};
 use squawk_syntax::comments::preceding_comment;
 
 use crate::{
@@ -117,11 +115,8 @@ impl Lowerer {
             generated_refs: vec![],
             function: None,
             known,
-            search_path: SearchPaths {
-                current: default_search_path.clone(),
-                session: default_search_path,
-            },
-            check_function_bodies: CheckFunctionBodies::new(true),
+            search_path: Setting::new(default_search_path),
+            check_function_bodies: Setting::new(true),
             txn: TransactionState::default(),
             cursors: FxHashMap::default(),
             scalar_sources: FxHashMap::default(),
@@ -139,8 +134,7 @@ impl Lowerer {
             schema_foreign_keys: None,
             join_columns: None,
             on_commit_drop: smallvec![],
-            identity: Identity::default(),
-            session_identity: Identity::default(),
+            identity: Setting::new(Identity::default()),
             search_cycle: None,
             cte_levels: FxHashMap::default(),
             search_cycle_columns: FxHashMap::default(),
@@ -171,7 +165,7 @@ impl Lowerer {
     pub(crate) fn lower_file(&mut self, file: InFile<&ast::SourceFile>) {
         self.file_id = file.file_id.into();
         self.reset_search_path();
-        self.check_function_bodies = CheckFunctionBodies::new(true);
+        self.check_function_bodies = Setting::new(true);
         self.txn.clear();
         self.cursors.clear();
         self.prepared_statements.clear();
@@ -497,8 +491,8 @@ pub(crate) struct Lowerer {
     generated_refs: Vec<GeneratedRefs>,
     function: Option<FunctionId>,
     known: WellKnownNames,
-    search_path: SearchPaths,
-    check_function_bodies: CheckFunctionBodies,
+    search_path: Setting<SmallVec<[Name; 4]>>,
+    check_function_bodies: Setting<bool>,
     txn: TransactionState,
     cursors: FxHashMap<Name, CursorId>,
     scalar_sources: FxHashMap<SourceId, Ty>,
@@ -516,8 +510,7 @@ pub(crate) struct Lowerer {
     schema_foreign_keys: Option<Vec<SchemaForeignKey>>,
     join_columns: Option<Vec<ColumnId>>,
     on_commit_drop: SmallVec<[TableId; 1]>,
-    identity: Identity,
-    session_identity: Identity,
+    identity: Setting<Identity>,
     search_cycle: Option<SearchCycle>,
     cte_levels: FxHashMap<CteId, CteLevel>,
     search_cycle_columns: FxHashMap<CteId, usize>,
@@ -1333,12 +1326,6 @@ enum RegKind {
     Config,
 }
 
-#[derive(Clone, Copy)]
-enum SearchPathScope {
-    Session,
-    Transaction,
-}
-
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub(crate) enum OutputClause {
     OrderBy,
@@ -1604,12 +1591,12 @@ impl Lowerer {
             ast::Stmt::ResetRole(_) => {
                 let identity = Identity {
                     role: None,
-                    ..self.identity
+                    ..self.identity.current
                 };
-                self.set_identity(identity, SearchPathScope::Session);
+                self.set_identity(identity, SetScope::Session);
             }
             ast::Stmt::ResetSessionAuth(_) => {
-                self.set_identity(Identity::default(), SearchPathScope::Session);
+                self.set_identity(Identity::default(), SetScope::Session);
             }
             ast::Stmt::Discard(discard) => self.lower_discard(discard),
             ast::Stmt::SetSessionAuth(set_session_auth) => {
@@ -3419,11 +3406,9 @@ impl Lowerer {
         let cursors = &self.index.cursors;
         self.cursors.retain(|_, cursor| cursors[*cursor].hold);
         self.txn.undo.clear();
-        self.search_path
-            .current
-            .clone_from(&self.search_path.session);
-        self.check_function_bodies.current = self.check_function_bodies.session;
-        self.identity = self.session_identity;
+        self.search_path.end_transaction();
+        self.check_function_bodies.end_transaction();
+        self.identity.end_transaction();
         let Some(id) = self.txn.open.take().and_then(|transaction| transaction.id) else {
             return;
         };
@@ -3438,7 +3423,6 @@ impl Lowerer {
             search_path: self.search_path.clone(),
             check_function_bodies: self.check_function_bodies,
             identity: self.identity,
-            session_identity: self.session_identity,
             undo_len: self.txn.undo.len(),
             tables: self.index.tables.next_idx(),
             types: self.index.types.next_idx(),
@@ -3484,7 +3468,6 @@ impl Lowerer {
         self.search_path.clone_from(&snapshot.search_path);
         self.check_function_bodies = snapshot.check_function_bodies;
         self.identity = snapshot.identity;
-        self.session_identity = snapshot.session_identity;
         self.on_commit_drop.retain(|table| *table < snapshot.tables);
     }
 
@@ -5775,7 +5758,7 @@ impl Lowerer {
         };
         let identity = Identity {
             role,
-            ..self.identity
+            ..self.identity.current
         };
         self.set_identity(identity, set_scope(set_role.set_scope().as_ref()));
     }
@@ -5796,19 +5779,14 @@ impl Lowerer {
         self.set_identity(identity, set_scope(set_session_auth.set_scope().as_ref()));
     }
 
-    fn set_identity(&mut self, identity: Identity, scope: SearchPathScope) {
-        if let SearchPathScope::Transaction = scope {
-            if self.txn.open.is_some() {
-                self.identity = identity;
-            }
-            return;
-        }
-        self.identity = identity;
-        self.session_identity = identity;
+    fn set_identity(&mut self, identity: Identity, scope: SetScope) {
+        let in_transaction = self.txn.open.is_some();
+        self.identity.set(identity, scope, in_transaction);
     }
 
     fn current_user(&self) -> Option<Name> {
-        self.identity.role.or(self.identity.session_user)
+        let identity = self.identity.current;
+        identity.role.or(identity.session_user)
     }
 
     fn lower_on_commit(&mut self, start: TableId, on_commit: Option<ast::OnCommit>) {
@@ -5838,8 +5816,8 @@ impl Lowerer {
             Some(ast::DiscardTarget::DiscardAll(_)) => {
                 self.drop_temp_relations();
                 self.prepared_statements.clear();
-                self.set_identity(Identity::default(), SearchPathScope::Session);
-                self.set_search_path(self.default_search_path(), SearchPathScope::Session);
+                self.set_identity(Identity::default(), SetScope::Session);
+                self.set_search_path(self.default_search_path(), SetScope::Session);
             }
             Some(ast::DiscardTarget::DiscardTemp(_)) => self.drop_temp_relations(),
             Some(ast::DiscardTarget::DiscardPlans(_) | ast::DiscardTarget::DiscardSequences(_))
@@ -15844,13 +15822,7 @@ impl Lowerer {
         range: TextRange,
         f: impl FnOnce(&mut Self),
     ) {
-        let outer = std::mem::replace(
-            &mut self.search_path,
-            SearchPaths {
-                current: search_path.into(),
-                session: search_path.into(),
-            },
-        );
+        let outer = std::mem::replace(&mut self.search_path, Setting::new(search_path.into()));
         self.record_search_path(range.start());
         f(self);
         self.search_path = outer;
@@ -15945,7 +15917,7 @@ impl Lowerer {
             | None => false,
         };
         if reset_check_function_bodies {
-            self.set_check_function_bodies(true, SearchPathScope::Session);
+            self.set_check_function_bodies(true, SetScope::Session);
         }
         let reset_search_path = match reset.reset_target() {
             Some(ast::ResetTarget::All(_)) => true,
@@ -15958,7 +15930,7 @@ impl Lowerer {
             | None => false,
         };
         if reset_search_path {
-            self.set_search_path(self.default_search_path(), SearchPathScope::Session);
+            self.set_search_path(self.default_search_path(), SetScope::Session);
         }
     }
 
@@ -16019,8 +15991,8 @@ impl Lowerer {
             return;
         }
         let scope = match local.kind() {
-            Some(ast::LitKind::True(_)) => SearchPathScope::Transaction,
-            Some(ast::LitKind::False(_)) => SearchPathScope::Session,
+            Some(ast::LitKind::True(_)) => SetScope::Transaction,
+            Some(ast::LitKind::False(_)) => SetScope::Session,
             Some(
                 ast::LitKind::BitString(_)
                 | ast::LitKind::HexString(_)
@@ -16052,30 +16024,18 @@ impl Lowerer {
         self.set_search_path(path, scope);
     }
 
-    fn set_search_path(&mut self, path: SmallVec<[Name; 4]>, scope: SearchPathScope) {
-        if let SearchPathScope::Transaction = scope {
-            if self.txn.open.is_some() {
-                self.search_path.current = path;
-            }
-            return;
-        }
-        self.search_path.session.clone_from(&path);
-        self.search_path.current = path;
+    fn set_search_path(&mut self, path: SmallVec<[Name; 4]>, scope: SetScope) {
+        let in_transaction = self.txn.open.is_some();
+        self.search_path.set(path, scope, in_transaction);
     }
 
-    fn set_check_function_bodies(&mut self, value: bool, scope: SearchPathScope) {
-        if let SearchPathScope::Transaction = scope {
-            if self.txn.open.is_some() {
-                self.check_function_bodies.current = value;
-            }
-            return;
-        }
-        self.check_function_bodies = CheckFunctionBodies::new(value);
+    fn set_check_function_bodies(&mut self, value: bool, scope: SetScope) {
+        let in_transaction = self.txn.open.is_some();
+        self.check_function_bodies.set(value, scope, in_transaction);
     }
 
     fn reset_search_path(&mut self) {
-        self.search_path.current = self.default_search_path();
-        self.search_path.session = self.default_search_path();
+        self.search_path = Setting::new(self.default_search_path());
     }
 
     fn default_search_path(&self) -> SmallVec<[Name; 4]> {
@@ -32455,10 +32415,10 @@ fn schema_element_rank(element: &ast::SchemaElement) -> u8 {
     }
 }
 
-fn set_scope(scope: Option<&ast::SetScope>) -> SearchPathScope {
+fn set_scope(scope: Option<&ast::SetScope>) -> SetScope {
     match scope {
-        Some(ast::SetScope::LocalScope(_)) => SearchPathScope::Transaction,
-        Some(ast::SetScope::SessionScope(_)) | None => SearchPathScope::Session,
+        Some(ast::SetScope::LocalScope(_)) => SetScope::Transaction,
+        Some(ast::SetScope::SessionScope(_)) | None => SetScope::Session,
     }
 }
 
