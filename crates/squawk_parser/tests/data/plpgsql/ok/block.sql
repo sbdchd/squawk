@@ -18,3 +18,15 @@ begin
   null;
 end
 $$;
+
+-- extra `declare` are ignored
+do $$
+declare
+  declare
+  a int;
+  declare
+  b int;
+begin
+  null;
+end
+$$;

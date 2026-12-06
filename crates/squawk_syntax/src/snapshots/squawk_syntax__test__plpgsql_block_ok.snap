@@ -50,3 +50,43 @@ PLPGSQL@0..27
     WHITESPACE@22..23 "\n"
     END_KW@23..26 "end"
   WHITESPACE@26..27 "\n"
+---
+PLPGSQL@0..65
+  WHITESPACE@0..1 "\n"
+  PLPGSQL_BLOCK@1..64
+    PLPGSQL_DECLARE_SECTION@1..46
+      DECLARE_KW@1..8 "declare"
+      WHITESPACE@8..11 "\n  "
+      DECLARE_KW@11..18 "declare"
+      WHITESPACE@18..21 "\n  "
+      PLPGSQL_VAR_DECL@21..27
+        PLPGSQL_VAR_NAME@21..22
+          IDENT@21..22 "a"
+        WHITESPACE@22..23 " "
+        PATH_TYPE@23..26
+          PATH_REF@23..26
+            PATH_SEGMENT_REF@23..26
+              INT_KW@23..26 "int"
+        SEMICOLON@26..27 ";"
+      WHITESPACE@27..30 "\n  "
+      DECLARE_KW@30..37 "declare"
+      WHITESPACE@37..40 "\n  "
+      PLPGSQL_VAR_DECL@40..46
+        PLPGSQL_VAR_NAME@40..41
+          IDENT@40..41 "b"
+        WHITESPACE@41..42 " "
+        PATH_TYPE@42..45
+          PATH_REF@42..45
+            PATH_SEGMENT_REF@42..45
+              INT_KW@42..45 "int"
+        SEMICOLON@45..46 ";"
+    WHITESPACE@46..47 "\n"
+    BEGIN_KW@47..52 "begin"
+    WHITESPACE@52..55 "\n  "
+    PLPGSQL_BODY@55..60
+      PLPGSQL_NULL_STMT@55..60
+        NULL_KW@55..59 "null"
+        SEMICOLON@59..60 ";"
+    WHITESPACE@60..61 "\n"
+    END_KW@61..64 "end"
+  WHITESPACE@64..65 "\n"

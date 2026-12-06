@@ -126,7 +126,9 @@ fn opt_declare_section(p: &mut Parser) {
     let m = p.start();
     p.bump(DECLARE_KW);
     while !p.at(EOF) && !p.at(BEGIN_KW) {
-        if at_alias_decl(p) {
+        if p.at(DECLARE_KW) {
+            p.bump(DECLARE_KW);
+        } else if at_alias_decl(p) {
             alias_decl(p);
         } else if at_cursor_decl(p) {
             cursor_decl(p);
