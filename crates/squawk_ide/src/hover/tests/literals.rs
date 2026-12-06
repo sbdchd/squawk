@@ -1,6 +1,7 @@
 use insta::assert_snapshot;
 
 use super::hover;
+use crate::test_utils::Fixture;
 
 #[test]
 fn abs_string_argument() {
@@ -282,6 +283,13 @@ select b'10$010';
       │
       ╰ note: value of literal: ` x'A'|b'1010' `
     ");
+}
+
+#[test]
+fn bit_string_non_ascii() {
+    let fixture = Fixture::new_allow_errors("select b'é$0 é';");
+    let hover = crate::hover::hover(fixture.db(), fixture.marker().offset_before());
+    assert_snapshot!(hover.map(|hover| hover.snippet).unwrap_or_default(), @"");
 }
 
 #[test]

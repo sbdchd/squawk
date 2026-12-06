@@ -136,6 +136,9 @@ impl std::fmt::Display for InlineCode<'_> {
 }
 
 fn binary_to_hex(binary: &str) -> Option<String> {
+    if !binary.bytes().all(|byte| matches!(byte, b'0' | b'1')) {
+        return None;
+    }
     let mut hex = String::with_capacity(binary.len().div_ceil(4));
     let first = match binary.len() % 4 {
         0 => 4,

@@ -1256,3 +1256,94 @@ alter table m cluster on i;
 alter table i set (fillfactor = 50);
 "), @"no diagnostics");
 }
+
+#[test]
+fn truncate_not_enforced_foreign_key() {
+    assert_snapshot!(check("
+create table p1 (a int primary key);
+create table c1 (
+  a int,
+  foreign key (a) references p1 not enforced
+);
+truncate p1;
+truncate p1 restrict;
+
+create table p2 (a int primary key);
+create table c2 (
+  a int,
+  constraint fk foreign key (a) references p2
+);
+alter table c2 alter constraint fk not enforced;
+truncate p2;
+
+create table p3 (a int primary key);
+create table c3 (
+  a int,
+  constraint fk foreign key (a) references p3 not enforced
+);
+begin;
+alter table c3 alter constraint fk enforced;
+rollback;
+truncate p3;
+alter table c3 alter constraint fk enforced;
+truncate p3;
+
+create table p4 (a int primary key);
+create table c4 (a int references p4 not enforced);
+create function tf() returns trigger
+  language plpgsql
+  as $$begin return null; end$$;
+create trigger tr
+  after insert
+  on p4
+  for each row
+  execute function tf();
+drop trigger tr on p4;
+truncate p4;
+
+create table p5 (a int primary key) partition by range (a);
+create table c5 (a int references p5 not enforced);
+truncate p5;
+"), @"
+    error: cannot truncate table `p2` because it is referenced in a foreign key constraint
+       ╭▸ 
+    16 │ truncate p2;
+       │          ━━
+       │
+       ╰ note: table `c2` references `p2`
+    help: truncate `c2` at the same time, or use `cascade`
+       ╭╴
+    16 │ truncate p2 cascade;
+       ╰╴            +++++++
+    error: cannot truncate table `p3` because it is referenced in a foreign key constraint
+       ╭▸ 
+    28 │ truncate p3;
+       │          ━━
+       │
+       ╰ note: table `c3` references `p3`
+    help: truncate `c3` at the same time, or use `cascade`
+       ╭╴
+    28 │ truncate p3 cascade;
+       ╰╴            +++++++
+    error: cannot truncate table `p4` because it is referenced in a foreign key constraint
+       ╭▸ 
+    41 │ truncate p4;
+       │          ━━
+       │
+       ╰ note: table `c4` references `p4`
+    help: truncate `c4` at the same time, or use `cascade`
+       ╭╴
+    41 │ truncate p4 cascade;
+       ╰╴            +++++++
+    error: cannot truncate table `p5` because it is referenced in a foreign key constraint
+       ╭▸ 
+    45 │ truncate p5;
+       │          ━━
+       │
+       ╰ note: table `c5` references `p5`
+    help: truncate `c5` at the same time, or use `cascade`
+       ╭╴
+    45 │ truncate p5 cascade;
+       ╰╴            +++++++
+    ");
+}

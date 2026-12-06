@@ -207,6 +207,10 @@ impl Errors {
         self.entries.len()
     }
 
+    pub(crate) fn truncate(&mut self, len: usize) {
+        self.entries.truncate(len);
+    }
+
     pub(crate) fn set_empty_array_cast(&mut self, range: FileRange, ty: TyName) {
         if let Some(entry) = self.entries.iter_mut().rev().find(|entry| {
             entry.range == range && matches!(entry.error, SemaError::EmptyArrayType { .. })

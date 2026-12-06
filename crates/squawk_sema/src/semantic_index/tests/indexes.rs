@@ -569,3 +569,41 @@ create table r10 (like r4 including statistics);
 drop statistics r10_a_expr_stat;
 "), @"no diagnostics");
 }
+
+#[test]
+fn alter_table_on_matview_and_index() {
+    assert_snapshot!(check("
+create table t (a int);
+create materialized view m as
+  select a from t;
+alter table m replica identity full;
+alter table m set tablespace pg_default;
+alter table m set access method heap;
+
+create index i on t (a);
+alter table i owner to current_user;
+alter table i set tablespace pg_default;
+alter table i set (fillfactor = 50), set tablespace pg_default;
+alter index i rename to j;
+alter table j set tablespace pg_default;
+alter table j owner to nope;
+
+create view v as
+  select 1 as a;
+alter table v replica identity full;
+alter table v set tablespace pg_default;
+"), @"
+    error: role `nope` does not exist
+       ╭▸ 
+    15 │ alter table j owner to nope;
+       ╰╴                       ━━━━
+    error: `v` is not a table or materialized view
+       ╭▸ 
+    19 │ alter table v replica identity full;
+       ╰╴            ━
+    error: `v` is not a table or materialized view
+       ╭▸ 
+    20 │ alter table v set tablespace pg_default;
+       ╰╴            ━
+    ");
+}

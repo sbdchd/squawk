@@ -1587,6 +1587,28 @@ create property graph g
 }
 
 #[test]
+fn graph_label_from_vertex_table() {
+    assert_snapshot!(refs("
+create table v (id int primary key);
+create property graph g vertex tables (v$0);
+select * from graph_table (g match (a is v) columns (a.id));
+"), @"
+    info: find references
+      ╭▸ file0.sql:2:14
+      │
+    2 │ create table v (id int primary key);
+      │              ─ 2. reference
+    3 │ create property graph g vertex tables (v);
+      │                                        ┬
+      │                                        │
+      │                                        1. source
+      │                                        3. reference
+    4 │ select * from graph_table (g match (a is v) columns (a.id));
+      ╰╴                                         ─ 4. reference
+    ");
+}
+
+#[test]
 fn window_ref() {
     assert_snapshot!(refs("
 select row_number() over w

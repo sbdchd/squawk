@@ -481,3 +481,63 @@ with recursive r as (
 select * from r;
 "), @"no diagnostics");
 }
+
+#[test]
+fn search_cycle_star_in_recursive_term() {
+    assert_snapshot!(check("
+with recursive a as (
+  select 1 as b union all select * from a where b < 2
+)
+cycle b set c using p
+select * from a;
+
+with recursive a as (
+  select 1 as b union all select a.* from a
+)
+cycle b set c using p
+select b, c, p from a;
+
+with recursive a as (
+  select 1 as b union all select * from a where b < 0
+)
+search depth first by b set ord
+select * from a;
+"), @"no diagnostics");
+}
+
+#[test]
+fn search_cycle_star_in_nested_query() {
+    assert_snapshot!(check("
+with recursive a as (
+  select 1 as b union all select * from a where b < 2
+)
+cycle b set c using p
+select x from (select * from a) s (x);
+
+with recursive a as (
+  select 1 as b union all select * from a where b < 2
+)
+cycle b set c using p,
+d as (
+  select * from a
+)
+select x from d as d (x);
+
+with recursive a as (
+  select 1 as b union all select * from a where b < 2
+)
+cycle b set c using p
+select x from (select * from a union all select * from a) s (x);
+
+with recursive a as (
+  select 1 as b union all select * from a where b < 2
+)
+cycle b set c using p
+select x from (select * from a) s (x, y);
+"), @"
+    error: table `s` has 1 column available but 2 columns specified
+       ╭▸ 
+    27 │ select x from (select * from a) s (x, y);
+       ╰╴                                      ━
+    ");
+}

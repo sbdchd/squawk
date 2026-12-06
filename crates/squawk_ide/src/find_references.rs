@@ -21,9 +21,13 @@ pub(crate) fn find_references_with_index(
     let Some(item) = item_at_position(index, file, position) else {
         return vec![];
     };
-    let definitions = item_definitions(index, item.value.item, AsOf::Latest);
+    let mut definitions = item_definitions(index, item.value.item, AsOf::Latest);
     if definitions.is_empty() {
         return vec![];
+    }
+    let range = item.map(|item| item.range);
+    if !definitions.contains(&range) {
+        definitions.push(range);
     }
     let mut references: Vec<FileRange> = definitions.to_vec();
     for item in index.items() {

@@ -138,6 +138,7 @@ const IGNORED_LINES: &[&str] = &[
     "PREPARE p1 AS SELECT $2147483648;",
     r#"CREATE TABLE i_am_a_failure() USING "";"#,
     "SELECT 0b;",
+    "ALTER INDEX attmp_idx ALTER COLUMN 0 SET STATISTICS 1000;",
     "SELECT 1b;",
     "SELECT 0b0x;",
     "SELECT 0o;",

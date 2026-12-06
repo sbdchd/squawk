@@ -371,6 +371,18 @@ impl ast::FuncArgExpr {
     }
 }
 
+impl ast::Target {
+    pub fn star(&self) -> Option<SyntaxToken> {
+        if let Some(star) = self.star_token() {
+            return Some(star);
+        }
+        if let ast::Expr::FieldExpr(field_expr) = self.expr()? {
+            return field_expr.star_token();
+        }
+        None
+    }
+}
+
 impl ast::Expr {
     #[must_use]
     pub fn unparen(&self) -> ast::Expr {
@@ -932,6 +944,11 @@ impl ast::Constraint {
     pub fn is_not_valid(&self) -> bool {
         self.constraint_options()
             .any(|option| matches!(option, ast::ConstraintOption::NotValid(_)))
+    }
+
+    pub fn is_not_enforced(&self) -> bool {
+        self.constraint_options()
+            .any(|option| matches!(option, ast::ConstraintOption::NotEnforced(_)))
     }
 }
 

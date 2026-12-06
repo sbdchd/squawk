@@ -715,6 +715,71 @@ select 1, 'a' union select 2, 3;
 }
 
 #[test]
+fn set_operation_unknown_literals_resolve_to_text() {
+    assert_snapshot!(check("
+select null union select null union select 1;
+select null intersect select null union select 1;
+select null except select null union select 1;
+select null union select '1' union select 1;
+select null union select null;
+
+create view v as
+  select null as x union select null;
+select x + 1 from v;
+"), @"
+    error: `union` types `text` and `int4` cannot be matched
+      ╭▸ 
+    2 │ select null union select null union select 1;
+      ╰╴                                           ━
+    error: `union` types `text` and `int4` cannot be matched
+      ╭▸ 
+    3 │ select null intersect select null union select 1;
+      ╰╴                                               ━
+    error: `union` types `text` and `int4` cannot be matched
+      ╭▸ 
+    4 │ select null except select null union select 1;
+      ╰╴                                            ━
+    error: `union` types `text` and `int4` cannot be matched
+      ╭▸ 
+    5 │ select null union select '1' union select 1;
+      ╰╴                                          ━
+    error: operator does not exist: `text + int4`
+       ╭▸ 
+    10 │ select x + 1 from v;
+       │          ━
+       ╰╴
+    help: use `||` to concatenate strings
+       ╭╴
+    10 - select x + 1 from v;
+    10 + select x || 1 from v;
+       ╰╴
+    ");
+}
+
+#[test]
+fn all_null_array_is_text_array() {
+    assert_snapshot!(check("
+select array[null] = array[1];
+select array[null] || array[1];
+select array[null] = array[null];
+select array[null] || array['a'];
+"), @"
+    error: operator does not exist: `text[] = int4[]`
+      ╭▸ 
+    2 │ select array[null] = array[1];
+      │                    ━
+      │
+      ╰ hint: consider adding explicit type casts
+    error: operator does not exist: `text[] || int4[]`
+      ╭▸ 
+    3 │ select array[null] || array[1];
+      │                    ━━
+      │
+      ╰ hint: consider adding explicit type casts
+    ");
+}
+
+#[test]
 fn set_operation_values_literals_are_text() {
     assert_snapshot!(check("
 values ('a') union select 1;

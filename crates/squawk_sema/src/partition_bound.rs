@@ -71,7 +71,7 @@ pub(crate) fn range_value(expr: &ast::Expr) -> Option<RangeValue> {
                 return None;
             };
             match range_value(&prefix.expr()?)? {
-                RangeValue::Int(value) => Some(RangeValue::Int(-value)),
+                RangeValue::Int(value) => value.checked_neg().map(RangeValue::Int),
                 RangeValue::MinValue | RangeValue::MaxValue => None,
             }
         }

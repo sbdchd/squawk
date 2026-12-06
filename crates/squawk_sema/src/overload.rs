@@ -1541,6 +1541,25 @@ impl<'a> Overloads<'a> {
         self.pseudo(ty).is_some()
     }
 
+    pub(crate) fn polymorphic_array_name(&self, element: Ty) -> Option<&'static str> {
+        match self.pseudo(element)? {
+            Pseudo::AnyElement | Pseudo::AnyNonArray | Pseudo::AnyEnum => Some("anyarray"),
+            Pseudo::AnyCompatible | Pseudo::AnyCompatibleNonArray => Some("anycompatiblearray"),
+            Pseudo::Any
+            | Pseudo::AnyArray
+            | Pseudo::AnyRange
+            | Pseudo::AnyMultirange
+            | Pseudo::AnyCompatibleArray
+            | Pseudo::AnyCompatibleRange
+            | Pseudo::AnyCompatibleMultirange
+            | Pseudo::Record => None,
+        }
+    }
+
+    pub(crate) fn is_record_pseudo(&self, ty: Ty) -> bool {
+        matches!(self.pseudo(ty), Some(Pseudo::Record))
+    }
+
     pub(crate) fn is_preferred_in_category(&self, ty: Ty, category_of: Ty) -> bool {
         self.is_preferred(ty) && self.category(ty) == self.category(category_of)
     }

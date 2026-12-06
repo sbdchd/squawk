@@ -28,10 +28,43 @@ pub(crate) struct OpenSavepoint {
     pub(crate) snapshot: Snapshot,
 }
 
-#[derive(Clone)]
-pub(crate) struct SearchPaths {
-    pub(crate) current: SmallVec<[Name; 4]>,
-    pub(crate) session: SmallVec<[Name; 4]>,
+#[derive(Clone, Copy)]
+pub(crate) enum SetScope {
+    Session,
+    Transaction,
+}
+
+#[derive(Clone, Copy)]
+pub(crate) struct Setting<T> {
+    pub(crate) current: T,
+    pub(crate) session: T,
+}
+
+impl<T: Clone> Setting<T> {
+    pub(crate) fn new(value: T) -> Setting<T> {
+        Setting {
+            current: value.clone(),
+            session: value,
+        }
+    }
+
+    pub(crate) fn set(&mut self, value: T, scope: SetScope, in_transaction: bool) {
+        match scope {
+            SetScope::Transaction => {
+                if in_transaction {
+                    self.current = value;
+                }
+            }
+            SetScope::Session => {
+                self.session.clone_from(&value);
+                self.current = value;
+            }
+        }
+    }
+
+    pub(crate) fn end_transaction(&mut self) {
+        self.current.clone_from(&self.session);
+    }
 }
 
 #[derive(Clone, Copy, Default)]
@@ -42,9 +75,9 @@ pub(crate) struct Identity {
 
 #[derive(Clone)]
 pub(crate) struct Snapshot {
-    pub(crate) search_path: SearchPaths,
-    pub(crate) identity: Identity,
-    pub(crate) session_identity: Identity,
+    pub(crate) search_path: Setting<SmallVec<[Name; 4]>>,
+    pub(crate) check_function_bodies: Setting<bool>,
+    pub(crate) identity: Setting<Identity>,
     pub(crate) undo_len: usize,
     pub(crate) tables: TableId,
     pub(crate) types: TypeId,
@@ -93,6 +126,10 @@ pub(crate) enum Undo {
     RuleEnabled {
         rule: RuleId,
         enabled: RuleEnabled,
+    },
+    ConstraintCreatedTriggers {
+        constraint: ConstraintId,
+        created_triggers: bool,
     },
     DropRole(RoleId),
     DropPolicy(PolicyId),

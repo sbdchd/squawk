@@ -741,3 +741,29 @@ alter table u add column c int generated always as identity;
 comment on constraint u_c_not_null on u is 'x';
 "), @"no diagnostics");
 }
+
+#[test]
+fn sequence_owned_by_view() {
+    assert_snapshot!(check("
+create view v as
+  select 1 as a;
+create sequence q1 owned by v.a;
+create sequence q2;
+alter sequence q2 owned by v.a;
+drop view v cascade;
+select nextval('q1');
+
+create materialized view m as
+  select 1 as a;
+create sequence q3 owned by m.a;
+"), @"
+    error: relation `q1` does not exist
+      ╭▸ 
+    8 │ select nextval('q1');
+      ╰╴                ━━
+    error: `m` is not a table, view, or foreign table
+       ╭▸ 
+    12 │ create sequence q3 owned by m.a;
+       ╰╴                            ━
+    ");
+}
