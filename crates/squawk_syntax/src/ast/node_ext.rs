@@ -371,6 +371,18 @@ impl ast::FuncArgExpr {
     }
 }
 
+impl ast::Target {
+    pub fn star(&self) -> Option<SyntaxToken> {
+        if let Some(star) = self.star_token() {
+            return Some(star);
+        }
+        if let ast::Expr::FieldExpr(field_expr) = self.expr()? {
+            return field_expr.star_token();
+        }
+        None
+    }
+}
+
 impl ast::Expr {
     #[must_use]
     pub fn unparen(&self) -> ast::Expr {

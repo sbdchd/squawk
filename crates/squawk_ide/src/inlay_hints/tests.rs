@@ -670,3 +670,52 @@ with x as (select 1) insert into t values (1, 2);
       ╰╴                1. target
     ");
 }
+
+#[test]
+fn insert_select_star() {
+    assert_snapshot!(check_inlay_hints("
+create table dst (a int, b int, c int, d int);
+create table src (x int, y int);
+insert into dst select src.*, 3 from src;
+insert into dst select 1, src.*, 4 from src;
+insert into dst select *, 3 from src;
+"), @"
+    labels:
+      ╭▸ 
+    4 │ insert into dst select src.*, c: 3 from src;
+      │                               ─── 1. label
+    5 │ insert into dst select a: 1, src.*, d: 4 from src;
+      │                        ─── 2. label ─── 3. label
+    6 │ insert into dst select *, c: 3 from src;
+      │                           ─── 4. label
+      ╰╴
+    targets:
+      ╭▸ file0.sql:2:19
+      │
+    2 │ create table dst (a int, b int, c int, d int);
+      │                   ┬             ┬      ─ 3. target
+      │                   │             │
+      │                   │             1. target
+      ╰╴                  2. target     4. target
+    ");
+}
+
+#[test]
+fn insert_select_composite_star() {
+    assert_snapshot!(check_inlay_hints("
+create table dst (a int, b int, c int);
+create type pair as (x int, y int);
+insert into dst select (row(1, 2)::pair).*, 3;
+"), @"
+    labels:
+      ╭▸ 
+    4 │ insert into dst select (row(1, 2)::pair).*, c: 3;
+      │                                             ─── 1. label
+      ╰╴
+    targets:
+      ╭▸ file0.sql:2:33
+      │
+    2 │ create table dst (a int, b int, c int);
+      ╰╴                                ─ 1. target
+    ");
+}

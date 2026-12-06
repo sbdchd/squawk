@@ -173,7 +173,16 @@ impl Hints<'_> {
             | ast::SelectVariant::CompoundSelect(_)
             | ast::SelectVariant::Table(_) => {
                 let target_list = select.target_list()?;
-                for (column, target) in columns.iter().zip(target_list.targets()) {
+                let mut columns = columns.iter();
+                for target in target_list.targets() {
+                    if let Some(star) = target.star() {
+                        let expanded = self.star_column_count(star.text_range())?;
+                        if expanded > 0 {
+                            columns.nth(expanded - 1)?;
+                        }
+                        continue;
+                    }
+                    let column = columns.next()?;
                     let expr = target.expr()?;
                     result.push(column.hint(expr.syntax().text_range().start()));
                 }
@@ -188,6 +197,18 @@ impl Hints<'_> {
             return None;
         };
         Some(self.index.references[reference].resolution)
+    }
+
+    fn star_column_count(&self, range: TextRange) -> Option<usize> {
+        self.index
+            .items_at_range(InFile::new(self.file_id, range))
+            .find_map(|item| {
+                if let Item::Star(star) = item {
+                    Some(self.index.stars[star].columns.len())
+                } else {
+                    None
+                }
+            })
     }
 
     fn column_target(&self, column: ColumnId) -> Option<FileRange> {

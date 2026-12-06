@@ -12946,9 +12946,7 @@ impl Lowerer {
             .into_iter()
             .flat_map(|list| list.targets())
             .any(|target| {
-                let star = target.star_token().is_some()
-                    || matches!(target.expr(), Some(ast::Expr::FieldExpr(field)) if field.star_token().is_some());
-                if star {
+                if target.star().is_some() {
                     return !self.index.tables[table].columns.range.is_empty();
                 }
                 target
