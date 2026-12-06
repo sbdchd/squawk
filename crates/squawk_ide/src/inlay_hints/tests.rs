@@ -719,3 +719,41 @@ insert into dst select (row(1, 2)::pair).*, 3;
       ╰╴                                ─ 1. target
     ");
 }
+
+#[test]
+fn insert_before_later_column_changes() {
+    assert_snapshot!(check_inlay_hints("
+create table t (a int, b int);
+insert into t values (1, 2);
+alter table t drop column a;
+
+create table u (a int, b int);
+insert into u values (1, 2);
+alter table u rename column a to x;
+"), @"
+    labels:
+      ╭▸ 
+    3 │ insert into t values (a: 1, b: 2);
+      │                       ┬──   ─── 2. label
+      │                       │
+      │                       1. label
+      ‡
+    7 │ insert into u values (a: 1, b: 2);
+      │                       ┬──   ─── 4. label
+      │                       │
+      │                       3. label
+      ╰╴
+    targets:
+      ╭▸ file0.sql:2:17
+      │
+    2 │ create table t (a int, b int);
+      │                 ┬      ─ 2. target
+      │                 │
+      │                 1. target
+      ‡
+    6 │ create table u (a int, b int);
+      │                 ┬      ─ 4. target
+      │                 │
+      ╰╴                3. target
+    ");
+}

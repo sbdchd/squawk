@@ -6,7 +6,7 @@ use squawk_syntax::{
 
 use squawk_sema::file::{FileId, FileRange, InFile};
 use squawk_sema::ir::{ColumnId, FunctionKind, Item, ParamMode, Resolution};
-use squawk_sema::semantic_index::SemanticIndex;
+use squawk_sema::semantic_index::{AsOf, SemanticIndex};
 
 use squawk_ide_db::{Db, parse, semantic_index};
 
@@ -143,10 +143,16 @@ impl Hints<'_> {
             }
         } else {
             let segment = insert.relation_name_ref()?.path_ref()?.segment()?;
-            let Resolution::Table(table) = self.resolution(segment.syntax().text_range())? else {
+            let item = self
+                .index
+                .item_at_range(InFile::new(self.file_id, segment.syntax().text_range()))?;
+            let Item::Reference(reference) = item.value.item else {
                 return None;
             };
-            let table_columns = self.index.tables[table].columns.range;
+            let Resolution::Table(table) = self.index.references[reference].resolution else {
+                return None;
+            };
+            let table_columns = self.index.table_columns_at(table, AsOf::Ref(reference));
             columns.reserve(table_columns.len());
             for column in table_columns {
                 let Some(name) = self.index.columns[column].name else {
