@@ -1259,3 +1259,64 @@ create table u (
 alter table u drop constraint u_r_excl;
 "), @"no diagnostics");
 }
+
+#[test]
+fn create_table_merges_identical_index_constraints() {
+    assert_snapshot!(check("
+create table t1 (
+  a int,
+  constraint c1 unique (a),
+  constraint c1 unique (a)
+);
+
+create table t2 (
+  a int,
+  constraint c2 unique (a),
+  constraint c2 primary key (a)
+);
+
+create table t3 (
+  a int,
+  constraint c3 primary key (a),
+  constraint c3 unique (a)
+);
+
+create table t4 (
+  a int constraint c4 unique,
+  constraint c4 unique (a)
+);
+"), @"no diagnostics");
+}
+
+#[test]
+fn create_table_index_constraints_with_different_deferral_not_merged() {
+    assert_snapshot!(check("
+create table t (
+  a int,
+  constraint c unique (a),
+  constraint c unique (a) deferrable
+);
+"), @"
+    error: constraint `c` for relation `t` already exists
+      ╭▸ 
+    5 │   constraint c unique (a) deferrable
+      ╰╴             ━
+    ");
+}
+
+#[test]
+fn drop_merged_index_constraint() {
+    assert_snapshot!(check("
+create table t (
+  a int unique,
+  unique (a)
+);
+alter table t drop constraint t_a_key1;
+alter table t drop constraint t_a_key;
+"), @"
+    error: constraint `t_a_key1` does not exist
+      ╭▸ 
+    6 │ alter table t drop constraint t_a_key1;
+      ╰╴                              ━━━━━━━━
+    ");
+}

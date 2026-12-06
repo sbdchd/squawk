@@ -153,6 +153,7 @@ impl Lowerer {
             policy_roles: FxHashMap::default(),
             generated_column_deps: vec![],
             reserved_constraint_names: SmallVec::new(),
+            index_constraint_merges: IndexConstraintMerges::default(),
             merge_action_fn: MergeActionFn::Disallowed,
             query_contexts: vec![],
             record_columns: FxHashMap::default(),
@@ -318,6 +319,33 @@ struct ScopeMerge {
     name: Name,
     column: ColumnId,
     sources: Range<usize>,
+}
+
+#[derive(Default)]
+struct IndexConstraintMerges {
+    merged: SmallVec<[SyntaxNode; 1]>,
+}
+
+#[derive(PartialEq, Eq)]
+struct IndexConstraintKey {
+    columns: SmallVec<[Name; 4]>,
+    include: SmallVec<[Name; 2]>,
+    without_overlaps: bool,
+    nulls_not_distinct: bool,
+    deferral: Deferral,
+}
+
+#[derive(Clone, Copy, PartialEq, Eq)]
+enum Deferral {
+    NotDeferrable,
+    InitiallyImmediate,
+    InitiallyDeferred,
+}
+
+struct IndexConstraintSpec {
+    node: SyntaxNode,
+    primary: bool,
+    key: IndexConstraintKey,
 }
 
 #[derive(Clone, Copy)]
@@ -490,6 +518,7 @@ pub(crate) struct Lowerer {
     policy_roles: FxHashMap<PolicyId, SmallVec<[Name; 2]>>,
     generated_column_deps: Vec<GeneratedColumnDep>,
     reserved_constraint_names: SmallVec<[ReservedConstraintName; 2]>,
+    index_constraint_merges: IndexConstraintMerges,
     merge_action_fn: MergeActionFn,
     query_contexts: Vec<QueryContext>,
     record_columns: FxHashMap<InIrFile<SyntaxNodePtr>, RecordColumns>,
@@ -12105,6 +12134,7 @@ impl Lowerer {
             return;
         };
         self.reserve_constraint_names(&args);
+        self.merge_index_constraints(&args);
         self.with_table_scope(
             QueryKind::Constraint,
             Some(table),
@@ -12159,6 +12189,137 @@ impl Lowerer {
             },
         );
         self.reserved_constraint_names.clear();
+        self.index_constraint_merges = IndexConstraintMerges::default();
+    }
+
+    fn merge_index_constraints(&mut self, args: &ast::TableArgList) {
+        let mut specs: SmallVec<[IndexConstraintSpec; 4]> = SmallVec::new();
+        for arg in args.args() {
+            match arg {
+                ast::TableArg::Column(column) => {
+                    let column_name = column.name().map(|name| self.intern(&name.text()));
+                    for clause in column.clauses() {
+                        match clause {
+                            ast::ColumnClause::ColumnConstraint(constraint) => {
+                                specs.extend(
+                                    self.index_constraint_spec(&constraint.into(), column_name),
+                                );
+                            }
+                            ast::ColumnClause::AlterOptionList(_)
+                            | ast::ColumnClause::Collate(_)
+                            | ast::ColumnClause::CompressionMethod(_)
+                            | ast::ColumnClause::Storage(_)
+                            | ast::ColumnClause::WithOptions(_) => {}
+                        }
+                    }
+                }
+                ast::TableArg::TableConstraint(constraint) => {
+                    specs.extend(self.index_constraint_spec(&constraint.into(), None));
+                }
+                ast::TableArg::LikeClause(_) => {}
+            }
+        }
+        let primary = specs.iter().position(|spec| spec.primary);
+        let mut kept: SmallVec<[usize; 4]> = primary.into_iter().collect();
+        for (i, spec) in specs.iter().enumerate() {
+            if Some(i) == primary {
+                continue;
+            }
+            if !spec.primary && kept.iter().any(|&k| specs[k].key == spec.key) {
+                self.index_constraint_merges.merged.push(spec.node.clone());
+            } else {
+                kept.push(i);
+            }
+        }
+    }
+
+    fn index_constraint_spec(
+        &mut self,
+        constraint: &ast::Constraint,
+        column: Option<Name>,
+    ) -> Option<IndexConstraintSpec> {
+        let (primary, params, using_index) = match constraint {
+            ast::Constraint::PrimaryKeyConstraint(primary_key) => (
+                true,
+                primary_key.index_parameters(),
+                primary_key.using_index().is_some(),
+            ),
+            ast::Constraint::UniqueConstraint(unique) => (
+                false,
+                unique.index_parameters(),
+                unique.using_index().is_some(),
+            ),
+            ast::Constraint::CheckConstraint(_)
+            | ast::Constraint::DefaultConstraint(_)
+            | ast::Constraint::ExcludeConstraint(_)
+            | ast::Constraint::ForeignKeyConstraint(_)
+            | ast::Constraint::GeneratedConstraint(_)
+            | ast::Constraint::NotNullConstraint(_)
+            | ast::Constraint::NullConstraint(_)
+            | ast::Constraint::ReferencesConstraint(_) => return None,
+        };
+        if using_index {
+            return None;
+        }
+        let mut columns: SmallVec<[Name; 4]> = column.into_iter().collect();
+        let mut include: SmallVec<[Name; 2]> = SmallVec::new();
+        let mut without_overlaps = false;
+        let mut nulls_not_distinct = false;
+        if let Some(params) = &params {
+            if let Some(list) = params.column_list() {
+                without_overlaps = list.without_overlaps().is_some();
+                for column_ref in list.column_name_refs() {
+                    columns.push(self.intern(&column_ref.text()));
+                }
+            }
+            for column_ref in params
+                .constraint_include_clause()
+                .and_then(|clause| clause.column_ref_list())
+                .into_iter()
+                .flat_map(|list| list.column_name_refs())
+            {
+                include.push(self.intern(&column_ref.text()));
+            }
+            nulls_not_distinct = matches!(
+                params.nulls_distinct_option(),
+                Some(ast::NullsDistinctOption::NullsNotDistinct(_))
+            );
+        }
+        let mut deferral = Deferral::NotDeferrable;
+        for option in constraint.constraint_options() {
+            match option {
+                ast::ConstraintOption::DeferrableConstraintOption(_) => {
+                    if deferral == Deferral::NotDeferrable {
+                        deferral = Deferral::InitiallyImmediate;
+                    }
+                }
+                ast::ConstraintOption::InitiallyDeferredConstraintOption(_) => {
+                    deferral = Deferral::InitiallyDeferred;
+                }
+                ast::ConstraintOption::NotDeferrableConstraintOption(_)
+                | ast::ConstraintOption::InitiallyImmediateConstraintOption(_)
+                | ast::ConstraintOption::NotValid(_)
+                | ast::ConstraintOption::NoInherit(_)
+                | ast::ConstraintOption::Inherit(_)
+                | ast::ConstraintOption::NotEnforced(_)
+                | ast::ConstraintOption::Enforced(_) => {}
+            }
+        }
+        Some(IndexConstraintSpec {
+            node: constraint.syntax().clone(),
+            primary,
+            key: IndexConstraintKey {
+                columns,
+                include,
+                without_overlaps,
+                nulls_not_distinct,
+                deferral,
+            },
+        })
+    }
+
+    fn is_merged_index_constraint(&self, node: &SyntaxNode) -> bool {
+        self.index_constraint_merges.merged.contains(node)
     }
 
     fn lower_table_constraint(
@@ -23482,6 +23643,9 @@ impl Lowerer {
         let Some(table) = table else {
             return;
         };
+        if self.is_merged_index_constraint(primary_key.syntax()) {
+            return;
+        }
         if self.find_primary_key(table).is_some() {
             let table = self.index.tables[table].name;
             self.push_error(
@@ -23570,6 +23734,9 @@ impl Lowerer {
         let Some(table) = table else {
             return;
         };
+        if self.is_merged_index_constraint(unique.syntax()) {
+            return;
+        }
         if index.is_none() {
             self.check_key_operator_classes(table, &columns[..key_len], unique.syntax());
             self.check_partitioned_unique(
