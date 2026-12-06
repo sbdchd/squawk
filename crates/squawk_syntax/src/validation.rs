@@ -333,6 +333,7 @@ pub(crate) fn validate_with(
                 ast::Table(it) => validate_tail_clauses(it.tail_clauses(), errors),
                 ast::Values(it) => validate_tail_clauses(it.tail_clauses(), errors),
                 ast::SliceExpr(it) => validate_indirection_base(it.base(), errors),
+                ast::AlterSetStatistics(it) => validate_alter_set_statistics(&it, errors),
                 ast::SetTimeZone(it) => validate_set_time_zone(&it, errors),
                 ast::ConfigParameterRef(it) => validate_config_parameter_ref(&it, errors),
                 ast::SetColumnList(it) => validate_set_column_list(&it, errors),
@@ -1667,6 +1668,18 @@ fn validate_keyword_type_args(
             }
         }
         _ => (),
+    }
+}
+
+fn validate_alter_set_statistics(it: &ast::AlterSetStatistics, acc: &mut Vec<SyntaxError>) {
+    if let Some(literal) = it.literal()
+        && let Some(number) = literal.integer_value_u64()
+        && !(1..=32767).contains(&number)
+    {
+        acc.push(SyntaxError::new(
+            "column number must be between 1 and 32767",
+            literal.syntax().text_range(),
+        ));
     }
 }
 

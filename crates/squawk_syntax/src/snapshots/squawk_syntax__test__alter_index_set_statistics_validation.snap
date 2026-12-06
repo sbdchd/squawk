@@ -1,0 +1,126 @@
+---
+source: crates/squawk_syntax/src/test.rs
+input_file: crates/squawk_syntax/test_data/validation/alter_index_set_statistics.sql
+---
+SOURCE_FILE@0..222
+  COMMENT@0..5 "-- ok"
+  WHITESPACE@5..6 "\n"
+  ALTER_INDEX@6..55
+    ALTER_KW@6..11 "alter"
+    WHITESPACE@11..12 " "
+    INDEX_KW@12..17 "index"
+    WHITESPACE@17..18 " "
+    INDEX_REF@18..19
+      PATH_REF@18..19
+        PATH_SEGMENT_REF@18..19
+          IDENT@18..19 "i"
+    WHITESPACE@19..20 " "
+    ALTER_SET_STATISTICS@20..54
+      ALTER_KW@20..25 "alter"
+      WHITESPACE@25..26 " "
+      COLUMN_KW@26..32 "column"
+      WHITESPACE@32..33 " "
+      LITERAL@33..34
+        INT_NUMBER@33..34 "1"
+      WHITESPACE@34..35 " "
+      SET_STATISTICS@35..54
+        SET_KW@35..38 "set"
+        WHITESPACE@38..39 " "
+        STATISTICS_KW@39..49 "statistics"
+        WHITESPACE@49..50 " "
+        LITERAL@50..54
+          INT_NUMBER@50..54 "1000"
+    SEMICOLON@54..55 ";"
+  WHITESPACE@55..56 "\n"
+  ALTER_INDEX@56..109
+    ALTER_KW@56..61 "alter"
+    WHITESPACE@61..62 " "
+    INDEX_KW@62..67 "index"
+    WHITESPACE@67..68 " "
+    INDEX_REF@68..69
+      PATH_REF@68..69
+        PATH_SEGMENT_REF@68..69
+          IDENT@68..69 "i"
+    WHITESPACE@69..70 " "
+    ALTER_SET_STATISTICS@70..108
+      ALTER_KW@70..75 "alter"
+      WHITESPACE@75..76 " "
+      COLUMN_KW@76..82 "column"
+      WHITESPACE@82..83 " "
+      LITERAL@83..88
+        INT_NUMBER@83..88 "32767"
+      WHITESPACE@88..89 " "
+      SET_STATISTICS@89..108
+        SET_KW@89..92 "set"
+        WHITESPACE@92..93 " "
+        STATISTICS_KW@93..103 "statistics"
+        WHITESPACE@103..104 " "
+        LITERAL@104..108
+          INT_NUMBER@104..108 "1000"
+    SEMICOLON@108..109 ";"
+  WHITESPACE@109..111 "\n\n"
+  COMMENT@111..117 "-- err"
+  WHITESPACE@117..118 "\n"
+  ALTER_INDEX@118..167
+    ALTER_KW@118..123 "alter"
+    WHITESPACE@123..124 " "
+    INDEX_KW@124..129 "index"
+    WHITESPACE@129..130 " "
+    INDEX_REF@130..131
+      PATH_REF@130..131
+        PATH_SEGMENT_REF@130..131
+          IDENT@130..131 "i"
+    WHITESPACE@131..132 " "
+    ALTER_SET_STATISTICS@132..166
+      ALTER_KW@132..137 "alter"
+      WHITESPACE@137..138 " "
+      COLUMN_KW@138..144 "column"
+      WHITESPACE@144..145 " "
+      LITERAL@145..146
+        INT_NUMBER@145..146 "0"
+      WHITESPACE@146..147 " "
+      SET_STATISTICS@147..166
+        SET_KW@147..150 "set"
+        WHITESPACE@150..151 " "
+        STATISTICS_KW@151..161 "statistics"
+        WHITESPACE@161..162 " "
+        LITERAL@162..166
+          INT_NUMBER@162..166 "1000"
+    SEMICOLON@166..167 ";"
+  WHITESPACE@167..168 "\n"
+  ALTER_INDEX@168..221
+    ALTER_KW@168..173 "alter"
+    WHITESPACE@173..174 " "
+    INDEX_KW@174..179 "index"
+    WHITESPACE@179..180 " "
+    INDEX_REF@180..181
+      PATH_REF@180..181
+        PATH_SEGMENT_REF@180..181
+          IDENT@180..181 "i"
+    WHITESPACE@181..182 " "
+    ALTER_SET_STATISTICS@182..220
+      ALTER_KW@182..187 "alter"
+      WHITESPACE@187..188 " "
+      COLUMN_KW@188..194 "column"
+      WHITESPACE@194..195 " "
+      LITERAL@195..200
+        INT_NUMBER@195..200 "32768"
+      WHITESPACE@200..201 " "
+      SET_STATISTICS@201..220
+        SET_KW@201..204 "set"
+        WHITESPACE@204..205 " "
+        STATISTICS_KW@205..215 "statistics"
+        WHITESPACE@215..216 " "
+        LITERAL@216..220
+          INT_NUMBER@216..220 "1000"
+    SEMICOLON@220..221 ";"
+  WHITESPACE@221..222 "\n"
+
+error[syntax-error]: column number must be between 1 and 32767
+  ╭▸ 
+6 │ alter index i alter column 0 set statistics 1000;
+  ╰╴                           ━
+error[syntax-error]: column number must be between 1 and 32767
+  ╭▸ 
+7 │ alter index i alter column 32768 set statistics 1000;
+  ╰╴                           ━━━━━
