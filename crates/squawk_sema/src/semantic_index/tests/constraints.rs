@@ -1320,3 +1320,14 @@ alter table t drop constraint t_a_key;
       ╰╴                              ━━━━━━━━
     ");
 }
+
+#[test]
+fn unnamed_kept_constraint_takes_merged_name() {
+    assert_snapshot!(check("
+create table t (
+  a int unique,
+  constraint c unique (a)
+);
+alter table t drop constraint c;
+"), @"no diagnostics");
+}

@@ -324,6 +324,12 @@ struct ScopeMerge {
 #[derive(Default)]
 struct IndexConstraintMerges {
     merged: SmallVec<[SyntaxNode; 1]>,
+    names: SmallVec<[MergedConstraintName; 1]>,
+}
+
+struct MergedConstraintName {
+    kept: SyntaxNode,
+    name: ast::ConstraintName,
 }
 
 #[derive(PartialEq, Eq)]
@@ -342,9 +348,15 @@ enum Deferral {
     InitiallyDeferred,
 }
 
+struct KeptIndexConstraint {
+    spec: usize,
+    named: bool,
+}
+
 struct IndexConstraintSpec {
     node: SyntaxNode,
     primary: bool,
+    name: Option<ast::ConstraintName>,
     key: IndexConstraintKey,
 }
 
@@ -12220,15 +12232,41 @@ impl Lowerer {
             }
         }
         let primary = specs.iter().position(|spec| spec.primary);
-        let mut kept: SmallVec<[usize; 4]> = primary.into_iter().collect();
+        let mut kept: SmallVec<[KeptIndexConstraint; 4]> = primary
+            .map(|primary| KeptIndexConstraint {
+                spec: primary,
+                named: specs[primary].name.is_some(),
+            })
+            .into_iter()
+            .collect();
         for (i, spec) in specs.iter().enumerate() {
             if Some(i) == primary {
                 continue;
             }
-            if !spec.primary && kept.iter().any(|&k| specs[k].key == spec.key) {
-                self.index_constraint_merges.merged.push(spec.node.clone());
+            let prior = if spec.primary {
+                None
             } else {
-                kept.push(i);
+                kept.iter_mut()
+                    .find(|kept| specs[kept.spec].key == spec.key)
+            };
+            let Some(prior) = prior else {
+                kept.push(KeptIndexConstraint {
+                    spec: i,
+                    named: spec.name.is_some(),
+                });
+                continue;
+            };
+            self.index_constraint_merges.merged.push(spec.node.clone());
+            if !prior.named
+                && let Some(name) = &spec.name
+            {
+                prior.named = true;
+                self.index_constraint_merges
+                    .names
+                    .push(MergedConstraintName {
+                        kept: specs[prior.spec].node.clone(),
+                        name: name.clone(),
+                    });
             }
         }
     }
@@ -12308,6 +12346,7 @@ impl Lowerer {
         Some(IndexConstraintSpec {
             node: constraint.syntax().clone(),
             primary,
+            name: constraint.constraint_name(),
             key: IndexConstraintKey {
                 columns,
                 include,
@@ -12320,6 +12359,14 @@ impl Lowerer {
 
     fn is_merged_index_constraint(&self, node: &SyntaxNode) -> bool {
         self.index_constraint_merges.merged.contains(node)
+    }
+
+    fn merged_constraint_name(&self, node: &SyntaxNode) -> Option<ast::ConstraintName> {
+        self.index_constraint_merges
+            .names
+            .iter()
+            .find(|merged| merged.kept == *node)
+            .map(|merged| merged.name.clone())
     }
 
     fn lower_table_constraint(
@@ -23664,7 +23711,8 @@ impl Lowerer {
         }
         let name = primary_key
             .constraint_name_clause()
-            .and_then(|clause| clause.constraint_name());
+            .and_then(|clause| clause.constraint_name())
+            .or_else(|| self.merged_constraint_name(primary_key.syntax()));
         let key = index.is_none().then(|| {
             self.index
                 .indexes
@@ -23748,7 +23796,8 @@ impl Lowerer {
         }
         let name = unique
             .constraint_name_clause()
-            .and_then(|clause| clause.constraint_name());
+            .and_then(|clause| clause.constraint_name())
+            .or_else(|| self.merged_constraint_name(unique.syntax()));
         let addition = pg_names::join_names(
             columns
                 .iter()
