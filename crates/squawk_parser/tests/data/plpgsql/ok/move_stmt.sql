@@ -49,3 +49,16 @@ begin
   move next from $1;
 end
 $$ language plpgsql;
+
+do $$
+declare
+  c refcursor;
+  v int;
+begin
+  move forward v from c;
+  move backward v + 1 in c;
+  move 'x' in c;
+  move null from c;
+  move (v) from c;
+end
+$$;

@@ -380,3 +380,110 @@ PLPGSQL@0..32
     WHITESPACE@27..28 "\n"
     END_KW@28..31 "end"
   WHITESPACE@31..32 "\n"
+---
+PLPGSQL@0..152
+  WHITESPACE@0..1 "\n"
+  PLPGSQL_BLOCK@1..151
+    PLPGSQL_DECLARE_SECTION@1..32
+      DECLARE_KW@1..8 "declare"
+      WHITESPACE@8..11 "\n  "
+      PLPGSQL_VAR_DECL@11..23
+        PLPGSQL_VAR_NAME@11..12
+          IDENT@11..12 "c"
+        WHITESPACE@12..13 " "
+        PATH_TYPE@13..22
+          PATH_REF@13..22
+            PATH_SEGMENT_REF@13..22
+              IDENT@13..22 "refcursor"
+        SEMICOLON@22..23 ";"
+      WHITESPACE@23..26 "\n  "
+      PLPGSQL_VAR_DECL@26..32
+        PLPGSQL_VAR_NAME@26..27
+          IDENT@26..27 "v"
+        WHITESPACE@27..28 " "
+        PATH_TYPE@28..31
+          PATH_REF@28..31
+            PATH_SEGMENT_REF@28..31
+              INT_KW@28..31 "int"
+        SEMICOLON@31..32 ";"
+    WHITESPACE@32..33 "\n"
+    BEGIN_KW@33..38 "begin"
+    WHITESPACE@38..41 "\n  "
+    PLPGSQL_BODY@41..147
+      PLPGSQL_MOVE_STMT@41..63
+        MOVE_KW@41..45 "move"
+        WHITESPACE@45..46 " "
+        FORWARD@46..55
+          FORWARD_KW@46..53 "forward"
+          WHITESPACE@53..54 " "
+          NAME_REF@54..55
+            IDENT@54..55 "v"
+        WHITESPACE@55..56 " "
+        FROM_KW@56..60 "from"
+        WHITESPACE@60..61 " "
+        PLPGSQL_CURSOR_VARIABLE_REF@61..62
+          IDENT@61..62 "c"
+        SEMICOLON@62..63 ";"
+      WHITESPACE@63..66 "\n  "
+      PLPGSQL_MOVE_STMT@66..91
+        MOVE_KW@66..70 "move"
+        WHITESPACE@70..71 " "
+        BACKWARD@71..85
+          BACKWARD_KW@71..79 "backward"
+          WHITESPACE@79..80 " "
+          BIN_EXPR@80..85
+            NAME_REF@80..81
+              IDENT@80..81 "v"
+            WHITESPACE@81..82 " "
+            PLUS@82..83 "+"
+            WHITESPACE@83..84 " "
+            LITERAL@84..85
+              INT_NUMBER@84..85 "1"
+        WHITESPACE@85..86 " "
+        IN_KW@86..88 "in"
+        WHITESPACE@88..89 " "
+        PLPGSQL_CURSOR_VARIABLE_REF@89..90
+          IDENT@89..90 "c"
+        SEMICOLON@90..91 ";"
+      WHITESPACE@91..94 "\n  "
+      PLPGSQL_MOVE_STMT@94..108
+        MOVE_KW@94..98 "move"
+        WHITESPACE@98..99 " "
+        LITERAL@99..102
+          STRING@99..102 "'x'"
+        WHITESPACE@102..103 " "
+        IN_KW@103..105 "in"
+        WHITESPACE@105..106 " "
+        PLPGSQL_CURSOR_VARIABLE_REF@106..107
+          IDENT@106..107 "c"
+        SEMICOLON@107..108 ";"
+      WHITESPACE@108..111 "\n  "
+      PLPGSQL_MOVE_STMT@111..128
+        MOVE_KW@111..115 "move"
+        WHITESPACE@115..116 " "
+        LITERAL@116..120
+          NULL_KW@116..120 "null"
+        WHITESPACE@120..121 " "
+        FROM_KW@121..125 "from"
+        WHITESPACE@125..126 " "
+        PLPGSQL_CURSOR_VARIABLE_REF@126..127
+          IDENT@126..127 "c"
+        SEMICOLON@127..128 ";"
+      WHITESPACE@128..131 "\n  "
+      PLPGSQL_MOVE_STMT@131..147
+        MOVE_KW@131..135 "move"
+        WHITESPACE@135..136 " "
+        PAREN_EXPR@136..139
+          L_PAREN@136..137 "("
+          NAME_REF@137..138
+            IDENT@137..138 "v"
+          R_PAREN@138..139 ")"
+        WHITESPACE@139..140 " "
+        FROM_KW@140..144 "from"
+        WHITESPACE@144..145 " "
+        PLPGSQL_CURSOR_VARIABLE_REF@145..146
+          IDENT@145..146 "c"
+        SEMICOLON@146..147 ";"
+    WHITESPACE@147..148 "\n"
+    END_KW@148..151 "end"
+  WHITESPACE@151..152 "\n"

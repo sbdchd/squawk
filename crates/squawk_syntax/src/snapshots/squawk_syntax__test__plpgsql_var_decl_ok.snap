@@ -127,3 +127,66 @@ PLPGSQL@0..159
     WHITESPACE@154..155 "\n"
     END_KW@155..158 "end"
   WHITESPACE@158..159 "\n"
+---
+PLPGSQL@0..96
+  WHITESPACE@0..1 "\n"
+  PLPGSQL_BLOCK@1..95
+    PLPGSQL_DECLARE_SECTION@1..77
+      DECLARE_KW@1..8 "declare"
+      WHITESPACE@8..11 "\n  "
+      PLPGSQL_VAR_DECL@11..44
+        PLPGSQL_VAR_NAME@11..12
+          IDENT@11..12 "a"
+        WHITESPACE@12..13 " "
+        VARCHAR_TYPE@13..20
+          VARCHAR_KW@13..20 "varchar"
+        WHITESPACE@20..21 " "
+        COLLATE@21..36
+          COLLATE_KW@21..28 "collate"
+          WHITESPACE@28..29 " "
+          COLLATION_REF@29..36
+            PATH_REF@29..36
+              PATH_SEGMENT_REF@29..36
+                DEFAULT_KW@29..36 "default"
+        WHITESPACE@36..37 " "
+        PLPGSQL_VAR_INIT@37..43
+          COLON_EQ@37..39 ":="
+          WHITESPACE@39..40 " "
+          PLPGSQL_EXPR@40..43
+            TARGET_LIST@40..43
+              TARGET@40..43
+                LITERAL@40..43
+                  STRING@40..43 "'a'"
+        SEMICOLON@43..44 ";"
+      WHITESPACE@44..47 "\n  "
+      PLPGSQL_VAR_DECL@47..77
+        PLPGSQL_VAR_NAME@47..48
+          IDENT@47..48 "b"
+        WHITESPACE@48..49 " "
+        PATH_TYPE@49..53
+          PATH_REF@49..53
+            PATH_SEGMENT_REF@49..53
+              TEXT_KW@49..53 "text"
+        WHITESPACE@53..54 " "
+        COLLATE@54..76
+          COLLATE_KW@54..61 "collate"
+          WHITESPACE@61..62 " "
+          COLLATION_REF@62..76
+            PATH_REF@62..76
+              PATH_REF@62..72
+                PATH_SEGMENT_REF@62..72
+                  IDENT@62..72 "pg_catalog"
+              DOT@72..73 "."
+              PATH_SEGMENT_REF@73..76
+                IDENT@73..76 "\"C\""
+        SEMICOLON@76..77 ";"
+    WHITESPACE@77..78 "\n"
+    BEGIN_KW@78..83 "begin"
+    WHITESPACE@83..86 "\n  "
+    PLPGSQL_BODY@86..91
+      PLPGSQL_NULL_STMT@86..91
+        NULL_KW@86..90 "null"
+        SEMICOLON@90..91 ";"
+    WHITESPACE@91..92 "\n"
+    END_KW@92..95 "end"
+  WHITESPACE@95..96 "\n"

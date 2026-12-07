@@ -126,7 +126,9 @@ fn opt_declare_section(p: &mut Parser) {
     let m = p.start();
     p.bump(DECLARE_KW);
     while !p.at(EOF) && !p.at(BEGIN_KW) {
-        if at_alias_decl(p) {
+        if p.at(DECLARE_KW) {
+            p.bump(DECLARE_KW);
+        } else if at_alias_decl(p) {
             alias_decl(p);
         } else if at_cursor_decl(p) {
             cursor_decl(p);
@@ -147,7 +149,7 @@ fn var_decl(p: &mut Parser) {
         p.bump_remap(CONSTANT_KW);
     }
     decl_datatype(p);
-    grammar::opt_collate(p);
+    opt_collate(p);
     opt_not_null(p);
     opt_var_init(p);
     p.expect(SEMICOLON);
@@ -262,6 +264,22 @@ fn path_segment_ref(p: &mut Parser) {
         p.expect(STRING);
     }
     m.complete(p, PATH_SEGMENT_REF);
+}
+
+fn opt_collate(p: &mut Parser) {
+    if !p.at(COLLATE_KW) {
+        return;
+    }
+    let m = p.start();
+    p.bump(COLLATE_KW);
+    if at_path(p).is_some() {
+        let m = p.start();
+        path_name_ref(p);
+        m.complete(p, COLLATION_REF);
+    } else {
+        p.error(format!("expected a collation, found {}", p.current()));
+    }
+    m.complete(p, COLLATE);
 }
 
 fn opt_not_null(p: &mut Parser) {
@@ -930,8 +948,14 @@ fn move_stmt(p: &mut Parser) {
     m.complete(p, PLPGSQL_MOVE_STMT);
 }
 
+const FETCH_COUNT_FOLLOW: TokenSet = TokenSet::new(&[FROM_KW, IN_KW, SEMICOLON, EOF]);
+
 fn fetch_direction(p: &mut Parser) {
-    let direction = grammar::opt_direction(p, grammar::DirectionCount::Expr);
+    let mut direction = grammar::opt_direction(p, grammar::DirectionCount::Expr);
+    if !direction && !at_name(p) && !p.at_ts(FETCH_COUNT_FOLLOW) {
+        grammar::direction_count(p, grammar::DirectionCount::Expr);
+        direction = true;
+    }
     let from_or_in = p.eat(FROM_KW) || p.eat(IN_KW);
     if direction && !from_or_in {
         p.error("expected `from` or `in`");

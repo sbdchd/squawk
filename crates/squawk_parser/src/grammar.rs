@@ -16660,7 +16660,7 @@ pub(crate) fn opt_direction(p: &mut Parser<'_>, count: DirectionCount) -> bool {
         FORWARD_KW => {
             let m = p.start();
             p.bump(FORWARD_KW);
-            if !p.eat(ALL_KW) && (p.at_ts(NUMERIC_FIRST) || p.at(MINUS) || p.at(PLUS)) {
+            if !p.eat(ALL_KW) && at_direction_count(p, count) {
                 direction_count(p, count);
             }
             m.complete(p, FORWARD);
@@ -16668,7 +16668,7 @@ pub(crate) fn opt_direction(p: &mut Parser<'_>, count: DirectionCount) -> bool {
         BACKWARD_KW => {
             let m = p.start();
             p.bump(BACKWARD_KW);
-            if !p.eat(ALL_KW) && (p.at_ts(NUMERIC_FIRST) || p.at(MINUS) || p.at(PLUS)) {
+            if !p.eat(ALL_KW) && at_direction_count(p, count) {
                 direction_count(p, count);
             }
             m.complete(p, BACKWARD);
@@ -16682,7 +16682,16 @@ pub(crate) fn opt_direction(p: &mut Parser<'_>, count: DirectionCount) -> bool {
     true
 }
 
-fn direction_count(p: &mut Parser<'_>, count: DirectionCount) {
+const DIRECTION_COUNT_FOLLOW: TokenSet = TokenSet::new(&[FROM_KW, IN_KW, SEMICOLON, EOF]);
+
+fn at_direction_count(p: &Parser<'_>, count: DirectionCount) -> bool {
+    match count {
+        DirectionCount::Integer => p.at_ts(NUMERIC_FIRST) || p.at(MINUS) || p.at(PLUS),
+        DirectionCount::Expr => !p.at_ts(DIRECTION_COUNT_FOLLOW),
+    }
+}
+
+pub(crate) fn direction_count(p: &mut Parser<'_>, count: DirectionCount) {
     let int_at = usize::from(matches!(p.current(), MINUS | PLUS));
     if count == DirectionCount::Integer && !p.nth_at(int_at, INT_NUMBER) {
         p.error("expected an integer count");
