@@ -7,6 +7,52 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+## v2.75.0 - 2026-12-06
+
+### Added
+
+- sema: check aggregate placement and column definitions (#1512)
+- sema: track collation (#1514)
+
+### Changed
+
+- syntax: model add column clauses like create table columns (#1526)
+- parser: plpgsql validation (#1537)
+- parser/syntax: reject invalid SQL (#1536, #1539)
+
+### Fixed
+
+- ide: fix type inference, false positives, and ide bugs (#1540)
+- ide: fix code actions bugs (#1513)
+- parser: fixes for alter index, seq, view, copy, & more (#1538)
+- parser: plpgsql fixes for declare, collate, and move/fetch (#1541)
+- parser: fix another round of bugs (#1520, #1519, #1518, #1517, #1525)
+- parser: support value functions and casts in more from items (#1511)
+- parser: fix joins, rules, and grammar bugs (#1505)
+- parser: fix column naming edge cases & grammar bugs (#1504)
+- parser: fix func names, string continuations, ops (#1503)
+- sema: more polymorphic, json, and composite type fixes (#1527)
+- sema: fix record fields and column definitions in from items (#1510)
+- sema: fix record fields, show suggestions in editors (#1509)
+- sema: fix array casts, routine lookup, and overload bugs (#1508)
+- sema: fix partition, constraint, and drop cascade bugs (#1507)
+- sema: fix field selection, views, and if not exists bugs (#1506)
+- sema: polymorphic default conflicts + hover as of the reference (#1528)
+- sema: resolve system columns + more fixes (#1521, #1522)
+- sema: track column dependencies for drop column (#1529)
+- sema: search_path, using index lookup, cascade drops (#1530)
+- sema: transaction rollback fixes, set_config, and state refactors (#1535)
+- sema: schema element order, domain overloads, explain options, matview alters (#1534)
+- sema: publication schemas, system column grants, drop owned, partition drops (#1533)
+- sema: on commit drop, discard, set role, recursive views (#1532)
+- sema: seq ownership changes, identity not null, index expr names, like including (#1531)
+
+### Internal
+
+- fmt: avoid Arc::clone (#1516)
+- internal: dedupe various modules & simplify things (#1515)
+- sema: use more enums + rename byte string to hex string (#1523)
+
 ## v2.74.0 - 2026-11-22
 
 ### Added
