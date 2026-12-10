@@ -490,22 +490,8 @@ fn name_from_expr(expr: ast::Expr, in_type: bool) -> Option<(ColumnName, SyntaxN
         ast::Expr::ParenExpr(paren_expr) => {
             if let Some(expr) = paren_expr.expr() {
                 return name_from_expr(expr, in_type);
-            } else if paren_expr.values().is_some() {
-                return Some((ColumnName::column("column1"), node));
-            } else if let Some(select) = paren_expr.select()
-                && let Some(mut targets) = select
-                    .select_clause()
-                    .and_then(|x| x.target_list())
-                    .map(|x| x.targets())
-                && let Some(target) = targets.next()
-            {
-                let (column, node) = ColumnName::from_target(&target)?;
-                let column = match column {
-                    ColumnName::UnknownColumn(Some(name)) => ColumnName::Column(name),
-                    ColumnName::UnknownColumn(None) => ColumnName::column("?column?"),
-                    ColumnName::Column(_) | ColumnName::Star => column,
-                };
-                return Some((column, node));
+            } else if let Some(select) = paren_expr.select_variant() {
+                return name_from_subquery(select, node);
             }
         }
         ast::Expr::TupleExpr(_) => {
@@ -513,6 +499,30 @@ fn name_from_expr(expr: ast::Expr, in_type: bool) -> Option<(ColumnName, SyntaxN
         }
     }
     None
+}
+
+fn name_from_subquery(
+    select: ast::SelectVariant,
+    node: SyntaxNode,
+) -> Option<(ColumnName, SyntaxNode)> {
+    let select_clause = match select {
+        ast::SelectVariant::Select(select) => select.select_clause(),
+        ast::SelectVariant::SelectInto(select_into) => select_into.select_clause(),
+        ast::SelectVariant::CompoundSelect(compound) => {
+            return name_from_subquery(compound.lhs()?, node);
+        }
+        ast::SelectVariant::ParenSelect(paren) => return name_from_subquery(paren.select()?, node),
+        ast::SelectVariant::Table(_) => return Some((ColumnName::Star, node)),
+        ast::SelectVariant::Values(_) => return Some((ColumnName::column("column1"), node)),
+    };
+    let target = select_clause?.target_list()?.targets().next()?;
+    let (column, node) = ColumnName::from_target(&target)?;
+    let column = match column {
+        ColumnName::UnknownColumn(Some(name)) => ColumnName::Column(name),
+        ColumnName::UnknownColumn(None) => ColumnName::column("?column?"),
+        ColumnName::Column(_) | ColumnName::Star => column,
+    };
+    Some((column, node))
 }
 
 #[test]
@@ -556,6 +566,10 @@ fn examples() {
     assert_snapshot!(name("(select case when true then 1 end)::text"), @"case");
     assert_snapshot!(name("(values (1))"), @"column1");
     assert_snapshot!(name("(values (1))::text"), @"column1");
+    assert_snapshot!(name("(select a from t union select 1)"), @"a");
+    assert_snapshot!(name("(select 1 union select a from t)"), @"?column?");
+    assert_snapshot!(name("(values (1) union select 2)"), @"column1");
+    assert_snapshot!(name("((select a from t) union select 1)"), @"a");
 
     // func
     assert_snapshot!(name("count(*)"), @"count");
