@@ -1112,7 +1112,6 @@ pub(crate) enum QueryKind {
 pub struct Query {
     #[expect(dead_code)]
     pub(crate) kind: QueryKind,
-    #[expect(dead_code)]
     pub(crate) ptr: InIrFile<SyntaxNodePtr>,
     #[expect(dead_code)]
     pub(crate) parent: Option<QueryId>,

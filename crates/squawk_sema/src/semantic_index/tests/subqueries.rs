@@ -208,3 +208,20 @@ select (select * from nope), 1 in (select * from nope);
        ╰╴                                                 ━━━━
     ");
 }
+
+#[test]
+fn star_subquery_output_name() {
+    assert_snapshot!(check("
+create table u (c int);
+
+select s.c from (select (select * from u)) as s;
+
+select s.c from (select (table u)) as s;
+
+select s.c from (select (table u order by c limit 1)) as s;
+
+select s.c from (select (select * from u)::text) as s;
+
+select s.c from (select (select * from u union select 1)) as s;
+"), @"no diagnostics");
+}

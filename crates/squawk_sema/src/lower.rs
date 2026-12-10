@@ -26297,6 +26297,7 @@ impl Lowerer {
                 continue;
             }
             let refs = self.index.references.next_idx();
+            let queries = self.index.queries.next_idx();
             let (ty, record) = if let ast::Expr::TupleExpr(tuple) = expr.unparen() {
                 let columns = self.lower_row_columns(&tuple);
                 (
@@ -26314,7 +26315,15 @@ impl Lowerer {
                 let ptr = self.ptr(&node);
                 self.record_columns.insert(ptr, record);
             }
-            let name = column_name.text().map(|name| self.intern(&name));
+            let name = match column_name {
+                ColumnName::Star => node
+                    .ancestors()
+                    .find_map(ast::SelectVariant::cast)
+                    .and_then(|select| self.subquery_column_name(&select, queries)),
+                ColumnName::Column(_) | ColumnName::UnknownColumn(_) => {
+                    column_name.text().map(|name| self.intern(&name))
+                }
+            };
             if target.as_name().is_some() {
                 explicit.push(columns.len());
             }
@@ -26346,6 +26355,18 @@ impl Lowerer {
             self.add_item_range(ptr.file_range(), Item::Column(id));
         }
         Columns { range, complete }
+    }
+
+    fn subquery_column_name(&self, select: &ast::SelectVariant, queries: QueryId) -> Option<Name> {
+        let ptr = self.ptr(select.syntax());
+        let query = self
+            .index
+            .queries
+            .range_from(queries)
+            .iter()
+            .find(|&query| self.index.queries[query].ptr == ptr)?;
+        let column = self.index.queries[query].columns.range.iter().next()?;
+        self.index.columns[column].name
     }
 
     fn expr_record_columns(

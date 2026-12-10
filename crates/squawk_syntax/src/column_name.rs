@@ -420,16 +420,18 @@ fn name_from_expr(expr: ast::Expr, in_type: bool) -> Option<(ColumnName, SyntaxN
             }
             let mut unknown_column = false;
             if let Some(expr) = cast_expr.expr()
-                && let Some((column, node)) = name_from_expr(expr, in_type)
+                && let Some((column, node)) = name_from_expr(expr.clone(), in_type)
             {
                 match column {
                     ColumnName::Column(_) => return Some((column, node)),
                     ColumnName::UnknownColumn(_) => unknown_column = true,
                     ColumnName::Star => {
-                        if let Some(field_expr) = ast::FieldExpr::cast(node)
-                            && let Some(base) = field_expr.base()
-                        {
-                            return name_from_expr(base, in_type);
+                        if let ast::Expr::FieldExpr(field_expr) = expr.unparen() {
+                            if let Some(base) = field_expr.base() {
+                                return name_from_expr(base, in_type);
+                            }
+                        } else {
+                            return Some((column, node));
                         }
                     }
                 }
@@ -512,7 +514,9 @@ fn name_from_subquery(
             return name_from_subquery(compound.lhs()?, node);
         }
         ast::SelectVariant::ParenSelect(paren) => return name_from_subquery(paren.select()?, node),
-        ast::SelectVariant::Table(_) => return Some((ColumnName::Star, node)),
+        ast::SelectVariant::Table(table) => {
+            return Some((ColumnName::Star, table.syntax().clone()));
+        }
         ast::SelectVariant::Values(_) => return Some((ColumnName::column("column1"), node)),
     };
     let target = select_clause?.target_list()?.targets().next()?;
@@ -570,6 +574,7 @@ fn examples() {
     assert_snapshot!(name("(select 1 union select a from t)"), @"?column?");
     assert_snapshot!(name("(values (1) union select 2)"), @"column1");
     assert_snapshot!(name("((select a from t) union select 1)"), @"a");
+    assert_snapshot!(name("(t.*)::text"), @"t");
 
     // func
     assert_snapshot!(name("count(*)"), @"count");
