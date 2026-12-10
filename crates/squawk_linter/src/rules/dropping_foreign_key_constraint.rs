@@ -15,7 +15,6 @@ fn is_default_foreign_key_name(name: &str) -> bool {
 
 pub(crate) fn dropping_foreign_key_constraint(ctx: &mut Linter, file: &ast::SourceFile) {
     let message = "dropping a foreign key constraint requires an `access exclusive` lock on both tables, which blocks reads and writes to each table";
-    let help = "set a short `lock_timeout` and retry the migration if the lock can't be acquired";
     for stmt in file.stmts() {
         let ast::Stmt::AlterTable(alter_table) = stmt else {
             continue;
@@ -28,14 +27,11 @@ pub(crate) fn dropping_foreign_key_constraint(ctx: &mut Linter, file: &ast::Sour
                     .and_then(|path| path.segment())
                 && is_default_foreign_key_name(&name.text())
             {
-                ctx.report(
-                    Violation::for_node(
-                        Rule::DroppingForeignKeyConstraint,
-                        message.into(),
-                        drop_constraint.syntax(),
-                    )
-                    .help(help),
-                );
+                ctx.report(Violation::for_node(
+                    Rule::DroppingForeignKeyConstraint,
+                    message.into(),
+                    drop_constraint.syntax(),
+                ));
             }
         }
     }

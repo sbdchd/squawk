@@ -23,7 +23,7 @@ This rule is enabled by default.
 
 ## solution
 
-Set a short `lock_timeout` when running the migration and retry if it's hit, see ["Safety requirements"](./safe_migrations.md#safety-requirements).
+Running the migration with a short `lock_timeout` keeps a lock request that has to wait from stalling both tables for long, and you can retry if it's hit, see ["Safety requirements"](./safe_migrations.md#safety-requirements). This doesn't stop the rule from reporting the statement.
 
 Exclude this rule with `--exclude dropping-foreign-key-constraint` if the table is not busy or the foreign key is not one that Postgres named.
 

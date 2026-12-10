@@ -5,6 +5,4 @@ expression: "lint_errors(sql, Rule::DroppingForeignKeyConstraint)"
 warning[dropping-foreign-key-constraint]: dropping a foreign key constraint requires an `access exclusive` lock on both tables, which blocks reads and writes to each table
   ╭▸ 
 1 │ ALTER TABLE table_x DROP CONSTRAINT IF EXISTS table_x_table_y_column_fkey;
-  │                     ━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━
-  │
-  ╰ help: set a short `lock_timeout` and retry the migration if the lock can't be acquired
+  ╰╴                    ━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━
