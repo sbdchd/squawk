@@ -4,6 +4,8 @@ use std::ops::Deref;
 use rustc_hash::FxHashMap;
 use smallvec::SmallVec;
 use squawk_diagnostics::Fix;
+use squawk_syntax::SyntaxNodePtr;
+use squawk_syntax::ast::{self, AstNode};
 
 use crate::arena::{IdxRange, LayeredArena};
 use crate::constraint_index::ConstraintIndex;
@@ -519,6 +521,16 @@ impl IndexData {
         let item = *self.items.get(idx.checked_sub(1)?)?;
         (item.file_id == range.file_id && item.value.range.contains_range(range.value))
             .then_some(item)
+    }
+
+    pub fn query_column_name(&self, file_id: FileId, select: &ast::SelectVariant) -> Option<Name> {
+        let ptr = InIrFile::new(IrFileId::from(file_id), SyntaxNodePtr::new(select.syntax()));
+        let (_, query) = self
+            .queries
+            .iter_local()
+            .find(|(_, query)| query.ptr == ptr)?;
+        let column = query.columns.range.iter().next()?;
+        self.columns[column].name
     }
 
     pub fn search_path_at(&self, range: FileRange) -> Option<&[Name]> {
