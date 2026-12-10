@@ -18817,13 +18817,19 @@ impl Lowerer {
                 }
             }
             ast::FromItem::RowsFromItem(rows_from_item) => {
+                let queries = self.index.queries.next_idx();
                 let FunctionColumns {
                     columns,
                     scalar: rows_from_scalar,
                 } = self.lower_rows_from_columns(rows_from_item, from_item);
                 scalar = rows_from_scalar;
+                let name = rows_from_item
+                    .rows_from_args()
+                    .next()
+                    .and_then(|arg| arg.expr())
+                    .and_then(|expr| self.inferred_name(expr, queries));
                 RelationSource {
-                    name: None,
+                    name,
                     kind: SourceKind::Other,
                     columns,
                 }
