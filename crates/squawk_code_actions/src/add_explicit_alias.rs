@@ -9,6 +9,7 @@ use squawk_ide_db::offsets::token_from_offset;
 use squawk_syntax::column_name::ColumnName;
 
 use super::{ActionKind, CodeAction};
+use crate::column_name::target_column_name;
 
 pub(super) fn add_explicit_alias(
     db: &dyn Db,
@@ -28,7 +29,8 @@ pub(super) fn add_explicit_alias(
         return None;
     }
 
-    let alias = ColumnName::from_target(&target).and_then(|c| c.0.to_string())?;
+    let (column, node) = ColumnName::from_target(&target)?;
+    let alias = target_column_name(db, position.file_id, &target, &column, &node)?;
 
     let expr_end = target.expr().map(|e| e.syntax().text_range().end())?;
 
@@ -172,6 +174,36 @@ mod test {
             add_explicit_alias,
             "select 'foo$0' from t;"),
             @r#"select 'foo' as "?column?" from t;"#
+        );
+    }
+
+    #[test]
+    fn add_explicit_alias_star_subquery() {
+        assert_snapshot!(apply_code_action(
+            add_explicit_alias,
+            "
+create table u (c int);
+select (select * fr$0om u);
+"),
+            @"
+        create table u (c int);
+        select (select * from u) as c;
+        "
+        );
+    }
+
+    #[test]
+    fn add_explicit_alias_table_subquery() {
+        assert_snapshot!(apply_code_action(
+            add_explicit_alias,
+            "
+create table u (c int);
+select (table u$0)::text;
+"),
+            @"
+        create table u (c int);
+        select (table u)::text as c;
+        "
         );
     }
 }

@@ -5,6 +5,7 @@ use squawk_sema::file::InFile;
 
 mod add_explicit_alias;
 mod add_schema;
+mod column_name;
 mod convert_comment;
 mod explicit_cast;
 mod index_element;

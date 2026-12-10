@@ -18684,6 +18684,7 @@ impl Lowerer {
                 }
             }
             ast::FromItem::FunctionFromItem(function_item) => {
+                let queries = self.index.queries.next_idx();
                 let scalar_alias = scalar_alias(from_item);
                 let column_def_list = column_def_list(from_item);
                 let FunctionSource {
@@ -18728,7 +18729,7 @@ impl Lowerer {
                     Some(callee) => Some(callee.name),
                     None => function_item
                         .call_expr()
-                        .and_then(|call| self.inferred_name(ast::Expr::CallExpr(call))),
+                        .and_then(|call| self.inferred_name(ast::Expr::CallExpr(call), queries)),
                 };
                 RelationSource {
                     name,
@@ -18771,6 +18772,7 @@ impl Lowerer {
             }
             ast::FromItem::ExprFromItem(expr_item) => match expr_item.expr() {
                 Some(expr) => {
+                    let queries = self.index.queries.next_idx();
                     let ty = self.with_from_function(|this| this.lower_expr(&expr));
                     let list = column_def_list(from_item);
                     let column_defs = match &list {
@@ -18785,7 +18787,7 @@ impl Lowerer {
                         None => ColumnDefs::None,
                     };
                     self.check_expr_column_defs(&expr, ty, column_defs);
-                    let name = self.inferred_name(expr.clone());
+                    let name = self.inferred_name(expr.clone(), queries);
                     let value = self.value_columns(
                         name,
                         ty,
@@ -18815,13 +18817,19 @@ impl Lowerer {
                 }
             }
             ast::FromItem::RowsFromItem(rows_from_item) => {
+                let queries = self.index.queries.next_idx();
                 let FunctionColumns {
                     columns,
                     scalar: rows_from_scalar,
                 } = self.lower_rows_from_columns(rows_from_item, from_item);
                 scalar = rows_from_scalar;
+                let name = rows_from_item
+                    .rows_from_args()
+                    .next()
+                    .and_then(|arg| arg.expr())
+                    .and_then(|expr| self.inferred_name(expr, queries));
                 RelationSource {
-                    name: None,
+                    name,
                     kind: SourceKind::Other,
                     columns,
                 }
@@ -19470,9 +19478,10 @@ impl Lowerer {
                     let item_defs = list.as_ref().map_or(outer_column_defs, ColumnDefs::List);
                     let value = match arg.expr() {
                         Some(expr) => {
+                            let queries = self.index.queries.next_idx();
                             let ty = self.with_from_function(|this| this.lower_expr(&expr));
                             self.check_expr_column_defs(&expr, ty, item_defs);
-                            let name = self.inferred_name(expr.clone());
+                            let name = self.inferred_name(expr.clone(), queries);
                             self.value_columns(name, ty, expr.syntax(), None)
                         }
                         None => FunctionColumns {
@@ -19522,6 +19531,7 @@ impl Lowerer {
             return self.lower_expanded_unnest(call, &name_ref);
         }
         let srf_calls = self.calls.srfs.len();
+        let queries = self.index.queries.next_idx();
         let LoweredCall { args, callee, ty } =
             self.with_from_function(|this| this.lower_call_with_args(call));
         self.check_from_set_returning(srf_calls, Some(call));
@@ -19533,7 +19543,7 @@ impl Lowerer {
             if !is_json_aggregate(call) {
                 self.check_value_column_defs(call.syntax(), ty, column_defs);
             }
-            let name = self.inferred_name(ast::Expr::CallExpr(call.clone()));
+            let name = self.inferred_name(ast::Expr::CallExpr(call.clone()), queries);
             let FunctionColumns { columns, scalar } =
                 self.value_columns(name, ty, call.syntax(), scalar_alias);
             return FunctionSource {
@@ -19755,10 +19765,9 @@ impl Lowerer {
         self.check_value_column_defs(expr.syntax(), ty, column_defs);
     }
 
-    fn inferred_name(&mut self, expr: ast::Expr) -> Option<Name> {
-        let name = ColumnName::inferred_from_expr(expr)?;
-        let text = name.text()?;
-        Some(self.intern(&text))
+    fn inferred_name(&mut self, expr: ast::Expr, queries: QueryId) -> Option<Name> {
+        let (column, node) = ColumnName::inferred_from_expr(expr)?;
+        self.output_column_name(&column, &node, queries)
     }
 
     fn value_columns(
@@ -26297,6 +26306,7 @@ impl Lowerer {
                 continue;
             }
             let refs = self.index.references.next_idx();
+            let queries = self.index.queries.next_idx();
             let (ty, record) = if let ast::Expr::TupleExpr(tuple) = expr.unparen() {
                 let columns = self.lower_row_columns(&tuple);
                 (
@@ -26314,7 +26324,7 @@ impl Lowerer {
                 let ptr = self.ptr(&node);
                 self.record_columns.insert(ptr, record);
             }
-            let name = column_name.text().map(|name| self.intern(&name));
+            let name = self.output_column_name(&column_name, &node, queries);
             if target.as_name().is_some() {
                 explicit.push(columns.len());
             }
@@ -26346,6 +26356,35 @@ impl Lowerer {
             self.add_item_range(ptr.file_range(), Item::Column(id));
         }
         Columns { range, complete }
+    }
+
+    fn output_column_name(
+        &mut self,
+        column: &ColumnName,
+        node: &SyntaxNode,
+        queries: QueryId,
+    ) -> Option<Name> {
+        match column {
+            ColumnName::Star => node
+                .ancestors()
+                .find_map(ast::SelectVariant::cast)
+                .and_then(|select| self.subquery_column_name(&select, queries)),
+            ColumnName::Column(_) | ColumnName::UnknownColumn(_) => {
+                column.text().map(|name| self.intern(&name))
+            }
+        }
+    }
+
+    fn subquery_column_name(&self, select: &ast::SelectVariant, queries: QueryId) -> Option<Name> {
+        let ptr = self.ptr(select.syntax());
+        let query = self
+            .index
+            .queries
+            .range_from(queries)
+            .iter()
+            .find(|&query| self.index.queries[query].ptr == ptr)?;
+        let column = self.index.queries[query].columns.range.iter().next()?;
+        self.index.columns[column].name
     }
 
     fn expr_record_columns(
@@ -32704,8 +32743,8 @@ fn index_column_names(create_index: &ast::CreateIndex) -> String {
 
 fn index_expr_column_name(expr: Option<ast::Expr>) -> ColumnNameValue {
     match expr.and_then(ColumnName::inferred_from_expr) {
-        Some(ColumnName::Column(name) | ColumnName::UnknownColumn(Some(name))) => name,
-        Some(ColumnName::UnknownColumn(None) | ColumnName::Star) | None => {
+        Some((ColumnName::Column(name) | ColumnName::UnknownColumn(Some(name)), _)) => name,
+        Some((ColumnName::UnknownColumn(None) | ColumnName::Star, _)) | None => {
             ColumnNameValue::Static("expr")
         }
     }
