@@ -617,3 +617,19 @@ from xmltable(
        ╰╴┗━━━┛
     ");
 }
+
+#[test]
+fn rows_from_source_name() {
+    assert_snapshot!(check("
+create table u (c int);
+
+select generate_series.generate_series from rows from (generate_series(1, 1));
+
+select generate_series.unnest
+from rows from (generate_series(1, 1), unnest(array[1]));
+
+select c.c from rows from (cast((table u) as int));
+
+select unnest.ordinality from rows from (unnest(array[1])) with ordinality;
+"), @"no diagnostics");
+}

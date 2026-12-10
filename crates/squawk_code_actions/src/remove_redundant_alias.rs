@@ -3,6 +3,7 @@ use squawk_rowan::{TextRange, TextSize};
 use squawk_sema::file::InFile;
 use squawk_syntax::ast::{self, AstNode};
 
+use crate::column_name::target_column_name;
 use crate::name::Name;
 use squawk_ide_db::Db;
 use squawk_ide_db::offsets::token_from_offset;
@@ -19,8 +20,9 @@ pub(super) fn remove_redundant_alias(
     let target = token.parent_ancestors().find_map(ast::Target::cast)?;
 
     let as_name = target.as_name()?;
-    let (inferred_column, _) = ColumnName::inferred_from_target(&target)?;
-    let inferred_column_alias = inferred_column.to_string()?;
+    let (inferred_column, node) = ColumnName::inferred_from_target(&target)?;
+    let inferred_column_alias =
+        target_column_name(db, position.file_id, &target, &inferred_column, &node)?;
 
     let alias = as_name.name()?;
 
@@ -107,5 +109,20 @@ mod test {
             remove_redundant_alias,
             "select col_name$0 from t;"
         ));
+    }
+
+    #[test]
+    fn remove_redundant_alias_star_subquery() {
+        assert_snapshot!(apply_code_action(
+            remove_redundant_alias,
+            "
+create table u (c int);
+select (select * from u) as c$0;
+"),
+            @"
+        create table u (c int);
+        select (select * from u);
+        "
+        );
     }
 }
