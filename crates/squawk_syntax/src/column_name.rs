@@ -70,8 +70,8 @@ impl ColumnName {
         None
     }
 
-    pub fn inferred_from_expr(expr: ast::Expr) -> Option<ColumnName> {
-        name_from_expr(expr, false).map(|(name, _)| name)
+    pub fn inferred_from_expr(expr: ast::Expr) -> Option<(ColumnName, SyntaxNode)> {
+        name_from_expr(expr, false)
     }
 
     fn new(name: ColumnNameValue, unknown_column: bool) -> ColumnName {

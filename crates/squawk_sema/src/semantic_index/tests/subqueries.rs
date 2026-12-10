@@ -225,3 +225,14 @@ select s.c from (select (select * from u)::text) as s;
 select s.c from (select (select * from u union select 1)) as s;
 "), @"no diagnostics");
 }
+
+#[test]
+fn star_subquery_from_expr_name() {
+    assert_snapshot!(check("
+create table u (c int);
+
+select c.c from cast((select * from u) as int);
+
+select c.c from cast((select * from u union select 1) as int);
+"), @"no diagnostics");
+}
