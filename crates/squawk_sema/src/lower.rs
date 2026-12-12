@@ -71,10 +71,11 @@ use crate::{
         CompoundOp, ConflictAction, ConflictRuleEvent, ConflictTargetKey, DefaultChange,
         DirectArgs, DocumentTest, DomainConstraint, DropRelation, ErrorArg, ErrorArgs,
         ErrorCandidate, ErrorCandidates, ErrorParam, ErrorReturnType, ForeignKeyPair,
-        GeneratedKind, LockStrength, LockedSource, LookupKind, NumericOverflow, ObjectKind,
-        OperandName, OperatorReplacement, OrdinalityColumnDefListFix, OutsideSearchPath,
-        Quantifier, SemaError, SetReturningConstruct, Similar, SimilarColumn, SimilarType,
-        TriggerFunctionKind, TruncateCascade, UniqueKind, ViewColumnRename, WindowClause,
+        GeneratedKind, LockStrength, LockedSource, LockingConflict, LookupKind, NumericOverflow,
+        ObjectKind, OperandName, OperatorReplacement, OrdinalityColumnDefListFix,
+        OutsideSearchPath, Quantifier, SemaError, SetReturningConstruct, Similar, SimilarColumn,
+        SimilarType, TriggerFunctionKind, TruncateCascade, UniqueKind, ViewColumnRename,
+        WindowClause,
     },
     semantic_index::{ColumnsVersion, IndexData, NameVersion, ObjectName, ObjectNameVersion},
 };
@@ -16364,14 +16365,17 @@ impl Lowerer {
             self.lower_window_clause(&window_clause);
         }
 
-        let distinct_on = parts
+        let distinct = parts
             .select_clause
             .as_ref()
             .and_then(|select_clause| select_clause.select_quantifier())
             .and_then(|quantifier| match quantifier {
-                ast::SelectQuantifier::DistinctClause(distinct) => distinct.distinct_on(),
+                ast::SelectQuantifier::DistinctClause(distinct) => Some(distinct),
                 ast::SelectQuantifier::All(_) => None,
             });
+        let distinct_on = distinct
+            .as_ref()
+            .and_then(|distinct| distinct.distinct_on());
         let columns = self.lower_target_list(
             id,
             parts
@@ -16387,6 +16391,15 @@ impl Lowerer {
         if let Some(expr) = parts.where_clause.and_then(|clause| clause.expr()) {
             self.lower_condition(ConditionKind::Where, &expr);
         }
+        let locking_conflict = if distinct.is_some() {
+            Some(LockingConflict::Distinct)
+        } else if parts.group_by_clause.is_some() {
+            Some(LockingConflict::GroupBy)
+        } else if parts.having_clause.is_some() {
+            Some(LockingConflict::Having)
+        } else {
+            None
+        };
         if let Some(list) = parts
             .group_by_clause
             .and_then(|clause| clause.group_by_list())
@@ -16401,6 +16414,11 @@ impl Lowerer {
             self.lower_condition(ConditionKind::Having, &expr);
         }
         for clause in parts.tail_clauses {
+            if let ast::SelectTailClause::LockingClause(locking) = &clause
+                && let Some(conflict) = locking_conflict
+            {
+                self.check_locking_conflict(locking, conflict);
+            }
             self.lower_tail_clause(clause, id, &columns);
         }
 
@@ -26740,17 +26758,17 @@ impl Lowerer {
             }
             ast::SelectTailClause::LimitClause(limit) => {
                 if let Some(ast::LimitValue::Expr(expr)) = limit.limit_value() {
-                    self.lower_limit_expr(ExprContext::Limit, &expr);
+                    self.lower_limit_expr(ExprContext::Limit, &expr, query);
                 }
             }
             ast::SelectTailClause::OffsetClause(offset) => {
                 if let Some(expr) = offset.expr() {
-                    self.lower_limit_expr(ExprContext::Offset, &expr);
+                    self.lower_limit_expr(ExprContext::Offset, &expr, query);
                 }
             }
             ast::SelectTailClause::FetchClause(fetch) => {
                 if let Some(expr) = fetch.expr() {
-                    self.lower_limit_expr(ExprContext::Limit, &expr);
+                    self.lower_limit_expr(ExprContext::Limit, &expr, query);
                 }
             }
             ast::SelectTailClause::LockingClause(locking) => {
@@ -26760,8 +26778,22 @@ impl Lowerer {
         }
     }
 
-    fn lower_limit_expr(&mut self, context: ExprContext, expr: &ast::Expr) {
+    fn lower_limit_expr(&mut self, context: ExprContext, expr: &ast::Expr, query: QueryId) {
+        let refs = self.index.references.next_idx();
         self.lower_expr_in(context, expr);
+        let column = self
+            .index
+            .references
+            .range_from(refs)
+            .iter()
+            .map(|id| &self.index.references[id])
+            .find(|reference| {
+                reference.kind == ReferenceKind::Column && self.is_query_ref(query, reference)
+            })
+            .map(|reference| reference.range);
+        if let Some(range) = column {
+            self.push_error_at(range, SemaError::MisplacedColumnReference { context });
+        }
         if let Some(ty) = self.builtin_ty(BuiltinTy::Int8) {
             self.record_unknown_literal(expr, ty);
         }
@@ -26774,14 +26806,41 @@ impl Lowerer {
         }
     }
 
+    fn is_query_ref(&self, query: QueryId, reference: &Reference) -> bool {
+        if let Resolution::Column {
+            source: Some(source),
+            ..
+        }
+        | Resolution::SystemColumn { source, .. }
+        | Resolution::Source(source) = reference.resolution
+        {
+            return self.index.queries[query].sources.contains(&source);
+        }
+        if let Resolution::Column {
+            source: None,
+            column,
+        } = reference.resolution
+        {
+            return self.scopes.last().is_some_and(|scope| {
+                scope.query == query && scope.merges.iter().any(|merge| merge.column == column)
+            });
+        }
+        false
+    }
+
+    fn check_locking_conflict(&mut self, locking: &ast::LockingClause, conflict: LockingConflict) {
+        if let Some(node) = locking.lock_strength()
+            && let Some(strength) = lock_strength(&node)
+        {
+            self.push_error(
+                node.syntax(),
+                SemaError::LockingConflict { strength, conflict },
+            );
+        }
+    }
+
     fn lower_locking_clause(&mut self, locking: &ast::LockingClause, query: QueryId, len: usize) {
-        let strength = locking.lock_strength().and_then(|strength| match strength {
-            ast::LockStrength::ForUpdate(_) => Some(LockStrength::Update),
-            ast::LockStrength::ForNoKeyUpdate(_) => Some(LockStrength::NoKeyUpdate),
-            ast::LockStrength::ForShare(_) => Some(LockStrength::Share),
-            ast::LockStrength::ForKeyShare(_) => Some(LockStrength::KeyShare),
-            ast::LockStrength::ReadOnly(_) => None,
-        });
+        let strength = locking.lock_strength().as_ref().and_then(lock_strength);
         for expr in locking
             .locking_of()
             .into_iter()
@@ -32866,6 +32925,16 @@ fn is_non_integer_constant(literal: &ast::Literal) -> bool {
             | ast::LitKind::PositionalParam(_),
         )
         | None => false,
+    }
+}
+
+fn lock_strength(strength: &ast::LockStrength) -> Option<LockStrength> {
+    match strength {
+        ast::LockStrength::ForUpdate(_) => Some(LockStrength::Update),
+        ast::LockStrength::ForNoKeyUpdate(_) => Some(LockStrength::NoKeyUpdate),
+        ast::LockStrength::ForShare(_) => Some(LockStrength::Share),
+        ast::LockStrength::ForKeyShare(_) => Some(LockStrength::KeyShare),
+        ast::LockStrength::ReadOnly(_) => None,
     }
 }
 

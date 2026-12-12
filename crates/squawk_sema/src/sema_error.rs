@@ -356,6 +356,13 @@ pub(crate) enum SemaError {
         strength: LockStrength,
         source: LockedSource,
     },
+    LockingConflict {
+        strength: LockStrength,
+        conflict: LockingConflict,
+    },
+    MisplacedColumnReference {
+        context: ExprContext,
+    },
     MisplacedSubquery {
         context: ExprContext,
     },
@@ -1168,6 +1175,23 @@ pub(crate) enum LockedSource {
     Cte,
 }
 
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub(crate) enum LockingConflict {
+    Distinct,
+    GroupBy,
+    Having,
+}
+
+impl LockingConflict {
+    fn as_str(self) -> &'static str {
+        match self {
+            LockingConflict::Distinct => "`distinct`",
+            LockingConflict::GroupBy => "`group by`",
+            LockingConflict::Having => "`having`",
+        }
+    }
+}
+
 impl LockedSource {
     fn as_str(self) -> &'static str {
         match self {
@@ -1650,7 +1674,10 @@ impl SemaError {
             | SemaError::SetReturningFunctionIn { .. }
             | SemaError::SetReturningFunctionNotTopLevel => DiagnosticKind::FeatureNotSupported,
             SemaError::TablesampleSetArgument => DiagnosticKind::TypeMismatch,
-            SemaError::LockingUnsupportedSource { .. } => DiagnosticKind::FeatureNotSupported,
+            SemaError::LockingUnsupportedSource { .. } | SemaError::LockingConflict { .. } => {
+                DiagnosticKind::FeatureNotSupported
+            }
+            SemaError::MisplacedColumnReference { .. } => DiagnosticKind::InvalidColumnReference,
             SemaError::EmptyArrayType { .. } => DiagnosticKind::IndeterminateType,
             SemaError::MisplacedSubquery { .. }
             | SemaError::DefaultColumnReference
@@ -3033,6 +3060,19 @@ impl fmt::Display for ErrorMessage<'_> {
                 strength.as_str(),
                 source.as_str()
             ),
+            SemaError::LockingConflict { strength, conflict } => write!(
+                f,
+                "`{}` cannot be used with {}",
+                strength.as_str(),
+                conflict.as_str()
+            ),
+            SemaError::MisplacedColumnReference { context } => {
+                write!(
+                    f,
+                    "column references are not allowed in {}",
+                    context.label()
+                )
+            }
             SemaError::EmptyArrayType { .. } => f.write_str("cannot determine type of empty array"),
             SemaError::MisplacedSubquery { context } => write!(
                 f,

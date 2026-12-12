@@ -861,6 +861,100 @@ select * from (c join d on true) as i, (select 1) s for update of c, s;
 }
 
 #[test]
+fn locking_clause_conflict() {
+    assert_snapshot!(check("
+create table t (
+  a int,
+  b int
+);
+
+select distinct a from t for update;
+
+select distinct on (a) a from t for share;
+
+select a from t group by a for no key update;
+
+select count(*) from t having true for key share;
+
+select a from t group by a for read only;
+
+select a from t for update;
+"), @"
+    error: `for update` cannot be used with `distinct`
+      ╭▸ 
+    7 │ select distinct a from t for update;
+      ╰╴                             ━━━━━━
+    error: `for share` cannot be used with `distinct`
+      ╭▸ 
+    9 │ select distinct on (a) a from t for share;
+      ╰╴                                    ━━━━━
+    error: `for no key update` cannot be used with `group by`
+       ╭▸ 
+    11 │ select a from t group by a for no key update;
+       ╰╴                               ━━━━━━━━━━━━━
+    error: `for key share` cannot be used with `having`
+       ╭▸ 
+    13 │ select count(*) from t having true for key share;
+       ╰╴                                       ━━━━━━━━━
+    ");
+}
+
+#[test]
+fn column_reference_in_limit() {
+    assert_snapshot!(check("
+create table t (
+  a int,
+  b int
+);
+create table u (
+  a int,
+  c int
+);
+
+select a from t limit b;
+
+select a from t offset t.b;
+
+select a from t fetch first b rows only;
+
+select a from t limit ctid::text::int;
+
+select a from t join u using (a) limit a;
+
+select a from t limit (select u.c from u where u.a = t.a);
+
+select a from t limit (select count(*) from u);
+
+select a from t where exists(select 1 from u limit t.b);
+"), @"
+    error: column references are not allowed in `limit`
+       ╭▸ 
+    11 │ select a from t limit b;
+       ╰╴                      ━
+    error: column references are not allowed in `offset`
+       ╭▸ 
+    13 │ select a from t offset t.b;
+       ╰╴                         ━
+    error: column references are not allowed in `limit`
+       ╭▸ 
+    15 │ select a from t fetch first b rows only;
+       ╰╴                            ━
+    error: column references are not allowed in `limit`
+       ╭▸ 
+    17 │ select a from t limit ctid::text::int;
+       ╰╴                      ━━━━
+    error: column references are not allowed in `limit`
+       ╭▸ 
+    19 │ select a from t join u using (a) limit a;
+       ╰╴                                       ━
+    error: column references are not allowed in `limit`
+       ╭▸ 
+    21 │ select a from t limit (select u.c from u where u.a = t.a);
+       ╰╴                                                       ━
+    ");
+}
+
+#[test]
 fn values_star_expansion() {
     assert_snapshot!(check("
 create table t (a int, b int);
