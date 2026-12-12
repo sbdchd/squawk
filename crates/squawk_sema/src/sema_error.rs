@@ -799,6 +799,9 @@ pub(crate) enum SemaError {
         clause: OutputClause,
         position: usize,
     },
+    NonIntegerConstant {
+        clause: OutputClause,
+    },
     MissingArrayType {
         ty: TyName,
     },
@@ -1820,7 +1823,9 @@ impl SemaError {
                 DiagnosticKind::MissingUniqueIndex
             }
             SemaError::UniqueIndexNotSupported { .. } => DiagnosticKind::UniqueIndexNotSupported,
-            SemaError::InvalidOrdinal { .. } => DiagnosticKind::InvalidOrdinal,
+            SemaError::InvalidOrdinal { .. } | SemaError::NonIntegerConstant { .. } => {
+                DiagnosticKind::InvalidOrdinal
+            }
             SemaError::MissingArrayType { .. } => DiagnosticKind::MissingArrayType,
             SemaError::PolymorphicDefaultConflict { .. } => DiagnosticKind::TypeMismatch,
             SemaError::NoDefaultOperatorClass { .. } => DiagnosticKind::MissingDefaultOperatorClass,
@@ -2292,6 +2297,9 @@ impl SemaError {
 
     pub(crate) fn hint(&self) -> Option<&'static str> {
         match *self {
+            SemaError::NonIntegerConstant { .. } => {
+                Some("refer to an output column by its name or integer position")
+            }
             SemaError::PolymorphicDefaultConflict { .. } => Some(
                 "pass the parameter explicitly, or cast the arguments to the default's type",
             ),
@@ -3880,6 +3888,12 @@ impl fmt::Display for ErrorMessage<'_> {
             ),
             SemaError::InvalidOrdinal { clause, position } => {
                 write!(f, "{clause} position {position} is not in select list")
+            }
+            SemaError::NonIntegerConstant { clause } => {
+                write!(
+                    f,
+                    "expected a column position in {clause}, found a constant"
+                )
             }
             SemaError::KeywordArgType {
                 keyword,
