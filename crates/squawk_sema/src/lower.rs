@@ -23311,6 +23311,10 @@ impl Lowerer {
         }
     }
 
+    fn rejects_collation(&self, ty: Ty) -> bool {
+        self.index.is_collatable(ty) == Some(false) && !self.overloads().is_polymorphic(ty)
+    }
+
     fn lower_collate(&mut self, collate: &ast::Collate) -> ColumnCollation {
         collate
             .collation_ref()
@@ -26818,6 +26822,11 @@ impl Lowerer {
             && let Some(ast::LitKind::IntNumber(token)) = literal.kind()
         {
             self.lower_output_ordinal(literal, &token, outputs, clause);
+        } else if let ast::Expr::Literal(literal) = expr
+            && is_non_integer_constant(literal)
+        {
+            self.push_error(literal.syntax(), SemaError::NonIntegerConstant { clause });
+            self.lower_expr(expr);
         } else if let ast::Expr::ParenExpr(paren) = expr
             && paren.select_variant().is_none()
             && let Some(inner) = paren.expr()
@@ -27242,6 +27251,20 @@ impl Lowerer {
             ast::Expr::Collate(collate) => {
                 let ty = collate.expr().and_then(|expr| self.lower_expr(&expr));
                 self.lower_collate(collate);
+                if let Some(ty) = ty
+                    && self.rejects_collation(ty)
+                    && let Some(token) = collate.collate_token()
+                {
+                    let range = TextRange::new(
+                        token.text_range().start(),
+                        collate.syntax().text_range().end(),
+                    );
+                    let ty = self.index.ty_name(ty);
+                    self.push_error_at(
+                        InIrFile::new(self.file_id, range),
+                        SemaError::CollationNotSupported { ty },
+                    );
+                }
                 return ty;
             }
             ast::Expr::IndexExpr(_) => return self.lower_subscripts(expr),
@@ -32817,6 +32840,32 @@ fn bool_test_condition(op: &ast::BinOp, rhs: &ast::Expr) -> Option<ConditionKind
         ast::BinOp::Is(_) => Some(is),
         ast::BinOp::IsNot(_) => Some(is_not),
         _ => None,
+    }
+}
+
+fn is_non_integer_constant(literal: &ast::Literal) -> bool {
+    match literal.kind() {
+        Some(
+            ast::LitKind::BitString(_)
+            | ast::LitKind::HexString(_)
+            | ast::LitKind::DollarQuotedString(_)
+            | ast::LitKind::EscString(_)
+            | ast::LitKind::False(_)
+            | ast::LitKind::Null(_)
+            | ast::LitKind::NumericNumber(_)
+            | ast::LitKind::String(_)
+            | ast::LitKind::True(_)
+            | ast::LitKind::UnicodeEscString(_),
+        ) => true,
+        Some(
+            ast::LitKind::Default(_)
+            | ast::LitKind::IntNumber(_)
+            | ast::LitKind::NationalString(_)
+            | ast::LitKind::Off(_)
+            | ast::LitKind::On(_)
+            | ast::LitKind::PositionalParam(_),
+        )
+        | None => false,
     }
 }
 

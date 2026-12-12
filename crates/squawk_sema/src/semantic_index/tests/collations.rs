@@ -237,3 +237,62 @@ drop schema s cascade;
 alter table w add column a int;
 "), @"no diagnostics");
 }
+
+#[test]
+fn collate_expr_not_collatable() {
+    assert_snapshot!(check(r#"
+create domain dt as text;
+create table t (a int);
+
+select 1 collate "C";
+
+select (1 + 1) collate "C";
+
+select array[1] collate "C";
+
+select row(1) collate "C";
+
+select now() collate "C";
+
+select a from t group by a collate "C";
+
+select 'a' collate "C";
+
+select array['a'] collate "C";
+
+select null collate "C";
+
+select 'a'::dt collate "C";
+
+select 1::text collate "C" collate "POSIX";
+
+create function f(anyelement) returns anyelement
+  language sql
+  as 'select $1 collate "C"';
+"#), @r#"
+    error: collations are not supported by type `int4`
+      ╭▸ 
+    5 │ select 1 collate "C";
+      ╰╴         ━━━━━━━━━━━
+    error: collations are not supported by type `int4`
+      ╭▸ 
+    7 │ select (1 + 1) collate "C";
+      ╰╴               ━━━━━━━━━━━
+    error: collations are not supported by type `int4[]`
+      ╭▸ 
+    9 │ select array[1] collate "C";
+      ╰╴                ━━━━━━━━━━━
+    error: collations are not supported by type `record`
+       ╭▸ 
+    11 │ select row(1) collate "C";
+       ╰╴              ━━━━━━━━━━━
+    error: collations are not supported by type `timestamptz`
+       ╭▸ 
+    13 │ select now() collate "C";
+       ╰╴             ━━━━━━━━━━━
+    error: collations are not supported by type `int4`
+       ╭▸ 
+    15 │ select a from t group by a collate "C";
+       ╰╴                           ━━━━━━━━━━━
+    "#);
+}

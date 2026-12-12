@@ -1541,6 +1541,26 @@ impl<'a> Overloads<'a> {
         self.pseudo(ty).is_some()
     }
 
+    pub(crate) fn is_polymorphic(&self, ty: Ty) -> bool {
+        match self.pseudo(ty) {
+            Some(
+                Pseudo::Any
+                | Pseudo::AnyElement
+                | Pseudo::AnyArray
+                | Pseudo::AnyNonArray
+                | Pseudo::AnyEnum
+                | Pseudo::AnyRange
+                | Pseudo::AnyMultirange
+                | Pseudo::AnyCompatible
+                | Pseudo::AnyCompatibleArray
+                | Pseudo::AnyCompatibleNonArray
+                | Pseudo::AnyCompatibleRange
+                | Pseudo::AnyCompatibleMultirange,
+            ) => true,
+            Some(Pseudo::Record) | None => false,
+        }
+    }
+
     pub(crate) fn polymorphic_array_name(&self, element: Ty) -> Option<&'static str> {
         match self.pseudo(element)? {
             Pseudo::AnyElement | Pseudo::AnyNonArray | Pseudo::AnyEnum => Some("anyarray"),
