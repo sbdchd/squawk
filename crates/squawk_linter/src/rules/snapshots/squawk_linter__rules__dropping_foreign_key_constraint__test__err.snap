@@ -1,0 +1,8 @@
+---
+source: crates/squawk_linter/src/rules/dropping_foreign_key_constraint.rs
+expression: "lint_errors(sql, Rule::DroppingForeignKeyConstraint)"
+---
+warning[dropping-foreign-key-constraint]: dropping a foreign key constraint requires an `access exclusive` lock on both tables, which blocks reads and writes to each table
+  ╭▸ 
+1 │ ALTER TABLE table_x DROP CONSTRAINT table_x_table_y_column_fkey;
+  ╰╴                    ━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━

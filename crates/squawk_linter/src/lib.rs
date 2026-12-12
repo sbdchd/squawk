@@ -54,6 +54,7 @@ use rules::ban_uncommitted_transaction;
 use rules::changing_column_type;
 use rules::constraint_missing_not_valid;
 use rules::disallow_unique_constraint;
+use rules::dropping_foreign_key_constraint;
 use rules::identifier_too_long;
 use rules::prefer_bigint_over_int;
 use rules::prefer_bigint_over_smallint;
@@ -161,6 +162,7 @@ pub enum Rule {
     BanAlterSequenceValues,
     BanAlterSystemOptions,
     BanAlterExtension,
+    DroppingForeignKeyConstraint,
     // xtask:new-rule:error-name
 }
 
@@ -298,6 +300,7 @@ impl TryFrom<&str> for Rule {
             "ban-alter-sequence-values" => Ok(Rule::BanAlterSequenceValues),
             "ban-alter-system-options" => Ok(Rule::BanAlterSystemOptions),
             "ban-alter-extension" => Ok(Rule::BanAlterExtension),
+            "dropping-foreign-key-constraint" => Ok(Rule::DroppingForeignKeyConstraint),
             // xtask:new-rule:str-name
             _ => Err(format!("Unknown violation name: {s}")),
         }
@@ -407,6 +410,7 @@ impl fmt::Display for Rule {
             Rule::BanAlterSequenceValues => "ban-alter-sequence-values",
             Rule::BanAlterSystemOptions => "ban-alter-system-options",
             Rule::BanAlterExtension => "ban-alter-extension",
+            Rule::DroppingForeignKeyConstraint => "dropping-foreign-key-constraint",
             // xtask:new-rule:variant-to-name
         };
         write!(f, "{val}")
@@ -722,6 +726,9 @@ impl Linter {
         .any(|rule| self.rules.contains(rule))
         {
             existing_object_compatibility(self, file);
+        }
+        if self.rules.contains(&Rule::DroppingForeignKeyConstraint) {
+            dropping_foreign_key_constraint(self, file);
         }
         // xtask:new-rule:rule-call
 

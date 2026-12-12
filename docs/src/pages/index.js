@@ -449,6 +449,12 @@ const rules = [
     tags: ["backwards compatibility"],
     description: "Review extension updates and member removals (opt-in).",
   },
+  {
+    name: "dropping-foreign-key-constraint",
+    tags: ["locking"],
+    description:
+      "Prevent blocking the referenced table when dropping a foreign key constraint.",
+  },
   // xtask:new-rule:rule-doc-meta
 ]
 
