@@ -7,19 +7,19 @@ fn invalid_int_cast() {
     assert_snapshot!(check("
 select 'abc'::int, '1.5'::int4, ''::bigint, '_1'::smallint;
 "), @"
-    error: invalid input value for type `int4`: `abc`
+    error: invalid input value `abc` for type `int4`
       ╭▸ 
     2 │ select 'abc'::int, '1.5'::int4, ''::bigint, '_1'::smallint;
       ╰╴       ━━━━━
-    error: invalid input value for type `int4`: `1.5`
+    error: invalid input value `1.5` for type `int4`
       ╭▸ 
     2 │ select 'abc'::int, '1.5'::int4, ''::bigint, '_1'::smallint;
       ╰╴                   ━━━━━
-    error: invalid input value for type `int8`: ``
+    error: invalid input value `` for type `int8`
       ╭▸ 
     2 │ select 'abc'::int, '1.5'::int4, ''::bigint, '_1'::smallint;
       ╰╴                                ━━
-    error: invalid input value for type `int2`: `_1`
+    error: invalid input value `_1` for type `int2`
       ╭▸ 
     2 │ select 'abc'::int, '1.5'::int4, ''::bigint, '_1'::smallint;
       ╰╴                                            ━━━━
@@ -58,7 +58,7 @@ fn int_comparison() {
 create table t (a int2);
 select * from t where a = 'x' or a in ('0x10', '40000');
 "), @"
-    error: invalid input value for type `int2`: `x`
+    error: invalid input value `x` for type `int2`
       ╭▸ 
     3 │ select * from t where a = 'x' or a in ('0x10', '40000');
       ╰╴                          ━━━
@@ -79,11 +79,11 @@ select 1 limit 'a';
 select 1 offset ('1.5');
 select 1 fetch first '99999999999999999999' rows only;
 "), @"
-    error: invalid input value for type `int8`: `a`
+    error: invalid input value `a` for type `int8`
       ╭▸ 
     3 │ select 1 limit 'a';
       ╰╴               ━━━
-    error: invalid input value for type `int8`: `1.5`
+    error: invalid input value `1.5` for type `int8`
       ╭▸ 
     4 │ select 1 offset ('1.5');
       ╰╴                 ━━━━━
@@ -105,7 +105,7 @@ select '[]'::jsonb -> -(2147483648);
 select '[]'::jsonb -> 2147483648;
 select pg_catalog.int8send(-9223372036854775808);
 "), @"
-    error: operator does not exist: `jsonb -> int8`
+    error: operator `jsonb -> int8` does not exist
       ╭▸ 
     5 │ select '[]'::jsonb -> 2147483648;
       │                    ━━

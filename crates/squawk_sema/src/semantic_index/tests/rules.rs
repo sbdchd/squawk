@@ -245,11 +245,11 @@ alter rule "_RETURN" on m rename to r;
        ╭▸ 
     10 │ drop rule "_RETURN" on t;
        ╰╴          ━━━━━━━━━
-    error: renaming an `on select` rule is not allowed
+    error: cannot rename an `on select` rule
        ╭▸ 
     11 │ alter rule "_RETURN" on v rename to r;
        ╰╴                                    ━
-    error: renaming an `on select` rule is not allowed
+    error: cannot rename an `on select` rule
        ╭▸ 
     12 │ alter rule "_RETURN" on m rename to r;
        ╰╴                                    ━

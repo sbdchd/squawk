@@ -625,7 +625,7 @@ select count() over ();
 select pg_catalog.count();
 select count(*), count(*) over (), now(), rank() over (order by 1);
 "), @"
-    error: `count(*)` must be used to call a parameterless aggregate function
+    error: parameterless aggregate `count` must be called as `count(*)`
       ╭▸ 
     2 │ select count();
       │        ━━━━━
@@ -634,7 +634,7 @@ select count(*), count(*) over (), now(), rank() over (order by 1);
       ╭╴
     2 │ select count(*);
       ╰╴             +
-    error: `count(*)` must be used to call a parameterless aggregate function
+    error: parameterless aggregate `count` must be called as `count(*)`
       ╭▸ 
     3 │ select count() over ();
       │        ━━━━━
@@ -643,7 +643,7 @@ select count(*), count(*) over (), now(), rank() over (order by 1);
       ╭╴
     3 │ select count(*) over ();
       ╰╴             +
-    error: `count(*)` must be used to call a parameterless aggregate function
+    error: parameterless aggregate `count` must be called as `count(*)`
       ╭▸ 
     4 │ select pg_catalog.count();
       │        ━━━━━━━━━━━━━━━━
@@ -978,7 +978,7 @@ select json_arrayagg(a) filter (where json_arrayagg(1) is null) from t;
     12 │ select json_arrayagg(generate_series(1, 2));
        │                      ━━━━━━━━━━━━━━━━━━━━━
        │
-       ╰ hint: you might be able to move the set-returning function into a `lateral` `from` item
+       ╰ hint: consider moving the set-returning function into a `lateral` `from` item
     error: aggregate functions are not allowed in `filter`
        ╭▸ 
     13 │ select json_arrayagg(a) filter (where json_arrayagg(1) is null) from t;

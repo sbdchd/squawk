@@ -17,23 +17,23 @@ select * from t where s = 'nope';
 alter type mood rename value 'sad' to 'blue';
 select 'sad'::mood, 'blue'::mood;
 "), @"
-    error: invalid input value for enum `mood`: `nope`
+    error: invalid input value `nope` for enum `mood`
       ╭▸ 
     6 │ select 'nope'::mood;
       ╰╴       ━━━━━━
-    error: invalid input value for enum `mood`: `nope`
+    error: invalid input value `nope` for enum `mood`
       ╭▸ 
     8 │ select * from t where m = 'nope' or d in ('happy', 'nope');
       ╰╴                          ━━━━━━
-    error: invalid input value for enum `mood`: `nope`
+    error: invalid input value `nope` for enum `mood`
       ╭▸ 
     8 │ select * from t where m = 'nope' or d in ('happy', 'nope');
       ╰╴                                                   ━━━━━━
-    error: invalid input value for enum `mood`: `meh`
+    error: invalid input value `meh` for enum `mood`
       ╭▸ 
     9 │ select * from t where m in ('sad') and m is distinct from 'meh';
       ╰╴                                                          ━━━━━
-    error: invalid input value for enum `mood`: `sad`
+    error: invalid input value `sad` for enum `mood`
        ╭▸ 
     12 │ select 'sad'::mood, 'blue'::mood;
        ╰╴       ━━━━━
@@ -121,7 +121,7 @@ select 'ACTIVE'::status;
 select 'its'::status;
 select 'zzz'::status;
 "), @"
-    error: invalid input value for enum `status`: `actve`
+    error: invalid input value `actve` for enum `status`
       ╭▸ 
     3 │ select 'actve'::status;
       │        ━━━━━━━
@@ -130,7 +130,7 @@ select 'zzz'::status;
       ╭╴
     3 │ select 'active'::status;
       ╰╴           +
-    error: invalid input value for enum `status`: `ACTIVE`
+    error: invalid input value `ACTIVE` for enum `status`
       ╭▸ 
     4 │ select 'ACTIVE'::status;
       │        ━━━━━━━━
@@ -140,7 +140,7 @@ select 'zzz'::status;
     4 - select 'ACTIVE'::status;
     4 + select 'active'::status;
       ╰╴
-    error: invalid input value for enum `status`: `its`
+    error: invalid input value `its` for enum `status`
       ╭▸ 
     5 │ select 'its'::status;
       │        ━━━━━
@@ -149,7 +149,7 @@ select 'zzz'::status;
       ╭╴
     5 │ select 'it''s'::status;
       ╰╴          ++
-    error: invalid input value for enum `status`: `zzz`
+    error: invalid input value `zzz` for enum `status`
       ╭▸ 
     6 │ select 'zzz'::status;
       ╰╴       ━━━━━

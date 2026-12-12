@@ -1267,7 +1267,7 @@ impl ColumnDefListReason {
     fn message(self) -> &'static str {
         match self {
             ColumnDefListReason::OutParams => {
-                "a column definition list is redundant for a function with OUT parameters"
+                "a column definition list is redundant for a function with `out` parameters"
             }
             ColumnDefListReason::RowConstructor => {
                 "a column definition list is redundant for a row constructor"
@@ -2351,7 +2351,7 @@ impl SemaError {
                 "explicitly cast to the desired type, for example `array[]::integer[]`",
             ),
             SemaError::SetReturningFunctionIn { .. } => Some(
-                "you might be able to move the set-returning function into a `lateral` `from` item",
+                "consider moving the set-returning function into a `lateral` `from` item",
             ),
             SemaError::TypedTableAlter { .. } => {
                 Some("use `alter ... cascade` to alter the typed tables too")
@@ -2369,7 +2369,7 @@ impl SemaError {
                 Some("specify a conflict target, like `on conflict (column_name)`")
             }
             SemaError::InsertMoreTargetsThanExpressions { row_hint } => row_hint.then_some(
-                "the insertion source is a row expression containing the same number of columns expected by the `insert`; consider removing the extra parentheses",
+                "the row expression has one value per target column; consider removing the extra parentheses",
             ),
             SemaError::MissingShellType => Some(
                 "create the type as a shell type, then create its canonicalization function, then do a full `create type`",
@@ -2515,7 +2515,7 @@ impl SemaError {
             } => None,
             SemaError::UnresolvedOperator {
                 ambiguous: true, ..
-            } => Some("could not choose a best candidate operator; consider adding explicit type casts"),
+            } => Some("consider adding explicit type casts"),
             SemaError::UnresolvedOperator { lookup, .. } => match lookup {
                 LookupKind::Call => Some("consider adding explicit type casts"),
                 LookupKind::Signature => None,
@@ -2536,12 +2536,12 @@ impl SemaError {
             SemaError::PositionalAfterNamed => {
                 Some("positional argument cannot follow named argument")
             }
-            SemaError::NoConflictArbiter { .. } => Some(
-                "there is no unique or exclusion constraint matching the `on conflict` specification",
-            ),
-            SemaError::DeferrableConflictArbiter => Some(
-                "`on conflict` does not support deferrable unique constraints/exclusion constraints as arbiters",
-            ),
+            SemaError::NoConflictArbiter { .. } => {
+                Some("no unique or exclusion constraint matches the `on conflict` target")
+            }
+            SemaError::DeferrableConflictArbiter => {
+                Some("deferrable constraints cannot be used as `on conflict` arbiters")
+            }
             SemaError::DoSelectWithoutReturning { .. } => {
                 Some("`on conflict do select` requires a `returning` clause")
             }
@@ -2549,10 +2549,10 @@ impl SemaError {
                 Some("constraint in `on conflict` clause has no associated index")
             }
             SemaError::ConflictWithRules { .. } => Some(
-                "`insert` with `on conflict` cannot be used with table that has `insert` or `update` rules",
+                "`insert` with `on conflict` cannot be used on a table with `insert` or `update` rules",
             ),
             SemaError::WholeRowConflictTarget => {
-                Some("whole row unique index inference specifications are not supported")
+                Some("whole-row conflict targets are not supported")
             }
             SemaError::ConflictOnSystemCatalog => {
                 Some("`on conflict` is not supported with system catalog tables")
@@ -2565,7 +2565,7 @@ impl SemaError {
                 Some("`create view` specifies more column names than columns")
             }
             SemaError::CreateAsTooManyColumnNames => Some("too many column names were specified"),
-            SemaError::RenameSelectRule => Some("renaming an `on select` rule is not allowed"),
+            SemaError::RenameSelectRule => Some("cannot rename an `on select` rule"),
             SemaError::NestedAggregate => Some("aggregate calls cannot be nested"),
             SemaError::AggregateContainsWindow => {
                 Some("aggregate calls cannot contain window function calls")
@@ -2578,13 +2578,15 @@ impl SemaError {
                 Some("cannot specify a canonical function without a pre-created shell type")
             }
             SemaError::WindowAggregateOrderBy => {
-                Some("aggregate `order by` is not implemented for window functions")
+                Some("aggregate `order by` is not supported for window functions")
             }
-            SemaError::WindowDistinct => Some("`distinct` is not implemented for window functions"),
+            SemaError::WindowDistinct => Some("`distinct` is not supported for window functions"),
             SemaError::MisplacedMergeAction => {
                 Some("`merge_action` is only allowed in the `returning` list of a `merge`")
             }
-            SemaError::RowLengthMismatch => Some("unequal number of entries in row expressions"),
+            SemaError::RowLengthMismatch => {
+                Some("row expressions must have the same number of entries")
+            }
             SemaError::DefaultColumnReference => {
                 Some("cannot use column reference in `default` expression")
             }
@@ -2710,7 +2712,7 @@ impl SemaError {
             ),
             SemaError::NoConflictArbiter {
                 foreign_table: true,
-            } => Cow::Borrowed("foreign tables can't have unique or exclusion constraints"),
+            } => Cow::Borrowed("foreign tables cannot have unique or exclusion constraints"),
             SemaError::TruncateReferenced {
                 name, referencing, ..
             } => Cow::Owned(format!(
@@ -2884,10 +2886,10 @@ impl ErrorMessage<'_> {
             } = pair;
             write!(
                 f,
-                "key columns `{}` and `{}` are of incompatible types: `{}` and `{}`",
+                "column `{}` has type `{}` but referenced column `{}` has type `{}`",
                 self.names.resolve(column),
-                self.names.resolve(referenced_column),
                 self.ty(ty),
+                self.names.resolve(referenced_column),
                 self.ty(referenced_ty)
             )
         })
@@ -3049,7 +3051,7 @@ impl fmt::Display for ErrorMessage<'_> {
                 }
             },
             SemaError::SetReturningFunctionNotTopLevel => {
-                f.write_str("set-returning functions must appear at top level of `from`")
+                f.write_str("set-returning functions must appear at the top level of `from`")
             }
             SemaError::TablesampleSetArgument => {
                 f.write_str("argument of `tablesample` must not return a set")
@@ -3317,7 +3319,7 @@ impl fmt::Display for ErrorMessage<'_> {
                     ReferenceKind::PreparedStatement => {
                         write!(f, "prepared statement `{name}` does not exist")
                     }
-                    ReferenceKind::Param => write!(f, "there is no parameter `{name}`"),
+                    ReferenceKind::Param => write!(f, "parameter `{name}` does not exist"),
                     ReferenceKind::Channel => unreachable!(),
                 }
             }
@@ -3378,11 +3380,9 @@ impl fmt::Display for ErrorMessage<'_> {
             } => {
                 write!(f, "column `{}.{}` does not exist", n(qualifier), n(column))
             }
-            SemaError::UnresolvedRecordColumn { column } => write!(
-                f,
-                "could not identify column `{}` in type `record`",
-                n(column)
-            ),
+            SemaError::UnresolvedRecordColumn { column } => {
+                write!(f, "column `{}` does not exist in type `record`", n(column))
+            }
             SemaError::QualifiedSetTarget { column, relation } => write!(
                 f,
                 "column `{}` of relation `{}` does not exist",
@@ -3698,18 +3698,19 @@ impl fmt::Display for ErrorMessage<'_> {
                 ambiguous,
                 replacement: _,
             } => {
-                if ambiguous {
-                    f.write_str("operator is not unique: `")?;
-                } else {
-                    f.write_str("operator does not exist: `")?;
-                }
+                f.write_str("operator `")?;
                 if let Some(left) = left {
                     write!(f, "{} ", self.operand(left))?;
                 }
                 if let Some(schema) = schema {
                     write!(f, "{}.", n(schema))?;
                 }
-                write!(f, "{} {}`", n(name), self.operand(right))
+                write!(f, "{} {}`", n(name), self.operand(right))?;
+                f.write_str(if ambiguous {
+                    " is not unique"
+                } else {
+                    " does not exist"
+                })
             }
             SemaError::UnresolvedTransform { ty, language } => write!(
                 f,
@@ -3721,32 +3722,27 @@ impl fmt::Display for ErrorMessage<'_> {
                 ty,
                 value,
                 similar: _,
-            } => write!(
-                f,
-                "invalid input value for enum `{}`: `{}`",
-                n(ty),
-                n(value)
-            ),
+            } => write!(f, "invalid input value `{}` for enum `{}`", n(value), n(ty)),
             SemaError::InvalidBoolValue { value, similar: _ } => {
-                write!(f, "invalid input value for type `bool`: `{}`", n(value))
+                write!(f, "invalid input value `{}` for type `bool`", n(value))
             }
             SemaError::InvalidIntValue { ty, value } => {
-                write!(f, "invalid input value for type `{ty}`: `{}`", n(value))
+                write!(f, "invalid input value `{}` for type `{ty}`", n(value))
             }
             SemaError::IntValueOutOfRange { ty, value } => {
                 write!(f, "value `{}` is out of range for type `{ty}`", n(value))
             }
             SemaError::InvalidFloatValue { ty, value } => {
-                write!(f, "invalid input value for type `{ty}`: `{}`", n(value))
+                write!(f, "invalid input value `{}` for type `{ty}`", n(value))
             }
             SemaError::FloatValueOutOfRange { ty, value } => {
                 write!(f, "value `{}` is out of range for type `{ty}`", n(value))
             }
             SemaError::InvalidNumericValue { value } => {
-                write!(f, "invalid input value for type `numeric`: `{}`", n(value))
+                write!(f, "invalid input value `{}` for type `numeric`", n(value))
             }
             SemaError::InvalidUuidValue { value } => {
-                write!(f, "invalid input value for type `uuid`: `{}`", n(value))
+                write!(f, "invalid input value `{}` for type `uuid`", n(value))
             }
             SemaError::InvalidJsonValue { ty } => write!(f, "invalid input value for type `{ty}`"),
             SemaError::UnsupportedJsonEscape => {
@@ -3828,11 +3824,11 @@ impl fmt::Display for ErrorMessage<'_> {
                 write!(f, "`{}` is not a {expected}", n(name))
             }
             SemaError::CannotOpenIndex { name } => {
-                write!(f, "cannot open relation `{}`", n(name))
+                write!(f, "`{}` is an index", n(name))
             }
             SemaError::ParameterlessAggregate { name, .. } => write!(
                 f,
-                "`{}(*)` must be used to call a parameterless aggregate function",
+                "parameterless aggregate `{0}` must be called as `{0}(*)`",
                 n(name)
             ),
             SemaError::CannotCopy {
@@ -3896,14 +3892,12 @@ impl fmt::Display for ErrorMessage<'_> {
                 "multiple primary keys for table `{}` are not allowed",
                 n(table)
             ),
-            SemaError::NoPrimaryKeyForReferencedTable { table } => write!(
-                f,
-                "there is no primary key for referenced table `{}`",
-                n(table)
-            ),
+            SemaError::NoPrimaryKeyForReferencedTable { table } => {
+                write!(f, "referenced table `{}` has no primary key", n(table))
+            }
             SemaError::NoUniqueConstraintForReferencedTable { table } => write!(
                 f,
-                "there is no unique constraint matching given keys for referenced table `{}`",
+                "referenced table `{}` has no unique constraint matching the given keys",
                 n(table)
             ),
             SemaError::DeferrablePrimaryKeyForReferencedTable { table } => write!(
@@ -3941,24 +3935,24 @@ impl fmt::Display for ErrorMessage<'_> {
                 found,
             } => write!(
                 f,
-                "argument of `{keyword}` must be type `{}`, not type `{}`",
-                self.ty(expected),
-                self.ty(found)
+                "argument of `{keyword}` has type `{}`, expected `{}`",
+                self.ty(found),
+                self.ty(expected)
             ),
             SemaError::QuantifiedNonArray { quantifier, found } => write!(
                 f,
-                "argument of `{quantifier}` must be an array, not type `{}`",
+                "argument of `{quantifier}` has type `{}`, expected an array",
                 self.ty(found)
             ),
             SemaError::NoDefaultOperatorClass { ty, access_method } => write!(
                 f,
-                "data type `{}` has no default operator class for access method `{}`",
+                "type `{}` has no default operator class for access method `{}`",
                 self.ty(ty),
                 n(access_method)
             ),
             SemaError::ForeignKeyTypeMismatch { constraint, .. } => write!(
                 f,
-                "foreign key constraint `{}` cannot be implemented",
+                "mismatched types in foreign key constraint `{}`",
                 n(constraint)
             ),
             SemaError::NonBoolComparison {
@@ -3968,7 +3962,7 @@ impl fmt::Display for ErrorMessage<'_> {
                 found,
             } => write!(
                 f,
-                "operator `{} {} {}` must return type `bool`, not type `{}`",
+                "operator `{} {} {}` returns type `{}`, expected `bool`",
                 self.ty(left),
                 comparison.operator(),
                 self.ty(right),
@@ -3978,7 +3972,7 @@ impl fmt::Display for ErrorMessage<'_> {
                 write!(f, "mismatched types for `{}`", self.ty(pseudo))
             }
             SemaError::MissingArrayType { ty } => {
-                write!(f, "could not find array type for type `{}`", self.ty(ty))
+                write!(f, "type `{}` has no array type", self.ty(ty))
             }
             SemaError::WindowOverride { name, clause } => {
                 write!(f, "cannot override {clause} clause of window `{}`", n(name))

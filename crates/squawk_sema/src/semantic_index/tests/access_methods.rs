@@ -108,7 +108,7 @@ create table t6 (a int, exclude using missing (a with =));
        ╭▸ 
     13 │ alter table t set access method gin;
        ╰╴                                ━━━
-    error: data type `int4` has no default operator class for access method `gist`
+    error: type `int4` has no default operator class for access method `gist`
        ╭▸ 
     14 │ create table t5 (a int, exclude using gist (a with =));
        │                                             ━
@@ -157,7 +157,7 @@ select a from t tablesample pg_catalog.system (('1e40'));
 select a from t tablesample system (1) repeatable ('1e400');
 select a from t tablesample nope ('x');
 "), @"
-    error: invalid input value for type `float4`: `x`
+    error: invalid input value `x` for type `float4`
       ╭▸ 
     4 │ select a from t tablesample bernoulli ('x');
       ╰╴                                       ━━━
@@ -199,7 +199,7 @@ drop access method rtree;
       ╭▸ 
     7 │ create unique index on t using rtree (a);
       ╰╴                               ━━━━━
-    error: data type `int4` has no default operator class for access method `gist`
+    error: type `int4` has no default operator class for access method `gist`
       ╭▸ 
     8 │ create index on t using rtree (b);
       │                                ━

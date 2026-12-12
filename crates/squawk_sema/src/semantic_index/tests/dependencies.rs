@@ -374,7 +374,7 @@ drop operator === (int, int);
        ╭▸ 
     18 │ drop policy p on u;
        ╰╴            ━
-    error: operator does not exist: `int4 === int4`
+    error: operator `int4 === int4` does not exist
        ╭▸ 
     19 │ drop operator === (int, int);
        ╰╴              ━━━
@@ -1472,7 +1472,7 @@ drop operator class c using btree;
       ╭▸ 
     5 │ drop function eq;
       ╰╴              ━━
-    error: operator does not exist: `int4 === int4`
+    error: operator `int4 === int4` does not exist
       ╭▸ 
     7 │ drop operator === (int, int);
       ╰╴              ━━━

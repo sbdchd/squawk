@@ -429,12 +429,12 @@ create table c
   partition of p
   for values from (-'-170141183460469231731687303715884105728') to (0);
 "), @"
-    error: operator is not unique: `- unknown`
+    error: operator `- unknown` is not unique
       ╭▸ 
     5 │   for values from (-'-170141183460469231731687303715884105728') to (0);
       │                    ━
       │
-      ╰ hint: could not choose a best candidate operator; consider adding explicit type casts
+      ╰ hint: consider adding explicit type casts
     ");
 }
 

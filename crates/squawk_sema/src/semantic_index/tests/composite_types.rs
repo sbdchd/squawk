@@ -595,7 +595,7 @@ select row('1', 't', '9.96')::c;
       │                       ━━━━━━
       │
       ╰ note: a field with precision 3 and scale 0 must round to an absolute value less than `10^3`
-    error: invalid input value for type `bool`: `x`
+    error: invalid input value `x` for type `bool`
       ╭▸ 
     8 │ insert into t values ('1000', 'x');
       │                               ━━━
@@ -607,7 +607,7 @@ select row('1', 't', '9.96')::c;
       │                           ━━━━━━
       │
       ╰ note: a field with precision 3 and scale 0 must round to an absolute value less than `10^3`
-    error: invalid input value for type `bool`: `x`
+    error: invalid input value `x` for type `bool`
        ╭▸ 
     10 │ select row('1', 'x')::c;
        │                 ━━━

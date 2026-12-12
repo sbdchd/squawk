@@ -440,55 +440,55 @@ create table e2 (p point, exclude using gist (p with ~=));
 create table e3 (j json, exclude (j with =));
 alter table t add exclude using gist (j with =);
 "), @"
-    error: data type `json` has no default operator class for access method `btree`
+    error: type `json` has no default operator class for access method `btree`
        ╭▸ 
     22 │ create table k1 (j json primary key);
        │                         ━━━━━━━━━━━
        │
        ╰ hint: specify an operator class for the index or define a default operator class for the data type
-    error: data type `xml` has no default operator class for access method `btree`
+    error: type `xml` has no default operator class for access method `btree`
        ╭▸ 
     23 │ create table k2 (x xml unique);
        │                        ━━━━━━
        │
        ╰ hint: specify an operator class for the index or define a default operator class for the data type
-    error: data type `dj` has no default operator class for access method `btree`
+    error: type `dj` has no default operator class for access method `btree`
        ╭▸ 
     24 │ create table k3 (d dj primary key);
        │                       ━━━━━━━━━━━
        │
        ╰ hint: specify an operator class for the index or define a default operator class for the data type
-    error: data type `point` has no default operator class for access method `btree`
+    error: type `point` has no default operator class for access method `btree`
        ╭▸ 
     30 │ create index on t (p);
        │                    ━
        │
        ╰ hint: specify an operator class for the index or define a default operator class for the data type
-    error: data type `text` has no default operator class for access method `gin`
+    error: type `text` has no default operator class for access method `gin`
        ╭▸ 
     31 │ create index on t using gin (s);
        │                              ━
        │
        ╰ hint: specify an operator class for the index or define a default operator class for the data type
-    error: data type `json` has no default operator class for access method `btree`
+    error: type `json` has no default operator class for access method `btree`
        ╭▸ 
     34 │ create index on t ((j -> 'a'));
        │                    ━━━━━━━━━━
        │
        ╰ hint: specify an operator class for the index or define a default operator class for the data type
-    error: data type `json` has no default operator class for access method `hash`
+    error: type `json` has no default operator class for access method `hash`
        ╭▸ 
     35 │ create index on t using hash (j);
        │                               ━
        │
        ╰ hint: specify an operator class for the index or define a default operator class for the data type
-    error: data type `xml` has no default operator class for access method `btree`
+    error: type `xml` has no default operator class for access method `btree`
        ╭▸ 
     38 │ alter table t add primary key (x);
        │                   ━━━━━━━━━━━━━━━
        │
        ╰ hint: specify an operator class for the index or define a default operator class for the data type
-    error: data type `json` has no default operator class for access method `gist`
+    error: type `json` has no default operator class for access method `gist`
        ╭▸ 
     41 │ create table e1 (j json, exclude using gist (j with =));
        │                                              ━
@@ -498,7 +498,7 @@ alter table t add exclude using gist (j with =);
        ╭▸ 
     41 │ create table e1 (j json, exclude using gist (j with =));
        ╰╴                                                    ━
-    error: data type `json` has no default operator class for access method `btree`
+    error: type `json` has no default operator class for access method `btree`
        ╭▸ 
     43 │ create table e3 (j json, exclude (j with =));
        │                                   ━
@@ -508,7 +508,7 @@ alter table t add exclude using gist (j with =);
        ╭▸ 
     43 │ create table e3 (j json, exclude (j with =));
        ╰╴                                         ━
-    error: data type `json` has no default operator class for access method `gist`
+    error: type `json` has no default operator class for access method `gist`
        ╭▸ 
     44 │ alter table t add exclude using gist (j with =);
        │                                       ━

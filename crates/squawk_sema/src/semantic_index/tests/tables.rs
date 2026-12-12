@@ -1132,7 +1132,7 @@ alter table u alter f2 type text using f1 * 10;
     14 - select f3 from u;
     14 + select f1 from u;
        ╰╴
-    error: operator does not exist: `text * int4`
+    error: operator `text * int4` does not exist
        ╭▸ 
     15 │ alter table u alter f2 type text using f1 * 10;
        │                                           ━

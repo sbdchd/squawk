@@ -281,7 +281,7 @@ insert into missing (a) values (1, 2);
     10 │ insert into t (a, b) values ((1, 2));
        │                   ━
        │
-       ╰ hint: the insertion source is a row expression containing the same number of columns expected by the `insert`; consider removing the extra parentheses
+       ╰ hint: the row expression has one value per target column; consider removing the extra parentheses
     error: `insert` has more expressions than target columns
        ╭▸ 
     11 │ insert into t select * from u;
@@ -327,11 +327,11 @@ on conflict (email) where deleted_at is null do nothing;
 
 insert into t values ('a') on conflict (tenant) do nothing;
 "), @"
-    error: there is no unique or exclusion constraint matching the `on conflict` specification
+    error: no unique or exclusion constraint matches the `on conflict` target
        ╭▸ 
     11 │ insert into t values ('a') on conflict (email) do nothing;
        ╰╴                                       ━━━━━━━
-    error: there is no unique or exclusion constraint matching the `on conflict` specification
+    error: no unique or exclusion constraint matches the `on conflict` target
        ╭▸ 
     13 │ insert into t values ('a') on conflict (email) do update set tenant = 1;
        ╰╴                                       ━━━━━━━
@@ -422,15 +422,15 @@ create function f() returns void
   insert into t values (1) on conflict on constraint t_a do nothing;
 $$;
 "), @"
-    error: `on conflict` does not support deferrable unique constraints/exclusion constraints as arbiters
+    error: deferrable constraints cannot be used as `on conflict` arbiters
        ╭▸ 
     16 │ insert into t values (1) on conflict on constraint t_a do nothing;
        ╰╴                                                   ━━━
-    error: `on conflict` does not support deferrable unique constraints/exclusion constraints as arbiters
+    error: deferrable constraints cannot be used as `on conflict` arbiters
        ╭▸ 
     18 │ insert into t values (1) on conflict on constraint t_b do update set a = 1;
        ╰╴                                                   ━━━
-    error: `on conflict` does not support deferrable unique constraints/exclusion constraints as arbiters
+    error: deferrable constraints cannot be used as `on conflict` arbiters
        ╭▸ 
     22 │ insert into ex values (1) on conflict on constraint ex_a do nothing;
        ╰╴                                                    ━━━━
@@ -521,25 +521,25 @@ create rule r as on insert to u do instead nothing;
 create rule r2 as on update to u do also notify x;
 insert into u values (1) on conflict do nothing;
 "), @"
-    error: `insert` with `on conflict` cannot be used with table that has `insert` or `update` rules
+    error: `insert` with `on conflict` cannot be used on a table with `insert` or `update` rules
       ╭▸ 
     4 │ insert into t values (1) on conflict do nothing;
       │                          ━━━━━━━━━━━
       │
       ╰ note: `t` has an `on update` rule `r`
-    error: `insert` with `on conflict` cannot be used with table that has `insert` or `update` rules
+    error: `insert` with `on conflict` cannot be used on a table with `insert` or `update` rules
       ╭▸ 
     8 │ insert into i values (1) on conflict (a) do update set a = 2;
       │                          ━━━━━━━━━━━
       │
       ╰ note: `i` has an `on insert` rule `r`
-    error: `insert` with `on conflict` cannot be used with table that has `insert` or `update` rules
+    error: `insert` with `on conflict` cannot be used on a table with `insert` or `update` rules
        ╭▸ 
     30 │ insert into w values (1) on conflict do nothing;
        │                          ━━━━━━━━━━━
        │
        ╰ note: `w` has an `on insert` rule `r`
-    error: `insert` with `on conflict` cannot be used with table that has `insert` or `update` rules
+    error: `insert` with `on conflict` cannot be used on a table with `insert` or `update` rules
        ╭▸ 
     35 │ insert into u values (1) on conflict do nothing;
        │                          ━━━━━━━━━━━
@@ -614,25 +614,25 @@ alter table t8 disable rule r;
 alter rule r on t8 rename to r2;
 insert into t8 values (1) on conflict do nothing;
 "), @"
-    error: `insert` with `on conflict` cannot be used with table that has `insert` or `update` rules
+    error: `insert` with `on conflict` cannot be used on a table with `insert` or `update` rules
        ╭▸ 
     14 │ insert into t2 values (1) on conflict do nothing;
        │                           ━━━━━━━━━━━
        │
        ╰ note: `t2` has an `on update` rule `r`
-    error: `insert` with `on conflict` cannot be used with table that has `insert` or `update` rules
+    error: `insert` with `on conflict` cannot be used on a table with `insert` or `update` rules
        ╭▸ 
     28 │ insert into t4 values (1) on conflict do nothing;
        │                           ━━━━━━━━━━━
        │
        ╰ note: `t4` has an `on insert` rule `r`
-    error: `insert` with `on conflict` cannot be used with table that has `insert` or `update` rules
+    error: `insert` with `on conflict` cannot be used on a table with `insert` or `update` rules
        ╭▸ 
     36 │ insert into t5 values (1) on conflict do nothing;
        │                           ━━━━━━━━━━━
        │
        ╰ note: `t5` has an `on insert` rule `r`
-    error: `insert` with `on conflict` cannot be used with table that has `insert` or `update` rules
+    error: `insert` with `on conflict` cannot be used on a table with `insert` or `update` rules
        ╭▸ 
     45 │ insert into t6 values (1) on conflict do nothing;
        │                           ━━━━━━━━━━━
@@ -661,31 +661,31 @@ insert into t values (1) on conflict (a) where t is not null do nothing;
 create table c (t int primary key);
 insert into c values (1) on conflict (t) do nothing;
 "), @"
-    error: whole row unique index inference specifications are not supported
+    error: whole-row conflict targets are not supported
       ╭▸ 
     4 │ insert into t values (1) on conflict (t) do nothing;
       │                                       ━
       │
       ╰ hint: list the columns of a unique index instead
-    error: whole row unique index inference specifications are not supported
+    error: whole-row conflict targets are not supported
       ╭▸ 
     6 │ insert into t as x values (1) on conflict (x) do nothing;
       │                                            ━
       │
       ╰ hint: list the columns of a unique index instead
-    error: whole row unique index inference specifications are not supported
+    error: whole-row conflict targets are not supported
       ╭▸ 
     8 │ insert into t values (1) on conflict ((t)) do nothing;
       │                                        ━
       │
       ╰ hint: list the columns of a unique index instead
-    error: whole row unique index inference specifications are not supported
+    error: whole-row conflict targets are not supported
        ╭▸ 
     10 │ insert into t values (1) on conflict (a, t) do nothing;
        │                                          ━
        │
        ╰ hint: list the columns of a unique index instead
-    error: whole row unique index inference specifications are not supported
+    error: whole-row conflict targets are not supported
        ╭▸ 
     12 │ insert into t values (1) on conflict (t) do update set a = 1;
        │                                       ━
@@ -716,7 +716,7 @@ insert into pg_catalog.mine values (1) on conflict do nothing;
       ╭▸ 
     4 │ insert into pg_catalog.pg_namespace (oid, nspname) values (1, 'x') on conflict (oid) do nothing;
       ╰╴                                                                   ━━━━━━━━━━━
-    error: there is no unique or exclusion constraint matching the `on conflict` specification
+    error: no unique or exclusion constraint matches the `on conflict` target
       ╭▸ 
     7 │ insert into information_schema.sql_features (feature_id) values ('x') on conflict (feature_id) do nothing;
       ╰╴                                                                                  ━━━━━━━━━━━━
@@ -740,18 +740,18 @@ insert into ft values (1) on conflict ((a + 1)) do nothing;
 
 insert into ft values (1) on conflict do nothing;
 "), @"
-    error: there is no unique or exclusion constraint matching the `on conflict` specification
+    error: no unique or exclusion constraint matches the `on conflict` target
       ╭▸ 
     6 │ insert into ft values (1) on conflict (a) do update set a = 1;
       │                                       ━━━
       │
-      ╰ note: foreign tables can't have unique or exclusion constraints
-    error: there is no unique or exclusion constraint matching the `on conflict` specification
+      ╰ note: foreign tables cannot have unique or exclusion constraints
+    error: no unique or exclusion constraint matches the `on conflict` target
       ╭▸ 
     8 │ insert into ft values (1) on conflict ((a + 1)) do nothing;
       │                                       ━━━━━━━━━
       │
-      ╰ note: foreign tables can't have unique or exclusion constraints
+      ╰ note: foreign tables cannot have unique or exclusion constraints
     ");
 }
 
@@ -926,23 +926,23 @@ create function f() returns void
   insert into t (id) values (1) on conflict (a) do nothing;
 $$;
 "), @"
-    error: there is no unique or exclusion constraint matching the `on conflict` specification
+    error: no unique or exclusion constraint matches the `on conflict` target
        ╭▸ 
     14 │ insert into t (id) values (1) on conflict (a) do nothing;
        ╰╴                                          ━━━
-    error: there is no unique or exclusion constraint matching the `on conflict` specification
+    error: no unique or exclusion constraint matches the `on conflict` target
        ╭▸ 
     17 │ insert into t (id) values (1) on conflict (a, b, c) do nothing;
        ╰╴                                          ━━━━━━━━━
-    error: there is no unique or exclusion constraint matching the `on conflict` specification
+    error: no unique or exclusion constraint matches the `on conflict` target
        ╭▸ 
     19 │ insert into t (id) values (1) on conflict (d) do nothing;
        ╰╴                                          ━━━
-    error: `on conflict` does not support deferrable unique constraints/exclusion constraints as arbiters
+    error: deferrable constraints cannot be used as `on conflict` arbiters
        ╭▸ 
     21 │ insert into t (id) values (1) on conflict (e) do nothing;
        ╰╴                                          ━━━
-    error: there is no unique or exclusion constraint matching the `on conflict` specification
+    error: no unique or exclusion constraint matches the `on conflict` target
        ╭▸ 
     25 │ insert into t (id) values (1) on conflict (d) where d > 0 do nothing;
        ╰╴                                          ━━━
@@ -1114,31 +1114,31 @@ create view v14 as
   select a + 0 as x, a from t;
 insert into v14 (a) values (1) on conflict do nothing;
 "), @"
-    error: `insert` with `on conflict` cannot be used with table that has `insert` or `update` rules
+    error: `insert` with `on conflict` cannot be used on a table with `insert` or `update` rules
       ╭▸ 
     5 │ insert into v values (1) on conflict do nothing;
       │                          ━━━━━━━━━━━
       │
       ╰ note: `t` has an `on update` rule `r`
-    error: `insert` with `on conflict` cannot be used with table that has `insert` or `update` rules
+    error: `insert` with `on conflict` cannot be used on a table with `insert` or `update` rules
       ╭▸ 
     7 │ insert into v2 values (1) on conflict do nothing;
       │                           ━━━━━━━━━━━
       │
       ╰ note: `t` has an `on update` rule `r`
-    error: `insert` with `on conflict` cannot be used with table that has `insert` or `update` rules
+    error: `insert` with `on conflict` cannot be used on a table with `insert` or `update` rules
        ╭▸ 
     17 │ insert into v3 values (1) on conflict do nothing;
        │                           ━━━━━━━━━━━
        │
        ╰ note: `v3` has an `on update` rule `r3`
-    error: `insert` with `on conflict` cannot be used with table that has `insert` or `update` rules
+    error: `insert` with `on conflict` cannot be used on a table with `insert` or `update` rules
        ╭▸ 
     37 │ insert into v10 values (1) on conflict do nothing;
        │                            ━━━━━━━━━━━
        │
        ╰ note: `t` has an `on update` rule `r`
-    error: `insert` with `on conflict` cannot be used with table that has `insert` or `update` rules
+    error: `insert` with `on conflict` cannot be used on a table with `insert` or `update` rules
        ╭▸ 
     50 │ insert into v14 (a) values (1) on conflict do nothing;
        │                                ━━━━━━━━━━━
@@ -1273,7 +1273,7 @@ create table t (
 insert into t values ('nope', '40000', 'sad');
 update t set a = 'x';
 "), @"
-    error: invalid input value for type `bool`: `nope`
+    error: invalid input value `nope` for type `bool`
        ╭▸ 
     10 │ insert into t values ('nope', '40000', 'sad');
        │                       ━━━━━━
@@ -1285,11 +1285,11 @@ update t set a = 'x';
        │                               ━━━━━━━
        │
        ╰ hint: `int2` values range from `-32768` to `32767`
-    error: invalid input value for enum `mood`: `sad`
+    error: invalid input value `sad` for enum `mood`
        ╭▸ 
     10 │ insert into t values ('nope', '40000', 'sad');
        ╰╴                                       ━━━━━
-    error: invalid input value for type `bool`: `x`
+    error: invalid input value `x` for type `bool`
        ╭▸ 
     11 │ update t set a = 'x';
        │                  ━━━
@@ -1308,7 +1308,7 @@ create table t (
 insert into t (a, b) select '1', 'x';
 insert into t (a) (values ('1'), ('1000'));
 "), @"
-    error: invalid input value for type `bool`: `x`
+    error: invalid input value `x` for type `bool`
       ╭▸ 
     6 │ insert into t (a, b) select '1', 'x';
       │                                  ━━━
@@ -1342,7 +1342,7 @@ create unique index on ttt ((n || m) collate "C");
 insert into ttt values ('a') on conflict (n) do nothing;
 create table fk (a text references tt (n));
 "#), @"
-    error: there is no unique or exclusion constraint matching the `on conflict` specification
+    error: no unique or exclusion constraint matches the `on conflict` target
        ╭▸ 
     15 │ insert into ttt values ('a') on conflict (n) do nothing;
        ╰╴                                         ━━━

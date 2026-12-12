@@ -743,7 +743,7 @@ select x + 1 from v;
       ╭▸ 
     5 │ select null union select '1' union select 1;
       ╰╴                                          ━
-    error: operator does not exist: `text + int4`
+    error: operator `text + int4` does not exist
        ╭▸ 
     10 │ select x + 1 from v;
        │          ━
@@ -764,13 +764,13 @@ select array[null] || array[1];
 select array[null] = array[null];
 select array[null] || array['a'];
 "), @"
-    error: operator does not exist: `text[] = int4[]`
+    error: operator `text[] = int4[]` does not exist
       ╭▸ 
     2 │ select array[null] = array[1];
       │                    ━
       │
       ╰ hint: consider adding explicit type casts
-    error: operator does not exist: `text[] || int4[]`
+    error: operator `text[] || int4[]` does not exist
       ╭▸ 
     3 │ select array[null] || array[1];
       │                    ━━
