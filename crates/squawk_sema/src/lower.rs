@@ -23311,6 +23311,10 @@ impl Lowerer {
         }
     }
 
+    fn rejects_collation(&self, ty: Ty) -> bool {
+        self.index.is_collatable(ty) == Some(false) && !self.overloads().is_polymorphic(ty)
+    }
+
     fn lower_collate(&mut self, collate: &ast::Collate) -> ColumnCollation {
         collate
             .collation_ref()
@@ -27242,6 +27246,20 @@ impl Lowerer {
             ast::Expr::Collate(collate) => {
                 let ty = collate.expr().and_then(|expr| self.lower_expr(&expr));
                 self.lower_collate(collate);
+                if let Some(ty) = ty
+                    && self.rejects_collation(ty)
+                    && let Some(token) = collate.collate_token()
+                {
+                    let range = TextRange::new(
+                        token.text_range().start(),
+                        collate.syntax().text_range().end(),
+                    );
+                    let ty = self.index.ty_name(ty);
+                    self.push_error_at(
+                        InIrFile::new(self.file_id, range),
+                        SemaError::CollationNotSupported { ty },
+                    );
+                }
                 return ty;
             }
             ast::Expr::IndexExpr(_) => return self.lower_subscripts(expr),

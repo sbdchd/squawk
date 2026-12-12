@@ -64,7 +64,11 @@ create domain d as int constraint positive check (value > 0) not null default 1 
 create domain e as int check (nope > 0) default nope() collate nope;
 create domain f as int primary key;
 create domain g as int references t(a);
-"#), @"
+"#), @r#"
+    error: collations are not supported by type `int4`
+      ╭▸ 
+    2 │ create domain d as int constraint positive check (value > 0) not null default 1 collate "C";
+      ╰╴                                                                                ━━━━━━━━━━━
     error: column `nope` does not exist
       ╭▸ 
     3 │ create domain e as int check (nope > 0) default nope() collate nope;
@@ -85,7 +89,7 @@ create domain g as int references t(a);
       ╭▸ 
     5 │ create domain g as int references t(a);
       ╰╴                       ━━━━━━━━━━━━━━━
-    ");
+    "#);
 }
 
 #[test]

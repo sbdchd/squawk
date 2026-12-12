@@ -67,7 +67,7 @@ select
   (-p).x,
   ((p).x).y
 from t;
-"#), @"
+"#), @r#"
     error: column `nope` does not exist
       ╭▸ 
     6 │   (p).nope,
@@ -76,6 +76,10 @@ from t;
        ╭▸ 
     10 │   (ps[1:2]).x,
        ╰╴            ━
+    error: collations are not supported by type `pair`
+       ╭▸ 
+    15 │   (p collate "C").x,
+       ╰╴     ━━━━━━━━━━━
     error: column notation `.x` applied to type `pair[]`, which is not a composite type
        ╭▸ 
     16 │   (array[p]).x,
@@ -98,7 +102,7 @@ from t;
        ╭▸ 
     20 │   ((p).x).y
        ╰╴          ━
-    ");
+    "#);
 }
 
 #[test]
