@@ -39,7 +39,7 @@ use crate::pg_int::{IntInputError, IntType};
 use crate::pg_json::{JsonInputError, JsonType};
 use crate::pg_numeric::{NumericInputError, NumericTypmod};
 use crate::qualified_index::{Qualified, QualifiedIndex};
-use crate::query_scopes::{QueryDepth, QueryScope, QueryScopes, ScopeMerge};
+use crate::query_scopes::{QueryContexts, QueryDepth, QueryScope, QueryScopes, ScopeMerge};
 use crate::undo::{Identity, OpenSavepoint, OpenTransaction, SetScope, Setting, Snapshot, Undo};
 use squawk_syntax::comments::preceding_comment;
 
@@ -150,7 +150,7 @@ impl Lowerer {
             reserved_constraint_names: SmallVec::new(),
             index_constraint_merges: IndexConstraintMerges::default(),
             merge_action_fn: MergeActionFn::Disallowed,
-            query_contexts: vec![],
+            query_contexts: QueryContexts::default(),
             record_columns: FxHashMap::default(),
             view_bases: FxHashMap::default(),
             insert_values: vec![],
@@ -502,7 +502,7 @@ pub(crate) struct Lowerer {
     reserved_constraint_names: SmallVec<[ReservedConstraintName; 2]>,
     index_constraint_merges: IndexConstraintMerges,
     merge_action_fn: MergeActionFn,
-    query_contexts: Vec<QueryContext>,
+    query_contexts: QueryContexts,
     record_columns: FxHashMap<InIrFile<SyntaxNodePtr>, RecordColumns>,
     view_bases: FxHashMap<TableId, TableId>,
     insert_values: Vec<InsertValue>,
@@ -625,12 +625,6 @@ enum ArrayCast {
 enum MergeActionFn {
     Allowed,
     Disallowed,
-}
-
-#[derive(Clone, Copy)]
-struct QueryContext {
-    depth: QueryDepth,
-    context: ExprContext,
 }
 
 #[derive(Clone, Copy, PartialEq, Eq)]
@@ -17108,14 +17102,14 @@ impl Lowerer {
         let id = self.alloc_query(QueryKind::Insert, insert.syntax());
         self.push_scope(id);
 
-        let values_mark = self.insert_values.len();
+        let outer_values = std::mem::take(&mut self.insert_values);
         let source = match insert.insert_source() {
             Some(ast::InsertSource::SelectVariant(query)) => {
                 Some((self.lower_query(query.clone()), query))
             }
             Some(ast::InsertSource::DefaultValues(_)) | None => None,
         };
-        let values = self.insert_values.split_off(values_mark);
+        let values = std::mem::replace(&mut self.insert_values, outer_values);
 
         let target = insert.relation_name_ref().map(|relation_name_ref| {
             let node = relation_name_ref.syntax().clone();
@@ -18212,20 +18206,19 @@ impl Lowerer {
             self.lower_recursive_with(with_clause);
             return;
         }
-        let depth = self.future_ctes.len();
         self.future_ctes.push(FutureCtes {
             with_clause: with_clause.clone(),
             current: 0,
         });
         for (current, with_table) in with_clause.with_tables().enumerate() {
-            self.future_ctes[depth].current = current;
+            self.future_ctes.last_mut().expect("pushed above").current = current;
             let Some(id) = self.alloc_cte(&with_table) else {
                 continue;
             };
             self.lower_cte_body(id, &with_table, CteKind::NonRecursive);
             self.ctes.push(id);
         }
-        self.future_ctes.truncate(depth);
+        self.future_ctes.pop();
     }
 
     fn lower_recursive_with(&mut self, with_clause: &ast::WithClause) {
@@ -18297,7 +18290,7 @@ impl Lowerer {
         self.record_comment(with_table.syntax(), Item::Cte(id));
         self.add_item(cte_name.syntax(), Item::Cte(id));
         self.ctes
-            .set_level(id, self.scopes.depth().child(), self.query_contexts.len());
+            .set_level(id, self.scopes.depth().child(), self.query_contexts.level());
         Some(id)
     }
 
@@ -19019,7 +19012,7 @@ impl Lowerer {
 
     fn is_nested_cte_ref(&self, cte: CteId) -> bool {
         self.ctes
-            .is_nested(cte, self.scopes.depth(), self.query_contexts.len())
+            .is_nested(cte, self.scopes.depth(), self.query_contexts.level())
     }
 
     fn push_scope(&mut self, query: QueryId) {
@@ -28814,10 +28807,8 @@ impl Lowerer {
     }
 
     fn with_query_context<T>(&mut self, f: impl FnOnce(&mut Self) -> T) -> T {
-        self.query_contexts.push(QueryContext {
-            depth: self.scopes.depth(),
-            context: self.expr_context,
-        });
+        self.query_contexts
+            .push(self.scopes.depth(), self.expr_context);
         let result = self.with_expr_context(ExprContext::Unrestricted, f);
         self.query_contexts.pop();
         result
@@ -28828,9 +28819,8 @@ impl Lowerer {
             return self.expr_context;
         }
         self.query_contexts
-            .iter()
-            .find(|query| query.depth == depth)
-            .map_or(ExprContext::Unrestricted, |query| query.context)
+            .context_at(depth)
+            .unwrap_or(ExprContext::Unrestricted)
     }
 
     fn with_expr_context<T>(&mut self, context: ExprContext, f: impl FnOnce(&mut Self) -> T) -> T {

@@ -2,7 +2,7 @@ use rustc_hash::FxHashMap;
 use squawk_syntax::ast;
 
 use crate::ir::CteId;
-use crate::query_scopes::QueryDepth;
+use crate::query_scopes::{QueryContextLevel, QueryDepth};
 
 #[derive(Clone, Copy, PartialEq, Eq)]
 pub(crate) struct CteMark(usize);
@@ -22,7 +22,7 @@ pub(crate) struct PendingCte {
 #[derive(Clone, Copy)]
 struct CteLevel {
     depth: QueryDepth,
-    query_contexts: usize,
+    query_contexts: QueryContextLevel,
 }
 
 #[derive(Default)]
@@ -74,7 +74,12 @@ impl CteScopes {
         Some(self.pending.remove(index))
     }
 
-    pub(crate) fn set_level(&mut self, id: CteId, depth: QueryDepth, query_contexts: usize) {
+    pub(crate) fn set_level(
+        &mut self,
+        id: CteId,
+        depth: QueryDepth,
+        query_contexts: QueryContextLevel,
+    ) {
         self.levels.insert(
             id,
             CteLevel {
@@ -92,7 +97,12 @@ impl CteScopes {
         }
     }
 
-    pub(crate) fn is_nested(&self, cte: CteId, depth: QueryDepth, query_contexts: usize) -> bool {
+    pub(crate) fn is_nested(
+        &self,
+        cte: CteId,
+        depth: QueryDepth,
+        query_contexts: QueryContextLevel,
+    ) -> bool {
         self.levels
             .get(&cte)
             .is_some_and(|level| depth > level.depth || query_contexts > level.query_contexts)

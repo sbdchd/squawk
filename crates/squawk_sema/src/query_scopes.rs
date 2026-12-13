@@ -1,7 +1,43 @@
 use smallvec::SmallVec;
 
+use crate::expr_context::ExprContext;
 use crate::interner::Name;
 use crate::ir::{ColumnId, QueryId, ScopeId, SourcePosition, SourceRange, WindowId};
+
+#[derive(Clone, Copy)]
+struct QueryContext {
+    depth: QueryDepth,
+    context: ExprContext,
+}
+
+#[derive(Clone, Copy, PartialEq, Eq, PartialOrd, Ord)]
+pub(crate) struct QueryContextLevel(usize);
+
+#[derive(Default)]
+pub(crate) struct QueryContexts {
+    stack: Vec<QueryContext>,
+}
+
+impl QueryContexts {
+    pub(crate) fn level(&self) -> QueryContextLevel {
+        QueryContextLevel(self.stack.len())
+    }
+
+    pub(crate) fn push(&mut self, depth: QueryDepth, context: ExprContext) {
+        self.stack.push(QueryContext { depth, context });
+    }
+
+    pub(crate) fn pop(&mut self) {
+        self.stack.pop();
+    }
+
+    pub(crate) fn context_at(&self, depth: QueryDepth) -> Option<ExprContext> {
+        self.stack
+            .iter()
+            .find(|query| query.depth == depth)
+            .map(|query| query.context)
+    }
+}
 
 pub(crate) struct ScopeMerge {
     pub(crate) name: Name,
