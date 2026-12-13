@@ -12768,7 +12768,7 @@ impl Lowerer {
         let refs = self.index.references.next_idx();
         let stars = self.index.star_columns.next_idx();
         let start = self.index.tables.next_idx();
-        let calls = self.calls.marks();
+        let calls = self.calls.checkpoint();
         let outer_join_columns = self.join_columns.replace(vec![]);
         let recursive = self.alloc_recursive_view_cte(create_view);
         let query = create_view.query().map(|query| match recursive {
@@ -12865,7 +12865,7 @@ impl Lowerer {
         query: QueryId,
         node: &ast::SelectVariant,
         refs: RefId,
-        calls: CallMarks,
+        calls: CallsCheckpoint,
     ) -> Option<TableId> {
         let ast::SelectVariant::Select(select) = node else {
             return None;
@@ -12898,13 +12898,10 @@ impl Lowerer {
             return None;
         }
         let depth = self.scopes.len() + 1;
-        if self.calls.aggregates[calls.aggregate..]
-            .iter()
-            .any(|call| call.depth == depth)
-            || self.calls.outer_aggregates[calls.outer_aggregate..].contains(&depth)
-            || self.calls.set_returning[calls.set_returning..]
-                .iter()
-                .any(|call| call.depth == depth)
+        let calls = self.calls.since(calls);
+        if calls.aggregates_at(depth).next().is_some()
+            || calls.outer_aggregates.contains(&depth)
+            || calls.set_returning_at(depth).next().is_some()
         {
             return None;
         }
@@ -32103,20 +32100,48 @@ impl Calls {
         self.set_returning.clear();
     }
 
-    fn marks(&self) -> CallMarks {
-        CallMarks {
+    fn checkpoint(&self) -> CallsCheckpoint {
+        CallsCheckpoint {
             aggregate: self.aggregates.len(),
             outer_aggregate: self.outer_aggregates.len(),
             set_returning: self.set_returning.len(),
         }
     }
+
+    fn since(&self, checkpoint: CallsCheckpoint) -> CallsSince<'_> {
+        CallsSince {
+            aggregates: &self.aggregates[checkpoint.aggregate..],
+            outer_aggregates: &self.outer_aggregates[checkpoint.outer_aggregate..],
+            set_returning: &self.set_returning[checkpoint.set_returning..],
+        }
+    }
 }
 
 #[derive(Clone, Copy)]
-struct CallMarks {
+struct CallsCheckpoint {
     aggregate: usize,
     outer_aggregate: usize,
     set_returning: usize,
+}
+
+struct CallsSince<'a> {
+    aggregates: &'a [AggregateCall],
+    outer_aggregates: &'a [usize],
+    set_returning: &'a [SetReturningCall],
+}
+
+impl<'a> CallsSince<'a> {
+    fn aggregates_at(&self, depth: usize) -> impl Iterator<Item = &'a AggregateCall> {
+        self.aggregates
+            .iter()
+            .filter(move |call| call.depth == depth)
+    }
+
+    fn set_returning_at(&self, depth: usize) -> impl Iterator<Item = &'a SetReturningCall> {
+        self.set_returning
+            .iter()
+            .filter(move |call| call.depth == depth)
+    }
 }
 
 #[derive(Clone, Copy)]
