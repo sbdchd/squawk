@@ -214,6 +214,10 @@ impl Symbols<'_> {
                 self.ctes(select, result);
                 None
             }
+            ast::Stmt::CompoundSelect(compound) => {
+                self.ctes(compound, result);
+                None
+            }
             ast::Stmt::SelectInto(select_into) => {
                 self.ctes(select_into, result);
                 self.path_symbol(
@@ -286,7 +290,6 @@ impl Symbols<'_> {
             | ast::Stmt::Close(_)
             | ast::Stmt::Cluster(_)
             | ast::Stmt::CommentOn(_)
-            | ast::Stmt::CompoundSelect(_)
             | ast::Stmt::Copy(_)
             | ast::Stmt::CreateAccessMethod(_)
             | ast::Stmt::CreateCast(_)

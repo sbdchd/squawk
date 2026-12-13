@@ -1644,36 +1644,6 @@ impl ast::ParenExpr {
     }
 }
 
-impl ast::Select {
-    pub fn in_compound(&self) -> bool {
-        self.syntax()
-            .parent()
-            .is_some_and(|parent| ast::CompoundSelect::can_cast(parent.kind()))
-    }
-}
-
-impl ast::CompoundSelect {
-    pub fn is_nested(&self) -> bool {
-        self.syntax()
-            .parent()
-            .is_some_and(|parent| ast::CompoundSelect::can_cast(parent.kind()))
-    }
-
-    pub fn leftmost_with_clause(&self) -> Option<ast::WithClause> {
-        let mut current = self.lhs()?;
-        loop {
-            match current {
-                ast::SelectVariant::CompoundSelect(inner) => current = inner.lhs()?,
-                ast::SelectVariant::Select(select) => return select.with_clause(),
-                ast::SelectVariant::SelectInto(_)
-                | ast::SelectVariant::ParenSelect(_)
-                | ast::SelectVariant::Values(_)
-                | ast::SelectVariant::Table(_) => return None,
-            }
-        }
-    }
-}
-
 impl ast::NameRef {
     #[inline]
     pub fn text(&self) -> Cow<'_, str> {
@@ -2966,6 +2936,7 @@ impl ast::HasSelectTail for ast::Table {}
 
 impl ast::HasWithClause for ast::Select {}
 impl ast::HasWithClause for ast::SelectInto {}
+impl ast::HasWithClause for ast::CompoundSelect {}
 impl ast::HasWithClause for ast::Insert {}
 impl ast::HasWithClause for ast::Update {}
 impl ast::HasWithClause for ast::Delete {}

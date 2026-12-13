@@ -89,14 +89,6 @@ impl CteScopes {
         );
     }
 
-    pub(crate) fn hoist_levels(&mut self, mark: CteMark) {
-        for cte in &self.stack[mark.0..] {
-            if let Some(level) = self.levels.get_mut(cte) {
-                level.depth = level.depth.parent();
-            }
-        }
-    }
-
     pub(crate) fn is_nested(
         &self,
         cte: CteId,
