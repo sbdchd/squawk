@@ -267,9 +267,7 @@ fn visible_sources(
     iter::successors(scope, |&scope| index.scopes[scope].parent).flat_map(|scope| {
         let scope = &index.scopes[scope];
         let query = &index.queries[scope.query];
-        scope
-            .visible_indices(query)
-            .map(|index| query.sources[index])
+        scope.visible_sources(query)
     })
 }
 

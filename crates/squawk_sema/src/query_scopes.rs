@@ -1,14 +1,12 @@
-use std::range::Range;
-
 use smallvec::SmallVec;
 
 use crate::interner::Name;
-use crate::ir::{ColumnId, QueryId, ScopeId, WindowId};
+use crate::ir::{ColumnId, QueryId, ScopeId, SourcePosition, SourceRange, WindowId};
 
 pub(crate) struct ScopeMerge {
     pub(crate) name: Name,
     pub(crate) column: ColumnId,
-    pub(crate) sources: Range<usize>,
+    pub(crate) sources: SourceRange,
 }
 
 pub(crate) struct QueryScope {
@@ -17,7 +15,7 @@ pub(crate) struct QueryScope {
     pub(crate) scope: ScopeId,
     pub(crate) merges: Vec<ScopeMerge>,
     windows: SmallVec<[WindowId; 2]>,
-    pub(crate) alias_boundary: usize,
+    pub(crate) alias_boundary: SourcePosition,
 }
 
 impl QueryScope {
@@ -85,7 +83,7 @@ impl QueryScopes {
             scope,
             merges: vec![],
             windows: SmallVec::new(),
-            alias_boundary: 0,
+            alias_boundary: SourcePosition::new(0),
         });
     }
 
