@@ -38,6 +38,7 @@ use crate::pg_int::{IntInputError, IntType};
 use crate::pg_json::{JsonInputError, JsonType};
 use crate::pg_numeric::{NumericInputError, NumericTypmod};
 use crate::qualified_index::{Qualified, QualifiedIndex};
+use crate::query_scopes::{QueryDepth, QueryScope, QueryScopes, ScopeMerge};
 use crate::undo::{Identity, OpenSavepoint, OpenTransaction, SetScope, Setting, Snapshot, Undo};
 use squawk_syntax::comments::preceding_comment;
 
@@ -58,7 +59,7 @@ use crate::{
         PreparedStatement, PreparedStatementId, PreparedTransaction, PreparedTransactionId,
         Publication, PublicationId, Query, QueryId, QueryKind, RefId, Reference, ReferenceKind,
         Resolution, ReturnKind, Role, RoleId, RoutineKind, Rule, RuleBehavior, RuleEnabled,
-        RuleEvent, RuleId, RuleMode, Savepoint, Schema, SchemaId, Scope, ScopeId, SearchPathChange,
+        RuleEvent, RuleId, RuleMode, Savepoint, Schema, SchemaId, Scope, SearchPathChange,
         SequenceOwner, Server, ServerId, Source, SourceId, SourceKind, Star, Statistics,
         StatisticsId, Subscript, Subscription, SubscriptionId, Substitution, SystemColumn, Table,
         TableId, TableKind, Tablespace, TablespaceId, TextSearch, TextSearchId, TextSearchKind,
@@ -104,7 +105,7 @@ impl Lowerer {
             pending_ctes: vec![],
             pending_operator_refs: vec![],
             future_ctes: vec![],
-            scopes: vec![],
+            scopes: QueryScopes::default(),
             windows: vec![],
             json_paths: vec![],
             from_subqueries: vec![],
@@ -247,14 +248,6 @@ enum LiteralTarget {
     Json(JsonType),
 }
 
-struct QueryScope {
-    query: QueryId,
-    scope: ScopeId,
-    merges: Vec<ScopeMerge>,
-    windows: Range<usize>,
-    alias_boundary: usize,
-}
-
 #[derive(Clone, Copy)]
 enum LabelPosition {
     End,
@@ -310,12 +303,6 @@ enum MergeSide {
     Both,
 }
 
-struct ScopeMerge {
-    name: Name,
-    column: ColumnId,
-    sources: Range<usize>,
-}
-
 #[derive(Default)]
 struct IndexConstraintMerges {
     merged: SmallVec<[SyntaxNode; 1]>,
@@ -357,7 +344,7 @@ struct IndexConstraintSpec {
 
 #[derive(Clone, Copy)]
 struct CteLevel {
-    scopes: usize,
+    depth: QueryDepth,
     query_contexts: usize,
 }
 
@@ -463,7 +450,7 @@ struct SchemaForeignKey {
 }
 
 struct FromSubquery {
-    scope: usize,
+    depth: QueryDepth,
     sources: usize,
     lateral_at: TextSize,
 }
@@ -480,7 +467,7 @@ pub(crate) struct Lowerer {
     pending_ctes: Vec<PendingCte>,
     pending_operator_refs: Vec<PendingOperatorRef>,
     future_ctes: Vec<FutureCtes>,
-    scopes: Vec<QueryScope>,
+    scopes: QueryScopes,
     windows: Vec<WindowId>,
     json_paths: Vec<JsonPathId>,
     from_subqueries: Vec<FromSubquery>,
@@ -653,7 +640,7 @@ enum MergeActionFn {
 
 #[derive(Clone, Copy)]
 struct QueryContext {
-    depth: usize,
+    depth: QueryDepth,
     context: ExprContext,
 }
 
@@ -665,7 +652,7 @@ enum Certainty {
 
 #[derive(Clone, Copy)]
 struct AggregateOwner {
-    depth: usize,
+    depth: QueryDepth,
     certainty: Certainty,
 }
 
@@ -815,7 +802,7 @@ struct GeneratedRefs {
 struct PendingCte {
     id: CteId,
     with_table: ast::WithTable,
-    scopes: usize,
+    depth: QueryDepth,
     ctes: usize,
 }
 
@@ -12897,7 +12884,7 @@ impl Lowerer {
         {
             return None;
         }
-        let depth = self.scopes.len() + 1;
+        let depth = self.scopes.depth().child();
         let calls = self.calls.since(calls);
         if calls.aggregates_at(depth).next().is_some()
             || calls.outer_aggregates.contains(&depth)
@@ -16437,7 +16424,7 @@ impl Lowerer {
             self.lower_with(&with_clause);
             for cte in &self.ctes[mark..] {
                 if let Some(level) = self.cte_levels.get_mut(cte) {
-                    level.scopes -= 1;
+                    level.depth = level.depth.parent();
                 }
             }
         }
@@ -18283,7 +18270,7 @@ impl Lowerer {
             self.pending_ctes.push(PendingCte {
                 id,
                 with_table,
-                scopes: self.scopes.len(),
+                depth: self.scopes.depth(),
                 ctes,
             });
         }
@@ -18316,10 +18303,10 @@ impl Lowerer {
     }
 
     fn lower_pending_cte(&mut self, pending: &PendingCte) {
-        let scopes = self.scopes.split_off(pending.scopes);
+        let scopes = self.scopes.detach(pending.depth);
         let ctes = self.ctes.split_off(pending.ctes);
         self.lower_cte_body(pending.id, &pending.with_table, CteKind::Recursive);
-        self.scopes.extend(scopes);
+        self.scopes.reattach(scopes);
         self.ctes.extend(ctes);
     }
 
@@ -18344,7 +18331,7 @@ impl Lowerer {
         self.cte_levels.insert(
             id,
             CteLevel {
-                scopes: self.scopes.len() + 1,
+                depth: self.scopes.depth().child(),
                 query_contexts: self.query_contexts.len(),
             },
         );
@@ -18967,7 +18954,7 @@ impl Lowerer {
             });
         }
         self.from_subqueries.push(FromSubquery {
-            scope: self.scopes.len() - 1,
+            depth: self.scopes.depth(),
             sources: self.scope_sources_len(),
             lateral_at: paren.syntax().text_range().start(),
         });
@@ -18984,7 +18971,7 @@ impl Lowerer {
     ) {
         let scope = self
             .scopes
-            .last_mut()
+            .current_mut()
             .expect("from items are lowered inside a select scope");
         let index = &mut self.index;
         let query = &index.queries[scope.query];
@@ -19068,36 +19055,30 @@ impl Lowerer {
 
     fn is_nested_cte_ref(&self, cte: CteId) -> bool {
         self.cte_levels.get(&cte).is_some_and(|level| {
-            self.scopes.len() > level.scopes || self.query_contexts.len() > level.query_contexts
+            self.scopes.depth() > level.depth || self.query_contexts.len() > level.query_contexts
         })
     }
 
     fn push_scope(&mut self, query: QueryId) {
         let scope = self.index.scopes.alloc(Scope {
             query,
-            parent: self.scopes.last().map(|scope| scope.scope),
+            parent: self.scopes.current().map(|scope| scope.scope),
             visible: Range::default(),
             hidden: vec![],
             aliased: 0,
         });
-        self.scopes.push(QueryScope {
-            query,
-            scope,
-            merges: vec![],
-            windows: Range::default(),
-            alias_boundary: 0,
-        });
+        self.scopes.push(query, scope);
     }
 
     fn scope(&self) -> &QueryScope {
         self.scopes
-            .last()
+            .current()
             .expect("from items are lowered inside a select scope")
     }
 
     fn scope_mut(&mut self) -> &mut QueryScope {
         self.scopes
-            .last_mut()
+            .current_mut()
             .expect("from items are lowered inside a select scope")
     }
 
@@ -26280,7 +26261,7 @@ impl Lowerer {
         for target in list.into_iter().flat_map(|list| list.targets()) {
             if let Some(star) = target.star_token() {
                 let start = self.index.star_columns.next_idx();
-                let join_merges = match self.scopes.last() {
+                let join_merges = match self.scopes.current() {
                     Some(scope) if scope.query == query => &scope.merges[..],
                     Some(_) | None => &[],
                 };
@@ -26818,7 +26799,7 @@ impl Lowerer {
             column,
         } = reference.resolution
         {
-            return self.scopes.last().is_some_and(|scope| {
+            return self.scopes.current().is_some_and(|scope| {
                 scope.query == query && scope.merges.iter().any(|merge| merge.column == column)
             });
         }
@@ -27575,7 +27556,7 @@ impl Lowerer {
     }
 
     fn find_window(&self, name: Name) -> Option<WindowId> {
-        let scope = self.scopes.last()?;
+        let scope = self.scopes.current()?;
         self.windows[scope.windows]
             .iter()
             .copied()
@@ -27635,7 +27616,7 @@ impl Lowerer {
     }
 
     fn similar_window(&self, name: Name) -> Option<Name> {
-        let scope = self.scopes.last()?;
+        let scope = self.scopes.current()?;
         let candidates = self.windows[scope.windows]
             .iter()
             .map(|&window| self.index.windows[window].name);
@@ -28655,7 +28636,7 @@ impl Lowerer {
         let context = self.expr_context;
         if context.allows_set_returning() {
             let ptr = self.ptr(call.syntax());
-            let depth = self.scopes.len();
+            let depth = self.scopes.depth();
             self.calls
                 .set_returning
                 .push(SetReturningCall { depth, ptr });
@@ -28668,7 +28649,7 @@ impl Lowerer {
     }
 
     fn contained_set_returning(&self, start: usize) -> impl Iterator<Item = SetReturningCall> + '_ {
-        let depth = self.scopes.len();
+        let depth = self.scopes.depth();
         self.calls.set_returning[start..]
             .iter()
             .copied()
@@ -28736,12 +28717,12 @@ impl Lowerer {
         let owner = match kind {
             AggregateCallKind::Aggregate => self.aggregate_owner(refs),
             AggregateCallKind::Window => AggregateOwner {
-                depth: self.scopes.len(),
+                depth: self.scopes.depth(),
                 certainty: Certainty::Certain,
             },
         };
         let depth = owner.depth;
-        if depth != self.scopes.len() {
+        if depth != self.scopes.depth() {
             self.calls.outer_aggregates.push(depth);
             if owner.certainty == Certainty::Uncertain {
                 return;
@@ -28788,12 +28769,12 @@ impl Lowerer {
     }
 
     fn aggregate_owner(&self, refs: RefId) -> AggregateOwner {
-        let depth = self.scopes.len();
+        let depth = self.scopes.depth();
         let own = AggregateOwner {
             depth,
             certainty: Certainty::Certain,
         };
-        let Some(scope) = self.scopes.last() else {
+        let Some(scope) = self.scopes.current() else {
             return own;
         };
         let sources = &self.index.queries[scope.query].sources;
@@ -28813,24 +28794,27 @@ impl Lowerer {
                     if sources.contains(&source) {
                         return own;
                     }
-                    let position = self.scopes[..depth - 1].iter().rposition(|scope| {
-                        self.index.queries[scope.query].sources.contains(&source)
-                    });
-                    if position.is_none() {
+                    let outer = self
+                        .scopes
+                        .find_ancestor(|scope| {
+                            self.index.queries[scope.query].sources.contains(&source)
+                        })
+                        .map(QueryScope::depth);
+                    if outer.is_none() {
                         certainty = Certainty::Uncertain;
                     }
-                    position.map_or(depth - 1, |position| position + 1)
+                    outer.unwrap_or(depth.parent())
                 }
                 Resolution::Column {
                     source: None,
                     column,
                 } => {
-                    let position = self
+                    let merged = self
                         .scopes
-                        .iter()
-                        .rposition(|scope| scope.merges.iter().any(|merge| merge.column == column));
-                    match position {
-                        Some(position) if position + 1 < depth => position + 1,
+                        .find(|scope| scope.merges.iter().any(|merge| merge.column == column))
+                        .map(QueryScope::depth);
+                    match merged {
+                        Some(merged) if merged < depth => merged,
                         Some(_) => return own,
                         None => {
                             return AggregateOwner {
@@ -28844,7 +28828,7 @@ impl Lowerer {
                     if reference.kind == ReferenceKind::Column =>
                 {
                     certainty = Certainty::Uncertain;
-                    depth - 1
+                    depth.parent()
                 }
                 _ => continue,
             };
@@ -28855,7 +28839,7 @@ impl Lowerer {
 
     fn with_query_context<T>(&mut self, f: impl FnOnce(&mut Self) -> T) -> T {
         self.query_contexts.push(QueryContext {
-            depth: self.scopes.len(),
+            depth: self.scopes.depth(),
             context: self.expr_context,
         });
         let result = self.with_expr_context(ExprContext::Unrestricted, f);
@@ -28863,8 +28847,8 @@ impl Lowerer {
         result
     }
 
-    fn owner_context(&self, depth: usize) -> ExprContext {
-        if depth == self.scopes.len() {
+    fn owner_context(&self, depth: QueryDepth) -> ExprContext {
+        if depth == self.scopes.depth() {
             return self.expr_context;
         }
         self.query_contexts
@@ -31741,7 +31725,7 @@ impl Lowerer {
         self.index.queries.alloc(Query {
             kind,
             ptr,
-            parent: self.scopes.last().map(|scope| scope.query),
+            parent: self.scopes.current().map(|scope| scope.query),
             sources: SmallVec::new(),
             aliased: vec![],
             columns,
@@ -31859,7 +31843,7 @@ impl Lowerer {
 
     fn lateral_source(&self, name: Name, column: Option<Name>) -> Option<LateralSource> {
         for subquery in self.from_subqueries.iter().rev() {
-            let scope = &self.scopes[subquery.scope];
+            let scope = self.scopes.at(subquery.depth);
             let ir_scope = &self.index.scopes[scope.scope];
             let query = &self.index.queries[scope.query];
             let mut matches = query.sources[..subquery.sources]
@@ -31928,7 +31912,7 @@ impl Lowerer {
             kind,
             range,
             resolution,
-            scope: self.scopes.last().map(|scope| scope.scope),
+            scope: self.scopes.current().map(|scope| scope.scope),
         });
         self.add_item_range(range, Item::Reference(id));
         id
@@ -32082,14 +32066,14 @@ enum AggregateCallKind {
 #[derive(Clone, Copy)]
 struct AggregateCall {
     kind: AggregateCallKind,
-    depth: usize,
+    depth: QueryDepth,
     ptr: InIrFile<SyntaxNodePtr>,
 }
 
 #[derive(Default)]
 struct Calls {
     aggregates: Vec<AggregateCall>,
-    outer_aggregates: Vec<usize>,
+    outer_aggregates: Vec<QueryDepth>,
     set_returning: Vec<SetReturningCall>,
 }
 
@@ -32126,18 +32110,18 @@ struct CallsCheckpoint {
 
 struct CallsSince<'a> {
     aggregates: &'a [AggregateCall],
-    outer_aggregates: &'a [usize],
+    outer_aggregates: &'a [QueryDepth],
     set_returning: &'a [SetReturningCall],
 }
 
 impl<'a> CallsSince<'a> {
-    fn aggregates_at(&self, depth: usize) -> impl Iterator<Item = &'a AggregateCall> {
+    fn aggregates_at(&self, depth: QueryDepth) -> impl Iterator<Item = &'a AggregateCall> {
         self.aggregates
             .iter()
             .filter(move |call| call.depth == depth)
     }
 
-    fn set_returning_at(&self, depth: usize) -> impl Iterator<Item = &'a SetReturningCall> {
+    fn set_returning_at(&self, depth: QueryDepth) -> impl Iterator<Item = &'a SetReturningCall> {
         self.set_returning
             .iter()
             .filter(move |call| call.depth == depth)
@@ -32146,7 +32130,7 @@ impl<'a> CallsSince<'a> {
 
 #[derive(Clone, Copy)]
 struct SetReturningCall {
-    depth: usize,
+    depth: QueryDepth,
     ptr: InIrFile<SyntaxNodePtr>,
 }
 

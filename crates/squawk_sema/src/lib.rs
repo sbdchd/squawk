@@ -29,6 +29,7 @@ pub mod pg_names;
 pub mod pg_numeric;
 pub mod pg_uuid;
 pub mod qualified_index;
+mod query_scopes;
 pub mod sema_error;
 pub mod semantic_index;
 pub mod semantic_index_builder;
