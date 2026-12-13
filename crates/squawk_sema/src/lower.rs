@@ -18547,13 +18547,13 @@ impl Lowerer {
     }
 
     fn lower_tablesample_arg(&mut self, expr: &ast::Expr) {
-        let set_returning_calls = self.calls.set_returning.len();
+        let calls = self.calls.checkpoint();
         self.lower_expr_in(ExprContext::FromFunction, expr);
-        let inner = self.contained_set_returning(set_returning_calls).next();
+        let inner = self.contained_set_returning(calls).next();
         if let Some(inner) = inner {
             self.push_error_ptr(inner.ptr, SemaError::TablesampleSetArgument);
         }
-        self.calls.set_returning.truncate(set_returning_calls);
+        self.calls.discard_set_returning(calls);
     }
 
     fn lower_tablesample(&mut self, tablesample: &ast::TablesampleClause) {
@@ -19441,10 +19441,10 @@ impl Lowerer {
                     if let ColumnDefs::List(outer) = outer_column_defs {
                         self.push_error(outer.syntax(), SemaError::DuplicateColumnDefList);
                     }
-                    let set_returning_calls = self.calls.set_returning.len();
+                    let calls = self.calls.checkpoint();
                     let LoweredCall { args, callee, ty } =
                         self.with_from_function(|this| this.lower_call_with_args(&call));
-                    self.check_from_set_returning(set_returning_calls, Some(&call));
+                    self.check_from_set_returning(calls, Some(&call));
                     if let Some(Callee {
                         resolution: Resolution::Function(function),
                         ..
@@ -19526,11 +19526,11 @@ impl Lowerer {
             }
             return self.lower_expanded_unnest(call, &name_ref);
         }
-        let set_returning_calls = self.calls.set_returning.len();
+        let calls = self.calls.checkpoint();
         let queries = self.index.queries.next_idx();
         let LoweredCall { args, callee, ty } =
             self.with_from_function(|this| this.lower_call_with_args(call));
-        self.check_from_set_returning(set_returning_calls, Some(call));
+        self.check_from_set_returning(calls, Some(call));
         let value_ty = match call.function_like_keyword() {
             Some(keyword) => Some(self.keyword_call_type(call, keyword, &args)),
             None => ty.map(Some),
@@ -19620,10 +19620,10 @@ impl Lowerer {
         call: &ast::CallExpr,
         name_ref: &ast::NameRef,
     ) -> FunctionSource {
-        let set_returning_calls = self.calls.set_returning.len();
+        let calls = self.calls.checkpoint();
         let CallArgs { args, .. } =
             self.with_from_function(|this| this.lower_call_args(call.arg_list()));
-        self.check_from_set_returning(set_returning_calls, None);
+        self.check_from_set_returning(calls, None);
         let name = self.intern(BuiltinFn::Unnest.name());
         let mut resolutions: SmallVec<[Resolution; 4]> = smallvec![];
         let mut items: SmallVec<[FunctionColumns; 4]> = smallvec![];
@@ -27191,7 +27191,7 @@ impl Lowerer {
                 return ty;
             }
             ast::Expr::CaseExpr(case) => {
-                let set_returning_calls = self.calls.set_returning.len();
+                let calls = self.calls.checkpoint();
                 self.lower_case_keywords(case);
                 let operand = case.expr();
                 let operand_ty = match &operand {
@@ -27233,10 +27233,7 @@ impl Lowerer {
                 for result in results {
                     common.push(&self.overloads(), result);
                 }
-                self.check_contained_set_returning(
-                    set_returning_calls,
-                    SetReturningConstruct::Case,
-                );
+                self.check_contained_set_returning(calls, SetReturningConstruct::Case);
                 let ty = common.resolve(&self.overloads());
                 if let Some(ty) = ty {
                     for expr in case
@@ -28253,8 +28250,7 @@ impl Lowerer {
 
     fn lower_call_with_args(&mut self, call: &ast::CallExpr) -> LoweredCall {
         let refs = self.index.references.next_idx();
-        let aggregate_calls = self.calls.aggregates.len();
-        let set_returning_calls = self.calls.set_returning.len();
+        let calls = self.calls.checkpoint();
         let callee = call.expr();
         let row_source = self.row_source_arg(call);
         let CallArgs {
@@ -28429,13 +28425,13 @@ impl Lowerer {
             self.push_error(call.syntax(), SemaError::MisplacedMergeAction);
         }
         let json_aggregate = is_json_aggregate(call).then(|| self.lower_special_fn(call));
-        self.check_set_returning_call(call, function, set_returning_calls);
+        self.check_set_returning_call(call, function, calls);
         if let Some(expr) = call.filter_clause().and_then(|clause| clause.expr()) {
-            let filter_calls = self.calls.aggregates.len();
+            let filter_calls = self.calls.checkpoint();
             self.lower_condition(ConditionKind::Filter, &expr);
-            self.calls.aggregates.truncate(filter_calls);
+            self.calls.discard_aggregates(filter_calls);
         }
-        self.check_aggregate_call(call, function, refs, aggregate_calls);
+        self.check_aggregate_call(call, function, refs, calls);
         if call.over_clause().is_some()
             && let Some(arg_list) = call.arg_list()
         {
@@ -28614,7 +28610,7 @@ impl Lowerer {
         &mut self,
         call: &ast::CallExpr,
         function: Option<FunctionId>,
-        set_returning_calls: usize,
+        calls: CallsCheckpoint,
     ) {
         let construct = if call.over_clause().is_some() {
             Some(SetReturningConstruct::Window)
@@ -28626,7 +28622,7 @@ impl Lowerer {
             None
         };
         if let Some(construct) = construct {
-            self.check_contained_set_returning(set_returning_calls, construct);
+            self.check_contained_set_returning(calls, construct);
         }
         if !function
             .is_some_and(|function| self.index.functions[function].returns == ReturnKind::Set)
@@ -28648,37 +28644,43 @@ impl Lowerer {
         }
     }
 
-    fn contained_set_returning(&self, start: usize) -> impl Iterator<Item = SetReturningCall> + '_ {
-        let depth = self.scopes.depth();
-        self.calls.set_returning[start..]
-            .iter()
+    fn contained_set_returning(
+        &self,
+        calls: CallsCheckpoint,
+    ) -> impl Iterator<Item = SetReturningCall> + '_ {
+        self.calls
+            .since(calls)
+            .set_returning_at(self.scopes.depth())
             .copied()
-            .filter(move |call| call.depth == depth)
     }
 
-    fn check_contained_set_returning(&mut self, start: usize, construct: SetReturningConstruct) {
+    fn check_contained_set_returning(
+        &mut self,
+        calls: CallsCheckpoint,
+        construct: SetReturningConstruct,
+    ) {
         let inner = match construct {
-            SetReturningConstruct::Aggregate => self.contained_set_returning(start).next(),
+            SetReturningConstruct::Aggregate => self.contained_set_returning(calls).next(),
             SetReturningConstruct::Window
             | SetReturningConstruct::Case
-            | SetReturningConstruct::Coalesce => self.contained_set_returning(start).last(),
+            | SetReturningConstruct::Coalesce => self.contained_set_returning(calls).last(),
         };
         if let Some(inner) = inner {
             self.push_error_ptr(inner.ptr, SemaError::SetReturningFunctionIn { construct });
-            self.calls.set_returning.truncate(start);
+            self.calls.discard_set_returning(calls);
         }
     }
 
-    fn check_from_set_returning(&mut self, start: usize, top: Option<&ast::CallExpr>) {
+    fn check_from_set_returning(&mut self, calls: CallsCheckpoint, top: Option<&ast::CallExpr>) {
         let top = top.map(|call| self.ptr(call.syntax()));
         let inner = self
-            .contained_set_returning(start)
+            .contained_set_returning(calls)
             .filter(|call| Some(call.ptr) != top)
             .last();
         if let Some(inner) = inner {
             self.push_error_ptr(inner.ptr, SemaError::SetReturningFunctionNotTopLevel);
         }
-        self.calls.set_returning.truncate(start);
+        self.calls.discard_set_returning(calls);
     }
 
     fn is_aggregate_call(&self, call: &ast::CallExpr, function: Option<FunctionId>) -> bool {
@@ -28693,7 +28695,7 @@ impl Lowerer {
         call: &ast::CallExpr,
         function: Option<FunctionId>,
         refs: RefId,
-        aggregate_calls: usize,
+        calls: CallsCheckpoint,
     ) {
         if call.over_clause().is_none()
             && let Some(function) = function
@@ -28740,29 +28742,32 @@ impl Lowerer {
         if let Some(error) = misplaced {
             self.push_error_ptr(ptr, error);
         } else {
-            for index in aggregate_calls..self.calls.aggregates.len() {
-                let inner = self.calls.aggregates[index];
-                if inner.depth != depth {
-                    continue;
-                }
-                let error = match (kind, inner.kind) {
-                    (AggregateCallKind::Aggregate, AggregateCallKind::Aggregate) => {
-                        SemaError::NestedAggregate
-                    }
-                    (AggregateCallKind::Aggregate, AggregateCallKind::Window) => {
-                        SemaError::AggregateContainsWindow
-                    }
-                    (AggregateCallKind::Window, AggregateCallKind::Window) => {
-                        SemaError::NestedWindow
-                    }
-                    (AggregateCallKind::Window, AggregateCallKind::Aggregate) => continue,
-                };
-                self.push_error_ptr(inner.ptr, error);
-                self.calls.aggregates.truncate(aggregate_calls);
+            let nested = self
+                .calls
+                .since(calls)
+                .aggregates_at(depth)
+                .find_map(|inner| {
+                    let error = match (kind, inner.kind) {
+                        (AggregateCallKind::Aggregate, AggregateCallKind::Aggregate) => {
+                            SemaError::NestedAggregate
+                        }
+                        (AggregateCallKind::Aggregate, AggregateCallKind::Window) => {
+                            SemaError::AggregateContainsWindow
+                        }
+                        (AggregateCallKind::Window, AggregateCallKind::Window) => {
+                            SemaError::NestedWindow
+                        }
+                        (AggregateCallKind::Window, AggregateCallKind::Aggregate) => return None,
+                    };
+                    Some((inner.ptr, error))
+                });
+            if let Some((inner, error)) = nested {
+                self.push_error_ptr(inner, error);
+                self.calls.discard_aggregates(calls);
                 return;
             }
         }
-        self.calls.aggregates.truncate(aggregate_calls);
+        self.calls.discard_aggregates(calls);
         self.calls
             .aggregates
             .push(AggregateCall { kind, depth, ptr });
@@ -32084,6 +32089,14 @@ impl Calls {
         self.set_returning.clear();
     }
 
+    fn discard_aggregates(&mut self, checkpoint: CallsCheckpoint) {
+        self.aggregates.truncate(checkpoint.aggregate);
+    }
+
+    fn discard_set_returning(&mut self, checkpoint: CallsCheckpoint) {
+        self.set_returning.truncate(checkpoint.set_returning);
+    }
+
     fn checkpoint(&self) -> CallsCheckpoint {
         CallsCheckpoint {
             aggregate: self.aggregates.len(),
@@ -32108,6 +32121,7 @@ struct CallsCheckpoint {
     set_returning: usize,
 }
 
+#[derive(Clone, Copy)]
 struct CallsSince<'a> {
     aggregates: &'a [AggregateCall],
     outer_aggregates: &'a [QueryDepth],
@@ -32115,13 +32129,13 @@ struct CallsSince<'a> {
 }
 
 impl<'a> CallsSince<'a> {
-    fn aggregates_at(&self, depth: QueryDepth) -> impl Iterator<Item = &'a AggregateCall> {
+    fn aggregates_at(self, depth: QueryDepth) -> impl Iterator<Item = &'a AggregateCall> {
         self.aggregates
             .iter()
             .filter(move |call| call.depth == depth)
     }
 
-    fn set_returning_at(&self, depth: QueryDepth) -> impl Iterator<Item = &'a SetReturningCall> {
+    fn set_returning_at(self, depth: QueryDepth) -> impl Iterator<Item = &'a SetReturningCall> {
         self.set_returning
             .iter()
             .filter(move |call| call.depth == depth)
