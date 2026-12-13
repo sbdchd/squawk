@@ -106,7 +106,6 @@ impl Lowerer {
             pending_operator_refs: vec![],
             future_ctes: vec![],
             scopes: QueryScopes::default(),
-            windows: vec![],
             json_paths: vec![],
             from_subqueries: vec![],
             expr_context: ExprContext::Unrestricted,
@@ -460,7 +459,6 @@ pub(crate) struct Lowerer {
     pending_operator_refs: Vec<PendingOperatorRef>,
     future_ctes: Vec<FutureCtes>,
     scopes: QueryScopes,
-    windows: Vec<WindowId>,
     json_paths: Vec<JsonPathId>,
     from_subqueries: Vec<FromSubquery>,
     expr_context: ExprContext,
@@ -16327,8 +16325,6 @@ impl Lowerer {
             self.lower_from_list_item(item);
         }
         self.set_visible((0..self.index.queries[id].sources.len()).into());
-        let windows_mark = self.windows.len();
-        self.scope_mut().windows = (windows_mark..windows_mark).into();
         if let Some(window_clause) = parts.window_clause {
             self.lower_window_clause(&window_clause);
         }
@@ -16391,7 +16387,6 @@ impl Lowerer {
         }
 
         self.scopes.pop();
-        self.windows.truncate(windows_mark);
         self.ctes.truncate(mark);
         id
     }
@@ -27512,14 +27507,14 @@ impl Lowerer {
             });
             self.record_comment(window_def.syntax(), Item::Window(id));
             self.add_item(window.syntax(), Item::Window(id));
-            self.windows.push(id);
-            self.scope_mut().windows.end = self.windows.len();
+            self.scope_mut().push_window(id);
         }
     }
 
     fn find_window(&self, name: Name) -> Option<WindowId> {
         let scope = self.scopes.current()?;
-        self.windows[scope.windows]
+        scope
+            .windows()
             .iter()
             .copied()
             .find(|&window| self.index.windows[window].name == name)
@@ -27579,7 +27574,8 @@ impl Lowerer {
 
     fn similar_window(&self, name: Name) -> Option<Name> {
         let scope = self.scopes.current()?;
-        let candidates = self.windows[scope.windows]
+        let candidates = scope
+            .windows()
             .iter()
             .map(|&window| self.index.windows[window].name);
         find_best_match_for_name_with_substrings(
