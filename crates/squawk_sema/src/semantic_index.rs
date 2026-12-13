@@ -190,6 +190,9 @@ struct ErrorEntry {
     error: SemaError,
 }
 
+#[derive(Clone, Copy)]
+pub(crate) struct ErrorsCheckpoint(usize);
+
 #[derive(Debug, Default)]
 pub(crate) struct Errors {
     entries: Vec<ErrorEntry>,
@@ -205,12 +208,16 @@ impl Errors {
         self.entries.push(ErrorEntry { range, error });
     }
 
-    pub(crate) fn len(&self) -> usize {
-        self.entries.len()
+    pub(crate) fn checkpoint(&self) -> ErrorsCheckpoint {
+        ErrorsCheckpoint(self.entries.len())
     }
 
-    pub(crate) fn truncate(&mut self, len: usize) {
-        self.entries.truncate(len);
+    pub(crate) fn any_since(&self, checkpoint: ErrorsCheckpoint) -> bool {
+        self.entries.len() > checkpoint.0
+    }
+
+    pub(crate) fn rollback(&mut self, checkpoint: ErrorsCheckpoint) {
+        self.entries.truncate(checkpoint.0);
     }
 
     pub(crate) fn set_empty_array_cast(&mut self, range: FileRange, ty: TyName) {

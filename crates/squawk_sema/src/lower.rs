@@ -4304,7 +4304,7 @@ impl Lowerer {
             ColumnExprKind::Default => ExprContext::Default,
             ColumnExprKind::Generated { .. } => ExprContext::GeneratedColumn,
         };
-        let errors = self.index.errors.len();
+        let errors = self.index.errors.checkpoint();
         let ty = self.lower_expr_in(context, expr);
         let (Some(table), Some(column)) = (table, column) else {
             return;
@@ -4314,7 +4314,7 @@ impl Lowerer {
             && let Some(assignment) =
                 self.column_assignment(column, id, expr_arg_type(Some(expr), ty), true)
             && !self.attach_empty_array_cast(assignment.target, expr)
-            && self.index.errors.len() == errors
+            && !self.index.errors.any_since(errors)
         {
             self.check_assignment(assignment, expr);
         }
@@ -15776,10 +15776,10 @@ impl Lowerer {
         self.depend_on_refs(refs, IdxRange::single(id), Object::Function);
         if !has_body && let Some(sql_body) = sql_body {
             let range = sql_body.source_range(TextRange::up_to(TextSize::of(sql_body.text())));
-            let errors = self.index.errors.len();
+            let errors = self.index.errors.checkpoint();
             self.with_search_path(&search_path, range, |this| this.lower_sql_body(sql_body));
             if !self.check_function_bodies.current {
-                self.index.errors.truncate(errors);
+                self.index.errors.rollback(errors);
             }
         }
         self.function = outer;
