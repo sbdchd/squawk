@@ -12902,7 +12902,7 @@ impl Lowerer {
             .iter()
             .any(|call| call.depth == depth)
             || self.calls.outer_aggregates[calls.outer_aggregate..].contains(&depth)
-            || self.calls.srfs[calls.srf..]
+            || self.calls.set_returning[calls.set_returning..]
                 .iter()
                 .any(|call| call.depth == depth)
         {
@@ -18563,13 +18563,13 @@ impl Lowerer {
     }
 
     fn lower_tablesample_arg(&mut self, expr: &ast::Expr) {
-        let srf_calls = self.calls.srfs.len();
+        let set_returning_calls = self.calls.set_returning.len();
         self.lower_expr_in(ExprContext::FromFunction, expr);
-        let inner = self.contained_set_returning(srf_calls).next();
+        let inner = self.contained_set_returning(set_returning_calls).next();
         if let Some(inner) = inner {
             self.push_error_ptr(inner.ptr, SemaError::TablesampleSetArgument);
         }
-        self.calls.srfs.truncate(srf_calls);
+        self.calls.set_returning.truncate(set_returning_calls);
     }
 
     fn lower_tablesample(&mut self, tablesample: &ast::TablesampleClause) {
@@ -19463,10 +19463,10 @@ impl Lowerer {
                     if let ColumnDefs::List(outer) = outer_column_defs {
                         self.push_error(outer.syntax(), SemaError::DuplicateColumnDefList);
                     }
-                    let srf_calls = self.calls.srfs.len();
+                    let set_returning_calls = self.calls.set_returning.len();
                     let LoweredCall { args, callee, ty } =
                         self.with_from_function(|this| this.lower_call_with_args(&call));
-                    self.check_from_set_returning(srf_calls, Some(&call));
+                    self.check_from_set_returning(set_returning_calls, Some(&call));
                     if let Some(Callee {
                         resolution: Resolution::Function(function),
                         ..
@@ -19548,11 +19548,11 @@ impl Lowerer {
             }
             return self.lower_expanded_unnest(call, &name_ref);
         }
-        let srf_calls = self.calls.srfs.len();
+        let set_returning_calls = self.calls.set_returning.len();
         let queries = self.index.queries.next_idx();
         let LoweredCall { args, callee, ty } =
             self.with_from_function(|this| this.lower_call_with_args(call));
-        self.check_from_set_returning(srf_calls, Some(call));
+        self.check_from_set_returning(set_returning_calls, Some(call));
         let value_ty = match call.function_like_keyword() {
             Some(keyword) => Some(self.keyword_call_type(call, keyword, &args)),
             None => ty.map(Some),
@@ -19642,10 +19642,10 @@ impl Lowerer {
         call: &ast::CallExpr,
         name_ref: &ast::NameRef,
     ) -> FunctionSource {
-        let srf_calls = self.calls.srfs.len();
+        let set_returning_calls = self.calls.set_returning.len();
         let CallArgs { args, .. } =
             self.with_from_function(|this| this.lower_call_args(call.arg_list()));
-        self.check_from_set_returning(srf_calls, None);
+        self.check_from_set_returning(set_returning_calls, None);
         let name = self.intern(BuiltinFn::Unnest.name());
         let mut resolutions: SmallVec<[Resolution; 4]> = smallvec![];
         let mut items: SmallVec<[FunctionColumns; 4]> = smallvec![];
@@ -27213,7 +27213,7 @@ impl Lowerer {
                 return ty;
             }
             ast::Expr::CaseExpr(case) => {
-                let srf_calls = self.calls.srfs.len();
+                let set_returning_calls = self.calls.set_returning.len();
                 self.lower_case_keywords(case);
                 let operand = case.expr();
                 let operand_ty = match &operand {
@@ -27255,7 +27255,10 @@ impl Lowerer {
                 for result in results {
                     common.push(&self.overloads(), result);
                 }
-                self.check_contained_set_returning(srf_calls, SetReturningConstruct::Case);
+                self.check_contained_set_returning(
+                    set_returning_calls,
+                    SetReturningConstruct::Case,
+                );
                 let ty = common.resolve(&self.overloads());
                 if let Some(ty) = ty {
                     for expr in case
@@ -28273,7 +28276,7 @@ impl Lowerer {
     fn lower_call_with_args(&mut self, call: &ast::CallExpr) -> LoweredCall {
         let refs = self.index.references.next_idx();
         let aggregate_calls = self.calls.aggregates.len();
-        let srf_calls = self.calls.srfs.len();
+        let set_returning_calls = self.calls.set_returning.len();
         let callee = call.expr();
         let row_source = self.row_source_arg(call);
         let CallArgs {
@@ -28448,7 +28451,7 @@ impl Lowerer {
             self.push_error(call.syntax(), SemaError::MisplacedMergeAction);
         }
         let json_aggregate = is_json_aggregate(call).then(|| self.lower_special_fn(call));
-        self.check_set_returning_call(call, function, srf_calls);
+        self.check_set_returning_call(call, function, set_returning_calls);
         if let Some(expr) = call.filter_clause().and_then(|clause| clause.expr()) {
             let filter_calls = self.calls.aggregates.len();
             self.lower_condition(ConditionKind::Filter, &expr);
@@ -28633,7 +28636,7 @@ impl Lowerer {
         &mut self,
         call: &ast::CallExpr,
         function: Option<FunctionId>,
-        srf_calls: usize,
+        set_returning_calls: usize,
     ) {
         let construct = if call.over_clause().is_some() {
             Some(SetReturningConstruct::Window)
@@ -28645,7 +28648,7 @@ impl Lowerer {
             None
         };
         if let Some(construct) = construct {
-            self.check_contained_set_returning(srf_calls, construct);
+            self.check_contained_set_returning(set_returning_calls, construct);
         }
         if !function
             .is_some_and(|function| self.index.functions[function].returns == ReturnKind::Set)
@@ -28656,7 +28659,9 @@ impl Lowerer {
         if context.allows_set_returning() {
             let ptr = self.ptr(call.syntax());
             let depth = self.scopes.len();
-            self.calls.srfs.push(SrfCall { depth, ptr });
+            self.calls
+                .set_returning
+                .push(SetReturningCall { depth, ptr });
         } else {
             self.push_error(
                 call.syntax(),
@@ -28665,9 +28670,9 @@ impl Lowerer {
         }
     }
 
-    fn contained_set_returning(&self, start: usize) -> impl Iterator<Item = SrfCall> + '_ {
+    fn contained_set_returning(&self, start: usize) -> impl Iterator<Item = SetReturningCall> + '_ {
         let depth = self.scopes.len();
-        self.calls.srfs[start..]
+        self.calls.set_returning[start..]
             .iter()
             .copied()
             .filter(move |call| call.depth == depth)
@@ -28682,7 +28687,7 @@ impl Lowerer {
         };
         if let Some(inner) = inner {
             self.push_error_ptr(inner.ptr, SemaError::SetReturningFunctionIn { construct });
-            self.calls.srfs.truncate(start);
+            self.calls.set_returning.truncate(start);
         }
     }
 
@@ -28695,7 +28700,7 @@ impl Lowerer {
         if let Some(inner) = inner {
             self.push_error_ptr(inner.ptr, SemaError::SetReturningFunctionNotTopLevel);
         }
-        self.calls.srfs.truncate(start);
+        self.calls.set_returning.truncate(start);
     }
 
     fn is_aggregate_call(&self, call: &ast::CallExpr, function: Option<FunctionId>) -> bool {
@@ -32088,21 +32093,21 @@ struct AggregateCall {
 struct Calls {
     aggregates: Vec<AggregateCall>,
     outer_aggregates: Vec<usize>,
-    srfs: Vec<SrfCall>,
+    set_returning: Vec<SetReturningCall>,
 }
 
 impl Calls {
     fn clear(&mut self) {
         self.aggregates.clear();
         self.outer_aggregates.clear();
-        self.srfs.clear();
+        self.set_returning.clear();
     }
 
     fn marks(&self) -> CallMarks {
         CallMarks {
             aggregate: self.aggregates.len(),
             outer_aggregate: self.outer_aggregates.len(),
-            srf: self.srfs.len(),
+            set_returning: self.set_returning.len(),
         }
     }
 }
@@ -32111,11 +32116,11 @@ impl Calls {
 struct CallMarks {
     aggregate: usize,
     outer_aggregate: usize,
-    srf: usize,
+    set_returning: usize,
 }
 
 #[derive(Clone, Copy)]
-struct SrfCall {
+struct SetReturningCall {
     depth: usize,
     ptr: InIrFile<SyntaxNodePtr>,
 }
