@@ -11,19 +11,19 @@ select
   'a0eebc99-9c0b-4ef8-bb6d-6bb9bd380a1'::uuid,
   ' a0eebc99-9c0b-4ef8-bb6d-6bb9bd380a11'::uuid;
 "), @"
-    error: invalid input value for type `uuid`: `not-a-uuid`
+    error: invalid input value `not-a-uuid` for type `uuid`
       ╭▸ 
     3 │   'not-a-uuid'::uuid,
       ╰╴  ━━━━━━━━━━━━
-    error: invalid input value for type `uuid`: ``
+    error: invalid input value `` for type `uuid`
       ╭▸ 
     4 │   ''::uuid,
       ╰╴  ━━
-    error: invalid input value for type `uuid`: `a0eebc99-9c0b-4ef8-bb6d-6bb9bd380a1`
+    error: invalid input value `a0eebc99-9c0b-4ef8-bb6d-6bb9bd380a1` for type `uuid`
       ╭▸ 
     5 │   'a0eebc99-9c0b-4ef8-bb6d-6bb9bd380a1'::uuid,
       ╰╴  ━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━
-    error: invalid input value for type `uuid`: ` a0eebc99-9c0b-4ef8-bb6d-6bb9bd380a11`
+    error: invalid input value ` a0eebc99-9c0b-4ef8-bb6d-6bb9bd380a11` for type `uuid`
       ╭▸ 
     6 │   ' a0eebc99-9c0b-4ef8-bb6d-6bb9bd380a11'::uuid;
       ╰╴  ━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━
@@ -54,15 +54,15 @@ select *
 from t
 where a = 'y' or b in ('a0eebc99-9c0b-4ef8-bb6d-6bb9bd380a11', 'z');
 "), @"
-    error: invalid input value for type `uuid`: `x`
+    error: invalid input value `x` for type `uuid`
       ╭▸ 
     7 │ insert into t values ('x', 'a0eebc99-9c0b-4ef8-bb6d-6bb9bd380a11');
       ╰╴                      ━━━
-    error: invalid input value for type `uuid`: `y`
+    error: invalid input value `y` for type `uuid`
        ╭▸ 
     10 │ where a = 'y' or b in ('a0eebc99-9c0b-4ef8-bb6d-6bb9bd380a11', 'z');
        ╰╴          ━━━
-    error: invalid input value for type `uuid`: `z`
+    error: invalid input value `z` for type `uuid`
        ╭▸ 
     10 │ where a = 'y' or b in ('a0eebc99-9c0b-4ef8-bb6d-6bb9bd380a11', 'z');
        ╰╴                                                               ━━━

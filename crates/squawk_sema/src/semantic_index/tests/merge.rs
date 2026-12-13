@@ -271,7 +271,7 @@ using u on false
 when not matched then
   insert values ('1000', 't');
 "), @"
-    error: invalid input value for type `bool`: `x`
+    error: invalid input value `x` for type `bool`
        ╭▸ 
     10 │   insert (b) values ('x');
        │                      ━━━

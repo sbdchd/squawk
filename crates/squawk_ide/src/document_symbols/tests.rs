@@ -1009,6 +1009,34 @@ select * from recent_users;
 }
 
 #[test]
+fn cte_table_on_compound_select() {
+    assert_snapshot!(
+        symbols("
+with t as (select 1 a)
+select a from t
+union
+select 2;
+"),
+        @"
+    info: table: t
+      ╭▸ 
+    2 │ with t as (select 1 a)
+      │      ┯────────────────
+      │      │
+      │      focus range
+      │      full range
+      │
+      ⸬  
+    2 │ with t as (select 1 a)
+      │                     ┯
+      │                     │
+      │                     full range for `column: a int4`
+      ╰╴                    focus range
+    "
+    );
+}
+
+#[test]
 fn cte_table_with_column_list() {
     assert_snapshot!(
         symbols("

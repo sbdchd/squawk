@@ -193,11 +193,11 @@ select
   b::xml is document
 from t;
 "), @"
-    error: argument of `is document` must be type `xml`, not type `text`
+    error: argument of `is document` has type `text`, expected `xml`
        ╭▸ 
     10 │   b is document,
        ╰╴  ━
-    error: argument of `is not document` must be type `xml`, not type `int4`
+    error: argument of `is not document` has type `int4`, expected `xml`
        ╭▸ 
     14 │   1 is not document,
        ╰╴  ━

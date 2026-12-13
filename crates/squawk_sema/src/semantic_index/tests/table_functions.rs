@@ -201,11 +201,11 @@ select * from scalar() as t(id int);
 select * from single_out() as t(id int);
 select * from rows from (scalar() as (id int), composite() as (a int, b text));
 "), @"
-    error: a column definition list is redundant for a function with OUT parameters
+    error: a column definition list is redundant for a function with `out` parameters
       ╭▸ 
     8 │ select * from out_params() as t(id int, name text);
       ╰╴                               ━━━━━━━━━━━━━━━━━━━
-    error: a column definition list is redundant for a function with OUT parameters
+    error: a column definition list is redundant for a function with `out` parameters
       ╭▸ 
     9 │ select * from returns_table() as t(id int, name text);
       ╰╴                                  ━━━━━━━━━━━━━━━━━━━

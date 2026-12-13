@@ -289,15 +289,15 @@ select string_agg(a::text, ',' order by b) over () from t;
 select count(distinct a) over () from t;
 select array_agg(a order by b), count(distinct a) from t;
 "), @"
-    error: aggregate `order by` is not implemented for window functions
+    error: aggregate `order by` is not supported for window functions
       ╭▸ 
     6 │ select array_agg(a order by b) over () from t;
       ╰╴                   ━━━━━━━━━━
-    error: aggregate `order by` is not implemented for window functions
+    error: aggregate `order by` is not supported for window functions
       ╭▸ 
     7 │ select string_agg(a::text, ',' order by b) over () from t;
       ╰╴                               ━━━━━━━━━━
-    error: `distinct` is not implemented for window functions
+    error: `distinct` is not supported for window functions
       ╭▸ 
     8 │ select count(distinct a) over () from t;
       ╰╴             ━━━━━━━━
@@ -329,19 +329,19 @@ select count(*) over (order by d range '1 day' preceding) from t;
 select count(*) over (order by a, b rows '1' preceding) from t;
 select count(*) over (order by a range '1' preceding) from t;
 "), @"
-    error: invalid input value for type `int8`: `a`
+    error: invalid input value `a` for type `int8`
       ╭▸ 
     9 │ select count(*) over (rows 'a' preceding) from t;
       ╰╴                           ━━━
-    error: invalid input value for type `int8`: `b`
+    error: invalid input value `b` for type `int8`
        ╭▸ 
     11 │   order by a groups between '1' preceding and ('b') following
        ╰╴                                               ━━━
-    error: invalid input value for type `int4`: `1.5`
+    error: invalid input value `1.5` for type `int4`
        ╭▸ 
     14 │ select count(*) over (order by a range '1.5' preceding) from t;
        ╰╴                                       ━━━━━
-    error: invalid input value for type `numeric`: `x`
+    error: invalid input value `x` for type `numeric`
        ╭▸ 
     15 │ select count(*) over (order by b range 'x' preceding) from t;
        ╰╴                                       ━━━

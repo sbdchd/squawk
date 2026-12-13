@@ -307,15 +307,15 @@ create function k(x anyelement, y anyarray) returns anyarray language sql return
 create table t (a int, c int[]);
 select f(c), f(variadic c), g(c), h(c), h(a), k(a, c) from t;
 "), @"
-    error: could not find array type for type `int4[]`
+    error: type `int4[]` has no array type
       ╭▸ 
     7 │ select f(c), f(variadic c), g(c), h(c), h(a), k(a, c) from t;
       ╰╴       ━
-    error: could not find array type for type `int4[]`
+    error: type `int4[]` has no array type
       ╭▸ 
     7 │ select f(c), f(variadic c), g(c), h(c), h(a), k(a, c) from t;
       ╰╴                            ━
-    error: could not find array type for type `int4[]`
+    error: type `int4[]` has no array type
       ╭▸ 
     7 │ select f(c), f(variadic c), g(c), h(c), h(a), k(a, c) from t;
       ╰╴                                  ━
@@ -343,11 +343,11 @@ select array_append(array['1 4'::int2vector], '1 2'::int2vector);
 select array_append('1 4'::int2vector, 1::int2);
 select array_fill('{}'::d[], array[1]);
 "), @"
-    error: could not find array type for type `int4[]`
+    error: type `int4[]` has no array type
       ╭▸ 
     7 │ select array_fill(null::int[], array[1]);
       ╰╴       ━━━━━━━━━━
-    error: could not find array type for type `d[]`
+    error: type `d[]` has no array type
        ╭▸ 
     10 │ select array_fill('{}'::d[], array[1]);
        ╰╴       ━━━━━━━━━━

@@ -1,4 +1,4 @@
-use std::{borrow::Cow, cmp::Ordering, collections::hash_map::Entry, range::Range};
+use std::{borrow::Cow, cmp::Ordering, collections::hash_map::Entry};
 
 use la_arena::Idx;
 use rustc_hash::{FxBuildHasher, FxHashMap, FxHashSet};
@@ -18,6 +18,7 @@ use crate::builtin_am::BuiltinAm;
 use crate::builtin_fn::BuiltinFn;
 use crate::builtin_ty::BuiltinTy;
 use crate::column_exprs::{ColumnExpr, ColumnExprId, ColumnExprKind, ColumnExprs, ColumnKey};
+use crate::cte_scopes::{CteScopes, PendingCte};
 use crate::dependency_graph::{DependencyGraph, Object, rename_schema_objects, set_object_schema};
 use crate::edit_distance::{find_best_match_for_name, find_best_match_for_name_with_substrings};
 use crate::expr_context::{ConditionKind, ExprContext};
@@ -38,6 +39,7 @@ use crate::pg_int::{IntInputError, IntType};
 use crate::pg_json::{JsonInputError, JsonType};
 use crate::pg_numeric::{NumericInputError, NumericTypmod};
 use crate::qualified_index::{Qualified, QualifiedIndex};
+use crate::query_scopes::{QueryContexts, QueryDepth, QueryScope, QueryScopes, ScopeMerge};
 use crate::undo::{Identity, OpenSavepoint, OpenTransaction, SetScope, Setting, Snapshot, Undo};
 use squawk_syntax::comments::preceding_comment;
 
@@ -58,12 +60,13 @@ use crate::{
         PreparedStatement, PreparedStatementId, PreparedTransaction, PreparedTransactionId,
         Publication, PublicationId, Query, QueryId, QueryKind, RefId, Reference, ReferenceKind,
         Resolution, ReturnKind, Role, RoleId, RoutineKind, Rule, RuleBehavior, RuleEnabled,
-        RuleEvent, RuleId, RuleMode, Savepoint, Schema, SchemaId, Scope, ScopeId, SearchPathChange,
-        SequenceOwner, Server, ServerId, Source, SourceId, SourceKind, Star, Statistics,
-        StatisticsId, Subscript, Subscription, SubscriptionId, Substitution, SystemColumn, Table,
-        TableId, TableKind, Tablespace, TablespaceId, TextSearch, TextSearchId, TextSearchKind,
-        Transaction, TransactionId, Transform, TransformId, TransformKey, Trigger, TriggerId, Ty,
-        Type, TypeCategory, TypeId, TypeKind, Typmod, Window, WindowClauses, WindowId,
+        RuleEvent, RuleId, RuleMode, Savepoint, Schema, SchemaId, Scope, SearchPathChange,
+        SequenceOwner, Server, ServerId, Source, SourceId, SourceKind, SourcePosition, SourceRange,
+        Star, Statistics, StatisticsId, Subscript, Subscription, SubscriptionId, Substitution,
+        SystemColumn, Table, TableId, TableKind, Tablespace, TablespaceId, TextSearch,
+        TextSearchId, TextSearchKind, Transaction, TransactionId, Transform, TransformId,
+        TransformKey, Trigger, TriggerId, Ty, Type, TypeCategory, TypeId, TypeKind, Typmod, Window,
+        WindowClauses, WindowId,
     },
     sema_error::{
         ArgKeyword, ArgLabel, AssignmentCast, CandidateReason, ColumnDefListReason,
@@ -71,10 +74,11 @@ use crate::{
         CompoundOp, ConflictAction, ConflictRuleEvent, ConflictTargetKey, DefaultChange,
         DirectArgs, DocumentTest, DomainConstraint, DropRelation, ErrorArg, ErrorArgs,
         ErrorCandidate, ErrorCandidates, ErrorParam, ErrorReturnType, ForeignKeyPair,
-        GeneratedKind, LockStrength, LockedSource, LookupKind, NumericOverflow, ObjectKind,
-        OperandName, OperatorReplacement, OrdinalityColumnDefListFix, OutsideSearchPath,
-        Quantifier, SemaError, SetReturningConstruct, Similar, SimilarColumn, SimilarType,
-        TriggerFunctionKind, TruncateCascade, UniqueKind, ViewColumnRename, WindowClause,
+        GeneratedKind, LockStrength, LockedSource, LockingConflict, LookupKind, NumericOverflow,
+        ObjectKind, OperandName, OperatorReplacement, OrdinalityColumnDefListFix,
+        OutsideSearchPath, Quantifier, SemaError, SetReturningConstruct, Similar, SimilarColumn,
+        SimilarType, TriggerFunctionKind, TruncateCascade, UniqueKind, ViewColumnRename,
+        WindowClause,
     },
     semantic_index::{ColumnsVersion, IndexData, NameVersion, ObjectName, ObjectNameVersion},
 };
@@ -99,12 +103,10 @@ impl Lowerer {
         Lowerer {
             index,
             file_id: FileId::Builtins.into(),
-            ctes: vec![],
-            pending_ctes: vec![],
+            ctes: CteScopes::default(),
             pending_operator_refs: vec![],
             future_ctes: vec![],
-            scopes: vec![],
-            windows: vec![],
+            scopes: QueryScopes::default(),
             json_paths: vec![],
             from_subqueries: vec![],
             expr_context: ExprContext::Unrestricted,
@@ -136,7 +138,6 @@ impl Lowerer {
             on_commit_drop: smallvec![],
             identity: Setting::new(Identity::default()),
             search_cycle: None,
-            cte_levels: FxHashMap::default(),
             search_cycle_columns: FxHashMap::default(),
             unexpanded_columns: FxHashMap::default(),
             preparing: false,
@@ -149,7 +150,7 @@ impl Lowerer {
             reserved_constraint_names: SmallVec::new(),
             index_constraint_merges: IndexConstraintMerges::default(),
             merge_action_fn: MergeActionFn::Disallowed,
-            query_contexts: vec![],
+            query_contexts: QueryContexts::default(),
             record_columns: FxHashMap::default(),
             view_bases: FxHashMap::default(),
             insert_values: vec![],
@@ -246,14 +247,6 @@ enum LiteralTarget {
     Json(JsonType),
 }
 
-struct QueryScope {
-    query: QueryId,
-    scope: ScopeId,
-    merges: Vec<ScopeMerge>,
-    windows: Range<usize>,
-    alias_boundary: usize,
-}
-
 #[derive(Clone, Copy)]
 enum LabelPosition {
     End,
@@ -309,12 +302,6 @@ enum MergeSide {
     Both,
 }
 
-struct ScopeMerge {
-    name: Name,
-    column: ColumnId,
-    sources: Range<usize>,
-}
-
 #[derive(Default)]
 struct IndexConstraintMerges {
     merged: SmallVec<[SyntaxNode; 1]>,
@@ -354,12 +341,6 @@ struct IndexConstraintSpec {
     key: IndexConstraintKey,
 }
 
-#[derive(Clone, Copy)]
-struct CteLevel {
-    scopes: usize,
-    query_contexts: usize,
-}
-
 struct JoinColumns<'a> {
     join_merges: &'a [ScopeMerge],
     query: &'a Query,
@@ -371,15 +352,15 @@ struct JoinColumns<'a> {
 impl JoinColumns<'_> {
     fn expand_from(
         &mut self,
-        start: usize,
+        start: SourcePosition,
         mut f: impl FnMut(&mut LayeredArena<Column>, ColumnId),
     ) {
-        self.expand((start..self.query.sources.len()).into(), &mut f);
+        self.expand(self.query.positions_from(start), &mut f);
     }
 
     fn expand(
         &mut self,
-        range: Range<usize>,
+        range: SourceRange,
         f: &mut impl FnMut(&mut LayeredArena<Column>, ColumnId),
     ) {
         for merge in self.join_merges {
@@ -387,37 +368,37 @@ impl JoinColumns<'_> {
                 f(self.column_arena, merge.column);
             }
         }
-        let mut index = range.start;
-        while index < range.end {
+        let mut pos = range.start;
+        while pos < range.end {
             let nested_end = self
                 .join_merges
                 .iter()
                 .filter(|merge| {
-                    merge.sources.start == index
+                    merge.sources.start == pos
                         && merge.sources.end <= range.end
                         && merge.sources != range
                 })
                 .map(|merge| merge.sources.end)
                 .max();
             if let Some(end) = nested_end {
-                self.expand((index..end).into(), f);
-                index = end;
+                self.expand(SourceRange::new(pos, end), f);
+                pos = end;
                 continue;
             }
-            let id = self.query.sources[index];
+            let id = self.query.source_at(pos);
             let source = &self.source_arena[id];
             if !source.kind.is_qualified_only()
                 && !matches!(source.kind, SourceKind::Excluded(_))
-                && !self.query.is_aliased(index)
+                && !self.query.is_aliased(pos)
             {
                 let unexpanded = self.unexpanded.get(&id).copied().unwrap_or(0);
                 for column in source.columns.range.without_last(unexpanded) {
-                    if !self.is_merged(index, self.column_arena[column].name) {
+                    if !self.is_merged(pos, self.column_arena[column].name) {
                         f(self.column_arena, column);
                     }
                 }
             }
-            index += 1;
+            pos = pos.next();
         }
     }
 
@@ -425,16 +406,15 @@ impl JoinColumns<'_> {
         self.join_merges.iter().any(|outer| {
             outer.name == merge.name
                 && outer.sources != merge.sources
-                && outer.sources.start <= merge.sources.start
-                && merge.sources.end <= outer.sources.end
+                && outer.sources.contains_range(merge.sources)
         })
     }
 
-    fn is_merged(&self, source: usize, name: Option<Name>) -> bool {
+    fn is_merged(&self, source: SourcePosition, name: Option<Name>) -> bool {
         name.is_some_and(|name| {
             self.join_merges
                 .iter()
-                .any(|merge| merge.name == name && merge.sources.contains(&source))
+                .any(|merge| merge.name == name && merge.sources.contains(source))
         })
     }
 }
@@ -462,8 +442,8 @@ struct SchemaForeignKey {
 }
 
 struct FromSubquery {
-    scope: usize,
-    sources: usize,
+    depth: QueryDepth,
+    sources: SourcePosition,
     lateral_at: TextSize,
 }
 
@@ -475,12 +455,10 @@ enum ScopedColumn {
 pub(crate) struct Lowerer {
     index: IndexData,
     file_id: IrFileId,
-    ctes: Vec<CteId>,
-    pending_ctes: Vec<PendingCte>,
+    ctes: CteScopes,
     pending_operator_refs: Vec<PendingOperatorRef>,
     future_ctes: Vec<FutureCtes>,
-    scopes: Vec<QueryScope>,
-    windows: Vec<WindowId>,
+    scopes: QueryScopes,
     json_paths: Vec<JsonPathId>,
     from_subqueries: Vec<FromSubquery>,
     expr_context: ExprContext,
@@ -512,7 +490,6 @@ pub(crate) struct Lowerer {
     on_commit_drop: SmallVec<[TableId; 1]>,
     identity: Setting<Identity>,
     search_cycle: Option<SearchCycle>,
-    cte_levels: FxHashMap<CteId, CteLevel>,
     search_cycle_columns: FxHashMap<CteId, usize>,
     unexpanded_columns: FxHashMap<SourceId, usize>,
     preparing: bool,
@@ -525,7 +502,7 @@ pub(crate) struct Lowerer {
     reserved_constraint_names: SmallVec<[ReservedConstraintName; 2]>,
     index_constraint_merges: IndexConstraintMerges,
     merge_action_fn: MergeActionFn,
-    query_contexts: Vec<QueryContext>,
+    query_contexts: QueryContexts,
     record_columns: FxHashMap<InIrFile<SyntaxNodePtr>, RecordColumns>,
     view_bases: FxHashMap<TableId, TableId>,
     insert_values: Vec<InsertValue>,
@@ -650,12 +627,6 @@ enum MergeActionFn {
     Disallowed,
 }
 
-#[derive(Clone, Copy)]
-struct QueryContext {
-    depth: usize,
-    context: ExprContext,
-}
-
 #[derive(Clone, Copy, PartialEq, Eq)]
 enum Certainty {
     Certain,
@@ -664,7 +635,7 @@ enum Certainty {
 
 #[derive(Clone, Copy)]
 struct AggregateOwner {
-    depth: usize,
+    depth: QueryDepth,
     certainty: Certainty,
 }
 
@@ -809,13 +780,6 @@ struct QualifiedColumn {
 struct GeneratedRefs {
     table: TableId,
     refs: IdxRange<Reference>,
-}
-
-struct PendingCte {
-    id: CteId,
-    with_table: ast::WithTable,
-    scopes: usize,
-    ctes: usize,
 }
 
 struct PendingOperatorRef {
@@ -1092,11 +1056,11 @@ impl RuleRelations {
         }
     }
 
-    fn range(self) -> Range<usize> {
+    fn range(self) -> SourceRange {
         match self {
-            RuleRelations::Old => (0..1).into(),
-            RuleRelations::New => (1..2).into(),
-            RuleRelations::OldAndNew => (0..2).into(),
+            RuleRelations::Old => SourceRange::single(SourcePosition::new(0)),
+            RuleRelations::New => SourceRange::single(SourcePosition::new(1)),
+            RuleRelations::OldAndNew => SourceRange::up_to(SourcePosition::new(2)),
         }
     }
 }
@@ -4332,7 +4296,7 @@ impl Lowerer {
             ColumnExprKind::Default => ExprContext::Default,
             ColumnExprKind::Generated { .. } => ExprContext::GeneratedColumn,
         };
-        let errors = self.index.errors.len();
+        let errors = self.index.errors.checkpoint();
         let ty = self.lower_expr_in(context, expr);
         let (Some(table), Some(column)) = (table, column) else {
             return;
@@ -4342,7 +4306,7 @@ impl Lowerer {
             && let Some(assignment) =
                 self.column_assignment(column, id, expr_arg_type(Some(expr), ty), true)
             && !self.attach_empty_array_cast(assignment.target, expr)
-            && self.index.errors.len() == errors
+            && !self.index.errors.any_since(errors)
         {
             self.check_assignment(assignment, expr);
         }
@@ -9023,7 +8987,7 @@ impl Lowerer {
                 self.declare_element_variable(graph, query, &primary);
             }
         }
-        self.set_visible((0..self.scope_sources_len()).into());
+        self.set_visible(self.scope_positions());
         for pattern in patterns.iter().flat_map(|list| list.path_patterns()) {
             for primary in pattern.primaries() {
                 if let Some(expr) = primary.where_clause().and_then(|clause| clause.expr()) {
@@ -9083,8 +9047,8 @@ impl Lowerer {
             return;
         };
         let name = self.intern(&ast::normalize_name_node(variable.syntax()));
-        let len = self.index.queries[query].sources.len();
-        if let Some(existing) = self.find_query_source(query, len, name) {
+        let end = self.index.queries[query].next_position();
+        if let Some(existing) = self.find_query_source(query, end, name) {
             self.add_ref(
                 name,
                 ReferenceKind::Relation,
@@ -12767,7 +12731,7 @@ impl Lowerer {
         let refs = self.index.references.next_idx();
         let stars = self.index.star_columns.next_idx();
         let start = self.index.tables.next_idx();
-        let calls = self.calls.marks();
+        let calls = self.calls.checkpoint();
         let outer_join_columns = self.join_columns.replace(vec![]);
         let recursive = self.alloc_recursive_view_cte(create_view);
         let query = create_view.query().map(|query| match recursive {
@@ -12864,7 +12828,7 @@ impl Lowerer {
         query: QueryId,
         node: &ast::SelectVariant,
         refs: RefId,
-        calls: CallMarks,
+        calls: CallsCheckpoint,
     ) -> Option<TableId> {
         let ast::SelectVariant::Select(select) = node else {
             return None;
@@ -12896,14 +12860,11 @@ impl Lowerer {
         {
             return None;
         }
-        let depth = self.scopes.len() + 1;
-        if self.calls.aggregates[calls.aggregate..]
-            .iter()
-            .any(|call| call.depth == depth)
-            || self.calls.outer_aggregates[calls.outer_aggregate..].contains(&depth)
-            || self.calls.srfs[calls.srf..]
-                .iter()
-                .any(|call| call.depth == depth)
+        let depth = self.scopes.depth().child();
+        let calls = self.calls.since(calls);
+        if calls.aggregates_at(depth).next().is_some()
+            || calls.outer_aggregates.contains(&depth)
+            || calls.set_returning_at(depth).next().is_some()
         {
             return None;
         }
@@ -15020,7 +14981,7 @@ impl Lowerer {
             alias_ptr: None,
             columns,
         });
-        self.set_visible((0..1).into());
+        self.set_visible(SourceRange::single(SourcePosition::new(0)));
         f(self);
         self.scopes.pop();
     }
@@ -15807,10 +15768,10 @@ impl Lowerer {
         self.depend_on_refs(refs, IdxRange::single(id), Object::Function);
         if !has_body && let Some(sql_body) = sql_body {
             let range = sql_body.source_range(TextRange::up_to(TextSize::of(sql_body.text())));
-            let errors = self.index.errors.len();
+            let errors = self.index.errors.checkpoint();
             self.with_search_path(&search_path, range, |this| this.lower_sql_body(sql_body));
             if !self.check_function_bodies.current {
-                self.index.errors.truncate(errors);
+                self.index.errors.rollback(errors);
             }
         }
         self.function = outer;
@@ -16293,11 +16254,10 @@ impl Lowerer {
     }
 
     fn lower_simple_select(&mut self, select: &ast::Select) -> QueryId {
-        let in_compound = select.in_compound();
         self.lower_select(
             self.ptr(select.syntax()),
             SelectParts {
-                with_clause: select.with_clause().filter(|_| !in_compound),
+                with_clause: select.with_clause(),
                 select_clause: select.select_clause(),
                 from_clause: select.from_clause(),
                 where_clause: select.where_clause(),
@@ -16332,9 +16292,9 @@ impl Lowerer {
         paren: &ast::ParenSelect,
         recursive_cte: Option<RecursiveCte>,
     ) -> QueryId {
-        let mark = self.ctes.len();
+        let mark = self.ctes.mark();
         if let Some(with_clause) = paren.with_clause() {
-            self.lower_with(&with_clause);
+            self.lower_with(&with_clause, self.scopes.depth().child());
         }
         let id = match paren.select() {
             Some(inner) => self.lower_cte_query(inner, recursive_cte),
@@ -16346,9 +16306,9 @@ impl Lowerer {
     }
 
     fn lower_select(&mut self, ptr: InIrFile<SyntaxNodePtr>, parts: SelectParts) -> QueryId {
-        let mark = self.ctes.len();
+        let mark = self.ctes.mark();
         if let Some(with_clause) = parts.with_clause {
-            self.lower_with(&with_clause);
+            self.lower_with(&with_clause, self.scopes.depth().child());
         }
 
         let id = self.alloc_query_ptr(QueryKind::Select, ptr);
@@ -16357,21 +16317,22 @@ impl Lowerer {
         for item in parts.from_clause.iter().flat_map(|clause| clause.items()) {
             self.lower_from_list_item(item);
         }
-        self.set_visible((0..self.index.queries[id].sources.len()).into());
-        let windows_mark = self.windows.len();
-        self.scope_mut().windows = (windows_mark..windows_mark).into();
+        self.set_visible(self.index.queries[id].positions());
         if let Some(window_clause) = parts.window_clause {
             self.lower_window_clause(&window_clause);
         }
 
-        let distinct_on = parts
+        let distinct = parts
             .select_clause
             .as_ref()
             .and_then(|select_clause| select_clause.select_quantifier())
             .and_then(|quantifier| match quantifier {
-                ast::SelectQuantifier::DistinctClause(distinct) => distinct.distinct_on(),
+                ast::SelectQuantifier::DistinctClause(distinct) => Some(distinct),
                 ast::SelectQuantifier::All(_) => None,
             });
+        let distinct_on = distinct
+            .as_ref()
+            .and_then(|distinct| distinct.distinct_on());
         let columns = self.lower_target_list(
             id,
             parts
@@ -16387,6 +16348,15 @@ impl Lowerer {
         if let Some(expr) = parts.where_clause.and_then(|clause| clause.expr()) {
             self.lower_condition(ConditionKind::Where, &expr);
         }
+        let locking_conflict = if distinct.is_some() {
+            Some(LockingConflict::Distinct)
+        } else if parts.group_by_clause.is_some() {
+            Some(LockingConflict::GroupBy)
+        } else if parts.having_clause.is_some() {
+            Some(LockingConflict::Having)
+        } else {
+            None
+        };
         if let Some(list) = parts
             .group_by_clause
             .and_then(|clause| clause.group_by_list())
@@ -16401,11 +16371,15 @@ impl Lowerer {
             self.lower_condition(ConditionKind::Having, &expr);
         }
         for clause in parts.tail_clauses {
+            if let ast::SelectTailClause::LockingClause(locking) = &clause
+                && let Some(conflict) = locking_conflict
+            {
+                self.check_locking_conflict(locking, conflict);
+            }
             self.lower_tail_clause(clause, id, &columns);
         }
 
         self.scopes.pop();
-        self.windows.truncate(windows_mark);
         self.ctes.truncate(mark);
         id
     }
@@ -16415,16 +16389,9 @@ impl Lowerer {
         compound: &ast::CompoundSelect,
         recursive_cte: Option<RecursiveCte>,
     ) -> QueryId {
-        let mark = self.ctes.len();
-        if !compound.is_nested()
-            && let Some(with_clause) = compound.leftmost_with_clause()
-        {
-            self.lower_with(&with_clause);
-            for cte in &self.ctes[mark..] {
-                if let Some(level) = self.cte_levels.get_mut(cte) {
-                    level.scopes -= 1;
-                }
-            }
+        let mark = self.ctes.mark();
+        if let Some(with_clause) = compound.with_clause() {
+            self.lower_with(&with_clause, self.scopes.depth());
         }
         let lhs = compound.lhs().map(|lhs| self.lower_query(lhs));
         if let (Some(recursive), Some(lhs)) = (recursive_cte, lhs)
@@ -16655,9 +16622,9 @@ impl Lowerer {
     }
 
     fn lower_values(&mut self, values: &ast::Values) -> QueryId {
-        let mark = self.ctes.len();
+        let mark = self.ctes.mark();
         if let Some(with_clause) = values.with_clause() {
-            self.lower_with(&with_clause);
+            self.lower_with(&with_clause, self.scopes.depth().child());
         }
         let first_len = values
             .row_list()
@@ -16843,9 +16810,9 @@ impl Lowerer {
     }
 
     fn lower_table_query(&mut self, table: &ast::Table) -> QueryId {
-        let mark = self.ctes.len();
+        let mark = self.ctes.mark();
         if let Some(with_clause) = table.with_clause() {
-            self.lower_with(&with_clause);
+            self.lower_with(&with_clause, self.scopes.depth().child());
         }
         let id = self.alloc_query(QueryKind::Table, table.syntax());
         if let Some(path) = table
@@ -16870,7 +16837,7 @@ impl Lowerer {
             query.columns = columns;
         }
         self.push_scope(id);
-        self.set_visible((0..self.index.queries[id].sources.len()).into());
+        self.set_visible(self.index.queries[id].positions());
         self.lower_tail_clauses_for_outputs(id, table.tail_clauses());
         self.scopes.pop();
         self.ctes.truncate(mark);
@@ -16892,14 +16859,13 @@ impl Lowerer {
     }
 
     fn lower_target_items(&mut self, items: impl Iterator<Item = ast::FromListItem>) {
-        let target_sources = Range::from(0..self.scope_sources_len());
+        let target_sources = SourceRange::up_to(self.next_source_position());
         self.push_hidden(target_sources);
         for item in items {
             self.lower_from_list_item(item);
         }
         self.pop_hidden();
-        let len = self.scope_sources_len();
-        self.set_visible((0..len).into());
+        self.set_visible(self.scope_positions());
     }
 
     fn lower_where_clause_or_current_of(&mut self, where_clause: &ast::WhereClauseOrCurrentOf) {
@@ -16928,9 +16894,9 @@ impl Lowerer {
     }
 
     fn lower_delete(&mut self, delete: &ast::Delete) -> QueryId {
-        let mark = self.ctes.len();
+        let mark = self.ctes.mark();
         if let Some(with_clause) = delete.with_clause() {
-            self.lower_with(&with_clause);
+            self.lower_with(&with_clause, self.scopes.depth().child());
         }
 
         let id = self.alloc_query(QueryKind::Delete, delete.syntax());
@@ -16964,9 +16930,9 @@ impl Lowerer {
     }
 
     fn lower_update(&mut self, update: &ast::Update) -> QueryId {
-        let mark = self.ctes.len();
+        let mark = self.ctes.mark();
         if let Some(with_clause) = update.with_clause() {
-            self.lower_with(&with_clause);
+            self.lower_with(&with_clause, self.scopes.depth().child());
         }
 
         let id = self.alloc_query(QueryKind::Update, update.syntax());
@@ -17003,9 +16969,9 @@ impl Lowerer {
     }
 
     fn lower_merge(&mut self, merge: &ast::Merge) -> QueryId {
-        let mark = self.ctes.len();
+        let mark = self.ctes.mark();
         if let Some(with_clause) = merge.with_clause() {
-            self.lower_with(&with_clause);
+            self.lower_with(&with_clause, self.scopes.depth().child());
         }
 
         let id = self.alloc_query(QueryKind::Merge, merge.syntax());
@@ -17020,7 +16986,7 @@ impl Lowerer {
                 relation_name.syntax(),
             )
         });
-        let target_sources = Range::from(0..self.scope_sources_len());
+        let target_sources = SourceRange::up_to(self.next_source_position());
         let using_on = merge.using_on_clause();
         if let Some(item) = using_on
             .as_ref()
@@ -17030,9 +16996,8 @@ impl Lowerer {
             self.lower_from_list_item(item);
             self.pop_hidden();
         }
-        let len = self.scope_sources_len();
-        let source_sources = Range::from(target_sources.end..len);
-        self.set_visible((0..len).into());
+        let source_sources = SourceRange::new(target_sources.end, self.next_source_position());
+        self.set_visible(self.scope_positions());
 
         if let Some(expr) = using_on
             .and_then(|using_on| using_on.on_clause())
@@ -17125,22 +17090,22 @@ impl Lowerer {
     }
 
     fn lower_insert(&mut self, insert: &ast::Insert) -> QueryId {
-        let mark = self.ctes.len();
+        let mark = self.ctes.mark();
         if let Some(with_clause) = insert.with_clause() {
-            self.lower_with(&with_clause);
+            self.lower_with(&with_clause, self.scopes.depth().child());
         }
 
         let id = self.alloc_query(QueryKind::Insert, insert.syntax());
         self.push_scope(id);
 
-        let values_mark = self.insert_values.len();
+        let outer_values = std::mem::take(&mut self.insert_values);
         let source = match insert.insert_source() {
             Some(ast::InsertSource::SelectVariant(query)) => {
                 Some((self.lower_query(query.clone()), query))
             }
             Some(ast::InsertSource::DefaultValues(_)) | None => None,
         };
-        let values = self.insert_values.split_off(values_mark);
+        let values = std::mem::replace(&mut self.insert_values, outer_values);
 
         let target = insert.relation_name_ref().map(|relation_name_ref| {
             let node = relation_name_ref.syntax().clone();
@@ -17173,7 +17138,7 @@ impl Lowerer {
                 self.check_insert_assignments(insert, table, *query, source, &values);
             }
         }
-        self.set_visible((0..self.index.queries[id].sources.len()).into());
+        self.set_visible(self.index.queries[id].positions());
 
         if let Some(on_conflict) = insert.on_conflict_clause() {
             self.lower_on_conflict(id, target, &on_conflict);
@@ -17698,7 +17663,7 @@ impl Lowerer {
         let Some(action) = on_conflict.conflict_action() else {
             return;
         };
-        let len = self.index.queries[query].sources.len();
+        let len = self.index.queries[query].next_position();
         if let Some(target) = target {
             let columns = self.index.sources[target].columns;
             let name = self.intern("excluded");
@@ -17709,16 +17674,16 @@ impl Lowerer {
                 alias_ptr: None,
                 columns,
             });
-            self.set_visible((0..len + 1).into());
+            self.set_visible(SourceRange::up_to(len.next()));
         }
         let where_clause = match action {
             ast::ConflictAction::ConflictDoNothing(_) => None,
             ast::ConflictAction::ConflictDoSelect(do_select) => {
                 if let Some(locking) = do_select.locking_clause() {
-                    self.set_visible((0..len).into());
+                    self.set_visible(SourceRange::up_to(len));
                     self.lower_locking_clause(&locking, query, len);
                     if target.is_some() {
-                        self.set_visible((0..len + 1).into());
+                        self.set_visible(SourceRange::up_to(len.next()));
                     }
                 }
                 do_select.where_clause()
@@ -17734,7 +17699,7 @@ impl Lowerer {
             self.lower_condition(ConditionKind::Where, &expr);
         }
         if target.is_some() {
-            self.push_hidden((len..len + 1).into());
+            self.push_hidden(SourceRange::single(len));
         }
     }
 
@@ -18191,7 +18156,7 @@ impl Lowerer {
             }
             self.push_returning_source(target, returning_clause, old, "old");
             self.push_returning_source(target, returning_clause, new, "new");
-            self.set_visible((0..self.index.queries[query].sources.len()).into());
+            self.set_visible(self.index.queries[query].positions());
         }
         self.with_expr_context(ExprContext::Returning, |this| {
             this.lower_target_list(
@@ -18231,55 +18196,49 @@ impl Lowerer {
         });
     }
 
-    fn lower_with(&mut self, with_clause: &ast::WithClause) {
+    fn lower_with(&mut self, with_clause: &ast::WithClause, depth: QueryDepth) {
         self.check_duplicate_ctes(with_clause);
         if with_clause.recursive_token().is_some() {
-            self.lower_recursive_with(with_clause);
+            self.lower_recursive_with(with_clause, depth);
             return;
         }
-        let depth = self.future_ctes.len();
         self.future_ctes.push(FutureCtes {
             with_clause: with_clause.clone(),
             current: 0,
         });
         for (current, with_table) in with_clause.with_tables().enumerate() {
-            self.future_ctes[depth].current = current;
-            let Some(id) = self.alloc_cte(&with_table) else {
+            self.future_ctes.last_mut().expect("pushed above").current = current;
+            let Some(id) = self.alloc_cte(&with_table, depth) else {
                 continue;
             };
             self.lower_cte_body(id, &with_table, CteKind::NonRecursive);
             self.ctes.push(id);
         }
-        self.future_ctes.truncate(depth);
+        self.future_ctes.pop();
     }
 
-    fn lower_recursive_with(&mut self, with_clause: &ast::WithClause) {
-        let start = self.ctes.len();
+    fn lower_recursive_with(&mut self, with_clause: &ast::WithClause, depth: QueryDepth) {
+        let start = self.index.ctes.next_idx();
         for with_table in with_clause.with_tables() {
-            if let Some(id) = self.alloc_cte(&with_table) {
+            if let Some(id) = self.alloc_cte(&with_table, depth) {
                 self.ctes.push(id);
             }
         }
-        let ctes = self.ctes.len();
+        let ids = self.index.ctes.range_from(start);
+        let ctes = self.ctes.mark();
         let with_tables = with_clause
             .with_tables()
             .filter(|with_table| with_table.name().is_some());
-        for (with_table, &id) in with_tables.zip(&self.ctes[start..]) {
-            self.pending_ctes.push(PendingCte {
+        for (with_table, id) in with_tables.zip(ids) {
+            self.ctes.push_pending(PendingCte {
                 id,
                 with_table,
-                scopes: self.scopes.len(),
+                depth: self.scopes.depth(),
                 ctes,
             });
         }
-        for index in start..ctes {
-            let id = self.ctes[index];
-            if let Some(index) = self
-                .pending_ctes
-                .iter()
-                .position(|pending| pending.id == id)
-            {
-                let pending = self.pending_ctes.remove(index);
+        for id in ids {
+            if let Some(pending) = self.ctes.take_pending(id) {
                 self.lower_pending_cte(&pending);
             }
         }
@@ -18301,14 +18260,14 @@ impl Lowerer {
     }
 
     fn lower_pending_cte(&mut self, pending: &PendingCte) {
-        let scopes = self.scopes.split_off(pending.scopes);
-        let ctes = self.ctes.split_off(pending.ctes);
+        let scopes = self.scopes.detach(pending.depth);
+        let ctes = self.ctes.detach(pending.ctes);
         self.lower_cte_body(pending.id, &pending.with_table, CteKind::Recursive);
-        self.scopes.extend(scopes);
-        self.ctes.extend(ctes);
+        self.scopes.reattach(scopes);
+        self.ctes.reattach(ctes);
     }
 
-    fn alloc_cte(&mut self, with_table: &ast::WithTable) -> Option<CteId> {
+    fn alloc_cte(&mut self, with_table: &ast::WithTable, depth: QueryDepth) -> Option<CteId> {
         let cte_name = with_table.name()?;
         let name = self.intern(&cte_name.text());
         let columns = match with_table.column_list() {
@@ -18326,13 +18285,7 @@ impl Lowerer {
             .set_column_owner(columns.range, ColumnOwner::Cte(id));
         self.record_comment(with_table.syntax(), Item::Cte(id));
         self.add_item(cte_name.syntax(), Item::Cte(id));
-        self.cte_levels.insert(
-            id,
-            CteLevel {
-                scopes: self.scopes.len() + 1,
-                query_contexts: self.query_contexts.len(),
-            },
-        );
+        self.ctes.set_level(id, depth, self.query_contexts.level());
         Some(id)
     }
 
@@ -18506,14 +18459,14 @@ impl Lowerer {
                 self.lower_from_item(&from_item);
             }
             ast::FromListItem::JoinExpr(join_expr) => {
-                let start = self.scope_sources_len();
+                let start = self.next_source_position();
                 if let Some(lhs) = join_expr.from_list_item() {
                     self.lower_from_list_item(lhs);
                 }
                 let Some(join) = join_expr.join() else {
                     return;
                 };
-                let mid = self.scope_sources_len();
+                let mid = self.next_source_position();
                 let kind = match join.join_type() {
                     Some(ast::JoinType::JoinLeft(_)) => JoinKind::Left,
                     Some(ast::JoinType::JoinRight(_)) => JoinKind::Right,
@@ -18524,7 +18477,7 @@ impl Lowerer {
                 };
                 let hides_lhs = matches!(kind, JoinKind::Right | JoinKind::Full);
                 if hides_lhs {
-                    self.push_hidden((start..mid).into());
+                    self.push_hidden(SourceRange::new(start, mid));
                 }
                 if let Some(rhs) = join.from_list_item() {
                     self.lower_from_list_item(rhs);
@@ -18545,13 +18498,13 @@ impl Lowerer {
     }
 
     fn lower_tablesample_arg(&mut self, expr: &ast::Expr) {
-        let srf_calls = self.calls.srfs.len();
+        let calls = self.calls.checkpoint();
         self.lower_expr_in(ExprContext::FromFunction, expr);
-        let inner = self.contained_set_returning(srf_calls).next();
+        let inner = self.contained_set_returning(calls).next();
         if let Some(inner) = inner {
             self.push_error_ptr(inner.ptr, SemaError::TablesampleSetArgument);
         }
-        self.calls.srfs.truncate(srf_calls);
+        self.calls.discard_set_returning(calls);
     }
 
     fn lower_tablesample(&mut self, tablesample: &ast::TablesampleClause) {
@@ -18655,7 +18608,7 @@ impl Lowerer {
                     )
                 } else if let Some(paren_expr) = paren.paren_expr() {
                     if let Some(item) = paren_expr.from_list_item() {
-                        let start = self.scope_sources_len();
+                        let start = self.next_source_position();
                         match paren.alias() {
                             Some(alias) => {
                                 let alias_boundary =
@@ -18915,11 +18868,11 @@ impl Lowerer {
         };
         let scope = self.scope();
         let query = &self.index.queries[scope.query];
-        let duplicate = query.sources.iter().enumerate().any(|(index, id)| {
-            if index < scope.alias_boundary || query.is_aliased(index) {
+        let duplicate = query.positions().iter().any(|pos| {
+            if pos < scope.alias_boundary || query.is_aliased(pos) {
                 return false;
             }
-            let prev = &self.index.sources[*id];
+            let prev = &self.index.sources[query.source_at(pos)];
             if prev.name != Some(name) || prev.kind.is_qualified_only() {
                 return false;
             }
@@ -18952,8 +18905,8 @@ impl Lowerer {
             });
         }
         self.from_subqueries.push(FromSubquery {
-            scope: self.scopes.len() - 1,
-            sources: self.scope_sources_len(),
+            depth: self.scopes.depth(),
+            sources: self.next_source_position(),
             lateral_at: paren.syntax().text_range().start(),
         });
         let query = self.lower_query(query);
@@ -18965,11 +18918,11 @@ impl Lowerer {
         &mut self,
         from_item: &ast::FromItem,
         alias: &ast::FromAlias,
-        start: usize,
+        start: SourcePosition,
     ) {
         let scope = self
             .scopes
-            .last_mut()
+            .current_mut()
             .expect("from items are lowered inside a select scope");
         let index = &mut self.index;
         let query = &index.queries[scope.query];
@@ -18984,11 +18937,12 @@ impl Lowerer {
         .expand_from(start, |column_arena, id| {
             column_arena.alloc(column_arena[id]);
         });
-        let end = query.sources.len();
-        let complete = (start..end)
+        let aliased = query.positions_from(start);
+        let complete = aliased
+            .iter()
             .filter(|&position| !query.is_aliased(position))
-            .all(|position| index.sources[query.sources[position]].columns.complete);
-        index.queries[scope.query].aliased.push((start..end).into());
+            .all(|pos| index.sources[query.source_at(pos)].columns.complete);
+        index.queries[scope.query].aliased.push(aliased);
         let aliased = index.queries[scope.query].aliased.len();
         self.update_scope(|scope| scope.aliased = aliased);
         self.scope_mut()
@@ -19052,42 +19006,39 @@ impl Lowerer {
     }
 
     fn is_nested_cte_ref(&self, cte: CteId) -> bool {
-        self.cte_levels.get(&cte).is_some_and(|level| {
-            self.scopes.len() > level.scopes || self.query_contexts.len() > level.query_contexts
-        })
+        self.ctes
+            .is_nested(cte, self.scopes.depth(), self.query_contexts.level())
     }
 
     fn push_scope(&mut self, query: QueryId) {
         let scope = self.index.scopes.alloc(Scope {
             query,
-            parent: self.scopes.last().map(|scope| scope.scope),
-            visible: Range::default(),
+            parent: self.scopes.current().map(|scope| scope.scope),
+            visible: SourceRange::default(),
             hidden: vec![],
             aliased: 0,
         });
-        self.scopes.push(QueryScope {
-            query,
-            scope,
-            merges: vec![],
-            windows: Range::default(),
-            alias_boundary: 0,
-        });
+        self.scopes.push(query, scope);
     }
 
     fn scope(&self) -> &QueryScope {
         self.scopes
-            .last()
+            .current()
             .expect("from items are lowered inside a select scope")
     }
 
     fn scope_mut(&mut self) -> &mut QueryScope {
         self.scopes
-            .last_mut()
+            .current_mut()
             .expect("from items are lowered inside a select scope")
     }
 
-    fn scope_sources_len(&self) -> usize {
-        self.index.queries[self.scope().query].sources.len()
+    fn next_source_position(&self) -> SourcePosition {
+        self.index.queries[self.scope().query].next_position()
+    }
+
+    fn scope_positions(&self) -> SourceRange {
+        self.index.queries[self.scope().query].positions()
     }
 
     fn with_from_function<R>(&mut self, f: impl FnOnce(&mut Self) -> R) -> R {
@@ -19095,13 +19046,12 @@ impl Lowerer {
     }
 
     fn with_lateral_sources<R>(&mut self, f: impl FnOnce(&mut Self) -> R) -> R {
-        let len = self.scope_sources_len();
-        self.with_visible_sources((0..len).into(), f)
+        self.with_visible_sources(self.scope_positions(), f)
     }
 
     fn with_visible_sources<R>(
         &mut self,
-        visible: Range<usize>,
+        visible: SourceRange,
         f: impl FnOnce(&mut Self) -> R,
     ) -> R {
         let previous = self.scope().scope;
@@ -19117,11 +19067,11 @@ impl Lowerer {
         self.scope_mut().scope = self.index.scopes.alloc(scope);
     }
 
-    fn set_visible(&mut self, visible: Range<usize>) {
+    fn set_visible(&mut self, visible: SourceRange) {
         self.update_scope(|scope| scope.visible = visible);
     }
 
-    fn push_hidden(&mut self, hidden: Range<usize>) {
+    fn push_hidden(&mut self, hidden: SourceRange) {
         self.update_scope(|scope| scope.hidden.push(hidden));
     }
 
@@ -19133,9 +19083,7 @@ impl Lowerer {
 
     fn visible_sources(&self, scope: &QueryScope) -> impl Iterator<Item = SourceId> + Clone + '_ {
         let query = &self.index.queries[scope.query];
-        self.index.scopes[scope.scope]
-            .visible_indices(query)
-            .map(|index| query.sources[index])
+        self.index.scopes[scope.scope].visible_sources(query)
     }
 
     fn json_table_columns(&mut self, list: &ast::JsonTableColumnList, columns: &mut Vec<Column>) {
@@ -19368,12 +19316,8 @@ impl Lowerer {
             .then(|| self.find_cte(name))
             .flatten();
         if let Some(cte) = cte
-            && let Some(index) = self
-                .pending_ctes
-                .iter()
-                .position(|pending| pending.id == cte)
+            && let Some(pending) = self.ctes.take_pending(cte)
         {
-            let pending = self.pending_ctes.remove(index);
             self.lower_pending_cte(&pending);
         }
         let (kind, resolution, columns) = if let Some(cte) = cte {
@@ -19445,10 +19389,10 @@ impl Lowerer {
                     if let ColumnDefs::List(outer) = outer_column_defs {
                         self.push_error(outer.syntax(), SemaError::DuplicateColumnDefList);
                     }
-                    let srf_calls = self.calls.srfs.len();
+                    let calls = self.calls.checkpoint();
                     let LoweredCall { args, callee, ty } =
                         self.with_from_function(|this| this.lower_call_with_args(&call));
-                    self.check_from_set_returning(srf_calls, Some(&call));
+                    self.check_from_set_returning(calls, Some(&call));
                     if let Some(Callee {
                         resolution: Resolution::Function(function),
                         ..
@@ -19530,11 +19474,11 @@ impl Lowerer {
             }
             return self.lower_expanded_unnest(call, &name_ref);
         }
-        let srf_calls = self.calls.srfs.len();
+        let calls = self.calls.checkpoint();
         let queries = self.index.queries.next_idx();
         let LoweredCall { args, callee, ty } =
             self.with_from_function(|this| this.lower_call_with_args(call));
-        self.check_from_set_returning(srf_calls, Some(call));
+        self.check_from_set_returning(calls, Some(call));
         let value_ty = match call.function_like_keyword() {
             Some(keyword) => Some(self.keyword_call_type(call, keyword, &args)),
             None => ty.map(Some),
@@ -19624,10 +19568,10 @@ impl Lowerer {
         call: &ast::CallExpr,
         name_ref: &ast::NameRef,
     ) -> FunctionSource {
-        let srf_calls = self.calls.srfs.len();
+        let calls = self.calls.checkpoint();
         let CallArgs { args, .. } =
             self.with_from_function(|this| this.lower_call_args(call.arg_list()));
-        self.check_from_set_returning(srf_calls, None);
+        self.check_from_set_returning(calls, None);
         let name = self.intern(BuiltinFn::Unnest.name());
         let mut resolutions: SmallVec<[Resolution; 4]> = smallvec![];
         let mut items: SmallVec<[FunctionColumns; 4]> = smallvec![];
@@ -21340,7 +21284,7 @@ impl Lowerer {
             }
         });
         let table = table.flatten();
-        self.set_visible((0..self.scope_sources_len()).into());
+        self.set_visible(self.scope_positions());
         let include = create_index
             .index_include_clause()
             .and_then(|include| include.partition_item_list());
@@ -21608,7 +21552,7 @@ impl Lowerer {
                 }
             }
         }
-        self.set_visible((0..self.scope_sources_len()).into());
+        self.set_visible(self.scope_positions());
         if let Some(expr) = create_trigger
             .when_condition()
             .and_then(|condition| condition.expr())
@@ -21883,7 +21827,7 @@ impl Lowerer {
                 self.lower_condition(ConditionKind::Where, &expr);
             }
             for (index, name) in names.into_iter().enumerate() {
-                let target = self.index.queries[query].sources[index];
+                let target = self.index.queries[query].source_at(SourcePosition::new(index));
                 self.push_source(Source {
                     name: Some(name),
                     kind: SourceKind::RuleRelation(target),
@@ -21892,7 +21836,10 @@ impl Lowerer {
                     columns,
                 });
             }
-            self.set_visible((2..4).into());
+            self.set_visible(SourceRange::new(
+                SourcePosition::new(2),
+                SourcePosition::new(4),
+            ));
         }
         match create_rule
             .rule_do()
@@ -23395,7 +23342,7 @@ impl Lowerer {
             alias_ptr: None,
             columns,
         });
-        self.set_visible((0..1).into());
+        self.set_visible(SourceRange::single(SourcePosition::new(0)));
         f(self);
         self.scopes.pop();
     }
@@ -25929,11 +25876,11 @@ impl Lowerer {
     fn lower_join_condition(
         &mut self,
         condition: ast::JoinCondition,
-        start: usize,
-        mid: usize,
+        start: SourcePosition,
+        mid: SourcePosition,
         kind: JoinKind,
     ) {
-        let visible = (start..self.scope_sources_len()).into();
+        let visible = SourceRange::new(start, self.next_source_position());
         self.with_visible_sources(visible, |this| match condition {
             ast::JoinCondition::OnClause(on_clause) => {
                 if let Some(expr) = on_clause.expr() {
@@ -25949,8 +25896,8 @@ impl Lowerer {
     fn lower_join_using(
         &mut self,
         using_clause: &ast::JoinUsingClause,
-        start: usize,
-        mid: usize,
+        start: SourcePosition,
+        mid: SourcePosition,
         kind: JoinKind,
     ) {
         let alias = using_clause.alias().and_then(|alias| alias.name());
@@ -26044,12 +25991,14 @@ impl Lowerer {
         self.push_source(source);
     }
 
-    fn lower_natural_join(&mut self, start: usize, mid: usize, kind: JoinKind) {
+    fn lower_natural_join(&mut self, start: SourcePosition, mid: SourcePosition, kind: JoinKind) {
         let query = &self.index.queries[self.scope().query];
         let right_sources = || {
-            (mid..query.sources.len())
-                .filter(|&index| !query.is_aliased(index))
-                .map(|index| &self.index.sources[query.sources[index]])
+            query
+                .positions_from(mid)
+                .iter()
+                .filter(|&pos| !query.is_aliased(pos))
+                .map(|pos| &self.index.sources[query.source_at(pos)])
                 .filter(|source| source.kind != SourceKind::UsingAlias)
         };
         let len = right_sources()
@@ -26061,12 +26010,12 @@ impl Lowerer {
                 .flat_map(|source| source.columns.range)
                 .filter_map(|column| self.index.columns[column].name),
         );
-        for index in start..mid {
+        for pos in SourceRange::new(start, mid).iter() {
             let query = &self.index.queries[self.scope().query];
-            if query.is_aliased(index) {
+            if query.is_aliased(pos) {
                 continue;
             }
-            let source = &self.index.sources[query.sources[index]];
+            let source = &self.index.sources[query.source_at(pos)];
             if source.kind == SourceKind::UsingAlias {
                 continue;
             }
@@ -26135,20 +26084,24 @@ impl Lowerer {
     fn merge_column(
         &mut self,
         name: Name,
-        start: usize,
-        mid: usize,
+        start: SourcePosition,
+        mid: SourcePosition,
         kind: JoinKind,
     ) -> MergedColumn {
-        let end = self.scope_sources_len();
+        let end = self.next_source_position();
         let query = &self.index.queries[self.scope().query];
         let left = self.lookup_column(
             self.scope(),
-            (start..mid).filter(|&index| !query.is_aliased(index)),
+            SourceRange::new(start, mid)
+                .iter()
+                .filter(|&pos| !query.is_aliased(pos)),
             name,
         );
         let right = self.lookup_column(
             self.scope(),
-            (mid..end).filter(|&index| !query.is_aliased(index)),
+            SourceRange::new(mid, end)
+                .iter()
+                .filter(|&pos| !query.is_aliased(pos)),
             name,
         );
         match (left, right) {
@@ -26207,7 +26160,7 @@ impl Lowerer {
                 self.scope_mut().merges.push(ScopeMerge {
                     name,
                     column,
-                    sources: (start..end).into(),
+                    sources: SourceRange::new(start, end),
                 });
                 MergedColumn {
                     resolution: Resolution::Column {
@@ -26265,7 +26218,7 @@ impl Lowerer {
         for target in list.into_iter().flat_map(|list| list.targets()) {
             if let Some(star) = target.star_token() {
                 let start = self.index.star_columns.next_idx();
-                let join_merges = match self.scopes.last() {
+                let join_merges = match self.scopes.current() {
                     Some(scope) if scope.query == query => &scope.merges[..],
                     Some(_) | None => &[],
                 };
@@ -26278,20 +26231,16 @@ impl Lowerer {
                     column_arena: &mut index.columns,
                     unexpanded: &self.unexpanded_columns,
                 }
-                .expand_from(0, |column_arena, id| {
+                .expand_from(SourcePosition::new(0), |column_arena, id| {
                     columns.push(column_arena[id]);
                     index.star_columns.alloc(id);
                 });
-                complete &= from_query
-                    .sources
-                    .iter()
-                    .enumerate()
-                    .all(|(position, &id)| {
-                        let source = &index.sources[id];
-                        from_query.is_aliased(position)
-                            || source.kind.is_qualified_only()
-                            || source.columns.complete
-                    });
+                complete &= from_query.positions().iter().all(|pos| {
+                    let source = &index.sources[from_query.source_at(pos)];
+                    from_query.is_aliased(pos)
+                        || source.kind.is_qualified_only()
+                        || source.columns.complete
+                });
                 self.add_star(&star, start);
                 continue;
             }
@@ -26740,28 +26689,42 @@ impl Lowerer {
             }
             ast::SelectTailClause::LimitClause(limit) => {
                 if let Some(ast::LimitValue::Expr(expr)) = limit.limit_value() {
-                    self.lower_limit_expr(ExprContext::Limit, &expr);
+                    self.lower_limit_expr(ExprContext::Limit, &expr, query);
                 }
             }
             ast::SelectTailClause::OffsetClause(offset) => {
                 if let Some(expr) = offset.expr() {
-                    self.lower_limit_expr(ExprContext::Offset, &expr);
+                    self.lower_limit_expr(ExprContext::Offset, &expr, query);
                 }
             }
             ast::SelectTailClause::FetchClause(fetch) => {
                 if let Some(expr) = fetch.expr() {
-                    self.lower_limit_expr(ExprContext::Limit, &expr);
+                    self.lower_limit_expr(ExprContext::Limit, &expr, query);
                 }
             }
             ast::SelectTailClause::LockingClause(locking) => {
-                let len = self.index.queries[query].sources.len();
-                self.lower_locking_clause(&locking, query, len);
+                let end = self.index.queries[query].next_position();
+                self.lower_locking_clause(&locking, query, end);
             }
         }
     }
 
-    fn lower_limit_expr(&mut self, context: ExprContext, expr: &ast::Expr) {
+    fn lower_limit_expr(&mut self, context: ExprContext, expr: &ast::Expr, query: QueryId) {
+        let refs = self.index.references.next_idx();
         self.lower_expr_in(context, expr);
+        let column = self
+            .index
+            .references
+            .range_from(refs)
+            .iter()
+            .map(|id| &self.index.references[id])
+            .find(|reference| {
+                reference.kind == ReferenceKind::Column && self.is_query_ref(query, reference)
+            })
+            .map(|reference| reference.range);
+        if let Some(range) = column {
+            self.push_error_at(range, SemaError::MisplacedColumnReference { context });
+        }
         if let Some(ty) = self.builtin_ty(BuiltinTy::Int8) {
             self.record_unknown_literal(expr, ty);
         }
@@ -26774,14 +26737,46 @@ impl Lowerer {
         }
     }
 
-    fn lower_locking_clause(&mut self, locking: &ast::LockingClause, query: QueryId, len: usize) {
-        let strength = locking.lock_strength().and_then(|strength| match strength {
-            ast::LockStrength::ForUpdate(_) => Some(LockStrength::Update),
-            ast::LockStrength::ForNoKeyUpdate(_) => Some(LockStrength::NoKeyUpdate),
-            ast::LockStrength::ForShare(_) => Some(LockStrength::Share),
-            ast::LockStrength::ForKeyShare(_) => Some(LockStrength::KeyShare),
-            ast::LockStrength::ReadOnly(_) => None,
-        });
+    fn is_query_ref(&self, query: QueryId, reference: &Reference) -> bool {
+        if let Resolution::Column {
+            source: Some(source),
+            ..
+        }
+        | Resolution::SystemColumn { source, .. }
+        | Resolution::Source(source) = reference.resolution
+        {
+            return self.index.queries[query].sources.contains(&source);
+        }
+        if let Resolution::Column {
+            source: None,
+            column,
+        } = reference.resolution
+        {
+            return self.scopes.current().is_some_and(|scope| {
+                scope.query == query && scope.merges.iter().any(|merge| merge.column == column)
+            });
+        }
+        false
+    }
+
+    fn check_locking_conflict(&mut self, locking: &ast::LockingClause, conflict: LockingConflict) {
+        if let Some(node) = locking.lock_strength()
+            && let Some(strength) = lock_strength(&node)
+        {
+            self.push_error(
+                node.syntax(),
+                SemaError::LockingConflict { strength, conflict },
+            );
+        }
+    }
+
+    fn lower_locking_clause(
+        &mut self,
+        locking: &ast::LockingClause,
+        query: QueryId,
+        end: SourcePosition,
+    ) {
+        let strength = locking.lock_strength().as_ref().and_then(lock_strength);
         for expr in locking
             .locking_of()
             .into_iter()
@@ -26794,7 +26789,7 @@ impl Lowerer {
             let Some(name) = self.name_ref_name(&name_ref) else {
                 continue;
             };
-            let source = self.find_query_source(query, len, name);
+            let source = self.find_query_source(query, end, name);
             if let Some(source) = source
                 && let Some(strength) = strength
                 && let Some(locked) = locked_source(self.index.sources[source].kind)
@@ -27154,7 +27149,7 @@ impl Lowerer {
                 return ty;
             }
             ast::Expr::CaseExpr(case) => {
-                let srf_calls = self.calls.srfs.len();
+                let calls = self.calls.checkpoint();
                 self.lower_case_keywords(case);
                 let operand = case.expr();
                 let operand_ty = match &operand {
@@ -27196,7 +27191,7 @@ impl Lowerer {
                 for result in results {
                     common.push(&self.overloads(), result);
                 }
-                self.check_contained_set_returning(srf_calls, SetReturningConstruct::Case);
+                self.check_contained_set_returning(calls, SetReturningConstruct::Case);
                 let ty = common.resolve(&self.overloads());
                 if let Some(ty) = ty {
                     for expr in case
@@ -27510,14 +27505,14 @@ impl Lowerer {
             });
             self.record_comment(window_def.syntax(), Item::Window(id));
             self.add_item(window.syntax(), Item::Window(id));
-            self.windows.push(id);
-            self.scope_mut().windows.end = self.windows.len();
+            self.scope_mut().push_window(id);
         }
     }
 
     fn find_window(&self, name: Name) -> Option<WindowId> {
-        let scope = self.scopes.last()?;
-        self.windows[scope.windows]
+        let scope = self.scopes.current()?;
+        scope
+            .windows()
             .iter()
             .copied()
             .find(|&window| self.index.windows[window].name == name)
@@ -27576,8 +27571,9 @@ impl Lowerer {
     }
 
     fn similar_window(&self, name: Name) -> Option<Name> {
-        let scope = self.scopes.last()?;
-        let candidates = self.windows[scope.windows]
+        let scope = self.scopes.current()?;
+        let candidates = scope
+            .windows()
             .iter()
             .map(|&window| self.index.windows[window].name);
         find_best_match_for_name_with_substrings(
@@ -28213,8 +28209,7 @@ impl Lowerer {
 
     fn lower_call_with_args(&mut self, call: &ast::CallExpr) -> LoweredCall {
         let refs = self.index.references.next_idx();
-        let aggregate_calls = self.calls.aggregates.len();
-        let srf_calls = self.calls.srfs.len();
+        let calls = self.calls.checkpoint();
         let callee = call.expr();
         let row_source = self.row_source_arg(call);
         let CallArgs {
@@ -28389,13 +28384,13 @@ impl Lowerer {
             self.push_error(call.syntax(), SemaError::MisplacedMergeAction);
         }
         let json_aggregate = is_json_aggregate(call).then(|| self.lower_special_fn(call));
-        self.check_set_returning_call(call, function, srf_calls);
+        self.check_set_returning_call(call, function, calls);
         if let Some(expr) = call.filter_clause().and_then(|clause| clause.expr()) {
-            let filter_calls = self.calls.aggregates.len();
+            let filter_calls = self.calls.checkpoint();
             self.lower_condition(ConditionKind::Filter, &expr);
-            self.calls.aggregates.truncate(filter_calls);
+            self.calls.discard_aggregates(filter_calls);
         }
-        self.check_aggregate_call(call, function, refs, aggregate_calls);
+        self.check_aggregate_call(call, function, refs, calls);
         if call.over_clause().is_some()
             && let Some(arg_list) = call.arg_list()
         {
@@ -28574,7 +28569,7 @@ impl Lowerer {
         &mut self,
         call: &ast::CallExpr,
         function: Option<FunctionId>,
-        srf_calls: usize,
+        calls: CallsCheckpoint,
     ) {
         let construct = if call.over_clause().is_some() {
             Some(SetReturningConstruct::Window)
@@ -28586,7 +28581,7 @@ impl Lowerer {
             None
         };
         if let Some(construct) = construct {
-            self.check_contained_set_returning(srf_calls, construct);
+            self.check_contained_set_returning(calls, construct);
         }
         if !function
             .is_some_and(|function| self.index.functions[function].returns == ReturnKind::Set)
@@ -28596,8 +28591,10 @@ impl Lowerer {
         let context = self.expr_context;
         if context.allows_set_returning() {
             let ptr = self.ptr(call.syntax());
-            let depth = self.scopes.len();
-            self.calls.srfs.push(SrfCall { depth, ptr });
+            let depth = self.scopes.depth();
+            self.calls
+                .set_returning
+                .push(SetReturningCall { depth, ptr });
         } else {
             self.push_error(
                 call.syntax(),
@@ -28606,37 +28603,43 @@ impl Lowerer {
         }
     }
 
-    fn contained_set_returning(&self, start: usize) -> impl Iterator<Item = SrfCall> + '_ {
-        let depth = self.scopes.len();
-        self.calls.srfs[start..]
-            .iter()
+    fn contained_set_returning(
+        &self,
+        calls: CallsCheckpoint,
+    ) -> impl Iterator<Item = SetReturningCall> + '_ {
+        self.calls
+            .since(calls)
+            .set_returning_at(self.scopes.depth())
             .copied()
-            .filter(move |call| call.depth == depth)
     }
 
-    fn check_contained_set_returning(&mut self, start: usize, construct: SetReturningConstruct) {
+    fn check_contained_set_returning(
+        &mut self,
+        calls: CallsCheckpoint,
+        construct: SetReturningConstruct,
+    ) {
         let inner = match construct {
-            SetReturningConstruct::Aggregate => self.contained_set_returning(start).next(),
+            SetReturningConstruct::Aggregate => self.contained_set_returning(calls).next(),
             SetReturningConstruct::Window
             | SetReturningConstruct::Case
-            | SetReturningConstruct::Coalesce => self.contained_set_returning(start).last(),
+            | SetReturningConstruct::Coalesce => self.contained_set_returning(calls).last(),
         };
         if let Some(inner) = inner {
             self.push_error_ptr(inner.ptr, SemaError::SetReturningFunctionIn { construct });
-            self.calls.srfs.truncate(start);
+            self.calls.discard_set_returning(calls);
         }
     }
 
-    fn check_from_set_returning(&mut self, start: usize, top: Option<&ast::CallExpr>) {
+    fn check_from_set_returning(&mut self, calls: CallsCheckpoint, top: Option<&ast::CallExpr>) {
         let top = top.map(|call| self.ptr(call.syntax()));
         let inner = self
-            .contained_set_returning(start)
+            .contained_set_returning(calls)
             .filter(|call| Some(call.ptr) != top)
             .last();
         if let Some(inner) = inner {
             self.push_error_ptr(inner.ptr, SemaError::SetReturningFunctionNotTopLevel);
         }
-        self.calls.srfs.truncate(start);
+        self.calls.discard_set_returning(calls);
     }
 
     fn is_aggregate_call(&self, call: &ast::CallExpr, function: Option<FunctionId>) -> bool {
@@ -28651,7 +28654,7 @@ impl Lowerer {
         call: &ast::CallExpr,
         function: Option<FunctionId>,
         refs: RefId,
-        aggregate_calls: usize,
+        calls: CallsCheckpoint,
     ) {
         if call.over_clause().is_none()
             && let Some(function) = function
@@ -28675,12 +28678,12 @@ impl Lowerer {
         let owner = match kind {
             AggregateCallKind::Aggregate => self.aggregate_owner(refs),
             AggregateCallKind::Window => AggregateOwner {
-                depth: self.scopes.len(),
+                depth: self.scopes.depth(),
                 certainty: Certainty::Certain,
             },
         };
         let depth = owner.depth;
-        if depth != self.scopes.len() {
+        if depth != self.scopes.depth() {
             self.calls.outer_aggregates.push(depth);
             if owner.certainty == Certainty::Uncertain {
                 return;
@@ -28698,41 +28701,44 @@ impl Lowerer {
         if let Some(error) = misplaced {
             self.push_error_ptr(ptr, error);
         } else {
-            for index in aggregate_calls..self.calls.aggregates.len() {
-                let inner = self.calls.aggregates[index];
-                if inner.depth != depth {
-                    continue;
-                }
-                let error = match (kind, inner.kind) {
-                    (AggregateCallKind::Aggregate, AggregateCallKind::Aggregate) => {
-                        SemaError::NestedAggregate
-                    }
-                    (AggregateCallKind::Aggregate, AggregateCallKind::Window) => {
-                        SemaError::AggregateContainsWindow
-                    }
-                    (AggregateCallKind::Window, AggregateCallKind::Window) => {
-                        SemaError::NestedWindow
-                    }
-                    (AggregateCallKind::Window, AggregateCallKind::Aggregate) => continue,
-                };
-                self.push_error_ptr(inner.ptr, error);
-                self.calls.aggregates.truncate(aggregate_calls);
+            let nested = self
+                .calls
+                .since(calls)
+                .aggregates_at(depth)
+                .find_map(|inner| {
+                    let error = match (kind, inner.kind) {
+                        (AggregateCallKind::Aggregate, AggregateCallKind::Aggregate) => {
+                            SemaError::NestedAggregate
+                        }
+                        (AggregateCallKind::Aggregate, AggregateCallKind::Window) => {
+                            SemaError::AggregateContainsWindow
+                        }
+                        (AggregateCallKind::Window, AggregateCallKind::Window) => {
+                            SemaError::NestedWindow
+                        }
+                        (AggregateCallKind::Window, AggregateCallKind::Aggregate) => return None,
+                    };
+                    Some((inner.ptr, error))
+                });
+            if let Some((inner, error)) = nested {
+                self.push_error_ptr(inner, error);
+                self.calls.discard_aggregates(calls);
                 return;
             }
         }
-        self.calls.aggregates.truncate(aggregate_calls);
+        self.calls.discard_aggregates(calls);
         self.calls
             .aggregates
             .push(AggregateCall { kind, depth, ptr });
     }
 
     fn aggregate_owner(&self, refs: RefId) -> AggregateOwner {
-        let depth = self.scopes.len();
+        let depth = self.scopes.depth();
         let own = AggregateOwner {
             depth,
             certainty: Certainty::Certain,
         };
-        let Some(scope) = self.scopes.last() else {
+        let Some(scope) = self.scopes.current() else {
             return own;
         };
         let sources = &self.index.queries[scope.query].sources;
@@ -28752,24 +28758,27 @@ impl Lowerer {
                     if sources.contains(&source) {
                         return own;
                     }
-                    let position = self.scopes[..depth - 1].iter().rposition(|scope| {
-                        self.index.queries[scope.query].sources.contains(&source)
-                    });
-                    if position.is_none() {
+                    let outer = self
+                        .scopes
+                        .find_ancestor(|scope| {
+                            self.index.queries[scope.query].sources.contains(&source)
+                        })
+                        .map(QueryScope::depth);
+                    if outer.is_none() {
                         certainty = Certainty::Uncertain;
                     }
-                    position.map_or(depth - 1, |position| position + 1)
+                    outer.unwrap_or(depth.parent())
                 }
                 Resolution::Column {
                     source: None,
                     column,
                 } => {
-                    let position = self
+                    let merged = self
                         .scopes
-                        .iter()
-                        .rposition(|scope| scope.merges.iter().any(|merge| merge.column == column));
-                    match position {
-                        Some(position) if position + 1 < depth => position + 1,
+                        .find(|scope| scope.merges.iter().any(|merge| merge.column == column))
+                        .map(QueryScope::depth);
+                    match merged {
+                        Some(merged) if merged < depth => merged,
                         Some(_) => return own,
                         None => {
                             return AggregateOwner {
@@ -28783,7 +28792,7 @@ impl Lowerer {
                     if reference.kind == ReferenceKind::Column =>
                 {
                     certainty = Certainty::Uncertain;
-                    depth - 1
+                    depth.parent()
                 }
                 _ => continue,
             };
@@ -28793,23 +28802,20 @@ impl Lowerer {
     }
 
     fn with_query_context<T>(&mut self, f: impl FnOnce(&mut Self) -> T) -> T {
-        self.query_contexts.push(QueryContext {
-            depth: self.scopes.len(),
-            context: self.expr_context,
-        });
+        self.query_contexts
+            .push(self.scopes.depth(), self.expr_context);
         let result = self.with_expr_context(ExprContext::Unrestricted, f);
         self.query_contexts.pop();
         result
     }
 
-    fn owner_context(&self, depth: usize) -> ExprContext {
-        if depth == self.scopes.len() {
+    fn owner_context(&self, depth: QueryDepth) -> ExprContext {
+        if depth == self.scopes.depth() {
             return self.expr_context;
         }
         self.query_contexts
-            .iter()
-            .find(|query| query.depth == depth)
-            .map_or(ExprContext::Unrestricted, |query| query.context)
+            .context_at(depth)
+            .unwrap_or(ExprContext::Unrestricted)
     }
 
     fn with_expr_context<T>(&mut self, context: ExprContext, f: impl FnOnce(&mut Self) -> T) -> T {
@@ -30461,8 +30467,14 @@ impl Lowerer {
             .find(|cte| self.index.ctes[*cte].name == name)
     }
 
-    fn find_query_source(&self, query: QueryId, len: usize, name: Name) -> Option<SourceId> {
-        self.index.queries[query].sources[..len]
+    fn find_query_source(
+        &self,
+        query: QueryId,
+        end: SourcePosition,
+        name: Name,
+    ) -> Option<SourceId> {
+        self.index.queries[query]
+            .sources_in(SourceRange::up_to(end))
             .iter()
             .copied()
             .find(|id| self.index.sources[*id].name == Some(name))
@@ -30504,7 +30516,7 @@ impl Lowerer {
 
     fn similar_table(&self, schema: Option<Name>, name: Name, lookup: TableLookup) -> Option<Name> {
         let ctes = (lookup == TableLookup::FromItem && schema.is_none())
-            .then_some(&self.ctes)
+            .then(|| self.ctes.iter())
             .into_iter()
             .flatten()
             .map(|cte| self.index.ctes[*cte].name);
@@ -30653,9 +30665,9 @@ impl Lowerer {
 
     fn lookup_scoped_column(&self, name: Name) -> ScopedColumn {
         for scope in self.scopes.iter().rev() {
-            let indices =
-                self.index.scopes[scope.scope].visible_indices(&self.index.queries[scope.query]);
-            match self.lookup_column(scope, indices, name) {
+            let positions =
+                self.index.scopes[scope.scope].visible_positions(&self.index.queries[scope.query]);
+            match self.lookup_column(scope, positions, name) {
                 ColumnLookup::Found(resolution) => return ScopedColumn::Resolved(resolution),
                 ColumnLookup::Ambiguous => return ScopedColumn::Resolved(Resolution::Ambiguous),
                 ColumnLookup::Missing { complete: false } => {
@@ -30677,8 +30689,7 @@ impl Lowerer {
         let column = SystemColumn::from_name(self.index.names.resolve(name))?;
         let query = &self.index.queries[scope.query];
         let mut sources = self.index.scopes[scope.scope]
-            .visible_indices(query)
-            .map(|index| query.sources[index])
+            .visible_sources(query)
             .filter(|source| !self.index.sources[*source].kind.is_qualified_only());
         let source = sources
             .clone()
@@ -30723,8 +30734,8 @@ impl Lowerer {
     fn hidden_source_has_column(&self, scope: &QueryScope, name: Name) -> bool {
         let query = &self.index.queries[scope.query];
         self.index.scopes[scope.scope]
-            .hidden_indices(query)
-            .map(|index| &self.index.sources[query.sources[index]])
+            .hidden_positions(query)
+            .map(|pos| &self.index.sources[query.source_at(pos)])
             .filter(|source| !source.kind.is_qualified_only())
             .any(|source| self.columns_contain(source.columns.range, name))
     }
@@ -30732,15 +30743,16 @@ impl Lowerer {
     fn lookup_column(
         &self,
         scope: &QueryScope,
-        indices: impl Iterator<Item = usize>,
+        positions: impl Iterator<Item = SourcePosition>,
         name: Name,
     ) -> ColumnLookup {
-        let sources = &self.index.queries[scope.query].sources;
-        let mut found: Option<(usize, SourceId, ColumnId)> = None;
-        let mut last = 0;
+        let query = &self.index.queries[scope.query];
+        let mut found: Option<(SourcePosition, SourceId, ColumnId)> = None;
+        let mut last = SourcePosition::default();
         let mut complete = true;
-        for index in indices {
-            let source = &self.index.sources[sources[index]];
+        for pos in positions {
+            let id = query.source_at(pos);
+            let source = &self.index.sources[id];
             if source.kind.is_qualified_only() {
                 continue;
             }
@@ -30751,9 +30763,9 @@ impl Lowerer {
                         return ColumnLookup::Ambiguous;
                     }
                     if found.is_none() {
-                        found = Some((index, sources[index], column));
+                        found = Some((pos, id, column));
                     }
-                    last = index;
+                    last = pos;
                 }
                 None => complete &= source.columns.complete,
             }
@@ -30768,7 +30780,7 @@ impl Lowerer {
             });
         }
         match scope.merges.iter().rev().find(|merge| {
-            merge.name == name && merge.sources.start <= first && last < merge.sources.end
+            merge.name == name && merge.sources.contains(first) && merge.sources.contains(last)
         }) {
             Some(merge) => ColumnLookup::Found(Resolution::Column {
                 source: None,
@@ -31680,7 +31692,7 @@ impl Lowerer {
         self.index.queries.alloc(Query {
             kind,
             ptr,
-            parent: self.scopes.last().map(|scope| scope.query),
+            parent: self.scopes.current().map(|scope| scope.query),
             sources: SmallVec::new(),
             aliased: vec![],
             columns,
@@ -31798,17 +31810,13 @@ impl Lowerer {
 
     fn lateral_source(&self, name: Name, column: Option<Name>) -> Option<LateralSource> {
         for subquery in self.from_subqueries.iter().rev() {
-            let scope = &self.scopes[subquery.scope];
+            let scope = self.scopes.at(subquery.depth);
             let ir_scope = &self.index.scopes[scope.scope];
             let query = &self.index.queries[scope.query];
-            let mut matches = query.sources[..subquery.sources]
+            let mut matches = SourceRange::up_to(subquery.sources)
                 .iter()
-                .enumerate()
-                .filter(|&(index, _)| {
-                    !ir_scope.is_aliased(query, index)
-                        && !ir_scope.hidden.iter().any(|range| range.contains(&index))
-                })
-                .map(|(_, source)| &self.index.sources[*source])
+                .filter(|&pos| !ir_scope.is_aliased(query, pos) && !ir_scope.is_hidden(pos))
+                .map(|pos| &self.index.sources[query.source_at(pos)])
                 .filter(|source| match column {
                     Some(column) => {
                         !source.kind.is_qualified_only()
@@ -31867,7 +31875,7 @@ impl Lowerer {
             kind,
             range,
             resolution,
-            scope: self.scopes.last().map(|scope| scope.scope),
+            scope: self.scopes.current().map(|scope| scope.scope),
         });
         self.add_item_range(range, Item::Reference(id));
         id
@@ -32021,43 +32029,80 @@ enum AggregateCallKind {
 #[derive(Clone, Copy)]
 struct AggregateCall {
     kind: AggregateCallKind,
-    depth: usize,
+    depth: QueryDepth,
     ptr: InIrFile<SyntaxNodePtr>,
 }
 
 #[derive(Default)]
 struct Calls {
     aggregates: Vec<AggregateCall>,
-    outer_aggregates: Vec<usize>,
-    srfs: Vec<SrfCall>,
+    outer_aggregates: Vec<QueryDepth>,
+    set_returning: Vec<SetReturningCall>,
 }
 
 impl Calls {
     fn clear(&mut self) {
         self.aggregates.clear();
         self.outer_aggregates.clear();
-        self.srfs.clear();
+        self.set_returning.clear();
     }
 
-    fn marks(&self) -> CallMarks {
-        CallMarks {
+    fn discard_aggregates(&mut self, checkpoint: CallsCheckpoint) {
+        self.aggregates.truncate(checkpoint.aggregate);
+    }
+
+    fn discard_set_returning(&mut self, checkpoint: CallsCheckpoint) {
+        self.set_returning.truncate(checkpoint.set_returning);
+    }
+
+    fn checkpoint(&self) -> CallsCheckpoint {
+        CallsCheckpoint {
             aggregate: self.aggregates.len(),
             outer_aggregate: self.outer_aggregates.len(),
-            srf: self.srfs.len(),
+            set_returning: self.set_returning.len(),
+        }
+    }
+
+    fn since(&self, checkpoint: CallsCheckpoint) -> CallsSince<'_> {
+        CallsSince {
+            aggregates: &self.aggregates[checkpoint.aggregate..],
+            outer_aggregates: &self.outer_aggregates[checkpoint.outer_aggregate..],
+            set_returning: &self.set_returning[checkpoint.set_returning..],
         }
     }
 }
 
 #[derive(Clone, Copy)]
-struct CallMarks {
+struct CallsCheckpoint {
     aggregate: usize,
     outer_aggregate: usize,
-    srf: usize,
+    set_returning: usize,
 }
 
 #[derive(Clone, Copy)]
-struct SrfCall {
-    depth: usize,
+struct CallsSince<'a> {
+    aggregates: &'a [AggregateCall],
+    outer_aggregates: &'a [QueryDepth],
+    set_returning: &'a [SetReturningCall],
+}
+
+impl<'a> CallsSince<'a> {
+    fn aggregates_at(self, depth: QueryDepth) -> impl Iterator<Item = &'a AggregateCall> {
+        self.aggregates
+            .iter()
+            .filter(move |call| call.depth == depth)
+    }
+
+    fn set_returning_at(self, depth: QueryDepth) -> impl Iterator<Item = &'a SetReturningCall> {
+        self.set_returning
+            .iter()
+            .filter(move |call| call.depth == depth)
+    }
+}
+
+#[derive(Clone, Copy)]
+struct SetReturningCall {
+    depth: QueryDepth,
     ptr: InIrFile<SyntaxNodePtr>,
 }
 
@@ -32866,6 +32911,16 @@ fn is_non_integer_constant(literal: &ast::Literal) -> bool {
             | ast::LitKind::PositionalParam(_),
         )
         | None => false,
+    }
+}
+
+fn lock_strength(strength: &ast::LockStrength) -> Option<LockStrength> {
+    match strength {
+        ast::LockStrength::ForUpdate(_) => Some(LockStrength::Update),
+        ast::LockStrength::ForNoKeyUpdate(_) => Some(LockStrength::NoKeyUpdate),
+        ast::LockStrength::ForShare(_) => Some(LockStrength::Share),
+        ast::LockStrength::ForKeyShare(_) => Some(LockStrength::KeyShare),
+        ast::LockStrength::ReadOnly(_) => None,
     }
 }
 

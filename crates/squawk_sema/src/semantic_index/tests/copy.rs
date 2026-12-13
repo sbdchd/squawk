@@ -49,13 +49,13 @@ copy public.i (a) from stdin;
        ╭▸ 
     18 │ copy s from stdin;
        ╰╴     ━
-    error: cannot open relation `i`
+    error: `i` is an index
        ╭▸ 
     19 │ copy i to stdout;
        │      ━
        │
        ╰ hint: this operation is not supported for indexes
-    error: cannot open relation `i`
+    error: `i` is an index
        ╭▸ 
     20 │ copy public.i (a) from stdin;
        │             ━

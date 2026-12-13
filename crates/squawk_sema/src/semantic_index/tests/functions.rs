@@ -23,7 +23,7 @@ create function f(int, int) returns int
   language sql
   return $1 + $2 + $3;
 "), @"
-    error: there is no parameter `$3`
+    error: parameter `$3` does not exist
       ╭▸ 
     4 │   return $1 + $2 + $3;
       ╰╴                   ━━
@@ -54,7 +54,7 @@ create function f(a int) returns int
   language sql
   return f.a + f.b;
 "), @"
-    error: there is no parameter `b`
+    error: parameter `b` does not exist
       ╭▸ 
     4 │   return f.a + f.b;
       ╰╴                 ━
@@ -230,7 +230,7 @@ create function f(a int) returns int
       ╭▸ 
     6 │     select name from users where id = user_id and email = $1 and id = $2;
       ╰╴                                                  ━━━━━
-    error: there is no parameter `$2`
+    error: parameter `$2` does not exist
       ╭▸ 
     6 │     select name from users where id = user_id and email = $1 and id = $2;
       ╰╴                                                                      ━━
@@ -238,7 +238,7 @@ create function f(a int) returns int
       ╭▸ 
     9 │   as 'select a + b + f.c'
       ╰╴                 ━
-    error: there is no parameter `c`
+    error: parameter `c` does not exist
       ╭▸ 
     9 │   as 'select a + b + f.c'
       ╰╴                       ━
@@ -1078,11 +1078,11 @@ drop operator ~~~ (none, int);
        ╭▸ 
     11 │ comment on function public.g(text) is 'x';
        ╰╴                           ━
-    error: operator does not exist: `int4 === int4`
+    error: operator `int4 === int4` does not exist
        ╭▸ 
     12 │ drop operator === (int, int);
        ╰╴              ━━━
-    error: operator does not exist: `~~~ int4`
+    error: operator `~~~ int4` does not exist
        ╭▸ 
     13 │ drop operator ~~~ (none, int);
        ╰╴              ━━━
@@ -1741,39 +1741,39 @@ select make_date(2020, 'x', 1), sqrt('x'), round(1.5, 'x'), length('x');
 select array_append(array[1], 'x'), num_nulls(1, 'x');
 select percentile_cont('x') within group (order by 1);
 "), @"
-    error: invalid input value for type `int4`: `x`
+    error: invalid input value `x` for type `int4`
       ╭▸ 
     5 │ select f('1'), f('x'), f(1, 'nope'), f(b => 'x', a => '2');
       ╰╴                 ━━━
-    error: invalid input value for type `bool`: `nope`
+    error: invalid input value `nope` for type `bool`
       ╭▸ 
     5 │ select f('1'), f('x'), f(1, 'nope'), f(b => 'x', a => '2');
       │                             ━━━━━━
       │
       ╰ hint: expected one of `true`, `false`, `yes`, `no`, `on`, `off`, `1`, or `0`
-    error: invalid input value for type `bool`: `x`
+    error: invalid input value `x` for type `bool`
       ╭▸ 
     5 │ select f('1'), f('x'), f(1, 'nope'), f(b => 'x', a => '2');
       │                                             ━━━
       │
       ╰ hint: expected one of `true`, `false`, `yes`, `no`, `on`, `off`, `1`, or `0`
-    error: invalid input value for type `int4`: `x`
+    error: invalid input value `x` for type `int4`
       ╭▸ 
     6 │ select make_date(2020, 'x', 1), sqrt('x'), round(1.5, 'x'), length('x');
       ╰╴                       ━━━
-    error: invalid input value for type `float8`: `x`
+    error: invalid input value `x` for type `float8`
       ╭▸ 
     6 │ select make_date(2020, 'x', 1), sqrt('x'), round(1.5, 'x'), length('x');
       ╰╴                                     ━━━
-    error: invalid input value for type `int4`: `x`
+    error: invalid input value `x` for type `int4`
       ╭▸ 
     6 │ select make_date(2020, 'x', 1), sqrt('x'), round(1.5, 'x'), length('x');
       ╰╴                                                      ━━━
-    error: invalid input value for type `int4`: `x`
+    error: invalid input value `x` for type `int4`
       ╭▸ 
     7 │ select array_append(array[1], 'x'), num_nulls(1, 'x');
       ╰╴                              ━━━
-    error: invalid input value for type `float8`: `x`
+    error: invalid input value `x` for type `float8`
       ╭▸ 
     8 │ select percentile_cont('x') within group (order by 1);
       ╰╴                       ━━━

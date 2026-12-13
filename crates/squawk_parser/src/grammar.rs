@@ -18083,13 +18083,17 @@ fn with(p: &mut Parser<'_>, m: Option<Marker>, r: &SelectRestrictions) -> Option
     with_query_clause(p);
     match p.current() {
         DELETE_KW => Some(delete(p, Some(m), r.semi_allowed)),
-        SELECT_KW | TABLE_KW | VALUES_KW | FROM_KW => select(p, Some(m), r),
+        SELECT_KW | TABLE_KW | VALUES_KW | FROM_KW => {
+            let select_m = p.start();
+            select(p, Some(select_m), r).map(|select| select.extend_to(p, m))
+        }
         INSERT_KW => Some(insert(p, Some(m), r.semi_allowed)),
         UPDATE_KW => Some(update(p, Some(m), r.semi_allowed)),
         MERGE_KW => Some(merge(p, Some(m), r.semi_allowed)),
         L_PAREN if p.nth_at_ts(1, PAREN_SELECT_FIRST) => {
             // can have select nested in parens, i.e., ((select 1));
-            opt_paren_select(p, Some(m), r)
+            let select_m = p.start();
+            opt_paren_select(p, Some(select_m), r).map(|select| select.extend_to(p, m))
         }
         _ => {
             m.abandon(p);

@@ -14,7 +14,7 @@ drop operator ===(int, int), -(none, int);
 drop operator ===(int, int);
 drop operator if exists ===(int, int);
 "), @"
-    error: operator does not exist: `int4 === int4`
+    error: operator `int4 === int4` does not exist
       ╭▸ 
     8 │ drop operator ===(int, int);
       ╰╴              ━━━
@@ -58,11 +58,11 @@ drop operator ~~~ (int, int);
 drop operator ~~~ (int, int);
 drop operator ~~~ (none, int);
 "), @"
-    error: operator does not exist: `~~~ int4`
+    error: operator `~~~ int4` does not exist
       ╭▸ 
     3 │ drop operator ~~~ (none, int);
       ╰╴              ━━━
-    error: operator does not exist: `int4 ~~~ int4`
+    error: operator `int4 ~~~ int4` does not exist
       ╭▸ 
     6 │ drop operator ~~~ (int, int);
       ╰╴              ━━━
@@ -93,11 +93,11 @@ drop operator === (int, text);
       ╭▸ 
     3 │ create operator s.=== (leftarg = int, rightarg = int, function = int4eq);
       ╰╴                ━
-    error: operator does not exist: `int4 !== int4`
+    error: operator `int4 !== int4` does not exist
       ╭▸ 
     4 │ alter operator !== (int, int) set (restrict = eqsel);
       ╰╴               ━━━
-    error: operator does not exist: `int4 === text`
+    error: operator `int4 === text` does not exist
       ╭▸ 
     5 │ drop operator === (int, text);
       ╰╴              ━━━
@@ -113,7 +113,7 @@ create operator s.=== (leftarg = int, rightarg = int, function = s.f, negator = 
 drop operator === (int, int);
 drop operator s.=== (int, int);
 "), @"
-    error: operator does not exist: `int4 === int4`
+    error: operator `int4 === int4` does not exist
       ╭▸ 
     5 │ drop operator === (int, int);
       ╰╴              ━━━
@@ -131,7 +131,7 @@ rollback;
 drop operator === (int, int);
 drop operator !== (int, int);
 "), @"
-    error: operator does not exist: `int4 !== int4`
+    error: operator `int4 !== int4` does not exist
       ╭▸ 
     8 │ drop operator !== (int, int);
       ╰╴              ━━━
@@ -182,7 +182,7 @@ rollback;
 drop operator public.=== (int, int);
 drop operator s.=== (int, int);
 "), @"
-    error: operator does not exist: `int4 public.=== int4`
+    error: operator `int4 public.=== int4` does not exist
       ╭▸ 
     7 │ alter operator public.=== (int, int) owner to current_user;
       ╰╴                      ━━━
@@ -194,7 +194,7 @@ drop operator s.=== (int, int);
        ╭▸ 
     10 │ alter operator s.=== (int, int) set schema nope;
        ╰╴                                           ━━━━
-    error: operator does not exist: `int4 public.=== int4`
+    error: operator `int4 public.=== int4` does not exist
        ╭▸ 
     14 │ drop operator public.=== (int, int);
        ╰╴                     ━━━
@@ -207,7 +207,7 @@ fn operator_bin_expr_unresolved() {
 create operator === (leftarg = int, rightarg = int, function = int4eq);
 select 1 === 2, 'a'::text === 'b'::text, 1 operator(===) 2;
 "), @"
-    error: operator does not exist: `text === text`
+    error: operator `text === text` does not exist
       ╭▸ 
     3 │ select 1 === 2, 'a'::text === 'b'::text, 1 operator(===) 2;
       │                           ━━━
@@ -221,12 +221,12 @@ fn operator_prefix_expr_unknown_literal() {
     assert_snapshot!(check("
 select @ '-4.5', -'1';
 "), @"
-    error: operator is not unique: `- unknown`
+    error: operator `- unknown` is not unique
       ╭▸ 
     2 │ select @ '-4.5', -'1';
       │                  ━
       │
-      ╰ hint: could not choose a best candidate operator; consider adding explicit type casts
+      ╰ hint: consider adding explicit type casts
     ");
 }
 
@@ -239,7 +239,7 @@ select 1 operator(nope.+) 2, nope.f(1);
       ╭▸ 
     2 │ select 1 operator(nope.+) 2, nope.f(1);
       ╰╴                  ━━━━
-    error: operator does not exist: `int4 nope.+ int4`
+    error: operator `int4 nope.+ int4` does not exist
       ╭▸ 
     2 │ select 1 operator(nope.+) 2, nope.f(1);
       │                        ━
@@ -278,37 +278,37 @@ create type mood as enum ('happy', 'sad');
 create table t (i int, s text, m mood);
 select i like 'a%', i similar to 'a', i not ilike 'a', m is distinct from 1, i in (s), s not in (select i from t) from t;
 "), @"
-    error: operator does not exist: `int4 ~~ unknown`
+    error: operator `int4 ~~ unknown` does not exist
       ╭▸ 
     4 │ select i like 'a%', i similar to 'a', i not ilike 'a', m is distinct from 1, i in (s), s not in (select i from t) from t;
       │          ━━━━
       │
       ╰ hint: consider adding explicit type casts
-    error: operator does not exist: `int4 ~ text`
+    error: operator `int4 ~ text` does not exist
       ╭▸ 
     4 │ select i like 'a%', i similar to 'a', i not ilike 'a', m is distinct from 1, i in (s), s not in (select i from t) from t;
       │                       ━━━━━━━━━━
       │
       ╰ hint: consider adding explicit type casts
-    error: operator does not exist: `int4 !~~* unknown`
+    error: operator `int4 !~~* unknown` does not exist
       ╭▸ 
     4 │ select i like 'a%', i similar to 'a', i not ilike 'a', m is distinct from 1, i in (s), s not in (select i from t) from t;
       │                                         ━━━━━━━━━
       │
       ╰ hint: consider adding explicit type casts
-    error: operator does not exist: `mood = int4`
+    error: operator `mood = int4` does not exist
       ╭▸ 
     4 │ select i like 'a%', i similar to 'a', i not ilike 'a', m is distinct from 1, i in (s), s not in (select i from t) from t;
       │                                                          ━━━━━━━━━━━━━━━━
       │
       ╰ hint: consider adding explicit type casts
-    error: operator does not exist: `int4 = text`
+    error: operator `int4 = text` does not exist
       ╭▸ 
     4 │ select i like 'a%', i similar to 'a', i not ilike 'a', m is distinct from 1, i in (s), s not in (select i from t) from t;
       │                                                                                    ━
       │
       ╰ hint: consider adding explicit type casts
-    error: operator does not exist: `text <> int4`
+    error: operator `text <> int4` does not exist
       ╭▸ 
     4 │ select i like 'a%', i similar to 'a', i not ilike 'a', m is distinct from 1, i in (s), s not in (select i from t) from t;
       │                                                                                          ━━━━━━
@@ -327,23 +327,23 @@ select (1, 2) in ((1, 2), (1, 2, 3));
 select (1, 2) between (1, 2) and (1, 2, 3);
 select row(1) = row(1), (1, 2) = (1, 2), (1, 2) in ((1, 2), (3, 4));
 "), @"
-    error: unequal number of entries in row expressions
+    error: row expressions must have the same number of entries
       ╭▸ 
     2 │ select row(1, 2) = row(1);
       ╰╴                   ━━━━━━
-    error: unequal number of entries in row expressions
+    error: row expressions must have the same number of entries
       ╭▸ 
     3 │ select (1, 2) < (1, 2, 3);
       ╰╴                ━━━━━━━━━
-    error: unequal number of entries in row expressions
+    error: row expressions must have the same number of entries
       ╭▸ 
     4 │ select (1, 2) is distinct from (1, 2, 3);
       ╰╴                               ━━━━━━━━━
-    error: unequal number of entries in row expressions
+    error: row expressions must have the same number of entries
       ╭▸ 
     5 │ select (1, 2) in ((1, 2), (1, 2, 3));
       ╰╴                          ━━━━━━━━━
-    error: unequal number of entries in row expressions
+    error: row expressions must have the same number of entries
       ╭▸ 
     6 │ select (1, 2) between (1, 2) and (1, 2, 3);
       ╰╴                                 ━━━━━━━━━
@@ -359,25 +359,25 @@ select a + b from t;
 select - true;
 select a === 1 from t;
 "), @"
-    error: operator does not exist: `int4 = bool`
+    error: operator `int4 = bool` does not exist
       ╭▸ 
     3 │ select 1 = true;
       │          ━
       │
       ╰ hint: consider adding explicit type casts
-    error: operator does not exist: `int4 + text[]`
+    error: operator `int4 + text[]` does not exist
       ╭▸ 
     4 │ select a + b from t;
       │          ━
       │
       ╰ hint: consider adding explicit type casts
-    error: operator does not exist: `- bool`
+    error: operator `- bool` does not exist
       ╭▸ 
     5 │ select - true;
       │        ━
       │
       ╰ hint: consider adding explicit type casts
-    error: operator does not exist: `int4 === int4`
+    error: operator `int4 === int4` does not exist
       ╭▸ 
     6 │ select a === 1 from t;
       │          ━━━
@@ -394,7 +394,7 @@ select '1' + 'foo';
 select s + i, i + s, v + 'x' from t;
 select 1 + true, s - 'a' from t;
 "), @"
-    error: operator is not unique: `unknown + unknown`
+    error: operator `unknown + unknown` is not unique
       ╭▸ 
     3 │ select '1' + 'foo';
       │            ━
@@ -404,7 +404,7 @@ select 1 + true, s - 'a' from t;
     3 - select '1' + 'foo';
     3 + select '1' || 'foo';
       ╰╴
-    error: operator does not exist: `text + int4`
+    error: operator `text + int4` does not exist
       ╭▸ 
     4 │ select s + i, i + s, v + 'x' from t;
       │          ━
@@ -414,7 +414,7 @@ select 1 + true, s - 'a' from t;
     4 - select s + i, i + s, v + 'x' from t;
     4 + select s || i, i + s, v + 'x' from t;
       ╰╴
-    error: operator does not exist: `int4 + text`
+    error: operator `int4 + text` does not exist
       ╭▸ 
     4 │ select s + i, i + s, v + 'x' from t;
       │                 ━
@@ -424,7 +424,7 @@ select 1 + true, s - 'a' from t;
     4 - select s + i, i + s, v + 'x' from t;
     4 + select s + i, i || s, v + 'x' from t;
       ╰╴
-    error: operator does not exist: `varchar + unknown`
+    error: operator `varchar + unknown` does not exist
       ╭▸ 
     4 │ select s + i, i + s, v + 'x' from t;
       │                        ━
@@ -434,13 +434,13 @@ select 1 + true, s - 'a' from t;
     4 - select s + i, i + s, v + 'x' from t;
     4 + select s + i, i + s, v || 'x' from t;
       ╰╴
-    error: operator does not exist: `int4 + bool`
+    error: operator `int4 + bool` does not exist
       ╭▸ 
     5 │ select 1 + true, s - 'a' from t;
       │          ━
       │
       ╰ hint: consider adding explicit type casts
-    error: operator does not exist: `text - unknown`
+    error: operator `text - unknown` does not exist
       ╭▸ 
     5 │ select 1 + true, s - 'a' from t;
       │                    ━
@@ -455,7 +455,7 @@ fn double_equals_suggests_equals() {
 create table t (s text, i int);
 select 1 == 2, s == 'a', i == s from t;
 "), @"
-    error: operator does not exist: `int4 == int4`
+    error: operator `int4 == int4` does not exist
       ╭▸ 
     3 │ select 1 == 2, s == 'a', i == s from t;
       │          ━━
@@ -465,7 +465,7 @@ select 1 == 2, s == 'a', i == s from t;
     3 - select 1 == 2, s == 'a', i == s from t;
     3 + select 1 = 2, s == 'a', i == s from t;
       ╰╴
-    error: operator does not exist: `text == unknown`
+    error: operator `text == unknown` does not exist
       ╭▸ 
     3 │ select 1 == 2, s == 'a', i == s from t;
       │                  ━━
@@ -475,7 +475,7 @@ select 1 == 2, s == 'a', i == s from t;
     3 - select 1 == 2, s == 'a', i == s from t;
     3 + select 1 == 2, s = 'a', i == s from t;
       ╰╴
-    error: operator does not exist: `int4 == text`
+    error: operator `int4 == text` does not exist
       ╭▸ 
     3 │ select 1 == 2, s == 'a', i == s from t;
       │                            ━━
@@ -531,7 +531,7 @@ select (1, 2) operator(pg_catalog.<) (1, 3);
 select ('a', 'b') ~<~ ('x', 'y') as x;
 select row(1, 2) ~<=~ row(1, 2, 3);
 "), @"
-    error: unequal number of entries in row expressions
+    error: row expressions must have the same number of entries
       ╭▸ 
     6 │ select row(1, 2) ~<=~ row(1, 2, 3);
       ╰╴                      ━━━━━━━━━━━━

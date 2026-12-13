@@ -82,11 +82,11 @@ create table t (
 );
 select xmlconcat(c, e, '<a/>', null), xmlconcat(a), xmlconcat(c, b) from t;
 "), @"
-    error: argument of `xmlconcat` must be type `xml`, not type `int4`
+    error: argument of `xmlconcat` has type `int4`, expected `xml`
       ╭▸ 
     9 │ select xmlconcat(c, e, '<a/>', null), xmlconcat(a), xmlconcat(c, b) from t;
       ╰╴                                                ━
-    error: argument of `xmlconcat` must be type `xml`, not type `text`
+    error: argument of `xmlconcat` has type `text`, expected `xml`
       ╭▸ 
     9 │ select xmlconcat(c, e, '<a/>', null), xmlconcat(a), xmlconcat(c, b) from t;
       ╰╴                                                                 ━
@@ -197,7 +197,7 @@ create function w(int, int) returns int
 select w(1, 2) + 1;
 select w(1, '2') + 1;
 "), @"
-    error: operator does not exist: `text + int4`
+    error: operator `text + int4` does not exist
        ╭▸ 
     11 │ select v('1', 2) + 1;
        │                  ━
@@ -207,7 +207,7 @@ select w(1, '2') + 1;
     11 - select v('1', 2) + 1;
     11 + select v('1', 2) || 1;
        ╰╴
-    error: operator does not exist: `text + int4`
+    error: operator `text + int4` does not exist
        ╭▸ 
     12 │ select v(variadic array[1]) + 1;
        │                             ━

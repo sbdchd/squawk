@@ -3455,6 +3455,7 @@ SelectVariant =
 | CompoundSelect
 
 CompoundSelect =
+  WithClause?
   lhs:CompoundSelectOperand
   op:CompoundOp
   rhs:CompoundSelectOperand

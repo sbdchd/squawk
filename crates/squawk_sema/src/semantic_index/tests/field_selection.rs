@@ -92,7 +92,7 @@ from t;
        ╭▸ 
     18 │   (f()).x,
        ╰╴   ━
-    error: operator does not exist: `- pair`
+    error: operator `- pair` does not exist
        ╭▸ 
     19 │   (-p).x,
        │    ━
@@ -384,15 +384,15 @@ select
   (g()).a,
   (g()).zz;
 "), @"
-    error: could not identify column `x` in type `record`
+    error: column `x` does not exist in type `record`
        ╭▸ 
     11 │   (row(1)).x,
        ╰╴           ━
-    error: could not identify column `x` in type `record`
+    error: column `x` does not exist in type `record`
        ╭▸ 
     13 │   (f()).x,
        ╰╴        ━
-    error: could not identify column `zz` in type `record`
+    error: column `zz` does not exist in type `record`
        ╭▸ 
     15 │   (g()).zz;
        ╰╴        ━━
@@ -724,15 +724,15 @@ select (row(1)).nope;
 select (row(1)).ascii;
 select (row(1)).array_ndims;
 "), @"
-    error: could not identify column `nope` in type `record`
+    error: column `nope` does not exist in type `record`
        ╭▸ 
     19 │ select (row(1)).nope;
        ╰╴                ━━━━
-    error: could not identify column `ascii` in type `record`
+    error: column `ascii` does not exist in type `record`
        ╭▸ 
     20 │ select (row(1)).ascii;
        ╰╴                ━━━━━
-    error: could not identify column `array_ndims` in type `record`
+    error: column `array_ndims` does not exist in type `record`
        ╭▸ 
     21 │ select (row(1)).array_ndims;
        ╰╴                ━━━━━━━━━━━
@@ -764,39 +764,39 @@ select (s.x).nope from (select o() as x) s;
 select (o.y).nope from (select s.x as y from (select row(1) as x) s) o;
 select (row(s.*)).f3 from (select 1 as a, 2 as b) s;
 "), @"
-    error: could not identify column `nope` in type `record`
+    error: column `nope` does not exist in type `record`
        ╭▸ 
     14 │ select (null::record).nope;
        ╰╴                      ━━━━
-    error: could not identify column `f1` in type `record`
+    error: column `f1` does not exist in type `record`
        ╭▸ 
     15 │ select (case when true then row(1) end).f1;
        ╰╴                                        ━━
-    error: could not identify column `f1` in type `record`
+    error: column `f1` does not exist in type `record`
        ╭▸ 
     16 │ select ((select row(1))).f1;
        ╰╴                         ━━
-    error: could not identify column `f1` in type `record`
+    error: column `f1` does not exist in type `record`
        ╭▸ 
     17 │ select (array[row(1)])[1].f1;
        ╰╴                          ━━
-    error: could not identify column `f1` in type `record`
+    error: column `f1` does not exist in type `record`
        ╭▸ 
     18 │ select (coalesce(row(1), row(2))).f1;
        ╰╴                                  ━━
-    error: could not identify column `nope` in type `record`
+    error: column `nope` does not exist in type `record`
        ╭▸ 
     19 │ select (s.x).nope from (select row(1) as x) s;
        ╰╴             ━━━━
-    error: could not identify column `nope` in type `record`
+    error: column `nope` does not exist in type `record`
        ╭▸ 
     20 │ select (s.x).nope from (select o() as x) s;
        ╰╴             ━━━━
-    error: could not identify column `nope` in type `record`
+    error: column `nope` does not exist in type `record`
        ╭▸ 
     21 │ select (o.y).nope from (select s.x as y from (select row(1) as x) s) o;
        ╰╴             ━━━━
-    error: could not identify column `f3` in type `record`
+    error: column `f3` does not exist in type `record`
        ╭▸ 
     22 │ select (row(s.*)).f3 from (select 1 as a, 2 as b) s;
        ╰╴                  ━━
@@ -835,39 +835,39 @@ select (null::record).*;
 select (rr()).*;
 select row((s.x).*) from (values (row(1))) s (x);
 "), @"
-    error: could not identify column `f1` in type `record`
+    error: column `f1` does not exist in type `record`
        ╭▸ 
     14 │ select (s.x).f1 from (values (row(1))) s (x);
        ╰╴             ━━
-    error: could not identify column `nope` in type `record`
+    error: column `nope` does not exist in type `record`
        ╭▸ 
     15 │ select (x).nope from (select row(1)) s (x);
        ╰╴           ━━━━
-    error: could not identify column `nope` in type `record`
+    error: column `nope` does not exist in type `record`
        ╭▸ 
     19 │ select (y).nope from c as d (y);
        ╰╴           ━━━━
-    error: could not identify column `nope` in type `record`
+    error: column `nope` does not exist in type `record`
        ╭▸ 
     20 │ select (o.y).nope from (select s as y from (select 1 as a) s) o;
        ╰╴             ━━━━
-    error: could not identify column `nope` in type `record`
+    error: column `nope` does not exist in type `record`
        ╭▸ 
     21 │ select (o.y).nope from (select j as y from json_to_record('{}') as j (a int)) o;
        ╰╴             ━━━━
-    error: could not identify column `column1` in type `record`
+    error: column `column1` does not exist in type `record`
        ╭▸ 
     22 │ select (s.x).column1 from (select rr() as x) s;
        ╰╴             ━━━━━━━
-    error: could not identify column `f1` in type `record`
+    error: column `f1` does not exist in type `record`
        ╭▸ 
     23 │ select (x).f1
        ╰╴           ━━
-    error: could not identify column `f1` in type `record`
+    error: column `f1` does not exist in type `record`
        ╭▸ 
     25 │ select (lag(x) over ()).f1 from (select row(1) as x) s;
        ╰╴                        ━━
-    error: could not identify column `f1` in type `record`
+    error: column `f1` does not exist in type `record`
        ╭▸ 
     26 │ select (s.y).f1 from (select lag(x) over () as y from (select row(1) as x) t) s;
        ╰╴             ━━
@@ -908,11 +908,11 @@ from (
       ╭▸ 
     8 │ select (o.y).b from (select j as y from generate_series(1, 2) as j (b)) o;
       ╰╴             ━
-    error: could not identify column `nope` in type `record`
+    error: column `nope` does not exist in type `record`
       ╭▸ 
     9 │ select (o.y).nope
       ╰╴             ━━━━
-    error: could not identify column `nope` in type `record`
+    error: column `nope` does not exist in type `record`
        ╭▸ 
     11 │ select (o.y).nope
        ╰╴             ━━━━

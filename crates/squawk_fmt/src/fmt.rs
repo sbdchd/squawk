@@ -15266,10 +15266,22 @@ fn build_compound_select_operand<'a>(ctx: &Ctx, operand: ast::CompoundSelectOper
 }
 
 fn build_compound_select<'a>(ctx: &Ctx, select: &ast::CompoundSelect) -> Doc<'a> {
-    let mut doc = select
-        .lhs_operand()
-        .map(|value| build_compound_select_operand(ctx, value))
-        .unwrap_or_else(Doc::nil);
+    let mut doc = Doc::nil();
+    if let Some(with_clause) = select.with_clause() {
+        doc = doc
+            .append(leading_comments(with_clause.syntax()))
+            .append(build_with_clause(ctx, &with_clause));
+        doc = match select.lhs_operand() {
+            Some(lhs) => doc.append(hard_line_before(lhs.syntax())),
+            None => doc.append(Doc::hard_line()),
+        };
+    }
+    doc = doc.append(
+        select
+            .lhs_operand()
+            .map(|value| build_compound_select_operand(ctx, value))
+            .unwrap_or_else(Doc::nil),
+    );
 
     if let Some(op) = select.op() {
         let (syntax, keyword, quantifier) = match op {

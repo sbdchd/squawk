@@ -7,19 +7,19 @@ fn invalid_numeric_cast() {
     assert_snapshot!(check("
 select '1.2.3'::numeric, '1_.5'::decimal, 'NaNx'::numeric, '-NaN'::numeric;
 "), @"
-    error: invalid input value for type `numeric`: `1.2.3`
+    error: invalid input value `1.2.3` for type `numeric`
       ╭▸ 
     2 │ select '1.2.3'::numeric, '1_.5'::decimal, 'NaNx'::numeric, '-NaN'::numeric;
       ╰╴       ━━━━━━━
-    error: invalid input value for type `numeric`: `1_.5`
+    error: invalid input value `1_.5` for type `numeric`
       ╭▸ 
     2 │ select '1.2.3'::numeric, '1_.5'::decimal, 'NaNx'::numeric, '-NaN'::numeric;
       ╰╴                         ━━━━━━
-    error: invalid input value for type `numeric`: `NaNx`
+    error: invalid input value `NaNx` for type `numeric`
       ╭▸ 
     2 │ select '1.2.3'::numeric, '1_.5'::decimal, 'NaNx'::numeric, '-NaN'::numeric;
       ╰╴                                          ━━━━━━
-    error: invalid input value for type `numeric`: `-NaN`
+    error: invalid input value `-NaN` for type `numeric`
       ╭▸ 
     2 │ select '1.2.3'::numeric, '1_.5'::decimal, 'NaNx'::numeric, '-NaN'::numeric;
       ╰╴                                                           ━━━━━━
@@ -91,7 +91,7 @@ fn numeric_comparison() {
 create table t (a numeric(3, 1));
 select * from t where a = 'x' or a = '1000';
 "), @"
-    error: invalid input value for type `numeric`: `x`
+    error: invalid input value `x` for type `numeric`
       ╭▸ 
     3 │ select * from t where a = 'x' or a = '1000';
       ╰╴                          ━━━

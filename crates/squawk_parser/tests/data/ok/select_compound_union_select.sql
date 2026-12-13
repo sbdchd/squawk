@@ -28,3 +28,10 @@ select * from (((select 1) union select 2) limit 1) as t;
 
 (select 1 a into t union select 1 b);
 
+with x as (select 1) select * from x union select * from x;
+
+with x as (select 1) select * from x union select * from x intersect select * from x;
+
+with x as (select 1) (select * from x) union select * from x;
+
+with x as (select 1) values (1) union select * from x;

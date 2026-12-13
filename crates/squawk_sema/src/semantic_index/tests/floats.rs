@@ -7,23 +7,23 @@ fn invalid_float_cast() {
     assert_snapshot!(check("
 select 'abc'::float8, '1_0'::real, ''::double precision, '0x1p'::float4, '1e'::float;
 "), @"
-    error: invalid input value for type `float8`: `abc`
+    error: invalid input value `abc` for type `float8`
       ╭▸ 
     2 │ select 'abc'::float8, '1_0'::real, ''::double precision, '0x1p'::float4, '1e'::float;
       ╰╴       ━━━━━
-    error: invalid input value for type `float4`: `1_0`
+    error: invalid input value `1_0` for type `float4`
       ╭▸ 
     2 │ select 'abc'::float8, '1_0'::real, ''::double precision, '0x1p'::float4, '1e'::float;
       ╰╴                      ━━━━━
-    error: invalid input value for type `float8`: ``
+    error: invalid input value `` for type `float8`
       ╭▸ 
     2 │ select 'abc'::float8, '1_0'::real, ''::double precision, '0x1p'::float4, '1e'::float;
       ╰╴                                   ━━
-    error: invalid input value for type `float4`: `0x1p`
+    error: invalid input value `0x1p` for type `float4`
       ╭▸ 
     2 │ select 'abc'::float8, '1_0'::real, ''::double precision, '0x1p'::float4, '1e'::float;
       ╰╴                                                         ━━━━━━
-    error: invalid input value for type `float8`: `1e`
+    error: invalid input value `1e` for type `float8`
       ╭▸ 
     2 │ select 'abc'::float8, '1_0'::real, ''::double precision, '0x1p'::float4, '1e'::float;
       ╰╴                                                                         ━━━━
@@ -83,11 +83,11 @@ select * from t where a = 'x' or b in ('1', 'y');
       ╭▸ 
     4 │ insert into t values ('1e400', '1e39');
       ╰╴                               ━━━━━━
-    error: invalid input value for type `float8`: `x`
+    error: invalid input value `x` for type `float8`
       ╭▸ 
     5 │ select * from t where a = 'x' or b in ('1', 'y');
       ╰╴                          ━━━
-    error: invalid input value for type `float4`: `y`
+    error: invalid input value `y` for type `float4`
       ╭▸ 
     5 │ select * from t where a = 'x' or b in ('1', 'y');
       ╰╴                                            ━━━

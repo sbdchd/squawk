@@ -59,15 +59,15 @@ create operator class c2 for type t using btree as storage t;
 drop operator family c2 using btree;
 create operator class c for type t using hash as storage t;
 "), @"
-    error: operator does not exist: `t <= t`
+    error: operator `t <= t` does not exist
       ╭▸ 
     9 │   operator 2 <= (t, t),
       ╰╴             ━━
-    error: operator does not exist: `t <-> t`
+    error: operator `t <-> t` does not exist
        ╭▸ 
     11 │   operator 4 <-> for order by integer_ops,
        ╰╴             ━━━
-    error: operator does not exist: `t <-> t`
+    error: operator `t <-> t` does not exist
        ╭▸ 
     12 │   operator 5 <-> for order by missing_family,
        ╰╴             ━━━
@@ -124,7 +124,7 @@ alter operator family f3 using btree set schema s;
 alter operator family s.f3 using btree owner to r;
 alter operator family f3 using btree owner to r;
 "), @"
-    error: operator does not exist: `int4 <<< int4`
+    error: operator `int4 <<< int4` does not exist
       ╭▸ 
     9 │   operator 2 <<< (int, int),
       ╰╴             ━━━
