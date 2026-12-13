@@ -5,6 +5,7 @@ pub mod builtin_ty;
 pub mod builtins;
 mod column_exprs;
 pub mod constraint_index;
+mod cte_scopes;
 mod dependency_graph;
 pub mod edit_distance;
 mod expr_context;

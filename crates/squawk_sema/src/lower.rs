@@ -18,6 +18,7 @@ use crate::builtin_am::BuiltinAm;
 use crate::builtin_fn::BuiltinFn;
 use crate::builtin_ty::BuiltinTy;
 use crate::column_exprs::{ColumnExpr, ColumnExprId, ColumnExprKind, ColumnExprs, ColumnKey};
+use crate::cte_scopes::{CteScopes, PendingCte};
 use crate::dependency_graph::{DependencyGraph, Object, rename_schema_objects, set_object_schema};
 use crate::edit_distance::{find_best_match_for_name, find_best_match_for_name_with_substrings};
 use crate::expr_context::{ConditionKind, ExprContext};
@@ -101,8 +102,7 @@ impl Lowerer {
         Lowerer {
             index,
             file_id: FileId::Builtins.into(),
-            ctes: vec![],
-            pending_ctes: vec![],
+            ctes: CteScopes::default(),
             pending_operator_refs: vec![],
             future_ctes: vec![],
             scopes: QueryScopes::default(),
@@ -138,7 +138,6 @@ impl Lowerer {
             on_commit_drop: smallvec![],
             identity: Setting::new(Identity::default()),
             search_cycle: None,
-            cte_levels: FxHashMap::default(),
             search_cycle_columns: FxHashMap::default(),
             unexpanded_columns: FxHashMap::default(),
             preparing: false,
@@ -342,12 +341,6 @@ struct IndexConstraintSpec {
     key: IndexConstraintKey,
 }
 
-#[derive(Clone, Copy)]
-struct CteLevel {
-    depth: QueryDepth,
-    query_contexts: usize,
-}
-
 struct JoinColumns<'a> {
     join_merges: &'a [ScopeMerge],
     query: &'a Query,
@@ -463,8 +456,7 @@ enum ScopedColumn {
 pub(crate) struct Lowerer {
     index: IndexData,
     file_id: IrFileId,
-    ctes: Vec<CteId>,
-    pending_ctes: Vec<PendingCte>,
+    ctes: CteScopes,
     pending_operator_refs: Vec<PendingOperatorRef>,
     future_ctes: Vec<FutureCtes>,
     scopes: QueryScopes,
@@ -500,7 +492,6 @@ pub(crate) struct Lowerer {
     on_commit_drop: SmallVec<[TableId; 1]>,
     identity: Setting<Identity>,
     search_cycle: Option<SearchCycle>,
-    cte_levels: FxHashMap<CteId, CteLevel>,
     search_cycle_columns: FxHashMap<CteId, usize>,
     unexpanded_columns: FxHashMap<SourceId, usize>,
     preparing: bool,
@@ -797,13 +788,6 @@ struct QualifiedColumn {
 struct GeneratedRefs {
     table: TableId,
     refs: IdxRange<Reference>,
-}
-
-struct PendingCte {
-    id: CteId,
-    with_table: ast::WithTable,
-    depth: QueryDepth,
-    ctes: usize,
 }
 
 struct PendingOperatorRef {
@@ -16317,7 +16301,7 @@ impl Lowerer {
         paren: &ast::ParenSelect,
         recursive_cte: Option<RecursiveCte>,
     ) -> QueryId {
-        let mark = self.ctes.len();
+        let mark = self.ctes.mark();
         if let Some(with_clause) = paren.with_clause() {
             self.lower_with(&with_clause);
         }
@@ -16331,7 +16315,7 @@ impl Lowerer {
     }
 
     fn lower_select(&mut self, ptr: InIrFile<SyntaxNodePtr>, parts: SelectParts) -> QueryId {
-        let mark = self.ctes.len();
+        let mark = self.ctes.mark();
         if let Some(with_clause) = parts.with_clause {
             self.lower_with(&with_clause);
         }
@@ -16417,16 +16401,12 @@ impl Lowerer {
         compound: &ast::CompoundSelect,
         recursive_cte: Option<RecursiveCte>,
     ) -> QueryId {
-        let mark = self.ctes.len();
+        let mark = self.ctes.mark();
         if !compound.is_nested()
             && let Some(with_clause) = compound.leftmost_with_clause()
         {
             self.lower_with(&with_clause);
-            for cte in &self.ctes[mark..] {
-                if let Some(level) = self.cte_levels.get_mut(cte) {
-                    level.depth = level.depth.parent();
-                }
-            }
+            self.ctes.hoist_levels(mark);
         }
         let lhs = compound.lhs().map(|lhs| self.lower_query(lhs));
         if let (Some(recursive), Some(lhs)) = (recursive_cte, lhs)
@@ -16657,7 +16637,7 @@ impl Lowerer {
     }
 
     fn lower_values(&mut self, values: &ast::Values) -> QueryId {
-        let mark = self.ctes.len();
+        let mark = self.ctes.mark();
         if let Some(with_clause) = values.with_clause() {
             self.lower_with(&with_clause);
         }
@@ -16845,7 +16825,7 @@ impl Lowerer {
     }
 
     fn lower_table_query(&mut self, table: &ast::Table) -> QueryId {
-        let mark = self.ctes.len();
+        let mark = self.ctes.mark();
         if let Some(with_clause) = table.with_clause() {
             self.lower_with(&with_clause);
         }
@@ -16930,7 +16910,7 @@ impl Lowerer {
     }
 
     fn lower_delete(&mut self, delete: &ast::Delete) -> QueryId {
-        let mark = self.ctes.len();
+        let mark = self.ctes.mark();
         if let Some(with_clause) = delete.with_clause() {
             self.lower_with(&with_clause);
         }
@@ -16966,7 +16946,7 @@ impl Lowerer {
     }
 
     fn lower_update(&mut self, update: &ast::Update) -> QueryId {
-        let mark = self.ctes.len();
+        let mark = self.ctes.mark();
         if let Some(with_clause) = update.with_clause() {
             self.lower_with(&with_clause);
         }
@@ -17005,7 +16985,7 @@ impl Lowerer {
     }
 
     fn lower_merge(&mut self, merge: &ast::Merge) -> QueryId {
-        let mark = self.ctes.len();
+        let mark = self.ctes.mark();
         if let Some(with_clause) = merge.with_clause() {
             self.lower_with(&with_clause);
         }
@@ -17127,7 +17107,7 @@ impl Lowerer {
     }
 
     fn lower_insert(&mut self, insert: &ast::Insert) -> QueryId {
-        let mark = self.ctes.len();
+        let mark = self.ctes.mark();
         if let Some(with_clause) = insert.with_clause() {
             self.lower_with(&with_clause);
         }
@@ -18256,32 +18236,27 @@ impl Lowerer {
     }
 
     fn lower_recursive_with(&mut self, with_clause: &ast::WithClause) {
-        let start = self.ctes.len();
+        let start = self.index.ctes.next_idx();
         for with_table in with_clause.with_tables() {
             if let Some(id) = self.alloc_cte(&with_table) {
                 self.ctes.push(id);
             }
         }
-        let ctes = self.ctes.len();
+        let ids = self.index.ctes.range_from(start);
+        let ctes = self.ctes.mark();
         let with_tables = with_clause
             .with_tables()
             .filter(|with_table| with_table.name().is_some());
-        for (with_table, &id) in with_tables.zip(&self.ctes[start..]) {
-            self.pending_ctes.push(PendingCte {
+        for (with_table, id) in with_tables.zip(ids) {
+            self.ctes.push_pending(PendingCte {
                 id,
                 with_table,
                 depth: self.scopes.depth(),
                 ctes,
             });
         }
-        for index in start..ctes {
-            let id = self.ctes[index];
-            if let Some(index) = self
-                .pending_ctes
-                .iter()
-                .position(|pending| pending.id == id)
-            {
-                let pending = self.pending_ctes.remove(index);
+        for id in ids {
+            if let Some(pending) = self.ctes.take_pending(id) {
                 self.lower_pending_cte(&pending);
             }
         }
@@ -18304,10 +18279,10 @@ impl Lowerer {
 
     fn lower_pending_cte(&mut self, pending: &PendingCte) {
         let scopes = self.scopes.detach(pending.depth);
-        let ctes = self.ctes.split_off(pending.ctes);
+        let ctes = self.ctes.detach(pending.ctes);
         self.lower_cte_body(pending.id, &pending.with_table, CteKind::Recursive);
         self.scopes.reattach(scopes);
-        self.ctes.extend(ctes);
+        self.ctes.reattach(ctes);
     }
 
     fn alloc_cte(&mut self, with_table: &ast::WithTable) -> Option<CteId> {
@@ -18328,13 +18303,8 @@ impl Lowerer {
             .set_column_owner(columns.range, ColumnOwner::Cte(id));
         self.record_comment(with_table.syntax(), Item::Cte(id));
         self.add_item(cte_name.syntax(), Item::Cte(id));
-        self.cte_levels.insert(
-            id,
-            CteLevel {
-                depth: self.scopes.depth().child(),
-                query_contexts: self.query_contexts.len(),
-            },
-        );
+        self.ctes
+            .set_level(id, self.scopes.depth().child(), self.query_contexts.len());
         Some(id)
     }
 
@@ -19054,9 +19024,8 @@ impl Lowerer {
     }
 
     fn is_nested_cte_ref(&self, cte: CteId) -> bool {
-        self.cte_levels.get(&cte).is_some_and(|level| {
-            self.scopes.depth() > level.depth || self.query_contexts.len() > level.query_contexts
-        })
+        self.ctes
+            .is_nested(cte, self.scopes.depth(), self.query_contexts.len())
     }
 
     fn push_scope(&mut self, query: QueryId) {
@@ -19364,12 +19333,8 @@ impl Lowerer {
             .then(|| self.find_cte(name))
             .flatten();
         if let Some(cte) = cte
-            && let Some(index) = self
-                .pending_ctes
-                .iter()
-                .position(|pending| pending.id == cte)
+            && let Some(pending) = self.ctes.take_pending(cte)
         {
-            let pending = self.pending_ctes.remove(index);
             self.lower_pending_cte(&pending);
         }
         let (kind, resolution, columns) = if let Some(cte) = cte {
@@ -30554,7 +30519,7 @@ impl Lowerer {
 
     fn similar_table(&self, schema: Option<Name>, name: Name, lookup: TableLookup) -> Option<Name> {
         let ctes = (lookup == TableLookup::FromItem && schema.is_none())
-            .then_some(&self.ctes)
+            .then(|| self.ctes.iter())
             .into_iter()
             .flatten()
             .map(|cte| self.index.ctes[*cte].name);
