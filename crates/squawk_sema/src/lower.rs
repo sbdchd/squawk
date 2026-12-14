@@ -27501,9 +27501,27 @@ impl Lowerer {
     }
 
     fn grouping_equality(&self, ty: Ty) -> GroupingEquality {
+        self.grouping_equality_inner(ty, &mut SmallVec::new())
+    }
+
+    fn grouping_equality_inner(
+        &self,
+        ty: Ty,
+        visiting: &mut SmallVec<[Ty; 8]>,
+    ) -> GroupingEquality {
         let Some(ty) = self.index.base_type(ty) else {
             return GroupingEquality::Unknown;
         };
+        if visiting.contains(&ty) {
+            return GroupingEquality::Unknown;
+        }
+        visiting.push(ty);
+        let equality = self.type_grouping_equality(ty, visiting);
+        visiting.pop();
+        equality
+    }
+
+    fn type_grouping_equality(&self, ty: Ty, visiting: &mut SmallVec<[Ty; 8]>) -> GroupingEquality {
         let mut equality = GroupingEquality::Missing;
         for strategy in OperatorStrategy::equality() {
             let Some(access_method) = self.builtin_am(strategy.access_method()) else {
@@ -27521,13 +27539,42 @@ impl Lowerer {
                         if self.overloads().is_pseudo(input)
                             && let Some(element) = self.index.element_type(ty)
                         {
-                            return self.grouping_equality(element);
+                            return self.grouping_equality_inner(element, visiting);
+                        }
+                        if self.overloads().is_record_pseudo(input)
+                            && let Some(columns) = self.ty_columns(ty)
+                        {
+                            return self.columns_grouping_equality(columns, visiting);
                         }
                         return GroupingEquality::Supported;
                     }
                 }
                 DefaultClass::Unknown => equality = GroupingEquality::Unknown,
                 DefaultClass::Missing => {}
+            }
+        }
+        equality
+    }
+
+    fn columns_grouping_equality(
+        &self,
+        columns: &Columns,
+        visiting: &mut SmallVec<[Ty; 8]>,
+    ) -> GroupingEquality {
+        let mut equality = if columns.complete {
+            GroupingEquality::Supported
+        } else {
+            GroupingEquality::Unknown
+        };
+        for column in columns.range {
+            let Some(ty) = self.index.columns[column].ty else {
+                equality = GroupingEquality::Unknown;
+                continue;
+            };
+            match self.grouping_equality_inner(ty, visiting) {
+                GroupingEquality::Missing => return GroupingEquality::Missing,
+                GroupingEquality::Unknown => equality = GroupingEquality::Unknown,
+                GroupingEquality::Supported => {}
             }
         }
         equality
