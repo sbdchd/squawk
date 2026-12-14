@@ -809,6 +809,9 @@ pub(crate) enum SemaError {
     NonIntegerConstant {
         clause: OutputClause,
     },
+    MissingGroupingEquality {
+        ty: TyName,
+    },
     MissingArrayType {
         ty: TyName,
     },
@@ -1853,6 +1856,7 @@ impl SemaError {
             SemaError::InvalidOrdinal { .. } | SemaError::NonIntegerConstant { .. } => {
                 DiagnosticKind::InvalidOrdinal
             }
+            SemaError::MissingGroupingEquality { .. } => DiagnosticKind::TypeMismatch,
             SemaError::MissingArrayType { .. } => DiagnosticKind::MissingArrayType,
             SemaError::PolymorphicDefaultConflict { .. } => DiagnosticKind::TypeMismatch,
             SemaError::NoDefaultOperatorClass { .. } => DiagnosticKind::MissingDefaultOperatorClass,
@@ -3920,6 +3924,13 @@ impl fmt::Display for ErrorMessage<'_> {
                 "access method `{}` does not support unique indexes",
                 n(access_method)
             ),
+            SemaError::MissingGroupingEquality { ty } => {
+                write!(
+                    f,
+                    "type `{}` does not support equality for grouping",
+                    self.ty(ty)
+                )
+            }
             SemaError::InvalidOrdinal { clause, position } => {
                 write!(f, "{clause} position {position} is not in select list")
             }
