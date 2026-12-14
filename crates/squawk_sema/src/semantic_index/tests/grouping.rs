@@ -225,3 +225,119 @@ select null::custom_payload group by 1;
 select array[null::custom_payload] group by 1;
 "), @"no diagnostics");
 }
+
+#[test]
+fn aggregate_and_window_outputs_in_group_by() {
+    assert_snapshot!(check("
+create table t (a int);
+
+select count(*) from t group by 1;
+
+select count(*) as n from t group by n;
+
+select count(*) + 1 as n from t group by ((n));
+
+select row_number() over () from t group by 1;
+
+select rank() over () as n from t group by n;
+
+select row_number() over () + 1 as n from t group by cube (n);
+
+select count(*) as n, rank() over () as r
+from t
+group by grouping sets ((n), (r));
+
+select a, (select sum(t.a)) as n from t group by n;
+
+select count(*) from t group by rollup (1);
+
+create table pair (
+  a int,
+  b int
+);
+
+select (any_value(pair)).* from pair group by 2;
+
+select (any_value(pair) over ()).* from pair group by 1;
+"), @"
+    error: aggregate functions are not allowed in `group by`
+      ╭▸ 
+    4 │ select count(*) from t group by 1;
+      ╰╴                                ━
+    error: aggregate functions are not allowed in `group by`
+      ╭▸ 
+    6 │ select count(*) as n from t group by n;
+      ╰╴                                     ━
+    error: aggregate functions are not allowed in `group by`
+      ╭▸ 
+    8 │ select count(*) + 1 as n from t group by ((n));
+      ╰╴                                           ━
+    error: window functions are not allowed in `group by`
+       ╭▸ 
+    10 │ select row_number() over () from t group by 1;
+       ╰╴                                            ━
+    error: window functions are not allowed in `group by`
+       ╭▸ 
+    12 │ select rank() over () as n from t group by n;
+       ╰╴                                           ━
+    error: window functions are not allowed in `group by`
+       ╭▸ 
+    14 │ select row_number() over () + 1 as n from t group by cube (n);
+       ╰╴                                                           ━
+    error: aggregate functions are not allowed in `group by`
+       ╭▸ 
+    18 │ group by grouping sets ((n), (r));
+       ╰╴                         ━
+    error: window functions are not allowed in `group by`
+       ╭▸ 
+    18 │ group by grouping sets ((n), (r));
+       ╰╴                              ━
+    error: aggregate functions are not allowed in `group by`
+       ╭▸ 
+    20 │ select a, (select sum(t.a)) as n from t group by n;
+       ╰╴                                                 ━
+    error: aggregate functions are not allowed in `group by`
+       ╭▸ 
+    22 │ select count(*) from t group by rollup (1);
+       ╰╴                                        ━
+    error: aggregate functions are not allowed in `group by`
+       ╭▸ 
+    29 │ select (any_value(pair)).* from pair group by 2;
+       ╰╴                                              ━
+    error: window functions are not allowed in `group by`
+       ╭▸ 
+    31 │ select (any_value(pair) over ()).* from pair group by 1;
+       ╰╴                                                      ━
+    ");
+}
+
+#[test]
+fn valid_grouping_output_references() {
+    assert_snapshot!(check("
+create table t (a int);
+
+select count(*) from t order by 1;
+
+select row_number() over () as n from t order by n;
+
+select count(*) as a from t group by a;
+
+select rank() over () as a from t group by a;
+
+select (select count(*) from t) as n group by n;
+
+select (select rank() over () from t limit 1) as n group by 1;
+
+select n from (select count(*) as n from t) s group by 1;
+
+select s.* from (select count(*) as n from t) s group by 1;
+
+select s.* from (select rank() over () as n from t) s group by n;
+
+select a, count(*) from t group by 1;
+
+select a, count(*) from t group by a;
+
+select distinct on (1) count(*) from t order by 1;
+"), @"no diagnostics");
+}

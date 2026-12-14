@@ -552,12 +552,14 @@ pub(crate) struct Lowerer {
 struct StmtScratch {
     column_origins: FxHashMap<ColumnId, ColumnId>,
     percent_type_refs: FxHashSet<RefId>,
+    output_aggregates: FxHashMap<ColumnId, AggregateCallKind>,
 }
 
 impl StmtScratch {
     fn clear(&mut self) {
         self.column_origins.clear();
         self.percent_type_refs.clear();
+        self.output_aggregates.clear();
     }
 }
 
@@ -26256,9 +26258,8 @@ impl Lowerer {
             ),
             UnknownOutputs::ResolveFromContext => (None, None),
         };
-        let mut columns: SmallVec<[Column; 8]> =
+        let mut columns: SmallVec<[SelectTarget; 8]> =
             SmallVec::with_capacity(list.as_ref().map_or(0, |list| list.targets().count()));
-        let mut explicit: SmallVec<[usize; 8]> = SmallVec::new();
         let mut complete = true;
         for target in list.into_iter().flat_map(|list| list.targets()) {
             if let Some(star) = target.star_token() {
@@ -26277,7 +26278,11 @@ impl Lowerer {
                     unexpanded: &self.unexpanded_columns,
                 }
                 .expand_from(SourcePosition::new(0), |column_arena, id| {
-                    columns.push(column_arena[id]);
+                    columns.push(SelectTarget {
+                        column: column_arena[id],
+                        label_kind: TargetLabelKind::Inferred,
+                        aggregate_kind: None,
+                    });
                     index.star_columns.alloc(id);
                 });
                 complete &= from_query.positions().iter().all(|pos| {
@@ -26292,6 +26297,7 @@ impl Lowerer {
             let Some(expr) = target.expr() else {
                 continue;
             };
+            let calls = self.calls.checkpoint();
             if let ast::Expr::FieldExpr(field_expr) = &expr
                 && let Some(star) = field_expr.star_token()
             {
@@ -26299,7 +26305,15 @@ impl Lowerer {
                     complete = false;
                     continue;
                 };
-                columns.extend(expanded.range.iter().map(|id| self.index.columns[id]));
+                let aggregate_kind = self
+                    .calls
+                    .since(calls)
+                    .output_aggregate(self.scopes.depth());
+                columns.extend(expanded.range.iter().map(|id| SelectTarget {
+                    column: self.index.columns[id],
+                    label_kind: TargetLabelKind::Inferred,
+                    aggregate_kind,
+                }));
                 complete &= expanded.complete;
                 continue;
             }
@@ -26318,14 +26332,15 @@ impl Lowerer {
             let Some((column_name, node)) = ColumnName::from_target(&target) else {
                 continue;
             };
+            let aggregate_kind = self
+                .calls
+                .since(calls)
+                .output_aggregate(self.scopes.depth());
             if let Some(record) = record {
                 let ptr = self.ptr(&node);
                 self.record_columns.insert(ptr, record);
             }
             let name = self.output_column_name(&column_name, &node, queries);
-            if target.as_name().is_some() {
-                explicit.push(columns.len());
-            }
             let ColumnType {
                 mut ty,
                 typmod,
@@ -26337,21 +26352,34 @@ impl Lowerer {
                 self.record_unknown_literal(&expr, text);
                 ty = Some(text);
             }
-            columns.push(Column {
-                name,
-                ptr: self.ptr(&node),
-                ty,
-                typmod,
-                collation,
-                merge: None,
+            columns.push(SelectTarget {
+                column: Column {
+                    name,
+                    ptr: self.ptr(&node),
+                    ty,
+                    typmod,
+                    collation,
+                    merge: None,
+                },
+                label_kind: if target.as_name().is_some() {
+                    TargetLabelKind::Explicit
+                } else {
+                    TargetLabelKind::Inferred
+                },
+                aggregate_kind,
             });
         }
-        let range = self.index.columns.alloc_many(columns);
-        let start = range.start().into_raw().into_u32() as usize;
-        for offset in explicit {
-            let id = nth_idx(start + offset);
-            let ptr = self.index.columns[id].ptr;
-            self.add_item_range(ptr.file_range(), Item::Column(id));
+        let range = self
+            .index
+            .columns
+            .alloc_many(columns.iter().map(|target| target.column));
+        for (id, target) in range.iter().zip(columns) {
+            if let TargetLabelKind::Explicit = target.label_kind {
+                self.add_item_range(target.column.ptr.file_range(), Item::Column(id));
+            }
+            if let Some(kind) = target.aggregate_kind {
+                self.stmt.output_aggregates.insert(id, kind);
+            }
         }
         Columns { range, complete }
     }
@@ -26909,6 +26937,9 @@ impl Lowerer {
                 column,
             },
         );
+        if clause == OutputClause::GroupBy {
+            self.check_grouping_output(column, literal.syntax());
+        }
         self.index.columns[column].ty
     }
 
@@ -26943,7 +26974,22 @@ impl Lowerer {
             }
         };
         self.add_ref(name, ReferenceKind::Column, name_ref.syntax(), resolution);
+        if clause == OutputClause::GroupBy
+            && let Resolution::Column { column, .. } = resolution
+        {
+            self.check_grouping_output(column, name_ref.syntax());
+        }
         self.resolution_type(resolution)
+    }
+
+    fn check_grouping_output(&mut self, column: ColumnId, node: &SyntaxNode) {
+        let context = ExprContext::GroupBy;
+        let error = match self.stmt.output_aggregates.get(&column) {
+            Some(AggregateCallKind::Aggregate) => SemaError::MisplacedAggregate { context },
+            Some(AggregateCallKind::Window) => SemaError::MisplacedWindow { context },
+            None => return,
+        };
+        self.push_error(node, error);
     }
 
     fn lower_sql_value_function(
@@ -32170,6 +32216,17 @@ enum AggregateCallKind {
     Window,
 }
 
+enum TargetLabelKind {
+    Explicit,
+    Inferred,
+}
+
+struct SelectTarget {
+    column: Column,
+    label_kind: TargetLabelKind,
+    aggregate_kind: Option<AggregateCallKind>,
+}
+
 #[derive(Clone, Copy)]
 struct AggregateCall {
     kind: AggregateCallKind,
@@ -32231,6 +32288,13 @@ struct CallsSince<'a> {
 }
 
 impl<'a> CallsSince<'a> {
+    fn output_aggregate(self, depth: QueryDepth) -> Option<AggregateCallKind> {
+        self.aggregates_at(depth)
+            .find(|call| call.kind == AggregateCallKind::Aggregate)
+            .or_else(|| self.aggregates_at(depth).next())
+            .map(|call| call.kind)
+    }
+
     fn aggregates_at(self, depth: QueryDepth) -> impl Iterator<Item = &'a AggregateCall> {
         self.aggregates
             .iter()
