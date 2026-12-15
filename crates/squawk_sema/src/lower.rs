@@ -90,6 +90,40 @@ use crate::{
     pg_bool, pg_float, pg_int, pg_json, pg_names, pg_numeric, pg_uuid,
 };
 
+#[derive(Clone, Copy, PartialEq, Eq)]
+enum GroupingEquality {
+    Supported,
+    Missing,
+    Unknown,
+}
+
+#[derive(Clone, Copy)]
+enum OperatorStrategy {
+    BtreeEqual,
+    HashEqual,
+}
+
+impl OperatorStrategy {
+    fn equality() -> [Self; 2] {
+        [Self::BtreeEqual, Self::HashEqual]
+    }
+
+    fn access_method(self) -> BuiltinAm {
+        match self {
+            Self::BtreeEqual => BuiltinAm::Btree,
+            Self::HashEqual => BuiltinAm::Hash,
+        }
+    }
+
+    fn number(self) -> u16 {
+        // https://github.com/postgres/postgres/blob/master/src/include/access/stratnum.h
+        match self {
+            Self::BtreeEqual => 3,
+            Self::HashEqual => 1,
+        }
+    }
+}
+
 impl Lowerer {
     pub(crate) fn new(mut index: IndexData) -> Lowerer {
         let known = WellKnownNames {
@@ -518,12 +552,14 @@ pub(crate) struct Lowerer {
 struct StmtScratch {
     column_origins: FxHashMap<ColumnId, ColumnId>,
     percent_type_refs: FxHashSet<RefId>,
+    output_aggregates: FxHashMap<ColumnId, AggregateCallKind>,
 }
 
 impl StmtScratch {
     fn clear(&mut self) {
         self.column_origins.clear();
         self.percent_type_refs.clear();
+        self.output_aggregates.clear();
     }
 }
 
@@ -25123,6 +25159,16 @@ impl Lowerer {
     }
 
     fn family_has_equality(&self, family: OperatorFamilyId, left: Ty, right: Ty) -> bool {
+        self.family_has_operator(family, OperatorStrategy::BtreeEqual, left, right)
+    }
+
+    fn family_has_operator(
+        &self,
+        family: OperatorFamilyId,
+        strategy: OperatorStrategy,
+        left: Ty,
+        right: Ty,
+    ) -> bool {
         let classes = self
             .index
             .operator_classes
@@ -25136,8 +25182,9 @@ impl Lowerer {
             .any(|owner| {
                 self.index.operator_family_members.get(owner).any(|id| {
                     let member = &self.index.operator_family_members[id];
-                    member.kind == MemberKind::Operator
-                        && member.number == Some(3)
+                    !self.dropped.operator_family_members.contains(&id)
+                        && member.kind == MemberKind::Operator
+                        && member.number == Some(strategy.number())
                         && member.operands.left == Operand::Ty(left)
                         && member.operands.right == Operand::Ty(right)
                 })
@@ -26211,9 +26258,8 @@ impl Lowerer {
             ),
             UnknownOutputs::ResolveFromContext => (None, None),
         };
-        let mut columns: SmallVec<[Column; 8]> =
+        let mut columns: SmallVec<[SelectTarget; 8]> =
             SmallVec::with_capacity(list.as_ref().map_or(0, |list| list.targets().count()));
-        let mut explicit: SmallVec<[usize; 8]> = SmallVec::new();
         let mut complete = true;
         for target in list.into_iter().flat_map(|list| list.targets()) {
             if let Some(star) = target.star_token() {
@@ -26232,7 +26278,11 @@ impl Lowerer {
                     unexpanded: &self.unexpanded_columns,
                 }
                 .expand_from(SourcePosition::new(0), |column_arena, id| {
-                    columns.push(column_arena[id]);
+                    columns.push(SelectTarget {
+                        column: column_arena[id],
+                        label_kind: TargetLabelKind::Inferred,
+                        aggregate_kind: None,
+                    });
                     index.star_columns.alloc(id);
                 });
                 complete &= from_query.positions().iter().all(|pos| {
@@ -26247,6 +26297,7 @@ impl Lowerer {
             let Some(expr) = target.expr() else {
                 continue;
             };
+            let calls = self.calls.checkpoint();
             if let ast::Expr::FieldExpr(field_expr) = &expr
                 && let Some(star) = field_expr.star_token()
             {
@@ -26254,7 +26305,15 @@ impl Lowerer {
                     complete = false;
                     continue;
                 };
-                columns.extend(expanded.range.iter().map(|id| self.index.columns[id]));
+                let aggregate_kind = self
+                    .calls
+                    .since(calls)
+                    .output_aggregate(self.scopes.depth());
+                columns.extend(expanded.range.iter().map(|id| SelectTarget {
+                    column: self.index.columns[id],
+                    label_kind: TargetLabelKind::Inferred,
+                    aggregate_kind,
+                }));
                 complete &= expanded.complete;
                 continue;
             }
@@ -26273,14 +26332,15 @@ impl Lowerer {
             let Some((column_name, node)) = ColumnName::from_target(&target) else {
                 continue;
             };
+            let aggregate_kind = self
+                .calls
+                .since(calls)
+                .output_aggregate(self.scopes.depth());
             if let Some(record) = record {
                 let ptr = self.ptr(&node);
                 self.record_columns.insert(ptr, record);
             }
             let name = self.output_column_name(&column_name, &node, queries);
-            if target.as_name().is_some() {
-                explicit.push(columns.len());
-            }
             let ColumnType {
                 mut ty,
                 typmod,
@@ -26292,21 +26352,34 @@ impl Lowerer {
                 self.record_unknown_literal(&expr, text);
                 ty = Some(text);
             }
-            columns.push(Column {
-                name,
-                ptr: self.ptr(&node),
-                ty,
-                typmod,
-                collation,
-                merge: None,
+            columns.push(SelectTarget {
+                column: Column {
+                    name,
+                    ptr: self.ptr(&node),
+                    ty,
+                    typmod,
+                    collation,
+                    merge: None,
+                },
+                label_kind: if target.as_name().is_some() {
+                    TargetLabelKind::Explicit
+                } else {
+                    TargetLabelKind::Inferred
+                },
+                aggregate_kind,
             });
         }
-        let range = self.index.columns.alloc_many(columns);
-        let start = range.start().into_raw().into_u32() as usize;
-        for offset in explicit {
-            let id = nth_idx(start + offset);
-            let ptr = self.index.columns[id].ptr;
-            self.add_item_range(ptr.file_range(), Item::Column(id));
+        let range = self
+            .index
+            .columns
+            .alloc_many(columns.iter().map(|target| target.column));
+        for (id, target) in range.iter().zip(columns) {
+            if let TargetLabelKind::Explicit = target.label_kind {
+                self.add_item_range(target.column.ptr.file_range(), Item::Column(id));
+            }
+            if let Some(kind) = target.aggregate_kind {
+                self.stmt.output_aggregates.insert(id, kind);
+            }
         }
         Columns { range, complete }
     }
@@ -26810,25 +26883,26 @@ impl Lowerer {
         expr: &ast::Expr,
         outputs: &Columns,
         clause: OutputClause,
-    ) {
+    ) -> Option<Ty> {
         if let ast::Expr::NameRef(name_ref) = expr {
-            self.lower_output_name(name_ref, outputs, clause);
+            self.lower_output_name(name_ref, outputs, clause)
         } else if let ast::Expr::Literal(literal) = expr
             && let Some(ast::LitKind::IntNumber(token)) = literal.kind()
         {
-            self.lower_output_ordinal(literal, &token, outputs, clause);
+            self.lower_output_ordinal(literal, &token, outputs, clause)
         } else if let ast::Expr::Literal(literal) = expr
             && is_non_integer_constant(literal)
         {
             self.push_error(literal.syntax(), SemaError::NonIntegerConstant { clause });
             self.lower_expr(expr);
+            None
         } else if let ast::Expr::ParenExpr(paren) = expr
             && paren.select_variant().is_none()
             && let Some(inner) = paren.expr()
         {
-            self.lower_expr_with_outputs(&inner, outputs, clause);
+            self.lower_expr_with_outputs(&inner, outputs, clause)
         } else {
-            self.lower_expr(expr);
+            self.lower_expr(expr)
         }
     }
 
@@ -26838,15 +26912,12 @@ impl Lowerer {
         token: &SyntaxToken,
         outputs: &Columns,
         clause: OutputClause,
-    ) {
-        let Some(position) = literal
+    ) -> Option<Ty> {
+        let position = literal
             .integer_value_u64()
-            .and_then(|value| usize::try_from(value).ok())
-        else {
-            return;
-        };
+            .and_then(|value| usize::try_from(value).ok())?;
         if !outputs.complete {
-            return;
+            return None;
         }
         let Some(column) = position
             .checked_sub(1)
@@ -26854,7 +26925,7 @@ impl Lowerer {
         else {
             let error = SemaError::InvalidOrdinal { clause, position };
             self.push_error(literal.syntax(), error);
-            return;
+            return None;
         };
         let name = self.intern(token.text());
         self.add_ref(
@@ -26866,6 +26937,10 @@ impl Lowerer {
                 column,
             },
         );
+        if clause == OutputClause::GroupBy {
+            self.check_grouping_output(column, literal.syntax());
+        }
+        self.index.columns[column].ty
     }
 
     fn lower_output_name(
@@ -26873,10 +26948,8 @@ impl Lowerer {
         name_ref: &ast::NameRef,
         outputs: &Columns,
         clause: OutputClause,
-    ) {
-        let Some(name) = self.name_ref_name(name_ref) else {
-            return;
-        };
+    ) -> Option<Ty> {
+        let name = self.name_ref_name(name_ref)?;
         let output = self
             .find_column_in(outputs.range, name)
             .map(|column| Resolution::Column {
@@ -26892,15 +26965,31 @@ impl Lowerer {
                 } => output,
                 NameResolution { kind, resolution } => {
                     self.add_ref(name, kind, name_ref.syntax(), resolution);
-                    return;
+                    return self.resolution_type(resolution);
                 }
             },
             (_, None) => {
-                self.add_name_ref(name, name_ref.syntax());
-                return;
+                let resolution = self.add_name_ref(name, name_ref.syntax());
+                return self.resolution_type(resolution);
             }
         };
         self.add_ref(name, ReferenceKind::Column, name_ref.syntax(), resolution);
+        if clause == OutputClause::GroupBy
+            && let Resolution::Column { column, .. } = resolution
+        {
+            self.check_grouping_output(column, name_ref.syntax());
+        }
+        self.resolution_type(resolution)
+    }
+
+    fn check_grouping_output(&mut self, column: ColumnId, node: &SyntaxNode) {
+        let context = ExprContext::GroupBy;
+        let error = match self.stmt.output_aggregates.get(&column) {
+            Some(AggregateCallKind::Aggregate) => SemaError::MisplacedAggregate { context },
+            Some(AggregateCallKind::Window) => SemaError::MisplacedWindow { context },
+            None => return,
+        };
+        self.push_error(node, error);
     }
 
     fn lower_sql_value_function(
@@ -27457,21 +27546,122 @@ impl Lowerer {
         }
     }
 
+    fn grouping_equality(&self, ty: Ty) -> GroupingEquality {
+        self.grouping_equality_inner(ty, &mut SmallVec::new())
+    }
+
+    fn grouping_equality_inner(
+        &self,
+        ty: Ty,
+        visiting: &mut SmallVec<[Ty; 8]>,
+    ) -> GroupingEquality {
+        let Some(ty) = self.index.base_type(ty) else {
+            return GroupingEquality::Unknown;
+        };
+        if visiting.contains(&ty) {
+            return GroupingEquality::Unknown;
+        }
+        visiting.push(ty);
+        let equality = self.type_grouping_equality(ty, visiting);
+        visiting.pop();
+        equality
+    }
+
+    fn type_grouping_equality(&self, ty: Ty, visiting: &mut SmallVec<[Ty; 8]>) -> GroupingEquality {
+        let mut equality = GroupingEquality::Missing;
+        for strategy in OperatorStrategy::equality() {
+            let Some(access_method) = self.builtin_am(strategy.access_method()) else {
+                equality = GroupingEquality::Unknown;
+                continue;
+            };
+            match self.default_operator_class(access_method, ty) {
+                DefaultClass::Found(class) => {
+                    let class = &self.index.operator_classes[class];
+                    let (Some(input), Some(family)) = (class.ty, class.family) else {
+                        equality = GroupingEquality::Unknown;
+                        continue;
+                    };
+                    if self.family_has_operator(family, strategy, input, input) {
+                        if self.overloads().is_pseudo(input)
+                            && let Some(element) = self.index.element_type(ty)
+                        {
+                            return self.grouping_equality_inner(element, visiting);
+                        }
+                        if self.overloads().is_record_pseudo(input)
+                            && let Some(columns) = self.ty_columns(ty)
+                        {
+                            return self.columns_grouping_equality(columns, visiting);
+                        }
+                        return GroupingEquality::Supported;
+                    }
+                }
+                DefaultClass::Unknown => equality = GroupingEquality::Unknown,
+                DefaultClass::Missing => {}
+            }
+        }
+        equality
+    }
+
+    fn columns_grouping_equality(
+        &self,
+        columns: &Columns,
+        visiting: &mut SmallVec<[Ty; 8]>,
+    ) -> GroupingEquality {
+        let mut equality = if columns.complete {
+            GroupingEquality::Supported
+        } else {
+            GroupingEquality::Unknown
+        };
+        for column in columns.range {
+            let Some(ty) = self.index.columns[column].ty else {
+                equality = GroupingEquality::Unknown;
+                continue;
+            };
+            match self.grouping_equality_inner(ty, visiting) {
+                GroupingEquality::Missing => return GroupingEquality::Missing,
+                GroupingEquality::Unknown => equality = GroupingEquality::Unknown,
+                GroupingEquality::Supported => {}
+            }
+        }
+        equality
+    }
+
+    fn lower_grouping_expr(&mut self, expr: &ast::Expr, outputs: &Columns) {
+        if let ast::Expr::TupleExpr(tuple) = expr.unparen()
+            && tuple.row_token().is_none()
+        {
+            for expr in tuple.exprs() {
+                self.lower_grouping_expr(&expr, outputs);
+            }
+            return;
+        }
+        if let Some(ty) = self.lower_expr_with_outputs(expr, outputs, OutputClause::GroupBy)
+            && self.grouping_equality(ty) == GroupingEquality::Missing
+        {
+            self.push_error(
+                expr.syntax(),
+                SemaError::MissingGroupingEquality {
+                    ty: self.index.ty_name(ty),
+                },
+            );
+        }
+    }
+
     fn lower_group_by(&mut self, group_by: &ast::GroupBy, outputs: &Columns) {
         match group_by {
             ast::GroupBy::GroupingExpr(grouping) => {
                 if let Some(expr) = grouping.expr() {
-                    self.lower_expr_with_outputs(&expr, outputs, OutputClause::GroupBy);
+                    self.lower_grouping_expr(&expr, outputs);
                 }
             }
             ast::GroupBy::GroupingRollup(rollup) => {
                 for expr in rollup.exprs() {
-                    self.lower_expr_with_outputs(&expr, outputs, OutputClause::GroupBy);
+                    self.lower_grouping_expr(&expr, outputs);
                 }
             }
             ast::GroupBy::GroupingCube(cube) => {
                 for expr in cube.exprs() {
-                    self.lower_expr_with_outputs(&expr, outputs, OutputClause::GroupBy);
+                    self.lower_grouping_expr(&expr, outputs);
                 }
             }
             ast::GroupBy::GroupingSets(sets) => {
@@ -32026,6 +32216,17 @@ enum AggregateCallKind {
     Window,
 }
 
+enum TargetLabelKind {
+    Explicit,
+    Inferred,
+}
+
+struct SelectTarget {
+    column: Column,
+    label_kind: TargetLabelKind,
+    aggregate_kind: Option<AggregateCallKind>,
+}
+
 #[derive(Clone, Copy)]
 struct AggregateCall {
     kind: AggregateCallKind,
@@ -32087,6 +32288,13 @@ struct CallsSince<'a> {
 }
 
 impl<'a> CallsSince<'a> {
+    fn output_aggregate(self, depth: QueryDepth) -> Option<AggregateCallKind> {
+        self.aggregates_at(depth)
+            .find(|call| call.kind == AggregateCallKind::Aggregate)
+            .or_else(|| self.aggregates_at(depth).next())
+            .map(|call| call.kind)
+    }
+
     fn aggregates_at(self, depth: QueryDepth) -> impl Iterator<Item = &'a AggregateCall> {
         self.aggregates
             .iter()

@@ -26,6 +26,7 @@ mod floats;
 mod foreign_data;
 mod function_overloads;
 mod functions;
+mod grouping;
 mod indexes;
 mod inheritance;
 mod insert;
