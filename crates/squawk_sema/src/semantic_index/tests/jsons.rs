@@ -7,19 +7,19 @@ fn invalid_json_cast() {
     assert_snapshot!(check(r#"
 select '{"a": 1,}'::json, ''::jsonb, '[1 2]'::json, '{"a": tru}'::jsonb;
 "#), @r#"
-    error: invalid input value for type `json`
+    error: invalid JSON syntax for type `json`
       ╭▸ 
     2 │ select '{"a": 1,}'::json, ''::jsonb, '[1 2]'::json, '{"a": tru}'::jsonb;
       ╰╴       ━━━━━━━━━━━
-    error: invalid input value for type `jsonb`
+    error: invalid JSON syntax for type `jsonb`
       ╭▸ 
     2 │ select '{"a": 1,}'::json, ''::jsonb, '[1 2]'::json, '{"a": tru}'::jsonb;
       ╰╴                          ━━
-    error: invalid input value for type `json`
+    error: invalid JSON syntax for type `json`
       ╭▸ 
     2 │ select '{"a": 1,}'::json, ''::jsonb, '[1 2]'::json, '{"a": tru}'::jsonb;
       ╰╴                                     ━━━━━━━
-    error: invalid input value for type `jsonb`
+    error: invalid JSON syntax for type `jsonb`
       ╭▸ 
     2 │ select '{"a": 1,}'::json, ''::jsonb, '[1 2]'::json, '{"a": tru}'::jsonb;
       ╰╴                                                    ━━━━━━━━━━━━
@@ -39,7 +39,7 @@ select
       ╭▸ 
     3 │   '["a", "\u0000"]'::jsonb,
       ╰╴          ━━━━━━
-    error: invalid input value for type `jsonb`
+    error: invalid Unicode surrogate `\ud800` for type `jsonb`
       ╭▸ 
     4 │   '{"a": "\ud800"}'::jsonb,
       ╰╴          ━━━━━━
@@ -97,7 +97,7 @@ select *
 from t
 where b = '[1,]' or b in ('{}', 'x');
 "#), @r#"
-    error: invalid input value for type `json`
+    error: invalid JSON syntax for type `json`
       ╭▸ 
     7 │ insert into t values ('{', '["\u0000"]');
       ╰╴                      ━━━
@@ -105,11 +105,11 @@ where b = '[1,]' or b in ('{}', 'x');
       ╭▸ 
     7 │ insert into t values ('{', '["\u0000"]');
       ╰╴                              ━━━━━━
-    error: invalid input value for type `jsonb`
+    error: invalid JSON syntax for type `jsonb`
        ╭▸ 
     10 │ where b = '[1,]' or b in ('{}', 'x');
        ╰╴          ━━━━━━
-    error: invalid input value for type `jsonb`
+    error: invalid JSON syntax for type `jsonb`
        ╭▸ 
     10 │ where b = '[1,]' or b in ('{}', 'x');
        ╰╴                                ━━━

@@ -88,7 +88,7 @@ create trigger "TR" after insert on t for each row execute function f();
 create trigger tr after insert on u for each row execute function f();
 create or replace trigger tr after insert on t for each row execute function f();
 "#), @"
-    error: trigger `tr` for relation `t` already exists
+    error: trigger `tr` on `t` already exists
       ╭▸ 
     6 │ create trigger tr after insert on t for each row execute function f();
       ╰╴               ━━
@@ -179,7 +179,7 @@ alter trigger missing on t depends on extension missing_ext;
       ╭▸ 
     7 │ alter trigger tr on t rename to tr3;
       ╰╴              ━━
-    error: trigger `other` for relation `t` already exists
+    error: trigger `other` on `t` already exists
       ╭▸ 
     8 │ alter trigger tr2 on t rename to other;
       ╰╴                                 ━━━━━
@@ -202,7 +202,7 @@ create function f() returns trigger language plpgsql as 'begin return new; end';
 create constraint trigger tr after insert on t for each row execute function f();
 create or replace trigger tr after insert on t for each row execute function f();
 "), @"
-    error: trigger `tr` for relation `t` is a constraint trigger
+    error: trigger `tr` on `t` is a constraint trigger
       ╭▸ 
     5 │ create or replace trigger tr after insert on t for each row execute function f();
       ╰╴                          ━━
@@ -354,7 +354,7 @@ alter table p2 enable trigger renamed;
        ╭▸ 
     20 │ alter table p2 disable trigger stmt_trg;
        ╰╴                               ━━━━━━━━
-    error: trigger `row_trg` for relation `p2` already exists
+    error: trigger `row_trg` on `p2` already exists
        ╭▸ 
     21 │ create trigger row_trg
        ╰╴               ━━━━━━━

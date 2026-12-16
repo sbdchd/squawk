@@ -353,13 +353,13 @@ create table u () inherits (t);
 alter table t inherit u;
 alter table t inherit t;
 "), @"
-    error: circular inheritance
+    error: `t` cannot inherit from `u`
       ╭▸ 
     4 │ alter table t inherit u;
       │                       ━
       │
       ╰ note: `u` is already a child of `t`
-    error: circular inheritance
+    error: `t` cannot inherit from `t`
       ╭▸ 
     5 │ alter table t inherit t;
       │                       ━

@@ -13198,9 +13198,12 @@ impl Lowerer {
             return false;
         }
         if new.range.len() < old.range.len() {
+            let error = SemaError::ViewDropColumns {
+                view: self.index.tables[view].name,
+            };
             match create_view.query() {
-                Some(query) => self.push_error(query.syntax(), SemaError::ViewDropColumns),
-                None => self.push_error(create_view.syntax(), SemaError::ViewDropColumns),
+                Some(query) => self.push_error(query.syntax(), error),
+                None => self.push_error(create_view.syntax(), error),
             }
             return true;
         }
@@ -14080,7 +14083,8 @@ impl Lowerer {
         let (range, error) = match pg_json::check_json(value.text(), ty) {
             Ok(()) => return,
             Err(JsonInputError::InvalidSyntax { range }) => {
-                (range, SemaError::InvalidJsonValue { ty })
+                let escape = range.map(|range| self.intern(&value.text()[range]));
+                (range, SemaError::InvalidJsonValue { ty, escape })
             }
             Err(JsonInputError::UnsupportedEscape { range }) => {
                 (Some(range), SemaError::UnsupportedJsonEscape)
@@ -31747,6 +31751,7 @@ impl Lowerer {
 
     fn check_function_replacement(&mut self, existing: FunctionId, new: &Replacement) -> bool {
         let Function {
+            name: function,
             ret: old_ret,
             returns: old_returns,
             params: old_params,
@@ -31757,6 +31762,7 @@ impl Lowerer {
             && (old_ret != new_ret || old_returns != new.returns)
         {
             let error = SemaError::ReplaceFunctionReturnType {
+                function,
                 from: ErrorReturnType {
                     ty: self.index.ty_name(old_ret),
                     kind: old_returns,
@@ -31773,7 +31779,10 @@ impl Lowerer {
             return false;
         }
         if let Some(renamed) = self.renamed_input_param(old_params, new.params) {
-            let error = SemaError::ReplaceFunctionParamName { name: renamed.name };
+            let error = SemaError::ReplaceFunctionParamName {
+                function,
+                name: renamed.name,
+            };
             match renamed.new_param {
                 Some(id) => self.push_error_ptr(self.index.params[id].ptr, error),
                 None => self.push_error(new.segment.syntax(), error),
@@ -31783,7 +31792,7 @@ impl Lowerer {
         if self.default_param_count(new.params) < self.default_param_count(old_params) {
             self.push_error(
                 new.segment.syntax(),
-                SemaError::ReplaceFunctionRemovesDefaults,
+                SemaError::ReplaceFunctionRemovesDefaults { function },
             );
             return false;
         }

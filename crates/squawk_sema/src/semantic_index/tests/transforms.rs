@@ -62,23 +62,23 @@ create transform for t language plpython3u (from sql with function from_t(intern
 drop function from_t(internal) cascade;
 drop transform for t language plpython3u;
 "), @"
-    error: transform for type `t` language `plpython3u` already exists
+    error: transform for type `t` and language `plpython3u` already exists
       ╭▸ 
     7 │ create transform for t language plpython3u (from sql with function from_t(internal));
       ╰╴                     ━
-    error: cannot find transform for type `t` language `plpython3u`
+    error: cannot find transform for type `t` and language `plpython3u`
        ╭▸ 
     11 │ drop transform for t language plpython3u;
        ╰╴                   ━
-    error: cannot find transform for type `t` language `plpython3u`
+    error: cannot find transform for type `t` and language `plpython3u`
        ╭▸ 
     12 │ comment on transform for t language plpython3u is 'c';
        ╰╴           ━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━
-    error: cannot find transform for type `t` language `plpython3u`
+    error: cannot find transform for type `t` and language `plpython3u`
        ╭▸ 
     16 │ drop transform for t language plpython3u;
        ╰╴                   ━
-    error: cannot find transform for type `t` language `plpython3u`
+    error: cannot find transform for type `t` and language `plpython3u`
        ╭▸ 
     19 │ drop transform for t language plpython3u;
        ╰╴                   ━

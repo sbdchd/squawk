@@ -441,7 +441,7 @@ select b from v;
 create or replace view v as select a, b, 'x' as c from t;
 select c from v;
 "), @"
-    error: cannot drop columns from view
+    error: cannot drop columns from view `v`
       ╭▸ 
     4 │ create or replace view v as select a from t;
       ╰╴                            ━━━━━━━━━━━━━━━
@@ -799,13 +799,13 @@ create view vq as select x.b from t as x where x.b is not null;
 alter table t rename column b to bb;
 alter table t alter column bb type int;
 "), @"
-    error: cannot alter type of a column used by a view or rule
+    error: cannot alter type of column `a` because other objects depend on it
       ╭▸ 
     4 │ alter table t alter column a type text;
       │                            ━
       │
       ╰ note: view `v` depends on column `a`
-    error: cannot alter type of a column used by a view or rule
+    error: cannot alter type of column `bb` because other objects depend on it
       ╭▸ 
     8 │ alter table t alter column bb type int;
       │                            ━━
@@ -974,7 +974,7 @@ create view v2 as select 1;
       │
       ├ note: view `v` depends on column `a`
       ╰ hint: use `drop column ... cascade` to drop the dependent objects too
-    error: cannot alter type of a column used by a view or rule
+    error: cannot alter type of column `a` because other objects depend on it
       ╭▸ 
     6 │ alter table u alter column a type bigint;
       │                            ━

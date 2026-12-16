@@ -67,7 +67,7 @@ create policy p on t;
 create policy "P" on t;
 create policy p on u;
 "#), @"
-    error: policy `p` for table `t` already exists
+    error: policy `p` on `t` already exists
       ╭▸ 
     5 │ create policy p on t;
       ╰╴              ━
@@ -131,7 +131,7 @@ drop policy p3 on t;
       ╭▸ 
     6 │ alter policy p on t to a, public, missing_role using (a > 0) with check (zz > 0);
       ╰╴                                                                         ━━
-    error: policy `p2` for table `t` already exists
+    error: policy `p2` on `t` already exists
       ╭▸ 
     7 │ alter policy p on t rename to p2;
       ╰╴                              ━━

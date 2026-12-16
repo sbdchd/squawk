@@ -613,11 +613,11 @@ SOURCE_FILE@0..973
     SEMICOLON@971..972 ";"
   WHITESPACE@972..973 "\n"
 
-error[syntax-error]: missing semicolon after statement
+error[syntax-error]: expected `;` after statement
   ╭▸ 
 6 │   insert into t values (2)
   ╰╴                          ━
-error[syntax-error]: missing semicolon after statement
+error[syntax-error]: expected `;` after statement
    ╭▸ 
 13 │   insert into t values (1)
    ╰╴                          ━

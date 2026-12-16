@@ -4,7 +4,7 @@ use crate::plpgsql::PlpgsqlReturns;
 use crate::quote::is_keyword_in;
 use crate::{SyntaxNode, SyntaxToken, ast, match_ast, syntax_error::SyntaxError, validation};
 use squawk_parser::SyntaxKind::*;
-use squawk_rowan::{TextRange, WalkEvent};
+use squawk_rowan::WalkEvent;
 
 pub(crate) fn validate(root: &SyntaxNode, returns: PlpgsqlReturns, acc: &mut Vec<SyntaxError>) {
     validation::validate_with(root, acc, |node, acc| validate_node(node, returns, acc));
@@ -95,10 +95,7 @@ fn validate_plpgsql_block(it: &ast::PlpgsqlBlock, acc: &mut Vec<SyntaxError>) {
     {
         return;
     }
-    acc.push(SyntaxError::new(
-        "missing semicolon after block",
-        TextRange::empty(it.syntax().text_range().end()),
-    ));
+    acc.push(validation::missing_semicolon(it.syntax(), "block"));
 }
 
 fn validate_print_strict_params(

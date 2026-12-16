@@ -657,6 +657,7 @@ pub(crate) enum SemaError {
     },
     InvalidJsonValue {
         ty: JsonType,
+        escape: Option<Name>,
     },
     UnsupportedJsonEscape,
     NumericValueOutOfRange {
@@ -929,7 +930,9 @@ pub(crate) enum SemaError {
     TransitionRowVariable {
         row_range: TextRange,
     },
-    ViewDropColumns,
+    ViewDropColumns {
+        view: Name,
+    },
     ViewColumnRenamed {
         from: Name,
         to: Name,
@@ -946,13 +949,17 @@ pub(crate) enum SemaError {
         to: Name,
     },
     ReplaceFunctionReturnType {
+        function: Name,
         from: ErrorReturnType,
         to: ErrorReturnType,
     },
     ReplaceFunctionParamName {
+        function: Name,
         name: Name,
     },
-    ReplaceFunctionRemovesDefaults,
+    ReplaceFunctionRemovesDefaults {
+        function: Name,
+    },
     UniqueMissingPartitionColumn {
         kind: UniqueKind,
         table: Name,
@@ -1757,7 +1764,7 @@ impl SemaError {
             | SemaError::TransitionRowVariable { .. } => DiagnosticKind::FeatureNotSupported,
             SemaError::GeneratedColumnReference { .. } => DiagnosticKind::InvalidColumnReference,
             SemaError::ColumnRenameSkipsChildren { .. }
-            | SemaError::ViewDropColumns
+            | SemaError::ViewDropColumns { .. }
             | SemaError::ViewColumnRenamed { .. }
             | SemaError::ViewColumnTypeChanged { .. }
             | SemaError::ViewColumnCollationChanged { .. }
@@ -1768,7 +1775,9 @@ impl SemaError {
             }
             SemaError::ReplaceFunctionReturnType { .. }
             | SemaError::ReplaceFunctionParamName { .. }
-            | SemaError::ReplaceFunctionRemovesDefaults => DiagnosticKind::IncompatibleReplacement,
+            | SemaError::ReplaceFunctionRemovesDefaults { .. } => {
+                DiagnosticKind::IncompatibleReplacement
+            }
             SemaError::UniqueMissingPartitionColumn { .. }
             | SemaError::UniqueOnExpressionPartitionKey { .. } => {
                 DiagnosticKind::InvalidTableDefinition
@@ -2529,7 +2538,7 @@ impl SemaError {
             } => Some("use `alter type` instead"),
             SemaError::ReplaceFunctionReturnType { .. }
             | SemaError::ReplaceFunctionParamName { .. }
-            | SemaError::ReplaceFunctionRemovesDefaults => {
+            | SemaError::ReplaceFunctionRemovesDefaults { .. } => {
                 Some("drop the existing function first, then create it again")
             }
             SemaError::ViewColumnRenamed { rename: None, .. } => {
@@ -2644,7 +2653,6 @@ impl SemaError {
             SemaError::TransitionRowVariable { .. } => {
                 Some("row variable naming in the `referencing` clause is not supported")
             }
-            SemaError::ViewDropColumns => Some("cannot drop columns from view"),
             SemaError::SetofOperatorArg => Some("`setof` is not allowed for operator arguments"),
             _ => None,
         }
@@ -3182,7 +3190,6 @@ impl fmt::Display for ErrorMessage<'_> {
             | SemaError::OrdinalityColumnDefList { .. }
             | SemaError::DuplicateColumnDefList
             | SemaError::TransitionRowVariable { .. }
-            | SemaError::ViewDropColumns
             | SemaError::SetofOperatorArg
             | SemaError::NoConflictArbiter { .. }
             | SemaError::DeferrableConflictArbiter
@@ -3265,7 +3272,7 @@ impl fmt::Display for ErrorMessage<'_> {
             }
             SemaError::GeneratedColumnReference { column } => write!(
                 f,
-                "cannot use generated column `{}` in column generation expression",
+                "cannot use generated column `{}` in a generation expression",
                 n(column)
             ),
             SemaError::WindowWithoutOver { name, .. } => {
@@ -3328,38 +3335,31 @@ impl fmt::Display for ErrorMessage<'_> {
                 }
                 f.write_str(" already exists")
             }
-            SemaError::DuplicatePolicy { name, table } => write!(
-                f,
-                "policy `{}` for table `{}` already exists",
-                n(name),
-                n(table)
-            ),
-            SemaError::DuplicateTrigger { name, table } => write!(
-                f,
-                "trigger `{}` for relation `{}` already exists",
-                n(name),
-                n(table)
-            ),
-            SemaError::DuplicateRule { name, table } => write!(
-                f,
-                "rule `{}` for relation `{}` already exists",
-                n(name),
-                n(table)
-            ),
+            SemaError::DuplicatePolicy { name, table } => {
+                write!(f, "policy `{}` on `{}` already exists", n(name), n(table))
+            }
+            SemaError::DuplicateTrigger { name, table } => {
+                write!(f, "trigger `{}` on `{}` already exists", n(name), n(table))
+            }
+            SemaError::DuplicateRule { name, table } => {
+                write!(f, "rule `{}` on `{}` already exists", n(name), n(table))
+            }
             SemaError::DuplicateConstraint {
                 name,
                 owner,
                 domain,
             } => {
-                let what = if domain { "domain" } else { "relation" };
+                let what = if domain { "domain " } else { "" };
                 write!(
                     f,
-                    "constraint `{}` for {what} `{}` already exists",
+                    "constraint `{}` on {what}`{}` already exists",
                     n(name),
                     n(owner)
                 )
             }
-            SemaError::CircularInheritance { .. } => f.write_str("circular inheritance"),
+            SemaError::CircularInheritance { child, parent } => {
+                write!(f, "`{}` cannot inherit from `{}`", n(parent), n(child))
+            }
             SemaError::CompositeMemberOfItself { name } => {
                 write!(
                     f,
@@ -3373,7 +3373,7 @@ impl fmt::Display for ErrorMessage<'_> {
             SemaError::DuplicateFunction { name, schema } => {
                 write!(
                     f,
-                    "function `{}` already exists with same argument types",
+                    "function `{}` with the same argument types already exists",
                     n(name)
                 )?;
                 if let Some(schema) = schema {
@@ -3383,7 +3383,7 @@ impl fmt::Display for ErrorMessage<'_> {
             }
             SemaError::DuplicateTransform { ty, language } => write!(
                 f,
-                "transform for type `{}` language `{}` already exists",
+                "transform for type `{}` and language `{}` already exists",
                 self.ty(ty),
                 n(language)
             ),
@@ -3506,8 +3506,8 @@ impl fmt::Display for ErrorMessage<'_> {
                         write!(f, "{kind} `{name}` is ambiguous")
                     }
                     ReferenceKind::Operator => write!(f, "operator `{name}` is ambiguous"),
-                    ReferenceKind::Column
-                    | ReferenceKind::Relation
+                    ReferenceKind::Column => write!(f, "column `{name}` is ambiguous"),
+                    ReferenceKind::Relation
                     | ReferenceKind::Table
                     | ReferenceKind::Param
                     | ReferenceKind::Type
@@ -3544,9 +3544,7 @@ impl fmt::Display for ErrorMessage<'_> {
                     | ReferenceKind::Cursor
                     | ReferenceKind::PreparedTransaction
                     | ReferenceKind::PreparedStatement
-                    | ReferenceKind::Channel => {
-                        write!(f, "column `{name}` is ambiguous")
-                    }
+                    | ReferenceKind::Channel => write!(f, "`{name}` is ambiguous"),
                 }
             }
             SemaError::UnresolvedQualifiedColumn {
@@ -3738,17 +3736,26 @@ impl fmt::Display for ErrorMessage<'_> {
                 n(function),
                 self.ty(ty)
             ),
-            SemaError::ReplaceFunctionReturnType { from, to } => write!(
+            SemaError::ReplaceFunctionReturnType { function, from, to } => write!(
                 f,
-                "cannot change return type of existing function from `{}` to `{}`",
+                "cannot change the return type of function `{}` from `{}` to `{}`",
+                n(function),
                 self.return_ty(from),
                 self.return_ty(to)
             ),
-            SemaError::ReplaceFunctionParamName { name } => {
-                write!(f, "cannot rename input parameter `{}`", n(name))
-            }
-            SemaError::ReplaceFunctionRemovesDefaults => {
-                write!(f, "cannot remove parameter defaults from existing function")
+            SemaError::ReplaceFunctionParamName { function, name } => write!(
+                f,
+                "cannot rename input parameter `{}` of function `{}`",
+                n(name),
+                n(function)
+            ),
+            SemaError::ReplaceFunctionRemovesDefaults { function } => write!(
+                f,
+                "cannot remove parameter defaults from function `{}`",
+                n(function)
+            ),
+            SemaError::ViewDropColumns { view } => {
+                write!(f, "cannot drop columns from view `{}`", n(view))
             }
             SemaError::UniqueMissingPartitionColumn {
                 kind,
@@ -3806,9 +3813,11 @@ impl fmt::Display for ErrorMessage<'_> {
                 n(table),
                 n(column)
             ),
-            SemaError::AlterColumnTypeWithDependents { .. } => {
-                write!(f, "cannot alter type of a column used by a view or rule")
-            }
+            SemaError::AlterColumnTypeWithDependents { column, .. } => write!(
+                f,
+                "cannot alter type of column `{}` because other objects depend on it",
+                n(column)
+            ),
             SemaError::GeneratedColumnInsert { column, .. }
             | SemaError::GeneratedColumnUpdate { column, .. } => {
                 write!(f, "column `{}` can only be set to `default`", n(column))
@@ -3875,7 +3884,7 @@ impl fmt::Display for ErrorMessage<'_> {
             }
             SemaError::UnresolvedTransform { ty, language } => write!(
                 f,
-                "cannot find transform for type `{}` language `{}`",
+                "cannot find transform for type `{}` and language `{}`",
                 self.ty(ty),
                 n(language)
             ),
@@ -3905,7 +3914,17 @@ impl fmt::Display for ErrorMessage<'_> {
             SemaError::InvalidUuidValue { value } => {
                 write!(f, "invalid input value `{}` for type `uuid`", n(value))
             }
-            SemaError::InvalidJsonValue { ty } => write!(f, "invalid input value for type `{ty}`"),
+            SemaError::InvalidJsonValue { ty, escape: None } => {
+                write!(f, "invalid JSON syntax for type `{ty}`")
+            }
+            SemaError::InvalidJsonValue {
+                ty,
+                escape: Some(escape),
+            } => write!(
+                f,
+                "invalid Unicode surrogate `{}` for type `{ty}`",
+                n(escape)
+            ),
             SemaError::UnsupportedJsonEscape => {
                 write!(f, r"unsupported Unicode escape `\u0000` for type `jsonb`")
             }
@@ -3935,7 +3954,15 @@ impl fmt::Display for ErrorMessage<'_> {
                 write!(f, "no field `{}` on type `{}`", n(column), self.ty(ty))
             }
             SemaError::WrongTypeKind { name, expected } => {
-                write!(f, "`{}` is not a {expected}", n(name))
+                let article = match expected {
+                    TypeKind::Enum => "an",
+                    TypeKind::Shell
+                    | TypeKind::Type
+                    | TypeKind::Domain
+                    | TypeKind::Range
+                    | TypeKind::Multirange => "a",
+                };
+                write!(f, "`{}` is not {article} {expected}", n(name))
             }
             SemaError::TypedTableAlter { name } => write!(
                 f,
@@ -4075,7 +4102,7 @@ impl fmt::Display for ErrorMessage<'_> {
             ),
             SemaError::ReplaceConstraintTrigger { name, relation } => write!(
                 f,
-                "trigger `{}` for relation `{}` is a constraint trigger",
+                "trigger `{}` on `{}` is a constraint trigger",
                 n(name),
                 n(relation)
             ),

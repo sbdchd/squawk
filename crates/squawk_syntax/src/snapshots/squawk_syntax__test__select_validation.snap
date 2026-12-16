@@ -1373,7 +1373,7 @@ error[syntax-error]: expected `order by` item after `,`, found `select`
    ╭▸ 
 40 │ select 1 order by a,
    ╰╴                    ━
-error[syntax-error]: missing semicolon between statements
+error[syntax-error]: expected `;` after statement
    ╭▸ 
 40 │ select 1 order by a,
    ╰╴                    ━

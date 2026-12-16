@@ -193,11 +193,11 @@ PLPGSQL@0..29
     END_KW@25..28 "end"
   WHITESPACE@28..29 "\n"
 
-error[syntax-error]: missing semicolon after block
+error[syntax-error]: expected `;` after block
   ╭▸ 
 5 │   end
   ╰╴     ━
-error[syntax-error]: missing semicolon after block
+error[syntax-error]: expected `;` after block
    ╭▸ 
 14 │   end inner
    ╰╴           ━

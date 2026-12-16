@@ -192,13 +192,13 @@ alter table c attach partition p for values in (2);
 alter table p attach partition p for values in (3);
 alter table c add primary key (a);
 "), @"
-    error: circular inheritance
+    error: `p` cannot inherit from `c`
       ╭▸ 
     4 │ alter table c attach partition p for values in (2);
       │                                ━
       │
       ╰ note: `c` is already a child of `p`
-    error: circular inheritance
+    error: `p` cannot inherit from `p`
       ╭▸ 
     5 │ alter table p attach partition p for values in (3);
       │                                ━

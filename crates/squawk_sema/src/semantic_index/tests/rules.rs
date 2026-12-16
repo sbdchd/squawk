@@ -102,7 +102,7 @@ create rule "R" as on insert to t do instead nothing;
 create rule r as on insert to u do instead nothing;
 create or replace rule r as on insert to t do instead nothing;
 "#), @"
-    error: rule `r` for relation `t` already exists
+    error: rule `r` on `t` already exists
       ╭▸ 
     5 │ create rule r as on insert to t do instead nothing;
       ╰╴            ━
@@ -179,7 +179,7 @@ alter rule missing on t rename to r5;
 alter rule r on missing_table rename to r6;
 drop rule r3 on t;
 "), @"
-    error: rule `r2` for relation `t` already exists
+    error: rule `r2` on `t` already exists
       ╭▸ 
     5 │ alter rule r on t rename to r2;
       ╰╴                            ━━
@@ -232,7 +232,7 @@ drop rule "_RETURN" on t;
 alter rule "_RETURN" on v rename to r;
 alter rule "_RETURN" on m rename to r;
 "#), @r#"
-    error: rule `_RETURN` for relation `v` already exists
+    error: rule `_RETURN` on `v` already exists
       ╭▸ 
     5 │ create rule "_RETURN" as on select to v do instead select a from t;
       ╰╴            ━━━━━━━━━
@@ -267,7 +267,7 @@ create view v as select a from t;
 create or replace view v as select a from t;
 create rule "_RETURN" as on select to v do instead select a from t;
 "#), @r#"
-    error: rule `_RETURN` for relation `v` already exists
+    error: rule `_RETURN` on `v` already exists
       ╭▸ 
     5 │ create rule "_RETURN" as on select to v do instead select a from t;
       ╰╴            ━━━━━━━━━

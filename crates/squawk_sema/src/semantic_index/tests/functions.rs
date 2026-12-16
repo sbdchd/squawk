@@ -364,11 +364,11 @@ create function f(a int, out b int) as 'select 1' language sql;
 create or replace function f(a int) returns int as 'select 1' language sql;
 create function lower(text) returns text as 'select 1' language sql;
 "), @"
-    error: function `f` already exists with same argument types
+    error: function `f` with the same argument types already exists
       ╭▸ 
     3 │ create function f(b int) returns text as 'select 1' language sql;
       ╰╴                ━
-    error: function `f` already exists with same argument types
+    error: function `f` with the same argument types already exists
       ╭▸ 
     5 │ create function f(a int, out b int) as 'select 1' language sql;
       ╰╴                ━
@@ -420,11 +420,11 @@ create function p(a int) returns int language sql as 'select 1';
 create procedure p(a text) language sql as 'select 1';
 create or replace procedure p(a int) language sql as 'select 1';
 "), @"
-    error: function `p` already exists with same argument types
+    error: function `p` with the same argument types already exists
       ╭▸ 
     3 │ create procedure p(b int) language sql as 'select 1';
       ╰╴                 ━
-    error: function `p` already exists with same argument types
+    error: function `p` with the same argument types already exists
       ╭▸ 
     4 │ create function p(a int) returns int language sql as 'select 1';
       ╰╴                ━
@@ -673,7 +673,7 @@ alter function nope(int) rename to x;
     5 - select f(1);
     5 + select h(1);
       ╰╴
-    error: function `g` already exists with same argument types in schema `public`
+    error: function `g` with the same argument types already exists in schema `public`
       ╭▸ 
     7 │ alter function h rename to g;
       ╰╴                           ━
@@ -896,15 +896,15 @@ create procedure p(a int, inout b int) language sql as 'select 1';
 create function f(a int, out b int) language sql as 'select 1';
 create function f(a int) returns int language sql as 'select 1';
 "), @"
-    error: function `p` already exists with same argument types
+    error: function `p` with the same argument types already exists
       ╭▸ 
     3 │ create procedure p(a int) language sql as 'select 1';
       ╰╴                 ━
-    error: function `p` already exists with same argument types
+    error: function `p` with the same argument types already exists
       ╭▸ 
     4 │ create procedure p(a int, out b int) language sql as 'select 1';
       ╰╴                 ━
-    error: function `f` already exists with same argument types
+    error: function `f` with the same argument types already exists
       ╭▸ 
     7 │ create function f(a int) returns int language sql as 'select 1';
       ╰╴                ━
@@ -1705,37 +1705,37 @@ create function p(a int) returns table (x int) language sql as 'select 1';
 create or replace function p(a int) returns table (x int) language sql as 'select 2';
 create or replace function p(a int) returns int language sql as 'select 2';
 "), @"
-    error: cannot change return type of existing function from `int4` to `text`
+    error: cannot change the return type of function `f` from `int4` to `text`
       ╭▸ 
     3 │ create or replace function f() returns text language sql as 'select 1';
       │                                ━━━━━━━━━━━━
       │
       ╰ hint: drop the existing function first, then create it again
-    error: cannot change return type of existing function from `int4` to `setof int4`
+    error: cannot change the return type of function `f` from `int4` to `setof int4`
       ╭▸ 
     4 │ create or replace function f() returns setof int language sql as 'select 1';
       │                                ━━━━━━━━━━━━━━━━━
       │
       ╰ hint: drop the existing function first, then create it again
-    error: cannot rename input parameter `a`
+    error: cannot rename input parameter `a` of function `g`
       ╭▸ 
     7 │ create or replace function g(x int, b int default 1) returns int language sql return x;
       │                              ━━━━━
       │
       ╰ hint: drop the existing function first, then create it again
-    error: cannot remove parameter defaults from existing function
+    error: cannot remove parameter defaults from function `g`
       ╭▸ 
     8 │ create or replace function g(a int, b int) returns int language sql return a;
       │                            ━
       │
       ╰ hint: drop the existing function first, then create it again
-    error: cannot change return type of existing function from `record` to `int4`
+    error: cannot change the return type of function `h` from `record` to `int4`
        ╭▸ 
     12 │ create or replace function h(x int, out a int) language sql as 'select 1';
        │                            ━
        │
        ╰ hint: drop the existing function first, then create it again
-    error: cannot change return type of existing function from `setof int4` to `int4`
+    error: cannot change the return type of function `p` from `setof int4` to `int4`
        ╭▸ 
     15 │ create or replace function p(a int) returns int language sql as 'select 2';
        │                                     ━━━━━━━━━━━
@@ -1852,7 +1852,7 @@ create function u(b int) returns int
        ╭▸ 
     22 │ drop procedure r(in int, in int);
        ╰╴               ━
-    error: function `u` already exists with same argument types
+    error: function `u` with the same argument types already exists
        ╭▸ 
     27 │ create function u(b int) returns int
        ╰╴                ━

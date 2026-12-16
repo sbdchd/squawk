@@ -112,7 +112,7 @@ create aggregate pct(float8 order by text) (sfunc = sfn, stype = internal, final
 create aggregate pct(float8) (sfunc = sfn1, stype = internal);
 create aggregate pct(float8, text) (sfunc = sfn2, stype = internal);
 "), @"
-    error: function `pct` already exists with same argument types
+    error: function `pct` with the same argument types already exists
       ╭▸ 
     8 │ create aggregate pct(float8, text) (sfunc = sfn2, stype = internal);
       ╰╴                 ━━━
@@ -198,7 +198,7 @@ create aggregate old(int) (sfunc = add, stype = int);
     9 - select old(1), cnt(*);
     9 + select old(1), cot(*);
       ╰╴
-    error: function `old` already exists with same argument types
+    error: function `old` with the same argument types already exists
        ╭▸ 
     11 │ create aggregate old(int) (sfunc = add, stype = int);
        ╰╴                 ━━━

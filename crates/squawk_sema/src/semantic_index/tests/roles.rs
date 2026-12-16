@@ -475,7 +475,7 @@ create table t (b int);
 create policy p on u using (true);
 create policy q on u using (true);
 "), @"
-    error: policy `q` for table `u` already exists
+    error: policy `q` on `u` already exists
        ╭▸ 
     13 │ create policy q on u using (true);
        ╰╴              ━

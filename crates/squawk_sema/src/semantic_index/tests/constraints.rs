@@ -158,7 +158,7 @@ alter table t add constraint c check (b > 0);
 alter table t add constraint t unique (a);
 create table u (a int constraint c check (a > 0));
 "), @"
-    error: constraint `c` for relation `t` already exists
+    error: constraint `c` on `t` already exists
       ╭▸ 
     3 │ alter table t add constraint c check (b > 0);
       ╰╴                             ━
@@ -187,7 +187,7 @@ alter table t drop constraint c3;
       ╭▸ 
     4 │ alter table t drop constraint c;
       ╰╴                              ━
-    error: constraint `d` for relation `t` already exists
+    error: constraint `d` on `t` already exists
       ╭▸ 
     5 │ alter table t rename constraint c2 to d;
       ╰╴                                      ━
@@ -693,27 +693,27 @@ create table g6 (
   e int generated always as (d + 1) stored
 );
 "), @"
-    error: cannot use generated column `b` in column generation expression
+    error: cannot use generated column `b` in a generation expression
       ╭▸ 
     5 │   c int generated always as (b + 1) stored
       ╰╴                             ━
-    error: cannot use generated column `b` in column generation expression
+    error: cannot use generated column `b` in a generation expression
       ╭▸ 
     9 │   c int generated always as (b + 1) stored,
       ╰╴                             ━
-    error: cannot use generated column `a` in column generation expression
+    error: cannot use generated column `a` in a generation expression
        ╭▸ 
     12 │ create table g3 (a int generated always as (a + 1) stored);
        ╰╴                                            ━
-    error: cannot use generated column `b` in column generation expression
+    error: cannot use generated column `b` in a generation expression
        ╭▸ 
     16 │   c int generated always as (g4.b + 1) stored
        ╰╴                                ━
-    error: cannot use generated column `b` in column generation expression
+    error: cannot use generated column `b` in a generation expression
        ╭▸ 
     23 │ alter table g5 add column d int generated always as (b * 2) stored;
        ╰╴                                                     ━
-    error: cannot use generated column `b` in column generation expression
+    error: cannot use generated column `b` in a generation expression
        ╭▸ 
     24 │ alter table g5 alter column c set expression as(b + 2);
        ╰╴                                                ━
@@ -1193,15 +1193,15 @@ create table y (
   b int constraint y_a_not_null unique
 );
 "), @"
-    error: constraint `w_a_check` for relation `w` already exists
+    error: constraint `w_a_check` on `w` already exists
        ╭▸ 
     21 │   constraint w_a_check check (a > 1)
        ╰╴             ━━━━━━━━━
-    error: constraint `x_a_not_null` for relation `x` already exists
+    error: constraint `x_a_not_null` on `x` already exists
        ╭▸ 
     25 │   b int constraint x_a_not_null not null
        ╰╴                   ━━━━━━━━━━━━
-    error: constraint `y_a_not_null` for relation `y` already exists
+    error: constraint `y_a_not_null` on `y` already exists
        ╭▸ 
     29 │   b int constraint y_a_not_null unique
        ╰╴                   ━━━━━━━━━━━━
@@ -1297,7 +1297,7 @@ create table t (
   constraint c unique (a) deferrable
 );
 "), @"
-    error: constraint `c` for relation `t` already exists
+    error: constraint `c` on `t` already exists
       ╭▸ 
     5 │   constraint c unique (a) deferrable
       ╰╴             ━

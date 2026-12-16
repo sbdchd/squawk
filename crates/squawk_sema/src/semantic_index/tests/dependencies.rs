@@ -124,7 +124,7 @@ drop extension e;
 drop transform for int language plpython3u;
 alter extension nope add transform for int language plpython3u;
 "), @"
-    error: cannot find transform for type `int4` language `plpython3u`
+    error: cannot find transform for type `int4` and language `plpython3u`
       ╭▸ 
     8 │ drop transform for int language plpython3u;
       ╰╴                   ━━━
@@ -132,7 +132,7 @@ alter extension nope add transform for int language plpython3u;
       ╭▸ 
     9 │ alter extension nope add transform for int language plpython3u;
       ╰╴                ━━━━
-    error: cannot find transform for type `int4` language `plpython3u`
+    error: cannot find transform for type `int4` and language `plpython3u`
       ╭▸ 
     9 │ alter extension nope add transform for int language plpython3u;
       ╰╴                         ━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━
@@ -1662,7 +1662,7 @@ create function h() returns int language sql as 'select 1';
        │
        ├ note: function `f` depends on column `b`
        ╰ hint: use `drop column ... cascade` to drop the dependent objects too
-    error: function `h` already exists with same argument types
+    error: function `h` with the same argument types already exists
        ╭▸ 
     26 │ create function h() returns int language sql as 'select 1';
        ╰╴                ━

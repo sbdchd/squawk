@@ -4244,8 +4244,8 @@ fn from_item_name(p: &mut Parser<'_>) -> SyntaxKind {
                 opt_from_alias(p);
                 FUNCTION_FROM_ITEM
             }
-            Some(got) => {
-                p.error(format!("expected function call, found {}", got.kind()));
+            Some(_) => {
+                p.error(expected_kind(L_PAREN));
                 FUNCTION_FROM_ITEM
             }
             None => {
@@ -13037,7 +13037,7 @@ fn create_materialized_view(p: &mut Parser<'_>) -> CompletedMarker {
         Some(SELECT | SELECT_INTO | COMPOUND_SELECT | PAREN_SELECT | TABLE | VALUES) => (),
         Some(kind) => {
             p.error(format!(
-                "expected `select`, `table`, or `values` statement, found {kind}"
+                "expected `select`, `table`, or `values` statement, found `{kind}` statement"
             ));
         }
         None => {
@@ -13454,7 +13454,7 @@ fn select_insert_delete_update_or_notify(p: &mut Parser<'_>, semi_allowed: bool)
             | NOTIFY => (),
             kind => {
                 p.error(format!(
-                    "expected `select`, `insert`, `update`, `delete`, `notify`, or `values` statement, found {kind}"
+                    "expected `select`, `insert`, `update`, `delete`, `notify`, or `values` statement, found `{kind}` statement"
                 ));
             }
         }
@@ -14689,7 +14689,7 @@ fn explain(p: &mut Parser<'_>) -> CompletedMarker {
             | PAREN_SELECT => (),
             kind => {
                 p.error(format!(
-                    "expected `select`, `insert`, `update`, `delete`, `merge`, or `values` statement, found {kind}",
+                    "expected `select`, `insert`, `update`, `delete`, `merge`, or `values` statement, found `{kind}` statement",
                 ));
             }
         }
@@ -16242,7 +16242,7 @@ fn create_view(p: &mut Parser<'_>, semi_allowed: bool) -> CompletedMarker {
     match stmt(p, &StmtRestrictions::default()) {
         Some(statement) => match statement.kind() {
             SELECT | COMPOUND_SELECT | SELECT_INTO | VALUES | TABLE | PAREN_SELECT => (),
-            kind => p.error(format!("expected `select`, found {kind}")),
+            kind => p.error(format!("expected `select`, found `{kind}` statement")),
         },
         None => p.error(expected("`select`")),
     }
@@ -16604,7 +16604,7 @@ fn declare(p: &mut Parser<'_>) -> CompletedMarker {
         Some(SELECT | SELECT_INTO | COMPOUND_SELECT | TABLE | VALUES | PAREN_SELECT) => (),
         Some(kind) => {
             p.error(format!(
-                "expected `select`, `table`, or `values` statement, found {kind}",
+                "expected `select`, `table`, or `values` statement, found `{kind}` statement",
             ));
         }
         None => {
@@ -17285,7 +17285,7 @@ fn preparable_stmt(p: &mut Parser<'_>) {
         ) => (),
         Some(kind) => {
             p.error(format!(
-                    "expected `select`, `table`, `values`, `insert`, `update`, `delete`, or `merge` statement, found {kind}"
+                    "expected `select`, `table`, `values`, `insert`, `update`, `delete`, or `merge` statement, found `{kind}` statement"
                 ));
         }
         None => {

@@ -1985,11 +1985,7 @@ fn validate_atomic_body(it: &ast::AtomicBody, acc: &mut Vec<SyntaxError>) {
         if ends_with_semi {
             continue;
         }
-        let end = syntax.text_range().end();
-        acc.push(SyntaxError::new(
-            "missing semicolon after statement",
-            TextRange::empty(end),
-        ));
+        acc.push(missing_semicolon(syntax, "statement"));
     }
 }
 
@@ -2007,12 +2003,15 @@ fn validate_rule_stmt_list(it: &ast::RuleStmtList, acc: &mut Vec<SyntaxError>) {
         if ends_with_semi {
             continue;
         }
-        let end = syntax.text_range().end();
-        acc.push(SyntaxError::new(
-            "missing semicolon between statements",
-            TextRange::empty(end),
-        ));
+        acc.push(missing_semicolon(syntax, "statement"));
     }
+}
+
+pub(crate) fn missing_semicolon(node: &SyntaxNode, after: &str) -> SyntaxError {
+    SyntaxError::new(
+        format!("expected `;` after {after}"),
+        TextRange::empty(node.text_range().end()),
+    )
 }
 
 fn validate_source_file(it: &ast::SourceFile, acc: &mut Vec<SyntaxError>) {
@@ -2033,11 +2032,7 @@ fn validate_source_file(it: &ast::SourceFile, acc: &mut Vec<SyntaxError>) {
         if ends_with_semi || ends_with_psql_command || next.syntax().kind() == EMPTY_STMT {
             continue;
         }
-        let end = syntax.text_range().end();
-        acc.push(SyntaxError::new(
-            "missing semicolon between statements",
-            TextRange::empty(end),
-        ));
+        acc.push(missing_semicolon(syntax, "statement"));
     }
 }
 

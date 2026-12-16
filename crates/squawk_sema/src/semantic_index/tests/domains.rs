@@ -102,11 +102,11 @@ create domain d as int constraint c check (value > 0) constraint c check (value 
 alter domain d add constraint c check (value <> 5);
 create table t (a int constraint c check (a > 0));
 "), @"
-    error: constraint `c` for domain `d` already exists
+    error: constraint `c` on domain `d` already exists
       ╭▸ 
     2 │ create domain d as int constraint c check (value > 0) constraint c check (value < 10);
       ╰╴                                                                 ━
-    error: constraint `c` for domain `d` already exists
+    error: constraint `c` on domain `d` already exists
       ╭▸ 
     3 │ alter domain d add constraint c check (value <> 5);
       ╰╴                              ━
