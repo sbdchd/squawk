@@ -176,7 +176,7 @@ impl LexedStr<'_> {
                 Step::Error { error } => {
                     let text_pos = builder.lexed.text_start(builder.pos);
                     let msg = match error {
-                        ParseError::Message(message) => Cow::Borrowed(message.as_str()),
+                        ParseError::Message(message) => Cow::Borrowed(message.as_ref()),
                         ParseError::Expected(expected) => {
                             Cow::Owned(format!("expected {expected}, found {}", builder.found()))
                         }

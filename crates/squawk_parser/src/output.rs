@@ -26,6 +26,8 @@
 
 //! See [`Output`]
 
+use std::borrow::Cow;
+
 use crate::SyntaxKind;
 
 /// Output of the parser -- a DFS traversal of a concrete syntax tree.
@@ -51,20 +53,20 @@ pub struct Output {
 
 #[derive(Debug)]
 pub(crate) enum ParseError {
-    Message(String),
+    Message(Cow<'static, str>),
     Expected(&'static str),
     ExpectedKind(SyntaxKind),
 }
 
 impl From<String> for ParseError {
     fn from(message: String) -> Self {
-        ParseError::Message(message)
+        ParseError::Message(Cow::Owned(message))
     }
 }
 
-impl From<&str> for ParseError {
-    fn from(message: &str) -> Self {
-        ParseError::Message(message.to_owned())
+impl From<&'static str> for ParseError {
+    fn from(message: &'static str) -> Self {
+        ParseError::Message(Cow::Borrowed(message))
     }
 }
 
