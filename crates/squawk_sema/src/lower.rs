@@ -17717,7 +17717,7 @@ impl Lowerer {
             && let Some(column_target) =
                 column_targets.and_then(|list| list.column_targets().nth(source_len))
         {
-            let row_hint = source_len == 1
+            let row_help = source_len == 1
                 && source.nth_output_expr(0).is_some_and(|expr| {
                     matches!(expr, ast::Expr::TupleExpr(tuple) if tuple.exprs().count() == target_len)
                 });
@@ -17726,7 +17726,7 @@ impl Lowerer {
                 SemaError::InsertMoreTargetsThanExpressions {
                     expressions: source_len,
                     targets: target_len,
-                    row_hint,
+                    row_help,
                 },
             );
         }
@@ -27959,7 +27959,7 @@ impl Lowerer {
             } else if base_clauses.frame {
                 Some(SemaError::WindowFrameCopy {
                     name,
-                    hint: kind == WindowSpecKind::OverClause && !clauses.order_by && !clauses.frame,
+                    help: kind == WindowSpecKind::OverClause && !clauses.order_by && !clauses.frame,
                 })
             } else {
                 None

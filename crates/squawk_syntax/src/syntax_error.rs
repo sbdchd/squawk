@@ -34,7 +34,7 @@ use squawk_rowan::{TextRange, TextSize};
 pub struct SyntaxError {
     message: String,
     range: TextRange,
-    hint: Option<Cow<'static, str>>,
+    help: Option<Cow<'static, str>>,
 }
 
 // FIXME: there was an unused SyntaxErrorKind previously (before this enum was removed)
@@ -52,7 +52,7 @@ impl SyntaxError {
         Self {
             message: message.into(),
             range,
-            hint: None,
+            help: None,
         }
     }
     pub fn new_at_offset(message: impl Into<String>, offset: TextSize) -> Self {
@@ -67,8 +67,8 @@ impl SyntaxError {
         &self.message
     }
 
-    pub fn hint(&self) -> Option<&str> {
-        self.hint.as_deref()
+    pub fn help(&self) -> Option<&str> {
+        self.help.as_deref()
     }
 
     #[must_use]
@@ -78,8 +78,8 @@ impl SyntaxError {
     }
 
     #[must_use]
-    pub fn with_hint(mut self, hint: impl Into<Cow<'static, str>>) -> Self {
-        self.hint = Some(hint.into());
+    pub fn with_help(mut self, help: impl Into<Cow<'static, str>>) -> Self {
+        self.help = Some(help.into());
         self
     }
 }

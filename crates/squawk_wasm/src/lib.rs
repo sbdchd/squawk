@@ -317,8 +317,8 @@ impl SquawkDatabase {
                 range_start: range_start.into(),
                 range_end: range_end.into(),
                 messages: x
-                    .hint()
-                    .map(|hint| SubMessage::new(SubMessageLabel::Help, hint.to_owned()))
+                    .help()
+                    .map(|help| SubMessage::new(SubMessageLabel::Help, help.to_owned()))
                     .into_iter()
                     .collect(),
                 fix: None,
@@ -388,8 +388,8 @@ impl SquawkDatabase {
                     .into_iter()
                     .map(|note| SubMessage::new(SubMessageLabel::Note, note))
                     .chain(
-                        x.hint
-                            .map(|hint| SubMessage::new(SubMessageLabel::Help, hint)),
+                        x.help
+                            .map(|help| SubMessage::new(SubMessageLabel::Help, help)),
                     )
                     .chain(suggestion_message)
                     .collect();

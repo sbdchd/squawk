@@ -54,7 +54,7 @@ impl fmt::Display for UnicodeEscError {
 }
 
 impl UnicodeEscError {
-    pub fn hint(&self) -> Option<String> {
+    pub fn help(&self) -> Option<String> {
         match self {
             Self::InvalidEscape | Self::InvalidSurrogatePair | Self::OutOfRange | Self::Nul => None,
             Self::RequiresHexDigits { kind, escape_char } => {

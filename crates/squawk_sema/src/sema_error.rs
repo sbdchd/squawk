@@ -713,7 +713,7 @@ pub(crate) enum SemaError {
     InsertMoreTargetsThanExpressions {
         expressions: usize,
         targets: usize,
-        row_hint: bool,
+        row_help: bool,
     },
     MissingShellType,
     WrongRelationKind {
@@ -880,7 +880,7 @@ pub(crate) enum SemaError {
     },
     WindowFrameCopy {
         name: Name,
-        hint: bool,
+        help: bool,
     },
     WindowAggregateOrderBy,
     WindowDistinct,
@@ -2403,7 +2403,7 @@ impl SemaError {
         Some(suggestion)
     }
 
-    pub(crate) fn hint(&self) -> Option<&'static str> {
+    pub(crate) fn help(&self) -> Option<&'static str> {
         match *self {
             SemaError::NonIntegerConstant { .. } => {
                 Some("refer to an output column by its name or integer position")
@@ -2430,8 +2430,8 @@ impl SemaError {
             SemaError::MissingConflictTarget { key: None, .. } => {
                 Some("specify a conflict target, like `on conflict (column_name)`")
             }
-            SemaError::InsertMoreTargetsThanExpressions { row_hint, .. } => {
-                row_hint.then_some("remove the extra parentheses")
+            SemaError::InsertMoreTargetsThanExpressions { row_help, .. } => {
+                row_help.then_some("remove the extra parentheses")
             }
             SemaError::MissingShellType => Some(
                 "create the type as a shell type, then create its canonicalization function, then do a full `create type`",
@@ -2475,8 +2475,8 @@ impl SemaError {
                 kind: GeneratedKind::Stored,
                 ..
             } => Some("use `drop expression` instead"),
-            SemaError::WindowFrameCopy { hint, .. } => {
-                hint.then_some("omit the parentheses in this `over` clause")
+            SemaError::WindowFrameCopy { help, .. } => {
+                help.then_some("omit the parentheses in this `over` clause")
             }
             SemaError::MissingWithinGroup {
                 within_at: None, ..

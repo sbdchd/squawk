@@ -65,8 +65,8 @@ pub(crate) fn build_tree(
         let range = lex_error.range();
         let text_range = TextRange::new(range.start.into(), range.end.into());
         let error = SyntaxError::new(lex_error.message(), text_range);
-        errors.push(match lex_error.hint() {
-            Some(hint) => error.with_hint(hint.to_owned()),
+        errors.push(match lex_error.help() {
+            Some(help) => error.with_help(help.to_owned()),
             None => error,
         });
     }

@@ -329,7 +329,7 @@ fn validate_sqlstate(it: &ast::PlpgsqlCondition, acc: &mut Vec<SyntaxError>) {
             format!("invalid SQLSTATE code `{code}`"),
             string.text_range(),
         )
-        .with_hint("SQLSTATE codes are five digits or uppercase letters"),
+        .with_help("SQLSTATE codes are five digits or uppercase letters"),
     );
 }
 
@@ -551,7 +551,7 @@ fn validate_return(
     else {
         return;
     };
-    let (message, hint) = match returns {
+    let (message, help) = match returns {
         PlpgsqlReturns::Value => return,
         PlpgsqlReturns::Void => (
             "`return` cannot have a value in a function returning `void`",
@@ -568,8 +568,8 @@ fn validate_return(
         ),
     };
     let error = SyntaxError::new(message, range);
-    acc.push(match hint {
-        Some(hint) => error.with_hint(hint),
+    acc.push(match help {
+        Some(help) => error.with_help(help),
         None => error,
     });
 }

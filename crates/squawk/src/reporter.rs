@@ -59,7 +59,7 @@ fn check_sql(
                     column_end: line_end.col as usize,
                     level: ViolationLevel::Error,
                     note: None,
-                    help: e.hint().map(|hint| hint.to_owned().into()),
+                    help: e.help().map(|help| help.to_owned().into()),
                     range: e.range(),
                     message: e.message().to_owned().into(),
                     rule_name: "syntax-error".to_string(),

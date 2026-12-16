@@ -23,7 +23,7 @@ pub(crate) struct ContextualKeyword {
 pub struct LexError {
     msg: Cow<'static, str>,
     range: ops::Range<u32>,
-    hint: Option<Cow<'static, str>>,
+    help: Option<Cow<'static, str>>,
 }
 
 impl LexError {
@@ -35,8 +35,8 @@ impl LexError {
         &self.msg
     }
 
-    pub fn hint(&self) -> Option<&str> {
-        self.hint.as_deref()
+    pub fn help(&self) -> Option<&str> {
+        self.help.as_deref()
     }
 }
 
@@ -244,7 +244,7 @@ impl<'a> Converter<'a> {
         self.res.error.push(LexError {
             msg,
             range: token_start + err_range.start..token_start + err_range.end,
-            hint: None,
+            help: None,
         });
     }
 
@@ -409,7 +409,7 @@ impl<'a> Converter<'a> {
                                     msg: format!("invalid digit `{c}` in base {base} literal")
                                         .into(),
                                     range: start..end,
-                                    hint: None,
+                                    help: None,
                                 });
                             }
                         }
@@ -608,13 +608,13 @@ impl<'a> Converter<'a> {
         }
     }
 
-    fn push_content_error(&mut self, msg: String, hint: Option<String>, start: usize, len: usize) {
+    fn push_content_error(&mut self, msg: String, help: Option<String>, start: usize, len: usize) {
         let token_start = u32::try_from(self.offset).unwrap();
         let start = token_start + u32::try_from(start).unwrap();
         self.res.error.push(LexError {
             msg: msg.into(),
             range: start..start + u32::try_from(len).unwrap(),
-            hint: hint.map(Cow::Owned),
+            help: help.map(Cow::Owned),
         });
     }
 }
@@ -639,8 +639,8 @@ mod tests {
                     .fold(true)
                     .annotation(AnnotationKind::Primary.span(span)),
             );
-            if let Some(hint) = error.hint() {
-                group = group.element(Level::HELP.message(hint));
+            if let Some(help) = error.help() {
+                group = group.element(Level::HELP.message(help));
             }
             res.push_str(&renderer.render(&[group]));
             res.push('\n');

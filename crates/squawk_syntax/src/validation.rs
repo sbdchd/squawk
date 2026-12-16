@@ -267,7 +267,7 @@ pub(crate) fn validate_with(
                                 "`using` is only allowed in `order by`",
                                 sort_using.syntax().text_range(),
                             )
-                            .with_hint("use `asc` or `desc`"),
+                            .with_help("use `asc` or `desc`"),
                         );
                     }
                 },
@@ -410,7 +410,7 @@ fn validate_dotted_name(segments: usize, node: &SyntaxNode, acc: &mut Vec<Syntax
     if segments > 3 {
         acc.push(
             SyntaxError::new("too many dotted names", node.text_range())
-                .with_hint("a qualified name has at most three parts, like `database.schema.name`"),
+                .with_help("a qualified name has at most three parts, like `database.schema.name`"),
         );
     }
 }
@@ -437,7 +437,7 @@ fn validate_ordered_set_variadic(params: &ast::ParamList, acc: &mut Vec<SyntaxEr
             order_by.syntax().text_range(),
         );
         let error = match last_direct.func_type() {
-            Some(ty) => error.with_hint(format!("use `order by variadic {}`", ty.syntax().text())),
+            Some(ty) => error.with_help(format!("use `order by variadic {}`", ty.syntax().text())),
             None => error,
         };
         acc.push(error);
@@ -452,7 +452,7 @@ fn validate_create_trigger(it: &ast::CreateTrigger, acc: &mut Vec<SyntaxError>) 
                     "`from` is only allowed on constraint triggers",
                     from_table.syntax().text_range(),
                 )
-                .with_hint("use `create constraint trigger`"),
+                .with_help("use `create constraint trigger`"),
             );
         }
         return;
@@ -471,7 +471,7 @@ fn validate_create_trigger(it: &ast::CreateTrigger, acc: &mut Vec<SyntaxError>) 
                     "constraint triggers must be `after` triggers",
                     timing.syntax().text_range(),
                 )
-                .with_hint("use `after`"),
+                .with_help("use `after`"),
             );
         }
     }
@@ -489,11 +489,11 @@ fn validate_create_trigger(it: &ast::CreateTrigger, acc: &mut Vec<SyntaxError>) 
                     "constraint triggers must be `for each row`",
                     level.syntax().text_range(),
                 )
-                .with_hint("use `for each row`"),
+                .with_help("use `for each row`"),
             );
         }
         None => {
-            let (range, hint) = if let Some(when) = it.when_condition() {
+            let (range, help) = if let Some(when) = it.when_condition() {
                 (
                     when.syntax().text_range(),
                     "add `for each row` before `when`",
@@ -505,7 +505,7 @@ fn validate_create_trigger(it: &ast::CreateTrigger, acc: &mut Vec<SyntaxError>) 
             };
             acc.push(
                 SyntaxError::new("constraint triggers must be `for each row`", range)
-                    .with_hint(hint),
+                    .with_help(help),
             );
         }
     }
@@ -523,7 +523,7 @@ fn validate_create_view(it: &ast::CreateView, acc: &mut Vec<SyntaxError>) {
                 "recursive views require a column list",
                 view.syntax().text_range(),
             )
-            .with_hint("add a column list after the view name"),
+            .with_help("add a column list after the view name"),
         );
     }
     if let Some(check_option) = it.with_check_option() {
@@ -559,7 +559,7 @@ fn validate_simple_expr(expr: &ast::Expr, acc: &mut Vec<SyntaxError>) {
                 "expected parenthesized expression",
                 expr.syntax().text_range(),
             )
-            .with_hint("wrap the expression in parentheses"),
+            .with_help("wrap the expression in parentheses"),
         );
     }
 }
@@ -604,7 +604,7 @@ fn validate_indirection_base(base: Option<ast::Expr>, acc: &mut Vec<SyntaxError>
                 "a field or subscript cannot follow this expression",
                 base.syntax().text_range(),
             )
-            .with_hint("wrap the expression in parentheses"),
+            .with_help("wrap the expression in parentheses"),
         );
     }
 }
@@ -766,7 +766,7 @@ fn validate_constraint_options(
         if context == ConstraintOptionsContext::Trigger {
             acc.push(
                 SyntaxError::new("constraint options require a constraint trigger", range)
-                    .with_hint("use `create constraint trigger`"),
+                    .with_help("use `create constraint trigger`"),
             );
             return;
         }
@@ -858,14 +858,14 @@ fn validate_constraint_options(
                     ..
                 } => Some(
                     SyntaxError::new("`not valid` is not allowed on column constraints", range)
-                        .with_hint("use a table constraint instead"),
+                        .with_help("use a table constraint instead"),
                 ),
                 ConstraintOptionsContext::Constraint {
                     position: ConstraintPosition::CreateDomain,
                     ..
                 } => Some(
                     SyntaxError::new("`not valid` is not allowed in `create domain`", range)
-                        .with_hint("add the constraint with `alter domain` instead"),
+                        .with_help("add the constraint with `alter domain` instead"),
                 ),
                 ConstraintOptionsContext::Constraint {
                     kind,
@@ -945,7 +945,7 @@ fn validate_index_elem(expr: Option<ast::Expr>, acc: &mut Vec<SyntaxError>) {
                 "expected column name or function call",
                 expr.syntax().text_range(),
             )
-            .with_hint("wrap the expression in parentheses"),
+            .with_help("wrap the expression in parentheses"),
         );
     }
 }
@@ -1148,7 +1148,7 @@ fn validate_publication_objects(
                     "expected `table` or `tables in schema`",
                     first.syntax().text_range(),
                 )
-                .with_hint("start the list with `table` or `tables in schema`"),
+                .with_help("start the list with `table` or `tables in schema`"),
             );
         }
     }
@@ -1219,7 +1219,7 @@ fn validate_publication_object(object: &ast::PublicationObject, acc: &mut Vec<Sy
                         "parentheses around the table name require `only`",
                         l_paren.text_range(),
                     )
-                    .with_hint("remove the parentheses or add `only`"),
+                    .with_help("remove the parentheses or add `only`"),
                 );
             }
             if table.only_token().is_some()
@@ -1367,7 +1367,7 @@ fn validate_default_constraint_expr(expr: &ast::Expr, acc: &mut Vec<SyntaxError>
                 "this default expression needs parentheses",
                 expr.syntax().text_range(),
             )
-            .with_hint("wrap the expression in parentheses"),
+            .with_help("wrap the expression in parentheses"),
         );
     }
 }
@@ -1420,7 +1420,7 @@ fn validate_generated_stored(it: &ast::GeneratedStored, acc: &mut Vec<SyntaxErro
                 "generated columns must be `generated always`",
                 by_default.syntax().text_range(),
             )
-            .with_hint("use `generated always as (...)`"),
+            .with_help("use `generated always as (...)`"),
         );
     }
 }
@@ -1712,7 +1712,7 @@ fn validate_set_time_zone(it: &ast::SetTimeZone, acc: &mut Vec<SyntaxError>) {
             format!("invalid time zone `{}`", token.text()),
             token.text_range(),
         )
-        .with_hint("use a string literal"),
+        .with_help("use a string literal"),
     );
 }
 
@@ -1885,7 +1885,7 @@ fn validate_relation_from_item(item: &ast::RelationFromItem, acc: &mut Vec<Synta
     {
         acc.push(
             SyntaxError::new("`only` and `*` cannot be used together", star.text_range())
-                .with_hint("remove the `*`"),
+                .with_help("remove the `*`"),
         );
     }
 }
@@ -1974,7 +1974,7 @@ fn validate_atomic_body(it: &ast::AtomicBody, acc: &mut Vec<SyntaxError>) {
                             "this statement is not allowed in `begin atomic`",
                             token.text_range(),
                         )
-                        .with_hint(
+                        .with_help(
                             "only `select`, `insert`, `update`, `delete`, and `merge` are allowed",
                         ),
                     );
@@ -2109,7 +2109,7 @@ fn validate_select(it: &ast::Select, acc: &mut Vec<SyntaxError>) {
                     "leading `from` clauses are not supported",
                     from_clause.syntax().text_range(),
                 )
-                .with_hint("move the `from` clause after the select list"),
+                .with_help("move the `from` clause after the select list"),
             );
         }
     } else {
@@ -2665,8 +2665,8 @@ fn validate_unicode_esc_ident(token: &SyntaxToken, acc: &mut Vec<SyntaxError>) {
 
 fn unicode_esc_error(err: &UnicodeEscError, range: TextRange) -> SyntaxError {
     let error = SyntaxError::new(err.to_string(), range);
-    match err.hint() {
-        Some(hint) => error.with_hint(hint),
+    match err.help() {
+        Some(help) => error.with_help(help),
         None => error,
     }
 }
@@ -2829,7 +2829,7 @@ fn validate_compare_op(
     if operand_comparison_kind(operand) == Some(kind) {
         acc.push(
             SyntaxError::new("comparison operators cannot be chained", op_range)
-                .with_hint("wrap one side in parentheses"),
+                .with_help("wrap one side in parentheses"),
         );
     }
 }
@@ -3238,7 +3238,7 @@ fn validate_aggregate_params(aggregate_params: Option<ast::ParamList>, acc: &mut
 fn validate_non_standard_param(param: &ast::NonStandardParam, acc: &mut Vec<SyntaxError>) {
     acc.push(
         SyntaxError::new("invalid parameter type", param.syntax().text_range())
-            .with_hint("use positional parameters like `$1` instead"),
+            .with_help("use positional parameters like `$1` instead"),
     );
 }
 
