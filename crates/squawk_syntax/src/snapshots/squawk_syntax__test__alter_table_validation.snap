@@ -102,7 +102,7 @@ SOURCE_FILE@0..163
     SEMICOLON@161..162 ";"
   WHITESPACE@162..163 "\n"
 
-error[syntax-error]: constraints can't be altered to be `not valid`
+error[syntax-error]: constraints cannot be altered to be `not valid`
   ╭▸ 
 1 │ alter table t alter constraint c not valid;
   ╰╴                                 ━━━━━━━━━

@@ -288,45 +288,45 @@ SOURCE_FILE@0..382
     SEMICOLON@380..381 ";"
   WHITESPACE@381..382 "\n"
 
-error[syntax-error]: expected a parenthesized expression
+error[syntax-error]: expected parenthesized expression
   ╭▸ 
 1 │ select xmlexists('/a' passing '<a/>'::xml);
   │                               ━━━━━━━━━━━
   │
-  ╰ hint: wrap the expression in parentheses
-error[syntax-error]: expected a parenthesized expression
+  ╰ help: wrap the expression in parentheses
+error[syntax-error]: expected parenthesized expression
   ╭▸ 
 3 │ select xmlexists('/a' passing by ref '<a/>'::xml);
   │                                      ━━━━━━━━━━━
   │
-  ╰ hint: wrap the expression in parentheses
-error[syntax-error]: expected a parenthesized expression
+  ╰ help: wrap the expression in parentheses
+error[syntax-error]: expected parenthesized expression
   ╭▸ 
 5 │ select * from xmltable('/a' passing '<a/>'::xml columns x int path 'x');
   │                                     ━━━━━━━━━━━
   │
-  ╰ hint: wrap the expression in parentheses
-error[syntax-error]: expected a parenthesized expression
+  ╰ help: wrap the expression in parentheses
+error[syntax-error]: expected parenthesized expression
   ╭▸ 
 7 │ select * from xmltable('/a' passing xml '<a/>' || '' columns x int path 'x');
   │                                     ━━━━━━━━━━━━━━━━
   │
-  ╰ hint: wrap the expression in parentheses
-error[syntax-error]: expected a parenthesized expression
+  ╰ help: wrap the expression in parentheses
+error[syntax-error]: expected parenthesized expression
   ╭▸ 
 9 │ select json_object('a' || 'b' value 1);
   │                    ━━━━━━━━━━
   │
-  ╰ hint: wrap the expression in parentheses
-error[syntax-error]: expected a parenthesized expression
+  ╰ help: wrap the expression in parentheses
+error[syntax-error]: expected parenthesized expression
    ╭▸ 
 11 │ select json_object(key 'a'::text value 1);
    │                    ━━━━━━━━━━━━━
    │
-   ╰ hint: wrap the expression in parentheses
-error[syntax-error]: expected a parenthesized expression
+   ╰ help: wrap the expression in parentheses
+error[syntax-error]: expected parenthesized expression
    ╭▸ 
 13 │ select json_objectagg(k::text value v) from t;
    │                       ━━━━━━━
    │
-   ╰ hint: wrap the expression in parentheses
+   ╰ help: wrap the expression in parentheses

@@ -229,23 +229,23 @@ PLPGSQL@0..245
     END_KW@241..244 "end"
   WHITESPACE@244..245 "\n"
 
-error[syntax-error]: unrecognized `get diagnostics` item
+error[syntax-error]: expected `get diagnostics` item, found `bogus`
   ╭▸ 
 5 │   get diagnostics x = bogus;
   ╰╴                      ━
-error[syntax-error]: unrecognized `get diagnostics` item
+error[syntax-error]: expected `get diagnostics` item, found `"row_count"`
   ╭▸ 
 6 │   get diagnostics x = "row_count";
   ╰╴                      ━
-error[syntax-error]: expected `=`
+error[syntax-error]: expected `=`, found `row_count`
   ╭▸ 
 7 │   get diagnostics x row_count;
   ╰╴                   ━
-error[syntax-error]: subscript not allowed
+error[syntax-error]: scalar variable targets cannot be subscripted
   ╭▸ 
 8 │   get diagnostics x[1] = row_count;
   ╰╴                   ━
-error[syntax-error]: expected a diagnostics target, found `;`
+error[syntax-error]: expected diagnostics target, found `;`
   ╭▸ 
 9 │   get diagnostics;
   ╰╴                 ━

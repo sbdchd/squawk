@@ -14,15 +14,15 @@ create operator family f using hash;
 create operator family integer_ops using btree;
 create operator family pg_catalog.integer_ops using btree;
 "), @"
-    error: schema `s` does not exist
+    error: cannot find schema `s`
       ╭▸ 
     3 │ create operator family s.f2 using hash;
       ╰╴                       ━
-    error: access method `missing` does not exist
+    error: cannot find access method `missing`
       ╭▸ 
     4 │ create operator family f3 using missing;
       ╰╴                                ━━━━━━━
-    error: access method `heap` is not of type `index`
+    error: `heap` is not an index access method
       ╭▸ 
     5 │ create operator family f3 using heap;
       ╰╴                                ━━━━
@@ -59,27 +59,27 @@ create operator class c2 for type t using btree as storage t;
 drop operator family c2 using btree;
 create operator class c for type t using hash as storage t;
 "), @"
-    error: operator `t <= t` does not exist
+    error: cannot find operator `t <= t`
       ╭▸ 
     9 │   operator 2 <= (t, t),
       ╰╴             ━━
-    error: operator `t <-> t` does not exist
+    error: cannot find operator `t <-> t`
        ╭▸ 
     11 │   operator 4 <-> for order by integer_ops,
        ╰╴             ━━━
-    error: operator `t <-> t` does not exist
+    error: cannot find operator `t <-> t`
        ╭▸ 
     12 │   operator 5 <-> for order by missing_family,
        ╰╴             ━━━
-    error: operator family `missing_family` does not exist
+    error: cannot find operator family `missing_family`
        ╭▸ 
     12 │   operator 5 <-> for order by missing_family,
        ╰╴                              ━━━━━━━━━━━━━━
-    error: function `missing_fn(t, t)` does not exist
+    error: cannot find function `missing_fn(t, t)`
        ╭▸ 
     14 │   function 2 (t, t) missing_fn(t, t),
        ╰╴                    ━━━━━━━━━━
-    error: type `missing_type` does not exist
+    error: cannot find type `missing_type`
        ╭▸ 
     15 │   storage missing_type;
        ╰╴          ━━━━━━━━━━━━
@@ -87,11 +87,11 @@ create operator class c for type t using hash as storage t;
        ╭▸ 
     16 │ create operator class c for type missing_type using btree family missing_family as storage int;
        ╰╴                      ━
-    error: type `missing_type` does not exist
+    error: cannot find type `missing_type`
        ╭▸ 
     16 │ create operator class c for type missing_type using btree family missing_family as storage int;
        ╰╴                                 ━━━━━━━━━━━━
-    error: operator family `missing_family` does not exist
+    error: cannot find operator family `missing_family`
        ╭▸ 
     16 │ create operator class c for type missing_type using btree family missing_family as storage int;
        ╰╴                                                                 ━━━━━━━━━━━━━━
@@ -124,27 +124,27 @@ alter operator family f3 using btree set schema s;
 alter operator family s.f3 using btree owner to r;
 alter operator family f3 using btree owner to r;
 "), @"
-    error: operator `int4 <<< int4` does not exist
+    error: cannot find operator `int4 <<< int4`
       ╭▸ 
     9 │   operator 2 <<< (int, int),
       ╰╴             ━━━
-    error: function `missing_fn(int4, int4)` does not exist
+    error: cannot find function `missing_fn(int4, int4)`
        ╭▸ 
     11 │   function 2 (int, int) missing_fn(int, int);
        ╰╴                        ━━━━━━━━━━
-    error: type `missing_type` does not exist
+    error: cannot find type `missing_type`
        ╭▸ 
     14 │   function 1 (int, missing_type);
        ╰╴                   ━━━━━━━━━━━━
-    error: role `missing_role` does not exist
+    error: cannot find role `missing_role`
        ╭▸ 
     16 │ alter operator family f using btree owner to missing_role;
        ╰╴                                             ━━━━━━━━━━━━
-    error: operator family `missing` does not exist
+    error: cannot find operator family `missing`
        ╭▸ 
     17 │ alter operator family missing using btree owner to r;
        ╰╴                      ━━━━━━━
-    error: operator family `f` does not exist
+    error: cannot find operator family `f`
        ╭▸ 
     18 │ alter operator family f using hash owner to r;
        ╰╴                      ━
@@ -152,7 +152,7 @@ alter operator family f3 using btree owner to r;
        ╭▸ 
     19 │ alter operator family f using btree rename to f2;
        ╰╴                                              ━━
-    error: operator family `f3` does not exist
+    error: cannot find operator family `f3`
        ╭▸ 
     23 │ alter operator family f3 using btree owner to r;
        ╰╴                      ━━
@@ -175,11 +175,11 @@ alter operator class c3 using btree set schema s;
 alter operator class s.c3 using btree owner to r;
 alter operator class c3 using btree owner to r;
 "), @"
-    error: role `missing_role` does not exist
+    error: cannot find role `missing_role`
       ╭▸ 
     7 │ alter operator class c using btree owner to missing_role;
       ╰╴                                            ━━━━━━━━━━━━
-    error: operator class `missing` does not exist
+    error: cannot find operator class `missing`
       ╭▸ 
     8 │ alter operator class missing using btree owner to r;
       ╰╴                     ━━━━━━━
@@ -187,7 +187,7 @@ alter operator class c3 using btree owner to r;
       ╭▸ 
     9 │ alter operator class c using btree rename to c2;
       ╰╴                                             ━━
-    error: operator class `c3` does not exist
+    error: cannot find operator class `c3`
        ╭▸ 
     13 │ alter operator class c3 using btree owner to r;
        ╰╴                     ━━
@@ -208,15 +208,15 @@ drop operator family if exists f using btree;
 drop operator class int4_ops using hash;
 drop operator class int4_ops using brin;
 "), @"
-    error: operator class `c` does not exist
+    error: cannot find operator class `c`
       ╭▸ 
     5 │ drop operator class c using btree;
       ╰╴                    ━
-    error: operator family `f` does not exist
+    error: cannot find operator family `f`
       ╭▸ 
     8 │ drop operator family f using btree;
       ╰╴                     ━
-    error: operator class `int4_ops` does not exist
+    error: cannot find operator class `int4_ops`
        ╭▸ 
     11 │ drop operator class int4_ops using brin;
        ╰╴                    ━━━━━━━━
@@ -234,7 +234,7 @@ rollback;
 drop operator class c using btree;
 drop operator family f using btree;
 "), @"
-    error: operator family `f` does not exist
+    error: cannot find operator family `f`
       ╭▸ 
     8 │ drop operator family f using btree;
       ╰╴                     ━
@@ -254,15 +254,15 @@ create index on t (a pg_catalog.int4_ops);
 insert into t values (1, 'x') on conflict (a int4_ops) do nothing;
 insert into t values (1, 'x') on conflict (a missing_ops) do nothing;
 "), @"
-    error: operator class `missing_ops` does not exist
+    error: cannot find operator class `missing_ops`
       ╭▸ 
     5 │ create index on t using gist (a missing_ops);
       ╰╴                                ━━━━━━━━━━━
-    error: operator class `text_pattern_ops` does not exist
+    error: cannot find operator class `text_pattern_ops`
       ╭▸ 
     7 │ create index on t using brin (a text_pattern_ops);
       ╰╴                                ━━━━━━━━━━━━━━━━
-    error: operator class `missing_ops` does not exist
+    error: cannot find operator class `missing_ops`
        ╭▸ 
     10 │ insert into t values (1, 'x') on conflict (a missing_ops) do nothing;
        ╰╴                                             ━━━━━━━━━━━

@@ -97,19 +97,19 @@ PLPGSQL@0..138
     END_KW@134..137 "end"
   WHITESPACE@137..138 "\n"
 
-error[syntax-error]: expected a cursor variable, found `;`
+error[syntax-error]: expected cursor variable, found `;`
   ╭▸ 
 6 │   open;
   ╰╴      ━
-error[syntax-error]: expected a query
+error[syntax-error]: expected query, found `;`
   ╭▸ 
 7 │   open rc for;
   ╰╴             ━
-error[syntax-error]: expected an expression
+error[syntax-error]: expected expression, found `;`
   ╭▸ 
 8 │   open rc for execute;
   ╰╴                     ━
-error[syntax-error]: expected `;`
+error[syntax-error]: expected `;`, found `select`
   ╭▸ 
 9 │   open rc select 1;
   ╰╴         ━

@@ -52,7 +52,7 @@ error[syntax-error]: expected at least one expression
   ╭▸ 
 1 │ insert into t values ();
   ╰╴                      ━
-error[syntax-error]: expected row after comma
+error[syntax-error]: expected row after `,`, found end of file
   ╭▸ 
 2 │ insert into t values (1, 2),
   ╰╴                            ━

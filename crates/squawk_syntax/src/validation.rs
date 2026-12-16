@@ -113,7 +113,7 @@ pub(crate) fn validate_with(
                         .skip(1)
                     {
                         errors.push(SyntaxError::new(
-                            "multiple `collate` clauses aren't allowed",
+                            "multiple `collate` clauses are not allowed",
                             collate.syntax().text_range(),
                         ));
                     }
@@ -209,7 +209,7 @@ pub(crate) fn validate_with(
                     validate_indirection_base(it.base(), errors);
                     if it.index().is_none() {
                         errors.push(SyntaxError::new(
-                            "expected a subscript",
+                            "expected subscript",
                             it.syntax().text_range(),
                         ));
                     }
@@ -237,7 +237,7 @@ pub(crate) fn validate_with(
                 ast::JsonSerializeFn(it) => {
                     if it.expr().is_none() {
                         errors.push(SyntaxError::new(
-                            "expected an expression",
+                            "expected expression",
                             it.syntax().text_range(),
                         ));
                     }
@@ -267,7 +267,7 @@ pub(crate) fn validate_with(
                                 "`using` is only allowed in `order by`",
                                 sort_using.syntax().text_range(),
                             )
-                            .with_hint("use `asc` or `desc`"),
+                            .with_help("use `asc` or `desc`"),
                         );
                     }
                 },
@@ -378,7 +378,7 @@ fn validate_except_table_clause(clause: &ast::ExceptTableClause, acc: &mut Vec<S
     for name in std::iter::once(first).chain(names) {
         if name.table_relation_name().is_none() {
             acc.push(SyntaxError::new(
-                "expected a table relation name",
+                "expected table relation name",
                 name.syntax().text_range(),
             ));
         }
@@ -399,7 +399,7 @@ fn validate_from_alias(alias: &ast::FromAlias, acc: &mut Vec<SyntaxError>) {
         Some(ast::FromAliasColumns::ColumnDefList(_) | ast::FromAliasColumns::ColumnList(_))
         | None => {
             acc.push(SyntaxError::new(
-                "expected an alias",
+                "expected alias",
                 alias.syntax().text_range(),
             ));
         }
@@ -410,7 +410,7 @@ fn validate_dotted_name(segments: usize, node: &SyntaxNode, acc: &mut Vec<Syntax
     if segments > 3 {
         acc.push(
             SyntaxError::new("too many dotted names", node.text_range())
-                .with_hint("a qualified name has at most three parts, like `database.schema.name`"),
+                .with_help("a qualified name has at most three parts, like `database.schema.name`"),
         );
     }
 }
@@ -437,7 +437,7 @@ fn validate_ordered_set_variadic(params: &ast::ParamList, acc: &mut Vec<SyntaxEr
             order_by.syntax().text_range(),
         );
         let error = match last_direct.func_type() {
-            Some(ty) => error.with_hint(format!("use `order by variadic {}`", ty.syntax().text())),
+            Some(ty) => error.with_help(format!("use `order by variadic {}`", ty.syntax().text())),
             None => error,
         };
         acc.push(error);
@@ -452,14 +452,14 @@ fn validate_create_trigger(it: &ast::CreateTrigger, acc: &mut Vec<SyntaxError>) 
                     "`from` is only allowed on constraint triggers",
                     from_table.syntax().text_range(),
                 )
-                .with_hint("use `create constraint trigger`"),
+                .with_help("use `create constraint trigger`"),
             );
         }
         return;
     }
     if let Some(or_replace) = it.or_replace() {
         acc.push(SyntaxError::new(
-            "constraint triggers can't use `or replace`",
+            "constraint triggers cannot use `or replace`",
             or_replace.syntax().text_range(),
         ));
     }
@@ -471,13 +471,13 @@ fn validate_create_trigger(it: &ast::CreateTrigger, acc: &mut Vec<SyntaxError>) 
                     "constraint triggers must be `after` triggers",
                     timing.syntax().text_range(),
                 )
-                .with_hint("use `after`"),
+                .with_help("use `after`"),
             );
         }
     }
     if let Some(referencing) = it.referencing() {
         acc.push(SyntaxError::new(
-            "constraint triggers can't use `referencing`",
+            "constraint triggers cannot use `referencing`",
             referencing.syntax().text_range(),
         ));
     }
@@ -489,11 +489,11 @@ fn validate_create_trigger(it: &ast::CreateTrigger, acc: &mut Vec<SyntaxError>) 
                     "constraint triggers must be `for each row`",
                     level.syntax().text_range(),
                 )
-                .with_hint("use `for each row`"),
+                .with_help("use `for each row`"),
             );
         }
         None => {
-            let (range, hint) = if let Some(when) = it.when_condition() {
+            let (range, help) = if let Some(when) = it.when_condition() {
                 (
                     when.syntax().text_range(),
                     "add `for each row` before `when`",
@@ -505,7 +505,7 @@ fn validate_create_trigger(it: &ast::CreateTrigger, acc: &mut Vec<SyntaxError>) 
             };
             acc.push(
                 SyntaxError::new("constraint triggers must be `for each row`", range)
-                    .with_hint(hint),
+                    .with_help(help),
             );
         }
     }
@@ -523,12 +523,12 @@ fn validate_create_view(it: &ast::CreateView, acc: &mut Vec<SyntaxError>) {
                 "recursive views require a column list",
                 view.syntax().text_range(),
             )
-            .with_hint("add a column list after the view name"),
+            .with_help("add a column list after the view name"),
         );
     }
     if let Some(check_option) = it.with_check_option() {
         acc.push(SyntaxError::new(
-            "recursive views can't have `with check option`",
+            "recursive views cannot have `with check option`",
             check_option.syntax().text_range(),
         ));
     }
@@ -556,10 +556,10 @@ fn validate_simple_expr(expr: &ast::Expr, acc: &mut Vec<SyntaxError>) {
     if !valid {
         acc.push(
             SyntaxError::new(
-                "expected a parenthesized expression",
+                "expected parenthesized expression",
                 expr.syntax().text_range(),
             )
-            .with_hint("wrap the expression in parentheses"),
+            .with_help("wrap the expression in parentheses"),
         );
     }
 }
@@ -572,7 +572,7 @@ fn validate_indirection_base(base: Option<ast::Expr>, acc: &mut Vec<SyntaxError>
         && let Some(star) = field.star_token()
     {
         acc.push(SyntaxError::new(
-            "`*` can't be followed by a field or subscript",
+            "`*` cannot be followed by a field or subscript",
             star.text_range(),
         ));
         return;
@@ -601,10 +601,10 @@ fn validate_indirection_base(base: Option<ast::Expr>, acc: &mut Vec<SyntaxError>
     if !valid {
         acc.push(
             SyntaxError::new(
-                "a field or subscript can't follow this expression",
+                "a field or subscript cannot follow this expression",
                 base.syntax().text_range(),
             )
-            .with_hint("wrap the expression in parentheses"),
+            .with_help("wrap the expression in parentheses"),
         );
     }
 }
@@ -742,7 +742,7 @@ fn constraint_option_keyword(option: &ast::ConstraintOption) -> &'static str {
 fn unsupported_option(option: &ast::ConstraintOption, kind: ConstraintKind) -> SyntaxError {
     SyntaxError::new(
         format!(
-            "`{}` isn't allowed on `{}` constraints",
+            "`{}` is not allowed on `{}` constraints",
             constraint_option_keyword(option),
             kind.name()
         ),
@@ -766,7 +766,7 @@ fn validate_constraint_options(
         if context == ConstraintOptionsContext::Trigger {
             acc.push(
                 SyntaxError::new("constraint options require a constraint trigger", range)
-                    .with_hint("use `create constraint trigger`"),
+                    .with_help("use `create constraint trigger`"),
             );
             return;
         }
@@ -823,16 +823,13 @@ fn validate_constraint_options(
                         if position.is_domain() =>
                     {
                         Some(SyntaxError::new(
-                            "`enforced` and `not enforced` aren't supported here",
+                            "domain constraints cannot be `enforced` or `not enforced`",
                             range,
                         ))
                     }
-                    ConstraintOptionsContext::ConstraintTrigger if !is_enforced => {
-                        Some(SyntaxError::new(
-                            "`enforced` and `not enforced` aren't supported here",
-                            range,
-                        ))
-                    }
+                    ConstraintOptionsContext::ConstraintTrigger if !is_enforced => Some(
+                        SyntaxError::new("constraint triggers cannot be `not enforced`", range),
+                    ),
                     ConstraintOptionsContext::Constraint { kind, .. }
                         if !kind.supports_enforced() =>
                     {
@@ -849,26 +846,26 @@ fn validate_constraint_options(
             }
             ast::ConstraintOption::NotValid(_) => match context {
                 ConstraintOptionsContext::AlterConstraint => Some(SyntaxError::new(
-                    "constraints can't be altered to be `not valid`",
+                    "constraints cannot be altered to be `not valid`",
                     range,
                 )),
                 ConstraintOptionsContext::ConstraintTrigger => Some(SyntaxError::new(
-                    "constraint triggers can't be `not valid`",
+                    "constraint triggers cannot be `not valid`",
                     range,
                 )),
                 ConstraintOptionsContext::Constraint {
                     position: ConstraintPosition::Column,
                     ..
                 } => Some(
-                    SyntaxError::new("`not valid` isn't allowed on column constraints", range)
-                        .with_hint("use a table constraint instead"),
+                    SyntaxError::new("`not valid` is not allowed on column constraints", range)
+                        .with_help("use a table constraint instead"),
                 ),
                 ConstraintOptionsContext::Constraint {
                     position: ConstraintPosition::CreateDomain,
                     ..
                 } => Some(
-                    SyntaxError::new("`not valid` isn't allowed in `create domain`", range)
-                        .with_hint("add the constraint with `alter domain` instead"),
+                    SyntaxError::new("`not valid` is not allowed in `create domain`", range)
+                        .with_help("add the constraint with `alter domain` instead"),
                 ),
                 ConstraintOptionsContext::Constraint {
                     kind,
@@ -924,7 +921,7 @@ fn validate_constraint_options(
         && let Some(range) = inherit_range
     {
         acc.push(SyntaxError::new(
-            "`inherit` can't be combined with other constraint options",
+            "`inherit` cannot be combined with other constraint options",
             range,
         ));
     }
@@ -945,10 +942,10 @@ fn validate_index_elem(expr: Option<ast::Expr>, acc: &mut Vec<SyntaxError>) {
     if !is_bare_index_expr(&expr) {
         acc.push(
             SyntaxError::new(
-                "expected a column name or function call",
+                "expected column name or function call",
                 expr.syntax().text_range(),
             )
-            .with_hint("wrap the expression in parentheses"),
+            .with_help("wrap the expression in parentheses"),
         );
     }
 }
@@ -1008,17 +1005,17 @@ fn validate_hash_partition_bounds(it: &ast::PartitionForValuesWith, acc: &mut Ve
             "remainder" if !seen_remainder => seen_remainder = true,
             "modulus" | "remainder" => {
                 acc.push(SyntaxError::new(
-                    format!("{actual} provided more than once"),
+                    format!("`{actual}` specified more than once"),
                     bound.syntax().text_range(),
                 ));
             }
             _ => {
                 let message = if !seen_modulus {
-                    format!("expected modulus but found {actual}")
+                    format!("expected `modulus`, found `{actual}`")
                 } else if !seen_remainder {
-                    format!("expected remainder but found {actual}")
+                    format!("expected `remainder`, found `{actual}`")
                 } else {
-                    format!(r#"unrecognized hash partition bound specification "{actual}""#)
+                    format!("unknown hash partition bound `{actual}`")
                 };
                 acc.push(SyntaxError::new(message, token.text_range()));
                 return;
@@ -1027,7 +1024,7 @@ fn validate_hash_partition_bounds(it: &ast::PartitionForValuesWith, acc: &mut Ve
     }
     if !seen_modulus || !seen_remainder {
         acc.push(SyntaxError::new(
-            "expected remainder and modulus",
+            "expected `modulus` and `remainder`",
             it.syntax().text_range(),
         ));
     }
@@ -1097,7 +1094,7 @@ fn validate_relation_name_ref(name_ref: &ast::RelationNameRef, acc: &mut Vec<Syn
         && segment.syntax().text_range().is_empty()
     {
         acc.push(SyntaxError::new(
-            "expected a name after `.`",
+            "expected name after `.`",
             segment.syntax().text_range(),
         ));
         return;
@@ -1151,7 +1148,7 @@ fn validate_publication_objects(
                     "expected `table` or `tables in schema`",
                     first.syntax().text_range(),
                 )
-                .with_hint("the first publication object must say what kind of object it is"),
+                .with_help("start the list with `table` or `tables in schema`"),
             );
         }
     }
@@ -1181,31 +1178,31 @@ fn validate_publication_schema_continuation(
         && path.qualifier().is_some()
     {
         acc.push(SyntaxError::new(
-            "schema names can't be qualified",
+            "schema name cannot be qualified",
             path.syntax().text_range(),
         ));
     }
     if let Some(where_clause) = table.where_condition_clause() {
         acc.push(SyntaxError::new(
-            "`where` isn't allowed with `tables in schema`",
+            "`where` is not allowed with `tables in schema`",
             where_clause.syntax().text_range(),
         ));
     }
     if let Some(columns) = table.column_ref_list() {
         acc.push(SyntaxError::new(
-            "column lists aren't allowed with `tables in schema`",
+            "column lists are not allowed with `tables in schema`",
             columns.syntax().text_range(),
         ));
     }
     if let Some(only) = table.only_token() {
         acc.push(SyntaxError::new(
-            "`only` isn't allowed with `tables in schema`",
+            "`only` is not allowed with `tables in schema`",
             only.text_range(),
         ));
     }
     if let Some(star) = table.star_token() {
         acc.push(SyntaxError::new(
-            "`*` isn't allowed with `tables in schema`",
+            "`*` is not allowed with `tables in schema`",
             star.text_range(),
         ));
     }
@@ -1222,14 +1219,14 @@ fn validate_publication_object(object: &ast::PublicationObject, acc: &mut Vec<Sy
                         "parentheses around the table name require `only`",
                         l_paren.text_range(),
                     )
-                    .with_hint("remove the parentheses or add `only`"),
+                    .with_help("remove the parentheses or add `only`"),
                 );
             }
             if table.only_token().is_some()
                 && let Some(star) = table.star_token()
             {
                 acc.push(SyntaxError::new(
-                    "`*` can't be used with `only`",
+                    "`*` cannot be used with `only`",
                     star.text_range(),
                 ));
             }
@@ -1238,7 +1235,7 @@ fn validate_publication_object(object: &ast::PublicationObject, acc: &mut Vec<Sy
         ast::PublicationObject::PublicationObjectTablesInSchema(schema) => {
             if let Some(where_clause) = schema.where_condition_clause() {
                 acc.push(SyntaxError::new(
-                    "`where` isn't allowed with `tables in schema`",
+                    "`where` is not allowed with `tables in schema`",
                     where_clause.syntax().text_range(),
                 ));
             }
@@ -1273,7 +1270,7 @@ fn validate_create_event_trigger(it: &ast::CreateEventTrigger, acc: &mut Vec<Syn
     };
     if call.expr().is_none() {
         acc.push(SyntaxError::new(
-            "expected a function name",
+            "expected function name",
             call.syntax().text_range(),
         ));
         return;
@@ -1285,7 +1282,7 @@ fn validate_create_event_trigger(it: &ast::CreateEventTrigger, acc: &mut Vec<Syn
         && (is_col_name_keyword(token.kind()) || is_reserved_keyword(token.kind()))
     {
         acc.push(SyntaxError::new(
-            format!("`{}` is not a valid function name", token.text()),
+            format!("invalid function name `{}`", token.text()),
             token.text_range(),
         ));
     }
@@ -1293,7 +1290,7 @@ fn validate_create_event_trigger(it: &ast::CreateEventTrigger, acc: &mut Vec<Syn
         && arg_list.args().next().is_some()
     {
         acc.push(SyntaxError::new(
-            "event trigger functions can't take arguments",
+            "event trigger functions cannot take arguments",
             arg_list.syntax().text_range(),
         ));
     }
@@ -1370,7 +1367,7 @@ fn validate_default_constraint_expr(expr: &ast::Expr, acc: &mut Vec<SyntaxError>
                 "this default expression needs parentheses",
                 expr.syntax().text_range(),
             )
-            .with_hint("wrap the expression in parentheses"),
+            .with_help("wrap the expression in parentheses"),
         );
     }
 }
@@ -1380,7 +1377,7 @@ fn validate_copy(it: &ast::Copy, acc: &mut Vec<SyntaxError>) {
         && let Some(where_clause) = it.where_clause()
     {
         acc.push(SyntaxError::new(
-            "`where` isn't allowed with `copy to`",
+            "`where` is not allowed with `copy to`",
             where_clause.syntax().text_range(),
         ));
     }
@@ -1393,7 +1390,7 @@ fn validate_partition_strategy(it: &ast::PartitionStrategy, acc: &mut Vec<Syntax
     let name = ast::normalize_name_node(it.syntax());
     if !matches!(name.as_ref(), "list" | "hash") {
         acc.push(SyntaxError::new(
-            format!("unrecognized partitioning strategy `{name}`"),
+            format!("unknown partitioning strategy `{name}`"),
             ident.text_range(),
         ));
     }
@@ -1423,7 +1420,7 @@ fn validate_generated_stored(it: &ast::GeneratedStored, acc: &mut Vec<SyntaxErro
                 "generated columns must be `generated always`",
                 by_default.syntax().text_range(),
             )
-            .with_hint("use `generated always as (...)`"),
+            .with_help("use `generated always as (...)`"),
         );
     }
 }
@@ -1439,7 +1436,7 @@ fn validate_as_policy_type(it: &ast::AsPolicyType, acc: &mut Vec<SyntaxError>) {
         .any(|it| unquoted.map_or_else(|| text.eq_ignore_ascii_case(it), |name| name == *it));
     if !valid {
         acc.push(SyntaxError::new(
-            format!("unrecognized row security option `{text}`"),
+            format!("unknown row security option `{text}`"),
             ident.text_range(),
         ));
     }
@@ -1452,7 +1449,7 @@ fn validate_json_encoding(it: &ast::JsonEncoding, acc: &mut Vec<SyntaxError>) {
     let name = ast::normalize_name_node(it.syntax());
     if !matches!(name.as_ref(), "utf8" | "utf16" | "utf32") {
         acc.push(SyntaxError::new(
-            format!("unrecognized JSON encoding `{name}`"),
+            format!("unknown JSON encoding `{name}`"),
             ident.text_range(),
         ));
     }
@@ -1465,7 +1462,7 @@ fn validate_cluster_legacy(it: &ast::ClusterLegacy, acc: &mut Vec<SyntaxError>) 
         .and_then(|path| path.qualifier())
     {
         acc.push(SyntaxError::new(
-            "the index name can't be schema-qualified",
+            "index name cannot be qualified",
             qualifier.syntax().text_range(),
         ));
     }
@@ -1480,7 +1477,7 @@ fn validate_new_role(role: Option<ast::Role>, acc: &mut Vec<SyntaxError>) {
     };
     let message = match token.kind() {
         CURRENT_ROLE_KW | CURRENT_USER_KW | SESSION_USER_KW | USER_KW => {
-            format!("`{}` can't be used as a role name", token.text())
+            format!("`{}` cannot be used as a role name", token.text())
         }
         _ => {
             let name = ast::normalize_name_node(role.syntax());
@@ -1523,7 +1520,7 @@ fn validate_role_option_list(list: &ast::RoleOptionList, acc: &mut Vec<SyntaxErr
         });
     if let Some(all) = alter_all {
         acc.push(SyntaxError::new(
-            "role options can't be used with `all`",
+            "role options cannot be used with `all`",
             all.text_range(),
         ));
     }
@@ -1535,7 +1532,7 @@ fn validate_role_option_list(list: &ast::RoleOptionList, acc: &mut Vec<SyntaxErr
                 if ROLE_OPTION_NAMES.contains(&name.as_ref()) {
                     continue;
                 }
-                format!("unrecognized role option `{name}`")
+                format!("unknown role option `{name}`")
             }
             ast::RoleOption::RoleOptionAdmin(_)
             | ast::RoleOption::RoleOptionInGroup(_)
@@ -1570,7 +1567,7 @@ fn validate_function_name(name: &ast::FunctionName, acc: &mut Vec<SyntaxError>) 
     };
     if is_col_name_keyword(token.kind()) || is_reserved_keyword(token.kind()) {
         acc.push(SyntaxError::new(
-            format!("`{}` is not a valid function name", token.text()),
+            format!("invalid function name `{}`", token.text()),
             token.text_range(),
         ));
     }
@@ -1585,7 +1582,7 @@ fn validate_tablesample_clause(clause: &ast::TablesampleClause, acc: &mut Vec<Sy
         && (is_col_name_keyword(token.kind()) || is_reserved_keyword(token.kind()))
     {
         acc.push(SyntaxError::new(
-            format!("`{}` is not a valid sampling method", token.text()),
+            format!("unknown sampling method `{}`", token.text()),
             token.text_range(),
         ));
     }
@@ -1637,7 +1634,7 @@ fn validate_path_type(ty: &ast::PathType, acc: &mut Vec<SyntaxError>) {
         return;
     }
     acc.push(SyntaxError::new(
-        format!("`{}` is not a valid type name", token.text()),
+        format!("invalid type name `{}`", token.text()),
         token.text_range(),
     ));
 }
@@ -1650,7 +1647,7 @@ fn validate_keyword_type_args(
     match token.kind() {
         BIGINT_KW | BOOLEAN_KW | INT_KW | INTEGER_KW | JSON_KW | REAL_KW | SMALLINT_KW => {
             acc.push(SyntaxError::new(
-                format!("`{}` doesn't take type modifiers", token.text()),
+                format!("`{}` does not take type modifiers", token.text()),
                 arg_list.syntax().text_range(),
             ));
         }
@@ -1712,10 +1709,10 @@ fn validate_set_time_zone(it: &ast::SetTimeZone, acc: &mut Vec<SyntaxError>) {
     }
     acc.push(
         SyntaxError::new(
-            format!("`{}` is not a valid time zone", token.text()),
+            format!("invalid time zone `{}`", token.text()),
             token.text_range(),
         )
-        .with_hint("use a string literal"),
+        .with_help("use a string literal"),
     );
 }
 
@@ -1746,7 +1743,7 @@ fn validate_call_expr(call_expr: &ast::CallExpr, acc: &mut Vec<SyntaxError>) {
             && let Some(order_by) = arg_list.args().find_map(|arg| arg.order_by_clause())
         {
             acc.push(SyntaxError::new(
-                "`order by` can't be used in the arguments with `within group`",
+                "`order by` cannot be used in the arguments with `within group`",
                 order_by.syntax().text_range(),
             ));
         }
@@ -1754,7 +1751,7 @@ fn validate_call_expr(call_expr: &ast::CallExpr, acc: &mut Vec<SyntaxError>) {
             && let Some(variadic) = arg_list.args().find_map(|arg| arg.variadic_token())
         {
             acc.push(SyntaxError::new(
-                "`variadic` can't be used with `within group`",
+                "`variadic` cannot be used with `within group`",
                 variadic.text_range(),
             ));
         }
@@ -1785,10 +1782,19 @@ fn validate_call_expr(call_expr: &ast::CallExpr, acc: &mut Vec<SyntaxError>) {
         }
     });
     let message = match token.kind() {
-        NULLIF_KW if arg_count != 2 => "`nullif` takes two arguments".to_string(),
-        MERGE_ACTION_KW if arg_count != 0 => "`merge_action` takes no arguments".to_string(),
+        NULLIF_KW if arg_count != 2 => format!(
+            "`nullif` takes 2 arguments but {arg_count} {} supplied",
+            plural_supplied(arg_count)
+        ),
+        MERGE_ACTION_KW if arg_count != 0 => format!(
+            "`merge_action` takes 0 arguments but {arg_count} {} supplied",
+            plural_supplied(arg_count)
+        ),
         COALESCE_KW | GREATEST_KW | GROUPING_KW | LEAST_KW | XMLCONCAT_KW if arg_count == 0 => {
-            format!("`{}` takes at least one argument", token.text())
+            format!(
+                "`{}` takes at least 1 argument but 0 arguments were supplied",
+                token.text()
+            )
         }
         COALESCE_KW | GRAPH_TABLE_KW | GREATEST_KW | GROUPING_KW | LEAST_KW | MERGE_ACTION_KW
         | NULLIF_KW | XMLCONCAT_KW => return,
@@ -1799,7 +1805,7 @@ fn validate_call_expr(call_expr: &ast::CallExpr, acc: &mut Vec<SyntaxError>) {
             format!("`{}` requires a precision inside parentheses", token.text())
         }
         CURRENT_TIME_KW | CURRENT_TIMESTAMP_KW | LOCALTIME_KW | LOCALTIMESTAMP_KW => return,
-        _ => format!("`{}` is not a valid function name", token.text()),
+        _ => format!("invalid function name `{}`", token.text()),
     };
     acc.push(SyntaxError::new(message, token.text_range()));
 }
@@ -1811,7 +1817,7 @@ fn validate_variadic_arg_last(arg_list: &ast::ArgList, acc: &mut Vec<SyntaxError
             && let Some(variadic) = arg.variadic_token()
         {
             acc.push(SyntaxError::new(
-                "`variadic` argument must be last",
+                "`variadic` argument must be the last argument",
                 variadic.text_range(),
             ));
         }
@@ -1821,7 +1827,7 @@ fn validate_variadic_arg_last(arg_list: &ast::ArgList, acc: &mut Vec<SyntaxError
 fn validate_datetime_precision(arg_list: &ast::ArgList, acc: &mut Vec<SyntaxError>) {
     if !is_integer_precision(arg_list) {
         acc.push(SyntaxError::new(
-            "expected an integer precision",
+            "expected integer precision",
             arg_list.syntax().text_range(),
         ));
     }
@@ -1878,8 +1884,8 @@ fn validate_relation_from_item(item: &ast::RelationFromItem, acc: &mut Vec<Synta
         && let Some(star) = item.star_token()
     {
         acc.push(
-            SyntaxError::new("`only` and `*` can't be used together", star.text_range())
-                .with_hint("remove the `*`"),
+            SyntaxError::new("`only` and `*` cannot be used together", star.text_range())
+                .with_help("remove the `*`"),
         );
     }
 }
@@ -1915,7 +1921,7 @@ fn validate_paren_from_item(item: &ast::ParenFromItem, acc: &mut Vec<SyntaxError
     };
     if invalid_parenthesized_table_ref {
         acc.push(SyntaxError::new(
-            "parentheses are not allowed",
+            "`from` items cannot be parenthesized",
             item.syntax().text_range(),
         ));
     }
@@ -1929,7 +1935,7 @@ fn validate_paren_from_item(item: &ast::ParenFromItem, acc: &mut Vec<SyntaxError
         .is_some_and(|parent| parent.kind() == PAREN_SELECT)
     {
         acc.push(SyntaxError::new(
-            "A subquery alias must follow all closing parentheses",
+            "a subquery alias must follow all closing parentheses",
             alias.syntax().text_range(),
         ));
     }
@@ -1965,10 +1971,10 @@ fn validate_atomic_body(it: &ast::AtomicBody, acc: &mut Vec<SyntaxError>) {
                 if let Some(token) = syntax.first_token() {
                     acc.push(
                         SyntaxError::new(
-                            "this statement isn't allowed in `begin atomic`",
+                            "this statement is not allowed in `begin atomic`",
                             token.text_range(),
                         )
-                        .with_hint(
+                        .with_help(
                             "only `select`, `insert`, `update`, `delete`, and `merge` are allowed",
                         ),
                     );
@@ -1979,11 +1985,7 @@ fn validate_atomic_body(it: &ast::AtomicBody, acc: &mut Vec<SyntaxError>) {
         if ends_with_semi {
             continue;
         }
-        let end = syntax.text_range().end();
-        acc.push(SyntaxError::new(
-            "missing semicolon after statement",
-            TextRange::empty(end),
-        ));
+        acc.push(missing_semicolon(syntax, "statement"));
     }
 }
 
@@ -2001,12 +2003,15 @@ fn validate_rule_stmt_list(it: &ast::RuleStmtList, acc: &mut Vec<SyntaxError>) {
         if ends_with_semi {
             continue;
         }
-        let end = syntax.text_range().end();
-        acc.push(SyntaxError::new(
-            "missing semicolon between statements",
-            TextRange::empty(end),
-        ));
+        acc.push(missing_semicolon(syntax, "statement"));
     }
+}
+
+pub(crate) fn missing_semicolon(node: &SyntaxNode, after: &str) -> SyntaxError {
+    SyntaxError::new(
+        format!("expected `;` after {after}"),
+        TextRange::empty(node.text_range().end()),
+    )
 }
 
 fn validate_source_file(it: &ast::SourceFile, acc: &mut Vec<SyntaxError>) {
@@ -2027,11 +2032,7 @@ fn validate_source_file(it: &ast::SourceFile, acc: &mut Vec<SyntaxError>) {
         if ends_with_semi || ends_with_psql_command || next.syntax().kind() == EMPTY_STMT {
             continue;
         }
-        let end = syntax.text_range().end();
-        acc.push(SyntaxError::new(
-            "missing semicolon between statements",
-            TextRange::empty(end),
-        ));
+        acc.push(missing_semicolon(syntax, "statement"));
     }
 }
 
@@ -2041,7 +2042,7 @@ fn validate_select_clause(clause: &ast::SelectClause, acc: &mut Vec<SyntaxError>
     };
     if clause.target_list().is_none() {
         acc.push(SyntaxError::new(
-            "expected a target after `select distinct`",
+            "expected target after `select distinct`",
             distinct.syntax().text_range(),
         ));
     }
@@ -2056,10 +2057,10 @@ fn validate_tail_clauses(
     for clause in clauses {
         let (seen, message) = match &clause {
             ast::SelectTailClause::LimitClause(_) | ast::SelectTailClause::FetchClause(_) => {
-                (&mut has_limit, "multiple `limit` clauses aren't allowed")
+                (&mut has_limit, "multiple `limit` clauses are not allowed")
             }
             ast::SelectTailClause::OffsetClause(_) => {
-                (&mut has_offset, "multiple `offset` clauses aren't allowed")
+                (&mut has_offset, "multiple `offset` clauses are not allowed")
             }
             ast::SelectTailClause::LockingClause(_) | ast::SelectTailClause::OrderByClause(_) => {
                 continue;
@@ -2079,7 +2080,7 @@ fn validate_select(it: &ast::Select, acc: &mut Vec<SyntaxError>) {
             .select_clause()
             .is_some_and(|clause| clause.target_list().is_none())
         {
-            "expected a target after `select`"
+            "expected target after `select`"
         } else {
             "subqueries in tuple expressions must be parenthesized"
         };
@@ -2092,7 +2093,7 @@ fn validate_select(it: &ast::Select, acc: &mut Vec<SyntaxError>) {
             .is_none_or(|clause| clause.target_list().is_none())
     {
         acc.push(SyntaxError::new(
-            "expected a target after `select`",
+            "expected target after `select`",
             it.syntax().text_range(),
         ));
     }
@@ -2108,13 +2109,13 @@ fn validate_select(it: &ast::Select, acc: &mut Vec<SyntaxError>) {
                     "leading `from` clauses are not supported",
                     from_clause.syntax().text_range(),
                 )
-                .with_hint("move the `from` clause after the select list"),
+                .with_help("move the `from` clause after the select list"),
             );
         }
     } else {
         // Postgres dialect doesn't support missing select clauses, e.g., `from t`
         acc.push(SyntaxError::new(
-            "missing select clause",
+            "expected `select`, found `from`",
             TextRange::empty(from_clause.syntax().text_range().start()),
         ));
     }
@@ -2229,7 +2230,7 @@ fn validate_select_into(it: &ast::SelectInto, acc: &mut Vec<SyntaxError>) {
                 continue;
             }
             acc.push(SyntaxError::new(
-                "`into` is only allowed on first `select` of `union`/`intersect`/`except`",
+                "`into` is only allowed in the first `select` of a `union`, `intersect`, or `except`",
                 it.syntax().text_range(),
             ));
             return;
@@ -2241,7 +2242,7 @@ fn validate_select_into(it: &ast::SelectInto, acc: &mut Vec<SyntaxError>) {
         }
 
         acc.push(SyntaxError::new(
-            "`select ... into` is not allowed here",
+            "`select ... into` is only allowed in a top-level `select`",
             it.syntax().text_range(),
         ));
         return;
@@ -2286,10 +2287,10 @@ fn validate_create_table_as(it: &ast::CreateTableAs, acc: &mut Vec<SyntaxError>)
                 if column.ty().is_none() && column.clauses().next().is_none() {
                     continue;
                 }
-                "expected only a column name"
+                "`create table as` columns cannot have types or constraints"
             }
             ast::TableArg::LikeClause(_) | ast::TableArg::TableConstraint(_) => {
-                "expected a column name"
+                "expected column name"
             }
         };
         acc.push(SyntaxError::new(message, arg.syntax().text_range()));
@@ -2302,7 +2303,7 @@ fn validate_composite_field_def(it: &ast::CompositeFieldDef, acc: &mut Vec<Synta
     {
         let end = name.syntax().text_range().end();
         acc.push(SyntaxError::new(
-            "missing attribute type",
+            format!("missing type for attribute `{}`", name.syntax().text()),
             TextRange::new(end, end),
         ));
     }
@@ -2337,7 +2338,7 @@ fn validate_column_types(
                 {
                     let end = col_name.syntax().text_range().end();
                     acc.push(SyntaxError::new(
-                        "missing column type",
+                        format!("missing type for column `{}`", col_name.syntax().text()),
                         TextRange::new(end, end),
                     ));
                 }
@@ -2460,7 +2461,7 @@ fn validate_default_literal(lit: &ast::Literal, acc: &mut Vec<SyntaxError>) {
         return;
     }
     acc.push(SyntaxError::new(
-        "`default` is not allowed in this context",
+        "`default` is only allowed in `insert` values and `update` assignments",
         node.text_range(),
     ));
 }
@@ -2512,7 +2513,7 @@ fn validate_to_config_value(it: &ast::ToConfigValue, acc: &mut Vec<SyntaxError>)
             && matches!(lit.kind(), Some(LitKind::Null(_)))
         {
             acc.push(SyntaxError::new(
-                "`null` can't be used in a list of values",
+                "`null` cannot be used in a list of values",
                 lit.syntax().text_range(),
             ));
         }
@@ -2561,7 +2562,7 @@ fn validate_unicode_esc_string(lit: &ast::Literal, acc: &mut Vec<SyntaxError>) {
                     Some(ch) => ch,
                     None => {
                         acc.push(SyntaxError::new(
-                            "invalid unicode escape character",
+                            "invalid Unicode escape character",
                             token.text_range(),
                         ));
                         return;
@@ -2630,7 +2631,7 @@ fn validate_unicode_esc_ident(token: &SyntaxToken, acc: &mut Vec<SyntaxError>) {
                         Some(ch) => ch,
                         None => {
                             acc.push(SyntaxError::new(
-                                "invalid unicode escape character",
+                                "invalid Unicode escape character",
                                 string_token.text_range(),
                             ));
                             return;
@@ -2647,7 +2648,7 @@ fn validate_unicode_esc_ident(token: &SyntaxToken, acc: &mut Vec<SyntaxError>) {
     let Some(inner) = inner else {
         if let Some(uescape_token) = uescape_token {
             acc.push(SyntaxError::new(
-                "`uescape` can only follow a unicode escape identifier",
+                "`uescape` can only follow a Unicode escape identifier",
                 uescape_token.text_range(),
             ));
         }
@@ -2664,8 +2665,8 @@ fn validate_unicode_esc_ident(token: &SyntaxToken, acc: &mut Vec<SyntaxError>) {
 
 fn unicode_esc_error(err: &UnicodeEscError, range: TextRange) -> SyntaxError {
     let error = SyntaxError::new(err.to_string(), range);
-    match err.hint() {
-        Some(hint) => error.with_hint(hint),
+    match err.help() {
+        Some(help) => error.with_help(help),
         None => error,
     }
 }
@@ -2827,8 +2828,8 @@ fn validate_compare_op(
 ) {
     if operand_comparison_kind(operand) == Some(kind) {
         acc.push(
-            SyntaxError::new("comparison operators can't be chained", op_range)
-                .with_hint("wrap one side in parentheses"),
+            SyntaxError::new("comparison operators cannot be chained", op_range)
+                .with_help("wrap one side in parentheses"),
         );
     }
 }
@@ -2884,7 +2885,7 @@ fn validate_similar_to_expr(bin_expr: &ast::BinExpr, acc: &mut Vec<SyntaxError>)
         .or_else(|| call.all_fn().and_then(|it| it.all_token()));
     if let Some(token) = token {
         acc.push(SyntaxError::new(
-            format!("`similar to` can't be used with `{}`", token.text()),
+            format!("`similar to` cannot be used with `{}`", token.text()),
             token.text_range(),
         ));
     }
@@ -2906,7 +2907,7 @@ fn validate_in_expr(bin_expr: &ast::BinExpr, acc: &mut Vec<SyntaxError>) {
         Some(rhs) => rhs,
     };
     acc.push(SyntaxError::new(
-        "expected a parenthesized value list or subquery",
+        "expected parenthesized value list or subquery",
         rhs.syntax().text_range(),
     ));
 }
@@ -2914,9 +2915,15 @@ fn validate_in_expr(bin_expr: &ast::BinExpr, acc: &mut Vec<SyntaxError>) {
 fn validate_overlaps_expr(bin_expr: &ast::BinExpr, acc: &mut Vec<SyntaxError>) {
     for operand in [bin_expr.lhs(), bin_expr.rhs()].into_iter().flatten() {
         match operand {
-            ast::Expr::TupleExpr(tuple) if tuple.exprs().count() != 2 => acc.push(
-                SyntaxError::new("wrong number of parameters", tuple.syntax().text_range()),
-            ),
+            ast::Expr::TupleExpr(tuple) if tuple.exprs().count() != 2 => {
+                acc.push(SyntaxError::new(
+                    format!(
+                        "expected 2 values in `overlaps` operand, found {}",
+                        tuple.exprs().count()
+                    ),
+                    tuple.syntax().text_range(),
+                ));
+            }
             ast::Expr::TupleExpr(_) => (),
             operand => acc.push(SyntaxError::new(
                 "`overlaps` operand must be a row expression",
@@ -2970,20 +2977,17 @@ fn validate_join_expr(join_expr: &ast::JoinExpr, acc: &mut Vec<SyntaxError>) {
             if join.join_condition().is_none() {
                 let end = join_expr.syntax().text_range().end();
                 acc.push(SyntaxError::new(
-                    "join missing condition",
+                    format!("`{join_name}` join requires an `on` or `using` clause"),
                     TextRange::new(end, end),
                 ));
             }
         }
         NotAllowed => {
             if let Some(ast::JoinCondition::JoinUsingClause(using_clause)) = join.join_condition() {
-                acc.push(
-                    SyntaxError::new(
-                        "`using` clause is not allowed here",
-                        using_clause.syntax().text_range(),
-                    )
-                    .with_hint(format!("{join_name} joins don't take a join condition")),
-                );
+                acc.push(SyntaxError::new(
+                    format!("`{join_name}` joins cannot have a `using` clause"),
+                    using_clause.syntax().text_range(),
+                ));
             }
         }
     }
@@ -3026,14 +3030,17 @@ fn validate_array_expr(array_expr: &ast::ArrayExpr, acc: &mut Vec<SyntaxError>) 
         }
         let expr_range = array_expr.syntax().text_range();
         let range = TextRange::new(expr_range.start(), expr_range.start());
-        acc.push(SyntaxError::new("array missing `array` keyword", range));
+        acc.push(SyntaxError::new(
+            "array literal requires the `array` keyword",
+            range,
+        ));
     }
     if array_expr.l_paren_token().is_some() && !array_has_select_variant(array_expr) {
         let range = match array_expr.exprs().next() {
             Some(expr) => expr.syntax().text_range(),
             None => array_expr.syntax().text_range(),
         };
-        acc.push(SyntaxError::new("expected a subquery", range));
+        acc.push(SyntaxError::new("expected subquery", range));
     }
 }
 
@@ -3056,7 +3063,7 @@ fn validate_prefix_expr(prefix_expr: &ast::PrefixExpr, acc: &mut Vec<SyntaxError
     let text = op.syntax().text();
     if ["<=", ">=", "<>", "!=", "=>"].iter().any(|it| text == *it) {
         acc.push(SyntaxError::new(
-            format!("`{text}` can't be used as a prefix operator"),
+            format!("`{text}` cannot be used as a prefix operator"),
             op.syntax().text_range(),
         ));
         return;
@@ -3069,7 +3076,10 @@ const MAX_OPERATOR_LEN: TextSize = TextSize::new(63);
 fn validate_custom_op_length(op: &ast::CustomOp, acc: &mut Vec<SyntaxError>) {
     let range = op.syntax().text_range();
     if range.len() > MAX_OPERATOR_LEN {
-        acc.push(SyntaxError::new("operator too long", range));
+        acc.push(SyntaxError::new(
+            "operator name cannot be longer than 63 characters",
+            range,
+        ));
     }
 }
 
@@ -3122,7 +3132,7 @@ fn validate_create_function(function: &ast::CreateFunction, acc: &mut Vec<Syntax
         };
         if let Some(range) = invalid_mode {
             acc.push(SyntaxError::new(
-                "`out` and `inout` arguments aren't allowed in `table` functions",
+                "`out` and `inout` parameters are not allowed in `table` functions",
                 range,
             ));
         }
@@ -3178,13 +3188,13 @@ fn validate_variadic_param_iter(
                 continue;
             }
             acc.push(SyntaxError::new(
-                "`variadic` param must be last",
+                "`variadic` parameter must be the last parameter",
                 param.syntax().text_range(),
             ));
             continue;
         }
         acc.push(SyntaxError::new(
-            "`variadic` param must be last input param",
+            "`variadic` parameter must be the last input parameter",
             param.syntax().text_range(),
         ));
     }
@@ -3197,7 +3207,7 @@ fn validate_param_defaults(params: Option<ast::ParamList>, acc: &mut Vec<SyntaxE
     for param in params.all_params() {
         if let Some(default) = param.param_default() {
             acc.push(SyntaxError::new(
-                "defaults are not allowed",
+                "parameter defaults are not allowed",
                 default.syntax().text_range(),
             ));
         }
@@ -3211,11 +3221,11 @@ fn validate_aggregate_params(aggregate_params: Option<ast::ParamList>, acc: &mut
             if let Some(mode) = p.mode() {
                 match mode {
                     ast::ParamMode::ParamOut(param_out) => acc.push(SyntaxError::new(
-                        "`out` params are not allowed with aggregates",
+                        "`out` parameters are not allowed in aggregates",
                         param_out.syntax().text_range(),
                     )),
                     ast::ParamMode::ParamInOut(param_in_out) => acc.push(SyntaxError::new(
-                        "`inout` params are not allowed with aggregates",
+                        "`inout` parameters are not allowed in aggregates",
                         param_in_out.syntax().text_range(),
                     )),
                     ast::ParamMode::ParamIn(_) | ast::ParamMode::ParamVariadic(_) => (),
@@ -3228,8 +3238,16 @@ fn validate_aggregate_params(aggregate_params: Option<ast::ParamList>, acc: &mut
 fn validate_non_standard_param(param: &ast::NonStandardParam, acc: &mut Vec<SyntaxError>) {
     acc.push(
         SyntaxError::new("invalid parameter type", param.syntax().text_range())
-            .with_hint("use positional params like `$1` instead"),
+            .with_help("use positional parameters like `$1` instead"),
     );
+}
+
+fn plural_supplied(count: usize) -> &'static str {
+    if count == 1 {
+        "argument was"
+    } else {
+        "arguments were"
+    }
 }
 
 const CONFLICTING_OPTIONS: &str = "conflicting or redundant options";
@@ -3305,7 +3323,7 @@ fn validate_routine_body(
         .any(|option| matches!(option, ast::FuncOption::AsFuncOption(_)));
     if has_as_option {
         acc.push(SyntaxError::new(
-            "duplicate function body",
+            "function body specified more than once",
             body.syntax().text_range(),
         ));
     }
@@ -3321,7 +3339,7 @@ fn validate_do(do_: &ast::Do, acc: &mut Vec<SyntaxError>) {
                     && language_name.name == SqlBody::LANGUAGE
                 {
                     acc.push(SyntaxError::new(
-                        "`sql` is not a valid language for `do` statements",
+                        "`do` does not support `language sql`",
                         language_name.range,
                     ));
                 }

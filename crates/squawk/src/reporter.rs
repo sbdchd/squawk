@@ -59,7 +59,7 @@ fn check_sql(
                     column_end: line_end.col as usize,
                     level: ViolationLevel::Error,
                     note: None,
-                    help: e.hint().map(|hint| hint.to_owned().into()),
+                    help: e.help().map(|help| help.to_owned().into()),
                     range: e.range(),
                     message: e.message().to_owned().into(),
                     rule_name: "syntax-error".to_string(),
@@ -547,7 +547,7 @@ select (;
         let mut buff = vec![];
         let res = check_sql(error_sql, "test.sql", &[], &[], None, false);
         fmt_json(&mut buff, vec![res]).unwrap();
-        assert_snapshot!(String::from_utf8_lossy(&buff), @r#"[{"file":"test.sql","line":0,"column":36,"level":"Error","message":"missing comma","note":null,"help":null,"rule_name":"syntax-error","column_end":36,"line_end":0}]"#);
+        assert_snapshot!(String::from_utf8_lossy(&buff), @r#"[{"file":"test.sql","line":0,"column":36,"level":"Error","message":"expected `,`, found `RENAME`","note":null,"help":null,"rule_name":"syntax-error","column_end":36,"line_end":0}]"#);
     }
 }
 
@@ -776,16 +776,16 @@ SELECT 1;
     #[test]
     fn leading_bom_is_not_a_column() {
         assert_snapshot!(report("\u{feff}select (;\n", Reporter::Gcc), @"
-        main.sql:0:8: error: syntax-error expected an expression, found `;`
-        main.sql:0:8: error: syntax-error expected `)`
+        main.sql:0:8: error: syntax-error expected expression, found `;`
+        main.sql:0:8: error: syntax-error expected `)`, found `;`
         ");
         assert_snapshot!(report("\u{feff}select (;\n", Reporter::Tty), @r"
-        error[]8;;https://squawkhq.com/docs/syntax-error\syntax-error]8;;\]: expected an expression, found `;`
+        error[]8;;https://squawkhq.com/docs/syntax-error\syntax-error]8;;\]: expected expression, found `;`
           ╭▸ main.sql:1:9
           │
         1 │ select (;
           ╰╴        ━
-        error[]8;;https://squawkhq.com/docs/syntax-error\syntax-error]8;;\]: expected `)`
+        error[]8;;https://squawkhq.com/docs/syntax-error\syntax-error]8;;\]: expected `)`, found `;`
           ╭▸ main.sql:1:9
           │
         1 │ select (;

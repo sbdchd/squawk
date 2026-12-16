@@ -726,77 +726,77 @@ SOURCE_FILE@0..1034
     SEMICOLON@1032..1033 ";"
   WHITESPACE@1033..1034 "\n"
 
-error[syntax-error]: `not valid` isn't allowed on column constraints
+error[syntax-error]: `not valid` is not allowed on column constraints
   ╭▸ 
 1 │ create table t (a int primary key not valid);
   │                                   ━━━━━━━━━
   │
-  ╰ hint: use a table constraint instead
-error[syntax-error]: `not valid` isn't allowed on `unique` constraints
+  ╰ help: use a table constraint instead
+error[syntax-error]: `not valid` is not allowed on `unique` constraints
   ╭▸ 
 3 │ create table t (a int, b int, unique (a) not valid);
   ╰╴                                         ━━━━━━━━━
-error[syntax-error]: `not valid` isn't allowed on `unique` constraints
+error[syntax-error]: `not valid` is not allowed on `unique` constraints
   ╭▸ 
 5 │ alter table t add constraint c unique (a) not valid;
   ╰╴                                          ━━━━━━━━━
-error[syntax-error]: `not enforced` isn't allowed on `unique` constraints
+error[syntax-error]: `not enforced` is not allowed on `unique` constraints
   ╭▸ 
 7 │ create table t (a int unique not enforced);
   ╰╴                             ━━━━━━━━━━━━
-error[syntax-error]: `not enforced` isn't allowed on `unique` constraints
+error[syntax-error]: `not enforced` is not allowed on `unique` constraints
   ╭▸ 
 9 │ create table t (a int, unique (a) not enforced);
   ╰╴                                  ━━━━━━━━━━━━
-error[syntax-error]: `not enforced` isn't allowed on `not null` constraints
+error[syntax-error]: `not enforced` is not allowed on `not null` constraints
    ╭▸ 
 11 │ create table t (a int not null not enforced);
    ╰╴                               ━━━━━━━━━━━━
-error[syntax-error]: `deferrable` isn't allowed on `check` constraints
+error[syntax-error]: `deferrable` is not allowed on `check` constraints
    ╭▸ 
 13 │ create table t (a int check (a > 0) deferrable);
    ╰╴                                    ━━━━━━━━━━
-error[syntax-error]: `deferrable` isn't allowed on `not null` constraints
+error[syntax-error]: `deferrable` is not allowed on `not null` constraints
    ╭▸ 
 15 │ create table t (a int not null deferrable);
    ╰╴                               ━━━━━━━━━━
-error[syntax-error]: `not deferrable` isn't allowed on `not null` constraints
+error[syntax-error]: `not deferrable` is not allowed on `not null` constraints
    ╭▸ 
 17 │ create table t (a int not null not deferrable);
    ╰╴                               ━━━━━━━━━━━━━━
-error[syntax-error]: `initially deferred` isn't allowed on `check` constraints
+error[syntax-error]: `initially deferred` is not allowed on `check` constraints
    ╭▸ 
 19 │ create table t (a int, check (a > 0) initially deferred);
    ╰╴                                     ━━━━━━━━━━━━━━━━━━
-error[syntax-error]: `deferrable` isn't allowed on `check` constraints
+error[syntax-error]: `deferrable` is not allowed on `check` constraints
    ╭▸ 
 21 │ alter table t add constraint c check (a > 0) deferrable;
    ╰╴                                             ━━━━━━━━━━
-error[syntax-error]: `not valid` isn't allowed in `create domain`
+error[syntax-error]: `not valid` is not allowed in `create domain`
    ╭▸ 
 23 │ create domain d as int check (value > 0) not valid;
    │                                          ━━━━━━━━━
    │
-   ╰ hint: add the constraint with `alter domain` instead
-error[syntax-error]: `not valid` isn't allowed in `create domain`
+   ╰ help: add the constraint with `alter domain` instead
+error[syntax-error]: `not valid` is not allowed in `create domain`
    ╭▸ 
 25 │ create domain d as int not null not valid;
    │                                 ━━━━━━━━━
    │
-   ╰ hint: add the constraint with `alter domain` instead
-error[syntax-error]: `deferrable` isn't allowed on `check` constraints
+   ╰ help: add the constraint with `alter domain` instead
+error[syntax-error]: `deferrable` is not allowed on `check` constraints
    ╭▸ 
 27 │ create domain d as int check (value > 0) deferrable;
    ╰╴                                         ━━━━━━━━━━
-error[syntax-error]: `deferrable` isn't allowed on `check` constraints
+error[syntax-error]: `deferrable` is not allowed on `check` constraints
    ╭▸ 
 29 │ alter domain d add constraint c check (value > 0) deferrable;
    ╰╴                                                  ━━━━━━━━━━
-error[syntax-error]: `enforced` isn't allowed on `primary key` constraints
+error[syntax-error]: `enforced` is not allowed on `primary key` constraints
    ╭▸ 
 31 │ create table t (a int, primary key (a) enforced);
    ╰╴                                       ━━━━━━━━
-error[syntax-error]: `enforced` isn't allowed on `unique` constraints
+error[syntax-error]: `enforced` is not allowed on `unique` constraints
    ╭▸ 
 33 │ create table t (a int, unique (a) enforced);
    ╰╴                                  ━━━━━━━━
@@ -804,11 +804,11 @@ error[syntax-error]: `no inherit` is only allowed on `check` and `not null` cons
    ╭▸ 
 35 │ create table t (a int, exclude (a with =) no inherit);
    ╰╴                                          ━━━━━━━━━━
-error[syntax-error]: `inherit` can't be combined with other constraint options
+error[syntax-error]: `inherit` cannot be combined with other constraint options
    ╭▸ 
 37 │ alter table t alter constraint c deferrable inherit;
    ╰╴                                            ━━━━━━━
-error[syntax-error]: `inherit` can't be combined with other constraint options
+error[syntax-error]: `inherit` cannot be combined with other constraint options
    ╭▸ 
 39 │ alter table t alter constraint c inherit not enforced;
    ╰╴                                 ━━━━━━━

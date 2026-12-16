@@ -31,8 +31,8 @@ pub(crate) fn render_errors(sql: &str, errors: &[SyntaxError]) -> String {
             .primary_title(syntax_error.message())
             .id(label)
             .element(snippet);
-        if let Some(hint) = syntax_error.hint() {
-            group = group.element(Level::HELP.with_name("hint").message(hint));
+        if let Some(help) = syntax_error.help() {
+            group = group.element(Level::HELP.message(help));
         }
         let rendered_error = renderer.render(&[group]);
 
@@ -353,7 +353,7 @@ fn parse_errors_are_sorted_by_position() {
 
     assert_snapshot!(rendered, @"
     0..6: leading `from` clauses are not supported
-    17..17: expected an expression, found `;`
+    17..17: expected expression, found `;`
     ");
 }
 

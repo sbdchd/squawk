@@ -475,7 +475,7 @@ error[syntax-error]: conflicting or redundant options
   ╭▸ 
 2 │ do language plpgsql $$ x $$ language sql;
   ╰╴                            ━━━━━━━━━━━━
-error[syntax-error]: `sql` is not a valid language for `do` statements
+error[syntax-error]: `do` does not support `language sql`
   ╭▸ 
 2 │ do language plpgsql $$ x $$ language sql;
   ╰╴                                     ━━━
@@ -507,11 +507,11 @@ error[syntax-error]: conflicting or redundant options
    ╭▸ 
 31 │ alter function f() leakproof not leakproof;
    ╰╴                             ━━━━━━━━━━━━━
-error[syntax-error]: duplicate function body
+error[syntax-error]: function body specified more than once
    ╭▸ 
 34 │ create function f() returns int language sql as 'select 1' return 2;
    ╰╴                                                           ━━━━━━━━
-error[syntax-error]: duplicate function body
+error[syntax-error]: function body specified more than once
    ╭▸ 
 35 │ create procedure p() language sql as 'select 1' begin atomic end;
    ╰╴                                                ━━━━━━━━━━━━━━━━

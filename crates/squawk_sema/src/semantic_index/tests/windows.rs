@@ -16,27 +16,27 @@ select count(*) over w from t window w as () order by sum(a) over w;
 select * from (select count(*) over w from t window w as ()) s;
 select * from t where false union select count(*) over w, 1 from t window w as ();
 "), @"
-    error: window `nope` does not exist
+    error: cannot find window `nope`
       ╭▸ 
     4 │ select count(*) over nope from t window w as ();
       ╰╴                     ━━━━
-    error: window `nope2` does not exist
+    error: cannot find window `nope2`
       ╭▸ 
     5 │ select count(*) over (nope2 order by a) from t;
       ╰╴                      ━━━━━
-    error: window `w2` does not exist
+    error: cannot find window `w2`
       ╭▸ 
     6 │ select count(*) over w2 from t window w2 as (w2), w3 as (nope3);
       ╰╴                                             ━━
-    error: window `nope3` does not exist
+    error: cannot find window `nope3`
       ╭▸ 
     6 │ select count(*) over w2 from t window w2 as (w2), w3 as (nope3);
       ╰╴                                                         ━━━━━
-    error: column `nope4` does not exist
+    error: cannot find column `nope4`
       ╭▸ 
     7 │ select count(*) over w from t window w as (partition by nope4);
       ╰╴                                                        ━━━━━
-    error: window `w` does not exist
+    error: cannot find window `w`
       ╭▸ 
     8 │ select (select count(*) over w from t) from t window w as ();
       ╰╴                             ━
@@ -50,7 +50,7 @@ create table t (a int, b int);
 select count(*) over by_dpt from t window by_dept as (partition by a);
 select count(*) over w from t window w as (by_dpt), by_dept as ();
 "), @"
-    error: window `by_dpt` does not exist
+    error: cannot find window `by_dpt`
       ╭▸ 
     3 │ select count(*) over by_dpt from t window by_dept as (partition by a);
       │                      ━━━━━━
@@ -59,7 +59,7 @@ select count(*) over w from t window w as (by_dpt), by_dept as ();
       ╭╴
     3 │ select count(*) over by_dept from t window by_dept as (partition by a);
       ╰╴                         +
-    error: window `by_dpt` does not exist
+    error: cannot find window `by_dpt`
       ╭▸ 
     4 │ select count(*) over w from t window w as (by_dpt), by_dept as ();
       ╰╴                                           ━━━━━━
@@ -72,7 +72,7 @@ fn duplicate_window() {
 select 1 window w as (), w as ();
 select 1 window w as (), x as (w);
 "), @"
-    error: window `w` is already defined
+    error: window `w` defined more than once
       ╭▸ 
     2 │ select 1 window w as (), w as ();
       ╰╴                         ━
@@ -151,7 +151,7 @@ execute pp(row_number() over ());
        ╭▸ 
     14 │ create table c (a int check (row_number() over () > 1));
        ╰╴                             ━━━━━━━━━━━━━━━━━━━━
-    error: window function calls cannot be nested
+    error: window functions cannot be nested
        ╭▸ 
     15 │ select lag(lag(a) over ()) over () from t;
        ╰╴           ━━━━━━━━━━━━━━
@@ -261,7 +261,7 @@ window w as (partition by a);
     16 │ select count(*) over (w)
        │                       ━
        │
-       ╰ hint: omit the parentheses in this `over` clause
+       ╰ help: omit the parentheses in this `over` clause
     error: cannot copy window `w` because it has a frame clause
        ╭▸ 
     19 │ select count(*) over (w rows unbounded preceding)

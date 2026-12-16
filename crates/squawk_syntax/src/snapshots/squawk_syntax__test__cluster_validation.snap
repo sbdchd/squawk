@@ -26,7 +26,7 @@ SOURCE_FILE@0..18
     SEMICOLON@16..17 ";"
   WHITESPACE@17..18 "\n"
 
-error[syntax-error]: the index name can't be schema-qualified
+error[syntax-error]: index name cannot be qualified
   ╭▸ 
 1 │ cluster v.o on t;
   ╰╴        ━

@@ -6025,7 +6025,7 @@ impl std::fmt::Display for SyntaxKind {
             SyntaxKind::PSQL_COMMAND_TEXT => "psql meta-command",
             SyntaxKind::PSQL_TERMINATOR_TEXT => "psql terminator",
             SyntaxKind::STRING => "string literal",
-            SyntaxKind::UNICODE_ESC_STRING => "unicode escape string literal",
+            SyntaxKind::UNICODE_ESC_STRING => "Unicode escape string literal",
             SyntaxKind::COMMENT => "comment",
             SyntaxKind::ERROR => "error",
             SyntaxKind::IDENT => "identifier",

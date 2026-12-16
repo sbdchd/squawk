@@ -18,11 +18,11 @@ SOURCE_FILE
     SEMICOLON ";"
   WHITESPACE "\n"
 ---
-error[syntax-error]: expected a string literal without a prefix
+error[syntax-error]: expected string literal without a prefix, found national character string literal
   ╭▸ 
 1 │ do N'';
   ╰╴  ━
-error[syntax-error]: expected a string literal without a prefix
+error[syntax-error]: expected string literal without a prefix, found hexadecimal string literal
   ╭▸ 
 3 │ do X'1F';
   ╰╴  ━

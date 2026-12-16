@@ -32,50 +32,72 @@ create domain shape as box;
 
 select null::shape group by 1;
 "), @"
-    error: type `box` does not support equality for grouping
+    error: cannot group by type `box`
       ╭▸ 
     2 │ select '(0,0),(2,1)'::box group by 1;
-      ╰╴                                   ━
-    error: type `box` does not support equality for grouping
+      │                                    ━
+      │
+      ╰ note: type `box` has no equality operator
+    error: cannot group by type `box`
       ╭▸ 
     9 │ select b as shape from shapes group by shape;
-      ╰╴                                       ━━━━━
-    error: type `box` does not support equality for grouping
+      │                                        ━━━━━
+      │
+      ╰ note: type `box` has no equality operator
+    error: cannot group by type `box`
        ╭▸ 
     11 │ select b from shapes group by b;
-       ╰╴                              ━
-    error: type `box` does not support equality for grouping
+       │                               ━
+       │
+       ╰ note: type `box` has no equality operator
+    error: cannot group by type `box`
        ╭▸ 
     13 │ select 1 from shapes group by b::box;
-       ╰╴                              ━━━━━━
-    error: type `box` does not support equality for grouping
+       │                               ━━━━━━
+       │
+       ╰ note: type `box` has no equality operator
+    error: cannot group by type `box`
        ╭▸ 
     15 │ select 1 from shapes group by rollup (b);
-       ╰╴                                      ━
-    error: type `box` does not support equality for grouping
+       │                                       ━
+       │
+       ╰ note: type `box` has no equality operator
+    error: cannot group by type `box`
        ╭▸ 
     17 │ select 1 from shapes group by cube (b);
-       ╰╴                                    ━
-    error: type `box` does not support equality for grouping
+       │                                     ━
+       │
+       ╰ note: type `box` has no equality operator
+    error: cannot group by type `box`
        ╭▸ 
     19 │ select 1 from shapes group by grouping sets ((b), ());
-       ╰╴                                             ━━━
-    error: type `box` does not support equality for grouping
+       │                                              ━━━
+       │
+       ╰ note: type `box` has no equality operator
+    error: cannot group by type `box`
        ╭▸ 
     21 │ select 1 from shapes group by (b, j);
-       ╰╴                               ━
-    error: type `json` does not support equality for grouping
+       │                                ━
+       │
+       ╰ note: type `box` has no equality operator
+    error: cannot group by type `json`
        ╭▸ 
     21 │ select 1 from shapes group by (b, j);
-       ╰╴                                  ━
-    error: type `box[]` does not support equality for grouping
+       │                                   ━
+       │
+       ╰ note: type `json` has no equality operator
+    error: cannot group by type `box[]`
        ╭▸ 
     23 │ select array[b] from shapes group by 1;
-       ╰╴                                     ━
-    error: type `shape` does not support equality for grouping
+       │                                      ━
+       │
+       ╰ note: type `box` has no equality operator
+    error: cannot group by type `shape`
        ╭▸ 
     27 │ select null::shape group by 1;
-       ╰╴                            ━
+       │                             ━
+       │
+       ╰ note: type `box` has no equality operator
     ");
 }
 
@@ -155,30 +177,42 @@ alter type payload drop attribute data;
 
 select null::wrapped_payload group by 1;
 "), @"
-    error: type `payload` does not support equality for grouping
+    error: cannot group by type `payload`
        ╭▸ 
     14 │ select null::payload group by 1;
-       ╰╴                              ━
-    error: type `nested_payload` does not support equality for grouping
+       │                               ━
+       │
+       ╰ note: field `data` of type `payload` has type `json`, which has no equality operator
+    error: cannot group by type `nested_payload`
        ╭▸ 
     16 │ select null::nested_payload group by 1;
-       ╰╴                                     ━
-    error: type `wrapped_payload` does not support equality for grouping
+       │                                      ━
+       │
+       ╰ note: field `data` of type `payload` has type `json`, which has no equality operator
+    error: cannot group by type `wrapped_payload`
        ╭▸ 
     18 │ select null::wrapped_payload group by 1;
-       ╰╴                                      ━
-    error: type `payload[]` does not support equality for grouping
+       │                                       ━
+       │
+       ╰ note: field `data` of type `payload` has type `json`, which has no equality operator
+    error: cannot group by type `payload[]`
        ╭▸ 
     20 │ select array[null::payload] group by 1;
-       ╰╴                                     ━
-    error: type `documents` does not support equality for grouping
+       │                                      ━
+       │
+       ╰ note: field `data` of type `payload` has type `json`, which has no equality operator
+    error: cannot group by type `documents`
        ╭▸ 
     22 │ select documents from documents group by 1;
-       ╰╴                                         ━
-    error: type `wrapped_payload` does not support equality for grouping
+       │                                          ━
+       │
+       ╰ note: field `data` of type `payload` has type `json`, which has no equality operator
+    error: cannot group by type `wrapped_payload`
        ╭▸ 
     24 │ select payload as p from documents group by p;
-       ╰╴                                            ━
+       │                                             ━
+       │
+       ╰ note: field `data` of type `payload` has type `json`, which has no equality operator
     ");
 }
 
@@ -260,15 +294,15 @@ select (any_value(pair)).* from pair group by 2;
 
 select (any_value(pair) over ()).* from pair group by 1;
 "), @"
-    error: aggregate functions are not allowed in `group by`
+    error: aggregates are not allowed in `group by`
       ╭▸ 
     4 │ select count(*) from t group by 1;
       ╰╴                                ━
-    error: aggregate functions are not allowed in `group by`
+    error: aggregates are not allowed in `group by`
       ╭▸ 
     6 │ select count(*) as n from t group by n;
       ╰╴                                     ━
-    error: aggregate functions are not allowed in `group by`
+    error: aggregates are not allowed in `group by`
       ╭▸ 
     8 │ select count(*) + 1 as n from t group by ((n));
       ╰╴                                           ━
@@ -284,7 +318,7 @@ select (any_value(pair) over ()).* from pair group by 1;
        ╭▸ 
     14 │ select row_number() over () + 1 as n from t group by cube (n);
        ╰╴                                                           ━
-    error: aggregate functions are not allowed in `group by`
+    error: aggregates are not allowed in `group by`
        ╭▸ 
     18 │ group by grouping sets ((n), (r));
        ╰╴                         ━
@@ -292,15 +326,15 @@ select (any_value(pair) over ()).* from pair group by 1;
        ╭▸ 
     18 │ group by grouping sets ((n), (r));
        ╰╴                              ━
-    error: aggregate functions are not allowed in `group by`
+    error: aggregates are not allowed in `group by`
        ╭▸ 
     20 │ select a, (select sum(t.a)) as n from t group by n;
        ╰╴                                                 ━
-    error: aggregate functions are not allowed in `group by`
+    error: aggregates are not allowed in `group by`
        ╭▸ 
     22 │ select count(*) from t group by rollup (1);
        ╰╴                                        ━
-    error: aggregate functions are not allowed in `group by`
+    error: aggregates are not allowed in `group by`
        ╭▸ 
     29 │ select (any_value(pair)).* from pair group by 2;
        ╰╴                                              ━

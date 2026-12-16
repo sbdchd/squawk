@@ -201,27 +201,27 @@ error[syntax-error]: `any` must follow an operator
   ╭▸ 
 1 │ select any(1);
   ╰╴       ━━━
-error[syntax-error]: expected a subquery
+error[syntax-error]: expected subquery
   ╭▸ 
 2 │ select array(1);
   ╰╴             ━
-error[syntax-error]: `current_catalog` is not a valid function name
+error[syntax-error]: invalid function name `current_catalog`
   ╭▸ 
 3 │ select current_catalog(1);
   ╰╴       ━━━━━━━━━━━━━━━
-error[syntax-error]: `current_date` is not a valid function name
+error[syntax-error]: invalid function name `current_date`
   ╭▸ 
 4 │ select current_date(1);
   ╰╴       ━━━━━━━━━━━━
-error[syntax-error]: `current_role` is not a valid function name
+error[syntax-error]: invalid function name `current_role`
   ╭▸ 
 5 │ select current_role(1);
   ╰╴       ━━━━━━━━━━━━
-error[syntax-error]: `current_user` is not a valid function name
+error[syntax-error]: invalid function name `current_user`
   ╭▸ 
 6 │ select current_user(1);
   ╰╴       ━━━━━━━━━━━━
-error[syntax-error]: `session_user` is not a valid function name
+error[syntax-error]: invalid function name `session_user`
   ╭▸ 
 7 │ select session_user(1);
   ╰╴       ━━━━━━━━━━━━
@@ -229,11 +229,11 @@ error[syntax-error]: `some` must follow an operator
   ╭▸ 
 8 │ select some(1);
   ╰╴       ━━━━
-error[syntax-error]: `system_user` is not a valid function name
+error[syntax-error]: invalid function name `system_user`
   ╭▸ 
 9 │ select system_user(1);
   ╰╴       ━━━━━━━━━━━
-error[syntax-error]: `user` is not a valid function name
+error[syntax-error]: invalid function name `user`
    ╭▸ 
 10 │ select user(1);
    ╰╴       ━━━━
@@ -241,7 +241,7 @@ error[syntax-error]: `all` must follow an operator
    ╭▸ 
 11 │ select (all(1));
    ╰╴        ━━━
-error[syntax-error]: expected a subquery
+error[syntax-error]: expected subquery
    ╭▸ 
 12 │ select array();
    ╰╴       ━━━━━━━

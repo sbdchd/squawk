@@ -78,35 +78,35 @@ SOURCE_FILE@0..124
     SEMICOLON@122..123 ";"
   WHITESPACE@123..124 "\n"
 
-error[syntax-error]: "Z" is not a valid hexadecimal digit
+error[syntax-error]: invalid digit `Z` in hexadecimal string literal
   ╭▸ 
 7 │ select x'1FZ';
   ╰╴           ━
-error[syntax-error]: "G" is not a valid hexadecimal digit
+error[syntax-error]: invalid digit `G` in hexadecimal string literal
   ╭▸ 
 8 │ select x'1G';
   ╰╴          ━
-error[syntax-error]: "G" is not a valid hexadecimal digit
+error[syntax-error]: invalid digit `G` in hexadecimal string literal
   ╭▸ 
 9 │ select x'1G2H';
   ╰╴          ━
-error[syntax-error]: "H" is not a valid hexadecimal digit
+error[syntax-error]: invalid digit `H` in hexadecimal string literal
   ╭▸ 
 9 │ select x'1G2H';
   ╰╴            ━
-error[syntax-error]: "G" is not a valid hexadecimal digit
+error[syntax-error]: invalid digit `G` in hexadecimal string literal
    ╭▸ 
 10 │ select X'GHIJ';
    ╰╴         ━
-error[syntax-error]: "H" is not a valid hexadecimal digit
+error[syntax-error]: invalid digit `H` in hexadecimal string literal
    ╭▸ 
 10 │ select X'GHIJ';
    ╰╴          ━
-error[syntax-error]: "I" is not a valid hexadecimal digit
+error[syntax-error]: invalid digit `I` in hexadecimal string literal
    ╭▸ 
 10 │ select X'GHIJ';
    ╰╴           ━
-error[syntax-error]: "J" is not a valid hexadecimal digit
+error[syntax-error]: invalid digit `J` in hexadecimal string literal
    ╭▸ 
 10 │ select X'GHIJ';
    ╰╴            ━

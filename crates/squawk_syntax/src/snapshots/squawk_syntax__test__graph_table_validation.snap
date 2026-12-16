@@ -41,7 +41,7 @@ SOURCE_FILE@0..48
     SEMICOLON@46..47 ";"
   WHITESPACE@47..48 "\n"
 
-error[syntax-error]: expected unsigned integer literal
+error[syntax-error]: expected unsigned integer literal, found `(`
   ╭▸ 
 1 │ select from graph_table(f match-{()}columns());
   ╰╴                                 ━

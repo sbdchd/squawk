@@ -173,7 +173,7 @@ pub struct Diagnostic {
     pub range: FileRange,
     pub kind: DiagnosticKind,
     pub message: Cow<'static, str>,
-    pub hint: Option<Cow<'static, str>>,
+    pub help: Option<Cow<'static, str>>,
     pub notes: Vec<Cow<'static, str>>,
     pub suggestion: Option<Suggestion>,
 }
@@ -669,7 +669,7 @@ impl IndexData {
                 kind: entry.error.kind(),
                 range: entry.range,
                 message: entry.error.message(&self.names, &self.errors),
-                hint: entry.error.hint().map(Cow::Borrowed),
+                help: entry.error.help().map(Cow::Borrowed),
                 notes: entry.error.notes(&self.names, &self.errors),
                 suggestion: entry
                     .error

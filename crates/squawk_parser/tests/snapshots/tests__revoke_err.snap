@@ -29,11 +29,11 @@ SOURCE_FILE
     SEMICOLON ";"
   WHITESPACE "\n"
 ---
-error[syntax-error]: expected privileges or roles
+error[syntax-error]: expected privileges or roles, found `from`
   ╭▸ 
 1 │ revoke from r;
   ╰╴      ━
-error[syntax-error]: expected `on`
+error[syntax-error]: expected `on`, found `from`
   ╭▸ 
 3 │ revoke all from e;
   ╰╴          ━

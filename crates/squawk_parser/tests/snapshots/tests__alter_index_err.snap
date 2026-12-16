@@ -62,27 +62,27 @@ SOURCE_FILE
     SEMICOLON ";"
   WHITESPACE "\n"
 ---
-error[syntax-error]: expected `depends`
+error[syntax-error]: expected `depends`, found `;`
   ╭▸ 
 2 │ alter index idx no;
   ╰╴                  ━
-error[syntax-error]: expected `on`
+error[syntax-error]: expected `on`, found `;`
   ╭▸ 
 2 │ alter index idx no;
   ╰╴                  ━
-error[syntax-error]: expected `extension`
+error[syntax-error]: expected `extension`, found `;`
   ╭▸ 
 2 │ alter index idx no;
   ╰╴                  ━
-error[syntax-error]: expected name
+error[syntax-error]: expected name, found `;`
   ╭▸ 
 2 │ alter index idx no;
   ╰╴                  ━
-error[syntax-error]: expected `set tablespace`
+error[syntax-error]: expected `set tablespace`, found `;`
   ╭▸ 
 4 │ alter index all in tablespace x;
   ╰╴                               ━
-error[syntax-error]: the new name can't be schema-qualified
+error[syntax-error]: new name cannot be qualified
   ╭▸ 
 6 │ alter index o rename to o.t;
   ╰╴                       ━

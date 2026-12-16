@@ -16,19 +16,19 @@ create publication p5 for all tables;
 create publication p6 with (publish = 'insert');
 create publication p;
 "), @"
-    error: column `zz` does not exist
+    error: cannot find column `zz`
       ╭▸ 
     5 │ create publication p for table t (a, b) where (a > 0 and zz = 1), only u;
       ╰╴                                                         ━━
-    error: column `missing_col` does not exist
+    error: cannot find column `missing_col`
       ╭▸ 
     6 │ create publication p2 for table t (a, missing_col), missing_table;
       ╰╴                                      ━━━━━━━━━━━
-    error: relation `missing_table` does not exist
+    error: cannot find relation `missing_table`
       ╭▸ 
     6 │ create publication p2 for table t (a, missing_col), missing_table;
       ╰╴                                                    ━━━━━━━━━━━━━
-    error: schema `missing_schema` does not exist
+    error: cannot find schema `missing_schema`
       ╭▸ 
     8 │ create publication p4 for tables in schema missing_schema;
       ╰╴                                           ━━━━━━━━━━━━━━
@@ -59,19 +59,19 @@ alter publication p rename to p3;
 alter publication p3 add table t;
 alter publication p add table t;
 "), @"
-    error: relation `missing_table` does not exist
+    error: cannot find relation `missing_table`
       ╭▸ 
     7 │ alter publication p add table missing_table;
       ╰╴                              ━━━━━━━━━━━━━
-    error: column `missing_col` does not exist
+    error: cannot find column `missing_col`
       ╭▸ 
     9 │ alter publication p set table t (a, missing_col);
       ╰╴                                    ━━━━━━━━━━━
-    error: role `missing_role` does not exist
+    error: cannot find role `missing_role`
        ╭▸ 
     12 │ alter publication p owner to missing_role;
        ╰╴                             ━━━━━━━━━━━━
-    error: publication `missing` does not exist
+    error: cannot find publication `missing`
        ╭▸ 
     13 │ alter publication missing add table t;
        ╰╴                  ━━━━━━━
@@ -79,7 +79,7 @@ alter publication p add table t;
        ╭▸ 
     14 │ alter publication p rename to p2;
        ╰╴                              ━━
-    error: publication `p` does not exist
+    error: cannot find publication `p`
        ╭▸ 
     17 │ alter publication p add table t;
        ╰╴                  ━
@@ -99,11 +99,11 @@ create publication p3;
 rollback;
 drop publication p3;
 "), @"
-    error: publication `p` does not exist
+    error: cannot find publication `p`
       ╭▸ 
     5 │ drop publication p;
       ╰╴                 ━
-    error: publication `p3` does not exist
+    error: cannot find publication `p3`
        ╭▸ 
     10 │ drop publication p3;
        ╰╴                 ━━
@@ -138,7 +138,7 @@ drop subscription sub;
 drop subscription sub4;
 drop subscription if exists sub4;
 "), @"
-    error: server `missing_server` does not exist
+    error: cannot find server `missing_server`
       ╭▸ 
     7 │ create subscription sub3 server missing_server publication remote_pub;
       ╰╴                                ━━━━━━━━━━━━━━
@@ -146,15 +146,15 @@ drop subscription if exists sub4;
       ╭▸ 
     8 │ create subscription sub connection 'host=x' publication remote_pub;
       ╰╴                    ━━━
-    error: server `missing_server` does not exist
+    error: cannot find server `missing_server`
        ╭▸ 
     17 │ alter subscription sub server missing_server;
        ╰╴                              ━━━━━━━━━━━━━━
-    error: role `missing_role` does not exist
+    error: cannot find role `missing_role`
        ╭▸ 
     19 │ alter subscription sub owner to missing_role;
        ╰╴                                ━━━━━━━━━━━━
-    error: subscription `missing` does not exist
+    error: cannot find subscription `missing`
        ╭▸ 
     20 │ alter subscription missing enable;
        ╰╴                   ━━━━━━━
@@ -193,14 +193,18 @@ select
   b::xml is document
 from t;
 "), @"
-    error: argument of `is document` has type `text`, expected `xml`
+    error: mismatched types for argument of `is document`
        ╭▸ 
     10 │   b is document,
-       ╰╴  ━
-    error: argument of `is not document` has type `int4`, expected `xml`
+       │   ━
+       │
+       ╰ note: expected `xml`, found `text`
+    error: mismatched types for argument of `is not document`
        ╭▸ 
     14 │   1 is not document,
-       ╰╴  ━
+       │   ━
+       │
+       ╰ note: expected `xml`, found `int4`
     ");
 }
 
@@ -213,7 +217,7 @@ create publication p for tables in schema a, b;
 create publication p2 for tables in schema a, current_schema;
 create publication p3 for tables in schema a, nosuch;
 "), @"
-    error: schema `nosuch` does not exist
+    error: cannot find schema `nosuch`
       ╭▸ 
     6 │ create publication p3 for tables in schema a, nosuch;
       ╰╴                                              ━━━━━━

@@ -44,17 +44,17 @@ pub enum UnicodeEscError {
 impl fmt::Display for UnicodeEscError {
     fn fmt(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {
         match self {
-            Self::InvalidEscape => f.write_str("invalid unicode escape sequence"),
-            Self::InvalidSurrogatePair => f.write_str("invalid unicode surrogate pair"),
-            Self::OutOfRange => f.write_str("unicode escape value out of range"),
-            Self::Nul => f.write_str("null characters aren't allowed in strings"),
-            Self::RequiresHexDigits { .. } => f.write_str("incomplete unicode escape"),
+            Self::InvalidEscape => f.write_str("invalid Unicode escape sequence"),
+            Self::InvalidSurrogatePair => f.write_str("invalid Unicode surrogate pair"),
+            Self::OutOfRange => f.write_str("Unicode escape value out of range"),
+            Self::Nul => f.write_str("null characters are not allowed in strings"),
+            Self::RequiresHexDigits { .. } => f.write_str("incomplete Unicode escape"),
         }
     }
 }
 
 impl UnicodeEscError {
-    pub fn hint(&self) -> Option<String> {
+    pub fn help(&self) -> Option<String> {
         match self {
             Self::InvalidEscape | Self::InvalidSurrogatePair | Self::OutOfRange | Self::Nul => None,
             Self::RequiresHexDigits { kind, escape_char } => {
@@ -534,18 +534,18 @@ mod tests {
     #[test]
     fn incomplete_unicode_escape_breaks_surrogate_pairing() {
         assert_snapshot!(unicode_escape_events(r"\D800\006\DC00", '\\'), @"
-        0..5 err invalid unicode surrogate pair
-        5..9 err incomplete unicode escape
-        9..14 err invalid unicode surrogate pair
+        0..5 err invalid Unicode surrogate pair
+        5..9 err incomplete Unicode escape
+        9..14 err invalid Unicode surrogate pair
         ");
     }
 
     #[test]
     fn invalid_unicode_escape_breaks_surrogate_pairing() {
         assert_snapshot!(unicode_escape_events(r"\D800\Q\DC00", '\\'), @"
-        0..5 err invalid unicode surrogate pair
-        5..7 err invalid unicode escape sequence
-        7..12 err invalid unicode surrogate pair
+        0..5 err invalid Unicode surrogate pair
+        5..7 err invalid Unicode escape sequence
+        7..12 err invalid Unicode surrogate pair
         ");
     }
 
@@ -553,7 +553,7 @@ mod tests {
     fn invalid_unicode_escape_does_not_emit_literal_char() {
         assert_snapshot!(unicode_escape_events(r"\0061\Q\0062", '\\'), @"
         0..5 ok 'a'
-        5..7 err invalid unicode escape sequence
+        5..7 err invalid Unicode escape sequence
         7..12 ok 'b'
         ");
     }
@@ -562,14 +562,14 @@ mod tests {
     fn invalid_unicode_escape_works_with_custom_escape_char() {
         assert_snapshot!(unicode_escape_events("!0061!Q!0062", '!'), @"
         0..5 ok 'a'
-        5..7 err invalid unicode escape sequence
+        5..7 err invalid Unicode escape sequence
         7..12 ok 'b'
         ");
     }
 
     #[test]
     fn valid_unicode_escape_after_high_surrogate_only_emits_error() {
-        assert_snapshot!(unicode_escape_events(r"\D800\0061", '\\'), @"0..10 err invalid unicode surrogate pair");
+        assert_snapshot!(unicode_escape_events(r"\D800\0061", '\\'), @"0..10 err invalid Unicode surrogate pair");
     }
 
     #[test]

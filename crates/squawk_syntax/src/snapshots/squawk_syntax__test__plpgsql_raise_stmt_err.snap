@@ -215,31 +215,31 @@ PLPGSQL@0..249
     END_KW@245..248 "end"
   WHITESPACE@248..249 "\n"
 
-error[syntax-error]: unrecognized `raise` statement option
+error[syntax-error]: expected `raise` option, found `bogus`
   ╭▸ 
 3 │   raise notice 'x' using bogus = 1;
   ╰╴                         ━
-error[syntax-error]: expected `=`
+error[syntax-error]: expected `=`, found `bogus`
   ╭▸ 
 3 │   raise notice 'x' using bogus = 1;
   ╰╴                         ━
-error[syntax-error]: expected `=`
+error[syntax-error]: expected `=`, found `;`
   ╭▸ 
 4 │   raise notice 'x' using errcode;
   ╰╴                                ━
-error[syntax-error]: expected an expression
+error[syntax-error]: expected expression, found `;`
   ╭▸ 
 4 │   raise notice 'x' using errcode;
   ╰╴                                ━
-error[syntax-error]: expected an expression
+error[syntax-error]: expected expression, found `;`
   ╭▸ 
 5 │   raise notice 'x' using errcode = ;
   ╰╴                                  ━
-error[syntax-error]: expected string literal
+error[syntax-error]: expected string literal, found `;`
   ╭▸ 
 6 │   raise sqlstate;
   ╰╴                ━
-error[syntax-error]: expected a condition name, found `;`
+error[syntax-error]: expected condition name, found `;`
   ╭▸ 
 7 │   raise exception;
   ╰╴                 ━
@@ -260,16 +260,16 @@ error[syntax-error]: invalid SQLSTATE code `1234`
 17 │   raise sqlstate '1234';
    │                  ━━━━━━
    │
-   ╰ hint: SQLSTATE codes are five digits or uppercase letters
+   ╰ help: SQLSTATE codes are five digits or uppercase letters
 error[syntax-error]: invalid SQLSTATE code `abcde`
    ╭▸ 
 18 │   raise sqlstate 'abcde';
    │                  ━━━━━━━
    │
-   ╰ hint: SQLSTATE codes are five digits or uppercase letters
+   ╰ help: SQLSTATE codes are five digits or uppercase letters
 error[syntax-error]: invalid SQLSTATE code `P000`
    ╭▸ 
 21 │   when sqlstate 'P000' then
    │                 ━━━━━━
    │
-   ╰ hint: SQLSTATE codes are five digits or uppercase letters
+   ╰ help: SQLSTATE codes are five digits or uppercase letters

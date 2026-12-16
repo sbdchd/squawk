@@ -47,15 +47,15 @@ PLPGSQL@0..47
       SEMICOLON@45..46 ";"
   WHITESPACE@46..47 "\n"
 
-error[syntax-error]: expected a block, found end of input
+error[syntax-error]: expected block, found end of file
   ╭▸ 
 3 │   as $$$$;
   ╰╴       ━
-error[syntax-error]: expected a block, found end of input
+error[syntax-error]: expected block, found end of file
   ╭▸ 
 7 │   as $$
   ╰╴       ━
-error[syntax-error]: expected end of input, found `begin`
+error[syntax-error]: expected end of file, found `begin`
    ╭▸ 
 17 │ begin
    ╰╴━

@@ -53,7 +53,7 @@ SOURCE_FILE@0..78
     SEMICOLON@76..77 ";"
   WHITESPACE@77..78 "\n"
 
-error[syntax-error]: `variadic` can't be used with `within group`
+error[syntax-error]: `variadic` cannot be used with `within group`
   ╭▸ 
 1 │ select percentile_cont(variadic array[0.5]) within group (order by a) from t;
   ╰╴                       ━━━━━━━━

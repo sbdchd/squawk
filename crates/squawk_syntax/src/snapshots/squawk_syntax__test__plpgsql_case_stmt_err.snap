@@ -286,11 +286,11 @@ PLPGSQL@0..425
     END_KW@421..424 "end"
   WHITESPACE@424..425 "\n"
 
-error[syntax-error]: expected `when`
+error[syntax-error]: expected `when`, found `else`
   ╭▸ 
 5 │   case x
   ╰╴        ━
-error[syntax-error]: expected `;`
+error[syntax-error]: expected `;`, found `case`
    ╭▸ 
 13 │   end case
    ╰╴          ━

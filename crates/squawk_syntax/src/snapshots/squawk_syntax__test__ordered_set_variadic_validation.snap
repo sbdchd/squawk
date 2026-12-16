@@ -191,16 +191,16 @@ error[syntax-error]: a `variadic` direct argument requires exactly one `variadic
 1 │ create aggregate a (variadic int[] order by int) (sfunc = sf, stype = int);
   │                                    ━━━━━━━━━━━━
   │
-  ╰ hint: use `order by variadic int[]`
+  ╰ help: use `order by variadic int[]`
 error[syntax-error]: a `variadic` direct argument requires exactly one `variadic` aggregated argument
   ╭▸ 
 3 │ create aggregate a (variadic int[] order by int, int) (sfunc = sf, stype = int);
   │                                    ━━━━━━━━━━━━━━━━━
   │
-  ╰ hint: use `order by variadic int[]`
+  ╰ help: use `order by variadic int[]`
 error[syntax-error]: a `variadic` direct argument requires exactly one `variadic` aggregated argument
   ╭▸ 
 5 │ drop aggregate if exists a (variadic int[] order by int);
   │                                            ━━━━━━━━━━━━
   │
-  ╰ hint: use `order by variadic int[]`
+  ╰ help: use `order by variadic int[]`

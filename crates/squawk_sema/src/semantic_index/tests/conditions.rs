@@ -15,18 +15,24 @@ select count(*) filter (where a) from t;
 select a from t where b and 'true';
 select a from t where null;
 "), @"
-    error: argument of `where` has type `int4`, expected `bool`
+    error: mismatched types for argument of `where`
       ╭▸ 
     6 │ select a from t where a + 1;
-      ╰╴                      ━━━━━
-    error: argument of `having` has type `int8`, expected `bool`
+      │                       ━━━━━
+      │
+      ╰ note: expected `bool`, found `int4`
+    error: mismatched types for argument of `having`
       ╭▸ 
     7 │ select a from t group by a having sum(a);
-      ╰╴                                  ━━━━━━
-    error: argument of `filter` has type `int4`, expected `bool`
+      │                                   ━━━━━━
+      │
+      ╰ note: expected `bool`, found `int8`
+    error: mismatched types for argument of `filter`
       ╭▸ 
     8 │ select count(*) filter (where a) from t;
-      ╰╴                              ━
+      │                               ━
+      │
+      ╰ note: expected `bool`, found `int4`
     ");
 }
 
@@ -37,10 +43,12 @@ create table t (a int);
 create table p (a int);
 select * from t join p on t.a;
 "), @"
-    error: argument of `on` has type `int4`, expected `bool`
+    error: mismatched types for argument of `on`
       ╭▸ 
     4 │ select * from t join p on t.a;
-      ╰╴                          ━━━
+      │                           ━━━
+      │
+      ╰ note: expected `bool`, found `int4`
     ");
 }
 
@@ -55,22 +63,30 @@ create table t (
 select case when a then 1 when b then 2 end, case a when 1 then 1 end from t;
 select a and b, b or c, not a from t;
 "), @"
-    error: argument of `when` has type `int4`, expected `bool`
+    error: mismatched types for argument of `when`
       ╭▸ 
     7 │ select case when a then 1 when b then 2 end, case a when 1 then 1 end from t;
-      ╰╴                 ━
-    error: argument of `and` has type `int4`, expected `bool`
+      │                  ━
+      │
+      ╰ note: expected `bool`, found `int4`
+    error: mismatched types for argument of `and`
       ╭▸ 
     8 │ select a and b, b or c, not a from t;
-      ╰╴       ━
-    error: argument of `or` has type `text`, expected `bool`
+      │        ━
+      │
+      ╰ note: expected `bool`, found `int4`
+    error: mismatched types for argument of `or`
       ╭▸ 
     8 │ select a and b, b or c, not a from t;
-      ╰╴                     ━
-    error: argument of `not` has type `int4`, expected `bool`
+      │                      ━
+      │
+      ╰ note: expected `bool`, found `text`
+    error: mismatched types for argument of `not`
       ╭▸ 
     8 │ select a and b, b or c, not a from t;
-      ╰╴                            ━
+      │                             ━
+      │
+      ╰ note: expected `bool`, found `int4`
     ");
 }
 
@@ -80,10 +96,12 @@ fn delete() {
 create table t (c text);
 delete from t where c;
 "), @"
-    error: argument of `where` has type `text`, expected `bool`
+    error: mismatched types for argument of `where`
       ╭▸ 
     3 │ delete from t where c;
-      ╰╴                    ━
+      │                     ━
+      │
+      ╰ note: expected `bool`, found `text`
     ");
 }
 
@@ -93,10 +111,12 @@ fn update() {
 create table t (a int);
 update t set a = 1 where a;
 "), @"
-    error: argument of `where` has type `int4`, expected `bool`
+    error: mismatched types for argument of `where`
       ╭▸ 
     3 │ update t set a = 1 where a;
-      ╰╴                         ━
+      │                          ━
+      │
+      ╰ note: expected `bool`, found `int4`
     ");
 }
 
@@ -116,14 +136,18 @@ using u on u.a
 when matched and t.a then
   delete;
 "), @"
-    error: argument of `on` has type `int4`, expected `bool`
+    error: mismatched types for argument of `on`
        ╭▸ 
     11 │ using u on u.a
-       ╰╴           ━━━
-    error: argument of `when` has type `int4`, expected `bool`
+       │            ━━━
+       │
+       ╰ note: expected `bool`, found `int4`
+    error: mismatched types for argument of `when`
        ╭▸ 
     12 │ when matched and t.a then
-       ╰╴                 ━━━
+       │                  ━━━
+       │
+       ╰ note: expected `bool`, found `int4`
     ");
 }
 
@@ -135,10 +159,12 @@ create table u (
   check (a)
 );
 "), @"
-    error: argument of `check` has type `int4`, expected `bool`
+    error: mismatched types for argument of `check`
       ╭▸ 
     4 │   check (a)
-      ╰╴         ━
+      │          ━
+      │
+      ╰ note: expected `bool`, found `int4`
     ");
 }
 
@@ -147,10 +173,12 @@ fn create_domain() {
     assert_snapshot!(check("
 create domain d as int check (value);
 "), @"
-    error: argument of `check` has type `int4`, expected `bool`
+    error: mismatched types for argument of `check`
       ╭▸ 
     2 │ create domain d as int check (value);
-      ╰╴                              ━━━━━
+      │                               ━━━━━
+      │
+      ╰ note: expected `bool`, found `int4`
     ");
 }
 
@@ -163,14 +191,18 @@ create table t (
 );
 create policy p on t using (a) with check (c);
 "), @"
-    error: argument of `policy` has type `int4`, expected `bool`
+    error: mismatched types for argument of `policy`
       ╭▸ 
     6 │ create policy p on t using (a) with check (c);
-      ╰╴                            ━
-    error: argument of `policy` has type `text`, expected `bool`
+      │                             ━
+      │
+      ╰ note: expected `bool`, found `int4`
+    error: mismatched types for argument of `policy`
       ╭▸ 
     6 │ create policy p on t using (a) with check (c);
-      ╰╴                                           ━
+      │                                            ━
+      │
+      ╰ note: expected `bool`, found `text`
     ");
 }
 
@@ -188,10 +220,12 @@ create trigger tr
   when (new.a)
   execute function f();
 "), @"
-    error: argument of `when` has type `int4`, expected `bool`
+    error: mismatched types for argument of `when`
        ╭▸ 
     10 │   when (new.a)
-       ╰╴        ━━━━━
+       │         ━━━━━
+       │
+       ╰ note: expected `bool`, found `int4`
     ");
 }
 
@@ -201,10 +235,12 @@ fn create_index() {
 create table t (a int);
 create index i on t (a) where a;
 "), @"
-    error: argument of `where` has type `int4`, expected `bool`
+    error: mismatched types for argument of `where`
       ╭▸ 
     3 │ create index i on t (a) where a;
-      ╰╴                              ━
+      │                               ━
+      │
+      ╰ note: expected `bool`, found `int4`
     ");
 }
 
@@ -214,10 +250,12 @@ fn create_publication() {
 create table t (a int);
 create publication pub for table t where (a);
 "), @"
-    error: argument of `where` has type `int4`, expected `bool`
+    error: mismatched types for argument of `where`
       ╭▸ 
     3 │ create publication pub for table t where (a);
-      ╰╴                                          ━
+      │                                           ━
+      │
+      ╰ note: expected `bool`, found `int4`
     ");
 }
 
@@ -227,10 +265,12 @@ fn copy() {
 create table t (a int);
 copy t from '/tmp/t' where a;
 "), @"
-    error: argument of `where` has type `int4`, expected `bool`
+    error: mismatched types for argument of `where`
       ╭▸ 
     3 │ copy t from '/tmp/t' where a;
-      ╰╴                           ━
+      │                            ━
+      │
+      ╰ note: expected `bool`, found `int4`
     ");
 }
 
@@ -279,47 +319,53 @@ create operator = (
 );
 select 1 from p where p in (point '(1,1)', point '(2,2)');
 "), @"
-    error: operator `int4 = text` returns type `int4`, expected `bool`
+    error: mismatched types for result of operator `int4 = text`
        ╭▸ 
     20 │ select 1 from t where a in ('x'::text);
        │                             ━━━━━━━━━
        │
+       ├ note: expected `bool`, found `int4`
        ╰ note: `in` compares each element using `=`
-    error: operator `int4 <> text` returns type `int4`, expected `bool`
+    error: mismatched types for result of operator `int4 <> text`
        ╭▸ 
     21 │ select 1 from t where a not in ('x'::text, 'y'::text);
        │                                 ━━━━━━━━━
        │
+       ├ note: expected `bool`, found `int4`
        ╰ note: `not in` compares each element using `<>`
-    error: operator `int4 <> text` returns type `int4`, expected `bool`
+    error: mismatched types for result of operator `int4 <> text`
        ╭▸ 
     21 │ select 1 from t where a not in ('x'::text, 'y'::text);
        │                                            ━━━━━━━━━
        │
+       ├ note: expected `bool`, found `int4`
        ╰ note: `not in` compares each element using `<>`
-    error: operator `int4 = text` returns type `int4`, expected `bool`
+    error: mismatched types for result of operator `int4 = text`
        ╭▸ 
     22 │ select 1 from t where a in (b);
        │                             ━
        │
+       ├ note: expected `bool`, found `int4`
        ╰ note: `in` compares each element using `=`
-    error: operator `int4 = timestamptz` does not exist
+    error: cannot find operator `int4 = timestamptz`
        ╭▸ 
     23 │ select 1 from t where a in (1, now());
        │                                ━━━━━
        │
-       ╰ hint: consider adding explicit type casts
-    error: operator `point = text` returns type `int4`, expected `bool`
+       ╰ help: consider adding explicit type casts
+    error: mismatched types for result of operator `point = text`
        ╭▸ 
     33 │ select 1 from p where p in ('x');
        │                             ━━━
        │
+       ├ note: expected `bool`, found `int4`
        ╰ note: `in` compares each element using `=`
-    error: operator `point = point` returns type `int4`, expected `bool`
+    error: mismatched types for result of operator `point = point`
        ╭▸ 
     42 │ select 1 from p where p in (point '(1,1)', point '(2,2)');
        │                            ━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━
        │
+       ├ note: expected `bool`, found `int4`
        ╰ note: `in` compares each element using `=`
     ");
 }
@@ -342,30 +388,40 @@ select 1 from t where p = any(p);
 select 1 from t where a = any(b) and a = any(c) and a = all('{1}') and a = any(null);
 select 1 from t where a = any(array[1, 2]) and a = any(select a from t);
 "), @"
-    error: argument of `any` has type `int4`, expected an array
+    error: mismatched types for argument of `any`
       ╭▸ 
     9 │ select 1 = any(1);
-      ╰╴               ━
-    error: argument of `any` has type `int4`, expected an array
+      │                ━
+      │
+      ╰ note: expected an array, found `int4`
+    error: mismatched types for argument of `any`
        ╭▸ 
     10 │ select 1 from t where a = any(a);
-       ╰╴                              ━
-    error: argument of `some` has type `int4`, expected an array
+       │                               ━
+       │
+       ╰ note: expected an array, found `int4`
+    error: mismatched types for argument of `some`
        ╭▸ 
     11 │ select 1 from t where a = some(a + 1);
-       ╰╴                               ━━━━━
-    error: argument of `all` has type `int4`, expected an array
+       │                                ━━━━━
+       │
+       ╰ note: expected an array, found `int4`
+    error: mismatched types for argument of `all`
        ╭▸ 
     12 │ select 1 from t where a <> all(a);
-       ╰╴                               ━
-    error: operator `=` does not exist
+       │                                ━
+       │
+       ╰ note: expected an array, found `int4`
+    error: cannot find operator `=`
        ╭▸ 
     13 │ select 1 from t where p = any(p);
        ╰╴                        ━
-    error: argument of `any` has type `point`, expected an array
+    error: mismatched types for argument of `any`
        ╭▸ 
     13 │ select 1 from t where p = any(p);
-       ╰╴                              ━
+       │                               ━
+       │
+       ╰ note: expected an array, found `point`
     ");
 }
 
@@ -384,11 +440,12 @@ create table t (a int);
 create table p (a text);
 select 1 from t join p using (a);
 "), @"
-    error: operator `int4 = text` returns type `int4`, expected `bool`
+    error: mismatched types for result of operator `int4 = text`
        ╭▸ 
     12 │ select 1 from t join p using (a);
        │                               ━
        │
+       ├ note: expected `bool`, found `int4`
        ╰ note: `using` compares the joined columns using `=`
     ");
 }
@@ -416,14 +473,18 @@ from graph_table(
   columns (a.name as n)
 );
 "), @"
-    error: argument of `where` has type `int4`, expected `bool`
+    error: mismatched types for argument of `where`
        ╭▸ 
     17 │     (a is person where a.id)-[e is knows]->(b)
-       ╰╴                       ━━━━
-    error: argument of `where` has type `text`, expected `bool`
+       │                        ━━━━
+       │
+       ╰ note: expected `bool`, found `int4`
+    error: mismatched types for argument of `where`
        ╭▸ 
     18 │   where b.name
-       ╰╴        ━━━━━━
+       │         ━━━━━━
+       │
+       ╰ note: expected `bool`, found `text`
     ");
 }
 
@@ -443,31 +504,31 @@ select count(*) filter (where 'x') from t;
     4 │ select 1 from t where 'x';
       │                       ━━━
       │
-      ╰ hint: expected one of `true`, `false`, `yes`, `no`, `on`, `off`, `1`, or `0`
+      ╰ note: expected one of `true`, `false`, `yes`, `no`, `on`, `off`, `1`, or `0`
     error: invalid input value `nope` for type `bool`
       ╭▸ 
     5 │ select count(*) from t having ('nope');
       │                                ━━━━━━
       │
-      ╰ hint: expected one of `true`, `false`, `yes`, `no`, `on`, `off`, `1`, or `0`
+      ╰ note: expected one of `true`, `false`, `yes`, `no`, `on`, `off`, `1`, or `0`
     error: invalid input value `x` for type `bool`
       ╭▸ 
     6 │ select 'on' and true, 'x' or true, not 'f';
       │                       ━━━
       │
-      ╰ hint: expected one of `true`, `false`, `yes`, `no`, `on`, `off`, `1`, or `0`
+      ╰ note: expected one of `true`, `false`, `yes`, `no`, `on`, `off`, `1`, or `0`
     error: invalid input value `x` for type `bool`
       ╭▸ 
     7 │ select case when 'x' then 1 end;
       │                  ━━━
       │
-      ╰ hint: expected one of `true`, `false`, `yes`, `no`, `on`, `off`, `1`, or `0`
+      ╰ note: expected one of `true`, `false`, `yes`, `no`, `on`, `off`, `1`, or `0`
     error: invalid input value `x` for type `bool`
       ╭▸ 
     8 │ select count(*) filter (where 'x') from t;
       │                               ━━━
       │
-      ╰ hint: expected one of `true`, `false`, `yes`, `no`, `on`, `off`, `1`, or `0`
+      ╰ note: expected one of `true`, `false`, `yes`, `no`, `on`, `off`, `1`, or `0`
     ");
 }
 
@@ -482,30 +543,36 @@ select a is true, a is not false, a is unknown from t;
 select b is true, b is not unknown, null is false from t;
 select 'x' is true, 'yes' is not true, 'nope' is unknown;
 "), @"
-    error: argument of `is true` has type `int4`, expected `bool`
+    error: mismatched types for argument of `is true`
       ╭▸ 
     6 │ select a is true, a is not false, a is unknown from t;
-      ╰╴       ━
-    error: argument of `is not false` has type `int4`, expected `bool`
+      │        ━
+      │
+      ╰ note: expected `bool`, found `int4`
+    error: mismatched types for argument of `is not false`
       ╭▸ 
     6 │ select a is true, a is not false, a is unknown from t;
-      ╰╴                  ━
-    error: argument of `is unknown` has type `int4`, expected `bool`
+      │                   ━
+      │
+      ╰ note: expected `bool`, found `int4`
+    error: mismatched types for argument of `is unknown`
       ╭▸ 
     6 │ select a is true, a is not false, a is unknown from t;
-      ╰╴                                  ━
+      │                                   ━
+      │
+      ╰ note: expected `bool`, found `int4`
     error: invalid input value `x` for type `bool`
       ╭▸ 
     8 │ select 'x' is true, 'yes' is not true, 'nope' is unknown;
       │        ━━━
       │
-      ╰ hint: expected one of `true`, `false`, `yes`, `no`, `on`, `off`, `1`, or `0`
+      ╰ note: expected one of `true`, `false`, `yes`, `no`, `on`, `off`, `1`, or `0`
     error: invalid input value `nope` for type `bool`
       ╭▸ 
     8 │ select 'x' is true, 'yes' is not true, 'nope' is unknown;
       │                                        ━━━━━━
       │
-      ╰ hint: expected one of `true`, `false`, `yes`, `no`, `on`, `off`, `1`, or `0`
+      ╰ note: expected one of `true`, `false`, `yes`, `no`, `on`, `off`, `1`, or `0`
     ");
 }
 
@@ -519,13 +586,13 @@ select true or 'x', 1 = 1 and ('x');
     2 │ select true or 'x', 1 = 1 and ('x');
       │                ━━━
       │
-      ╰ hint: expected one of `true`, `false`, `yes`, `no`, `on`, `off`, `1`, or `0`
+      ╰ note: expected one of `true`, `false`, `yes`, `no`, `on`, `off`, `1`, or `0`
     error: invalid input value `x` for type `bool`
       ╭▸ 
     2 │ select true or 'x', 1 = 1 and ('x');
       │                                ━━━
       │
-      ╰ hint: expected one of `true`, `false`, `yes`, `no`, `on`, `off`, `1`, or `0`
+      ╰ note: expected one of `true`, `false`, `yes`, `no`, `on`, `off`, `1`, or `0`
     ");
 }
 
@@ -554,7 +621,7 @@ select case 1 when 'x' then 1 end;
     7 │ select case b when 'x' then 1 end from t;
       │                    ━━━
       │
-      ╰ hint: expected one of `true`, `false`, `yes`, `no`, `on`, `off`, `1`, or `0`
+      ╰ note: expected one of `true`, `false`, `yes`, `no`, `on`, `off`, `1`, or `0`
     error: invalid input value `x` for type `int4`
       ╭▸ 
     9 │ select case 1 when 'x' then 1 end;

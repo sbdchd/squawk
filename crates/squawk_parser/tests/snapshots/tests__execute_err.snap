@@ -25,11 +25,11 @@ SOURCE_FILE
     SEMICOLON ";"
   WHITESPACE "\n"
 ---
-error[syntax-error]: expected a parameter
+error[syntax-error]: expected parameter, found `(`
   ╭▸ 
 1 │ execute p(*);
   ╰╴         ━
-error[syntax-error]: expected a parameter
+error[syntax-error]: expected parameter, found `(`
   ╭▸ 
 3 │ execute p();
   ╰╴         ━

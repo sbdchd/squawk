@@ -32,7 +32,10 @@
 use std::mem;
 use std::num::NonZeroU32;
 
-use crate::{output::Output, syntax_kind::SyntaxKind};
+use crate::{
+    output::{Output, ParseError},
+    syntax_kind::SyntaxKind,
+};
 
 /// `Parser` produces a flat list of `Event`s.
 /// They are converted to a tree-structure in
@@ -129,7 +132,11 @@ impl Event {
 }
 
 /// Generate the syntax tree with the control of events.
-pub(super) fn process(mut events: Vec<Event>, errors: Vec<String>, node_count: usize) -> Output {
+pub(super) fn process(
+    mut events: Vec<Event>,
+    errors: Vec<ParseError>,
+    node_count: usize,
+) -> Output {
     let mut res = vec![0; events.len()];
     let mut len = 0;
     let mut forward_parents = vec![];

@@ -12,15 +12,15 @@ create aggregate bad(int) (sfunc = nope, stype = nope_type, finalfunc = add, sor
 create aggregate old (basetype = int, sfunc = add, stype = int);
 select s(1);
 "), @"
-    error: function `nope` does not exist
+    error: cannot find function `nope`
       ╭▸ 
     5 │ create aggregate bad(int) (sfunc = nope, stype = nope_type, finalfunc = add, sortop = <);
       ╰╴                                   ━━━━
-    error: type `nope_type` does not exist
+    error: cannot find type `nope_type`
       ╭▸ 
     5 │ create aggregate bad(int) (sfunc = nope, stype = nope_type, finalfunc = add, sortop = <);
       ╰╴                                                 ━━━━━━━━━
-    error: function `add` does not exist
+    error: cannot find function `add`
       ╭▸ 
     5 │ create aggregate bad(int) (sfunc = nope, stype = nope_type, finalfunc = add, sortop = <);
       ╰╴                                                                        ━━━
@@ -70,7 +70,7 @@ create aggregate a5(int) (
   initcond = '0'
 );
 "), @"
-    error: function `abs` does not exist
+    error: cannot find function `abs`
        ╭▸ 
     37 │   finalfunc = abs,
        ╰╴              ━━━
@@ -85,7 +85,7 @@ create function ffn(internal, int) returns int language c as 'x';
 create aggregate a(int) (sfunc = sfn, stype = internal, finalfunc = ffn, finalfunc_extra);
 create aggregate b(int) (sfunc = sfn, stype = internal, finalfunc = ffn);
 "), @"
-    error: function `ffn` does not exist
+    error: cannot find function `ffn`
       ╭▸ 
     5 │ create aggregate b(int) (sfunc = sfn, stype = internal, finalfunc = ffn);
       ╰╴                                                                    ━━━
@@ -112,7 +112,7 @@ create aggregate pct(float8 order by text) (sfunc = sfn, stype = internal, final
 create aggregate pct(float8) (sfunc = sfn1, stype = internal);
 create aggregate pct(float8, text) (sfunc = sfn2, stype = internal);
 "), @"
-    error: function `pct` already exists with same argument types
+    error: function `pct` with the same argument types already exists
       ╭▸ 
     8 │ create aggregate pct(float8, text) (sfunc = sfn2, stype = internal);
       ╰╴                 ━━━
@@ -132,11 +132,11 @@ create aggregate pct(float8 order by text) (sfunc = sfn, stype = internal, final
 alter aggregate pct(float8, text) rename to pct2;
 drop aggregate pct2(float8, text);
 "), @"
-    error: aggregate `pct(float8)` does not exist
+    error: cannot find aggregate `pct(float8)`
       ╭▸ 
     5 │ drop aggregate pct(float8);
       ╰╴               ━━━
-    error: aggregate `pct(float8, text)` does not exist
+    error: cannot find aggregate `pct(float8, text)`
       ╭▸ 
     7 │ drop aggregate pct(float8 order by text);
       ╰╴               ━━━
@@ -153,7 +153,7 @@ create table t (a text, b int);
 select pct(0.5) within group (order by a) from t;
 select pct(0.5) within group (order by nope) from t;
 "), @"
-    error: column `nope` does not exist
+    error: cannot find column `nope`
       ╭▸ 
     7 │ select pct(0.5) within group (order by nope) from t;
       ╰╴                                       ━━━━
@@ -174,11 +174,11 @@ select old(1), cnt(*);
 create aggregate old (basetype = int, sfunc = add, stype = int);
 create aggregate old(int) (sfunc = add, stype = int);
 "#), @"
-    error: function `old` takes 1 argument but 2 were supplied
+    error: function `old` takes 1 argument but 2 arguments were supplied
       ╭▸ 
     6 │ select old(1, 2);
       ╰╴       ━━━
-    error: function `old(int4)` does not exist
+    error: cannot find function `old(int4)`
       ╭▸ 
     9 │ select old(1), cnt(*);
       │        ━━━
@@ -188,7 +188,7 @@ create aggregate old(int) (sfunc = add, stype = int);
     9 - select old(1), cnt(*);
     9 + select oid(1), cnt(*);
       ╰╴
-    error: function `cnt()` does not exist
+    error: cannot find function `cnt()`
       ╭▸ 
     9 │ select old(1), cnt(*);
       │                ━━━
@@ -198,7 +198,7 @@ create aggregate old(int) (sfunc = add, stype = int);
     9 - select old(1), cnt(*);
     9 + select old(1), cot(*);
       ╰╴
-    error: function `old` already exists with same argument types
+    error: function `old` with the same argument types already exists
        ╭▸ 
     11 │ create aggregate old(int) (sfunc = add, stype = int);
        ╰╴                 ━━━
@@ -218,31 +218,31 @@ drop aggregate s(int);
 drop aggregate if exists s(int);
 drop aggregate add(int, int);
 "), @"
-    error: `s` is an aggregate function
+    error: `s` is an aggregate
       ╭▸ 
     5 │ drop function s(int);
       │               ━
       ╰╴
-    help: use `drop aggregate` to drop aggregate functions
+    help: use `drop aggregate` to drop an aggregate
       ╭╴
     5 - drop function s(int);
     5 + drop aggregate s(int);
       ╰╴
-    error: function `s(int4)` does not exist
+    error: cannot find function `s(int4)`
       ╭▸ 
     7 │ select s(1), c();
       │        ━
       │
-      ╰ hint: consider adding explicit type casts
-    error: function `c()` does not exist
+      ╰ help: consider adding explicit type casts
+    error: cannot find function `c()`
       ╭▸ 
     7 │ select s(1), c();
       ╰╴             ━
-    error: aggregate `s(int4)` does not exist
+    error: cannot find aggregate `s(int4)`
       ╭▸ 
     8 │ drop aggregate s(int);
       ╰╴               ━
-    error: aggregate `add(int4, int4)` does not exist
+    error: cannot find aggregate `add(int4, int4)`
        ╭▸ 
     10 │ drop aggregate add(int, int);
        ╰╴               ━━━
@@ -263,7 +263,7 @@ select x.t(1);
 alter aggregate x.t(int) owner to nope;
 alter aggregate add(int, int) rename to y;
 "), @"
-    error: function `s(int4)` does not exist
+    error: cannot find function `s(int4)`
       ╭▸ 
     6 │ select s(1);
       │        ━
@@ -273,11 +273,11 @@ alter aggregate add(int, int) rename to y;
     6 - select s(1);
     6 + select t(1);
       ╰╴
-    error: role `nope` does not exist
+    error: cannot find role `nope`
        ╭▸ 
     10 │ alter aggregate x.t(int) owner to nope;
        ╰╴                                  ━━━━
-    error: aggregate `add(int4, int4)` does not exist
+    error: cannot find aggregate `add(int4, int4)`
        ╭▸ 
     11 │ alter aggregate add(int, int) rename to y;
        ╰╴                ━━━
@@ -311,87 +311,87 @@ select * from t tablesample bernoulli (1) repeatable (count(*));
 prepare pp(bigint) as select $1;
 execute pp(count(*));
 "), @"
-    error: aggregate functions are not allowed in `where`
+    error: aggregates are not allowed in `where`
       ╭▸ 
     3 │ select 1 from t where count(*) > 1;
       ╰╴                      ━━━━━━━━
-    error: aggregate functions are not allowed in `join` conditions
+    error: aggregates are not allowed in `join` conditions
       ╭▸ 
     4 │ select 1 from t join t u on count(*) > 1;
       ╰╴                            ━━━━━━━━
-    error: aggregate functions are not allowed in `group by`
+    error: aggregates are not allowed in `group by`
       ╭▸ 
     5 │ select 1 from t group by count(*);
       ╰╴                         ━━━━━━━━
-    error: aggregate functions are not allowed in `filter`
+    error: aggregates are not allowed in `filter`
       ╭▸ 
     6 │ select count(*) filter (where count(*) > 1) from t;
       ╰╴                              ━━━━━━━━
-    error: aggregate functions are not allowed in window `rows`
+    error: aggregates are not allowed in window `rows`
       ╭▸ 
     7 │ select sum(1) over (rows between count(*) preceding and current row) from t;
       ╰╴                                 ━━━━━━━━
-    error: aggregate functions are not allowed in `limit`
+    error: aggregates are not allowed in `limit`
       ╭▸ 
     8 │ select 1 from t limit count(*);
       ╰╴                      ━━━━━━━━
-    error: aggregate functions are not allowed in `offset`
+    error: aggregates are not allowed in `offset`
       ╭▸ 
     9 │ select 1 from t offset count(*);
       ╰╴                       ━━━━━━━━
-    error: aggregate functions are not allowed in `values`
+    error: aggregates are not allowed in `values`
        ╭▸ 
     10 │ values (count(*));
        ╰╴        ━━━━━━━━
-    error: aggregate functions are not allowed in `values`
+    error: aggregates are not allowed in `values`
        ╭▸ 
     11 │ insert into t values (count(*));
        ╰╴                      ━━━━━━━━
-    error: aggregate functions are not allowed in `returning`
+    error: aggregates are not allowed in `returning`
        ╭▸ 
     12 │ insert into t values (1) returning count(*);
        ╰╴                                   ━━━━━━━━
-    error: aggregate functions are not allowed in `update`
+    error: aggregates are not allowed in `update`
        ╭▸ 
     13 │ update t set a = count(*);
        ╰╴                 ━━━━━━━━
-    error: aggregate functions are not allowed in `where`
+    error: aggregates are not allowed in `where`
        ╭▸ 
     14 │ delete from t where count(*) > 1;
        ╰╴                    ━━━━━━━━
-    error: aggregate functions are not allowed in functions in `from`
+    error: aggregates are not allowed in functions in `from`
        ╭▸ 
     15 │ select * from t, generate_series(1, count(*));
        ╰╴                                    ━━━━━━━━
-    error: aggregate functions are not allowed in `merge when` conditions
+    error: aggregates are not allowed in `merge when` conditions
        ╭▸ 
     16 │ merge into t using t u on t.a = u.a when matched and count(*) > 1 then do nothing;
        ╰╴                                                     ━━━━━━━━
-    error: aggregate functions are not allowed in `join` conditions
+    error: aggregates are not allowed in `join` conditions
        ╭▸ 
     17 │ merge into t using t u on count(*) > 1 when matched then do nothing;
        ╰╴                          ━━━━━━━━
-    error: aggregate functions are not allowed in `update`
+    error: aggregates are not allowed in `update`
        ╭▸ 
     18 │ merge into t using t u on t.a = u.a when matched then update set a = count(*);
        ╰╴                                                                     ━━━━━━━━
-    error: aggregate functions are not allowed in `values`
+    error: aggregates are not allowed in `values`
        ╭▸ 
     19 │ merge into t using t u on t.a = u.a when not matched then insert values (count(*));
        ╰╴                                                                         ━━━━━━━━
-    error: aggregate functions are not allowed in `where`
+    error: aggregates are not allowed in `where`
        ╭▸ 
     20 │ select 1 from t where exists (select 1 from t u where count(u.a) > 1);
        ╰╴                                                      ━━━━━━━━━━
-    error: aggregate functions are not allowed in functions in `from`
+    error: aggregates are not allowed in functions in `from`
        ╭▸ 
     21 │ select * from t tablesample bernoulli (count(*));
        ╰╴                                       ━━━━━━━━
-    error: aggregate functions are not allowed in functions in `from`
+    error: aggregates are not allowed in functions in `from`
        ╭▸ 
     22 │ select * from t tablesample bernoulli (1) repeatable (count(*));
        ╰╴                                                      ━━━━━━━━
-    error: aggregate functions are not allowed in `execute` parameters
+    error: aggregates are not allowed in `execute` parameters
        ╭▸ 
     24 │ execute pp(count(*));
        ╰╴           ━━━━━━━━
@@ -430,39 +430,39 @@ select 1 from t having sum(sum(1)) > 1;
 select sum(sum(sum(1))) from t;
 select sum(sum(1) + sum(2)) from t;
 "), @"
-    error: aggregate calls cannot be nested
+    error: aggregates cannot be nested
       ╭▸ 
     3 │ select sum(sum(1)) from t;
       ╰╴           ━━━━━━
-    error: aggregate calls cannot be nested
+    error: aggregates cannot be nested
       ╭▸ 
     4 │ select string_agg(a::text, ',' order by count(*)) from t;
       ╰╴                                        ━━━━━━━━
-    error: aggregate calls cannot be nested
+    error: aggregates cannot be nested
       ╭▸ 
     5 │ select percentile_cont(0.5) within group (order by count(*)) from t;
       ╰╴                                                   ━━━━━━━━
-    error: aggregate calls cannot contain window function calls
+    error: aggregates cannot contain window functions
       ╭▸ 
     6 │ select sum(row_number() over ()) from t;
       ╰╴           ━━━━━━━━━━━━━━━━━━━━
-    error: aggregate calls cannot contain window function calls
+    error: aggregates cannot contain window functions
       ╭▸ 
     7 │ select max(sum(count(*)) over ()) from t;
       ╰╴           ━━━━━━━━━━━━━━━━━━━━━
-    error: aggregate calls cannot be nested
+    error: aggregates cannot be nested
       ╭▸ 
     8 │ select sum(abs(sum(1))) from t;
       ╰╴               ━━━━━━
-    error: aggregate calls cannot be nested
+    error: aggregates cannot be nested
       ╭▸ 
     9 │ select 1 from t having sum(sum(1)) > 1;
       ╰╴                           ━━━━━━
-    error: aggregate calls cannot be nested
+    error: aggregates cannot be nested
        ╭▸ 
     10 │ select sum(sum(sum(1))) from t;
        ╰╴               ━━━━━━
-    error: aggregate calls cannot be nested
+    error: aggregates cannot be nested
        ╭▸ 
     11 │ select sum(sum(1) + sum(2)) from t;
        ╰╴           ━━━━━━
@@ -481,31 +481,31 @@ insert into t values (1) on conflict (a) do update set b[count(*)] = 1;
 insert into t values (1) on conflict ((a + count(*))) do nothing;
 insert into t values (1) on conflict (a) where count(*) > 1 do nothing;
 "), @"
-    error: aggregate functions are not allowed in `insert`
+    error: aggregates are not allowed in `insert`
       ╭▸ 
     3 │ insert into t (b[count(*)]) values (array[1]);
       ╰╴                 ━━━━━━━━
-    error: aggregate functions are not allowed in `update`
+    error: aggregates are not allowed in `update`
       ╭▸ 
     4 │ update t set b[count(*)] = array[1];
       ╰╴               ━━━━━━━━
-    error: aggregate functions are not allowed in `update`
+    error: aggregates are not allowed in `update`
       ╭▸ 
     5 │ merge into t using t u on t.a = u.a when matched then update set b[count(*)] = 1;
       ╰╴                                                                   ━━━━━━━━
-    error: aggregate functions are not allowed in `insert`
+    error: aggregates are not allowed in `insert`
       ╭▸ 
     6 │ merge into t using t u on t.a = u.a when not matched then insert (b[count(*)]) values (1);
       ╰╴                                                                    ━━━━━━━━
-    error: aggregate functions are not allowed in `update`
+    error: aggregates are not allowed in `update`
       ╭▸ 
     7 │ insert into t values (1) on conflict (a) do update set b[count(*)] = 1;
       ╰╴                                                         ━━━━━━━━
-    error: aggregate functions are not allowed in index expressions
+    error: aggregates are not allowed in index expressions
       ╭▸ 
     8 │ insert into t values (1) on conflict ((a + count(*))) do nothing;
       ╰╴                                           ━━━━━━━━
-    error: aggregate functions are not allowed in index predicates
+    error: aggregates are not allowed in index predicates
       ╭▸ 
     9 │ insert into t values (1) on conflict (a) where count(*) > 1 do nothing;
       ╰╴                                               ━━━━━━━━
@@ -538,79 +538,79 @@ create table e (a int, exclude ((count(*)) with =));
 alter table t add constraint ex exclude (a with =) where (count(*) > 1);
 create rule r as on insert to t where count(*) > 1 do nothing;
 "), @"
-    error: aggregate functions are not allowed in check constraints
+    error: aggregates are not allowed in check constraints
       ╭▸ 
     3 │ create table c1 (a int check (count(*) > 1));
       ╰╴                              ━━━━━━━━
-    error: aggregate functions are not allowed in `default` expressions
+    error: aggregates are not allowed in `default` expressions
       ╭▸ 
     4 │ create table c2 (a int default count(*));
       ╰╴                               ━━━━━━━━
-    error: aggregate functions are not allowed in column generation expressions
+    error: aggregates are not allowed in column generation expressions
       ╭▸ 
     5 │ create table c3 (a int generated always as (count(*)) stored);
       ╰╴                                            ━━━━━━━━
-    error: aggregate functions are not allowed in index expressions
+    error: aggregates are not allowed in index expressions
       ╭▸ 
     6 │ create index on t ((count(*)));
       ╰╴                    ━━━━━━━━
-    error: aggregate functions are not allowed in index predicates
+    error: aggregates are not allowed in index predicates
       ╭▸ 
     7 │ create index on t (a) where count(*) > 1;
       ╰╴                            ━━━━━━━━
-    error: aggregate functions are not allowed in partition key expressions
+    error: aggregates are not allowed in partition key expressions
       ╭▸ 
     8 │ create table p (a int) partition by range ((count(*)));
       ╰╴                                            ━━━━━━━━
-    error: aggregate functions are not allowed in partition bound
+    error: aggregates are not allowed in partition bounds
       ╭▸ 
     9 │ create table p2 partition of p for values from (count(*)) to (2);
       ╰╴                                                ━━━━━━━━
-    error: aggregate functions are not allowed in policy expressions
+    error: aggregates are not allowed in policy expressions
        ╭▸ 
     10 │ create policy pol on t using (count(*) > 1);
        ╰╴                              ━━━━━━━━
-    error: aggregate functions are not allowed in check constraints
+    error: aggregates are not allowed in check constraints
        ╭▸ 
     11 │ create domain d as int check (count(*) > 1);
        ╰╴                              ━━━━━━━━
-    error: aggregate functions are not allowed in transform expressions
+    error: aggregates are not allowed in transform expressions
        ╭▸ 
     12 │ alter table t alter column a type bigint using count(*);
        ╰╴                                               ━━━━━━━━
-    error: aggregate functions are not allowed in statistics expressions
+    error: aggregates are not allowed in statistics expressions
        ╭▸ 
     13 │ create statistics s on (count(*)) from t;
        ╰╴                        ━━━━━━━━
-    error: aggregate functions are not allowed in `copy from where` conditions
+    error: aggregates are not allowed in `copy from where` conditions
        ╭▸ 
     14 │ copy t from stdin where count(*) > 1;
        ╰╴                        ━━━━━━━━
-    error: aggregate functions are not allowed in `call` arguments
+    error: aggregates are not allowed in `call` arguments
        ╭▸ 
     16 │ call pr(count(*));
        ╰╴        ━━━━━━━━
-    error: aggregate functions are not allowed in trigger `when` conditions
+    error: aggregates are not allowed in trigger `when` conditions
        ╭▸ 
     18 │ create trigger tr before insert on t for each row when (count(*) > 1) execute function tf();
        ╰╴                                                        ━━━━━━━━
-    error: aggregate functions are not allowed in `default` expressions
+    error: aggregates are not allowed in `default` expressions
        ╭▸ 
     19 │ create function fd(x bigint default count(*)) returns int language sql as 'select 1';
        ╰╴                                    ━━━━━━━━
-    error: aggregate functions are not allowed in `default` expressions
+    error: aggregates are not allowed in `default` expressions
        ╭▸ 
     20 │ alter domain d set default count(*);
        ╰╴                           ━━━━━━━━
-    error: aggregate functions are not allowed in index expressions
+    error: aggregates are not allowed in index expressions
        ╭▸ 
     21 │ create table e (a int, exclude ((count(*)) with =));
        ╰╴                                 ━━━━━━━━
-    error: aggregate functions are not allowed in index predicates
+    error: aggregates are not allowed in index predicates
        ╭▸ 
     22 │ alter table t add constraint ex exclude (a with =) where (count(*) > 1);
        ╰╴                                                          ━━━━━━━━
-    error: aggregate functions are not allowed in `where`
+    error: aggregates are not allowed in `where`
        ╭▸ 
     23 │ create rule r as on insert to t where count(*) > 1 do nothing;
        ╰╴                                      ━━━━━━━━
@@ -671,24 +671,24 @@ create function f() returns text
   select string_agg(b order by b, ',') from t
 $$;
 "), @"
-    error: function `string_agg(int4)` does not exist
+    error: cannot find function `string_agg(int4)`
       ╭▸ 
     6 │ select string_agg(a order by a, ',') from t;
       │        ━━━━━━━━━━
       │
-      ╰ hint: `order by` must appear after all regular arguments of the aggregate
-    error: procedure `p(int4)` does not exist
+      ╰ help: move `order by` after all regular arguments of the aggregate
+    error: cannot find procedure `p(int4)`
       ╭▸ 
     8 │ call p(1 order by 1, 2);
       │      ━
       │
-      ╰ hint: `order by` must appear after all regular arguments of the aggregate
-    error: function `string_agg(text)` does not exist
+      ╰ help: move `order by` after all regular arguments of the aggregate
+    error: cannot find function `string_agg(text)`
        ╭▸ 
     12 │   select string_agg(b order by b, ',') from t
        │          ━━━━━━━━━━
        │
-       ╰ hint: `order by` must appear after all regular arguments of the aggregate
+       ╰ help: move `order by` after all regular arguments of the aggregate
     ");
 }
 
@@ -711,54 +711,54 @@ drop function s.b(int);
 drop function a(int), s.b(int);
 drop aggregate a(int);
 "), @"
-    error: `a` is an aggregate function
+    error: `a` is an aggregate
        ╭▸ 
     11 │ drop function a(int);
        │               ━
        ╰╴
-    help: use `drop aggregate` to drop aggregate functions
+    help: use `drop aggregate` to drop an aggregate
        ╭╴
     11 - drop function a(int);
     11 + drop aggregate a(int);
        ╰╴
-    error: `a` is an aggregate function
+    error: `a` is an aggregate
        ╭▸ 
     12 │ drop function if exists a(int) cascade;
        │                         ━
        ╰╴
-    help: use `drop aggregate` to drop aggregate functions
+    help: use `drop aggregate` to drop an aggregate
        ╭╴
     12 - drop function if exists a(int) cascade;
     12 + drop aggregate if exists a(int) cascade;
        ╰╴
-    error: `a` is an aggregate function
+    error: `a` is an aggregate
        ╭▸ 
     13 │ drop function a;
        │               ━
        │
-       ╰ hint: use `drop aggregate` to drop aggregate functions
-    error: `s.b` is an aggregate function
+       ╰ help: use `drop aggregate` to drop an aggregate
+    error: `s.b` is an aggregate
        ╭▸ 
     14 │ drop function s.b(int);
        │                 ━
        ╰╴
-    help: use `drop aggregate` to drop aggregate functions
+    help: use `drop aggregate` to drop an aggregate
        ╭╴
     14 - drop function s.b(int);
     14 + drop aggregate s.b(int);
        ╰╴
-    error: `a` is an aggregate function
+    error: `a` is an aggregate
        ╭▸ 
     15 │ drop function a(int), s.b(int);
        │               ━
        │
-       ╰ hint: use `drop aggregate` to drop aggregate functions
-    error: `s.b` is an aggregate function
+       ╰ help: use `drop aggregate` to drop an aggregate
+    error: `s.b` is an aggregate
        ╭▸ 
     15 │ drop function a(int), s.b(int);
        │                         ━
        │
-       ╰ hint: use `drop aggregate` to drop aggregate functions
+       ╰ help: use `drop aggregate` to drop an aggregate
     ");
 }
 
@@ -789,7 +789,7 @@ select rank(1, 2, 3);
     13 │ select a2(1, 2, 3);
        │        ━━
        ╰╴
-    help: move the aggregated arguments into `within group`
+    help: move the aggregated arguments into `within group (order by ...)`
        ╭╴
     13 - select a2(1, 2, 3);
     13 + select a2(1, 2) within group (order by 3);
@@ -799,7 +799,7 @@ select rank(1, 2, 3);
     14 │ select a2(1, 2, 3) filter (where true);
        │        ━━
        ╰╴
-    help: move the aggregated arguments into `within group`
+    help: move the aggregated arguments into `within group (order by ...)`
        ╭╴
     14 - select a2(1, 2, 3) filter (where true);
     14 + select a2(1, 2) within group (order by 3) filter (where true);
@@ -809,13 +809,13 @@ select rank(1, 2, 3);
     15 │ select a2(1, 2, 3) over ();
        │        ━━
        │
-       ╰ hint: pass the aggregated arguments in `within group (order by ...)`
+       ╰ help: move the aggregated arguments into `within group (order by ...)`
     error: ordered-set aggregate `percentile_cont` requires a `within group` clause
        ╭▸ 
     16 │ select percentile_cont(0.5, 1.0);
        │        ━━━━━━━━━━━━━━━
        ╰╴
-    help: move the aggregated arguments into `within group`
+    help: move the aggregated arguments into `within group (order by ...)`
        ╭╴
     16 - select percentile_cont(0.5, 1.0);
     16 + select percentile_cont(0.5) within group (order by 1.0);
@@ -825,7 +825,7 @@ select rank(1, 2, 3);
     17 │ select mode(1);
        │        ━━━━
        ╰╴
-    help: move the aggregated arguments into `within group`
+    help: move the aggregated arguments into `within group (order by ...)`
        ╭╴
     17 │ select mode() within group (order by 1);
        ╰╴            ++++++++++++++++++++++++
@@ -834,7 +834,7 @@ select rank(1, 2, 3);
     18 │ select rank(1, 2);
        │        ━━━━
        ╰╴
-    help: move the aggregated arguments into `within group`
+    help: move the aggregated arguments into `within group (order by ...)`
        ╭╴
     18 - select rank(1, 2);
     18 + select rank(1) within group (order by 2);
@@ -844,7 +844,7 @@ select rank(1, 2, 3);
     19 │ select rank(1, 2, 3);
        │        ━━━━
        │
-       ╰ hint: pass the aggregated arguments in `within group (order by ...)`
+       ╰ help: move the aggregated arguments into `within group (order by ...)`
     ");
 }
 
@@ -871,7 +871,7 @@ select
   rank(1, 2) within group (order by 1, 2),
   mode() within group (order by 1);
 "), @"
-    error: ordered-set aggregate `a2` takes 2 direct arguments but 1 was supplied
+    error: ordered-set aggregate `a2` takes 2 direct arguments but 1 direct argument was supplied
        ╭▸ 
     13 │ select a2(1) within group (order by 1, 2);
        ╰╴       ━━
@@ -880,21 +880,21 @@ select
     14 │ select rank(1, 2) within group (order by 1);
        │        ━━━━
        │
-       ╰ hint: each hypothetical argument must have a matching ordering column
+       ╰ note: each hypothetical argument must have a matching ordering column
     error: hypothetical-set aggregate `rank` has 1 hypothetical argument but 2 ordering columns
        ╭▸ 
     15 │ select rank(1) within group (order by 1, 2);
        │        ━━━━
        │
-       ╰ hint: each hypothetical argument must have a matching ordering column
-    error: function `percentile_disc(numeric, int4, int4)` does not exist
+       ╰ note: each hypothetical argument must have a matching ordering column
+    error: cannot find function `percentile_disc(numeric, int4, int4)`
        ╭▸ 
     16 │ select percentile_disc(0.5) within group (order by 1, 2);
        │        ━━━━━━━━━━━━━━━
        │
-       ├ note: `percentile_disc(float8, anyelement)` takes 2 arguments but 3 were supplied
-       ├ note: `percentile_disc(float8[], anyelement)` takes 2 arguments but 3 were supplied
-       ╰ hint: consider adding explicit type casts
+       ├ note: `percentile_disc(float8, anyelement)` takes 2 arguments but 3 arguments were supplied
+       ├ note: `percentile_disc(float8[], anyelement)` takes 2 arguments but 3 arguments were supplied
+       ╰ help: consider adding explicit type casts
     ");
 }
 
@@ -929,7 +929,7 @@ select h2(1) within group (order by 1, 2);
     22 │ select h1(1) within group (order by 1, 2);
        │        ━━
        │
-       ╰ hint: each hypothetical argument must have a matching ordering column
+       ╰ note: each hypothetical argument must have a matching ordering column
     ");
 }
 
@@ -949,37 +949,37 @@ select json_objectagg('a': json_arrayagg(1));
 select json_arrayagg(generate_series(1, 2));
 select json_arrayagg(a) filter (where json_arrayagg(1) is null) from t;
 "), @"
-    error: aggregate functions are not allowed in functions in `from`
+    error: aggregates are not allowed in functions in `from`
       ╭▸ 
     6 │ select * from json_objectagg('a': 1) as t (a int);
       ╰╴              ━━━━━━━━━━━━━━━━━━━━━━
-    error: aggregate functions are not allowed in functions in `from`
+    error: aggregates are not allowed in functions in `from`
       ╭▸ 
     7 │ select * from rows from (json_arrayagg(1) as (a int));
       ╰╴                         ━━━━━━━━━━━━━━━━
-    error: aggregate functions are not allowed in functions in `from`
+    error: aggregates are not allowed in functions in `from`
       ╭▸ 
     8 │ select * from sum(1) as t (a int);
       ╰╴              ━━━━━━
-    error: aggregate functions are not allowed in `where`
+    error: aggregates are not allowed in `where`
       ╭▸ 
     9 │ select 1 from t where json_arrayagg(1) is null;
       ╰╴                      ━━━━━━━━━━━━━━━━
-    error: aggregate calls cannot be nested
+    error: aggregates cannot be nested
        ╭▸ 
     10 │ select json_arrayagg(sum(1));
        ╰╴                     ━━━━━━
-    error: aggregate calls cannot be nested
+    error: aggregates cannot be nested
        ╭▸ 
     11 │ select json_objectagg('a': json_arrayagg(1));
        ╰╴                           ━━━━━━━━━━━━━━━━
-    error: aggregate calls cannot contain set-returning function calls
+    error: aggregates cannot contain set-returning functions
        ╭▸ 
     12 │ select json_arrayagg(generate_series(1, 2));
        │                      ━━━━━━━━━━━━━━━━━━━━━
        │
-       ╰ hint: consider moving the set-returning function into a `lateral` `from` item
-    error: aggregate functions are not allowed in `filter`
+       ╰ help: move the set-returning function into a `lateral` `from` item
+    error: aggregates are not allowed in `filter`
        ╭▸ 
     13 │ select json_arrayagg(a) filter (where json_arrayagg(1) is null) from t;
        ╰╴                                      ━━━━━━━━━━━━━━━━
@@ -1004,23 +1004,23 @@ select * from t, lateral (select sum(t.a) from u) as s;
 update t set a = (select sum(t.a));
 select sum((select sum(t.a))) from t;
 "), @"
-    error: aggregate functions are not allowed in `where`
+    error: aggregates are not allowed in `where`
        ╭▸ 
     11 │ select * from t where (select sum(t.a) from u) is null;
        ╰╴                              ━━━━━━━━
-    error: aggregate functions are not allowed in `where`
+    error: aggregates are not allowed in `where`
        ╭▸ 
     12 │ select * from t where (select json_arrayagg(t.a)) is null;
        ╰╴                              ━━━━━━━━━━━━━━━━━━
-    error: aggregate functions are not allowed in the `from` clause of their own query level
+    error: aggregates are not allowed in `from`
        ╭▸ 
     13 │ select * from t, lateral (select sum(t.a) from u) as s;
        ╰╴                                 ━━━━━━━━
-    error: aggregate functions are not allowed in `update`
+    error: aggregates are not allowed in `update`
        ╭▸ 
     14 │ update t set a = (select sum(t.a));
        ╰╴                         ━━━━━━━━
-    error: aggregate calls cannot be nested
+    error: aggregates cannot be nested
        ╭▸ 
     15 │ select sum((select sum(t.a))) from t;
        ╰╴                   ━━━━━━━━
@@ -1042,7 +1042,7 @@ revoke execute on function agg1 from public;
 grant execute on function p(int) to public;
 drop function agg1(int);
 "), @"
-    error: function `p(int4)` does not exist
+    error: cannot find function `p(int4)`
        ╭▸ 
     11 │ grant execute on function p(int) to public;
        │                           ━
@@ -1051,12 +1051,12 @@ drop function agg1(int);
        ╭╴
     11 │ grant execute on function pi(int) to public;
        ╰╴                           +
-    error: `agg1` is an aggregate function
+    error: `agg1` is an aggregate
        ╭▸ 
     12 │ drop function agg1(int);
        │               ━━━━
        ╰╴
-    help: use `drop aggregate` to drop aggregate functions
+    help: use `drop aggregate` to drop an aggregate
        ╭╴
     12 - drop function agg1(int);
     12 + drop aggregate agg1(int);

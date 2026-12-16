@@ -20,9 +20,9 @@ SOURCE_FILE@0..16
     SEMICOLON@14..15 ";"
   WHITESPACE@15..16 "\n"
 
-error[syntax-error]: a field or subscript can't follow this expression
+error[syntax-error]: a field or subscript cannot follow this expression
   ╭▸ 
 1 │ values (5['']);
   │         ━
   │
-  ╰ hint: wrap the expression in parentheses
+  ╰ help: wrap the expression in parentheses

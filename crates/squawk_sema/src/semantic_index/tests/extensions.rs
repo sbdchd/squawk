@@ -11,19 +11,19 @@ alter extension if_missing set schema public;
 drop extension e3;
 drop extension if exists e4;
 "), @"
-    error: schema `nope` does not exist
+    error: cannot find schema `nope`
       ╭▸ 
     2 │ create extension e1 schema nope;
       ╰╴                           ━━━━
-    error: extension `e2` does not exist
+    error: cannot find extension `e2`
       ╭▸ 
     3 │ alter extension e2 update;
       ╰╴                ━━
-    error: extension `if_missing` does not exist
+    error: cannot find extension `if_missing`
       ╭▸ 
     4 │ alter extension if_missing set schema public;
       ╰╴                ━━━━━━━━━━
-    error: extension `e3` does not exist
+    error: cannot find extension `e3`
       ╭▸ 
     5 │ drop extension e3;
       ╰╴               ━━
@@ -41,7 +41,7 @@ alter extension hstore set schema public;
 drop extension hstore, "uuid-ossp" cascade;
 drop extension hstore;
 "#), @"
-    error: extension `hstore` does not exist
+    error: cannot find extension `hstore`
       ╭▸ 
     8 │ drop extension hstore;
       ╰╴               ━━━━━━
@@ -59,7 +59,7 @@ rollback;
 alter extension a update;
 alter extension b update;
 "), @"
-    error: extension `b` does not exist
+    error: cannot find extension `b`
       ╭▸ 
     8 │ alter extension b update;
       ╰╴                ━
@@ -78,7 +78,7 @@ rollback;
 drop extension e;
 select * from t;
 "), @"
-    error: relation `t` does not exist
+    error: cannot find relation `t`
       ╭▸ 
     9 │ select * from t;
       ╰╴              ━
@@ -109,7 +109,7 @@ alter index i depends on extension e;
 alter index i no depends on extension e;
 alter index i depends on extension nope;
 "), @"
-    error: extension `nope` does not exist
+    error: cannot find extension `nope`
       ╭▸ 
     7 │ alter index i depends on extension nope;
       ╰╴                                   ━━━━
@@ -131,19 +131,19 @@ alter extension e add operator + (int, int);
 alter extension e add cast (int as text);
 alter extension nope add table t;
 "), @"
-    error: relation `nope` does not exist
+    error: cannot find relation `nope`
       ╭▸ 
     6 │ alter extension e add table nope;
       ╰╴                            ━━━━
-    error: function `f(text)` does not exist
+    error: cannot find function `f(text)`
       ╭▸ 
     8 │ alter extension e drop function f(text);
       ╰╴                                ━
-    error: schema `nope` does not exist
+    error: cannot find schema `nope`
       ╭▸ 
     9 │ alter extension e add schema nope;
       ╰╴                             ━━━━
-    error: extension `nope` does not exist
+    error: cannot find extension `nope`
        ╭▸ 
     12 │ alter extension nope add table t;
        ╰╴                ━━━━
@@ -170,11 +170,11 @@ select akeys(null::hstore);
 set search_path = s;
 select akeys(null::hstore);
 "), @"
-    error: function `akeys` does not exist
+    error: cannot find function `akeys`
       ╭▸ 
     5 │ select akeys(null::hstore);
       ╰╴       ━━━━━
-    error: type `hstore` does not exist
+    error: cannot find type `hstore`
       ╭▸ 
     5 │ select akeys(null::hstore);
       ╰╴                   ━━━━━━
@@ -187,11 +187,11 @@ fn extension_objects_unknown_before_create() {
 select akeys(null::hstore);
 create extension hstore;
 "), @"
-    error: function `akeys` does not exist
+    error: cannot find function `akeys`
       ╭▸ 
     2 │ select akeys(null::hstore);
       ╰╴       ━━━━━
-    error: type `hstore` does not exist
+    error: cannot find type `hstore`
       ╭▸ 
     2 │ select akeys(null::hstore);
       ╰╴                   ━━━━━━
@@ -205,11 +205,11 @@ create extension hstore;
 drop extension hstore;
 select akeys(null::hstore);
 "), @"
-    error: function `akeys` does not exist
+    error: cannot find function `akeys`
       ╭▸ 
     4 │ select akeys(null::hstore);
       ╰╴       ━━━━━
-    error: type `hstore` does not exist
+    error: cannot find type `hstore`
       ╭▸ 
     4 │ select akeys(null::hstore);
       ╰╴                   ━━━━━━
@@ -225,11 +225,11 @@ alter extension hstore set schema s;
 select s.akeys(null::s.hstore);
 select akeys(null::hstore);
 "), @"
-    error: function `akeys` does not exist
+    error: cannot find function `akeys`
       ╭▸ 
     6 │ select akeys(null::hstore);
       ╰╴       ━━━━━
-    error: type `hstore` does not exist
+    error: cannot find type `hstore`
       ╭▸ 
     6 │ select akeys(null::hstore);
       ╰╴                   ━━━━━━
@@ -247,11 +247,11 @@ rollback;
 select akeys(null::hstore);
 select s.akeys(null::s.hstore);
 "), @"
-    error: function `akeys` does not exist
+    error: cannot find function `akeys`
       ╭▸ 
     8 │ select s.akeys(null::s.hstore);
       ╰╴         ━━━━━
-    error: type `hstore` does not exist
+    error: cannot find type `hstore`
       ╭▸ 
     8 │ select s.akeys(null::s.hstore);
       ╰╴                       ━━━━━━
@@ -266,11 +266,11 @@ create extension hstore;
 rollback;
 select akeys(null::hstore);
 "), @"
-    error: function `akeys` does not exist
+    error: cannot find function `akeys`
       ╭▸ 
     5 │ select akeys(null::hstore);
       ╰╴       ━━━━━
-    error: type `hstore` does not exist
+    error: cannot find type `hstore`
       ╭▸ 
     5 │ select akeys(null::hstore);
       ╰╴                   ━━━━━━
@@ -323,11 +323,11 @@ alter table t add column if not exists b nope4;
       ╭▸ 
     4 │ create extension plpgsql schema nope2;
       ╰╴                 ━━━━━━━
-    error: schema `nope2` does not exist
+    error: cannot find schema `nope2`
       ╭▸ 
     4 │ create extension plpgsql schema nope2;
       ╰╴                                ━━━━━
-    error: type `nope4` does not exist
+    error: cannot find type `nope4`
       ╭▸ 
     8 │ alter table t add column if not exists b nope4;
       ╰╴                                         ━━━━━

@@ -18,23 +18,23 @@ explain declare c cursor for select 1;
 fetch c;
 commit;
 "), @"
-    error: relation `t` does not exist
+    error: cannot find relation `t`
       ╭▸ 
     3 │ select * from t;
       ╰╴              ━
-    error: relation `u` does not exist
+    error: cannot find relation `u`
       ╭▸ 
     5 │ select * from u;
       ╰╴              ━
-    error: relation `m` does not exist
+    error: cannot find relation `m`
       ╭▸ 
     7 │ select * from m;
       ╰╴              ━
-    error: relation `v` does not exist
+    error: cannot find relation `v`
       ╭▸ 
     9 │ select * from v;
       ╰╴              ━
-    error: cursor `c` does not exist
+    error: cannot find cursor `c`
        ╭▸ 
     12 │ fetch c;
        ╰╴      ━
@@ -63,19 +63,19 @@ explain (costs off) insert into t values (1);
 explain verbose update t set a = 1;
 explain execute p;
 "), @"
-    error: relation `t` does not exist
+    error: cannot find relation `t`
       ╭▸ 
     2 │ explain select b from t;
       ╰╴                      ━
-    error: relation `t` does not exist
+    error: cannot find relation `t`
       ╭▸ 
     3 │ explain (costs off) insert into t values (1);
       ╰╴                                ━
-    error: relation `t` does not exist
+    error: cannot find relation `t`
       ╭▸ 
     4 │ explain verbose update t set a = 1;
       ╰╴                       ━
-    error: prepared statement `p` does not exist
+    error: cannot find prepared statement `p`
       ╭▸ 
     5 │ explain execute p;
       ╰╴                ━
@@ -93,7 +93,7 @@ explain
   refresh materialized view t;
 refresh materialized view nosuch;
 "), @"
-    error: relation `nosuch` does not exist
+    error: cannot find relation `nosuch`
       ╭▸ 
     8 │ refresh materialized view nosuch;
       ╰╴                          ━━━━━━

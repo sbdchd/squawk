@@ -119,19 +119,19 @@ SOURCE_FILE@0..94
     SEMICOLON@92..93 ";"
   WHITESPACE@93..94 "\n"
 
-error[syntax-error]: `*` can't be followed by a field or subscript
+error[syntax-error]: `*` cannot be followed by a field or subscript
   ╭▸ 
 1 │ select t.*.a from t;
   ╰╴         ━
-error[syntax-error]: `*` can't be followed by a field or subscript
+error[syntax-error]: `*` cannot be followed by a field or subscript
   ╭▸ 
 3 │ select t.*[1] from t;
   ╰╴         ━
-error[syntax-error]: `*` can't be followed by a field or subscript
+error[syntax-error]: `*` cannot be followed by a field or subscript
   ╭▸ 
 5 │ select t.*[1:2] from t;
   ╰╴         ━
-error[syntax-error]: `*` can't be followed by a field or subscript
+error[syntax-error]: `*` cannot be followed by a field or subscript
   ╭▸ 
 7 │ update t set a = t.*.a;
   ╰╴                   ━

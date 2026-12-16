@@ -302,8 +302,8 @@ fn report_error(path: &str, err: &FormatError) -> io::Result<()> {
                     .primary_title(error.message())
                     .id("syntax-error")
                     .element(snippet);
-                if let Some(hint) = error.hint() {
-                    group = group.element(Level::HELP.message(hint));
+                if let Some(help) = error.help() {
+                    group = group.element(Level::HELP.message(help));
                 }
                 writeln!(stderr, "{}", renderer.render(&[group]))?;
             }

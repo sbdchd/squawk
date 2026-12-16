@@ -183,27 +183,27 @@ SOURCE_FILE
         COMMA ","
   WHITESPACE "\n\n"
 ---
-error[syntax-error]: expected `,`
+error[syntax-error]: expected `,`, found `b`
   ╭▸ 
 3 │ returns table (a text  b int)
   ╰╴                     ━
-error[syntax-error]: expected `,`
+error[syntax-error]: expected `,`, found `int4`
   ╭▸ 
 6 │ create function foo(arg float = 1 int4 = 4)
   ╰╴                                 ━
-error[syntax-error]: expected path name
+error[syntax-error]: expected name, found `create`
    ╭▸ 
 16 │ create function f() returns int language sql as '' transform for type int,
    ╰╴━
-error[syntax-error]: expected param list
+error[syntax-error]: expected parameter list, found `create`
    ╭▸ 
 16 │ create function f() returns int language sql as '' transform for type int,
    ╰╴━
-error[syntax-error]: expected function option
+error[syntax-error]: expected function option, found `create`
    ╭▸ 
 16 │ create function f() returns int language sql as '' transform for type int,
    ╰╴━
-error[syntax-error]: expected `for type` entry after comma
+error[syntax-error]: expected `for type` entry after `,`, found end of file
    ╭▸ 
 16 │   create function f() returns int language sql as '' transform for type int,
    │ ┏━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━┛

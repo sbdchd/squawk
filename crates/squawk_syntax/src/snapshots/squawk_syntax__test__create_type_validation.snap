@@ -35,7 +35,7 @@ SOURCE_FILE@0..29
     SEMICOLON@27..28 ";"
   WHITESPACE@28..29 "\n"
 
-error[syntax-error]: missing attribute type
+error[syntax-error]: missing type for attribute `b`
   ╭▸ 
 1 │ create type t as (a int, b);
   ╰╴                          ━

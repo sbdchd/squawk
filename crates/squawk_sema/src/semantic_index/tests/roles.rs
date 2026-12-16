@@ -13,11 +13,11 @@ create role a;
 create user a;
 create group a;
 "#), @"
-    error: role `missing1` does not exist
+    error: cannot find role `missing1`
       ╭▸ 
     3 │ create user b in role a, missing1;
       ╰╴                         ━━━━━━━━
-    error: role `missing2` does not exist
+    error: cannot find role `missing2`
       ╭▸ 
     4 │ create group c with user b admin a role missing2;
       ╰╴                                        ━━━━━━━━
@@ -52,19 +52,19 @@ alter user missing reset all;
 alter group a add user b, missing;
 alter group a drop user b;
 "), @"
-    error: database `missing_db` does not exist
+    error: cannot find database `missing_db`
       ╭▸ 
     6 │ alter role a in database missing_db reset all;
       ╰╴                         ━━━━━━━━━━
-    error: role `missing` does not exist
+    error: cannot find role `missing`
       ╭▸ 
     7 │ alter role missing set work_mem = '1MB';
       ╰╴           ━━━━━━━
-    error: role `missing` does not exist
+    error: cannot find role `missing`
        ╭▸ 
     11 │ alter user missing reset all;
        ╰╴           ━━━━━━━
-    error: role `missing` does not exist
+    error: cannot find role `missing`
        ╭▸ 
     12 │ alter group a add user b, missing;
        ╰╴                          ━━━━━━━
@@ -87,7 +87,7 @@ alter role e with login;
       ╭▸ 
     4 │ alter role a rename to b;
       ╰╴                       ━
-    error: role `a` does not exist
+    error: cannot find role `a`
       ╭▸ 
     8 │ alter role a rename to f;
       ╰╴           ━
@@ -106,7 +106,7 @@ drop group a;
 drop role if exists a, missing;
 create role a;
 "), @"
-    error: role `a` does not exist
+    error: cannot find role `a`
       ╭▸ 
     7 │ drop group a;
       ╰╴           ━
@@ -124,7 +124,7 @@ rollback;
 alter role a with login;
 alter role b with login;
 "), @"
-    error: role `b` does not exist
+    error: cannot find role `b`
       ╭▸ 
     8 │ alter role b with login;
       ╰╴           ━
@@ -175,51 +175,51 @@ alter table all in tablespace pg_default owned by missing set tablespace pg_glob
 alter table t owner to current_user;
 alter table t owner to session_user;
 "), @"
-    error: role `missing` does not exist
+    error: cannot find role `missing`
       ╭▸ 
     7 │ set role missing;
       ╰╴         ━━━━━━━
-    error: role `missing` does not exist
+    error: cannot find role `missing`
        ╭▸ 
     11 │ set session authorization 'missing';
        ╰╴                          ━━━━━━━━━
-    error: role `missing` does not exist
+    error: cannot find role `missing`
        ╭▸ 
     14 │ drop owned by a, missing;
        ╰╴                 ━━━━━━━
-    error: role `missing` does not exist
+    error: cannot find role `missing`
        ╭▸ 
     15 │ reassign owned by a, missing to a;
        ╰╴                     ━━━━━━━
-    error: role `missing` does not exist
+    error: cannot find role `missing`
        ╭▸ 
     16 │ reassign owned by current_user to missing;
        ╰╴                                  ━━━━━━━
-    error: role `missing` does not exist
+    error: cannot find role `missing`
        ╭▸ 
     18 │ alter table t owner to missing;
        ╰╴                       ━━━━━━━
-    error: role `missing` does not exist
+    error: cannot find role `missing`
        ╭▸ 
     20 │ alter collation c owner to missing;
        ╰╴                           ━━━━━━━
-    error: role `missing` does not exist
+    error: cannot find role `missing`
        ╭▸ 
     21 │ alter database postgres owner to missing;
        ╰╴                                 ━━━━━━━
-    error: role `missing` does not exist
+    error: cannot find role `missing`
        ╭▸ 
     22 │ create database d owner = missing;
        ╰╴                          ━━━━━━━
-    error: role `missing` does not exist
+    error: cannot find role `missing`
        ╭▸ 
     23 │ alter tablespace pg_default owner to missing;
        ╰╴                                     ━━━━━━━
-    error: role `missing` does not exist
+    error: cannot find role `missing`
        ╭▸ 
     24 │ create tablespace ts owner missing location '/tmp';
        ╰╴                           ━━━━━━━
-    error: role `missing` does not exist
+    error: cannot find role `missing`
        ╭▸ 
     25 │ alter table all in tablespace pg_default owned by missing set tablespace pg_global;
        ╰╴                                                  ━━━━━━━
@@ -274,71 +274,71 @@ revoke all on schema sc from nope;
 revoke r from r2;
 revoke admin option for nope from r2;
 "), @"
-    error: relation `nope` does not exist
+    error: cannot find relation `nope`
        ╭▸ 
     14 │ grant select on nope to r;
        ╰╴                ━━━━
-    error: column `nope` does not exist
+    error: cannot find column `nope`
        ╭▸ 
     16 │ grant update (nope) on t to r;
        ╰╴              ━━━━
-    error: relation `nope` does not exist
+    error: cannot find relation `nope`
        ╭▸ 
     18 │ grant all on nope to nope2;
        ╰╴             ━━━━
-    error: role `nope2` does not exist
+    error: cannot find role `nope2`
        ╭▸ 
     18 │ grant all on nope to nope2;
        ╰╴                     ━━━━━
-    error: relation `nope` does not exist
+    error: cannot find relation `nope`
        ╭▸ 
     20 │ grant usage on sequence nope to r;
        ╰╴                        ━━━━
-    error: schema `nope` does not exist
+    error: cannot find schema `nope`
        ╭▸ 
     22 │ grant usage on schema nope to r;
        ╰╴                      ━━━━
-    error: schema `nope` does not exist
+    error: cannot find schema `nope`
        ╭▸ 
     23 │ grant select on all tables in schema sc, nope to r;
        ╰╴                                         ━━━━
-    error: function `f(text)` does not exist
+    error: cannot find function `f(text)`
        ╭▸ 
     25 │ grant execute on function f(text) to r;
        ╰╴                          ━
-    error: routine `nope` does not exist
+    error: cannot find routine `nope`
        ╭▸ 
     27 │ grant execute on routine nope to r;
        ╰╴                         ━━━━
-    error: type `nope` does not exist
+    error: cannot find type `nope`
        ╭▸ 
     30 │ grant usage on type nope to r;
        ╰╴                    ━━━━
-    error: language `nope` does not exist
+    error: cannot find language `nope`
        ╭▸ 
     33 │ grant usage on language nope to r;
        ╰╴                        ━━━━
-    error: role `nope` does not exist
+    error: cannot find role `nope`
        ╭▸ 
     36 │ grant select on t to r granted by nope;
        ╰╴                                  ━━━━
-    error: role `nope` does not exist
+    error: cannot find role `nope`
        ╭▸ 
     38 │ grant nope to r2 with admin option;
        ╰╴      ━━━━
-    error: role `nope` does not exist
+    error: cannot find role `nope`
        ╭▸ 
     39 │ grant r to nope;
        ╰╴           ━━━━
-    error: relation `nope` does not exist
+    error: cannot find relation `nope`
        ╭▸ 
     42 │ revoke select on nope from r;
        ╰╴                 ━━━━
-    error: role `nope` does not exist
+    error: cannot find role `nope`
        ╭▸ 
     43 │ revoke all on schema sc from nope;
        ╰╴                             ━━━━
-    error: role `nope` does not exist
+    error: cannot find role `nope`
        ╭▸ 
     45 │ revoke admin option for nope from r2;
        ╰╴                        ━━━━
@@ -357,15 +357,15 @@ alter default privileges for user nope in schema sc, nope2 grant usage on types 
 alter default privileges in schema sc revoke grant option for select on tables from nope3 cascade;
 alter default privileges revoke usage, create on schemas from r;
 "), @"
-    error: role `nope` does not exist
+    error: cannot find role `nope`
       ╭▸ 
     7 │ alter default privileges for user nope in schema sc, nope2 grant usage on types to r;
       ╰╴                                  ━━━━
-    error: schema `nope2` does not exist
+    error: cannot find schema `nope2`
       ╭▸ 
     7 │ alter default privileges for user nope in schema sc, nope2 grant usage on types to r;
       ╰╴                                                     ━━━━━
-    error: role `nope3` does not exist
+    error: cannot find role `nope3`
       ╭▸ 
     8 │ alter default privileges in schema sc revoke grant option for select on tables from nope3 cascade;
       ╰╴                                                                                    ━━━━━
@@ -384,7 +384,7 @@ security label on large object 123 is 'x';
 grant select on large object 123, 456 to r;
 revoke all on large object 123 from r;
 "), @"
-    error: role `nope` does not exist
+    error: cannot find role `nope`
       ╭▸ 
     5 │ alter large object 123 owner to nope;
       ╰╴                                ━━━━
@@ -409,11 +409,11 @@ create role zr2;
 drop user if exists zr2, zr2;
 drop role zr2;
 "), @"
-    error: role `zr1` does not exist
+    error: cannot find role `zr1`
       ╭▸ 
     4 │ drop role zr1;
       ╰╴          ━━━
-    error: role `zr2` does not exist
+    error: cannot find role `zr2`
       ╭▸ 
     7 │ drop role zr2;
       ╰╴          ━━━
@@ -434,11 +434,11 @@ fn grant_on_keyword_type_name() {
 grant all on type boolean to public;
 alter type boolean owner to current_user;
 "), @"
-    error: type `boolean` does not exist
+    error: cannot find type `boolean`
       ╭▸ 
     2 │ grant all on type boolean to public;
       ╰╴                  ━━━━━━━
-    error: type `boolean` does not exist
+    error: cannot find type `boolean`
       ╭▸ 
     3 │ alter type boolean owner to current_user;
       ╰╴           ━━━━━━━
@@ -475,7 +475,7 @@ create table t (b int);
 create policy p on u using (true);
 create policy q on u using (true);
 "), @"
-    error: policy `q` for table `u` already exists
+    error: policy `q` on `u` already exists
        ╭▸ 
     13 │ create policy q on u using (true);
        ╰╴              ━
@@ -518,7 +518,7 @@ create policy p on t to bob, missing_role using (true);
 drop owned by bob;
 create policy p on t using (true);
 "), @"
-    error: role `missing_role` does not exist
+    error: cannot find role `missing_role`
       ╭▸ 
     4 │ create policy p on t to bob, missing_role using (true);
       ╰╴                             ━━━━━━━━━━━━

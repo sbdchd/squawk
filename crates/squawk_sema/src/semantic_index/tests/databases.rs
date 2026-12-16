@@ -14,27 +14,27 @@ drop database if exists d6;
 create table t (a int);
 select nope.public.t.a from t;
 "), @"
-    error: database `nope` does not exist
+    error: cannot find database `nope`
       ╭▸ 
     2 │ create database d1 template nope;
       ╰╴                            ━━━━
-    error: database `d2` does not exist
+    error: cannot find database `d2`
       ╭▸ 
     3 │ alter database d2 set tablespace pg_default;
       ╰╴               ━━
-    error: database `d3` does not exist
+    error: cannot find database `d3`
       ╭▸ 
     4 │ reindex database d3;
       ╰╴                 ━━
-    error: database `d4` does not exist
+    error: cannot find database `d4`
       ╭▸ 
     5 │ reindex system d4;
       ╰╴               ━━
-    error: database `d5` does not exist
+    error: cannot find database `d5`
       ╭▸ 
     6 │ drop database d5;
       ╰╴              ━━
-    error: database `nope` does not exist
+    error: cannot find database `nope`
       ╭▸ 
     9 │ select nope.public.t.a from t;
       ╰╴       ━━━━
@@ -51,7 +51,7 @@ reindex database d;
 drop database d;
 alter database d reset all;
 "), @"
-    error: database `d` does not exist
+    error: cannot find database `d`
       ╭▸ 
     7 │ alter database d reset all;
       ╰╴               ━
@@ -64,7 +64,7 @@ fn database_qualified_column() {
 create table t (a int);
 select postgres.public.t.a, postgres.public.t.nope, a.b.c.d.e from t;
 "), @"
-    error: column `t.nope` does not exist
+    error: cannot find column `t.nope`
       ╭▸ 
     3 │ select postgres.public.t.a, postgres.public.t.nope, a.b.c.d.e from t;
       ╰╴                                              ━━━━
@@ -87,7 +87,7 @@ rollback;
 drop database db2;
 drop database db3;
 "), @"
-    error: database `db` does not exist
+    error: cannot find database `db`
       ╭▸ 
     5 │ alter database db owner to current_user;
       ╰╴               ━━
@@ -95,11 +95,11 @@ drop database db3;
       ╭▸ 
     7 │ alter database db2 rename to other;
       ╰╴                             ━━━━━
-    error: database `nope` does not exist
+    error: cannot find database `nope`
       ╭▸ 
     8 │ alter database nope rename to x;
       ╰╴               ━━━━
-    error: database `db3` does not exist
+    error: cannot find database `db3`
        ╭▸ 
     13 │ drop database db3;
        ╰╴              ━━━

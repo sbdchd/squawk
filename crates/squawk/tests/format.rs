@@ -90,12 +90,12 @@ fn syntax_error_exits_with_error() {
         .code(2)
         .stdout_eq("1 file reformatted\n")
         .stderr_eq(
-            "error[syntax-error]: expected an expression, found `;`
+            "error[syntax-error]: expected expression, found `;`
   ╭▸ bad.sql:1:9
   │
 1 │ select (;
   ╰╴        ━
-error[syntax-error]: expected `)`
+error[syntax-error]: expected `)`, found `;`
   ╭▸ bad.sql:1:9
   │
 1 │ select (;
@@ -188,7 +188,7 @@ fn bom_is_not_a_column_in_syntax_errors() {
         .assert()
         .code(2)
         .stderr_eq(
-            "error[syntax-error]: expected `)`
+            "error[syntax-error]: expected `)`, found end of file
   ╭▸ stdin:1:9
   │
 1 │ select (

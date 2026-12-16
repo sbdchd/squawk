@@ -9,11 +9,11 @@ create type mood as enum ('a');
 select 'a'::mood, 'a'::nope, 1::int, '{}'::text[], now()::timestamptz, 1::double precision;
 create table t (a nope2);
 "), @"
-    error: type `nope` does not exist
+    error: cannot find type `nope`
       ╭▸ 
     3 │ select 'a'::mood, 'a'::nope, 1::int, '{}'::text[], now()::timestamptz, 1::double precision;
       ╰╴                       ━━━━
-    error: type `nope2` does not exist
+    error: cannot find type `nope2`
       ╭▸ 
     4 │ create table t (a nope2);
       ╰╴                  ━━━━━
@@ -33,19 +33,19 @@ drop domain posint;
 drop type floatrange;
 select 'a'::mood, 1::posint, '{}'::floatmultirange;
 "), @"
-    error: type `nope` does not exist
+    error: cannot find type `nope`
       ╭▸ 
     5 │ drop type mood, nope;
       ╰╴                ━━━━
-    error: type `mood` does not exist
+    error: cannot find type `mood`
       ╭▸ 
     7 │ drop domain mood;
       ╰╴            ━━━━
-    error: type `mood` does not exist
+    error: cannot find type `mood`
        ╭▸ 
     10 │ select 'a'::mood, 1::posint, '{}'::floatmultirange;
        ╰╴            ━━━━
-    error: type `posint` does not exist
+    error: cannot find type `posint`
        ╭▸ 
     10 │ select 'a'::mood, 1::posint, '{}'::floatmultirange;
        │                      ━━━━━━
@@ -55,7 +55,7 @@ select 'a'::mood, 1::posint, '{}'::floatmultirange;
     10 - select 'a'::mood, 1::posint, '{}'::floatmultirange;
     10 + select 'a'::mood, 1::point, '{}'::floatmultirange;
        ╰╴
-    error: type `floatmultirange` does not exist
+    error: cannot find type `floatmultirange`
        ╭▸ 
     10 │ select 'a'::mood, 1::posint, '{}'::floatmultirange;
        │                                    ━━━━━━━━━━━━━━━
@@ -160,43 +160,43 @@ create type t (
   element = missing_element
 );
 "), @"
-    error: function `t_in` does not exist
+    error: cannot find function `t_in`
       ╭▸ 
     3 │   input = t_in,
       ╰╴          ━━━━
-    error: function `t_out` does not exist
+    error: cannot find function `t_out`
       ╭▸ 
     4 │   output = t_out,
       ╰╴           ━━━━━
-    error: function `t_recv` does not exist
+    error: cannot find function `t_recv`
       ╭▸ 
     5 │   receive = t_recv,
       ╰╴            ━━━━━━
-    error: function `t_send` does not exist
+    error: cannot find function `t_send`
       ╭▸ 
     6 │   send = t_send,
       ╰╴         ━━━━━━
-    error: function `t_typmod_in` does not exist
+    error: cannot find function `t_typmod_in`
       ╭▸ 
     7 │   typmod_in = t_typmod_in,
       ╰╴              ━━━━━━━━━━━
-    error: function `t_typmod_out` does not exist
+    error: cannot find function `t_typmod_out`
       ╭▸ 
     8 │   typmod_out = t_typmod_out,
       ╰╴               ━━━━━━━━━━━━
-    error: function `t_analyze` does not exist
+    error: cannot find function `t_analyze`
       ╭▸ 
     9 │   analyze = t_analyze,
       ╰╴            ━━━━━━━━━
-    error: function `t_subscript` does not exist
+    error: cannot find function `t_subscript`
        ╭▸ 
     10 │   subscript = t_subscript,
        ╰╴              ━━━━━━━━━━━
-    error: type `missing` does not exist
+    error: cannot find type `missing`
        ╭▸ 
     11 │   like = missing,
        ╰╴         ━━━━━━━
-    error: type `missing_element` does not exist
+    error: cannot find type `missing_element`
        ╭▸ 
     12 │   element = missing_element
        ╰╴            ━━━━━━━━━━━━━━━
@@ -233,7 +233,7 @@ select null::s.t2;
 alter type nope rename to x;
 alter type s.t2 owner to nope;
 "), @"
-    error: type `t` does not exist
+    error: cannot find type `t`
       ╭▸ 
     6 │ select 1::t;
       │           ━
@@ -242,11 +242,11 @@ alter type s.t2 owner to nope;
       ╭╴
     6 │ select 1::t2;
       ╰╴           +
-    error: type `nope` does not exist
+    error: cannot find type `nope`
        ╭▸ 
     10 │ alter type nope rename to x;
        ╰╴           ━━━━
-    error: role `nope` does not exist
+    error: cannot find role `nope`
        ╭▸ 
     11 │ alter type s.t2 owner to nope;
        ╰╴                         ━━━━
@@ -266,7 +266,7 @@ drop function t_send(t);
 drop function t_send(t) cascade;
 select null::t;
 "), @"
-    error: function `nope` does not exist
+    error: cannot find function `nope`
       ╭▸ 
     7 │ alter type t set (send = t_send, receive = nope);
       ╰╴                                           ━━━━
@@ -274,7 +274,7 @@ select null::t;
       ╭▸ 
     8 │ drop function t_send(t);
       ╰╴              ━━━━━━
-    error: type `t` does not exist
+    error: cannot find type `t`
        ╭▸ 
     10 │ select null::t;
        ╰╴             ━
@@ -288,7 +288,7 @@ create schema app;
 create type app.status as enum ('a');
 create table t (a intt, b integr, c bolean, d app.statuss, e txt);
 "), @"
-    error: type `intt` does not exist
+    error: cannot find type `intt`
       ╭▸ 
     4 │ create table t (a intt, b integr, c bolean, d app.statuss, e txt);
       │                   ━━━━
@@ -298,7 +298,7 @@ create table t (a intt, b integr, c bolean, d app.statuss, e txt);
     4 - create table t (a intt, b integr, c bolean, d app.statuss, e txt);
     4 + create table t (a int, b integr, c bolean, d app.statuss, e txt);
       ╰╴
-    error: type `integr` does not exist
+    error: cannot find type `integr`
       ╭▸ 
     4 │ create table t (a intt, b integr, c bolean, d app.statuss, e txt);
       │                           ━━━━━━
@@ -307,7 +307,7 @@ create table t (a intt, b integr, c bolean, d app.statuss, e txt);
       ╭╴
     4 │ create table t (a intt, b integer, c bolean, d app.statuss, e txt);
       ╰╴                               +
-    error: type `bolean` does not exist
+    error: cannot find type `bolean`
       ╭▸ 
     4 │ create table t (a intt, b integr, c bolean, d app.statuss, e txt);
       │                                     ━━━━━━
@@ -316,7 +316,7 @@ create table t (a intt, b integr, c bolean, d app.statuss, e txt);
       ╭╴
     4 │ create table t (a intt, b integr, c boolean, d app.statuss, e txt);
       ╰╴                                      +
-    error: type `statuss` does not exist
+    error: cannot find type `statuss`
       ╭▸ 
     4 │ create table t (a intt, b integr, c bolean, d app.statuss, e txt);
       │                                                   ━━━━━━━
@@ -326,7 +326,7 @@ create table t (a intt, b integr, c bolean, d app.statuss, e txt);
     4 - create table t (a intt, b integr, c bolean, d app.statuss, e txt);
     4 + create table t (a intt, b integr, c bolean, d app.status, e txt);
       ╰╴
-    error: type `txt` does not exist
+    error: cannot find type `txt`
       ╭▸ 
     4 │ create table t (a intt, b integr, c bolean, d app.statuss, e txt);
       │                                                              ━━━
@@ -344,7 +344,7 @@ fn similar_type_respects_kind() {
 create type mood as enum ('a');
 alter domain moood owner to current_user;
 "), @"
-    error: type `moood` does not exist
+    error: cannot find type `moood`
       ╭▸ 
     3 │ alter domain moood owner to current_user;
       ╰╴             ━━━━━
@@ -358,7 +358,7 @@ create type mood as enum ('a');
 drop type mood;
 select 'a'::moood;
 "), @"
-    error: type `moood` does not exist
+    error: cannot find type `moood`
       ╭▸ 
     4 │ select 'a'::moood;
       ╰╴            ━━━━━
@@ -382,12 +382,13 @@ create table u (
 select '{a}'::_e, '{1}'::_int4, null::_t, f('{a}'::_e);
 select f('a'::e);
 "), @"
-    error: argument 1 of `f` has type `e`, expected `e[]`
+    error: mismatched types for argument `$1` of `f`
        ╭▸ 
     14 │ select f('a'::e);
        │          ━━━━━━
        │
-       ╰ hint: consider adding explicit type casts
+       ├ note: expected `e[]`, found `e`
+       ╰ help: consider adding explicit type casts
     ");
 }
 
@@ -446,17 +447,18 @@ create type _z as enum (
 rollback;
 select '{a}'::_z;
 "), @"
-    error: argument 1 of `fx` has type `_x`, expected `x[]`
+    error: mismatched types for argument `$1` of `fx`
        ╭▸ 
     13 │ select fx(null::_x);
        │           ━━━━━━━━
        │
-       ╰ hint: consider adding explicit type casts
-    error: type `_y_1` does not exist
+       ├ note: expected `x[]`, found `_x`
+       ╰ help: consider adding explicit type casts
+    error: cannot find type `_y_1`
        ╭▸ 
     26 │ select '{b}'::_y_1;
        ╰╴              ━━━━
-    error: type `__y` does not exist
+    error: cannot find type `__y`
        ╭▸ 
     29 │ select '{a}'::__y;
        │               ━━━
@@ -480,7 +482,7 @@ create domain d as int;
 drop domain d, nosuch;
 drop type if exists double precision, nosuch[];
 "), @"
-    error: type `nosuch` does not exist
+    error: cannot find type `nosuch`
       ╭▸ 
     3 │ drop domain d, nosuch;
       ╰╴               ━━━━━━

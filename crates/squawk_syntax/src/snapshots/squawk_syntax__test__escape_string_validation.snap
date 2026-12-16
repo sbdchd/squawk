@@ -204,37 +204,37 @@ SOURCE_FILE@0..438
     SEMICOLON@436..437 ";"
   WHITESPACE@437..438 "\n"
 
-error[syntax-error]: incomplete unicode escape
+error[syntax-error]: incomplete Unicode escape
   ╭▸ 
 7 │ select E'\u00';
   │          ━━━━
   │
-  ╰ hint: expected 4 hex digits, like `\uXXXX`
-error[syntax-error]: incomplete unicode escape
+  ╰ help: expected 4 hex digits, like `\uXXXX`
+error[syntax-error]: incomplete Unicode escape
   ╭▸ 
 8 │ select E'\UFFFF';
   │          ━━━━━━
   │
-  ╰ hint: expected 8 hex digits, like `\UXXXXXXXX`
-error[syntax-error]: incomplete unicode escape
+  ╰ help: expected 8 hex digits, like `\UXXXXXXXX`
+error[syntax-error]: incomplete Unicode escape
   ╭▸ 
 9 │ select E'hello \UFGFF world';
   │                ━━━
   │
-  ╰ hint: expected 8 hex digits, like `\UXXXXXXXX`
-error[syntax-error]: null characters aren't allowed in strings
+  ╰ help: expected 8 hex digits, like `\UXXXXXXXX`
+error[syntax-error]: null characters are not allowed in strings
    ╭▸ 
 12 │ select e'\0';
    ╰╴         ━━
-error[syntax-error]: null characters aren't allowed in strings
+error[syntax-error]: null characters are not allowed in strings
    ╭▸ 
 13 │ select e'\x00';
    ╰╴         ━━━━
-error[syntax-error]: null characters aren't allowed in strings
+error[syntax-error]: null characters are not allowed in strings
    ╭▸ 
 14 │ select e'a\400';
    ╰╴          ━━━━
-error[syntax-error]: null characters aren't allowed in strings
+error[syntax-error]: null characters are not allowed in strings
    ╭▸ 
 15 │ select e'\u0000';
    ╰╴         ━━━━━━
@@ -254,23 +254,23 @@ error[syntax-error]: invalid UTF-8 byte sequence
    ╭▸ 
 21 │ select e'é\xa9';
    ╰╴          ━━━━
-error[syntax-error]: invalid unicode surrogate pair
+error[syntax-error]: invalid Unicode surrogate pair
    ╭▸ 
 24 │ select e'\uD800';
    ╰╴         ━━━━━━
-error[syntax-error]: invalid unicode surrogate pair
+error[syntax-error]: invalid Unicode surrogate pair
    ╭▸ 
 25 │ select e'\uDE00';
    ╰╴         ━━━━━━
-error[syntax-error]: invalid unicode surrogate pair
+error[syntax-error]: invalid Unicode surrogate pair
    ╭▸ 
 26 │ select e'\uD83D x';
    ╰╴         ━━━━━━
-error[syntax-error]: invalid unicode surrogate pair
+error[syntax-error]: invalid Unicode surrogate pair
    ╭▸ 
 27 │ select e'\uD83D';
    ╰╴         ━━━━━━
-error[syntax-error]: unicode escape value out of range
+error[syntax-error]: Unicode escape value out of range
    ╭▸ 
 28 │ select e'\U00110000';
    ╰╴         ━━━━━━━━━━

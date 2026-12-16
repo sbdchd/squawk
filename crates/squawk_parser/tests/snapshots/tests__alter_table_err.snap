@@ -429,7 +429,7 @@ error[syntax-error]: expected command, found `column`
   ╭▸ 
 2 │ add column foo boolean;
   ╰╴    ━
-error[syntax-error]: expected command, found identifier
+error[syntax-error]: expected command, found `foo`
   ╭▸ 
 2 │ add column foo boolean;
   ╰╴           ━
@@ -437,27 +437,27 @@ error[syntax-error]: expected command, found `boolean`
   ╭▸ 
 2 │ add column foo boolean;
   ╰╴               ━
-error[syntax-error]: missing comma
+error[syntax-error]: expected `,`, found `validate`
   ╭▸ 
 8 │ validate constraint foo validate constraint b ;
   ╰╴                       ━
-error[syntax-error]: expected `,`
+error[syntax-error]: expected `,`, found `b`
    ╭▸ 
 16 │   alter c set (a b = 1);
    ╰╴                ━
-error[syntax-error]: expected an attribute, found `,`
+error[syntax-error]: expected attribute, found `,`
    ╭▸ 
 20 │   alter c set (a, , b = 1);
    ╰╴                  ━
-error[syntax-error]: expected table name
+error[syntax-error]: expected table name, found `USER`
    ╭▸ 
 23 │ ALTER TABLE t MERGE PARTITIONS (USER);
    ╰╴                                ━
-error[syntax-error]: expected path name
+error[syntax-error]: expected name, found `;`
    ╭▸ 
 23 │ ALTER TABLE t MERGE PARTITIONS (USER);
    ╰╴                                     ━
-error[syntax-error]: expected table name
+error[syntax-error]: expected table name, found `CURRENT_USER`
    ╭▸ 
 24 │ ALTER TABLE t MERGE PARTITIONS (a, CURRENT_USER) INTO b;
    ╰╴                                   ━
@@ -469,11 +469,11 @@ error[syntax-error]: expected at least one expression
    ╭▸ 
 29 │   ALTER c SET DEFAULT ''::d + (()),
    ╰╴                                ━
-error[syntax-error]: expected a column name
+error[syntax-error]: expected column name, found `table`
    ╭▸ 
 31 │ alter table rename;
    ╰╴     ━
-error[syntax-error]: expected alter column option
+error[syntax-error]: expected `alter column` option, found `table`
    ╭▸ 
 31 │ alter table rename;
    ╰╴     ━

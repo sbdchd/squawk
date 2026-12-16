@@ -30,7 +30,7 @@ error[syntax-error]: `all` is a reserved keyword
   ╭▸ 
 1 │ fetch all;
   ╰╴      ━
-error[syntax-error]: expected an integer count
+error[syntax-error]: expected integer count, found `-`
   ╭▸ 
 3 │ fetch - foo from c;
   ╰╴     ━

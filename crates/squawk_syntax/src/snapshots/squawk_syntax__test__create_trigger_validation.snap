@@ -537,7 +537,7 @@ SOURCE_FILE@0..1059
     SEMICOLON@1057..1058 ";"
   WHITESPACE@1058..1059 "\n"
 
-error[syntax-error]: constraint triggers can't be `not valid`
+error[syntax-error]: constraint triggers cannot be `not valid`
   ╭▸ 
 1 │ create constraint trigger tr after insert on t not valid for each row execute function f();
   ╰╴                                               ━━━━━━━━━
@@ -546,30 +546,30 @@ error[syntax-error]: constraint options require a constraint trigger
 3 │ create trigger tr after delete on t deferrable initially deferred for each row execute function f();
   │                                     ━━━━━━━━━━
   │
-  ╰ hint: use `create constraint trigger`
+  ╰ help: use `create constraint trigger`
 error[syntax-error]: constraint triggers must be `for each row`
   ╭▸ 
 6 │ create constraint trigger tr after insert on t deferrable initially deferred for each statement execute function f();
   │                                                                              ━━━━━━━━━━━━━━━━━━
   │
-  ╰ hint: use `for each row`
+  ╰ help: use `for each row`
 error[syntax-error]: constraint triggers must be `after` triggers
   ╭▸ 
 7 │ create constraint trigger tr before insert on t for each row execute function f();
   │                              ━━━━━━
   │
-  ╰ hint: use `after`
+  ╰ help: use `after`
 error[syntax-error]: constraint triggers must be `after` triggers
   ╭▸ 
 8 │ create constraint trigger tr instead of insert on t for each row execute function f();
   │                              ━━━━━━━━━━
   │
-  ╰ hint: use `after`
-error[syntax-error]: constraint triggers can't use `or replace`
+  ╰ help: use `after`
+error[syntax-error]: constraint triggers cannot use `or replace`
   ╭▸ 
 9 │ create or replace constraint trigger tr after insert on t for each row execute function f();
   ╰╴       ━━━━━━━━━━
-error[syntax-error]: constraint triggers can't use `referencing`
+error[syntax-error]: constraint triggers cannot use `referencing`
    ╭▸ 
 10 │ create constraint trigger tr after insert on t referencing new table as n for each row execute function f();
    ╰╴                                               ━━━━━━━━━━━━━━━━━━━━━━━━━━
@@ -578,22 +578,22 @@ error[syntax-error]: constraint triggers must be `for each row`
 11 │ create constraint trigger tr after insert on t execute function f();
    │                                                ━━━━━━━
    │
-   ╰ hint: add `for each row` before `execute`
+   ╰ help: add `for each row` before `execute`
 error[syntax-error]: constraint triggers must be `for each row`
    ╭▸ 
 12 │ create constraint trigger tr after insert on t when (true) execute function f();
    │                                                ━━━━━━━━━━━
    │
-   ╰ hint: add `for each row` before `when`
+   ╰ help: add `for each row` before `when`
 error[syntax-error]: `from` is only allowed on constraint triggers
    ╭▸ 
 15 │ create trigger tr after insert on t from t for each row execute function f();
    │                                     ━━━━━━
    │
-   ╰ hint: use `create constraint trigger`
+   ╰ help: use `create constraint trigger`
 error[syntax-error]: `from` is only allowed on constraint triggers
    ╭▸ 
 16 │ create trigger tr after insert on t from t for each statement execute function f();
    │                                     ━━━━━━
    │
-   ╰ hint: use `create constraint trigger`
+   ╰ help: use `create constraint trigger`

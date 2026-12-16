@@ -336,7 +336,7 @@ SOURCE_FILE@0..423
     SEMICOLON@421..422 ";"
   WHITESPACE@422..423 "\n"
 
-error[syntax-error]: missing comma
+error[syntax-error]: expected `,`, found `c`
   ╭▸ 
 2 │ select *c;
   ╰╴        ━
@@ -364,11 +364,11 @@ error[syntax-error]: invalid operator
   ╭▸ 
 8 │ select ^m;
   ╰╴       ━
-error[syntax-error]: operator too long
+error[syntax-error]: operator name cannot be longer than 63 characters
    ╭▸ 
 10 │ select |||||||||||||||||||||||||||||||||||||||||||||||||||||||||||||||| 1;
    ╰╴       ━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━
-error[syntax-error]: operator too long
+error[syntax-error]: operator name cannot be longer than 63 characters
    ╭▸ 
 11 │ select 1 |||||||||||||||||||||||||||||||||||||||||||||||||||||||||||||||| 2;
    ╰╴         ━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━

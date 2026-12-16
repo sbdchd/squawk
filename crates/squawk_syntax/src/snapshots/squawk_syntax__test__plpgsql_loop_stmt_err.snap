@@ -143,15 +143,15 @@ PLPGSQL@0..54
       IDENT@52..53 "b"
   WHITESPACE@53..54 "\n"
 
-error[syntax-error]: expected `loop`
+error[syntax-error]: expected `loop`, found `;`
   ╭▸ 
 5 │   end;
   ╰╴     ━
-error[syntax-error]: expected `loop`
+error[syntax-error]: expected `loop`, found `;`
   ╭▸ 
 8 │     null;
   ╰╴        ━
-error[syntax-error]: expected a statement, found `;`
+error[syntax-error]: expected statement, found `;`
   ╭▸ 
 8 │     null;
   ╰╴        ━
@@ -159,11 +159,11 @@ error[syntax-error]: end label `exit` specified for unlabeled loop
    ╭▸ 
 15 │   exit when
    ╰╴  ━━━━
-error[syntax-error]: expected `;`
+error[syntax-error]: expected `;`, found `when`
    ╭▸ 
 15 │   exit when
    ╰╴      ━
-error[syntax-error]: expected a statement, found `when`
+error[syntax-error]: expected statement, found `when`
    ╭▸ 
 15 │   exit when
    ╰╴       ━

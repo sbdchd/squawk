@@ -46,15 +46,15 @@ error[syntax-error]: `group` is only allowed when granting or revoking privilege
   ╭▸ 
 1 │ alter role group s;
   ╰╴           ━━━━━
-error[syntax-error]: role options can't be used with `all`
+error[syntax-error]: role options cannot be used with `all`
   ╭▸ 
 3 │ alter role all application_name;
   ╰╴           ━━━
-error[syntax-error]: unrecognized role option `application_name`
+error[syntax-error]: unknown role option `application_name`
   ╭▸ 
 3 │ alter role all application_name;
   ╰╴               ━━━━━━━━━━━━━━━━
-error[syntax-error]: unrecognized role option `application_name`
+error[syntax-error]: unknown role option `application_name`
   ╭▸ 
 5 │ alter role r application_name;
   ╰╴             ━━━━━━━━━━━━━━━━

@@ -56,7 +56,7 @@ PLPGSQL@0..106
     END_KW@102..105 "end"
   WHITESPACE@105..106 "\n"
 
-error[syntax-error]: expected `;`
+error[syntax-error]: expected `;`, found `work`
   ╭▸ 
 3 │   commit work;
   ╰╴        ━
@@ -64,7 +64,7 @@ error[syntax-error]: expected command, found `work`
   ╭▸ 
 3 │   commit work;
   ╰╴         ━
-error[syntax-error]: expected `;`
+error[syntax-error]: expected `;`, found `prepared`
   ╭▸ 
 4 │   commit prepared 'x';
   ╰╴        ━
@@ -76,19 +76,19 @@ error[syntax-error]: expected `;`, found string literal
   ╭▸ 
 4 │   commit prepared 'x';
   ╰╴                  ━
-error[syntax-error]: expected `;`
+error[syntax-error]: expected `;`, found `to`
   ╭▸ 
 5 │   rollback to savepoint s;
   ╰╴          ━
-error[syntax-error]: expected a statement, found `to`
+error[syntax-error]: expected statement, found `to`
   ╭▸ 
 5 │   rollback to savepoint s;
   ╰╴           ━
-error[syntax-error]: expected `chain`
+error[syntax-error]: expected `chain`, found `;`
   ╭▸ 
 6 │   commit and;
   ╰╴            ━
-error[syntax-error]: expected `;`
+error[syntax-error]: expected `;`, found `chain`
   ╭▸ 
 7 │   commit chain;
   ╰╴        ━

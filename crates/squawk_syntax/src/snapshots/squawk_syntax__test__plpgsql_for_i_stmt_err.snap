@@ -404,27 +404,27 @@ error[syntax-error]: cannot specify `reverse` in query `for` loop
   ╭▸ 
 4 │   for i in reverse 1 loop
   ╰╴           ━━━━━━━
-error[syntax-error]: expected command, found integer literal
+error[syntax-error]: expected command, found `1`
   ╭▸ 
 4 │   for i in reverse 1 loop
   ╰╴                   ━
-error[syntax-error]: expected a loop variable, found `in`
+error[syntax-error]: expected loop variable, found `in`
    ╭▸ 
 13 │   for in 1..2 loop
    ╰╴     ━
-error[syntax-error]: expected an expression
+error[syntax-error]: expected expression, found `loop`
    ╭▸ 
 22 │   for i in 1.. loop
    ╰╴              ━
-error[syntax-error]: expected `loop`
+error[syntax-error]: expected `loop`, found `;`
    ╭▸ 
 32 │     null;
    ╰╴        ━
-error[syntax-error]: expected a statement, found `;`
+error[syntax-error]: expected statement, found `;`
    ╭▸ 
 32 │     null;
    ╰╴        ━
-error[syntax-error]: expected an expression
+error[syntax-error]: expected expression, found `loop`
    ╭▸ 
 40 │   for i in 1..2 by loop
    ╰╴                  ━
@@ -432,7 +432,7 @@ error[syntax-error]: integer `for` loop takes one variable
    ╭▸ 
 52 │   for i, j in 1..2 loop
    ╰╴         ━
-error[syntax-error]: expected a loop variable, found keyword `absolute`
+error[syntax-error]: expected loop variable, found keyword `absolute`
    ╭▸ 
 60 │   for absolute in 1 .. 2 loop
    ╰╴      ━━━━━━━━

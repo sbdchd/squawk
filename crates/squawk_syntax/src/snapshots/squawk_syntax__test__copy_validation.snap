@@ -32,7 +32,7 @@ SOURCE_FILE@0..30
     SEMICOLON@28..29 ";"
   WHITESPACE@29..30 "\n"
 
-error[syntax-error]: `where` isn't allowed with `copy to`
+error[syntax-error]: `where` is not allowed with `copy to`
   ╭▸ 
 1 │ copy t to stdout where a > 1;
   ╰╴                 ━━━━━━━━━━━

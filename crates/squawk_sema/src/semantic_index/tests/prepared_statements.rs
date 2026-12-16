@@ -21,23 +21,23 @@ deallocate all;
 execute r(1);
 execute s(1);
 "), @"
-    error: prepared statement `p` does not exist
+    error: cannot find prepared statement `p`
       ╭▸ 
     3 │ execute p;
       ╰╴        ━
-    error: prepared statement `p` does not exist
+    error: cannot find prepared statement `p`
       ╭▸ 
     9 │ execute p(1);
       ╰╴        ━
-    error: prepared statement `q` does not exist
+    error: cannot find prepared statement `q`
        ╭▸ 
     11 │ deallocate q;
        ╰╴           ━
-    error: prepared statement `r` does not exist
+    error: cannot find prepared statement `r`
        ╭▸ 
     15 │ execute r(1);
        ╰╴        ━
-    error: prepared statement `s` does not exist
+    error: cannot find prepared statement `s`
        ╭▸ 
     16 │ execute s(1);
        ╰╴        ━
@@ -75,7 +75,7 @@ fn prepared_statement_unresolved_body() {
     assert_snapshot!(check("
 prepare p (int, text) as select b from t where a = $1;
 "), @"
-    error: relation `t` does not exist
+    error: cannot find relation `t`
       ╭▸ 
     2 │ prepare p (int, text) as select b from t where a = $1;
       ╰╴                                       ━
@@ -90,7 +90,7 @@ create table t as execute p;
 select a, b, c from t;
 create table u as execute q;
 "), @"
-    error: column `c` does not exist
+    error: cannot find column `c`
       ╭▸ 
     4 │ select a, b, c from t;
       │              ━
@@ -100,7 +100,7 @@ create table u as execute q;
     4 - select a, b, c from t;
     4 + select a, b, a from t;
       ╰╴
-    error: prepared statement `q` does not exist
+    error: cannot find prepared statement `q`
       ╭▸ 
     5 │ create table u as execute q;
       ╰╴                          ━

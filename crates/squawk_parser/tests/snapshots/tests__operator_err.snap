@@ -814,23 +814,23 @@ error[syntax-error]: expected attribute value, found `:`
    ╭▸ 
 14 │ create operator === (leftarg = int, rightarg = int, commutator = ::);
    ╰╴                                                                 ━
-error[syntax-error]: expected name
+error[syntax-error]: expected name, found `binary`
    ╭▸ 
 17 │ select 1 operator(binary.+) 2;
    ╰╴                  ━
-error[syntax-error]: expected name
+error[syntax-error]: expected name, found `left`
    ╭▸ 
 18 │ select 1 operator(left.+) 2;
    ╰╴                  ━
-error[syntax-error]: expected name
+error[syntax-error]: expected name, found `collation`
    ╭▸ 
 19 │ select 1 operator(collation.+) 2;
    ╰╴                  ━
-error[syntax-error]: expected name
+error[syntax-error]: expected name, found `binary`
    ╭▸ 
 20 │ select 1 operator(a.binary.+) 2;
    ╰╴                    ━
-error[syntax-error]: expected name
+error[syntax-error]: expected name, found `binary`
    ╭▸ 
 21 │ create operator binary.+ (leftarg = int, rightarg = int, function = int4pl);
    ╰╴                ━
@@ -846,15 +846,15 @@ error[syntax-error]: expected operator, found `and`
    ╭▸ 
 28 │ create table t (c int, exclude using gist (c with and));
    ╰╴                                                  ━
-error[syntax-error]: expected name
+error[syntax-error]: expected name, found `binary`
    ╭▸ 
 29 │ create table t (c int, exclude using gist (c with binary.=));
    ╰╴                                                  ━
-error[syntax-error]: expected `.` before operator
+error[syntax-error]: expected `.` before operator, found `<`
    ╭▸ 
 32 │ drop operator a < (int, int);
    ╰╴               ━
-error[syntax-error]: expected `.` before operator
+error[syntax-error]: expected `.` before operator, found `=`
    ╭▸ 
 33 │ alter operator "d"."d" = (int, int) owner to r;
    ╰╴                      ━
