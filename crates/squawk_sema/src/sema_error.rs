@@ -5,8 +5,8 @@ use crate::arena::IdxRange;
 use crate::builtin_ty::BuiltinTy;
 use crate::interner::{Interner, Name};
 use crate::ir::{
-    AccessMethodKind, IntervalTypmod, ReferenceKind, Resolution, ReturnKind, RoutineKind,
-    TableKind, TextSearchKind, TypeKind, Typmod,
+    AccessMethodKind, IntervalTypmod, ParamMode, ReferenceKind, Resolution, ReturnKind,
+    RoutineKind, TableKind, TextSearchKind, TypeKind, Typmod,
 };
 use squawk_diagnostics::{Edit, Fix};
 use squawk_rowan::{TextRange, TextSize};
@@ -114,6 +114,18 @@ pub(crate) enum ArgLabel {
 }
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub(crate) struct MissingEquality {
+    pub(crate) ty: TyName,
+    pub(crate) field: Option<MissingEqualityField>,
+}
+
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub(crate) struct MissingEqualityField {
+    pub(crate) name: Name,
+    pub(crate) owner: TyName,
+}
+
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub(crate) struct ErrorParam {
     pub(crate) name: Option<Name>,
     pub(crate) position: usize,
@@ -130,6 +142,12 @@ pub(crate) struct OutsideSearchPath {
     pub(crate) schema: Name,
     pub(crate) others: usize,
     pub(crate) qualify_at: Option<TextSize>,
+}
+
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub(crate) enum AmbiguousCandidates {
+    Columns(IdxRange<Name>),
+    Routines(ErrorCandidates),
 }
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
@@ -175,7 +193,7 @@ pub(crate) enum CandidateReason {
 pub(crate) struct ErrorArg {
     pub(crate) name: Option<Name>,
     pub(crate) ty: OperandName,
-    pub(crate) variadic: bool,
+    pub(crate) mode: ParamMode,
 }
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
@@ -323,10 +341,14 @@ pub(crate) enum NumericOverflow {
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub(crate) enum SemaError {
     CannotChangeDatabase,
-    ValuesLengthMismatch,
-    InsertMoreExpressionsThanTargets,
-    ViewTooManyColumnNames,
-    CreateAsTooManyColumnNames,
+    ValuesLengthMismatch {
+        expected: usize,
+        found: usize,
+    },
+    InsertMoreExpressionsThanTargets {
+        expressions: usize,
+        targets: usize,
+    },
     RenameSelectRule,
     NestedAggregate,
     AggregateContainsWindow,
@@ -351,7 +373,6 @@ pub(crate) enum SemaError {
     EmptyArrayType {
         cast: Option<TyName>,
     },
-    TablesampleSetArgument,
     LockingUnsupportedSource {
         strength: LockStrength,
         source: LockedSource,
@@ -366,13 +387,13 @@ pub(crate) enum SemaError {
     MisplacedSubquery {
         context: ExprContext,
     },
-    DefaultColumnReference,
     GeneratedColumnReference {
         column: Name,
     },
-    SubqueryNotSingleColumn,
-    SubqueryTooManyColumns,
-    SubqueryTooFewColumns,
+    SubqueryColumnCount {
+        expected: usize,
+        found: usize,
+    },
     Duplicate {
         object: ObjectKind,
         name: Name,
@@ -423,7 +444,7 @@ pub(crate) enum SemaError {
         ty: TyName,
         language: Name,
     },
-    ColumnSpecifiedMoreThanOnce {
+    DuplicateColumnInList {
         name: Name,
     },
     DuplicateCte {
@@ -469,7 +490,7 @@ pub(crate) enum SemaError {
         column: Name,
         relation: Name,
     },
-    UnresolvedRecordColumn {
+    UnresolvedRecordField {
         column: Name,
     },
     UnresolvedReference {
@@ -480,6 +501,7 @@ pub(crate) enum SemaError {
     AmbiguousReference {
         kind: ReferenceKind,
         name: Name,
+        candidates: Option<AmbiguousCandidates>,
     },
     NotLateral {
         table: Name,
@@ -580,10 +602,10 @@ pub(crate) enum SemaError {
         name: Name,
         table_range: Option<TextRange>,
     },
-    InheritedColumnRename {
+    ColumnRenameSkipsChildren {
         column: Name,
     },
-    InheritedConstraintRename {
+    ConstraintRenameSkipsChildren {
         name: Name,
     },
     CannotRenameInheritedColumn {
@@ -599,6 +621,7 @@ pub(crate) enum SemaError {
         right: OperandName,
         lookup: LookupKind,
         ambiguous: bool,
+        candidates: Option<ErrorCandidates>,
         replacement: Option<OperatorReplacement>,
     },
     InvalidEnumValue {
@@ -650,7 +673,7 @@ pub(crate) enum SemaError {
     StarNotComposite {
         ty: TyName,
     },
-    ColumnNotationNotComposite {
+    UnresolvedField {
         column: Name,
         ty: TyName,
     },
@@ -666,6 +689,8 @@ pub(crate) enum SemaError {
     },
     CompoundColumnCount {
         op: CompoundOp,
+        expected: usize,
+        found: usize,
     },
     CompoundTypeMismatch {
         op: CompoundOp,
@@ -685,6 +710,8 @@ pub(crate) enum SemaError {
         specified: usize,
     },
     InsertMoreTargetsThanExpressions {
+        expressions: usize,
+        targets: usize,
         row_hint: bool,
     },
     MissingShellType,
@@ -750,7 +777,7 @@ pub(crate) enum SemaError {
         change: DefaultChange,
         kind: GeneratedKind,
     },
-    ConstraintTrigger {
+    ReplaceConstraintTrigger {
         name: Name,
         relation: Name,
     },
@@ -805,28 +832,30 @@ pub(crate) enum SemaError {
     InvalidOrdinal {
         clause: OutputClause,
         position: usize,
+        available: usize,
     },
     NonIntegerConstant {
         clause: OutputClause,
     },
     MissingGroupingEquality {
         ty: TyName,
+        missing: MissingEquality,
     },
     MissingArrayType {
         ty: TyName,
     },
-    PolymorphicDefaultConflict {
+    PolymorphicDefaultTypeMismatch {
         pseudo: TyName,
         resolved: TyName,
         default: TyName,
         param: ErrorParam,
     },
-    KeywordArgType {
+    KeywordArgTypeMismatch {
         keyword: ArgKeyword,
         expected: TyName,
         found: TyName,
     },
-    QuantifiedNonArray {
+    QuantifiedArgTypeMismatch {
         quantifier: Quantifier,
         found: TyName,
     },
@@ -838,7 +867,7 @@ pub(crate) enum SemaError {
         constraint: Name,
         pairs: IdxRange<ForeignKeyPair>,
     },
-    NonBoolComparison {
+    ComparisonTypeMismatch {
         comparison: Comparison,
         left: TyName,
         right: TyName,
@@ -863,6 +892,7 @@ pub(crate) enum SemaError {
         kind: TriggerFunctionKind,
     },
     OutParamResultType {
+        name: Name,
         expected: TyName,
         returns: Option<TextRange>,
     },
@@ -870,7 +900,10 @@ pub(crate) enum SemaError {
         column: Name,
         table: Name,
     },
-    RowLengthMismatch,
+    RowLengthMismatch {
+        expected: usize,
+        found: usize,
+    },
     UnnestColumnDefList,
     MissingColumnDefList,
     UnexpectedColumnDefList {
@@ -1083,6 +1116,8 @@ pub(crate) enum ColumnListKind {
     Cte,
     Table,
     Join,
+    View,
+    MaterializedView,
 }
 
 impl fmt::Display for ColumnListKind {
@@ -1091,6 +1126,8 @@ impl fmt::Display for ColumnListKind {
             ColumnListKind::Cte => "`with` query",
             ColumnListKind::Table => "table",
             ColumnListKind::Join => "join expression",
+            ColumnListKind::View => "view",
+            ColumnListKind::MaterializedView => "materialized view",
         })
     }
 }
@@ -1211,6 +1248,7 @@ pub(crate) enum SetReturningConstruct {
     Window,
     Case,
     Coalesce,
+    Tablesample,
 }
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
@@ -1458,7 +1496,7 @@ impl ExprContext {
             ExprContext::Insert => "`insert`",
             ExprContext::Update => "`update`",
             ExprContext::FromFunction => "functions in `from`",
-            ExprContext::FromSubquery => "the `from` clause of their own query level",
+            ExprContext::FromSubquery => "`from`",
             ExprContext::MergeWhen => "`merge when` conditions",
             ExprContext::CheckConstraint => "check constraints",
             ExprContext::Default => "`default` expressions",
@@ -1467,7 +1505,7 @@ impl ExprContext {
             ExprContext::IndexPredicate => "index predicates",
             ExprContext::StatisticsExpression => "statistics expressions",
             ExprContext::PartitionKey => "partition key expressions",
-            ExprContext::PartitionBound => "partition bound",
+            ExprContext::PartitionBound => "partition bounds",
             ExprContext::Policy => "policy expressions",
             ExprContext::TriggerWhen => "trigger `when` conditions",
             ExprContext::CallArgument => "`call` arguments",
@@ -1477,21 +1515,21 @@ impl ExprContext {
         }
     }
 
-    pub(crate) fn subquery_label(self) -> Option<&'static str> {
+    pub(crate) fn disallows_subqueries(self) -> bool {
         match self {
-            ExprContext::CheckConstraint => Some("check constraint"),
-            ExprContext::Default => Some("`default` expression"),
-            ExprContext::GeneratedColumn => Some("column generation expression"),
-            ExprContext::IndexExpression => Some("index expression"),
-            ExprContext::IndexPredicate => Some("index predicate"),
-            ExprContext::StatisticsExpression => Some("statistics expression"),
-            ExprContext::PartitionKey => Some("partition key expression"),
-            ExprContext::PartitionBound => Some("partition bound"),
-            ExprContext::TriggerWhen => Some("trigger `when` condition"),
-            ExprContext::CallArgument => Some("`call` argument"),
-            ExprContext::Transform => Some("transform expression"),
-            ExprContext::CopyWhere => Some("`copy from where` condition"),
-            ExprContext::ExecuteParameter => Some("`execute` parameter"),
+            ExprContext::CheckConstraint
+            | ExprContext::Default
+            | ExprContext::GeneratedColumn
+            | ExprContext::IndexExpression
+            | ExprContext::IndexPredicate
+            | ExprContext::StatisticsExpression
+            | ExprContext::PartitionKey
+            | ExprContext::PartitionBound
+            | ExprContext::TriggerWhen
+            | ExprContext::CallArgument
+            | ExprContext::Transform
+            | ExprContext::CopyWhere
+            | ExprContext::ExecuteParameter => true,
             ExprContext::Unrestricted
             | ExprContext::Where
             | ExprContext::JoinCondition
@@ -1512,7 +1550,7 @@ impl ExprContext {
             | ExprContext::FromSubquery
             | ExprContext::FromFunction
             | ExprContext::MergeWhen
-            | ExprContext::Policy => None,
+            | ExprContext::Policy => false,
         }
     }
 }
@@ -1567,12 +1605,12 @@ impl fmt::Display for OutputClause {
 
 fn drop_hint(kind: TableKind) -> &'static str {
     match kind {
-        TableKind::Table => "use `drop table` to remove a table",
-        TableKind::ForeignTable => "use `drop foreign table` to remove a foreign table",
-        TableKind::View => "use `drop view` to remove a view",
-        TableKind::MaterializedView => "use `drop materialized view` to remove a materialized view",
-        TableKind::Sequence => "use `drop sequence` to remove a sequence",
-        TableKind::PropertyGraph => "use `drop property graph` to remove a property graph",
+        TableKind::Table => "use `drop table` to drop a table",
+        TableKind::ForeignTable => "use `drop foreign table` to drop a foreign table",
+        TableKind::View => "use `drop view` to drop a view",
+        TableKind::MaterializedView => "use `drop materialized view` to drop a materialized view",
+        TableKind::Sequence => "use `drop sequence` to drop a sequence",
+        TableKind::PropertyGraph => "use `drop property graph` to drop a property graph",
     }
 }
 
@@ -1597,8 +1635,37 @@ fn replace_suggestion(message: &'static str, range: TextRange, replacement: Stri
     }
 }
 
+fn hidden_candidates(hidden: usize) -> Cow<'static, str> {
+    let s = if hidden == 1 { "" } else { "s" };
+    Cow::Owned(format!("and {hidden} other candidate{s}"))
+}
+
 fn plural_columns(count: usize) -> &'static str {
     if count == 1 { "column" } else { "columns" }
+}
+
+fn plural_expressions(count: usize) -> &'static str {
+    if count == 1 {
+        "expression"
+    } else {
+        "expressions"
+    }
+}
+
+fn plural_expected(count: usize) -> &'static str {
+    if count == 1 { "was" } else { "were" }
+}
+
+fn plural_supplied(count: usize) -> &'static str {
+    if count == 1 {
+        "argument was"
+    } else {
+        "arguments were"
+    }
+}
+
+fn plural_entries(count: usize) -> &'static str {
+    if count == 1 { "entry" } else { "entries" }
 }
 
 impl SemaError {
@@ -1614,7 +1681,11 @@ impl SemaError {
                 name,
                 similar: None,
             }),
-            Resolution::Ambiguous => Some(SemaError::AmbiguousReference { kind, name }),
+            Resolution::Ambiguous => Some(SemaError::AmbiguousReference {
+                kind,
+                name,
+                candidates: None,
+            }),
             Resolution::Column { .. }
             | Resolution::Source(_)
             | Resolution::Cte(_)
@@ -1665,10 +1736,10 @@ impl SemaError {
     pub(crate) fn kind(&self) -> DiagnosticKind {
         match *self {
             SemaError::CannotChangeDatabase => DiagnosticKind::CannotChangeDatabase,
-            SemaError::ValuesLengthMismatch
-            | SemaError::InsertMoreExpressionsThanTargets
-            | SemaError::ViewTooManyColumnNames
-            | SemaError::CreateAsTooManyColumnNames => DiagnosticKind::ColumnCountMismatch,
+            SemaError::ValuesLengthMismatch { .. }
+            | SemaError::InsertMoreExpressionsThanTargets { .. } => {
+                DiagnosticKind::ColumnCountMismatch
+            }
             SemaError::RenameSelectRule => DiagnosticKind::RenameSelectRule,
             SemaError::NestedAggregate
             | SemaError::AggregateContainsWindow
@@ -1676,23 +1747,21 @@ impl SemaError {
             SemaError::MisplacedSetReturningFunction { .. }
             | SemaError::SetReturningFunctionIn { .. }
             | SemaError::SetReturningFunctionNotTopLevel => DiagnosticKind::FeatureNotSupported,
-            SemaError::TablesampleSetArgument => DiagnosticKind::TypeMismatch,
             SemaError::LockingUnsupportedSource { .. } | SemaError::LockingConflict { .. } => {
                 DiagnosticKind::FeatureNotSupported
             }
             SemaError::MisplacedColumnReference { .. } => DiagnosticKind::InvalidColumnReference,
             SemaError::EmptyArrayType { .. } => DiagnosticKind::IndeterminateType,
             SemaError::MisplacedSubquery { .. }
-            | SemaError::DefaultColumnReference
             | SemaError::UnnestColumnDefList
             | SemaError::TransitionRowVariable { .. } => DiagnosticKind::FeatureNotSupported,
             SemaError::GeneratedColumnReference { .. } => DiagnosticKind::InvalidColumnReference,
-            SemaError::InheritedColumnRename { .. }
+            SemaError::ColumnRenameSkipsChildren { .. }
             | SemaError::ViewDropColumns
             | SemaError::ViewColumnRenamed { .. }
             | SemaError::ViewColumnTypeChanged { .. }
             | SemaError::ViewColumnCollationChanged { .. }
-            | SemaError::InheritedConstraintRename { .. }
+            | SemaError::ConstraintRenameSkipsChildren { .. }
             | SemaError::CannotRenameInheritedColumn { .. }
             | SemaError::CannotRenameInheritedConstraint { .. } => {
                 DiagnosticKind::InvalidTableDefinition
@@ -1718,7 +1787,7 @@ impl SemaError {
             SemaError::Duplicate { object, .. }
             | SemaError::DuplicateInSchema { object, .. }
             | SemaError::DuplicateForAccessMethod { object, .. } => object.duplicate_kind(),
-            SemaError::ColumnSpecifiedMoreThanOnce { .. } => DiagnosticKind::DuplicateColumn,
+            SemaError::DuplicateColumnInList { .. } => DiagnosticKind::DuplicateColumn,
             SemaError::DuplicateCte { .. } => DiagnosticKind::DuplicateCte,
             SemaError::DuplicateSource { .. } => DiagnosticKind::DuplicateSource,
             SemaError::DuplicatePolicy { .. } => DiagnosticKind::DuplicatePolicy,
@@ -1769,7 +1838,7 @@ impl SemaError {
             | SemaError::MissingWithinGroup { .. } => DiagnosticKind::WrongRoutineKind,
             SemaError::UnresolvedQualifiedColumn { .. }
             | SemaError::QualifiedSetTarget { .. }
-            | SemaError::UnresolvedRecordColumn { .. } => DiagnosticKind::UnresolvedColumn,
+            | SemaError::UnresolvedRecordField { .. } => DiagnosticKind::UnresolvedColumn,
             SemaError::UnresolvedReference { kind, .. } => unresolved_kind(kind),
             SemaError::AmbiguousReference { kind, .. } => ambiguous_kind(kind),
             SemaError::NotLateral {
@@ -1793,7 +1862,7 @@ impl SemaError {
             | SemaError::NotComposite { .. }
             | SemaError::StarOnAnonymousRecord
             | SemaError::StarNotComposite { .. }
-            | SemaError::ColumnNotationNotComposite { .. }
+            | SemaError::UnresolvedField { .. }
             | SemaError::WrongTypeKind { .. }
             | SemaError::TableRowTypeAlteredAsType { .. } => DiagnosticKind::WrongTypeKind,
             SemaError::TypedTableAlter { .. } => DiagnosticKind::TypedTableAlter,
@@ -1808,10 +1877,8 @@ impl SemaError {
             SemaError::CompoundColumnCount { .. }
             | SemaError::ColumnListTooLong { .. }
             | SemaError::InsertMoreTargetsThanExpressions { .. }
-            | SemaError::RowLengthMismatch
-            | SemaError::SubqueryNotSingleColumn
-            | SemaError::SubqueryTooManyColumns
-            | SemaError::SubqueryTooFewColumns => DiagnosticKind::ColumnCountMismatch,
+            | SemaError::RowLengthMismatch { .. }
+            | SemaError::SubqueryColumnCount { .. } => DiagnosticKind::ColumnCountMismatch,
             SemaError::MissingShellType => DiagnosticKind::MissingShellType,
             SemaError::WrongRelationKind { .. }
             | SemaError::CompositeTypeAlteredAsTable { .. }
@@ -1823,7 +1890,7 @@ impl SemaError {
             SemaError::IdentityColumnDefault { .. } | SemaError::GeneratedColumnDefault { .. } => {
                 DiagnosticKind::ColumnDefaultNotAllowed
             }
-            SemaError::ConstraintTrigger { .. } => DiagnosticKind::ReplaceConstraintTrigger,
+            SemaError::ReplaceConstraintTrigger { .. } => DiagnosticKind::ReplaceConstraintTrigger,
             SemaError::DropReturnRule { .. } => DiagnosticKind::DropReturnRule,
             SemaError::MultiplePrimaryKeys { .. } => DiagnosticKind::MultiplePrimaryKeys,
             SemaError::NoPrimaryKeyForReferencedTable { .. }
@@ -1858,11 +1925,11 @@ impl SemaError {
             }
             SemaError::MissingGroupingEquality { .. } => DiagnosticKind::TypeMismatch,
             SemaError::MissingArrayType { .. } => DiagnosticKind::MissingArrayType,
-            SemaError::PolymorphicDefaultConflict { .. } => DiagnosticKind::TypeMismatch,
+            SemaError::PolymorphicDefaultTypeMismatch { .. } => DiagnosticKind::TypeMismatch,
             SemaError::NoDefaultOperatorClass { .. } => DiagnosticKind::MissingDefaultOperatorClass,
-            SemaError::KeywordArgType { .. } => DiagnosticKind::TypeMismatch,
-            SemaError::QuantifiedNonArray { .. } => DiagnosticKind::TypeMismatch,
-            SemaError::NonBoolComparison { .. } => DiagnosticKind::TypeMismatch,
+            SemaError::KeywordArgTypeMismatch { .. } => DiagnosticKind::TypeMismatch,
+            SemaError::QuantifiedArgTypeMismatch { .. } => DiagnosticKind::TypeMismatch,
+            SemaError::ComparisonTypeMismatch { .. } => DiagnosticKind::TypeMismatch,
             SemaError::TriggerFunctionArgs { .. } => DiagnosticKind::InvalidFunctionDefinition,
             SemaError::TriggerReturnType { .. } | SemaError::OutParamResultType { .. } => {
                 DiagnosticKind::WrongReturnType
@@ -1949,7 +2016,7 @@ impl SemaError {
                 select_range: Some(select_range),
                 ..
             } => Suggestion {
-                message: "to call a procedure, use `call`".into(),
+                message: "use `call` to call a procedure".into(),
                 fix: Fix {
                     title: "Replace with `call`".into(),
                     edits: vec![Edit::replace(select_range, "call")],
@@ -1959,7 +2026,7 @@ impl SemaError {
                 call_range: Some(call_range),
                 ..
             } => Suggestion {
-                message: "to call a function, use `select`".into(),
+                message: "use `select` to call a function".into(),
                 fix: Fix {
                     title: "Replace with `select`".into(),
                     edits: vec![Edit::replace(call_range, "select")],
@@ -1969,7 +2036,7 @@ impl SemaError {
                 function_range: Some(function_range),
                 ..
             } => Suggestion {
-                message: "use `drop aggregate` to drop aggregate functions".into(),
+                message: "use `drop aggregate` to drop an aggregate".into(),
                 fix: Fix {
                     title: "Replace with `aggregate`".into(),
                     edits: vec![Edit::replace(function_range, "aggregate")],
@@ -2020,7 +2087,8 @@ impl SemaError {
                     quote_ident(names.resolve(to))
                 );
                 Suggestion {
-                    message: "rename the view column with `alter view` first".into(),
+                    message: "rename the view column with `alter view ... rename column` first"
+                        .into(),
                     fix: Fix {
                         title: format!("Insert `{rename}`").into(),
                         edits: vec![Edit::insert(format!("{rename};\n"), insert_at)],
@@ -2169,7 +2237,7 @@ impl SemaError {
                 within_at: Some(within_at),
                 ..
             } => Suggestion {
-                message: "move the aggregated arguments into `within group`".into(),
+                message: "move the aggregated arguments into `within group (order by ...)`".into(),
                 fix: Fix {
                     title: "Move into `within group (order by ...)`".into(),
                     edits: vec![Edit::replace(within_at, ") within group (order by ")],
@@ -2193,7 +2261,7 @@ impl SemaError {
                 insert_at: Some(insert_at),
                 ..
             } => Suggestion {
-                message: "label the variadic array with `variadic`".into(),
+                message: "pass an array labeled `variadic` as the last argument".into(),
                 fix: Fix {
                     title: "Insert `variadic`".into(),
                     edits: vec![Edit::insert("variadic ", insert_at)],
@@ -2280,7 +2348,7 @@ impl SemaError {
                     edits.push(Edit::delete(r_paren_range));
                 }
                 Suggestion {
-                    message: "remove `only` to also truncate the partitions, or truncate the partitions directly".into(),
+                    message: "remove `only` to also truncate the partitions".into(),
                     fix: Fix {
                         title: "Remove `only`".into(),
                         edits,
@@ -2331,50 +2399,31 @@ impl SemaError {
             SemaError::NonIntegerConstant { .. } => {
                 Some("refer to an output column by its name or integer position")
             }
-            SemaError::PolymorphicDefaultConflict { .. } => Some(
-                "pass the parameter explicitly, or cast the arguments to the default's type",
-            ),
-            SemaError::NoDefaultOperatorClass { .. } => Some(
-                "specify an operator class for the index or define a default operator class for the data type",
-            ),
-            SemaError::IntValueOutOfRange {
-                ty: IntType::Int2, ..
-            } => Some("`int2` values range from `-32768` to `32767`"),
-            SemaError::IntValueOutOfRange {
-                ty: IntType::Int4, ..
-            } => Some("`int4` values range from `-2147483648` to `2147483647`"),
-            SemaError::IntValueOutOfRange {
-                ty: IntType::Int8, ..
-            } => Some(
-                "`int8` values range from `-9223372036854775808` to `9223372036854775807`",
-            ),
-            SemaError::InvalidBoolValue { similar: None, .. } => Some(
-                "expected one of `true`, `false`, `yes`, `no`, `on`, `off`, `1`, or `0`",
-            ),
-            SemaError::EmptyArrayType { cast: None } => Some(
-                "explicitly cast to the desired type, for example `array[]::integer[]`",
-            ),
-            SemaError::SetReturningFunctionIn { .. } => Some(
-                "consider moving the set-returning function into a `lateral` `from` item",
-            ),
+            SemaError::PolymorphicDefaultTypeMismatch { .. } => {
+                Some("pass the parameter explicitly, or cast the arguments to the default's type")
+            }
+            SemaError::NoDefaultOperatorClass { .. } => Some("specify an operator class"),
+            SemaError::EmptyArrayType { cast: None } => Some("add a cast, like `array[]::int[]`"),
+            SemaError::SetReturningFunctionIn {
+                construct:
+                    SetReturningConstruct::Aggregate
+                    | SetReturningConstruct::Window
+                    | SetReturningConstruct::Case
+                    | SetReturningConstruct::Coalesce,
+            } => Some("move the set-returning function into a `lateral` `from` item"),
             SemaError::TypedTableAlter { .. } => {
                 Some("use `alter ... cascade` to alter the typed tables too")
             }
             SemaError::TriggerFunctionArgs {
                 kind: TriggerFunctionKind::Trigger,
             } => Some("use `tg_nargs` and `tg_argv` to access the trigger's arguments"),
-            SemaError::ConflictConstraintWithoutIndex => Some(
-                "only primary key, unique, and exclusion constraints can be used as arbiters",
-            ),
-            SemaError::WholeRowConflictTarget => {
-                Some("list the columns of a unique index instead")
-            }
+            SemaError::WholeRowConflictTarget => Some("list the columns of a unique index instead"),
             SemaError::MissingConflictTarget { key: None, .. } => {
                 Some("specify a conflict target, like `on conflict (column_name)`")
             }
-            SemaError::InsertMoreTargetsThanExpressions { row_hint } => row_hint.then_some(
-                "the row expression has one value per target column; consider removing the extra parentheses",
-            ),
+            SemaError::InsertMoreTargetsThanExpressions { row_hint, .. } => {
+                row_hint.then_some("remove the extra parentheses")
+            }
             SemaError::MissingShellType => Some(
                 "create the type as a shell type, then create its canonicalization function, then do a full `create type`",
             ),
@@ -2389,9 +2438,6 @@ impl SemaError {
             SemaError::CannotCopy {
                 copy_from, kind, ..
             } => copy_target(copy_from, kind).1,
-            SemaError::CannotOpenIndex { .. } => {
-                Some("this operation is not supported for indexes")
-            }
             SemaError::DropColumnWithDependents { .. } => {
                 Some("use `drop column ... cascade` to drop the dependent objects too")
             }
@@ -2405,20 +2451,16 @@ impl SemaError {
                 Some("cast the output of the non-recursive term to the overall type")
             }
             SemaError::GeneratedColumnInsert { identity: true, .. } => {
-                Some("use `overriding system value` to override")
+                Some("use `overriding system value` to insert an explicit value")
             }
             SemaError::IdentityColumnDefault {
                 change: DefaultChange::Drop,
                 ..
-            } => {
-                Some("use `drop identity` instead")
-            }
+            } => Some("use `drop identity` instead"),
             SemaError::GeneratedColumnDefault {
                 change: DefaultChange::Set,
                 ..
-            } => {
-                Some("use `set expression` instead")
-            }
+            } => Some("use `set expression` instead"),
             SemaError::GeneratedColumnDefault {
                 change: DefaultChange::Drop,
                 kind: GeneratedKind::Stored,
@@ -2429,17 +2471,14 @@ impl SemaError {
             }
             SemaError::MissingWithinGroup {
                 within_at: None, ..
-            } => Some("pass the aggregated arguments in `within group (order by ...)`"),
-            SemaError::HypotheticalArgCount { .. } => {
-                Some("each hypothetical argument must have a matching ordering column")
+            } => Some("move the aggregated arguments into `within group (order by ...)`"),
+            SemaError::RefreshConcurrentlyWithoutUniqueIndex { .. } => {
+                Some("add a unique index without a `where` clause")
             }
-            SemaError::RefreshConcurrentlyWithoutUniqueIndex { .. } => Some(
-                "create a unique index with no `where` clause on one or more columns of the materialized view",
-            ),
             SemaError::UnresolvedRoutine {
                 misplaced_order_by: true,
                 ..
-            } => Some("`order by` must appear after all regular arguments of the aggregate"),
+            } => Some("move `order by` after all regular arguments of the aggregate"),
             SemaError::UnresolvedRoutine {
                 similar: Some(_), ..
             }
@@ -2448,17 +2487,9 @@ impl SemaError {
                 ..
             } => None,
             SemaError::UnresolvedRoutine {
-                kind,
                 unknown_names: true,
                 ..
-            } => Some(match kind {
-                RoutineKind::Procedure => {
-                    "no procedure with that name accepts the given argument names"
-                }
-                RoutineKind::Function | RoutineKind::Aggregate | RoutineKind::Routine => {
-                    "no function with that name accepts the given argument names"
-                }
-            }),
+            } => None,
             SemaError::UnresolvedRoutine {
                 args,
                 lookup,
@@ -2469,25 +2500,25 @@ impl SemaError {
                 (LookupKind::Call, ErrorArgs::List(args)) if !args.is_empty() => {
                     Some("consider adding explicit type casts")
                 }
-                (LookupKind::Call | LookupKind::Signature, ErrorArgs::List(_) | ErrorArgs::Star) => {
-                    None
-                }
+                (
+                    LookupKind::Call | LookupKind::Signature,
+                    ErrorArgs::List(_) | ErrorArgs::Star,
+                ) => None,
             },
             SemaError::ArgumentTypeMismatch { .. } => Some("consider adding explicit type casts"),
             SemaError::UnlabeledVariadic {
                 insert_at: None, ..
             } => Some("pass an array labeled `variadic` as the last argument"),
             SemaError::ProcedureCalledAsFunction {
-                select_range: None,
-                ..
-            } => Some("to call a procedure, use `call`"),
+                select_range: None, ..
+            } => Some("use `call` to call a procedure"),
             SemaError::FunctionCalledAsProcedure {
                 call_range: None, ..
-            } => Some("to call a function, use `select`"),
+            } => Some("use `select` to call a function"),
             SemaError::AggregateDroppedAsFunction {
                 function_range: None,
                 ..
-            } => Some("use `drop aggregate` to drop aggregate functions"),
+            } => Some("use `drop aggregate` to drop an aggregate"),
             SemaError::TableRowTypeAlteredAsType {
                 kind,
                 type_range: None,
@@ -2501,15 +2532,13 @@ impl SemaError {
             | SemaError::ReplaceFunctionRemovesDefaults => {
                 Some("drop the existing function first, then create it again")
             }
-            SemaError::ViewColumnRenamed { rename: None, .. } => Some(
-                "use `alter view ... rename column ...` to change the name of a view column instead",
-            ),
-            SemaError::UnnestColumnDefList => Some(
-                "use a separate `unnest` call for each array inside `rows from`, each with its own column definition list",
-            ),
-            SemaError::RowsFromColumnDefList => Some(
-                "put a separate column definition list for each function inside `rows from`",
-            ),
+            SemaError::ViewColumnRenamed { rename: None, .. } => {
+                Some("rename the view column with `alter view ... rename column` first")
+            }
+            SemaError::UnnestColumnDefList => Some("use one `unnest` per array inside `rows from`"),
+            SemaError::RowsFromColumnDefList => {
+                Some("put a separate column definition list for each function inside `rows from`")
+            }
             SemaError::OrdinalityColumnDefList { fix: None } => {
                 Some("put the column definition list inside `rows from`")
             }
@@ -2528,9 +2557,30 @@ impl SemaError {
         }
     }
 
+    fn unknown_names_note(&self) -> Option<&'static str> {
+        let SemaError::UnresolvedRoutine {
+            kind,
+            unknown_names: true,
+            similar: None,
+            outside_search_path: None,
+            ..
+        } = *self
+        else {
+            return None;
+        };
+        Some(match kind {
+            RoutineKind::Procedure => {
+                "no procedure with that name accepts the given argument names"
+            }
+            RoutineKind::Function | RoutineKind::Aggregate | RoutineKind::Routine => {
+                "no function with that name accepts the given argument names"
+            }
+        })
+    }
+
     fn static_message(&self) -> Option<&'static str> {
         match *self {
-            SemaError::CannotChangeDatabase => Some("current database cannot be changed"),
+            SemaError::CannotChangeDatabase => Some("cannot change the current database"),
             SemaError::TriggerFunctionArgs {
                 kind: TriggerFunctionKind::Trigger,
             } => Some("trigger functions cannot have declared arguments"),
@@ -2544,7 +2594,7 @@ impl SemaError {
                 Some("no unique or exclusion constraint matches the `on conflict` target")
             }
             SemaError::DeferrableConflictArbiter => {
-                Some("deferrable constraints cannot be used as `on conflict` arbiters")
+                Some("deferrable constraints cannot be used as conflict targets")
             }
             SemaError::DoSelectWithoutReturning { .. } => {
                 Some("`on conflict do select` requires a `returning` clause")
@@ -2559,28 +2609,15 @@ impl SemaError {
                 Some("whole-row conflict targets are not supported")
             }
             SemaError::ConflictOnSystemCatalog => {
-                Some("`on conflict` is not supported with system catalog tables")
+                Some("`on conflict` is not supported for system catalog tables")
             }
-            SemaError::ValuesLengthMismatch => Some("`values` lists must all be the same length"),
-            SemaError::InsertMoreExpressionsThanTargets => {
-                Some("`insert` has more expressions than target columns")
-            }
-            SemaError::ViewTooManyColumnNames => {
-                Some("`create view` specifies more column names than columns")
-            }
-            SemaError::CreateAsTooManyColumnNames => Some("too many column names were specified"),
             SemaError::RenameSelectRule => Some("cannot rename an `on select` rule"),
-            SemaError::NestedAggregate => Some("aggregate calls cannot be nested"),
+            SemaError::NestedAggregate => Some("aggregates cannot be nested"),
             SemaError::AggregateContainsWindow => {
-                Some("aggregate calls cannot contain window function calls")
+                Some("aggregates cannot contain window functions")
             }
-            SemaError::NestedWindow => Some("window function calls cannot be nested"),
-            SemaError::InsertMoreTargetsThanExpressions { .. } => {
-                Some("`insert` has more target columns than expressions")
-            }
-            SemaError::MissingShellType => {
-                Some("cannot specify a canonical function without a pre-created shell type")
-            }
+            SemaError::NestedWindow => Some("window functions cannot be nested"),
+            SemaError::MissingShellType => Some("a `canonical` function requires a shell type"),
             SemaError::WindowAggregateOrderBy => {
                 Some("aggregate `order by` is not supported for window functions")
             }
@@ -2588,15 +2625,6 @@ impl SemaError {
             SemaError::MisplacedMergeAction => {
                 Some("`merge_action` is only allowed in the `returning` list of a `merge`")
             }
-            SemaError::RowLengthMismatch => {
-                Some("row expressions must have the same number of entries")
-            }
-            SemaError::DefaultColumnReference => {
-                Some("cannot use column reference in `default` expression")
-            }
-            SemaError::SubqueryNotSingleColumn => Some("subquery must return only one column"),
-            SemaError::SubqueryTooManyColumns => Some("subquery has too many columns"),
-            SemaError::SubqueryTooFewColumns => Some("subquery has too few columns"),
             SemaError::UnnestColumnDefList => {
                 Some("`unnest` with multiple arguments cannot have a column definition list")
             }
@@ -2629,7 +2657,30 @@ impl SemaError {
             errors,
         };
         let note = match *self {
-            SemaError::UnresolvedRoutine {
+            SemaError::AmbiguousReference {
+                name,
+                candidates: Some(AmbiguousCandidates::Columns(sources)),
+                ..
+            } => {
+                let column = names.resolve(name);
+                return sources
+                    .iter()
+                    .enumerate()
+                    .map(|(i, source)| {
+                        let also = if i == 0 { "" } else { "also " };
+                        Cow::Owned(format!(
+                            "`{column}` could {also}refer to `{}.{column}`",
+                            names.resolve(errors.names[source])
+                        ))
+                    })
+                    .collect();
+            }
+            SemaError::AmbiguousReference {
+                name,
+                candidates: Some(AmbiguousCandidates::Routines(candidates)),
+                ..
+            } => return message.candidate_notes(None, name, candidates),
+            SemaError::UnresolvedOperator {
                 schema,
                 name,
                 candidates: Some(ErrorCandidates { shown, total }),
@@ -2639,12 +2690,25 @@ impl SemaError {
                 let mut notes = Vec::with_capacity(shown.len() + usize::from(hidden > 0));
                 notes.extend(shown.iter().map(|candidate| {
                     let candidate = errors.candidates[candidate];
-                    Cow::Owned(message.candidate(schema, name, candidate).to_string())
+                    Cow::Owned(
+                        message
+                            .operator_candidate(schema, name, candidate)
+                            .to_string(),
+                    )
                 }));
                 if hidden > 0 {
-                    let s = if hidden == 1 { "" } else { "s" };
-                    notes.push(Cow::Owned(format!("and {hidden} other candidate{s}")));
+                    notes.push(hidden_candidates(hidden));
                 }
+                return notes;
+            }
+            SemaError::UnresolvedRoutine {
+                schema,
+                name,
+                candidates: Some(candidates),
+                ..
+            } => {
+                let mut notes = message.candidate_notes(schema, name, candidates);
+                notes.extend(self.unknown_names_note().map(Cow::Borrowed));
                 return notes;
             }
             SemaError::UnresolvedRoutine {
@@ -2668,7 +2732,50 @@ impl SemaError {
                     }
                 })
             }
-            SemaError::NonBoolComparison { comparison, .. } => Cow::Borrowed(comparison.note()),
+            SemaError::UnresolvedRoutine { .. } => match self.unknown_names_note() {
+                Some(note) => Cow::Borrowed(note),
+                None => return vec![],
+            },
+            SemaError::IntValueOutOfRange { ty, .. } => Cow::Borrowed(match ty {
+                IntType::Int2 => "`int2` values range from `-32768` to `32767`",
+                IntType::Int4 => "`int4` values range from `-2147483648` to `2147483647`",
+                IntType::Int8 => {
+                    "`int8` values range from `-9223372036854775808` to `9223372036854775807`"
+                }
+            }),
+            SemaError::InvalidBoolValue { similar: None, .. } => Cow::Borrowed(
+                "expected one of `true`, `false`, `yes`, `no`, `on`, `off`, `1`, or `0`",
+            ),
+            SemaError::ConflictConstraintWithoutIndex => Cow::Borrowed(
+                "only primary key, unique, and exclusion constraints can be used with `on conflict on constraint`",
+            ),
+            SemaError::CannotOpenIndex { .. } => {
+                Cow::Borrowed("this operation is not supported for indexes")
+            }
+            SemaError::HypotheticalArgCount { .. } => {
+                Cow::Borrowed("each hypothetical argument must have a matching ordering column")
+            }
+            SemaError::ComparisonTypeMismatch {
+                comparison, found, ..
+            } => {
+                return vec![
+                    Cow::Owned(format!("expected `bool`, found `{}`", message.ty(found))),
+                    Cow::Borrowed(comparison.note()),
+                ];
+            }
+            SemaError::ArgumentTypeMismatch {
+                found, expected, ..
+            }
+            | SemaError::KeywordArgTypeMismatch {
+                found, expected, ..
+            } => Cow::Owned(format!(
+                "expected `{}`, found `{}`",
+                message.ty(expected),
+                message.ty(found)
+            )),
+            SemaError::QuantifiedArgTypeMismatch { found, .. } => {
+                Cow::Owned(format!("expected an array, found `{}`", message.ty(found)))
+            }
             SemaError::NumericValueOutOfRange {
                 overflow: NumericOverflow::Typmod(typmod),
                 ..
@@ -2744,7 +2851,7 @@ impl SemaError {
                     })
                     .collect();
             }
-            SemaError::PolymorphicDefaultConflict {
+            SemaError::PolymorphicDefaultTypeMismatch {
                 resolved,
                 default,
                 param,
@@ -2768,6 +2875,43 @@ impl SemaError {
             SemaError::ArgumentCountMismatch { missing, .. } if !missing.is_empty() => {
                 Cow::Owned(format!("missing {}", message.params(missing)))
             }
+            SemaError::AssignmentTypeMismatch {
+                column_ty, expr_ty, ..
+            } => Cow::Owned(format!(
+                "expected `{}`, found `{}`",
+                message.ty(column_ty),
+                message.ty(expr_ty)
+            )),
+            SemaError::CompoundTypeMismatch { left, right, .. } => Cow::Owned(format!(
+                "expected `{}`, found `{}`",
+                message.ty(left),
+                message.ty(right)
+            )),
+            SemaError::RecursiveCteTypeMismatch {
+                non_recursive,
+                overall,
+                ..
+            } => Cow::Owned(format!(
+                "expected `{}`, found `{}` in the non-recursive term",
+                message.ty(overall),
+                message.ty(non_recursive)
+            )),
+            SemaError::InvalidOrdinal { available, .. } => Cow::Owned(format!(
+                "the select list has {available} {}",
+                plural_columns(available)
+            )),
+            SemaError::MissingGroupingEquality {
+                missing: MissingEquality { ty, field },
+                ..
+            } => Cow::Owned(match field {
+                Some(MissingEqualityField { name, owner }) => format!(
+                    "field `{}` of type `{}` has type `{}`, which has no equality operator",
+                    names.resolve(name),
+                    message.ty(owner),
+                    message.ty(ty)
+                ),
+                None => format!("type `{}` has no equality operator", message.ty(ty)),
+            }),
             _ => return vec![],
         };
         vec![note]
@@ -2836,7 +2980,7 @@ impl ErrorMessage<'_> {
 
     fn arg_label(&self, arg: ArgLabel) -> impl fmt::Display + '_ {
         fmt::from_fn(move |f| match arg {
-            ArgLabel::Position(position) => write!(f, "{}", position + 1),
+            ArgLabel::Position(position) => write!(f, "`${}`", position + 1),
             ArgLabel::Name(name) => write!(f, "`{}`", self.names.resolve(name)),
         })
     }
@@ -2868,9 +3012,12 @@ impl ErrorMessage<'_> {
                 if i > 0 {
                     f.write_str(", ")?;
                 }
-                if arg.variadic {
-                    f.write_str("variadic ")?;
-                }
+                f.write_str(match arg.mode {
+                    ParamMode::In => "",
+                    ParamMode::Out => "out ",
+                    ParamMode::InOut => "inout ",
+                    ParamMode::Variadic => "variadic ",
+                })?;
                 if let Some(name) = arg.name {
                     write!(f, "{} => ", n(name))?;
                 }
@@ -2915,7 +3062,7 @@ impl ErrorMessage<'_> {
                     found,
                 }) => write!(
                     f,
-                    "`{signature}` expects `{}` for argument {}, found `{}`",
+                    "`{signature}` expects `{}` for argument `${}`, found `{}`",
                     self.ty(expected),
                     position + 1,
                     self.ty(found)
@@ -2932,11 +3079,56 @@ impl ErrorMessage<'_> {
                         f,
                         "`{signature}` takes {bound}{count} argument{} but {supplied} {} supplied",
                         if count == 1 { "" } else { "s" },
-                        if supplied == 1 { "was" } else { "were" },
+                        plural_supplied(supplied),
                     )
                 }
                 None => write!(f, "candidate `{signature}`"),
             }
+        })
+    }
+
+    fn candidate_notes(
+        &self,
+        schema: Option<Name>,
+        name: Name,
+        ErrorCandidates { shown, total }: ErrorCandidates,
+    ) -> Vec<Cow<'static, str>> {
+        let hidden = total - shown.len();
+        let mut notes = Vec::with_capacity(shown.len() + usize::from(hidden > 0));
+        notes.extend(shown.iter().map(|candidate| {
+            let candidate = self.errors.candidates[candidate];
+            Cow::Owned(self.candidate(schema, name, candidate).to_string())
+        }));
+        if hidden > 0 {
+            notes.push(hidden_candidates(hidden));
+        }
+        notes
+    }
+
+    fn operator_candidate(
+        &self,
+        schema: Option<Name>,
+        name: Name,
+        ErrorCandidate { args, .. }: ErrorCandidate,
+    ) -> impl fmt::Display + '_ {
+        fmt::from_fn(move |f| {
+            let ErrorArgs::List(args) = args else {
+                return Ok(());
+            };
+            let mut operands = args.iter().map(|arg| self.errors.args[arg].ty);
+            let (left, right) = match (operands.next(), operands.next()) {
+                (Some(left), Some(right)) => (Some(left), right),
+                (Some(right), None) => (None, right),
+                (None, _) => return Ok(()),
+            };
+            f.write_str("candidate `")?;
+            if let Some(left) = left {
+                write!(f, "{} ", self.operand(left))?;
+            }
+            if let Some(schema) = schema {
+                write!(f, "{}.", self.names.resolve(schema))?;
+            }
+            write!(f, "{} {}`", self.names.resolve(name), self.operand(right))
         })
     }
 
@@ -2975,24 +3167,14 @@ impl fmt::Display for ErrorMessage<'_> {
             SemaError::CannotChangeDatabase
             | SemaError::TriggerFunctionArgs { .. }
             | SemaError::PositionalAfterNamed
-            | SemaError::ValuesLengthMismatch
-            | SemaError::InsertMoreExpressionsThanTargets
-            | SemaError::ViewTooManyColumnNames
-            | SemaError::CreateAsTooManyColumnNames
             | SemaError::RenameSelectRule
             | SemaError::NestedAggregate
             | SemaError::AggregateContainsWindow
             | SemaError::NestedWindow
-            | SemaError::InsertMoreTargetsThanExpressions { .. }
             | SemaError::MissingShellType
             | SemaError::WindowAggregateOrderBy
             | SemaError::WindowDistinct
             | SemaError::MisplacedMergeAction
-            | SemaError::RowLengthMismatch
-            | SemaError::DefaultColumnReference
-            | SemaError::SubqueryNotSingleColumn
-            | SemaError::SubqueryTooManyColumns
-            | SemaError::SubqueryTooFewColumns
             | SemaError::UnnestColumnDefList
             | SemaError::MissingColumnDefList
             | SemaError::UnexpectedColumnDefList { .. }
@@ -3015,13 +3197,11 @@ impl fmt::Display for ErrorMessage<'_> {
                 write!(f, "{action} requires a conflict target")
             }
             SemaError::ExclusionConflictArbiter { action } => {
-                write!(f, "{action} not supported with exclusion constraints")
+                write!(f, "{action} is not supported for exclusion constraints")
             }
-            SemaError::MisplacedAggregate { context } => write!(
-                f,
-                "aggregate functions are not allowed in {}",
-                context.label()
-            ),
+            SemaError::MisplacedAggregate { context } => {
+                write!(f, "aggregates are not allowed in {}", context.label())
+            }
             SemaError::MisplacedWindow { context } => {
                 let label = match context {
                     ExprContext::WindowRange
@@ -3042,10 +3222,10 @@ impl fmt::Display for ErrorMessage<'_> {
             }
             SemaError::SetReturningFunctionIn { construct } => match construct {
                 SetReturningConstruct::Aggregate => {
-                    f.write_str("aggregate calls cannot contain set-returning function calls")
+                    f.write_str("aggregates cannot contain set-returning functions")
                 }
                 SetReturningConstruct::Window => {
-                    f.write_str("window function calls cannot contain set-returning function calls")
+                    f.write_str("window functions cannot contain set-returning functions")
                 }
                 SetReturningConstruct::Case => {
                     f.write_str("set-returning functions are not allowed in `case`")
@@ -3053,12 +3233,12 @@ impl fmt::Display for ErrorMessage<'_> {
                 SetReturningConstruct::Coalesce => {
                     f.write_str("set-returning functions are not allowed in `coalesce`")
                 }
+                SetReturningConstruct::Tablesample => {
+                    f.write_str("set-returning functions are not allowed in `tablesample`")
+                }
             },
             SemaError::SetReturningFunctionNotTopLevel => {
                 f.write_str("set-returning functions must appear at the top level of `from`")
-            }
-            SemaError::TablesampleSetArgument => {
-                f.write_str("argument of `tablesample` must not return a set")
             }
             SemaError::LockingUnsupportedSource { strength, source } => write!(
                 f,
@@ -3079,12 +3259,10 @@ impl fmt::Display for ErrorMessage<'_> {
                     context.label()
                 )
             }
-            SemaError::EmptyArrayType { .. } => f.write_str("cannot determine type of empty array"),
-            SemaError::MisplacedSubquery { context } => write!(
-                f,
-                "cannot use subquery in {}",
-                context.subquery_label().unwrap_or_default()
-            ),
+            SemaError::EmptyArrayType { .. } => f.write_str("cannot infer type of empty array"),
+            SemaError::MisplacedSubquery { context } => {
+                write!(f, "subqueries are not allowed in {}", context.label())
+            }
             SemaError::GeneratedColumnReference { column } => write!(
                 f,
                 "cannot use generated column `{}` in column generation expression",
@@ -3105,14 +3283,14 @@ impl fmt::Display for ErrorMessage<'_> {
                 supplied,
             } => write!(
                 f,
-                "ordered-set aggregate `{}` takes {}{expected} direct argument{} but {supplied} {} supplied",
+                "ordered-set aggregate `{}` takes {}{expected} direct argument{} but {supplied} direct {} supplied",
                 n(name),
                 match direct_args {
                     DirectArgs::Fixed => "",
                     DirectArgs::Variadic => "at least ",
                 },
                 if expected == 1 { "" } else { "s" },
-                if supplied == 1 { "was" } else { "were" },
+                plural_supplied(supplied),
             ),
             SemaError::HypotheticalArgCount {
                 name,
@@ -3209,27 +3387,23 @@ impl fmt::Display for ErrorMessage<'_> {
                 self.ty(ty),
                 n(language)
             ),
-            SemaError::ColumnSpecifiedMoreThanOnce { name } => {
+            SemaError::DuplicateColumnInList { name } => {
                 write!(f, "column `{}` specified more than once", n(name))
             }
             SemaError::DuplicateCte { name } => {
-                write!(
-                    f,
-                    "`with` query name `{}` specified more than once",
-                    n(name)
-                )
+                write!(f, "`with` query `{}` specified more than once", n(name))
             }
             SemaError::DuplicateSource { name } => {
-                write!(f, "table name `{}` specified more than once", n(name))
+                write!(f, "table `{}` specified more than once", n(name))
             }
             SemaError::DuplicateAssignment { name } => {
-                write!(f, "multiple assignments to same column `{}`", n(name))
+                write!(f, "column `{}` assigned more than once", n(name))
             }
             SemaError::DuplicateWindow { name } => {
-                write!(f, "window `{}` is already defined", n(name))
+                write!(f, "window `{}` defined more than once", n(name))
             }
             SemaError::DuplicateParam { name } => {
-                write!(f, "parameter name `{}` used more than once", n(name))
+                write!(f, "parameter `{}` defined more than once", n(name))
             }
             SemaError::DependentObjects { object, name } => write!(
                 f,
@@ -3237,21 +3411,19 @@ impl fmt::Display for ErrorMessage<'_> {
                 object,
                 n(name)
             ),
-            SemaError::RequiredBySystem { schema } => write!(
-                f,
-                "cannot drop schema `{}` because it is required by the database system",
-                n(schema)
-            ),
+            SemaError::RequiredBySystem { schema } => {
+                write!(f, "cannot drop system schema `{}`", n(schema))
+            }
             SemaError::AccessMethodKindMismatch { name, expected } => {
                 let expected = match expected {
-                    AccessMethodKind::Table => "`table`",
-                    AccessMethodKind::Index => "`index`",
+                    AccessMethodKind::Table => "a table access method",
+                    AccessMethodKind::Index => "an index access method",
                 };
-                write!(f, "access method `{}` is not of type {expected}", n(name))
+                write!(f, "`{}` is not {expected}", n(name))
             }
             SemaError::UnresolvedCast { source, target } => write!(
                 f,
-                "cast from type `{}` to type `{}` does not exist",
+                "cannot find cast from type `{}` to type `{}`",
                 self.ty(source),
                 self.ty(target)
             ),
@@ -3259,81 +3431,81 @@ impl fmt::Display for ErrorMessage<'_> {
                 let name = n(name);
                 match kind {
                     ReferenceKind::Relation => {
-                        write!(f, "missing `from` clause entry for table `{name}`")
+                        write!(f, "table `{name}` is not in the `from` clause")
                     }
-                    ReferenceKind::Table => write!(f, "relation `{name}` does not exist"),
-                    ReferenceKind::Column => write!(f, "column `{name}` does not exist"),
+                    ReferenceKind::Table => write!(f, "cannot find relation `{name}`"),
+                    ReferenceKind::Column => write!(f, "cannot find column `{name}`"),
                     ReferenceKind::Function(kind) => {
-                        write!(f, "{kind} `{name}` does not exist")
+                        write!(f, "cannot find {kind} `{name}`")
                     }
-                    ReferenceKind::Type => write!(f, "type `{name}` does not exist"),
-                    ReferenceKind::Window => write!(f, "window `{name}` does not exist"),
-                    ReferenceKind::JsonPath => write!(f, "JSON path `{name}` does not exist"),
-                    ReferenceKind::Index => write!(f, "index `{name}` does not exist"),
-                    ReferenceKind::Constraint => write!(f, "constraint `{name}` does not exist"),
-                    ReferenceKind::Trigger => write!(f, "trigger `{name}` does not exist"),
-                    ReferenceKind::Rule => write!(f, "rule `{name}` does not exist"),
-                    ReferenceKind::Role => write!(f, "role `{name}` does not exist"),
-                    ReferenceKind::Policy => write!(f, "policy `{name}` does not exist"),
+                    ReferenceKind::Type => write!(f, "cannot find type `{name}`"),
+                    ReferenceKind::Window => write!(f, "cannot find window `{name}`"),
+                    ReferenceKind::JsonPath => write!(f, "cannot find JSON path `{name}`"),
+                    ReferenceKind::Index => write!(f, "cannot find index `{name}`"),
+                    ReferenceKind::Constraint => write!(f, "cannot find constraint `{name}`"),
+                    ReferenceKind::Trigger => write!(f, "cannot find trigger `{name}`"),
+                    ReferenceKind::Rule => write!(f, "cannot find rule `{name}`"),
+                    ReferenceKind::Role => write!(f, "cannot find role `{name}`"),
+                    ReferenceKind::Policy => write!(f, "cannot find policy `{name}`"),
                     ReferenceKind::AccessMethod => {
-                        write!(f, "access method `{name}` does not exist")
+                        write!(f, "cannot find access method `{name}`")
                     }
                     ReferenceKind::EventTrigger => {
-                        write!(f, "event trigger `{name}` does not exist")
+                        write!(f, "cannot find event trigger `{name}`")
                     }
-                    ReferenceKind::Language => write!(f, "language `{name}` does not exist"),
+                    ReferenceKind::Language => write!(f, "cannot find language `{name}`"),
                     ReferenceKind::ForeignDataWrapper => {
-                        write!(f, "foreign-data wrapper `{name}` does not exist")
+                        write!(f, "cannot find foreign-data wrapper `{name}`")
                     }
-                    ReferenceKind::Server => write!(f, "server `{name}` does not exist"),
-                    ReferenceKind::Conversion => write!(f, "conversion `{name}` does not exist"),
+                    ReferenceKind::Server => write!(f, "cannot find server `{name}`"),
+                    ReferenceKind::Conversion => write!(f, "cannot find conversion `{name}`"),
                     ReferenceKind::OperatorFamily => {
-                        write!(f, "operator family `{name}` does not exist")
+                        write!(f, "cannot find operator family `{name}`")
                     }
                     ReferenceKind::OperatorClass => {
-                        write!(f, "operator class `{name}` does not exist")
+                        write!(f, "cannot find operator class `{name}`")
                     }
                     ReferenceKind::Statistics => {
-                        write!(f, "statistics object `{name}` does not exist")
+                        write!(f, "cannot find statistics object `{name}`")
                     }
                     ReferenceKind::TextSearch(kind) => {
-                        write!(f, "{kind} `{name}` does not exist")
+                        write!(f, "cannot find {kind} `{name}`")
                     }
-                    ReferenceKind::Publication => write!(f, "publication `{name}` does not exist"),
+                    ReferenceKind::Publication => write!(f, "cannot find publication `{name}`"),
                     ReferenceKind::Subscription => {
-                        write!(f, "subscription `{name}` does not exist")
+                        write!(f, "cannot find subscription `{name}`")
                     }
                     ReferenceKind::GraphElement => {
-                        write!(f, "element table `{name}` does not exist")
+                        write!(f, "cannot find element table `{name}`")
                     }
-                    ReferenceKind::GraphLabel => write!(f, "label `{name}` does not exist"),
-                    ReferenceKind::EnumLabel => write!(f, "enum label `{name}` does not exist"),
-                    ReferenceKind::GraphProperty => write!(f, "property `{name}` does not exist"),
-                    ReferenceKind::Collation => write!(f, "collation `{name}` does not exist"),
-                    ReferenceKind::Schema => write!(f, "schema `{name}` does not exist"),
-                    ReferenceKind::Tablespace => write!(f, "tablespace `{name}` does not exist"),
-                    ReferenceKind::Database => write!(f, "database `{name}` does not exist"),
-                    ReferenceKind::Extension => write!(f, "extension `{name}` does not exist"),
-                    ReferenceKind::Operator => write!(f, "operator `{name}` does not exist"),
-                    ReferenceKind::Savepoint => write!(f, "savepoint `{name}` does not exist"),
-                    ReferenceKind::Cursor => write!(f, "cursor `{name}` does not exist"),
+                    ReferenceKind::GraphLabel => write!(f, "cannot find label `{name}`"),
+                    ReferenceKind::EnumLabel => write!(f, "cannot find enum label `{name}`"),
+                    ReferenceKind::GraphProperty => write!(f, "cannot find property `{name}`"),
+                    ReferenceKind::Collation => write!(f, "cannot find collation `{name}`"),
+                    ReferenceKind::Schema => write!(f, "cannot find schema `{name}`"),
+                    ReferenceKind::Tablespace => write!(f, "cannot find tablespace `{name}`"),
+                    ReferenceKind::Database => write!(f, "cannot find database `{name}`"),
+                    ReferenceKind::Extension => write!(f, "cannot find extension `{name}`"),
+                    ReferenceKind::Operator => write!(f, "cannot find operator `{name}`"),
+                    ReferenceKind::Savepoint => write!(f, "cannot find savepoint `{name}`"),
+                    ReferenceKind::Cursor => write!(f, "cannot find cursor `{name}`"),
                     ReferenceKind::PreparedTransaction => {
-                        write!(f, "prepared transaction `{name}` does not exist")
+                        write!(f, "cannot find prepared transaction `{name}`")
                     }
                     ReferenceKind::PreparedStatement => {
-                        write!(f, "prepared statement `{name}` does not exist")
+                        write!(f, "cannot find prepared statement `{name}`")
                     }
-                    ReferenceKind::Param => write!(f, "parameter `{name}` does not exist"),
+                    ReferenceKind::Param => write!(f, "cannot find parameter `{name}`"),
                     ReferenceKind::Channel => unreachable!(),
                 }
             }
-            SemaError::AmbiguousReference { kind, name } => {
+            SemaError::AmbiguousReference { kind, name, .. } => {
                 let name = n(name);
                 match kind {
                     ReferenceKind::Function(kind) => {
-                        write!(f, "{kind} `{name}` is not unique")
+                        write!(f, "{kind} `{name}` is ambiguous")
                     }
-                    ReferenceKind::Operator => write!(f, "operator `{name}` is not unique"),
+                    ReferenceKind::Operator => write!(f, "operator `{name}` is ambiguous"),
                     ReferenceKind::Column
                     | ReferenceKind::Relation
                     | ReferenceKind::Table
@@ -3373,7 +3545,7 @@ impl fmt::Display for ErrorMessage<'_> {
                     | ReferenceKind::PreparedTransaction
                     | ReferenceKind::PreparedStatement
                     | ReferenceKind::Channel => {
-                        write!(f, "column reference `{name}` is ambiguous")
+                        write!(f, "column `{name}` is ambiguous")
                     }
                 }
             }
@@ -3382,33 +3554,26 @@ impl fmt::Display for ErrorMessage<'_> {
                 column,
                 similar: _,
             } => {
-                write!(f, "column `{}.{}` does not exist", n(qualifier), n(column))
+                write!(f, "cannot find column `{}.{}`", n(qualifier), n(column))
             }
-            SemaError::UnresolvedRecordColumn { column } => {
-                write!(f, "column `{}` does not exist in type `record`", n(column))
+            SemaError::UnresolvedRecordField { column } => {
+                write!(f, "no field `{}` on type `record`", n(column))
             }
-            SemaError::QualifiedSetTarget { column, relation } => write!(
-                f,
-                "column `{}` of relation `{}` does not exist",
-                n(column),
-                n(relation)
-            ),
+            SemaError::QualifiedSetTarget { column, relation } => {
+                write!(f, "cannot find column `{}.{}`", n(relation), n(column))
+            }
             SemaError::NotLateral {
                 column: Some(column),
                 ..
-            } => write!(f, "column `{}` does not exist", n(column)),
+            } => write!(f, "cannot find column `{}`", n(column)),
             SemaError::FutureCte { name, .. } => {
-                write!(f, "relation `{}` does not exist", n(name))
+                write!(f, "cannot find relation `{}`", n(name))
             }
             SemaError::NotLateral {
                 table,
                 column: None,
                 ..
-            } => write!(
-                f,
-                "invalid reference to `from` clause entry for table `{}`",
-                n(table)
-            ),
+            } => write!(f, "table `{}` is not in the `from` clause", n(table)),
             SemaError::UnresolvedRoutine {
                 kind,
                 schema,
@@ -3422,7 +3587,7 @@ impl fmt::Display for ErrorMessage<'_> {
                 outside_search_path: _,
             } => write!(
                 f,
-                "{} `{}` does not exist",
+                "cannot find {} `{}`",
                 kind.call_label(),
                 self.signature(schema, name, args)
             ),
@@ -3431,15 +3596,13 @@ impl fmt::Display for ErrorMessage<'_> {
                 schema,
                 name,
                 arg,
-                found,
-                expected,
+                found: _,
+                expected: _,
             } => write!(
                 f,
-                "argument {} of `{}` has type `{}`, expected `{}`",
+                "mismatched types for argument {} of `{}`",
                 self.arg_label(arg),
-                self.qualified(schema, name),
-                self.ty(found),
-                self.ty(expected)
+                self.qualified(schema, name)
             ),
             SemaError::ArgumentCountMismatch {
                 kind,
@@ -3463,11 +3626,11 @@ impl fmt::Display for ErrorMessage<'_> {
                     kind.call_label(),
                     self.qualified(schema, name),
                     if count == 1 { "" } else { "s" },
-                    if supplied == 1 { "was" } else { "were" },
+                    plural_supplied(supplied),
                 )
             }
             SemaError::DuplicateArgumentName { name } => {
-                write!(f, "argument name `{}` used more than once", n(name))
+                write!(f, "argument `{}` specified more than once", n(name))
             }
             SemaError::UnknownArgumentName {
                 kind,
@@ -3532,12 +3695,16 @@ impl fmt::Display for ErrorMessage<'_> {
             ),
             SemaError::ProcedureCalledAsFunction {
                 schema, name, args, ..
-            } => write!(f, "`{}` is a procedure", self.signature(schema, name, args)),
+            } => write!(
+                f,
+                "expected function, found procedure `{}`",
+                self.signature(schema, name, args)
+            ),
             SemaError::FunctionCalledAsProcedure {
                 schema, name, args, ..
             } => write!(
                 f,
-                "`{}` is not a procedure",
+                "expected procedure, found function `{}`",
                 self.signature(schema, name, args)
             ),
             SemaError::TableRowTypeAlteredAsType { name, kind, .. } => {
@@ -3546,17 +3713,14 @@ impl fmt::Display for ErrorMessage<'_> {
             SemaError::CompositeTypeAlteredAsTable { name, .. } => {
                 write!(f, "`{}` is a composite type", n(name))
             }
-            SemaError::InheritedColumnRename { column } => write!(
+            SemaError::ColumnRenameSkipsChildren { column } => write!(
                 f,
                 "inherited column `{}` must be renamed in child tables too",
                 n(column)
             ),
-            SemaError::ViewColumnRenamed { from, to, .. } => write!(
-                f,
-                "cannot change name of view column `{}` to `{}`",
-                n(from),
-                n(to)
-            ),
+            SemaError::ViewColumnRenamed { from, to, .. } => {
+                write!(f, "cannot rename view column `{}` to `{}`", n(from), n(to))
+            }
             SemaError::PseudoTypeColumn { name, ty } => {
                 write!(
                     f,
@@ -3566,7 +3730,7 @@ impl fmt::Display for ErrorMessage<'_> {
                 )
             }
             SemaError::CollationNotSupported { ty } => {
-                write!(f, "collations are not supported by type `{}`", self.ty(ty))
+                write!(f, "type `{}` does not support collations", self.ty(ty))
             }
             SemaError::UnsupportedReturnType { function, ty } => write!(
                 f,
@@ -3581,7 +3745,7 @@ impl fmt::Display for ErrorMessage<'_> {
                 self.return_ty(to)
             ),
             SemaError::ReplaceFunctionParamName { name } => {
-                write!(f, "cannot change name of input parameter `{}`", n(name))
+                write!(f, "cannot rename input parameter `{}`", n(name))
             }
             SemaError::ReplaceFunctionRemovesDefaults => {
                 write!(f, "cannot remove parameter defaults from existing function")
@@ -3597,18 +3761,12 @@ impl fmt::Display for ErrorMessage<'_> {
                 n(column)
             ),
             SemaError::AssignmentTypeMismatch {
-                column,
-                column_ty,
-                expr_ty,
-                default,
-                ..
+                column, default, ..
             } => write!(
                 f,
-                "column `{}` is of type `{}` but {}expression is of type `{}`",
-                n(column),
-                self.ty(column_ty),
-                if default { "default " } else { "" },
-                self.ty(expr_ty)
+                "mismatched types for {}column `{}`",
+                if default { "default of " } else { "" },
+                n(column)
             ),
             SemaError::OverlappingPartition {
                 partition,
@@ -3632,36 +3790,32 @@ impl fmt::Display for ErrorMessage<'_> {
             ),
             SemaError::CannotCast { source, target } => write!(
                 f,
-                "cannot cast type `{}` to `{}`",
+                "cannot cast type `{}` to type `{}`",
                 self.ty(source),
                 self.ty(target)
             ),
             SemaError::AlterColumnTypeWithoutUsing { column, ty, .. } => write!(
                 f,
-                "column `{}` cannot be cast automatically to type `{}`",
+                "cannot automatically convert column `{}` to type `{}`",
                 n(column),
                 self.ty(ty)
             ),
             SemaError::DropColumnWithDependents { column, table, .. } => write!(
                 f,
-                "cannot drop column `{}` of table `{}` because other objects depend on it",
-                n(column),
-                n(table)
+                "cannot drop column `{}.{}` because other objects depend on it",
+                n(table),
+                n(column)
             ),
             SemaError::AlterColumnTypeWithDependents { .. } => {
                 write!(f, "cannot alter type of a column used by a view or rule")
             }
-            SemaError::GeneratedColumnInsert { column, .. } => write!(
-                f,
-                "cannot insert a non-default value into column `{}`",
-                n(column)
-            ),
-            SemaError::GeneratedColumnUpdate { column, .. } => {
-                write!(f, "column `{}` can only be updated to `default`", n(column))
+            SemaError::GeneratedColumnInsert { column, .. }
+            | SemaError::GeneratedColumnUpdate { column, .. } => {
+                write!(f, "column `{}` can only be set to `default`", n(column))
             }
             SemaError::UniqueOnExpressionPartitionKey { kind, table } => write!(
                 f,
-                "{kind} is not supported on partitioned table `{}` because its partition key contains expressions",
+                "{kind} is not supported on `{}` because its partition key has expressions",
                 n(table)
             ),
             SemaError::ViewColumnTypeChanged { column, from, to } => write!(
@@ -3678,7 +3832,7 @@ impl fmt::Display for ErrorMessage<'_> {
                 n(from),
                 n(to)
             ),
-            SemaError::InheritedConstraintRename { name } => write!(
+            SemaError::ConstraintRenameSkipsChildren { name } => write!(
                 f,
                 "inherited constraint `{}` must be renamed in child tables too",
                 n(name)
@@ -3690,8 +3844,8 @@ impl fmt::Display for ErrorMessage<'_> {
                 write!(f, "cannot rename inherited constraint `{}`", n(name))
             }
             SemaError::AggregateDroppedAsFunction { schema, name, .. } => match schema {
-                Some(schema) => write!(f, "`{}.{}` is an aggregate function", n(schema), n(name)),
-                None => write!(f, "`{}` is an aggregate function", n(name)),
+                Some(schema) => write!(f, "`{}.{}` is an aggregate", n(schema), n(name)),
+                None => write!(f, "`{}` is an aggregate", n(name)),
             },
             SemaError::UnresolvedOperator {
                 schema,
@@ -3700,8 +3854,12 @@ impl fmt::Display for ErrorMessage<'_> {
                 right,
                 lookup: _,
                 ambiguous,
+                candidates: _,
                 replacement: _,
             } => {
+                if !ambiguous {
+                    f.write_str("cannot find ")?;
+                }
                 f.write_str("operator `")?;
                 if let Some(left) = left {
                     write!(f, "{} ", self.operand(left))?;
@@ -3710,15 +3868,14 @@ impl fmt::Display for ErrorMessage<'_> {
                     write!(f, "{}.", n(schema))?;
                 }
                 write!(f, "{} {}`", n(name), self.operand(right))?;
-                f.write_str(if ambiguous {
-                    " is not unique"
-                } else {
-                    " does not exist"
-                })
+                if ambiguous {
+                    f.write_str(" is ambiguous")?;
+                }
+                Ok(())
             }
             SemaError::UnresolvedTransform { ty, language } => write!(
                 f,
-                "transform for type `{}` language `{}` does not exist",
+                "cannot find transform for type `{}` language `{}`",
                 self.ty(ty),
                 n(language)
             ),
@@ -3774,12 +3931,9 @@ impl fmt::Display for ErrorMessage<'_> {
             SemaError::StarNotComposite { ty } => {
                 write!(f, "type `{}` is not a composite type", self.ty(ty))
             }
-            SemaError::ColumnNotationNotComposite { column, ty } => write!(
-                f,
-                "column notation `.{}` applied to type `{}`, which is not a composite type",
-                n(column),
-                self.ty(ty)
-            ),
+            SemaError::UnresolvedField { column, ty } => {
+                write!(f, "no field `{}` on type `{}`", n(column), self.ty(ty))
+            }
             SemaError::WrongTypeKind { name, expected } => {
                 write!(f, "`{}` is not a {expected}", n(name))
             }
@@ -3789,28 +3943,62 @@ impl fmt::Display for ErrorMessage<'_> {
                 n(name)
             ),
             SemaError::InvalidDomainConstraint { constraint } => {
-                write!(f, "{constraint} not possible for domains")
+                write!(f, "domains cannot have {constraint}")
             }
-            SemaError::CompoundColumnCount { op } => {
-                write!(f, "each `{op}` query must have the same number of columns")
-            }
-            SemaError::RecursiveCteTypeMismatch {
-                name,
-                column,
-                non_recursive,
-                overall,
+            SemaError::CompoundColumnCount {
+                op,
+                expected,
+                found,
             } => write!(
                 f,
-                "recursive query `{}` column {column} has type `{}` in non-recursive term but type `{}` overall",
-                n(name),
-                self.ty(non_recursive),
-                self.ty(overall)
+                "`{op}` branch has {found} {} but {expected} {} expected",
+                plural_columns(found),
+                plural_expected(expected)
             ),
-            SemaError::CompoundTypeMismatch { op, left, right } => write!(
+            SemaError::RecursiveCteTypeMismatch { name, column, .. } => write!(
                 f,
-                "`{op}` types `{}` and `{}` cannot be matched",
-                self.ty(left),
-                self.ty(right)
+                "mismatched types for column {column} of recursive query `{}`",
+                n(name)
+            ),
+            SemaError::CompoundTypeMismatch { op, .. } => {
+                write!(f, "mismatched types in `{op}`")
+            }
+            SemaError::SubqueryColumnCount { expected, found } => write!(
+                f,
+                "subquery has {found} {} but {expected} {} expected",
+                plural_columns(found),
+                plural_expected(expected)
+            ),
+            SemaError::RowLengthMismatch { expected, found } => write!(
+                f,
+                "row has {found} {} but {expected} {} expected",
+                plural_entries(found),
+                plural_expected(expected)
+            ),
+            SemaError::ValuesLengthMismatch { expected, found } => write!(
+                f,
+                "`values` list has {found} {} but {expected} {} expected",
+                plural_entries(found),
+                plural_expected(expected)
+            ),
+            SemaError::InsertMoreExpressionsThanTargets {
+                expressions,
+                targets,
+            } => write!(
+                f,
+                "`insert` has {expressions} {} but {targets} target {}",
+                plural_expressions(expressions),
+                plural_columns(targets)
+            ),
+            SemaError::InsertMoreTargetsThanExpressions {
+                expressions,
+                targets,
+                ..
+            } => write!(
+                f,
+                "`insert` has {targets} target {} but {expressions} {}",
+                plural_columns(targets),
+                plural_expressions(expressions)
             ),
             SemaError::ColumnListTooLong {
                 owner,
@@ -3819,10 +4007,14 @@ impl fmt::Display for ErrorMessage<'_> {
                 specified,
             } => write!(
                 f,
-                "{owner} `{}` has {available} {} available but {specified} {} specified",
+                "{owner} `{}` has {available} {} but {specified} column {} specified",
                 n(name),
                 plural_columns(available),
-                plural_columns(specified),
+                if specified == 1 {
+                    "name was"
+                } else {
+                    "names were"
+                },
             ),
             SemaError::WrongRelationKind { name, expected, .. } => {
                 write!(f, "`{}` is not a {expected}", n(name))
@@ -3848,11 +4040,15 @@ impl fmt::Display for ErrorMessage<'_> {
                 write!(f, "cannot create index on {kind} `{}`", n(name))
             }
             SemaError::TruncateOnlyPartitioned { name, .. } => {
-                write!(f, "cannot truncate only partitioned table `{}`", n(name))
+                write!(
+                    f,
+                    "cannot use `only` to truncate partitioned table `{}`",
+                    n(name)
+                )
             }
             SemaError::TruncateReferenced { name, .. } => write!(
                 f,
-                "cannot truncate table `{}` because it is referenced in a foreign key constraint",
+                "cannot truncate `{}` because a foreign key references it",
                 n(name)
             ),
             SemaError::NotIdentityColumn { column, relation } => write!(
@@ -3877,7 +4073,7 @@ impl fmt::Display for ErrorMessage<'_> {
                 n(relation),
                 n(column)
             ),
-            SemaError::ConstraintTrigger { name, relation } => write!(
+            SemaError::ReplaceConstraintTrigger { name, relation } => write!(
                 f,
                 "trigger `{}` for relation `{}` is a constraint trigger",
                 n(name),
@@ -3891,11 +4087,9 @@ impl fmt::Display for ErrorMessage<'_> {
                     n(name)
                 )
             }
-            SemaError::MultiplePrimaryKeys { table } => write!(
-                f,
-                "multiple primary keys for table `{}` are not allowed",
-                n(table)
-            ),
+            SemaError::MultiplePrimaryKeys { table } => {
+                write!(f, "table `{}` has multiple primary keys", n(table))
+            }
             SemaError::NoPrimaryKeyForReferencedTable { table } => {
                 write!(f, "referenced table `{}` has no primary key", n(table))
             }
@@ -3924,15 +4118,13 @@ impl fmt::Display for ErrorMessage<'_> {
                 "access method `{}` does not support unique indexes",
                 n(access_method)
             ),
-            SemaError::MissingGroupingEquality { ty } => {
-                write!(
-                    f,
-                    "type `{}` does not support equality for grouping",
-                    self.ty(ty)
-                )
+            SemaError::MissingGroupingEquality { ty, .. } => {
+                write!(f, "cannot group by type `{}`", self.ty(ty))
             }
-            SemaError::InvalidOrdinal { clause, position } => {
-                write!(f, "{clause} position {position} is not in select list")
+            SemaError::InvalidOrdinal {
+                clause, position, ..
+            } => {
+                write!(f, "{clause} position {position} is out of range")
             }
             SemaError::NonIntegerConstant { clause } => {
                 write!(
@@ -3940,21 +4132,12 @@ impl fmt::Display for ErrorMessage<'_> {
                     "expected a column position in {clause}, found a constant"
                 )
             }
-            SemaError::KeywordArgType {
-                keyword,
-                expected,
-                found,
-            } => write!(
-                f,
-                "argument of `{keyword}` has type `{}`, expected `{}`",
-                self.ty(found),
-                self.ty(expected)
-            ),
-            SemaError::QuantifiedNonArray { quantifier, found } => write!(
-                f,
-                "argument of `{quantifier}` has type `{}`, expected an array",
-                self.ty(found)
-            ),
+            SemaError::KeywordArgTypeMismatch { keyword, .. } => {
+                write!(f, "mismatched types for argument of `{keyword}`")
+            }
+            SemaError::QuantifiedArgTypeMismatch { quantifier, .. } => {
+                write!(f, "mismatched types for argument of `{quantifier}`")
+            }
             SemaError::NoDefaultOperatorClass { ty, access_method } => write!(
                 f,
                 "type `{}` has no default operator class for access method `{}`",
@@ -3966,20 +4149,19 @@ impl fmt::Display for ErrorMessage<'_> {
                 "mismatched types in foreign key constraint `{}`",
                 n(constraint)
             ),
-            SemaError::NonBoolComparison {
+            SemaError::ComparisonTypeMismatch {
                 comparison,
                 left,
                 right,
-                found,
+                found: _,
             } => write!(
                 f,
-                "operator `{} {} {}` returns type `{}`, expected `bool`",
+                "mismatched types for result of operator `{} {} {}`",
                 self.ty(left),
                 comparison.operator(),
-                self.ty(right),
-                self.ty(found)
+                self.ty(right)
             ),
-            SemaError::PolymorphicDefaultConflict { pseudo, .. } => {
+            SemaError::PolymorphicDefaultTypeMismatch { pseudo, .. } => {
                 write!(f, "mismatched types for `{}`", self.ty(pseudo))
             }
             SemaError::MissingArrayType { ty } => {
@@ -3993,22 +4175,23 @@ impl fmt::Display for ErrorMessage<'_> {
                 "cannot copy window `{}` because it has a frame clause",
                 n(name)
             ),
-            SemaError::OutParamResultType { expected, .. } => write!(
+            SemaError::OutParamResultType { name, expected, .. } => write!(
                 f,
-                "function result type must be `{}` because of `out` parameters",
+                "function `{}` must return `{}` because it has `out` parameters",
+                n(name),
                 self.ty(expected)
             ),
             SemaError::TriggerReturnType { name, kind } => write!(
                 f,
-                "function `{}` must return type `{}`",
+                "function `{}` must return `{}`",
                 n(name),
                 kind.return_type()
             ),
             SemaError::ConflictingNullability { column, table } => write!(
                 f,
-                "conflicting `null`/`not null` declarations for column `{}` of table `{}`",
-                n(column),
-                n(table)
+                "conflicting `null`/`not null` declarations for column `{}.{}`",
+                n(table),
+                n(column)
             ),
         }
     }

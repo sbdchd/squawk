@@ -9,7 +9,7 @@ create table users (id int, name text);
 create view v as select id, name as n from users;
 select id, n, name from v;
 "), @"
-    error: column `name` does not exist
+    error: cannot find column `name`
       ╭▸ 
     4 │ select id, n, name from v;
       ╰╴              ━━━━
@@ -22,7 +22,7 @@ fn create_view_column_list() {
 create view v (x) as select 1 a, 2 b;
 select x, b, a from v;
 "), @"
-    error: column `a` does not exist
+    error: cannot find column `a`
       ╭▸ 
     3 │ select x, b, a from v;
       │              ━
@@ -41,7 +41,7 @@ fn create_view_unknown_columns() {
 create view v as select * from foo;
 select a from v;
 "), @"
-    error: relation `foo` does not exist
+    error: cannot find relation `foo`
       ╭▸ 
     2 │ create view v as select * from foo;
       ╰╴                               ━━━
@@ -54,7 +54,7 @@ fn create_view_query_errors() {
 create table users (id int);
 create view v as select email from users;
 "), @"
-    error: column `email` does not exist
+    error: cannot find column `email`
       ╭▸ 
     3 │ create view v as select email from users;
       ╰╴                        ━━━━━
@@ -68,7 +68,7 @@ create table users (id int, name text);
 create materialized view m (x) as select id, name as n from users;
 select x, n, id from m;
 "), @"
-    error: column `id` does not exist
+    error: cannot find column `id`
       ╭▸ 
     4 │ select x, n, id from m;
       ╰╴             ━━
@@ -132,7 +132,7 @@ select * from m;
     10 │ drop materialized view v;
        │                        ━
        ╰╴
-    help: use `drop view` to remove a view
+    help: use `drop view` to drop a view
        ╭╴
     10 - drop materialized view v;
     10 + drop view v;
@@ -142,15 +142,15 @@ select * from m;
     11 │ drop view m;
        │           ━
        ╰╴
-    help: use `drop materialized view` to remove a materialized view
+    help: use `drop materialized view` to drop a materialized view
        ╭╴
     11 │ drop materialized view m;
        ╰╴     ++++++++++++
-    error: relation `nope` does not exist
+    error: cannot find relation `nope`
        ╭▸ 
     12 │ drop materialized view m, nope;
        ╰╴                          ━━━━
-    error: relation `m` does not exist
+    error: cannot find relation `m`
        ╭▸ 
     14 │ select * from m;
        │               ━
@@ -176,11 +176,11 @@ select a from v;
 alter materialized view v rename to w;
 select b from v;
 "), @"
-    error: extension `nope` does not exist
+    error: cannot find extension `nope`
       ╭▸ 
     6 │ alter materialized view v depends on extension nope;
       ╰╴                                               ━━━━
-    error: column `a` does not exist
+    error: cannot find column `a`
       ╭▸ 
     8 │ select a from v;
       │        ━
@@ -190,7 +190,7 @@ select b from v;
     8 - select a from v;
     8 + select b from v;
       ╰╴
-    error: relation `v` does not exist
+    error: cannot find relation `v`
        ╭▸ 
     10 │ select b from v;
        │               ━
@@ -233,7 +233,7 @@ alter view nope rename to y;
 alter view if exists nope rename to y;
 alter view t rename to z;
 "), @"
-    error: relation `v` does not exist
+    error: cannot find relation `v`
       ╭▸ 
     5 │ select a from v;
       │               ━
@@ -251,7 +251,7 @@ alter view t rename to z;
       ╭▸ 
     9 │ alter view w rename to t;
       ╰╴                       ━
-    error: relation `nope` does not exist
+    error: cannot find relation `nope`
        ╭▸ 
     10 │ alter view nope rename to y;
        ╰╴           ━━━━
@@ -273,15 +273,15 @@ select a from s.v;
 alter view s.v set schema nope;
 alter view s.v owner to nope;
 "), @"
-    error: relation `v` does not exist
+    error: cannot find relation `v`
       ╭▸ 
     5 │ select a from v;
       ╰╴              ━
-    error: schema `nope` does not exist
+    error: cannot find schema `nope`
       ╭▸ 
     7 │ alter view s.v set schema nope;
       ╰╴                          ━━━━
-    error: role `nope` does not exist
+    error: cannot find role `nope`
       ╭▸ 
     8 │ alter view s.v owner to nope;
       ╰╴                        ━━━━
@@ -298,7 +298,7 @@ select a from v;
 alter view v rename column c to b;
 alter view v rename column nope to d;
 "), @"
-    error: column `a` does not exist
+    error: cannot find column `a`
       ╭▸ 
     5 │ select a from v;
       │        ━
@@ -312,7 +312,7 @@ alter view v rename column nope to d;
       ╭▸ 
     6 │ alter view v rename column c to b;
       ╰╴                                ━
-    error: column `nope` does not exist
+    error: cannot find column `nope`
       ╭▸ 
     7 │ alter view v rename column nope to d;
       ╰╴                           ━━━━
@@ -328,11 +328,11 @@ alter view v alter column nope drop default;
 alter view v set (security_barrier = true);
 alter view v reset (security_barrier);
 "), @"
-    error: function `nope()` does not exist
+    error: cannot find function `nope()`
       ╭▸ 
     3 │ alter view v alter column a set default nope();
       ╰╴                                        ━━━━
-    error: column `nope` does not exist
+    error: cannot find column `nope`
       ╭▸ 
     4 │ alter view v alter column nope drop default;
       ╰╴                          ━━━━
@@ -350,7 +350,7 @@ rollback;
 select a from v;
 select b from w;
 "), @"
-    error: relation `w` does not exist
+    error: cannot find relation `w`
       ╭▸ 
     8 │ select b from w;
       │               ━
@@ -371,15 +371,15 @@ create materialized view m (a, b) as select 1;
 create view w (a) as select 1, 2;
 create view z (a, b) as select * from missing;
 "), @"
-    error: `create view` specifies more column names than columns
+    error: view `v` has 1 column but 2 column names were specified
       ╭▸ 
     2 │ create view v (a, b) as select 1;
       ╰╴                  ━
-    error: too many column names were specified
+    error: materialized view `m` has 1 column but 2 column names were specified
       ╭▸ 
     3 │ create materialized view m (a, b) as select 1;
       ╰╴                               ━
-    error: relation `missing` does not exist
+    error: cannot find relation `missing`
       ╭▸ 
     5 │ create view z (a, b) as select * from missing;
       ╰╴                                      ━━━━━━━
@@ -412,19 +412,19 @@ refresh materialized view concurrently mv;
     8 │ refresh materialized view concurrently mv;
       │                                        ━━
       │
-      ╰ hint: create a unique index with no `where` clause on one or more columns of the materialized view
+      ╰ hint: add a unique index without a `where` clause
     error: cannot refresh materialized view `mv` concurrently
        ╭▸ 
     11 │ refresh materialized view concurrently mv;
        │                                        ━━
        │
-       ╰ hint: create a unique index with no `where` clause on one or more columns of the materialized view
+       ╰ hint: add a unique index without a `where` clause
     error: cannot refresh materialized view `mv` concurrently
        ╭▸ 
     16 │ refresh materialized view concurrently mv;
        │                                        ━━
        │
-       ╰ hint: create a unique index with no `where` clause on one or more columns of the materialized view
+       ╰ hint: add a unique index without a `where` clause
     ");
 }
 
@@ -445,18 +445,18 @@ select c from v;
       ╭▸ 
     4 │ create or replace view v as select a from t;
       ╰╴                            ━━━━━━━━━━━━━━━
-    error: cannot change name of view column `a` to `b`
+    error: cannot rename view column `a` to `b`
       ╭▸ 
     5 │ create or replace view v as select b, a from t;
       │                                    ━
       │
-      ╰ hint: use `alter view ... rename column ...` to change the name of a view column instead
-    error: cannot change name of view column `b` to `c`
+      ╰ hint: rename the view column with `alter view ... rename column` first
+    error: cannot rename view column `b` to `c`
       ╭▸ 
     6 │ create or replace view v as select a, b as c from t;
       │                                            ━
       ╰╴
-    help: rename the view column with `alter view` first
+    help: rename the view column with `alter view ... rename column` first
       ╭╴
     6 + alter view v rename column b to c;
       ╰╴
@@ -746,12 +746,12 @@ create table t (a int);
 create view s.v as select a from t;
 create or replace view s.v as select a as x from t;
 "), @"
-    error: cannot change name of view column `a` to `x`
+    error: cannot rename view column `a` to `x`
       ╭▸ 
     5 │ create or replace view s.v as select a as x from t;
       │                                           ━
       ╰╴
-    help: rename the view column with `alter view` first
+    help: rename the view column with `alter view ... rename column` first
       ╭╴
     5 + alter view s.v rename column a to x;
       ╰╴
@@ -775,7 +775,7 @@ create or replace view v1 as
 select a from v1;
 drop view v1 cascade;
 select a from v2;"), @"
-    error: relation `v2` does not exist
+    error: cannot find relation `v2`
        ╭▸ 
     15 │ select a from v2;
        │               ━━
@@ -837,21 +837,21 @@ create table u (k int, j int);
 create view vu as select u from u;
 alter table u drop column j;
 "), @"
-    error: cannot drop column `a` of table `t` because other objects depend on it
+    error: cannot drop column `t.a` because other objects depend on it
       ╭▸ 
     4 │ alter table t drop column a;
       │                           ━
       │
       ├ note: view `v` depends on column `a`
       ╰ hint: use `drop column ... cascade` to drop the dependent objects too
-    error: cannot drop column `b` of table `t` because other objects depend on it
+    error: cannot drop column `t.b` because other objects depend on it
       ╭▸ 
     8 │ alter table t drop column b;
       │                           ━
       │
       ├ note: view `vs` depends on column `b`
       ╰ hint: use `drop column ... cascade` to drop the dependent objects too
-    error: relation `vs` does not exist
+    error: cannot find relation `vs`
        ╭▸ 
     14 │ select * from vs;
        │               ━━
@@ -861,7 +861,7 @@ alter table u drop column j;
     14 - select * from vs;
     14 + select * from v;
        ╰╴
-    error: cannot drop column `a` of table `t` because other objects depend on it
+    error: cannot drop column `t.a` because other objects depend on it
        ╭▸ 
     17 │ alter table t drop column a;
        │                           ━
@@ -933,14 +933,14 @@ create view v as select 1;
 create view w as select z from t as x(y, z);
 alter table t drop column c;
 "), @"
-    error: cannot drop column `a` of table `t` because other objects depend on it
+    error: cannot drop column `t.a` because other objects depend on it
       ╭▸ 
     4 │ alter table t drop column a;
       │                           ━
       │
       ├ note: view `v` depends on column `a`
       ╰ hint: use `drop column ... cascade` to drop the dependent objects too
-    error: cannot drop column `c` of table `t` because other objects depend on it
+    error: cannot drop column `t.c` because other objects depend on it
       ╭▸ 
     9 │ alter table t drop column c;
       │                           ━
@@ -967,7 +967,7 @@ create view v2 as select count(*) from t2 natural join u2;
 alter table u2 drop column a cascade;
 create view v2 as select 1;
 "), @"
-    error: cannot drop column `a` of table `u` because other objects depend on it
+    error: cannot drop column `u.a` because other objects depend on it
       ╭▸ 
     5 │ alter table u drop column a;
       │                           ━

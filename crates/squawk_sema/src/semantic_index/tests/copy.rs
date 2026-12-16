@@ -54,13 +54,13 @@ copy public.i (a) from stdin;
     19 │ copy i to stdout;
        │      ━
        │
-       ╰ hint: this operation is not supported for indexes
+       ╰ note: this operation is not supported for indexes
     error: `i` is an index
        ╭▸ 
     20 │ copy public.i (a) from stdin;
        │             ━
        │
-       ╰ hint: this operation is not supported for indexes
+       ╰ note: this operation is not supported for indexes
     ");
 }
 
@@ -84,11 +84,11 @@ copy t to stdout with (format csv, force_quote *);
 copy t to stdout csv force quote a, nope;
 copy t from stdin csv force not null nope;
 "), @"
-    error: column `nope` does not exist
+    error: cannot find column `nope`
       ╭▸ 
     6 │ copy t (nope) from stdin;
       ╰╴        ━━━━
-    error: relation `nope` does not exist
+    error: cannot find relation `nope`
       ╭▸ 
     7 │ copy nope from stdin;
       ╰╴     ━━━━
@@ -98,27 +98,27 @@ copy t from stdin csv force not null nope;
       │      ━
       │
       ╰ hint: try the `copy (select ...) to` variant
-    error: column `nope` does not exist
+    error: cannot find column `nope`
        ╭▸ 
     10 │ copy (select nope from t) to stdout;
        ╰╴             ━━━━
-    error: column `nope` does not exist
+    error: cannot find column `nope`
        ╭▸ 
     12 │ copy t from stdin where nope > 1;
        ╰╴                        ━━━━
-    error: column `nope` does not exist
+    error: cannot find column `nope`
        ╭▸ 
     13 │ copy t to stdout with (format csv, force_quote (a, nope));
        ╰╴                                                   ━━━━
-    error: column `nope` does not exist
+    error: cannot find column `nope`
        ╭▸ 
     14 │ copy t from stdin with (format csv, force_not_null (b), force_null (nope));
        ╰╴                                                                    ━━━━
-    error: column `nope` does not exist
+    error: cannot find column `nope`
        ╭▸ 
     16 │ copy t to stdout csv force quote a, nope;
        ╰╴                                    ━━━━
-    error: column `nope` does not exist
+    error: cannot find column `nope`
        ╭▸ 
     17 │ copy t from stdin csv force not null nope;
        ╰╴                                     ━━━━

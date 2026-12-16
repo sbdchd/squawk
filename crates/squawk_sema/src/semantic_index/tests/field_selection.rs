@@ -10,11 +10,11 @@ create function d(t) returns text as 'select 1' language sql;
 select a, t.a, a(t), t.d, d(t) from t;
 select t.nope, nope(t), t from t;
 "), @"
-    error: column `t.nope` does not exist
+    error: cannot find column `t.nope`
       ╭▸ 
     5 │ select t.nope, nope(t), t from t;
       ╰╴         ━━━━
-    error: function `nope(t)` does not exist
+    error: cannot find function `nope(t)`
       ╭▸ 
     5 │ select t.nope, nope(t), t from t;
       │                ━━━━
@@ -31,7 +31,7 @@ create table u (b text);
 create function d(u) returns text as 'select 1' language sql;
 select t.d, u.d from t, u;
 "), @"
-    error: column `t.d` does not exist
+    error: cannot find column `t.d`
       ╭▸ 
     5 │ select t.d, u.d from t, u;
       │          ━
@@ -68,37 +68,37 @@ select
   ((p).x).y
 from t;
 "#), @r#"
-    error: column `nope` does not exist
+    error: cannot find column `nope`
       ╭▸ 
     6 │   (p).nope,
       ╰╴      ━━━━
-    error: column notation `.x` applied to type `pair[]`, which is not a composite type
+    error: no field `x` on type `pair[]`
        ╭▸ 
     10 │   (ps[1:2]).x,
        ╰╴            ━
-    error: collations are not supported by type `pair`
+    error: type `pair` does not support collations
        ╭▸ 
     15 │   (p collate "C").x,
        ╰╴     ━━━━━━━━━━━
-    error: column notation `.x` applied to type `pair[]`, which is not a composite type
+    error: no field `x` on type `pair[]`
        ╭▸ 
     16 │   (array[p]).x,
        ╰╴             ━
-    error: column notation `.x` applied to type `int4`, which is not a composite type
+    error: no field `x` on type `int4`
        ╭▸ 
     17 │   (1 + 1).x,
        ╰╴          ━
-    error: function `f()` does not exist
+    error: cannot find function `f()`
        ╭▸ 
     18 │   (f()).x,
        ╰╴   ━
-    error: operator `- pair` does not exist
+    error: cannot find operator `- pair`
        ╭▸ 
     19 │   (-p).x,
        │    ━
        │
        ╰ hint: consider adding explicit type casts
-    error: column notation `.y` applied to type `int4`, which is not a composite type
+    error: no field `y` on type `int4`
        ╭▸ 
     20 │   ((p).x).y
        ╰╴          ━
@@ -112,7 +112,7 @@ create type pair as (x int, y int);
 create table t (p pair);
 select x, y, nope from (select (p).* from t) s;
 "), @"
-    error: column `nope` does not exist
+    error: cannot find column `nope`
       ╭▸ 
     4 │ select x, y, nope from (select (p).* from t) s;
       ╰╴             ━━━━
@@ -126,7 +126,7 @@ create table t (a int, b int);
 select (t).x, (t).* from t as t(x, y);
 select (t).a from t as t(x, y);
 "), @"
-    error: column `t.a` does not exist
+    error: cannot find column `t.a`
       ╭▸ 
     4 │ select (t).a from t as t(x, y);
       │            ━
@@ -146,7 +146,7 @@ create table t (a int, b int);
 select (t.*).x, ((t.*)).* from t as t(x, y);
 select (t.*).a from t as t(x, y);
 "), @"
-    error: column `t.a` does not exist
+    error: cannot find column `t.a`
       ╭▸ 
     4 │ select (t.*).a from t as t(x, y);
       │              ━
@@ -169,7 +169,7 @@ select (f).x from unnest(array[1], array[2]) as f(x, y);
 select (f).x from generate_series(1, 2) with ordinality as f(x, n);
 select (f).x from rows from (generate_series(1, 2)) as f(x);
 "), @"
-    error: column notation `.x` applied to type `int4`, which is not a composite type
+    error: no field `x` on type `int4`
       ╭▸ 
     2 │ select f.x, (f).x, (f).* from generate_series(1, 2) as f(x);
       ╰╴                ━
@@ -177,15 +177,15 @@ select (f).x from rows from (generate_series(1, 2)) as f(x);
       ╭▸ 
     2 │ select f.x, (f).x, (f).* from generate_series(1, 2) as f(x);
       ╰╴                       ━
-    error: column notation `.f` applied to type `int4`, which is not a composite type
+    error: no field `f` on type `int4`
       ╭▸ 
     3 │ select (f).f from generate_series(1, 2) as f;
       ╰╴           ━
-    error: column notation `.x` applied to type `int4`, which is not a composite type
+    error: no field `x` on type `int4`
       ╭▸ 
     4 │ select (f).x from unnest(array[1]) as f(x);
       ╰╴           ━
-    error: column notation `.x` applied to type `int4`, which is not a composite type
+    error: no field `x` on type `int4`
       ╭▸ 
     7 │ select (f).x from rows from (generate_series(1, 2)) as f(x);
       ╰╴           ━
@@ -207,7 +207,7 @@ create domain d as c;
 create table u (dc d);
 select (dc).x, (dc).*, (dc).zz from u;
 "), @"
-    error: column `zz` does not exist
+    error: cannot find column `zz`
       ╭▸ 
     5 │ select (dc).x, (dc).*, (dc).zz from u;
       ╰╴                            ━━
@@ -220,7 +220,7 @@ fn array_field_selection_is_not_composite() {
 create table u (arr int[]);
 select (arr).zz, (arr).* from u;
 "), @"
-    error: column notation `.zz` applied to type `int4[]`, which is not a composite type
+    error: no field `zz` on type `int4[]`
       ╭▸ 
     3 │ select (arr).zz, (arr).* from u;
       ╰╴             ━━
@@ -237,7 +237,7 @@ fn cte_scalar_column_is_not_composite() {
 with t as (select 1 a)
 select (a).f, (a).* from t;
 "), @"
-    error: column notation `.f` applied to type `int4`, which is not a composite type
+    error: no field `f` on type `int4`
       ╭▸ 
     3 │ select (a).f, (a).* from t;
       ╰╴           ━
@@ -253,7 +253,7 @@ fn unknown_field_selection_is_not_composite() {
     assert_snapshot!(check("
 select (null).zz;
 "), @"
-    error: column notation `.zz` applied to type `unknown`, which is not a composite type
+    error: no field `zz` on type `unknown`
       ╭▸ 
     2 │ select (null).zz;
       ╰╴              ━━
@@ -267,15 +267,15 @@ create table t (a int, b int);
 prepare p(t) as select ($1).zz;
 select (coalesce(t, t)).zz, (case when true then t end).zz from t;
 "), @"
-    error: column `zz` does not exist
+    error: cannot find column `zz`
       ╭▸ 
     3 │ prepare p(t) as select ($1).zz;
       ╰╴                            ━━
-    error: column `zz` does not exist
+    error: cannot find column `zz`
       ╭▸ 
     4 │ select (coalesce(t, t)).zz, (case when true then t end).zz from t;
       ╰╴                        ━━
-    error: column `zz` does not exist
+    error: cannot find column `zz`
       ╭▸ 
     4 │ select (coalesce(t, t)).zz, (case when true then t end).zz from t;
       ╰╴                                                        ━━
@@ -289,19 +289,19 @@ create table t (a int, b int);
 select (greatest(1, 2)).x, (least(1, 2)).x;
 select (greatest(t, t)).zz, (least(t, t)).zz from t;
 "), @"
-    error: column notation `.x` applied to type `int4`, which is not a composite type
+    error: no field `x` on type `int4`
       ╭▸ 
     3 │ select (greatest(1, 2)).x, (least(1, 2)).x;
       ╰╴                        ━
-    error: column notation `.x` applied to type `int4`, which is not a composite type
+    error: no field `x` on type `int4`
       ╭▸ 
     3 │ select (greatest(1, 2)).x, (least(1, 2)).x;
       ╰╴                                         ━
-    error: column `zz` does not exist
+    error: cannot find column `zz`
       ╭▸ 
     4 │ select (greatest(t, t)).zz, (least(t, t)).zz from t;
       ╰╴                        ━━
-    error: column `zz` does not exist
+    error: cannot find column `zz`
       ╭▸ 
     4 │ select (greatest(t, t)).zz, (least(t, t)).zz from t;
       ╰╴                                          ━━
@@ -314,11 +314,11 @@ fn nullif_field_selection() {
 create table t (a int, b int);
 select (nullif(1, 2)).x, (nullif(t, t)).zz from t;
 "), @"
-    error: column notation `.x` applied to type `int4`, which is not a composite type
+    error: no field `x` on type `int4`
       ╭▸ 
     3 │ select (nullif(1, 2)).x, (nullif(t, t)).zz from t;
       ╰╴                      ━
-    error: column `zz` does not exist
+    error: cannot find column `zz`
       ╭▸ 
     3 │ select (nullif(1, 2)).x, (nullif(t, t)).zz from t;
       ╰╴                                        ━━
@@ -331,15 +331,15 @@ fn unknown_literal_branches_resolve_to_text() {
 select (coalesce('a', 'b')).x, (coalesce(null, null)).x;
 select (case when true then 'a' end).x, (case when true then null end).*;
 "), @"
-    error: column notation `.x` applied to type `text`, which is not a composite type
+    error: no field `x` on type `text`
       ╭▸ 
     2 │ select (coalesce('a', 'b')).x, (coalesce(null, null)).x;
       ╰╴                            ━
-    error: column notation `.x` applied to type `text`, which is not a composite type
+    error: no field `x` on type `text`
       ╭▸ 
     2 │ select (coalesce('a', 'b')).x, (coalesce(null, null)).x;
       ╰╴                                                      ━
-    error: column notation `.x` applied to type `text`, which is not a composite type
+    error: no field `x` on type `text`
       ╭▸ 
     3 │ select (case when true then 'a' end).x, (case when true then null end).*;
       ╰╴                                     ━
@@ -355,11 +355,11 @@ fn nullif_unknown_first_arg_uses_other_type() {
     assert_snapshot!(check("
 select (nullif(null, 1)).x, (nullif('1', 1)).x;
 "), @"
-    error: column notation `.x` applied to type `int4`, which is not a composite type
+    error: no field `x` on type `int4`
       ╭▸ 
     2 │ select (nullif(null, 1)).x, (nullif('1', 1)).x;
       ╰╴                         ━
-    error: column notation `.x` applied to type `int4`, which is not a composite type
+    error: no field `x` on type `int4`
       ╭▸ 
     2 │ select (nullif(null, 1)).x, (nullif('1', 1)).x;
       ╰╴                                             ━
@@ -384,15 +384,15 @@ select
   (g()).a,
   (g()).zz;
 "), @"
-    error: column `x` does not exist in type `record`
+    error: no field `x` on type `record`
        ╭▸ 
     11 │   (row(1)).x,
        ╰╴           ━
-    error: column `x` does not exist in type `record`
+    error: no field `x` on type `record`
        ╭▸ 
     13 │   (f()).x,
        ╰╴        ━
-    error: column `zz` does not exist in type `record`
+    error: no field `zz` on type `record`
        ╭▸ 
     15 │   (g()).zz;
        ╰╴        ━━
@@ -411,51 +411,51 @@ select
   (true is not false).x;
 select (not true).x, (true and false).x, (true or false).x, ('1' is json).x;
 "), @"
-    error: column notation `.x` applied to type `bool`, which is not a composite type
+    error: no field `x` on type `bool`
       ╭▸ 
     2 │ select (exists(select 1)).x, (1 between 0 and 2).x, (1 not between 0 and 2).x;
       ╰╴                          ━
-    error: column notation `.x` applied to type `bool`, which is not a composite type
+    error: no field `x` on type `bool`
       ╭▸ 
     2 │ select (exists(select 1)).x, (1 between 0 and 2).x, (1 not between 0 and 2).x;
       ╰╴                                                 ━
-    error: column notation `.x` applied to type `bool`, which is not a composite type
+    error: no field `x` on type `bool`
       ╭▸ 
     2 │ select (exists(select 1)).x, (1 between 0 and 2).x, (1 not between 0 and 2).x;
       ╰╴                                                                            ━
-    error: column notation `.x` applied to type `bool`, which is not a composite type
+    error: no field `x` on type `bool`
       ╭▸ 
     4 │   (1 is null).x,
       ╰╴              ━
-    error: column notation `.x` applied to type `bool`, which is not a composite type
+    error: no field `x` on type `bool`
       ╭▸ 
     5 │   (1 isnull).x,
       ╰╴             ━
-    error: column notation `.x` applied to type `bool`, which is not a composite type
+    error: no field `x` on type `bool`
       ╭▸ 
     6 │   (1 notnull).x,
       ╰╴              ━
-    error: column notation `.x` applied to type `bool`, which is not a composite type
+    error: no field `x` on type `bool`
       ╭▸ 
     7 │   (true is true).x,
       ╰╴                 ━
-    error: column notation `.x` applied to type `bool`, which is not a composite type
+    error: no field `x` on type `bool`
       ╭▸ 
     8 │   (true is not false).x;
       ╰╴                      ━
-    error: column notation `.x` applied to type `bool`, which is not a composite type
+    error: no field `x` on type `bool`
       ╭▸ 
     9 │ select (not true).x, (true and false).x, (true or false).x, ('1' is json).x;
       ╰╴                  ━
-    error: column notation `.x` applied to type `bool`, which is not a composite type
+    error: no field `x` on type `bool`
       ╭▸ 
     9 │ select (not true).x, (true and false).x, (true or false).x, ('1' is json).x;
       ╰╴                                      ━
-    error: column notation `.x` applied to type `bool`, which is not a composite type
+    error: no field `x` on type `bool`
       ╭▸ 
     9 │ select (not true).x, (true and false).x, (true or false).x, ('1' is json).x;
       ╰╴                                                         ━
-    error: column notation `.x` applied to type `bool`, which is not a composite type
+    error: no field `x` on type `bool`
       ╭▸ 
     9 │ select (not true).x, (true and false).x, (true or false).x, ('1' is json).x;
       ╰╴                                                                          ━
@@ -476,35 +476,35 @@ select
   (localtimestamp).x,
   (localtimestamp(1)).x;
 "), @"
-    error: column notation `.x` applied to type `date`, which is not a composite type
+    error: no field `x` on type `date`
       ╭▸ 
     3 │   (current_date).x,
       ╰╴                 ━
-    error: column notation `.x` applied to type `timetz`, which is not a composite type
+    error: no field `x` on type `timetz`
       ╭▸ 
     4 │   (current_time).x,
       ╰╴                 ━
-    error: column notation `.x` applied to type `timetz`, which is not a composite type
+    error: no field `x` on type `timetz`
       ╭▸ 
     5 │   (current_time(1)).x,
       ╰╴                    ━
-    error: column notation `.x` applied to type `timestamptz`, which is not a composite type
+    error: no field `x` on type `timestamptz`
       ╭▸ 
     6 │   (current_timestamp(3)).x;
       ╰╴                         ━
-    error: column notation `.x` applied to type `time`, which is not a composite type
+    error: no field `x` on type `time`
       ╭▸ 
     8 │   (localtime).x,
       ╰╴              ━
-    error: column notation `.x` applied to type `time`, which is not a composite type
+    error: no field `x` on type `time`
       ╭▸ 
     9 │   (localtime(1)).x,
       ╰╴                 ━
-    error: column notation `.x` applied to type `timestamp`, which is not a composite type
+    error: no field `x` on type `timestamp`
        ╭▸ 
     10 │   (localtimestamp).x,
        ╰╴                   ━
-    error: column notation `.x` applied to type `timestamp`, which is not a composite type
+    error: no field `x` on type `timestamp`
        ╭▸ 
     11 │   (localtimestamp(1)).x;
        ╰╴                      ━
@@ -532,63 +532,63 @@ select
 select (json_objectagg(k: v)).x, (json_arrayagg(v returning jsonb)).x
 from (values ('a', 1)) as t (k, v);
 "), @"
-    error: column notation `.x` applied to type `json`, which is not a composite type
+    error: no field `x` on type `json`
       ╭▸ 
     3 │   (json_object()).x,
       ╰╴                  ━
-    error: column notation `.x` applied to type `jsonb`, which is not a composite type
+    error: no field `x` on type `jsonb`
       ╭▸ 
     4 │   (json_object(returning jsonb)).x,
       ╰╴                                 ━
-    error: column notation `.x` applied to type `json`, which is not a composite type
+    error: no field `x` on type `json`
       ╭▸ 
     5 │   (json_array()).x,
       ╰╴                 ━
-    error: column notation `.x` applied to type `jsonb`, which is not a composite type
+    error: no field `x` on type `jsonb`
       ╭▸ 
     6 │   (json_array(returning jsonb)).x,
       ╰╴                                ━
-    error: column notation `.x` applied to type `json`, which is not a composite type
+    error: no field `x` on type `json`
       ╭▸ 
     7 │   (json('1')).x,
       ╰╴              ━
-    error: column notation `.x` applied to type `json`, which is not a composite type
+    error: no field `x` on type `json`
       ╭▸ 
     8 │   (json_scalar(1)).x,
       ╰╴                   ━
-    error: column notation `.x` applied to type `text`, which is not a composite type
+    error: no field `x` on type `text`
       ╭▸ 
     9 │   (json_serialize('1'::json)).x,
       ╰╴                              ━
-    error: column notation `.x` applied to type `bytea`, which is not a composite type
+    error: no field `x` on type `bytea`
        ╭▸ 
     10 │   (json_serialize('1'::json returning bytea)).x;
        ╰╴                                              ━
-    error: column notation `.x` applied to type `jsonb`, which is not a composite type
+    error: no field `x` on type `jsonb`
        ╭▸ 
     12 │   (json_query('1'::jsonb, '$')).x,
        ╰╴                                ━
-    error: column notation `.x` applied to type `text`, which is not a composite type
+    error: no field `x` on type `text`
        ╭▸ 
     13 │   (json_query('1'::jsonb, '$' returning text)).x,
        ╰╴                                               ━
-    error: column notation `.x` applied to type `text`, which is not a composite type
+    error: no field `x` on type `text`
        ╭▸ 
     14 │   (json_value('1'::jsonb, '$')).x,
        ╰╴                                ━
-    error: column notation `.x` applied to type `int4`, which is not a composite type
+    error: no field `x` on type `int4`
        ╭▸ 
     15 │   (json_value('1'::jsonb, '$' returning int)).x,
        ╰╴                                              ━
-    error: column notation `.x` applied to type `bool`, which is not a composite type
+    error: no field `x` on type `bool`
        ╭▸ 
     16 │   (json_exists('1'::jsonb, '$')).x;
        ╰╴                                 ━
-    error: column notation `.x` applied to type `json`, which is not a composite type
+    error: no field `x` on type `json`
        ╭▸ 
     17 │ select (json_objectagg(k: v)).x, (json_arrayagg(v returning jsonb)).x
        ╰╴                              ━
-    error: column notation `.x` applied to type `jsonb`, which is not a composite type
+    error: no field `x` on type `jsonb`
        ╭▸ 
     17 │ select (json_objectagg(k: v)).x, (json_arrayagg(v returning jsonb)).x
        ╰╴                                                                    ━
@@ -608,35 +608,35 @@ select
   (xmlserialize(document '<a/>'::xml as text)).x,
   (xmlserialize(document '<a/>'::xml as varchar(10))).x;
 "), @"
-    error: column notation `.x` applied to type `xml`, which is not a composite type
+    error: no field `x` on type `xml`
       ╭▸ 
     3 │   (xmlconcat('<a/>'::xml, '<b/>')).x,
       ╰╴                                   ━
-    error: column notation `.x` applied to type `xml`, which is not a composite type
+    error: no field `x` on type `xml`
       ╭▸ 
     4 │   (xmlelement(name a)).x,
       ╰╴                       ━
-    error: column notation `.x` applied to type `xml`, which is not a composite type
+    error: no field `x` on type `xml`
       ╭▸ 
     5 │   (xmlforest(1 as a)).x,
       ╰╴                      ━
-    error: column notation `.x` applied to type `xml`, which is not a composite type
+    error: no field `x` on type `xml`
       ╭▸ 
     6 │   (xmlparse(document '<a/>')).x,
       ╰╴                              ━
-    error: column notation `.x` applied to type `xml`, which is not a composite type
+    error: no field `x` on type `xml`
       ╭▸ 
     7 │   (xmlpi(name a)).x,
       ╰╴                  ━
-    error: column notation `.x` applied to type `xml`, which is not a composite type
+    error: no field `x` on type `xml`
       ╭▸ 
     8 │   (xmlroot('<a/>'::xml, version no value)).x,
       ╰╴                                           ━
-    error: column notation `.x` applied to type `text`, which is not a composite type
+    error: no field `x` on type `text`
       ╭▸ 
     9 │   (xmlserialize(document '<a/>'::xml as text)).x,
       ╰╴                                               ━
-    error: column notation `.x` applied to type `varchar`, which is not a composite type
+    error: no field `x` on type `varchar`
        ╭▸ 
     10 │   (xmlserialize(document '<a/>'::xml as varchar(10))).x;
        ╰╴                                                      ━
@@ -649,7 +649,7 @@ fn grouping_field_selection() {
 create table t (a int, b int);
 select (grouping(a)).x from t group by a;
 "), @"
-    error: column notation `.x` applied to type `int4`, which is not a composite type
+    error: no field `x` on type `int4`
       ╭▸ 
     3 │ select (grouping(a)).x from t group by a;
       ╰╴                     ━
@@ -666,7 +666,7 @@ when matched then
   delete
 returning (merge_action()).x;
 "), @"
-    error: column notation `.x` applied to type `text`, which is not a composite type
+    error: no field `x` on type `text`
       ╭▸ 
     7 │ returning (merge_action()).x;
       ╰╴                           ━
@@ -682,11 +682,11 @@ select ('{}'::jsonb).jsonb_typeof;
 select x.nope from t x;
 select ('{}'::jsonb).nope;
 "), @"
-    error: column `x.nope` does not exist
+    error: cannot find column `x.nope`
       ╭▸ 
     5 │ select x.nope from t x;
       ╰╴         ━━━━
-    error: column notation `.nope` applied to type `jsonb`, which is not a composite type
+    error: no field `nope` on type `jsonb`
       ╭▸ 
     6 │ select ('{}'::jsonb).nope;
       ╰╴                     ━━━━
@@ -724,15 +724,15 @@ select (row(1)).nope;
 select (row(1)).ascii;
 select (row(1)).array_ndims;
 "), @"
-    error: column `nope` does not exist in type `record`
+    error: no field `nope` on type `record`
        ╭▸ 
     19 │ select (row(1)).nope;
        ╰╴                ━━━━
-    error: column `ascii` does not exist in type `record`
+    error: no field `ascii` on type `record`
        ╭▸ 
     20 │ select (row(1)).ascii;
        ╰╴                ━━━━━
-    error: column `array_ndims` does not exist in type `record`
+    error: no field `array_ndims` on type `record`
        ╭▸ 
     21 │ select (row(1)).array_ndims;
        ╰╴                ━━━━━━━━━━━
@@ -764,39 +764,39 @@ select (s.x).nope from (select o() as x) s;
 select (o.y).nope from (select s.x as y from (select row(1) as x) s) o;
 select (row(s.*)).f3 from (select 1 as a, 2 as b) s;
 "), @"
-    error: column `nope` does not exist in type `record`
+    error: no field `nope` on type `record`
        ╭▸ 
     14 │ select (null::record).nope;
        ╰╴                      ━━━━
-    error: column `f1` does not exist in type `record`
+    error: no field `f1` on type `record`
        ╭▸ 
     15 │ select (case when true then row(1) end).f1;
        ╰╴                                        ━━
-    error: column `f1` does not exist in type `record`
+    error: no field `f1` on type `record`
        ╭▸ 
     16 │ select ((select row(1))).f1;
        ╰╴                         ━━
-    error: column `f1` does not exist in type `record`
+    error: no field `f1` on type `record`
        ╭▸ 
     17 │ select (array[row(1)])[1].f1;
        ╰╴                          ━━
-    error: column `f1` does not exist in type `record`
+    error: no field `f1` on type `record`
        ╭▸ 
     18 │ select (coalesce(row(1), row(2))).f1;
        ╰╴                                  ━━
-    error: column `nope` does not exist in type `record`
+    error: no field `nope` on type `record`
        ╭▸ 
     19 │ select (s.x).nope from (select row(1) as x) s;
        ╰╴             ━━━━
-    error: column `nope` does not exist in type `record`
+    error: no field `nope` on type `record`
        ╭▸ 
     20 │ select (s.x).nope from (select o() as x) s;
        ╰╴             ━━━━
-    error: column `nope` does not exist in type `record`
+    error: no field `nope` on type `record`
        ╭▸ 
     21 │ select (o.y).nope from (select s.x as y from (select row(1) as x) s) o;
        ╰╴             ━━━━
-    error: column `f3` does not exist in type `record`
+    error: no field `f3` on type `record`
        ╭▸ 
     22 │ select (row(s.*)).f3 from (select 1 as a, 2 as b) s;
        ╰╴                  ━━
@@ -835,39 +835,39 @@ select (null::record).*;
 select (rr()).*;
 select row((s.x).*) from (values (row(1))) s (x);
 "), @"
-    error: column `f1` does not exist in type `record`
+    error: no field `f1` on type `record`
        ╭▸ 
     14 │ select (s.x).f1 from (values (row(1))) s (x);
        ╰╴             ━━
-    error: column `nope` does not exist in type `record`
+    error: no field `nope` on type `record`
        ╭▸ 
     15 │ select (x).nope from (select row(1)) s (x);
        ╰╴           ━━━━
-    error: column `nope` does not exist in type `record`
+    error: no field `nope` on type `record`
        ╭▸ 
     19 │ select (y).nope from c as d (y);
        ╰╴           ━━━━
-    error: column `nope` does not exist in type `record`
+    error: no field `nope` on type `record`
        ╭▸ 
     20 │ select (o.y).nope from (select s as y from (select 1 as a) s) o;
        ╰╴             ━━━━
-    error: column `nope` does not exist in type `record`
+    error: no field `nope` on type `record`
        ╭▸ 
     21 │ select (o.y).nope from (select j as y from json_to_record('{}') as j (a int)) o;
        ╰╴             ━━━━
-    error: column `column1` does not exist in type `record`
+    error: no field `column1` on type `record`
        ╭▸ 
     22 │ select (s.x).column1 from (select rr() as x) s;
        ╰╴             ━━━━━━━
-    error: column `f1` does not exist in type `record`
+    error: no field `f1` on type `record`
        ╭▸ 
     23 │ select (x).f1
        ╰╴           ━━
-    error: column `f1` does not exist in type `record`
+    error: no field `f1` on type `record`
        ╭▸ 
     25 │ select (lag(x) over ()).f1 from (select row(1) as x) s;
        ╰╴                        ━━
-    error: column `f1` does not exist in type `record`
+    error: no field `f1` on type `record`
        ╭▸ 
     26 │ select (s.y).f1 from (select lag(x) over () as y from (select row(1) as x) t) s;
        ╰╴             ━━
@@ -904,15 +904,15 @@ from (
   from rows from (generate_series(1, 2), generate_series(1, 3)) as j (b, c)
 ) o;
 "), @"
-    error: column notation `.b` applied to type `int4`, which is not a composite type
+    error: no field `b` on type `int4`
       ╭▸ 
     8 │ select (o.y).b from (select j as y from generate_series(1, 2) as j (b)) o;
       ╰╴             ━
-    error: column `nope` does not exist in type `record`
+    error: no field `nope` on type `record`
       ╭▸ 
     9 │ select (o.y).nope
       ╰╴             ━━━━
-    error: column `nope` does not exist in type `record`
+    error: no field `nope` on type `record`
        ╭▸ 
     11 │ select (o.y).nope
        ╰╴             ━━━━
@@ -925,7 +925,7 @@ fn field_function_style_cast() {
 select ('{"name": "alice"}'::jsonb).name, ('{}'::jsonb).text, ('1'::text).int4;
 select ('{}'::jsonb).nope;
 "#), @"
-    error: column notation `.nope` applied to type `jsonb`, which is not a composite type
+    error: no field `nope` on type `jsonb`
       ╭▸ 
     3 │ select ('{}'::jsonb).nope;
       ╰╴                     ━━━━

@@ -13,15 +13,15 @@ select x from d;
 create table e () inherits (pg_class);
 select relname, nope3 from e;
 "), @"
-    error: column `nope` does not exist
+    error: cannot find column `nope`
       ╭▸ 
     4 │ select a, b, nope from c;
       ╰╴             ━━━━
-    error: relation `nope2` does not exist
+    error: cannot find relation `nope2`
       ╭▸ 
     5 │ create table d () inherits (nope2);
       ╰╴                            ━━━━━
-    error: column `nope3` does not exist
+    error: cannot find column `nope3`
       ╭▸ 
     8 │ select relname, nope3 from e;
       ╰╴                ━━━━━
@@ -44,15 +44,15 @@ create table p (a int);
 create table q (like s) inherits (p);
 select a, nope3 from q;
 "), @"
-    error: column `nope` does not exist
+    error: cannot find column `nope`
       ╭▸ 
     5 │ select a, b, c, nope from t;
       ╰╴                ━━━━
-    error: relation `nope2` does not exist
+    error: cannot find relation `nope2`
       ╭▸ 
     6 │ create table u (like nope2);
       ╰╴                     ━━━━━
-    error: column `nope3` does not exist
+    error: cannot find column `nope3`
        ╭▸ 
     13 │ select a, nope3 from q;
        ╰╴          ━━━━━
@@ -71,7 +71,7 @@ create table u (like itms);
       ╭▸ 
     4 │ create table t (like item);
       ╰╴                     ━━━━
-    error: relation `itms` does not exist
+    error: cannot find relation `itms`
       ╭▸ 
     5 │ create table u (like itms);
       │                      ━━━━
@@ -97,15 +97,15 @@ alter table child of ty;
 alter table child not of;
 alter table child of nope_type;
 "), @"
-    error: relation `nope` does not exist
+    error: cannot find relation `nope`
       ╭▸ 
     7 │ alter table child inherit nope;
       ╰╴                          ━━━━
-    error: relation `nope2` does not exist
+    error: cannot find relation `nope2`
       ╭▸ 
     8 │ alter table child no inherit nope2;
       ╰╴                             ━━━━━
-    error: type `nope_type` does not exist
+    error: cannot find type `nope_type`
        ╭▸ 
     11 │ alter table child of nope_type;
        ╰╴                     ━━━━━━━━━
@@ -137,11 +137,11 @@ drop table t cascade;
 select a from u;
 select a from v;
 "), @"
-    error: relation `u` does not exist
+    error: cannot find relation `u`
       ╭▸ 
     6 │ select a from u;
       ╰╴              ━
-    error: relation `v` does not exist
+    error: cannot find relation `v`
       ╭▸ 
     7 │ select a from v;
       ╰╴              ━
@@ -156,7 +156,7 @@ create table u () inherits (t);
 drop table t, u;
 select a from u;
 "), @"
-    error: relation `u` does not exist
+    error: cannot find relation `u`
       ╭▸ 
     5 │ select a from u;
       ╰╴              ━
@@ -202,11 +202,11 @@ drop table t;
 select a from u;
 select a from v;
 "), @"
-    error: relation `u` does not exist
+    error: cannot find relation `u`
        ╭▸ 
     12 │ select a from u;
        ╰╴              ━
-    error: relation `v` does not exist
+    error: cannot find relation `v`
        ╭▸ 
     13 │ select a from v;
        ╰╴              ━
@@ -399,41 +399,45 @@ alter table derived no inherit base;
 select f(derived) from derived;
 select f(more) from more;
 "), @"
-    error: column `j` does not exist
+    error: cannot find column `j`
        ╭▸ 
     20 │ select (more::base).j from more;
        ╰╴                    ━
-    error: argument 1 of `f` has type `other`, expected `base`
+    error: mismatched types for argument `$1` of `f`
        ╭▸ 
     21 │ select f(other) from other;
        │          ━━━━━
        │
+       ├ note: expected `base`, found `other`
        ╰ hint: consider adding explicit type casts
-    error: argument 1 of `f` has type `other`, expected `base`
+    error: mismatched types for argument `$1` of `f`
        ╭▸ 
     22 │ select f(null::other);
        │          ━━━━━━━━━━━
        │
+       ├ note: expected `base`, found `other`
        ╰ hint: consider adding explicit type casts
-    error: cannot cast type `derived[]` to `base[]`
+    error: cannot cast type `derived[]` to type `base[]`
        ╭▸ 
     23 │ select x::base[] from (select array[derived] as x from derived) s;
        ╰╴       ━━━━━━━━━
-    error: cannot cast type `base` to `derived`
+    error: cannot cast type `base` to type `derived`
        ╭▸ 
     24 │ select base::derived from base;
        ╰╴       ━━━━━━━━━━━━━
-    error: argument 1 of `f` has type `derived`, expected `base`
+    error: mismatched types for argument `$1` of `f`
        ╭▸ 
     27 │ select f(derived) from derived;
        │          ━━━━━━━
        │
+       ├ note: expected `base`, found `derived`
        ╰ hint: consider adding explicit type casts
-    error: argument 1 of `f` has type `more`, expected `base`
+    error: mismatched types for argument `$1` of `f`
        ╭▸ 
     28 │ select f(more) from more;
        │          ━━━━
        │
+       ├ note: expected `base`, found `more`
        ╰ hint: consider adding explicit type casts
     ");
 }
@@ -452,7 +456,7 @@ create table cv () inherits (v);
 create table pc
   partition of ft default;
 "), @"
-    error: column `b` does not exist
+    error: cannot find column `b`
       ╭▸ 
     5 │ select a, b from c;
       │           ━

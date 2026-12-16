@@ -9,15 +9,15 @@ create table t(a int unique, d int[]);
 insert into t(d[a], d[x:1]) values (1, 2);
 insert into t values (1, '{}') on conflict (a) do update set d[excluded.a] = 1, d[1:y] = 2;
 "), @"
-    error: column `a` does not exist
+    error: cannot find column `a`
       ╭▸ 
     3 │ insert into t(d[a], d[x:1]) values (1, 2);
       ╰╴                ━
-    error: column `x` does not exist
+    error: cannot find column `x`
       ╭▸ 
     3 │ insert into t(d[a], d[x:1]) values (1, 2);
       ╰╴                      ━
-    error: column `y` does not exist
+    error: cannot find column `y`
       ╭▸ 
     4 │ insert into t values (1, '{}') on conflict (a) do update set d[excluded.a] = 1, d[1:y] = 2;
       │                                                                                     ━
@@ -36,7 +36,7 @@ fn update_column_target_subscripts() {
 create table t(a int, d int[]);
 update t set d[a] = 1, d[x:1] = 2;
 "), @"
-    error: column `x` does not exist
+    error: cannot find column `x`
       ╭▸ 
     3 │ update t set d[a] = 1, d[x:1] = 2;
       │                          ━
@@ -57,17 +57,19 @@ create function g(x anynonarray) returns int language sql return 1;
 create table t (a int2vector, b oidvector);
 select f(a), f(b), g(a), g(b) from t;
 "), @"
-    error: argument 1 of `g` has type `int2vector`, expected `anynonarray`
+    error: mismatched types for argument `$1` of `g`
       ╭▸ 
     5 │ select f(a), f(b), g(a), g(b) from t;
       │                      ━
       │
+      ├ note: expected `anynonarray`, found `int2vector`
       ╰ hint: consider adding explicit type casts
-    error: argument 1 of `g` has type `oidvector`, expected `anynonarray`
+    error: mismatched types for argument `$1` of `g`
       ╭▸ 
     5 │ select f(a), f(b), g(a), g(b) from t;
       │                            ━
       │
+      ├ note: expected `anynonarray`, found `oidvector`
       ╰ hint: consider adding explicit type casts
     ");
 }
@@ -83,17 +85,19 @@ create function j(x oidvector) returns int language sql return 1;
 create table t (a int2vector, b oidvector, c int2[], d oid[]);
 select f(a), g(a), h(b), i(c), j(d) from t;
 "), @"
-    error: argument 1 of `i` has type `int2[]`, expected `int2vector`
+    error: mismatched types for argument `$1` of `i`
       ╭▸ 
     8 │ select f(a), g(a), h(b), i(c), j(d) from t;
       │                            ━
       │
+      ├ note: expected `int2vector`, found `int2[]`
       ╰ hint: consider adding explicit type casts
-    error: argument 1 of `j` has type `oid[]`, expected `oidvector`
+    error: mismatched types for argument `$1` of `j`
       ╭▸ 
     8 │ select f(a), g(a), h(b), i(c), j(d) from t;
       │                                  ━
       │
+      ├ note: expected `oidvector`, found `oid[]`
       ╰ hint: consider adding explicit type casts
     ");
 }
@@ -107,11 +111,12 @@ create function h(x "char") returns int language sql return 1;
 create table t (p point, l line, b box, s lseg, n name);
 select f(p[0]), f(l[0]), g(b[0]), g(s[0]), h(n[0]), f(n[0]) from t;
 "#), @"
-    error: argument 1 of `f` has type `char`, expected `float8`
+    error: mismatched types for argument `$1` of `f`
       ╭▸ 
     6 │ select f(p[0]), f(l[0]), g(b[0]), g(s[0]), h(n[0]), f(n[0]) from t;
       │                                                       ━━━━
       │
+      ├ note: expected `float8`, found `char`
       ╰ hint: consider adding explicit type casts
     ");
 }
@@ -123,11 +128,12 @@ create function f(x anyarray) returns int language sql return 1;
 create table t (p point);
 select f(p) from t;
 "), @"
-    error: argument 1 of `f` has type `point`, expected `anyarray`
+    error: mismatched types for argument `$1` of `f`
       ╭▸ 
     4 │ select f(p) from t;
       │          ━
       │
+      ├ note: expected `anyarray`, found `point`
       ╰ hint: consider adding explicit type casts
     ");
 }
@@ -140,11 +146,12 @@ create function g(x float8) returns int language sql return 1;
 create table t (p point);
 select f(p[0:1]), g(p[0:1]) from t;
 "), @"
-    error: argument 1 of `g` has type `point`, expected `float8`
+    error: mismatched types for argument `$1` of `g`
       ╭▸ 
     5 │ select f(p[0:1]), g(p[0:1]) from t;
       │                     ━━━━━━
       │
+      ├ note: expected `float8`, found `point`
       ╰ hint: consider adding explicit type casts
     ");
 }
@@ -157,11 +164,12 @@ create function g(x int2vector) returns int language sql return 1;
 create table t (a int2vector);
 select f(a[0:1]), g(a[0:1]) from t;
 "), @"
-    error: argument 1 of `g` has type `int2[]`, expected `int2vector`
+    error: mismatched types for argument `$1` of `g`
       ╭▸ 
     5 │ select f(a[0:1]), g(a[0:1]) from t;
       │                     ━━━━━━
       │
+      ├ note: expected `int2vector`, found `int2[]`
       ╰ hint: consider adding explicit type casts
     ");
 }
@@ -176,11 +184,12 @@ create function g(x int[]) returns int language sql return 1;
 create table t (a ints, b more_ints);
 select f(a[1]), f(b[1]), g(a[1:2]), g(b[1:2]), g(a[1]) from t;
 "), @"
-    error: argument 1 of `g` has type `int4`, expected `int4[]`
+    error: mismatched types for argument `$1` of `g`
       ╭▸ 
     7 │ select f(a[1]), f(b[1]), g(a[1:2]), g(b[1:2]), g(a[1]) from t;
       │                                                  ━━━━
       │
+      ├ note: expected `int4[]`, found `int4`
       ╰ hint: consider adding explicit type casts
     ");
 }
@@ -193,11 +202,12 @@ create function g(x int) returns int language sql return 1;
 create table t (j jsonb);
 select f(j['a']), f(j['a']['b']), g(j['a']), f(j['a':'b']) from t;
 "), @"
-    error: argument 1 of `g` has type `jsonb`, expected `int4`
+    error: mismatched types for argument `$1` of `g`
       ╭▸ 
     5 │ select f(j['a']), f(j['a']['b']), g(j['a']), f(j['a':'b']) from t;
       │                                     ━━━━━━
       │
+      ├ note: expected `int4`, found `jsonb`
       ╰ hint: consider adding explicit type casts
     ");
 }
@@ -216,11 +226,12 @@ create function g(x hstore) returns int language sql return 1;
 create table t (h hstore);
 select f(h['k']), g(h['k']) from t;
 "), @"
-    error: argument 1 of `g` has type `text`, expected `hstore`
+    error: mismatched types for argument `$1` of `g`
        ╭▸ 
     11 │ select f(h['k']), g(h['k']) from t;
        │                     ━━━━━━
        │
+       ├ note: expected `hstore`, found `text`
        ╰ hint: consider adding explicit type casts
     ");
 }
@@ -240,11 +251,12 @@ create function g(x int[]) returns int language sql return 1;
 create table u (a t);
 select f(a[1]), g(a[1:2]), f(a[1:2]) from u;
 "#), @"
-    error: argument 1 of `f` has type `int4[]`, expected `char`
+    error: mismatched types for argument `$1` of `f`
        ╭▸ 
     12 │ select f(a[1]), g(a[1:2]), f(a[1:2]) from u;
        │                              ━━━━━━
        │
+       ├ note: expected `char`, found `int4[]`
        ╰ hint: consider adding explicit type casts
     ");
 }
@@ -259,11 +271,12 @@ create function g(x int) returns int language sql return 1;
 create table u (a t);
 select f(a), g(a[0]) from u;
 "), @"
-    error: argument 1 of `f` has type `t`, expected `anyarray`
+    error: mismatched types for argument `$1` of `f`
       ╭▸ 
     7 │ select f(a), g(a[0]) from u;
       │          ━
       │
+      ├ note: expected `anyarray`, found `t`
       ╰ hint: consider adding explicit type casts
     ");
 }
@@ -275,11 +288,12 @@ create function f(x smallint) returns int language sql return 1;
 create table t (a int2vector, b oidvector);
 select f(a[0]), f(b[0]) from t;
 "), @"
-    error: argument 1 of `f` has type `oid`, expected `int2`
+    error: mismatched types for argument `$1` of `f`
       ╭▸ 
     4 │ select f(a[0]), f(b[0]) from t;
       │                   ━━━━
       │
+      ├ note: expected `int2`, found `oid`
       ╰ hint: consider adding explicit type casts
     ");
 }
@@ -304,23 +318,26 @@ select g(v[1]) from x;
 alter type t set (subscript = none);
 select g(v[1]) from x;
 "), @"
-    error: argument 1 of `g` has type `int4`, expected `text`
+    error: mismatched types for argument `$1` of `g`
        ╭▸ 
     10 │ select g(v[1]), g(v[1:2]) from x;
        │          ━━━━
        │
+       ├ note: expected `text`, found `int4`
        ╰ hint: consider adding explicit type casts
-    error: argument 1 of `g` has type `int4[]`, expected `text`
+    error: mismatched types for argument `$1` of `g`
        ╭▸ 
     10 │ select g(v[1]), g(v[1:2]) from x;
        │                   ━━━━━━
        │
+       ├ note: expected `text`, found `int4[]`
        ╰ hint: consider adding explicit type casts
-    error: argument 1 of `g` has type `int4`, expected `text`
+    error: mismatched types for argument `$1` of `g`
        ╭▸ 
     15 │ select g(v[1]) from x;
        │          ━━━━
        │
+       ├ note: expected `text`, found `int4`
        ╰ hint: consider adding explicit type casts
     ");
 }

@@ -11,7 +11,7 @@ select a, c, b from t;
 select * into u from nope;
 select x from u;
 "), @"
-    error: column `b` does not exist
+    error: cannot find column `b`
       ╭▸ 
     4 │ select a, c, b from t;
       │              ━
@@ -21,7 +21,7 @@ select x from u;
     4 - select a, c, b from t;
     4 + select a, c, a from t;
       ╰╴
-    error: relation `nope` does not exist
+    error: cannot find relation `nope`
       ╭▸ 
     5 │ select * into u from nope;
       ╰╴                     ━━━━
@@ -41,7 +41,7 @@ select z from v;
 create temp table w as table s;
 select a, nope2 from pg_temp.w;
 "), @"
-    error: column `a` does not exist
+    error: cannot find column `a`
       ╭▸ 
     4 │ select x, b, a from t;
       │              ━
@@ -51,15 +51,15 @@ select a, nope2 from pg_temp.w;
     4 - select x, b, a from t;
     4 + select x, b, x from t;
       ╰╴
-    error: relation `nope` does not exist
+    error: cannot find relation `nope`
       ╭▸ 
     5 │ create table u as select * from nope;
       ╰╴                                ━━━━
-    error: prepared statement `foo` does not exist
+    error: cannot find prepared statement `foo`
       ╭▸ 
     7 │ create table v as execute foo;
       ╰╴                          ━━━
-    error: column `nope2` does not exist
+    error: cannot find column `nope2`
        ╭▸ 
     10 │ select a, nope2 from pg_temp.w;
        ╰╴          ━━━━━
@@ -72,7 +72,7 @@ fn create_table_as_column_count_mismatch() {
 create table t (a, b) as select 1;
 create table u (a) as select 1, 2;
 "), @"
-    error: too many column names were specified
+    error: table `t` has 1 column but 2 column names were specified
       ╭▸ 
     2 │ create table t (a, b) as select 1;
       ╰╴                   ━

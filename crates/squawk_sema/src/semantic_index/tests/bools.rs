@@ -29,31 +29,31 @@ select 'maybe'::bool, 'o'::bool, '01'::bool, ''::boolean, bool 'nope';
     2 │ select 'maybe'::bool, 'o'::bool, '01'::bool, ''::boolean, bool 'nope';
       │        ━━━━━━━
       │
-      ╰ hint: expected one of `true`, `false`, `yes`, `no`, `on`, `off`, `1`, or `0`
+      ╰ note: expected one of `true`, `false`, `yes`, `no`, `on`, `off`, `1`, or `0`
     error: invalid input value `o` for type `bool`
       ╭▸ 
     2 │ select 'maybe'::bool, 'o'::bool, '01'::bool, ''::boolean, bool 'nope';
       │                       ━━━
       │
-      ╰ hint: expected one of `true`, `false`, `yes`, `no`, `on`, `off`, `1`, or `0`
+      ╰ note: expected one of `true`, `false`, `yes`, `no`, `on`, `off`, `1`, or `0`
     error: invalid input value `01` for type `bool`
       ╭▸ 
     2 │ select 'maybe'::bool, 'o'::bool, '01'::bool, ''::boolean, bool 'nope';
       │                                  ━━━━
       │
-      ╰ hint: expected one of `true`, `false`, `yes`, `no`, `on`, `off`, `1`, or `0`
+      ╰ note: expected one of `true`, `false`, `yes`, `no`, `on`, `off`, `1`, or `0`
     error: invalid input value `` for type `bool`
       ╭▸ 
     2 │ select 'maybe'::bool, 'o'::bool, '01'::bool, ''::boolean, bool 'nope';
       │                                              ━━
       │
-      ╰ hint: expected one of `true`, `false`, `yes`, `no`, `on`, `off`, `1`, or `0`
+      ╰ note: expected one of `true`, `false`, `yes`, `no`, `on`, `off`, `1`, or `0`
     error: invalid input value `nope` for type `bool`
       ╭▸ 
     2 │ select 'maybe'::bool, 'o'::bool, '01'::bool, ''::boolean, bool 'nope';
       │                                                                ━━━━━━
       │
-      ╰ hint: expected one of `true`, `false`, `yes`, `no`, `on`, `off`, `1`, or `0`
+      ╰ note: expected one of `true`, `false`, `yes`, `no`, `on`, `off`, `1`, or `0`
     ");
 }
 
@@ -98,13 +98,13 @@ select * from t where 'flase' <> a;
     3 │ select * from t where a = 'maybe';
       │                           ━━━━━━━
       │
-      ╰ hint: expected one of `true`, `false`, `yes`, `no`, `on`, `off`, `1`, or `0`
+      ╰ note: expected one of `true`, `false`, `yes`, `no`, `on`, `off`, `1`, or `0`
     error: invalid input value `nah` for type `bool`
       ╭▸ 
     4 │ select * from t where a in ('yes', 'nah');
       │                                    ━━━━━
       │
-      ╰ hint: expected one of `true`, `false`, `yes`, `no`, `on`, `off`, `1`, or `0`
+      ╰ note: expected one of `true`, `false`, `yes`, `no`, `on`, `off`, `1`, or `0`
     error: invalid input value `flase` for type `bool`
       ╭▸ 
     5 │ select * from t where 'flase' <> a;
@@ -129,6 +129,6 @@ select 'x'::d;
     3 │ select 'x'::d;
       │        ━━━
       │
-      ╰ hint: expected one of `true`, `false`, `yes`, `no`, `on`, `off`, `1`, or `0`
+      ╰ note: expected one of `true`, `false`, `yes`, `no`, `on`, `off`, `1`, or `0`
     ");
 }

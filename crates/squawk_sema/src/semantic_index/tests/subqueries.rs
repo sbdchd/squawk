@@ -42,63 +42,63 @@ create table d3 (
 select (select 1) from t where a in (select 1) and exists(select 1);
 create policy pol on t using (a in (select 1));
 "), @"
-    error: cannot use subquery in `call` argument
+    error: subqueries are not allowed in `call` arguments
       ╭▸ 
     9 │ call p((select 1));
       ╰╴        ━━━━━━━━
-    error: cannot use subquery in `default` expression
+    error: subqueries are not allowed in `default` expressions
        ╭▸ 
     10 │ create function f(x int default (select 1)) returns int
        ╰╴                                 ━━━━━━━━
-    error: cannot use subquery in `default` expression
+    error: subqueries are not allowed in `default` expressions
        ╭▸ 
     13 │ create table d (a int default (select 1));
        ╰╴                               ━━━━━━━━
-    error: cannot use subquery in check constraint
+    error: subqueries are not allowed in check constraints
        ╭▸ 
     14 │ create table c (a int check (a > (select 1)));
        ╰╴                                  ━━━━━━━━
-    error: cannot use subquery in column generation expression
+    error: subqueries are not allowed in column generation expressions
        ╭▸ 
     17 │   b int generated always as ((select 1)) stored
        ╰╴                              ━━━━━━━━
-    error: cannot use subquery in index expression
+    error: subqueries are not allowed in index expressions
        ╭▸ 
     19 │ create index on t ((a + (select 1)));
        ╰╴                         ━━━━━━━━
-    error: cannot use subquery in index predicate
+    error: subqueries are not allowed in index predicates
        ╭▸ 
     20 │ create index on t (a) where exists(select 1);
        ╰╴                                   ━━━━━━━━
-    error: cannot use subquery in transform expression
+    error: subqueries are not allowed in transform expressions
        ╭▸ 
     21 │ alter table t alter column b type bigint using (select 1);
        ╰╴                                                ━━━━━━━━
-    error: cannot use subquery in `execute` parameter
+    error: subqueries are not allowed in `execute` parameters
        ╭▸ 
     24 │ execute s((select 1));
        ╰╴           ━━━━━━━━
-    error: cannot use subquery in check constraint
+    error: subqueries are not allowed in check constraints
        ╭▸ 
     25 │ create domain dm as int check (value > (select 1));
        ╰╴                                        ━━━━━━━━
-    error: cannot use subquery in partition key expression
+    error: subqueries are not allowed in partition key expressions
        ╭▸ 
     26 │ create table pt (a int) partition by range ((a + (select 1)));
        ╰╴                                                  ━━━━━━━━
-    error: cannot use subquery in partition bound
+    error: subqueries are not allowed in partition bounds
        ╭▸ 
     30 │   for values from ((select 1)) to (10);
        ╰╴                    ━━━━━━━━
-    error: cannot use subquery in `default` expression
+    error: subqueries are not allowed in `default` expressions
        ╭▸ 
     31 │ create table d2 (a int default (1 + (select (select 1))));
        ╰╴                                     ━━━━━━━━━━━━━━━━━
-    error: cannot use subquery in check constraint
+    error: subqueries are not allowed in check constraints
        ╭▸ 
     33 │   a int check (a = any(select 1)),
        ╰╴                       ━━━━━━━━
-    error: cannot use subquery in check constraint
+    error: subqueries are not allowed in check constraints
        ╭▸ 
     34 │   b int check (b = any(array(select 1)))
        ╰╴                             ━━━━━━━━
@@ -138,71 +138,71 @@ select (select a from t), array(select b from t), exists(select a, b from t);
 update t set (a, b) = (select 1, 2);
 select (select * from nope), 1 in (select * from nope);
 "), @"
-    error: subquery must return only one column
+    error: subquery has 2 columns but 1 was expected
       ╭▸ 
     6 │ select (select 1, 2);
       ╰╴        ━━━━━━━━━━━
-    error: subquery has too many columns
+    error: subquery has 2 columns but 1 was expected
       ╭▸ 
     7 │ select 1 in (select 1, 2);
       ╰╴             ━━━━━━━━━━━
-    error: subquery has too many columns
+    error: subquery has 2 columns but 1 was expected
       ╭▸ 
     8 │ select 1 not in (select 1, 2);
       ╰╴                 ━━━━━━━━━━━
-    error: subquery has too many columns
+    error: subquery has 2 columns but 1 was expected
       ╭▸ 
     9 │ select 1 = any(select 1, 2);
       ╰╴               ━━━━━━━━━━━
-    error: subquery has too many columns
+    error: subquery has 2 columns but 1 was expected
        ╭▸ 
     10 │ select 1 < all(select 1, 2);
        ╰╴               ━━━━━━━━━━━
-    error: subquery has too many columns
+    error: subquery has 3 columns but 2 were expected
        ╭▸ 
     11 │ select (1, 2) in (select 1, 2, 3);
        ╰╴                  ━━━━━━━━━━━━━━
-    error: subquery has too few columns
+    error: subquery has 2 columns but 3 were expected
        ╭▸ 
     12 │ select (1, 2, 3) in (select 1, 2);
        ╰╴                     ━━━━━━━━━━━
-    error: subquery has too many columns
+    error: subquery has 3 columns but 2 were expected
        ╭▸ 
     13 │ select (1, 2) = (select 1, 2, 3);
        ╰╴                 ━━━━━━━━━━━━━━
-    error: subquery has too few columns
+    error: subquery has 1 column but 2 were expected
        ╭▸ 
     14 │ select (1, 2) = any(select 1);
        ╰╴                    ━━━━━━━━
-    error: subquery must return only one column
+    error: subquery has 2 columns but 1 was expected
        ╭▸ 
     15 │ select array(select 1, 2);
        ╰╴             ━━━━━━━━━━━
-    error: subquery must return only one column
+    error: subquery has 2 columns but 1 was expected
        ╭▸ 
     16 │ select (select 1, 2) = (1, 2);
        ╰╴        ━━━━━━━━━━━
-    error: subquery must return only one column
+    error: subquery has 2 columns but 1 was expected
        ╭▸ 
     17 │ select 1 = (select 1, 2);
        ╰╴            ━━━━━━━━━━━
-    error: subquery must return only one column
+    error: subquery has 2 columns but 1 was expected
        ╭▸ 
     18 │ select (1, 2) is distinct from (select 1, 2);
        ╰╴                                ━━━━━━━━━━━
-    error: subquery has too many columns
+    error: subquery has 2 columns but 1 was expected
        ╭▸ 
     19 │ select row(1) = (select 1, 2);
        ╰╴                 ━━━━━━━━━━━
-    error: subquery must return only one column
+    error: subquery has 2 columns but 1 was expected
        ╭▸ 
     20 │ select 1 in ((select 1, 2), 3);
        ╰╴              ━━━━━━━━━━━
-    error: relation `nope` does not exist
+    error: cannot find relation `nope`
        ╭▸ 
     30 │ select (select * from nope), 1 in (select * from nope);
        ╰╴                      ━━━━
-    error: relation `nope` does not exist
+    error: cannot find relation `nope`
        ╭▸ 
     30 │ select (select * from nope), 1 in (select * from nope);
        ╰╴                                                 ━━━━

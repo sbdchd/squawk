@@ -19,15 +19,15 @@ create rule r as on update to t
 create rule r2 as on insert to t do instead nothing;
 create rule r3 as on delete to t do instead delete from log where a = old.a;
 "), @"
-    error: column `new.zz` does not exist
+    error: cannot find column `new.zz`
       ╭▸ 
     5 │   where new.a > old.b and new.zz = 1
       ╰╴                              ━━
-    error: `insert` has more expressions than target columns
+    error: `insert` has 2 expressions but 1 target column
       ╭▸ 
     7 │     insert into log values (new.a, old.zz);
       ╰╴                                   ━━━━━━
-    error: column `old.zz` does not exist
+    error: cannot find column `old.zz`
       ╭▸ 
     7 │     insert into log values (new.a, old.zz);
       ╰╴                                       ━━
@@ -41,11 +41,11 @@ create rule r as on insert to missing_table do instead nothing;
 create table t (a int);
 create rule r as on insert to t do instead insert into missing_log values (new.a);
 "), @"
-    error: relation `missing_table` does not exist
+    error: cannot find relation `missing_table`
       ╭▸ 
     2 │ create rule r as on insert to missing_table do instead nothing;
       ╰╴                              ━━━━━━━━━━━━━
-    error: relation `missing_log` does not exist
+    error: cannot find relation `missing_log`
       ╭▸ 
     4 │ create rule r as on insert to t do instead insert into missing_log values (new.a);
       ╰╴                                                       ━━━━━━━━━━━
@@ -58,10 +58,13 @@ fn create_rule_where_unqualified_column() {
 create table t (a int);
 create rule r as on update to t where a > 1 do instead nothing;
 "), @"
-    error: column reference `a` is ambiguous
+    error: column `a` is ambiguous
       ╭▸ 
     3 │ create rule r as on update to t where a > 1 do instead nothing;
-      ╰╴                                      ━
+      │                                       ━
+      │
+      ├ note: `a` could refer to `old.a`
+      ╰ note: `a` could also refer to `new.a`
     ");
 }
 
@@ -72,7 +75,7 @@ create table t (a int);
 create table log (b int);
 create rule r as on insert to t do also insert into log values (a);
 "), @"
-    error: column `a` does not exist
+    error: cannot find column `a`
       ╭▸ 
     4 │ create rule r as on insert to t do also insert into log values (a);
       ╰╴                                                                ━
@@ -140,11 +143,11 @@ drop rule if exists r on missing_table;
 drop rule r on missing_table;
 create rule r as on insert to t do instead nothing;
 "), @"
-    error: rule `r` does not exist
+    error: cannot find rule `r`
       ╭▸ 
     5 │ drop rule r on t;
       ╰╴          ━
-    error: relation `missing_table` does not exist
+    error: cannot find relation `missing_table`
       ╭▸ 
     8 │ drop rule r on missing_table;
       ╰╴               ━━━━━━━━━━━━━
@@ -180,15 +183,15 @@ drop rule r3 on t;
       ╭▸ 
     5 │ alter rule r on t rename to r2;
       ╰╴                            ━━
-    error: rule `r` does not exist
+    error: cannot find rule `r`
       ╭▸ 
     7 │ alter rule r on t rename to r4;
       ╰╴           ━
-    error: rule `missing` does not exist
+    error: cannot find rule `missing`
       ╭▸ 
     8 │ alter rule missing on t rename to r5;
       ╰╴           ━━━━━━━
-    error: relation `missing_table` does not exist
+    error: cannot find relation `missing_table`
       ╭▸ 
     9 │ alter rule r on missing_table rename to r6;
       ╰╴                ━━━━━━━━━━━━━
@@ -207,7 +210,7 @@ alter table t enable replica rule r;
 alter table t disable rule missing;
 alter table if exists missing_table disable rule r;
 "), @"
-    error: rule `missing` does not exist
+    error: cannot find rule `missing`
       ╭▸ 
     8 │ alter table t disable rule missing;
       ╰╴                           ━━━━━━━
@@ -241,7 +244,7 @@ alter rule "_RETURN" on m rename to r;
       ╭▸ 
     9 │ drop rule "_RETURN" on m;
       ╰╴          ━━━━━━━━━
-    error: rule `_RETURN` does not exist
+    error: cannot find rule `_RETURN`
        ╭▸ 
     10 │ drop rule "_RETURN" on t;
        ╰╴          ━━━━━━━━━
@@ -297,11 +300,14 @@ create rule r2 as on delete to t where a < 100 do instead nothing;
 create rule r3 as on update to t where a < 100 do instead nothing;
 create rule r4 as on insert to t where old.a < 100 do instead nothing;
 "), @"
-    error: column reference `a` is ambiguous
+    error: column `a` is ambiguous
       ╭▸ 
     6 │ create rule r3 as on update to t where a < 100 do instead nothing;
-      ╰╴                                       ━
-    error: missing `from` clause entry for table `old`
+      │                                        ━
+      │
+      ├ note: `a` could refer to `old.a`
+      ╰ note: `a` could also refer to `new.a`
+    error: table `old` is not in the `from` clause
       ╭▸ 
     7 │ create rule r4 as on insert to t where old.a < 100 do instead nothing;
       ╰╴                                       ━━━
@@ -317,7 +323,7 @@ create table log (a int, b text);
 create rule r as on update to v do also insert into log values (new.*);
 create rule r2 as on update to v do also insert into log values (old.*, 1);
 "), @"
-    error: `insert` has more expressions than target columns
+    error: `insert` has 3 expressions but 2 target columns
       ╭▸ 
     6 │ create rule r2 as on update to v do also insert into log values (old.*, 1);
       ╰╴                                                                        ━

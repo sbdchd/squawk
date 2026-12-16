@@ -15,25 +15,27 @@ create function h(x int) returns int language sql return 2;
 create table t (a posint, b small, c int, d text);
 select f(a), f(b), g(a), g(b), h(a), h(c), h(d) from t;
 "), @"
-    error: argument 1 of `g` has type `posint`, expected `text`
+    error: mismatched types for argument `$1` of `g`
        ╭▸ 
     10 │ select f(a), f(b), g(a), g(b), h(a), h(c), h(d) from t;
        │                      ━
        │
+       ├ note: expected `text`, found `posint`
        ╰ hint: consider adding explicit type casts
-    error: argument 1 of `g` has type `small`, expected `text`
+    error: mismatched types for argument `$1` of `g`
        ╭▸ 
     10 │ select f(a), f(b), g(a), g(b), h(a), h(c), h(d) from t;
        │                            ━
        │
+       ├ note: expected `text`, found `small`
        ╰ hint: consider adding explicit type casts
-    error: function `h(text)` does not exist
+    error: cannot find function `h(text)`
        ╭▸ 
     10 │ select f(a), f(b), g(a), g(b), h(a), h(c), h(d) from t;
        │                                            ━
        │
-       ├ note: `h(posint)` expects `posint` for argument 1, found `text`
-       ├ note: `h(int4)` expects `int4` for argument 1, found `text`
+       ├ note: `h(posint)` expects `posint` for argument `$1`, found `text`
+       ├ note: `h(int4)` expects `int4` for argument `$1`, found `text`
        ╰ hint: consider adding explicit type casts
     ");
 }
@@ -48,11 +50,12 @@ create function g(x dtext) returns int language sql return 1;
 create table t (a int, b varchar, c text);
 select f('x'), g(a), g(b), g(c) from t;
 "), @"
-    error: argument 1 of `g` has type `int4`, expected `dtext`
+    error: mismatched types for argument `$1` of `g`
       ╭▸ 
     7 │ select f('x'), g(a), g(b), g(c) from t;
       │                  ━
       │
+      ├ note: expected `dtext`, found `int4`
       ╰ hint: consider adding explicit type casts
     ");
 }
@@ -65,27 +68,27 @@ create domain e as int check (nope > 0) default nope() collate nope;
 create domain f as int primary key;
 create domain g as int references t(a);
 "#), @r#"
-    error: collations are not supported by type `int4`
+    error: type `int4` does not support collations
       ╭▸ 
     2 │ create domain d as int constraint positive check (value > 0) not null default 1 collate "C";
       ╰╴                                                                                ━━━━━━━━━━━
-    error: column `nope` does not exist
+    error: cannot find column `nope`
       ╭▸ 
     3 │ create domain e as int check (nope > 0) default nope() collate nope;
       ╰╴                              ━━━━
-    error: function `nope()` does not exist
+    error: cannot find function `nope()`
       ╭▸ 
     3 │ create domain e as int check (nope > 0) default nope() collate nope;
       ╰╴                                                ━━━━
-    error: collation `nope` does not exist
+    error: cannot find collation `nope`
       ╭▸ 
     3 │ create domain e as int check (nope > 0) default nope() collate nope;
       ╰╴                                                               ━━━━
-    error: primary key constraints not possible for domains
+    error: domains cannot have primary key constraints
       ╭▸ 
     4 │ create domain f as int primary key;
       ╰╴                       ━━━━━━━━━━━
-    error: foreign key constraints not possible for domains
+    error: domains cannot have foreign key constraints
       ╭▸ 
     5 │ create domain g as int references t(a);
       ╰╴                       ━━━━━━━━━━━━━━━
@@ -126,19 +129,19 @@ alter domain d drop constraint c;
 alter domain d drop constraint c2;
 alter domain nope drop constraint c;
 "), @"
-    error: constraint `d_check` does not exist
+    error: cannot find constraint `d_check`
       ╭▸ 
     4 │ alter domain d drop constraint d_check;
       ╰╴                               ━━━━━━━
-    error: constraint `nope` does not exist
+    error: cannot find constraint `nope`
       ╭▸ 
     9 │ alter domain d validate constraint nope;
       ╰╴                                   ━━━━
-    error: constraint `c` does not exist
+    error: cannot find constraint `c`
        ╭▸ 
     11 │ alter domain d drop constraint c;
        ╰╴                               ━
-    error: type `nope` does not exist
+    error: cannot find type `nope`
        ╭▸ 
     13 │ alter domain nope drop constraint c;
        ╰╴             ━━━━
@@ -155,7 +158,7 @@ alter domain d set not null;
 alter domain d drop not null;
 alter domain d drop constraint d_not_null;
 "), @"
-    error: constraint `d_not_null` does not exist
+    error: cannot find constraint `d_not_null`
       ╭▸ 
     7 │ alter domain d drop constraint d_not_null;
       ╰╴                               ━━━━━━━━━━
@@ -177,7 +180,7 @@ alter domain e owner to nope;
 alter domain e set default nope();
 alter domain e drop default;
 "), @"
-    error: type `d` does not exist
+    error: cannot find type `d`
       ╭▸ 
     5 │ select 1::d;
       │           ━
@@ -191,15 +194,15 @@ alter domain e drop default;
       ╭▸ 
     8 │ alter domain e rename to f;
       ╰╴                         ━
-    error: schema `nope` does not exist
+    error: cannot find schema `nope`
       ╭▸ 
     9 │ alter domain e set schema nope;
       ╰╴                          ━━━━
-    error: role `nope` does not exist
+    error: cannot find role `nope`
        ╭▸ 
     10 │ alter domain e owner to nope;
        ╰╴                        ━━━━
-    error: function `nope()` does not exist
+    error: cannot find function `nope()`
        ╭▸ 
     11 │ alter domain e set default nope();
        ╰╴                           ━━━━
@@ -215,7 +218,7 @@ alter domain d set schema s;
 select 1::d;
 select 1::s.d;
 "), @"
-    error: type `d` does not exist
+    error: cannot find type `d`
       ╭▸ 
     5 │ select 1::d;
       ╰╴          ━
@@ -232,7 +235,7 @@ rollback;
 select 1::d;
 select 1::e;
 "), @"
-    error: type `e` does not exist
+    error: cannot find type `e`
       ╭▸ 
     7 │ select 1::e;
       │           ━

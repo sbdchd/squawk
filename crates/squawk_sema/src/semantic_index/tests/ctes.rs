@@ -11,7 +11,7 @@ fn cte_unknown_column() {
 with t as (select 1 a)
 select a, b from t;
 "), @"
-    error: column `b` does not exist
+    error: cannot find column `b`
       ╭▸ 
     3 │ select a, b from t;
       │           ━
@@ -38,7 +38,7 @@ fn cte_column_list_renames() {
 with t(x, y) as (select 1 a, 2 b)
 select x, y, a from t;
 "), @"
-    error: column `a` does not exist
+    error: cannot find column `a`
       ╭▸ 
     3 │ select x, y, a from t;
       │              ━
@@ -57,7 +57,7 @@ fn recursive_cte() {
 with recursive t(n) as (select 1 union all select n + 1 from t where n < 10)
 select n, m from t;
 "), @"
-    error: column `m` does not exist
+    error: cannot find column `m`
       ╭▸ 
     3 │ select n, m from t;
       │           ━
@@ -76,11 +76,11 @@ fn recursive_cte_columns_from_non_recursive_term() {
 with recursive t as (select 1 as n union all select n + 1 from t where nope < 10)
 select n, m from t;
 "), @"
-    error: column `nope` does not exist
+    error: cannot find column `nope`
       ╭▸ 
     2 │ with recursive t as (select 1 as n union all select n + 1 from t where nope < 10)
       ╰╴                                                                       ━━━━
-    error: column `m` does not exist
+    error: cannot find column `m`
       ╭▸ 
     3 │ select n, m from t;
       │           ━
@@ -103,7 +103,7 @@ with recursive t as (
 )
 select n, x from t;
 "), @"
-    error: column `x` does not exist
+    error: cannot find column `x`
       ╭▸ 
     7 │ select n, x from t;
       │           ━
@@ -122,7 +122,7 @@ fn recursive_cte_parenthesized_body() {
 with recursive t as ((select 1 as n union all select n + 1 from t where nope < 10))
 select n from t;
 "), @"
-    error: column `nope` does not exist
+    error: cannot find column `nope`
       ╭▸ 
     2 │ with recursive t as ((select 1 as n union all select n + 1 from t where nope < 10))
       ╰╴                                                                        ━━━━
@@ -135,7 +135,7 @@ fn cte_parenthesized_body() {
 with t as (((select 1 a)))
 select a, b from t;
 "), @"
-    error: column `b` does not exist
+    error: cannot find column `b`
       ╭▸ 
     3 │ select a, b from t;
       │           ━
@@ -156,15 +156,15 @@ search depth first by n, m set ord
 cycle n, x set is_cycle using path
 select n, ord, is_cycle, path, z from t;
 "), @"
-    error: column `m` does not exist
+    error: cannot find column `m`
       ╭▸ 
     3 │ search depth first by n, m set ord
       ╰╴                         ━
-    error: column `x` does not exist
+    error: cannot find column `x`
       ╭▸ 
     4 │ cycle n, x set is_cycle using path
       ╰╴         ━
-    error: column `z` does not exist
+    error: cannot find column `z`
       ╭▸ 
     5 │ select n, ord, is_cycle, path, z from t;
       │                                ━
@@ -189,11 +189,11 @@ select * from t;
 with a as (select 1 id), b as (select 2 id)
 select id from (select * from a join b using (id)) s;
 "), @"
-    error: column reference `a` is ambiguous
+    error: column `a` is ambiguous
       ╭▸ 
     3 │ select a from t;
       ╰╴       ━
-    error: column reference `a` is ambiguous
+    error: column `a` is ambiguous
       ╭▸ 
     5 │ select t.a from t;
       ╰╴         ━
@@ -207,11 +207,11 @@ with x as (select 1), x as (select 2) select 1;
 with recursive x as (select 1), x as (select 2) select 1;
 with x as (select 1) select 1 from (with x as (select 2) select 1) s;
 "), @"
-    error: `with` query name `x` specified more than once
+    error: `with` query `x` specified more than once
       ╭▸ 
     2 │ with x as (select 1), x as (select 2) select 1;
       ╰╴                      ━
-    error: `with` query name `x` specified more than once
+    error: `with` query `x` specified more than once
       ╭▸ 
     3 │ with recursive x as (select 1), x as (select 2) select 1;
       ╰╴                                ━
@@ -226,15 +226,15 @@ with recursive r (n, m) as (select 1 union all select n + 1 from r) select * fro
 with x (a) as (select 1, 2) select * from x;
 with x (a, b) as (select * from missing) select * from x;
 "), @"
-    error: `with` query `x` has 1 column available but 2 columns specified
+    error: `with` query `x` has 1 column but 2 column names were specified
       ╭▸ 
     2 │ with x (a, b) as (select 1) select * from x;
       ╰╴           ━
-    error: `with` query `r` has 1 column available but 2 columns specified
+    error: `with` query `r` has 1 column but 2 column names were specified
       ╭▸ 
     3 │ with recursive r (n, m) as (select 1 union all select n + 1 from r) select * from r;
       ╰╴                     ━
-    error: relation `missing` does not exist
+    error: cannot find relation `missing`
       ╭▸ 
     5 │ with x (a, b) as (select * from missing) select * from x;
       ╰╴                                ━━━━━━━
@@ -249,7 +249,7 @@ select ordrs.id from orders;
 with orders as (select 1 id)
 select (select ordrs.id) from orders;
 "), @"
-    error: missing `from` clause entry for table `ordrs`
+    error: table `ordrs` is not in the `from` clause
       ╭▸ 
     3 │ select ordrs.id from orders;
       │        ━━━━━
@@ -258,7 +258,7 @@ select (select ordrs.id) from orders;
       ╭╴
     3 │ select orders.id from orders;
       ╰╴          +
-    error: missing `from` clause entry for table `ordrs`
+    error: table `ordrs` is not in the `from` clause
       ╭▸ 
     5 │ select (select ordrs.id) from orders;
       │                ━━━━━
@@ -278,11 +278,11 @@ select orders.id from (orders join items using (id)) as orders_items;
 with orders as (select 1 id)
 select orders.id from orders as orders2;
 "), @"
-    error: missing `from` clause entry for table `orders`
+    error: table `orders` is not in the `from` clause
       ╭▸ 
     3 │ select orders.id from (orders join items using (id)) as orders_items;
       ╰╴       ━━━━━━
-    error: missing `from` clause entry for table `orders`
+    error: table `orders` is not in the `from` clause
       ╭▸ 
     5 │ select orders.id from orders as orders2;
       ╰╴       ━━━━━━
@@ -300,7 +300,7 @@ b as (
 )
 select * from a;
 "), @"
-    error: relation `b` does not exist
+    error: cannot find relation `b`
       ╭▸ 
     3 │   select * from b
       │                 ━
@@ -320,7 +320,7 @@ with t as (
 )
 select * from t;
 "), @"
-    error: relation `t` does not exist
+    error: cannot find relation `t`
       ╭▸ 
     3 │   select 1 x union all select x + 1 from t where x < 3
       │                                          ━
@@ -346,7 +346,7 @@ b as (
 )
 select * from a;
 "), @"
-    error: relation `b` does not exist
+    error: cannot find relation `b`
       ╭▸ 
     4 │     select * from b
       │                   ━
@@ -369,7 +369,7 @@ b as (
 )
 select * from a;
 "), @"
-    error: relation `b` does not exist
+    error: cannot find relation `b`
       ╭▸ 
     3 │   select * from public.b
       ╰╴                       ━
@@ -387,7 +387,7 @@ bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb_two as (
 )
 select * from a;
 "), @"
-    error: relation `bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb` does not exist
+    error: cannot find relation `bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb`
       ╭▸ 
     3 │   select * from bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb_one
       │                 ━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━
@@ -443,17 +443,19 @@ with recursive r (n) as (
 )
 select * from r;
 "), @"
-    error: recursive query `r` column 1 has type `int4` in non-recursive term but type `int8` overall
+    error: mismatched types for column 1 of recursive query `r`
       ╭▸ 
     3 │   select 1::int
       │          ━━━━━━
       │
+      ├ note: expected `int8`, found `int4` in the non-recursive term
       ╰ hint: cast the output of the non-recursive term to the overall type
-    error: recursive query `r` column 1 has type `int4` in non-recursive term but type `numeric` overall
+    error: mismatched types for column 1 of recursive query `r`
        ╭▸ 
     15 │   select 1
        │          ━
        │
+       ├ note: expected `numeric`, found `int4` in the non-recursive term
        ╰ hint: cast the output of the non-recursive term to the overall type
     ");
 }
@@ -535,7 +537,7 @@ with recursive a as (
 cycle b set c using p
 select x from (select * from a) s (x, y);
 "), @"
-    error: table `s` has 1 column available but 2 columns specified
+    error: table `s` has 1 column but 2 column names were specified
        ╭▸ 
     27 │ select x from (select * from a) s (x, y);
        ╰╴                                      ━

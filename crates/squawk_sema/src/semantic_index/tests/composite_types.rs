@@ -11,11 +11,11 @@ comment on column address.city is 'x';
 comment on column address.street is 'x';
 comment on column mood.happy is 'x';
 "), @"
-    error: column `street` does not exist
+    error: cannot find column `street`
       ╭▸ 
     5 │ comment on column address.street is 'x';
       ╰╴                          ━━━━━━
-    error: relation `mood` does not exist
+    error: cannot find relation `mood`
       ╭▸ 
     6 │ comment on column mood.happy is 'x';
       ╰╴                  ━━━━
@@ -63,7 +63,7 @@ select a, b from x;
       │            ━
       │
       ╰ hint: use `alter ... cascade` to alter the typed tables too
-    error: column `c` does not exist
+    error: cannot find column `c`
       ╭▸ 
     9 │ select c from x;
       │        ━
@@ -73,7 +73,7 @@ select a, b from x;
     9 - select c from x;
     9 + select a from x;
       ╰╴
-    error: column `a` does not exist
+    error: cannot find column `a`
        ╭▸ 
     14 │ select a, b from x;
        │        ━
@@ -82,7 +82,7 @@ select a, b from x;
        ╭╴
     14 │ select a2, b from x;
        ╰╴        +
-    error: column `b` does not exist
+    error: cannot find column `b`
        ╭▸ 
     14 │ select a, b from x;
        │           ━
@@ -116,7 +116,7 @@ alter type t add attribute c int;
       │            ━
       │
       ╰ hint: use `alter ... cascade` to alter the typed tables too
-    error: column `b` does not exist
+    error: cannot find column `b`
       ╭▸ 
     8 │ select b from y;
       │        ━
@@ -139,11 +139,12 @@ select g(a) from x;
 alter type t alter attribute a type text cascade;
 select g(a) from x;
 "), @"
-    error: argument 1 of `g` has type `text`, expected `int4`
+    error: mismatched types for argument `$1` of `g`
       ╭▸ 
     7 │ select g(a) from x;
       │          ━
       │
+      ├ note: expected `int4`, found `text`
       ╰ hint: consider adding explicit type casts
     ");
 }
@@ -161,11 +162,11 @@ alter type t add attribute a int;
 alter type t alter attribute a type text, alter attribute nope type int;
 alter type t add attribute d nope_type;
 "), @"
-    error: column `b` does not exist
+    error: cannot find column `b`
       ╭▸ 
     5 │ select (null::t).b;
       ╰╴                 ━
-    error: column `b` does not exist
+    error: cannot find column `b`
       ╭▸ 
     6 │ alter type t drop attribute b;
       ╰╴                            ━
@@ -173,11 +174,11 @@ alter type t add attribute d nope_type;
       ╭▸ 
     8 │ alter type t add attribute a int;
       ╰╴                           ━
-    error: column `nope` does not exist
+    error: cannot find column `nope`
       ╭▸ 
     9 │ alter type t alter attribute a type text, alter attribute nope type int;
       ╰╴                                                          ━━━━
-    error: type `nope_type` does not exist
+    error: cannot find type `nope_type`
        ╭▸ 
     10 │ alter type t add attribute d nope_type;
        ╰╴                             ━━━━━━━━━
@@ -193,11 +194,12 @@ select g((null::t).a);
 alter type t alter attribute a set data type text;
 select g((null::t).a);
 "), @"
-    error: argument 1 of `g` has type `int4`, expected `text`
+    error: mismatched types for argument `$1` of `g`
       ╭▸ 
     4 │ select g((null::t).a);
       │          ━━━━━━━━━━━
       │
+      ├ note: expected `text`, found `int4`
       ╰ hint: consider adding explicit type casts
     ");
 }
@@ -212,7 +214,7 @@ select (null::t).a;
 alter type t rename attribute x to b;
 alter type t rename attribute nope to y;
 "), @"
-    error: column `a` does not exist
+    error: cannot find column `a`
       ╭▸ 
     5 │ select (null::t).a;
       ╰╴                 ━
@@ -220,7 +222,7 @@ alter type t rename attribute nope to y;
       ╭▸ 
     6 │ alter type t rename attribute x to b;
       ╰╴                                   ━
-    error: column `nope` does not exist
+    error: cannot find column `nope`
       ╭▸ 
     7 │ alter type t rename attribute nope to y;
       ╰╴                              ━━━━
@@ -237,7 +239,7 @@ rollback;
 select (null::t).a;
 select (null::t).b;
 "), @"
-    error: column `b` does not exist
+    error: cannot find column `b`
       ╭▸ 
     7 │ select (null::t).b;
       ╰╴                 ━
@@ -255,11 +257,11 @@ select x, y from u;
 create table v of nope_type;
 select z from v;
 "), @"
-    error: column `nope` does not exist
+    error: cannot find column `nope`
       ╭▸ 
     4 │ select x, y, nope from t;
       ╰╴             ━━━━
-    error: type `nope_type` does not exist
+    error: cannot find type `nope_type`
       ╭▸ 
     7 │ create table v of nope_type;
       ╰╴                  ━━━━━━━━━
@@ -432,7 +434,7 @@ alter table e owner to current_user;
       │             ━
       │
       ╰ hint: use `alter type` instead
-    error: relation `e` does not exist
+    error: cannot find relation `e`
        ╭▸ 
     11 │ alter table e owner to current_user;
        ╰╴            ━
@@ -452,7 +454,7 @@ select z, b from t;
 select y from v;
 select a from t;
 "), @"
-    error: column `nope` does not exist
+    error: cannot find column `nope`
       ╭▸ 
     6 │ alter type t rename attribute nope to x;
       ╰╴                              ━━━━
@@ -460,7 +462,7 @@ select a from t;
       ╭▸ 
     7 │ alter type t rename attribute b to z;
       ╰╴                                   ━
-    error: column `a` does not exist
+    error: cannot find column `a`
        ╭▸ 
     10 │ select a from t;
        │        ━
@@ -487,7 +489,7 @@ alter table d rename column a to z;
 select (null::c).z, (null::c).y;
 select (null::c).a;
 "), @"
-    error: column `nope` does not exist
+    error: cannot find column `nope`
       ╭▸ 
     7 │ alter table c rename column nope to w;
       ╰╴                            ━━━━
@@ -501,7 +503,7 @@ select (null::c).a;
       │             ━
       │
       ╰ hint: use `alter ... cascade` to alter the typed tables too
-    error: column `a` does not exist
+    error: cannot find column `a`
        ╭▸ 
     11 │ select (null::c).a;
        ╰╴                 ━
@@ -563,11 +565,11 @@ select (null::t).b, (null::m1).c;"), @"
        ╭▸ 
     24 │ alter type typed add attribute b x cascade;
        ╰╴                                 ━
-    error: column `b` does not exist
+    error: cannot find column `b`
        ╭▸ 
     25 │ select (null::t).b, (null::m1).c;
        ╰╴                 ━
-    error: column `c` does not exist
+    error: cannot find column `c`
        ╭▸ 
     25 │ select (null::t).b, (null::m1).c;
        ╰╴                               ━
@@ -600,7 +602,7 @@ select row('1', 't', '9.96')::c;
     8 │ insert into t values ('1000', 'x');
       │                               ━━━
       │
-      ╰ hint: expected one of `true`, `false`, `yes`, `no`, `on`, `off`, `1`, or `0`
+      ╰ note: expected one of `true`, `false`, `yes`, `no`, `on`, `off`, `1`, or `0`
     error: value `1000` is out of range for type `numeric(3, 0)`
       ╭▸ 
     9 │ insert into u values (row('1000', 't'));
@@ -612,7 +614,7 @@ select row('1', 't', '9.96')::c;
     10 │ select row('1', 'x')::c;
        │                 ━━━
        │
-       ╰ hint: expected one of `true`, `false`, `yes`, `no`, `on`, `off`, `1`, or `0`
+       ╰ note: expected one of `true`, `false`, `yes`, `no`, `on`, `off`, `1`, or `0`
     error: value `9.96` is out of range for type `numeric(2, 1)`
        ╭▸ 
     12 │ select row('1', 't', '9.96')::c;

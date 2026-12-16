@@ -252,7 +252,7 @@ mod test {
     fn syntax_error() {
         assert_snapshot!(check("select from t where;"), @"
         0:19 Error syntax-error: expected an expression, found `;`
-        0:12 Error semantic-error: relation `t` does not exist
+        0:12 Error semantic-error: cannot find relation `t`
         ");
     }
 
@@ -282,7 +282,7 @@ with t as (select 1 a)
 select a, b from t;
 ";
         assert_snapshot!(check(sql), @"
-        2:10 Error semantic-error: column `b` does not exist
+        2:10 Error semantic-error: cannot find column `b`
 
         help: a column with a similar name exists
         fix: Replace with `a`
@@ -296,7 +296,7 @@ with t as (select 1 a, 2 b)
 select * from t, (values (t.*));
 ";
         assert_snapshot!(check(sql), @"
-        2:26 Error semantic-error: invalid reference to `from` clause entry for table `t`
+        2:26 Error semantic-error: table `t` is not in the `from` clause
 
         help: to reference table `t`, mark the subquery as `lateral`
         fix: Add `lateral`

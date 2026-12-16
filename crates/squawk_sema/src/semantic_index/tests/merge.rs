@@ -15,7 +15,7 @@ when not matched by source then do nothing;
 merge into missing using u on true when matched then delete;
 merge into t using missing on true when matched then delete;
 "), @"
-    error: column `z` does not exist
+    error: cannot find column `z`
       ╭▸ 
     4 │ merge into t using u on t.a = u.c and z = 1
       │                                       ━
@@ -25,7 +25,7 @@ merge into t using missing on true when matched then delete;
     4 - merge into t using u on t.a = u.c and z = 1
     4 + merge into t using u on t.a = u.c and a = 1
       ╰╴
-    error: column `y` does not exist
+    error: cannot find column `y`
       ╭▸ 
     5 │ when matched and d > 0 and y = 1 then update set b = d, x = 1
       │                            ━
@@ -35,7 +35,7 @@ merge into t using missing on true when matched then delete;
     5 - when matched and d > 0 and y = 1 then update set b = d, x = 1
     5 + when matched and d > 0 and a = 1 then update set b = d, x = 1
       ╰╴
-    error: column `t.x` does not exist
+    error: cannot find column `t.x`
       ╭▸ 
     5 │ when matched and d > 0 and y = 1 then update set b = d, x = 1
       │                                                         ━
@@ -45,7 +45,7 @@ merge into t using missing on true when matched then delete;
     5 - when matched and d > 0 and y = 1 then update set b = d, x = 1
     5 + when matched and d > 0 and y = 1 then update set b = d, a = 1
       ╰╴
-    error: column `t.w` does not exist
+    error: cannot find column `t.w`
       ╭▸ 
     7 │ when not matched then insert (a, w) values (c, v)
       │                                  ━
@@ -55,7 +55,7 @@ merge into t using missing on true when matched then delete;
     7 - when not matched then insert (a, w) values (c, v)
     7 + when not matched then insert (a, a) values (c, v)
       ╰╴
-    error: column `v` does not exist
+    error: cannot find column `v`
       ╭▸ 
     7 │ when not matched then insert (a, w) values (c, v)
       │                                                ━
@@ -65,11 +65,11 @@ merge into t using missing on true when matched then delete;
     7 - when not matched then insert (a, w) values (c, v)
     7 + when not matched then insert (a, w) values (c, c)
       ╰╴
-    error: relation `missing` does not exist
+    error: cannot find relation `missing`
       ╭▸ 
     9 │ merge into missing using u on true when matched then delete;
       ╰╴           ━━━━━━━
-    error: relation `missing` does not exist
+    error: cannot find relation `missing`
        ╭▸ 
     10 │ merge into t using missing on true when matched then delete;
        ╰╴                   ━━━━━━━
@@ -84,7 +84,7 @@ create table u(c int);
 merge into t using (select a from u) s on true when matched then delete;
 merge into t using lateral (select t.a) s on true when matched then delete;
 "), @"
-    error: column `a` does not exist
+    error: cannot find column `a`
       ╭▸ 
     4 │ merge into t using (select a from u) s on true when matched then delete;
       │                            ━
@@ -94,7 +94,7 @@ merge into t using lateral (select t.a) s on true when matched then delete;
     4 - merge into t using (select a from u) s on true when matched then delete;
     4 + merge into t using (select c from u) s on true when matched then delete;
       ╰╴
-    error: missing `from` clause entry for table `t`
+    error: table `t` is not in the `from` clause
       ╭▸ 
     5 │ merge into t using lateral (select t.a) s on true when matched then delete;
       ╰╴                                   ━
@@ -111,7 +111,7 @@ when not matched and a = 1 then insert values (a)
 when not matched by target then insert (a) values (t.a)
 when not matched by source and c = 1 then update set a = u.c;
 "), @"
-    error: column `a` does not exist
+    error: cannot find column `a`
       ╭▸ 
     5 │ when not matched and a = 1 then insert values (a)
       │                      ━
@@ -121,7 +121,7 @@ when not matched by source and c = 1 then update set a = u.c;
     5 - when not matched and a = 1 then insert values (a)
     5 + when not matched and c = 1 then insert values (a)
       ╰╴
-    error: column `a` does not exist
+    error: cannot find column `a`
       ╭▸ 
     5 │ when not matched and a = 1 then insert values (a)
       │                                                ━
@@ -131,11 +131,11 @@ when not matched by source and c = 1 then update set a = u.c;
     5 - when not matched and a = 1 then insert values (a)
     5 + when not matched and a = 1 then insert values (c)
       ╰╴
-    error: missing `from` clause entry for table `t`
+    error: table `t` is not in the `from` clause
       ╭▸ 
     6 │ when not matched by target then insert (a) values (t.a)
       ╰╴                                                   ━
-    error: column `c` does not exist
+    error: cannot find column `c`
       ╭▸ 
     7 │ when not matched by source and c = 1 then update set a = u.c;
       │                                ━
@@ -145,7 +145,7 @@ when not matched by source and c = 1 then update set a = u.c;
     7 - when not matched by source and c = 1 then update set a = u.c;
     7 + when not matched by source and a = 1 then update set a = u.c;
       ╰╴
-    error: missing `from` clause entry for table `u`
+    error: table `u` is not in the `from` clause
       ╭▸ 
     7 │ when not matched by source and c = 1 then update set a = u.c;
       ╰╴                                                         ━
@@ -159,11 +159,11 @@ create table t(a int);
 create table u(c int);
 merge into t as x using u as y on x.a = y.c and t.a = u.c when matched then delete;
 "), @"
-    error: missing `from` clause entry for table `t`
+    error: table `t` is not in the `from` clause
       ╭▸ 
     4 │ merge into t as x using u as y on x.a = y.c and t.a = u.c when matched then delete;
       ╰╴                                                ━
-    error: missing `from` clause entry for table `u`
+    error: table `u` is not in the `from` clause
       ╭▸ 
     4 │ merge into t as x using u as y on x.a = y.c and t.a = u.c when matched then delete;
       ╰╴                                                      ━
@@ -176,7 +176,7 @@ fn merge_target_is_not_a_cte() {
 with t as (select 1 a)
 merge into t using t s on true when matched then delete;
 "), @"
-    error: relation `t` does not exist
+    error: cannot find relation `t`
       ╭▸ 
     3 │ merge into t using t s on true when matched then delete;
       ╰╴           ━
@@ -192,7 +192,7 @@ merge into t using u on t.a = u.c
 when matched then update set a = c
 returning merge_action(), a, c, old.a, new.a, new.c, z;
 "), @"
-    error: column `new.c` does not exist
+    error: cannot find column `new.c`
       ╭▸ 
     6 │ returning merge_action(), a, c, old.a, new.a, new.c, z;
       │                                                   ━
@@ -202,7 +202,7 @@ returning merge_action(), a, c, old.a, new.a, new.c, z;
     6 - returning merge_action(), a, c, old.a, new.a, new.c, z;
     6 + returning merge_action(), a, c, old.a, new.a, new.a, z;
       ╰╴
-    error: column `z` does not exist
+    error: cannot find column `z`
       ╭▸ 
     6 │ returning merge_action(), a, c, old.a, new.a, new.c, z;
       │                                                      ━
@@ -223,7 +223,7 @@ create table u(c int);
 with m as (merge into t using u on t.a = u.c when matched then delete returning a)
 select a, b from m;
 "), @"
-    error: column `b` does not exist
+    error: cannot find column `b`
       ╭▸ 
     5 │ select a, b from m;
       │           ━
@@ -243,11 +243,11 @@ create table t (a int, b int);
 merge into t using t x on true when matched then update set a = 1, a = 2;
 merge into t using t on true when matched then do nothing;
 "), @"
-    error: multiple assignments to same column `a`
+    error: column `a` assigned more than once
       ╭▸ 
     3 │ merge into t using t x on true when matched then update set a = 1, a = 2;
       ╰╴                                                                   ━
-    error: table name `t` specified more than once
+    error: table `t` specified more than once
       ╭▸ 
     4 │ merge into t using t on true when matched then do nothing;
       ╰╴                   ━
@@ -276,7 +276,7 @@ when not matched then
     10 │   insert (b) values ('x');
        │                      ━━━
        │
-       ╰ hint: expected one of `true`, `false`, `yes`, `no`, `on`, `off`, `1`, or `0`
+       ╰ note: expected one of `true`, `false`, `yes`, `no`, `on`, `off`, `1`, or `0`
     error: value `1000` is out of range for type `numeric(3, 0)`
        ╭▸ 
     14 │   insert values ('1000', 't');

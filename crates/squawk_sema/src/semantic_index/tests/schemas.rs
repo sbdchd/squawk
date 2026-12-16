@@ -9,7 +9,7 @@ create table nope.t (a int);
 create schema s;
 create table s.t (a int);
 "), @"
-    error: schema `nope` does not exist
+    error: cannot find schema `nope`
       ╭▸ 
     2 │ create table nope.t (a int);
       ╰╴             ━━━━
@@ -24,7 +24,7 @@ create schema s;
 rollback;
 create table s.t (a int);
 "), @"
-    error: schema `s` does not exist
+    error: cannot find schema `s`
       ╭▸ 
     5 │ create table s.t (a int);
       ╰╴             ━
@@ -42,7 +42,7 @@ select a from s.t;
 select a from s.v;
 select a from t;
 "), @"
-    error: relation `t` does not exist
+    error: cannot find relation `t`
       ╭▸ 
     8 │ select a from t;
       ╰╴              ━
@@ -80,11 +80,11 @@ select * from a.t;
 create schema authorization missing;
 create schema authorization current_user;
 "), @"
-    error: role `missing` does not exist
+    error: cannot find role `missing`
       ╭▸ 
     4 │ create schema s2 authorization missing;
       ╰╴                               ━━━━━━━
-    error: role `missing` does not exist
+    error: cannot find role `missing`
       ╭▸ 
     8 │ create schema authorization missing;
       ╰╴                            ━━━━━━━
@@ -99,15 +99,15 @@ drop schema pg_catalog cascade;
 drop schema if exists pg_catalog;
 select lower('a'), relname from pg_catalog.pg_class;
 "), @"
-    error: cannot drop schema `pg_catalog` because it is required by the database system
+    error: cannot drop system schema `pg_catalog`
       ╭▸ 
     2 │ drop schema pg_catalog;
       ╰╴            ━━━━━━━━━━
-    error: cannot drop schema `pg_catalog` because it is required by the database system
+    error: cannot drop system schema `pg_catalog`
       ╭▸ 
     3 │ drop schema pg_catalog cascade;
       ╰╴            ━━━━━━━━━━
-    error: cannot drop schema `pg_catalog` because it is required by the database system
+    error: cannot drop system schema `pg_catalog`
       ╭▸ 
     4 │ drop schema if exists pg_catalog;
       ╰╴                      ━━━━━━━━━━
@@ -130,11 +130,11 @@ select table_name from information_schema.tables;
       ╭▸ 
     2 │ drop schema information_schema;
       ╰╴            ━━━━━━━━━━━━━━━━━━
-    error: schema `information_schema` does not exist
+    error: cannot find schema `information_schema`
       ╭▸ 
     9 │ select table_name from information_schema.tables;
       ╰╴                       ━━━━━━━━━━━━━━━━━━
-    error: relation `tables` does not exist
+    error: cannot find relation `tables`
       ╭▸ 
     9 │ select table_name from information_schema.tables;
       ╰╴                                          ━━━━━━
@@ -157,11 +157,11 @@ alter schema r rename to s;
 alter schema nope rename to x;
 alter schema r owner to nope;
 "), @"
-    error: schema `s` does not exist
+    error: cannot find schema `s`
       ╭▸ 
     7 │ select a from s.t;
       ╰╴              ━
-    error: relation `t` does not exist
+    error: cannot find relation `t`
       ╭▸ 
     7 │ select a from s.t;
       ╰╴                ━
@@ -169,11 +169,11 @@ alter schema r owner to nope;
        ╭▸ 
     11 │ alter schema r rename to s;
        ╰╴                         ━
-    error: schema `nope` does not exist
+    error: cannot find schema `nope`
        ╭▸ 
     12 │ alter schema nope rename to x;
        ╰╴             ━━━━
-    error: role `nope` does not exist
+    error: cannot find role `nope`
        ╭▸ 
     13 │ alter schema r owner to nope;
        ╰╴                        ━━━━
@@ -192,11 +192,11 @@ rollback;
 select a from s.t;
 select a from r.t;
 "), @"
-    error: schema `r` does not exist
+    error: cannot find schema `r`
       ╭▸ 
     9 │ select a from r.t;
       ╰╴              ━
-    error: relation `t` does not exist
+    error: cannot find relation `t`
       ╭▸ 
     9 │ select a from r.t;
       ╰╴                ━
@@ -309,11 +309,11 @@ drop function if exists foo(nos.t.a%type);
 select foo(1);
 drop table nos.t;
 "), @"
-    error: schema `nos` does not exist
+    error: cannot find schema `nos`
        ╭▸ 
     42 │ drop table nos.t;
        ╰╴           ━━━
-    error: relation `t` does not exist
+    error: cannot find relation `t`
        ╭▸ 
     42 │ drop table nos.t;
        ╰╴               ━
@@ -375,7 +375,7 @@ create schema
   create table b (x int references a (z))
   create table a (x int primary key);
 "), @"
-    error: column `z` does not exist
+    error: cannot find column `z`
       ╭▸ 
     4 │   create table b (x int references a (z))
       ╰╴                                      ━

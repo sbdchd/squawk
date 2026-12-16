@@ -13,7 +13,7 @@ insert into t select c, x from u;
 insert into t default values returning a, y;
 insert into missing values (1);
 "), @"
-    error: column `t.z` does not exist
+    error: cannot find column `t.z`
       ╭▸ 
     5 │ insert into t(a, z) values (1, 2);
       │                  ━
@@ -23,7 +23,7 @@ insert into missing values (1);
     5 - insert into t(a, z) values (1, 2);
     5 + insert into t(a, a) values (1, 2);
       ╰╴
-    error: column `x` does not exist
+    error: cannot find column `x`
       ╭▸ 
     6 │ insert into t select c, x from u;
       │                         ━
@@ -33,7 +33,7 @@ insert into missing values (1);
     6 - insert into t select c, x from u;
     6 + insert into t select c, c from u;
       ╰╴
-    error: column `y` does not exist
+    error: cannot find column `y`
       ╭▸ 
     7 │ insert into t default values returning a, y;
       │                                           ━
@@ -43,7 +43,7 @@ insert into missing values (1);
     7 - insert into t default values returning a, y;
     7 + insert into t default values returning a, a;
       ╰╴
-    error: relation `missing` does not exist
+    error: cannot find relation `missing`
       ╭▸ 
     8 │ insert into missing values (1);
       ╰╴            ━━━━━━━
@@ -57,11 +57,11 @@ create table t(a int);
 insert into t values (a);
 insert into t select t.a;
 "), @"
-    error: column `a` does not exist
+    error: cannot find column `a`
       ╭▸ 
     3 │ insert into t values (a);
       ╰╴                      ━
-    error: missing `from` clause entry for table `t`
+    error: table `t` is not in the `from` clause
       ╭▸ 
     4 │ insert into t select t.a;
       ╰╴                     ━
@@ -74,7 +74,7 @@ fn insert_target_is_not_a_cte() {
 with t as (select 1 a)
 insert into t values (1);
 "), @"
-    error: relation `t` does not exist
+    error: cannot find relation `t`
       ╭▸ 
     3 │ insert into t values (1);
       ╰╴            ━
@@ -88,7 +88,7 @@ create table t(a int);
 with i as (insert into t values (1) returning a)
 select a, b from i;
 "), @"
-    error: column `b` does not exist
+    error: cannot find column `b`
       ╭▸ 
     4 │ select a, b from i;
       │           ━
@@ -108,7 +108,7 @@ create table t(a int);
 with v as (select 1 x)
 insert into t select x, y from v;
 "), @"
-    error: column `y` does not exist
+    error: cannot find column `y`
       ╭▸ 
     4 │ insert into t select x, y from v;
       │                         ━
@@ -118,7 +118,7 @@ insert into t select x, y from v;
     4 - insert into t select x, y from v;
     4 + insert into t select x, x from v;
       ╰╴
-    error: `insert` has more expressions than target columns
+    error: `insert` has 2 expressions but 1 target column
       ╭▸ 
     4 │ insert into t select x, y from v;
       ╰╴                        ━
@@ -136,7 +136,7 @@ insert into t values (1, 2) on conflict (a) do update set b = b;
 insert into t values (1, 2) on conflict (a) do update set b = (select b);
 insert into t values (1, 2) on conflict (a) do update set (a, b) = (excluded.a, excluded.b) returning excluded.a;
 "), @"
-    error: column `z` does not exist
+    error: cannot find column `z`
       ╭▸ 
     3 │ insert into t values (1, 2) on conflict (a, z) do nothing;
       │                                             ━
@@ -146,11 +146,11 @@ insert into t values (1, 2) on conflict (a) do update set (a, b) = (excluded.a, 
     3 - insert into t values (1, 2) on conflict (a, z) do nothing;
     3 + insert into t values (1, 2) on conflict (a, a) do nothing;
       ╰╴
-    error: missing `from` clause entry for table `excluded`
+    error: table `excluded` is not in the `from` clause
       ╭▸ 
     4 │ insert into t values (1, 2) on conflict ((excluded.a)) do nothing;
       ╰╴                                          ━━━━━━━━
-    error: column `t.z` does not exist
+    error: cannot find column `t.z`
       ╭▸ 
     5 │ insert into t values (1, 2) on conflict (a) where b > 0 do update set b = excluded.b + t.b, z = 1 where excluded.y = 1;
       │                                                                                             ━
@@ -160,7 +160,7 @@ insert into t values (1, 2) on conflict (a) do update set (a, b) = (excluded.a, 
     5 - insert into t values (1, 2) on conflict (a) where b > 0 do update set b = excluded.b + t.b, z = 1 where excluded.y = 1;
     5 + insert into t values (1, 2) on conflict (a) where b > 0 do update set b = excluded.b + t.b, a = 1 where excluded.y = 1;
       ╰╴
-    error: column `excluded.y` does not exist
+    error: cannot find column `excluded.y`
       ╭▸ 
     5 │ insert into t values (1, 2) on conflict (a) where b > 0 do update set b = excluded.b + t.b, z = 1 where excluded.y = 1;
       │                                                                                                                  ━
@@ -170,15 +170,21 @@ insert into t values (1, 2) on conflict (a) do update set (a, b) = (excluded.a, 
     5 - insert into t values (1, 2) on conflict (a) where b > 0 do update set b = excluded.b + t.b, z = 1 where excluded.y = 1;
     5 + insert into t values (1, 2) on conflict (a) where b > 0 do update set b = excluded.b + t.b, z = 1 where excluded.a = 1;
       ╰╴
-    error: column reference `b` is ambiguous
+    error: column `b` is ambiguous
       ╭▸ 
     6 │ insert into t values (1, 2) on conflict (a) do update set b = b;
-      ╰╴                                                              ━
-    error: column reference `b` is ambiguous
+      │                                                               ━
+      │
+      ├ note: `b` could refer to `t.b`
+      ╰ note: `b` could also refer to `excluded.b`
+    error: column `b` is ambiguous
       ╭▸ 
     7 │ insert into t values (1, 2) on conflict (a) do update set b = (select b);
-      ╰╴                                                                      ━
-    error: missing `from` clause entry for table `excluded`
+      │                                                                       ━
+      │
+      ├ note: `b` could refer to `t.b`
+      ╰ note: `b` could also refer to `excluded.b`
+    error: table `excluded` is not in the `from` clause
       ╭▸ 
     8 │ insert into t values (1, 2) on conflict (a) do update set (a, b) = (excluded.a, excluded.b) returning excluded.a;
       ╰╴                                                                                                      ━━━━━━━━
@@ -191,7 +197,7 @@ fn insert_alias() {
 create table t(a int unique);
 insert into t as x values (1) on conflict (a) do update set a = x.a + t.a returning x.a;
 "), @"
-    error: missing `from` clause entry for table `t`
+    error: table `t` is not in the `from` clause
       ╭▸ 
     3 │ insert into t as x values (1) on conflict (a) do update set a = x.a + t.a returning x.a;
       ╰╴                                                                      ━
@@ -204,7 +210,7 @@ fn on_conflict_do_select_for_update_of_excluded() {
 create table t (a int primary key);
 insert into t values (1) on conflict (a) do select for update of excluded returning *;
 "), @"
-    error: missing `from` clause entry for table `excluded`
+    error: table `excluded` is not in the `from` clause
       ╭▸ 
     3 │ insert into t values (1) on conflict (a) do select for update of excluded returning *;
       ╰╴                                                                 ━━━━━━━━
@@ -252,53 +258,53 @@ insert into t select * from missing;
 insert into missing values (1, 2, 3);
 insert into missing (a) values (1, 2);
 "), @"
-    error: `insert` has more expressions than target columns
+    error: `insert` has 2 expressions but 1 target column
       ╭▸ 
     4 │ insert into t (a) values (1, 2);
       ╰╴                             ━
-    error: `insert` has more target columns than expressions
+    error: `insert` has 2 target columns but 1 expression
       ╭▸ 
     5 │ insert into t (a, b) values (1);
       ╰╴                  ━
-    error: `insert` has more expressions than target columns
+    error: `insert` has 3 expressions but 2 target columns
       ╭▸ 
     6 │ insert into t values (1, 2, 3);
       ╰╴                            ━
-    error: `insert` has more expressions than target columns
+    error: `insert` has 3 expressions but 2 target columns
       ╭▸ 
     7 │ insert into t values (default, default, default);
       ╰╴                                        ━━━━━━━
-    error: `insert` has more expressions than target columns
+    error: `insert` has 3 expressions but 2 target columns
       ╭▸ 
     8 │ insert into t select 1, 2, 3;
       ╰╴                           ━
-    error: `insert` has more target columns than expressions
+    error: `insert` has 2 target columns but 1 expression
       ╭▸ 
     9 │ insert into t (a, b) select 1;
       ╰╴                  ━
-    error: `insert` has more target columns than expressions
+    error: `insert` has 2 target columns but 1 expression
        ╭▸ 
     10 │ insert into t (a, b) values ((1, 2));
        │                   ━
        │
-       ╰ hint: the row expression has one value per target column; consider removing the extra parentheses
-    error: `insert` has more expressions than target columns
+       ╰ hint: remove the extra parentheses
+    error: `insert` has 3 expressions but 2 target columns
        ╭▸ 
     11 │ insert into t select * from u;
        ╰╴              ━━━━━━━━━━━━━━━
-    error: relation `missing` does not exist
+    error: cannot find relation `missing`
        ╭▸ 
     17 │ insert into t select * from missing;
        ╰╴                            ━━━━━━━
-    error: relation `missing` does not exist
+    error: cannot find relation `missing`
        ╭▸ 
     18 │ insert into missing values (1, 2, 3);
        ╰╴            ━━━━━━━
-    error: relation `missing` does not exist
+    error: cannot find relation `missing`
        ╭▸ 
     19 │ insert into missing (a) values (1, 2);
        ╰╴            ━━━━━━━
-    error: `insert` has more expressions than target columns
+    error: `insert` has 2 expressions but 1 target column
        ╭▸ 
     19 │ insert into missing (a) values (1, 2);
        ╰╴                                   ━
@@ -374,15 +380,15 @@ create function f() returns void
   insert into ex values (1) on conflict on constraint ex_a_excl do update set a = 2;
 $$;
 "), @"
-    error: `on conflict do update` not supported with exclusion constraints
+    error: `on conflict do update` is not supported for exclusion constraints
        ╭▸ 
     12 │ on conflict on constraint ex_a_excl do update set a = 2;
        ╰╴                          ━━━━━━━━━
-    error: `on conflict do update` not supported with exclusion constraints
+    error: `on conflict do update` is not supported for exclusion constraints
        ╭▸ 
     16 │ on conflict on constraint ex_b_excl do update set a = 2;
        ╰╴                          ━━━━━━━━━
-    error: `on conflict do select` not supported with exclusion constraints
+    error: `on conflict do select` is not supported for exclusion constraints
        ╭▸ 
     20 │ on conflict on constraint ex_a_excl do select
        ╰╴                          ━━━━━━━━━
@@ -422,19 +428,19 @@ create function f() returns void
   insert into t values (1) on conflict on constraint t_a do nothing;
 $$;
 "), @"
-    error: deferrable constraints cannot be used as `on conflict` arbiters
+    error: deferrable constraints cannot be used as conflict targets
        ╭▸ 
     16 │ insert into t values (1) on conflict on constraint t_a do nothing;
        ╰╴                                                   ━━━
-    error: deferrable constraints cannot be used as `on conflict` arbiters
+    error: deferrable constraints cannot be used as conflict targets
        ╭▸ 
     18 │ insert into t values (1) on conflict on constraint t_b do update set a = 1;
        ╰╴                                                   ━━━
-    error: deferrable constraints cannot be used as `on conflict` arbiters
+    error: deferrable constraints cannot be used as conflict targets
        ╭▸ 
     22 │ insert into ex values (1) on conflict on constraint ex_a do nothing;
        ╰╴                                                    ━━━━
-    error: `on conflict do update` not supported with exclusion constraints
+    error: `on conflict do update` is not supported for exclusion constraints
        ╭▸ 
     24 │ insert into ex values (1) on conflict on constraint ex_a do update set a = 1;
        ╰╴                                                    ━━━━
@@ -467,19 +473,19 @@ insert into t values (1) on conflict on constraint t_pkey do nothing;
     12 │ insert into t values (1) on conflict on constraint t_b do nothing;
        │                                                    ━━━
        │
-       ╰ hint: only primary key, unique, and exclusion constraints can be used as arbiters
+       ╰ note: only primary key, unique, and exclusion constraints can be used with `on conflict on constraint`
     error: constraint in `on conflict` clause has no associated index
        ╭▸ 
     14 │ insert into t values (1) on conflict on constraint t_fk do update set b = 1;
        │                                                    ━━━━
        │
-       ╰ hint: only primary key, unique, and exclusion constraints can be used as arbiters
+       ╰ note: only primary key, unique, and exclusion constraints can be used with `on conflict on constraint`
     error: constraint in `on conflict` clause has no associated index
        ╭▸ 
     16 │ insert into t values (1) on conflict on constraint t_c_not_null do nothing;
        │                                                    ━━━━━━━━━━━━
        │
-       ╰ hint: only primary key, unique, and exclusion constraints can be used as arbiters
+       ╰ note: only primary key, unique, and exclusion constraints can be used with `on conflict on constraint`
     ");
 }
 
@@ -708,11 +714,11 @@ insert into pg_catalog.pg_namespace (oid, nspname) values (1, 'x') on conflict (
 create table pg_catalog.mine (a int);
 insert into pg_catalog.mine values (1) on conflict do nothing;
 "), @"
-    error: `on conflict` is not supported with system catalog tables
+    error: `on conflict` is not supported for system catalog tables
       ╭▸ 
     2 │ insert into pg_class (oid) values (1) on conflict do nothing;
       ╰╴                                      ━━━━━━━━━━━
-    error: `on conflict` is not supported with system catalog tables
+    error: `on conflict` is not supported for system catalog tables
       ╭▸ 
     4 │ insert into pg_catalog.pg_namespace (oid, nspname) values (1, 'x') on conflict (oid) do nothing;
       ╰╴                                                                   ━━━━━━━━━━━
@@ -720,7 +726,7 @@ insert into pg_catalog.mine values (1) on conflict do nothing;
       ╭▸ 
     7 │ insert into information_schema.sql_features (feature_id) values ('x') on conflict (feature_id) do nothing;
       ╰╴                                                                                  ━━━━━━━━━━━━
-    error: `on conflict` is not supported with system catalog tables
+    error: `on conflict` is not supported for system catalog tables
       ╭▸ 
     8 │ insert into pg_catalog.pg_namespace (oid, nspname) values (1, 'x') on conflict (nspowner) do nothing;
       ╰╴                                                                   ━━━━━━━━━━━
@@ -938,7 +944,7 @@ $$;
        ╭▸ 
     19 │ insert into t (id) values (1) on conflict (d) do nothing;
        ╰╴                                          ━━━
-    error: deferrable constraints cannot be used as `on conflict` arbiters
+    error: deferrable constraints cannot be used as conflict targets
        ╭▸ 
     21 │ insert into t (id) values (1) on conflict (e) do nothing;
        ╰╴                                          ━━━
@@ -979,52 +985,52 @@ create view v as
   select * from t;
 insert into v (name) values ('a');
 "), @"
-    error: cannot insert a non-default value into column `id`
+    error: column `id` can only be set to `default`
       ╭▸ 
     7 │ insert into t (id, name) values (1, 'a');
       │                ━━
       │
       ├ note: `id` is an identity column defined as `generated always`
-      ╰ hint: use `overriding system value` to override
-    error: cannot insert a non-default value into column `id`
+      ╰ hint: use `overriding system value` to insert an explicit value
+    error: column `id` can only be set to `default`
       ╭▸ 
     8 │ insert into t (id, name) values (default, 'a'), (1, 'b');
       │                ━━
       │
       ├ note: `id` is an identity column defined as `generated always`
-      ╰ hint: use `overriding system value` to override
-    error: cannot insert a non-default value into column `id`
+      ╰ hint: use `overriding system value` to insert an explicit value
+    error: column `id` can only be set to `default`
        ╭▸ 
     13 │ insert into t (id) select 1;
        │                ━━
        │
        ├ note: `id` is an identity column defined as `generated always`
-       ╰ hint: use `overriding system value` to override
-    error: column `id` can only be updated to `default`
+       ╰ hint: use `overriding system value` to insert an explicit value
+    error: column `id` can only be set to `default`
        ╭▸ 
     15 │ update t set id = 1;
        │              ━━
        │
        ╰ note: `id` is an identity column defined as `generated always`
-    error: column `id` can only be updated to `default`
+    error: column `id` can only be set to `default`
        ╭▸ 
     17 │ update t set (name, id) = ('x', 1);
        │                     ━━
        │
        ╰ note: `id` is an identity column defined as `generated always`
-    error: column `id` can only be updated to `default`
+    error: column `id` can only be set to `default`
        ╭▸ 
     18 │ update t set (name, id) = (select 'x', 1);
        │                     ━━
        │
        ╰ note: `id` is an identity column defined as `generated always`
-    error: cannot insert a non-default value into column `c`
+    error: column `c` can only be set to `default`
        ╭▸ 
     22 │ insert into t (c) values (1);
        │                ━
        │
        ├ note: `c` is an identity column defined as `generated always`
-       ╰ hint: use `overriding system value` to override
+       ╰ hint: use `overriding system value` to insert an explicit value
     ");
 }
 
@@ -1040,19 +1046,19 @@ insert into t (b) overriding system value values (2);
 update t set b = default;
 update t set b = 2;
 "), @"
-    error: cannot insert a non-default value into column `b`
+    error: column `b` can only be set to `default`
       ╭▸ 
     6 │ insert into t values ('a', 1);
       │                            ━
       │
       ╰ note: `b` is a generated column
-    error: cannot insert a non-default value into column `b`
+    error: column `b` can only be set to `default`
       ╭▸ 
     7 │ insert into t (b) overriding system value values (2);
       │                ━
       │
       ╰ note: `b` is a generated column
-    error: column `b` can only be updated to `default`
+    error: column `b` can only be set to `default`
       ╭▸ 
     9 │ update t set b = 2;
       │              ━
@@ -1167,80 +1173,90 @@ create table v (a int default 1.5);
 insert into t values (1, 'x', default, true);
 alter table t alter column d set default 0;
 "), @"
-    error: column `a` is of type `int4` but expression is of type `timestamptz`
+    error: mismatched types for column `a`
       ╭▸ 
     3 │ insert into t (a) values (now());
       │                           ━━━━━
       │
+      ├ note: expected `int4`, found `timestamptz`
       ╰ hint: rewrite the expression to produce the column's type
-    error: column `a` is of type `int4` but expression is of type `text`
+    error: mismatched types for column `a`
       ╭▸ 
     4 │ insert into t (a) values ('1'::text);
       │                           ━━━━━━━━━
-      ╰╴
+      │
+      ╰ note: expected `int4`, found `text`
     help: cast the expression to the column's type
       ╭╴
     4 │ insert into t (a) values ('1'::text::int4);
       ╰╴                                   ++++++
-    error: column `a` is of type `int4` but expression is of type `timestamptz`
+    error: mismatched types for column `a`
       ╭▸ 
     7 │ insert into t (a, b) values (1, 'x'), (now() + interval '1 day', 'y');
       │                                        ━━━━━━━━━━━━━━━━━━━━━━━━
       │
+      ├ note: expected `int4`, found `timestamptz`
       ╰ hint: rewrite the expression to produce the column's type
-    error: column `a` is of type `int4` but expression is of type `timestamptz`
+    error: mismatched types for column `a`
       ╭▸ 
     8 │ insert into t select now();
       │                      ━━━━━
       │
+      ├ note: expected `int4`, found `timestamptz`
       ╰ hint: rewrite the expression to produce the column's type
-    error: column `d` is of type `bool` but expression is of type `int4`
+    error: mismatched types for column `d`
       ╭▸ 
     9 │ insert into t (d) values (1);
       │                           ━
-      ╰╴
+      │
+      ╰ note: expected `bool`, found `int4`
     help: cast the expression to the column's type
       ╭╴
     9 │ insert into t (d) values (1::bool);
       ╰╴                           ++++++
-    error: column `c` is of type `int4[]` but expression is of type `text[]`
+    error: mismatched types for column `c`
        ╭▸ 
     10 │ insert into t (c) values (array['a'::text]);
        │                           ━━━━━━━━━━━━━━━━
-       ╰╴
+       │
+       ╰ note: expected `int4[]`, found `text[]`
     help: cast the expression to the column's type
        ╭╴
     10 │ insert into t (c) values (array['a'::text]::int4[]);
        ╰╴                                          ++++++++
-    error: column `a` is of type `int4` but expression is of type `text`
+    error: mismatched types for column `a`
        ╭▸ 
     12 │ update t set a = '1'::text;
        │                  ━━━━━━━━━
-       ╰╴
+       │
+       ╰ note: expected `int4`, found `text`
     help: cast the expression to the column's type
        ╭╴
     12 │ update t set a = '1'::text::int4;
        ╰╴                          ++++++
-    error: column `a` is of type `int4` but expression is of type `timestamptz`
+    error: mismatched types for column `a`
        ╭▸ 
     13 │ update t set (a, b) = (now(), 1);
        │                        ━━━━━
        │
+       ├ note: expected `int4`, found `timestamptz`
        ╰ hint: rewrite the expression to produce the column's type
-    error: column `a` is of type `int4` but default expression is of type `text`
+    error: mismatched types for default of column `a`
        ╭▸ 
     14 │ create table u (a int default '1'::text);
        │                               ━━━━━━━━━
-       ╰╴
+       │
+       ╰ note: expected `int4`, found `text`
     help: cast the expression to the column's type
        ╭╴
     14 │ create table u (a int default '1'::text::int4);
        ╰╴                                       ++++++
-    error: column `d` is of type `bool` but default expression is of type `int4`
+    error: mismatched types for default of column `d`
        ╭▸ 
     17 │ alter table t alter column d set default 0;
        │                                          ━
-       ╰╴
+       │
+       ╰ note: expected `bool`, found `int4`
     help: cast the expression to the column's type
        ╭╴
     17 │ alter table t alter column d set default 0::bool;
@@ -1278,13 +1294,13 @@ update t set a = 'x';
     10 │ insert into t values ('nope', '40000', 'sad');
        │                       ━━━━━━
        │
-       ╰ hint: expected one of `true`, `false`, `yes`, `no`, `on`, `off`, `1`, or `0`
+       ╰ note: expected one of `true`, `false`, `yes`, `no`, `on`, `off`, `1`, or `0`
     error: value `40000` is out of range for type `int2`
        ╭▸ 
     10 │ insert into t values ('nope', '40000', 'sad');
        │                               ━━━━━━━
        │
-       ╰ hint: `int2` values range from `-32768` to `32767`
+       ╰ note: `int2` values range from `-32768` to `32767`
     error: invalid input value `sad` for enum `mood`
        ╭▸ 
     10 │ insert into t values ('nope', '40000', 'sad');
@@ -1294,7 +1310,7 @@ update t set a = 'x';
     11 │ update t set a = 'x';
        │                  ━━━
        │
-       ╰ hint: expected one of `true`, `false`, `yes`, `no`, `on`, `off`, `1`, or `0`
+       ╰ note: expected one of `true`, `false`, `yes`, `no`, `on`, `off`, `1`, or `0`
     ");
 }
 
@@ -1313,7 +1329,7 @@ insert into t (a) (values ('1'), ('1000'));
     6 │ insert into t (a, b) select '1', 'x';
       │                                  ━━━
       │
-      ╰ hint: expected one of `true`, `false`, `yes`, `no`, `on`, `off`, `1`, or `0`
+      ╰ note: expected one of `true`, `false`, `yes`, `no`, `on`, `off`, `1`, or `0`
     error: value `1000` is out of range for type `numeric(3, 0)`
       ╭▸ 
     7 │ insert into t (a) (values ('1'), ('1000'));
@@ -1377,7 +1393,7 @@ values (1, 'a')
 on conflict (k) do update set v = excluded.v
 returning excluded.k;
 "), @"
-    error: missing `from` clause entry for table `excluded`
+    error: table `excluded` is not in the `from` clause
        ╭▸ 
     25 │ returning excluded.k;
        ╰╴          ━━━━━━━━

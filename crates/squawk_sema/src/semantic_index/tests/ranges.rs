@@ -10,7 +10,7 @@ select '{}'::"MyMulti";
 select '{}'::mymulti;
 select '{}'::floatmultirange;
 "#), @r#"
-    error: type `mymulti` does not exist
+    error: cannot find type `mymulti`
       ╭▸ 
     4 │ select '{}'::mymulti;
       │              ━━━━━━━
@@ -20,7 +20,7 @@ select '{}'::floatmultirange;
     4 - select '{}'::mymulti;
     4 + select '{}'::"MyMulti";
       ╰╴
-    error: type `floatmultirange` does not exist
+    error: cannot find type `floatmultirange`
       ╭▸ 
     5 │ select '{}'::floatmultirange;
       │              ━━━━━━━━━━━━━━━
@@ -47,19 +47,19 @@ create function canon(r5) returns r5 language sql as 'select null';
 create type r5 as range (subtype = int, canonical = canon);
 create type r6 as range (subtype = int, canonical = canon);
 "), @"
-    error: function `nope` does not exist
+    error: cannot find function `nope`
       ╭▸ 
     5 │ create type r2 as range (subtype = int, subtype_diff = nope);
       ╰╴                                                       ━━━━
-    error: function `diff` does not exist
+    error: cannot find function `diff`
       ╭▸ 
     6 │ create type r3 as range (subtype = numeric, subtype_diff = diff);
       ╰╴                                                           ━━━━
-    error: operator class `nope_ops` does not exist
+    error: cannot find operator class `nope_ops`
       ╭▸ 
     7 │ create type r4 as range (subtype = int, subtype_opclass = nope_ops);
       ╰╴                                                          ━━━━━━━━
-    error: cannot specify a canonical function without a pre-created shell type
+    error: a `canonical` function requires a shell type
        ╭▸ 
     11 │ create type r6 as range (subtype = int, canonical = canon);
        │                                                     ━━━━━
@@ -80,7 +80,7 @@ create type m as range (subtype = int);
 drop type m_multirange;
 select null::m;
 "), @"
-    error: type `r_multirange` does not exist
+    error: cannot find type `r_multirange`
       ╭▸ 
     6 │ select '{}'::r_multirange;
       │              ━━━━━━━━━━━━
@@ -90,7 +90,7 @@ select null::m;
     6 - select '{}'::r_multirange;
     6 + select '{}'::tsmultirange;
       ╰╴
-    error: type `m` does not exist
+    error: cannot find type `m`
       ╭▸ 
     9 │ select null::m;
       ╰╴             ━
@@ -121,25 +121,25 @@ drop type fr2;
 select fr(1.0, 2);
 select mfr();
 "#), @"
-    error: function `textrange_c(int4, int4)` does not exist
+    error: cannot find function `textrange_c(int4, int4)`
        ╭▸ 
     10 │ select textrange_c(1, 2);
        │        ━━━━━━━━━━━
        │
-       ├ note: `textrange_c(text, text)` expects `text` for argument 1, found `int4`
-       ├ note: `textrange_c(text, text, text)` takes 3 arguments but 2 were supplied
+       ├ note: `textrange_c(text, text)` expects `text` for argument `$1`, found `int4`
+       ├ note: `textrange_c(text, text, text)` takes 3 arguments but 2 arguments were supplied
        ╰ hint: consider adding explicit type casts
     error: cannot drop type `fr2` because other objects depend on it
        ╭▸ 
     17 │ drop type fr2;
        ╰╴          ━━━
-    error: function `fr(numeric, int4)` does not exist
+    error: cannot find function `fr(numeric, int4)`
        ╭▸ 
     20 │ select fr(1.0, 2);
        │        ━━
        │
        ╰ hint: consider adding explicit type casts
-    error: function `mfr()` does not exist
+    error: cannot find function `mfr()`
        ╭▸ 
     21 │ select mfr();
        ╰╴       ━━━

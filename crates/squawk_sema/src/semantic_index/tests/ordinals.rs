@@ -8,26 +8,36 @@ fn ordinal_out_of_range() {
 create table t(a int, b int);
 select distinct on (3) a from t group by 0, cube (1, 4) order by 2, 5;
 "), @"
-    error: `distinct on` position 3 is not in select list
+    error: `distinct on` position 3 is out of range
       ╭▸ 
     3 │ select distinct on (3) a from t group by 0, cube (1, 4) order by 2, 5;
-      ╰╴                    ━
-    error: `group by` position 0 is not in select list
+      │                     ━
+      │
+      ╰ note: the select list has 1 column
+    error: `group by` position 0 is out of range
       ╭▸ 
     3 │ select distinct on (3) a from t group by 0, cube (1, 4) order by 2, 5;
-      ╰╴                                         ━
-    error: `group by` position 4 is not in select list
+      │                                          ━
+      │
+      ╰ note: the select list has 1 column
+    error: `group by` position 4 is out of range
       ╭▸ 
     3 │ select distinct on (3) a from t group by 0, cube (1, 4) order by 2, 5;
-      ╰╴                                                     ━
-    error: `order by` position 2 is not in select list
+      │                                                      ━
+      │
+      ╰ note: the select list has 1 column
+    error: `order by` position 2 is out of range
       ╭▸ 
     3 │ select distinct on (3) a from t group by 0, cube (1, 4) order by 2, 5;
-      ╰╴                                                                 ━
-    error: `order by` position 5 is not in select list
+      │                                                                  ━
+      │
+      ╰ note: the select list has 1 column
+    error: `order by` position 5 is out of range
       ╭▸ 
     3 │ select distinct on (3) a from t group by 0, cube (1, 4) order by 2, 5;
-      ╰╴                                                                    ━
+      │                                                                     ━
+      │
+      ╰ note: the select list has 1 column
     ");
 }
 
@@ -36,7 +46,7 @@ fn ordinal_after_unknown_star_is_not_reported() {
     assert_snapshot!(check("
 select * from foo order by 5;
 "), @"
-    error: relation `foo` does not exist
+    error: cannot find relation `foo`
       ╭▸ 
     2 │ select * from foo order by 5;
       ╰╴              ━━━
