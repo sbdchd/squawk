@@ -24,23 +24,23 @@ create text search parser p (start = ps, gettoken = pt, end = pe, lextypes = pl)
 create text search configuration english (parser = p);
 create text search configuration pg_catalog.english (parser = p);
 "#), @"
-    error: function `missing_fn` does not exist
+    error: cannot find function `missing_fn`
       ╭▸ 
     6 │ create text search parser p (start = ps, gettoken = pt, end = pe, lextypes = pl, headline = missing_fn);
       ╰╴                                                                                            ━━━━━━━━━━
-    error: function `missing_lexize` does not exist
+    error: cannot find function `missing_lexize`
       ╭▸ 
     8 │ create text search template t2 (lexize = missing_lexize);
       ╰╴                                         ━━━━━━━━━━━━━━
-    error: text search template `missing_template` does not exist
+    error: cannot find text search template `missing_template`
        ╭▸ 
     10 │ create text search dictionary d2 (template = missing_template);
        ╰╴                                             ━━━━━━━━━━━━━━━━
-    error: text search parser `missing_parser` does not exist
+    error: cannot find text search parser `missing_parser`
        ╭▸ 
     14 │ create text search configuration c3 (parser = missing_parser);
        ╰╴                                              ━━━━━━━━━━━━━━
-    error: text search configuration `missing_config` does not exist
+    error: cannot find text search configuration `missing_config`
        ╭▸ 
     15 │ create text search configuration c4 (copy = missing_config);
        ╰╴                                            ━━━━━━━━━━━━━━
@@ -69,15 +69,15 @@ alter text search configuration c drop mapping if exists for asciiword;
 alter text search configuration c owner to r;
 alter text search configuration missing owner to r;
 "), @"
-    error: text search dictionary `missing_dict` does not exist
+    error: cannot find text search dictionary `missing_dict`
       ╭▸ 
     5 │ alter text search configuration c add mapping for word with missing_dict;
       ╰╴                                                            ━━━━━━━━━━━━
-    error: text search dictionary `missing_dict2` does not exist
+    error: cannot find text search dictionary `missing_dict2`
       ╭▸ 
     7 │ alter text search configuration c alter mapping replace english_stem with missing_dict2;
       ╰╴                                                                          ━━━━━━━━━━━━━
-    error: text search configuration `missing` does not exist
+    error: cannot find text search configuration `missing`
        ╭▸ 
     11 │ alter text search configuration missing owner to r;
        ╰╴                                ━━━━━━━
@@ -108,15 +108,15 @@ create text search dictionary d4 (template = simple);
       ╭▸ 
     8 │ alter text search dictionary d rename to d2;
       ╰╴                                         ━━
-    error: text search dictionary `d3` does not exist
+    error: cannot find text search dictionary `d3`
        ╭▸ 
     12 │ alter text search dictionary d3 owner to r;
        ╰╴                             ━━
-    error: text search parser `missing` does not exist
+    error: cannot find text search parser `missing`
        ╭▸ 
     16 │ alter text search parser missing rename to p;
        ╰╴                         ━━━━━━━
-    error: text search template `simple` does not exist
+    error: cannot find text search template `simple`
        ╭▸ 
     17 │ create text search dictionary d4 (template = simple);
        ╰╴                                             ━━━━━━
@@ -139,19 +139,19 @@ drop text search dictionary simple;
 drop text search template simple;
 create text search dictionary d (template = simple);
 "#), @r#"
-    error: text search dictionary `d` does not exist
+    error: cannot find text search dictionary `d`
       ╭▸ 
     4 │ drop text search dictionary d;
       ╰╴                            ━
-    error: text search configuration `english` does not exist
+    error: cannot find text search configuration `english`
       ╭▸ 
     7 │ drop text search configuration english;
       ╰╴                               ━━━━━━━
-    error: text search parser `default` does not exist
+    error: cannot find text search parser `default`
        ╭▸ 
     10 │ create text search configuration c (parser = "default");
        ╰╴                                             ━━━━━━━━━
-    error: text search template `simple` does not exist
+    error: cannot find text search template `simple`
        ╭▸ 
     13 │ create text search dictionary d (template = simple);
        ╰╴                                            ━━━━━━
@@ -169,7 +169,7 @@ rollback;
 drop text search dictionary d;
 drop text search dictionary d2;
 "), @"
-    error: text search dictionary `d2` does not exist
+    error: cannot find text search dictionary `d2`
       ╭▸ 
     8 │ drop text search dictionary d2;
       ╰╴                            ━━
@@ -186,11 +186,11 @@ drop text search configuration c, c;
 drop text search dictionary d;
 drop text search configuration c;
 "), @"
-    error: text search dictionary `d` does not exist
+    error: cannot find text search dictionary `d`
       ╭▸ 
     6 │ drop text search dictionary d;
       ╰╴                            ━
-    error: text search configuration `c` does not exist
+    error: cannot find text search configuration `c`
       ╭▸ 
     7 │ drop text search configuration c;
       ╰╴                               ━

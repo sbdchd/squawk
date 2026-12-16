@@ -51,19 +51,19 @@ SOURCE_FILE
     SEMICOLON ";"
   WHITESPACE "\n"
 ---
-error[syntax-error]: expected string literal
+error[syntax-error]: expected string literal, found `;`
   ╭▸ 
 2 │ wait for lsn;
   ╰╴            ━
-error[syntax-error]: expected `lsn`
+error[syntax-error]: expected `lsn`, found string literal
   ╭▸ 
 5 │ wait for '0/306EE20';
   ╰╴        ━
-error[syntax-error]: expected `for`
+error[syntax-error]: expected `for`, found `lsn`
   ╭▸ 
 8 │ wait lsn '0/306EE20';
   ╰╴    ━
-error[syntax-error]: expected `(`
+error[syntax-error]: expected `(`, found `;`
    ╭▸ 
 11 │ wait for lsn '0/306EE20' with;
    ╰╴                             ━

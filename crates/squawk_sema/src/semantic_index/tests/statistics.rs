@@ -13,11 +13,11 @@ create statistics s on a, b from t;
 create statistics if not exists s on a, b from t;
 create statistics missing_schema.s4 on a, b from t;
 "), @"
-    error: column `missing` does not exist
+    error: cannot find column `missing`
       ╭▸ 
     4 │ create statistics s2 on a, (b + 1), missing from t;
       ╰╴                                    ━━━━━━━
-    error: relation `missing_table` does not exist
+    error: cannot find relation `missing_table`
       ╭▸ 
     5 │ create statistics s3 on a, b from missing_table;
       ╰╴                                  ━━━━━━━━━━━━━
@@ -25,7 +25,7 @@ create statistics missing_schema.s4 on a, b from t;
       ╭▸ 
     6 │ create statistics s on a, b from t;
       ╰╴                  ━
-    error: schema `missing_schema` does not exist
+    error: cannot find schema `missing_schema`
       ╭▸ 
     8 │ create statistics missing_schema.s4 on a, b from t;
       ╰╴                  ━━━━━━━━━━━━━━
@@ -44,7 +44,7 @@ drop statistics t_a_b_stat1;
 drop statistics t_a_expr_stat;
 drop statistics t_a_b_stat2;
 "), @"
-    error: statistics object `t_a_b_stat2` does not exist
+    error: cannot find statistics object `t_a_b_stat2`
       ╭▸ 
     9 │ drop statistics t_a_b_stat2;
       ╰╴                ━━━━━━━━━━━
@@ -69,11 +69,11 @@ alter statistics s3 set schema sc;
 alter statistics sc.s3 owner to r;
 alter statistics s3 owner to r;
 "), @"
-    error: role `missing_role` does not exist
+    error: cannot find role `missing_role`
       ╭▸ 
     8 │ alter statistics s owner to missing_role;
       ╰╴                            ━━━━━━━━━━━━
-    error: statistics object `missing` does not exist
+    error: cannot find statistics object `missing`
        ╭▸ 
     10 │ alter statistics missing owner to r;
        ╰╴                 ━━━━━━━
@@ -81,7 +81,7 @@ alter statistics s3 owner to r;
        ╭▸ 
     11 │ alter statistics s rename to s2;
        ╰╴                             ━━
-    error: statistics object `s3` does not exist
+    error: cannot find statistics object `s3`
        ╭▸ 
     15 │ alter statistics s3 owner to r;
        ╰╴                 ━━
@@ -101,11 +101,11 @@ create statistics s3 on a, b from t;
 drop table t;
 drop statistics s3;
 "), @"
-    error: statistics object `s` does not exist
+    error: cannot find statistics object `s`
       ╭▸ 
     6 │ drop statistics s;
       ╰╴                ━
-    error: statistics object `s3` does not exist
+    error: cannot find statistics object `s3`
        ╭▸ 
     10 │ drop statistics s3;
        ╰╴                ━━
@@ -124,7 +124,7 @@ rollback;
 drop statistics s;
 drop statistics s2;
 "), @"
-    error: statistics object `s2` does not exist
+    error: cannot find statistics object `s2`
       ╭▸ 
     9 │ drop statistics s2;
       ╰╴                ━━
@@ -138,7 +138,7 @@ alter statistics if exists missing set statistics 100;
 alter statistics if exists nos.missing set statistics default;
 alter statistics missing set statistics 100;
 "), @"
-    error: statistics object `missing` does not exist
+    error: cannot find statistics object `missing`
       ╭▸ 
     4 │ alter statistics missing set statistics 100;
       ╰╴                 ━━━━━━━

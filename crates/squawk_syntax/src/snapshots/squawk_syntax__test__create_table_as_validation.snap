@@ -74,7 +74,7 @@ SOURCE_FILE@0..75
     SEMICOLON@73..74 ";"
   WHITESPACE@74..75 "\n"
 
-error[syntax-error]: expected only a column name
+error[syntax-error]: `create table as` columns cannot have types or constraints
   ╭▸ 
 1 │ create table t (ii jj, kk) as select 1, 2;
   ╰╴                ━━━━━

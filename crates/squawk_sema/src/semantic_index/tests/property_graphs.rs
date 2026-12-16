@@ -22,23 +22,23 @@ create property graph g3 vertex tables (person, person);
 create property graph g;
 create table g (a int);
 "), @"
-    error: column `missing_col` does not exist
+    error: cannot find column `missing_col`
       ╭▸ 
     5 │   vertex tables (person key (id) label human properties (name, id + 1 as next_id, missing_col))
       ╰╴                                                                                  ━━━━━━━━━━━
-    error: column `missing_src` does not exist
+    error: cannot find column `missing_src`
       ╭▸ 
     9 │       destination key (missing_src) references person (missing_dst)
       ╰╴                       ━━━━━━━━━━━
-    error: column `missing_dst` does not exist
+    error: cannot find column `missing_dst`
       ╭▸ 
     9 │       destination key (missing_src) references person (missing_dst)
       ╰╴                                                       ━━━━━━━━━━━
-    error: relation `missing_table` does not exist
+    error: cannot find relation `missing_table`
        ╭▸ 
     13 │   vertex tables (person, person as p2 no properties, missing_table)
        ╰╴                                                     ━━━━━━━━━━━━━
-    error: element table `missing_vertex` does not exist
+    error: cannot find element table `missing_vertex`
        ╭▸ 
     14 │   edge tables (knows source person destination missing_vertex);
        ╰╴                                               ━━━━━━━━━━━━━━
@@ -79,35 +79,35 @@ alter property graph g owner to r;
 alter property graph missing owner to r;
 alter property graph if exists missing owner to r;
 "), @"
-    error: column `zz` does not exist
+    error: cannot find column `zz`
       ╭▸ 
     8 │ alter property graph g alter vertex table p2 add label c properties (name, zz);
       ╰╴                                                                           ━━
-    error: label `a` does not exist
+    error: cannot find label `a`
        ╭▸ 
     10 │ alter property graph g alter vertex table p2 drop label a;
        ╰╴                                                        ━
-    error: column `yy` does not exist
+    error: cannot find column `yy`
        ╭▸ 
     11 │ alter property graph g alter vertex table p2 alter label b add properties (id as ident, yy);
        ╰╴                                                                                        ━━
-    error: element table `missing` does not exist
+    error: cannot find element table `missing`
        ╭▸ 
     12 │ alter property graph g alter vertex table missing add label d;
        ╰╴                                          ━━━━━━━
-    error: element table `person` does not exist
+    error: cannot find element table `person`
        ╭▸ 
     13 │ alter property graph g alter edge table person add label d;
        ╰╴                                        ━━━━━━
-    error: element table `knows` does not exist
+    error: cannot find element table `knows`
        ╭▸ 
     15 │ alter property graph g drop edge tables (knows);
        ╰╴                                         ━━━━━
-    error: element table `missing` does not exist
+    error: cannot find element table `missing`
        ╭▸ 
     16 │ alter property graph g drop vertex tables (p2, missing);
        ╰╴                                               ━━━━━━━
-    error: relation `missing` does not exist
+    error: cannot find relation `missing`
        ╭▸ 
     18 │ alter property graph missing owner to r;
        ╰╴                     ━━━━━━━
@@ -128,7 +128,7 @@ create property graph g2 vertex tables (t);
 rollback;
 drop property graph g2;
 "), @"
-    error: relation `g` does not exist
+    error: cannot find relation `g`
       ╭▸ 
     5 │ drop property graph g;
       ╰╴                    ━
@@ -137,12 +137,12 @@ drop property graph g2;
     7 │ drop property graph t;
       │                     ━
       ╰╴
-    help: use `drop table` to remove a table
+    help: use `drop table` to drop a table
       ╭╴
     7 - drop property graph t;
     7 + drop table t;
       ╰╴
-    error: relation `g2` does not exist
+    error: cannot find relation `g2`
        ╭▸ 
     11 │ drop property graph g2;
        ╰╴                    ━━
@@ -173,15 +173,15 @@ alter property graph g alter edge table knows add label k2;
 drop table knows cascade;
 alter property graph g alter edge table knows add label k3;
 "), @"
-    error: element table `city` does not exist
+    error: cannot find element table `city`
        ╭▸ 
     13 │ alter property graph g alter vertex table city add label c;
        ╰╴                                          ━━━━
-    error: element table `lives_in` does not exist
+    error: cannot find element table `lives_in`
        ╭▸ 
     14 │ alter property graph g alter edge table lives_in add label l;
        ╰╴                                        ━━━━━━━━
-    error: element table `knows` does not exist
+    error: cannot find element table `knows`
        ╭▸ 
     21 │ alter property graph g alter edge table knows add label k3;
        ╰╴                                        ━━━━━
@@ -210,15 +210,15 @@ select * from graph_table(g match (c is city) columns (c.title as t));
 select * from graph_table(g match (a is missing_label | human) columns (a.name as n));
 select * from graph_table(missing_graph match (a) columns (a.name as n));
 "), @"
-    error: column `gt.missing` does not exist
+    error: cannot find column `gt.missing`
        ╭▸ 
     11 │ select gt.n, gt.d, gt.since, gt.missing
        ╰╴                                ━━━━━━━
-    error: column `a.id` does not exist
+    error: cannot find column `a.id`
        ╭▸ 
     14 │   where a.id = 1 and e.since is not null and z.name = 'y'
        ╰╴          ━━
-    error: missing `from` clause entry for table `z`
+    error: table `z` is not in the `from` clause
        ╭▸ 
     14 │   where a.id = 1 and e.since is not null and z.name = 'y'
        │                                              ━
@@ -228,15 +228,15 @@ select * from graph_table(missing_graph match (a) columns (a.name as n));
     14 -   where a.id = 1 and e.since is not null and z.name = 'y'
     14 +   where a.id = 1 and e.since is not null and a.name = 'y'
        ╰╴
-    error: column `c.title` does not exist
+    error: cannot find column `c.title`
        ╭▸ 
     17 │ select * from graph_table(g match (c is city) columns (c.title as t));
        ╰╴                                                         ━━━━━
-    error: label `missing_label` does not exist
+    error: cannot find label `missing_label`
        ╭▸ 
     18 │ select * from graph_table(g match (a is missing_label | human) columns (a.name as n));
        ╰╴                                        ━━━━━━━━━━━━━
-    error: relation `missing_graph` does not exist
+    error: cannot find relation `missing_graph`
        ╭▸ 
     19 │ select * from graph_table(missing_graph match (a) columns (a.name as n));
        ╰╴                          ━━━━━━━━━━━━━
@@ -253,11 +253,11 @@ alter property graph g alter vertex table person alter label person drop propert
 alter property graph g alter vertex table person alter label person add properties (id as n, id);
 select * from graph_table(g match (p) columns (p.n as x, p.name as y));
 "), @"
-    error: property `n` does not exist
+    error: cannot find property `n`
       ╭▸ 
     5 │ alter property graph g alter vertex table person alter label person drop properties (n, missing);
       ╰╴                                                                                     ━
-    error: property `missing` does not exist
+    error: cannot find property `missing`
       ╭▸ 
     5 │ alter property graph g alter vertex table person alter label person drop properties (n, missing);
       ╰╴                                                                                        ━━━━━━━
@@ -265,7 +265,7 @@ select * from graph_table(g match (p) columns (p.n as x, p.name as y));
       ╭▸ 
     6 │ alter property graph g alter vertex table person alter label person add properties (id as n, id);
       ╰╴                                                                                             ━━
-    error: column `p.name` does not exist
+    error: cannot find column `p.name`
       ╭▸ 
     7 │ select * from graph_table(g match (p) columns (p.n as x, p.name as y));
       ╰╴                                                           ━━━━
@@ -284,7 +284,7 @@ alter property graph g2 rename to t;
 alter property graph nope rename to g3;
 alter property graph if exists nope rename to g3;
 "), @"
-    error: relation `g` does not exist
+    error: cannot find relation `g`
       ╭▸ 
     5 │ select * from graph_table(g match (x) columns (x.a as a));
       │                           ━
@@ -297,7 +297,7 @@ alter property graph if exists nope rename to g3;
       ╭▸ 
     7 │ alter property graph g2 rename to t;
       ╰╴                                  ━
-    error: relation `nope` does not exist
+    error: cannot find relation `nope`
       ╭▸ 
     8 │ alter property graph nope rename to g3;
       ╰╴                     ━━━━
@@ -315,7 +315,7 @@ drop property graph g;
 drop property graph sc.g;
 alter property graph t set schema sc;
 "), @"
-    error: relation `g` does not exist
+    error: cannot find relation `g`
       ╭▸ 
     6 │ drop property graph g;
       ╰╴                    ━
@@ -345,7 +345,7 @@ create property graph g vertex tables (t);
 drop property graph g, g;
 drop property graph g;
 "), @"
-    error: relation `g` does not exist
+    error: cannot find relation `g`
       ╭▸ 
     5 │ drop property graph g;
       ╰╴                    ━

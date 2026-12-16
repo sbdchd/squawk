@@ -21,19 +21,19 @@ drop transform for t language plpython3u;
 drop transform for nope language plpython3u;
 drop transform if exists for nope language plpython3u;
 "), @"
-    error: type `nope` does not exist
+    error: cannot find type `nope`
        ╭▸ 
     10 │ create transform for nope language plpython3u (
        ╰╴                     ━━━━
-    error: function `nope_from(internal)` does not exist
+    error: cannot find function `nope_from(internal)`
        ╭▸ 
     11 │   from sql with function nope_from(internal),
        ╰╴                         ━━━━━━━━━
-    error: function `to_t(int4)` does not exist
+    error: cannot find function `to_t(int4)`
        ╭▸ 
     12 │   to sql with function to_t(int)
        ╰╴                       ━━━━
-    error: type `nope` does not exist
+    error: cannot find type `nope`
        ╭▸ 
     15 │ drop transform for nope language plpython3u;
        ╰╴                   ━━━━
@@ -62,23 +62,23 @@ create transform for t language plpython3u (from sql with function from_t(intern
 drop function from_t(internal) cascade;
 drop transform for t language plpython3u;
 "), @"
-    error: transform for type `t` language `plpython3u` already exists
+    error: transform for type `t` and language `plpython3u` already exists
       ╭▸ 
     7 │ create transform for t language plpython3u (from sql with function from_t(internal));
       ╰╴                     ━
-    error: transform for type `t` language `plpython3u` does not exist
+    error: cannot find transform for type `t` and language `plpython3u`
        ╭▸ 
     11 │ drop transform for t language plpython3u;
        ╰╴                   ━
-    error: transform for type `t` language `plpython3u` does not exist
+    error: cannot find transform for type `t` and language `plpython3u`
        ╭▸ 
     12 │ comment on transform for t language plpython3u is 'c';
        ╰╴           ━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━
-    error: transform for type `t` language `plpython3u` does not exist
+    error: cannot find transform for type `t` and language `plpython3u`
        ╭▸ 
     16 │ drop transform for t language plpython3u;
        ╰╴                   ━
-    error: transform for type `t` language `plpython3u` does not exist
+    error: cannot find transform for type `t` and language `plpython3u`
        ╭▸ 
     19 │ drop transform for t language plpython3u;
        ╰╴                   ━

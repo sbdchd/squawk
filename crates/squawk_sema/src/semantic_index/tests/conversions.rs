@@ -8,7 +8,7 @@ fn create_conversion_function_without_bool_arg() {
 create function f(int, int, cstring, internal, int) returns void language c as 'f';
 create conversion c for 'LATIN1' to 'UTF8' from f;
 "), @"
-    error: function `f` does not exist
+    error: cannot find function `f`
       ╭▸ 
     3 │ create conversion c for 'LATIN1' to 'UTF8' from f;
       ╰╴                                                ━
@@ -27,11 +27,11 @@ create conversion c for 'LATIN1' to 'UTF8' from f;
 create conversion public.c for 'LATIN1' to 'UTF8' from f;
 create conversion utf8_to_iso_8859_1 for 'UTF8' to 'LATIN1' from utf8_to_iso8859_1;
 "), @"
-    error: schema `s` does not exist
+    error: cannot find schema `s`
       ╭▸ 
     5 │ create default conversion s.c2 for 'LATIN1' to 'UTF8' from f;
       ╰╴                          ━
-    error: function `g` does not exist
+    error: cannot find function `g`
       ╭▸ 
     6 │ create conversion c3 for 'LATIN1' to 'UTF8' from g;
       ╰╴                                                 ━
@@ -67,11 +67,11 @@ alter conversion c2 rename to c4;
 alter conversion c4 set schema s;
 alter conversion c2 set schema missing_schema;
 "), @"
-    error: role `missing_role` does not exist
+    error: cannot find role `missing_role`
       ╭▸ 
     9 │ alter conversion c owner to missing_role;
       ╰╴                            ━━━━━━━━━━━━
-    error: conversion `missing` does not exist
+    error: cannot find conversion `missing`
        ╭▸ 
     10 │ alter conversion missing owner to r;
        ╰╴                 ━━━━━━━
@@ -79,7 +79,7 @@ alter conversion c2 set schema missing_schema;
        ╭▸ 
     11 │ alter conversion c rename to c2;
        ╰╴                             ━━
-    error: conversion `c3` does not exist
+    error: cannot find conversion `c3`
        ╭▸ 
     15 │ alter conversion c3 owner to r;
        ╰╴                 ━━
@@ -87,11 +87,11 @@ alter conversion c2 set schema missing_schema;
        ╭▸ 
     17 │ alter conversion c4 set schema s;
        ╰╴                               ━
-    error: conversion `c2` does not exist
+    error: cannot find conversion `c2`
        ╭▸ 
     18 │ alter conversion c2 set schema missing_schema;
        ╰╴                 ━━
-    error: schema `missing_schema` does not exist
+    error: cannot find schema `missing_schema`
        ╭▸ 
     18 │ alter conversion c2 set schema missing_schema;
        ╰╴                               ━━━━━━━━━━━━━━
@@ -110,11 +110,11 @@ drop conversion pg_catalog.utf8_to_iso_8859_1;
 drop conversion utf8_to_iso_8859_1;
 create conversion c for 'LATIN1' to 'UTF8' from f;
 "), @"
-    error: conversion `c` does not exist
+    error: cannot find conversion `c`
       ╭▸ 
     5 │ drop conversion c;
       ╰╴                ━
-    error: conversion `utf8_to_iso_8859_1` does not exist
+    error: cannot find conversion `utf8_to_iso_8859_1`
       ╭▸ 
     8 │ drop conversion utf8_to_iso_8859_1;
       ╰╴                ━━━━━━━━━━━━━━━━━━
@@ -133,7 +133,7 @@ rollback;
 drop conversion c;
 drop conversion c2;
 "), @"
-    error: conversion `c2` does not exist
+    error: cannot find conversion `c2`
       ╭▸ 
     9 │ drop conversion c2;
       ╰╴                ━━
@@ -148,7 +148,7 @@ create conversion c for 'LATIN1' to 'UTF8' from f;
 drop conversion c, c;
 drop conversion c;
 "), @"
-    error: conversion `c` does not exist
+    error: cannot find conversion `c`
       ╭▸ 
     5 │ drop conversion c;
       ╰╴                ━

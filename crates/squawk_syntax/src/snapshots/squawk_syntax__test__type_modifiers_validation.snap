@@ -959,7 +959,7 @@ error[syntax-error]: type modifiers must be simple constants or identifiers
    ╭▸ 
 26 │ select numeric(variadic 1) '1';
    ╰╴               ━━━━━━━━━━
-error[syntax-error]: expected unsigned integer literal
+error[syntax-error]: expected unsigned integer literal, found `(`
    ╭▸ 
 27 │ select''::timestamp(())with time zone;
    ╰╴                    ━
@@ -967,35 +967,35 @@ error[syntax-error]: expected at least one expression
    ╭▸ 
 27 │ select''::timestamp(())with time zone;
    ╰╴                     ━
-error[syntax-error]: expected unsigned integer literal
+error[syntax-error]: expected unsigned integer literal, found `-`
    ╭▸ 
 28 │ select interval''hour to second(->>2);
    ╰╴                                ━
-error[syntax-error]: `int` doesn't take type modifiers
+error[syntax-error]: `int` does not take type modifiers
    ╭▸ 
 31 │ select '1'::int(5);
    ╰╴               ━━━
-error[syntax-error]: `integer` doesn't take type modifiers
+error[syntax-error]: `integer` does not take type modifiers
    ╭▸ 
 32 │ select '1'::integer(5);
    ╰╴                   ━━━
-error[syntax-error]: `smallint` doesn't take type modifiers
+error[syntax-error]: `smallint` does not take type modifiers
    ╭▸ 
 33 │ select '1'::smallint(5);
    ╰╴                    ━━━
-error[syntax-error]: `bigint` doesn't take type modifiers
+error[syntax-error]: `bigint` does not take type modifiers
    ╭▸ 
 34 │ select '1'::bigint(5);
    ╰╴                  ━━━
-error[syntax-error]: `real` doesn't take type modifiers
+error[syntax-error]: `real` does not take type modifiers
    ╭▸ 
 35 │ select '1'::real(5);
    ╰╴                ━━━
-error[syntax-error]: `boolean` doesn't take type modifiers
+error[syntax-error]: `boolean` does not take type modifiers
    ╭▸ 
 36 │ select '1'::boolean(1);
    ╰╴                   ━━━
-error[syntax-error]: `json` doesn't take type modifiers
+error[syntax-error]: `json` does not take type modifiers
    ╭▸ 
 37 │ select '1'::json(1);
    ╰╴                ━━━

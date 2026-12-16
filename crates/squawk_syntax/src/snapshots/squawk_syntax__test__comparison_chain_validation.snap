@@ -227,57 +227,57 @@ SOURCE_FILE@0..297
     SEMICOLON@295..296 ";"
   WHITESPACE@296..297 "\n"
 
-error[syntax-error]: comparison operators can't be chained
+error[syntax-error]: comparison operators cannot be chained
   ╭▸ 
 1 │ select true = true = true;
   │        ━━━━━━━━━━━━━━━━━━
   │
-  ╰ hint: wrap one side in parentheses
-error[syntax-error]: comparison operators can't be chained
+  ╰ help: wrap one side in parentheses
+error[syntax-error]: comparison operators cannot be chained
   ╭▸ 
 3 │ select true <> false <> true;
   │        ━━━━━━━━━━━━━━━━━━━━━
   │
-  ╰ hint: wrap one side in parentheses
-error[syntax-error]: comparison operators can't be chained
+  ╰ help: wrap one side in parentheses
+error[syntax-error]: comparison operators cannot be chained
   ╭▸ 
 5 │ select 1 < 2 = true;
   │        ━━━━━━━━━━━━
   │
-  ╰ hint: wrap one side in parentheses
-error[syntax-error]: comparison operators can't be chained
+  ╰ help: wrap one side in parentheses
+error[syntax-error]: comparison operators cannot be chained
   ╭▸ 
 7 │ select true = 1 < 2;
   │        ━━━━━━━━━━━━
   │
-  ╰ hint: wrap one side in parentheses
-error[syntax-error]: comparison operators can't be chained
+  ╰ help: wrap one side in parentheses
+error[syntax-error]: comparison operators cannot be chained
   ╭▸ 
 9 │ select 1 <= 2 >= true;
   │        ━━━━━━━━━━━━━━
   │
-  ╰ hint: wrap one side in parentheses
-error[syntax-error]: comparison operators can't be chained
+  ╰ help: wrap one side in parentheses
+error[syntax-error]: comparison operators cannot be chained
    ╭▸ 
 11 │ select 1 between 1 and 2 between true and true;
    │                          ━━━━━━━
    │
-   ╰ hint: wrap one side in parentheses
-error[syntax-error]: comparison operators can't be chained
+   ╰ help: wrap one side in parentheses
+error[syntax-error]: comparison operators cannot be chained
    ╭▸ 
 13 │ select 1 is distinct from 2 is distinct from true;
    │        ━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━
    │
-   ╰ hint: wrap one side in parentheses
-error[syntax-error]: comparison operators can't be chained
+   ╰ help: wrap one side in parentheses
+error[syntax-error]: comparison operators cannot be chained
    ╭▸ 
 15 │ select 1 is distinct from 2 is null;
    │        ━━━━━━━━━━━━━━━━━━━━━━━━━━━━
    │
-   ╰ hint: wrap one side in parentheses
-error[syntax-error]: comparison operators can't be chained
+   ╰ help: wrap one side in parentheses
+error[syntax-error]: comparison operators cannot be chained
    ╭▸ 
 17 │ select 'a' like 'a' like true;
    │        ━━━━━━━━━━━━━━━━━━━━━━
    │
-   ╰ hint: wrap one side in parentheses
+   ╰ help: wrap one side in parentheses

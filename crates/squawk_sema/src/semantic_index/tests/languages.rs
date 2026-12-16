@@ -14,15 +14,15 @@ create language l2 handler missing_h inline v validator i;
 create language l;
 create language sql;
 "), @"
-    error: function `missing_h` does not exist
+    error: cannot find function `missing_h`
       ╭▸ 
     7 │ create language l2 handler missing_h inline v validator i;
       ╰╴                           ━━━━━━━━━
-    error: function `v` does not exist
+    error: cannot find function `v`
       ╭▸ 
     7 │ create language l2 handler missing_h inline v validator i;
       ╰╴                                            ━
-    error: function `i` does not exist
+    error: cannot find function `i`
       ╭▸ 
     7 │ create language l2 handler missing_h inline v validator i;
       ╰╴                                                        ━
@@ -50,19 +50,19 @@ do $$ begin end $$;
 do language plpgsql $$ begin end $$;
 do language missing $$ begin end $$;
 "), @"
-    error: language `plpython3u` does not exist
+    error: cannot find language `plpython3u`
       ╭▸ 
     5 │ create function d() returns int language plpython3u as 'return 1';
       ╰╴                                         ━━━━━━━━━━
-    error: language `SQL` does not exist
+    error: cannot find language `SQL`
       ╭▸ 
     6 │ create function e() returns int language 'SQL' as 'select 1';
       ╰╴                                         ━━━━━
-    error: language `missing` does not exist
+    error: cannot find language `missing`
       ╭▸ 
     7 │ create procedure p() language missing as '';
       ╰╴                              ━━━━━━━
-    error: language `missing` does not exist
+    error: cannot find language `missing`
        ╭▸ 
     10 │ do language missing $$ begin end $$;
        ╰╴            ━━━━━━━
@@ -78,11 +78,11 @@ drop language l;
 drop procedural language if exists l;
 create function f() returns int language l as '';
 "), @"
-    error: language `l` does not exist
+    error: cannot find language `l`
       ╭▸ 
     4 │ drop language l;
       ╰╴              ━
-    error: language `l` does not exist
+    error: cannot find language `l`
       ╭▸ 
     6 │ create function f() returns int language l as '';
       ╰╴                                         ━
@@ -100,7 +100,7 @@ rollback;
 create function f() returns int language l as '';
 create function g() returns int language l2 as '';
 "), @"
-    error: language `l2` does not exist
+    error: cannot find language `l2`
       ╭▸ 
     8 │ create function g() returns int language l2 as '';
       ╰╴                                         ━━
@@ -121,11 +121,11 @@ alter procedural language l rename to l3;
 create function f() returns int language l3 as '';
 create function g() returns int language l as '';
 "), @"
-    error: role `missing_role` does not exist
+    error: cannot find role `missing_role`
       ╭▸ 
     6 │ alter language l owner to missing_role;
       ╰╴                          ━━━━━━━━━━━━
-    error: language `missing` does not exist
+    error: cannot find language `missing`
       ╭▸ 
     7 │ alter language missing owner to r;
       ╰╴               ━━━━━━━
@@ -133,7 +133,7 @@ create function g() returns int language l as '';
       ╭▸ 
     8 │ alter language l rename to l2;
       ╰╴                           ━━
-    error: language `l` does not exist
+    error: cannot find language `l`
        ╭▸ 
     11 │ create function g() returns int language l as '';
        ╰╴                                         ━

@@ -474,15 +474,15 @@ SOURCE_FILE
     SEMICOLON ";"
   WHITESPACE "\n"
 ---
-error[syntax-error]: unexpected comma
+error[syntax-error]: unexpected trailing `,`
   ╭▸ 
 3 │ ), -- <--- extra comma!
   ╰╴ ━
-error[syntax-error]: expected a column, found `,`
+error[syntax-error]: expected column, found `,`
   ╭▸ 
 8 │ search depth first by a, , c set ordercol
   ╰╴                         ━
-error[syntax-error]: expected `,`
+error[syntax-error]: expected `,`, found `c`
    ╭▸ 
 13 │ search depth first by a, b c set ordercol
    ╰╴                          ━
@@ -490,15 +490,15 @@ error[syntax-error]: unexpected `with`
    ╭▸ 
 18 │ with f as (select 2)
    ╰╴━
-error[syntax-error]: missing comma
+error[syntax-error]: expected `,`, found `b`
    ╭▸ 
 24 │    ) -- <-- missing a comma
    ╰╴    ━
-error[syntax-error]: missing comma
+error[syntax-error]: expected `,`, found `row`
    ╭▸ 
 34 │    ) -- <-- missing a comma
    ╰╴    ━
-error[syntax-error]: unexpected comma
+error[syntax-error]: unexpected trailing `,`
    ╭▸ 
 43 │    ), -- <-- extra comma
    ╰╴    ━
@@ -506,7 +506,7 @@ error[syntax-error]: `without overlaps` is only allowed in `primary key` and `un
    ╭▸ 
 47 │ with t (a without overlaps) as (select 1) select * from t;
    ╰╴          ━
-error[syntax-error]: expected common table expression
+error[syntax-error]: expected common table expression, found `select`
    ╭▸ 
 50 │ with select 1;
    ╰╴    ━

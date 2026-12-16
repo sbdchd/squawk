@@ -25,15 +25,15 @@ select * from a left join lateral (select a.x) v on true;
 select * from a join (b cross join lateral (select x, y) v) on true;
 select * from (b cross join lateral (select x) v cross join a);
 "), @"
-    error: column `x` does not exist
+    error: cannot find column `x`
       ╭▸ 
     5 │ select * from generate_series(1, x) g, a;
       ╰╴                                 ━
-    error: column `x` does not exist
+    error: cannot find column `x`
       ╭▸ 
     7 │ select * from rows from (generate_series(1, x)) g, a;
       ╰╴                                            ━
-    error: column `y` does not exist
+    error: cannot find column `y`
       ╭▸ 
     8 │ select * from a, lateral (select x, y) w, b;
       │                                     ━
@@ -43,7 +43,7 @@ select * from (b cross join lateral (select x) v cross join a);
     8 - select * from a, lateral (select x, y) w, b;
     8 + select * from a, lateral (select x, x) w, b;
       ╰╴
-    error: column `x` does not exist
+    error: cannot find column `x`
       ╭▸ 
     9 │ select * from a, (select x) v;
       │                          ━
@@ -52,7 +52,7 @@ select * from (b cross join lateral (select x) v cross join a);
       ╭╴
     9 │ select * from a, lateral (select x) v;
       ╰╴                 +++++++
-    error: column `x` does not exist
+    error: cannot find column `x`
        ╭▸ 
     12 │ select * from (b cross join lateral (select x) v cross join a);
        │                                             ━
@@ -91,7 +91,7 @@ select * from a full join (select a.x) v on true;
 select * from a, b, (select x) v;
 select * from (select x) v, a;
 "), @"
-    error: invalid reference to `from` clause entry for table `a`
+    error: table `a` is not in the `from` clause
       ╭▸ 
     7 │ select * from a, (select a.x) v;
       │                          ━
@@ -100,7 +100,7 @@ select * from (select x) v, a;
       ╭╴
     7 │ select * from a, lateral (select a.x) v;
       ╰╴                 +++++++
-    error: column `x` does not exist
+    error: cannot find column `x`
       ╭▸ 
     8 │ select * from a join (select x) v on true;
       │                              ━
@@ -109,7 +109,7 @@ select * from (select x) v, a;
       ╭╴
     8 │ select * from a join lateral (select x) v on true;
       ╰╴                     +++++++
-    error: column `x` does not exist
+    error: cannot find column `x`
       ╭▸ 
     9 │ select * from a, (select 1 from (select x) w) v;
       │                                         ━
@@ -118,7 +118,7 @@ select * from (select x) v, a;
       ╭╴
     9 │ select * from a, lateral (select 1 from (select x) w) v;
       ╰╴                 +++++++
-    error: column `x` does not exist
+    error: cannot find column `x`
        ╭▸ 
     10 │ select * from a, (select (select x)) v;
        │                                  ━
@@ -127,7 +127,7 @@ select * from (select x) v, a;
        ╭╴
     10 │ select * from a, lateral (select (select x)) v;
        ╰╴                 +++++++
-    error: column `x` does not exist
+    error: cannot find column `x`
        ╭▸ 
     15 │       select x
        │              ━
@@ -136,7 +136,7 @@ select * from (select x) v, a;
        ╭╴
     13 │   lateral (
        ╰╴  +++++++
-    error: column `y` does not exist
+    error: cannot find column `y`
        ╭▸ 
     19 │ select * from a, (select * from b, (select y) w) v;
        │                                            ━
@@ -145,19 +145,19 @@ select * from (select x) v, a;
        ╭╴
     19 │ select * from a, (select * from b, lateral (select y) w) v;
        ╰╴                                   +++++++
-    error: column `x` does not exist
+    error: cannot find column `x`
        ╭▸ 
     20 │ select * from a right join (select x) v on true;
        ╰╴                                   ━
-    error: missing `from` clause entry for table `a`
+    error: table `a` is not in the `from` clause
        ╭▸ 
     21 │ select * from a full join (select a.x) v on true;
        ╰╴                                  ━
-    error: column `x` does not exist
+    error: cannot find column `x`
        ╭▸ 
     22 │ select * from a, b, (select x) v;
        ╰╴                            ━
-    error: column `x` does not exist
+    error: cannot find column `x`
        ╭▸ 
     23 │ select * from (select x) v, a;
        ╰╴                      ━
@@ -177,19 +177,19 @@ select * from c, a right join lateral (select z, a.x) v on true;
 select * from a right join (b cross join lateral (select x, y) v) on true;
 select * from a right join b on true cross join lateral (select x, y) v;
 "), @"
-    error: column `x` does not exist
+    error: cannot find column `x`
       ╭▸ 
     5 │ select * from a right join lateral (select x) v on true;
       ╰╴                                           ━
-    error: column `x` does not exist
+    error: cannot find column `x`
       ╭▸ 
     6 │ select * from a full join generate_series(1, x) g on true;
       ╰╴                                             ━
-    error: missing `from` clause entry for table `a`
+    error: table `a` is not in the `from` clause
       ╭▸ 
     8 │ select * from c, a right join lateral (select z, a.x) v on true;
       ╰╴                                                 ━
-    error: column `x` does not exist
+    error: cannot find column `x`
       ╭▸ 
     9 │ select * from a right join (b cross join lateral (select x, y) v) on true;
       │                                                          ━
@@ -218,7 +218,7 @@ select * from a join b using (nope);
 select * from c, a join b using (z);
 select (select 1 from b join c on x = y) from a;
 "), @"
-    error: column `x` does not exist
+    error: cannot find column `x`
       ╭▸ 
     6 │ select * from a, b join c on x = z;
       │                              ━
@@ -228,7 +228,7 @@ select (select 1 from b join c on x = y) from a;
     6 - select * from a, b join c on x = z;
     6 + select * from a, b join c on y = z;
       ╰╴
-    error: column `x` does not exist
+    error: cannot find column `x`
       ╭▸ 
     7 │ select * from b join c on x = z, a;
       │                           ━
@@ -238,15 +238,15 @@ select (select 1 from b join c on x = y) from a;
     7 - select * from b join c on x = z, a;
     7 + select * from b join c on y = z, a;
       ╰╴
-    error: missing `from` clause entry for table `a`
+    error: table `a` is not in the `from` clause
       ╭▸ 
     8 │ select * from a join (b join c on a.x = y) on true;
       ╰╴                                  ━
-    error: column `nope` does not exist
+    error: cannot find column `nope`
        ╭▸ 
     11 │ select * from a join b using (nope);
        ╰╴                              ━━━━
-    error: column `z` does not exist
+    error: cannot find column `z`
        ╭▸ 
     12 │ select * from c, a join b using (z);
        ╰╴                                 ━
@@ -264,7 +264,7 @@ select j.x, j.y, j.z from (a natural join b) as j;
 select j.p, j.q, j.r, j.x from (a join b using (x)) as j(p, q);
 select x, y, z from (a join b using (x)) as j;
 "), @"
-    error: column `j.w` does not exist
+    error: cannot find column `j.w`
       ╭▸ 
     4 │ select j.x, j.y, j.z, j.w from (a join b using (x)) as j;
       │                         ━
@@ -274,15 +274,15 @@ select x, y, z from (a join b using (x)) as j;
     4 - select j.x, j.y, j.z, j.w from (a join b using (x)) as j;
     4 + select j.x, j.y, j.z, j.x from (a join b using (x)) as j;
       ╰╴
-    error: missing `from` clause entry for table `a`
+    error: table `a` is not in the `from` clause
       ╭▸ 
     5 │ select a.x, b.z from (a join b using (x)) as j;
       ╰╴       ━
-    error: missing `from` clause entry for table `b`
+    error: table `b` is not in the `from` clause
       ╭▸ 
     5 │ select a.x, b.z from (a join b using (x)) as j;
       ╰╴            ━
-    error: column `j.r` does not exist
+    error: cannot find column `j.r`
       ╭▸ 
     7 │ select j.p, j.q, j.r, j.x from (a join b using (x)) as j(p, q);
       │                    ━
@@ -292,7 +292,7 @@ select x, y, z from (a join b using (x)) as j;
     7 - select j.p, j.q, j.r, j.x from (a join b using (x)) as j(p, q);
     7 + select j.p, j.q, j.p, j.x from (a join b using (x)) as j(p, q);
       ╰╴
-    error: column `j.x` does not exist
+    error: cannot find column `j.x`
       ╭▸ 
     7 │ select j.p, j.q, j.r, j.x from (a join b using (x)) as j(p, q);
       │                         ━
@@ -321,7 +321,7 @@ select x from v;
 create view u as select k.* from a join b using (x) as k;
 select y from u;
 "), @"
-    error: column `k.y` does not exist
+    error: cannot find column `k.y`
       ╭▸ 
     5 │ select k.x, k.y from a join b using (x) as k;
       │               ━
@@ -331,7 +331,7 @@ select y from u;
     5 - select k.x, k.y from a join b using (x) as k;
     5 + select k.x, k.x from a join b using (x) as k;
       ╰╴
-    error: invalid reference to `from` clause entry for table `k`
+    error: table `k` is not in the `from` clause
       ╭▸ 
     8 │ select * from a join b using (x) as k, (select k.x) v;
       │                                                ━
@@ -340,15 +340,15 @@ select y from u;
       ╭╴
     8 │ select * from a join b using (x) as k, lateral (select k.x) v;
       ╰╴                                       +++++++
-    error: missing `from` clause entry for table `k`
+    error: table `k` is not in the `from` clause
       ╭▸ 
     9 │ select * from a join b using (x) as k, c join a as d on k.x = w;
       ╰╴                                                        ━
-    error: `create view` specifies more column names than columns
+    error: view `v` has 3 columns but 4 column names were specified
        ╭▸ 
     10 │ create view v (p, q, r, s) as select * from a join b using (x) as k;
        ╰╴                        ━
-    error: column `x` does not exist
+    error: cannot find column `x`
        ╭▸ 
     11 │ select x from v;
        │        ━
@@ -358,7 +358,7 @@ select y from u;
     11 - select x from v;
     11 + select p from v;
        ╰╴
-    error: column `y` does not exist
+    error: cannot find column `y`
        ╭▸ 
     13 │ select y from u;
        │        ━
@@ -385,18 +385,29 @@ select x, y, z from a natural join b;
 select x from a join b using (x) join c using (x);
 select x from a join b on true;
 "), @"
-    error: column reference `x` is ambiguous
+    error: column `x` is ambiguous
       ╭▸ 
     6 │ select x from a join b using (x), c;
-      ╰╴       ━
-    error: column reference `x` is ambiguous
+      │        ━
+      │
+      ├ note: `x` could refer to `a.x`
+      ├ note: `x` could also refer to `b.x`
+      ╰ note: `x` could also refer to `c.x`
+    error: column `x` is ambiguous
       ╭▸ 
     8 │ select x from a natural join b, c;
-      ╰╴       ━
-    error: column reference `x` is ambiguous
+      │        ━
+      │
+      ├ note: `x` could refer to `a.x`
+      ├ note: `x` could also refer to `b.x`
+      ╰ note: `x` could also refer to `c.x`
+    error: column `x` is ambiguous
        ╭▸ 
     11 │ select x from a join b on true;
-       ╰╴       ━
+       │        ━
+       │
+       ├ note: `x` could refer to `a.x`
+       ╰ note: `x` could also refer to `b.x`
     ");
 }
 
@@ -409,7 +420,7 @@ select * from o where exists (
   select 1 from t right join lateral (select a) s on true
 );
 "), @"
-    error: column `a` does not exist
+    error: cannot find column `a`
       ╭▸ 
     5 │   select 1 from t right join lateral (select a) s on true
       ╰╴                                             ━
@@ -433,11 +444,11 @@ from ((c join d on true) as x join e on true) as y,
 lateral (select y.w, x.y) s;
 select * from (c join d on true) as i join e on c.y = e.w;
 "), @"
-    error: missing `from` clause entry for table `x`
+    error: table `x` is not in the `from` clause
        ╭▸ 
     13 │ lateral (select y.w, x.y) s;
        ╰╴                     ━
-    error: missing `from` clause entry for table `c`
+    error: table `c` is not in the `from` clause
        ╭▸ 
     14 │ select * from (c join d on true) as i join e on c.y = e.w;
        ╰╴                                                ━
@@ -462,11 +473,11 @@ select * from t x join (u x cross join u y) j on a = 1;
 select * from t x join (u x cross join u x) j on true;
 select * from t x join (u x cross join u y) on true;
 "), @"
-    error: table name `x` specified more than once
+    error: table `x` specified more than once
       ╭▸ 
     5 │ select * from t x join (u x cross join u x) j on true;
       ╰╴                                         ━
-    error: table name `x` specified more than once
+    error: table `x` specified more than once
       ╭▸ 
     6 │ select * from t x join (u x cross join u y) on true;
       ╰╴                          ━

@@ -4,7 +4,7 @@ use crate::plpgsql::PlpgsqlReturns;
 use crate::quote::is_keyword_in;
 use crate::{SyntaxNode, SyntaxToken, ast, match_ast, syntax_error::SyntaxError, validation};
 use squawk_parser::SyntaxKind::*;
-use squawk_rowan::{TextRange, WalkEvent};
+use squawk_rowan::WalkEvent;
 
 pub(crate) fn validate(root: &SyntaxNode, returns: PlpgsqlReturns, acc: &mut Vec<SyntaxError>) {
     validation::validate_with(root, acc, |node, acc| validate_node(node, returns, acc));
@@ -95,10 +95,7 @@ fn validate_plpgsql_block(it: &ast::PlpgsqlBlock, acc: &mut Vec<SyntaxError>) {
     {
         return;
     }
-    acc.push(SyntaxError::new(
-        "missing semicolon after block",
-        TextRange::empty(it.syntax().text_range().end()),
-    ));
+    acc.push(validation::missing_semicolon(it.syntax(), "block"));
 }
 
 fn validate_print_strict_params(
@@ -111,7 +108,7 @@ fn validate_print_strict_params(
     let text = value.text();
     if text != "on" && text != "off" {
         acc.push(SyntaxError::new(
-            format!("unrecognized print_strict_params option {text}"),
+            format!("unknown `print_strict_params` option `{text}`"),
             value.syntax().text_range(),
         ));
     }
@@ -243,7 +240,7 @@ fn validate_duplicate_declarations(it: &ast::PlpgsqlDeclareSection, acc: &mut Ve
     for (i, text) in texts.iter().enumerate() {
         if texts[..i].contains(text) {
             acc.push(SyntaxError::new(
-                format!("duplicate declaration of `{text}`"),
+                format!("`{text}` declared more than once"),
                 names[i].syntax().text_range(),
             ));
         }
@@ -332,7 +329,7 @@ fn validate_sqlstate(it: &ast::PlpgsqlCondition, acc: &mut Vec<SyntaxError>) {
             format!("invalid SQLSTATE code `{code}`"),
             string.text_range(),
         )
-        .with_hint("SQLSTATE codes are five digits or uppercase letters"),
+        .with_help("SQLSTATE codes are five digits or uppercase letters"),
     );
 }
 
@@ -537,7 +534,7 @@ fn validate_for_variable(it: &ast::PlpgsqlForVariable, acc: &mut Vec<SyntaxError
         return;
     }
     acc.push(SyntaxError::new(
-        format!("expected a loop variable, found keyword `{}`", token.text()),
+        format!("expected loop variable, found keyword `{}`", token.text()),
         token.text_range(),
     ));
 }
@@ -554,7 +551,7 @@ fn validate_return(
     else {
         return;
     };
-    let (message, hint) = match returns {
+    let (message, help) = match returns {
         PlpgsqlReturns::Value => return,
         PlpgsqlReturns::Void => (
             "`return` cannot have a value in a function returning `void`",
@@ -571,8 +568,8 @@ fn validate_return(
         ),
     };
     let error = SyntaxError::new(message, range);
-    acc.push(match hint {
-        Some(hint) => error.with_hint(hint),
+    acc.push(match help {
+        Some(help) => error.with_help(help),
         None => error,
     });
 }

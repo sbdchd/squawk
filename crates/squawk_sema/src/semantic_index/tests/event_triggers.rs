@@ -12,7 +12,7 @@ create event trigger e on ddl_command_start
 create event trigger e2 on sql_drop execute procedure missing();
 create event trigger e on ddl_command_end execute function f();
 "), @"
-    error: function `missing()` does not exist
+    error: cannot find function `missing()`
       ╭▸ 
     6 │ create event trigger e2 on sql_drop execute procedure missing();
       ╰╴                                                      ━━━━━━━
@@ -33,7 +33,7 @@ drop event trigger e;
 drop event trigger if exists e;
 create event trigger e on ddl_command_start execute function f();
 "), @"
-    error: event trigger `e` does not exist
+    error: cannot find event trigger `e`
       ╭▸ 
     5 │ drop event trigger e;
       ╰╴                   ━
@@ -52,7 +52,7 @@ rollback;
 alter event trigger e disable;
 alter event trigger e2 disable;
 "), @"
-    error: event trigger `e2` does not exist
+    error: cannot find event trigger `e2`
       ╭▸ 
     9 │ alter event trigger e2 disable;
       ╰╴                    ━━
@@ -78,11 +78,11 @@ alter event trigger e rename to e3;
 alter event trigger e disable;
 drop event trigger e3;
 "), @"
-    error: role `missing_role` does not exist
+    error: cannot find role `missing_role`
        ╭▸ 
     11 │ alter event trigger e owner to missing_role;
        ╰╴                               ━━━━━━━━━━━━
-    error: event trigger `missing` does not exist
+    error: cannot find event trigger `missing`
        ╭▸ 
     12 │ alter event trigger missing disable;
        ╰╴                    ━━━━━━━
@@ -90,7 +90,7 @@ drop event trigger e3;
        ╭▸ 
     13 │ alter event trigger e rename to e2;
        ╰╴                                ━━
-    error: event trigger `e` does not exist
+    error: cannot find event trigger `e`
        ╭▸ 
     15 │ alter event trigger e disable;
        ╰╴                    ━

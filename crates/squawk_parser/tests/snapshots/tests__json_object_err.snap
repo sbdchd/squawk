@@ -381,79 +381,79 @@ SOURCE_FILE
     SEMICOLON ";"
   WHITESPACE "\n"
 ---
-error[syntax-error]: expected an expression, found `]`
+error[syntax-error]: expected expression, found `]`
   ╭▸ 
 2 │ select json_object(]);
   ╰╴                   ━
-error[syntax-error]: expected expression
+error[syntax-error]: expected expression, found `]`
   ╭▸ 
 2 │ select json_object(]);
   ╰╴                   ━
-error[syntax-error]: expected a comma
+error[syntax-error]: expected `,`, found `]`
   ╭▸ 
 2 │ select json_object(]);
   ╰╴                   ━
-error[syntax-error]: expected an expression, found `;`
+error[syntax-error]: expected expression, found `;`
   ╭▸ 
 3 │ select json_object(;);
   ╰╴                   ━
-error[syntax-error]: expected expression
+error[syntax-error]: expected expression, found `;`
   ╭▸ 
 3 │ select json_object(;);
   ╰╴                   ━
-error[syntax-error]: expected a comma
+error[syntax-error]: expected `,`, found `;`
   ╭▸ 
 3 │ select json_object(;);
   ╰╴                   ━
-error[syntax-error]: expected an expression, found `]`
+error[syntax-error]: expected expression, found `]`
   ╭▸ 
 4 │ select json_object(1, ]);
   ╰╴                     ━
-error[syntax-error]: expected expression
+error[syntax-error]: expected expression, found `]`
   ╭▸ 
 4 │ select json_object(1, ]);
   ╰╴                     ━
-error[syntax-error]: expected a comma
+error[syntax-error]: expected `,`, found `]`
   ╭▸ 
 4 │ select json_object(1, ]);
   ╰╴                      ━
-error[syntax-error]: expected name
+error[syntax-error]: expected name, found `)`
   ╭▸ 
 5 │ select json_object('foo': 'bar' format json encoding);
   ╰╴                                                    ━
-error[syntax-error]: expected a JSON array item after comma
+error[syntax-error]: expected JSON array item after `,`, found `returning`
   ╭▸ 
 8 │ select json_array('' format json, 2, returning j);
   ╰╴                                    ━
-error[syntax-error]: expected a JSON array item after comma
+error[syntax-error]: expected JSON array item after `,`, found `)`
   ╭▸ 
 9 │ select json_array(3,);
   ╰╴                    ━
-error[syntax-error]: expected a JSON array item after comma
+error[syntax-error]: expected JSON array item after `,`, found `)`
    ╭▸ 
 10 │ select json_array(1, '' format json,);
    ╰╴                                    ━
-error[syntax-error]: expected a JSON array item after comma
+error[syntax-error]: expected JSON array item after `,`, found `)`
    ╭▸ 
 11 │ select json_array(select 1 format json,);
    ╰╴                                       ━
-error[syntax-error]: expected `value` or `:` after `json_objectagg` key
+error[syntax-error]: expected `value` or `:` after `json_objectagg` key, found `with`
    ╭▸ 
 14 │ select json_objectagg(k::v with unique);
    ╰╴                          ━
-error[syntax-error]: expected a `passing` argument after comma
+error[syntax-error]: expected `passing` argument after `,`, found `)`
    ╭▸ 
 17 │ select json_value(x, '$.a' passing y as z,);
    ╰╴                                          ━
-error[syntax-error]: expected a `passing` argument after comma
+error[syntax-error]: expected `passing` argument after `,`, found `returning`
    ╭▸ 
 18 │ select json_query(x, '$.a' passing y as z, returning json);
    ╰╴                                          ━
-error[syntax-error]: expected a `passing` argument after comma
+error[syntax-error]: expected `passing` argument after `,`, found `)`
    ╭▸ 
 19 │ select json_exists(x, '$.a' passing y as z,);
    ╰╴                                           ━
-error[syntax-error]: expected a `passing` argument after comma
+error[syntax-error]: expected `passing` argument after `,`, found `columns`
    ╭▸ 
 20 │ select * from json_table(x, '$.a' passing y as z, columns (a int));
    ╰╴                                                 ━

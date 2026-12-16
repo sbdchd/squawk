@@ -19,23 +19,23 @@ create table l1 partition of l for values in (1, 2, nope4);
 create foreign table f partition of p for values from (20) to (30) server s;
 select a, b, nope5 from f;
 "), @"
-    error: column `nope` does not exist
+    error: cannot find column `nope`
       ╭▸ 
     6 │ select a, b, nope from c;
       ╰╴             ━━━━
-    error: column `nope2` does not exist
+    error: cannot find column `nope2`
       ╭▸ 
     8 │ select a, b, nope2 from d;
       ╰╴             ━━━━━
-    error: relation `nope3` does not exist
+    error: cannot find relation `nope3`
       ╭▸ 
     9 │ create table e partition of nope3 default;
       ╰╴                            ━━━━━
-    error: column `nope4` does not exist
+    error: cannot find column `nope4`
        ╭▸ 
     12 │ create table l1 partition of l for values in (1, 2, nope4);
        ╰╴                                                    ━━━━━
-    error: column `nope5` does not exist
+    error: cannot find column `nope5`
        ╭▸ 
     14 │ select a, b, nope5 from f;
        ╰╴             ━━━━━
@@ -54,19 +54,19 @@ create table r2 (a text) partition by range (a text_pattern_ops);
 create table r3 (a int) partition by range (a missing_ops);
 create table c partition of r for values from (1, 'a', 1) to (2, 'b', 2) partition by list (b);
 "#), @"
-    error: column `missing` does not exist
+    error: cannot find column `missing`
       ╭▸ 
     2 │ create table r (a int, b text) partition by range (a, (b || 'x'), missing);
       ╰╴                                                                  ━━━━━━━
-    error: collation `missing_collation` does not exist
+    error: cannot find collation `missing_collation`
       ╭▸ 
     4 │ create table l2 (a int, b text) partition by list (b collate missing_collation);
       ╰╴                                                             ━━━━━━━━━━━━━━━━━
-    error: operator class `int4_minmax_ops` does not exist
+    error: cannot find operator class `int4_minmax_ops`
       ╭▸ 
     6 │ create table h2 (a int) partition by hash (a int4_minmax_ops);
       ╰╴                                             ━━━━━━━━━━━━━━━
-    error: operator class `missing_ops` does not exist
+    error: cannot find operator class `missing_ops`
       ╭▸ 
     8 │ create table r3 (a int) partition by range (a missing_ops);
       ╰╴                                              ━━━━━━━━━━━
@@ -90,15 +90,15 @@ alter table p detach partition p1;
 alter table p detach partition p2 concurrently;
 alter table p detach partition nope3 finalize;
 "), @"
-    error: relation `nope` does not exist
+    error: cannot find relation `nope`
        ╭▸ 
     11 │ alter table p attach partition nope for values from (1) to (nope2);
        ╰╴                               ━━━━
-    error: column `nope2` does not exist
+    error: cannot find column `nope2`
        ╭▸ 
     11 │ alter table p attach partition nope for values from (1) to (nope2);
        ╰╴                                                            ━━━━━
-    error: relation `nope3` does not exist
+    error: cannot find relation `nope3`
        ╭▸ 
     14 │ alter table p detach partition nope3 finalize;
        ╰╴                               ━━━━━
@@ -124,7 +124,7 @@ alter table p merge partitions (p12) into p12;
 select a from p12;
 alter table p merge partitions (p12, nope) into other;
 "), @"
-    error: relation `p1` does not exist
+    error: cannot find relation `p1`
       ╭▸ 
     8 │ select a from p1;
       │               ━━
@@ -133,11 +133,11 @@ alter table p merge partitions (p12, nope) into other;
       ╭╴
     8 │ select a from p12;
       ╰╴                +
-    error: relation `p_rolled_back` does not exist
+    error: cannot find relation `p_rolled_back`
        ╭▸ 
     12 │ select a from p_rolled_back;
        ╰╴              ━━━━━━━━━━━━━
-    error: relation `nope` does not exist
+    error: cannot find relation `nope`
        ╭▸ 
     16 │ alter table p merge partitions (p12, nope) into other;
        ╰╴                                     ━━━━
@@ -162,11 +162,11 @@ select a from p2;
 select a from p12;
 alter table p split partition nope into (partition p3 for values from (20) to (30));
 "), @"
-    error: column `nope` does not exist
+    error: cannot find column `nope`
       ╭▸ 
     6 │   partition p2 for values from (10) to (nope)
       ╰╴                                        ━━━━
-    error: relation `p12` does not exist
+    error: cannot find relation `p12`
        ╭▸ 
     10 │ select a from p12;
        │               ━━━
@@ -176,7 +176,7 @@ alter table p split partition nope into (partition p3 for values from (20) to (3
     10 - select a from p12;
     10 + select a from p2;
        ╰╴
-    error: relation `nope` does not exist
+    error: cannot find relation `nope`
        ╭▸ 
     11 │ alter table p split partition nope into (partition p3 for values from (20) to (30));
        ╰╴                              ━━━━
@@ -192,13 +192,13 @@ alter table c attach partition p for values in (2);
 alter table p attach partition p for values in (3);
 alter table c add primary key (a);
 "), @"
-    error: circular inheritance
+    error: `p` cannot inherit from `c`
       ╭▸ 
     4 │ alter table c attach partition p for values in (2);
       │                                ━
       │
       ╰ note: `c` is already a child of `p`
-    error: circular inheritance
+    error: `p` cannot inherit from `p`
       ╭▸ 
     5 │ alter table p attach partition p for values in (3);
       │                                ━
@@ -221,22 +221,22 @@ truncate only c, l;
 truncate p;
 truncate p, only p;
 "), @"
-    error: cannot truncate only partitioned table `p`
+    error: cannot use `only` to truncate partitioned table `p`
       ╭▸ 
     7 │ truncate only p;
       │               ━
       ╰╴
-    help: remove `only` to also truncate the partitions, or truncate the partitions directly
+    help: remove `only` to also truncate the partitions
       ╭╴
     7 - truncate only p;
     7 + truncate p;
       ╰╴
-    error: cannot truncate only partitioned table `p`
+    error: cannot use `only` to truncate partitioned table `p`
       ╭▸ 
     8 │ truncate table only (p), c;
       │                      ━
       ╰╴
-    help: remove `only` to also truncate the partitions, or truncate the partitions directly
+    help: remove `only` to also truncate the partitions
       ╭╴
     8 - truncate table only (p), c;
     8 + truncate table p, c;
@@ -397,7 +397,7 @@ create table pt (
   partition by range ((k + 1));
 alter table pt add unique (k);
 "), @"
-    error: unique constraint is not supported on partitioned table `pt` because its partition key contains expressions
+    error: unique constraint is not supported on `pt` because its partition key has expressions
       ╭▸ 
     7 │ alter table pt add unique (k);
       ╰╴                   ━━━━━━━━━━
@@ -429,12 +429,12 @@ create table c
   partition of p
   for values from (-'-170141183460469231731687303715884105728') to (0);
 "), @"
-    error: operator `- unknown` is not unique
+    error: operator `- unknown` is ambiguous
       ╭▸ 
     5 │   for values from (-'-170141183460469231731687303715884105728') to (0);
       │                    ━
       │
-      ╰ hint: consider adding explicit type casts
+      ╰ help: consider adding explicit type casts
     ");
 }
 
@@ -591,15 +591,15 @@ alter table p drop constraint p_pkey;
 alter index x1 rename to y1;
 alter index x3 rename to y3;
 "), @"
-    error: index `p2_b_idx` does not exist
+    error: cannot find index `p2_b_idx`
        ╭▸ 
     30 │ alter index p2_b_idx rename to x7;
        ╰╴            ━━━━━━━━
-    error: index `x6` does not exist
+    error: cannot find index `x6`
        ╭▸ 
     33 │ alter index x6 rename to x8;
        ╰╴            ━━
-    error: index `x1` does not exist
+    error: cannot find index `x1`
        ╭▸ 
     38 │ alter index x1 rename to y1;
        ╰╴            ━━

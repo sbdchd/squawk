@@ -13,7 +13,7 @@ create table t(
   foreign key (e) references u (f)
 );
 "), @"
-    error: column `b` does not exist
+    error: cannot find column `b`
       ╭▸ 
     4 │   a int check (b > 0),
       │                ━
@@ -23,19 +23,19 @@ create table t(
     4 -   a int check (b > 0),
     4 +   a int check (a > 0),
       ╰╴
-    error: column `c` does not exist
+    error: cannot find column `c`
       ╭▸ 
     5 │   primary key (c),
       ╰╴               ━
-    error: column `d` does not exist
+    error: cannot find column `d`
       ╭▸ 
     6 │   unique (a) include (d),
       ╰╴                      ━
-    error: column `e` does not exist
+    error: cannot find column `e`
       ╭▸ 
     7 │   foreign key (e) references u (f)
       ╰╴               ━
-    error: column `f` does not exist
+    error: cannot find column `f`
       ╭▸ 
     7 │   foreign key (e) references u (f)
       ╰╴                                ━
@@ -47,7 +47,7 @@ fn constraint_unknown_referenced_table() {
     assert_snapshot!(check("
 create table t(a int references u(x), foreign key (a) references v);
 "), @"
-    error: relation `u` does not exist
+    error: cannot find relation `u`
       ╭▸ 
     2 │ create table t(a int references u(x), foreign key (a) references v);
       │                                 ━
@@ -57,7 +57,7 @@ create table t(a int references u(x), foreign key (a) references v);
     2 - create table t(a int references u(x), foreign key (a) references v);
     2 + create table t(a int references t(x), foreign key (a) references v);
       ╰╴
-    error: relation `v` does not exist
+    error: cannot find relation `v`
       ╭▸ 
     2 │ create table t(a int references u(x), foreign key (a) references v);
       │                                                                  ━
@@ -79,11 +79,11 @@ alter table t drop constraint if exists d;
 alter table t drop constraint t_pkey;
 alter table t drop constraint t_pkey;
 "), @"
-    error: constraint `c` does not exist
+    error: cannot find constraint `c`
       ╭▸ 
     3 │ alter table t drop constraint c;
       ╰╴                              ━
-    error: constraint `t_pkey` does not exist
+    error: cannot find constraint `t_pkey`
       ╭▸ 
     6 │ alter table t drop constraint t_pkey;
       ╰╴                              ━━━━━━
@@ -114,7 +114,7 @@ fn on_conflict_on_constraint_unknown() {
 create table t(a int);
 insert into t values (1) on conflict on constraint c do nothing;
 "), @"
-    error: constraint `c` does not exist
+    error: cannot find constraint `c`
       ╭▸ 
     3 │ insert into t values (1) on conflict on constraint c do nothing;
       ╰╴                                                   ━
@@ -127,7 +127,7 @@ fn set_constraints_unknown() {
 set constraints c deferred;
 set constraints all immediate;
 "), @"
-    error: constraint `c` does not exist
+    error: cannot find constraint `c`
       ╭▸ 
     2 │ set constraints c deferred;
       ╰╴                ━
@@ -143,7 +143,7 @@ alter table t add constraint c check (a > 0);
 rollback;
 alter table t drop constraint c;
 "), @"
-    error: constraint `c` does not exist
+    error: cannot find constraint `c`
       ╭▸ 
     6 │ alter table t drop constraint c;
       ╰╴                              ━
@@ -158,7 +158,7 @@ alter table t add constraint c check (b > 0);
 alter table t add constraint t unique (a);
 create table u (a int constraint c check (a > 0));
 "), @"
-    error: constraint `c` for relation `t` already exists
+    error: constraint `c` on `t` already exists
       ╭▸ 
     3 │ alter table t add constraint c check (b > 0);
       ╰╴                             ━
@@ -183,19 +183,19 @@ rollback;
 alter table t drop constraint c2;
 alter table t drop constraint c3;
 "), @"
-    error: constraint `c` does not exist
+    error: cannot find constraint `c`
       ╭▸ 
     4 │ alter table t drop constraint c;
       ╰╴                              ━
-    error: constraint `d` for relation `t` already exists
+    error: constraint `d` on `t` already exists
       ╭▸ 
     5 │ alter table t rename constraint c2 to d;
       ╰╴                                      ━
-    error: constraint `nope` does not exist
+    error: cannot find constraint `nope`
       ╭▸ 
     6 │ alter table t rename constraint nope to x;
       ╰╴                                ━━━━
-    error: constraint `c3` does not exist
+    error: cannot find constraint `c3`
        ╭▸ 
     11 │ alter table t drop constraint c3;
        ╰╴                              ━━
@@ -215,15 +215,15 @@ alter table t drop constraint u2;
 drop index u2;
 alter table t rename constraint pk2 to t;
 "), @"
-    error: index `pk` does not exist
+    error: cannot find index `pk`
       ╭▸ 
     4 │ drop index pk;
       ╰╴           ━━
-    error: constraint `u` does not exist
+    error: cannot find constraint `u`
       ╭▸ 
     7 │ alter table t drop constraint u;
       ╰╴                              ━
-    error: index `u2` does not exist
+    error: cannot find index `u2`
       ╭▸ 
     9 │ drop index u2;
       ╰╴           ━━
@@ -254,12 +254,12 @@ create table t (
     7 │   exclude using gist (a with =, r with &&),
       │                       ━
       │
-      ╰ hint: specify an operator class for the index or define a default operator class for the data type
-    error: operator `===` does not exist
+      ╰ help: specify an operator class
+    error: cannot find operator `===`
       ╭▸ 
     9 │   exclude (a with operator(public.===)),
       ╰╴                                  ━━━
-    error: operator `!!!` does not exist
+    error: cannot find operator `!!!`
        ╭▸ 
     10 │   exclude (a with !!!),
        ╰╴                  ━━━
@@ -268,8 +268,8 @@ create table t (
     11 │   exclude using gist (a with &&)
        │                       ━
        │
-       ╰ hint: specify an operator class for the index or define a default operator class for the data type
-    error: operator `&&` does not exist
+       ╰ help: specify an operator class
+    error: cannot find operator `&&`
        ╭▸ 
     11 │   exclude using gist (a with &&)
        ╰╴                             ━━
@@ -372,43 +372,43 @@ create table l6 (
   primary key (b)
 );
 "), @"
-    error: multiple primary keys for table `t` are not allowed
+    error: table `t` has multiple primary keys
       ╭▸ 
     4 │   b int primary key
       ╰╴        ━━━━━━━━━━━
-    error: multiple primary keys for table `u` are not allowed
+    error: table `u` has multiple primary keys
        ╭▸ 
     10 │   primary key (b)
        ╰╴  ━━━━━━━━━━━━━━━
-    error: multiple primary keys for table `v` are not allowed
+    error: table `v` has multiple primary keys
        ╭▸ 
     17 │ alter table v add primary key (b);
        ╰╴                  ━━━━━━━━━━━━━━━
-    error: multiple primary keys for table `l2` are not allowed
+    error: table `l2` has multiple primary keys
        ╭▸ 
     41 │   primary key (b)
        ╰╴  ━━━━━━━━━━━━━━━
-    error: multiple primary keys for table `l3` are not allowed
+    error: table `l3` has multiple primary keys
        ╭▸ 
     44 │   primary key (b),
        ╰╴  ━━━━━━━━━━━━━━━
-    error: multiple primary keys for table `l4` are not allowed
+    error: table `l4` has multiple primary keys
        ╭▸ 
     49 │ alter table l4 add primary key (b);
        ╰╴                   ━━━━━━━━━━━━━━━
-    error: multiple primary keys for table `pc` are not allowed
+    error: table `pc` has multiple primary keys
        ╭▸ 
     62 │   partition of pp (primary key (b))
        ╰╴                   ━━━━━━━━━━━━━━━
-    error: multiple primary keys for table `pd` are not allowed
+    error: table `pd` has multiple primary keys
        ╭▸ 
     68 │ alter table pd add primary key (b);
        ╰╴                   ━━━━━━━━━━━━━━━
-    error: multiple primary keys for table `pg` are not allowed
+    error: table `pg` has multiple primary keys
        ╭▸ 
     75 │   partition of pm (primary key (b))
        ╰╴                   ━━━━━━━━━━━━━━━
-    error: multiple primary keys for table `l6` are not allowed
+    error: table `l6` has multiple primary keys
        ╭▸ 
     80 │   primary key (b)
        ╰╴  ━━━━━━━━━━━━━━━
@@ -523,31 +523,31 @@ create table n7 (
 );
 alter table n7 add column e int not null null;
 "), @"
-    error: conflicting `null`/`not null` declarations for column `a` of table `n1`
+    error: conflicting `null`/`not null` declarations for column `n1.a`
       ╭▸ 
     2 │ create table n1 (a int primary key null);
       ╰╴                                   ━━━━
-    error: conflicting `null`/`not null` declarations for column `a` of table `n2`
+    error: conflicting `null`/`not null` declarations for column `n2.a`
       ╭▸ 
     3 │ create table n2 (a int null primary key);
       ╰╴                            ━━━━━━━━━━━
-    error: conflicting `null`/`not null` declarations for column `a` of table `n3`
+    error: conflicting `null`/`not null` declarations for column `n3.a`
       ╭▸ 
     4 │ create table n3 (a int null not null);
       ╰╴                            ━━━━━━━━
-    error: conflicting `null`/`not null` declarations for column `a` of table `n4`
+    error: conflicting `null`/`not null` declarations for column `n4.a`
       ╭▸ 
     5 │ create table n4 (a int not null null);
       ╰╴                                ━━━━
-    error: conflicting `null`/`not null` declarations for column `a` of table `n5`
+    error: conflicting `null`/`not null` declarations for column `n5.a`
       ╭▸ 
     6 │ create table n5 (a int generated always as identity null);
       ╰╴                                                    ━━━━
-    error: conflicting `null`/`not null` declarations for column `a` of table `n6`
+    error: conflicting `null`/`not null` declarations for column `n6.a`
       ╭▸ 
     7 │ create table n6 (a int null generated always as identity);
       ╰╴                            ━━━━━━━━━━━━━━━━━━━━━━━━━━━━
-    error: conflicting `null`/`not null` declarations for column `e` of table `n7`
+    error: conflicting `null`/`not null` declarations for column `n7.e`
        ╭▸ 
     14 │ alter table n7 add column e int not null null;
        ╰╴                                         ━━━━
@@ -572,19 +572,19 @@ create table n2 (a int not null primary key null);
 create table n3 (a int generated always as identity not null null);
 create table n4 (a int not null generated always as identity null);
 "), @"
-    error: conflicting `null`/`not null` declarations for column `a` of table `n1`
+    error: conflicting `null`/`not null` declarations for column `n1.a`
       ╭▸ 
     2 │ create table n1 (a int primary key not null null);
       ╰╴                                            ━━━━
-    error: conflicting `null`/`not null` declarations for column `a` of table `n2`
+    error: conflicting `null`/`not null` declarations for column `n2.a`
       ╭▸ 
     3 │ create table n2 (a int not null primary key null);
       ╰╴                                            ━━━━
-    error: conflicting `null`/`not null` declarations for column `a` of table `n3`
+    error: conflicting `null`/`not null` declarations for column `n3.a`
       ╭▸ 
     4 │ create table n3 (a int generated always as identity not null null);
       ╰╴                                                             ━━━━
-    error: conflicting `null`/`not null` declarations for column `a` of table `n4`
+    error: conflicting `null`/`not null` declarations for column `n4.a`
       ╭▸ 
     5 │ create table n4 (a int not null generated always as identity null);
       ╰╴                                                             ━━━━
@@ -620,39 +620,39 @@ create table pt_1
   partition of pt
   for values from (a) to (10);
 "), @"
-    error: cannot use column reference in `default` expression
+    error: column references are not allowed in `default` expressions
       ╭▸ 
     4 │   b int default a,
       ╰╴                ━
-    error: cannot use column reference in `default` expression
+    error: column references are not allowed in `default` expressions
       ╭▸ 
     5 │   c int default t.a,
       ╰╴                ━━━
-    error: cannot use column reference in `default` expression
+    error: column references are not allowed in `default` expressions
       ╭▸ 
     6 │   d int default (t).a,
       ╰╴                ━━━━━
-    error: cannot use column reference in `default` expression
+    error: column references are not allowed in `default` expressions
       ╭▸ 
     7 │   e int default t
       ╰╴                ━
-    error: cannot use column reference in `default` expression
+    error: column references are not allowed in `default` expressions
       ╭▸ 
     9 │ alter table t add column f int default b + 1;
       ╰╴                                       ━
-    error: column `c` does not exist
+    error: cannot find column `c`
        ╭▸ 
     10 │ alter table t alter column a set default c;
        ╰╴                                         ━
-    error: column `a` does not exist
+    error: cannot find column `a`
        ╭▸ 
     13 │ alter view v alter column a set default a;
        ╰╴                                        ━
-    error: column `x` does not exist
+    error: cannot find column `x`
        ╭▸ 
     14 │ create function f(x int, y int default x) returns int
        ╰╴                                       ━
-    error: column `a` does not exist
+    error: cannot find column `a`
        ╭▸ 
     26 │   for values from (a) to (10);
        ╰╴                   ━
@@ -693,27 +693,27 @@ create table g6 (
   e int generated always as (d + 1) stored
 );
 "), @"
-    error: cannot use generated column `b` in column generation expression
+    error: cannot use generated column `b` in a generation expression
       ╭▸ 
     5 │   c int generated always as (b + 1) stored
       ╰╴                             ━
-    error: cannot use generated column `b` in column generation expression
+    error: cannot use generated column `b` in a generation expression
       ╭▸ 
     9 │   c int generated always as (b + 1) stored,
       ╰╴                             ━
-    error: cannot use generated column `a` in column generation expression
+    error: cannot use generated column `a` in a generation expression
        ╭▸ 
     12 │ create table g3 (a int generated always as (a + 1) stored);
        ╰╴                                            ━
-    error: cannot use generated column `b` in column generation expression
+    error: cannot use generated column `b` in a generation expression
        ╭▸ 
     16 │   c int generated always as (g4.b + 1) stored
        ╰╴                                ━
-    error: cannot use generated column `b` in column generation expression
+    error: cannot use generated column `b` in a generation expression
        ╭▸ 
     23 │ alter table g5 add column d int generated always as (b * 2) stored;
        ╰╴                                                     ━
-    error: cannot use generated column `b` in column generation expression
+    error: cannot use generated column `b` in a generation expression
        ╭▸ 
     24 │ alter table g5 alter column c set expression as(b + 2);
        ╰╴                                                ━
@@ -1153,7 +1153,7 @@ alter table two drop constraint two_check;
 alter table two drop constraint two_b_check;
 alter table two drop constraint two_c_check;
 "), @"
-    error: constraint `two_c_check` does not exist
+    error: cannot find constraint `two_c_check`
        ╭▸ 
     16 │ alter table two drop constraint two_c_check;
        ╰╴                                ━━━━━━━━━━━
@@ -1193,15 +1193,15 @@ create table y (
   b int constraint y_a_not_null unique
 );
 "), @"
-    error: constraint `w_a_check` for relation `w` already exists
+    error: constraint `w_a_check` on `w` already exists
        ╭▸ 
     21 │   constraint w_a_check check (a > 1)
        ╰╴             ━━━━━━━━━
-    error: constraint `x_a_not_null` for relation `x` already exists
+    error: constraint `x_a_not_null` on `x` already exists
        ╭▸ 
     25 │   b int constraint x_a_not_null not null
        ╰╴                   ━━━━━━━━━━━━
-    error: constraint `y_a_not_null` for relation `y` already exists
+    error: constraint `y_a_not_null` on `y` already exists
        ╭▸ 
     29 │   b int constraint y_a_not_null unique
        ╰╴                   ━━━━━━━━━━━━
@@ -1297,7 +1297,7 @@ create table t (
   constraint c unique (a) deferrable
 );
 "), @"
-    error: constraint `c` for relation `t` already exists
+    error: constraint `c` on `t` already exists
       ╭▸ 
     5 │   constraint c unique (a) deferrable
       ╰╴             ━
@@ -1314,7 +1314,7 @@ create table t (
 alter table t drop constraint t_a_key1;
 alter table t drop constraint t_a_key;
 "), @"
-    error: constraint `t_a_key1` does not exist
+    error: cannot find constraint `t_a_key1`
       ╭▸ 
     6 │ alter table t drop constraint t_a_key1;
       ╰╴                              ━━━━━━━━

@@ -90,11 +90,11 @@ SOURCE_FILE
     SEMICOLON ";"
   WHITESPACE "\n"
 ---
-error[syntax-error]: expected `,`
+error[syntax-error]: expected `,`, found `b`
   ╭▸ 
 2 │ create index i on t (a nulls first b nulls first);
   ╰╴                                  ━
-error[syntax-error]: expected an expression
+error[syntax-error]: expected expression, found `nulls`
   ╭▸ 
 4 │ create index i on t (f1 desc, nulls first, f4);
   ╰╴                              ━

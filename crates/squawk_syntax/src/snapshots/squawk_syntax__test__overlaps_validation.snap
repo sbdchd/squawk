@@ -102,11 +102,11 @@ error[syntax-error]: `overlaps` operand must be a row expression
   ╭▸ 
 2 │ SELECT 1 OVERLAPS 2;
   ╰╴                  ━
-error[syntax-error]: wrong number of parameters
+error[syntax-error]: expected 2 values in `overlaps` operand, found 3
   ╭▸ 
 5 │ SELECT (1, 2, 3) OVERLAPS (1, 2);
   ╰╴       ━━━━━━━━━
-error[syntax-error]: wrong number of parameters
+error[syntax-error]: expected 2 values in `overlaps` operand, found 3
   ╭▸ 
 8 │ SELECT (1, 2) OVERLAPS (1, 2, 3);
   ╰╴                       ━━━━━━━━━

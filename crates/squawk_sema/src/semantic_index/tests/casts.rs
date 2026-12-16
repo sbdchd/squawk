@@ -8,12 +8,13 @@ fn builtin_implicit_casts() {
 create function f(x bigint) returns int language sql return 1;
 select f(1), f(1.5);
 "), @"
-    error: argument 1 of `f` has type `numeric`, expected `int8`
+    error: mismatched types for argument `$1` of `f`
       ╭▸ 
     3 │ select f(1), f(1.5);
       │                ━━━
       │
-      ╰ hint: consider adding explicit type casts
+      ├ note: expected `int8`, found `numeric`
+      ╰ help: consider adding explicit type casts
     ");
 }
 
@@ -34,24 +35,27 @@ select f(x) from t;
 drop cast (a as b);
 select f(x) from t;
 "), @"
-    error: argument 1 of `f` has type `a`, expected `b`
+    error: mismatched types for argument `$1` of `f`
       ╭▸ 
     7 │ select f(x) from t;
       │          ━
       │
-      ╰ hint: consider adding explicit type casts
-    error: argument 1 of `f` has type `a`, expected `b`
+      ├ note: expected `b`, found `a`
+      ╰ help: consider adding explicit type casts
+    error: mismatched types for argument `$1` of `f`
       ╭▸ 
     9 │ select f(x) from t;
       │          ━
       │
-      ╰ hint: consider adding explicit type casts
-    error: argument 1 of `f` has type `a`, expected `b`
+      ├ note: expected `b`, found `a`
+      ╰ help: consider adding explicit type casts
+    error: mismatched types for argument `$1` of `f`
        ╭▸ 
     14 │ select f(x) from t;
        │          ━
        │
-       ╰ hint: consider adding explicit type casts
+       ├ note: expected `b`, found `a`
+       ╰ help: consider adding explicit type casts
     ");
 }
 
@@ -75,18 +79,20 @@ select f(x) from t;
 rollback;
 select f(x) from t;
 "), @"
-    error: argument 1 of `f` has type `a`, expected `b`
+    error: mismatched types for argument `$1` of `f`
        ╭▸ 
     11 │ select f(x) from t;
        │          ━
        │
-       ╰ hint: consider adding explicit type casts
-    error: argument 1 of `f` has type `a`, expected `b`
+       ├ note: expected `b`, found `a`
+       ╰ help: consider adding explicit type casts
+    error: mismatched types for argument `$1` of `f`
        ╭▸ 
     15 │ select f(x) from t;
        │          ━
        │
-       ╰ hint: consider adding explicit type casts
+       ├ note: expected `b`, found `a`
+       ╰ help: consider adding explicit type casts
     ");
 }
 
@@ -103,15 +109,15 @@ create cast (int as text) without function;
 drop cast (int as nope);
 drop cast if exists (int as nope);
 "), @"
-    error: type `nope` does not exist
+    error: cannot find type `nope`
       ╭▸ 
     3 │ create cast (nope as text) with inout;
       ╰╴             ━━━━
-    error: function `f(text)` does not exist
+    error: cannot find function `f(text)`
       ╭▸ 
     4 │ create cast (int as text) with function f(text);
       ╰╴                                        ━
-    error: function `g(int4)` does not exist
+    error: cannot find function `g(int4)`
       ╭▸ 
     5 │ create cast (int as text) with function g(int);
       │                                         ━
@@ -121,11 +127,11 @@ drop cast if exists (int as nope);
     5 - create cast (int as text) with function g(int);
     5 + create cast (int as text) with function f(int);
       ╰╴
-    error: function `f(int4, int4)` does not exist
+    error: cannot find function `f(int4, int4)`
       ╭▸ 
     6 │ create cast (int as text) with function f(int, int);
       ╰╴                                        ━
-    error: type `nope` does not exist
+    error: cannot find type `nope`
       ╭▸ 
     9 │ drop cast (int as nope);
       ╰╴                  ━━━━
@@ -150,15 +156,15 @@ rollback;
 drop function to_text(d) cascade;
 drop cast (d as text);
 "), @"
-    error: cast from type `d` to type `text` does not exist
+    error: cannot find cast from type `d` to type `text`
       ╭▸ 
     6 │ drop cast (d as text);
       ╰╴          ━━━━━━━━━━━
-    error: cast from type `int4[]` to type `text` does not exist
+    error: cannot find cast from type `int4[]` to type `text`
       ╭▸ 
     8 │ drop cast (int[] as text);
       ╰╴          ━━━━━━━━━━━━━━━
-    error: cast from type `d` to type `text` does not exist
+    error: cannot find cast from type `d` to type `text`
        ╭▸ 
     15 │ drop cast (d as text);
        ╰╴          ━━━━━━━━━━━
@@ -200,13 +206,13 @@ select array[]::unknown_type[];
 select array(select 1);
 select '{}'::int[];
 "), @"
-    error: cannot determine type of empty array
+    error: cannot infer type of empty array
       ╭▸ 
     8 │ select array[];
       │        ━━━━━━━
       │
-      ╰ hint: explicitly cast to the desired type, for example `array[]::integer[]`
-    error: cannot determine type of empty array
+      ╰ help: add a cast, like `array[]::int[]`
+    error: cannot infer type of empty array
       ╭▸ 
     9 │ insert into t values (array[]);
       │                       ━━━━━━━
@@ -215,7 +221,7 @@ select '{}'::int[];
       ╭╴
     9 │ insert into t values (array[]::int4[]);
       ╰╴                             ++++++++
-    error: cannot determine type of empty array
+    error: cannot infer type of empty array
        ╭▸ 
     10 │ update t set a = array[];
        │                  ━━━━━━━
@@ -224,49 +230,49 @@ select '{}'::int[];
        ╭╴
     10 │ update t set a = array[]::int4[];
        ╰╴                        ++++++++
-    error: cannot determine type of empty array
+    error: cannot infer type of empty array
        ╭▸ 
     11 │ select a = array[] from t;
        │            ━━━━━━━
        │
-       ╰ hint: explicitly cast to the desired type, for example `array[]::integer[]`
-    error: cannot determine type of empty array
+       ╰ help: add a cast, like `array[]::int[]`
+    error: cannot infer type of empty array
        ╭▸ 
     12 │ select coalesce(a, array[]) from t;
        │                    ━━━━━━━
        │
-       ╰ hint: explicitly cast to the desired type, for example `array[]::integer[]`
-    error: cannot determine type of empty array
+       ╰ help: add a cast, like `array[]::int[]`
+    error: cannot infer type of empty array
        ╭▸ 
     13 │ select array_length(array[], 1);
        │                     ━━━━━━━
        │
-       ╰ hint: explicitly cast to the desired type, for example `array[]::integer[]`
-    error: cannot determine type of empty array
+       ╰ help: add a cast, like `array[]::int[]`
+    error: cannot infer type of empty array
        ╭▸ 
     14 │ select array[array[]];
        │              ━━━━━━━
        │
-       ╰ hint: explicitly cast to the desired type, for example `array[]::integer[]`
-    error: cannot determine type of empty array
+       ╰ help: add a cast, like `array[]::int[]`
+    error: cannot infer type of empty array
        ╭▸ 
     15 │ select array[array[1], array[]];
        │                        ━━━━━━━
        │
-       ╰ hint: explicitly cast to the desired type, for example `array[]::integer[]`
-    error: cannot determine type of empty array
+       ╰ help: add a cast, like `array[]::int[]`
+    error: cannot infer type of empty array
        ╭▸ 
     16 │ select array[]::text;
        │        ━━━━━━━
        │
-       ╰ hint: explicitly cast to the desired type, for example `array[]::integer[]`
-    error: cannot determine type of empty array
+       ╰ help: add a cast, like `array[]::int[]`
+    error: cannot infer type of empty array
        ╭▸ 
     17 │ select array[f(array[])]::int[][];
        │                ━━━━━━━
        │
-       ╰ hint: explicitly cast to the desired type, for example `array[]::integer[]`
-    error: cannot determine type of empty array
+       ╰ help: add a cast, like `array[]::int[]`
+    error: cannot infer type of empty array
        ╭▸ 
     18 │ create table d (a int[] default array[]);
        │                                 ━━━━━━━
@@ -275,7 +281,7 @@ select '{}'::int[];
        ╭╴
     18 │ create table d (a int[] default array[]::int4[]);
        ╰╴                                       ++++++++
-    error: cannot determine type of empty array
+    error: cannot infer type of empty array
        ╭▸ 
     19 │ create table td (a ia default array[], b int);
        │                               ━━━━━━━
@@ -284,7 +290,7 @@ select '{}'::int[];
        ╭╴
     19 │ create table td (a ia default array[]::ia, b int);
        ╰╴                                     ++++
-    error: cannot determine type of empty array
+    error: cannot infer type of empty array
        ╭▸ 
     20 │ insert into td values ((array[]), 1);
        │                         ━━━━━━━
@@ -293,7 +299,7 @@ select '{}'::int[];
        ╭╴
     20 │ insert into td values ((array[]::ia), 1);
        ╰╴                               ++++
-    error: cannot determine type of empty array
+    error: cannot infer type of empty array
        ╭▸ 
     21 │ update td set (b, a) = (1, array[]);
        │                            ━━━━━━━
@@ -302,13 +308,13 @@ select '{}'::int[];
        ╭╴
     21 │ update td set (b, a) = (1, array[]::ia);
        ╰╴                                  ++++
-    error: cannot determine type of empty array
+    error: cannot infer type of empty array
        ╭▸ 
     22 │ insert into td (b) values (array[]);
        │                            ━━━━━━━
        │
-       ╰ hint: explicitly cast to the desired type, for example `array[]::integer[]`
-    error: type `unknown_type` does not exist
+       ╰ help: add a cast, like `array[]::int[]`
+    error: cannot find type `unknown_type`
        ╭▸ 
     30 │ select array[]::unknown_type[];
        ╰╴                ━━━━━━━━━━━━
@@ -331,23 +337,23 @@ select '{1}'::int[], null::int[], array[1]::text[];
 select row(1)::t from t;
 select t::text from t;
 "), @"
-    error: cannot cast type `int4` to `int4[]`
+    error: cannot cast type `int4` to type `int4[]`
       ╭▸ 
     5 │ select a::int[] from t;
       ╰╴       ━━━━━━━━
-    error: cannot cast type `int4` to `int4[]`
+    error: cannot cast type `int4` to type `int4[]`
       ╭▸ 
     6 │ select cast(a as int[]) from t;
       ╰╴       ━━━━━━━━━━━━━━━━
-    error: cannot cast type `int4` to `ints`
+    error: cannot cast type `int4` to type `ints`
       ╭▸ 
     8 │ select c::ints, a::ints from t;
       ╰╴                ━━━━━━━
-    error: cannot cast type `bool` to `date`
+    error: cannot cast type `bool` to type `date`
       ╭▸ 
     9 │ select d::date from t;
       ╰╴       ━━━━━━━
-    error: cannot cast type `int4` to `mood`
+    error: cannot cast type `int4` to type `mood`
        ╭▸ 
     10 │ select a::mood from t;
        ╰╴       ━━━━━━━
@@ -366,30 +372,30 @@ select jsonb('{}'::json);
 select int4(point(1, 1));
 select text(c) from c;
 "), @"
-    error: function `int4(point)` does not exist
+    error: cannot find function `int4(point)`
       ╭▸ 
     8 │ select int4(point(1, 1));
       │        ━━━━
       │
-      ├ note: `int4(float8)` expects `float8` for argument 1, found `point`
-      ├ note: `int4(jsonb)` expects `jsonb` for argument 1, found `point`
-      ├ note: `int4(numeric)` expects `numeric` for argument 1, found `point`
-      ├ note: `int4(float4)` expects `float4` for argument 1, found `point`
-      ├ note: `int4(int2)` expects `int2` for argument 1, found `point`
+      ├ note: `int4(float8)` expects `float8` for argument `$1`, found `point`
+      ├ note: `int4(jsonb)` expects `jsonb` for argument `$1`, found `point`
+      ├ note: `int4(numeric)` expects `numeric` for argument `$1`, found `point`
+      ├ note: `int4(float4)` expects `float4` for argument `$1`, found `point`
+      ├ note: `int4(int2)` expects `int2` for argument `$1`, found `point`
       ├ note: and 5 other candidates
-      ╰ hint: consider adding explicit type casts
-    error: function `text(c)` does not exist
+      ╰ help: consider adding explicit type casts
+    error: cannot find function `text(c)`
       ╭▸ 
     9 │ select text(c) from c;
       │        ━━━━
       │
-      ├ note: `text(bool)` expects `bool` for argument 1, found `c`
-      ├ note: `text(bpchar)` expects `bpchar` for argument 1, found `c`
-      ├ note: `text(inet)` expects `inet` for argument 1, found `c`
-      ├ note: `text(name)` expects `name` for argument 1, found `c`
-      ├ note: `text(xml)` expects `xml` for argument 1, found `c`
+      ├ note: `text(bool)` expects `bool` for argument `$1`, found `c`
+      ├ note: `text(bpchar)` expects `bpchar` for argument `$1`, found `c`
+      ├ note: `text(inet)` expects `inet` for argument `$1`, found `c`
+      ├ note: `text(name)` expects `name` for argument `$1`, found `c`
+      ├ note: `text(xml)` expects `xml` for argument `$1`, found `c`
       ├ note: and 1 other candidate
-      ╰ hint: consider adding explicit type casts
+      ╰ help: consider adding explicit type casts
     ");
 }
 
@@ -402,24 +408,25 @@ select treat(1 as text);
 select treat(point(1, 1) as int4);
 select array_length(treat(1 as int4[]), 1);
 "), @"
-    error: function `pg_catalog.int4(point)` does not exist
+    error: cannot find function `pg_catalog.int4(point)`
       ╭▸ 
     5 │ select treat(point(1, 1) as int4);
       │                             ━━━━
       │
-      ├ note: `pg_catalog.int4(float8)` expects `float8` for argument 1, found `point`
-      ├ note: `pg_catalog.int4(jsonb)` expects `jsonb` for argument 1, found `point`
-      ├ note: `pg_catalog.int4(numeric)` expects `numeric` for argument 1, found `point`
-      ├ note: `pg_catalog.int4(float4)` expects `float4` for argument 1, found `point`
-      ├ note: `pg_catalog.int4(int2)` expects `int2` for argument 1, found `point`
+      ├ note: `pg_catalog.int4(float8)` expects `float8` for argument `$1`, found `point`
+      ├ note: `pg_catalog.int4(jsonb)` expects `jsonb` for argument `$1`, found `point`
+      ├ note: `pg_catalog.int4(numeric)` expects `numeric` for argument `$1`, found `point`
+      ├ note: `pg_catalog.int4(float4)` expects `float4` for argument `$1`, found `point`
+      ├ note: `pg_catalog.int4(int2)` expects `int2` for argument `$1`, found `point`
       ├ note: and 5 other candidates
-      ╰ hint: consider adding explicit type casts
-    error: argument 1 of `array_length` has type `int4`, expected `anyarray`
+      ╰ help: consider adding explicit type casts
+    error: mismatched types for argument `$1` of `array_length`
       ╭▸ 
     6 │ select array_length(treat(1 as int4[]), 1);
       │                     ━━━━━━━━━━━━━━━━━━
       │
-      ╰ hint: consider adding explicit type casts
+      ├ note: expected `anyarray`, found `int4`
+      ╰ help: consider adding explicit type casts
     ");
 }
 
@@ -443,27 +450,27 @@ select array[(select array[1])]::point[];
 select array(select derived from derived)::base[];
 select array[]::point;
 "), @"
-    error: cannot cast type `other` to `base`
+    error: cannot cast type `other` to type `base`
        ╭▸ 
     13 │ select array[other]::base[] from other;
        ╰╴             ━━━━━
-    error: cannot cast type `int4` to `point`
+    error: cannot cast type `int4` to type `point`
        ╭▸ 
     14 │ select array[array[1], null]::point[];
        ╰╴                   ━
-    error: cannot cast type `int4[]` to `point[]`
+    error: cannot cast type `int4[]` to type `point[]`
        ╭▸ 
     15 │ select array[(select array[1])]::point[];
        ╰╴             ━━━━━━━━━━━━━━━━━
-    error: cannot cast type `derived[]` to `base[]`
+    error: cannot cast type `derived[]` to type `base[]`
        ╭▸ 
     16 │ select array(select derived from derived)::base[];
        ╰╴       ━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━
-    error: cannot determine type of empty array
+    error: cannot infer type of empty array
        ╭▸ 
     17 │ select array[]::point;
        │        ━━━━━━━
        │
-       ╰ hint: explicitly cast to the desired type, for example `array[]::integer[]`
+       ╰ help: add a cast, like `array[]::int[]`
     ");
 }

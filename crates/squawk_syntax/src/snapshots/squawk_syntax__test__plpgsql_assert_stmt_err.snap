@@ -33,11 +33,11 @@ PLPGSQL@0..39
     END_KW@35..38 "end"
   WHITESPACE@38..39 "\n"
 
-error[syntax-error]: expected an expression
+error[syntax-error]: expected expression, found `;`
   ╭▸ 
 3 │   assert;
   ╰╴        ━
-error[syntax-error]: expected an expression
+error[syntax-error]: expected expression, found `;`
   ╭▸ 
 4 │   assert 1 = 1, ;
   ╰╴               ━

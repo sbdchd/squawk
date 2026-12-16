@@ -111,27 +111,27 @@ SOURCE_FILE@0..155
     SEMICOLON@153..154 ";"
   WHITESPACE@154..155 "\n"
 
-error[syntax-error]: expected a column name or function call
+error[syntax-error]: expected column name or function call
   ╭▸ 
 1 │ create unique index on t (null);
   │                           ━━━━
   │
-  ╰ hint: wrap the expression in parentheses
-error[syntax-error]: expected a column name or function call
+  ╰ help: wrap the expression in parentheses
+error[syntax-error]: expected column name or function call
   ╭▸ 
 3 │ create index on t ((x, y));
   │                    ━━━━━━
   │
-  ╰ hint: wrap the expression in parentheses
+  ╰ help: wrap the expression in parentheses
 error[syntax-error]: `using` is only allowed in `order by`
   ╭▸ 
 6 │ create index on t (a using <);
   │                      ━━━━━━━
   │
-  ╰ hint: use `asc` or `desc`
+  ╰ help: use `asc` or `desc`
 error[syntax-error]: `using` is only allowed in `order by`
   ╭▸ 
 7 │ create index on t (a using >);
   │                      ━━━━━━━
   │
-  ╰ hint: use `asc` or `desc`
+  ╰ help: use `asc` or `desc`

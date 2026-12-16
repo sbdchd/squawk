@@ -30,11 +30,11 @@ SOURCE_FILE
     SEMICOLON ";"
   WHITESPACE "\n"
 ---
-error[syntax-error]: expected an expression, found `)`
+error[syntax-error]: expected expression, found `)`
   ╭▸ 
 1 │ select json();
   ╰╴            ━
-error[syntax-error]: expected an expression, found `)`
+error[syntax-error]: expected expression, found `)`
   ╭▸ 
 2 │ select json_scalar();
   ╰╴                   ━

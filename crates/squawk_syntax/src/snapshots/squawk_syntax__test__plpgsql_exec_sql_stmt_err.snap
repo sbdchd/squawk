@@ -44,19 +44,19 @@ PLPGSQL@0..45
     END_KW@41..44 "end"
   WHITESPACE@44..45 "\n"
 
-error[syntax-error]: expected `into`
+error[syntax-error]: expected `into`, found `;`
   ╭▸ 
 4 │   insert;
   ╰╴        ━
-error[syntax-error]: expected path name
+error[syntax-error]: expected name, found `;`
   ╭▸ 
 4 │   insert;
   ╰╴        ━
-error[syntax-error]: expected a `select` statement
+error[syntax-error]: expected `select` statement, found `;`
   ╭▸ 
 4 │   insert;
   ╰╴        ━
-error[syntax-error]: expected `;`, found identifier
+error[syntax-error]: expected `;`, found `extra`
    ╭▸ 
 11 │   drop table exs_t cascade extra;
    ╰╴                           ━

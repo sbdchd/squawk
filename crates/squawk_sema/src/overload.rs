@@ -257,6 +257,12 @@ struct Candidate<Id> {
 
 type Viable<Id> = SmallVec<[Candidate<Id>; 16]>;
 
+struct OperatorViable {
+    exact: Option<OperatorId>,
+    viable: Viable<OperatorId>,
+    args: SmallVec<[CallArg; 2]>,
+}
+
 pub(crate) struct Overloads<'a> {
     index: &'a IndexData,
     pg_catalog: Name,
@@ -287,6 +293,30 @@ impl<'a> Overloads<'a> {
         candidates: impl Iterator<Item = FunctionId>,
         args: &[CallArg],
     ) -> Resolution {
+        let mut viable = self.viable_functions(candidates, args);
+        self.choose(&mut viable, args, Resolution::Function)
+    }
+
+    pub(crate) fn tied_functions(
+        &self,
+        candidates: impl Iterator<Item = FunctionId>,
+        args: &[CallArg],
+    ) -> impl Iterator<Item = FunctionId> {
+        let mut viable = self.viable_functions(candidates, args);
+        if !matches!(
+            self.choose(&mut viable, args, Resolution::Function),
+            Resolution::Ambiguous
+        ) {
+            viable.clear();
+        }
+        viable.into_iter().map(|candidate| candidate.id)
+    }
+
+    fn viable_functions(
+        &self,
+        candidates: impl Iterator<Item = FunctionId>,
+        args: &[CallArg],
+    ) -> Viable<FunctionId> {
         let mut viable: Viable<FunctionId> = SmallVec::new();
         for id in candidates {
             let function = &self.index.functions[id];
@@ -316,7 +346,7 @@ impl<'a> Overloads<'a> {
             }
             viable.push(candidate);
         }
-        self.choose(viable, args, Resolution::Function)
+        viable
     }
 
     fn expands_variadic(&self, function: &Function, args: &[CallArg]) -> bool {
@@ -333,6 +363,45 @@ impl<'a> Overloads<'a> {
         left: Option<ArgType>,
         right: Option<ArgType>,
     ) -> Resolution {
+        let OperatorViable {
+            exact,
+            mut viable,
+            args,
+        } = self.viable_operators(candidates, left, right);
+        if let Some(id) = exact {
+            return Resolution::Operator(id);
+        }
+        self.choose(&mut viable, &args, Resolution::Operator)
+    }
+
+    pub(crate) fn tied_operators(
+        &self,
+        candidates: impl Iterator<Item = (OperatorId, &'a Operator)>,
+        left: Option<ArgType>,
+        right: Option<ArgType>,
+    ) -> impl Iterator<Item = OperatorId> {
+        let OperatorViable {
+            exact,
+            mut viable,
+            args,
+        } = self.viable_operators(candidates, left, right);
+        if exact.is_some()
+            || !matches!(
+                self.choose(&mut viable, &args, Resolution::Operator),
+                Resolution::Ambiguous
+            )
+        {
+            viable.clear();
+        }
+        viable.into_iter().map(|candidate| candidate.id)
+    }
+
+    fn viable_operators(
+        &self,
+        candidates: impl Iterator<Item = (OperatorId, &'a Operator)>,
+        left: Option<ArgType>,
+        right: Option<ArgType>,
+    ) -> OperatorViable {
         let args: SmallVec<[CallArg; 2]> = [left, right]
             .into_iter()
             .flatten()
@@ -388,15 +457,16 @@ impl<'a> Overloads<'a> {
             }
             viable.push(candidate);
         }
-        if let Some(id) = exact.or(exact_base) {
-            return Resolution::Operator(id);
+        OperatorViable {
+            exact: exact.or(exact_base),
+            viable,
+            args,
         }
-        self.choose(viable, &args, Resolution::Operator)
     }
 
     fn choose<Id: Copy>(
         &self,
-        mut viable: Viable<Id>,
+        viable: &mut Viable<Id>,
         args: &[CallArg],
         resolution: impl Fn(Id) -> Resolution,
     ) -> Resolution {
@@ -409,7 +479,7 @@ impl<'a> Overloads<'a> {
         {
             viable.retain(|candidate| candidate.matches.iter().all(|m| *m == Match::Exact));
         }
-        retain_max(&mut viable, |candidate| {
+        retain_max(viable, |candidate| {
             candidate
                 .matches
                 .iter()
@@ -424,7 +494,7 @@ impl<'a> Overloads<'a> {
                 })
                 .count()
         });
-        retain_max(&mut viable, |candidate| {
+        retain_max(viable, |candidate| {
             candidate
                 .matches
                 .iter()
@@ -434,8 +504,8 @@ impl<'a> Overloads<'a> {
                 })
                 .count()
         });
-        self.resolve_unknown_literals(&mut viable, args);
-        self.assume_known_type(&mut viable, args);
+        self.resolve_unknown_literals(viable, args);
+        self.assume_known_type(viable, args);
         match viable.as_slice() {
             [candidate] => resolution(candidate.id),
             _ if viable

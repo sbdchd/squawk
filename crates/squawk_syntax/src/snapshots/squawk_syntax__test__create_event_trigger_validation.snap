@@ -60,11 +60,11 @@ SOURCE_FILE@0..144
     SEMICOLON@142..143 ";"
   WHITESPACE@143..144 "\n"
 
-error[syntax-error]: event trigger functions can't take arguments
+error[syntax-error]: event trigger functions cannot take arguments
   ╭▸ 
 1 │ create event trigger e on ddl_command_start execute function f(1);
   ╰╴                                                              ━━━
-error[syntax-error]: expected a function name
+error[syntax-error]: expected function name
   ╭▸ 
 3 │ create event trigger e on ddl_command_start execute function json_object();
   ╰╴                                                             ━━━━━━━━━━━━━

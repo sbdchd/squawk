@@ -52,6 +52,7 @@ pub use crate::{
 
 use crate::input::{Input, InputView};
 pub use crate::output::Output;
+use crate::output::ParseError;
 
 /// See [`Parser::start`].
 pub(crate) struct Marker {
@@ -166,7 +167,7 @@ pub(crate) struct Parser<'t> {
     pos: usize,
     current_kind: SyntaxKind,
     events: Vec<Event>,
-    errors: Vec<String>,
+    errors: Vec<ParseError>,
     node_count: usize,
     steps_left: Cell<u32>,
 }
@@ -655,17 +656,17 @@ impl<'t> Parser<'t> {
         if self.eat(kind) {
             return true;
         }
-        self.error(format!("expected {kind}"));
+        self.error(ParseError::ExpectedKind(kind));
         false
     }
 
     /// Create an error node and consume the next token.
-    pub(crate) fn err_and_bump(&mut self, message: &str) {
+    pub(crate) fn err_and_bump(&mut self, message: impl Into<ParseError>) {
         self.err_recover(message, TokenSet::EMPTY);
     }
 
     /// Create an error node and consume the next token.
-    pub(crate) fn err_recover(&mut self, message: &str, recovery: TokenSet) {
+    pub(crate) fn err_recover(&mut self, message: impl Into<ParseError>, recovery: TokenSet) {
         // TODO: maybe we actually want this?
         // if matches!(self.current(), SyntaxKind::L_PAREN | SyntaxKind::R_PAREN) {
         //     self.error(message);
@@ -698,7 +699,7 @@ impl<'t> Parser<'t> {
     /// FIXME: this should be much more fancy and support
     /// structured errors with spans and notes, like rustc
     /// does.
-    pub(crate) fn error<T: Into<String>>(&mut self, message: T) {
+    pub(crate) fn error(&mut self, message: impl Into<ParseError>) {
         let index = u32::try_from(self.errors.len()).expect("too many parse errors");
         self.errors.push(message.into());
         self.push_event(Event::error(index));

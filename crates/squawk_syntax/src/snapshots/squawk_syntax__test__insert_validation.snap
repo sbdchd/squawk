@@ -43,9 +43,9 @@ SOURCE_FILE@0..56
     SEMICOLON@54..55 ";"
   WHITESPACE@55..56 "\n"
 
-error[syntax-error]: expected a column name or function call
+error[syntax-error]: expected column name or function call
   ╭▸ 
 1 │ insert into t values (1) on conflict (null) do nothing;
   │                                       ━━━━
   │
-  ╰ hint: wrap the expression in parentheses
+  ╰ help: wrap the expression in parentheses

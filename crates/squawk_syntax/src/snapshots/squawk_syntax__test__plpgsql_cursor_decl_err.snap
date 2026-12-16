@@ -182,15 +182,15 @@ error[syntax-error]: expected at least one argument
   ╭▸ 
 3 │   a cursor () for select 1;
   ╰╴            ━
-error[syntax-error]: expected `scroll`
+error[syntax-error]: expected `scroll`, found `cursor`
   ╭▸ 
 4 │   b no cursor for select 1;
   ╰╴      ━
-error[syntax-error]: expected `for`
+error[syntax-error]: expected `for`, found `select`
   ╭▸ 
 5 │   c cursor select 1;
   ╰╴          ━
-error[syntax-error]: expected an argument, found `,`
+error[syntax-error]: expected argument, found `,`
    ╭▸ 
 14 │   a cursor (x int, , y int) for select 1;
    ╰╴                   ━

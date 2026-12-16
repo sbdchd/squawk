@@ -16,7 +16,7 @@ with t as (
   select 1 a
 )
 select a, b from t;
--- error[semantic-error]: column `b` does not exist
+-- error[semantic-error]: cannot find column `b`
 ```
 
 duplicate table

@@ -2688,35 +2688,35 @@ error[syntax-error]: unexpected trailing `,`
   ╭▸ 
 9 │ select * from t as u(a,);
   ╰╴                      ━
-error[syntax-error]: missing comma
+error[syntax-error]: expected `,`, found `d`
    ╭▸ 
 12 │ select a, b c  d, e from t;
    ╰╴             ━
-error[syntax-error]: expected `,`
+error[syntax-error]: expected `,`, found `b`
    ╭▸ 
 17 │ SELECT DISTINCT ON (a b) a, b, c
    ╰╴                     ━
-error[syntax-error]: expected `,`
+error[syntax-error]: expected `,`, found `2`
    ╭▸ 
 22 │ select * from t group by rollup (1 2 3);
    ╰╴                                  ━
-error[syntax-error]: expected `,`
+error[syntax-error]: expected `,`, found `3`
    ╭▸ 
 22 │ select * from t group by rollup (1 2 3);
    ╰╴                                    ━
-error[syntax-error]: expected `,`
+error[syntax-error]: expected `,`, found `2`
    ╭▸ 
 23 │ select * from t group by cube (1 2 3);
    ╰╴                                ━
-error[syntax-error]: expected `,`
+error[syntax-error]: expected `,`, found `3`
    ╭▸ 
 23 │ select * from t group by cube (1 2 3);
    ╰╴                                  ━
-error[syntax-error]: expected `,`
+error[syntax-error]: expected `,`, found `2`
    ╭▸ 
 25 │   group by grouping sets((1 2) grouping sets((), grouping sets(())));
    ╰╴                           ━
-error[syntax-error]: expected `,`
+error[syntax-error]: expected `,`, found `grouping`
    ╭▸ 
 25 │   group by grouping sets((1 2) grouping sets((), grouping sets(())));
    ╰╴                              ━
@@ -2724,31 +2724,31 @@ error[syntax-error]: unexpected trailing `,`
    ╭▸ 
 28 │ select f(1,);
    ╰╴          ━
-error[syntax-error]: expected an argument, found `,`
+error[syntax-error]: expected argument, found `,`
    ╭▸ 
 31 │ select f(a,,,,,);
    ╰╴           ━
-error[syntax-error]: expected an argument, found `,`
+error[syntax-error]: expected argument, found `,`
    ╭▸ 
 31 │ select f(a,,,,,);
    ╰╴            ━
-error[syntax-error]: expected an argument, found `,`
+error[syntax-error]: expected argument, found `,`
    ╭▸ 
 31 │ select f(a,,,,,);
    ╰╴             ━
-error[syntax-error]: expected an argument, found `,`
+error[syntax-error]: expected argument, found `,`
    ╭▸ 
 31 │ select f(a,,,,,);
    ╰╴              ━
-error[syntax-error]: missing comma
+error[syntax-error]: expected `,`, found `1234`
    ╭▸ 
 37 │ select numeric 1234;
    ╰╴              ━
-error[syntax-error]: expected `,`
+error[syntax-error]: expected `,`, found `2`
    ╭▸ 
 40 │ select array[1 2,3];
    ╰╴              ━
-error[syntax-error]: expected an expression, found `,`
+error[syntax-error]: expected expression, found `,`
    ╭▸ 
 42 │ select array[1, ,3];
    ╰╴                ━
@@ -2756,15 +2756,15 @@ error[syntax-error]: unexpected trailing `,`
    ╭▸ 
 44 │ select array[1,2,3,];
    ╰╴                  ━
-error[syntax-error]: expected an expression
+error[syntax-error]: expected expression, found `all`
    ╭▸ 
 47 │ select * from t group by all order by all;
    ╰╴                                      ━
-error[syntax-error]: expected `,`
+error[syntax-error]: expected `,`, found `200`
    ╭▸ 
 50 │ select cast(x as varchar(100 200));
    ╰╴                            ━
-error[syntax-error]: expected a type modifier, found `,`
+error[syntax-error]: expected type modifier, found `,`
    ╭▸ 
 51 │ select cast(x as varchar(100, , 200));
    ╰╴                              ━
@@ -2776,15 +2776,15 @@ error[syntax-error]: unexpected trailing `,`
    ╭▸ 
 59 │ select a, from t;
    ╰╴        ━
-error[syntax-error]: expected an expression, found `end`
+error[syntax-error]: expected expression, found `end`
    ╭▸ 
 62 │ select case when 1 then end;
    ╰╴                       ━
-error[syntax-error]: expected an expression, found `then`
+error[syntax-error]: expected expression, found `then`
    ╭▸ 
 65 │ select case when then x end;
    ╰╴                ━
-error[syntax-error]: expected an expression, found `end`
+error[syntax-error]: expected expression, found `end`
    ╭▸ 
 68 │ select case when 1 then 2 else end;
    ╰╴                              ━
@@ -2820,7 +2820,7 @@ error[syntax-error]: `having` must appear before `order by`
     ╭▸ 
 103 │ having a > 10;
     ╰╴━
-error[syntax-error]: expected `)`
+error[syntax-error]: expected `)`, found `;`
     ╭▸ 
 123 │ (select 1;);
     ╰╴         ━
@@ -2828,47 +2828,47 @@ error[syntax-error]: expected command, found `)`
     ╭▸ 
 123 │ (select 1;);
     ╰╴          ━
-error[syntax-error]: expected select before compound select operator
+error[syntax-error]: expected `select` before `union`, `intersect`, or `except`, found `union`
     ╭▸ 
 126 │ select (1 union select 2);
     ╰╴         ━
-error[syntax-error]: expected select before compound select operator
+error[syntax-error]: expected `select` before `union`, `intersect`, or `except`, found `union`
     ╭▸ 
 127 │ select ((1) union select 2);
     ╰╴           ━
-error[syntax-error]: expected select before compound select operator
+error[syntax-error]: expected `select` before `union`, `intersect`, or `except`, found `union`
     ╭▸ 
 128 │ select (((((1)))) union select 1);
     ╰╴                 ━
-error[syntax-error]: expected start of a select statement
+error[syntax-error]: expected start of `select` statement, found `)`
     ╭▸ 
 131 │ select 1 union ();
     ╰╴                ━
-error[syntax-error]: expected select before compound select operator
+error[syntax-error]: expected `select` before `union`, `intersect`, or `except`, found `union`
     ╭▸ 
 134 │ select * from (foo union select 1);
     ╰╴                  ━
-error[syntax-error]: `union`, `intersect`, `except` must come before `order by`, `limit`, `offset`, `fetch`, and locking clauses
+error[syntax-error]: `union`, `intersect`, and `except` must appear before `order by`, `limit`, `offset`, `fetch`, and locking clauses
     ╭▸ 
 137 │ select 1 limit 1 union select 2;
     ╰╴                ━
-error[syntax-error]: `union`, `intersect`, `except` must come before `order by`, `limit`, `offset`, `fetch`, and locking clauses
+error[syntax-error]: `union`, `intersect`, and `except` must appear before `order by`, `limit`, `offset`, `fetch`, and locking clauses
     ╭▸ 
 138 │ select 1 order by 1 intersect select 2;
     ╰╴                   ━
-error[syntax-error]: `union`, `intersect`, `except` must come before `order by`, `limit`, `offset`, `fetch`, and locking clauses
+error[syntax-error]: `union`, `intersect`, and `except` must appear before `order by`, `limit`, `offset`, `fetch`, and locking clauses
     ╭▸ 
 139 │ select 1 offset 1 except select 2;
     ╰╴                 ━
-error[syntax-error]: `union`, `intersect`, `except` must come before `order by`, `limit`, `offset`, `fetch`, and locking clauses
+error[syntax-error]: `union`, `intersect`, and `except` must appear before `order by`, `limit`, `offset`, `fetch`, and locking clauses
     ╭▸ 
 140 │ select 1 fetch first 1 row only union select 2;
     ╰╴                               ━
-error[syntax-error]: `union`, `intersect`, `except` must come before `order by`, `limit`, `offset`, `fetch`, and locking clauses
+error[syntax-error]: `union`, `intersect`, and `except` must appear before `order by`, `limit`, `offset`, `fetch`, and locking clauses
     ╭▸ 
 141 │ select 1 for update union select 2;
     ╰╴                   ━
-error[syntax-error]: a `with` clause is only allowed at the start of a select statement
+error[syntax-error]: a `with` clause is only allowed at the start of a `select` statement
     ╭▸ 
 144 │ select 1 union with x as (select 2) select * from x;
     ╰╴              ━
@@ -2880,35 +2880,35 @@ error[syntax-error]: `all` or `distinct` is only allowed before the first argume
     ╭▸ 
 148 │ select f(1, distinct 2);
     ╰╴            ━
-error[syntax-error]: expected `,`
+error[syntax-error]: expected `,`, found `t`
     ╭▸ 
 151 │ select * from rows from (f() t);
     ╰╴                            ━
-error[syntax-error]: expected call expression
+error[syntax-error]: expected function call, found `)`
     ╭▸ 
 151 │ select * from rows from (f() t);
     ╰╴                              ━
-error[syntax-error]: expected column definition list
+error[syntax-error]: expected column definition list, found `t`
     ╭▸ 
 152 │ select * from rows from (f() as t(a int));
     ╰╴                               ━
-error[syntax-error]: expected `,`
+error[syntax-error]: expected `,`, found `t`
     ╭▸ 
 152 │ select * from rows from (f() as t(a int));
     ╰╴                               ━
-error[syntax-error]: expected `,`
+error[syntax-error]: expected `,`, found `int`
     ╭▸ 
 152 │ select * from rows from (f() as t(a int));
     ╰╴                                   ━
-error[syntax-error]: expected a type
+error[syntax-error]: expected type, found `)`
     ╭▸ 
 155 │ select * from rows from (f() as (a));
     ╰╴                                  ━
-error[syntax-error]: expected `,`
+error[syntax-error]: expected `,`, found `=`
     ╭▸ 
 158 │ select f(1 + (a => 2));
     ╰╴               ━
-error[syntax-error]: expected `,`
+error[syntax-error]: expected `,`, found `=`
     ╭▸ 
 159 │ select f((a) => 2);
     ╰╴            ━
@@ -2916,7 +2916,7 @@ error[syntax-error]: unexpected trailing `,`
     ╭▸ 
 162 │ select 1,
     ╰╴        ━
-error[syntax-error]: expected `)`
+error[syntax-error]: expected `)`, found `collate`
     ╭▸ 
 165 │ select cast('42' as text collate "C");
     ╰╴                        ━
@@ -2936,35 +2936,35 @@ error[syntax-error]: expected at least one expression
     ╭▸ 
 170 │ select distinct on () 1;
     ╰╴                    ━
-error[syntax-error]: expected at least one `group by` item
+error[syntax-error]: expected at least one `group by` item, found `;`
     ╭▸ 
 173 │ select 1 group by;
     ╰╴                 ━
-error[syntax-error]: expected at least one `group by` item
+error[syntax-error]: expected at least one `group by` item, found `;`
     ╭▸ 
 174 │ select 1 group by distinct;
     ╰╴                          ━
-error[syntax-error]: expected a `group by` item after comma
+error[syntax-error]: expected `group by` item after `,`, found `order`
     ╭▸ 
 177 │ select 1 group by a, order by b;
     ╰╴                    ━
-error[syntax-error]: expected a `group by` item after comma
+error[syntax-error]: expected `group by` item after `,`, found `)`
     ╭▸ 
 178 │ with x as (select 1 group by a,)
     ╰╴                               ━
-error[syntax-error]: expected at least one `order by` item
+error[syntax-error]: expected at least one `order by` item, found `;`
     ╭▸ 
 182 │ select 1 order by;
     ╰╴                 ━
-error[syntax-error]: expected an `order by` item after comma
+error[syntax-error]: expected `order by` item after `,`, found `limit`
     ╭▸ 
 183 │ select 1 order by a, limit 1;
     ╰╴                    ━
-error[syntax-error]: expected at least one `order by` item
+error[syntax-error]: expected at least one `order by` item, found `)`
     ╭▸ 
 184 │ select array_agg(a order by);
     ╰╴                           ━
-error[syntax-error]: expected an `order by` item after comma
+error[syntax-error]: expected `order by` item after `,`, found `)`
     ╭▸ 
 185 │ select array_agg(a order by a,);
     ╰╴                              ━
@@ -2972,41 +2972,41 @@ error[syntax-error]: expected at least one expression
     ╭▸ 
 188 │ select ()();
     ╰╴        ━
-error[syntax-error]: expected function name before argument list
+error[syntax-error]: expected function name before argument list, found `(`
     ╭▸ 
 188 │ select ()();
     ╰╴         ━
-error[syntax-error]: expected function name before argument list
+error[syntax-error]: expected function name before argument list, found `(`
     ╭▸ 
 189 │ select 1();
     ╰╴        ━
-error[syntax-error]: expected function name before argument list
+error[syntax-error]: expected function name before argument list, found `(`
     ╭▸ 
 190 │ select (f)();
     ╰╴          ━
-error[syntax-error]: expected function name before argument list
+error[syntax-error]: expected function name before argument list, found `(`
     ╭▸ 
 191 │ select f()();
     ╰╴          ━
-error[syntax-error]: expected function name before argument list
+error[syntax-error]: expected function name before argument list, found `(`
     ╭▸ 
 192 │ select f[1]();
     ╰╴           ━
-error[syntax-error]: expected function name before argument list
+error[syntax-error]: expected function name before argument list, found `(`
     ╭▸ 
 193 │ select (f).g();
     ╰╴            ━
-error[syntax-error]: expected an expression, found `,`
+error[syntax-error]: expected expression, found `,`
     ╭▸ 
 197 │   (1 AND p[] = ''::r) OR,
     ╰╴                        ━
-error[syntax-error]: expected `,`
+error[syntax-error]: expected `,`, found `(`
     ╭▸ 
 197 │     (1 AND p[] = ''::r) OR,
     │ ┏━━━━━━━━━━━━━━━━━━━━━━━━━━┛
 198 │ ┃   (2 AND p[] = ''::r AND p[] = ''::r)(
     ╰╴┗━┛
-error[syntax-error]: expected function name before argument list
+error[syntax-error]: expected function name before argument list, found `(`
     ╭▸ 
 198 │   (2 AND p[] = ''::r AND p[] = ''::r)(
     ╰╴                                     ━
@@ -3014,7 +3014,7 @@ error[syntax-error]: `limit x, y` is not supported, use `limit y offset x`
     ╭▸ 
 203 │ select * from t limit 1, 2;
     ╰╴                       ━
-error[syntax-error]: expected `null`, `true`, `false`, or `unknown`
+error[syntax-error]: expected `null`, `true`, `false`, or `unknown`, found `system_user`
     ╭▸ 
 205 │ select a is system_user;
     ╰╴           ━
@@ -3030,19 +3030,19 @@ error[syntax-error]: `from` is a reserved keyword
     ╭▸ 
 211 │ select * from xmltable('/a' passing '<a/>' columns from int);
     ╰╴                                                   ━
-error[syntax-error]: expected type name
+error[syntax-error]: expected type name, found `format`
     ╭▸ 
 213 │ select json_array(select '1':: format json);
     ╰╴                              ━
-error[syntax-error]: expected `null`, `true`, `false`, or `unknown`
+error[syntax-error]: expected `null`, `true`, `false`, or `unknown`, found `nullnull`
     ╭▸ 
 215 │ select 1 is nullnull;
     ╰╴           ━
-error[syntax-error]: unrecognized column option
+error[syntax-error]: expected column option, found `foo`
     ╭▸ 
 217 │ select * from xmltable('/a' passing '<a/>' columns x int foo 1);
     ╰╴                                                         ━
-error[syntax-error]: expected a field name
+error[syntax-error]: expected field name, found `not`
     ╭▸ 
 219 │ select 1 from pg_class where pg_class. not in (1);
     ╰╴                                      ━

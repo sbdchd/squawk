@@ -88,7 +88,7 @@ SOURCE_FILE@0..136
     SEMICOLON@134..135 ";"
   WHITESPACE@135..136 "\n"
 
-error[syntax-error]: `between` is not a valid function name
+error[syntax-error]: invalid function name `between`
   ╭▸ 
 1 │ create function between() returns int as 'select 1' language sql;
   ╰╴                ━━━━━━━

@@ -95,15 +95,15 @@ SOURCE_FILE
     SEMICOLON ";"
   WHITESPACE "\n"
 ---
-error[syntax-error]: expected `,`
+error[syntax-error]: expected `,`, found `text`
   ╭▸ 
 2 │ PREPARE fooplan (int  text  bool, numeric) AS
   ╰╴                    ━
-error[syntax-error]: expected `,`
+error[syntax-error]: expected `,`, found `bool`
   ╭▸ 
 2 │ PREPARE fooplan (int  text  bool, numeric) AS
   ╰╴                          ━
-error[syntax-error]: expected a parameter type
+error[syntax-error]: expected parameter type, found `(`
   ╭▸ 
 5 │ prepare t() as select 1;
   ╰╴         ━

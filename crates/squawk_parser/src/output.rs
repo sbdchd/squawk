@@ -26,6 +26,8 @@
 
 //! See [`Output`]
 
+use std::borrow::Cow;
+
 use crate::SyntaxKind;
 
 /// Output of the parser -- a DFS traversal of a concrete syntax tree.
@@ -45,8 +47,27 @@ pub struct Output {
     ///     |16 bit kind|8 bit n_input_tokens|4 bit tag|4 bit leftover|
     ///
     event: Vec<u32>,
-    error: Vec<String>,
+    error: Vec<ParseError>,
     node_count: usize,
+}
+
+#[derive(Debug)]
+pub(crate) enum ParseError {
+    Message(Cow<'static, str>),
+    Expected(&'static str),
+    ExpectedKind(SyntaxKind),
+}
+
+impl From<String> for ParseError {
+    fn from(message: String) -> Self {
+        ParseError::Message(Cow::Owned(message))
+    }
+}
+
+impl From<&'static str> for ParseError {
+    fn from(message: &'static str) -> Self {
+        ParseError::Message(Cow::Borrowed(message))
+    }
 }
 
 #[derive(Debug)]
@@ -60,7 +81,7 @@ pub(crate) enum Step<'a> {
     },
     Exit,
     Error {
-        msg: &'a str,
+        error: &'a ParseError,
     },
 }
 
@@ -79,7 +100,7 @@ impl Output {
     const ENTER_EVENT: u8 = 1;
     const EXIT_EVENT: u8 = 2;
 
-    pub(crate) fn new(event: Vec<u32>, error: Vec<String>, node_count: usize) -> Self {
+    pub(crate) fn new(event: Vec<u32>, error: Vec<ParseError>, node_count: usize) -> Self {
         Output {
             event,
             error,
@@ -95,7 +116,7 @@ impl Output {
         self.event.iter().map(|&event| {
             if event & Self::EVENT_MASK == 0 {
                 return Step::Error {
-                    msg: self.error[(event as usize) >> Self::ERROR_SHIFT].as_str(),
+                    error: &self.error[(event as usize) >> Self::ERROR_SHIFT],
                 };
             }
             let tag = ((event & Self::TAG_MASK) >> Self::TAG_SHIFT) as u8;

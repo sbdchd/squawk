@@ -27,19 +27,19 @@ PLPGSQL@0..28
     END_KW@24..27 "end"
   WHITESPACE@27..28 "\n"
 
-error[syntax-error]: expected string literal
+error[syntax-error]: expected string literal, found `:`
   ╭▸ 
 3 │   do := 1;
   ╰╴    ━
-error[syntax-error]: expected `;`
+error[syntax-error]: expected `;`, found `:`
   ╭▸ 
 3 │   do := 1;
   ╰╴    ━
-error[syntax-error]: expected a statement, found `:`
+error[syntax-error]: expected statement, found `:`
   ╭▸ 
 3 │   do := 1;
   ╰╴     ━
-error[syntax-error]: expected string literal
+error[syntax-error]: expected string literal, found `;`
   ╭▸ 
 4 │   do;
   ╰╴    ━

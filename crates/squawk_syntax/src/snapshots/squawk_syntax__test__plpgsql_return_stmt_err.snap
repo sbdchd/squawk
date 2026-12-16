@@ -160,23 +160,23 @@ PLPGSQL@0..23
     END_KW@19..22 "end"
   WHITESPACE@22..23 "\n"
 
-error[syntax-error]: array missing `array` keyword
+error[syntax-error]: array literal requires the `array` keyword
   ╭▸ 
 5 │   return next[1];
   ╰╴             ━
-error[syntax-error]: expected a query
+error[syntax-error]: expected query, found `;`
   ╭▸ 
 6 │   return query;
   ╰╴              ━
-error[syntax-error]: expected an expression
+error[syntax-error]: expected expression, found `;`
   ╭▸ 
 7 │   return query execute;
   ╰╴                      ━
-error[syntax-error]: expected an expression
+error[syntax-error]: expected expression, found `;`
   ╭▸ 
 8 │   return query execute 'select 1' using;
   ╰╴                                       ━
-error[syntax-error]: expected `;`
+error[syntax-error]: expected `;`, found `end`
   ╭▸ 
 9 │   return 1
   ╰╴          ━
@@ -193,7 +193,7 @@ error[syntax-error]: `return` cannot have a value in a function returning a set
 33 │   return 5;
    │          ━
    │
-   ╰ hint: use `return next` or `return query`
+   ╰ help: use `return next` or `return query`
 error[syntax-error]: `return` cannot have a value in a function with `out` parameters
    ╭▸ 
 41 │   return 5;

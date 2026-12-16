@@ -26,27 +26,27 @@ close all;
 fetch d;
 fetch f;
 "), @"
-    error: cursor `c` does not exist
+    error: cannot find cursor `c`
       ╭▸ 
     3 │ update t set a = 1 where current of c;
       ╰╴                                    ━
-    error: cursor `e` does not exist
+    error: cannot find cursor `e`
        ╭▸ 
     11 │ fetch e;
        ╰╴      ━
-    error: cursor `c` does not exist
+    error: cannot find cursor `c`
        ╭▸ 
     13 │ fetch c;
        ╰╴      ━
-    error: cursor `c` does not exist
+    error: cannot find cursor `c`
        ╭▸ 
     16 │ delete from t where current of c;
        ╰╴                               ━
-    error: cursor `d` does not exist
+    error: cannot find cursor `d`
        ╭▸ 
     20 │ fetch d;
        ╰╴      ━
-    error: cursor `f` does not exist
+    error: cannot find cursor `f`
        ╭▸ 
     21 │ fetch f;
        ╰╴      ━

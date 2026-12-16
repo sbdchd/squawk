@@ -77,7 +77,7 @@ alter type mood add value 'c' after 'ok';
       ╭▸ 
     2 │ create type mood as enum ('sad', 'ok', 'sad');
       ╰╴                                       ━━━━━
-    error: enum label `nope` does not exist
+    error: cannot find enum label `nope`
       ╭▸ 
     4 │ alter type mood add value 'meh' before 'nope';
       ╰╴                                       ━━━━━━
@@ -85,7 +85,7 @@ alter type mood add value 'c' after 'ok';
       ╭▸ 
     5 │ alter type mood add value 'ok';
       ╰╴                          ━━━━
-    error: enum label `sad` does not exist
+    error: cannot find enum label `sad`
       ╭▸ 
     8 │ alter type mood rename value 'sad' to 'grey';
       ╰╴                             ━━━━━
@@ -101,11 +101,11 @@ alter type mood add value 'c' after 'ok';
        ╭▸ 
     13 │ alter type c rename value 'a' to 'b';
        ╰╴           ━
-    error: enum label `temp` does not exist
+    error: cannot find enum label `temp`
        ╭▸ 
     18 │ alter type mood add value 'a' after 'temp';
        ╰╴                                    ━━━━━━
-    error: enum label `fine` does not exist
+    error: cannot find enum label `fine`
        ╭▸ 
     19 │ alter type mood add value 'b' after 'fine';
        ╰╴                                    ━━━━━━
@@ -164,7 +164,7 @@ alter type status rename value 'actve' to 'live';
 alter type status add value 'paused' before 'inactve';
 alter type status add value 'done' after 'zzz';
 "), @"
-    error: enum label `actve` does not exist
+    error: cannot find enum label `actve`
       ╭▸ 
     3 │ alter type status rename value 'actve' to 'live';
       │                                ━━━━━━━
@@ -173,7 +173,7 @@ alter type status add value 'done' after 'zzz';
       ╭╴
     3 │ alter type status rename value 'active' to 'live';
       ╰╴                                   +
-    error: enum label `inactve` does not exist
+    error: cannot find enum label `inactve`
       ╭▸ 
     4 │ alter type status add value 'paused' before 'inactve';
       │                                             ━━━━━━━━━
@@ -182,7 +182,7 @@ alter type status add value 'done' after 'zzz';
       ╭╴
     4 │ alter type status add value 'paused' before 'inactive';
       ╰╴                                                  +
-    error: enum label `zzz` does not exist
+    error: cannot find enum label `zzz`
       ╭▸ 
     5 │ alter type status add value 'done' after 'zzz';
       ╰╴                                         ━━━━━

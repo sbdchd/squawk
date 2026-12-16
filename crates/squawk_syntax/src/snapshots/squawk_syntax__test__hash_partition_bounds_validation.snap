@@ -528,39 +528,39 @@ SOURCE_FILE@0..892
     SEMICOLON@890..891 ";"
   WHITESPACE@891..892 "\n"
 
-error[syntax-error]: expected remainder and modulus
+error[syntax-error]: expected `modulus` and `remainder`
   ╭▸ 
 6 │ create table p1 partition of p for values with (modulus 3);
   ╰╴                               ━━━━━━━━━━━━━━━━━━━━━━━━━━━
-error[syntax-error]: expected remainder and modulus
+error[syntax-error]: expected `modulus` and `remainder`
   ╭▸ 
 7 │ create table p1 partition of p for values with (remainder 2);
   ╰╴                               ━━━━━━━━━━━━━━━━━━━━━━━━━━━━━
-error[syntax-error]: modulus provided more than once
+error[syntax-error]: `modulus` specified more than once
   ╭▸ 
 8 │ create table p1 partition of p for values with (modulus 3, remainder 2, modulus 3, remainder 2);
   ╰╴                                                                        ━━━━━━━━━
-error[syntax-error]: remainder provided more than once
+error[syntax-error]: `remainder` specified more than once
   ╭▸ 
 8 │ create table p1 partition of p for values with (modulus 3, remainder 2, modulus 3, remainder 2);
   ╰╴                                                                                   ━━━━━━━━━━━
-error[syntax-error]: expected modulus but found modulusmodulus
+error[syntax-error]: expected `modulus`, found `modulusmodulus`
   ╭▸ 
 9 │ create table p1 partition of p for values with (MODULUSMODULUS 3, REMAINDER 2);
   ╰╴                                                ━━━━━━━━━━━━━━
-error[syntax-error]: expected remainder but found remaining
+error[syntax-error]: expected `remainder`, found `remaining`
    ╭▸ 
 10 │ create table p1 partition of p for values with (modulus 3, remaining 2);
    ╰╴                                                           ━━━━━━━━━
-error[syntax-error]: expected modulus but found year
+error[syntax-error]: expected `modulus`, found `year`
    ╭▸ 
 11 │ create table p1 partition of p for values with (year 3, remainder 2);
    ╰╴                                                ━━━━
-error[syntax-error]: expected remainder but found collation
+error[syntax-error]: expected `remainder`, found `collation`
    ╭▸ 
 12 │ create table p1 partition of p for values with (modulus 3, collation 2);
    ╰╴                                                           ━━━━━━━━━
-error[syntax-error]: unrecognized hash partition bound specification "foo"
+error[syntax-error]: unknown hash partition bound `foo`
    ╭▸ 
 13 │ create table p partition of e for values with (modulus 1, remainder 2, foo 3);
    ╰╴                                                                       ━━━

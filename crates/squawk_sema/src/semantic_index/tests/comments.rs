@@ -72,7 +72,7 @@ comment on access method nope is 'x';
 comment on text search configuration english is 'x';
 comment on text search configuration nope is 'x';
 "), @"
-    error: relation `nope` does not exist
+    error: cannot find relation `nope`
        ╭▸ 
     19 │ comment on table nope is 'x';
        ╰╴                 ━━━━
@@ -80,95 +80,95 @@ comment on text search configuration nope is 'x';
        ╭▸ 
     20 │ comment on table v is 'x';
        ╰╴                 ━
-    error: relation `nope` does not exist
+    error: cannot find relation `nope`
        ╭▸ 
     22 │ comment on view nope is 'x';
        ╰╴                ━━━━
-    error: relation `nope` does not exist
+    error: cannot find relation `nope`
        ╭▸ 
     24 │ comment on materialized view nope is 'x';
        ╰╴                             ━━━━
-    error: relation `nope` does not exist
+    error: cannot find relation `nope`
        ╭▸ 
     26 │ comment on sequence nope is 'x';
        ╰╴                    ━━━━
-    error: index `nope` does not exist
+    error: cannot find index `nope`
        ╭▸ 
     28 │ comment on index nope is 'x';
        ╰╴                 ━━━━
-    error: column `t.nope` does not exist
+    error: cannot find column `t.nope`
        ╭▸ 
     30 │ comment on column t.nope is 'x';
        ╰╴                    ━━━━
-    error: relation `nope` does not exist
+    error: cannot find relation `nope`
        ╭▸ 
     32 │ comment on column nope.a is 'x';
        ╰╴                  ━━━━
-    error: constraint `nope` does not exist
+    error: cannot find constraint `nope`
        ╭▸ 
     34 │ comment on constraint nope on t is 'x';
        ╰╴                      ━━━━
-    error: constraint `nope` does not exist
+    error: cannot find constraint `nope`
        ╭▸ 
     36 │ comment on constraint nope on domain d is 'x';
        ╰╴                      ━━━━
-    error: type `nope` does not exist
+    error: cannot find type `nope`
        ╭▸ 
     38 │ comment on type nope is 'x';
        ╰╴                ━━━━
-    error: type `nope` does not exist
+    error: cannot find type `nope`
        ╭▸ 
     40 │ comment on domain nope is 'x';
        ╰╴                  ━━━━
-    error: function `f(text)` does not exist
+    error: cannot find function `f(text)`
        ╭▸ 
     42 │ comment on function f(text) is 'x';
        ╰╴                    ━
-    error: procedure `nope()` does not exist
+    error: cannot find procedure `nope()`
        ╭▸ 
     44 │ comment on procedure nope() is 'x';
        ╰╴                     ━━━━
-    error: schema `nope` does not exist
+    error: cannot find schema `nope`
        ╭▸ 
     47 │ comment on schema nope is 'x';
        ╰╴                  ━━━━
-    error: role `nope` does not exist
+    error: cannot find role `nope`
        ╭▸ 
     49 │ comment on role nope is 'x';
        ╰╴                ━━━━
-    error: policy `nope` does not exist
+    error: cannot find policy `nope`
        ╭▸ 
     51 │ comment on policy nope on t is 'x';
        ╰╴                  ━━━━
-    error: trigger `nope` does not exist
+    error: cannot find trigger `nope`
        ╭▸ 
     53 │ comment on trigger nope on t is 'x';
        ╰╴                   ━━━━
-    error: rule `nope` does not exist
+    error: cannot find rule `nope`
        ╭▸ 
     55 │ comment on rule nope on t is 'x';
        ╰╴                ━━━━
-    error: collation `nope` does not exist
+    error: cannot find collation `nope`
        ╭▸ 
     57 │ comment on collation nope is 'x';
        ╰╴                     ━━━━
-    error: type `nope` does not exist
+    error: cannot find type `nope`
        ╭▸ 
     59 │ comment on operator + (int, nope) is 'x';
        ╰╴                            ━━━━
-    error: language `nope` does not exist
+    error: cannot find language `nope`
        ╭▸ 
     62 │ comment on language nope is 'x';
        ╰╴                    ━━━━
-    error: extension `nope` does not exist
+    error: cannot find extension `nope`
        ╭▸ 
     63 │ comment on extension nope is 'x';
        ╰╴                     ━━━━
-    error: access method `nope` does not exist
+    error: cannot find access method `nope`
        ╭▸ 
     65 │ comment on access method nope is 'x';
        ╰╴                         ━━━━
-    error: text search configuration `nope` does not exist
+    error: cannot find text search configuration `nope`
        ╭▸ 
     67 │ comment on text search configuration nope is 'x';
        ╰╴                                     ━━━━
@@ -188,19 +188,19 @@ security label on role r is 'x';
 security label on role nope is 'x';
 security label on schema nope is 'x';
 "), @"
-    error: relation `nope` does not exist
+    error: cannot find relation `nope`
       ╭▸ 
     5 │ security label for selinux on table nope is 'x';
       ╰╴                                    ━━━━
-    error: column `t.nope` does not exist
+    error: cannot find column `t.nope`
       ╭▸ 
     7 │ security label on column t.nope is 'x';
       ╰╴                           ━━━━
-    error: role `nope` does not exist
+    error: cannot find role `nope`
       ╭▸ 
     9 │ security label on role nope is 'x';
       ╰╴                       ━━━━
-    error: schema `nope` does not exist
+    error: cannot find schema `nope`
        ╭▸ 
     10 │ security label on schema nope is 'x';
        ╰╴                         ━━━━
@@ -215,7 +215,7 @@ comment on type t is 'x';
 create sequence s;
 comment on type s is 'x';
 "), @"
-    error: type `s` does not exist
+    error: cannot find type `s`
       ╭▸ 
     5 │ comment on type s is 'x';
       ╰╴                ━
@@ -232,7 +232,7 @@ comment on type character varying(3) is 'x';
 comment on type int[] is 'x';
 comment on type nosuch is 'x';
 "), @"
-    error: type `nosuch` does not exist
+    error: cannot find type `nosuch`
       ╭▸ 
     7 │ comment on type nosuch is 'x';
       ╰╴                ━━━━━━

@@ -477,7 +477,7 @@ fn literal_display(name: &str) -> &'static str {
         "PSQL_COMMAND_TEXT" => "psql meta-command",
         "PSQL_TERMINATOR_TEXT" => "psql terminator",
         "STRING" => "string literal",
-        "UNICODE_ESC_STRING" => "unicode escape string literal",
+        "UNICODE_ESC_STRING" => "Unicode escape string literal",
         _ => panic!("missing display text for literal {name:?}"),
     }
 }

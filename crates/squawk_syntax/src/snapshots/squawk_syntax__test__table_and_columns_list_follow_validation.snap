@@ -76,19 +76,19 @@ SOURCE_FILE@0..65
     SEMICOLON@63..64 ";"
   WHITESPACE@64..65 "\n"
 
-error[syntax-error]: expected table name after comma
+error[syntax-error]: expected table name after `,`, found `;`
   ╭▸ 
 1 │ ANALYZE v,;
   ╰╴          ━
-error[syntax-error]: expected table name after comma
+error[syntax-error]: expected table name after `,`, found `;`
   ╭▸ 
 2 │ VACUUM v,;
   ╰╴         ━
-error[syntax-error]: expected table name after comma
+error[syntax-error]: expected table name after `,`, found `;`
   ╭▸ 
 3 │ vacuum t(a),;
   ╰╴            ━
-error[syntax-error]: expected table name after comma
+error[syntax-error]: expected table name after `,`, found `using`
   ╭▸ 
 4 │ repack t(a), using index i;
   ╰╴            ━

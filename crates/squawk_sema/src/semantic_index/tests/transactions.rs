@@ -13,11 +13,11 @@ rollback to b;
 commit;
 rollback to a;
 "), @"
-    error: savepoint `b` does not exist
+    error: cannot find savepoint `b`
       ╭▸ 
     6 │ rollback to b;
       ╰╴            ━
-    error: savepoint `a` does not exist
+    error: cannot find savepoint `a`
       ╭▸ 
     8 │ rollback to a;
       ╰╴            ━
@@ -49,7 +49,7 @@ select a from v;
 commit;
 select a from t;
 "), @"
-    error: relation `u` does not exist
+    error: cannot find relation `u`
       ╭▸ 
     9 │ select a from u;
       │               ━
@@ -59,7 +59,7 @@ select a from t;
     9 - select a from u;
     9 + select a from t;
       ╰╴
-    error: relation `v` does not exist
+    error: cannot find relation `v`
        ╭▸ 
     12 │ select a from v;
        │               ━
@@ -91,7 +91,7 @@ select a from t;
 commit;
 select a from t;
 "), @"
-    error: relation `t` does not exist
+    error: cannot find relation `t`
       ╭▸ 
     9 │ select a from t;
       ╰╴              ━
@@ -109,7 +109,7 @@ select a from t;
 rollback;
 select a from t;
 "), @"
-    error: relation `t` does not exist
+    error: cannot find relation `t`
       ╭▸ 
     8 │ select a from t;
       ╰╴              ━
@@ -130,11 +130,11 @@ create table u (a int);
 rollback;
 select a from u;
 "), @"
-    error: relation `t` does not exist
+    error: cannot find relation `t`
       ╭▸ 
     6 │ select a from t;
       ╰╴              ━
-    error: relation `u` does not exist
+    error: cannot find relation `u`
        ╭▸ 
     11 │ select a from u;
        ╰╴              ━
@@ -165,7 +165,7 @@ create table t (a int);
 rollback;
 select a from t;
 "), @"
-    error: relation `t` does not exist
+    error: cannot find relation `t`
        ╭▸ 
     10 │ select a from t;
        ╰╴              ━

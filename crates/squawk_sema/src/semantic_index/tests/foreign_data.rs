@@ -11,7 +11,7 @@ create table p (a int);
 create foreign table t (b int, like p) inherits (p) server s;
 select a, b, nope from t;
 "), @"
-    error: column `nope` does not exist
+    error: cannot find column `nope`
       ╭▸ 
     6 │ select a, b, nope from t;
       ╰╴             ━━━━
@@ -28,11 +28,11 @@ create foreign data wrapper w2 no handler no validator;
 create foreign data wrapper w3 handler v validator h;
 create foreign data wrapper w;
 "), @"
-    error: function `v` does not exist
+    error: cannot find function `v`
       ╭▸ 
     6 │ create foreign data wrapper w3 handler v validator h;
       ╰╴                                       ━
-    error: function `h` does not exist
+    error: cannot find function `h`
       ╭▸ 
     6 │ create foreign data wrapper w3 handler v validator h;
       ╰╴                                                   ━
@@ -61,15 +61,15 @@ alter foreign data wrapper w rename to w3;
 create server s foreign data wrapper w3;
 create server s2 foreign data wrapper w;
 "), @"
-    error: function `missing` does not exist
+    error: cannot find function `missing`
       ╭▸ 
     7 │ alter foreign data wrapper w handler missing;
       ╰╴                                     ━━━━━━━
-    error: role `missing_role` does not exist
+    error: cannot find role `missing_role`
        ╭▸ 
     10 │ alter foreign data wrapper w owner to missing_role;
        ╰╴                                      ━━━━━━━━━━━━
-    error: foreign-data wrapper `missing` does not exist
+    error: cannot find foreign-data wrapper `missing`
        ╭▸ 
     11 │ alter foreign data wrapper missing owner to r;
        ╰╴                           ━━━━━━━
@@ -77,7 +77,7 @@ create server s2 foreign data wrapper w;
        ╭▸ 
     12 │ alter foreign data wrapper w rename to w2;
        ╰╴                                       ━━
-    error: foreign-data wrapper `w` does not exist
+    error: cannot find foreign-data wrapper `w`
        ╭▸ 
     15 │ create server s2 foreign data wrapper w;
        ╰╴                                      ━
@@ -94,11 +94,11 @@ drop foreign data wrapper w;
 drop foreign data wrapper if exists w, missing;
 create server s foreign data wrapper w;
 "), @"
-    error: foreign-data wrapper `w` does not exist
+    error: cannot find foreign-data wrapper `w`
       ╭▸ 
     5 │ drop foreign data wrapper w;
       ╰╴                          ━
-    error: foreign-data wrapper `w` does not exist
+    error: cannot find foreign-data wrapper `w`
       ╭▸ 
     7 │ create server s foreign data wrapper w;
       ╰╴                                     ━
@@ -110,7 +110,7 @@ fn builtin_foreign_data_wrapper_missing() {
     assert_snapshot!(check("
 create server s foreign data wrapper postgres_fdw;
 "), @"
-    error: foreign-data wrapper `postgres_fdw` does not exist
+    error: cannot find foreign-data wrapper `postgres_fdw`
       ╭▸ 
     2 │ create server s foreign data wrapper postgres_fdw;
       ╰╴                                     ━━━━━━━━━━━━
@@ -126,7 +126,7 @@ create server s2 foreign data wrapper missing;
 create server s foreign data wrapper w;
 create server if not exists s foreign data wrapper w;
 "), @"
-    error: foreign-data wrapper `missing` does not exist
+    error: cannot find foreign-data wrapper `missing`
       ╭▸ 
     4 │ create server s2 foreign data wrapper missing;
       ╰╴                                      ━━━━━━━
@@ -153,11 +153,11 @@ alter server s rename to s3;
 create foreign table t (a int) server s3;
 create foreign table t2 (a int) server s;
 "), @"
-    error: role `missing_role` does not exist
+    error: cannot find role `missing_role`
       ╭▸ 
     8 │ alter server s owner to missing_role;
       ╰╴                        ━━━━━━━━━━━━
-    error: server `missing` does not exist
+    error: cannot find server `missing`
       ╭▸ 
     9 │ alter server missing owner to r;
       ╰╴             ━━━━━━━
@@ -165,7 +165,7 @@ create foreign table t2 (a int) server s;
        ╭▸ 
     10 │ alter server s rename to s2;
        ╰╴                         ━━
-    error: server `s` does not exist
+    error: cannot find server `s`
        ╭▸ 
     13 │ create foreign table t2 (a int) server s;
        ╰╴                                       ━
@@ -182,7 +182,7 @@ drop server s, s2;
 drop server s;
 drop server if exists s, missing;
 "), @"
-    error: server `s` does not exist
+    error: cannot find server `s`
       ╭▸ 
     6 │ drop server s;
       ╰╴            ━
@@ -203,11 +203,11 @@ alter server s owner to current_user;
 alter foreign data wrapper w owner to current_user;
 alter server s2 owner to current_user;
 "), @"
-    error: foreign-data wrapper `w` does not exist
+    error: cannot find foreign-data wrapper `w`
       ╭▸ 
     7 │ create server s2 foreign data wrapper w;
       ╰╴                                      ━
-    error: server `s2` does not exist
+    error: cannot find server `s2`
        ╭▸ 
     11 │ alter server s2 owner to current_user;
        ╰╴             ━━
@@ -232,23 +232,23 @@ drop user mapping for r server s;
 drop user mapping if exists for public server missing;
 drop user mapping for r server missing;
 "), @"
-    error: role `missing_role` does not exist
+    error: cannot find role `missing_role`
       ╭▸ 
     9 │ create user mapping for missing_role server s;
       ╰╴                        ━━━━━━━━━━━━
-    error: server `missing` does not exist
+    error: cannot find server `missing`
        ╭▸ 
     10 │ create user mapping for r server missing;
        ╰╴                                 ━━━━━━━
-    error: role `missing_role` does not exist
+    error: cannot find role `missing_role`
        ╭▸ 
     12 │ alter user mapping for missing_role server missing options (drop user);
        ╰╴                       ━━━━━━━━━━━━
-    error: server `missing` does not exist
+    error: cannot find server `missing`
        ╭▸ 
     12 │ alter user mapping for missing_role server missing options (drop user);
        ╰╴                                           ━━━━━━━
-    error: server `missing` does not exist
+    error: cannot find server `missing`
        ╭▸ 
     15 │ drop user mapping for r server missing;
        ╰╴                               ━━━━━━━
@@ -264,11 +264,11 @@ create schema local;
 import foreign schema remote limit to (a, b) from server s into local;
 import foreign schema remote from server missing into missing_schema;
 "), @"
-    error: server `missing` does not exist
+    error: cannot find server `missing`
       ╭▸ 
     6 │ import foreign schema remote from server missing into missing_schema;
       ╰╴                                         ━━━━━━━
-    error: schema `missing_schema` does not exist
+    error: cannot find schema `missing_schema`
       ╭▸ 
     6 │ import foreign schema remote from server missing into missing_schema;
       ╰╴                                                      ━━━━━━━━━━━━━━
@@ -295,7 +295,7 @@ select a from t;
     6 │ drop table ft;
       │            ━━
       ╰╴
-    help: use `drop foreign table` to remove a foreign table
+    help: use `drop foreign table` to drop a foreign table
       ╭╴
     6 │ drop foreign table ft;
       ╰╴     +++++++
@@ -304,12 +304,12 @@ select a from t;
     7 │ drop foreign table t;
       │                    ━
       ╰╴
-    help: use `drop table` to remove a table
+    help: use `drop table` to drop a table
       ╭╴
     7 - drop foreign table t;
     7 + drop table t;
       ╰╴
-    error: relation `ft` does not exist
+    error: cannot find relation `ft`
       ╭▸ 
     9 │ select a from ft;
       │               ━━
@@ -319,7 +319,7 @@ select a from t;
     9 - select a from ft;
     9 + select a from t;
       ╰╴
-    error: relation `ft` does not exist
+    error: cannot find relation `ft`
        ╭▸ 
     10 │ drop foreign table ft;
        ╰╴                   ━━
@@ -342,15 +342,15 @@ alter foreign table ft owner to nope;
 alter foreign table t owner to nope2;
 alter foreign table if exists nope options (add x 'y');
 "), @"
-    error: constraint `c` does not exist
+    error: cannot find constraint `c`
       ╭▸ 
     8 │ alter foreign table ft drop constraint c;
       ╰╴                                       ━
-    error: column `a` does not exist
+    error: cannot find column `a`
        ╭▸ 
     10 │ select a from ft;
        ╰╴       ━
-    error: role `nope` does not exist
+    error: cannot find role `nope`
        ╭▸ 
     11 │ alter foreign table ft owner to nope;
        ╰╴                                ━━━━
@@ -358,7 +358,7 @@ alter foreign table if exists nope options (add x 'y');
        ╭▸ 
     12 │ alter foreign table t owner to nope2;
        ╰╴                    ━
-    error: role `nope2` does not exist
+    error: cannot find role `nope2`
        ╭▸ 
     12 │ alter foreign table t owner to nope2;
        ╰╴                               ━━━━━
@@ -409,7 +409,7 @@ alter server s1 rename to s2;
 drop foreign data wrapper bar cascade;
 create server s2 foreign data wrapper nope;
 "), @"
-    error: foreign-data wrapper `nope` does not exist
+    error: cannot find foreign-data wrapper `nope`
        ╭▸ 
     10 │ create server s2 foreign data wrapper nope;
        ╰╴                                      ━━━━
@@ -450,7 +450,7 @@ alter foreign table ft alter e type int[];
 create table t (c text);
 alter table t alter column c type integer;
 "), @"
-    error: column `c` cannot be cast automatically to type `int4`
+    error: cannot automatically convert column `c` to type `int4`
        ╭▸ 
     15 │ alter table t alter column c type integer;
        │                                   ━━━━━━━

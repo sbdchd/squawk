@@ -151,7 +151,7 @@ PLPGSQL@0..71
     END_KW@67..70 "end"
   WHITESPACE@70..71 "\n"
 
-error[syntax-error]: expected a query
+error[syntax-error]: expected query, found `loop`
   ╭▸ 
 5 │   for r in loop
   ╰╴          ━
@@ -159,11 +159,11 @@ error[syntax-error]: cannot specify `reverse` in query `for` loop
    ╭▸ 
 15 │   for r in reverse select 1 loop
    ╰╴           ━━━━━━━
-error[syntax-error]: expected `loop`
+error[syntax-error]: expected `loop`, found `;`
    ╭▸ 
 26 │     null;
    ╰╴        ━
-error[syntax-error]: expected a statement, found `;`
+error[syntax-error]: expected statement, found `;`
    ╭▸ 
 26 │     null;
    ╰╴        ━

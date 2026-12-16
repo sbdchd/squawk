@@ -15,11 +15,11 @@ create trigger tr after update of a, z on t
 create constraint trigger tr2 after insert on t from u
   for each row execute procedure f();
 "), @"
-    error: column `z` does not exist
+    error: cannot find column `z`
       ╭▸ 
     5 │ create trigger tr after update of a, z on t
       ╰╴                                     ━
-    error: column `new.zz` does not exist
+    error: cannot find column `new.zz`
       ╭▸ 
     7 │   when (new.a > old.b and new.zz = 1)
       ╰╴                              ━━
@@ -37,19 +37,19 @@ create constraint trigger tr after insert on t
   from missing_from
   for each row execute function f();
 "), @"
-    error: relation `missing_table` does not exist
+    error: cannot find relation `missing_table`
       ╭▸ 
     2 │ create trigger tr after insert on missing_table
       ╰╴                                  ━━━━━━━━━━━━━
-    error: function `missing_fn()` does not exist
+    error: cannot find function `missing_fn()`
       ╭▸ 
     3 │   for each row execute function missing_fn();
       ╰╴                                ━━━━━━━━━━
-    error: relation `missing_from` does not exist
+    error: cannot find relation `missing_from`
       ╭▸ 
     7 │   from missing_from
       ╰╴       ━━━━━━━━━━━━
-    error: function `f` takes 1 argument but 0 were supplied
+    error: function `f` takes 1 argument but 0 arguments were supplied
       ╭▸ 
     8 │   for each row execute function f();
       │                                 ━
@@ -66,10 +66,13 @@ create function f() returns trigger language plpgsql as 'begin return new; end';
 create trigger tr after update on t
   for each row when (a > 1) execute function f();
 "), @"
-    error: column reference `a` is ambiguous
+    error: column `a` is ambiguous
       ╭▸ 
     5 │   for each row when (a > 1) execute function f();
-      ╰╴                     ━
+      │                      ━
+      │
+      ├ note: `a` could refer to `old.a`
+      ╰ note: `a` could also refer to `new.a`
     ");
 }
 
@@ -85,7 +88,7 @@ create trigger "TR" after insert on t for each row execute function f();
 create trigger tr after insert on u for each row execute function f();
 create or replace trigger tr after insert on t for each row execute function f();
 "#), @"
-    error: trigger `tr` for relation `t` already exists
+    error: trigger `tr` on `t` already exists
       ╭▸ 
     6 │ create trigger tr after insert on t for each row execute function f();
       ╰╴               ━━
@@ -129,11 +132,11 @@ drop trigger if exists tr on missing_table;
 drop trigger tr on missing_table;
 create trigger tr after insert on t for each row execute function f();
 "), @"
-    error: trigger `tr` does not exist
+    error: cannot find trigger `tr`
       ╭▸ 
     6 │ drop trigger tr on t;
       ╰╴             ━━
-    error: relation `missing_table` does not exist
+    error: cannot find relation `missing_table`
       ╭▸ 
     9 │ drop trigger tr on missing_table;
       ╰╴                   ━━━━━━━━━━━━━
@@ -152,7 +155,7 @@ rollback;
 drop trigger tr on t;
 drop trigger tr on t;
 "), @"
-    error: trigger `tr` does not exist
+    error: cannot find trigger `tr`
       ╭▸ 
     9 │ drop trigger tr on t;
       ╰╴             ━━
@@ -172,19 +175,19 @@ alter trigger tr2 on t rename to other;
 drop trigger tr2 on t;
 alter trigger missing on t depends on extension missing_ext;
 "), @"
-    error: trigger `tr` does not exist
+    error: cannot find trigger `tr`
       ╭▸ 
     7 │ alter trigger tr on t rename to tr3;
       ╰╴              ━━
-    error: trigger `other` for relation `t` already exists
+    error: trigger `other` on `t` already exists
       ╭▸ 
     8 │ alter trigger tr2 on t rename to other;
       ╰╴                                 ━━━━━
-    error: trigger `missing` does not exist
+    error: cannot find trigger `missing`
        ╭▸ 
     10 │ alter trigger missing on t depends on extension missing_ext;
        ╰╴              ━━━━━━━
-    error: extension `missing_ext` does not exist
+    error: cannot find extension `missing_ext`
        ╭▸ 
     10 │ alter trigger missing on t depends on extension missing_ext;
        ╰╴                                                ━━━━━━━━━━━
@@ -199,7 +202,7 @@ create function f() returns trigger language plpgsql as 'begin return new; end';
 create constraint trigger tr after insert on t for each row execute function f();
 create or replace trigger tr after insert on t for each row execute function f();
 "), @"
-    error: trigger `tr` for relation `t` is a constraint trigger
+    error: trigger `tr` on `t` is a constraint trigger
       ╭▸ 
     5 │ create or replace trigger tr after insert on t for each row execute function f();
       ╰╴                          ━━
@@ -220,11 +223,11 @@ alter table t disable trigger all, enable trigger user;
 alter table t disable trigger nope;
 alter table t enable always trigger nope2;
 "), @"
-    error: trigger `nope` does not exist
+    error: cannot find trigger `nope`
        ╭▸ 
     10 │ alter table t disable trigger nope;
        ╰╴                              ━━━━
-    error: trigger `nope2` does not exist
+    error: cannot find trigger `nope2`
        ╭▸ 
     11 │ alter table t enable always trigger nope2;
        ╰╴                                    ━━━━━
@@ -268,19 +271,19 @@ create event trigger et on ddl_command_start execute function f();
 create event trigger et2 on ddl_command_start execute function tf();
 create event trigger et3 on ddl_command_start execute function etf();
 "), @"
-    error: function `f` must return type `trigger`
+    error: function `f` must return `trigger`
        ╭▸ 
     16 │   execute function f();
        ╰╴                   ━
-    error: function `etf` must return type `trigger`
+    error: function `etf` must return `trigger`
        ╭▸ 
     26 │   execute function etf();
        ╰╴                   ━━━
-    error: function `f` must return type `event_trigger`
+    error: function `f` must return `event_trigger`
        ╭▸ 
     32 │ create event trigger et on ddl_command_start execute function f();
        ╰╴                                                              ━
-    error: function `tf` must return type `event_trigger`
+    error: function `tf` must return `event_trigger`
        ╭▸ 
     33 │ create event trigger et2 on ddl_command_start execute function tf();
        ╰╴                                                               ━━
@@ -347,15 +350,15 @@ alter table p2 enable trigger renamed;
 alter table p detach partition p2;
 alter table p2 enable trigger renamed;
 "), @"
-    error: trigger `stmt_trg` does not exist
+    error: cannot find trigger `stmt_trg`
        ╭▸ 
     20 │ alter table p2 disable trigger stmt_trg;
        ╰╴                               ━━━━━━━━
-    error: trigger `row_trg` for relation `p2` already exists
+    error: trigger `row_trg` on `p2` already exists
        ╭▸ 
     21 │ create trigger row_trg
        ╰╴               ━━━━━━━
-    error: trigger `renamed` does not exist
+    error: cannot find trigger `renamed`
        ╭▸ 
     34 │ alter table p2 enable trigger renamed;
        ╰╴                              ━━━━━━━
@@ -383,7 +386,7 @@ create trigger plain
 set constraints ctrig deferred;
 set constraints plain deferred;
 "), @"
-    error: constraint `plain` does not exist
+    error: cannot find constraint `plain`
        ╭▸ 
     18 │ set constraints plain deferred;
        ╰╴                ━━━━━
@@ -418,12 +421,12 @@ create function f5() returns trigger
     2 │ create function f1(a int) returns trigger
       │                   ━━━━━━━
       │
-      ╰ hint: use `tg_nargs` and `tg_argv` to access the trigger's arguments
+      ╰ help: use `tg_nargs` and `tg_argv` to access the trigger's arguments
     error: event trigger functions cannot have declared arguments
       ╭▸ 
     6 │ create function f2(variadic a int[]) returns event_trigger
       ╰╴                  ━━━━━━━━━━━━━━━━━━
-    error: function result type must be `int4` because of `out` parameters
+    error: function `f3` must return `int4` because it has `out` parameters
        ╭▸ 
     10 │ create function f3(inout a int) returns event_trigger
        │                                         ━━━━━━━━━━━━━

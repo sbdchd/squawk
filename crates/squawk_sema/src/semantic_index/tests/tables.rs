@@ -8,7 +8,7 @@ fn create_table_columns() {
 create table users (id int, name text);
 select id, name, email from users;
 "), @"
-    error: column `email` does not exist
+    error: cannot find column `email`
       ╭▸ 
     3 │ select id, name, email from users;
       ╰╴                 ━━━━━
@@ -29,7 +29,7 @@ drop view usres;
 with orders as (select 1 id)
 select * from ordrs;
 "), @"
-    error: relation `usres` does not exist
+    error: cannot find relation `usres`
       ╭▸ 
     6 │ select * from usres;
       │               ━━━━━
@@ -39,7 +39,7 @@ select * from ordrs;
     6 - select * from usres;
     6 + select * from users;
       ╰╴
-    error: relation `acounts` does not exist
+    error: cannot find relation `acounts`
       ╭▸ 
     7 │ select * from app.acounts;
       │                   ━━━━━━━
@@ -48,11 +48,11 @@ select * from ordrs;
       ╭╴
     7 │ select * from app.accounts;
       ╰╴                    +
-    error: relation `acounts` does not exist
+    error: cannot find relation `acounts`
       ╭▸ 
     8 │ select * from acounts;
       ╰╴              ━━━━━━━
-    error: relation `usres` does not exist
+    error: cannot find relation `usres`
       ╭▸ 
     9 │ drop view usres;
       │           ━━━━━
@@ -62,7 +62,7 @@ select * from ordrs;
     9 - drop view usres;
     9 + drop view user_names;
       ╰╴
-    error: relation `ordrs` does not exist
+    error: cannot find relation `ordrs`
        ╭▸ 
     11 │ select * from ordrs;
        │               ━━━━━
@@ -81,7 +81,7 @@ create table users (id int);
 drop table users;
 select * from usres;
 "), @"
-    error: relation `usres` does not exist
+    error: cannot find relation `usres`
       ╭▸ 
     4 │ select * from usres;
       ╰╴              ━━━━━
@@ -103,7 +103,7 @@ select * from t;
 select * from v;
 select 'x'::t;
 "), @"
-    error: relation `nope` does not exist
+    error: cannot find relation `nope`
       ╭▸ 
     5 │ drop table t, nope;
       ╰╴              ━━━━
@@ -112,7 +112,7 @@ select 'x'::t;
     7 │ drop table v;
       │            ━
       ╰╴
-    help: use `drop view` to remove a view
+    help: use `drop view` to drop a view
       ╭╴
     7 - drop table v;
     7 + drop view v;
@@ -122,12 +122,12 @@ select 'x'::t;
     9 │ drop view u;
       │           ━
       ╰╴
-    help: use `drop table` to remove a table
+    help: use `drop table` to drop a table
       ╭╴
     9 - drop view u;
     9 + drop table u;
       ╰╴
-    error: relation `t` does not exist
+    error: cannot find relation `t`
        ╭▸ 
     10 │ select * from t;
        │               ━
@@ -137,7 +137,7 @@ select 'x'::t;
     10 - select * from t;
     10 + select * from u;
        ╰╴
-    error: relation `v` does not exist
+    error: cannot find relation `v`
        ╭▸ 
     11 │ select * from v;
        │               ━
@@ -147,7 +147,7 @@ select 'x'::t;
     11 - select * from v;
     11 + select * from u;
        ╰╴
-    error: type `t` does not exist
+    error: cannot find type `t`
        ╭▸ 
     12 │ select 'x'::t;
        │             ━
@@ -172,11 +172,11 @@ alter table if exists nope4 drop column x;
 select a, b, c from t;
 select t.a from t;
 "), @"
-    error: column `t.nope` does not exist
+    error: cannot find column `t.nope`
       ╭▸ 
     4 │ alter table t drop column a, drop column nope, drop column if exists nope2;
       ╰╴                                         ━━━━
-    error: column `t.a` does not exist
+    error: cannot find column `t.a`
       ╭▸ 
     5 │ alter table t drop column a;
       │                           ━
@@ -186,11 +186,11 @@ select t.a from t;
     5 - alter table t drop column a;
     5 + alter table t drop column b;
       ╰╴
-    error: relation `nope3` does not exist
+    error: cannot find relation `nope3`
       ╭▸ 
     6 │ alter table nope3 drop column x;
       ╰╴            ━━━━━
-    error: column `a` does not exist
+    error: cannot find column `a`
       ╭▸ 
     8 │ select a, b, c from t;
       │        ━
@@ -200,7 +200,7 @@ select t.a from t;
     8 - select a, b, c from t;
     8 + select b, b, c from t;
       ╰╴
-    error: column `t.a` does not exist
+    error: cannot find column `t.a`
       ╭▸ 
     9 │ select t.a from t;
       │          ━
@@ -234,7 +234,7 @@ create table u (a int);
 commit;
 select a from u;
 "), @"
-    error: relation `t` does not exist
+    error: cannot find relation `t`
       ╭▸ 
     6 │ select a from t;
       ╰╴              ━
@@ -251,7 +251,7 @@ select a from t;
 rollback;
 select a from t;
 "), @"
-    error: relation `t` does not exist
+    error: cannot find relation `t`
       ╭▸ 
     5 │ select a from t;
       ╰╴              ━
@@ -268,7 +268,7 @@ select a from t;
 rollback;
 select a, b from t;
 "), @"
-    error: column `a` does not exist
+    error: cannot find column `a`
       ╭▸ 
     5 │ select a from t;
       │        ━
@@ -362,7 +362,7 @@ select a, b from t;
 select c from t;
 select last_value from s;
 "), @"
-    error: column `b` does not exist
+    error: cannot find column `b`
       ╭▸ 
     8 │ select a, b from t;
       │           ━
@@ -372,7 +372,7 @@ select last_value from s;
     8 - select a, b from t;
     8 + select a, a from t;
       ╰╴
-    error: column `c` does not exist
+    error: cannot find column `c`
       ╭▸ 
     9 │ select c from t;
       │        ━
@@ -413,7 +413,7 @@ truncate t;
 truncate table only t, nope;
 truncate v restart identity cascade;
 "), @"
-    error: relation `nope` does not exist
+    error: cannot find relation `nope`
       ╭▸ 
     5 │ truncate table only t, nope;
       ╰╴                       ━━━━
@@ -477,7 +477,7 @@ create table e (a int references p);
 rollback;
 truncate p;
 "), @"
-    error: cannot truncate table `p` because it is referenced in a foreign key constraint
+    error: cannot truncate `p` because a foreign key references it
       ╭▸ 
     9 │ truncate p;
       │          ━
@@ -487,7 +487,7 @@ truncate p;
       ╭╴
     9 │ truncate p cascade;
       ╰╴           +++++++
-    error: cannot truncate table `p` because it is referenced in a foreign key constraint
+    error: cannot truncate `p` because a foreign key references it
        ╭▸ 
     10 │ truncate table p restart identity;
        │                ━
@@ -497,7 +497,7 @@ truncate p;
        ╭╴
     10 │ truncate table p restart identity cascade;
        ╰╴                                  +++++++
-    error: cannot truncate table `p` because it is referenced in a foreign key constraint
+    error: cannot truncate `p` because a foreign key references it
        ╭▸ 
     11 │ truncate p restrict;
        │          ━
@@ -508,7 +508,7 @@ truncate p;
     11 - truncate p restrict;
     11 + truncate p cascade;
        ╰╴
-    error: cannot truncate table `pp1` because it is referenced in a foreign key constraint
+    error: cannot truncate `pp1` because a foreign key references it
        ╭▸ 
     26 │ truncate pp1;
        │          ━━━
@@ -518,7 +518,7 @@ truncate p;
        ╭╴
     26 │ truncate pp1 cascade;
        ╰╴             +++++++
-    error: cannot truncate table `q` because it is referenced in a foreign key constraint
+    error: cannot truncate `q` because a foreign key references it
        ╭▸ 
     34 │ truncate q, rp1;
        │          ━
@@ -528,7 +528,7 @@ truncate p;
        ╭╴
     34 │ truncate q, rp1 cascade;
        ╰╴                +++++++
-    error: cannot truncate table `q` because it is referenced in a foreign key constraint
+    error: cannot truncate `q` because a foreign key references it
        ╭▸ 
     39 │ truncate q, rp;
        │          ━
@@ -552,7 +552,7 @@ lock table only t, v in access exclusive mode nowait;
 lock nope;
 lock s;
 "), @"
-    error: relation `nope` does not exist
+    error: cannot find relation `nope`
       ╭▸ 
     7 │ lock nope;
       ╰╴     ━━━━
@@ -578,19 +578,19 @@ vacuum full t;
 vacuum (analyze, verbose) t (a), v;
 vacuum t (nope), nope2;
 "), @"
-    error: column `nope` does not exist
+    error: cannot find column `nope`
       ╭▸ 
     7 │ analyze t (nope);
       ╰╴           ━━━━
-    error: relation `nope` does not exist
+    error: cannot find relation `nope`
       ╭▸ 
     8 │ analyze nope;
       ╰╴        ━━━━
-    error: column `nope` does not exist
+    error: cannot find column `nope`
        ╭▸ 
     12 │ vacuum t (nope), nope2;
        ╰╴          ━━━━
-    error: relation `nope2` does not exist
+    error: cannot find relation `nope2`
        ╭▸ 
     12 │ vacuum t (nope), nope2;
        ╰╴                 ━━━━━
@@ -615,7 +615,7 @@ rollback;
 select a from t3;
 select a from t2;
 "), @"
-    error: relation `t` does not exist
+    error: cannot find relation `t`
       ╭▸ 
     5 │ select a from t;
       │               ━
@@ -629,11 +629,11 @@ select a from t2;
       ╭▸ 
     8 │ alter table t2 rename to u;
       ╰╴                         ━
-    error: relation `nope` does not exist
+    error: cannot find relation `nope`
       ╭▸ 
     9 │ alter table nope rename to y;
       ╰╴            ━━━━
-    error: relation `t3` does not exist
+    error: cannot find relation `t3`
        ╭▸ 
     14 │ select a from t3;
        │               ━━
@@ -659,7 +659,7 @@ select a from s.t;
 alter table u set schema s;
 alter table s.t set schema nope;
 "), @"
-    error: relation `t` does not exist
+    error: cannot find relation `t`
       ╭▸ 
     7 │ select a from t;
       │               ━
@@ -673,7 +673,7 @@ alter table s.t set schema nope;
       ╭▸ 
     9 │ alter table u set schema s;
       ╰╴                         ━
-    error: schema `nope` does not exist
+    error: cannot find schema `nope`
        ╭▸ 
     10 │ alter table s.t set schema nope;
        ╰╴                           ━━━━
@@ -696,7 +696,7 @@ rollback;
 select d from t;
 select c from t;
 "), @"
-    error: column `a` does not exist
+    error: cannot find column `a`
       ╭▸ 
     4 │ select a from t;
       │        ━
@@ -710,11 +710,11 @@ select c from t;
       ╭▸ 
     6 │ alter table t rename c to b;
       ╰╴                          ━
-    error: column `nope` does not exist
+    error: cannot find column `nope`
       ╭▸ 
     7 │ alter table t rename column nope to x;
       ╰╴                            ━━━━
-    error: column `d` does not exist
+    error: cannot find column `d`
        ╭▸ 
     12 │ select d from t;
        │        ━
@@ -749,7 +749,7 @@ alter table t add column h int;
 rollback;
 select h from t;
 "), @"
-    error: column `nope` does not exist
+    error: cannot find column `nope`
       ╭▸ 
     6 │ alter table t add c int check (c > 0 and nope > 0), add column d int references r (x);
       ╰╴                                         ━━━━
@@ -757,15 +757,15 @@ select h from t;
       ╭▸ 
     8 │ alter table t add column a int;
       ╰╴                         ━
-    error: type `nope_type` does not exist
+    error: cannot find type `nope_type`
        ╭▸ 
     10 │ alter table t add column e nope_type;
        ╰╴                           ━━━━━━━━━
-    error: collation `nope_collation` does not exist
+    error: cannot find collation `nope_collation`
        ╭▸ 
     11 │ alter table t add column f int collate nope_collation;
        ╰╴                                       ━━━━━━━━━━━━━━
-    error: column `h` does not exist
+    error: cannot find column `h`
        ╭▸ 
     19 │ select h from t;
        │        ━
@@ -805,27 +805,27 @@ alter table t add column c int, alter column c set default 1;
 alter table t add column d int, add constraint d_check check (d > 0);
 alter table t drop column c, alter column c set default 1;
 "), @"
-    error: type `nope_type` does not exist
+    error: cannot find type `nope_type`
       ╭▸ 
     4 │ alter table t alter column a set data type nope_type;
       ╰╴                                           ━━━━━━━━━
-    error: collation `nope_collation` does not exist
+    error: cannot find collation `nope_collation`
       ╭▸ 
     5 │ alter table t alter column b type text collate nope_collation;
       ╰╴                                               ━━━━━━━━━━━━━━
-    error: column `nope` does not exist
+    error: cannot find column `nope`
       ╭▸ 
     6 │ alter table t alter column a type int using nope;
       ╰╴                                            ━━━━
-    error: column `nope` does not exist
+    error: cannot find column `nope`
       ╭▸ 
     7 │ alter table t alter column nope set default 1;
       ╰╴                           ━━━━
-    error: function `nope()` does not exist
+    error: cannot find function `nope()`
       ╭▸ 
     8 │ alter table t alter column a set default nope();
       ╰╴                                         ━━━━
-    error: column `c` does not exist
+    error: cannot find column `c`
        ╭▸ 
     13 │ alter table t drop column c, alter column c set default 1;
        ╰╴                                          ━
@@ -842,7 +842,7 @@ alter table t alter column a set not null;
 alter table t alter column a drop not null;
 alter table t drop constraint t_a_not_null;
 "), @"
-    error: constraint `t_a_not_null` does not exist
+    error: cannot find constraint `t_a_not_null`
       ╭▸ 
     7 │ alter table t drop constraint t_a_not_null;
       ╰╴                              ━━━━━━━━━━━━
@@ -862,12 +862,13 @@ alter table t alter column a type int using a::int;
 rollback;
 select f(a) from t;
 "), @"
-    error: argument 1 of `f` has type `int4`, expected `text`
+    error: mismatched types for argument `$1` of `f`
       ╭▸ 
     4 │ select f(a) from t;
       │          ━
       │
-      ╰ hint: consider adding explicit type casts
+      ├ note: expected `text`, found `int4`
+      ╰ help: consider adding explicit type casts
     ");
 }
 
@@ -880,11 +881,11 @@ alter table t add column x int, alter column x type text;
 alter table u drop column a, alter column a type text;
 alter table t alter column a type text, add column b int, alter column b set default 1;
 "), @"
-    error: column `x` does not exist
+    error: cannot find column `x`
       ╭▸ 
     4 │ alter table t add column x int, alter column x type text;
       ╰╴                                             ━
-    error: column `a` does not exist
+    error: cannot find column `a`
       ╭▸ 
     5 │ alter table u drop column a, alter column a type text;
       ╰╴                                          ━
@@ -928,7 +929,7 @@ drop table t, v;
     4 │ drop table t, v;
       │               ━
       │
-      ╰ hint: use `drop view` to remove a view
+      ╰ help: use `drop view` to drop a view
     ");
 }
 
@@ -965,7 +966,7 @@ select c, d, e from t, p;"), @"
        ╭▸ 
     11 │ alter table p add column e c;
        ╰╴                           ━
-    error: column `c` does not exist
+    error: cannot find column `c`
        ╭▸ 
     15 │ select c, d, e from t, p;
        │        ━
@@ -975,7 +976,7 @@ select c, d, e from t, p;"), @"
     15 - select c, d, e from t, p;
     15 + select t.a, d, e from t, p;
        ╰╴
-    error: column `d` does not exist
+    error: cannot find column `d`
        ╭▸ 
     15 │ select c, d, e from t, p;
        │           ━
@@ -985,7 +986,7 @@ select c, d, e from t, p;"), @"
     15 - select c, d, e from t, p;
     15 + select c, t.a, e from t, p;
        ╰╴
-    error: column `e` does not exist
+    error: cannot find column `e`
        ╭▸ 
     15 │ select c, d, e from t, p;
        │              ━
@@ -1027,7 +1028,7 @@ alter table t alter column i type jsonb;
 alter table t alter column a type int using a::int;
 alter table t alter column j type int;
 "), @"
-    error: column `a` cannot be cast automatically to type `int4`
+    error: cannot automatically convert column `a` to type `int4`
        ╭▸ 
     14 │ alter table t alter column a type int;
        │                                   ━━━
@@ -1036,7 +1037,7 @@ alter table t alter column j type int;
        ╭╴
     14 │ alter table t alter column a type int using a::int4;
        ╰╴                                      +++++++++++++
-    error: column `b` cannot be cast automatically to type `int8`
+    error: cannot automatically convert column `b` to type `int8`
        ╭▸ 
     16 │ alter table t alter column b type bigint;
        │                                   ━━━━━━
@@ -1045,7 +1046,7 @@ alter table t alter column j type int;
        ╭╴
     16 │ alter table t alter column b type bigint using b::int8;
        ╰╴                                         +++++++++++++
-    error: column `e` cannot be cast automatically to type `int4[]`
+    error: cannot automatically convert column `e` to type `int4[]`
        ╭▸ 
     20 │ alter table t alter column e type int[];
        │                                   ━━━━━
@@ -1054,7 +1055,7 @@ alter table t alter column j type int;
        ╭╴
     20 │ alter table t alter column e type int[] using e::int4[];
        ╰╴                                        +++++++++++++++
-    error: column `f` cannot be cast automatically to type `int4`
+    error: cannot automatically convert column `f` to type `int4`
        ╭▸ 
     21 │ alter table t alter column f type int;
        │                                   ━━━
@@ -1063,12 +1064,12 @@ alter table t alter column j type int;
        ╭╴
     21 │ alter table t alter column f type int using f::int4;
        ╰╴                                      +++++++++++++
-    error: column `j` cannot be cast automatically to type `int4`
+    error: cannot automatically convert column `j` to type `int4`
        ╭▸ 
     26 │ alter table t alter column j type int;
        │                                   ━━━
        │
-       ╰ hint: add a `using` clause that converts the existing values
+       ╰ help: add a `using` clause that converts the existing values
     ");
 }
 
@@ -1091,7 +1092,7 @@ alter table u drop column b cascade;
 select h from u;
 select g from u;
 "), @"
-    error: column `g` does not exist
+    error: cannot find column `g`
        ╭▸ 
     16 │ select g from u;
        │        ━
@@ -1122,7 +1123,7 @@ alter table u alter f1 type text using f2 || f3, drop column f3;
 select f3 from u;
 alter table u alter f2 type text using f1 * 10;
 "), @"
-    error: column `f3` does not exist
+    error: cannot find column `f3`
        ╭▸ 
     14 │ select f3 from u;
        │        ━━
@@ -1132,12 +1133,12 @@ alter table u alter f2 type text using f1 * 10;
     14 - select f3 from u;
     14 + select f1 from u;
        ╰╴
-    error: operator `text * int4` does not exist
+    error: cannot find operator `text * int4`
        ╭▸ 
     15 │ alter table u alter f2 type text using f1 * 10;
        │                                           ━
        │
-       ╰ hint: consider adding explicit type casts
+       ╰ help: consider adding explicit type casts
     ");
 }
 
@@ -1211,12 +1212,13 @@ create table persons
 select namelen(persons) from persons;
 select othlen(persons) from persons;
 "), @"
-    error: argument 1 of `othlen` has type `persons`, expected `other_type`
+    error: mismatched types for argument `$1` of `othlen`
        ╭▸ 
     17 │ select othlen(persons) from persons;
        │               ━━━━━━━
        │
-       ╰ hint: consider adding explicit type casts
+       ├ note: expected `other_type`, found `persons`
+       ╰ help: consider adding explicit type casts
     ");
 }
 
@@ -1305,7 +1307,7 @@ create table p5 (a int primary key) partition by range (a);
 create table c5 (a int references p5 not enforced);
 truncate p5;
 "), @"
-    error: cannot truncate table `p2` because it is referenced in a foreign key constraint
+    error: cannot truncate `p2` because a foreign key references it
        ╭▸ 
     16 │ truncate p2;
        │          ━━
@@ -1315,7 +1317,7 @@ truncate p5;
        ╭╴
     16 │ truncate p2 cascade;
        ╰╴            +++++++
-    error: cannot truncate table `p3` because it is referenced in a foreign key constraint
+    error: cannot truncate `p3` because a foreign key references it
        ╭▸ 
     28 │ truncate p3;
        │          ━━
@@ -1325,7 +1327,7 @@ truncate p5;
        ╭╴
     28 │ truncate p3 cascade;
        ╰╴            +++++++
-    error: cannot truncate table `p4` because it is referenced in a foreign key constraint
+    error: cannot truncate `p4` because a foreign key references it
        ╭▸ 
     41 │ truncate p4;
        │          ━━
@@ -1335,7 +1337,7 @@ truncate p5;
        ╭╴
     41 │ truncate p4 cascade;
        ╰╴            +++++++
-    error: cannot truncate table `p5` because it is referenced in a foreign key constraint
+    error: cannot truncate `p5` because a foreign key references it
        ╭▸ 
     45 │ truncate p5;
        │          ━━

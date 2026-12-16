@@ -91,19 +91,19 @@ SOURCE_FILE
     SEMICOLON ";"
   WHITESPACE "\n"
 ---
-error[syntax-error]: expected `,`
+error[syntax-error]: expected `,`, found `buzz`
   ╭▸ 
 2 │ drop table foo, bar buzz cascade;
   ╰╴                   ━
-error[syntax-error]: expected a table, found `,`
+error[syntax-error]: expected table, found `,`
   ╭▸ 
 5 │ drop table foo,   , buzz cascade;
   ╰╴                  ━
-error[syntax-error]: expected a table, found `,`
+error[syntax-error]: expected table, found `,`
   ╭▸ 
 8 │ drop table p,;
   ╰╴            ━
-error[syntax-error]: expected relation name
+error[syntax-error]: expected relation name, found `;`
    ╭▸ 
 11 │ drop table;
    ╰╴          ━

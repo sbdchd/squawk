@@ -101,27 +101,27 @@ PLPGSQL@0..201
     END_KW@197..200 "end"
   WHITESPACE@200..201 "\n"
 
-error[syntax-error]: expected a cursor variable, found `;`
+error[syntax-error]: expected cursor variable, found `;`
   ╭▸ 
 7 │   move;
   ╰╴      ━
-error[syntax-error]: expected `from` or `in`
+error[syntax-error]: expected `from` or `in`, found `c`
   ╭▸ 
 8 │   move next c;
   ╰╴           ━
-error[syntax-error]: expected `;`
+error[syntax-error]: expected `;`, found `into`
   ╭▸ 
 9 │   move c into x;
   ╰╴        ━
-error[syntax-error]: expected a statement, found `into`
+error[syntax-error]: expected statement, found `into`
   ╭▸ 
 9 │   move c into x;
   ╰╴         ━
-error[syntax-error]: expected `;`
+error[syntax-error]: expected `;`, found `from`
    ╭▸ 
 11 │   move n from c;
    ╰╴        ━
-error[syntax-error]: expected a statement, found `from`
+error[syntax-error]: expected statement, found `from`
    ╭▸ 
 11 │   move n from c;
    ╰╴         ━

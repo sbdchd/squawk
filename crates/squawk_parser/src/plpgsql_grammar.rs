@@ -4,7 +4,7 @@ use crate::{
         ALL_KEYWORDS, PLPGSQL_RESERVED_CONTEXTUAL_KEYWORDS, PLPGSQL_RESERVED_KEYWORDS,
         RESERVED_KEYWORDS, TYPE_FUNC_NAME_KEYWORDS,
     },
-    grammar,
+    grammar::{self, expected, expected_kind},
     syntax_kind::SyntaxKind::*,
     token_set::TokenSet,
 };
@@ -17,10 +17,10 @@ pub(crate) fn plpgsql_entry_point(p: &mut Parser) {
     let mut has_block = false;
     while !p.at(EOF) {
         if !at_block_start(p) {
-            err_recover_stmt(p, "expected a block", at_block_start);
+            err_recover_stmt(p, "block", at_block_start);
         } else if has_block {
             let m = p.start();
-            p.error(format!("expected end of input, found {}", p.current()));
+            p.error(expected_kind(EOF));
             opt_block(p);
             m.complete(p, ERROR);
         } else {
@@ -29,7 +29,7 @@ pub(crate) fn plpgsql_entry_point(p: &mut Parser) {
         }
     }
     if !has_block {
-        p.error("expected a block, found end of input");
+        p.error(expected("block"));
     }
     m.complete(p, PLPGSQL);
 }
@@ -51,7 +51,9 @@ fn comp_option(p: &mut Parser) {
         option_value(p);
         PLPGSQL_COMP_OPTION_PRINT_STRICT_PARAMS
     } else {
-        p.error("expected `option`, `print_strict_params`, or `variable_conflict`");
+        p.error(expected(
+            "`option`, `print_strict_params`, or `variable_conflict`",
+        ));
         ERROR
     };
     m.complete(p, kind);
@@ -65,13 +67,13 @@ fn variable_conflict_value(p: &mut Parser) {
         .find(|&kw| at_maybe_contextual_kw(p, kw))
     {
         Some(kw) => bump_maybe_contextual_kw(p, kw),
-        None => p.error("expected `error`, `use_variable`, or `use_column`"),
+        None => p.error(expected("`error`, `use_variable`, or `use_column`")),
     }
 }
 
 fn option_value(p: &mut Parser) {
     if !at_name(p) {
-        p.error(format!("expected an option value, found {}", p.current()));
+        p.error(expected("option value"));
         return;
     }
     name(p, PLPGSQL_OPTION_VALUE);
@@ -135,7 +137,7 @@ fn opt_declare_section(p: &mut Parser) {
         } else if at_name(p) {
             var_decl(p);
         } else {
-            err_recover_stmt(p, "expected a declaration", |p| p.at(BEGIN_KW));
+            err_recover_stmt(p, "declaration", |p| p.at(BEGIN_KW));
         }
     }
     m.complete(p, PLPGSQL_DECLARE_SECTION);
@@ -172,7 +174,7 @@ fn alias_target(p: &mut Parser) {
     if at_path(p).is_some() {
         path_name_ref(p);
     } else {
-        p.error(format!("expected an alias target, found {}", p.current()));
+        p.error(expected("alias target"));
     }
     m.complete(p, PLPGSQL_ALIAS_TARGET);
 }
@@ -190,7 +192,7 @@ fn cursor_decl(p: &mut Parser) {
         p.expect(FOR_KW);
     }
     if grammar::stmt(p, &grammar::StmtRestrictions::default()).is_none() {
-        p.error("expected a query");
+        p.error(expected("query"));
     }
     p.expect(SEMICOLON);
     m.complete(p, PLPGSQL_CURSOR_DECL);
@@ -277,7 +279,7 @@ fn opt_collate(p: &mut Parser) {
         path_name_ref(p);
         m.complete(p, COLLATION_REF);
     } else {
-        p.error(format!("expected a collation, found {}", p.current()));
+        p.error(expected("collation"));
     }
     m.complete(p, COLLATE);
 }
@@ -311,7 +313,7 @@ fn opt_exception_section(p: &mut Parser) {
     let m = p.start();
     p.bump_remap(EXCEPTION_KW);
     if !p.at(WHEN_KW) {
-        p.error(format!("expected `when`, found {}", p.current()));
+        p.error(expected("`when`"));
     }
     while !p.at(EOF) && p.at(WHEN_KW) {
         exception_handler(p);
@@ -324,7 +326,7 @@ fn exception_handler(p: &mut Parser) {
     let m = p.start();
     p.bump(WHEN_KW);
     if !at_name(p) {
-        p.error(format!("expected a condition name, found {}", p.current()));
+        p.error(expected("condition name"));
     }
     grammar::separated(
         p,
@@ -356,14 +358,14 @@ fn opt_condition(p: &mut Parser) -> bool {
 
 fn expr(p: &mut Parser) {
     if grammar::plpgsql_expr(p).is_none() {
-        p.error("expected an expression");
+        p.error(expected("expression"));
     }
 }
 
 fn expr_until(p: &mut Parser, terminator: Option<(SyntaxKind, usize)>) {
     match terminator {
         None => expr(p),
-        Some((_, 0)) => p.error("expected an expression"),
+        Some((_, 0)) => p.error(expected("expression")),
         Some((_, n)) => p.with_limit(n, expr),
     }
 }
@@ -533,7 +535,7 @@ fn stmt(p: &mut Parser, kind: BodyKind) {
     } else if at_exec_sql_stmt(p) {
         exec_sql_stmt(p, kind);
     } else {
-        err_recover_stmt(p, "expected a statement", |p| at_body_end(p, kind));
+        err_recover_stmt(p, "statement", |p| at_body_end(p, kind));
     }
 }
 
@@ -556,7 +558,7 @@ fn exec_sql_stmt(p: &mut Parser, kind: BodyKind) {
         p.expect(SEMICOLON);
     } else {
         let m = p.start();
-        p.error(format!("expected `;`, found {}", p.current()));
+        p.error(expected("`;`"));
         skip_to_stmt_end(p, |p| at_body_end(p, kind));
         m.complete(p, ERROR);
         p.eat(SEMICOLON);
@@ -570,7 +572,7 @@ fn call_stmt(p: &mut Parser) {
     match grammar::stmt(p, &grammar::StmtRestrictions::default()).map(|x| x.kind()) {
         Some(CALL) => (),
         _ => {
-            p.error("expected a `call` statement");
+            p.error(expected("`call` statement"));
         }
     }
     p.expect(SEMICOLON);
@@ -583,7 +585,7 @@ fn do_stmt(p: &mut Parser) {
     match grammar::stmt(p, &grammar::StmtRestrictions::default()).map(|x| x.kind()) {
         Some(DO) => (),
         _ => {
-            p.error("expected a `do` statement");
+            p.error(expected("`do` statement"));
         }
     }
     p.expect(SEMICOLON);
@@ -596,7 +598,7 @@ fn perform_stmt(p: &mut Parser) {
     match grammar::perform_select(p).kind() {
         SELECT | SELECT_INTO | COMPOUND_SELECT => (),
         _ => {
-            p.error("expected a `select` statement");
+            p.error(expected("`select` statement"));
         }
     }
     p.expect(SEMICOLON);
@@ -623,7 +625,7 @@ fn return_stmt(p: &mut Parser) {
     } else if p.at_contextual_kw(QUERY_KW) && !composite {
         p.bump_remap(QUERY_KW);
         if grammar::stmt(p, &grammar::StmtRestrictions::default()).is_none() {
-            p.error("expected a query");
+            p.error(expected("query"));
         }
         PLPGSQL_RETURN_QUERY_STMT
     } else if at_keyword_var(p) && p.nth_at(1, SEMICOLON) {
@@ -690,7 +692,7 @@ fn raise_stmt(p: &mut Parser) {
                 comma_expr_until_using(p);
             }
         } else if !p.at(USING_KW) && !opt_condition(p) {
-            p.error(format!("expected a condition name, found {}", p.current()));
+            p.error(expected("condition name"));
         }
         opt_raise_using_clause(p);
     }
@@ -770,7 +772,7 @@ fn raise_option(p: &mut Parser) {
             kind
         }
         None => {
-            p.error("unrecognized `raise` statement option");
+            p.error(expected("`raise` option"));
             ERROR
         }
     };
@@ -820,10 +822,7 @@ fn opt_diag_area(p: &mut Parser) {
 fn diag_item_list(p: &mut Parser) {
     let m = p.start();
     if !at_name(p) {
-        p.error(format!(
-            "expected a diagnostics target, found {}",
-            p.current()
-        ));
+        p.error(expected("diagnostics target"));
     }
     grammar::separated(
         p,
@@ -859,7 +858,7 @@ fn scalar_target(p: &mut Parser, kind: SyntaxKind) {
     }
     if p.at(L_BRACK) {
         let m = p.start();
-        p.error("subscript not allowed");
+        p.error("scalar variable targets cannot be subscripted");
         grammar::accessors(p);
         m.complete(p, ERROR);
     }
@@ -890,7 +889,7 @@ fn diag_kind(p: &mut Parser) {
     {
         Some(kw) => p.bump_remap(kw),
         None => {
-            p.error("unrecognized `get diagnostics` item");
+            p.error(expected("`get diagnostics` item"));
             if at_name(p) {
                 p.bump_any();
             }
@@ -917,7 +916,7 @@ fn open_stmt(p: &mut Parser) {
             PLPGSQL_OPEN_EXECUTE
         } else {
             if grammar::stmt(p, &grammar::StmtRestrictions::default()).is_none() {
-                p.error("expected a query");
+                p.error(expected("query"));
             }
             PLPGSQL_OPEN_QUERY
         };
@@ -958,7 +957,7 @@ fn fetch_direction(p: &mut Parser) {
     }
     let from_or_in = p.eat(FROM_KW) || p.eat(IN_KW);
     if direction && !from_or_in {
-        p.error("expected `from` or `in`");
+        p.error(expected("`from` or `in`"));
     }
 }
 
@@ -973,7 +972,7 @@ fn close_stmt(p: &mut Parser) {
 
 fn cursor_variable_ref(p: &mut Parser) {
     if !at_name(p) {
-        p.error(format!("expected a cursor variable, found {}", p.current()));
+        p.error(expected("cursor variable"));
         return;
     }
     name(p, PLPGSQL_CURSOR_VARIABLE_REF);
@@ -1009,7 +1008,7 @@ fn dyn_execute_stmt(p: &mut Parser) {
 
 fn into_clause(p: &mut Parser) {
     if !p.at(INTO_KW) {
-        p.error(format!("expected `into`, found {}", p.current()));
+        p.error(expected("`into`"));
         return;
     }
     let m = p.start();
@@ -1024,7 +1023,7 @@ const INTO_TARGET_FOLLOW: TokenSet = TokenSet::new(&[USING_KW]);
 fn into_target_list(p: &mut Parser) {
     let m = p.start();
     if !at_name(p) {
-        p.error(format!("expected an `into` target, found {}", p.current()));
+        p.error(expected("`into` target"));
     }
     grammar::separated(
         p,
@@ -1114,7 +1113,7 @@ fn case_stmt(p: &mut Parser) {
     if !p.at(WHEN_KW) {
         expr_until_when(p);
         if !p.at(WHEN_KW) {
-            p.error("expected `when`");
+            p.error(expected("`when`"));
         }
     }
     while !p.at(EOF) && p.at(WHEN_KW) {
@@ -1214,7 +1213,7 @@ fn opt_foreach_slice(p: &mut Parser) {
     p.bump_remap(SLICE_KW);
     if grammar::opt_uint_literal(p).is_none() {
         let m = p.start();
-        p.error("expected unsigned integer literal");
+        p.error(expected("unsigned integer literal"));
         if !p.at(IN_KW) {
             p.bump_any();
         }
@@ -1228,7 +1227,7 @@ fn for_query(p: &mut Parser, terminator: Option<(SyntaxKind, usize)>) {
         Some((SEMICOLON, _)) | None => {
             grammar::stmt(p, &grammar::StmtRestrictions::default());
         }
-        Some((_, 0)) => p.error("expected a query"),
+        Some((_, 0)) => p.error(expected("query")),
         Some((_, n)) => {
             p.with_limit(n, |p| {
                 grammar::stmt(p, &grammar::StmtRestrictions::default());
@@ -1241,7 +1240,7 @@ const FOR_VARIABLE_FOLLOW: TokenSet = TokenSet::new(&[IN_KW]);
 
 fn for_variable_list(p: &mut Parser) {
     if !at_name(p) {
-        p.error(format!("expected a loop variable, found {}", p.current()));
+        p.error(expected("loop variable"));
     }
     grammar::separated(
         p,
@@ -1506,7 +1505,7 @@ fn expect_contextual_kw(p: &mut Parser, kw: SyntaxKind) {
     if p.at_contextual_kw(kw) {
         p.bump_remap(kw);
     } else {
-        p.error(format!("expected {kw}"));
+        p.error(expected_kind(kw));
     }
 }
 
@@ -1552,9 +1551,9 @@ fn at_block_end(p: &Parser) -> bool {
     !p.nth_at(1, IF_KW) && !p.nth_at(1, CASE_KW) && !p.nth_at_contextual_kw(1, LOOP_KW)
 }
 
-fn err_recover_stmt(p: &mut Parser, message: &str, at_end: impl Fn(&Parser) -> bool) {
+fn err_recover_stmt(p: &mut Parser, what: &'static str, at_end: impl Fn(&Parser) -> bool) {
     let m = p.start();
-    p.error(format!("{message}, found {}", p.current()));
+    p.error(expected(what));
     skip_to_stmt_end(p, at_end);
     p.eat(SEMICOLON);
     m.complete(p, ERROR);

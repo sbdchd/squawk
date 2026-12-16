@@ -33,7 +33,7 @@ alter sequence if exists s restart;
     7 │ drop sequence s;
       │               ━
       ╰╴
-    help: use `drop table` to remove a table
+    help: use `drop table` to drop a table
       ╭╴
     7 - drop sequence s;
     7 + drop table s;
@@ -43,7 +43,7 @@ alter sequence if exists s restart;
     8 │ drop sequence s;
       │               ━
       ╰╴
-    help: use `drop table` to remove a table
+    help: use `drop table` to drop a table
       ╭╴
     8 - drop sequence s;
     8 + drop table s;
@@ -53,7 +53,7 @@ alter sequence if exists s restart;
     9 │ drop sequence if exists s;
       │                         ━
       ╰╴
-    help: use `drop table` to remove a table
+    help: use `drop table` to drop a table
       ╭╴
     9 - drop sequence if exists s;
     9 + drop table if exists s;
@@ -80,19 +80,19 @@ create sequence s4 owned by none;
 alter sequence s1 owned by t.b;
 alter sequence s1 as int no cycle;
 "), @"
-    error: type `nope` does not exist
+    error: cannot find type `nope`
       ╭▸ 
     4 │ create sequence s2 as nope owned by t.nope;
       ╰╴                      ━━━━
-    error: column `t.nope` does not exist
+    error: cannot find column `t.nope`
       ╭▸ 
     4 │ create sequence s2 as nope owned by t.nope;
       ╰╴                                      ━━━━
-    error: relation `nope` does not exist
+    error: cannot find relation `nope`
       ╭▸ 
     5 │ create sequence s3 owned by nope.a;
       ╰╴                            ━━━━
-    error: column `t.b` does not exist
+    error: cannot find column `t.b`
       ╭▸ 
     7 │ alter sequence s1 owned by t.b;
       │                              ━
@@ -119,7 +119,7 @@ drop view s;
     4 │ drop table s;
       │            ━
       ╰╴
-    help: use `drop sequence` to remove a sequence
+    help: use `drop sequence` to drop a sequence
       ╭╴
     4 - drop table s;
     4 + drop sequence s;
@@ -129,7 +129,7 @@ drop view s;
     5 │ drop sequence t;
       │               ━
       ╰╴
-    help: use `drop table` to remove a table
+    help: use `drop table` to drop a table
       ╭╴
     5 - drop sequence t;
     5 + drop table t;
@@ -139,7 +139,7 @@ drop view s;
     6 │ drop view s;
       │           ━
       ╰╴
-    help: use `drop sequence` to remove a sequence
+    help: use `drop sequence` to drop a sequence
       ╭╴
     6 - drop view s;
     6 + drop sequence s;
@@ -154,7 +154,7 @@ create sequence s;
 select last_value, log_cnt, is_called, nope from s;
 select s.last_value from s;
 "), @"
-    error: column `nope` does not exist
+    error: cannot find column `nope`
       ╭▸ 
     3 │ select last_value, log_cnt, is_called, nope from s;
       ╰╴                                       ━━━━
@@ -171,7 +171,7 @@ create unlogged sequence u;
 drop sequence s;
 drop sequence app.s, t, u;
 "), @"
-    error: relation `s` does not exist
+    error: cannot find relation `s`
       ╭▸ 
     6 │ drop sequence s;
       │               ━
@@ -195,7 +195,7 @@ rollback;
 drop sequence a;
 drop sequence b;
 "), @"
-    error: relation `b` does not exist
+    error: cannot find relation `b`
       ╭▸ 
     8 │ drop sequence b;
       ╰╴              ━
@@ -212,7 +212,7 @@ select last_value from t_id_seq;
 drop sequence t_id_seq;
 drop sequence t_id_seq;
 "), @"
-    error: relation `t_id_seq` does not exist
+    error: cannot find relation `t_id_seq`
       ╭▸ 
     7 │ drop sequence t_id_seq;
       │               ━━━━━━━━
@@ -242,7 +242,7 @@ alter sequence t_b_seq restart;
 drop table t;
 alter sequence t_id_seq restart;
 "), @"
-    error: relation `t_d_seq` does not exist
+    error: cannot find relation `t_d_seq`
       ╭▸ 
     6 │ alter sequence t_d_seq restart;
       │                ━━━━━━━
@@ -252,7 +252,7 @@ alter sequence t_id_seq restart;
     6 - alter sequence t_d_seq restart;
     6 + alter sequence t_c_seq restart;
       ╰╴
-    error: relation `t_b_seq` does not exist
+    error: cannot find relation `t_b_seq`
        ╭▸ 
     12 │ alter sequence t_b_seq restart;
        │                ━━━━━━━
@@ -262,7 +262,7 @@ alter sequence t_id_seq restart;
     12 - alter sequence t_b_seq restart;
     12 + alter sequence t_e_seq restart;
        ╰╴
-    error: relation `t_id_seq` does not exist
+    error: cannot find relation `t_id_seq`
        ╭▸ 
     14 │ alter sequence t_id_seq restart;
        ╰╴               ━━━━━━━━
@@ -282,7 +282,7 @@ alter sequence t_id_seq restart;
       ╭▸ 
     4 │ create table u (id int generated always as identity (sequence name app.ids));
       ╰╴                                                                       ━━━
-    error: relation `t_id_seq` does not exist
+    error: cannot find relation `t_id_seq`
       ╭▸ 
     6 │ alter sequence t_id_seq restart;
       ╰╴               ━━━━━━━━
@@ -303,11 +303,11 @@ fn identity_sequence_options() {
     assert_snapshot!(check("
 create table t (id int generated always as identity (as nope owned by nope.a));
 "), @"
-    error: type `nope` does not exist
+    error: cannot find type `nope`
       ╭▸ 
     2 │ create table t (id int generated always as identity (as nope owned by nope.a));
       ╰╴                                                        ━━━━
-    error: relation `nope` does not exist
+    error: cannot find relation `nope`
       ╭▸ 
     2 │ create table t (id int generated always as identity (as nope owned by nope.a));
       ╰╴                                                                      ━━━━
@@ -321,7 +321,7 @@ create temp table t (id int generated always as identity (sequence name s));
 alter sequence pg_temp.s restart;
 alter sequence public.s restart;
 "), @"
-    error: relation `s` does not exist
+    error: cannot find relation `s`
       ╭▸ 
     4 │ alter sequence public.s restart;
       ╰╴                      ━
@@ -340,23 +340,23 @@ select nextval('app."My Seq"'), nextval('S'), nextval('s'::regclass), pg_catalog
 select nextval('nope'), currval('nope.s'), setval('t', 1), nextval('app.my seq');
 select nextval('nope'::text), nextval(s);
 "#), @"
-    error: relation `nope` does not exist
+    error: cannot find relation `nope`
       ╭▸ 
     8 │ select nextval('nope'), currval('nope.s'), setval('t', 1), nextval('app.my seq');
       ╰╴                ━━━━
-    error: schema `nope` does not exist
+    error: cannot find schema `nope`
       ╭▸ 
     8 │ select nextval('nope'), currval('nope.s'), setval('t', 1), nextval('app.my seq');
       ╰╴                                 ━━━━
-    error: relation `s` does not exist
+    error: cannot find relation `s`
       ╭▸ 
     8 │ select nextval('nope'), currval('nope.s'), setval('t', 1), nextval('app.my seq');
       ╰╴                                      ━
-    error: relation `t` does not exist
+    error: cannot find relation `t`
       ╭▸ 
     8 │ select nextval('nope'), currval('nope.s'), setval('t', 1), nextval('app.my seq');
       ╰╴                                                   ━
-    error: column `s` does not exist
+    error: cannot find column `s`
       ╭▸ 
     9 │ select nextval('nope'::text), nextval(s);
       ╰╴                                      ━
@@ -371,7 +371,7 @@ select nextval('t_id_seq');
 drop table t;
 select nextval('t_id_seq');
 "), @"
-    error: relation `t_id_seq` does not exist
+    error: cannot find relation `t_id_seq`
       ╭▸ 
     5 │ select nextval('t_id_seq');
       ╰╴                ━━━━━━━━
@@ -390,7 +390,7 @@ alter sequence s2 rename to t;
 alter sequence nope rename to x;
 alter sequence if exists nope rename to x;
 "), @"
-    error: relation `s` does not exist
+    error: cannot find relation `s`
       ╭▸ 
     5 │ select last_value from s;
       │                        ━
@@ -403,7 +403,7 @@ alter sequence if exists nope rename to x;
       ╭▸ 
     7 │ alter sequence s2 rename to t;
       ╰╴                            ━
-    error: relation `nope` does not exist
+    error: cannot find relation `nope`
       ╭▸ 
     8 │ alter sequence nope rename to x;
       ╰╴               ━━━━
@@ -420,11 +420,11 @@ select last_value from s;
 select last_value from sc.s;
 alter sequence sc.s set schema nope;
 "), @"
-    error: relation `s` does not exist
+    error: cannot find relation `s`
       ╭▸ 
     5 │ select last_value from s;
       ╰╴                       ━
-    error: schema `nope` does not exist
+    error: cannot find schema `nope`
       ╭▸ 
     7 │ alter sequence sc.s set schema nope;
       ╰╴                               ━━━━
@@ -440,7 +440,7 @@ select last_value from t_seq;
 alter table t alter column a set increment by 2, alter column a restart;
 alter table t alter column a add generated by default as identity (owned by nope.x);
 "), @"
-    error: relation `nope` does not exist
+    error: cannot find relation `nope`
       ╭▸ 
     6 │ alter table t alter column a add generated by default as identity (owned by nope.x);
       ╰╴                                                                            ━━━━
@@ -468,7 +468,7 @@ select last_value from owned_seq;
 create table u (like t);
 alter table u alter column a drop identity;
 "), @"
-    error: relation `t_a_seq` does not exist
+    error: cannot find relation `t_a_seq`
       ╭▸ 
     5 │ select last_value from t_a_seq;
       ╰╴                       ━━━━━━━
@@ -476,7 +476,7 @@ alter table u alter column a drop identity;
       ╭▸ 
     6 │ alter table t alter column a drop identity;
       ╰╴                           ━
-    error: column `nope` does not exist
+    error: cannot find column `nope`
       ╭▸ 
     8 │ alter table t alter column nope drop identity;
       ╰╴                           ━━━━
@@ -495,11 +495,11 @@ alter table t add column g bigserial;
 select 1::serial;
 create table u(a public.serial);
 "), @"
-    error: type `serial` does not exist
+    error: cannot find type `serial`
       ╭▸ 
     4 │ select 1::serial;
       ╰╴          ━━━━━━
-    error: type `serial` does not exist
+    error: cannot find type `serial`
       ╭▸ 
     5 │ create table u(a public.serial);
       ╰╴                        ━━━━━━
@@ -521,13 +521,13 @@ alter table t alter column b drop default;
     6 │ alter table t alter column a drop default;
       │                            ━
       │
-      ╰ hint: use `drop identity` instead
+      ╰ help: use `drop identity` instead
     error: column `t.b` is an identity column
       ╭▸ 
     7 │ alter table t alter column b drop default;
       │                            ━
       │
-      ╰ hint: use `drop identity` instead
+      ╰ help: use `drop identity` instead
     ");
 }
 
@@ -569,13 +569,13 @@ alter table t alter column c set default 1;
     7 │ alter table t alter column b set default 1;
       │                            ━
       │
-      ╰ hint: use `set expression` instead
+      ╰ help: use `set expression` instead
     error: column `t.c` is a generated column
       ╭▸ 
     8 │ alter table t alter column c set default 1;
       │                            ━
       │
-      ╰ hint: use `set expression` instead
+      ╰ help: use `set expression` instead
     ");
 }
 
@@ -593,7 +593,7 @@ alter table t alter column b drop default;
     6 │ alter table t alter column b drop default;
       │                            ━
       │
-      ╰ hint: use `drop expression` instead
+      ╰ help: use `drop expression` instead
     ");
 }
 
@@ -612,7 +612,7 @@ alter table t alter column b drop default;
     7 │ alter table t alter column b drop default;
       │                            ━
       │
-      ╰ hint: use `drop expression` instead
+      ╰ help: use `drop expression` instead
     ");
 }
 
@@ -757,7 +757,7 @@ create materialized view m as
   select 1 as a;
 create sequence q3 owned by m.a;
 "), @"
-    error: relation `q1` does not exist
+    error: cannot find relation `q1`
       ╭▸ 
     8 │ select nextval('q1');
       ╰╴                ━━

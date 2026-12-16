@@ -132,7 +132,7 @@ SOURCE_FILE@0..170
     SEMICOLON@168..169 ";"
   WHITESPACE@169..170 "\n"
 
-error[syntax-error]: `default` is not allowed in this context
+error[syntax-error]: `default` is only allowed in `insert` values and `update` assignments
   ╭▸ 
 1 │ insert into t VALUES (foo(DEFAULT));
   ╰╴                          ━━━━━━━
@@ -144,15 +144,15 @@ error[syntax-error]: cannot set a subfield to `default`
   ╭▸ 
 5 │ UPDATE t SET comp.field = DEFAULT;
   ╰╴             ━━━━━━━━━━
-error[syntax-error]: `default` is not allowed in this context
+error[syntax-error]: `default` is only allowed in `insert` values and `update` assignments
   ╭▸ 
 7 │ values (default);
   ╰╴        ━━━━━━━
-error[syntax-error]: `default` is not allowed in this context
+error[syntax-error]: `default` is only allowed in `insert` values and `update` assignments
   ╭▸ 
 9 │ select default;
   ╰╴       ━━━━━━━
-error[syntax-error]: `default` is not allowed in this context
+error[syntax-error]: `default` is only allowed in `insert` values and `update` assignments
    ╭▸ 
 11 │ select 1 where default = 1;
    ╰╴               ━━━━━━━

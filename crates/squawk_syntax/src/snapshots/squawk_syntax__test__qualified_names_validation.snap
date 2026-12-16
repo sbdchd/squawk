@@ -194,28 +194,28 @@ error[syntax-error]: too many dotted names
 1 │ create table a.b.c.d (x int);
   │              ━━━━━━━
   │
-  ╰ hint: a qualified name has at most three parts, like `database.schema.name`
+  ╰ help: a qualified name has at most three parts, like `database.schema.name`
 error[syntax-error]: too many dotted names
   ╭▸ 
 3 │ create publication p for table t, a.b.c.d;
   │                                   ━━━━━━━
   │
-  ╰ hint: a qualified name has at most three parts, like `database.schema.name`
+  ╰ help: a qualified name has at most three parts, like `database.schema.name`
 error[syntax-error]: too many dotted names
   ╭▸ 
 5 │ select * from a.b.c.d;
   │               ━━━━━━━
   │
-  ╰ hint: a qualified name has at most three parts, like `database.schema.name`
+  ╰ help: a qualified name has at most three parts, like `database.schema.name`
 error[syntax-error]: too many dotted names
   ╭▸ 
 7 │ insert into a.b.c.d values (1);
   │             ━━━━━━━
   │
-  ╰ hint: a qualified name has at most three parts, like `database.schema.name`
+  ╰ help: a qualified name has at most three parts, like `database.schema.name`
 error[syntax-error]: too many dotted names
   ╭▸ 
 9 │ create function a.b.c.d() returns int language sql as 'select 1';
   │                 ━━━━━━━
   │
-  ╰ hint: a qualified name has at most three parts, like `database.schema.name`
+  ╰ help: a qualified name has at most three parts, like `database.schema.name`

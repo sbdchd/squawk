@@ -75,11 +75,11 @@ SOURCE_FILE@0..134
     SEMICOLON@132..133 ";"
   WHITESPACE@133..134 "\n"
 
-error[syntax-error]: `enforced` and `not enforced` aren't supported here
+error[syntax-error]: domain constraints cannot be `enforced` or `not enforced`
   ╭▸ 
 1 │ create domain d as int check (value > 0) not enforced;
   ╰╴                                         ━━━━━━━━━━━━
-error[syntax-error]: multiple `collate` clauses aren't allowed
+error[syntax-error]: multiple `collate` clauses are not allowed
   ╭▸ 
 4 │ create domain d text collate "C" collate "POSIX";
   ╰╴                                 ━━━━━━━━━━━━━━━

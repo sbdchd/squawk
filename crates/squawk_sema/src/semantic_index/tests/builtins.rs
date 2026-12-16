@@ -32,11 +32,11 @@ select relname, relkind, nope from pg_class;
 select table_name from information_schema.tables;
 select table_name from tables;
 "), @"
-    error: column `nope` does not exist
+    error: cannot find column `nope`
       ╭▸ 
     2 │ select relname, relkind, nope from pg_class;
       ╰╴                         ━━━━
-    error: relation `tables` does not exist
+    error: cannot find relation `tables`
       ╭▸ 
     4 │ select table_name from tables;
       │                        ━━━━━━
@@ -54,7 +54,7 @@ fn builtin_set_returning_functions() {
 select g, x from generate_series(1, 3) g, unnest(array[1, 2]) as u(x);
 select word, catcode, nope from pg_get_keywords();
 "), @"
-    error: column `nope` does not exist
+    error: cannot find column `nope`
       ╭▸ 
     3 │ select word, catcode, nope from pg_get_keywords();
       ╰╴                      ━━━━

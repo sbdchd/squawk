@@ -26,7 +26,7 @@ SOURCE_FILE@0..30
     SEMICOLON@28..29 ";"
   WHITESPACE@29..30 "\n"
 
-error[syntax-error]: unrecognized row security option `ugly`
+error[syntax-error]: unknown row security option `ugly`
   ╭▸ 
 1 │ create policy p on t as ugly;
   ╰╴                        ━━━━

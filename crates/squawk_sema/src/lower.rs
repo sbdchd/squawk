@@ -1,4 +1,4 @@
-use std::{borrow::Cow, cmp::Ordering, collections::hash_map::Entry};
+use std::{borrow::Cow, collections::hash_map::Entry};
 
 use la_arena::Idx;
 use rustc_hash::{FxBuildHasher, FxHashMap, FxHashSet};
@@ -69,16 +69,16 @@ use crate::{
         WindowClauses, WindowId,
     },
     sema_error::{
-        ArgKeyword, ArgLabel, AssignmentCast, CandidateReason, ColumnDefListReason,
-        ColumnDependent, ColumnDependentKind, ColumnListKind, ColumnTypeName, Comparison,
-        CompoundOp, ConflictAction, ConflictRuleEvent, ConflictTargetKey, DefaultChange,
-        DirectArgs, DocumentTest, DomainConstraint, DropRelation, ErrorArg, ErrorArgs,
-        ErrorCandidate, ErrorCandidates, ErrorParam, ErrorReturnType, ForeignKeyPair,
-        GeneratedKind, LockStrength, LockedSource, LockingConflict, LookupKind, NumericOverflow,
-        ObjectKind, OperandName, OperatorReplacement, OrdinalityColumnDefListFix,
-        OutsideSearchPath, Quantifier, SemaError, SetReturningConstruct, Similar, SimilarColumn,
-        SimilarType, TriggerFunctionKind, TruncateCascade, UniqueKind, ViewColumnRename,
-        WindowClause,
+        AmbiguousCandidates, ArgKeyword, ArgLabel, AssignmentCast, CandidateReason,
+        ColumnDefListReason, ColumnDependent, ColumnDependentKind, ColumnListKind, ColumnTypeName,
+        Comparison, CompoundOp, ConflictAction, ConflictRuleEvent, ConflictTargetKey,
+        DefaultChange, DirectArgs, DocumentTest, DomainConstraint, DropRelation, ErrorArg,
+        ErrorArgs, ErrorCandidate, ErrorCandidates, ErrorParam, ErrorReturnType, ForeignKeyPair,
+        GeneratedKind, LockStrength, LockedSource, LockingConflict, LookupKind, MissingEquality,
+        MissingEqualityField, NumericOverflow, ObjectKind, OperandName, OperatorReplacement,
+        OrdinalityColumnDefListFix, OutsideSearchPath, Quantifier, SemaError,
+        SetReturningConstruct, Similar, SimilarColumn, SimilarType, TriggerFunctionKind,
+        TruncateCascade, UniqueKind, ViewColumnRename, WindowClause,
     },
     semantic_index::{ColumnsVersion, IndexData, NameVersion, ObjectName, ObjectNameVersion},
 };
@@ -90,11 +90,23 @@ use crate::{
     pg_bool, pg_float, pg_int, pg_json, pg_names, pg_numeric, pg_uuid,
 };
 
-#[derive(Clone, Copy, PartialEq, Eq)]
+#[derive(Clone, Copy)]
 enum GroupingEquality {
     Supported,
-    Missing,
+    Missing(MissingGroupingEquality),
     Unknown,
+}
+
+#[derive(Clone, Copy)]
+struct MissingGroupingEquality {
+    ty: Ty,
+    field: Option<MissingGroupingField>,
+}
+
+#[derive(Clone, Copy)]
+struct MissingGroupingField {
+    name: Name,
+    owner: Ty,
 }
 
 #[derive(Clone, Copy)]
@@ -2128,7 +2140,10 @@ impl Lowerer {
         recurse: bool,
     ) {
         if !recurse && self.has_live_children(table) {
-            self.push_error(from_node, SemaError::InheritedColumnRename { column: from });
+            self.push_error(
+                from_node,
+                SemaError::ColumnRenameSkipsChildren { column: from },
+            );
             return;
         }
         if self.find_table_column(table, from).is_none() {
@@ -2165,7 +2180,7 @@ impl Lowerer {
             if constraint.is_some() && !recurse && self.has_live_children(table) {
                 self.push_error(
                     segment.syntax(),
-                    SemaError::InheritedConstraintRename { name },
+                    SemaError::ConstraintRenameSkipsChildren { name },
                 );
                 return;
             }
@@ -11026,6 +11041,7 @@ impl Lowerer {
                                 right: OperandName::Ty(self.index.ty_name(right)),
                                 lookup: LookupKind::Signature,
                                 ambiguous: false,
+                                candidates: None,
                                 replacement: None,
                             };
                             self.push_error_at(InIrFile::new(self.file_id, range), error);
@@ -11068,9 +11084,62 @@ impl Lowerer {
         left: Option<ArgType>,
         right: Option<ArgType>,
     ) -> Resolution {
-        let candidates = self
-            .search_path(schema, Lookup::Operator)
-            .flat_map(|schema| {
+        self.overloads()
+            .select_operator(self.operator_candidates(schema, name), left, right)
+    }
+
+    fn tied_operators(
+        &mut self,
+        schema: Option<Name>,
+        name: Name,
+        left: Option<ArgType>,
+        right: Option<ArgType>,
+    ) -> Option<ErrorCandidates> {
+        let overloads = self.overloads();
+        let mut tied =
+            overloads.tied_operators(self.operator_candidates(schema, name), left, right);
+        let mut shown: SmallVec<[OperatorId; MAX_CANDIDATES]> =
+            tied.by_ref().take(MAX_CANDIDATES).collect();
+        let total = shown.len() + tied.count();
+        if total < 2 {
+            return None;
+        }
+        shown.sort_unstable();
+        let start = self.index.errors.candidates.next_idx();
+        for operator in shown {
+            let Operator { left, right, .. } = self.index.operators[operator];
+            let args_start = self.index.errors.args.next_idx();
+            for operand in [left, right] {
+                let ty = match operand {
+                    Operand::None => continue,
+                    Operand::Unknown => OperandName::Unknown,
+                    Operand::Ty(ty) => OperandName::Ty(self.index.ty_name(ty)),
+                };
+                self.index.errors.args.alloc(ErrorArg {
+                    name: None,
+                    ty,
+                    mode: ParamMode::In,
+                });
+            }
+            let args = ErrorArgs::List(self.index.errors.args.range_from(args_start));
+            self.index
+                .errors
+                .candidates
+                .alloc(ErrorCandidate { args, reason: None });
+        }
+        Some(ErrorCandidates {
+            shown: self.index.errors.candidates.range_from(start),
+            total,
+        })
+    }
+
+    fn operator_candidates(
+        &self,
+        schema: Option<Name>,
+        name: Name,
+    ) -> impl Iterator<Item = (OperatorId, &Operator)> {
+        self.search_path(schema, Lookup::Operator)
+            .flat_map(move |schema| {
                 self.index
                     .operators
                     .named(schema, name)
@@ -11079,8 +11148,7 @@ impl Lowerer {
                         self.visible(operator.schema, operator.ptr.file_id)
                             && !self.dropped.operators.contains(id)
                     })
-            });
-        self.overloads().select_operator(candidates, left, right)
+            })
     }
 
     fn lower_create_cast(&mut self, create_cast: &ast::CreateCast) {
@@ -11344,7 +11412,7 @@ impl Lowerer {
                                 self.index.errors.args.alloc(ErrorArg {
                                     name: None,
                                     ty,
-                                    variadic: false,
+                                    mode: ParamMode::In,
                                 });
                             }
                             let args = match param_list.star_token() {
@@ -11983,7 +12051,7 @@ impl Lowerer {
                         if let Some(name) = def.name
                             && self.find_column_from(inherited_end, name).is_some()
                         {
-                            let error = SemaError::ColumnSpecifiedMoreThanOnce { name };
+                            let error = SemaError::DuplicateColumnInList { name };
                             self.push_error(column_name.syntax(), error);
                             continue;
                         }
@@ -12014,7 +12082,7 @@ impl Lowerer {
                         if let Some(name) = column.name
                             && self.find_column_from(inherited_end, name).is_some()
                         {
-                            let error = SemaError::ColumnSpecifiedMoreThanOnce { name };
+                            let error = SemaError::DuplicateColumnInList { name };
                             self.push_error(like.syntax(), error);
                             continue;
                         }
@@ -12793,14 +12861,14 @@ impl Lowerer {
             Some(query) => self.index.queries[query].columns,
             None => self.unknown_columns(),
         };
+        let owner =
+            ColumnListOwner::View(path.segment().map(|segment| self.intern(&segment.text())));
         let columns = match (recursive, create_view.column_list()) {
             (Some(cte), _) => {
                 let list = self.index.ctes[cte].columns;
-                self.apply_column_list(&list, &columns, ColumnListOwner::View)
+                self.apply_column_list(&list, &columns, owner)
             }
-            (None, Some(list)) => {
-                self.rename_columns(list.column_names(), &columns, ColumnListOwner::View)
-            }
+            (None, Some(list)) => self.rename_columns(list.column_names(), &columns, owner),
             (None, None) => columns,
         };
         let persistence = Persistence::from_ast(create_view.persistence().as_ref());
@@ -13130,9 +13198,12 @@ impl Lowerer {
             return false;
         }
         if new.range.len() < old.range.len() {
+            let error = SemaError::ViewDropColumns {
+                view: self.index.tables[view].name,
+            };
             match create_view.query() {
-                Some(query) => self.push_error(query.syntax(), SemaError::ViewDropColumns),
-                None => self.push_error(create_view.syntax(), SemaError::ViewDropColumns),
+                Some(query) => self.push_error(query.syntax(), error),
+                None => self.push_error(create_view.syntax(), error),
             }
             return true;
         }
@@ -13236,7 +13307,12 @@ impl Lowerer {
         };
         let columns = match create_view.column_list() {
             Some(list) => {
-                self.rename_columns(list.column_names(), &columns, ColumnListOwner::CreateAs)
+                let name = path.segment().map(|segment| self.intern(&segment.text()));
+                self.rename_columns(
+                    list.column_names(),
+                    &columns,
+                    ColumnListOwner::MaterializedView(name),
+                )
             }
             None => columns,
         };
@@ -13284,6 +13360,7 @@ impl Lowerer {
             Some(columns) => columns,
             None => self.unknown_columns(),
         };
+        let name = path.segment().map(|segment| self.intern(&segment.text()));
         let columns = match create_table_as.table_arg_list() {
             Some(list) => self.rename_columns(
                 list.args().filter_map(|arg| match arg {
@@ -13291,7 +13368,7 @@ impl Lowerer {
                     ast::TableArg::LikeClause(_) | ast::TableArg::TableConstraint(_) => None,
                 }),
                 &columns,
-                ColumnListOwner::CreateAs,
+                ColumnListOwner::Table(name),
             ),
             None => columns,
         };
@@ -14006,7 +14083,8 @@ impl Lowerer {
         let (range, error) = match pg_json::check_json(value.text(), ty) {
             Ok(()) => return,
             Err(JsonInputError::InvalidSyntax { range }) => {
-                (range, SemaError::InvalidJsonValue { ty })
+                let escape = range.map(|range| self.intern(&value.text()[range]));
+                (range, SemaError::InvalidJsonValue { ty, escape })
             }
             Err(JsonInputError::UnsupportedEscape { range }) => {
                 (Some(range), SemaError::UnsupportedJsonEscape)
@@ -16511,7 +16589,11 @@ impl Lowerer {
         if let Some(op) = compound.op() {
             self.push_error(
                 rhs_node.syntax(),
-                SemaError::CompoundColumnCount { op: op.into() },
+                SemaError::CompoundColumnCount {
+                    op: op.into(),
+                    expected: lhs.range.len(),
+                    found: rhs.range.len(),
+                },
             );
         }
         false
@@ -16736,7 +16818,13 @@ impl Lowerer {
                 (Some(width), None) => row_width = Some(width),
                 (Some(width), Some(expected)) => {
                     if complete && width != expected {
-                        self.push_error(row.syntax(), SemaError::ValuesLengthMismatch);
+                        self.push_error(
+                            row.syntax(),
+                            SemaError::ValuesLengthMismatch {
+                                expected,
+                                found: width,
+                            },
+                        );
                     }
                 }
             }
@@ -17159,7 +17247,7 @@ impl Lowerer {
                 .flat_map(|list| list.column_targets())
             {
                 if let Some(name) = self.duplicate_target(&mut seen, &column_target) {
-                    let error = SemaError::ColumnSpecifiedMoreThanOnce { name };
+                    let error = SemaError::DuplicateColumnInList { name };
                     self.push_error(column_target.syntax(), error);
                 }
                 self.lower_column_target(ExprContext::Insert, target, &column_target);
@@ -17618,18 +17706,28 @@ impl Lowerer {
                         && source_range.contains_range(ptr.value.text_range())
                 })
                 .unwrap_or_else(|| self.ptr(source.syntax()));
-            self.push_error_ptr(ptr, SemaError::InsertMoreExpressionsThanTargets);
+            self.push_error_ptr(
+                ptr,
+                SemaError::InsertMoreExpressionsThanTargets {
+                    expressions: source_len,
+                    targets: target_len,
+                },
+            );
         } else if source_len < target_len
             && let Some(column_target) =
                 column_targets.and_then(|list| list.column_targets().nth(source_len))
         {
-            let row_hint = source_len == 1
+            let row_help = source_len == 1
                 && source.nth_output_expr(0).is_some_and(|expr| {
                     matches!(expr, ast::Expr::TupleExpr(tuple) if tuple.exprs().count() == target_len)
                 });
             self.push_error(
                 column_target.syntax(),
-                SemaError::InsertMoreTargetsThanExpressions { row_hint },
+                SemaError::InsertMoreTargetsThanExpressions {
+                    expressions: source_len,
+                    targets: target_len,
+                    row_help,
+                },
             );
         }
     }
@@ -18536,10 +18634,7 @@ impl Lowerer {
     fn lower_tablesample_arg(&mut self, expr: &ast::Expr) {
         let calls = self.calls.checkpoint();
         self.lower_expr_in(ExprContext::FromFunction, expr);
-        let inner = self.contained_set_returning(calls).next();
-        if let Some(inner) = inner {
-            self.push_error_ptr(inner.ptr, SemaError::TablesampleSetArgument);
-        }
+        self.check_contained_set_returning(calls, SetReturningConstruct::Tablesample);
         self.calls.discard_set_returning(calls);
     }
 
@@ -19253,7 +19348,7 @@ impl Lowerer {
                     );
                 }
                 if seen.contains(&name) {
-                    let error = SemaError::ColumnSpecifiedMoreThanOnce { name };
+                    let error = SemaError::DuplicateColumnInList { name };
                     self.push_error(column_name.syntax(), error);
                 } else {
                     seen.push(name);
@@ -19286,9 +19381,14 @@ impl Lowerer {
             ColumnListOwner::Cte(name) => too_long(ColumnListKind::Cte, name),
             ColumnListOwner::Table(Some(name)) => too_long(ColumnListKind::Table, name),
             ColumnListOwner::Join(Some(name)) => too_long(ColumnListKind::Join, name),
-            ColumnListOwner::Table(None) | ColumnListOwner::Join(None) => return,
-            ColumnListOwner::View => SemaError::ViewTooManyColumnNames,
-            ColumnListOwner::CreateAs => SemaError::CreateAsTooManyColumnNames,
+            ColumnListOwner::View(Some(name)) => too_long(ColumnListKind::View, name),
+            ColumnListOwner::MaterializedView(Some(name)) => {
+                too_long(ColumnListKind::MaterializedView, name)
+            }
+            ColumnListOwner::Table(None)
+            | ColumnListOwner::Join(None)
+            | ColumnListOwner::View(None)
+            | ColumnListOwner::MaterializedView(None) => return,
         };
         let ptr = self.index.columns[extra].ptr;
         self.push_error_ptr(ptr, error);
@@ -21657,7 +21757,7 @@ impl Lowerer {
                     self.report_duplicate_trigger(name_node.syntax(), name, table);
                 }
                 IfExists::Replace if self.index.triggers[existing].constraint => {
-                    let error = SemaError::ConstraintTrigger {
+                    let error = SemaError::ReplaceConstraintTrigger {
                         name,
                         relation: self.index.tables[table].name,
                     };
@@ -23994,8 +24094,13 @@ impl Lowerer {
     }
 
     fn check_row_length(&mut self, lhs: &ast::TupleExpr, rhs: &ast::TupleExpr) {
-        if lhs.exprs().count() != rhs.exprs().count() {
-            self.push_error(rhs.syntax(), SemaError::RowLengthMismatch);
+        let expected = lhs.exprs().count();
+        let found = rhs.exprs().count();
+        if expected != found {
+            self.push_error(
+                rhs.syntax(),
+                SemaError::RowLengthMismatch { expected, found },
+            );
         }
     }
 
@@ -24129,7 +24234,7 @@ impl Lowerer {
             if let ArgType::Known(found) = arg.ty
                 && self.overloads().rejects_arg(arg.ty, xml)
             {
-                let error = SemaError::KeywordArgType {
+                let error = SemaError::KeywordArgTypeMismatch {
                     keyword: ArgKeyword::Xmlconcat,
                     expected: self.index.ty_name(xml),
                     found: self.index.ty_name(found),
@@ -24146,7 +24251,7 @@ impl Lowerer {
             && let Some(xml) = self.builtin_ty(BuiltinTy::Xml)
             && self.overloads().rejects_arg(arg, xml)
         {
-            let error = SemaError::KeywordArgType {
+            let error = SemaError::KeywordArgTypeMismatch {
                 keyword: ArgKeyword::Document(test),
                 expected: self.index.ty_name(xml),
                 found: self.index.ty_name(found),
@@ -24240,7 +24345,7 @@ impl Lowerer {
             return Some(ArgType::Known(element));
         }
         if !self.overloads().is_pseudo(base) {
-            let error = SemaError::QuantifiedNonArray {
+            let error = SemaError::QuantifiedArgTypeMismatch {
                 quantifier,
                 found: self.index.ty_name(base),
             };
@@ -24336,13 +24441,24 @@ impl Lowerer {
                 left.map_or(Some(None), |left| self.operand_name(left).map(Some))
             && let Some(right_name) = right.and_then(|right| self.operand_name(right))
         {
+            let ambiguous = matches!(resolution, Resolution::Ambiguous);
+            let typed = [left, right]
+                .into_iter()
+                .flatten()
+                .any(|arg| !matches!(arg, ArgType::UnknownLiteral));
+            let candidates = if ambiguous && typed {
+                self.tied_operators(schema, name, left, right)
+            } else {
+                None
+            };
             let error = SemaError::UnresolvedOperator {
                 schema,
                 name,
                 left: left_name,
                 right: right_name,
                 lookup: LookupKind::Call,
-                ambiguous: matches!(resolution, Resolution::Ambiguous),
+                ambiguous,
+                candidates,
                 replacement: self.operator_replacement(schema, text, left, right),
             };
             self.push_error_at(InIrFile::new(self.file_id, error_range), error);
@@ -24389,6 +24505,18 @@ impl Lowerer {
         arg_list: Option<&ast::ArgList>,
         node: &SyntaxNode,
     ) -> Resolution {
+        if resolution == Resolution::Ambiguous {
+            let candidates = self.tied_routines(kind, schema, name, args);
+            self.push_error(
+                node,
+                SemaError::AmbiguousReference {
+                    kind: ReferenceKind::Function(kind),
+                    name,
+                    candidates: candidates.map(AmbiguousCandidates::Routines),
+                },
+            );
+            return Resolution::Unknown;
+        }
         if !matches!(resolution, Resolution::Unresolved) {
             return resolution;
         }
@@ -24407,7 +24535,11 @@ impl Lowerer {
             self.index.errors.args.alloc(ErrorArg {
                 name: arg.name,
                 ty,
-                variadic: arg.variadic,
+                mode: if arg.variadic {
+                    ParamMode::Variadic
+                } else {
+                    ParamMode::In
+                },
             });
         }
         let error_args = ErrorArgs::List(self.index.errors.args.range_from(start));
@@ -26923,7 +27055,11 @@ impl Lowerer {
             .checked_sub(1)
             .and_then(|index| outputs.range.iter().nth(index))
         else {
-            let error = SemaError::InvalidOrdinal { clause, position };
+            let error = SemaError::InvalidOrdinal {
+                clause,
+                position,
+                available: outputs.range.len(),
+            };
             self.push_error(literal.syntax(), error);
             return None;
         };
@@ -27568,7 +27704,7 @@ impl Lowerer {
     }
 
     fn type_grouping_equality(&self, ty: Ty, visiting: &mut SmallVec<[Ty; 8]>) -> GroupingEquality {
-        let mut equality = GroupingEquality::Missing;
+        let mut equality = GroupingEquality::Missing(MissingGroupingEquality { ty, field: None });
         for strategy in OperatorStrategy::equality() {
             let Some(access_method) = self.builtin_am(strategy.access_method()) else {
                 equality = GroupingEquality::Unknown;
@@ -27590,7 +27726,7 @@ impl Lowerer {
                         if self.overloads().is_record_pseudo(input)
                             && let Some(columns) = self.ty_columns(ty)
                         {
-                            return self.columns_grouping_equality(columns, visiting);
+                            return self.columns_grouping_equality(ty, columns, visiting);
                         }
                         return GroupingEquality::Supported;
                     }
@@ -27604,6 +27740,7 @@ impl Lowerer {
 
     fn columns_grouping_equality(
         &self,
+        owner: Ty,
         columns: &Columns,
         visiting: &mut SmallVec<[Ty; 8]>,
     ) -> GroupingEquality {
@@ -27613,12 +27750,19 @@ impl Lowerer {
             GroupingEquality::Unknown
         };
         for column in columns.range {
-            let Some(ty) = self.index.columns[column].ty else {
+            let column = &self.index.columns[column];
+            let Some(ty) = column.ty else {
                 equality = GroupingEquality::Unknown;
                 continue;
             };
             match self.grouping_equality_inner(ty, visiting) {
-                GroupingEquality::Missing => return GroupingEquality::Missing,
+                GroupingEquality::Missing(MissingGroupingEquality { ty, field: None }) => {
+                    return GroupingEquality::Missing(MissingGroupingEquality {
+                        ty,
+                        field: column.name.map(|name| MissingGroupingField { name, owner }),
+                    });
+                }
+                missing @ GroupingEquality::Missing(_) => return missing,
                 GroupingEquality::Unknown => equality = GroupingEquality::Unknown,
                 GroupingEquality::Supported => {}
             }
@@ -27636,12 +27780,22 @@ impl Lowerer {
             return;
         }
         if let Some(ty) = self.lower_expr_with_outputs(expr, outputs, OutputClause::GroupBy)
-            && self.grouping_equality(ty) == GroupingEquality::Missing
+            && let GroupingEquality::Missing(MissingGroupingEquality { ty: missing, field }) =
+                self.grouping_equality(ty)
         {
             self.push_error(
                 expr.syntax(),
                 SemaError::MissingGroupingEquality {
                     ty: self.index.ty_name(ty),
+                    missing: MissingEquality {
+                        ty: self.index.ty_name(missing),
+                        field: field.map(|MissingGroupingField { name, owner }| {
+                            MissingEqualityField {
+                                name,
+                                owner: self.index.ty_name(owner),
+                            }
+                        }),
+                    },
                 },
             );
         }
@@ -27805,7 +27959,7 @@ impl Lowerer {
             } else if base_clauses.frame {
                 Some(SemaError::WindowFrameCopy {
                     name,
-                    hint: kind == WindowSpecKind::OverClause && !clauses.order_by && !clauses.frame,
+                    help: kind == WindowSpecKind::OverClause && !clauses.order_by && !clauses.frame,
                 })
             } else {
                 None
@@ -28270,7 +28424,13 @@ impl Lowerer {
         let query = self.lower_sublink(query);
         let columns = self.index.queries[query].columns;
         if columns.complete && columns.range.len() != 1 {
-            self.push_error_ptr(ptr, SemaError::SubqueryNotSingleColumn);
+            self.push_error_ptr(
+                ptr,
+                SemaError::SubqueryColumnCount {
+                    expected: 1,
+                    found: columns.range.len(),
+                },
+            );
         }
         query
     }
@@ -28279,23 +28439,21 @@ impl Lowerer {
         let ptr = self.ptr(query.syntax());
         let query = self.lower_sublink(query);
         let columns = self.index.queries[query].columns;
-        if !columns.complete {
-            return query;
-        }
-        let error = match columns.range.len().cmp(&width) {
-            Ordering::Greater => Some(SemaError::SubqueryTooManyColumns),
-            Ordering::Less => Some(SemaError::SubqueryTooFewColumns),
-            Ordering::Equal => None,
-        };
-        if let Some(error) = error {
-            self.push_error_ptr(ptr, error);
+        if columns.complete && columns.range.len() != width {
+            self.push_error_ptr(
+                ptr,
+                SemaError::SubqueryColumnCount {
+                    expected: width,
+                    found: columns.range.len(),
+                },
+            );
         }
         query
     }
 
     fn lower_sublink(&mut self, query: ast::SelectVariant) -> QueryId {
         let context = self.expr_context;
-        if context.subquery_label().is_some() {
+        if context.disallows_subqueries() {
             self.push_error(query.syntax(), SemaError::MisplacedSubquery { context });
         }
         self.lower_query(query)
@@ -28521,7 +28679,7 @@ impl Lowerer {
                 .overloads()
                 .default_conflict(&self.index.functions[function], &args)
         {
-            let error = SemaError::PolymorphicDefaultConflict {
+            let error = SemaError::PolymorphicDefaultTypeMismatch {
                 pseudo: self.index.ty_name(conflict.param),
                 resolved: self.index.ty_name(conflict.resolved),
                 default: self.index.ty_name(conflict.default),
@@ -28809,7 +28967,9 @@ impl Lowerer {
         construct: SetReturningConstruct,
     ) {
         let inner = match construct {
-            SetReturningConstruct::Aggregate => self.contained_set_returning(calls).next(),
+            SetReturningConstruct::Aggregate | SetReturningConstruct::Tablesample => {
+                self.contained_set_returning(calls).next()
+            }
             SetReturningConstruct::Window
             | SetReturningConstruct::Case
             | SetReturningConstruct::Coalesce => self.contained_set_returning(calls).last(),
@@ -29039,7 +29199,7 @@ impl Lowerer {
             && let Some(bool) = self.builtin_ty(BuiltinTy::Bool)
             && self.overloads().rejects_arg(ArgType::Known(found), bool)
         {
-            let error = SemaError::NonBoolComparison {
+            let error = SemaError::ComparisonTypeMismatch {
                 comparison,
                 left: self.index.ty_name(left),
                 right: self.index.ty_name(right),
@@ -29060,7 +29220,7 @@ impl Lowerer {
             && let Some(bool) = self.builtin_ty(BuiltinTy::Bool)
             && self.overloads().rejects_arg(ArgType::Known(found), bool)
         {
-            let error = SemaError::KeywordArgType {
+            let error = SemaError::KeywordArgTypeMismatch {
                 keyword: ArgKeyword::Condition(condition),
                 expected: self.index.ty_name(bool),
                 found: self.index.ty_name(found),
@@ -29708,6 +29868,37 @@ impl Lowerer {
         })
     }
 
+    fn tied_routines(
+        &mut self,
+        kind: RoutineKind,
+        schema: Option<Name>,
+        name: Name,
+        args: &[CallArg],
+    ) -> Option<ErrorCandidates> {
+        let overloads = self.overloads();
+        let mut tied =
+            overloads.tied_functions(self.routine_candidates(schema, name, call_kind(kind)), args);
+        let mut shown: SmallVec<[FunctionId; MAX_CANDIDATES]> =
+            tied.by_ref().take(MAX_CANDIDATES).collect();
+        let total = shown.len() + tied.count();
+        if total < 2 {
+            return None;
+        }
+        shown.sort_unstable();
+        let start = self.index.errors.candidates.next_idx();
+        for function in shown {
+            let args = self.candidate_args(function);
+            self.index
+                .errors
+                .candidates
+                .alloc(ErrorCandidate { args, reason: None });
+        }
+        Some(ErrorCandidates {
+            shown: self.index.errors.candidates.range_from(start),
+            total,
+        })
+    }
+
     fn candidate_reason(&self, function: FunctionId, args: &[CallArg]) -> Option<CandidateReason> {
         if args.iter().any(|arg| arg.name.is_some() || arg.variadic) {
             return None;
@@ -29746,14 +29937,13 @@ impl Lowerer {
             if param.mode == ParamMode::Out && !procedure {
                 continue;
             }
-            let variadic = param.mode == ParamMode::Variadic;
             let ty = param.ty.map_or(OperandName::Unknown, |ty| {
                 OperandName::Ty(self.index.ty_name(ty))
             });
             self.index.errors.args.alloc(ErrorArg {
                 name: None,
                 ty,
-                variadic,
+                mode: param.mode,
             });
         }
         ErrorArgs::List(self.index.errors.args.range_from(start))
@@ -30273,7 +30463,7 @@ impl Lowerer {
                     );
                     return Some(ty);
                 }
-                let error = SemaError::ColumnNotationNotComposite {
+                let error = SemaError::UnresolvedField {
                     column,
                     ty: self.index.ty_name(ty),
                 };
@@ -30388,7 +30578,12 @@ impl Lowerer {
                 Resolution::Column { .. } | Resolution::Source(_)
             )
         {
-            self.push_error(node, SemaError::DefaultColumnReference);
+            self.push_error(
+                node,
+                SemaError::MisplacedColumnReference {
+                    context: ExprContext::Default,
+                },
+            );
         }
     }
 
@@ -30579,7 +30774,7 @@ impl Lowerer {
             return self.add_columns_field_ref(Some(columns), field);
         }
         if columns.complete {
-            self.push_error(field.syntax(), SemaError::UnresolvedRecordColumn { column });
+            self.push_error(field.syntax(), SemaError::UnresolvedRecordField { column });
         }
         self.add_ref(
             column,
@@ -30851,6 +31046,41 @@ impl Lowerer {
             ScopedColumn::Resolved(resolution) => resolution,
             ScopedColumn::Hidden => Resolution::Unresolved,
         }
+    }
+
+    fn ambiguous_column_sources(&mut self, name: Name) -> Option<AmbiguousCandidates> {
+        let mut sources: SmallVec<[Name; 4]> = smallvec![];
+        for scope in self.scopes.iter().rev() {
+            let query = &self.index.queries[scope.query];
+            let positions = self.index.scopes[scope.scope].visible_positions(query);
+            if !matches!(
+                self.lookup_column(scope, positions, name),
+                ColumnLookup::Ambiguous
+            ) {
+                continue;
+            }
+            let positions = self.index.scopes[scope.scope].visible_positions(query);
+            for pos in positions {
+                let source = &self.index.sources[query.source_at(pos)];
+                if source.kind.is_qualified_only()
+                    || !self.columns_contain(source.columns.range, name)
+                {
+                    continue;
+                }
+                if let Some(source) = source.name
+                    && !sources.contains(&source)
+                {
+                    sources.push(source);
+                }
+            }
+            break;
+        }
+        if sources.len() < 2 {
+            return None;
+        }
+        Some(AmbiguousCandidates::Columns(
+            self.index.errors.names.alloc_many(sources),
+        ))
     }
 
     fn lookup_scoped_column(&self, name: Name) -> ScopedColumn {
@@ -31450,7 +31680,7 @@ impl Lowerer {
             && let Some(columns) = columns
             && let Some(ret_clause) = ret_clause
         {
-            self.check_out_param_result_type(ret_clause, declared, columns);
+            self.check_out_param_result_type(name, ret_clause, declared, columns);
         }
         if ret.is_none()
             && kind != FunctionKind::Procedure
@@ -31521,6 +31751,7 @@ impl Lowerer {
 
     fn check_function_replacement(&mut self, existing: FunctionId, new: &Replacement) -> bool {
         let Function {
+            name: function,
             ret: old_ret,
             returns: old_returns,
             params: old_params,
@@ -31531,6 +31762,7 @@ impl Lowerer {
             && (old_ret != new_ret || old_returns != new.returns)
         {
             let error = SemaError::ReplaceFunctionReturnType {
+                function,
                 from: ErrorReturnType {
                     ty: self.index.ty_name(old_ret),
                     kind: old_returns,
@@ -31547,7 +31779,10 @@ impl Lowerer {
             return false;
         }
         if let Some(renamed) = self.renamed_input_param(old_params, new.params) {
-            let error = SemaError::ReplaceFunctionParamName { name: renamed.name };
+            let error = SemaError::ReplaceFunctionParamName {
+                function,
+                name: renamed.name,
+            };
             match renamed.new_param {
                 Some(id) => self.push_error_ptr(self.index.params[id].ptr, error),
                 None => self.push_error(new.segment.syntax(), error),
@@ -31557,7 +31792,7 @@ impl Lowerer {
         if self.default_param_count(new.params) < self.default_param_count(old_params) {
             self.push_error(
                 new.segment.syntax(),
-                SemaError::ReplaceFunctionRemovesDefaults,
+                SemaError::ReplaceFunctionRemovesDefaults { function },
             );
             return false;
         }
@@ -31596,6 +31831,7 @@ impl Lowerer {
 
     fn check_out_param_result_type(
         &mut self,
+        name: Name,
         ret_clause: &ast::RetType,
         declared: Ty,
         columns: Columns,
@@ -31625,6 +31861,7 @@ impl Lowerer {
         self.push_error(
             func_type.syntax(),
             SemaError::OutParamResultType {
+                name,
                 expected: self.index.ty_name(expected),
                 returns,
             },
@@ -31934,10 +32171,14 @@ impl Lowerer {
         let kind = source.kind();
         let range = InIrFile::new(self.file_id, node.text_range());
         let reference = self.alloc_ref(name, kind, range, resolution);
-        let error = if resolution == Resolution::Unresolved {
-            Some(self.unresolved_error(name, source))
-        } else {
-            SemaError::reference(kind, resolution, name)
+        let error = match (resolution, source) {
+            (Resolution::Unresolved, _) => Some(self.unresolved_error(name, source)),
+            (Resolution::Ambiguous, RefSource::Column) => Some(SemaError::AmbiguousReference {
+                kind,
+                name,
+                candidates: self.ambiguous_column_sources(name),
+            }),
+            (resolution, _) => SemaError::reference(kind, resolution, name),
         };
         if let Some(error) = error {
             self.push_error_at(range, error);
@@ -32319,8 +32560,8 @@ enum ColumnListOwner {
     Cte(Name),
     Table(Option<Name>),
     Join(Option<Name>),
-    View,
-    CreateAs,
+    View(Option<Name>),
+    MaterializedView(Option<Name>),
 }
 
 #[derive(Clone, Copy)]

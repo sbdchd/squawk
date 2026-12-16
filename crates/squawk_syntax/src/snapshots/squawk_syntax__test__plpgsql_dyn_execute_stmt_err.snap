@@ -249,35 +249,35 @@ PLPGSQL@0..59
     END_KW@55..58 "end"
   WHITESPACE@58..59 "\n"
 
-error[syntax-error]: expected an expression
+error[syntax-error]: expected expression, found `;`
   ╭▸ 
 4 │   execute;
   ╰╴         ━
-error[syntax-error]: expected an expression
+error[syntax-error]: expected expression, found `into`
    ╭▸ 
 13 │   execute into x;
    ╰╴         ━
-error[syntax-error]: expected an expression
+error[syntax-error]: expected expression, found `using`
    ╭▸ 
 20 │   execute using 1;
    ╰╴         ━
-error[syntax-error]: expected an `into` target, found `;`
+error[syntax-error]: expected `into` target, found `;`
    ╭▸ 
 29 │   execute q into;
    ╰╴                ━
-error[syntax-error]: expected `;`
+error[syntax-error]: expected `;`, found `into`
    ╭▸ 
 40 │   execute q into x into y;
    ╰╴                  ━
-error[syntax-error]: expected a statement, found `into`
+error[syntax-error]: expected statement, found `into`
    ╭▸ 
 40 │   execute q into x into y;
    ╰╴                   ━
-error[syntax-error]: expected a target, found `,`
+error[syntax-error]: expected target, found `,`
    ╭▸ 
 46 │   execute q into x, ;
    ╰╴                  ━
-error[syntax-error]: expected an expression, found `,`
+error[syntax-error]: expected expression, found `,`
    ╭▸ 
 47 │   execute q using 1, , 2;
    ╰╴                     ━

@@ -24,11 +24,11 @@
 // IN CONNECTION WITH THE SOFTWARE OR THE USE OR OTHER
 // DEALINGS IN THE SOFTWARE.
 
-use std::mem;
+use std::{borrow::Cow, fmt, mem};
 
 use crate::{
     lexed_str::LexedStr,
-    output::{Output, Step},
+    output::{Output, ParseError, Step},
     syntax_kind::SyntaxKind,
 };
 
@@ -37,7 +37,7 @@ pub enum StrStep<'a> {
     Token { kind: SyntaxKind, text: &'a str },
     Enter { kind: SyntaxKind },
     Exit,
-    Error { msg: &'a str, pos: usize },
+    Error { msg: Cow<'a, str>, pos: usize },
 }
 
 enum State {
@@ -86,6 +86,28 @@ impl<F: FnMut(StrStep<'_>)> Builder<'_, '_, F> {
             State::PendingExit => (self.sink)(StrStep::Exit),
             State::Normal => (),
         }
+    }
+
+    fn found(&self) -> impl fmt::Display + '_ {
+        let token = (self.pos..self.lexed.len()).find(|&i| !self.lexed.kind(i).is_trivia());
+        fmt::from_fn(move |f| {
+            let Some(token) = token else {
+                return f.write_str("end of file");
+            };
+            let kind = self.lexed.kind(token);
+            match kind {
+                SyntaxKind::BIT_STRING
+                | SyntaxKind::DOLLAR_QUOTED_STRING
+                | SyntaxKind::ESC_STRING
+                | SyntaxKind::HEX_STRING
+                | SyntaxKind::NATIONAL_STRING
+                | SyntaxKind::PSQL_COMMAND_TEXT
+                | SyntaxKind::PSQL_TERMINATOR_TEXT
+                | SyntaxKind::STRING
+                | SyntaxKind::UNICODE_ESC_STRING => write!(f, "{kind}"),
+                _ => write!(f, "`{}`", self.lexed.range_text(token..token + 1)),
+            }
+        })
     }
 
     fn eat_trivias(&mut self) {
@@ -151,8 +173,17 @@ impl LexedStr<'_> {
                 } => builder.token(kind, n_raw_tokens),
                 Step::Enter { kind } => builder.enter(kind),
                 Step::Exit => builder.exit(),
-                Step::Error { msg } => {
+                Step::Error { error } => {
                     let text_pos = builder.lexed.text_start(builder.pos);
+                    let msg = match error {
+                        ParseError::Message(message) => Cow::Borrowed(message.as_ref()),
+                        ParseError::Expected(expected) => {
+                            Cow::Owned(format!("expected {expected}, found {}", builder.found()))
+                        }
+                        ParseError::ExpectedKind(kind) => {
+                            Cow::Owned(format!("expected {kind}, found {}", builder.found()))
+                        }
+                    };
                     (builder.sink)(StrStep::Error { msg, pos: text_pos });
                 }
             }

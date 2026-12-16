@@ -15,15 +15,15 @@ create policy p on t
   with check (b > 0 and t.yy = 1);
 create policy p2 on t;
 "), @"
-    error: role `missing_role` does not exist
+    error: cannot find role `missing_role`
       ╭▸ 
     7 │   to a, public, current_user, missing_role
       ╰╴                              ━━━━━━━━━━━━
-    error: column `zz` does not exist
+    error: cannot find column `zz`
       ╭▸ 
     8 │   using (owner = current_user and t.b > 0 and zz = 1)
       ╰╴                                              ━━
-    error: column `t.yy` does not exist
+    error: cannot find column `t.yy`
       ╭▸ 
     9 │   with check (b > 0 and t.yy = 1);
       ╰╴                          ━━
@@ -37,7 +37,7 @@ create policy p on missing_table using (a = 1);
 create view v as select 1 as a;
 create policy p on v using (a = 1);
 "), @"
-    error: relation `missing_table` does not exist
+    error: cannot find relation `missing_table`
       ╭▸ 
     2 │ create policy p on missing_table using (a = 1);
       ╰╴                   ━━━━━━━━━━━━━
@@ -67,7 +67,7 @@ create policy p on t;
 create policy "P" on t;
 create policy p on u;
 "#), @"
-    error: policy `p` for table `t` already exists
+    error: policy `p` on `t` already exists
       ╭▸ 
     5 │ create policy p on t;
       ╰╴              ━
@@ -97,11 +97,11 @@ drop policy if exists p on missing_table;
 drop policy p on missing_table;
 create policy p on t;
 "), @"
-    error: policy `p` does not exist
+    error: cannot find policy `p`
       ╭▸ 
     5 │ drop policy p on t;
       ╰╴            ━
-    error: relation `missing_table` does not exist
+    error: cannot find relation `missing_table`
       ╭▸ 
     8 │ drop policy p on missing_table;
       ╰╴                 ━━━━━━━━━━━━━
@@ -123,27 +123,27 @@ alter policy missing on t to public;
 alter policy p on missing_table to public;
 drop policy p3 on t;
 "), @"
-    error: role `missing_role` does not exist
+    error: cannot find role `missing_role`
       ╭▸ 
     6 │ alter policy p on t to a, public, missing_role using (a > 0) with check (zz > 0);
       ╰╴                                  ━━━━━━━━━━━━
-    error: column `zz` does not exist
+    error: cannot find column `zz`
       ╭▸ 
     6 │ alter policy p on t to a, public, missing_role using (a > 0) with check (zz > 0);
       ╰╴                                                                         ━━
-    error: policy `p2` for table `t` already exists
+    error: policy `p2` on `t` already exists
       ╭▸ 
     7 │ alter policy p on t rename to p2;
       ╰╴                              ━━
-    error: policy `p` does not exist
+    error: cannot find policy `p`
       ╭▸ 
     9 │ alter policy p on t rename to p4;
       ╰╴             ━
-    error: policy `missing` does not exist
+    error: cannot find policy `missing`
        ╭▸ 
     10 │ alter policy missing on t to public;
        ╰╴             ━━━━━━━
-    error: relation `missing_table` does not exist
+    error: cannot find relation `missing_table`
        ╭▸ 
     11 │ alter policy p on missing_table to public;
        ╰╴                  ━━━━━━━━━━━━━

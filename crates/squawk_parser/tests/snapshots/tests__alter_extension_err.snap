@@ -56,23 +56,23 @@ SOURCE_FILE
     SEMICOLON ";"
   WHITESPACE "\n"
 ---
-error[syntax-error]: expected `language`
+error[syntax-error]: expected `language`, found `;`
   ╭▸ 
 2 │ alter extension e add procedural;
   ╰╴                                ━
-error[syntax-error]: expected name
+error[syntax-error]: expected name, found `;`
   ╭▸ 
 2 │ alter extension e add procedural;
   ╰╴                                ━
-error[syntax-error]: expected `language`
+error[syntax-error]: expected `language`, found `;`
   ╭▸ 
 3 │ alter extension e drop procedural;
   ╰╴                                 ━
-error[syntax-error]: expected name
+error[syntax-error]: expected name, found `;`
   ╭▸ 
 3 │ alter extension e drop procedural;
   ╰╴                                 ━
-error[syntax-error]: expected a string literal without a prefix
+error[syntax-error]: expected string literal without a prefix, found national character string literal
   ╭▸ 
 5 │ alter extension e update to n'';
   ╰╴                           ━

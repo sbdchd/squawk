@@ -200,23 +200,23 @@ SOURCE_FILE
     SEMICOLON ";"
   WHITESPACE "\n"
 ---
-error[syntax-error]: expected type name
+error[syntax-error]: expected type name, found `variadic`
   ╭▸ 
 2 │ prepare p (variadic) as select 1;
   ╰╴           ━
-error[syntax-error]: expected type name
+error[syntax-error]: expected type name, found `in`
   ╭▸ 
 3 │ prepare p (in) as select 1;
   ╰╴           ━
-error[syntax-error]: expected type name
+error[syntax-error]: expected type name, found `variadic`
   ╭▸ 
 4 │ create operator class c for type int using btree as function 1 (variadic) f(int);
   ╰╴                                                                ━
-error[syntax-error]: expected type name
+error[syntax-error]: expected type name, found `variadic`
   ╭▸ 
 5 │ alter operator family f using btree add function 1 (variadic) f(int);
   ╰╴                                                    ━
-error[syntax-error]: expected type name
+error[syntax-error]: expected type name, found `variadic`
   ╭▸ 
 6 │ alter operator family f using btree drop function 1 (variadic);
   ╰╴                                                     ━

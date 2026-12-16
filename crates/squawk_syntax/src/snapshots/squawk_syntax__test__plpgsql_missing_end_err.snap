@@ -13,7 +13,7 @@ PLPGSQL@0..15
         SEMICOLON@13..14 ";"
   WHITESPACE@14..15 "\n"
 
-error[syntax-error]: expected `end`
+error[syntax-error]: expected `end`, found end of file
   ╭▸ 
 3 │   null;
   ╰╴       ━

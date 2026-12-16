@@ -28,11 +28,11 @@ select id, n, e, o, nope, jt.n
     )
   ) as jt;
 "), @"
-    error: column `nope` does not exist
+    error: cannot find column `nope`
       ╭▸ 
     3 │ select id, n, e, o, nope, jt.n
       ╰╴                    ━━━━
-    error: column `missing` does not exist
+    error: cannot find column `missing`
       ╭▸ 
     6 │     data.j, '$ ? (@.n > $x)' passing data.lim as x, missing as y
       ╰╴                                                    ━━━━━━━
@@ -50,7 +50,7 @@ from json_table(
   plan (root outer missing)
 );
 "), @"
-    error: JSON path `missing` does not exist
+    error: cannot find JSON path `missing`
       ╭▸ 
     7 │   plan (root outer missing)
       ╰╴                   ━━━━━━━
@@ -66,7 +66,7 @@ from t,
   unnest(a, b) as u (x, y)
 where x > 0 and y = 'a';
 "), @"
-    error: column `nope` does not exist
+    error: cannot find column `nope`
       ╭▸ 
     3 │ select x, y, nope
       ╰╴             ━━━━
@@ -96,7 +96,7 @@ fn unnest_multiple_args_non_array() {
     assert_snapshot!(check("
 select * from unnest(1, array[2]);
 "), @"
-    error: function `unnest` does not exist
+    error: cannot find function `unnest`
       ╭▸ 
     2 │ select * from unnest(1, array[2]);
       ╰╴              ━━━━━━
@@ -108,15 +108,15 @@ fn unnest_multiple_args_select_list() {
     assert_snapshot!(check("
 select unnest(array[1], array[2]);
 "), @"
-    error: function `unnest(int4[], int4[])` does not exist
+    error: cannot find function `unnest(int4[], int4[])`
       ╭▸ 
     2 │ select unnest(array[1], array[2]);
       │        ━━━━━━
       │
-      ├ note: `unnest(anymultirange)` takes 1 argument but 2 were supplied
-      ├ note: `unnest(tsvector)` takes 1 argument but 2 were supplied
-      ├ note: `unnest(anyarray)` takes 1 argument but 2 were supplied
-      ╰ hint: consider adding explicit type casts
+      ├ note: `unnest(anymultirange)` takes 1 argument but 2 arguments were supplied
+      ├ note: `unnest(tsvector)` takes 1 argument but 2 arguments were supplied
+      ├ note: `unnest(anyarray)` takes 1 argument but 2 arguments were supplied
+      ╰ help: consider adding explicit type casts
     ");
 }
 
@@ -133,7 +133,7 @@ from t,
     5 │   unnest(a, b) as u (x int, y text);
       │                     ━━━━━━━━━━━━━━━
       │
-      ╰ hint: use a separate `unnest` call for each array inside `rows from`, each with its own column definition list
+      ╰ help: use one `unnest` per array inside `rows from`
     ");
 }
 
@@ -260,13 +260,13 @@ select * from rows from (unnest(array[1], array['a'])) as r (x int, y text);
     4 │ select * from rows from (f(), g()) as r (x int, y text);
       │                                         ━━━━━━━━━━━━━━━
       │
-      ╰ hint: put a separate column definition list for each function inside `rows from`
+      ╰ help: put a separate column definition list for each function inside `rows from`
     error: `rows from` with multiple functions cannot have a column definition list
       ╭▸ 
     5 │ select * from rows from (unnest(array[1], array['a'])) as r (x int, y text);
       │                                                             ━━━━━━━━━━━━━━━
       │
-      ╰ hint: put a separate column definition list for each function inside `rows from`
+      ╰ help: put a separate column definition list for each function inside `rows from`
     ");
 }
 
@@ -308,13 +308,13 @@ select * from generate_series(1, 2) with ordinality as r (x, n);
     4 │ select * from rows from (f()) with ordinality as r (x int);
       │                                                    ━━━━━━━
       │
-      ╰ hint: put the column definition list inside `rows from`
+      ╰ help: put the column definition list inside `rows from`
     error: `unnest` with multiple arguments cannot have a column definition list
       ╭▸ 
     5 │ select * from unnest(array[1], array['a']) with ordinality as u (x int, y text);
       │                                                                 ━━━━━━━━━━━━━━━
       │
-      ╰ hint: use a separate `unnest` call for each array inside `rows from`, each with its own column definition list
+      ╰ help: use one `unnest` per array inside `rows from`
     ");
 }
 
@@ -347,15 +347,15 @@ select * from f() as t(a text collate "C", b text[] collate "C", c name_text col
       │                        ━━━━━━━━━━━━
       │
       ╰ note: pseudo-types can only be used for function arguments and return types
-    error: collations are not supported by type `int4`
+    error: type `int4` does not support collations
       ╭▸ 
     7 │ select * from f() as t(x int collate "C");
       ╰╴                             ━━━━━━━━━━━
-    error: collations are not supported by type `int4[]`
+    error: type `int4[]` does not support collations
       ╭▸ 
     8 │ select * from f() as t(x int[] collate "C");
       ╰╴                               ━━━━━━━━━━━
-    error: collations are not supported by type `int4`
+    error: type `int4` does not support collations
       ╭▸ 
     9 │ select * from rows from (f() as (x int collate "C"));
       ╰╴                                       ━━━━━━━━━━━
@@ -474,19 +474,19 @@ select * from cast(null as record);
 select * from current_date as t (a int);
 select * from "current_date";
 "#), @r#"
-    error: column `t.nope` does not exist
+    error: cannot find column `t.nope`
        ╭▸ 
     10 │ select t.nope from coalesce(null::pg_class) as t;
        ╰╴         ━━━━
-    error: column `t.nope` does not exist
+    error: cannot find column `t.nope`
        ╭▸ 
     11 │ select t.nope from coalesce(1) as t;
        ╰╴         ━━━━
-    error: column `t.nope` does not exist
+    error: cannot find column `t.nope`
        ╭▸ 
     12 │ select t.nope from cast(1 as int) as t (a);
        ╰╴         ━━━━
-    error: column `t.nope` does not exist
+    error: cannot find column `t.nope`
        ╭▸ 
     13 │ select t.nope from current_date as t (a);
        ╰╴         ━━━━
@@ -506,7 +506,7 @@ select * from "current_date";
        ╭▸ 
     17 │ select * from current_date as t (a int);
        ╰╴                                ━━━━━━━
-    error: relation `current_date` does not exist
+    error: cannot find relation `current_date`
        ╭▸ 
     18 │ select * from "current_date";
        ╰╴              ━━━━━━━━━━━━━━
@@ -526,11 +526,11 @@ select t.nope from rows from (current_date, cast(1 as int)) as t (a, b);
 select * from rows from (cast(row(1) as record) as (a int));
 select * from rows from (current_date as (a int));
 "), @"
-    error: column `t.nope` does not exist
+    error: cannot find column `t.nope`
       ╭▸ 
     7 │ select t.nope from localtime with ordinality as t (a, b);
       ╰╴         ━━━━
-    error: column `t.nope` does not exist
+    error: cannot find column `t.nope`
       ╭▸ 
     8 │ select t.nope from rows from (current_date, cast(1 as int)) as t (a, b);
       ╰╴         ━━━━
@@ -556,7 +556,7 @@ select * from xmlelement(name a) as t (a int);
 select * from json_value('1', '$') as t (a int);
 select * from rows from (json_array(1) as (a int));
 "), @"
-    error: column `t.nope` does not exist
+    error: cannot find column `t.nope`
       ╭▸ 
     4 │ select t.nope from json_object('a': 1) as t (a);
       ╰╴         ━━━━
@@ -607,7 +607,7 @@ from xmltable(
       y int
   );
 "), @"
-    error: table name `xmltable` specified more than once
+    error: table `xmltable` specified more than once
        ╭▸ 
     21 │ ┏   xmltable(
     22 │ ┃     '/r' passing '<r/>'

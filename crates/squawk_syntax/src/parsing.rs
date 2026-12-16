@@ -56,7 +56,7 @@ pub(crate) fn build_tree(
         squawk_parser::StrStep::Enter { kind } => builder.start_node(kind),
         squawk_parser::StrStep::Exit => builder.finish_node(),
         squawk_parser::StrStep::Error { msg, pos } => {
-            builder.error(msg.to_owned(), pos.try_into().unwrap());
+            builder.error(msg.into_owned(), pos.try_into().unwrap());
         }
     });
 
@@ -65,8 +65,8 @@ pub(crate) fn build_tree(
         let range = lex_error.range();
         let text_range = TextRange::new(range.start.into(), range.end.into());
         let error = SyntaxError::new(lex_error.message(), text_range);
-        errors.push(match lex_error.hint() {
-            Some(hint) => error.with_hint(hint.to_owned()),
+        errors.push(match lex_error.help() {
+            Some(help) => error.with_help(help.to_owned()),
             None => error,
         });
     }

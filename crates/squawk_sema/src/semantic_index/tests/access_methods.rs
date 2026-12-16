@@ -13,11 +13,11 @@ create access method c type index handler wrong;
 create access method a type index handler h;
 create access method btree type index handler h;
 "), @"
-    error: function `missing` does not exist
+    error: cannot find function `missing`
       ╭▸ 
     5 │ create access method b type table handler missing;
       ╰╴                                          ━━━━━━━
-    error: function `wrong` does not exist
+    error: cannot find function `wrong`
       ╭▸ 
     6 │ create access method c type index handler wrong;
       ╰╴                                          ━━━━━
@@ -42,7 +42,7 @@ drop access method a;
 drop access method if exists a;
 create access method a type index handler h;
 "), @"
-    error: access method `a` does not exist
+    error: cannot find access method `a`
       ╭▸ 
     5 │ drop access method a;
       ╰╴                   ━
@@ -59,7 +59,7 @@ create access method a type index handler h;
 rollback;
 create index on t using a (a);
 "), @"
-    error: access method `a` does not exist
+    error: cannot find access method `a`
       ╭▸ 
     7 │ create index on t using a (a);
       ╰╴                        ━
@@ -84,27 +84,27 @@ alter table t set access method gin;
 create table t5 (a int, exclude using gist (a with =));
 create table t6 (a int, exclude using missing (a with =));
 "), @"
-    error: access method `btree` is not of type `table`
+    error: `btree` is not a table access method
       ╭▸ 
     3 │ create table t2 (a int) using btree;
       ╰╴                              ━━━━━
-    error: access method `missing` does not exist
+    error: cannot find access method `missing`
       ╭▸ 
     4 │ create table t3 (a int) using missing;
       ╰╴                              ━━━━━━━
-    error: access method `gist` is not of type `table`
+    error: `gist` is not a table access method
       ╭▸ 
     7 │ create materialized view m2 using gist as select 1 as a;
       ╰╴                                  ━━━━
-    error: access method `heap` is not of type `index`
+    error: `heap` is not an index access method
        ╭▸ 
     10 │ create index on t using heap (a);
        ╰╴                        ━━━━
-    error: access method `missing` does not exist
+    error: cannot find access method `missing`
        ╭▸ 
     11 │ create index on t using missing (a);
        ╰╴                        ━━━━━━━
-    error: access method `gin` is not of type `table`
+    error: `gin` is not a table access method
        ╭▸ 
     13 │ alter table t set access method gin;
        ╰╴                                ━━━
@@ -113,8 +113,8 @@ create table t6 (a int, exclude using missing (a with =));
     14 │ create table t5 (a int, exclude using gist (a with =));
        │                                             ━
        │
-       ╰ hint: specify an operator class for the index or define a default operator class for the data type
-    error: access method `missing` does not exist
+       ╰ help: specify an operator class
+    error: cannot find access method `missing`
        ╭▸ 
     15 │ create table t6 (a int, exclude using missing (a with =));
        ╰╴                                      ━━━━━━━
@@ -132,15 +132,15 @@ select a from t tablesample nope (10);
 select a from t tablesample bernoulli (nope);
 select x.a from t as x tablesample system (1 + 2) repeatable (nope2);
 "), @"
-    error: function `nope` does not exist
+    error: cannot find function `nope`
       ╭▸ 
     6 │ select a from t tablesample nope (10);
       ╰╴                            ━━━━
-    error: column `nope` does not exist
+    error: cannot find column `nope`
       ╭▸ 
     7 │ select a from t tablesample bernoulli (nope);
       ╰╴                                       ━━━━
-    error: column `nope2` does not exist
+    error: cannot find column `nope2`
       ╭▸ 
     8 │ select x.a from t as x tablesample system (1 + 2) repeatable (nope2);
       ╰╴                                                              ━━━━━
@@ -169,7 +169,7 @@ select a from t tablesample nope ('x');
       ╭▸ 
     6 │ select a from t tablesample system (1) repeatable ('1e400');
       ╰╴                                                   ━━━━━━━
-    error: function `nope` does not exist
+    error: cannot find function `nope`
       ╭▸ 
     7 │ select a from t tablesample nope ('x');
       ╰╴                            ━━━━
@@ -204,16 +204,16 @@ drop access method rtree;
     8 │ create index on t using rtree (b);
       │                                ━
       │
-      ╰ hint: specify an operator class for the index or define a default operator class for the data type
-    error: access method `nope` does not exist
+      ╰ help: specify an operator class
+    error: cannot find access method `nope`
       ╭▸ 
     9 │ create index on t using nope (a);
       ╰╴                        ━━━━
-    error: access method `rtree` does not exist
+    error: cannot find access method `rtree`
        ╭▸ 
     15 │   using rtree;
        ╰╴        ━━━━━
-    error: access method `rtree` does not exist
+    error: cannot find access method `rtree`
        ╭▸ 
     16 │ drop access method rtree;
        ╰╴                   ━━━━━

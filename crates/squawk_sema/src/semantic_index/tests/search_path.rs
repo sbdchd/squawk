@@ -11,7 +11,7 @@ create table pg_class (x int);
 select x from pg_class;
 select x from public.pg_class;
 "), @"
-    error: column `x` does not exist
+    error: cannot find column `x`
       ╭▸ 
     3 │ select x from pg_class;
       ╰╴       ━
@@ -28,7 +28,7 @@ select a from t;
 select a from myschema.t;
 select a from public.t;
 "), @"
-    error: relation `t` does not exist
+    error: cannot find relation `t`
       ╭▸ 
     7 │ select a from public.t;
       ╰╴                     ━
@@ -45,7 +45,7 @@ create table a.t (x int);
 set search_path = b, a;
 select y, x from t;
 "), @"
-    error: column `x` does not exist
+    error: cannot find column `x`
       ╭▸ 
     7 │ select y, x from t;
       │           ━
@@ -89,7 +89,7 @@ select a from t;
 set search_path = 'MySchema';
 select a from t;
 "#), @"
-    error: relation `t` does not exist
+    error: cannot find relation `t`
       ╭▸ 
     5 │ select a from t;
       ╰╴              ━
@@ -122,15 +122,15 @@ set search_path = app;
 set search_path to default;
 select a from t;
 "), @"
-    error: relation `t` does not exist
+    error: cannot find relation `t`
       ╭▸ 
     7 │ select a from t;
       ╰╴              ━
-    error: relation `t` does not exist
+    error: cannot find relation `t`
        ╭▸ 
     10 │ select a from t;
        ╰╴              ━
-    error: relation `t` does not exist
+    error: cannot find relation `t`
        ╭▸ 
     13 │ select a from t;
        ╰╴              ━
@@ -150,11 +150,11 @@ select a from t;
 commit;
 select a from t;
 "), @"
-    error: relation `t` does not exist
+    error: cannot find relation `t`
       ╭▸ 
     5 │ select a from t;
       ╰╴              ━
-    error: relation `t` does not exist
+    error: cannot find relation `t`
        ╭▸ 
     10 │ select a from t;
        ╰╴              ━
@@ -176,7 +176,7 @@ set search_path = app;
 commit;
 select a from t;
 "), @"
-    error: relation `t` does not exist
+    error: cannot find relation `t`
       ╭▸ 
     8 │ select a from t;
       ╰╴              ━
@@ -196,7 +196,7 @@ select set_config('search_path', 'app, "App"', false);
 select a from t;
 select b from u;
 "#), @"
-    error: relation `t` does not exist
+    error: cannot find relation `t`
       ╭▸ 
     7 │ select a from t;
       ╰╴              ━
@@ -219,19 +219,19 @@ create function g() returns int language sql
 select f(), g(), app.f();
 select a from t;
 "), @"
-    error: relation `t` does not exist
+    error: cannot find relation `t`
       ╭▸ 
     6 │   return (select a from t);
       ╰╴                        ━
-    error: relation `t` does not exist
+    error: cannot find relation `t`
        ╭▸ 
     10 │     select a from t;
        ╰╴                  ━
-    error: function `app.f()` does not exist
+    error: cannot find function `app.f()`
        ╭▸ 
     12 │ select f(), g(), app.f();
        ╰╴                     ━
-    error: relation `t` does not exist
+    error: cannot find relation `t`
        ╭▸ 
     13 │ select a from t;
        ╰╴              ━
@@ -261,7 +261,7 @@ select a from t;
 select a from public.t;
 select b from pg_temp.t;
 "), @"
-    error: column `a` does not exist
+    error: cannot find column `a`
       ╭▸ 
     5 │ select a from t;
       │        ━
@@ -285,11 +285,11 @@ select a, b, c, d from t, u, v, w;
 select a from public.t;
 select d from public.w;
 "), @"
-    error: relation `t` does not exist
+    error: cannot find relation `t`
       ╭▸ 
     7 │ select a from public.t;
       ╰╴                     ━
-    error: relation `w` does not exist
+    error: cannot find relation `w`
       ╭▸ 
     8 │ select d from public.w;
       ╰╴                     ━
@@ -318,7 +318,7 @@ set search_path = public, pg_temp;
 select a from t;
 select b from t;
 "), @"
-    error: column `b` does not exist
+    error: cannot find column `b`
       ╭▸ 
     6 │ select b from t;
       │        ━
@@ -338,7 +338,7 @@ create function pg_temp.f() returns int language sql return 1;
 set search_path = pg_temp, public;
 select f(), pg_temp.f(), pg_temp_2.f();
 "), @"
-    error: function `f()` does not exist
+    error: cannot find function `f()`
       ╭▸ 
     4 │ select f(), pg_temp.f(), pg_temp_2.f();
       ╰╴       ━
@@ -354,7 +354,7 @@ create table t (a int);
 select a from app.t;
 select a from pg_temp.t;
 "), @"
-    error: relation `t` does not exist
+    error: cannot find relation `t`
       ╭▸ 
     6 │ select a from pg_temp.t;
       ╰╴                      ━
@@ -367,11 +367,11 @@ fn set_catalog() {
 set catalog 'db';
 set local catalog 'db';
 "), @"
-    error: current database cannot be changed
+    error: cannot change the current database
       ╭▸ 
     2 │ set catalog 'db';
       ╰╴    ━━━━━━━━━━━━
-    error: current database cannot be changed
+    error: cannot change the current database
       ╭▸ 
     3 │ set local catalog 'db';
       ╰╴          ━━━━━━━━━━━━
@@ -525,7 +525,7 @@ create schema "My App";
 create function "My App".quoted(int) returns int language sql return 1;
 select quoted(1);
 "#), @r#"
-    error: function `do_thing(int4)` does not exist
+    error: cannot find function `do_thing(int4)`
       ╭▸ 
     8 │ select do_thing(1);
       │        ━━━━━━━━
@@ -535,19 +535,19 @@ select quoted(1);
       ╭╴
     8 │ select app.do_thing(1);
       ╰╴       ++++
-    error: function `do_thing(text)` does not exist
+    error: cannot find function `do_thing(text)`
       ╭▸ 
     9 │ select do_thing('a'::text);
       │        ━━━━━━━━
       │
       ╰ note: a function named `do_thing` exists in schema `app`, which is not in the `search_path`
-    error: function `twice()` does not exist
+    error: cannot find function `twice()`
        ╭▸ 
     10 │ select twice();
        │        ━━━━━
        │
        ╰ note: a function named `twice` exists in schema `app` and 1 other, none of which are in the `search_path`
-    error: procedure `run()` does not exist
+    error: cannot find procedure `run()`
        ╭▸ 
     11 │ call run();
        │      ━━━
@@ -557,7 +557,7 @@ select quoted(1);
        ╭╴
     11 │ call app.run();
        ╰╴     ++++
-    error: function `app.do_thnig(int4)` does not exist
+    error: cannot find function `app.do_thnig(int4)`
        ╭▸ 
     12 │ select app.do_thnig(1);
        │            ━━━━━━━━
@@ -567,13 +567,13 @@ select quoted(1);
     12 - select app.do_thnig(1);
     12 + select app.do_thing(1);
        ╰╴
-    error: function `do_thing(int4, int4)` does not exist
+    error: cannot find function `do_thing(int4, int4)`
        ╭▸ 
     13 │ select do_thing(1, 2);
        │        ━━━━━━━━
        │
        ╰ note: a function named `do_thing` exists in schema `app`, which is not in the `search_path`
-    error: function `quoted(int4)` does not exist
+    error: cannot find function `quoted(int4)`
        ╭▸ 
     16 │ select quoted(1);
        │        ━━━━━━

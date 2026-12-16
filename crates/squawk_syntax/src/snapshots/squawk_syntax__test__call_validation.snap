@@ -35,7 +35,7 @@ SOURCE_FILE@0..25
     SEMICOLON@23..24 ";"
   WHITESPACE@24..25 "\n"
 
-error[syntax-error]: `=>` can't be used as a prefix operator
+error[syntax-error]: `=>` cannot be used as a prefix operator
   ╭▸ 
 1 │ call p(b => 'x', => 10);
   ╰╴                 ━━

@@ -8,7 +8,7 @@ fn star_expansion() {
 with t as (select 1 a), u as (select * from t)
 select a, z from u;
 "), @"
-    error: column `z` does not exist
+    error: cannot find column `z`
       ╭▸ 
     3 │ select a, z from u;
       │           ━
@@ -27,7 +27,7 @@ fn qualified_column_unknown() {
 with t as (select 1 a)
 select t.a, t.b, x.a from t;
 "), @"
-    error: column `t.b` does not exist
+    error: cannot find column `t.b`
       ╭▸ 
     3 │ select t.a, t.b, x.a from t;
       │               ━
@@ -37,7 +37,7 @@ select t.a, t.b, x.a from t;
     3 - select t.a, t.b, x.a from t;
     3 + select t.a, t.a, x.a from t;
       ╰╴
-    error: missing `from` clause entry for table `x`
+    error: table `x` is not in the `from` clause
       ╭▸ 
     3 │ select t.a, t.b, x.a from t;
       │                  ━
@@ -55,11 +55,11 @@ fn undefined_table_columns_are_not_reported() {
     assert_snapshot!(check("
 select a, b, foo.c from foo join bar on foo.id = bar.id;
 "), @"
-    error: relation `foo` does not exist
+    error: cannot find relation `foo`
       ╭▸ 
     2 │ select a, b, foo.c from foo join bar on foo.id = bar.id;
       ╰╴                        ━━━
-    error: relation `bar` does not exist
+    error: cannot find relation `bar`
       ╭▸ 
     2 │ select a, b, foo.c from foo join bar on foo.id = bar.id;
       ╰╴                                 ━━━
@@ -71,7 +71,7 @@ fn undefined_table() {
     assert_snapshot!(check("
 select * from t;
 "), @"
-    error: relation `t` does not exist
+    error: cannot find relation `t`
       ╭▸ 
     2 │ select * from t;
       ╰╴              ━
@@ -84,10 +84,13 @@ fn ambiguous_column() {
 with a as (select 1 id), b as (select 2 id)
 select id from a, b;
 "), @"
-    error: column reference `id` is ambiguous
+    error: column `id` is ambiguous
       ╭▸ 
     3 │ select id from a, b;
-      ╰╴       ━━
+      │        ━━
+      │
+      ├ note: `id` could refer to `a.id`
+      ╰ note: `id` could also refer to `b.id`
     ");
 }
 
@@ -96,7 +99,7 @@ fn subquery_in_from() {
     assert_snapshot!(check("
 select s.a, s.b from (select 1 a) s;
 "), @"
-    error: column `s.b` does not exist
+    error: cannot find column `s.b`
       ╭▸ 
     2 │ select s.a, s.b from (select 1 a) s;
       │               ━
@@ -115,7 +118,7 @@ fn from_alias_column_list() {
 with t as (select 1 a, 2 b)
 select x.c, x.b, x.a from t as x(c);
 "), @"
-    error: column `x.a` does not exist
+    error: cannot find column `x.a`
       ╭▸ 
     3 │ select x.c, x.b, x.a from t as x(c);
       │                    ━
@@ -134,7 +137,7 @@ fn correlated_subquery() {
 with t as (select 1 a), u as (select 2 b)
 select a from t where exists (select 1 from u where u.b = t.a and c = 1);
 "), @"
-    error: column `c` does not exist
+    error: cannot find column `c`
       ╭▸ 
     3 │ select a from t where exists (select 1 from u where u.b = t.a and c = 1);
       │                                                                   ━
@@ -153,7 +156,7 @@ fn order_by_output_name() {
 with t as (select 1 a)
 select a as x from t order by x, a, y;
 "), @"
-    error: column `y` does not exist
+    error: cannot find column `y`
       ╭▸ 
     3 │ select a as x from t order by x, a, y;
       │                                     ━
@@ -172,7 +175,7 @@ fn distinct_on() {
 with t as (select 1 a, 2 b)
 select distinct on (x, b, y) a as x from t order by x;
 "), @"
-    error: column `y` does not exist
+    error: cannot find column `y`
       ╭▸ 
     3 │ select distinct on (x, b, y) a as x from t order by x;
       │                           ━
@@ -191,7 +194,7 @@ fn compound_select_shares_with() {
 with t as (select 1 a)
 select a from t union select b from t order by a;
 "), @"
-    error: column `b` does not exist
+    error: cannot find column `b`
       ╭▸ 
     3 │ select a from t union select b from t order by a;
       │                              ━
@@ -209,7 +212,7 @@ fn values_columns() {
     assert_snapshot!(check("
 select column1, column3 from (values (1, 2)) v;
 "), @"
-    error: column `column3` does not exist
+    error: cannot find column `column3`
       ╭▸ 
     2 │ select column1, column3 from (values (1, 2)) v;
       │                 ━━━━━━━
@@ -236,7 +239,7 @@ fn keyword_column_names() {
 create table users (name text, type text);
 select name, type, value from users;
 "), @"
-    error: column `value` does not exist
+    error: cannot find column `value`
       ╭▸ 
     3 │ select name, type, value from users;
       ╰╴                   ━━━━━
@@ -251,7 +254,7 @@ with t as (
 )
 select a, b, c, x, y from t as u (x, y);
 "), @"
-    error: column `a` does not exist
+    error: cannot find column `a`
       ╭▸ 
     5 │ select a, b, c, x, y from t as u (x, y);
       │        ━
@@ -261,7 +264,7 @@ select a, b, c, x, y from t as u (x, y);
     5 - select a, b, c, x, y from t as u (x, y);
     5 + select x, b, c, x, y from t as u (x, y);
       ╰╴
-    error: column `b` does not exist
+    error: cannot find column `b`
       ╭▸ 
     5 │ select a, b, c, x, y from t as u (x, y);
       │           ━
@@ -280,7 +283,7 @@ fn select_for_update_of_unknown_relation() {
 create table t (a int);
 select a from t as x for update of t;
 "), @"
-    error: missing `from` clause entry for table `t`
+    error: table `t` is not in the `from` clause
       ╭▸ 
     3 │ select a from t as x for update of t;
       ╰╴                                   ━
@@ -294,7 +297,7 @@ create table t (a int);
 create table u (b int);
 select (select b from u for update of t) from t;
 "), @"
-    error: missing `from` clause entry for table `t`
+    error: table `t` is not in the `from` clause
       ╭▸ 
     4 │ select (select b from u for update of t) from t;
       ╰╴                                      ━
@@ -321,31 +324,31 @@ select 1 from (t x join t y using (a)) j, t x;
 select 1 from t, lateral (select 1 from t) s;
 with c as (select 1) select 1 from c, c;
 "), @"
-    error: table name `t` specified more than once
+    error: table `t` specified more than once
       ╭▸ 
     7 │ select 1 from t, t;
       ╰╴                 ━
-    error: table name `x` specified more than once
+    error: table `x` specified more than once
       ╭▸ 
     8 │ select 1 from t x, t x;
       ╰╴                     ━
-    error: table name `t` specified more than once
+    error: table `t` specified more than once
       ╭▸ 
     9 │ select 1 from t join t using (a);
       ╰╴                     ━
-    error: table name `s` specified more than once
+    error: table `s` specified more than once
        ╭▸ 
     11 │ select 1 from (select 1) s, (select 2) s;
        ╰╴                                       ━
-    error: table name `generate_series` specified more than once
+    error: table `generate_series` specified more than once
        ╭▸ 
     13 │ select 1 from generate_series(1, 2), generate_series(1, 2);
        ╰╴                                     ━━━━━━━━━━━━━━━━━━━━━
-    error: table name `j` specified more than once
+    error: table `j` specified more than once
        ╭▸ 
     14 │ select 1 from (t x join t y using (a)) j, t j;
        ╰╴                                            ━
-    error: table name `c` specified more than once
+    error: table `c` specified more than once
        ╭▸ 
     17 │ with c as (select 1) select 1 from c, c;
        ╰╴                                      ━
@@ -358,7 +361,7 @@ fn values_lists_different_lengths() {
 values (1), (1, 2), (3);
 values (1, 2), (3, 4);
 "), @"
-    error: `values` lists must all be the same length
+    error: `values` list has 2 entries but 1 was expected
       ╭▸ 
     2 │ values (1), (1, 2), (3);
       ╰╴            ━━━━━━
@@ -377,31 +380,31 @@ select 1 union values (1, 2);
 select 1 union select 2;
 select * from missing union select 1, 2;
 "), @"
-    error: each `union` query must have the same number of columns
+    error: `union` branch has 2 columns but 1 was expected
       ╭▸ 
     2 │ select 1 union select 1, 2;
       ╰╴               ━━━━━━━━━━━
-    error: each `intersect` query must have the same number of columns
+    error: `intersect` branch has 2 columns but 1 was expected
       ╭▸ 
     3 │ select 1 intersect select 1, 2;
       ╰╴                   ━━━━━━━━━━━
-    error: each `except` query must have the same number of columns
+    error: `except` branch has 1 column but 2 were expected
       ╭▸ 
     4 │ select 1, 2 except select 1;
       ╰╴                   ━━━━━━━━
-    error: each `union` query must have the same number of columns
+    error: `union` branch has 2 columns but 1 was expected
       ╭▸ 
     5 │ select 1 union select 1 union all select 1, 2;
       ╰╴                                  ━━━━━━━━━━━
-    error: each `union` query must have the same number of columns
+    error: `union` branch has 2 columns but 1 was expected
       ╭▸ 
     6 │ select 1 union (select 1, 2);
       ╰╴               ━━━━━━━━━━━━━
-    error: each `union` query must have the same number of columns
+    error: `union` branch has 2 columns but 1 was expected
       ╭▸ 
     7 │ select 1 union values (1, 2);
       ╰╴               ━━━━━━━━━━━━━
-    error: relation `missing` does not exist
+    error: cannot find relation `missing`
       ╭▸ 
     9 │ select * from missing union select 1, 2;
       ╰╴              ━━━━━━━
@@ -425,31 +428,31 @@ select * from unnest(array[1], array[2]) u (a, b);
 select * from (t join t u using (a)) j (p, q, r);
 select * from missing x (p, q, r);
 "), @"
-    error: table `x` has 2 columns available but 3 columns specified
+    error: table `x` has 2 columns but 3 column names were specified
       ╭▸ 
     3 │ select * from t x (p, q, r);
       ╰╴                         ━
-    error: table `x` has 1 column available but 2 columns specified
+    error: table `x` has 1 column but 2 column names were specified
       ╭▸ 
     4 │ select * from (select 1) x (p, q);
       ╰╴                               ━
-    error: table `x` has 1 column available but 2 columns specified
+    error: table `x` has 1 column but 2 column names were specified
       ╭▸ 
     5 │ select * from (values (1)) x (p, q);
       ╰╴                                 ━
-    error: join expression `j` has 3 columns available but 4 columns specified
+    error: join expression `j` has 3 columns but 4 column names were specified
       ╭▸ 
     6 │ select * from (t join t u using (a)) j (p, q, r, s);
       ╰╴                                                 ━
-    error: table `g` has 1 column available but 2 columns specified
+    error: table `g` has 1 column but 2 column names were specified
       ╭▸ 
     7 │ select * from generate_series(1, 2) g (a, b);
       ╰╴                                          ━
-    error: table `j` has 2 columns available but 3 columns specified
+    error: table `j` has 2 columns but 3 column names were specified
       ╭▸ 
     8 │ select * from json_each('{}') j (k, v, extra);
       ╰╴                                       ━━━━━
-    error: relation `missing` does not exist
+    error: cannot find relation `missing`
        ╭▸ 
     14 │ select * from missing x (p, q, r);
        ╰╴              ━━━━━━━
@@ -471,39 +474,39 @@ insert into t (nope) values (1);
 alter table t drop column nope;
 alter table t drop column if exists nope;
 "), @"
-    error: column `t.nope` does not exist
+    error: cannot find column `t.nope`
       ╭▸ 
     3 │ select t.nope from t;
       ╰╴         ━━━━
-    error: column `x.nope` does not exist
+    error: cannot find column `x.nope`
       ╭▸ 
     4 │ select x.nope from t as x;
       ╰╴         ━━━━
-    error: column `t.nope` does not exist
+    error: cannot find column `t.nope`
       ╭▸ 
     5 │ select public.t.nope from t;
       ╰╴                ━━━━
-    error: column `s.nope` does not exist
+    error: cannot find column `s.nope`
       ╭▸ 
     6 │ select s.nope from (select 1 as a) as s;
       ╰╴         ━━━━
-    error: column `c.nope` does not exist
+    error: cannot find column `c.nope`
       ╭▸ 
     7 │ with c as (select 1 as a) select c.nope from c;
       ╰╴                                   ━━━━
-    error: column `t.nope` does not exist
+    error: cannot find column `t.nope`
       ╭▸ 
     8 │ comment on column t.nope is 'x';
       ╰╴                    ━━━━
-    error: column `t.nope` does not exist
+    error: cannot find column `t.nope`
       ╭▸ 
     9 │ update t as u set nope = 1;
       ╰╴                  ━━━━
-    error: column `t.nope` does not exist
+    error: cannot find column `t.nope`
        ╭▸ 
     10 │ insert into t (nope) values (1);
        ╰╴               ━━━━
-    error: column `t.nope` does not exist
+    error: cannot find column `t.nope`
        ╭▸ 
     11 │ alter table t drop column nope;
        ╰╴                          ━━━━
@@ -524,7 +527,7 @@ select zzz from t;
 select app from t as x;
 select appl from t, t as t2;
 "), @"
-    error: column `app` does not exist
+    error: cannot find column `app`
       ╭▸ 
     4 │ select app from t;
       │        ━━━
@@ -533,7 +536,7 @@ select appl from t, t as t2;
       ╭╴
     4 │ select apple from t;
       ╰╴          ++
-    error: column `appel` does not exist
+    error: cannot find column `appel`
       ╭▸ 
     5 │ select appel from t;
       │        ━━━━━
@@ -543,7 +546,7 @@ select appl from t, t as t2;
     5 - select appel from t;
     5 + select apple from t;
       ╰╴
-    error: column `bananna` does not exist
+    error: cannot find column `bananna`
       ╭▸ 
     6 │ select bananna from t;
       │        ━━━━━━━
@@ -553,7 +556,7 @@ select appl from t, t as t2;
     6 - select bananna from t;
     6 + select banana from t;
       ╰╴
-    error: column `at_created` does not exist
+    error: cannot find column `at_created`
       ╭▸ 
     7 │ select at_created from t;
       │        ━━━━━━━━━━
@@ -563,7 +566,7 @@ select appl from t, t as t2;
     7 - select at_created from t;
     7 + select created_at from t;
       ╰╴
-    error: column `cheery` does not exist
+    error: cannot find column `cheery`
       ╭▸ 
     8 │ select cheery from t, u;
       │        ━━━━━━
@@ -573,11 +576,11 @@ select appl from t, t as t2;
     8 - select cheery from t, u;
     8 + select cherry from t, u;
       ╰╴
-    error: column `zzz` does not exist
+    error: cannot find column `zzz`
       ╭▸ 
     9 │ select zzz from t;
       ╰╴       ━━━
-    error: column `app` does not exist
+    error: cannot find column `app`
        ╭▸ 
     10 │ select app from t as x;
        │        ━━━
@@ -586,7 +589,7 @@ select appl from t, t as t2;
        ╭╴
     10 │ select apple from t as x;
        ╰╴          ++
-    error: column `appl` does not exist
+    error: cannot find column `appl`
        ╭▸ 
     11 │ select appl from t, t as t2;
        │        ━━━━
@@ -610,7 +613,7 @@ update users set nme = 'b';
 comment on column users.emial is 'x';
 alter table users drop column name, drop column nme;
 "), @"
-    error: column `users.nme` does not exist
+    error: cannot find column `users.nme`
       ╭▸ 
     3 │ select users.nme from users;
       │              ━━━
@@ -619,7 +622,7 @@ alter table users drop column name, drop column nme;
       ╭╴
     3 │ select users.name from users;
       ╰╴              +
-    error: column `u.emial` does not exist
+    error: cannot find column `u.emial`
       ╭▸ 
     4 │ select u.emial from users u;
       │          ━━━━━
@@ -629,7 +632,7 @@ alter table users drop column name, drop column nme;
     4 - select u.emial from users u;
     4 + select u.email from users u;
       ╰╴
-    error: column `users.emial` does not exist
+    error: cannot find column `users.emial`
       ╭▸ 
     5 │ insert into users (id, emial) values (1, 'a');
       │                        ━━━━━
@@ -639,7 +642,7 @@ alter table users drop column name, drop column nme;
     5 - insert into users (id, emial) values (1, 'a');
     5 + insert into users (id, email) values (1, 'a');
       ╰╴
-    error: column `users.nme` does not exist
+    error: cannot find column `users.nme`
       ╭▸ 
     6 │ update users set nme = 'b';
       │                  ━━━
@@ -648,7 +651,7 @@ alter table users drop column name, drop column nme;
       ╭╴
     6 │ update users set name = 'b';
       ╰╴                  +
-    error: column `users.emial` does not exist
+    error: cannot find column `users.emial`
       ╭▸ 
     7 │ comment on column users.emial is 'x';
       │                         ━━━━━
@@ -658,7 +661,7 @@ alter table users drop column name, drop column nme;
     7 - comment on column users.emial is 'x';
     7 + comment on column users.email is 'x';
       ╰╴
-    error: column `users.nme` does not exist
+    error: cannot find column `users.nme`
       ╭▸ 
     8 │ alter table users drop column name, drop column nme;
       ╰╴                                                ━━━
@@ -683,34 +686,48 @@ values (1) union values ('a'::text);
 (select 1) union (select 'x'::text);
 select 1, 'a' union select 2, 3;
 "), @"
-    error: `union` types `int4` and `text` cannot be matched
+    error: mismatched types in `union`
       ╭▸ 
     3 │ select a from t union select n from t;
-      ╰╴                             ━
-    error: `union` types `int4` and `text` cannot be matched
+      │                              ━
+      │
+      ╰ note: expected `int4`, found `text`
+    error: mismatched types in `union`
       ╭▸ 
     4 │ select 1 union select 'a'::text;
-      ╰╴                      ━━━━━━━━━
-    error: `union` types `int4` and `timestamptz` cannot be matched
+      │                       ━━━━━━━━━
+      │
+      ╰ note: expected `int4`, found `text`
+    error: mismatched types in `union`
       ╭▸ 
     7 │ select 1 union select now();
-      ╰╴                      ━━━━━
-    error: `union` types `int8` and `text` cannot be matched
+      │                       ━━━━━
+      │
+      ╰ note: expected `int4`, found `timestamptz`
+    error: mismatched types in `union`
       ╭▸ 
     8 │ select 1::int union select 1::bigint union select 'x'::text;
-      ╰╴                                                  ━━━━━━━━━
-    error: `intersect` types `int4` and `bool` cannot be matched
+      │                                                   ━━━━━━━━━
+      │
+      ╰ note: expected `int8`, found `text`
+    error: mismatched types in `intersect`
       ╭▸ 
     9 │ select 1 intersect select true;
-      ╰╴                          ━━━━
-    error: `union` types `int4` and `text` cannot be matched
+      │                           ━━━━
+      │
+      ╰ note: expected `int4`, found `bool`
+    error: mismatched types in `union`
        ╭▸ 
     13 │ values (1) union values ('a'::text);
-       ╰╴                         ━━━━━━━━━
-    error: `union` types `int4` and `text` cannot be matched
+       │                          ━━━━━━━━━
+       │
+       ╰ note: expected `int4`, found `text`
+    error: mismatched types in `union`
        ╭▸ 
     14 │ (select 1) union (select 'x'::text);
-       ╰╴                         ━━━━━━━━━
+       │                          ━━━━━━━━━
+       │
+       ╰ note: expected `int4`, found `text`
     ");
 }
 
@@ -727,23 +744,31 @@ create view v as
   select null as x union select null;
 select x + 1 from v;
 "), @"
-    error: `union` types `text` and `int4` cannot be matched
+    error: mismatched types in `union`
       ╭▸ 
     2 │ select null union select null union select 1;
-      ╰╴                                           ━
-    error: `union` types `text` and `int4` cannot be matched
+      │                                            ━
+      │
+      ╰ note: expected `text`, found `int4`
+    error: mismatched types in `union`
       ╭▸ 
     3 │ select null intersect select null union select 1;
-      ╰╴                                               ━
-    error: `union` types `text` and `int4` cannot be matched
+      │                                                ━
+      │
+      ╰ note: expected `text`, found `int4`
+    error: mismatched types in `union`
       ╭▸ 
     4 │ select null except select null union select 1;
-      ╰╴                                            ━
-    error: `union` types `text` and `int4` cannot be matched
+      │                                             ━
+      │
+      ╰ note: expected `text`, found `int4`
+    error: mismatched types in `union`
       ╭▸ 
     5 │ select null union select '1' union select 1;
-      ╰╴                                          ━
-    error: operator `text + int4` does not exist
+      │                                           ━
+      │
+      ╰ note: expected `text`, found `int4`
+    error: cannot find operator `text + int4`
        ╭▸ 
     10 │ select x + 1 from v;
        │          ━
@@ -764,18 +789,18 @@ select array[null] || array[1];
 select array[null] = array[null];
 select array[null] || array['a'];
 "), @"
-    error: operator `text[] = int4[]` does not exist
+    error: cannot find operator `text[] = int4[]`
       ╭▸ 
     2 │ select array[null] = array[1];
       │                    ━
       │
-      ╰ hint: consider adding explicit type casts
-    error: operator `text[] || int4[]` does not exist
+      ╰ help: consider adding explicit type casts
+    error: cannot find operator `text[] || int4[]`
       ╭▸ 
     3 │ select array[null] || array[1];
       │                    ━━
       │
-      ╰ hint: consider adding explicit type casts
+      ╰ help: consider adding explicit type casts
     ");
 }
 
@@ -792,22 +817,30 @@ select n from r;
 select 1 union (select '2');
 select 1 union select ('2');
 "), @"
-    error: `union` types `text` and `int4` cannot be matched
+    error: mismatched types in `union`
       ╭▸ 
     2 │ values ('a') union select 1;
-      ╰╴                          ━
-    error: `union` types `int4` and `text` cannot be matched
+      │                           ━
+      │
+      ╰ note: expected `text`, found `int4`
+    error: mismatched types in `union`
       ╭▸ 
     3 │ select 1 union values ('2');
-      ╰╴                       ━━━
-    error: `union` types `int4` and `text` cannot be matched
+      │                        ━━━
+      │
+      ╰ note: expected `int4`, found `text`
+    error: mismatched types in `union`
       ╭▸ 
     4 │ select 1 union values ('2'), ('3');
-      ╰╴                       ━━━
-    error: `union` types `text` and `int4` cannot be matched
+      │                        ━━━
+      │
+      ╰ note: expected `int4`, found `text`
+    error: mismatched types in `union`
       ╭▸ 
     6 │   values ('a') union all select 1 from r
-      ╰╴                                ━
+      │                                 ━
+      │
+      ╰ note: expected `text`, found `int4`
     ");
 }
 
@@ -819,11 +852,11 @@ table t for update of t;
 values (1) for update of t;
 select union select for no key update of f;
 "), @"
-    error: missing `from` clause entry for table `t`
+    error: table `t` is not in the `from` clause
       ╭▸ 
     4 │ values (1) for update of t;
       ╰╴                         ━
-    error: missing `from` clause entry for table `f`
+    error: table `f` is not in the `from` clause
       ╭▸ 
     5 │ select union select for no key update of f;
       ╰╴                                         ━
@@ -961,7 +994,7 @@ create table t (a int, b int);
 select v.column3 from t, lateral (values (t.*, 5), (1, 2, 3)) v;
 select * from t, lateral (values (t.*), (1)) v;
 "), @"
-    error: `values` lists must all be the same length
+    error: `values` list has 1 entry but 2 were expected
       ╭▸ 
     4 │ select * from t, lateral (values (t.*), (1)) v;
       ╰╴                                        ━━━
@@ -981,15 +1014,15 @@ select ctid from v;
 select v.xmin from v;
 select t.nosuch from t;
 "), @"
-    error: column `ctid` does not exist
+    error: cannot find column `ctid`
       ╭▸ 
     8 │ select ctid from v;
       ╰╴       ━━━━
-    error: column `v.xmin` does not exist
+    error: cannot find column `v.xmin`
       ╭▸ 
     9 │ select v.xmin from v;
       ╰╴         ━━━━
-    error: column `t.nosuch` does not exist
+    error: cannot find column `t.nosuch`
        ╭▸ 
     10 │ select t.nosuch from t;
        ╰╴         ━━━━━━

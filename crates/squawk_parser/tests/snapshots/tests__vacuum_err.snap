@@ -68,19 +68,19 @@ SOURCE_FILE
     SEMICOLON ";"
   WHITESPACE "\n"
 ---
-error[syntax-error]: expected `,`
+error[syntax-error]: expected `,`, found `analyze`
   ╭▸ 
 2 │ vacuum (full analyze false skip_locked true);
   ╰╴            ━
-error[syntax-error]: expected `,`
+error[syntax-error]: expected `,`, found `skip_locked`
   ╭▸ 
 2 │ vacuum (full analyze false skip_locked true);
   ╰╴                          ━
-error[syntax-error]: expected option name
+error[syntax-error]: expected option name, found `true`
   ╭▸ 
 4 │ vacuum (true) t;
   ╰╴        ━
-error[syntax-error]: parenthesized options must directly follow `vacuum`
+error[syntax-error]: parenthesized options must appear directly after `vacuum`
   ╭▸ 
 6 │ vacuum verbose analyse (s);
   ╰╴                      ━

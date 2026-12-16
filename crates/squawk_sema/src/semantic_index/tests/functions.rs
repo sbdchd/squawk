@@ -9,7 +9,7 @@ create function add(a int, b int) returns int
   language sql
   return a + b + c;
 "), @"
-    error: column `c` does not exist
+    error: cannot find column `c`
       ╭▸ 
     4 │   return a + b + c;
       ╰╴                 ━
@@ -23,7 +23,7 @@ create function f(int, int) returns int
   language sql
   return $1 + $2 + $3;
 "), @"
-    error: parameter `$3` does not exist
+    error: cannot find parameter `$3`
       ╭▸ 
     4 │   return $1 + $2 + $3;
       ╰╴                   ━━
@@ -40,7 +40,7 @@ begin atomic
   select name from users where id = user_id and email = user_name.user_id;
 end;
 "), @"
-    error: column `email` does not exist
+    error: cannot find column `email`
       ╭▸ 
     6 │   select name from users where id = user_id and email = user_name.user_id;
       ╰╴                                                ━━━━━
@@ -54,7 +54,7 @@ create function f(a int) returns int
   language sql
   return f.a + f.b;
 "), @"
-    error: parameter `b` does not exist
+    error: cannot find parameter `b`
       ╭▸ 
     4 │   return f.a + f.b;
       ╰╴                 ━
@@ -82,7 +82,7 @@ create function f() returns table (x int, y text)
 select x, y, z from f();
 select t.x, t.z from f() as t;
 "), @"
-    error: column `z` does not exist
+    error: cannot find column `z`
       ╭▸ 
     5 │ select x, y, z from f();
       │              ━
@@ -92,7 +92,7 @@ select t.x, t.z from f() as t;
     5 - select x, y, z from f();
     5 + select x, y, x from f();
       ╰╴
-    error: column `t.z` does not exist
+    error: cannot find column `t.z`
       ╭▸ 
     6 │ select t.x, t.z from f() as t;
       │               ━
@@ -113,7 +113,7 @@ create function f(in a int, out x int, inout y int) returns record
   return null;
 select x, y, a from f(1, 2);
 "), @"
-    error: column `a` does not exist
+    error: cannot find column `a`
       ╭▸ 
     5 │ select x, y, a from f(1, 2);
       │              ━
@@ -131,18 +131,18 @@ fn unknown_function() {
     assert_snapshot!(check("
 select foo(1), x from bar(2);
 "), @"
-    error: function `foo(int4)` does not exist
+    error: cannot find function `foo(int4)`
       ╭▸ 
     2 │ select foo(1), x from bar(2);
       │        ━━━
       │
-      ╰ hint: consider adding explicit type casts
-    error: function `bar(int4)` does not exist
+      ╰ help: consider adding explicit type casts
+    error: cannot find function `bar(int4)`
       ╭▸ 
     2 │ select foo(1), x from bar(2);
       │                       ━━━
       │
-      ╰ hint: consider adding explicit type casts
+      ╰ help: consider adding explicit type casts
     ");
 }
 
@@ -152,11 +152,11 @@ fn named_args_are_not_columns() {
 create function f(a int, b int) returns int language sql return a + b;
 select f(a => 1, b => x), g(y => 1), f(zz => 1);
 "), @"
-    error: column `x` does not exist
+    error: cannot find column `x`
       ╭▸ 
     3 │ select f(a => 1, b => x), g(y => 1), f(zz => 1);
       ╰╴                      ━
-    error: function `g(y => int4)` does not exist
+    error: cannot find function `g(y => int4)`
       ╭▸ 
     3 │ select f(a => 1, b => x), g(y => 1), f(zz => 1);
       │                           ━
@@ -196,17 +196,17 @@ fn unknown_schema_function() {
     assert_snapshot!(check("
 select myschema.f(1), pg_catalog.nope();
 "), @"
-    error: schema `myschema` does not exist
+    error: cannot find schema `myschema`
       ╭▸ 
     2 │ select myschema.f(1), pg_catalog.nope();
       ╰╴       ━━━━━━━━
-    error: function `myschema.f(int4)` does not exist
+    error: cannot find function `myschema.f(int4)`
       ╭▸ 
     2 │ select myschema.f(1), pg_catalog.nope();
       │                 ━
       │
-      ╰ hint: consider adding explicit type casts
-    error: function `pg_catalog.nope()` does not exist
+      ╰ help: consider adding explicit type casts
+    error: cannot find function `pg_catalog.nope()`
       ╭▸ 
     2 │ select myschema.f(1), pg_catalog.nope();
       ╰╴                                 ━━━━
@@ -226,19 +226,19 @@ create function f(a int) returns int
   as 'select a + b + f.c'
   language sql;
 "), @"
-    error: column `email` does not exist
+    error: cannot find column `email`
       ╭▸ 
     6 │     select name from users where id = user_id and email = $1 and id = $2;
       ╰╴                                                  ━━━━━
-    error: parameter `$2` does not exist
+    error: cannot find parameter `$2`
       ╭▸ 
     6 │     select name from users where id = user_id and email = $1 and id = $2;
       ╰╴                                                                      ━━
-    error: column `b` does not exist
+    error: cannot find column `b`
       ╭▸ 
     9 │   as 'select a + b + f.c'
       ╰╴                 ━
-    error: parameter `c` does not exist
+    error: cannot find parameter `c`
       ╭▸ 
     9 │   as 'select a + b + f.c'
       ╰╴                       ━
@@ -256,7 +256,7 @@ create function g() returns text
   as E'select\\n''x'' || nope'
   language sql;
 "), @r"
-    error: column `b` does not exist
+    error: cannot find column `b`
       ╭▸ 
     4 │   as 'select ''x'' || a || b from t'
       │                            ━
@@ -266,7 +266,7 @@ create function g() returns text
     4 -   as 'select ''x'' || a || b from t'
     4 +   as 'select ''x'' || a || a from t'
       ╰╴
-    error: column `nope` does not exist
+    error: cannot find column `nope`
       ╭▸ 
     7 │   as E'select\n''x'' || nope'
       ╰╴                        ━━━━
@@ -283,11 +283,11 @@ create function f() returns int
     with t as (select 1 a) select a, b from t;
   $body$;
 "), @"
-    error: relation `nope` does not exist
+    error: cannot find relation `nope`
       ╭▸ 
     5 │     select x from nope;
       ╰╴                  ━━━━
-    error: column `b` does not exist
+    error: cannot find column `b`
       ╭▸ 
     6 │     with t as (select 1 a) select a, b from t;
       │                                      ━
@@ -311,7 +311,7 @@ create function f() returns int
       as $$ select a + b $$;
   $outer$;
 "), @"
-    error: column `b` does not exist
+    error: cannot find column `b`
       ╭▸ 
     7 │       as $$ select a + b $$;
       ╰╴                       ━
@@ -335,7 +335,7 @@ create function f() returns int as 'select 1' language sql;
 rollback;
 select f();
 "), @"
-    error: function `f()` does not exist
+    error: cannot find function `f()`
       ╭▸ 
     5 │ select f();
       ╰╴       ━
@@ -347,7 +347,7 @@ fn param_default_missing() {
     assert_snapshot!(check("
 create function f(a int default nope(), b int = 1) returns int language sql return a;
 "), @"
-    error: function `nope()` does not exist
+    error: cannot find function `nope()`
       ╭▸ 
     2 │ create function f(a int default nope(), b int = 1) returns int language sql return a;
       ╰╴                                ━━━━
@@ -364,11 +364,11 @@ create function f(a int, out b int) as 'select 1' language sql;
 create or replace function f(a int) returns int as 'select 1' language sql;
 create function lower(text) returns text as 'select 1' language sql;
 "), @"
-    error: function `f` already exists with same argument types
+    error: function `f` with the same argument types already exists
       ╭▸ 
     3 │ create function f(b int) returns text as 'select 1' language sql;
       ╰╴                ━
-    error: function `f` already exists with same argument types
+    error: function `f` with the same argument types already exists
       ╭▸ 
     5 │ create function f(a int, out b int) as 'select 1' language sql;
       ╰╴                ━
@@ -385,7 +385,7 @@ begin atomic
   insert into t (a) values (x + y);
 end;
 "), @"
-    error: column `y` does not exist
+    error: cannot find column `y`
       ╭▸ 
     6 │   insert into t (a) values (x + y);
       ╰╴                                ━
@@ -398,7 +398,7 @@ fn create_procedure_string_body() {
 create table t (a int);
 create procedure p(x int) language sql as 'insert into t (b) values (x)';
 "), @"
-    error: column `t.b` does not exist
+    error: cannot find column `t.b`
       ╭▸ 
     3 │ create procedure p(x int) language sql as 'insert into t (b) values (x)';
       │                                                           ━
@@ -420,11 +420,11 @@ create function p(a int) returns int language sql as 'select 1';
 create procedure p(a text) language sql as 'select 1';
 create or replace procedure p(a int) language sql as 'select 1';
 "), @"
-    error: function `p` already exists with same argument types
+    error: function `p` with the same argument types already exists
       ╭▸ 
     3 │ create procedure p(b int) language sql as 'select 1';
       ╰╴                 ━
-    error: function `p` already exists with same argument types
+    error: function `p` with the same argument types already exists
       ╭▸ 
     4 │ create function p(a int) returns int language sql as 'select 1';
       ╰╴                ━
@@ -446,63 +446,63 @@ select (select p(1));
 select p('a', 'b');
 create function f() returns void language sql as $$ select p(1) $$;
 "), @"
-    error: `p(int4)` is a procedure
+    error: expected function, found procedure `p(int4)`
       ╭▸ 
     3 │ select p(1);
       │        ━
       ╰╴
-    help: to call a procedure, use `call`
+    help: use `call` to call a procedure
       ╭╴
     3 - select p(1);
     3 + call p(1);
       ╰╴
-    error: `public.p(a => int4)` is a procedure
+    error: expected function, found procedure `public.p(a => int4)`
       ╭▸ 
     4 │ select public.p(a => 1);
       │               ━
       ╰╴
-    help: to call a procedure, use `call`
+    help: use `call` to call a procedure
       ╭╴
     4 - select public.p(a => 1);
     4 + call public.p(a => 1);
       ╰╴
-    error: `p(int4)` is a procedure
+    error: expected function, found procedure `p(int4)`
       ╭▸ 
     5 │ select p(1) + 1;
       │        ━
       │
-      ╰ hint: to call a procedure, use `call`
-    error: `p(int4)` is a procedure
+      ╰ help: use `call` to call a procedure
+    error: expected function, found procedure `p(int4)`
       ╭▸ 
     6 │ select p(1), 2;
       │        ━
       │
-      ╰ hint: to call a procedure, use `call`
-    error: `p(int4)` is a procedure
+      ╰ help: use `call` to call a procedure
+    error: expected function, found procedure `p(int4)`
       ╭▸ 
     7 │ select p(1) as x;
       │        ━
       │
-      ╰ hint: to call a procedure, use `call`
-    error: `p(int4)` is a procedure
+      ╰ help: use `call` to call a procedure
+    error: expected function, found procedure `p(int4)`
       ╭▸ 
     8 │ select * from p(1);
       │               ━
       │
-      ╰ hint: to call a procedure, use `call`
-    error: `p(int4)` is a procedure
+      ╰ help: use `call` to call a procedure
+    error: expected function, found procedure `p(int4)`
       ╭▸ 
     9 │ with c as (select 1) select p(1);
       │                             ━
       │
-      ╰ hint: to call a procedure, use `call`
-    error: `p(int4)` is a procedure
+      ╰ help: use `call` to call a procedure
+    error: expected function, found procedure `p(int4)`
        ╭▸ 
     10 │ select (select p(1));
        │                ━
        │
-       ╰ hint: to call a procedure, use `call`
-    error: function `p(unknown, unknown)` does not exist
+       ╰ help: use `call` to call a procedure
+    error: cannot find function `p(unknown, unknown)`
        ╭▸ 
     11 │ select p('a', 'b');
        │        ━
@@ -511,12 +511,12 @@ create function f() returns void language sql as $$ select p(1) $$;
        ╭╴
     11 │ select pi('a', 'b');
        ╰╴        +
-    error: `p(int4)` is a procedure
+    error: expected function, found procedure `p(int4)`
        ╭▸ 
     12 │ create function f() returns void language sql as $$ select p(1) $$;
        │                                                            ━
        ╰╴
-    help: to call a procedure, use `call`
+    help: use `call` to call a procedure
        ╭╴
     12 - create function f() returns void language sql as $$ select p(1) $$;
     12 + create function f() returns void language sql as $$ call p(1) $$;
@@ -537,21 +537,21 @@ drop function if exists f(int);
 drop function p();
 drop function nope;
 "), @"
-    error: function `f(int4)` does not exist
+    error: cannot find function `f(int4)`
       ╭▸ 
     6 │ select f(1), g();
       │        ━
       │
-      ╰ hint: consider adding explicit type casts
-    error: function `g()` does not exist
+      ╰ help: consider adding explicit type casts
+    error: cannot find function `g()`
       ╭▸ 
     6 │ select f(1), g();
       ╰╴             ━
-    error: function `f(int4)` does not exist
+    error: cannot find function `f(int4)`
       ╭▸ 
     7 │ drop function f(int);
       ╰╴              ━
-    error: function `p()` does not exist
+    error: cannot find function `p()`
       ╭▸ 
     9 │ drop function p();
       │               ━
@@ -560,7 +560,7 @@ drop function nope;
       ╭╴
     9 │ drop function pi();
       ╰╴               +
-    error: function `nope` does not exist
+    error: cannot find function `nope`
        ╭▸ 
     10 │ drop function nope;
        ╰╴              ━━━━
@@ -588,16 +588,16 @@ drop function f(text);
 drop function f;
 select f(1);
 "), @"
-    error: function `f` is not unique
+    error: function `f` is ambiguous
       ╭▸ 
     4 │ drop function f;
       ╰╴              ━
-    error: function `f(int4)` does not exist
+    error: cannot find function `f(int4)`
       ╭▸ 
     7 │ select f(1);
       │        ━
       │
-      ╰ hint: consider adding explicit type casts
+      ╰ help: consider adding explicit type casts
     ");
 }
 
@@ -614,7 +614,7 @@ select f();
 drop routine if exists f;
 drop procedure if exists p;
 "), @"
-    error: procedure `f()` does not exist
+    error: cannot find procedure `f()`
       ╭▸ 
     4 │ drop procedure f();
       │                ━
@@ -624,13 +624,13 @@ drop procedure if exists p;
     4 - drop procedure f();
     4 + drop procedure p();
       ╰╴
-    error: procedure `p(int4)` does not exist
+    error: cannot find procedure `p(int4)`
       ╭▸ 
     6 │ call p(1);
       │      ━
       │
-      ╰ hint: consider adding explicit type casts
-    error: function `f()` does not exist
+      ╰ help: consider adding explicit type casts
+    error: cannot find function `f()`
       ╭▸ 
     8 │ select f();
       ╰╴       ━
@@ -645,7 +645,7 @@ create or replace function f() returns int language sql return 2;
 drop function f();
 select f();
 "), @"
-    error: function `f()` does not exist
+    error: cannot find function `f()`
       ╭▸ 
     5 │ select f();
       ╰╴       ━
@@ -663,7 +663,7 @@ select h(1);
 alter function h rename to g;
 alter function nope(int) rename to x;
 "), @"
-    error: function `f(int4)` does not exist
+    error: cannot find function `f(int4)`
       ╭▸ 
     5 │ select f(1);
       │        ━
@@ -673,11 +673,11 @@ alter function nope(int) rename to x;
     5 - select f(1);
     5 + select h(1);
       ╰╴
-    error: function `g` already exists with same argument types in schema `public`
+    error: function `g` with the same argument types already exists in schema `public`
       ╭▸ 
     7 │ alter function h rename to g;
       ╰╴                           ━
-    error: function `nope(int4)` does not exist
+    error: cannot find function `nope(int4)`
       ╭▸ 
     8 │ alter function nope(int) rename to x;
       ╰╴               ━━━━
@@ -694,7 +694,7 @@ select f();
 select s.f();
 alter function s.f() set schema nope;
 "), @"
-    error: function `f()` does not exist
+    error: cannot find function `f()`
       ╭▸ 
     5 │ select f();
       │        ━
@@ -704,7 +704,7 @@ alter function s.f() set schema nope;
       ╭╴
     5 │ select s.f();
       ╰╴       ++
-    error: schema `nope` does not exist
+    error: cannot find schema `nope`
       ╭▸ 
     7 │ alter function s.f() set schema nope;
       ╰╴                                ━━━━
@@ -721,19 +721,19 @@ alter function f() no depends on extension nope;
 alter function f() support nope;
 alter function f() immutable strict;
 "), @"
-    error: role `nope` does not exist
+    error: cannot find role `nope`
       ╭▸ 
     3 │ alter function f() owner to nope;
       ╰╴                            ━━━━
-    error: extension `nope` does not exist
+    error: cannot find extension `nope`
       ╭▸ 
     4 │ alter function f() depends on extension nope;
       ╰╴                                        ━━━━
-    error: extension `nope` does not exist
+    error: cannot find extension `nope`
       ╭▸ 
     5 │ alter function f() no depends on extension nope;
       ╰╴                                           ━━━━
-    error: function `nope` does not exist
+    error: cannot find function `nope`
       ╭▸ 
     6 │ alter function f() support nope;
       ╰╴                           ━━━━
@@ -752,7 +752,7 @@ call r();
 alter procedure nope() security definer;
 alter routine nope() security definer;
 "), @"
-    error: procedure `p()` does not exist
+    error: cannot find procedure `p()`
       ╭▸ 
     4 │ call p();
       │      ━
@@ -762,11 +762,11 @@ alter routine nope() security definer;
     4 - call p();
     4 + call q();
       ╰╴
-    error: procedure `nope()` does not exist
+    error: cannot find procedure `nope()`
       ╭▸ 
     8 │ alter procedure nope() security definer;
       ╰╴                ━━━━
-    error: function `nope()` does not exist
+    error: cannot find function `nope()`
       ╭▸ 
     9 │ alter routine nope() security definer;
       ╰╴              ━━━━
@@ -793,27 +793,27 @@ call p((select x from nope));
       ╭▸ 
     7 │ call p(c => 1);
       ╰╴       ━
-    error: `f()` is not a procedure
+    error: expected procedure, found function `f()`
       ╭▸ 
     8 │ call f();
       │      ━
       ╰╴
-    help: to call a function, use `select`
+    help: use `select` to call a function
       ╭╴
     8 - call f();
     8 + select f();
       ╰╴
-    error: `public.f()` is not a procedure
+    error: expected procedure, found function `public.f()`
       ╭▸ 
     9 │ call public.f();
       │             ━
       ╰╴
-    help: to call a function, use `select`
+    help: use `select` to call a function
       ╭╴
     9 - call public.f();
     9 + select public.f();
       ╰╴
-    error: procedure `f(int4)` does not exist
+    error: cannot find procedure `f(int4)`
        ╭▸ 
     10 │ call f(1);
        │      ━
@@ -823,25 +823,25 @@ call p((select x from nope));
     10 - call f(1);
     10 + call p(1);
        ╰╴
-    error: `count(int4)` is not a procedure
+    error: expected procedure, found function `count(int4)`
        ╭▸ 
     11 │ call count(1);
        │      ━━━━━
        ╰╴
-    help: to call a function, use `select`
+    help: use `select` to call a function
        ╭╴
     11 - call count(1);
     11 + select count(1);
        ╰╴
-    error: procedure `nope()` does not exist
+    error: cannot find procedure `nope()`
        ╭▸ 
     12 │ call nope();
        ╰╴     ━━━━
-    error: cannot use subquery in `call` argument
+    error: subqueries are not allowed in `call` arguments
        ╭▸ 
     13 │ call p((select x from nope));
        ╰╴        ━━━━━━━━━━━━━━━━━━
-    error: relation `nope` does not exist
+    error: cannot find relation `nope`
        ╭▸ 
     13 │ call p((select x from nope));
        ╰╴                      ━━━━
@@ -855,7 +855,7 @@ create procedure p(a int, out b int) language sql begin atomic select 1; end;
 call p(1, null);
 call p(1);
 "), @"
-    error: procedure `p` takes 2 arguments but 1 was supplied
+    error: procedure `p` takes 2 arguments but 1 argument was supplied
       ╭▸ 
     4 │ call p(1);
       │      ━
@@ -875,11 +875,11 @@ drop function h(int);
 create function k(x t.nope%type) returns int language sql as 'select 1';
 create function m(x nope.a%type) returns int language sql as 'select 1';
 "), @"
-    error: column `t.nope` does not exist
+    error: cannot find column `t.nope`
       ╭▸ 
     7 │ create function k(x t.nope%type) returns int language sql as 'select 1';
       ╰╴                      ━━━━
-    error: relation `nope` does not exist
+    error: cannot find relation `nope`
       ╭▸ 
     8 │ create function m(x nope.a%type) returns int language sql as 'select 1';
       ╰╴                    ━━━━
@@ -896,15 +896,15 @@ create procedure p(a int, inout b int) language sql as 'select 1';
 create function f(a int, out b int) language sql as 'select 1';
 create function f(a int) returns int language sql as 'select 1';
 "), @"
-    error: function `p` already exists with same argument types
+    error: function `p` with the same argument types already exists
       ╭▸ 
     3 │ create procedure p(a int) language sql as 'select 1';
       ╰╴                 ━
-    error: function `p` already exists with same argument types
+    error: function `p` with the same argument types already exists
       ╭▸ 
     4 │ create procedure p(a int, out b int) language sql as 'select 1';
       ╰╴                 ━
-    error: function `f` already exists with same argument types
+    error: function `f` with the same argument types already exists
       ╭▸ 
     7 │ create function f(a int) returns int language sql as 'select 1';
       ╰╴                ━
@@ -917,7 +917,7 @@ fn drop_function_with_missing_arg_type() {
 create function add(bigint) returns bigint as $$ select 1 $$ language sql;
 drop function add(complex);
 "), @"
-    error: type `complex` does not exist
+    error: cannot find type `complex`
       ╭▸ 
     3 │ drop function add(complex);
       ╰╴                  ━━━━━━━
@@ -935,15 +935,15 @@ create function j(a int) returns table (a int) language sql as 'select 1';
 create function sfn(int, int, int) returns int language sql as 'select 1';
 create aggregate k(a int, a int) (sfunc = sfn, stype = int);
 "), @"
-    error: parameter name `a` used more than once
+    error: parameter `a` defined more than once
       ╭▸ 
     2 │ create function f(a int, a int) returns int language sql as 'select 1';
       ╰╴                         ━
-    error: parameter name `a` used more than once
+    error: parameter `a` defined more than once
       ╭▸ 
     3 │ create function g(inout a int, out a int) language sql as 'select 1';
       ╰╴                                   ━
-    error: parameter name `a` used more than once
+    error: parameter `a` defined more than once
       ╭▸ 
     8 │ create aggregate k(a int, a int) (sfunc = sfn, stype = int);
       ╰╴                          ━
@@ -968,65 +968,68 @@ select nope();
 select lower(1);
 call p('a'::text);
 "), @"
-    error: argument 1 of `foo` has type `float8`, expected `int4`
+    error: mismatched types for argument `$1` of `foo`
       ╭▸ 
     5 │ select foo(1.5::float8);
       │            ━━━━━━━━━━━
       │
-      ╰ hint: consider adding explicit type casts
-    error: function `foo` takes 1 argument but 2 were supplied
+      ├ note: expected `int4`, found `float8`
+      ╰ help: consider adding explicit type casts
+    error: function `foo` takes 1 argument but 2 arguments were supplied
       ╭▸ 
     6 │ select foo(1, 'a');
       ╰╴       ━━━
-    error: function `foo` takes 1 argument but 0 were supplied
+    error: function `foo` takes 1 argument but 0 arguments were supplied
       ╭▸ 
     7 │ select foo();
       │        ━━━
       │
       ╰ note: missing `x`
-    error: function `bar` takes at least 1 argument but 0 were supplied
+    error: function `bar` takes at least 1 argument but 0 arguments were supplied
       ╭▸ 
     8 │ select bar();
       │        ━━━
       │
       ╰ note: missing `a`
-    error: function `bar` takes at most 2 arguments but 3 were supplied
+    error: function `bar` takes at most 2 arguments but 3 arguments were supplied
       ╭▸ 
     9 │ select bar(1, 2, 3);
       ╰╴       ━━━
-    error: argument 2 of `bar` has type `text`, expected `int4`
+    error: mismatched types for argument `$2` of `bar`
        ╭▸ 
     10 │ select bar(1, 'a'::text);
        │               ━━━━━━━━━
        │
-       ╰ hint: consider adding explicit type casts
+       ├ note: expected `int4`, found `text`
+       ╰ help: consider adding explicit type casts
     error: function `foo` has no parameter named `y`
        ╭▸ 
     11 │ select foo(y => 1);
        ╰╴           ━
-    error: argument 1 of `public.foo` is labeled `variadic` but its parameter is not variadic
+    error: argument `$1` of `public.foo` is labeled `variadic` but its parameter is not variadic
        ╭▸ 
     12 │ select public.foo(variadic array[1]);
        ╰╴                  ━━━━━━━━━━━━━━━━━
-    error: function `nope()` does not exist
+    error: cannot find function `nope()`
        ╭▸ 
     13 │ select nope();
        ╰╴       ━━━━
-    error: function `lower(int4)` does not exist
+    error: cannot find function `lower(int4)`
        ╭▸ 
     14 │ select lower(1);
        │        ━━━━━
        │
        ├ note: candidate `lower(anymultirange)`
        ├ note: candidate `lower(anyrange)`
-       ├ note: `lower(text)` expects `text` for argument 1, found `int4`
-       ╰ hint: consider adding explicit type casts
-    error: argument 1 of `p` has type `text`, expected `int4`
+       ├ note: `lower(text)` expects `text` for argument `$1`, found `int4`
+       ╰ help: consider adding explicit type casts
+    error: mismatched types for argument `$1` of `p`
        ╭▸ 
     15 │ call p('a'::text);
        │        ━━━━━━━━━
        │
-       ╰ hint: consider adding explicit type casts
+       ├ note: expected `int4`, found `text`
+       ╰ help: consider adding explicit type casts
     ");
 }
 
@@ -1046,43 +1049,43 @@ comment on function public.g(text) is 'x';
 drop operator === (int, int);
 drop operator ~~~ (none, int);
 "), @"
-    error: function `g(text)` does not exist
+    error: cannot find function `g(text)`
       ╭▸ 
     3 │ drop function g(text);
       ╰╴              ━
-    error: function `nope(int4[])` does not exist
+    error: cannot find function `nope(int4[])`
       ╭▸ 
     5 │ drop function nope(variadic int[]);
       ╰╴              ━━━━
-    error: procedure `nope(int4)` does not exist
+    error: cannot find procedure `nope(int4)`
       ╭▸ 
     6 │ drop procedure nope(int);
       ╰╴               ━━━━
-    error: aggregate `nope(int4, text)` does not exist
+    error: cannot find aggregate `nope(int4, text)`
       ╭▸ 
     7 │ drop aggregate nope(int order by text);
       ╰╴               ━━━━
-    error: aggregate `nope(*)` does not exist
+    error: cannot find aggregate `nope(*)`
       ╭▸ 
     8 │ drop aggregate nope(*);
       ╰╴               ━━━━
-    error: function `nope(int4)` does not exist
+    error: cannot find function `nope(int4)`
       ╭▸ 
     9 │ drop routine nope(int);
       ╰╴             ━━━━
-    error: function `g(text)` does not exist
+    error: cannot find function `g(text)`
        ╭▸ 
     10 │ alter function g(text) rename to h;
        ╰╴               ━
-    error: function `public.g(text)` does not exist
+    error: cannot find function `public.g(text)`
        ╭▸ 
     11 │ comment on function public.g(text) is 'x';
        ╰╴                           ━
-    error: operator `int4 === int4` does not exist
+    error: cannot find operator `int4 === int4`
        ╭▸ 
     12 │ drop operator === (int, int);
        ╰╴              ━━━
-    error: operator `~~~ int4` does not exist
+    error: cannot find operator `~~~ int4`
        ╭▸ 
     13 │ drop operator ~~~ (none, int);
        ╰╴              ━━━
@@ -1100,7 +1103,7 @@ select pg_catalog.json_bild_object('a', 1);
 call app.do_proc_();
 drop function app.do_thnig(int);
 "), @"
-    error: function `app.do_thnig(int4)` does not exist
+    error: cannot find function `app.do_thnig(int4)`
       ╭▸ 
     5 │ select app.do_thnig(1);
       │            ━━━━━━━━
@@ -1110,7 +1113,7 @@ drop function app.do_thnig(int);
     5 - select app.do_thnig(1);
     5 + select app.do_thing(1);
       ╰╴
-    error: function `pg_catalog.json_bild_object(unknown, int4)` does not exist
+    error: cannot find function `pg_catalog.json_bild_object(unknown, int4)`
       ╭▸ 
     6 │ select pg_catalog.json_bild_object('a', 1);
       │                   ━━━━━━━━━━━━━━━━
@@ -1119,7 +1122,7 @@ drop function app.do_thnig(int);
       ╭╴
     6 │ select pg_catalog.json_build_object('a', 1);
       ╰╴                        +
-    error: procedure `app.do_proc_()` does not exist
+    error: cannot find procedure `app.do_proc_()`
       ╭▸ 
     7 │ call app.do_proc_();
       │          ━━━━━━━━
@@ -1129,7 +1132,7 @@ drop function app.do_thnig(int);
     7 - call app.do_proc_();
     7 + call app.do_proc();
       ╰╴
-    error: function `app.do_thnig(int4)` does not exist
+    error: cannot find function `app.do_thnig(int4)`
       ╭▸ 
     8 │ drop function app.do_thnig(int);
       │                   ━━━━━━━━
@@ -1148,7 +1151,7 @@ fn similar_unqualified_function() {
 create function do_thing(int) returns int as 'select 1' language sql;
 select do_thnig(1);
 "), @"
-    error: function `do_thnig(int4)` does not exist
+    error: cannot find function `do_thnig(int4)`
       ╭▸ 
     3 │ select do_thnig(1);
       │        ━━━━━━━━
@@ -1170,11 +1173,11 @@ create function app.do_thing2(int, int) returns int as 'select 1' language sql;
 select app.do_thing(1, 2);
 call app.do_thig();
 "), @"
-    error: function `app.do_thing` takes 1 argument but 2 were supplied
+    error: function `app.do_thing` takes 1 argument but 2 arguments were supplied
       ╭▸ 
     5 │ select app.do_thing(1, 2);
       ╰╴           ━━━━━━━━
-    error: procedure `app.do_thig()` does not exist
+    error: cannot find procedure `app.do_thig()`
       ╭▸ 
     6 │ call app.do_thig();
       ╰╴         ━━━━━━━
@@ -1193,7 +1196,7 @@ select nope(a => 1, 2);
       ╭▸ 
     3 │ select foo(x => 1, 2);
       ╰╴                   ━
-    error: argument name `x` used more than once
+    error: argument `x` specified more than once
       ╭▸ 
     4 │ select foo(x => 1, x => 2);
       ╰╴                   ━
@@ -1219,7 +1222,7 @@ select v(a => 1, b => array['a']);
     3 │ select v(a => 1, b => array[1]);
       │                  ━━━━━━━━━━━━━
       ╰╴
-    help: label the variadic array with `variadic`
+    help: pass an array labeled `variadic` as the last argument
       ╭╴
     3 │ select v(a => 1, variadic b => array[1]);
       ╰╴                 ++++++++
@@ -1228,19 +1231,19 @@ select v(a => 1, b => array['a']);
     5 │ select v(b => array[1], a => 1);
       │          ━━━━━━━━━━━━━
       │
-      ╰ hint: pass an array labeled `variadic` as the last argument
+      ╰ help: pass an array labeled `variadic` as the last argument
     error: variadic parameter `b` of `v` must be labeled `variadic` when passed by name
       ╭▸ 
     6 │ select v(a => 1, b => 2);
       │                  ━━━━━━
       │
-      ╰ hint: pass an array labeled `variadic` as the last argument
+      ╰ help: pass an array labeled `variadic` as the last argument
     error: variadic parameter `b` of `v` must be labeled `variadic` when passed by name
       ╭▸ 
     7 │ select v(a => 1, b => array['a']);
       │                  ━━━━━━━━━━━━━━━
       │
-      ╰ hint: pass an array labeled `variadic` as the last argument
+      ╰ help: pass an array labeled `variadic` as the last argument
     ");
 }
 
@@ -1309,13 +1312,13 @@ select foo();
       ╭▸ 
     8 │ select z(1, c => 3);
       ╰╴       ━
-    error: function `z` takes 3 arguments but 1 was supplied
+    error: function `z` takes 3 arguments but 1 argument was supplied
       ╭▸ 
     9 │ select z(1);
       │        ━
       │
       ╰ note: missing `b`, `c`
-    error: function `foo` takes at least 1 argument but 0 were supplied
+    error: function `foo` takes at least 1 argument but 0 arguments were supplied
        ╭▸ 
     10 │ select foo();
        │        ━━━
@@ -1337,48 +1340,55 @@ select foo(x => array[1]);
 select foo(x => a) from t;
 select foo(1, y => b) from t;
 "), @"
-    error: argument `y` of `foo` has type `text`, expected `int4`
+    error: mismatched types for argument `y` of `foo`
       ╭▸ 
     4 │ select foo(y => 'a'::text, x => 1);
       │            ━━━━━━━━━━━━━━
       │
-      ╰ hint: consider adding explicit type casts
-    error: argument `y` of `foo` has type `text`, expected `int4`
+      ├ note: expected `int4`, found `text`
+      ╰ help: consider adding explicit type casts
+    error: mismatched types for argument `y` of `foo`
       ╭▸ 
     5 │ select foo(1, y => 'a'::text);
       │               ━━━━━━━━━━━━━━
       │
-      ╰ hint: consider adding explicit type casts
-    error: argument `x` of `foo` has type `bool`, expected `int4`
+      ├ note: expected `int4`, found `text`
+      ╰ help: consider adding explicit type casts
+    error: mismatched types for argument `x` of `foo`
       ╭▸ 
     6 │ select foo(x => true);
       │            ━━━━━━━━━
       │
-      ╰ hint: consider adding explicit type casts
-    error: argument `x` of `foo` has type `timestamptz`, expected `int4`
+      ├ note: expected `int4`, found `bool`
+      ╰ help: consider adding explicit type casts
+    error: mismatched types for argument `x` of `foo`
       ╭▸ 
     7 │ select foo(x => now());
       │            ━━━━━━━━━━
       │
-      ╰ hint: consider adding explicit type casts
-    error: argument `x` of `foo` has type `int4[]`, expected `int4`
+      ├ note: expected `int4`, found `timestamptz`
+      ╰ help: consider adding explicit type casts
+    error: mismatched types for argument `x` of `foo`
       ╭▸ 
     8 │ select foo(x => array[1]);
       │            ━━━━━━━━━━━━━
       │
-      ╰ hint: consider adding explicit type casts
-    error: argument `x` of `foo` has type `text`, expected `int4`
+      ├ note: expected `int4`, found `int4[]`
+      ╰ help: consider adding explicit type casts
+    error: mismatched types for argument `x` of `foo`
       ╭▸ 
     9 │ select foo(x => a) from t;
       │            ━━━━━━
       │
-      ╰ hint: consider adding explicit type casts
-    error: argument `y` of `foo` has type `bool`, expected `int4`
+      ├ note: expected `int4`, found `text`
+      ╰ help: consider adding explicit type casts
+    error: mismatched types for argument `y` of `foo`
        ╭▸ 
     10 │ select foo(1, y => b) from t;
        │               ━━━━━━
        │
-       ╰ hint: consider adding explicit type casts
+       ├ note: expected `int4`, found `bool`
+       ╰ help: consider adding explicit type casts
     ");
 }
 
@@ -1394,42 +1404,46 @@ select v(1, variadic array['a']);
 select v(a => 1, variadic b => array['a']);
 select v(1, 2, x) from t;
 "), @"
-    error: function `v` takes at least 2 arguments but 1 was supplied
+    error: function `v` takes at least 2 arguments but 1 argument was supplied
       ╭▸ 
     4 │ select v(1);
       │        ━
       │
       ╰ note: missing `b`
-    error: function `v` takes 2 arguments but 1 was supplied
+    error: function `v` takes 2 arguments but 1 argument was supplied
       ╭▸ 
     5 │ select v(variadic array[1]);
       │        ━
       │
       ╰ note: missing `b`
-    error: argument 3 of `v` has type `text`, expected `int4`
+    error: mismatched types for argument `$3` of `v`
       ╭▸ 
     6 │ select v(1, 2, 'a'::text);
       │                ━━━━━━━━━
       │
-      ╰ hint: consider adding explicit type casts
-    error: argument 2 of `v` has type `text[]`, expected `int4[]`
+      ├ note: expected `int4`, found `text`
+      ╰ help: consider adding explicit type casts
+    error: mismatched types for argument `$2` of `v`
       ╭▸ 
     7 │ select v(1, variadic array['a']);
       │             ━━━━━━━━━━━━━━━━━━━
       │
-      ╰ hint: consider adding explicit type casts
-    error: argument `b` of `v` has type `text[]`, expected `int4[]`
+      ├ note: expected `int4[]`, found `text[]`
+      ╰ help: consider adding explicit type casts
+    error: mismatched types for argument `b` of `v`
       ╭▸ 
     8 │ select v(a => 1, variadic b => array['a']);
       │                  ━━━━━━━━━━━━━━━━━━━━━━━━
       │
-      ╰ hint: consider adding explicit type casts
-    error: argument 3 of `v` has type `text`, expected `int4`
+      ├ note: expected `int4[]`, found `text[]`
+      ╰ help: consider adding explicit type casts
+    error: mismatched types for argument `$3` of `v`
       ╭▸ 
     9 │ select v(1, 2, x) from t;
       │                ━
       │
-      ╰ hint: consider adding explicit type casts
+      ├ note: expected `int4`, found `text`
+      ╰ help: consider adding explicit type casts
     ");
 }
 
@@ -1442,7 +1456,7 @@ select foo(variadic array[1]);
 select foo(variadic x => array[1]);
 select v(variadic a => 1);
 "), @"
-    error: argument 1 of `foo` is labeled `variadic` but its parameter is not variadic
+    error: argument `$1` of `foo` is labeled `variadic` but its parameter is not variadic
       ╭▸ 
     4 │ select foo(variadic array[1]);
       ╰╴           ━━━━━━━━━━━━━━━━━
@@ -1465,13 +1479,13 @@ create function u(int, int) returns int language sql return 1;
 select d();
 select u(1);
 "), @"
-    error: function `d` takes at least 2 arguments but 0 were supplied
+    error: function `d` takes at least 2 arguments but 0 arguments were supplied
       ╭▸ 
     4 │ select d();
       │        ━
       │
       ╰ note: missing `a`, `b`
-    error: function `u` takes 2 arguments but 1 was supplied
+    error: function `u` takes 2 arguments but 1 argument was supplied
       ╭▸ 
     5 │ select u(1);
       │        ━
@@ -1557,7 +1571,7 @@ create procedure ok8(out x int)
   language sql
   as 'select 1';
 "), @"
-    error: function result type must be `int4` because of `out` parameters
+    error: function `f1` must return `int4` because it has `out` parameters
       ╭▸ 
     4 │ create function f1(out x int) returns text
       │                                       ━━━━
@@ -1567,7 +1581,7 @@ create procedure ok8(out x int)
     4 - create function f1(out x int) returns text
     4 + create function f1(out x int)
       ╰╴
-    error: function result type must be `record` because of `out` parameters
+    error: function `f2` must return `record` because it has `out` parameters
       ╭▸ 
     8 │ create function f2(out x int, out y text) returns int
       │                                                   ━━━
@@ -1577,7 +1591,7 @@ create procedure ok8(out x int)
     8 - create function f2(out x int, out y text) returns int
     8 + create function f2(out x int, out y text)
       ╰╴
-    error: function result type must be `int4` because of `out` parameters
+    error: function `f3` must return `int4` because it has `out` parameters
        ╭▸ 
     12 │ create function f3(inout x int) returns text
        │                                         ━━━━
@@ -1587,7 +1601,7 @@ create procedure ok8(out x int)
     12 - create function f3(inout x int) returns text
     12 + create function f3(inout x int)
        ╰╴
-    error: function result type must be `int4` because of `out` parameters
+    error: function `f4` must return `int4` because it has `out` parameters
        ╭▸ 
     16 │ create function f4(out x int) returns record
        │                                       ━━━━━━
@@ -1597,7 +1611,7 @@ create procedure ok8(out x int)
     16 - create function f4(out x int) returns record
     16 + create function f4(out x int)
        ╰╴
-    error: function result type must be `d` because of `out` parameters
+    error: function `f5` must return `d` because it has `out` parameters
        ╭▸ 
     20 │ create function f5(out x d) returns int
        │                                     ━━━
@@ -1607,7 +1621,7 @@ create procedure ok8(out x int)
     20 - create function f5(out x d) returns int
     20 + create function f5(out x d)
        ╰╴
-    error: function result type must be `int4` because of `out` parameters
+    error: function `f6` must return `int4` because it has `out` parameters
        ╭▸ 
     24 │ create function f6(variadic a int[], out x int) returns text
        │                                                         ━━━━
@@ -1617,7 +1631,7 @@ create procedure ok8(out x int)
     24 - create function f6(variadic a int[], out x int) returns text
     24 + create function f6(variadic a int[], out x int)
        ╰╴
-    error: function result type must be `int4[]` because of `out` parameters
+    error: function `f7` must return `int4[]` because it has `out` parameters
        ╭▸ 
     28 │ create function f7(out x int[]) returns int
        │                                         ━━━
@@ -1627,11 +1641,11 @@ create procedure ok8(out x int)
     28 - create function f7(out x int[]) returns int
     28 + create function f7(out x int[])
        ╰╴
-    error: function result type must be `int4` because of `out` parameters
+    error: function `f8` must return `int4` because it has `out` parameters
        ╭▸ 
     32 │ create function f8(out x int) returns setof text
        ╰╴                                      ━━━━━━━━━━
-    error: function result type must be `int4` because of `out` parameters
+    error: function `f9` must return `int4` because it has `out` parameters
        ╭▸ 
     36 │ create or replace function f9(out x int) returns text
        │                                                  ━━━━
@@ -1641,7 +1655,7 @@ create procedure ok8(out x int)
     36 - create or replace function f9(out x int) returns text
     36 + create or replace function f9(out x int)
        ╰╴
-    error: function result type must be `int4` because of `out` parameters
+    error: function `f10` must return `int4` because it has `out` parameters
        ╭▸ 
     40 │ create function f10(out x int) returns setof text[]
        ╰╴                                       ━━━━━━━━━━━━
@@ -1666,7 +1680,7 @@ create or replace function f() returns int
 select f(), g();
 drop function g cascade;
 select f();"), @"
-    error: function `f()` does not exist
+    error: cannot find function `f()`
        ╭▸ 
     16 │ select f();
        ╰╴       ━
@@ -1691,42 +1705,42 @@ create function p(a int) returns table (x int) language sql as 'select 1';
 create or replace function p(a int) returns table (x int) language sql as 'select 2';
 create or replace function p(a int) returns int language sql as 'select 2';
 "), @"
-    error: cannot change return type of existing function from `int4` to `text`
+    error: cannot change the return type of function `f` from `int4` to `text`
       ╭▸ 
     3 │ create or replace function f() returns text language sql as 'select 1';
       │                                ━━━━━━━━━━━━
       │
-      ╰ hint: drop the existing function first, then create it again
-    error: cannot change return type of existing function from `int4` to `setof int4`
+      ╰ help: drop the existing function first, then create it again
+    error: cannot change the return type of function `f` from `int4` to `setof int4`
       ╭▸ 
     4 │ create or replace function f() returns setof int language sql as 'select 1';
       │                                ━━━━━━━━━━━━━━━━━
       │
-      ╰ hint: drop the existing function first, then create it again
-    error: cannot change name of input parameter `a`
+      ╰ help: drop the existing function first, then create it again
+    error: cannot rename input parameter `a` of function `g`
       ╭▸ 
     7 │ create or replace function g(x int, b int default 1) returns int language sql return x;
       │                              ━━━━━
       │
-      ╰ hint: drop the existing function first, then create it again
-    error: cannot remove parameter defaults from existing function
+      ╰ help: drop the existing function first, then create it again
+    error: cannot remove parameter defaults from function `g`
       ╭▸ 
     8 │ create or replace function g(a int, b int) returns int language sql return a;
       │                            ━
       │
-      ╰ hint: drop the existing function first, then create it again
-    error: cannot change return type of existing function from `record` to `int4`
+      ╰ help: drop the existing function first, then create it again
+    error: cannot change the return type of function `h` from `record` to `int4`
        ╭▸ 
     12 │ create or replace function h(x int, out a int) language sql as 'select 1';
        │                            ━
        │
-       ╰ hint: drop the existing function first, then create it again
-    error: cannot change return type of existing function from `setof int4` to `int4`
+       ╰ help: drop the existing function first, then create it again
+    error: cannot change the return type of function `p` from `setof int4` to `int4`
        ╭▸ 
     15 │ create or replace function p(a int) returns int language sql as 'select 2';
        │                                     ━━━━━━━━━━━
        │
-       ╰ hint: drop the existing function first, then create it again
+       ╰ help: drop the existing function first, then create it again
     ");
 }
 
@@ -1750,13 +1764,13 @@ select percentile_cont('x') within group (order by 1);
     5 │ select f('1'), f('x'), f(1, 'nope'), f(b => 'x', a => '2');
       │                             ━━━━━━
       │
-      ╰ hint: expected one of `true`, `false`, `yes`, `no`, `on`, `off`, `1`, or `0`
+      ╰ note: expected one of `true`, `false`, `yes`, `no`, `on`, `off`, `1`, or `0`
     error: invalid input value `x` for type `bool`
       ╭▸ 
     5 │ select f('1'), f('x'), f(1, 'nope'), f(b => 'x', a => '2');
       │                                             ━━━
       │
-      ╰ hint: expected one of `true`, `false`, `yes`, `no`, `on`, `off`, `1`, or `0`
+      ╰ note: expected one of `true`, `false`, `yes`, `no`, `on`, `off`, `1`, or `0`
     error: invalid input value `x` for type `int4`
       ╭▸ 
     6 │ select make_date(2020, 'x', 1), sqrt('x'), round(1.5, 'x'), length('x');
@@ -1787,7 +1801,7 @@ create table onek (unique2 int);
 create function f(t onek) returns int as $$ select t.unique2; $$ language sql;
 create function g(t onek) returns int as $$ select t.nope; $$ language sql;
 "), @"
-    error: column `nope` does not exist
+    error: cannot find column `nope`
       ╭▸ 
     4 │ create function g(t onek) returns int as $$ select t.nope; $$ language sql;
       ╰╴                                                     ━━━━
@@ -1826,19 +1840,19 @@ create function u(b int) returns int
   language sql
   as 'select 1';
 "), @"
-    error: procedure `p` is not unique
+    error: procedure `p` is ambiguous
        ╭▸ 
     11 │ drop procedure p(int, int);
        ╰╴               ━
-    error: procedure `p(int4, int4)` does not exist
+    error: cannot find procedure `p(int4, int4)`
        ╭▸ 
     14 │ drop procedure p(int, int);
        ╰╴               ━
-    error: procedure `r(int4, int4)` does not exist
+    error: cannot find procedure `r(int4, int4)`
        ╭▸ 
     22 │ drop procedure r(in int, in int);
        ╰╴               ━
-    error: function `u` already exists with same argument types
+    error: function `u` with the same argument types already exists
        ╭▸ 
     27 │ create function u(b int) returns int
        ╰╴                ━
@@ -1861,11 +1875,11 @@ drop routine if exists foo(no_such_type);
 drop function foo(no_such_type);
 alter function foo(no_such_type) immutable;
 "), @"
-    error: type `no_such_type` does not exist
+    error: cannot find type `no_such_type`
        ╭▸ 
     12 │ drop function foo(no_such_type);
        ╰╴                  ━━━━━━━━━━━━
-    error: type `no_such_type` does not exist
+    error: cannot find type `no_such_type`
        ╭▸ 
     13 │ alter function foo(no_such_type) immutable;
        ╰╴                   ━━━━━━━━━━━━
@@ -1925,26 +1939,41 @@ create or replace procedure w(in b int, out a int)
   as 'select 1';
 call w(1, null);
 "), @"
-    error: procedure `p` is not unique
+    error: procedure `p` is ambiguous
       ╭▸ 
     8 │ call p(null, 1);
-      ╰╴     ━
-    error: procedure `p` is not unique
+      │      ━
+      │
+      ├ note: candidate `p(out int4, int4)`
+      ╰ note: candidate `p(int4, int4)`
+    error: procedure `p` is ambiguous
       ╭▸ 
     9 │ call p(1, 1);
-      ╰╴     ━
-    error: procedure `p` is not unique
+      │      ━
+      │
+      ├ note: candidate `p(out int4, int4)`
+      ╰ note: candidate `p(int4, int4)`
+    error: procedure `p` is ambiguous
        ╭▸ 
     10 │ call p(a => 1, b => 1);
-       ╰╴     ━
-    error: procedure `q` is not unique
+       │      ━
+       │
+       ├ note: candidate `p(out int4, int4)`
+       ╰ note: candidate `p(int4, int4)`
+    error: procedure `q` is ambiguous
        ╭▸ 
     17 │ call q(null, 1);
-       ╰╴     ━
-    error: procedure `u` is not unique
+       │      ━
+       │
+       ├ note: candidate `q(out int4, int4)`
+       ╰ note: candidate `q(int4, int4)`
+    error: procedure `u` is ambiguous
        ╭▸ 
     43 │ call u(1, 1);
-       ╰╴     ━
+       │      ━
+       │
+       ├ note: candidate `u(inout int4, int4)`
+       ╰ note: candidate `u(inout int4, out int4)`
     ");
 }
 
@@ -1979,7 +2008,7 @@ create function "normalize"(int, int) returns int
 select zz.normalize(1), "normalize"(1), "normalize"(1, 2);
 select normalize(1);
 "#), @"
-    error: function `normalize` does not exist
+    error: cannot find function `normalize`
        ╭▸ 
     11 │ select normalize(1);
        ╰╴       ━━━━━━━━━
@@ -2018,7 +2047,7 @@ create function equipment_named_bad(hobby ht) returns setof equipment
   select * from equipment eq where eq.hobby = equipment_named_bad.hobby.nosuch
 $$;
 "), @"
-    error: column `nosuch` does not exist
+    error: cannot find column `nosuch`
        ╭▸ 
     17 │   select * from equipment eq where eq.hobby = equipment_named_bad.hobby.nosuch
        ╰╴                                                                        ━━━━━━
@@ -2075,27 +2104,27 @@ create function f9() returns int
   language sql
   as 'select a from t';
 "), @"
-    error: relation `t` does not exist
+    error: cannot find relation `t`
       ╭▸ 
     8 │   return (select a from t);
       ╰╴                        ━
-    error: relation `t` does not exist
+    error: cannot find relation `t`
        ╭▸ 
     16 │   as 'select a from t';
        ╰╴                    ━
-    error: relation `t` does not exist
+    error: cannot find relation `t`
        ╭▸ 
     26 │   as 'select a from t';
        ╰╴                    ━
-    error: relation `t` does not exist
+    error: cannot find relation `t`
        ╭▸ 
     31 │   as 'select a from t';
        ╰╴                    ━
-    error: relation `t` does not exist
+    error: cannot find relation `t`
        ╭▸ 
     38 │   as 'select a from t';
        ╰╴                    ━
-    error: relation `t` does not exist
+    error: cannot find relation `t`
        ╭▸ 
     47 │   as 'select a from t';
        ╰╴                    ━

@@ -250,11 +250,11 @@ SOURCE_FILE
         SEMICOLON ";"
   WHITESPACE "\n"
 ---
-error[syntax-error]: expected `,`
+error[syntax-error]: expected `,`, found `c`
   ╭▸ 
 2 │ insert into t (a, b c)
   ╰╴                   ━
-error[syntax-error]: expected a column, found `,`
+error[syntax-error]: expected column, found `,`
   ╭▸ 
 7 │ insert into t (a,,c,)
   ╰╴                 ━
@@ -262,7 +262,7 @@ error[syntax-error]: unexpected trailing `,`
   ╭▸ 
 7 │ insert into t (a,,c,)
   ╰╴                   ━
-error[syntax-error]: expected `,`
+error[syntax-error]: expected `,`, found `6`
    ╭▸ 
 13 │   values (4, 5  6,)
    ╰╴              ━
@@ -274,43 +274,43 @@ error[syntax-error]: `without overlaps` is only allowed in `primary key` and `un
    ╭▸ 
 17 │ insert into t (a without overlaps) values (1);
    ╰╴                 ━
-error[syntax-error]: expected `(`
+error[syntax-error]: expected `(`, found `insert`
    ╭▸ 
 21 │ insert into t overriding system value default values;
    ╰╴━
-error[syntax-error]: expected `(`
+error[syntax-error]: expected `(`, found `into`
    ╭▸ 
 21 │ insert into t overriding system value default values;
    ╰╴       ━
-error[syntax-error]: expected `(`
+error[syntax-error]: expected `(`, found `t`
    ╭▸ 
 21 │ insert into t overriding system value default values;
    ╰╴            ━
-error[syntax-error]: expected `(`
+error[syntax-error]: expected `(`, found `overriding`
    ╭▸ 
 21 │ insert into t overriding system value default values;
    ╰╴              ━
-error[syntax-error]: expected `(`
+error[syntax-error]: expected `(`, found `system`
    ╭▸ 
 21 │ insert into t overriding system value default values;
    ╰╴                         ━
-error[syntax-error]: expected `(`
+error[syntax-error]: expected `(`, found `value`
    ╭▸ 
 21 │ insert into t overriding system value default values;
    ╰╴                                ━
-error[syntax-error]: expected `(`
+error[syntax-error]: expected `(`, found `default`
    ╭▸ 
 21 │ insert into t overriding system value default values;
    ╰╴                                      ━
-error[syntax-error]: expected `(`
+error[syntax-error]: expected `(`, found `values`
    ╭▸ 
 21 │ insert into t overriding system value default values;
    ╰╴                                              ━
-error[syntax-error]: expected `(`
+error[syntax-error]: expected `(`, found `;`
    ╭▸ 
 21 │ insert into t overriding system value default values;
    ╰╴                                                    ━
-error[syntax-error]: expected row list
+error[syntax-error]: expected row, found end of file
    ╭▸ 
 21 │ insert into t overriding system value default values;
    ╰╴                                                     ━

@@ -16,47 +16,47 @@ alter tablespace ts10 set (seq_page_cost = 1);
 drop tablespace ts11;
 drop tablespace if exists ts12;
 "), @"
-    error: tablespace `ts2` does not exist
+    error: cannot find tablespace `ts2`
       ╭▸ 
     2 │ create table t (a int, b int, unique (a) using index tablespace ts2) tablespace ts1;
       ╰╴                                                                ━━━
-    error: tablespace `ts1` does not exist
+    error: cannot find tablespace `ts1`
       ╭▸ 
     2 │ create table t (a int, b int, unique (a) using index tablespace ts2) tablespace ts1;
       ╰╴                                                                                ━━━
-    error: tablespace `ts3` does not exist
+    error: cannot find tablespace `ts3`
       ╭▸ 
     3 │ create index i on t (b) tablespace ts3;
       ╰╴                                   ━━━
-    error: tablespace `ts4` does not exist
+    error: cannot find tablespace `ts4`
       ╭▸ 
     4 │ alter table t set tablespace ts4;
       ╰╴                             ━━━
-    error: tablespace `ts5` does not exist
+    error: cannot find tablespace `ts5`
       ╭▸ 
     5 │ alter index i set tablespace ts5;
       ╰╴                             ━━━
-    error: tablespace `ts6` does not exist
+    error: cannot find tablespace `ts6`
       ╭▸ 
     6 │ alter table all in tablespace ts6 set tablespace ts7;
       ╰╴                              ━━━
-    error: tablespace `ts7` does not exist
+    error: cannot find tablespace `ts7`
       ╭▸ 
     6 │ alter table all in tablespace ts6 set tablespace ts7;
       ╰╴                                                 ━━━
-    error: tablespace `ts8` does not exist
+    error: cannot find tablespace `ts8`
       ╭▸ 
     7 │ reindex (tablespace ts8) table t;
       ╰╴                    ━━━
-    error: tablespace `ts9` does not exist
+    error: cannot find tablespace `ts9`
       ╭▸ 
     8 │ create table u tablespace ts9 as select 1;
       ╰╴                          ━━━
-    error: tablespace `ts10` does not exist
+    error: cannot find tablespace `ts10`
       ╭▸ 
     9 │ alter tablespace ts10 set (seq_page_cost = 1);
       ╰╴                 ━━━━
-    error: tablespace `ts11` does not exist
+    error: cannot find tablespace `ts11`
        ╭▸ 
     10 │ drop tablespace ts11;
        ╰╴                ━━━━
@@ -73,7 +73,7 @@ alter table t set tablespace pg_global;
 drop tablespace ts;
 create table u (a int) tablespace ts;
 "), @"
-    error: tablespace `ts` does not exist
+    error: cannot find tablespace `ts`
       ╭▸ 
     7 │ create table u (a int) tablespace ts;
       ╰╴                                  ━━
@@ -115,7 +115,7 @@ rollback;
 create table v (a int) tablespace ts2;
 create table w (a int) tablespace ts3;
 "), @"
-    error: tablespace `ts` does not exist
+    error: cannot find tablespace `ts`
       ╭▸ 
     5 │ create table t (a int) tablespace ts;
       ╰╴                                  ━━
@@ -123,11 +123,11 @@ create table w (a int) tablespace ts3;
       ╭▸ 
     7 │ alter tablespace ts2 rename to other;
       ╰╴                               ━━━━━
-    error: tablespace `nope` does not exist
+    error: cannot find tablespace `nope`
       ╭▸ 
     8 │ alter tablespace nope rename to x;
       ╰╴                 ━━━━
-    error: tablespace `ts3` does not exist
+    error: cannot find tablespace `ts3`
        ╭▸ 
     13 │ create table w (a int) tablespace ts3;
        ╰╴                                  ━━━

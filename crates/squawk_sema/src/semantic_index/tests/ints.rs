@@ -36,19 +36,19 @@ select '32768'::int2, '-2147483649'::int4, '9223372036854775808'::int8;
     2 │ select '32768'::int2, '-2147483649'::int4, '9223372036854775808'::int8;
       │        ━━━━━━━
       │
-      ╰ hint: `int2` values range from `-32768` to `32767`
+      ╰ note: `int2` values range from -32768 to 32767
     error: value `-2147483649` is out of range for type `int4`
       ╭▸ 
     2 │ select '32768'::int2, '-2147483649'::int4, '9223372036854775808'::int8;
       │                       ━━━━━━━━━━━━━
       │
-      ╰ hint: `int4` values range from `-2147483648` to `2147483647`
+      ╰ note: `int4` values range from -2147483648 to 2147483647
     error: value `9223372036854775808` is out of range for type `int8`
       ╭▸ 
     2 │ select '32768'::int2, '-2147483649'::int4, '9223372036854775808'::int8;
       │                                            ━━━━━━━━━━━━━━━━━━━━━
       │
-      ╰ hint: `int8` values range from `-9223372036854775808` to `9223372036854775807`
+      ╰ note: `int8` values range from -9223372036854775808 to 9223372036854775807
     ");
 }
 
@@ -67,7 +67,7 @@ select * from t where a = 'x' or a in ('0x10', '40000');
     3 │ select * from t where a = 'x' or a in ('0x10', '40000');
       │                                                ━━━━━━━
       │
-      ╰ hint: `int2` values range from `-32768` to `32767`
+      ╰ note: `int2` values range from -32768 to 32767
     ");
 }
 
@@ -92,7 +92,7 @@ select 1 fetch first '99999999999999999999' rows only;
     5 │ select 1 fetch first '99999999999999999999' rows only;
       │                      ━━━━━━━━━━━━━━━━━━━━━━
       │
-      ╰ hint: `int8` values range from `-9223372036854775808` to `9223372036854775807`
+      ╰ note: `int8` values range from -9223372036854775808 to 9223372036854775807
     ");
 }
 
@@ -105,11 +105,11 @@ select '[]'::jsonb -> -(2147483648);
 select '[]'::jsonb -> 2147483648;
 select pg_catalog.int8send(-9223372036854775808);
 "), @"
-    error: operator `jsonb -> int8` does not exist
+    error: cannot find operator `jsonb -> int8`
       ╭▸ 
     5 │ select '[]'::jsonb -> 2147483648;
       │                    ━━
       │
-      ╰ hint: consider adding explicit type casts
+      ╰ help: consider adding explicit type casts
     ");
 }

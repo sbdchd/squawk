@@ -134,15 +134,15 @@ error[syntax-error]: expected command, found `null`
   ╭▸ 
 8 │ set time zone null;
   ╰╴              ━
-error[syntax-error]: expected config value after comma
+error[syntax-error]: expected config value after `,`, found `;`
    ╭▸ 
 11 │ set s='',F,'''',;
    ╰╴                ━
-error[syntax-error]: expected config value after comma
+error[syntax-error]: expected config value after `,`, found `;`
    ╭▸ 
 13 │ set c='',;
    ╰╴         ━
-error[syntax-error]: expected config value after comma
+error[syntax-error]: expected config value after `,`, found end of file
    ╭▸ 
 15 │ set m=2,
    ╰╴        ━
