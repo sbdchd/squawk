@@ -546,7 +546,7 @@ error[syntax-error]: expected new line or comma between string literals
    ╭▸ 
 33 │ select e'foo' 'bar' 'buzz';
    ╰╴                   ━
-error[syntax-error]: incomplete unicode escape
+error[syntax-error]: incomplete Unicode escape
    ╭▸ 
 35 │ '\u00';
    │  ━━━━
@@ -576,7 +576,7 @@ error[syntax-error]: expected new line or comma between string literals
    ╭▸ 
 41 │ select u&'foo' 'bar' 'buzz';
    ╰╴                    ━
-error[syntax-error]: incomplete unicode escape
+error[syntax-error]: incomplete Unicode escape
    ╭▸ 
 43 │ '\010';
    │  ━━━━
@@ -606,7 +606,7 @@ error[syntax-error]: expected new line or comma between string literals
    ╭▸ 
 49 │ select b'10' '10' '11';
    ╰╴                 ━
-error[syntax-error]: "2" is not a valid binary digit
+error[syntax-error]: invalid digit `2` in bit string literal
    ╭▸ 
 51 │ '20';
    ╰╴ ━
@@ -634,7 +634,7 @@ error[syntax-error]: expected new line or comma between string literals
    ╭▸ 
 57 │ select x'1F' 'F0' '11';
    ╰╴                 ━
-error[syntax-error]: "G" is not a valid hexadecimal digit
+error[syntax-error]: invalid digit `G` in hexadecimal string literal
    ╭▸ 
 59 │ 'G0';
    ╰╴ ━

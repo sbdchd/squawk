@@ -675,35 +675,35 @@ error[syntax-error]: `into` is only allowed on first `select` of `union`/`inters
    ╭▸ 
 12 │ select 1 union ((select 2 into x) union select 3);
    ╰╴                 ━━━━━━━━━━━━━━━
-error[syntax-error]: `select ... into` is not allowed here
+error[syntax-error]: `select ... into` is only allowed in a top-level `select`
    ╭▸ 
 15 │ with t as (select 1 a into t) select * from t;
    ╰╴           ━━━━━━━━━━━━━━━━━
-error[syntax-error]: `select ... into` is not allowed here
+error[syntax-error]: `select ... into` is only allowed in a top-level `select`
    ╭▸ 
 16 │ with t as (select 1 into x union select 2) select * from t;
    ╰╴           ━━━━━━━━━━━━━━━
-error[syntax-error]: `select ... into` is not allowed here
+error[syntax-error]: `select ... into` is only allowed in a top-level `select`
    ╭▸ 
 20 │   where a in (select 1 a into t);
    ╰╴              ━━━━━━━━━━━━━━━━━
-error[syntax-error]: `select ... into` is not allowed here
+error[syntax-error]: `select ... into` is only allowed in a top-level `select`
    ╭▸ 
 21 │ select json_array(select into t from u);
    ╰╴                  ━━━━━━━━━━━━━━━━━━━━
-error[syntax-error]: `select ... into` is not allowed here
+error[syntax-error]: `select ... into` is only allowed in a top-level `select`
    ╭▸ 
 24 │ insert into x select 1 into t;
    ╰╴              ━━━━━━━━━━━━━━━
-error[syntax-error]: `select ... into` is not allowed here
+error[syntax-error]: `select ... into` is only allowed in a top-level `select`
    ╭▸ 
 27 │ declare c cursor for select 1 into t;
    ╰╴                     ━━━━━━━━━━━━━━━
-error[syntax-error]: `select ... into` is not allowed here
+error[syntax-error]: `select ... into` is only allowed in a top-level `select`
    ╭▸ 
 30 │ create table k as select 1 into t;
    ╰╴                  ━━━━━━━━━━━━━━━
-error[syntax-error]: `select ... into` is not allowed here
+error[syntax-error]: `select ... into` is only allowed in a top-level `select`
    ╭▸ 
 33 │ create view k as select 1 into t;
    ╰╴                 ━━━━━━━━━━━━━━━

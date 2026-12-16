@@ -201,11 +201,11 @@ error[syntax-error]: missing semicolon after block
    ╭▸ 
 14 │   end inner
    ╰╴           ━
-error[syntax-error]: expected a condition, found `or`
+error[syntax-error]: expected condition, found `or`
    ╭▸ 
 22 │   when division_by_zero or then
    ╰╴                        ━
-error[syntax-error]: duplicate declaration of `a`
+error[syntax-error]: `a` declared more than once
    ╭▸ 
 30 │   a text;
    ╰╴  ━

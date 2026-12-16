@@ -82,51 +82,51 @@ SOURCE_FILE
     SEMICOLON ";"
   WHITESPACE "\n"
 ---
-error[syntax-error]: expected join type
+error[syntax-error]: expected join type, found `;`
   ╭▸ 
 2 │ merge into t using u natural;
   ╰╴                            ━
-error[syntax-error]: expected a table, subquery, or function call
+error[syntax-error]: expected table, subquery, or function call, found `;`
   ╭▸ 
 2 │ merge into t using u natural;
   ╰╴                            ━
-error[syntax-error]: expected on clause
+error[syntax-error]: expected `on` clause, found `;`
   ╭▸ 
 2 │ merge into t using u natural;
   ╰╴                            ━
-error[syntax-error]: expected `when`
+error[syntax-error]: expected `when`, found `;`
   ╭▸ 
 2 │ merge into t using u natural;
   ╰╴                            ━
-error[syntax-error]: expected `matched` or `not matched`
+error[syntax-error]: expected `matched` or `not matched`, found `;`
   ╭▸ 
 2 │ merge into t using u natural;
   ╰╴                            ━
-error[syntax-error]: expected `then`
+error[syntax-error]: expected `then`, found `;`
   ╭▸ 
 2 │ merge into t using u natural;
   ╰╴                            ━
-error[syntax-error]: expected `insert`, `update`, `delete`, or `do nothing`
+error[syntax-error]: expected `insert`, `update`, `delete`, or `do nothing`, found `;`
   ╭▸ 
 2 │ merge into t using u natural;
   ╰╴                            ━
-error[syntax-error]: expected join type
+error[syntax-error]: expected join type, found `;`
   ╭▸ 
 3 │ select * from a natural;
   ╰╴                       ━
-error[syntax-error]: expected a table, subquery, or function call
+error[syntax-error]: expected table, subquery, or function call, found `;`
   ╭▸ 
 3 │ select * from a natural;
   ╰╴                       ━
-error[syntax-error]: expected a table, subquery, or function call
+error[syntax-error]: expected table, subquery, or function call, found `natural`
   ╭▸ 
 4 │ select * from a join natural;
   ╰╴                    ━
-error[syntax-error]: expected join type
+error[syntax-error]: expected join type, found `;`
   ╭▸ 
 4 │ select * from a join natural;
   ╰╴                            ━
-error[syntax-error]: expected a table, subquery, or function call
+error[syntax-error]: expected table, subquery, or function call, found `;`
   ╭▸ 
 4 │ select * from a join natural;
   ╰╴                            ━

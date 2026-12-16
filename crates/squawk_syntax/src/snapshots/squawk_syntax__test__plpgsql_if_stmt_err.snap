@@ -170,11 +170,11 @@ PLPGSQL@0..248
     END_KW@244..247 "end"
   WHITESPACE@247..248 "\n"
 
-error[syntax-error]: expected `then`
+error[syntax-error]: expected `then`, found `;`
   ╭▸ 
 4 │     null;
   ╰╴        ━
-error[syntax-error]: expected a statement, found `;`
+error[syntax-error]: expected statement, found `;`
   ╭▸ 
 4 │     null;
   ╰╴        ━

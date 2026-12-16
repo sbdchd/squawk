@@ -78,31 +78,31 @@ SOURCE_FILE@0..120
     SEMICOLON@118..119 ";"
   WHITESPACE@119..120 "\n"
 
-error[syntax-error]: "2" is not a valid binary digit
+error[syntax-error]: invalid digit `2` in bit string literal
   ╭▸ 
 7 │ select b'012';
   ╰╴           ━
-error[syntax-error]: "A" is not a valid binary digit
+error[syntax-error]: invalid digit `A` in bit string literal
   ╭▸ 
 8 │ select b'01A';
   ╰╴           ━
-error[syntax-error]: " " is not a valid binary digit
+error[syntax-error]: invalid digit ` ` in bit string literal
   ╭▸ 
 9 │ select b'0 1';
   ╰╴          ━
-error[syntax-error]: "2" is not a valid binary digit
+error[syntax-error]: invalid digit `2` in bit string literal
    ╭▸ 
 10 │ select B'2345';
    ╰╴         ━
-error[syntax-error]: "3" is not a valid binary digit
+error[syntax-error]: invalid digit `3` in bit string literal
    ╭▸ 
 10 │ select B'2345';
    ╰╴          ━
-error[syntax-error]: "4" is not a valid binary digit
+error[syntax-error]: invalid digit `4` in bit string literal
    ╭▸ 
 10 │ select B'2345';
    ╰╴           ━
-error[syntax-error]: "5" is not a valid binary digit
+error[syntax-error]: invalid digit `5` in bit string literal
    ╭▸ 
 10 │ select B'2345';
    ╰╴            ━

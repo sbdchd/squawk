@@ -81,15 +81,15 @@ SOURCE_FILE
     SEMICOLON ";"
   WHITESPACE "\n"
 ---
-error[syntax-error]: expected `set statistics`
+error[syntax-error]: expected `set statistics`, found `owner`
   ╭▸ 
 2 │ alter statistics if exists s owner to u;
   ╰╴                            ━
-error[syntax-error]: expected `set statistics`
+error[syntax-error]: expected `set statistics`, found `rename`
   ╭▸ 
 3 │ alter statistics if exists s rename to n;
   ╰╴                            ━
-error[syntax-error]: expected `set statistics`
+error[syntax-error]: expected `set statistics`, found `set`
   ╭▸ 
 4 │ alter statistics if exists s set schema n;
   ╰╴                            ━

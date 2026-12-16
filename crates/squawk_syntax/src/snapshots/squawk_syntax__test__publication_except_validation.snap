@@ -72,7 +72,7 @@ error[syntax-error]: the first table in an `except` list must use the `table` ke
   ╭▸ 
 1 │ create publication p for all tables except (t1, table t2);
   ╰╴                                            ━━
-error[syntax-error]: expected a table relation name
+error[syntax-error]: expected table relation name
   ╭▸ 
 2 │ create publication p for all tables except (table);
   ╰╴                                            ━━━━━

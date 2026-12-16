@@ -11,7 +11,7 @@ SOURCE_FILE
     SEMICOLON ";"
   WHITESPACE "\n"
 ---
-error[syntax-error]: expected a string literal without a prefix
+error[syntax-error]: expected string literal without a prefix, found bit string literal
   ╭▸ 
 1 │ load B'101';
   ╰╴    ━

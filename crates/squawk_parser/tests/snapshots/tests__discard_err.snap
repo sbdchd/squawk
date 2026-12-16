@@ -8,7 +8,7 @@ SOURCE_FILE
     SEMICOLON ";"
   WHITESPACE "\n"
 ---
-error[syntax-error]: expected `all`, `plans`, `sequences`, or `temp`
+error[syntax-error]: expected `all`, `plans`, `sequences`, or `temp`, found `;`
   ╭▸ 
 1 │ discard;
   ╰╴       ━

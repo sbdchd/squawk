@@ -139,19 +139,19 @@ PLPGSQL@0..168
     END_KW@164..167 "end"
   WHITESPACE@167..168 "\n"
 
-error[syntax-error]: expected a table, subquery, or function call, found `;`
+error[syntax-error]: expected table, subquery, or function call, found `;`
   ╭▸ 
 3 │   perform from;
   ╰╴              ━
-error[syntax-error]: `select ... into` is not allowed here
+error[syntax-error]: `select ... into` is only allowed in a top-level `select`
   ╭▸ 
 4 │   perform 1 into x;
   ╰╴  ━━━━━━━━━━━━━━━━
-error[syntax-error]: `select ... into` is not allowed here
+error[syntax-error]: `select ... into` is only allowed in a top-level `select`
   ╭▸ 
 5 │   perform 1 into strict x;
   ╰╴  ━━━━━━━━━━━━━━━━━━━━━
-error[syntax-error]: expected `;`
+error[syntax-error]: expected `;`, found identifier
   ╭▸ 
 5 │   perform 1 into strict x;
   ╰╴                       ━
@@ -159,19 +159,19 @@ error[syntax-error]: expected command, found identifier
   ╭▸ 
 5 │   perform 1 into strict x;
   ╰╴                        ━
-error[syntax-error]: expected `;`
+error[syntax-error]: expected `;`, found `with`
   ╭▸ 
 6 │   perform with x as (select 1) select * from x;
   ╰╴         ━
-error[syntax-error]: expected an expression, found `table`
+error[syntax-error]: expected expression, found `table`
   ╭▸ 
 7 │   perform table onecol;
   ╰╴          ━
-error[syntax-error]: expected an expression, found identifier
+error[syntax-error]: expected expression, found identifier
   ╭▸ 
 7 │   perform table onecol;
   ╰╴               ━
-error[syntax-error]: expected `;`
+error[syntax-error]: expected `;`, found identifier
   ╭▸ 
 7 │   perform table onecol;
   ╰╴               ━
@@ -179,7 +179,7 @@ error[syntax-error]: expected command, found identifier
   ╭▸ 
 7 │   perform table onecol;
   ╰╴                ━
-error[syntax-error]: `values` is not a valid function name
+error[syntax-error]: invalid function name `values`
   ╭▸ 
 8 │   perform values (1);
   ╰╴          ━━━━━━

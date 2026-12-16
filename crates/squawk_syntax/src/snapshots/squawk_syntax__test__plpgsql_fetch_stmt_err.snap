@@ -207,11 +207,11 @@ error[syntax-error]: expected `into`, found `;`
   ╭▸ 
 6 │   fetch c;
   ╰╴         ━
-error[syntax-error]: expected `from` or `in`
+error[syntax-error]: expected `from` or `in`, found identifier
   ╭▸ 
 7 │   fetch next c into x;
   ╰╴            ━
-error[syntax-error]: expected an `into` target, found `;`
+error[syntax-error]: expected `into` target, found `;`
   ╭▸ 
 8 │   fetch c into;
   ╰╴              ━

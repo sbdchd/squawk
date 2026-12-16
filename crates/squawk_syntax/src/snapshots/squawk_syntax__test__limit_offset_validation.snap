@@ -172,27 +172,27 @@ SOURCE_FILE@0..221
     SEMICOLON@219..220 ";"
   WHITESPACE@220..221 "\n"
 
-error[syntax-error]: multiple `limit` clauses aren't allowed
+error[syntax-error]: multiple `limit` clauses are not allowed
   ╭▸ 
 1 │ select 1 limit 1 limit 2;
   ╰╴                 ━━━━━━━
-error[syntax-error]: multiple `offset` clauses aren't allowed
+error[syntax-error]: multiple `offset` clauses are not allowed
   ╭▸ 
 3 │ select 1 offset 1 offset 2;
   ╰╴                  ━━━━━━━━
-error[syntax-error]: multiple `limit` clauses aren't allowed
+error[syntax-error]: multiple `limit` clauses are not allowed
   ╭▸ 
 5 │ select 1 limit 1 offset 1 fetch first 1 row only;
   ╰╴                          ━━━━━━━━━━━━━━━━━━━━━━
-error[syntax-error]: multiple `limit` clauses aren't allowed
+error[syntax-error]: multiple `limit` clauses are not allowed
   ╭▸ 
 7 │ select 1 fetch first 1 row only limit 1;
   ╰╴                                ━━━━━━━
-error[syntax-error]: multiple `limit` clauses aren't allowed
+error[syntax-error]: multiple `limit` clauses are not allowed
   ╭▸ 
 9 │ (select 1) limit 1 limit 2;
   ╰╴                   ━━━━━━━
-error[syntax-error]: multiple `offset` clauses aren't allowed
+error[syntax-error]: multiple `offset` clauses are not allowed
    ╭▸ 
 11 │ select 1 union select 2 offset 1 offset 2;
    ╰╴                                 ━━━━━━━━

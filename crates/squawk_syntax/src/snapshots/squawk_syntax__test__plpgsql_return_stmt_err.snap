@@ -164,19 +164,19 @@ error[syntax-error]: array missing `array` keyword
   ╭▸ 
 5 │   return next[1];
   ╰╴             ━
-error[syntax-error]: expected a query
+error[syntax-error]: expected query, found `;`
   ╭▸ 
 6 │   return query;
   ╰╴              ━
-error[syntax-error]: expected an expression
+error[syntax-error]: expected expression, found `;`
   ╭▸ 
 7 │   return query execute;
   ╰╴                      ━
-error[syntax-error]: expected an expression
+error[syntax-error]: expected expression, found `;`
   ╭▸ 
 8 │   return query execute 'select 1' using;
   ╰╴                                       ━
-error[syntax-error]: expected `;`
+error[syntax-error]: expected `;`, found `end`
   ╭▸ 
 9 │   return 1
   ╰╴          ━

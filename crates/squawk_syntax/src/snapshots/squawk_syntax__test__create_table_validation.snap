@@ -379,7 +379,7 @@ error[syntax-error]: this default expression needs parentheses
   │                                 ━━━━━━━━━━━
   │
   ╰ hint: wrap the expression in parentheses
-error[syntax-error]: unrecognized partitioning strategy `magic`
+error[syntax-error]: unknown partitioning strategy `magic`
   ╭▸ 
 9 │ create table t (a int) partition by magic (a);
   ╰╴                                    ━━━━━

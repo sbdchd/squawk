@@ -64,7 +64,7 @@ PLPGSQL@0..66
     END_KW@62..65 "end"
   WHITESPACE@65..66 "\n"
 
-error[syntax-error]: expected an expression
+error[syntax-error]: expected expression, found `;`
   ╭▸ 
 3 │   x := ;
   ╰╴      ━
@@ -72,15 +72,15 @@ error[syntax-error]: invalid operator
   ╭▸ 
 4 │   a[1 := 2;
   ╰╴       ━
-error[syntax-error]: expected `]`
+error[syntax-error]: expected `]`, found `;`
   ╭▸ 
 4 │   a[1 := 2;
   ╰╴          ━
-error[syntax-error]: expected `=`
+error[syntax-error]: expected `=`, found `;`
   ╭▸ 
 4 │   a[1 := 2;
   ╰╴          ━
-error[syntax-error]: expected an expression
+error[syntax-error]: expected expression, found `;`
   ╭▸ 
 4 │   a[1 := 2;
   ╰╴          ━
@@ -92,11 +92,11 @@ error[syntax-error]: expected `;`, found integer literal
   ╭▸ 
 5 │   x 1;
   ╰╴    ━
-error[syntax-error]: expected a statement, found `all`
+error[syntax-error]: expected statement, found `all`
   ╭▸ 
 6 │   all := 1;
   ╰╴  ━
-error[syntax-error]: expected a statement, found `select`
+error[syntax-error]: expected statement, found `select`
   ╭▸ 
 7 │   select := 1;
   ╰╴  ━

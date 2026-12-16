@@ -16,7 +16,7 @@ SOURCE_FILE@0..11
       COMMA@9..10 ","
   WHITESPACE@10..11 "\n"
 
-error[syntax-error]: expected table name after comma
+error[syntax-error]: expected table name after `,`, found end of file
   ╭▸ 
 1 │ ANALYZE v,
   ╰╴          ━

@@ -1287,11 +1287,11 @@ error[syntax-error]: missing select clause
   ╭▸ 
 6 │ from t;
   ╰╴━
-error[syntax-error]: expected a target after `select`
+error[syntax-error]: expected target after `select`
   ╭▸ 
 8 │ SELECT(o,select)WHERE''::r;
   ╰╴         ━━━━━━
-error[syntax-error]: a field or subscript can't follow this expression
+error[syntax-error]: a field or subscript cannot follow this expression
    ╭▸ 
 10 │ SELECT().n()FROM ONLY p();
    │       ━━
@@ -1301,7 +1301,7 @@ error[syntax-error]: expected at least one expression
    ╭▸ 
 10 │ SELECT().n()FROM ONLY p();
    ╰╴       ━
-error[syntax-error]: expected function name before argument list
+error[syntax-error]: expected function name before argument list, found `(`
    ╭▸ 
 10 │ SELECT().n()FROM ONLY p();
    ╰╴          ━
@@ -1317,7 +1317,7 @@ error[syntax-error]: subqueries in tuple expressions must be parenthesized
    ╭▸ 
 15 │ SELECT(o,select f);
    ╰╴         ━━━━━━━━
-error[syntax-error]: expected a target after `select`
+error[syntax-error]: expected target after `select`
    ╭▸ 
 17 │ select (select);
    ╰╴        ━━━━━━
@@ -1325,7 +1325,7 @@ error[syntax-error]: parentheses are not allowed
    ╭▸ 
 19 │ create view f as select from((select)a);
    ╰╴                            ━━━━━━━━━━━
-error[syntax-error]: A subquery alias must follow all closing parentheses
+error[syntax-error]: a subquery alias must follow all closing parentheses
    ╭▸ 
 19 │ create view f as select from((select)a);
    ╰╴                                     ━
@@ -1333,43 +1333,43 @@ error[syntax-error]: expected at least one expression
    ╭▸ 
 21 │ select () d;
    ╰╴        ━
-error[syntax-error]: expected path name
+error[syntax-error]: expected path name, found `as`
    ╭▸ 
 28 │ SELECT '' COLLATE AS t;
    ╰╴                  ━
-error[syntax-error]: expected at least one `group by` item
+error[syntax-error]: expected at least one `group by` item, found `;`
    ╭▸ 
 31 │ select group by;
    ╰╴               ━
-error[syntax-error]: expected a `group by` item after comma
+error[syntax-error]: expected `group by` item after `,`, found `having`
    ╭▸ 
 32 │ select 1 group by a, having true;
    ╰╴                    ━
-error[syntax-error]: expected a `group by` item after comma
+error[syntax-error]: expected `group by` item after `,`, found `)`
    ╭▸ 
 33 │ with q as (select 1 group by a,) select * from q;
    ╰╴                               ━
-error[syntax-error]: expected a `group by` item after comma
+error[syntax-error]: expected `group by` item after `,`, found `with`
    ╭▸ 
 34 │ create materialized view v as select 1 group by a, with data;
    ╰╴                                                  ━
-error[syntax-error]: expected a `group by` item after comma
+error[syntax-error]: expected `group by` item after `,`, found `;`
    ╭▸ 
 35 │ select 1 group by a,;
    ╰╴                    ━
-error[syntax-error]: expected an `order by` item after comma
+error[syntax-error]: expected `order by` item after `,`, found `;`
    ╭▸ 
 36 │ select 1 order by a,;
    ╰╴                    ━
-error[syntax-error]: expected a `group by` item after comma
+error[syntax-error]: expected `group by` item after `,`, found `order`
    ╭▸ 
 37 │ select group by a, order by;
    ╰╴                  ━
-error[syntax-error]: expected at least one `order by` item
+error[syntax-error]: expected at least one `order by` item, found `;`
    ╭▸ 
 37 │ select group by a, order by;
    ╰╴                           ━
-error[syntax-error]: expected an `order by` item after comma
+error[syntax-error]: expected `order by` item after `,`, found `select`
    ╭▸ 
 40 │ select 1 order by a,
    ╰╴                    ━
@@ -1377,37 +1377,37 @@ error[syntax-error]: missing semicolon between statements
    ╭▸ 
 40 │ select 1 order by a,
    ╰╴                    ━
-error[syntax-error]: expected an expression
+error[syntax-error]: expected expression
    ╭▸ 
 42 │ select json_serialize();
    ╰╴       ━━━━━━━━━━━━━━━━
-error[syntax-error]: unrecognized JSON encoding `utf99`
+error[syntax-error]: unknown JSON encoding `utf99`
    ╭▸ 
 44 │ select xmlserialize(document 'x' as text), convert_from('x', 'x'), json_serialize('{}' returning bytea format json encoding utf99);
    ╰╴                                                                                                                            ━━━━━
-error[syntax-error]: unrecognized JSON encoding `utf99`
+error[syntax-error]: unknown JSON encoding `utf99`
    ╭▸ 
 46 │ select json_object('a': 1 returning text format json encoding utf99);
    ╰╴                                                              ━━━━━
-error[syntax-error]: `order by` can't be used in the arguments with `within group`
+error[syntax-error]: `order by` cannot be used in the arguments with `within group`
    ╭▸ 
 48 │ select percentile_cont(0.5 order by x) within group (order by x) from t;
    ╰╴                           ━━━━━━━━━━
-error[syntax-error]: expected an alias
+error[syntax-error]: expected alias
    ╭▸ 
 50 │ select * from t as;
    ╰╴                ━━
-error[syntax-error]: a field or subscript can't follow this expression
+error[syntax-error]: a field or subscript cannot follow this expression
    ╭▸ 
 52 │ select current_date.f(1);
    │        ━━━━━━━━━━━━
    │
    ╰ hint: wrap the expression in parentheses
-error[syntax-error]: expected an alias
+error[syntax-error]: expected alias
    ╭▸ 
 54 │ select * from f() with ordinality as where (a, b);
    ╰╴                                  ━━
-error[syntax-error]: a field or subscript can't follow this expression
+error[syntax-error]: a field or subscript cannot follow this expression
    ╭▸ 
 56 │ select null[1] from t;
    │        ━━━━
@@ -1417,43 +1417,43 @@ error[syntax-error]: `cast` is a reserved keyword
    ╭▸ 
 58 │ select * from cast;
    ╰╴              ━━━━
-error[syntax-error]: a field or subscript can't follow this expression
+error[syntax-error]: a field or subscript cannot follow this expression
    ╭▸ 
 60 │ select ''[];
    │        ━━
    │
    ╰ hint: wrap the expression in parentheses
-error[syntax-error]: expected a subscript
+error[syntax-error]: expected subscript
    ╭▸ 
 60 │ select ''[];
    ╰╴       ━━━━
-error[syntax-error]: expected an alias
+error[syntax-error]: expected alias
    ╭▸ 
 62 │ select * from generate_series(1, 2) as (a);
    ╰╴                                    ━━━━━━
-error[syntax-error]: expected an alias
+error[syntax-error]: expected alias
    ╭▸ 
 64 │ select * from (values (1)) (x);
    ╰╴                           ━━━
-error[syntax-error]: expected a subscript
+error[syntax-error]: expected subscript
    ╭▸ 
 66 │ select a[] from t;
    ╰╴       ━━━
-error[syntax-error]: a field or subscript can't follow this expression
+error[syntax-error]: a field or subscript cannot follow this expression
    ╭▸ 
 68 │ select f().x;
    │        ━━━
    │
    ╰ hint: wrap the expression in parentheses
-error[syntax-error]: `coalesce` is not a valid type name
+error[syntax-error]: invalid type name `coalesce`
    ╭▸ 
 70 │ select 1::coalesce;
    ╰╴          ━━━━━━━━
-error[syntax-error]: `coalesce` is not a valid sampling method
+error[syntax-error]: unknown sampling method `coalesce`
    ╭▸ 
 72 │ select * from t tablesample coalesce (1);
    ╰╴                            ━━━━━━━━
-error[syntax-error]: `between` is not a valid type name
+error[syntax-error]: invalid type name `between`
    ╭▸ 
 74 │ select between '';
    ╰╴       ━━━━━━━
@@ -1477,27 +1477,27 @@ error[syntax-error]: expected at least one argument
    ╭▸ 
 84 │ select * from t tablesample system ();
    ╰╴                                   ━━
-error[syntax-error]: `precision` is not a valid type name
+error[syntax-error]: invalid type name `precision`
    ╭▸ 
 86 │ select 1::precision;
    ╰╴          ━━━━━━━━━
-error[syntax-error]: `exists` is not a valid type name
+error[syntax-error]: invalid type name `exists`
    ╭▸ 
 88 │ select * from json_table('{}', '$' columns (a exists path '$'));
    ╰╴                                              ━━━━━━
-error[syntax-error]: `json_object` is not a valid type name
+error[syntax-error]: invalid type name `json_object`
    ╭▸ 
 90 │ select json_object '{}';
    ╰╴       ━━━━━━━━━━━
-error[syntax-error]: `<=` can't be used as a prefix operator
+error[syntax-error]: `<=` cannot be used as a prefix operator
    ╭▸ 
 92 │ select <= n;
    ╰╴       ━━
-error[syntax-error]: `=>` can't be used as a prefix operator
+error[syntax-error]: `=>` cannot be used as a prefix operator
    ╭▸ 
 94 │ select f(=> 1);
    ╰╴         ━━
-error[syntax-error]: `similar to` can't be used with `any`
+error[syntax-error]: `similar to` cannot be used with `any`
    ╭▸ 
 96 │ select a similar to any (array['x']) from t;
    ╰╴                    ━━━

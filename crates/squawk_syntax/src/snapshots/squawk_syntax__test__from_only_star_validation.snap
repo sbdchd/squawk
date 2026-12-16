@@ -71,13 +71,13 @@ SOURCE_FILE@0..69
     SEMICOLON@67..68 ";"
   WHITESPACE@68..69 "\n"
 
-error[syntax-error]: `only` and `*` can't be used together
+error[syntax-error]: `only` and `*` cannot be used together
   ╭▸ 
 1 │ select * from only t *;
   │                      ━
   │
   ╰ hint: remove the `*`
-error[syntax-error]: `only` and `*` can't be used together
+error[syntax-error]: `only` and `*` cannot be used together
   ╭▸ 
 3 │ select * from t join only t * as u on true;
   │                             ━

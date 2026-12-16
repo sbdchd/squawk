@@ -226,11 +226,11 @@ error[syntax-error]: `not matched` can only `insert` or `do nothing`
   ╭▸ 
 3 │ merge into t using u on true when not matched then update set a = 1;
   ╰╴                                                  ━
-error[syntax-error]: expected a data source
+error[syntax-error]: expected data source, found `on`
   ╭▸ 
 5 │ merge into t using on true when matched then delete;
   ╰╴                  ━
-error[syntax-error]: `default values` can't follow a column list
+error[syntax-error]: `default values` cannot follow a column list
   ╭▸ 
 7 │ merge into t using u on t.id = u.id when not matched then insert (a, b, c) overriding user value default values;
   ╰╴                                                                                                ━

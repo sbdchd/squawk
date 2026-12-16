@@ -336,7 +336,7 @@ SOURCE_FILE@0..423
     SEMICOLON@421..422 ";"
   WHITESPACE@422..423 "\n"
 
-error[syntax-error]: missing comma
+error[syntax-error]: expected `,`, found identifier
   ╭▸ 
 2 │ select *c;
   ╰╴        ━

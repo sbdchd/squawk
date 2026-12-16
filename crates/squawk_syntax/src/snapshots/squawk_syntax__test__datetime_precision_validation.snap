@@ -114,27 +114,27 @@ SOURCE_FILE@0..181
     SEMICOLON@179..180 ";"
   WHITESPACE@180..181 "\n"
 
-error[syntax-error]: expected an integer precision
+error[syntax-error]: expected integer precision
   ╭▸ 
 1 │ select current_time(1.5);
   ╰╴                   ━━━━━
-error[syntax-error]: expected an integer precision
+error[syntax-error]: expected integer precision
   ╭▸ 
 3 │ select localtime('1');
   ╰╴                ━━━━━
-error[syntax-error]: expected an integer precision
+error[syntax-error]: expected integer precision
   ╭▸ 
 5 │ select current_timestamp(1 + 1);
   ╰╴                        ━━━━━━━
-error[syntax-error]: expected an integer precision
+error[syntax-error]: expected integer precision
   ╭▸ 
 7 │ select localtimestamp(null);
   ╰╴                     ━━━━━━
-error[syntax-error]: expected an integer precision
+error[syntax-error]: expected integer precision
   ╭▸ 
 9 │ select localtimestamp(-1);
   ╰╴                     ━━━━
-error[syntax-error]: expected an integer precision
+error[syntax-error]: expected integer precision
    ╭▸ 
 11 │ select current_timestamp(2147483648);
    ╰╴                        ━━━━━━━━━━━━

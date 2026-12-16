@@ -537,7 +537,7 @@ SOURCE_FILE@0..1059
     SEMICOLON@1057..1058 ";"
   WHITESPACE@1058..1059 "\n"
 
-error[syntax-error]: constraint triggers can't be `not valid`
+error[syntax-error]: constraint triggers cannot be `not valid`
   ╭▸ 
 1 │ create constraint trigger tr after insert on t not valid for each row execute function f();
   ╰╴                                               ━━━━━━━━━
@@ -565,11 +565,11 @@ error[syntax-error]: constraint triggers must be `after` triggers
   │                              ━━━━━━━━━━
   │
   ╰ hint: use `after`
-error[syntax-error]: constraint triggers can't use `or replace`
+error[syntax-error]: constraint triggers cannot use `or replace`
   ╭▸ 
 9 │ create or replace constraint trigger tr after insert on t for each row execute function f();
   ╰╴       ━━━━━━━━━━
-error[syntax-error]: constraint triggers can't use `referencing`
+error[syntax-error]: constraint triggers cannot use `referencing`
    ╭▸ 
 10 │ create constraint trigger tr after insert on t referencing new table as n for each row execute function f();
    ╰╴                                               ━━━━━━━━━━━━━━━━━━━━━━━━━━

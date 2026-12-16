@@ -39,11 +39,11 @@ error[syntax-error]: role name `none` is reserved
   ╭▸ 
 1 │ create role none;
   ╰╴            ━━━━
-error[syntax-error]: `current_user` can't be used as a role name
+error[syntax-error]: `current_user` cannot be used as a role name
   ╭▸ 
 3 │ create role current_user;
   ╰╴            ━━━━━━━━━━━━
-error[syntax-error]: unrecognized role option `foo`
+error[syntax-error]: unknown role option `foo`
   ╭▸ 
 5 │ create role superuser foo;
   ╰╴                      ━━━

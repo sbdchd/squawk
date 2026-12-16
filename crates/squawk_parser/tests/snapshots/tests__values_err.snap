@@ -76,15 +76,15 @@ error[syntax-error]: unexpected trailing `,`
   ╭▸ 
 3 │ values (1,) (1);
   ╰╴         ━
-error[syntax-error]: expected `,`
+error[syntax-error]: expected `,`, found `(`
   ╭▸ 
 3 │ values (1,) (1);
   ╰╴           ━
-error[syntax-error]: expected `(`
+error[syntax-error]: expected `(`, found `,`
   ╭▸ 
 6 │ values (1),, (2);
   ╰╴           ━
-error[syntax-error]: expected row after comma
+error[syntax-error]: expected row after `,`, found `order`
   ╭▸ 
 9 │ values (1), order by 1;
   ╰╴           ━

@@ -50,27 +50,27 @@ PLPGSQL@0..48
     END_KW@44..47 "end"
   WHITESPACE@47..48 "\n"
 
-error[syntax-error]: expected path name
+error[syntax-error]: expected path name, found `;`
   ╭▸ 
 3 │   call;
   ╰╴      ━
-error[syntax-error]: expected `(`
+error[syntax-error]: expected `(`, found `;`
   ╭▸ 
 3 │   call;
   ╰╴      ━
-error[syntax-error]: expected `;`
+error[syntax-error]: expected `;`, found `call`
   ╭▸ 
 4 │   call p1(1, 2)
   ╰╴               ━
-error[syntax-error]: expected `(`
+error[syntax-error]: expected `(`, found integer literal
   ╭▸ 
 5 │   call p2 1;
   ╰╴         ━
-error[syntax-error]: expected `;`
+error[syntax-error]: expected `;`, found integer literal
   ╭▸ 
 5 │   call p2 1;
   ╰╴         ━
-error[syntax-error]: expected a statement, found integer literal
+error[syntax-error]: expected statement, found integer literal
   ╭▸ 
 5 │   call p2 1;
   ╰╴          ━

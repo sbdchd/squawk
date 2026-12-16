@@ -111,7 +111,7 @@ fn validate_print_strict_params(
     let text = value.text();
     if text != "on" && text != "off" {
         acc.push(SyntaxError::new(
-            format!("unrecognized print_strict_params option {text}"),
+            format!("unknown `print_strict_params` option `{text}`"),
             value.syntax().text_range(),
         ));
     }
@@ -243,7 +243,7 @@ fn validate_duplicate_declarations(it: &ast::PlpgsqlDeclareSection, acc: &mut Ve
     for (i, text) in texts.iter().enumerate() {
         if texts[..i].contains(text) {
             acc.push(SyntaxError::new(
-                format!("duplicate declaration of `{text}`"),
+                format!("`{text}` declared more than once"),
                 names[i].syntax().text_range(),
             ));
         }
@@ -537,7 +537,7 @@ fn validate_for_variable(it: &ast::PlpgsqlForVariable, acc: &mut Vec<SyntaxError
         return;
     }
     acc.push(SyntaxError::new(
-        format!("expected a loop variable, found keyword `{}`", token.text()),
+        format!("expected loop variable, found keyword `{}`", token.text()),
         token.text_range(),
     ));
 }

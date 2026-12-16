@@ -243,83 +243,83 @@ SOURCE_FILE@0..519
     SEMICOLON@517..518 ";"
   WHITESPACE@518..519 "\n"
 
-error[syntax-error]: incomplete unicode escape
+error[syntax-error]: incomplete Unicode escape
   ╭▸ 
 8 │ select U&"\006";
   │           ━━━━
   │
   ╰ hint: expected 4 hex digits, like `\XXXX`
-error[syntax-error]: incomplete unicode escape
+error[syntax-error]: incomplete Unicode escape
   ╭▸ 
 9 │ select U&"\+0061";
   │           ━━━━━━
   │
   ╰ hint: expected 6 hex digits, like `\+XXXXXX`
-error[syntax-error]: incomplete unicode escape
+error[syntax-error]: incomplete Unicode escape
    ╭▸ 
 10 │ select U&"wrong: \06" UESCAPE '\';
    │                  ━━━
    │
    ╰ hint: expected 4 hex digits, like `\XXXX`
-error[syntax-error]: incomplete unicode escape
+error[syntax-error]: incomplete Unicode escape
    ╭▸ 
 11 │ select U&"wrong: !061" UESCAPE '!';
    │                  ━━━━
    │
    ╰ hint: expected 4 hex digits, like `!XXXX`
-error[syntax-error]: incomplete unicode escape
+error[syntax-error]: incomplete Unicode escape
    ╭▸ 
 12 │ select U&"many: \061 \+0061 \zzzz";
    │                 ━━━━
    │
    ╰ hint: expected 4 hex digits, like `\XXXX`
-error[syntax-error]: incomplete unicode escape
+error[syntax-error]: incomplete Unicode escape
    ╭▸ 
 12 │ select U&"many: \061 \+0061 \zzzz";
    │                      ━━━━━━
    │
    ╰ hint: expected 6 hex digits, like `\+XXXXXX`
-error[syntax-error]: invalid unicode escape sequence
+error[syntax-error]: invalid Unicode escape sequence
    ╭▸ 
 12 │ select U&"many: \061 \+0061 \zzzz";
    ╰╴                            ━━
-error[syntax-error]: invalid unicode surrogate pair
+error[syntax-error]: invalid Unicode surrogate pair
    ╭▸ 
 13 │ select U&"\D800\D801\DC00";
    ╰╴          ━━━━━━━━━━
-error[syntax-error]: invalid unicode surrogate pair
+error[syntax-error]: invalid Unicode surrogate pair
    ╭▸ 
 13 │ select U&"\D800\D801\DC00";
    ╰╴                    ━━━━━
-error[syntax-error]: invalid unicode escape sequence
+error[syntax-error]: invalid Unicode escape sequence
    ╭▸ 
 14 │ select U&" \";
    ╰╴           ━
-error[syntax-error]: invalid unicode escape character
+error[syntax-error]: invalid Unicode escape character
    ╭▸ 
 15 │ select U&"error" UESCAPE '';
    ╰╴                         ━━
-error[syntax-error]: invalid unicode escape character
+error[syntax-error]: invalid Unicode escape character
    ╭▸ 
 16 │ select U&"error" UESCAPE ' ';
    ╰╴                         ━━━
-error[syntax-error]: invalid unicode escape character
+error[syntax-error]: invalid Unicode escape character
    ╭▸ 
 17 │ select U&"error" UESCAPE '+';
    ╰╴                         ━━━
-error[syntax-error]: invalid unicode escape character
+error[syntax-error]: invalid Unicode escape character
    ╭▸ 
 18 │ select U&"error" UESCAPE 'A';
    ╰╴                         ━━━
-error[syntax-error]: invalid unicode escape character
+error[syntax-error]: invalid Unicode escape character
    ╭▸ 
 19 │ select U&"error" UESCAPE 'é';
    ╰╴                         ━━━
-error[syntax-error]: invalid unicode escape character
+error[syntax-error]: invalid Unicode escape character
    ╭▸ 
 20 │ select U&"error" UESCAPE 'foo';
    ╰╴                         ━━━━━
-error[syntax-error]: `uescape` can only follow a unicode escape identifier
+error[syntax-error]: `uescape` can only follow a Unicode escape identifier
    ╭▸ 
 21 │ select 2::U&"!"&"0"UESCAPE'';
    ╰╴                   ━━━━━━━

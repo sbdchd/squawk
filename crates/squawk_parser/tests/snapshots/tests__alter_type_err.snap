@@ -58,11 +58,11 @@ SOURCE_FILE
     SEMICOLON ";"
   WHITESPACE "\n"
 ---
-error[syntax-error]: the new name can't be schema-qualified
+error[syntax-error]: new name cannot be qualified
   ╭▸ 
 1 │ alter type t rename to s.t;
   ╰╴                      ━
-error[syntax-error]: expected `data`
+error[syntax-error]: expected `data`, found `type`
   ╭▸ 
 3 │ alter type t alter attribute b set type integer;
   ╰╴                                  ━

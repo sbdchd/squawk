@@ -622,151 +622,151 @@ SOURCE_FILE@0..703
     SEMICOLON@701..702 ";"
   WHITESPACE@702..703 "\n"
 
-error[syntax-error]: `between` is not a valid function name
+error[syntax-error]: invalid function name `between`
   ╭▸ 
 1 │ select between(1);
   ╰╴       ━━━━━━━
-error[syntax-error]: `bigint` is not a valid function name
+error[syntax-error]: invalid function name `bigint`
   ╭▸ 
 2 │ select bigint(1);
   ╰╴       ━━━━━━
-error[syntax-error]: `bit` is not a valid function name
+error[syntax-error]: invalid function name `bit`
   ╭▸ 
 3 │ select bit(1);
   ╰╴       ━━━
-error[syntax-error]: `boolean` is not a valid function name
+error[syntax-error]: invalid function name `boolean`
   ╭▸ 
 4 │ select boolean(1);
   ╰╴       ━━━━━━━
-error[syntax-error]: `char` is not a valid function name
+error[syntax-error]: invalid function name `char`
   ╭▸ 
 5 │ select char(1);
   ╰╴       ━━━━
-error[syntax-error]: `character` is not a valid function name
+error[syntax-error]: invalid function name `character`
   ╭▸ 
 6 │ select character(1);
   ╰╴       ━━━━━━━━━
-error[syntax-error]: `dec` is not a valid function name
+error[syntax-error]: invalid function name `dec`
   ╭▸ 
 7 │ select dec(1);
   ╰╴       ━━━
-error[syntax-error]: `decimal` is not a valid function name
+error[syntax-error]: invalid function name `decimal`
   ╭▸ 
 8 │ select decimal(1);
   ╰╴       ━━━━━━━
-error[syntax-error]: `float` is not a valid function name
+error[syntax-error]: invalid function name `float`
   ╭▸ 
 9 │ select float(1);
   ╰╴       ━━━━━
-error[syntax-error]: `inout` is not a valid function name
+error[syntax-error]: invalid function name `inout`
    ╭▸ 
 10 │ select inout(1);
    ╰╴       ━━━━━
-error[syntax-error]: `int` is not a valid function name
+error[syntax-error]: invalid function name `int`
    ╭▸ 
 11 │ select int(1);
    ╰╴       ━━━
-error[syntax-error]: `integer` is not a valid function name
+error[syntax-error]: invalid function name `integer`
    ╭▸ 
 12 │ select integer(1);
    ╰╴       ━━━━━━━
-error[syntax-error]: `json_table` is not a valid function name
+error[syntax-error]: invalid function name `json_table`
    ╭▸ 
 13 │ select json_table(1);
    ╰╴       ━━━━━━━━━━
-error[syntax-error]: `merge_action` takes no arguments
+error[syntax-error]: `merge_action` takes 0 arguments but 1 argument was supplied
    ╭▸ 
 14 │ select merge_action(1);
    ╰╴       ━━━━━━━━━━━━
-error[syntax-error]: `national` is not a valid function name
+error[syntax-error]: invalid function name `national`
    ╭▸ 
 15 │ select national(1);
    ╰╴       ━━━━━━━━
-error[syntax-error]: `nchar` is not a valid function name
+error[syntax-error]: invalid function name `nchar`
    ╭▸ 
 16 │ select nchar(1);
    ╰╴       ━━━━━
-error[syntax-error]: `none` is not a valid function name
+error[syntax-error]: invalid function name `none`
    ╭▸ 
 17 │ select none(1);
    ╰╴       ━━━━
-error[syntax-error]: `nullif` takes two arguments
+error[syntax-error]: `nullif` takes 2 arguments but 1 argument was supplied
    ╭▸ 
 18 │ select nullif(1);
    ╰╴       ━━━━━━
-error[syntax-error]: `numeric` is not a valid function name
+error[syntax-error]: invalid function name `numeric`
    ╭▸ 
 19 │ select numeric(1);
    ╰╴       ━━━━━━━
-error[syntax-error]: `out` is not a valid function name
+error[syntax-error]: invalid function name `out`
    ╭▸ 
 20 │ select out(1);
    ╰╴       ━━━
-error[syntax-error]: `precision` is not a valid function name
+error[syntax-error]: invalid function name `precision`
    ╭▸ 
 21 │ select precision(1);
    ╰╴       ━━━━━━━━━
-error[syntax-error]: `real` is not a valid function name
+error[syntax-error]: invalid function name `real`
    ╭▸ 
 22 │ select real(1);
    ╰╴       ━━━━
-error[syntax-error]: `setof` is not a valid function name
+error[syntax-error]: invalid function name `setof`
    ╭▸ 
 23 │ select setof(1);
    ╰╴       ━━━━━
-error[syntax-error]: `smallint` is not a valid function name
+error[syntax-error]: invalid function name `smallint`
    ╭▸ 
 24 │ select smallint(1);
    ╰╴       ━━━━━━━━
-error[syntax-error]: `values` is not a valid function name
+error[syntax-error]: invalid function name `values`
    ╭▸ 
 25 │ select values(1);
    ╰╴       ━━━━━━
-error[syntax-error]: `varchar` is not a valid function name
+error[syntax-error]: invalid function name `varchar`
    ╭▸ 
 26 │ select varchar(1);
    ╰╴       ━━━━━━━
-error[syntax-error]: `xmlattributes` is not a valid function name
+error[syntax-error]: invalid function name `xmlattributes`
    ╭▸ 
 27 │ select xmlattributes(1);
    ╰╴       ━━━━━━━━━━━━━
-error[syntax-error]: `xmlnamespaces` is not a valid function name
+error[syntax-error]: invalid function name `xmlnamespaces`
    ╭▸ 
 28 │ select xmlnamespaces(1);
    ╰╴       ━━━━━━━━━━━━━
-error[syntax-error]: `xmltable` is not a valid function name
+error[syntax-error]: invalid function name `xmltable`
    ╭▸ 
 29 │ select xmltable(1);
    ╰╴       ━━━━━━━━
-error[syntax-error]: `nullif` takes two arguments
+error[syntax-error]: `nullif` takes 2 arguments but 3 arguments were supplied
    ╭▸ 
 30 │ select nullif(1, 2, 3);
    ╰╴       ━━━━━━
-error[syntax-error]: `merge_action` takes no arguments
+error[syntax-error]: `merge_action` takes 0 arguments but 1 argument was supplied
    ╭▸ 
 31 │ select merge_action(*);
    ╰╴       ━━━━━━━━━━━━
-error[syntax-error]: `coalesce` takes at least one argument
+error[syntax-error]: `coalesce` takes at least 1 argument but 0 arguments were supplied
    ╭▸ 
 32 │ select coalesce();
    ╰╴       ━━━━━━━━
-error[syntax-error]: `greatest` takes at least one argument
+error[syntax-error]: `greatest` takes at least 1 argument but 0 arguments were supplied
    ╭▸ 
 33 │ select greatest();
    ╰╴       ━━━━━━━━
-error[syntax-error]: `grouping` takes at least one argument
+error[syntax-error]: `grouping` takes at least 1 argument but 0 arguments were supplied
    ╭▸ 
 34 │ select grouping();
    ╰╴       ━━━━━━━━
-error[syntax-error]: `least` takes at least one argument
+error[syntax-error]: `least` takes at least 1 argument but 0 arguments were supplied
    ╭▸ 
 35 │ select least();
    ╰╴       ━━━━━
-error[syntax-error]: expected an expression, found `)`
+error[syntax-error]: expected expression, found `)`
    ╭▸ 
 36 │ select normalize();
    ╰╴                 ━
-error[syntax-error]: `xmlconcat` takes at least one argument
+error[syntax-error]: `xmlconcat` takes at least 1 argument but 0 arguments were supplied
    ╭▸ 
 37 │ select xmlconcat();
    ╰╴       ━━━━━━━━━

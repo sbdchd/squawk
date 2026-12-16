@@ -272,14 +272,14 @@ impl<'a> Converter<'a> {
         // We drop some useful information here (see patterns with double dots `..`)
         // Storing that info in `SyntaxKind` is not possible due to its layout requirements of
         // being `u16` that come from `squawk_rowan::SyntaxKind`.
-        let mut err = "";
+        let mut err: Cow<'static, str> = Cow::Borrowed("");
         let mut err_range: Option<ops::Range<u32>> = None;
 
         let syntax_kind = {
             match kind {
                 squawk_lexer::TokenKind::BlockComment { terminated } => {
                     if !terminated {
-                        err = "missing trailing `*/` symbols to terminate the block comment";
+                        err = "missing trailing `*/` symbols to terminate the block comment".into();
                     }
                     SyntaxKind::COMMENT
                 }
@@ -305,16 +305,20 @@ impl<'a> Converter<'a> {
                     let token_text = token_text();
                     let digits = &token_text[1..*trailing_junk_start as usize];
                     if digits.is_empty() {
-                        err = "missing parameter number";
+                        err = "missing parameter number".into();
                         err_range = Some(0..1);
                     } else if digits
                         .parse::<i32>()
                         .is_err_and(|err| matches!(err.kind(), IntErrorKind::PosOverflow))
                     {
-                        err = "parameter number too large";
+                        err = "parameter number too large".into();
                         err_range = Some(0..*trailing_junk_start);
                     } else if (*trailing_junk_start as usize) < token_text.len() {
-                        err = "trailing junk after positional parameter";
+                        err = format!(
+                            "invalid suffix `{}` for positional parameter",
+                            &token_text[*trailing_junk_start as usize..]
+                        )
+                        .into();
                         err_range =
                             Some(*trailing_junk_start..u32::try_from(token_text.len()).unwrap());
                     }
@@ -360,9 +364,10 @@ impl<'a> Converter<'a> {
                     uescape,
                 } => {
                     if !terminated {
-                        err = "missing trailing \" to terminate the quoted identifier";
+                        err = "missing trailing `\"` symbol to terminate the quoted identifier"
+                            .into();
                     } else if is_empty_quoted_ident(token_text(), *uescape) {
-                        err = "empty delimited identifier";
+                        err = "empty delimited identifier".into();
                     }
                     SyntaxKind::IDENT
                 }
@@ -370,12 +375,7 @@ impl<'a> Converter<'a> {
         };
 
         let err = if err.is_empty() { None } else { Some(err) };
-        let err = err.map(|msg| {
-            (
-                msg.into(),
-                err_range.unwrap_or(0..u32::try_from(len).unwrap()),
-            )
-        });
+        let err = err.map(|msg| (msg, err_range.unwrap_or(0..u32::try_from(len).unwrap())));
         if let Some((msg, err_range)) = err {
             self.push_error(msg, err_range);
         }
@@ -406,7 +406,8 @@ impl<'a> Converter<'a> {
                                 let start = token_start + prefix_len + u32::try_from(i).unwrap();
                                 let end = start + u32::try_from(c.len_utf8()).unwrap();
                                 self.res.error.push(LexError {
-                                    msg: format!("invalid digit for a base {base} literal").into(),
+                                    msg: format!("invalid digit `{c}` in base {base} literal")
+                                        .into(),
                                     range: start..end,
                                     hint: None,
                                 });
@@ -414,7 +415,13 @@ impl<'a> Converter<'a> {
                         }
                     }
                     if (trailing_junk_start as usize) < token_text.len() {
-                        err = Some("trailing junk after numeric literal".into());
+                        err = Some(
+                            format!(
+                                "invalid suffix `{}` for numeric literal",
+                                &token_text[trailing_junk_start as usize..]
+                            )
+                            .into(),
+                        );
                         err_range =
                             Some(trailing_junk_start..u32::try_from(token_text.len()).unwrap());
                     }
@@ -429,7 +436,13 @@ impl<'a> Converter<'a> {
                     err = Some("missing digits after the exponent symbol".into());
                     err_range = Some(exponent_start..exponent_start + 1);
                 } else if (trailing_junk_start as usize) < token_text.len() {
-                    err = Some("trailing junk after numeric literal".into());
+                    err = Some(
+                        format!(
+                            "invalid suffix `{}` for numeric literal",
+                            &token_text[trailing_junk_start as usize..]
+                        )
+                        .into(),
+                    );
                     err_range = Some(trailing_junk_start..u32::try_from(token_text.len()).unwrap());
                 }
                 SyntaxKind::NUMERIC_NUMBER
@@ -486,7 +499,7 @@ impl<'a> Converter<'a> {
             squawk_lexer::LiteralKind::UnicodeEscStr { terminated } => {
                 if !terminated {
                     err = Some(
-                        "missing trailing `'` symbol to terminate the unicode escape string literal"
+                        "missing trailing `'` symbol to terminate the Unicode escape string literal"
                             .into(),
                     );
                 }
@@ -534,7 +547,7 @@ impl<'a> Converter<'a> {
                 for (i, c) in inner.char_indices() {
                     if !matches!(c, '0' | '1') {
                         self.push_content_error(
-                            format!(r#""{c}" is not a valid binary digit"#),
+                            format!("invalid digit `{c}` in bit string literal"),
                             None,
                             inner_start + i,
                             c.len_utf8(),
@@ -546,7 +559,7 @@ impl<'a> Converter<'a> {
                 for (i, c) in inner.char_indices() {
                     if !c.is_ascii_hexdigit() {
                         self.push_content_error(
-                            format!(r#""{c}" is not a valid hexadecimal digit"#),
+                            format!("invalid digit `{c}` in hexadecimal string literal"),
                             None,
                             inner_start + i,
                             c.len_utf8(),
@@ -584,7 +597,7 @@ impl<'a> Converter<'a> {
                     }
                     if !got_all {
                         self.push_content_error(
-                            "incomplete unicode escape".to_owned(),
+                            "incomplete Unicode escape".to_owned(),
                             Some(format!("expected {required} hex digits, like `{example}`")),
                             inner_start + escape_start,
                             end - escape_start,
@@ -649,15 +662,15 @@ mod tests {
         [
             (
                 4..5,
-                "\"2\" is not a valid binary digit",
+                "invalid digit `2` in bit string literal",
             ),
             (
                 10..11,
-                "\"G\" is not a valid hexadecimal digit",
+                "invalid digit `G` in hexadecimal string literal",
             ),
             (
                 15..19,
-                "incomplete unicode escape",
+                "incomplete Unicode escape",
             ),
         ]
         "#);
@@ -669,7 +682,7 @@ mod tests {
         [
             (
                 6..7,
-                "\"2\" is not a valid binary digit",
+                "invalid digit `2` in bit string literal",
             ),
         ]
         "#);
@@ -677,7 +690,7 @@ mod tests {
         [
             (
                 6..7,
-                "\"G\" is not a valid hexadecimal digit",
+                "invalid digit `G` in hexadecimal string literal",
             ),
         ]
         "#);
@@ -685,7 +698,7 @@ mod tests {
         [
             (
                 7..10,
-                "incomplete unicode escape",
+                "incomplete Unicode escape",
             ),
         ]
         "#);
@@ -713,7 +726,7 @@ mod tests {
     #[test]
     fn empty_int_with_trailing_ident_error() {
         assert_snapshot!(lex("select 0xg;"), @"
-        error: trailing junk after numeric literal
+        error: invalid suffix `g` for numeric literal
           ╭▸ 
         1 │ select 0xg;
           ╰╴         ━
@@ -723,15 +736,15 @@ mod tests {
     #[test]
     fn invalid_octal_digits_error() {
         assert_snapshot!(lex("select 0o999;"), @"
-        error: invalid digit for a base 8 literal
+        error: invalid digit `9` in base 8 literal
           ╭▸ 
         1 │ select 0o999;
           ╰╴         ━
-        error: invalid digit for a base 8 literal
+        error: invalid digit `9` in base 8 literal
           ╭▸ 
         1 │ select 0o999;
           ╰╴          ━
-        error: invalid digit for a base 8 literal
+        error: invalid digit `9` in base 8 literal
           ╭▸ 
         1 │ select 0o999;
           ╰╴           ━
@@ -741,15 +754,15 @@ mod tests {
     #[test]
     fn invalid_binary_digits_error() {
         assert_snapshot!(lex("select 0b234;"), @"
-        error: invalid digit for a base 2 literal
+        error: invalid digit `2` in base 2 literal
           ╭▸ 
         1 │ select 0b234;
           ╰╴         ━
-        error: invalid digit for a base 2 literal
+        error: invalid digit `3` in base 2 literal
           ╭▸ 
         1 │ select 0b234;
           ╰╴          ━
-        error: invalid digit for a base 2 literal
+        error: invalid digit `4` in base 2 literal
           ╭▸ 
         1 │ select 0b234;
           ╰╴           ━
@@ -759,15 +772,15 @@ mod tests {
     #[test]
     fn invalid_octal_digits_after_valid_error() {
         assert_snapshot!(lex("select 0o7889;"), @"
-        error: invalid digit for a base 8 literal
+        error: invalid digit `8` in base 8 literal
           ╭▸ 
         1 │ select 0o7889;
           ╰╴          ━
-        error: invalid digit for a base 8 literal
+        error: invalid digit `8` in base 8 literal
           ╭▸ 
         1 │ select 0o7889;
           ╰╴           ━
-        error: invalid digit for a base 8 literal
+        error: invalid digit `9` in base 8 literal
           ╭▸ 
         1 │ select 0o7889;
           ╰╴            ━
@@ -827,7 +840,7 @@ mod tests {
     #[test]
     fn unterminated_unicode_escape_string_error() {
         assert_snapshot!(lex("select U&'hello;"), @"
-        error: missing trailing `'` symbol to terminate the unicode escape string literal
+        error: missing trailing `'` symbol to terminate the Unicode escape string literal
           ╭▸ 
         1 │ select U&'hello;
           ╰╴       ━━━━━━━━━

@@ -18,7 +18,7 @@ SOURCE_FILE
     SEMICOLON ";"
   WHITESPACE "\n"
 ---
-error[syntax-error]: expected an action
+error[syntax-error]: expected action, found `;`
   ╭▸ 
 1 │ alter foreign table t;
   ╰╴                     ━

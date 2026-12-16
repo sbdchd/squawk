@@ -808,27 +808,27 @@ SOURCE_FILE
     SEMICOLON ";"
   WHITESPACE "\n"
 ---
-error[syntax-error]: trailing junk after numeric literal
+error[syntax-error]: invalid suffix `abc` for numeric literal
   ╭▸ 
 1 │ SELECT 123abc;
   ╰╴          ━━━
-error[syntax-error]: trailing junk after numeric literal
+error[syntax-error]: invalid suffix `o` for numeric literal
   ╭▸ 
 2 │ SELECT 0x0o;
   ╰╴          ━
-error[syntax-error]: trailing junk after numeric literal
+error[syntax-error]: invalid suffix `a` for numeric literal
   ╭▸ 
 3 │ SELECT 0.a;
   ╰╴         ━
-error[syntax-error]: trailing junk after numeric literal
+error[syntax-error]: invalid suffix `a` for numeric literal
   ╭▸ 
 4 │ SELECT 0.0a;
   ╰╴          ━
-error[syntax-error]: trailing junk after numeric literal
+error[syntax-error]: invalid suffix `a` for numeric literal
   ╭▸ 
 5 │ SELECT .0a;
   ╰╴         ━
-error[syntax-error]: trailing junk after numeric literal
+error[syntax-error]: invalid suffix `a` for numeric literal
   ╭▸ 
 6 │ SELECT 0.0e1a;
   ╰╴            ━
@@ -840,7 +840,7 @@ error[syntax-error]: missing digits after the exponent symbol
   ╭▸ 
 8 │ SELECT 0.0e+a;
   ╰╴          ━
-error[syntax-error]: trailing junk after positional parameter
+error[syntax-error]: invalid suffix `a` for positional parameter
   ╭▸ 
 9 │ SELECT $1a;
   ╰╴         ━
@@ -848,11 +848,11 @@ error[syntax-error]: missing digits after the integer base prefix
    ╭▸ 
 10 │ SELECT 0b;
    ╰╴       ━━
-error[syntax-error]: trailing junk after numeric literal
+error[syntax-error]: invalid suffix `b` for numeric literal
    ╭▸ 
 11 │ SELECT 1b;
    ╰╴        ━
-error[syntax-error]: trailing junk after numeric literal
+error[syntax-error]: invalid suffix `x` for numeric literal
    ╭▸ 
 12 │ SELECT 0b0x;
    ╰╴          ━
@@ -860,11 +860,11 @@ error[syntax-error]: missing digits after the integer base prefix
    ╭▸ 
 13 │ SELECT 0o;
    ╰╴       ━━
-error[syntax-error]: trailing junk after numeric literal
+error[syntax-error]: invalid suffix `o` for numeric literal
    ╭▸ 
 14 │ SELECT 1o;
    ╰╴        ━
-error[syntax-error]: trailing junk after numeric literal
+error[syntax-error]: invalid suffix `x` for numeric literal
    ╭▸ 
 15 │ SELECT 0o0x;
    ╰╴          ━
@@ -872,79 +872,79 @@ error[syntax-error]: missing digits after the integer base prefix
    ╭▸ 
 16 │ SELECT 0x;
    ╰╴       ━━
-error[syntax-error]: trailing junk after numeric literal
+error[syntax-error]: invalid suffix `x` for numeric literal
    ╭▸ 
 17 │ SELECT 1x;
    ╰╴        ━
-error[syntax-error]: trailing junk after numeric literal
+error[syntax-error]: invalid suffix `y` for numeric literal
    ╭▸ 
 18 │ SELECT 0x0y;
    ╰╴          ━
-error[syntax-error]: invalid digit for a base 8 literal
+error[syntax-error]: invalid digit `9` in base 8 literal
    ╭▸ 
 19 │ SELECT 0o999;
    ╰╴         ━
-error[syntax-error]: invalid digit for a base 8 literal
+error[syntax-error]: invalid digit `9` in base 8 literal
    ╭▸ 
 19 │ SELECT 0o999;
    ╰╴          ━
-error[syntax-error]: invalid digit for a base 8 literal
+error[syntax-error]: invalid digit `9` in base 8 literal
    ╭▸ 
 19 │ SELECT 0o999;
    ╰╴           ━
-error[syntax-error]: invalid digit for a base 8 literal
+error[syntax-error]: invalid digit `8` in base 8 literal
    ╭▸ 
 20 │ SELECT 0o7889;
    ╰╴          ━
-error[syntax-error]: invalid digit for a base 8 literal
+error[syntax-error]: invalid digit `8` in base 8 literal
    ╭▸ 
 20 │ SELECT 0o7889;
    ╰╴           ━
-error[syntax-error]: invalid digit for a base 8 literal
+error[syntax-error]: invalid digit `9` in base 8 literal
    ╭▸ 
 20 │ SELECT 0o7889;
    ╰╴            ━
-error[syntax-error]: invalid digit for a base 2 literal
+error[syntax-error]: invalid digit `2` in base 2 literal
    ╭▸ 
 21 │ SELECT 0b234;
    ╰╴         ━
-error[syntax-error]: invalid digit for a base 2 literal
+error[syntax-error]: invalid digit `3` in base 2 literal
    ╭▸ 
 21 │ SELECT 0b234;
    ╰╴          ━
-error[syntax-error]: invalid digit for a base 2 literal
+error[syntax-error]: invalid digit `4` in base 2 literal
    ╭▸ 
 21 │ SELECT 0b234;
    ╰╴           ━
-error[syntax-error]: trailing junk after numeric literal
+error[syntax-error]: invalid suffix `_` for numeric literal
    ╭▸ 
 22 │ SELECT 0b101_010_;
    ╰╴                ━
-error[syntax-error]: trailing junk after numeric literal
+error[syntax-error]: invalid suffix `_` for numeric literal
    ╭▸ 
 23 │ SELECT 100_;
    ╰╴          ━
-error[syntax-error]: trailing junk after numeric literal
+error[syntax-error]: invalid suffix `__000` for numeric literal
    ╭▸ 
 24 │ SELECT 100__000;
    ╰╴          ━━━━━
-error[syntax-error]: missing comma
+error[syntax-error]: expected `,`, found numeric literal
    ╭▸ 
 25 │ SELECT _1_000.5;
    ╰╴             ━
-error[syntax-error]: trailing junk after numeric literal
+error[syntax-error]: invalid suffix `_` for numeric literal
    ╭▸ 
 26 │ SELECT 1_000_.5;
    ╰╴            ━
-error[syntax-error]: missing comma
+error[syntax-error]: expected `,`, found numeric literal
    ╭▸ 
 26 │ SELECT 1_000_.5;
    ╰╴             ━
-error[syntax-error]: trailing junk after numeric literal
+error[syntax-error]: invalid suffix `_5` for numeric literal
    ╭▸ 
 27 │ SELECT 1_000._5;
    ╰╴             ━━
-error[syntax-error]: trailing junk after numeric literal
+error[syntax-error]: invalid suffix `_` for numeric literal
    ╭▸ 
 28 │ SELECT 1_000.5_;
    ╰╴              ━
@@ -952,7 +952,7 @@ error[syntax-error]: missing digits after the exponent symbol
    ╭▸ 
 29 │ SELECT 1_000.5e_1;
    ╰╴              ━
-error[syntax-error]: trailing junk after positional parameter
+error[syntax-error]: invalid suffix `_1` for positional parameter
    ╭▸ 
 30 │ SELECT $0_1;
    ╰╴         ━━
@@ -980,7 +980,7 @@ error[syntax-error]: field selection requires a parenthesized expression
    ╭▸ 
 38 │ select 1 .x;
    ╰╴        ━
-error[syntax-error]: expected field name
+error[syntax-error]: expected field name, found numeric literal
    ╭▸ 
 40 │ select 0 . 0e ;
    ╰╴           ━
@@ -988,7 +988,7 @@ error[syntax-error]: missing digits after the exponent symbol
    ╭▸ 
 40 │ select 0 . 0e ;
    ╰╴            ━
-error[syntax-error]: expected field name
+error[syntax-error]: expected field name, found numeric literal
    ╭▸ 
 41 │ select t . 0e ;
    ╰╴           ━
@@ -996,7 +996,7 @@ error[syntax-error]: missing digits after the exponent symbol
    ╭▸ 
 41 │ select t . 0e ;
    ╰╴            ━
-error[syntax-error]: expected field name
+error[syntax-error]: expected field name, found numeric literal
    ╭▸ 
 42 │ select 1 . 2e ;
    ╰╴           ━
@@ -1004,19 +1004,19 @@ error[syntax-error]: missing digits after the exponent symbol
    ╭▸ 
 42 │ select 1 . 2e ;
    ╰╴            ━
-error[syntax-error]: expected field name
+error[syntax-error]: expected field name, found numeric literal
    ╭▸ 
 43 │ select 0 . 1e5 ;
    ╰╴           ━
-error[syntax-error]: expected field name
+error[syntax-error]: expected field name, found numeric literal
    ╭▸ 
 44 │ select 0 . .5 ;
    ╰╴           ━
-error[syntax-error]: expected field name
+error[syntax-error]: expected field name, found integer literal
    ╭▸ 
 45 │ select 1 . 2 . 3e ;
    ╰╴           ━
-error[syntax-error]: expected field name
+error[syntax-error]: expected field name, found numeric literal
    ╭▸ 
 45 │ select 1 . 2 . 3e ;
    ╰╴               ━
@@ -1024,7 +1024,7 @@ error[syntax-error]: missing digits after the exponent symbol
    ╭▸ 
 45 │ select 1 . 2 . 3e ;
    ╰╴                ━
-error[syntax-error]: expected field name
+error[syntax-error]: expected field name, found numeric literal
    ╭▸ 
 46 │ select (1) . 0e ;
    ╰╴             ━
@@ -1036,7 +1036,7 @@ error[syntax-error]: expected field name, found `<`
    ╭▸ 
 48 │ select x.< from t;
    ╰╴         ━
-error[syntax-error]: expected an expression, found `from`
+error[syntax-error]: expected expression, found `from`
    ╭▸ 
 48 │ select x.< from t;
    ╰╴           ━
@@ -1068,23 +1068,23 @@ error[syntax-error]: type modifiers require a string literal
    ╭▸ 
 57 │ select character varying;
    ╰╴                        ━
-error[syntax-error]: expected unsigned integer literal
+error[syntax-error]: expected unsigned integer literal, found numeric literal
    ╭▸ 
 60 │ select ''::timestamp(1.5);
    ╰╴                     ━
-error[syntax-error]: expected unsigned integer literal
+error[syntax-error]: expected unsigned integer literal, found `-`
    ╭▸ 
 61 │ select ''::time(-1);
    ╰╴                ━
-error[syntax-error]: expected unsigned integer literal
+error[syntax-error]: expected unsigned integer literal, found identifier
    ╭▸ 
 62 │ select timestamp(foo) '';
    ╰╴                 ━
-error[syntax-error]: expected unsigned integer literal
+error[syntax-error]: expected unsigned integer literal, found `)`
    ╭▸ 
 63 │ select time() '';
    ╰╴            ━
-error[syntax-error]: expected an expression, found `)`
+error[syntax-error]: expected expression, found `)`
    ╭▸ 
 63 │ select time() '';
    ╰╴            ━
@@ -1120,7 +1120,7 @@ error[syntax-error]: expected command, found numeric literal
    ╭▸ 
 69 │ select 1...2;
    ╰╴          ━
-error[syntax-error]: expected `]`
+error[syntax-error]: expected `]`, found `..`
    ╭▸ 
 70 │ select a[1..2];
    ╰╴          ━

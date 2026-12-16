@@ -20,7 +20,7 @@ SOURCE_FILE@0..17
     SEMICOLON@15..16 ";"
   WHITESPACE@16..17 "\n"
 
-error[syntax-error]: expected a name after `.`
+error[syntax-error]: expected name after `.`
   ╭▸ 
 1 │ delete from t.*;
   ╰╴              ━

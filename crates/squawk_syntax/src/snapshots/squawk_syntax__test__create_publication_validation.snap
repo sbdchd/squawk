@@ -329,7 +329,7 @@ SOURCE_FILE@0..618
     SEMICOLON@616..617 ";"
   WHITESPACE@617..618 "\n"
 
-error[syntax-error]: `where` isn't allowed with `tables in schema`
+error[syntax-error]: `where` is not allowed with `tables in schema`
   ╭▸ 
 1 │ create publication p for tables in schema s where (a > 1);
   ╰╴                                            ━━━━━━━━━━━━━
@@ -359,23 +359,23 @@ error[syntax-error]: parentheses around the table name require `only`
    │                                ━
    │
    ╰ hint: remove the parentheses or add `only`
-error[syntax-error]: `*` can't be used with `only`
+error[syntax-error]: `*` cannot be used with `only`
    ╭▸ 
 13 │ create publication p for table only public.orders*;
    ╰╴                                                 ━
-error[syntax-error]: `*` can't be used with `only`
+error[syntax-error]: `*` cannot be used with `only`
    ╭▸ 
 15 │ create publication p for table only (public.orders)*;
    ╰╴                                                   ━
-error[syntax-error]: `where` isn't allowed with `tables in schema`
+error[syntax-error]: `where` is not allowed with `tables in schema`
    ╭▸ 
 18 │ create publication p for tables in schema s, t where (a > 1);
    ╰╴                                               ━━━━━━━━━━━━━
-error[syntax-error]: schema names can't be qualified
+error[syntax-error]: schema name cannot be qualified
    ╭▸ 
 19 │ create publication p for tables in schema s, a.b;
    ╰╴                                             ━━━
-error[syntax-error]: column lists aren't allowed with `tables in schema`
+error[syntax-error]: column lists are not allowed with `tables in schema`
    ╭▸ 
 20 │ create publication p for tables in schema s, t (a);
    ╰╴                                               ━━━

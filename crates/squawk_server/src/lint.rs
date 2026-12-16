@@ -251,7 +251,7 @@ mod test {
     #[test]
     fn syntax_error() {
         assert_snapshot!(check("select from t where;"), @"
-        0:19 Error syntax-error: expected an expression, found `;`
+        0:19 Error syntax-error: expected expression, found `;`
         0:12 Error semantic-error: cannot find relation `t`
         ");
     }

@@ -23,7 +23,7 @@ SOURCE_FILE
     SEMICOLON ";"
   WHITESPACE "\n"
 ---
-error[syntax-error]: expected `on`
+error[syntax-error]: expected `on`, found `from`
   ╭▸ 
 1 │ create statistics tst from t;
   ╰╴                     ━

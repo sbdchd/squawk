@@ -3,23 +3,23 @@ source: crates/squawk_parser/tests/tests.rs
 input_file: postgres/regression_suite/errors.sql
 ---
 ---
-error[syntax-error]: expected relation name
+error[syntax-error]: expected relation name, found `;`
    ╭▸ 
 49 │ delete from;
    ╰╴           ━
-error[syntax-error]: expected table name
+error[syntax-error]: expected table name, found `;`
    ╭▸ 
 59 │ drop table;
    ╰╴          ━
-error[syntax-error]: expected an action
+error[syntax-error]: expected action, found `;`
    ╭▸ 
 71 │ alter table rename;
    ╰╴                  ━
-error[syntax-error]: expected path name
+error[syntax-error]: expected path name, found `;`
     ╭▸ 
 131 │ drop index;
     ╰╴          ━
-error[syntax-error]: expected path name
+error[syntax-error]: expected path name, found integer literal
     ╭▸ 
 134 │ drop index 314159;
     ╰╴           ━
@@ -27,47 +27,47 @@ error[syntax-error]: expected command, found integer literal
     ╭▸ 
 134 │ drop index 314159;
     ╰╴           ━
-error[syntax-error]: expected path name
+error[syntax-error]: expected path name, found `;`
     ╭▸ 
 144 │ drop aggregate;
     ╰╴              ━
-error[syntax-error]: expected `(`
+error[syntax-error]: expected `(`, found `;`
     ╭▸ 
 144 │ drop aggregate;
     ╰╴              ━
-error[syntax-error]: expected type name
+error[syntax-error]: expected type name, found `;`
     ╭▸ 
 144 │ drop aggregate;
     ╰╴              ━
-error[syntax-error]: expected `)`
+error[syntax-error]: expected `)`, found `;`
     ╭▸ 
 144 │ drop aggregate;
     ╰╴              ━
-error[syntax-error]: expected `(`
+error[syntax-error]: expected `(`, found `;`
     ╭▸ 
 147 │ drop aggregate newcnt1;
     ╰╴                      ━
-error[syntax-error]: expected type name
+error[syntax-error]: expected type name, found `;`
     ╭▸ 
 147 │ drop aggregate newcnt1;
     ╰╴                      ━
-error[syntax-error]: expected `)`
+error[syntax-error]: expected `)`, found `;`
     ╭▸ 
 147 │ drop aggregate newcnt1;
     ╰╴                      ━
-error[syntax-error]: expected path name
+error[syntax-error]: expected path name, found integer literal
     ╭▸ 
 150 │ drop aggregate 314159 (int);
     ╰╴               ━
-error[syntax-error]: expected `(`
+error[syntax-error]: expected `(`, found integer literal
     ╭▸ 
 150 │ drop aggregate 314159 (int);
     ╰╴               ━
-error[syntax-error]: expected type name
+error[syntax-error]: expected type name, found integer literal
     ╭▸ 
 150 │ drop aggregate 314159 (int);
     ╰╴               ━
-error[syntax-error]: expected `)`
+error[syntax-error]: expected `)`, found integer literal
     ╭▸ 
 150 │ drop aggregate 314159 (int);
     ╰╴               ━
@@ -87,11 +87,11 @@ error[syntax-error]: expected command, found `)`
     ╭▸ 
 150 │ drop aggregate 314159 (int);
     ╰╴                          ━
-error[syntax-error]: expected path name
+error[syntax-error]: expected path name, found `(`
     ╭▸ 
 166 │ drop function ();
     ╰╴              ━
-error[syntax-error]: expected path name
+error[syntax-error]: expected path name, found integer literal
     ╭▸ 
 169 │ drop function 314159();
     ╰╴              ━
@@ -107,11 +107,11 @@ error[syntax-error]: expected command, found `)`
     ╭▸ 
 169 │ drop function 314159();
     ╰╴                     ━
-error[syntax-error]: expected type name
+error[syntax-error]: expected type name, found `;`
     ╭▸ 
 179 │ drop type;
     ╰╴         ━
-error[syntax-error]: expected type name
+error[syntax-error]: expected type name, found integer literal
     ╭▸ 
 182 │ drop type 314159;
     ╰╴         ━
@@ -123,23 +123,23 @@ error[syntax-error]: expected operator, found `;`
     ╭▸ 
 192 │ drop operator;
     ╰╴             ━
-error[syntax-error]: expected `(`
+error[syntax-error]: expected `(`, found `;`
     ╭▸ 
 192 │ drop operator;
     ╰╴             ━
-error[syntax-error]: expected type name
+error[syntax-error]: expected type name, found `;`
     ╭▸ 
 192 │ drop operator;
     ╰╴             ━
-error[syntax-error]: expected `,`
+error[syntax-error]: expected `,`, found `;`
     ╭▸ 
 192 │ drop operator;
     ╰╴             ━
-error[syntax-error]: expected type name
+error[syntax-error]: expected type name, found `;`
     ╭▸ 
 192 │ drop operator;
     ╰╴             ━
-error[syntax-error]: expected `)`
+error[syntax-error]: expected `)`, found `;`
     ╭▸ 
 192 │ drop operator;
     ╰╴             ━
@@ -147,43 +147,43 @@ error[syntax-error]: expected operator, found `;`
     ╭▸ 
 195 │ drop operator equals;
     ╰╴                    ━
-error[syntax-error]: expected `(`
+error[syntax-error]: expected `(`, found `;`
     ╭▸ 
 195 │ drop operator equals;
     ╰╴                    ━
-error[syntax-error]: expected type name
+error[syntax-error]: expected type name, found `;`
     ╭▸ 
 195 │ drop operator equals;
     ╰╴                    ━
-error[syntax-error]: expected `,`
+error[syntax-error]: expected `,`, found `;`
     ╭▸ 
 195 │ drop operator equals;
     ╰╴                    ━
-error[syntax-error]: expected type name
+error[syntax-error]: expected type name, found `;`
     ╭▸ 
 195 │ drop operator equals;
     ╰╴                    ━
-error[syntax-error]: expected `)`
+error[syntax-error]: expected `)`, found `;`
     ╭▸ 
 195 │ drop operator equals;
     ╰╴                    ━
-error[syntax-error]: expected `(`
+error[syntax-error]: expected `(`, found `;`
     ╭▸ 
 198 │ drop operator ===;
     ╰╴                 ━
-error[syntax-error]: expected type name
+error[syntax-error]: expected type name, found `;`
     ╭▸ 
 198 │ drop operator ===;
     ╰╴                 ━
-error[syntax-error]: expected `,`
+error[syntax-error]: expected `,`, found `;`
     ╭▸ 
 198 │ drop operator ===;
     ╰╴                 ━
-error[syntax-error]: expected type name
+error[syntax-error]: expected type name, found `;`
     ╭▸ 
 198 │ drop operator ===;
     ╰╴                 ━
-error[syntax-error]: expected `)`
+error[syntax-error]: expected `)`, found `;`
     ╭▸ 
 198 │ drop operator ===;
     ╰╴                 ━
@@ -191,15 +191,15 @@ error[syntax-error]: expected operator, found `,`
     ╭▸ 
 201 │ drop operator int4, int4;
     ╰╴                  ━
-error[syntax-error]: expected `(`
+error[syntax-error]: expected `(`, found `,`
     ╭▸ 
 201 │ drop operator int4, int4;
     ╰╴                  ━
-error[syntax-error]: expected type name
+error[syntax-error]: expected type name, found `,`
     ╭▸ 
 201 │ drop operator int4, int4;
     ╰╴                  ━
-error[syntax-error]: expected `)`
+error[syntax-error]: expected `)`, found `;`
     ╭▸ 
 201 │ drop operator int4, int4;
     ╰╴                        ━
@@ -207,63 +207,63 @@ error[syntax-error]: expected operator, found `(`
     ╭▸ 
 204 │ drop operator (int4, int4);
     ╰╴              ━
-error[syntax-error]: expected type name
+error[syntax-error]: expected type name, found `)`
     ╭▸ 
 207 │ drop operator === ();
     ╰╴                   ━
-error[syntax-error]: expected `,`
+error[syntax-error]: expected `,`, found `)`
     ╭▸ 
 207 │ drop operator === ();
     ╰╴                   ━
-error[syntax-error]: expected type name
+error[syntax-error]: expected type name, found `)`
     ╭▸ 
 207 │ drop operator === ();
     ╰╴                   ━
-error[syntax-error]: expected `,`
+error[syntax-error]: expected `,`, found `)`
     ╭▸ 
 210 │ drop operator === (int4);
     ╰╴                       ━
-error[syntax-error]: expected type name
+error[syntax-error]: expected type name, found `)`
     ╭▸ 
 210 │ drop operator === (int4);
     ╰╴                       ━
-error[syntax-error]: expected `,`
+error[syntax-error]: expected `,`, found `)`
     ╭▸ 
 216 │ drop operator = (nonesuch);
     ╰╴                         ━
-error[syntax-error]: expected type name
+error[syntax-error]: expected type name, found `)`
     ╭▸ 
 216 │ drop operator = (nonesuch);
     ╰╴                         ━
-error[syntax-error]: expected type name
+error[syntax-error]: expected type name, found `,`
     ╭▸ 
 219 │ drop operator = ( , int4);
     ╰╴                 ━
-error[syntax-error]: expected type name
+error[syntax-error]: expected type name, found `)`
     ╭▸ 
 228 │ drop operator = (int4, );
     ╰╴                      ━
-error[syntax-error]: expected name
+error[syntax-error]: expected name, found `;`
     ╭▸ 
 235 │ drop rule;
     ╰╴         ━
-error[syntax-error]: expected `on`
+error[syntax-error]: expected `on`, found `;`
     ╭▸ 
 235 │ drop rule;
     ╰╴         ━
-error[syntax-error]: expected path name
+error[syntax-error]: expected path name, found `;`
     ╭▸ 
 235 │ drop rule;
     ╰╴         ━
-error[syntax-error]: expected name
+error[syntax-error]: expected name, found integer literal
     ╭▸ 
 238 │ drop rule 314159;
     ╰╴          ━
-error[syntax-error]: expected `on`
+error[syntax-error]: expected `on`, found integer literal
     ╭▸ 
 238 │ drop rule 314159;
     ╰╴          ━
-error[syntax-error]: expected path name
+error[syntax-error]: expected path name, found integer literal
     ╭▸ 
 238 │ drop rule 314159;
     ╰╴          ━
@@ -339,11 +339,11 @@ error[syntax-error]: expected command, found identifier
     ╭▸ 
 281 │ CREATE foo;
     ╰╴       ━
-error[syntax-error]: expected path name
+error[syntax-error]: expected path name, found `;`
     ╭▸ 
 283 │ CREATE TABLE ;
     ╰╴             ━
-error[syntax-error]: expected path name
+error[syntax-error]: expected path name, found psql terminator
     ╭▸ 
 286 │ \g
     ╰╴━
@@ -351,11 +351,11 @@ error[syntax-error]: expected command, found identifier
     ╭▸ 
 288 │ INSERT INTO foo VALUES(123) foo;
     ╰╴                            ━
-error[syntax-error]: expected path name
+error[syntax-error]: expected path name, found integer literal
     ╭▸ 
 290 │ INSERT INTO 123
     ╰╴            ━
-error[syntax-error]: expected a `select` statement
+error[syntax-error]: expected `select` statement, found integer literal
     ╭▸ 
 290 │ INSERT INTO 123
     ╰╴            ━
@@ -367,67 +367,67 @@ error[syntax-error]: expected command, found integer literal
     ╭▸ 
 294 │ VALUES(123) 123
     ╰╴            ━
-error[syntax-error]: expected `null`
+error[syntax-error]: expected `null`, found identifier
     ╭▸ 
 300 │     id3 INTEGER NOT NUL,
     ╰╴                   ━
-error[syntax-error]: expected `,`
+error[syntax-error]: expected `,`, found identifier
     ╭▸ 
 300 │     id3 INTEGER NOT NUL,
     ╰╴                   ━
-error[syntax-error]: expected `null`
+error[syntax-error]: expected `null`, found identifier
     ╭▸ 
 304 │ CREATE TABLE foo(id INT4 UNIQUE NOT NULL, id2 TEXT NOT NULL PRIMARY KEY, id3 INTEGER NOT NUL,
     ╰╴                                                                                        ━
-error[syntax-error]: expected `,`
+error[syntax-error]: expected `,`, found identifier
     ╭▸ 
 304 │ CREATE TABLE foo(id INT4 UNIQUE NOT NULL, id2 TEXT NOT NULL PRIMARY KEY, id3 INTEGER NOT NUL,
     ╰╴                                                                                        ━
-error[syntax-error]: expected `null`
+error[syntax-error]: expected `null`, found identifier
     ╭▸ 
 309 │ id3 INTEGER NOT NUL, id4 INT4 UNIQUE NOT NULL, id5 TEXT UNIQUE NOT NULL, id INT4 UNIQUE NOT NULL, id2 TEXT NOT NULL PRIMARY KEY);
     ╰╴               ━
-error[syntax-error]: expected `,`
+error[syntax-error]: expected `,`, found identifier
     ╭▸ 
 309 │ id3 INTEGER NOT NUL, id4 INT4 UNIQUE NOT NULL, id5 TEXT UNIQUE NOT NULL, id INT4 UNIQUE NOT NULL, id2 TEXT NOT NULL PRIMARY KEY);
     ╰╴               ━
-error[syntax-error]: expected `null`
+error[syntax-error]: expected `null`, found identifier
     ╭▸ 
 312 │ CREATE TABLE foo(id INT4 UNIQUE NOT NULL, id2 TEXT NOT NULL PRIMARY KEY, id3 INTEGER NOT NUL, id4 INT4 UNIQUE NOT NULL, id5 TEXT UNIQ…
     ╰╴                                                                                        ━
-error[syntax-error]: expected `,`
+error[syntax-error]: expected `,`, found identifier
     ╭▸ 
 312 │ CREATE TABLE foo(id INT4 UNIQUE NOT NULL, id2 TEXT NOT NULL PRIMARY KEY, id3 INTEGER NOT NUL, id4 INT4 UNIQUE NOT NULL, id5 TEXT UNIQ…
     ╰╴                                                                                        ━
-error[syntax-error]: expected `null`
+error[syntax-error]: expected `null`, found identifier
     ╭▸ 
 318 │ foo(id INT4 UNIQUE NOT NULL, id2 TEXT NOT NULL PRIMARY KEY, id3 INTEGER NOT NUL,
     ╰╴                                                                           ━
-error[syntax-error]: expected `,`
+error[syntax-error]: expected `,`, found identifier
     ╭▸ 
 318 │ foo(id INT4 UNIQUE NOT NULL, id2 TEXT NOT NULL PRIMARY KEY, id3 INTEGER NOT NUL,
     ╰╴                                                                           ━
-error[syntax-error]: expected `null`
+error[syntax-error]: expected `null`, found identifier
     ╭▸ 
 334 │ id3 INTEGER NOT NUL, id4 INT4 UNIQUE NOT NULL, id5 TEXT UNIQUE NOT NULL, id INT4 UNIQUE NOT NULL, id2 TEXT NOT NULL PRIMARY KEY)
     ╰╴               ━
-error[syntax-error]: expected `,`
+error[syntax-error]: expected `,`, found identifier
     ╭▸ 
 334 │ id3 INTEGER NOT NUL, id4 INT4 UNIQUE NOT NULL, id5 TEXT UNIQUE NOT NULL, id INT4 UNIQUE NOT NULL, id2 TEXT NOT NULL PRIMARY KEY)
     ╰╴               ━
-error[syntax-error]: expected `null`
+error[syntax-error]: expected `null`, found identifier
     ╭▸ 
 344 │ UNIQUE NOT NULL, idx INT4 UNIQUE NOT NULL, idy INT4 UNIQUE NOT NULL, id2 TEXT NOT NULL PRIMARY KEY, id3 INTEGER NOT NUL, id4 INT4 UNI…
     ╰╴                                                                                                                   ━
-error[syntax-error]: expected `,`
+error[syntax-error]: expected `,`, found identifier
     ╭▸ 
 344 │ UNIQUE NOT NULL, idx INT4 UNIQUE NOT NULL, idy INT4 UNIQUE NOT NULL, id2 TEXT NOT NULL PRIMARY KEY, id3 INTEGER NOT NUL, id4 INT4 UNI…
     ╰╴                                                                                                                   ━
-error[syntax-error]: expected `null`
+error[syntax-error]: expected `null`, found identifier
     ╭▸ 
 364 │ idx INT4 UNIQUE NOT NULL, idy INT4 UNIQUE NOT NULL, id2 TEXT NOT NULL PRIMARY KEY, id3 INTEGER NOT NUL, id4 INT4 UNIQUE NOT NULL, id5…
     ╰╴                                                                                                  ━
-error[syntax-error]: expected `,`
+error[syntax-error]: expected `,`, found identifier
     ╭▸ 
 364 │ idx INT4 UNIQUE NOT NULL, idy INT4 UNIQUE NOT NULL, id2 TEXT NOT NULL PRIMARY KEY, id3 INTEGER NOT NUL, id4 INT4 UNIQUE NOT NULL, id5…
     ╰╴                                                                                                  ━

@@ -64,21 +64,21 @@ SOURCE_FILE@0..97
     SEMICOLON@95..96 ";"
   WHITESPACE@96..97 "\n"
 
-error[syntax-error]: `null` can't be used in a list of values
+error[syntax-error]: `null` cannot be used in a list of values
   ╭▸ 
 1 │ set search_path = null, null;
   ╰╴                  ━━━━
-error[syntax-error]: `null` can't be used in a list of values
+error[syntax-error]: `null` cannot be used in a list of values
   ╭▸ 
 1 │ set search_path = null, null;
   ╰╴                        ━━━━
-error[syntax-error]: `abort` is not a valid time zone
+error[syntax-error]: invalid time zone `abort`
   ╭▸ 
 3 │ set time zone abort;
   │               ━━━━━
   │
   ╰ hint: use a string literal
-error[syntax-error]: `time` is not a valid time zone
+error[syntax-error]: invalid time zone `time`
   ╭▸ 
 5 │ set time zone time;
   │               ━━━━

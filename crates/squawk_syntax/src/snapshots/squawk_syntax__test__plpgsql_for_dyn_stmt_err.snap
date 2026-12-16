@@ -213,23 +213,23 @@ PLPGSQL@0..96
     END_KW@92..95 "end"
   WHITESPACE@95..96 "\n"
 
-error[syntax-error]: expected an expression
+error[syntax-error]: expected expression, found identifier
   ╭▸ 
 5 │   for r in execute loop
   ╰╴                  ━
-error[syntax-error]: expected `loop`
+error[syntax-error]: expected `loop`, found `;`
    ╭▸ 
 16 │     null;
    ╰╴        ━
-error[syntax-error]: expected a statement, found `;`
+error[syntax-error]: expected statement, found `;`
    ╭▸ 
 16 │     null;
    ╰╴        ━
-error[syntax-error]: expected an expression
+error[syntax-error]: expected expression, found identifier
    ╭▸ 
 25 │   for r in execute 'select 1' using loop
    ╰╴                                   ━
-error[syntax-error]: expected an expression
+error[syntax-error]: expected expression, found identifier
    ╭▸ 
 35 │   for r in execute 'select $1' using 1, loop
    ╰╴                                       ━

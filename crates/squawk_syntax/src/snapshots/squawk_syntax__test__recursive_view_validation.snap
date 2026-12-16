@@ -152,11 +152,11 @@ error[syntax-error]: recursive views require a column list
   │                                  ━
   │
   ╰ hint: add a column list after the view name
-error[syntax-error]: recursive views can't have `with check option`
+error[syntax-error]: recursive views cannot have `with check option`
   ╭▸ 
 5 │ create recursive view v (n) as select 1 with check option;
   ╰╴                                        ━━━━━━━━━━━━━━━━━
-error[syntax-error]: recursive views can't have `with check option`
+error[syntax-error]: recursive views cannot have `with check option`
   ╭▸ 
 7 │ create recursive view v (n) as select 1 with local check option;
   ╰╴                                        ━━━━━━━━━━━━━━━━━━━━━━━

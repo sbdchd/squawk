@@ -36,10 +36,10 @@ error[syntax-error]: invalid parameter type
 2 │ select :x;
   │        ━━
   │
-  ╰ hint: use positional params like `$1` instead
+  ╰ hint: use positional parameters like `$1` instead
 error[syntax-error]: invalid parameter type
   ╭▸ 
 3 │ select : foo;
   │        ━━━━━
   │
-  ╰ hint: use positional params like `$1` instead
+  ╰ hint: use positional parameters like `$1` instead

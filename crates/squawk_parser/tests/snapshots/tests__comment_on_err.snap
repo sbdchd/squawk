@@ -36,7 +36,7 @@ SOURCE_FILE
     SEMICOLON ";"
   WHITESPACE "\n"
 ---
-error[syntax-error]: expected `(`
+error[syntax-error]: expected `(`, found identifier
   ╭▸ 
 1 │ comment on operator ### int4, int8) is 'x';
   ╰╴                       ━
