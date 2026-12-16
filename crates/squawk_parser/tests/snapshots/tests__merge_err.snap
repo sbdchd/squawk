@@ -218,11 +218,11 @@ SOURCE_FILE
     SEMICOLON ";"
   WHITESPACE "\n"
 ---
-error[syntax-error]: `matched` can only `update`, `delete`, or `do nothing`
+error[syntax-error]: `when matched` only allows `update`, `delete`, or `do nothing`
   ╭▸ 
 1 │ merge into t using u on true when matched then insert values (1);
   ╰╴                                              ━
-error[syntax-error]: `not matched` can only `insert` or `do nothing`
+error[syntax-error]: `when not matched` only allows `insert` or `do nothing`
   ╭▸ 
 3 │ merge into t using u on true when not matched then update set a = 1;
   ╰╴                                                  ━

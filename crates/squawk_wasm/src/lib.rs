@@ -318,7 +318,7 @@ impl SquawkDatabase {
                 range_end: range_end.into(),
                 messages: x
                     .hint()
-                    .map(|hint| SubMessage::new(SubMessageLabel::Hint, hint.to_owned()))
+                    .map(|hint| SubMessage::new(SubMessageLabel::Help, hint.to_owned()))
                     .into_iter()
                     .collect(),
                 fix: None,
@@ -389,7 +389,7 @@ impl SquawkDatabase {
                     .map(|note| SubMessage::new(SubMessageLabel::Note, note))
                     .chain(
                         x.hint
-                            .map(|hint| SubMessage::new(SubMessageLabel::Hint, hint)),
+                            .map(|hint| SubMessage::new(SubMessageLabel::Help, hint)),
                     )
                     .chain(suggestion_message)
                     .collect();
@@ -884,7 +884,6 @@ struct LintError {
 #[serde(rename_all = "lowercase")]
 enum SubMessageLabel {
     Help,
-    Hint,
     Note,
 }
 

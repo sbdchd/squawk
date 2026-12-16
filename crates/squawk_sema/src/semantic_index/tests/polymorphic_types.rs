@@ -18,14 +18,14 @@ select f(a), f(b), g(a), g(b) from t;
       │                ━
       │
       ├ note: expected `anyarray`, found `posint`
-      ╰ hint: consider adding explicit type casts
+      ╰ help: consider adding explicit type casts
     error: mismatched types for argument `$1` of `g`
       ╭▸ 
     7 │ select f(a), f(b), g(a), g(b) from t;
       │                      ━
       │
       ├ note: expected `anynonarray`, found `ints`
-      ╰ hint: consider adding explicit type casts
+      ╰ help: consider adding explicit type casts
     ");
 }
 
@@ -52,13 +52,13 @@ select f(a, a), f(a, b), f(a, '1'), f(a, c) from t;
     5 │ select f(a, a), f(a, b), f(a, '1'), f(a, c) from t;
       │                 ━
       │
-      ╰ hint: consider adding explicit type casts
+      ╰ help: consider adding explicit type casts
     error: cannot find function `f(int4, posint)`
       ╭▸ 
     5 │ select f(a, a), f(a, b), f(a, '1'), f(a, c) from t;
       │                                     ━
       │
-      ╰ hint: consider adding explicit type casts
+      ╰ help: consider adding explicit type casts
     ");
 }
 
@@ -74,13 +74,13 @@ select f(a, b), f(a, c), f(d, e), f(d, b) from t;
     4 │ select f(a, b), f(a, c), f(d, e), f(d, b) from t;
       │                 ━
       │
-      ╰ hint: consider adding explicit type casts
+      ╰ help: consider adding explicit type casts
     error: cannot find function `f(int2vector, int4)`
       ╭▸ 
     4 │ select f(a, b), f(a, c), f(d, e), f(d, b) from t;
       │                                   ━
       │
-      ╰ hint: consider adding explicit type casts
+      ╰ help: consider adding explicit type casts
     ");
 }
 
@@ -98,7 +98,7 @@ select f(a, b), g(m, m), g(m, a) from t;
     6 │ select f(a, b), g(m, m), g(m, a) from t;
       │                          ━
       │
-      ╰ hint: consider adding explicit type casts
+      ╰ help: consider adding explicit type casts
     ");
 }
 
@@ -115,13 +115,13 @@ select f(r, a), f(r, b), g(m, r), g(n, r) from t;
     5 │ select f(r, a), f(r, b), g(m, r), g(n, r) from t;
       │                 ━
       │
-      ╰ hint: consider adding explicit type casts
+      ╰ help: consider adding explicit type casts
     error: cannot find function `g(nummultirange, int4range)`
       ╭▸ 
     5 │ select f(r, a), f(r, b), g(m, r), g(n, r) from t;
       │                                   ━
       │
-      ╰ hint: consider adding explicit type casts
+      ╰ help: consider adding explicit type casts
     ");
 }
 
@@ -137,7 +137,7 @@ select f(a, a), f(a, b), f(a, '1') from t;
     4 │ select f(a, a), f(a, b), f(a, '1') from t;
       │                 ━
       │
-      ╰ hint: consider adding explicit type casts
+      ╰ help: consider adding explicit type casts
     ");
 }
 
@@ -155,20 +155,20 @@ select f(a, b), f(a, c), f(a, '1'), g(d, b), g(d, c), h(a, b), h(d, e) from t;
     6 │ select f(a, b), f(a, c), f(a, '1'), g(d, b), g(d, c), h(a, b), h(d, e) from t;
       │                 ━
       │
-      ╰ hint: consider adding explicit type casts
+      ╰ help: consider adding explicit type casts
     error: cannot find function `g(int4[], text)`
       ╭▸ 
     6 │ select f(a, b), f(a, c), f(a, '1'), g(d, b), g(d, c), h(a, b), h(d, e) from t;
       │                                              ━
       │
-      ╰ hint: consider adding explicit type casts
+      ╰ help: consider adding explicit type casts
     error: mismatched types for argument `$1` of `h`
       ╭▸ 
     6 │ select f(a, b), f(a, c), f(a, '1'), g(d, b), g(d, c), h(a, b), h(d, e) from t;
       │                                                                  ━
       │
       ├ note: expected `anycompatiblenonarray`, found `int4[]`
-      ╰ hint: consider adding explicit type casts
+      ╰ help: consider adding explicit type casts
     ");
 }
 
@@ -185,13 +185,13 @@ select f(r, a), f(r, b), g(m, r), g(n, r) from t;
     5 │ select f(r, a), f(r, b), g(m, r), g(n, r) from t;
       │                 ━
       │
-      ╰ hint: consider adding explicit type casts
+      ╰ help: consider adding explicit type casts
     error: cannot find function `g(nummultirange, int4range)`
       ╭▸ 
     5 │ select f(r, a), f(r, b), g(m, r), g(n, r) from t;
       │                                   ━
       │
-      ╰ hint: consider adding explicit type casts
+      ╰ help: consider adding explicit type casts
     ");
 }
 
@@ -207,7 +207,7 @@ select f(a, b), f(a, c) from t;
     4 │ select f(a, b), f(a, c) from t;
       │                 ━
       │
-      ╰ hint: consider adding explicit type casts
+      ╰ help: consider adding explicit type casts
     ");
 }
 
@@ -232,21 +232,21 @@ select is_int(id(a)), is_ints(wrap(a)), is_int(first(d)), is_bigint(pick(a, b)),
        │           ━━━━━
        │
        ├ note: expected `text`, found `int4`
-       ╰ hint: consider adding explicit type casts
+       ╰ help: consider adding explicit type casts
     error: mismatched types for argument `$1` of `is_text`
        ╭▸ 
     12 │   is_text(id(a)), is_text(first(d)), is_int(pick(a, b)) from t;
        │                           ━━━━━━━━
        │
        ├ note: expected `text`, found `int4`
-       ╰ hint: consider adding explicit type casts
+       ╰ help: consider adding explicit type casts
     error: mismatched types for argument `$1` of `is_int`
        ╭▸ 
     12 │   is_text(id(a)), is_text(first(d)), is_int(pick(a, b)) from t;
        │                                             ━━━━━━━━━━
        │
        ├ note: expected `int4`, found `int8`
-       ╰ hint: consider adding explicit type casts
+       ╰ help: consider adding explicit type casts
     ");
 }
 
@@ -265,7 +265,7 @@ select is_int(lower(r)), is_mr(multirange(r)), is_text(lower(r)) from t;
       │                                                        ━━━━━━━━
       │
       ├ note: expected `text`, found `int4`
-      ╰ hint: consider adding explicit type casts
+      ╰ help: consider adding explicit type casts
     ");
 }
 
@@ -283,7 +283,7 @@ select is_text(pick('a', 'b')), is_int(pick('a', 'b'));
       │                                        ━━━━━━━━━━━━━━
       │
       ├ note: expected `int4`, found `text`
-      ╰ hint: consider adding explicit type casts
+      ╰ help: consider adding explicit type casts
     ");
 }
 
@@ -302,7 +302,7 @@ select is_ints(f(a, a)), is_int(f(a, a)) from t;
       │                                 ━━━━━━━
       │
       ├ note: expected `int4`, found `int4[]`
-      ╰ hint: consider adding explicit type casts
+      ╰ help: consider adding explicit type casts
     ");
 }
 
@@ -380,14 +380,14 @@ select f(2.5, 1.5);
       │        ━
       │
       ├ note: expected `numeric`, found `int4` from the default for `b`
-      ╰ hint: pass the parameter explicitly, or cast the arguments to the default's type
+      ╰ help: pass the parameter explicitly, or cast the arguments to the default's type
     error: mismatched types for `anyelement`
       ╭▸ 
     6 │ select f('x'::text);
       │        ━
       │
       ├ note: expected `text`, found `int4` from the default for `b`
-      ╰ hint: pass the parameter explicitly, or cast the arguments to the default's type
+      ╰ help: pass the parameter explicitly, or cast the arguments to the default's type
     ");
 }
 
@@ -405,7 +405,7 @@ select f(2.5);
       │        ━
       │
       ├ note: expected `numeric`, found `int4` from the default for `$2`
-      ╰ hint: pass the parameter explicitly, or cast the arguments to the default's type
+      ╰ help: pass the parameter explicitly, or cast the arguments to the default's type
     ");
 }
 
@@ -424,7 +424,7 @@ select f(array['y'::text]);
       │        ━
       │
       ├ note: expected `int4`, found `text` from the default for `b`
-      ╰ hint: pass the parameter explicitly, or cast the arguments to the default's type
+      ╰ help: pass the parameter explicitly, or cast the arguments to the default's type
     ");
 }
 
@@ -446,7 +446,7 @@ select f(2.5);
       │        ━
       │
       ├ note: expected `text`, found `int4` from the default for `b`
-      ╰ hint: pass the parameter explicitly, or cast the arguments to the default's type
+      ╰ help: pass the parameter explicitly, or cast the arguments to the default's type
     ");
 }
 

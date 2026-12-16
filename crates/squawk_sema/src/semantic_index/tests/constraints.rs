@@ -254,7 +254,7 @@ create table t (
     7 │   exclude using gist (a with =, r with &&),
       │                       ━
       │
-      ╰ hint: specify an operator class
+      ╰ help: specify an operator class
     error: cannot find operator `===`
       ╭▸ 
     9 │   exclude (a with operator(public.===)),
@@ -268,7 +268,7 @@ create table t (
     11 │   exclude using gist (a with &&)
        │                       ━
        │
-       ╰ hint: specify an operator class
+       ╰ help: specify an operator class
     error: cannot find operator `&&`
        ╭▸ 
     11 │   exclude using gist (a with &&)

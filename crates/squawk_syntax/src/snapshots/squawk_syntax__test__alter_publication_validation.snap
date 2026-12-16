@@ -51,10 +51,10 @@ error[syntax-error]: expected `table` or `tables in schema`
 1 │ alter publication p set rf (b);
   │                         ━━━━━━
   │
-  ╰ hint: the first publication object must say what kind of object it is
+  ╰ help: start the list with `table` or `tables in schema`
 error[syntax-error]: expected `table` or `tables in schema`
   ╭▸ 
 3 │ alter publication p add rf;
   │                         ━━
   │
-  ╰ hint: the first publication object must say what kind of object it is
+  ╰ help: start the list with `table` or `tables in schema`

@@ -117,7 +117,7 @@ error[syntax-error]: `variadic` parameter must be the last input parameter
   ╭▸ 
 1 │ create procedure invalid_variadic(variadic items int[], following int)
   ╰╴                                                        ━━━━━━━━━━━━━
-error[syntax-error]: `variadic` parameter must be last
+error[syntax-error]: `variadic` parameter must be the last parameter
   ╭▸ 
 5 │ create procedure invalid_variadic_out(variadic items int[], out result int)
   ╰╴                                                            ━━━━━━━━━━━━━━

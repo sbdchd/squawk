@@ -145,13 +145,13 @@ error[syntax-error]: recursive views require a column list
 1 │ create recursive view v as select 1;
   │                       ━
   │
-  ╰ hint: add a column list after the view name
+  ╰ help: add a column list after the view name
 error[syntax-error]: recursive views require a column list
   ╭▸ 
 3 │ create or replace recursive view v as select 1 as n;
   │                                  ━
   │
-  ╰ hint: add a column list after the view name
+  ╰ help: add a column list after the view name
 error[syntax-error]: recursive views cannot have `with check option`
   ╭▸ 
 5 │ create recursive view v (n) as select 1 with check option;

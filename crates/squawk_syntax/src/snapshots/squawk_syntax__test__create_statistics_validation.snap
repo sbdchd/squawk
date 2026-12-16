@@ -72,10 +72,10 @@ error[syntax-error]: expected column name or function call
 1 │ create statistics s on y + z from t;
   │                        ━━━━━
   │
-  ╰ hint: wrap the expression in parentheses
+  ╰ help: wrap the expression in parentheses
 error[syntax-error]: expected column name or function call
   ╭▸ 
 3 │ create statistics s on (x, y) from t;
   │                        ━━━━━━
   │
-  ╰ hint: wrap the expression in parentheses
+  ╰ help: wrap the expression in parentheses

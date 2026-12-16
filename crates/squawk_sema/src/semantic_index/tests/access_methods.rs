@@ -113,7 +113,7 @@ create table t6 (a int, exclude using missing (a with =));
     14 │ create table t5 (a int, exclude using gist (a with =));
        │                                             ━
        │
-       ╰ hint: specify an operator class
+       ╰ help: specify an operator class
     error: cannot find access method `missing`
        ╭▸ 
     15 │ create table t6 (a int, exclude using missing (a with =));
@@ -204,7 +204,7 @@ drop access method rtree;
     8 │ create index on t using rtree (b);
       │                                ━
       │
-      ╰ hint: specify an operator class
+      ╰ help: specify an operator class
     error: cannot find access method `nope`
       ╭▸ 
     9 │ create index on t using nope (a);

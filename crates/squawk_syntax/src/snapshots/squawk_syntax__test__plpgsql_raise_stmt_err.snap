@@ -260,16 +260,16 @@ error[syntax-error]: invalid SQLSTATE code `1234`
 17 │   raise sqlstate '1234';
    │                  ━━━━━━
    │
-   ╰ hint: SQLSTATE codes are five digits or uppercase letters
+   ╰ help: SQLSTATE codes are five digits or uppercase letters
 error[syntax-error]: invalid SQLSTATE code `abcde`
    ╭▸ 
 18 │   raise sqlstate 'abcde';
    │                  ━━━━━━━
    │
-   ╰ hint: SQLSTATE codes are five digits or uppercase letters
+   ╰ help: SQLSTATE codes are five digits or uppercase letters
 error[syntax-error]: invalid SQLSTATE code `P000`
    ╭▸ 
 21 │   when sqlstate 'P000' then
    │                 ━━━━━━
    │
-   ╰ hint: SQLSTATE codes are five digits or uppercase letters
+   ╰ help: SQLSTATE codes are five digits or uppercase letters

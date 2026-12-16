@@ -77,13 +77,13 @@ error[syntax-error]: invalid time zone `abort`
 3 │ set time zone abort;
   │               ━━━━━
   │
-  ╰ hint: use a string literal
+  ╰ help: use a string literal
 error[syntax-error]: invalid time zone `time`
   ╭▸ 
 5 │ set time zone time;
   │               ━━━━
   │
-  ╰ hint: use a string literal
+  ╰ help: use a string literal
 error[syntax-error]: `authorization` is a reserved keyword
   ╭▸ 
 7 │ set authorization = 1;

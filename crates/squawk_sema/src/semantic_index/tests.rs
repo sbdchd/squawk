@@ -111,7 +111,7 @@ fn check(sql: &str) -> String {
                 group = group.element(Level::NOTE.message(note.as_ref()));
             }
             if let Some(hint) = &diagnostic.hint {
-                group = group.element(Level::HELP.with_name("hint").message(hint.as_ref()));
+                group = group.element(Level::HELP.message(hint.as_ref()));
             }
             let Some(suggestion) = &diagnostic.suggestion else {
                 return renderer.render(&[group]);

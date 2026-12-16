@@ -25,4 +25,4 @@ error[syntax-error]: a field or subscript cannot follow this expression
 1 │ values (5['']);
   │         ━
   │
-  ╰ hint: wrap the expression in parentheses
+  ╰ help: wrap the expression in parentheses

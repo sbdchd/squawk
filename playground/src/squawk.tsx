@@ -15,7 +15,7 @@ export type Fix = {
 }
 
 export type SubMessage = {
-  label: "note" | "hint" | "help"
+  label: "note" | "help"
   text: string
 }
 

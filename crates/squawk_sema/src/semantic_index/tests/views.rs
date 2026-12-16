@@ -412,19 +412,19 @@ refresh materialized view concurrently mv;
     8 │ refresh materialized view concurrently mv;
       │                                        ━━
       │
-      ╰ hint: add a unique index without a `where` clause
+      ╰ help: add a unique index without a `where` clause
     error: cannot refresh materialized view `mv` concurrently
        ╭▸ 
     11 │ refresh materialized view concurrently mv;
        │                                        ━━
        │
-       ╰ hint: add a unique index without a `where` clause
+       ╰ help: add a unique index without a `where` clause
     error: cannot refresh materialized view `mv` concurrently
        ╭▸ 
     16 │ refresh materialized view concurrently mv;
        │                                        ━━
        │
-       ╰ hint: add a unique index without a `where` clause
+       ╰ help: add a unique index without a `where` clause
     ");
 }
 
@@ -450,7 +450,7 @@ select c from v;
     5 │ create or replace view v as select b, a from t;
       │                                    ━
       │
-      ╰ hint: rename the view column with `alter view ... rename column` first
+      ╰ help: rename the view column with `alter view ... rename column` first
     error: cannot rename view column `b` to `c`
       ╭▸ 
     6 │ create or replace view v as select a, b as c from t;
@@ -843,14 +843,14 @@ alter table u drop column j;
       │                           ━
       │
       ├ note: view `v` depends on column `a`
-      ╰ hint: use `drop column ... cascade` to drop the dependent objects too
+      ╰ help: use `drop column ... cascade` to drop the dependent objects too
     error: cannot drop column `t.b` because other objects depend on it
       ╭▸ 
     8 │ alter table t drop column b;
       │                           ━
       │
       ├ note: view `vs` depends on column `b`
-      ╰ hint: use `drop column ... cascade` to drop the dependent objects too
+      ╰ help: use `drop column ... cascade` to drop the dependent objects too
     error: cannot find relation `vs`
        ╭▸ 
     14 │ select * from vs;
@@ -867,7 +867,7 @@ alter table u drop column j;
        │                           ━
        │
        ├ note: view `mv` depends on column `a`
-       ╰ hint: use `drop column ... cascade` to drop the dependent objects too
+       ╰ help: use `drop column ... cascade` to drop the dependent objects too
     ");
 }
 
@@ -939,14 +939,14 @@ alter table t drop column c;
       │                           ━
       │
       ├ note: view `v` depends on column `a`
-      ╰ hint: use `drop column ... cascade` to drop the dependent objects too
+      ╰ help: use `drop column ... cascade` to drop the dependent objects too
     error: cannot drop column `t.c` because other objects depend on it
       ╭▸ 
     9 │ alter table t drop column c;
       │                           ━
       │
       ├ note: view `w` depends on column `c`
-      ╰ hint: use `drop column ... cascade` to drop the dependent objects too
+      ╰ help: use `drop column ... cascade` to drop the dependent objects too
     ");
 }
 
@@ -973,7 +973,7 @@ create view v2 as select 1;
       │                           ━
       │
       ├ note: view `v` depends on column `a`
-      ╰ hint: use `drop column ... cascade` to drop the dependent objects too
+      ╰ help: use `drop column ... cascade` to drop the dependent objects too
     error: cannot alter type of column `a` because other objects depend on it
       ╭▸ 
     6 │ alter table u alter column a type bigint;

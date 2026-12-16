@@ -1148,7 +1148,7 @@ fn validate_publication_objects(
                     "expected `table` or `tables in schema`",
                     first.syntax().text_range(),
                 )
-                .with_hint("the first publication object must say what kind of object it is"),
+                .with_hint("start the list with `table` or `tables in schema`"),
             );
         }
     }
@@ -1817,7 +1817,7 @@ fn validate_variadic_arg_last(arg_list: &ast::ArgList, acc: &mut Vec<SyntaxError
             && let Some(variadic) = arg.variadic_token()
         {
             acc.push(SyntaxError::new(
-                "`variadic` argument must be last",
+                "`variadic` argument must be the last argument",
                 variadic.text_range(),
             ));
         }
@@ -2230,7 +2230,7 @@ fn validate_select_into(it: &ast::SelectInto, acc: &mut Vec<SyntaxError>) {
                 continue;
             }
             acc.push(SyntaxError::new(
-                "`into` is only allowed on first `select` of `union`/`intersect`/`except`",
+                "`into` is only allowed in the first `select` of a `union`, `intersect`, or `except`",
                 it.syntax().text_range(),
             ));
             return;
@@ -3188,7 +3188,7 @@ fn validate_variadic_param_iter(
                 continue;
             }
             acc.push(SyntaxError::new(
-                "`variadic` parameter must be last",
+                "`variadic` parameter must be the last parameter",
                 param.syntax().text_range(),
             ));
             continue;

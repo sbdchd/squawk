@@ -2745,10 +2745,10 @@ impl SemaError {
                 None => return vec![],
             },
             SemaError::IntValueOutOfRange { ty, .. } => Cow::Borrowed(match ty {
-                IntType::Int2 => "`int2` values range from `-32768` to `32767`",
-                IntType::Int4 => "`int4` values range from `-2147483648` to `2147483647`",
+                IntType::Int2 => "`int2` values range from -32768 to 32767",
+                IntType::Int4 => "`int4` values range from -2147483648 to 2147483647",
                 IntType::Int8 => {
-                    "`int8` values range from `-9223372036854775808` to `9223372036854775807`"
+                    "`int8` values range from -9223372036854775808 to 9223372036854775807"
                 }
             }),
             SemaError::InvalidBoolValue { similar: None, .. } => Cow::Borrowed(

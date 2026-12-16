@@ -17,7 +17,7 @@ select lower('A'), lower(1, 2), lower(1, 2, 3);
       ├ note: `lower(anyrange)` takes 1 argument but 3 arguments were supplied
       ├ note: `lower(text)` takes 1 argument but 3 arguments were supplied
       ├ note: `lower(int4, int4)` takes 2 arguments but 3 arguments were supplied
-      ╰ hint: consider adding explicit type casts
+      ╰ help: consider adding explicit type casts
     ");
 }
 
@@ -125,7 +125,7 @@ select to_char(true, 'x');
       │
       ├ note: `f(int4)` expects `int4` for argument `$1`, found `bool`
       ├ note: `f(text, int4)` expects `text` for argument `$1`, found `bool`
-      ╰ hint: consider adding explicit type casts
+      ╰ help: consider adding explicit type casts
     error: cannot find procedure `p(bool)`
       ╭▸ 
     8 │ call p(true);
@@ -133,7 +133,7 @@ select to_char(true, 'x');
       │
       ├ note: `p(int4)` expects `int4` for argument `$1`, found `bool`
       ├ note: `p(text, out int4)` takes 2 arguments but 1 argument was supplied
-      ╰ hint: consider adding explicit type casts
+      ╰ help: consider adding explicit type casts
     error: cannot find function `to_char(bool, unknown)`
       ╭▸ 
     9 │ select to_char(true, 'x');
@@ -145,7 +145,7 @@ select to_char(true, 'x');
       ├ note: `to_char(timestamptz, text)` expects `timestamptz` for argument `$1`, found `bool`
       ├ note: `to_char(timestamp, text)` expects `timestamp` for argument `$1`, found `bool`
       ├ note: and 3 other candidates
-      ╰ hint: consider adding explicit type casts
+      ╰ help: consider adding explicit type casts
     ");
 }
 
@@ -175,7 +175,7 @@ call p(b => 1);
       │
       ├ note: candidate `o(int4)`
       ├ note: candidate `o(text)`
-      ╰ hint: consider adding explicit type casts
+      ╰ help: consider adding explicit type casts
     error: cannot find procedure `p(b => int4)`
       ╭▸ 
     8 │ call p(b => 1);

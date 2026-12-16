@@ -60,7 +60,7 @@ fn main() -> Result<ExitCode> {
                 .id("syntax-error")
                 .element(snippet);
             if let Some(hint) = error.hint() {
-                group = group.element(Level::HELP.with_name("hint").message(hint));
+                group = group.element(Level::HELP.message(hint));
             }
             writeln!(stderr, "{}", renderer.render(&[group]))?;
         }

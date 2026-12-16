@@ -116,7 +116,7 @@ select unnest(array[1], array[2]);
       ├ note: `unnest(anymultirange)` takes 1 argument but 2 arguments were supplied
       ├ note: `unnest(tsvector)` takes 1 argument but 2 arguments were supplied
       ├ note: `unnest(anyarray)` takes 1 argument but 2 arguments were supplied
-      ╰ hint: consider adding explicit type casts
+      ╰ help: consider adding explicit type casts
     ");
 }
 
@@ -133,7 +133,7 @@ from t,
     5 │   unnest(a, b) as u (x int, y text);
       │                     ━━━━━━━━━━━━━━━
       │
-      ╰ hint: use one `unnest` per array inside `rows from`
+      ╰ help: use one `unnest` per array inside `rows from`
     ");
 }
 
@@ -260,13 +260,13 @@ select * from rows from (unnest(array[1], array['a'])) as r (x int, y text);
     4 │ select * from rows from (f(), g()) as r (x int, y text);
       │                                         ━━━━━━━━━━━━━━━
       │
-      ╰ hint: put a separate column definition list for each function inside `rows from`
+      ╰ help: put a separate column definition list for each function inside `rows from`
     error: `rows from` with multiple functions cannot have a column definition list
       ╭▸ 
     5 │ select * from rows from (unnest(array[1], array['a'])) as r (x int, y text);
       │                                                             ━━━━━━━━━━━━━━━
       │
-      ╰ hint: put a separate column definition list for each function inside `rows from`
+      ╰ help: put a separate column definition list for each function inside `rows from`
     ");
 }
 
@@ -308,13 +308,13 @@ select * from generate_series(1, 2) with ordinality as r (x, n);
     4 │ select * from rows from (f()) with ordinality as r (x int);
       │                                                    ━━━━━━━
       │
-      ╰ hint: put the column definition list inside `rows from`
+      ╰ help: put the column definition list inside `rows from`
     error: `unnest` with multiple arguments cannot have a column definition list
       ╭▸ 
     5 │ select * from unnest(array[1], array['a']) with ordinality as u (x int, y text);
       │                                                                 ━━━━━━━━━━━━━━━
       │
-      ╰ hint: use one `unnest` per array inside `rows from`
+      ╰ help: use one `unnest` per array inside `rows from`
     ");
 }
 

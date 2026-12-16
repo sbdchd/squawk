@@ -19,7 +19,7 @@ select t.nope, nope(t), t from t;
     5 │ select t.nope, nope(t), t from t;
       │                ━━━━
       │
-      ╰ hint: consider adding explicit type casts
+      ╰ help: consider adding explicit type casts
     ");
 }
 
@@ -97,7 +97,7 @@ from t;
     19 │   (-p).x,
        │    ━
        │
-       ╰ hint: consider adding explicit type casts
+       ╰ help: consider adding explicit type casts
     error: no field `y` on type `int4`
        ╭▸ 
     20 │   ((p).x).y

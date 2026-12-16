@@ -640,7 +640,7 @@ mod tests {
                     .annotation(AnnotationKind::Primary.span(span)),
             );
             if let Some(hint) = error.hint() {
-                group = group.element(Level::HELP.with_name("hint").message(hint));
+                group = group.element(Level::HELP.message(hint));
             }
             res.push_str(&renderer.render(&[group]));
             res.push('\n');

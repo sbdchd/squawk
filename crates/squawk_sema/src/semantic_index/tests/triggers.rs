@@ -421,7 +421,7 @@ create function f5() returns trigger
     2 │ create function f1(a int) returns trigger
       │                   ━━━━━━━
       │
-      ╰ hint: use `tg_nargs` and `tg_argv` to access the trigger's arguments
+      ╰ help: use `tg_nargs` and `tg_argv` to access the trigger's arguments
     error: event trigger functions cannot have declared arguments
       ╭▸ 
     6 │ create function f2(variadic a int[]) returns event_trigger

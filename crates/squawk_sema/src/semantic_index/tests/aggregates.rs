@@ -233,7 +233,7 @@ drop aggregate add(int, int);
     7 │ select s(1), c();
       │        ━
       │
-      ╰ hint: consider adding explicit type casts
+      ╰ help: consider adding explicit type casts
     error: cannot find function `c()`
       ╭▸ 
     7 │ select s(1), c();
@@ -676,19 +676,19 @@ $$;
     6 │ select string_agg(a order by a, ',') from t;
       │        ━━━━━━━━━━
       │
-      ╰ hint: move `order by` after all regular arguments of the aggregate
+      ╰ help: move `order by` after all regular arguments of the aggregate
     error: cannot find procedure `p(int4)`
       ╭▸ 
     8 │ call p(1 order by 1, 2);
       │      ━
       │
-      ╰ hint: move `order by` after all regular arguments of the aggregate
+      ╰ help: move `order by` after all regular arguments of the aggregate
     error: cannot find function `string_agg(text)`
        ╭▸ 
     12 │   select string_agg(b order by b, ',') from t
        │          ━━━━━━━━━━
        │
-       ╰ hint: move `order by` after all regular arguments of the aggregate
+       ╰ help: move `order by` after all regular arguments of the aggregate
     ");
 }
 
@@ -736,7 +736,7 @@ drop aggregate a(int);
     13 │ drop function a;
        │               ━
        │
-       ╰ hint: use `drop aggregate` to drop an aggregate
+       ╰ help: use `drop aggregate` to drop an aggregate
     error: `s.b` is an aggregate
        ╭▸ 
     14 │ drop function s.b(int);
@@ -752,13 +752,13 @@ drop aggregate a(int);
     15 │ drop function a(int), s.b(int);
        │               ━
        │
-       ╰ hint: use `drop aggregate` to drop an aggregate
+       ╰ help: use `drop aggregate` to drop an aggregate
     error: `s.b` is an aggregate
        ╭▸ 
     15 │ drop function a(int), s.b(int);
        │                         ━
        │
-       ╰ hint: use `drop aggregate` to drop an aggregate
+       ╰ help: use `drop aggregate` to drop an aggregate
     ");
 }
 
@@ -809,7 +809,7 @@ select rank(1, 2, 3);
     15 │ select a2(1, 2, 3) over ();
        │        ━━
        │
-       ╰ hint: move the aggregated arguments into `within group (order by ...)`
+       ╰ help: move the aggregated arguments into `within group (order by ...)`
     error: ordered-set aggregate `percentile_cont` requires a `within group` clause
        ╭▸ 
     16 │ select percentile_cont(0.5, 1.0);
@@ -844,7 +844,7 @@ select rank(1, 2, 3);
     19 │ select rank(1, 2, 3);
        │        ━━━━
        │
-       ╰ hint: move the aggregated arguments into `within group (order by ...)`
+       ╰ help: move the aggregated arguments into `within group (order by ...)`
     ");
 }
 
@@ -894,7 +894,7 @@ select
        │
        ├ note: `percentile_disc(float8, anyelement)` takes 2 arguments but 3 arguments were supplied
        ├ note: `percentile_disc(float8[], anyelement)` takes 2 arguments but 3 arguments were supplied
-       ╰ hint: consider adding explicit type casts
+       ╰ help: consider adding explicit type casts
     ");
 }
 
@@ -978,7 +978,7 @@ select json_arrayagg(a) filter (where json_arrayagg(1) is null) from t;
     12 │ select json_arrayagg(generate_series(1, 2));
        │                      ━━━━━━━━━━━━━━━━━━━━━
        │
-       ╰ hint: move the set-returning function into a `lateral` `from` item
+       ╰ help: move the set-returning function into a `lateral` `from` item
     error: aggregates are not allowed in `filter`
        ╭▸ 
     13 │ select json_arrayagg(a) filter (where json_arrayagg(1) is null) from t;

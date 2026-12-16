@@ -44,25 +44,25 @@ select a, b from x;
     4 │ alter type t add attribute c int;
       │            ━
       │
-      ╰ hint: use `alter ... cascade` to alter the typed tables too
+      ╰ help: use `alter ... cascade` to alter the typed tables too
     error: cannot alter type `t` because it is the type of a typed table
       ╭▸ 
     5 │ alter type t drop attribute b;
       │            ━
       │
-      ╰ hint: use `alter ... cascade` to alter the typed tables too
+      ╰ help: use `alter ... cascade` to alter the typed tables too
     error: cannot alter type `t` because it is the type of a typed table
       ╭▸ 
     6 │ alter type t rename attribute a to a2;
       │            ━
       │
-      ╰ hint: use `alter ... cascade` to alter the typed tables too
+      ╰ help: use `alter ... cascade` to alter the typed tables too
     error: cannot alter type `t` because it is the type of a typed table
       ╭▸ 
     7 │ alter type t alter attribute a type bigint;
       │            ━
       │
-      ╰ hint: use `alter ... cascade` to alter the typed tables too
+      ╰ help: use `alter ... cascade` to alter the typed tables too
     error: cannot find column `c`
       ╭▸ 
     9 │ select c from x;
@@ -115,7 +115,7 @@ alter type t add attribute c int;
     5 │ alter type t add attribute b int;
       │            ━
       │
-      ╰ hint: use `alter ... cascade` to alter the typed tables too
+      ╰ help: use `alter ... cascade` to alter the typed tables too
     error: cannot find column `b`
       ╭▸ 
     8 │ select b from y;
@@ -145,7 +145,7 @@ select g(a) from x;
       │          ━
       │
       ├ note: expected `int4`, found `text`
-      ╰ hint: consider adding explicit type casts
+      ╰ help: consider adding explicit type casts
     ");
 }
 
@@ -200,7 +200,7 @@ select g((null::t).a);
       │          ━━━━━━━━━━━
       │
       ├ note: expected `text`, found `int4`
-      ╰ hint: consider adding explicit type casts
+      ╰ help: consider adding explicit type casts
     ");
 }
 
@@ -372,7 +372,7 @@ alter type t rename attribute a to b;
     10 │ alter type t add attribute b int;
        │            ━
        │
-       ╰ hint: use `alter table` instead
+       ╰ help: use `alter table` instead
     ");
 }
 
@@ -415,25 +415,25 @@ alter table e owner to current_user;
     6 │ alter table if exists c set schema public;
       │                       ━
       │
-      ╰ hint: use `alter type` instead
+      ╰ help: use `alter type` instead
     error: `c` is a composite type
       ╭▸ 
     7 │ alter table only c owner to current_user;
       │                  ━
       │
-      ╰ hint: use `alter type` instead
+      ╰ help: use `alter type` instead
     error: `c` is a composite type
       ╭▸ 
     8 │ alter table c add column b int;
       │             ━
       │
-      ╰ hint: use `alter type` instead
+      ╰ help: use `alter type` instead
     error: `c` is a composite type
       ╭▸ 
     9 │ alter table c owner to current_user, add column b int;
       │             ━
       │
-      ╰ hint: use `alter type` instead
+      ╰ help: use `alter type` instead
     error: cannot find relation `e`
        ╭▸ 
     11 │ alter table e owner to current_user;
@@ -502,7 +502,7 @@ select (null::c).a;
     9 │ alter table d rename column a to z;
       │             ━
       │
-      ╰ hint: use `alter ... cascade` to alter the typed tables too
+      ╰ help: use `alter ... cascade` to alter the typed tables too
     error: cannot find column `a`
        ╭▸ 
     11 │ select (null::c).a;

@@ -287,7 +287,7 @@ insert into missing (a) values (1, 2);
     10 │ insert into t (a, b) values ((1, 2));
        │                   ━
        │
-       ╰ hint: remove the extra parentheses
+       ╰ help: remove the extra parentheses
     error: `insert` has 3 expressions but 2 target columns
        ╭▸ 
     11 │ insert into t select * from u;
@@ -672,31 +672,31 @@ insert into c values (1) on conflict (t) do nothing;
     4 │ insert into t values (1) on conflict (t) do nothing;
       │                                       ━
       │
-      ╰ hint: list the columns of a unique index instead
+      ╰ help: list the columns of a unique index instead
     error: whole-row conflict targets are not supported
       ╭▸ 
     6 │ insert into t as x values (1) on conflict (x) do nothing;
       │                                            ━
       │
-      ╰ hint: list the columns of a unique index instead
+      ╰ help: list the columns of a unique index instead
     error: whole-row conflict targets are not supported
       ╭▸ 
     8 │ insert into t values (1) on conflict ((t)) do nothing;
       │                                        ━
       │
-      ╰ hint: list the columns of a unique index instead
+      ╰ help: list the columns of a unique index instead
     error: whole-row conflict targets are not supported
        ╭▸ 
     10 │ insert into t values (1) on conflict (a, t) do nothing;
        │                                          ━
        │
-       ╰ hint: list the columns of a unique index instead
+       ╰ help: list the columns of a unique index instead
     error: whole-row conflict targets are not supported
        ╭▸ 
     12 │ insert into t values (1) on conflict (t) do update set a = 1;
        │                                       ━
        │
-       ╰ hint: list the columns of a unique index instead
+       ╰ help: list the columns of a unique index instead
     ");
 }
 
@@ -871,7 +871,7 @@ $$;
     33 │ insert into n values (1) on conflict do update set a = 1;
        │                          ━━━━━━━━━━━
        │
-       ╰ hint: specify a conflict target, like `on conflict (column_name)`
+       ╰ help: specify a conflict target, like `on conflict (column_name)`
     error: `on conflict do select` requires a conflict target
        ╭▸ 
     35 │ insert into t values (1) on conflict do select for update returning *;
@@ -886,7 +886,7 @@ $$;
     42 │   insert into t values (1) on conflict do update set b = 1;
        │                            ━━━━━━━━━━━
        │
-       ╰ hint: specify a conflict target, like `on conflict (column_name)`
+       ╰ help: specify a conflict target, like `on conflict (column_name)`
     "#);
 }
 
@@ -991,21 +991,21 @@ insert into v (name) values ('a');
       │                ━━
       │
       ├ note: `id` is an identity column defined as `generated always`
-      ╰ hint: use `overriding system value` to insert an explicit value
+      ╰ help: use `overriding system value` to insert an explicit value
     error: column `id` can only be set to `default`
       ╭▸ 
     8 │ insert into t (id, name) values (default, 'a'), (1, 'b');
       │                ━━
       │
       ├ note: `id` is an identity column defined as `generated always`
-      ╰ hint: use `overriding system value` to insert an explicit value
+      ╰ help: use `overriding system value` to insert an explicit value
     error: column `id` can only be set to `default`
        ╭▸ 
     13 │ insert into t (id) select 1;
        │                ━━
        │
        ├ note: `id` is an identity column defined as `generated always`
-       ╰ hint: use `overriding system value` to insert an explicit value
+       ╰ help: use `overriding system value` to insert an explicit value
     error: column `id` can only be set to `default`
        ╭▸ 
     15 │ update t set id = 1;
@@ -1030,7 +1030,7 @@ insert into v (name) values ('a');
        │                ━
        │
        ├ note: `c` is an identity column defined as `generated always`
-       ╰ hint: use `overriding system value` to insert an explicit value
+       ╰ help: use `overriding system value` to insert an explicit value
     ");
 }
 
@@ -1179,7 +1179,7 @@ alter table t alter column d set default 0;
       │                           ━━━━━
       │
       ├ note: expected `int4`, found `timestamptz`
-      ╰ hint: rewrite the expression to produce the column's type
+      ╰ help: rewrite the expression to produce the column's type
     error: mismatched types for column `a`
       ╭▸ 
     4 │ insert into t (a) values ('1'::text);
@@ -1196,14 +1196,14 @@ alter table t alter column d set default 0;
       │                                        ━━━━━━━━━━━━━━━━━━━━━━━━
       │
       ├ note: expected `int4`, found `timestamptz`
-      ╰ hint: rewrite the expression to produce the column's type
+      ╰ help: rewrite the expression to produce the column's type
     error: mismatched types for column `a`
       ╭▸ 
     8 │ insert into t select now();
       │                      ━━━━━
       │
       ├ note: expected `int4`, found `timestamptz`
-      ╰ hint: rewrite the expression to produce the column's type
+      ╰ help: rewrite the expression to produce the column's type
     error: mismatched types for column `d`
       ╭▸ 
     9 │ insert into t (d) values (1);
@@ -1240,7 +1240,7 @@ alter table t alter column d set default 0;
        │                        ━━━━━
        │
        ├ note: expected `int4`, found `timestamptz`
-       ╰ hint: rewrite the expression to produce the column's type
+       ╰ help: rewrite the expression to produce the column's type
     error: mismatched types for default of column `a`
        ╭▸ 
     14 │ create table u (a int default '1'::text);
@@ -1300,7 +1300,7 @@ update t set a = 'x';
     10 │ insert into t values ('nope', '40000', 'sad');
        │                               ━━━━━━━
        │
-       ╰ note: `int2` values range from `-32768` to `32767`
+       ╰ note: `int2` values range from -32768 to 32767
     error: invalid input value `sad` for enum `mood`
        ╭▸ 
     10 │ insert into t values ('nope', '40000', 'sad');

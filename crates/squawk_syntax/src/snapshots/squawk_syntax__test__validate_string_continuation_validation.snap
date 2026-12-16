@@ -551,7 +551,7 @@ error[syntax-error]: incomplete Unicode escape
 35 │ '\u00';
    │  ━━━━
    │
-   ╰ hint: expected 4 hex digits, like `\uXXXX`
+   ╰ help: expected 4 hex digits, like `\uXXXX`
 error[syntax-error]: expected new line or comma between string literals
    ╭▸ 
 38 │ select u&'foo' 'bar';
@@ -581,7 +581,7 @@ error[syntax-error]: incomplete Unicode escape
 43 │ '\010';
    │  ━━━━
    │
-   ╰ hint: expected 4 hex digits, like `\XXXX`
+   ╰ help: expected 4 hex digits, like `\XXXX`
 error[syntax-error]: expected new line or comma between string literals
    ╭▸ 
 46 │ select b'01' '10';

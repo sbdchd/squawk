@@ -243,37 +243,37 @@ error[syntax-error]: incomplete Unicode escape
 8 │ select U&'\006';
   │           ━━━━
   │
-  ╰ hint: expected 4 hex digits, like `\XXXX`
+  ╰ help: expected 4 hex digits, like `\XXXX`
 error[syntax-error]: incomplete Unicode escape
   ╭▸ 
 9 │ select U&'\+0061';
   │           ━━━━━━
   │
-  ╰ hint: expected 6 hex digits, like `\+XXXXXX`
+  ╰ help: expected 6 hex digits, like `\+XXXXXX`
 error[syntax-error]: incomplete Unicode escape
    ╭▸ 
 10 │ select U&'wrong: \06' UESCAPE '\';
    │                  ━━━
    │
-   ╰ hint: expected 4 hex digits, like `\XXXX`
+   ╰ help: expected 4 hex digits, like `\XXXX`
 error[syntax-error]: incomplete Unicode escape
    ╭▸ 
 11 │ select U&'wrong: !061' UESCAPE '!';
    │                  ━━━━
    │
-   ╰ hint: expected 4 hex digits, like `!XXXX`
+   ╰ help: expected 4 hex digits, like `!XXXX`
 error[syntax-error]: incomplete Unicode escape
    ╭▸ 
 12 │ select U&'many: \061 \+0061 \zzzz';
    │                 ━━━━
    │
-   ╰ hint: expected 4 hex digits, like `\XXXX`
+   ╰ help: expected 4 hex digits, like `\XXXX`
 error[syntax-error]: incomplete Unicode escape
    ╭▸ 
 12 │ select U&'many: \061 \+0061 \zzzz';
    │                      ━━━━━━
    │
-   ╰ hint: expected 6 hex digits, like `\+XXXXXX`
+   ╰ help: expected 6 hex digits, like `\+XXXXXX`
 error[syntax-error]: invalid Unicode escape sequence
    ╭▸ 
 12 │ select U&'many: \061 \+0061 \zzzz';

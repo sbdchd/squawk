@@ -255,23 +255,23 @@ SOURCE_FILE@0..329
     SEMICOLON@327..328 ";"
   WHITESPACE@328..329 "\n"
 
-error[syntax-error]: `variadic` argument must be last
+error[syntax-error]: `variadic` argument must be the last argument
   ╭▸ 
 8 │ select f(variadic x, b);
   ╰╴         ━━━━━━━━
-error[syntax-error]: `variadic` argument must be last
+error[syntax-error]: `variadic` argument must be the last argument
   ╭▸ 
 9 │ select concat(variadic array['a'], 'b');
   ╰╴              ━━━━━━━━
-error[syntax-error]: `variadic` argument must be last
+error[syntax-error]: `variadic` argument must be the last argument
    ╭▸ 
 10 │ select f(variadic a => array[1], b => 2);
    ╰╴         ━━━━━━━━
-error[syntax-error]: `variadic` argument must be last
+error[syntax-error]: `variadic` argument must be the last argument
    ╭▸ 
 11 │ select f(variadic x, variadic y, z);
    ╰╴         ━━━━━━━━
-error[syntax-error]: `variadic` argument must be last
+error[syntax-error]: `variadic` argument must be the last argument
    ╭▸ 
 11 │ select f(variadic x, variadic y, z);
    ╰╴                     ━━━━━━━━

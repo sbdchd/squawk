@@ -76,10 +76,10 @@ error[syntax-error]: `only` and `*` cannot be used together
 1 │ select * from only t *;
   │                      ━
   │
-  ╰ hint: remove the `*`
+  ╰ help: remove the `*`
 error[syntax-error]: `only` and `*` cannot be used together
   ╭▸ 
 3 │ select * from t join only t * as u on true;
   │                             ━
   │
-  ╰ hint: remove the `*`
+  ╰ help: remove the `*`

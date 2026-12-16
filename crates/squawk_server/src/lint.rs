@@ -71,7 +71,7 @@ fn lint_file(db: &dyn Db, file_id: FileId) -> Vec<Diagnostic> {
     for error in parse_errors {
         let mut message = DiagnosticMessage::new(error.message());
         if let Some(hint) = error.hint() {
-            message.push("hint", hint);
+            message.push("help", hint);
         }
         let diagnostic = Diagnostic {
             range: diagnostic_range(line_index, error.range()),
@@ -93,7 +93,7 @@ fn lint_file(db: &dyn Db, file_id: FileId) -> Vec<Diagnostic> {
             message.push("note", note);
         }
         if let Some(hint) = &error.hint {
-            message.push("hint", hint);
+            message.push("help", hint);
         }
         if let Some(suggestion) = &error.suggestion {
             message.push("help", &suggestion.message);

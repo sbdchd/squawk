@@ -449,14 +449,14 @@ select * from r;
       │          ━━━━━━
       │
       ├ note: expected `int8`, found `int4` in the non-recursive term
-      ╰ hint: cast the output of the non-recursive term to the overall type
+      ╰ help: cast the output of the non-recursive term to the overall type
     error: mismatched types for column 1 of recursive query `r`
        ╭▸ 
     15 │   select 1
        │          ━
        │
        ├ note: expected `numeric`, found `int4` in the non-recursive term
-       ╰ hint: cast the output of the non-recursive term to the overall type
+       ╰ help: cast the output of the non-recursive term to the overall type
     ");
 }
 

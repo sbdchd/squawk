@@ -136,13 +136,13 @@ select foo(1), x from bar(2);
     2 │ select foo(1), x from bar(2);
       │        ━━━
       │
-      ╰ hint: consider adding explicit type casts
+      ╰ help: consider adding explicit type casts
     error: cannot find function `bar(int4)`
       ╭▸ 
     2 │ select foo(1), x from bar(2);
       │                       ━━━
       │
-      ╰ hint: consider adding explicit type casts
+      ╰ help: consider adding explicit type casts
     ");
 }
 
@@ -205,7 +205,7 @@ select myschema.f(1), pg_catalog.nope();
     2 │ select myschema.f(1), pg_catalog.nope();
       │                 ━
       │
-      ╰ hint: consider adding explicit type casts
+      ╰ help: consider adding explicit type casts
     error: cannot find function `pg_catalog.nope()`
       ╭▸ 
     2 │ select myschema.f(1), pg_catalog.nope();
@@ -471,37 +471,37 @@ create function f() returns void language sql as $$ select p(1) $$;
     5 │ select p(1) + 1;
       │        ━
       │
-      ╰ hint: use `call` to call a procedure
+      ╰ help: use `call` to call a procedure
     error: expected function, found procedure `p(int4)`
       ╭▸ 
     6 │ select p(1), 2;
       │        ━
       │
-      ╰ hint: use `call` to call a procedure
+      ╰ help: use `call` to call a procedure
     error: expected function, found procedure `p(int4)`
       ╭▸ 
     7 │ select p(1) as x;
       │        ━
       │
-      ╰ hint: use `call` to call a procedure
+      ╰ help: use `call` to call a procedure
     error: expected function, found procedure `p(int4)`
       ╭▸ 
     8 │ select * from p(1);
       │               ━
       │
-      ╰ hint: use `call` to call a procedure
+      ╰ help: use `call` to call a procedure
     error: expected function, found procedure `p(int4)`
       ╭▸ 
     9 │ with c as (select 1) select p(1);
       │                             ━
       │
-      ╰ hint: use `call` to call a procedure
+      ╰ help: use `call` to call a procedure
     error: expected function, found procedure `p(int4)`
        ╭▸ 
     10 │ select (select p(1));
        │                ━
        │
-       ╰ hint: use `call` to call a procedure
+       ╰ help: use `call` to call a procedure
     error: cannot find function `p(unknown, unknown)`
        ╭▸ 
     11 │ select p('a', 'b');
@@ -542,7 +542,7 @@ drop function nope;
     6 │ select f(1), g();
       │        ━
       │
-      ╰ hint: consider adding explicit type casts
+      ╰ help: consider adding explicit type casts
     error: cannot find function `g()`
       ╭▸ 
     6 │ select f(1), g();
@@ -597,7 +597,7 @@ select f(1);
     7 │ select f(1);
       │        ━
       │
-      ╰ hint: consider adding explicit type casts
+      ╰ help: consider adding explicit type casts
     ");
 }
 
@@ -629,7 +629,7 @@ drop procedure if exists p;
     6 │ call p(1);
       │      ━
       │
-      ╰ hint: consider adding explicit type casts
+      ╰ help: consider adding explicit type casts
     error: cannot find function `f()`
       ╭▸ 
     8 │ select f();
@@ -974,7 +974,7 @@ call p('a'::text);
       │            ━━━━━━━━━━━
       │
       ├ note: expected `int4`, found `float8`
-      ╰ hint: consider adding explicit type casts
+      ╰ help: consider adding explicit type casts
     error: function `foo` takes 1 argument but 2 arguments were supplied
       ╭▸ 
     6 │ select foo(1, 'a');
@@ -1001,7 +1001,7 @@ call p('a'::text);
        │               ━━━━━━━━━
        │
        ├ note: expected `int4`, found `text`
-       ╰ hint: consider adding explicit type casts
+       ╰ help: consider adding explicit type casts
     error: function `foo` has no parameter named `y`
        ╭▸ 
     11 │ select foo(y => 1);
@@ -1022,14 +1022,14 @@ call p('a'::text);
        ├ note: candidate `lower(anymultirange)`
        ├ note: candidate `lower(anyrange)`
        ├ note: `lower(text)` expects `text` for argument `$1`, found `int4`
-       ╰ hint: consider adding explicit type casts
+       ╰ help: consider adding explicit type casts
     error: mismatched types for argument `$1` of `p`
        ╭▸ 
     15 │ call p('a'::text);
        │        ━━━━━━━━━
        │
        ├ note: expected `int4`, found `text`
-       ╰ hint: consider adding explicit type casts
+       ╰ help: consider adding explicit type casts
     ");
 }
 
@@ -1231,19 +1231,19 @@ select v(a => 1, b => array['a']);
     5 │ select v(b => array[1], a => 1);
       │          ━━━━━━━━━━━━━
       │
-      ╰ hint: pass an array labeled `variadic` as the last argument
+      ╰ help: pass an array labeled `variadic` as the last argument
     error: variadic parameter `b` of `v` must be labeled `variadic` when passed by name
       ╭▸ 
     6 │ select v(a => 1, b => 2);
       │                  ━━━━━━
       │
-      ╰ hint: pass an array labeled `variadic` as the last argument
+      ╰ help: pass an array labeled `variadic` as the last argument
     error: variadic parameter `b` of `v` must be labeled `variadic` when passed by name
       ╭▸ 
     7 │ select v(a => 1, b => array['a']);
       │                  ━━━━━━━━━━━━━━━
       │
-      ╰ hint: pass an array labeled `variadic` as the last argument
+      ╰ help: pass an array labeled `variadic` as the last argument
     ");
 }
 
@@ -1346,49 +1346,49 @@ select foo(1, y => b) from t;
       │            ━━━━━━━━━━━━━━
       │
       ├ note: expected `int4`, found `text`
-      ╰ hint: consider adding explicit type casts
+      ╰ help: consider adding explicit type casts
     error: mismatched types for argument `y` of `foo`
       ╭▸ 
     5 │ select foo(1, y => 'a'::text);
       │               ━━━━━━━━━━━━━━
       │
       ├ note: expected `int4`, found `text`
-      ╰ hint: consider adding explicit type casts
+      ╰ help: consider adding explicit type casts
     error: mismatched types for argument `x` of `foo`
       ╭▸ 
     6 │ select foo(x => true);
       │            ━━━━━━━━━
       │
       ├ note: expected `int4`, found `bool`
-      ╰ hint: consider adding explicit type casts
+      ╰ help: consider adding explicit type casts
     error: mismatched types for argument `x` of `foo`
       ╭▸ 
     7 │ select foo(x => now());
       │            ━━━━━━━━━━
       │
       ├ note: expected `int4`, found `timestamptz`
-      ╰ hint: consider adding explicit type casts
+      ╰ help: consider adding explicit type casts
     error: mismatched types for argument `x` of `foo`
       ╭▸ 
     8 │ select foo(x => array[1]);
       │            ━━━━━━━━━━━━━
       │
       ├ note: expected `int4`, found `int4[]`
-      ╰ hint: consider adding explicit type casts
+      ╰ help: consider adding explicit type casts
     error: mismatched types for argument `x` of `foo`
       ╭▸ 
     9 │ select foo(x => a) from t;
       │            ━━━━━━
       │
       ├ note: expected `int4`, found `text`
-      ╰ hint: consider adding explicit type casts
+      ╰ help: consider adding explicit type casts
     error: mismatched types for argument `y` of `foo`
        ╭▸ 
     10 │ select foo(1, y => b) from t;
        │               ━━━━━━
        │
        ├ note: expected `int4`, found `bool`
-       ╰ hint: consider adding explicit type casts
+       ╰ help: consider adding explicit type casts
     ");
 }
 
@@ -1422,28 +1422,28 @@ select v(1, 2, x) from t;
       │                ━━━━━━━━━
       │
       ├ note: expected `int4`, found `text`
-      ╰ hint: consider adding explicit type casts
+      ╰ help: consider adding explicit type casts
     error: mismatched types for argument `$2` of `v`
       ╭▸ 
     7 │ select v(1, variadic array['a']);
       │             ━━━━━━━━━━━━━━━━━━━
       │
       ├ note: expected `int4[]`, found `text[]`
-      ╰ hint: consider adding explicit type casts
+      ╰ help: consider adding explicit type casts
     error: mismatched types for argument `b` of `v`
       ╭▸ 
     8 │ select v(a => 1, variadic b => array['a']);
       │                  ━━━━━━━━━━━━━━━━━━━━━━━━
       │
       ├ note: expected `int4[]`, found `text[]`
-      ╰ hint: consider adding explicit type casts
+      ╰ help: consider adding explicit type casts
     error: mismatched types for argument `$3` of `v`
       ╭▸ 
     9 │ select v(1, 2, x) from t;
       │                ━
       │
       ├ note: expected `int4`, found `text`
-      ╰ hint: consider adding explicit type casts
+      ╰ help: consider adding explicit type casts
     ");
 }
 
@@ -1710,37 +1710,37 @@ create or replace function p(a int) returns int language sql as 'select 2';
     3 │ create or replace function f() returns text language sql as 'select 1';
       │                                ━━━━━━━━━━━━
       │
-      ╰ hint: drop the existing function first, then create it again
+      ╰ help: drop the existing function first, then create it again
     error: cannot change the return type of function `f` from `int4` to `setof int4`
       ╭▸ 
     4 │ create or replace function f() returns setof int language sql as 'select 1';
       │                                ━━━━━━━━━━━━━━━━━
       │
-      ╰ hint: drop the existing function first, then create it again
+      ╰ help: drop the existing function first, then create it again
     error: cannot rename input parameter `a` of function `g`
       ╭▸ 
     7 │ create or replace function g(x int, b int default 1) returns int language sql return x;
       │                              ━━━━━
       │
-      ╰ hint: drop the existing function first, then create it again
+      ╰ help: drop the existing function first, then create it again
     error: cannot remove parameter defaults from function `g`
       ╭▸ 
     8 │ create or replace function g(a int, b int) returns int language sql return a;
       │                            ━
       │
-      ╰ hint: drop the existing function first, then create it again
+      ╰ help: drop the existing function first, then create it again
     error: cannot change the return type of function `h` from `record` to `int4`
        ╭▸ 
     12 │ create or replace function h(x int, out a int) language sql as 'select 1';
        │                            ━
        │
-       ╰ hint: drop the existing function first, then create it again
+       ╰ help: drop the existing function first, then create it again
     error: cannot change the return type of function `p` from `setof int4` to `int4`
        ╭▸ 
     15 │ create or replace function p(a int) returns int language sql as 'select 2';
        │                                     ━━━━━━━━━━━
        │
-       ╰ hint: drop the existing function first, then create it again
+       ╰ help: drop the existing function first, then create it again
     ");
 }
 

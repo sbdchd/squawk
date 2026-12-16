@@ -125,7 +125,7 @@ fn render_syntax_errors(
                 .annotation(AnnotationKind::Primary.span(span)),
         );
         if let Some(hint) = err.hint() {
-            group = group.element(Level::HELP.with_name("hint").message(hint));
+            group = group.element(Level::HELP.message(hint));
         }
         writeln!(f, "{}", renderer.render(&[group]))?;
     }

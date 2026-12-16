@@ -64,7 +64,7 @@ create type r6 as range (subtype = int, canonical = canon);
     11 │ create type r6 as range (subtype = int, canonical = canon);
        │                                                     ━━━━━
        │
-       ╰ hint: create the type as a shell type, then create its canonicalization function, then do a full `create type`
+       ╰ help: create the type as a shell type, then create its canonicalization function, then do a full `create type`
     ");
 }
 
@@ -128,7 +128,7 @@ select mfr();
        │
        ├ note: `textrange_c(text, text)` expects `text` for argument `$1`, found `int4`
        ├ note: `textrange_c(text, text, text)` takes 3 arguments but 2 arguments were supplied
-       ╰ hint: consider adding explicit type casts
+       ╰ help: consider adding explicit type casts
     error: cannot drop type `fr2` because other objects depend on it
        ╭▸ 
     17 │ drop type fr2;
@@ -138,7 +138,7 @@ select mfr();
     20 │ select fr(1.0, 2);
        │        ━━
        │
-       ╰ hint: consider adding explicit type casts
+       ╰ help: consider adding explicit type casts
     error: cannot find function `mfr()`
        ╭▸ 
     21 │ select mfr();

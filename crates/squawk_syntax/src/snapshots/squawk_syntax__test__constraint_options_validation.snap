@@ -731,7 +731,7 @@ error[syntax-error]: `not valid` is not allowed on column constraints
 1 │ create table t (a int primary key not valid);
   │                                   ━━━━━━━━━
   │
-  ╰ hint: use a table constraint instead
+  ╰ help: use a table constraint instead
 error[syntax-error]: `not valid` is not allowed on `unique` constraints
   ╭▸ 
 3 │ create table t (a int, b int, unique (a) not valid);
@@ -777,13 +777,13 @@ error[syntax-error]: `not valid` is not allowed in `create domain`
 23 │ create domain d as int check (value > 0) not valid;
    │                                          ━━━━━━━━━
    │
-   ╰ hint: add the constraint with `alter domain` instead
+   ╰ help: add the constraint with `alter domain` instead
 error[syntax-error]: `not valid` is not allowed in `create domain`
    ╭▸ 
 25 │ create domain d as int not null not valid;
    │                                 ━━━━━━━━━
    │
-   ╰ hint: add the constraint with `alter domain` instead
+   ╰ help: add the constraint with `alter domain` instead
 error[syntax-error]: `deferrable` is not allowed on `check` constraints
    ╭▸ 
 27 │ create domain d as int check (value > 0) deferrable;

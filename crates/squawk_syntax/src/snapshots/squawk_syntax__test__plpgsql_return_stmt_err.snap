@@ -193,7 +193,7 @@ error[syntax-error]: `return` cannot have a value in a function returning a set
 33 │   return 5;
    │          ━
    │
-   ╰ hint: use `return next` or `return query`
+   ╰ help: use `return next` or `return query`
 error[syntax-error]: `return` cannot have a value in a function with `out` parameters
    ╭▸ 
 41 │   return 5;

@@ -352,7 +352,7 @@ select 1 from p where p in (point '(1,1)', point '(2,2)');
     23 │ select 1 from t where a in (1, now());
        │                                ━━━━━
        │
-       ╰ hint: consider adding explicit type casts
+       ╰ help: consider adding explicit type casts
     error: mismatched types for result of operator `point = text`
        ╭▸ 
     33 │ select 1 from p where p in ('x');

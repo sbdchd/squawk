@@ -32,7 +32,7 @@ pub(crate) fn render_errors(sql: &str, errors: &[SyntaxError]) -> String {
             .id(label)
             .element(snippet);
         if let Some(hint) = syntax_error.hint() {
-            group = group.element(Level::HELP.with_name("hint").message(hint));
+            group = group.element(Level::HELP.message(hint));
         }
         let rendered_error = renderer.render(&[group]);
 

@@ -521,13 +521,13 @@ alter table t alter column b drop default;
     6 │ alter table t alter column a drop default;
       │                            ━
       │
-      ╰ hint: use `drop identity` instead
+      ╰ help: use `drop identity` instead
     error: column `t.b` is an identity column
       ╭▸ 
     7 │ alter table t alter column b drop default;
       │                            ━
       │
-      ╰ hint: use `drop identity` instead
+      ╰ help: use `drop identity` instead
     ");
 }
 
@@ -569,13 +569,13 @@ alter table t alter column c set default 1;
     7 │ alter table t alter column b set default 1;
       │                            ━
       │
-      ╰ hint: use `set expression` instead
+      ╰ help: use `set expression` instead
     error: column `t.c` is a generated column
       ╭▸ 
     8 │ alter table t alter column c set default 1;
       │                            ━
       │
-      ╰ hint: use `set expression` instead
+      ╰ help: use `set expression` instead
     ");
 }
 
@@ -593,7 +593,7 @@ alter table t alter column b drop default;
     6 │ alter table t alter column b drop default;
       │                            ━
       │
-      ╰ hint: use `drop expression` instead
+      ╰ help: use `drop expression` instead
     ");
 }
 
@@ -612,7 +612,7 @@ alter table t alter column b drop default;
     7 │ alter table t alter column b drop default;
       │                            ━
       │
-      ╰ hint: use `drop expression` instead
+      ╰ help: use `drop expression` instead
     ");
 }
 

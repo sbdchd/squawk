@@ -30,7 +30,7 @@ copy public.i (a) from stdin;
     12 │ copy ft to stdout;
        │      ━━
        │
-       ╰ hint: try the `copy (select ...) to` variant
+       ╰ help: try the `copy (select ...) to` variant
     error: cannot copy from sequence `s`
        ╭▸ 
     13 │ copy s to stdout;
@@ -40,7 +40,7 @@ copy public.i (a) from stdin;
     16 │ copy v from stdin;
        │      ━
        │
-       ╰ hint: to enable copying to a view, provide an `instead of insert` trigger
+       ╰ help: to enable copying to a view, provide an `instead of insert` trigger
     error: cannot copy to materialized view `m`
        ╭▸ 
     17 │ copy m from stdin;
@@ -97,7 +97,7 @@ copy t from stdin csv force not null nope;
     8 │ copy v to stdout;
       │      ━
       │
-      ╰ hint: try the `copy (select ...) to` variant
+      ╰ help: try the `copy (select ...) to` variant
     error: cannot find column `nope`
        ╭▸ 
     10 │ copy (select nope from t) to stdout;

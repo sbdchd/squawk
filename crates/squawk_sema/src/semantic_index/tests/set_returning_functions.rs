@@ -146,43 +146,43 @@ select greatest(generate_series(1, 2), 0) from t;
     7 │ select sum(generate_series(1, 2)) from t;
       │            ━━━━━━━━━━━━━━━━━━━━━
       │
-      ╰ hint: move the set-returning function into a `lateral` `from` item
+      ╰ help: move the set-returning function into a `lateral` `from` item
     error: aggregates cannot contain set-returning functions
       ╭▸ 
     8 │ select sum(a order by generate_series(1, 2)) from t;
       │                       ━━━━━━━━━━━━━━━━━━━━━
       │
-      ╰ hint: move the set-returning function into a `lateral` `from` item
+      ╰ help: move the set-returning function into a `lateral` `from` item
     error: window functions cannot contain set-returning functions
       ╭▸ 
     9 │ select sum(generate_series(1, 2)) over () from t;
       │            ━━━━━━━━━━━━━━━━━━━━━
       │
-      ╰ hint: move the set-returning function into a `lateral` `from` item
+      ╰ help: move the set-returning function into a `lateral` `from` item
     error: set-returning functions are not allowed in `case`
        ╭▸ 
     10 │ select case when a > 0 then generate_series(1, 2) end from t;
        │                             ━━━━━━━━━━━━━━━━━━━━━
        │
-       ╰ hint: move the set-returning function into a `lateral` `from` item
+       ╰ help: move the set-returning function into a `lateral` `from` item
     error: set-returning functions are not allowed in `case`
        ╭▸ 
     11 │ select case generate_series(1, 2) when 1 then a end from t;
        │             ━━━━━━━━━━━━━━━━━━━━━
        │
-       ╰ hint: move the set-returning function into a `lateral` `from` item
+       ╰ help: move the set-returning function into a `lateral` `from` item
     error: set-returning functions are not allowed in `coalesce`
        ╭▸ 
     12 │ select coalesce(generate_series(1, 2), 0) from t;
        │                 ━━━━━━━━━━━━━━━━━━━━━
        │
-       ╰ hint: move the set-returning function into a `lateral` `from` item
+       ╰ help: move the set-returning function into a `lateral` `from` item
     error: set-returning functions are not allowed in `case`
        ╭▸ 
     13 │ select coalesce(case when a > 0 then generate_series(1, 2) end, 0) from t;
        │                                      ━━━━━━━━━━━━━━━━━━━━━
        │
-       ╰ hint: move the set-returning function into a `lateral` `from` item
+       ╰ help: move the set-returning function into a `lateral` `from` item
     ");
 }
 

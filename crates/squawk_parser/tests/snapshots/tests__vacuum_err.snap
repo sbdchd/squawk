@@ -80,7 +80,7 @@ error[syntax-error]: expected option name, found `true`
   ╭▸ 
 4 │ vacuum (true) t;
   ╰╴        ━
-error[syntax-error]: parenthesized options must directly follow `vacuum`
+error[syntax-error]: parenthesized options must appear directly after `vacuum`
   ╭▸ 
 6 │ vacuum verbose analyse (s);
   ╰╴                      ━

@@ -116,22 +116,22 @@ error[syntax-error]: expected column name or function call
 1 │ create unique index on t (null);
   │                           ━━━━
   │
-  ╰ hint: wrap the expression in parentheses
+  ╰ help: wrap the expression in parentheses
 error[syntax-error]: expected column name or function call
   ╭▸ 
 3 │ create index on t ((x, y));
   │                    ━━━━━━
   │
-  ╰ hint: wrap the expression in parentheses
+  ╰ help: wrap the expression in parentheses
 error[syntax-error]: `using` is only allowed in `order by`
   ╭▸ 
 6 │ create index on t (a using <);
   │                      ━━━━━━━
   │
-  ╰ hint: use `asc` or `desc`
+  ╰ help: use `asc` or `desc`
 error[syntax-error]: `using` is only allowed in `order by`
   ╭▸ 
 7 │ create index on t (a using >);
   │                      ━━━━━━━
   │
-  ╰ hint: use `asc` or `desc`
+  ╰ help: use `asc` or `desc`

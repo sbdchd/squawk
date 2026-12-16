@@ -1276,13 +1276,13 @@ error[syntax-error]: leading `from` clauses are not supported
 2 │ from t select c;
   │ ━━━━━━
   │
-  ╰ hint: move the `from` clause after the select list
+  ╰ help: move the `from` clause after the select list
 error[syntax-error]: leading `from` clauses are not supported
   ╭▸ 
 4 │ from f()select;
   │ ━━━━━━━━
   │
-  ╰ hint: move the `from` clause after the select list
+  ╰ help: move the `from` clause after the select list
 error[syntax-error]: expected `select`, found `from`
   ╭▸ 
 6 │ from t;
@@ -1296,7 +1296,7 @@ error[syntax-error]: a field or subscript cannot follow this expression
 10 │ SELECT().n()FROM ONLY p();
    │       ━━
    │
-   ╰ hint: wrap the expression in parentheses
+   ╰ help: wrap the expression in parentheses
 error[syntax-error]: expected at least one expression
    ╭▸ 
 10 │ SELECT().n()FROM ONLY p();
@@ -1402,7 +1402,7 @@ error[syntax-error]: a field or subscript cannot follow this expression
 52 │ select current_date.f(1);
    │        ━━━━━━━━━━━━
    │
-   ╰ hint: wrap the expression in parentheses
+   ╰ help: wrap the expression in parentheses
 error[syntax-error]: expected alias
    ╭▸ 
 54 │ select * from f() with ordinality as where (a, b);
@@ -1412,7 +1412,7 @@ error[syntax-error]: a field or subscript cannot follow this expression
 56 │ select null[1] from t;
    │        ━━━━
    │
-   ╰ hint: wrap the expression in parentheses
+   ╰ help: wrap the expression in parentheses
 error[syntax-error]: `cast` is a reserved keyword
    ╭▸ 
 58 │ select * from cast;
@@ -1422,7 +1422,7 @@ error[syntax-error]: a field or subscript cannot follow this expression
 60 │ select ''[];
    │        ━━
    │
-   ╰ hint: wrap the expression in parentheses
+   ╰ help: wrap the expression in parentheses
 error[syntax-error]: expected subscript
    ╭▸ 
 60 │ select ''[];
@@ -1444,7 +1444,7 @@ error[syntax-error]: a field or subscript cannot follow this expression
 68 │ select f().x;
    │        ━━━
    │
-   ╰ hint: wrap the expression in parentheses
+   ╰ help: wrap the expression in parentheses
 error[syntax-error]: invalid type name `coalesce`
    ╭▸ 
 70 │ select 1::coalesce;

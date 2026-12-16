@@ -794,13 +794,13 @@ select array[null] || array['a'];
     2 │ select array[null] = array[1];
       │                    ━
       │
-      ╰ hint: consider adding explicit type casts
+      ╰ help: consider adding explicit type casts
     error: cannot find operator `text[] || int4[]`
       ╭▸ 
     3 │ select array[null] || array[1];
       │                    ━━
       │
-      ╰ hint: consider adding explicit type casts
+      ╰ help: consider adding explicit type casts
     ");
 }
 

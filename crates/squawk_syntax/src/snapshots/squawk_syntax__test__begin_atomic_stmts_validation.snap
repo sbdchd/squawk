@@ -626,52 +626,52 @@ error[syntax-error]: this statement is not allowed in `begin atomic`
 17 │ create function f() returns int begin atomic alter user x; end;
    │                                              ━━━━━
    │
-   ╰ hint: only `select`, `insert`, `update`, `delete`, and `merge` are allowed
+   ╰ help: only `select`, `insert`, `update`, `delete`, and `merge` are allowed
 error[syntax-error]: this statement is not allowed in `begin atomic`
    ╭▸ 
 18 │ create function f() returns int begin atomic alter user x with login; end;
    │                                              ━━━━━
    │
-   ╰ hint: only `select`, `insert`, `update`, `delete`, and `merge` are allowed
+   ╰ help: only `select`, `insert`, `update`, `delete`, and `merge` are allowed
 error[syntax-error]: this statement is not allowed in `begin atomic`
    ╭▸ 
 21 │ create function f() returns int language sql begin atomic create table u (a int); select 1; end;
    │                                                           ━━━━━━
    │
-   ╰ hint: only `select`, `insert`, `update`, `delete`, and `merge` are allowed
+   ╰ help: only `select`, `insert`, `update`, `delete`, and `merge` are allowed
 error[syntax-error]: this statement is not allowed in `begin atomic`
    ╭▸ 
 22 │ create function f() returns int language sql begin atomic vacuum; select 1; end;
    │                                                           ━━━━━━
    │
-   ╰ hint: only `select`, `insert`, `update`, `delete`, and `merge` are allowed
+   ╰ help: only `select`, `insert`, `update`, `delete`, and `merge` are allowed
 error[syntax-error]: this statement is not allowed in `begin atomic`
    ╭▸ 
 23 │ create function f() returns int language sql begin atomic set work_mem = '1MB'; select 1; end;
    │                                                           ━━━
    │
-   ╰ hint: only `select`, `insert`, `update`, `delete`, and `merge` are allowed
+   ╰ help: only `select`, `insert`, `update`, `delete`, and `merge` are allowed
 error[syntax-error]: this statement is not allowed in `begin atomic`
    ╭▸ 
 24 │ create function f() returns int language sql begin atomic explain select 1; select 1; end;
    │                                                           ━━━━━━━
    │
-   ╰ hint: only `select`, `insert`, `update`, `delete`, and `merge` are allowed
+   ╰ help: only `select`, `insert`, `update`, `delete`, and `merge` are allowed
 error[syntax-error]: this statement is not allowed in `begin atomic`
    ╭▸ 
 25 │ create function f() returns int language sql begin atomic truncate t; select 1; end;
    │                                                           ━━━━━━━━
    │
-   ╰ hint: only `select`, `insert`, `update`, `delete`, and `merge` are allowed
+   ╰ help: only `select`, `insert`, `update`, `delete`, and `merge` are allowed
 error[syntax-error]: this statement is not allowed in `begin atomic`
    ╭▸ 
 26 │ create procedure p() language sql begin atomic commit; end;
    │                                                ━━━━━━
    │
-   ╰ hint: only `select`, `insert`, `update`, `delete`, and `merge` are allowed
+   ╰ help: only `select`, `insert`, `update`, `delete`, and `merge` are allowed
 error[syntax-error]: this statement is not allowed in `begin atomic`
    ╭▸ 
 27 │ create procedure p() language sql begin atomic call q(); end;
    │                                                ━━━━
    │
-   ╰ hint: only `select`, `insert`, `update`, `delete`, and `merge` are allowed
+   ╰ help: only `select`, `insert`, `update`, `delete`, and `merge` are allowed

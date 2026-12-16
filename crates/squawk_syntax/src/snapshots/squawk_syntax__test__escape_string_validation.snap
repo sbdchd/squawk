@@ -209,19 +209,19 @@ error[syntax-error]: incomplete Unicode escape
 7 │ select E'\u00';
   │          ━━━━
   │
-  ╰ hint: expected 4 hex digits, like `\uXXXX`
+  ╰ help: expected 4 hex digits, like `\uXXXX`
 error[syntax-error]: incomplete Unicode escape
   ╭▸ 
 8 │ select E'\UFFFF';
   │          ━━━━━━
   │
-  ╰ hint: expected 8 hex digits, like `\UXXXXXXXX`
+  ╰ help: expected 8 hex digits, like `\UXXXXXXXX`
 error[syntax-error]: incomplete Unicode escape
   ╭▸ 
 9 │ select E'hello \UFGFF world';
   │                ━━━
   │
-  ╰ hint: expected 8 hex digits, like `\UXXXXXXXX`
+  ╰ help: expected 8 hex digits, like `\UXXXXXXXX`
 error[syntax-error]: null characters are not allowed in strings
    ╭▸ 
 12 │ select e'\0';

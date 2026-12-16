@@ -357,7 +357,7 @@ drop operator === (int, int);
     2 │ create table t (a int check (f(a) > 0));
       │                              ━
       │
-      ╰ hint: consider adding explicit type casts
+      ╰ help: consider adding explicit type casts
     error: cannot drop function `to_text` because other objects depend on it
        ╭▸ 
     12 │ drop function to_text;
@@ -860,7 +860,7 @@ select to_text(null);
     11 │ select f(null);
        │        ━
        │
-       ╰ hint: consider adding explicit type casts
+       ╰ help: consider adding explicit type casts
     error: cannot find column `a`
        ╭▸ 
     12 │ select a from t;
@@ -1057,7 +1057,7 @@ select t_out(null);
     13 │ select t_out(null);
        │        ━━━━━
        │
-       ╰ hint: consider adding explicit type casts
+       ╰ help: consider adding explicit type casts
     ");
 }
 
@@ -1141,7 +1141,7 @@ select s(1);
     6 │ select s(1);
       │        ━
       │
-      ╰ hint: consider adding explicit type casts
+      ╰ help: consider adding explicit type casts
     ");
 }
 
@@ -1580,7 +1580,7 @@ create policy p on t using (b > 0);
       │                           ━
       │
       ├ note: policy `p` depends on column `a`
-      ╰ hint: use `drop column ... cascade` to drop the dependent objects too
+      ╰ help: use `drop column ... cascade` to drop the dependent objects too
     ");
 }
 
@@ -1615,14 +1615,14 @@ create rule r as on update to w do also insert into log values (new.a);
       │                           ━
       │
       ├ note: trigger `tr` depends on column `b`
-      ╰ hint: use `drop column ... cascade` to drop the dependent objects too
+      ╰ help: use `drop column ... cascade` to drop the dependent objects too
     error: cannot drop column `w.b` because other objects depend on it
        ╭▸ 
     20 │ alter table w drop column b;
        │                           ━
        │
        ├ note: rule `r` depends on column `b`
-       ╰ hint: use `drop column ... cascade` to drop the dependent objects too
+       ╰ help: use `drop column ... cascade` to drop the dependent objects too
     ");
 }
 
@@ -1661,7 +1661,7 @@ create function h() returns int language sql as 'select 1';
        │                           ━
        │
        ├ note: function `f` depends on column `b`
-       ╰ hint: use `drop column ... cascade` to drop the dependent objects too
+       ╰ help: use `drop column ... cascade` to drop the dependent objects too
     error: function `h` with the same argument types already exists
        ╭▸ 
     26 │ create function h() returns int language sql as 'select 1';
@@ -1699,14 +1699,14 @@ alter table q drop column a;
       │                           ━
       │
       ├ note: constraint `p_b_fkey` depends on column `a`
-      ╰ hint: use `drop column ... cascade` to drop the dependent objects too
+      ╰ help: use `drop column ... cascade` to drop the dependent objects too
     error: cannot drop column `q.a` because other objects depend on it
       ╭▸ 
     7 │ alter table q drop column a;
       │                           ━
       │
       ├ note: constraint `r_b_fkey` depends on column `a`
-      ╰ hint: use `drop column ... cascade` to drop the dependent objects too
+      ╰ help: use `drop column ... cascade` to drop the dependent objects too
     ");
 }
 

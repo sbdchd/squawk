@@ -434,7 +434,7 @@ create table c
     5 │   for values from (-'-170141183460469231731687303715884105728') to (0);
       │                    ━
       │
-      ╰ hint: consider adding explicit type casts
+      ╰ help: consider adding explicit type casts
     ");
 }
 

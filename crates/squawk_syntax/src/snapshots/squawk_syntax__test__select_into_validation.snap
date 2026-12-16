@@ -659,19 +659,19 @@ SOURCE_FILE@0..858
     SEMICOLON@856..857 ";"
   WHITESPACE@857..858 "\n"
 
-error[syntax-error]: `into` is only allowed on first `select` of `union`/`intersect`/`except`
+error[syntax-error]: `into` is only allowed in the first `select` of a `union`, `intersect`, or `except`
   ╭▸ 
 9 │ select 1 a union select 2 a into t union select 3 a;
   ╰╴                 ━━━━━━━━━━━━━━━━━
-error[syntax-error]: `into` is only allowed on first `select` of `union`/`intersect`/`except`
+error[syntax-error]: `into` is only allowed in the first `select` of a `union`, `intersect`, or `except`
    ╭▸ 
 10 │ select 4 a union select 5 a into t;
    ╰╴                 ━━━━━━━━━━━━━━━━━
-error[syntax-error]: `into` is only allowed on first `select` of `union`/`intersect`/`except`
+error[syntax-error]: `into` is only allowed in the first `select` of a `union`, `intersect`, or `except`
    ╭▸ 
 11 │ select 1 a union (((select 2 a into t)));
    ╰╴                    ━━━━━━━━━━━━━━━━━
-error[syntax-error]: `into` is only allowed on first `select` of `union`/`intersect`/`except`
+error[syntax-error]: `into` is only allowed in the first `select` of a `union`, `intersect`, or `except`
    ╭▸ 
 12 │ select 1 union ((select 2 into x) union select 3);
    ╰╴                 ━━━━━━━━━━━━━━━

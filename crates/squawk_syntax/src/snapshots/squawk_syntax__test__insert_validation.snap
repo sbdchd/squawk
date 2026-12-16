@@ -48,4 +48,4 @@ error[syntax-error]: expected column name or function call
 1 │ insert into t values (1) on conflict (null) do nothing;
   │                                       ━━━━
   │
-  ╰ hint: wrap the expression in parentheses
+  ╰ help: wrap the expression in parentheses

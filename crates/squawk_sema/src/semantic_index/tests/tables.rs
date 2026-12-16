@@ -868,7 +868,7 @@ select f(a) from t;
       │          ━
       │
       ├ note: expected `text`, found `int4`
-      ╰ hint: consider adding explicit type casts
+      ╰ help: consider adding explicit type casts
     ");
 }
 
@@ -929,7 +929,7 @@ drop table t, v;
     4 │ drop table t, v;
       │               ━
       │
-      ╰ hint: use `drop view` to drop a view
+      ╰ help: use `drop view` to drop a view
     ");
 }
 
@@ -1069,7 +1069,7 @@ alter table t alter column j type int;
     26 │ alter table t alter column j type int;
        │                                   ━━━
        │
-       ╰ hint: add a `using` clause that converts the existing values
+       ╰ help: add a `using` clause that converts the existing values
     ");
 }
 
@@ -1138,7 +1138,7 @@ alter table u alter f2 type text using f1 * 10;
     15 │ alter table u alter f2 type text using f1 * 10;
        │                                           ━
        │
-       ╰ hint: consider adding explicit type casts
+       ╰ help: consider adding explicit type casts
     ");
 }
 
@@ -1218,7 +1218,7 @@ select othlen(persons) from persons;
        │               ━━━━━━━
        │
        ├ note: expected `other_type`, found `persons`
-       ╰ hint: consider adding explicit type casts
+       ╰ help: consider adding explicit type casts
     ");
 }
 

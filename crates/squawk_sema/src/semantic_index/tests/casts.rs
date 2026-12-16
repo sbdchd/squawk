@@ -14,7 +14,7 @@ select f(1), f(1.5);
       │                ━━━
       │
       ├ note: expected `int8`, found `numeric`
-      ╰ hint: consider adding explicit type casts
+      ╰ help: consider adding explicit type casts
     ");
 }
 
@@ -41,21 +41,21 @@ select f(x) from t;
       │          ━
       │
       ├ note: expected `b`, found `a`
-      ╰ hint: consider adding explicit type casts
+      ╰ help: consider adding explicit type casts
     error: mismatched types for argument `$1` of `f`
       ╭▸ 
     9 │ select f(x) from t;
       │          ━
       │
       ├ note: expected `b`, found `a`
-      ╰ hint: consider adding explicit type casts
+      ╰ help: consider adding explicit type casts
     error: mismatched types for argument `$1` of `f`
        ╭▸ 
     14 │ select f(x) from t;
        │          ━
        │
        ├ note: expected `b`, found `a`
-       ╰ hint: consider adding explicit type casts
+       ╰ help: consider adding explicit type casts
     ");
 }
 
@@ -85,14 +85,14 @@ select f(x) from t;
        │          ━
        │
        ├ note: expected `b`, found `a`
-       ╰ hint: consider adding explicit type casts
+       ╰ help: consider adding explicit type casts
     error: mismatched types for argument `$1` of `f`
        ╭▸ 
     15 │ select f(x) from t;
        │          ━
        │
        ├ note: expected `b`, found `a`
-       ╰ hint: consider adding explicit type casts
+       ╰ help: consider adding explicit type casts
     ");
 }
 
@@ -211,7 +211,7 @@ select '{}'::int[];
     8 │ select array[];
       │        ━━━━━━━
       │
-      ╰ hint: add a cast, like `array[]::int[]`
+      ╰ help: add a cast, like `array[]::int[]`
     error: cannot infer type of empty array
       ╭▸ 
     9 │ insert into t values (array[]);
@@ -235,43 +235,43 @@ select '{}'::int[];
     11 │ select a = array[] from t;
        │            ━━━━━━━
        │
-       ╰ hint: add a cast, like `array[]::int[]`
+       ╰ help: add a cast, like `array[]::int[]`
     error: cannot infer type of empty array
        ╭▸ 
     12 │ select coalesce(a, array[]) from t;
        │                    ━━━━━━━
        │
-       ╰ hint: add a cast, like `array[]::int[]`
+       ╰ help: add a cast, like `array[]::int[]`
     error: cannot infer type of empty array
        ╭▸ 
     13 │ select array_length(array[], 1);
        │                     ━━━━━━━
        │
-       ╰ hint: add a cast, like `array[]::int[]`
+       ╰ help: add a cast, like `array[]::int[]`
     error: cannot infer type of empty array
        ╭▸ 
     14 │ select array[array[]];
        │              ━━━━━━━
        │
-       ╰ hint: add a cast, like `array[]::int[]`
+       ╰ help: add a cast, like `array[]::int[]`
     error: cannot infer type of empty array
        ╭▸ 
     15 │ select array[array[1], array[]];
        │                        ━━━━━━━
        │
-       ╰ hint: add a cast, like `array[]::int[]`
+       ╰ help: add a cast, like `array[]::int[]`
     error: cannot infer type of empty array
        ╭▸ 
     16 │ select array[]::text;
        │        ━━━━━━━
        │
-       ╰ hint: add a cast, like `array[]::int[]`
+       ╰ help: add a cast, like `array[]::int[]`
     error: cannot infer type of empty array
        ╭▸ 
     17 │ select array[f(array[])]::int[][];
        │                ━━━━━━━
        │
-       ╰ hint: add a cast, like `array[]::int[]`
+       ╰ help: add a cast, like `array[]::int[]`
     error: cannot infer type of empty array
        ╭▸ 
     18 │ create table d (a int[] default array[]);
@@ -313,7 +313,7 @@ select '{}'::int[];
     22 │ insert into td (b) values (array[]);
        │                            ━━━━━━━
        │
-       ╰ hint: add a cast, like `array[]::int[]`
+       ╰ help: add a cast, like `array[]::int[]`
     error: cannot find type `unknown_type`
        ╭▸ 
     30 │ select array[]::unknown_type[];
@@ -383,7 +383,7 @@ select text(c) from c;
       ├ note: `int4(float4)` expects `float4` for argument `$1`, found `point`
       ├ note: `int4(int2)` expects `int2` for argument `$1`, found `point`
       ├ note: and 5 other candidates
-      ╰ hint: consider adding explicit type casts
+      ╰ help: consider adding explicit type casts
     error: cannot find function `text(c)`
       ╭▸ 
     9 │ select text(c) from c;
@@ -395,7 +395,7 @@ select text(c) from c;
       ├ note: `text(name)` expects `name` for argument `$1`, found `c`
       ├ note: `text(xml)` expects `xml` for argument `$1`, found `c`
       ├ note: and 1 other candidate
-      ╰ hint: consider adding explicit type casts
+      ╰ help: consider adding explicit type casts
     ");
 }
 
@@ -419,14 +419,14 @@ select array_length(treat(1 as int4[]), 1);
       ├ note: `pg_catalog.int4(float4)` expects `float4` for argument `$1`, found `point`
       ├ note: `pg_catalog.int4(int2)` expects `int2` for argument `$1`, found `point`
       ├ note: and 5 other candidates
-      ╰ hint: consider adding explicit type casts
+      ╰ help: consider adding explicit type casts
     error: mismatched types for argument `$1` of `array_length`
       ╭▸ 
     6 │ select array_length(treat(1 as int4[]), 1);
       │                     ━━━━━━━━━━━━━━━━━━
       │
       ├ note: expected `anyarray`, found `int4`
-      ╰ hint: consider adding explicit type casts
+      ╰ help: consider adding explicit type casts
     ");
 }
 
@@ -471,6 +471,6 @@ select array[]::point;
     17 │ select array[]::point;
        │        ━━━━━━━
        │
-       ╰ hint: add a cast, like `array[]::int[]`
+       ╰ help: add a cast, like `array[]::int[]`
     ");
 }

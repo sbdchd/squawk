@@ -3653,7 +3653,7 @@ fn compound_select_operand(p: &mut Parser<'_>) -> Option<CompletedMarker> {
         opt_paren_select(p, None, &SelectRestrictions::none())
     } else if p.at_ts(SELECT_FIRST) {
         if p.at(WITH_KW) {
-            p.error("a `with` clause is only allowed at the start of a select statement");
+            p.error("a `with` clause is only allowed at the start of a `select` statement");
         }
         select(p, None, &SelectRestrictions::none())
     } else {
@@ -3839,7 +3839,7 @@ fn opt_select_trailing_clauses(p: &mut Parser<'_>) -> bool {
     }
     if p.at_ts(COMPOUND_SELECT_FIRST) {
         p.error(
-            "`union`, `intersect`, `except` must come before `order by`, `limit`, `offset`, `fetch`, and locking clauses",
+            "`union`, `intersect`, and `except` must appear before `order by`, `limit`, `offset`, `fetch`, and locking clauses",
         );
     }
     true
@@ -15058,10 +15058,10 @@ fn merge_when_clause(p: &mut Parser<'_>) {
     p.expect(THEN_KW);
     match (kind, p.current()) {
         (MERGE_WHEN_NOT_MATCHED_TARGET, UPDATE_KW | DELETE_KW) => {
-            p.error("`not matched` can only `insert` or `do nothing`");
+            p.error("`when not matched` only allows `insert` or `do nothing`");
         }
         (MERGE_WHEN_MATCHED | MERGE_WHEN_NOT_MATCHED_SOURCE, INSERT_KW) => {
-            p.error("`matched` can only `update`, `delete`, or `do nothing`");
+            p.error("`when matched` only allows `update`, `delete`, or `do nothing`");
         }
         _ => (),
     }
@@ -16837,7 +16837,7 @@ fn vacuum(p: &mut Parser<'_>) -> CompletedMarker {
     // [ ANALYZE ]
     let analyze = p.eat(ANALYZE_KW) || p.eat(ANALYSE_KW);
     if (full || freeze || verbose || analyze) && p.at(L_PAREN) {
-        p.error("parenthesized options must directly follow `vacuum`");
+        p.error("parenthesized options must appear directly after `vacuum`");
     }
     opt_vacuum_option_list(p);
     opt_table_and_columns_list(p);

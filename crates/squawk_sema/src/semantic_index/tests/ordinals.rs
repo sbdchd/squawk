@@ -78,30 +78,30 @@ select a from t group by n'x', a;
     7 │ select a from t group by 1.0;
       │                          ━━━
       │
-      ╰ hint: refer to an output column by its name or integer position
+      ╰ help: refer to an output column by its name or integer position
     error: expected a column position in `group by`, found a constant
       ╭▸ 
     9 │ select a from t group by 'x', a;
       │                          ━━━
       │
-      ╰ hint: refer to an output column by its name or integer position
+      ╰ help: refer to an output column by its name or integer position
     error: expected a column position in `group by`, found a constant
        ╭▸ 
     11 │ select a from t group by null;
        │                          ━━━━
        │
-       ╰ hint: refer to an output column by its name or integer position
+       ╰ help: refer to an output column by its name or integer position
     error: expected a column position in `order by`, found a constant
        ╭▸ 
     13 │ select a from t order by true;
        │                          ━━━━
        │
-       ╰ hint: refer to an output column by its name or integer position
+       ╰ help: refer to an output column by its name or integer position
     error: expected a column position in `distinct on`, found a constant
        ╭▸ 
     15 │ select distinct on (b'1') a from t;
        │                     ━━━━
        │
-       ╰ hint: refer to an output column by its name or integer position
+       ╰ help: refer to an output column by its name or integer position
     ");
 }

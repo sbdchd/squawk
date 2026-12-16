@@ -409,14 +409,14 @@ select f(more) from more;
        │          ━━━━━
        │
        ├ note: expected `base`, found `other`
-       ╰ hint: consider adding explicit type casts
+       ╰ help: consider adding explicit type casts
     error: mismatched types for argument `$1` of `f`
        ╭▸ 
     22 │ select f(null::other);
        │          ━━━━━━━━━━━
        │
        ├ note: expected `base`, found `other`
-       ╰ hint: consider adding explicit type casts
+       ╰ help: consider adding explicit type casts
     error: cannot cast type `derived[]` to type `base[]`
        ╭▸ 
     23 │ select x::base[] from (select array[derived] as x from derived) s;
@@ -431,14 +431,14 @@ select f(more) from more;
        │          ━━━━━━━
        │
        ├ note: expected `base`, found `derived`
-       ╰ hint: consider adding explicit type casts
+       ╰ help: consider adding explicit type casts
     error: mismatched types for argument `$1` of `f`
        ╭▸ 
     28 │ select f(more) from more;
        │          ━━━━
        │
        ├ note: expected `base`, found `more`
-       ╰ hint: consider adding explicit type casts
+       ╰ help: consider adding explicit type casts
     ");
 }
 

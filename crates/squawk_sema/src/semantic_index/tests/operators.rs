@@ -212,7 +212,7 @@ select 1 === 2, 'a'::text === 'b'::text, 1 operator(===) 2;
     3 │ select 1 === 2, 'a'::text === 'b'::text, 1 operator(===) 2;
       │                           ━━━
       │
-      ╰ hint: consider adding explicit type casts
+      ╰ help: consider adding explicit type casts
     ");
 }
 
@@ -226,7 +226,7 @@ select @ '-4.5', -'1';
     2 │ select @ '-4.5', -'1';
       │                  ━
       │
-      ╰ hint: consider adding explicit type casts
+      ╰ help: consider adding explicit type casts
     ");
 }
 
@@ -244,7 +244,7 @@ select 1 operator(nope.+) 2, nope.f(1);
     2 │ select 1 operator(nope.+) 2, nope.f(1);
       │                        ━
       │
-      ╰ hint: consider adding explicit type casts
+      ╰ help: consider adding explicit type casts
     error: cannot find schema `nope`
       ╭▸ 
     2 │ select 1 operator(nope.+) 2, nope.f(1);
@@ -254,7 +254,7 @@ select 1 operator(nope.+) 2, nope.f(1);
     2 │ select 1 operator(nope.+) 2, nope.f(1);
       │                                   ━
       │
-      ╰ hint: consider adding explicit type casts
+      ╰ help: consider adding explicit type casts
     ");
 }
 
@@ -283,37 +283,37 @@ select i like 'a%', i similar to 'a', i not ilike 'a', m is distinct from 1, i i
     4 │ select i like 'a%', i similar to 'a', i not ilike 'a', m is distinct from 1, i in (s), s not in (select i from t) from t;
       │          ━━━━
       │
-      ╰ hint: consider adding explicit type casts
+      ╰ help: consider adding explicit type casts
     error: cannot find operator `int4 ~ text`
       ╭▸ 
     4 │ select i like 'a%', i similar to 'a', i not ilike 'a', m is distinct from 1, i in (s), s not in (select i from t) from t;
       │                       ━━━━━━━━━━
       │
-      ╰ hint: consider adding explicit type casts
+      ╰ help: consider adding explicit type casts
     error: cannot find operator `int4 !~~* unknown`
       ╭▸ 
     4 │ select i like 'a%', i similar to 'a', i not ilike 'a', m is distinct from 1, i in (s), s not in (select i from t) from t;
       │                                         ━━━━━━━━━
       │
-      ╰ hint: consider adding explicit type casts
+      ╰ help: consider adding explicit type casts
     error: cannot find operator `mood = int4`
       ╭▸ 
     4 │ select i like 'a%', i similar to 'a', i not ilike 'a', m is distinct from 1, i in (s), s not in (select i from t) from t;
       │                                                          ━━━━━━━━━━━━━━━━
       │
-      ╰ hint: consider adding explicit type casts
+      ╰ help: consider adding explicit type casts
     error: cannot find operator `int4 = text`
       ╭▸ 
     4 │ select i like 'a%', i similar to 'a', i not ilike 'a', m is distinct from 1, i in (s), s not in (select i from t) from t;
       │                                                                                    ━
       │
-      ╰ hint: consider adding explicit type casts
+      ╰ help: consider adding explicit type casts
     error: cannot find operator `text <> int4`
       ╭▸ 
     4 │ select i like 'a%', i similar to 'a', i not ilike 'a', m is distinct from 1, i in (s), s not in (select i from t) from t;
       │                                                                                          ━━━━━━
       │
-      ╰ hint: consider adding explicit type casts
+      ╰ help: consider adding explicit type casts
     ");
 }
 
@@ -364,25 +364,25 @@ select a === 1 from t;
     3 │ select 1 = true;
       │          ━
       │
-      ╰ hint: consider adding explicit type casts
+      ╰ help: consider adding explicit type casts
     error: cannot find operator `int4 + text[]`
       ╭▸ 
     4 │ select a + b from t;
       │          ━
       │
-      ╰ hint: consider adding explicit type casts
+      ╰ help: consider adding explicit type casts
     error: cannot find operator `- bool`
       ╭▸ 
     5 │ select - true;
       │        ━
       │
-      ╰ hint: consider adding explicit type casts
+      ╰ help: consider adding explicit type casts
     error: cannot find operator `int4 === int4`
       ╭▸ 
     6 │ select a === 1 from t;
       │          ━━━
       │
-      ╰ hint: consider adding explicit type casts
+      ╰ help: consider adding explicit type casts
     ");
 }
 
@@ -439,13 +439,13 @@ select 1 + true, s - 'a' from t;
     5 │ select 1 + true, s - 'a' from t;
       │          ━
       │
-      ╰ hint: consider adding explicit type casts
+      ╰ help: consider adding explicit type casts
     error: cannot find operator `text - unknown`
       ╭▸ 
     5 │ select 1 + true, s - 'a' from t;
       │                    ━
       │
-      ╰ hint: consider adding explicit type casts
+      ╰ help: consider adding explicit type casts
     ");
 }
 
@@ -480,7 +480,7 @@ select 1 == 2, s == 'a', i == s from t;
     3 │ select 1 == 2, s == 'a', i == s from t;
       │                            ━━
       │
-      ╰ hint: consider adding explicit type casts
+      ╰ help: consider adding explicit type casts
     ");
 }
 
@@ -567,6 +567,6 @@ select 1::int2 ### 1::int2;
        │
        ├ note: candidate `int4 ### int8`
        ├ note: candidate `int8 ### int4`
-       ╰ hint: consider adding explicit type casts
+       ╰ help: consider adding explicit type casts
     ");
 }
