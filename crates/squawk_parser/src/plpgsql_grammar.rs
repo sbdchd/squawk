@@ -859,7 +859,7 @@ fn scalar_target(p: &mut Parser, kind: SyntaxKind) {
     }
     if p.at(L_BRACK) {
         let m = p.start();
-        p.error("subscript not allowed");
+        p.error("scalar variable targets cannot be subscripted");
         grammar::accessors(p);
         m.complete(p, ERROR);
     }

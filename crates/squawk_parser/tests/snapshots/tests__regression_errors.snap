@@ -15,11 +15,11 @@ error[syntax-error]: expected action, found `;`
    ╭▸ 
 71 │ alter table rename;
    ╰╴                  ━
-error[syntax-error]: expected path name, found `;`
+error[syntax-error]: expected name, found `;`
     ╭▸ 
 131 │ drop index;
     ╰╴          ━
-error[syntax-error]: expected path name, found integer literal
+error[syntax-error]: expected name, found integer literal
     ╭▸ 
 134 │ drop index 314159;
     ╰╴           ━
@@ -27,7 +27,7 @@ error[syntax-error]: expected command, found integer literal
     ╭▸ 
 134 │ drop index 314159;
     ╰╴           ━
-error[syntax-error]: expected path name, found `;`
+error[syntax-error]: expected name, found `;`
     ╭▸ 
 144 │ drop aggregate;
     ╰╴              ━
@@ -55,7 +55,7 @@ error[syntax-error]: expected `)`, found `;`
     ╭▸ 
 147 │ drop aggregate newcnt1;
     ╰╴                      ━
-error[syntax-error]: expected path name, found integer literal
+error[syntax-error]: expected name, found integer literal
     ╭▸ 
 150 │ drop aggregate 314159 (int);
     ╰╴               ━
@@ -87,11 +87,11 @@ error[syntax-error]: expected command, found `)`
     ╭▸ 
 150 │ drop aggregate 314159 (int);
     ╰╴                          ━
-error[syntax-error]: expected path name, found `(`
+error[syntax-error]: expected name, found `(`
     ╭▸ 
 166 │ drop function ();
     ╰╴              ━
-error[syntax-error]: expected path name, found integer literal
+error[syntax-error]: expected name, found integer literal
     ╭▸ 
 169 │ drop function 314159();
     ╰╴              ━
@@ -251,7 +251,7 @@ error[syntax-error]: expected `on`, found `;`
     ╭▸ 
 235 │ drop rule;
     ╰╴         ━
-error[syntax-error]: expected path name, found `;`
+error[syntax-error]: expected name, found `;`
     ╭▸ 
 235 │ drop rule;
     ╰╴         ━
@@ -263,7 +263,7 @@ error[syntax-error]: expected `on`, found integer literal
     ╭▸ 
 238 │ drop rule 314159;
     ╰╴          ━
-error[syntax-error]: expected path name, found integer literal
+error[syntax-error]: expected name, found integer literal
     ╭▸ 
 238 │ drop rule 314159;
     ╰╴          ━
@@ -339,11 +339,11 @@ error[syntax-error]: expected command, found identifier
     ╭▸ 
 281 │ CREATE foo;
     ╰╴       ━
-error[syntax-error]: expected path name, found `;`
+error[syntax-error]: expected name, found `;`
     ╭▸ 
 283 │ CREATE TABLE ;
     ╰╴             ━
-error[syntax-error]: expected path name, found psql terminator
+error[syntax-error]: expected name, found psql terminator
     ╭▸ 
 286 │ \g
     ╰╴━
@@ -351,7 +351,7 @@ error[syntax-error]: expected command, found identifier
     ╭▸ 
 288 │ INSERT INTO foo VALUES(123) foo;
     ╰╴                            ━
-error[syntax-error]: expected path name, found integer literal
+error[syntax-error]: expected name, found integer literal
     ╭▸ 
 290 │ INSERT INTO 123
     ╰╴            ━

@@ -191,11 +191,11 @@ error[syntax-error]: expected `,`, found identifier
   ╭▸ 
 6 │ create function foo(arg float = 1 int4 = 4)
   ╰╴                                 ━
-error[syntax-error]: expected path name, found `create`
+error[syntax-error]: expected name, found `create`
    ╭▸ 
 16 │ create function f() returns int language sql as '' transform for type int,
    ╰╴━
-error[syntax-error]: expected param list, found `create`
+error[syntax-error]: expected parameter list, found `create`
    ╭▸ 
 16 │ create function f() returns int language sql as '' transform for type int,
    ╰╴━

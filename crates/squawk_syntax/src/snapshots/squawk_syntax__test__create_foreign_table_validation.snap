@@ -40,7 +40,7 @@ SOURCE_FILE@0..45
     SEMICOLON@43..44 ";"
   WHITESPACE@44..45 "\n"
 
-error[syntax-error]: missing column type
+error[syntax-error]: missing type for column `b`
   ╭▸ 
 1 │ create foreign table ft (a int, b) server s;
   ╰╴                                 ━

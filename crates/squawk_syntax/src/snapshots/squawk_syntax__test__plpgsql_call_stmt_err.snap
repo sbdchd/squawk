@@ -50,7 +50,7 @@ PLPGSQL@0..48
     END_KW@44..47 "end"
   WHITESPACE@47..48 "\n"
 
-error[syntax-error]: expected path name, found `;`
+error[syntax-error]: expected name, found `;`
   ╭▸ 
 3 │   call;
   ╰╴      ━

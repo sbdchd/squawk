@@ -2277,7 +2277,7 @@ fn opt_path_name(p: &mut Parser<'_>) -> Option<CompletedMarker> {
 
 fn path_name(p: &mut Parser<'_>) {
     if opt_path_name(p).is_none() {
-        p.error(expected(p, "path name"));
+        p.error(expected(p, "name"));
     }
 }
 
@@ -2287,7 +2287,7 @@ fn opt_path_name_ref(p: &mut Parser<'_>) -> Option<CompletedMarker> {
 
 fn path_name_ref(p: &mut Parser<'_>) {
     if opt_path_name_ref(p).is_none() {
-        p.error(expected(p, "path name"));
+        p.error(expected(p, "name"));
     }
 }
 
@@ -5466,7 +5466,7 @@ fn opt_constraint_inner(p: &mut Parser<'_>) -> Option<SyntaxKind> {
                 GENERATED_CONSTRAINT
             } else {
                 m.abandon(p);
-                p.error(expected(p, "generated type"));
+                p.error(expected(p, "`always` or `by default`"));
                 return None;
             }
         }
@@ -8098,7 +8098,7 @@ fn opt_op_class_ref(p: &mut Parser<'_>) -> Option<CompletedMarker> {
 
 fn op_class_ref(p: &mut Parser<'_>) {
     if opt_op_class_ref(p).is_none() {
-        p.error(expected(p, "path name"));
+        p.error(expected(p, "operator class name"));
     }
 }
 
@@ -9842,7 +9842,7 @@ fn alter_foreign_data_wrapper(p: &mut Parser<'_>) -> CompletedMarker {
         _ => opt_fdw_option_list(p).is_some(),
     };
     if !found_option {
-        p.error("missing alter foreign data wrapper option or action");
+        p.error(expected(p, "`alter foreign data wrapper` option or action"));
     }
     p.eat(SEMICOLON);
     m.complete(p, ALTER_FOREIGN_DATA_WRAPPER)
@@ -10006,7 +10006,7 @@ fn extension_member_object(p: &mut Parser<'_>) {
         _ => {
             let kind = opt_object(p).or_else(|| opt_member_object(p));
             if kind.is_none() {
-                p.error(expected(p, "valid extension member object type"));
+                p.error(expected(p, "object type"));
             }
             kind
         }
@@ -11470,7 +11470,7 @@ fn alter_user_mapping(p: &mut Parser<'_>) -> CompletedMarker {
     user_mapping_role(p);
     server_clause(p);
     if !opt_alter_option_list(p) {
-        p.error(expected(p, "options"));
+        p.error(expected(p, "`options` clause"));
     }
     p.eat(SEMICOLON);
     m.complete(p, ALTER_USER_MAPPING)
@@ -11748,7 +11748,7 @@ fn comment_object(p: &mut Parser<'_>) {
         _ => {
             let kind = opt_object(p).or_else(|| opt_member_object(p));
             if kind.is_none() {
-                p.err_and_bump("unexpected token");
+                p.err_and_bump(&expected(p, "object type"));
             }
             kind
         }
@@ -12143,7 +12143,7 @@ fn alter_element_table_actions(p: &mut Parser<'_>) -> SyntaxKind {
         } else {
             p.expect(PROPERTIES_KW);
             if !opt_paren_property_name_ref_list(p) {
-                p.error(expected(p, "name ref list"));
+                p.error(expected(p, "property name list"));
             }
             DROP_VERTEX_EDGE_LABEL_PROPERTIES
         }
@@ -12161,7 +12161,7 @@ fn alter_element_table_actions(p: &mut Parser<'_>) -> SyntaxKind {
             p.expect(DROP_KW);
             p.expect(PROPERTIES_KW);
             if !opt_paren_property_name_ref_list(p) {
-                p.error(expected(p, "name ref list"));
+                p.error(expected(p, "property name list"));
             }
             opt_cascade_or_restrict(p);
             DROP_VERTEX_EDGE_LABEL_PROPERTIES
@@ -12863,7 +12863,7 @@ fn create_foreign_table(p: &mut Parser<'_>) -> CompletedMarker {
         if p.at(L_PAREN) {
             table_arg_list(p, ColumnTypes::Declared);
         } else {
-            p.error(expected(p, "table arg list"));
+            p.error(expected(p, "column definitions"));
         }
         opt_inherits_tables(p);
     }
@@ -16083,7 +16083,7 @@ fn row_list(p: &mut Parser<'_>) {
         m.complete(p, ROW_LIST);
     } else {
         m.abandon(p);
-        p.error(expected(p, "row list"));
+        p.error(expected(p, "row"));
     }
 }
 
@@ -17562,7 +17562,7 @@ fn timing(p: &mut Parser<'_>) {
 fn call_expr(p: &mut Parser<'_>) {
     match expr(p).map(|(cm, _)| cm.kind()) {
         Some(CALL_EXPR) => (),
-        _ => p.error(expected(p, "call expression")),
+        _ => p.error(expected(p, "function call")),
     }
 }
 
@@ -18197,7 +18197,7 @@ fn opt_returning_clause(p: &mut Parser<'_>) {
         p.bump(RETURNING_KW);
         opt_returning_option_list(p);
         if opt_target_list(p).is_none() {
-            p.error(expected(p, "target"));
+            p.error(expected(p, "`returning` list"));
         }
         m.complete(p, RETURNING_CLAUSE);
     }
@@ -18489,7 +18489,7 @@ fn opt_param_default(p: &mut Parser<'_>) -> Option<CompletedMarker> {
         let m = p.start();
         p.bump_any();
         if expr(p).is_none() {
-            p.error(expected(p, "default expr for func arg"));
+            p.error(expected(p, "default expression"));
         }
         Some(m.complete(p, PARAM_DEFAULT))
     } else {
@@ -18950,7 +18950,7 @@ fn opt_ret_type(p: &mut Parser<'_>) {
             if p.at(L_PAREN) {
                 return_table_arg_list(p);
             } else {
-                p.error(expected(p, "return table arg list"));
+                p.error(expected(p, "column definitions"));
             }
         } else {
             func_type(p);
@@ -19032,7 +19032,7 @@ enum ParamKind {
 
 fn param_list(p: &mut Parser<'_>, kind: ParamKind) {
     if !p.at(L_PAREN) {
-        p.error(expected(p, "param list"));
+        p.error(expected(p, "parameter list"));
         return;
     }
     let m = p.start();
@@ -19530,7 +19530,7 @@ fn opt_relation_name(p: &mut Parser<'_>) -> Option<CompletedMarker> {
 
 fn table_relation_name(p: &mut Parser<'_>) {
     if opt_table_relation_name(p).is_none() {
-        p.error(expected(p, "table relation name"));
+        p.error(expected(p, "table name"));
     }
 }
 
@@ -20274,7 +20274,7 @@ fn alter_column_option(p: &mut Parser<'_>) {
         // OPTIONS ( [ ADD | SET | DROP ] option ['value'] [, ... ])
         OPTIONS_KW => {
             if !opt_alter_option_list(p) {
-                p.error(expected(p, "options"));
+                p.error(expected(p, "`options` clause"));
             }
             SET_OPTIONS_LIST
         }

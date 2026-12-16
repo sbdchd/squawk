@@ -1921,7 +1921,7 @@ fn validate_paren_from_item(item: &ast::ParenFromItem, acc: &mut Vec<SyntaxError
     };
     if invalid_parenthesized_table_ref {
         acc.push(SyntaxError::new(
-            "parentheses are not allowed",
+            "`from` items cannot be parenthesized",
             item.syntax().text_range(),
         ));
     }
@@ -2120,7 +2120,7 @@ fn validate_select(it: &ast::Select, acc: &mut Vec<SyntaxError>) {
     } else {
         // Postgres dialect doesn't support missing select clauses, e.g., `from t`
         acc.push(SyntaxError::new(
-            "missing select clause",
+            "expected `select`, found `from`",
             TextRange::empty(from_clause.syntax().text_range().start()),
         ));
     }
@@ -2292,7 +2292,7 @@ fn validate_create_table_as(it: &ast::CreateTableAs, acc: &mut Vec<SyntaxError>)
                 if column.ty().is_none() && column.clauses().next().is_none() {
                     continue;
                 }
-                "expected only a column name"
+                "`create table as` columns cannot have types or constraints"
             }
             ast::TableArg::LikeClause(_) | ast::TableArg::TableConstraint(_) => {
                 "expected column name"
@@ -2308,7 +2308,7 @@ fn validate_composite_field_def(it: &ast::CompositeFieldDef, acc: &mut Vec<Synta
     {
         let end = name.syntax().text_range().end();
         acc.push(SyntaxError::new(
-            "missing attribute type",
+            format!("missing type for attribute `{}`", name.syntax().text()),
             TextRange::new(end, end),
         ));
     }
@@ -2343,7 +2343,7 @@ fn validate_column_types(
                 {
                     let end = col_name.syntax().text_range().end();
                     acc.push(SyntaxError::new(
-                        "missing column type",
+                        format!("missing type for column `{}`", col_name.syntax().text()),
                         TextRange::new(end, end),
                     ));
                 }
@@ -2920,9 +2920,15 @@ fn validate_in_expr(bin_expr: &ast::BinExpr, acc: &mut Vec<SyntaxError>) {
 fn validate_overlaps_expr(bin_expr: &ast::BinExpr, acc: &mut Vec<SyntaxError>) {
     for operand in [bin_expr.lhs(), bin_expr.rhs()].into_iter().flatten() {
         match operand {
-            ast::Expr::TupleExpr(tuple) if tuple.exprs().count() != 2 => acc.push(
-                SyntaxError::new("wrong number of parameters", tuple.syntax().text_range()),
-            ),
+            ast::Expr::TupleExpr(tuple) if tuple.exprs().count() != 2 => {
+                acc.push(SyntaxError::new(
+                    format!(
+                        "expected 2 values in `overlaps` operand, found {}",
+                        tuple.exprs().count()
+                    ),
+                    tuple.syntax().text_range(),
+                ));
+            }
             ast::Expr::TupleExpr(_) => (),
             operand => acc.push(SyntaxError::new(
                 "`overlaps` operand must be a row expression",
@@ -2976,7 +2982,7 @@ fn validate_join_expr(join_expr: &ast::JoinExpr, acc: &mut Vec<SyntaxError>) {
             if join.join_condition().is_none() {
                 let end = join_expr.syntax().text_range().end();
                 acc.push(SyntaxError::new(
-                    "join missing condition",
+                    format!("`{join_name}` join requires an `on` or `using` clause"),
                     TextRange::new(end, end),
                 ));
             }
@@ -3029,7 +3035,10 @@ fn validate_array_expr(array_expr: &ast::ArrayExpr, acc: &mut Vec<SyntaxError>) 
         }
         let expr_range = array_expr.syntax().text_range();
         let range = TextRange::new(expr_range.start(), expr_range.start());
-        acc.push(SyntaxError::new("array missing `array` keyword", range));
+        acc.push(SyntaxError::new(
+            "array literal requires the `array` keyword",
+            range,
+        ));
     }
     if array_expr.l_paren_token().is_some() && !array_has_select_variant(array_expr) {
         let range = match array_expr.exprs().next() {
@@ -3072,7 +3081,10 @@ const MAX_OPERATOR_LEN: TextSize = TextSize::new(63);
 fn validate_custom_op_length(op: &ast::CustomOp, acc: &mut Vec<SyntaxError>) {
     let range = op.syntax().text_range();
     if range.len() > MAX_OPERATOR_LEN {
-        acc.push(SyntaxError::new("operator too long", range));
+        acc.push(SyntaxError::new(
+            "operator name cannot be longer than 63 characters",
+            range,
+        ));
     }
 }
 

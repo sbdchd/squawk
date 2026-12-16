@@ -241,7 +241,7 @@ error[syntax-error]: expected `=`, found identifier
   ╭▸ 
 7 │   get diagnostics x row_count;
   ╰╴                   ━
-error[syntax-error]: subscript not allowed
+error[syntax-error]: scalar variable targets cannot be subscripted
   ╭▸ 
 8 │   get diagnostics x[1] = row_count;
   ╰╴                   ━

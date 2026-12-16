@@ -310,7 +310,7 @@ error[syntax-error]: expected `(`, found `;`
    ╭▸ 
 21 │ insert into t overriding system value default values;
    ╰╴                                                    ━
-error[syntax-error]: expected row list, found end of file
+error[syntax-error]: expected row, found end of file
    ╭▸ 
 21 │ insert into t overriding system value default values;
    ╰╴                                                     ━

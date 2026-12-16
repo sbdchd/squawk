@@ -453,7 +453,7 @@ error[syntax-error]: expected table name, found `user`
    ╭▸ 
 23 │ ALTER TABLE t MERGE PARTITIONS (USER);
    ╰╴                                ━
-error[syntax-error]: expected path name, found `;`
+error[syntax-error]: expected name, found `;`
    ╭▸ 
 23 │ ALTER TABLE t MERGE PARTITIONS (USER);
    ╰╴                                     ━

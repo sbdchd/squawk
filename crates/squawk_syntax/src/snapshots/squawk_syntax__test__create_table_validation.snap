@@ -369,7 +369,7 @@ SOURCE_FILE@0..512
     SEMICOLON@510..511 ";"
   WHITESPACE@511..512 "\n"
 
-error[syntax-error]: missing column type
+error[syntax-error]: missing type for column `description`
   ╭▸ 
 3 │   description
   ╰╴             ━

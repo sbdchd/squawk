@@ -48,7 +48,7 @@ error[syntax-error]: expected `into`, found end of file
   ╭▸ 
 4 │   insert;
   ╰╴        ━
-error[syntax-error]: expected path name, found end of file
+error[syntax-error]: expected name, found end of file
   ╭▸ 
 4 │   insert;
   ╰╴        ━

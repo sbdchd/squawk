@@ -2884,7 +2884,7 @@ error[syntax-error]: expected `,`, found identifier
     ╭▸ 
 151 │ select * from rows from (f() t);
     ╰╴                            ━
-error[syntax-error]: expected call expression, found `)`
+error[syntax-error]: expected function call, found `)`
     ╭▸ 
 151 │ select * from rows from (f() t);
     ╰╴                              ━

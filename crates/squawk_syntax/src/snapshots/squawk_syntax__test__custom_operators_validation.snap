@@ -364,11 +364,11 @@ error[syntax-error]: invalid operator
   ╭▸ 
 8 │ select ^m;
   ╰╴       ━
-error[syntax-error]: operator too long
+error[syntax-error]: operator name cannot be longer than 63 characters
    ╭▸ 
 10 │ select |||||||||||||||||||||||||||||||||||||||||||||||||||||||||||||||| 1;
    ╰╴       ━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━
-error[syntax-error]: operator too long
+error[syntax-error]: operator name cannot be longer than 63 characters
    ╭▸ 
 11 │ select 1 |||||||||||||||||||||||||||||||||||||||||||||||||||||||||||||||| 2;
    ╰╴         ━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━

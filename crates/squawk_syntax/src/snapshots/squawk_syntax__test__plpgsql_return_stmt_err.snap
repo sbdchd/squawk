@@ -160,7 +160,7 @@ PLPGSQL@0..23
     END_KW@19..22 "end"
   WHITESPACE@22..23 "\n"
 
-error[syntax-error]: array missing `array` keyword
+error[syntax-error]: array literal requires the `array` keyword
   ╭▸ 
 5 │   return next[1];
   ╰╴             ━

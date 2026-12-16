@@ -215,7 +215,7 @@ error[syntax-error]: expected `into` target, found `;`
   ╭▸ 
 8 │   fetch c into;
   ╰╴              ━
-error[syntax-error]: subscript not allowed
+error[syntax-error]: scalar variable targets cannot be subscripted
   ╭▸ 
 9 │   fetch c into x[1];
   ╰╴                ━

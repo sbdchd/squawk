@@ -1283,7 +1283,7 @@ error[syntax-error]: leading `from` clauses are not supported
   │ ━━━━━━━━
   │
   ╰ hint: move the `from` clause after the select list
-error[syntax-error]: missing select clause
+error[syntax-error]: expected `select`, found `from`
   ╭▸ 
 6 │ from t;
   ╰╴━
@@ -1309,7 +1309,7 @@ error[syntax-error]: `only` cannot be used with a function call
    ╭▸ 
 10 │ SELECT().n()FROM ONLY p();
    ╰╴                 ━━━━
-error[syntax-error]: missing select clause
+error[syntax-error]: expected `select`, found `from`
    ╭▸ 
 12 │ with t as (from k)
    ╰╴           ━
@@ -1321,7 +1321,7 @@ error[syntax-error]: expected target after `select`
    ╭▸ 
 17 │ select (select);
    ╰╴        ━━━━━━
-error[syntax-error]: parentheses are not allowed
+error[syntax-error]: `from` items cannot be parenthesized
    ╭▸ 
 19 │ create view f as select from((select)a);
    ╰╴                            ━━━━━━━━━━━
@@ -1333,7 +1333,7 @@ error[syntax-error]: expected at least one expression
    ╭▸ 
 21 │ select () d;
    ╰╴        ━
-error[syntax-error]: expected path name, found `as`
+error[syntax-error]: expected name, found `as`
    ╭▸ 
 28 │ SELECT '' COLLATE AS t;
    ╰╴                  ━
