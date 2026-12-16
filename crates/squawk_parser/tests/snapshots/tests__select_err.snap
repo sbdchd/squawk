@@ -2688,31 +2688,31 @@ error[syntax-error]: unexpected trailing `,`
   ╭▸ 
 9 │ select * from t as u(a,);
   ╰╴                      ━
-error[syntax-error]: expected `,`, found identifier
+error[syntax-error]: expected `,`, found `d`
    ╭▸ 
 12 │ select a, b c  d, e from t;
    ╰╴             ━
-error[syntax-error]: expected `,`, found identifier
+error[syntax-error]: expected `,`, found `b`
    ╭▸ 
 17 │ SELECT DISTINCT ON (a b) a, b, c
    ╰╴                     ━
-error[syntax-error]: expected `,`, found integer literal
+error[syntax-error]: expected `,`, found `2`
    ╭▸ 
 22 │ select * from t group by rollup (1 2 3);
    ╰╴                                  ━
-error[syntax-error]: expected `,`, found integer literal
+error[syntax-error]: expected `,`, found `3`
    ╭▸ 
 22 │ select * from t group by rollup (1 2 3);
    ╰╴                                    ━
-error[syntax-error]: expected `,`, found integer literal
+error[syntax-error]: expected `,`, found `2`
    ╭▸ 
 23 │ select * from t group by cube (1 2 3);
    ╰╴                                ━
-error[syntax-error]: expected `,`, found integer literal
+error[syntax-error]: expected `,`, found `3`
    ╭▸ 
 23 │ select * from t group by cube (1 2 3);
    ╰╴                                  ━
-error[syntax-error]: expected `,`, found integer literal
+error[syntax-error]: expected `,`, found `2`
    ╭▸ 
 25 │   group by grouping sets((1 2) grouping sets((), grouping sets(())));
    ╰╴                           ━
@@ -2740,11 +2740,11 @@ error[syntax-error]: expected argument, found `,`
    ╭▸ 
 31 │ select f(a,,,,,);
    ╰╴              ━
-error[syntax-error]: expected `,`, found integer literal
+error[syntax-error]: expected `,`, found `1234`
    ╭▸ 
 37 │ select numeric 1234;
    ╰╴              ━
-error[syntax-error]: expected `,`, found integer literal
+error[syntax-error]: expected `,`, found `2`
    ╭▸ 
 40 │ select array[1 2,3];
    ╰╴              ━
@@ -2760,7 +2760,7 @@ error[syntax-error]: expected expression, found `all`
    ╭▸ 
 47 │ select * from t group by all order by all;
    ╰╴                                      ━
-error[syntax-error]: expected `,`, found integer literal
+error[syntax-error]: expected `,`, found `200`
    ╭▸ 
 50 │ select cast(x as varchar(100 200));
    ╰╴                            ━
@@ -2880,7 +2880,7 @@ error[syntax-error]: `all` or `distinct` is only allowed before the first argume
     ╭▸ 
 148 │ select f(1, distinct 2);
     ╰╴            ━
-error[syntax-error]: expected `,`, found identifier
+error[syntax-error]: expected `,`, found `t`
     ╭▸ 
 151 │ select * from rows from (f() t);
     ╰╴                            ━
@@ -2888,11 +2888,11 @@ error[syntax-error]: expected function call, found `)`
     ╭▸ 
 151 │ select * from rows from (f() t);
     ╰╴                              ━
-error[syntax-error]: expected column definition list, found identifier
+error[syntax-error]: expected column definition list, found `t`
     ╭▸ 
 152 │ select * from rows from (f() as t(a int));
     ╰╴                               ━
-error[syntax-error]: expected `,`, found identifier
+error[syntax-error]: expected `,`, found `t`
     ╭▸ 
 152 │ select * from rows from (f() as t(a int));
     ╰╴                               ━
@@ -3034,11 +3034,11 @@ error[syntax-error]: expected type name, found `format`
     ╭▸ 
 213 │ select json_array(select '1':: format json);
     ╰╴                              ━
-error[syntax-error]: expected `null`, `true`, `false`, or `unknown`, found identifier
+error[syntax-error]: expected `null`, `true`, `false`, or `unknown`, found `nullnull`
     ╭▸ 
 215 │ select 1 is nullnull;
     ╰╴           ━
-error[syntax-error]: expected column option, found identifier
+error[syntax-error]: expected column option, found `foo`
     ╭▸ 
 217 │ select * from xmltable('/a' passing '<a/>' columns x int foo 1);
     ╰╴                                                         ━

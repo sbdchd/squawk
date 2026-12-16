@@ -482,7 +482,7 @@ error[syntax-error]: expected column, found `,`
   ╭▸ 
 8 │ search depth first by a, , c set ordercol
   ╰╴                         ━
-error[syntax-error]: expected `,`, found identifier
+error[syntax-error]: expected `,`, found `c`
    ╭▸ 
 13 │ search depth first by a, b c set ordercol
    ╰╴                          ━
@@ -490,7 +490,7 @@ error[syntax-error]: unexpected `with`
    ╭▸ 
 18 │ with f as (select 2)
    ╰╴━
-error[syntax-error]: expected `,`, found identifier
+error[syntax-error]: expected `,`, found `b`
    ╭▸ 
 24 │    ) -- <-- missing a comma
    ╰╴    ━

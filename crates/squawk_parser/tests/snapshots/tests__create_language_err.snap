@@ -13,7 +13,7 @@ SOURCE_FILE
     SEMICOLON ";"
   WHITESPACE "\n"
 ---
-error[syntax-error]: expected `language`, found identifier
+error[syntax-error]: expected `language`, found `t`
   ╭▸ 
 1 │ create procedural t;
   ╰╴                 ━

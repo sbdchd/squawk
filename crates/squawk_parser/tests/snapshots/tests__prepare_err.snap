@@ -99,7 +99,7 @@ error[syntax-error]: expected `,`, found `text`
   ╭▸ 
 2 │ PREPARE fooplan (int  text  bool, numeric) AS
   ╰╴                    ━
-error[syntax-error]: expected `,`, found identifier
+error[syntax-error]: expected `,`, found `bool`
   ╭▸ 
 2 │ PREPARE fooplan (int  text  bool, numeric) AS
   ╰╴                          ━

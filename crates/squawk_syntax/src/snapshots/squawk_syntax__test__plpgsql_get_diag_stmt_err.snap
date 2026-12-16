@@ -229,15 +229,15 @@ PLPGSQL@0..245
     END_KW@241..244 "end"
   WHITESPACE@244..245 "\n"
 
-error[syntax-error]: expected `get diagnostics` item, found identifier
+error[syntax-error]: expected `get diagnostics` item, found `bogus`
   ╭▸ 
 5 │   get diagnostics x = bogus;
   ╰╴                      ━
-error[syntax-error]: expected `get diagnostics` item, found identifier
+error[syntax-error]: expected `get diagnostics` item, found `"row_count"`
   ╭▸ 
 6 │   get diagnostics x = "row_count";
   ╰╴                      ━
-error[syntax-error]: expected `=`, found identifier
+error[syntax-error]: expected `=`, found `row_count`
   ╭▸ 
 7 │   get diagnostics x row_count;
   ╰╴                   ━

@@ -547,7 +547,7 @@ select (;
         let mut buff = vec![];
         let res = check_sql(error_sql, "test.sql", &[], &[], None, false);
         fmt_json(&mut buff, vec![res]).unwrap();
-        assert_snapshot!(String::from_utf8_lossy(&buff), @r#"[{"file":"test.sql","line":0,"column":36,"level":"Error","message":"expected `,`, found `rename`","note":null,"help":null,"rule_name":"syntax-error","column_end":36,"line_end":0}]"#);
+        assert_snapshot!(String::from_utf8_lossy(&buff), @r#"[{"file":"test.sql","line":0,"column":36,"level":"Error","message":"expected `,`, found `RENAME`","note":null,"help":null,"rule_name":"syntax-error","column_end":36,"line_end":0}]"#);
     }
 }
 

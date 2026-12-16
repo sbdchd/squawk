@@ -170,7 +170,7 @@ error[syntax-error]: unexpected interval qualifier
   ╭▸ 
 2 │ select interval(6) '1 day' day to second;
   ╰╴                          ━
-error[syntax-error]: expected unsigned integer literal, found numeric literal
+error[syntax-error]: expected unsigned integer literal, found `1.5`
   ╭▸ 
 5 │ select '1'::interval second(1.5);
   ╰╴                            ━
@@ -178,7 +178,7 @@ error[syntax-error]: expected unsigned integer literal, found `-`
   ╭▸ 
 6 │ select '1'::interval second(-1);
   ╰╴                            ━
-error[syntax-error]: expected unsigned integer literal, found identifier
+error[syntax-error]: expected unsigned integer literal, found `foo`
   ╭▸ 
 7 │ select '1'::interval day to second(foo);
   ╰╴                                   ━

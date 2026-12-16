@@ -178,11 +178,11 @@ error[syntax-error]: expected statement, found `;`
   ╭▸ 
 4 │     null;
   ╰╴        ━
-error[syntax-error]: expected command, found identifier
+error[syntax-error]: expected command, found `elsif`
    ╭▸ 
 11 │   elsif 1 = 2 then
    ╰╴  ━
-error[syntax-error]: expected `;`, found integer literal
+error[syntax-error]: expected `;`, found `1`
    ╭▸ 
 11 │   elsif 1 = 2 then
    ╰╴        ━

@@ -39,7 +39,7 @@ error[syntax-error]: expected command, found `-`
   ╭▸ 
 1 │ set extra_float_digits = -1 = -1;
   ╰╴                              ━
-error[syntax-error]: expected command, found integer literal
+error[syntax-error]: expected command, found `1`
   ╭▸ 
 1 │ set extra_float_digits = -1 = -1;
   ╰╴                               ━

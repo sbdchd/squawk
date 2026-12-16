@@ -215,11 +215,11 @@ PLPGSQL@0..249
     END_KW@245..248 "end"
   WHITESPACE@248..249 "\n"
 
-error[syntax-error]: expected `raise` option, found identifier
+error[syntax-error]: expected `raise` option, found `bogus`
   ╭▸ 
 3 │   raise notice 'x' using bogus = 1;
   ╰╴                         ━
-error[syntax-error]: expected `=`, found identifier
+error[syntax-error]: expected `=`, found `bogus`
   ╭▸ 
 3 │   raise notice 'x' using bogus = 1;
   ╰╴                         ━

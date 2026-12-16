@@ -91,7 +91,7 @@ error[syntax-error]: expected command, found `group`
   ╭▸ 
 2 │ create group group g;
   ╰╴             ━
-error[syntax-error]: expected command, found identifier
+error[syntax-error]: expected command, found `g`
   ╭▸ 
 2 │ create group group g;
   ╰╴                   ━
@@ -103,7 +103,7 @@ error[syntax-error]: expected command, found `group`
   ╭▸ 
 3 │ create role group r;
   ╰╴            ━
-error[syntax-error]: expected command, found identifier
+error[syntax-error]: expected command, found `r`
   ╭▸ 
 3 │ create role group r;
   ╰╴                  ━
@@ -115,7 +115,7 @@ error[syntax-error]: expected command, found `group`
   ╭▸ 
 4 │ create user group u;
   ╰╴            ━
-error[syntax-error]: expected command, found identifier
+error[syntax-error]: expected command, found `u`
   ╭▸ 
 4 │ create user group u;
   ╰╴                  ━
@@ -127,7 +127,7 @@ error[syntax-error]: expected command, found `group`
   ╭▸ 
 5 │ create schema authorization group g;
   ╰╴                            ━
-error[syntax-error]: expected command, found identifier
+error[syntax-error]: expected command, found `g`
   ╭▸ 
 5 │ create schema authorization group g;
   ╰╴                                  ━
@@ -139,7 +139,7 @@ error[syntax-error]: expected command, found `group`
   ╭▸ 
 6 │ alter role foo rename to group bar;
   ╰╴                         ━
-error[syntax-error]: expected command, found identifier
+error[syntax-error]: expected command, found `bar`
   ╭▸ 
 6 │ alter role foo rename to group bar;
   ╰╴                               ━

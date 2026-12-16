@@ -52,31 +52,31 @@ PLPGSQL@0..66
     END_KW@62..65 "end"
   WHITESPACE@65..66 "\n"
 
-error[syntax-error]: expected alias target, found integer literal
+error[syntax-error]: expected alias target, found `5`
   ╭▸ 
 3 │   a alias for 5;
   ╰╴              ━
-error[syntax-error]: expected `;`, found integer literal
+error[syntax-error]: expected `;`, found `5`
   ╭▸ 
 3 │   a alias for 5;
   ╰╴              ━
-error[syntax-error]: expected declaration, found integer literal
+error[syntax-error]: expected declaration, found `5`
   ╭▸ 
 3 │   a alias for 5;
   ╰╴              ━
-error[syntax-error]: expected `for`, found integer literal
+error[syntax-error]: expected `for`, found `1`
   ╭▸ 
 4 │   b alias 1;
   ╰╴         ━
-error[syntax-error]: expected alias target, found integer literal
+error[syntax-error]: expected alias target, found `1`
   ╭▸ 
 4 │   b alias 1;
   ╰╴          ━
-error[syntax-error]: expected `;`, found integer literal
+error[syntax-error]: expected `;`, found `1`
   ╭▸ 
 4 │   b alias 1;
   ╰╴          ━
-error[syntax-error]: expected declaration, found integer literal
+error[syntax-error]: expected declaration, found `1`
   ╭▸ 
 4 │   b alias 1;
   ╰╴          ━

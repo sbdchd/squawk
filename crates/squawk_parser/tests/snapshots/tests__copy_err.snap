@@ -159,11 +159,11 @@ SOURCE_FILE
     SEMICOLON ";"
   WHITESPACE "\n"
 ---
-error[syntax-error]: expected `,`, found identifier
+error[syntax-error]: expected `,`, found `y`
   ╭▸ 
 2 │ copy x (i y) from '/tmp/input.file' (on_error ignore  log_verbosity verbose);
   ╰╴         ━
-error[syntax-error]: expected `,`, found identifier
+error[syntax-error]: expected `,`, found `log_verbosity`
   ╭▸ 
 2 │ copy x (i y) from '/tmp/input.file' (on_error ignore  log_verbosity verbose);
   ╰╴                                                    ━
@@ -171,11 +171,11 @@ error[syntax-error]: expected `not`, `quote`, or `null`, found `;`
   ╭▸ 
 5 │ copy t from 's' with force;
   ╰╴                          ━
-error[syntax-error]: expected `not`, `quote`, or `null`, found identifier
+error[syntax-error]: expected `not`, `quote`, or `null`, found `zzz`
   ╭▸ 
 7 │ copy t from 's' with force zzz;
   ╰╴                          ━
-error[syntax-error]: expected command, found identifier
+error[syntax-error]: expected command, found `zzz`
   ╭▸ 
 7 │ copy t from 's' with force zzz;
   ╰╴                           ━

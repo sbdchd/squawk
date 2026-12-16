@@ -151,11 +151,11 @@ error[syntax-error]: `select ... into` is only allowed in a top-level `select`
   ╭▸ 
 5 │   perform 1 into strict x;
   ╰╴  ━━━━━━━━━━━━━━━━━━━━━
-error[syntax-error]: expected `;`, found identifier
+error[syntax-error]: expected `;`, found `x`
   ╭▸ 
 5 │   perform 1 into strict x;
   ╰╴                       ━
-error[syntax-error]: expected command, found identifier
+error[syntax-error]: expected command, found `x`
   ╭▸ 
 5 │   perform 1 into strict x;
   ╰╴                        ━
@@ -167,15 +167,15 @@ error[syntax-error]: expected expression, found `table`
   ╭▸ 
 7 │   perform table onecol;
   ╰╴          ━
-error[syntax-error]: expected expression, found identifier
+error[syntax-error]: expected expression, found `onecol`
   ╭▸ 
 7 │   perform table onecol;
   ╰╴               ━
-error[syntax-error]: expected `;`, found identifier
+error[syntax-error]: expected `;`, found `onecol`
   ╭▸ 
 7 │   perform table onecol;
   ╰╴               ━
-error[syntax-error]: expected command, found identifier
+error[syntax-error]: expected command, found `onecol`
   ╭▸ 
 7 │   perform table onecol;
   ╰╴                ━

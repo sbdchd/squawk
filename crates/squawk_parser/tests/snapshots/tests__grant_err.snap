@@ -71,7 +71,7 @@ error[syntax-error]: expected privileges or roles, found `to`
   ╭▸ 
 3 │ grant to r;
   ╰╴     ━
-error[syntax-error]: expected `grant option`, found identifier
+error[syntax-error]: expected `grant option`, found `foo`
   ╭▸ 
 5 │ grant select on t to r with foo option;
   ╰╴                           ━

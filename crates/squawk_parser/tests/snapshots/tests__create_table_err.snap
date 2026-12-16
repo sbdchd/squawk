@@ -1241,23 +1241,23 @@ error[syntax-error]: expected `)`, found `;`
    ╭▸ 
 16 │ create table t ( c int check (c > 10) no;
    ╰╴                                        ━
-error[syntax-error]: expected `,`, found integer literal
+error[syntax-error]: expected `,`, found `1`
    ╭▸ 
 54 │     for values from ('2024-01-01'  1) to ('2024-04-01'  5);
    ╰╴                                 ━
-error[syntax-error]: expected `,`, found integer literal
+error[syntax-error]: expected `,`, found `5`
    ╭▸ 
 54 │     for values from ('2024-01-01'  1) to ('2024-04-01'  5);
    ╰╴                                                      ━
-error[syntax-error]: expected `,`, found integer literal
+error[syntax-error]: expected `,`, found `2`
    ╭▸ 
 58 │     for values in (1  2  3);
    ╰╴                    ━
-error[syntax-error]: expected `,`, found integer literal
+error[syntax-error]: expected `,`, found `3`
    ╭▸ 
 58 │     for values in (1  2  3);
    ╰╴                       ━
-error[syntax-error]: expected `,`, found identifier
+error[syntax-error]: expected `,`, found `b`
    ╭▸ 
 64 │   exclude using btree ( a with buzz.> b with <) 
    ╰╴                                     ━

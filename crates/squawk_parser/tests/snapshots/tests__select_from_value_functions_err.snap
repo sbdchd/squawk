@@ -104,7 +104,7 @@ error[syntax-error]: expected command, found `(`
   ╭▸ 
 2 │ select * from current_date tablesample system (1);
   ╰╴                                              ━
-error[syntax-error]: expected command, found integer literal
+error[syntax-error]: expected command, found `1`
   ╭▸ 
 2 │ select * from current_date tablesample system (1);
   ╰╴                                               ━

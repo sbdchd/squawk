@@ -56,7 +56,7 @@ pub(crate) fn build_tree(
         squawk_parser::StrStep::Enter { kind } => builder.start_node(kind),
         squawk_parser::StrStep::Exit => builder.finish_node(),
         squawk_parser::StrStep::Error { msg, pos } => {
-            builder.error(msg.to_owned(), pos.try_into().unwrap());
+            builder.error(msg.into_owned(), pos.try_into().unwrap());
         }
     });
 

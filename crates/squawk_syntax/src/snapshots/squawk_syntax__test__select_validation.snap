@@ -1333,7 +1333,7 @@ error[syntax-error]: expected at least one expression
    ╭▸ 
 21 │ select () d;
    ╰╴        ━
-error[syntax-error]: expected name, found `as`
+error[syntax-error]: expected name, found `AS`
    ╭▸ 
 28 │ SELECT '' COLLATE AS t;
    ╰╴                  ━

@@ -250,7 +250,7 @@ SOURCE_FILE
         SEMICOLON ";"
   WHITESPACE "\n"
 ---
-error[syntax-error]: expected `,`, found identifier
+error[syntax-error]: expected `,`, found `c`
   ╭▸ 
 2 │ insert into t (a, b c)
   ╰╴                   ━
@@ -262,7 +262,7 @@ error[syntax-error]: unexpected trailing `,`
   ╭▸ 
 7 │ insert into t (a,,c,)
   ╰╴                   ━
-error[syntax-error]: expected `,`, found integer literal
+error[syntax-error]: expected `,`, found `6`
    ╭▸ 
 13 │   values (4, 5  6,)
    ╰╴              ━
@@ -282,7 +282,7 @@ error[syntax-error]: expected `(`, found `into`
    ╭▸ 
 21 │ insert into t overriding system value default values;
    ╰╴       ━
-error[syntax-error]: expected `(`, found identifier
+error[syntax-error]: expected `(`, found `t`
    ╭▸ 
 21 │ insert into t overriding system value default values;
    ╰╴            ━

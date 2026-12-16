@@ -91,7 +91,7 @@ SOURCE_FILE
     SEMICOLON ";"
   WHITESPACE "\n"
 ---
-error[syntax-error]: expected `,`, found identifier
+error[syntax-error]: expected `,`, found `buzz`
   ╭▸ 
 2 │ drop table foo, bar buzz cascade;
   ╰╴                   ━

@@ -151,7 +151,7 @@ PLPGSQL@0..71
     END_KW@67..70 "end"
   WHITESPACE@70..71 "\n"
 
-error[syntax-error]: expected query, found identifier
+error[syntax-error]: expected query, found `loop`
   ╭▸ 
 5 │   for r in loop
   ╰╴          ━

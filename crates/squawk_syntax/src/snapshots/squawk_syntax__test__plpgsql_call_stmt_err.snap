@@ -62,15 +62,15 @@ error[syntax-error]: expected `;`, found `call`
   ╭▸ 
 4 │   call p1(1, 2)
   ╰╴               ━
-error[syntax-error]: expected `(`, found integer literal
+error[syntax-error]: expected `(`, found `1`
   ╭▸ 
 5 │   call p2 1;
   ╰╴         ━
-error[syntax-error]: expected `;`, found integer literal
+error[syntax-error]: expected `;`, found `1`
   ╭▸ 
 5 │   call p2 1;
   ╰╴         ━
-error[syntax-error]: expected statement, found integer literal
+error[syntax-error]: expected statement, found `1`
   ╭▸ 
 5 │   call p2 1;
   ╰╴          ━

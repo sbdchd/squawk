@@ -429,7 +429,7 @@ error[syntax-error]: expected command, found `column`
   ╭▸ 
 2 │ add column foo boolean;
   ╰╴    ━
-error[syntax-error]: expected command, found identifier
+error[syntax-error]: expected command, found `foo`
   ╭▸ 
 2 │ add column foo boolean;
   ╰╴           ━
@@ -441,7 +441,7 @@ error[syntax-error]: expected `,`, found `validate`
   ╭▸ 
 8 │ validate constraint foo validate constraint b ;
   ╰╴                       ━
-error[syntax-error]: expected `,`, found identifier
+error[syntax-error]: expected `,`, found `b`
    ╭▸ 
 16 │   alter c set (a b = 1);
    ╰╴                ━
@@ -449,7 +449,7 @@ error[syntax-error]: expected attribute, found `,`
    ╭▸ 
 20 │   alter c set (a, , b = 1);
    ╰╴                  ━
-error[syntax-error]: expected table name, found `user`
+error[syntax-error]: expected table name, found `USER`
    ╭▸ 
 23 │ ALTER TABLE t MERGE PARTITIONS (USER);
    ╰╴                                ━
@@ -457,7 +457,7 @@ error[syntax-error]: expected name, found `;`
    ╭▸ 
 23 │ ALTER TABLE t MERGE PARTITIONS (USER);
    ╰╴                                     ━
-error[syntax-error]: expected table name, found `current_user`
+error[syntax-error]: expected table name, found `CURRENT_USER`
    ╭▸ 
 24 │ ALTER TABLE t MERGE PARTITIONS (a, CURRENT_USER) INTO b;
    ╰╴                                   ━

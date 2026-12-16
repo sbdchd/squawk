@@ -928,7 +928,7 @@ error[syntax-error]: invalid suffix `__000` for numeric literal
    ╭▸ 
 24 │ SELECT 100__000;
    ╰╴          ━━━━━
-error[syntax-error]: expected `,`, found numeric literal
+error[syntax-error]: expected `,`, found `.5`
    ╭▸ 
 25 │ SELECT _1_000.5;
    ╰╴             ━
@@ -936,7 +936,7 @@ error[syntax-error]: invalid suffix `_` for numeric literal
    ╭▸ 
 26 │ SELECT 1_000_.5;
    ╰╴            ━
-error[syntax-error]: expected `,`, found numeric literal
+error[syntax-error]: expected `,`, found `.5`
    ╭▸ 
 26 │ SELECT 1_000_.5;
    ╰╴             ━
@@ -980,7 +980,7 @@ error[syntax-error]: field selection requires a parenthesized expression
    ╭▸ 
 38 │ select 1 .x;
    ╰╴        ━
-error[syntax-error]: expected field name, found numeric literal
+error[syntax-error]: expected field name, found `0e`
    ╭▸ 
 40 │ select 0 . 0e ;
    ╰╴           ━
@@ -988,7 +988,7 @@ error[syntax-error]: missing digits after the exponent symbol
    ╭▸ 
 40 │ select 0 . 0e ;
    ╰╴            ━
-error[syntax-error]: expected field name, found numeric literal
+error[syntax-error]: expected field name, found `0e`
    ╭▸ 
 41 │ select t . 0e ;
    ╰╴           ━
@@ -996,7 +996,7 @@ error[syntax-error]: missing digits after the exponent symbol
    ╭▸ 
 41 │ select t . 0e ;
    ╰╴            ━
-error[syntax-error]: expected field name, found numeric literal
+error[syntax-error]: expected field name, found `2e`
    ╭▸ 
 42 │ select 1 . 2e ;
    ╰╴           ━
@@ -1004,19 +1004,19 @@ error[syntax-error]: missing digits after the exponent symbol
    ╭▸ 
 42 │ select 1 . 2e ;
    ╰╴            ━
-error[syntax-error]: expected field name, found numeric literal
+error[syntax-error]: expected field name, found `1e5`
    ╭▸ 
 43 │ select 0 . 1e5 ;
    ╰╴           ━
-error[syntax-error]: expected field name, found numeric literal
+error[syntax-error]: expected field name, found `.5`
    ╭▸ 
 44 │ select 0 . .5 ;
    ╰╴           ━
-error[syntax-error]: expected field name, found integer literal
+error[syntax-error]: expected field name, found `2`
    ╭▸ 
 45 │ select 1 . 2 . 3e ;
    ╰╴           ━
-error[syntax-error]: expected field name, found numeric literal
+error[syntax-error]: expected field name, found `3e`
    ╭▸ 
 45 │ select 1 . 2 . 3e ;
    ╰╴               ━
@@ -1024,7 +1024,7 @@ error[syntax-error]: missing digits after the exponent symbol
    ╭▸ 
 45 │ select 1 . 2 . 3e ;
    ╰╴                ━
-error[syntax-error]: expected field name, found numeric literal
+error[syntax-error]: expected field name, found `0e`
    ╭▸ 
 46 │ select (1) . 0e ;
    ╰╴             ━
@@ -1068,7 +1068,7 @@ error[syntax-error]: type modifiers require a string literal
    ╭▸ 
 57 │ select character varying;
    ╰╴                        ━
-error[syntax-error]: expected unsigned integer literal, found numeric literal
+error[syntax-error]: expected unsigned integer literal, found `1.5`
    ╭▸ 
 60 │ select ''::timestamp(1.5);
    ╰╴                     ━
@@ -1076,7 +1076,7 @@ error[syntax-error]: expected unsigned integer literal, found `-`
    ╭▸ 
 61 │ select ''::time(-1);
    ╰╴                ━
-error[syntax-error]: expected unsigned integer literal, found identifier
+error[syntax-error]: expected unsigned integer literal, found `foo`
    ╭▸ 
 62 │ select timestamp(foo) '';
    ╰╴                 ━
@@ -1092,7 +1092,7 @@ error[syntax-error]: expected command, found `..`
    ╭▸ 
 66 │ select 1..10;
    ╰╴        ━
-error[syntax-error]: expected command, found integer literal
+error[syntax-error]: expected command, found `10`
    ╭▸ 
 66 │ select 1..10;
    ╰╴          ━
@@ -1100,7 +1100,7 @@ error[syntax-error]: expected command, found `..`
    ╭▸ 
 67 │ select 1 .. 10;
    ╰╴         ━
-error[syntax-error]: expected command, found integer literal
+error[syntax-error]: expected command, found `10`
    ╭▸ 
 67 │ select 1 .. 10;
    ╰╴            ━
@@ -1108,7 +1108,7 @@ error[syntax-error]: expected command, found `..`
    ╭▸ 
 68 │ select 1.5..2;
    ╰╴          ━
-error[syntax-error]: expected command, found integer literal
+error[syntax-error]: expected command, found `2`
    ╭▸ 
 68 │ select 1.5..2;
    ╰╴            ━
@@ -1116,7 +1116,7 @@ error[syntax-error]: expected command, found `..`
    ╭▸ 
 69 │ select 1...2;
    ╰╴        ━
-error[syntax-error]: expected command, found numeric literal
+error[syntax-error]: expected command, found `.2`
    ╭▸ 
 69 │ select 1...2;
    ╰╴          ━
@@ -1128,7 +1128,7 @@ error[syntax-error]: expected command, found `..`
    ╭▸ 
 70 │ select a[1..2];
    ╰╴          ━
-error[syntax-error]: expected command, found integer literal
+error[syntax-error]: expected command, found `2`
    ╭▸ 
 70 │ select a[1..2];
    ╰╴            ━

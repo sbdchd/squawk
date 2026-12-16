@@ -483,23 +483,23 @@ SOURCE_FILE
     SEMICOLON ";"
   WHITESPACE "\n"
 ---
-error[syntax-error]: expected `,`, found identifier
+error[syntax-error]: expected `,`, found `b`
   ╭▸ 
 2 │   foo match - columns (a b)
   ╰╴                        ━
-error[syntax-error]: expected unsigned integer literal, found numeric literal
+error[syntax-error]: expected unsigned integer literal, found `1.5`
   ╭▸ 
 8 │   g match - {1.5} columns (a)
   ╰╴             ━
-error[syntax-error]: expected unsigned integer literal, found identifier
+error[syntax-error]: expected unsigned integer literal, found `n`
    ╭▸ 
 12 │   g match - {n} columns (a)
    ╰╴             ━
-error[syntax-error]: expected unsigned integer literal, found identifier
+error[syntax-error]: expected unsigned integer literal, found `n`
    ╭▸ 
 16 │   g match - {1,n} columns (a)
    ╰╴               ━
-error[syntax-error]: expected unsigned integer literal, found identifier
+error[syntax-error]: expected unsigned integer literal, found `n`
    ╭▸ 
 20 │   g match - {,n} columns (a)
    ╰╴              ━

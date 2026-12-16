@@ -84,11 +84,11 @@ error[syntax-error]: expected expression, found `;`
   ╭▸ 
 4 │   a[1 := 2;
   ╰╴          ━
-error[syntax-error]: expected command, found identifier
+error[syntax-error]: expected command, found `x`
   ╭▸ 
 5 │   x 1;
   ╰╴  ━
-error[syntax-error]: expected `;`, found integer literal
+error[syntax-error]: expected `;`, found `1`
   ╭▸ 
 5 │   x 1;
   ╰╴    ━
