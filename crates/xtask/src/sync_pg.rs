@@ -126,6 +126,7 @@ const IGNORED_LINES: &[&str] = &[
     "SELECT INTO tableam_tblselectinto_heap2 USING heap2 FROM tableam_tbl_heap2;",
     "INSERT INTO foo DEFAULT VALUES RETURNING WITH (nonsuch AS something) *;",
     "SELECT _1_000.5;",
+    "CREATE SEQUENCE sequence_testx OWNED BY nobody;",
     "SELECT 123abc;",
     "SELECT 0x0o;",
     "SELECT 0.a;",

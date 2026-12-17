@@ -1,0 +1,78 @@
+---
+source: crates/squawk_syntax/src/test.rs
+input_file: crates/squawk_syntax/test_data/validation/sequence_owned_by.sql
+---
+SOURCE_FILE@0..94
+  CREATE_SEQUENCE@0..29
+    CREATE_KW@0..6 "create"
+    WHITESPACE@6..7 " "
+    SEQUENCE_KW@7..15 "sequence"
+    WHITESPACE@15..16 " "
+    SEQUENCE@16..17
+      PATH@16..17
+        PATH_SEGMENT@16..17
+          IDENT@16..17 "s"
+    WHITESPACE@17..18 " "
+    OPTION_OWNED_BY@18..28
+      OWNED_KW@18..23 "owned"
+      WHITESPACE@23..24 " "
+      BY_KW@24..26 "by"
+      WHITESPACE@26..27 " "
+      QUALIFIED_COLUMN_NAME_REF@27..28
+        PATH_REF@27..28
+          PATH_SEGMENT_REF@27..28
+            IDENT@27..28 "t"
+    SEMICOLON@28..29 ";"
+  WHITESPACE@29..30 "\n"
+  ALTER_SEQUENCE@30..58
+    ALTER_KW@30..35 "alter"
+    WHITESPACE@35..36 " "
+    SEQUENCE_KW@36..44 "sequence"
+    WHITESPACE@44..45 " "
+    SEQUENCE_REF@45..46
+      PATH_REF@45..46
+        PATH_SEGMENT_REF@45..46
+          IDENT@45..46 "s"
+    WHITESPACE@46..47 " "
+    ALTER_SEQUENCE_OPTIONS@47..57
+      OPTION_OWNED_BY@47..57
+        OWNED_KW@47..52 "owned"
+        WHITESPACE@52..53 " "
+        BY_KW@53..55 "by"
+        WHITESPACE@55..56 " "
+        QUALIFIED_COLUMN_NAME_REF@56..57
+          PATH_REF@56..57
+            PATH_SEGMENT_REF@56..57
+              IDENT@56..57 "a"
+    SEMICOLON@57..58 ";"
+  WHITESPACE@58..59 "\n"
+  CREATE_SEQUENCE@59..93
+    CREATE_KW@59..65 "create"
+    WHITESPACE@65..66 " "
+    SEQUENCE_KW@66..74 "sequence"
+    WHITESPACE@74..75 " "
+    SEQUENCE@75..76
+      PATH@75..76
+        PATH_SEGMENT@75..76
+          IDENT@75..76 "s"
+    WHITESPACE@76..77 " "
+    OPTION_OWNED_BY@77..92
+      OWNED_KW@77..82 "owned"
+      WHITESPACE@82..83 " "
+      BY_KW@83..85 "by"
+      WHITESPACE@85..86 " "
+      QUALIFIED_COLUMN_NAME_REF@86..92
+        PATH_REF@86..92
+          PATH_SEGMENT_REF@86..92
+            IDENT@86..92 "\"none\""
+    SEMICOLON@92..93 ";"
+  WHITESPACE@93..94 "\n"
+
+error[syntax-error]: expected a table-qualified column name or `none`
+  ╭▸ 
+1 │ create sequence s owned by t;
+  ╰╴                           ━
+error[syntax-error]: expected a table-qualified column name or `none`
+  ╭▸ 
+2 │ alter sequence s owned by a;
+  ╰╴                          ━
