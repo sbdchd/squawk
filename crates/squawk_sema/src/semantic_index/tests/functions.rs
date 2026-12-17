@@ -2130,3 +2130,75 @@ create function f9() returns int
        ╰╴                    ━
     ");
 }
+
+#[test]
+fn replace_function_out_row_type() {
+    assert_snapshot!(check("
+create function f1(a int, out b int, out c int)
+  language sql
+  as $$select a, a$$;
+create or replace function f1(a int, out b int, out d int)
+  language sql
+  as $$select a, a$$;
+
+create function f2(a int, out b int, out c int)
+  language sql
+  as $$select a, a$$;
+create or replace function f2(a int, out b int, out c bigint)
+  language sql
+  as $$select a, a::bigint$$;
+
+create function f3(a int, out b int)
+  language sql
+  as $$select a$$;
+create or replace function f3(a int, out c int)
+  language sql
+  as $$select a$$;
+
+create function f4(a int) returns table (b int, c int)
+  language sql
+  as $$select a, a$$;
+create or replace function f4(a int) returns table (b int, d int)
+  language sql
+  as $$select a, a$$;
+
+create function f5(a int) returns record
+  language sql
+  as $$select a, a$$;
+create or replace function f5(a int, out b int, out c int)
+  language sql
+  as $$select a, a$$;
+
+create function f6(a int, out b int, out c int)
+  language sql
+  as $$select a, a$$;
+create or replace function f6(a int, out b int, out c int)
+  language sql
+  as $$select a, a$$;
+"), @"
+    error: cannot change the row type defined by the `out` parameters of function `f1`
+      ╭▸ 
+    5 │ create or replace function f1(a int, out b int, out d int)
+      │                            ━━
+      │
+      ╰ help: drop the existing function first, then create it again
+    error: cannot change the row type defined by the `out` parameters of function `f2`
+       ╭▸ 
+    12 │ create or replace function f2(a int, out b int, out c bigint)
+       │                            ━━
+       │
+       ╰ help: drop the existing function first, then create it again
+    error: cannot change the row type defined by the `out` parameters of function `f4`
+       ╭▸ 
+    26 │ create or replace function f4(a int) returns table (b int, d int)
+       │                                      ━━━━━━━━━━━━━━━━━━━━━━━━━━━━
+       │
+       ╰ help: drop the existing function first, then create it again
+    error: cannot change the row type defined by the `out` parameters of function `f5`
+       ╭▸ 
+    33 │ create or replace function f5(a int, out b int, out c int)
+       │                            ━━
+       │
+       ╰ help: drop the existing function first, then create it again
+    ");
+}

@@ -792,6 +792,7 @@ struct Replacement<'a> {
     ret: Option<Ty>,
     returns: ReturnKind,
     params: IdxRange<Param>,
+    columns: Option<Columns>,
     ret_clause: Option<&'a ast::RetType>,
     segment: &'a ast::PathSegment,
 }
@@ -31883,6 +31884,7 @@ impl Lowerer {
                 ret,
                 returns,
                 params,
+                columns,
                 ret_clause,
                 segment: &segment,
             };
@@ -31930,6 +31932,7 @@ impl Lowerer {
             ret: old_ret,
             returns: old_returns,
             params: old_params,
+            columns: old_columns,
             ..
         } = self.index.functions[existing];
         if let Some(old_ret) = old_ret
@@ -31953,6 +31956,17 @@ impl Lowerer {
             }
             return false;
         }
+        if new.ret.is_some()
+            && new.ret == self.builtin_ty(BuiltinTy::Record)
+            && !self.same_row_type(old_columns, new.columns)
+        {
+            let error = SemaError::ReplaceFunctionRowType { function };
+            match new.ret_clause {
+                Some(ret_clause) => self.push_error(ret_clause.syntax(), error),
+                None => self.push_error(new.segment.syntax(), error),
+            }
+            return false;
+        }
         if let Some(renamed) = self.renamed_input_param(old_params, new.params) {
             let error = SemaError::ReplaceFunctionParamName {
                 function,
@@ -31970,6 +31984,25 @@ impl Lowerer {
                 SemaError::ReplaceFunctionRemovesDefaults { function },
             );
             return false;
+        }
+        true
+    }
+
+    fn same_row_type(&self, old: Option<Columns>, new: Option<Columns>) -> bool {
+        let (old, new) = match (old, new) {
+            (Some(old), Some(new)) => (old, new),
+            (None, None) => return true,
+            (Some(_), None) | (None, Some(_)) => return false,
+        };
+        if old.range.len() != new.range.len() {
+            return false;
+        }
+        for (old, new) in old.range.iter().zip(new.range.iter()) {
+            let old = &self.index.columns[old];
+            let new = &self.index.columns[new];
+            if old.name != new.name || old.ty != new.ty {
+                return false;
+            }
         }
         true
     }

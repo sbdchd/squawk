@@ -893,6 +893,9 @@ pub(crate) enum SemaError {
         ty: TyName,
     },
     UnsupportedJsonEncoding,
+    ReplaceFunctionRowType {
+        function: Name,
+    },
     IndexColumnStatistics {
         column: Name,
         index: Name,
@@ -1799,6 +1802,7 @@ impl SemaError {
                 DiagnosticKind::InvalidTableDefinition
             }
             SemaError::ReplaceFunctionReturnType { .. }
+            | SemaError::ReplaceFunctionRowType { .. }
             | SemaError::ReplaceFunctionParamName { .. }
             | SemaError::ReplaceFunctionRemovesDefaults { .. } => {
                 DiagnosticKind::IncompatibleReplacement
@@ -2617,6 +2621,7 @@ impl SemaError {
                 table_range: None, ..
             } => Some("use `alter type` instead"),
             SemaError::ReplaceFunctionReturnType { .. }
+            | SemaError::ReplaceFunctionRowType { .. }
             | SemaError::ReplaceFunctionParamName { .. }
             | SemaError::ReplaceFunctionRemovesDefaults { .. } => {
                 Some("drop the existing function first, then create it again")
@@ -3815,6 +3820,11 @@ impl fmt::Display for ErrorMessage<'_> {
                 "function `{}` in `from` has unsupported return type `{}`",
                 n(function),
                 self.ty(ty)
+            ),
+            SemaError::ReplaceFunctionRowType { function } => write!(
+                f,
+                "cannot change the row type defined by the `out` parameters of function `{}`",
+                n(function)
             ),
             SemaError::ReplaceFunctionReturnType { function, from, to } => write!(
                 f,
