@@ -53,7 +53,7 @@ use crate::{
         EventTrigger, EventTriggerId, Extension, ExtensionId, ForeignDataWrapper,
         ForeignDataWrapperId, Function, FunctionId, FunctionKind, GraphElement, GraphElementId,
         GraphElementKind, GraphLabel, GraphLabelId, GraphProperty, GraphPropertyId, IdentityKind,
-        Index, IndexId, IntervalTypmod, Item, ItemRange, JsonPath, JsonPathId, Language,
+        Index, IndexId, IndexKey, IntervalTypmod, Item, ItemRange, JsonPath, JsonPathId, Language,
         LanguageId, MemberKind, MemberOwner, Merge, Operand, Operands, Operator, OperatorClass,
         OperatorClassId, OperatorFamily, OperatorFamilyId, OperatorFamilyMember,
         OperatorFamilyMemberId, OperatorId, Param, ParamId, ParamMode, Policy, PolicyId,
@@ -2340,13 +2340,13 @@ impl Lowerer {
                 index: id,
                 columns: previous,
             });
-            if !self.index_key_contains(id, from) {
-                continue;
-            }
             let Some(key) = self.index.indexes[id].key else {
                 continue;
             };
-            let key = self.index.indexes.alloc_renamed_key(key, from, to);
+            if !self.index.indexes.key_contains(key, from) {
+                continue;
+            }
+            let key = self.index.indexes.alloc_renamed_index_key(key, from, to);
             let previous = self.index.indexes.set_key(id, Some(key));
             self.txn.on_rollback(Undo::IndexKey {
                 index: id,
@@ -2594,7 +2594,9 @@ impl Lowerer {
             && self.index.tables.is_local(view)
             && !self.dropped.tables.contains(&view)
             && self
-                .find_unique_index(view, &|_, index| !index.partial && index.key.is_some())
+                .find_unique_index(view, &|id, index| {
+                    !index.partial && self.index.indexes.column_key(id).is_some()
+                })
                 .is_none()
         {
             let name = self.index.tables[view].name;
@@ -21550,7 +21552,7 @@ impl Lowerer {
         }
         let key = create_index
             .partition_item_list()
-            .and_then(|items| self.lower_index_key(&items));
+            .map(|items| self.lower_index_key(&items));
         let unique = create_index.unique_token().is_some();
         let partial = create_index.where_clause().is_some();
         if unique
@@ -21687,8 +21689,32 @@ impl Lowerer {
         self.push_error(node, error);
     }
 
-    fn lower_index_key(&mut self, items: &ast::PartitionItemList) -> Option<IdxRange<Name>> {
-        let key: Option<SmallVec<[Name; 4]>> = items
+    fn check_index_column_statistics(
+        &mut self,
+        index: IndexId,
+        set_statistics: &ast::AlterSetStatistics,
+    ) {
+        let Some(literal) = set_statistics.literal() else {
+            return;
+        };
+        let Some(position) = literal
+            .integer_value_u64()
+            .and_then(|number| usize::try_from(number).ok())
+            .and_then(|number| number.checked_sub(1))
+        else {
+            return;
+        };
+        if let Some(column) = self.index.indexes.key_column(index, position) {
+            let index = self.index.indexes[index].name;
+            self.push_error(
+                literal.syntax(),
+                SemaError::IndexColumnStatistics { column, index },
+            );
+        }
+    }
+
+    fn lower_index_key(&mut self, items: &ast::PartitionItemList) -> IndexKey {
+        let key: SmallVec<[Option<Name>; 4]> = items
             .partition_items()
             .map(|item| {
                 let mut expr = item.expr()?.unparen();
@@ -21701,7 +21727,11 @@ impl Lowerer {
                 self.name_ref_name(&name_ref)
             })
             .collect();
-        Some(self.index.indexes.alloc_key(key?))
+        if key.iter().all(Option::is_some) {
+            IndexKey::Columns(self.index.indexes.alloc_key(key.into_iter().flatten()))
+        } else {
+            IndexKey::WithExprs(self.index.indexes.alloc_expr_key(key))
+        }
     }
 
     fn lower_trigger_function(&mut self, callee: &ast::Expr, kind: TriggerFunctionKind) {
@@ -22341,8 +22371,12 @@ impl Lowerer {
                         self.rename_index(index, &path, alter_index.syntax());
                     }
                 }
-                ast::AlterIndexAction::AlterSetStatistics(_)
-                | ast::AlterIndexAction::OwnerTo(_)
+                ast::AlterIndexAction::AlterSetStatistics(set_statistics) => {
+                    if let Some(index) = index {
+                        self.check_index_column_statistics(index, &set_statistics);
+                    }
+                }
+                ast::AlterIndexAction::OwnerTo(_)
                 | ast::AlterIndexAction::ResetOptions(_)
                 | ast::AlterIndexAction::SetOptions(_) => {}
             }
@@ -23871,7 +23905,7 @@ impl Lowerer {
 
     fn copy_primary_key(&mut self, table: TableId) -> Option<IdxRange<Name>> {
         let index = self.index.constraints[self.inherited_primary_key(table)?].index?;
-        let key = self.index.indexes[index].key?;
+        let key = self.index.indexes.column_key(index)?;
         Some(self.index.indexes.alloc_key_copies(key))
     }
 
@@ -25130,7 +25164,7 @@ impl Lowerer {
                     if self.index.indexes[index].deferrable {
                         SemaError::DeferrablePrimaryKeyForReferencedTable { table: name }
                     } else {
-                        let Some(key) = self.index.indexes[index].key else {
+                        let Some(key) = self.index.indexes.column_key(index) else {
                             return;
                         };
                         for column in key {
@@ -25685,7 +25719,7 @@ impl Lowerer {
             if !index.unique
                 || index.deferrable
                 || index.partial
-                || index.key.is_none()
+                || self.index.indexes.column_key(id).is_none()
                 || self.dropped.indexes.contains(&id)
             {
                 continue;
@@ -31468,7 +31502,7 @@ impl Lowerer {
         segment: &ast::PathSegment,
         schema: Name,
         table: Option<TableId>,
-        key: Option<IdxRange<Name>>,
+        key: Option<IndexKey>,
         columns: IdxRange<Name>,
         generated_name_part: Option<Name>,
         unique: bool,
@@ -32161,7 +32195,7 @@ impl Lowerer {
             schema,
             name: constraint.name,
             table: Some(table),
-            key,
+            key: key.map(IndexKey::Columns),
             columns,
             parent: None,
             generated_name_part,

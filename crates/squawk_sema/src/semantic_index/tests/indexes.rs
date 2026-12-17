@@ -545,6 +545,52 @@ create index on t using myam (a);
 }
 
 #[test]
+fn alter_index_column_statistics() {
+    assert_snapshot!(check("
+create table t (a int, b int);
+create index i on t (a, b);
+create index j on t ((a + 1));
+alter table t add primary key (a);
+
+alter index i alter column 2 set statistics 100;
+alter index t_pkey alter column 1 set statistics 100;
+alter index j alter column 1 set statistics 100;
+
+create index k on t (a, (b + 1));
+alter index k alter column 1 set statistics 100;
+alter index k alter column 2 set statistics 100;
+
+alter table t rename column a to c;
+alter index k alter column 1 set statistics 100;
+"), @"
+    error: cannot alter statistics on non-expression column `b` of index `i`
+      ╭▸ 
+    7 │ alter index i alter column 2 set statistics 100;
+      │                            ━
+      │
+      ╰ help: alter statistics on the table column instead
+    error: cannot alter statistics on non-expression column `a` of index `t_pkey`
+      ╭▸ 
+    8 │ alter index t_pkey alter column 1 set statistics 100;
+      │                                 ━
+      │
+      ╰ help: alter statistics on the table column instead
+    error: cannot alter statistics on non-expression column `a` of index `k`
+       ╭▸ 
+    12 │ alter index k alter column 1 set statistics 100;
+       │                            ━
+       │
+       ╰ help: alter statistics on the table column instead
+    error: cannot alter statistics on non-expression column `c` of index `k`
+       ╭▸ 
+    16 │ alter index k alter column 1 set statistics 100;
+       │                            ━
+       │
+       ╰ help: alter statistics on the table column instead
+    ");
+}
+
+#[test]
 fn alter_table_rename_index() {
     assert_snapshot!(check("
 create table t (a int);

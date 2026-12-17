@@ -893,6 +893,10 @@ pub(crate) enum SemaError {
         ty: TyName,
     },
     UnsupportedJsonEncoding,
+    IndexColumnStatistics {
+        column: Name,
+        index: Name,
+    },
     MisplacedMergeAction,
     TriggerReturnType {
         name: Name,
@@ -1814,9 +1818,9 @@ impl SemaError {
             | SemaError::WindowAggregateOrderBy
             | SemaError::WindowDistinct => DiagnosticKind::WindowingError,
             SemaError::JsonSerializeReturningType { .. } => DiagnosticKind::TypeMismatch,
-            SemaError::JsonEncodingNonBytea { .. } | SemaError::UnsupportedJsonEncoding => {
-                DiagnosticKind::FeatureNotSupported
-            }
+            SemaError::JsonEncodingNonBytea { .. }
+            | SemaError::UnsupportedJsonEncoding
+            | SemaError::IndexColumnStatistics { .. } => DiagnosticKind::FeatureNotSupported,
             SemaError::MisplacedMergeAction => DiagnosticKind::MisplacedMergeAction,
             SemaError::Duplicate { object, .. }
             | SemaError::DuplicateInSchema { object, .. }
@@ -2548,6 +2552,9 @@ impl SemaError {
             SemaError::JsonSerializeReturningType { .. } => Some("return a string type or `bytea`"),
             SemaError::JsonEncodingNonBytea { .. } => Some("return `bytea` or remove the encoding"),
             SemaError::UnsupportedJsonEncoding => Some("only `utf8` is supported"),
+            SemaError::IndexColumnStatistics { .. } => {
+                Some("alter statistics on the table column instead")
+            }
             SemaError::TypedTableAlter { cascade: None, .. } => {
                 Some("use `alter ... cascade` to alter the typed tables too")
             }
@@ -3879,6 +3886,12 @@ impl fmt::Display for ErrorMessage<'_> {
                 self.ty(ty)
             ),
             SemaError::UnsupportedJsonEncoding => write!(f, "unsupported JSON encoding"),
+            SemaError::IndexColumnStatistics { column, index } => write!(
+                f,
+                "cannot alter statistics on non-expression column `{}` of index `{}`",
+                n(column),
+                n(index)
+            ),
             SemaError::CannotCast { source, target } => write!(
                 f,
                 "cannot cast type `{}` to type `{}`",
