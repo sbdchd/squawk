@@ -893,6 +893,7 @@ pub(crate) enum SemaError {
         ty: TyName,
     },
     UnsupportedJsonEncoding,
+    OrderedSetVariadicNotAny,
     ReplaceFunctionRowType {
         function: Name,
     },
@@ -1824,6 +1825,7 @@ impl SemaError {
             SemaError::JsonSerializeReturningType { .. } => DiagnosticKind::TypeMismatch,
             SemaError::JsonEncodingNonBytea { .. }
             | SemaError::UnsupportedJsonEncoding
+            | SemaError::OrderedSetVariadicNotAny
             | SemaError::IndexColumnStatistics { .. } => DiagnosticKind::FeatureNotSupported,
             SemaError::MisplacedMergeAction => DiagnosticKind::MisplacedMergeAction,
             SemaError::Duplicate { object, .. }
@@ -3896,6 +3898,10 @@ impl fmt::Display for ErrorMessage<'_> {
                 self.ty(ty)
             ),
             SemaError::UnsupportedJsonEncoding => write!(f, "unsupported JSON encoding"),
+            SemaError::OrderedSetVariadicNotAny => write!(
+                f,
+                r#"a variadic ordered-set aggregate must use `variadic "any"`"#
+            ),
             SemaError::IndexColumnStatistics { column, index } => write!(
                 f,
                 "cannot alter statistics on non-expression column `{}` of index `{}`",

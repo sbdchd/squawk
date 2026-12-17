@@ -3038,6 +3038,20 @@ impl Lowerer {
         {
             params.aggregate_kind = Some(AggregateKind::Hypothetical { direct });
         }
+        if params.aggregate_kind.is_some()
+            && let Some(variadic) = params
+                .params
+                .iter()
+                .find(|id| self.index.params[*id].mode == ParamMode::Variadic)
+            && let Some(ty) = self.index.params[variadic].ty
+            && Some(ty) != self.builtin_ty(BuiltinTy::Any)
+        {
+            self.push_error_ptr(
+                self.index.params[variadic].ptr,
+                SemaError::OrderedSetVariadicNotAny,
+            );
+            return;
+        }
         let function = create_aggregate
             .aggregate_name()
             .and_then(|name| name.path())

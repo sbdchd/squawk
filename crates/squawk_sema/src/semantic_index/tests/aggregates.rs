@@ -1063,3 +1063,34 @@ drop function agg1(int);
        ╰╴
     ");
 }
+
+#[test]
+fn ordered_set_variadic_must_be_any() {
+    assert_snapshot!(check(r#"
+create function sf(int, variadic int[]) returns int
+  language sql
+  as 'select 1';
+
+create aggregate a1(variadic int[] order by variadic int[]) (
+  sfunc = sf,
+  stype = int
+);
+create aggregate a2(int order by variadic int[]) (
+  sfunc = sf,
+  stype = int
+);
+create aggregate a3(variadic "any" order by variadic "any") (
+  sfunc = sf,
+  stype = int
+);
+"#), @r#"
+    error: a variadic ordered-set aggregate must use `variadic "any"`
+      ╭▸ 
+    6 │ create aggregate a1(variadic int[] order by variadic int[]) (
+      ╰╴                    ━━━━━━━━━━━━━━
+    error: a variadic ordered-set aggregate must use `variadic "any"`
+       ╭▸ 
+    10 │ create aggregate a2(int order by variadic int[]) (
+       ╰╴                                 ━━━━━━━━━━━━━━
+    "#);
+}
