@@ -990,6 +990,7 @@ pub(crate) enum SemaError {
     GeneratedColumnInsert {
         column: Name,
         identity: bool,
+        value: Option<TextRange>,
     },
     CannotCast {
         source: TyName,
@@ -1024,6 +1025,7 @@ pub(crate) enum SemaError {
     GeneratedColumnUpdate {
         column: Name,
         identity: bool,
+        value: Option<TextRange>,
     },
 }
 
@@ -2165,6 +2167,18 @@ impl SemaError {
                     },
                 }
             }
+            SemaError::GeneratedColumnInsert {
+                value: Some(value), ..
+            }
+            | SemaError::GeneratedColumnUpdate {
+                value: Some(value), ..
+            } => Suggestion {
+                message: "use `default` to assign the generated value".into(),
+                fix: Fix {
+                    title: "Replace with `default`".into(),
+                    edits: vec![Edit::replace(value, "default")],
+                },
+            },
             SemaError::DependentObjects {
                 cascade: Some(cascade),
                 ..
@@ -2910,8 +2924,12 @@ impl SemaError {
                 names.resolve(view),
                 names.resolve(column)
             )),
-            SemaError::GeneratedColumnInsert { column, identity }
-            | SemaError::GeneratedColumnUpdate { column, identity } => {
+            SemaError::GeneratedColumnInsert {
+                column, identity, ..
+            }
+            | SemaError::GeneratedColumnUpdate {
+                column, identity, ..
+            } => {
                 let column = names.resolve(column);
                 Cow::Owned(if identity {
                     format!("`{column}` is an identity column defined as `generated always`")

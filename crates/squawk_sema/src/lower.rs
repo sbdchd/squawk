@@ -17687,23 +17687,37 @@ impl Lowerer {
         if !(identity && !values.overriding || generated) {
             return;
         }
-        let value = match &values.rows {
+        let (value, replace) = match &values.rows {
             Some(rows) => {
-                let Some(value) = rows.rows().find_map(|row| {
+                let mut explicit = rows.rows().filter_map(|row| {
                     values_row_expr(&row, position).filter(|expr| !expr.is_default())
-                }) else {
+                });
+                let Some(value) = explicit.next() else {
                     return;
                 };
-                value.syntax().clone()
+                let replace = explicit
+                    .next()
+                    .is_none()
+                    .then(|| self.node_range(value.syntax()));
+                (value.syntax().clone(), replace)
             }
-            None if position < values.width => values.source.syntax().clone(),
+            None if position < values.width => (values.source.syntax().clone(), None),
             None => return,
         };
-        let error = SemaError::GeneratedColumnInsert { column, identity };
+        let error = SemaError::GeneratedColumnInsert {
+            column,
+            identity,
+            value: replace,
+        };
         self.push_error(node.unwrap_or(&value), error);
     }
 
-    fn check_generated_column_update(&mut self, table: TableId, column_target: &ast::ColumnTarget) {
+    fn check_generated_column_update(
+        &mut self,
+        table: TableId,
+        column_target: &ast::ColumnTarget,
+        value: Option<TextRange>,
+    ) {
         let Some(name) = column_target.name() else {
             return;
         };
@@ -17716,7 +17730,11 @@ impl Lowerer {
         if identity || generated {
             self.push_error(
                 column_target.syntax(),
-                SemaError::GeneratedColumnUpdate { column, identity },
+                SemaError::GeneratedColumnUpdate {
+                    column,
+                    identity,
+                    value,
+                },
             );
         }
     }
@@ -17943,11 +17961,11 @@ impl Lowerer {
                             self.lower_column_target(ExprContext::Update, target, &column_target);
                         }
                         if let Some(table) = table
-                            && single
-                                .set_expr()
-                                .is_some_and(|set_expr| set_expr.default_token().is_none())
+                            && let Some(set_expr) = single.set_expr()
+                            && set_expr.default_token().is_none()
                         {
-                            self.check_generated_column_update(table, &column_target);
+                            let value = self.node_range(set_expr.syntax());
+                            self.check_generated_column_update(table, &column_target, Some(value));
                         }
                     }
                     if let Some(expr) = single.set_expr().and_then(|set_expr| set_expr.expr()) {
@@ -17973,13 +17991,15 @@ impl Lowerer {
                         if let Some(target) = target {
                             self.lower_column_target(ExprContext::Update, target, &column_target);
                         }
-                        let default = set_exprs
-                            .next()
+                        let set_expr = set_exprs.next();
+                        let default = set_expr
+                            .as_ref()
                             .is_some_and(|set_expr| set_expr.default_token().is_some());
                         if let Some(table) = table
                             && !default
                         {
-                            self.check_generated_column_update(table, &column_target);
+                            let value = set_expr.map(|set_expr| self.node_range(set_expr.syntax()));
+                            self.check_generated_column_update(table, &column_target, value);
                         }
                     }
                     let targets = multiple
