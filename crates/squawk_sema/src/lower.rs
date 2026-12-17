@@ -28374,8 +28374,13 @@ impl Lowerer {
         }
         if let Some(json_serialize) = call.json_serialize_fn() {
             self.lower_exprs(json_serialize.expr());
-            let ty =
-                self.lower_json_returning(json_serialize.json_returning_clause(), BuiltinTy::Text);
+            let returning = json_serialize.json_returning_clause();
+            let ty = self.lower_json_returning(returning.clone(), BuiltinTy::Text);
+            if let Some(returning) = returning
+                && let Some(ty) = ty
+            {
+                self.check_json_serialize_returning(&returning, ty);
+            }
             return Some(LoweredCall::typed(ty));
         }
         if let Some(xml_element) = call.xml_element_fn() {
@@ -28441,8 +28446,43 @@ impl Lowerer {
         default: BuiltinTy,
     ) -> Option<Ty> {
         match returning {
-            Some(returning) => self.lower_type(&returning.ty()?),
+            Some(returning) => {
+                let ty = self.lower_type(&returning.ty()?)?;
+                if let Some(format) = returning.json_format_clause() {
+                    self.check_json_output_format(&format, ty);
+                }
+                Some(ty)
+            }
             None => self.builtin_ty(default),
+        }
+    }
+
+    fn check_json_output_format(&mut self, format: &ast::JsonFormatClause, ty: Ty) {
+        let Some(clause) = format.json_encoding_clause() else {
+            return;
+        };
+        if self.builtin_ty(BuiltinTy::Bytea) != Some(ty) {
+            let ty = self.index.ty_name(ty);
+            self.push_error(clause.syntax(), SemaError::JsonEncodingNonBytea { ty });
+        } else if let Some(encoding) = clause.json_encoding()
+            && matches!(
+                ast::normalize_name_node(encoding.syntax()).as_ref(),
+                "utf16" | "utf32"
+            )
+        {
+            self.push_error(encoding.syntax(), SemaError::UnsupportedJsonEncoding);
+        }
+    }
+
+    fn check_json_serialize_returning(&mut self, returning: &ast::JsonReturningClause, ty: Ty) {
+        if self.builtin_ty(BuiltinTy::Bytea) == Some(ty)
+            || self.overloads().is_string(ArgType::Known(ty))
+        {
+            return;
+        }
+        if let Some(node) = returning.ty() {
+            let ty = self.index.ty_name(ty);
+            self.push_error(node.syntax(), SemaError::JsonSerializeReturningType { ty });
         }
     }
 

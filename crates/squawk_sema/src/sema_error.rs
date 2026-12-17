@@ -884,6 +884,13 @@ pub(crate) enum SemaError {
     },
     WindowAggregateOrderBy,
     WindowDistinct,
+    JsonSerializeReturningType {
+        ty: TyName,
+    },
+    JsonEncodingNonBytea {
+        ty: TyName,
+    },
+    UnsupportedJsonEncoding,
     MisplacedMergeAction,
     TriggerReturnType {
         name: Name,
@@ -1792,6 +1799,10 @@ impl SemaError {
             | SemaError::WindowFrameCopy { .. }
             | SemaError::WindowAggregateOrderBy
             | SemaError::WindowDistinct => DiagnosticKind::WindowingError,
+            SemaError::JsonSerializeReturningType { .. } => DiagnosticKind::TypeMismatch,
+            SemaError::JsonEncodingNonBytea { .. } | SemaError::UnsupportedJsonEncoding => {
+                DiagnosticKind::FeatureNotSupported
+            }
             SemaError::MisplacedMergeAction => DiagnosticKind::MisplacedMergeAction,
             SemaError::Duplicate { object, .. }
             | SemaError::DuplicateInSchema { object, .. }
@@ -2475,6 +2486,9 @@ impl SemaError {
                 kind: GeneratedKind::Stored,
                 ..
             } => Some("use `drop expression` instead"),
+            SemaError::JsonSerializeReturningType { .. } => Some("return a string type or `bytea`"),
+            SemaError::JsonEncodingNonBytea { .. } => Some("return `bytea` or remove the encoding"),
+            SemaError::UnsupportedJsonEncoding => Some("only `utf8` is supported"),
             SemaError::WindowFrameCopy { help, .. } => {
                 help.then_some("omit the parentheses in this `over` clause")
             }
@@ -3795,6 +3809,17 @@ impl fmt::Display for ErrorMessage<'_> {
                 n(partition),
                 n(existing)
             ),
+            SemaError::JsonSerializeReturningType { ty } => write!(
+                f,
+                "cannot return type `{}` from `json_serialize`",
+                self.ty(ty)
+            ),
+            SemaError::JsonEncodingNonBytea { ty } => write!(
+                f,
+                "cannot set a JSON encoding when returning type `{}`",
+                self.ty(ty)
+            ),
+            SemaError::UnsupportedJsonEncoding => write!(f, "unsupported JSON encoding"),
             SemaError::CannotCast { source, target } => write!(
                 f,
                 "cannot cast type `{}` to type `{}`",
