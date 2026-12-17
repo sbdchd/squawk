@@ -113,3 +113,32 @@ select pg_catalog.int8send(-9223372036854775808);
       ╰ help: consider adding explicit type casts
     ");
 }
+
+#[test]
+fn invalid_literal_operator_operand() {
+    assert_snapshot!(check("
+select 1 + 'x';
+select 1 + '2';
+select 2.5 ^ 'x';
+select 'x' * 3;
+select '{1}'::int[] || 'x';
+select 1 << 'x';
+"), @"
+    error: invalid input value `x` for type `int4`
+      ╭▸ 
+    2 │ select 1 + 'x';
+      ╰╴           ━━━
+    error: invalid input value `x` for type `numeric`
+      ╭▸ 
+    4 │ select 2.5 ^ 'x';
+      ╰╴             ━━━
+    error: invalid input value `x` for type `int4`
+      ╭▸ 
+    5 │ select 'x' * 3;
+      ╰╴       ━━━
+    error: invalid input value `x` for type `int4`
+      ╭▸ 
+    7 │ select 1 << 'x';
+      ╰╴            ━━━
+    ");
+}

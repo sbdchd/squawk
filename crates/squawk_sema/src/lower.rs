@@ -27470,6 +27470,7 @@ impl Lowerer {
                     .as_ref()
                     .map(|op| self.lower_bin_operator(op, left, right))
                     .unwrap_or_default();
+                let comparison = op.as_ref().is_some_and(|op| op.is_comparison());
                 if let Some(operator) = operator {
                     let operator = &self.index.operators[operator];
                     let operands = Operands {
@@ -27480,15 +27481,20 @@ impl Lowerer {
                         (lhs.as_ref(), operands.left),
                         (rhs.as_ref(), operands.right),
                     ] {
-                        if let Some(expr) = expr
-                            && let Some(literal) = expr.as_literal()
-                            && let Operand::Ty(ty) = operand
-                        {
+                        let Some(expr) = expr else {
+                            continue;
+                        };
+                        let Operand::Ty(ty) = operand else {
+                            continue;
+                        };
+                        if !comparison && let Some(literal) = unknown_literal(expr) {
+                            self.check_unknown_literal(ty, Typmod::Unspecified, &literal);
+                        } else if let Some(literal) = expr.as_literal() {
                             self.record_literal_type(&literal, ty);
                         }
                     }
                 }
-                if op.is_some_and(|op| op.is_comparison()) {
+                if comparison {
                     if let Some(rhs) = &rhs
                         && let Some(lhs_ty) = lhs_ty
                     {
