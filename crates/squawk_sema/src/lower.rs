@@ -15550,6 +15550,12 @@ impl Lowerer {
         }
     }
 
+    fn check_unknown_literal_as(&mut self, expr: &ast::Expr, ty: Ty) {
+        if let Some(literal) = unknown_literal(expr) {
+            self.check_unknown_literal(ty, Typmod::Unspecified, &literal);
+        }
+    }
+
     fn lower_func_type(&mut self, func_type: &ast::FuncType) -> Option<Ty> {
         self.lower_func_type_lookup(func_type, IfMissing::Error)
             .ty()
@@ -16733,14 +16739,14 @@ impl Lowerer {
             (_, Some(right_ty)) if left_unknown => {
                 let ty = self.index.base_type(right_ty)?;
                 if let Some(expr) = operands.lhs_node.nth_output_expr(position) {
-                    self.record_unknown_literal(&expr, ty);
+                    self.check_unknown_literal_as(&expr, ty);
                 }
                 Some(ty)
             }
             (Some(left_ty), _) if right_unknown => {
                 let ty = self.index.base_type(left_ty)?;
                 if let Some(expr) = operands.rhs_node.nth_output_expr(position) {
-                    self.record_unknown_literal(&expr, ty);
+                    self.check_unknown_literal_as(&expr, ty);
                 }
                 Some(ty)
             }
@@ -16964,7 +16970,7 @@ impl Lowerer {
                 if let Some(index) = position
                     && let Some(ty) = columns.get(index).and_then(|column| column.ty)
                 {
-                    self.record_unknown_literal(&expr, ty);
+                    self.check_unknown_literal_as(&expr, ty);
                 }
                 position = position.map(|index| index + 1);
             }
@@ -17537,7 +17543,7 @@ impl Lowerer {
         let element = if multidimensional { target } else { element };
         for (expr, source) in array.exprs().zip(types) {
             if is_unknown_expr(&expr) {
-                self.record_unknown_literal(&expr, element);
+                self.check_unknown_literal_as(&expr, element);
             } else if let Some(source) = source {
                 self.check_explicit_cast(source, element, expr.syntax());
             }
@@ -24323,14 +24329,14 @@ impl Lowerer {
             | ast::FunctionLikeKeyword::Least => {
                 let ty = self.common_args_type(args);
                 if let Some(ty) = ty {
-                    self.record_unknown_literal_args(call, ty);
+                    self.check_unknown_literal_args(call, ty);
                 }
                 ty
             }
             ast::FunctionLikeKeyword::Nullif => {
                 let ty = self.nullif_type(args);
                 if let Some(ty) = ty {
-                    self.record_unknown_literal_args(call, ty);
+                    self.check_unknown_literal_args(call, ty);
                 }
                 ty
             }
@@ -24340,14 +24346,14 @@ impl Lowerer {
         }
     }
 
-    fn record_unknown_literal_args(&mut self, call: &ast::CallExpr, ty: Ty) {
+    fn check_unknown_literal_args(&mut self, call: &ast::CallExpr, ty: Ty) {
         for expr in call
             .arg_list()
             .into_iter()
             .flat_map(|list| list.args())
             .filter_map(|arg| arg.expr())
         {
-            self.record_unknown_literal(&expr, ty);
+            self.check_unknown_literal_as(&expr, ty);
         }
     }
 
@@ -27348,7 +27354,7 @@ impl Lowerer {
                 if let Some(ty) = common {
                     element = Some(ty);
                     for expr in array.exprs() {
-                        self.record_unknown_literal(&expr, ty);
+                        self.check_unknown_literal_as(&expr, ty);
                     }
                 }
                 if let Some(query) = array.select_variant() {
@@ -27382,7 +27388,7 @@ impl Lowerer {
                         .into_iter()
                         .flatten()
                     {
-                        self.record_unknown_literal(&expr, ty);
+                        self.check_unknown_literal_as(&expr, ty);
                     }
                 }
                 if let Some(ast::Expr::TupleExpr(target)) = between.target() {
@@ -27561,7 +27567,7 @@ impl Lowerer {
                         .filter_map(|when| when.then())
                         .chain(case.else_clause().and_then(|clause| clause.expr()))
                     {
-                        self.record_unknown_literal(&expr, ty);
+                        self.check_unknown_literal_as(&expr, ty);
                     }
                 }
                 return ty;

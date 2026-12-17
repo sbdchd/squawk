@@ -698,6 +698,10 @@ select 1, 'a' union select 2, 3;
       │                       ━━━━━━━━━
       │
       ╰ note: expected `int4`, found `text`
+    error: invalid input value `a` for type `int4`
+      ╭▸ 
+    5 │ select 'a' union select 1;
+      ╰╴       ━━━
     error: mismatched types in `union`
       ╭▸ 
     7 │ select 1 union select now();
@@ -728,6 +732,10 @@ select 1, 'a' union select 2, 3;
        │                          ━━━━━━━━━
        │
        ╰ note: expected `int4`, found `text`
+    error: invalid input value `a` for type `int4`
+       ╭▸ 
+    15 │ select 1, 'a' union select 2, 3;
+       ╰╴          ━━━
     ");
 }
 
