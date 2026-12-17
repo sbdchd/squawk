@@ -369,5 +369,47 @@ update t set (b, c, a) = row(1, t.*);
        ╭╴
     16 │ update t set (a, b, c) = row(u.*::int4) from u;
        ╰╴                                ++++++
+    error: row has 4 entries but 3 were expected
+       ╭▸ 
+    17 │ update t set (b, c, a) = row(1, t.*);
+       ╰╴                         ━━━━━━━━━━━
+    ");
+}
+
+#[test]
+fn multi_column_set_count() {
+    assert_snapshot!(check("
+create table t (
+  a int,
+  b int,
+  c int
+);
+
+update t set (a, b) = row(1, 2, 3);
+update t set (a, b, c) = row(1, 2);
+update t set (a, b) = (select 1);
+update t set (a, b) = (select 1, 2, 3);
+update t set (a, b) = (1, 2, 3);
+"), @"
+    error: row has 3 entries but 2 were expected
+      ╭▸ 
+    8 │ update t set (a, b) = row(1, 2, 3);
+      ╰╴                      ━━━━━━━━━━━━
+    error: row has 2 entries but 3 were expected
+      ╭▸ 
+    9 │ update t set (a, b, c) = row(1, 2);
+      ╰╴                         ━━━━━━━━━
+    error: subquery has 1 column but 2 were expected
+       ╭▸ 
+    10 │ update t set (a, b) = (select 1);
+       ╰╴                      ━━━━━━━━━━
+    error: subquery has 3 columns but 2 were expected
+       ╭▸ 
+    11 │ update t set (a, b) = (select 1, 2, 3);
+       ╰╴                      ━━━━━━━━━━━━━━━━
+    error: row has 3 entries but 2 were expected
+       ╭▸ 
+    12 │ update t set (a, b) = (1, 2, 3);
+       ╰╴                      ━━━━━━━━━
     ");
 }

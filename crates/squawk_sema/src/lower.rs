@@ -17911,20 +17911,36 @@ impl Lowerer {
                             self.check_generated_column_update(table, &column_target);
                         }
                     }
+                    let targets = multiple
+                        .column_target_list()
+                        .map_or(0, |list| list.column_targets().count());
                     if let Some(paren_select) = multiple.paren_select() {
-                        self.lower_query(ast::SelectVariant::ParenSelect(paren_select));
+                        let ptr = self.ptr(paren_select.syntax());
+                        let query = self.lower_query(ast::SelectVariant::ParenSelect(paren_select));
+                        let columns = self.index.queries[query].columns;
+                        if columns.complete && columns.range.len() != targets {
+                            self.push_error_ptr(
+                                ptr,
+                                SemaError::SubqueryColumnCount {
+                                    expected: targets,
+                                    found: columns.range.len(),
+                                },
+                            );
+                        }
                     }
                     let mut column_targets = multiple
                         .column_target_list()
                         .into_iter()
                         .flat_map(|list| list.column_targets());
                     let mut paired = true;
+                    let mut values = 0;
                     for set_expr in multiple
                         .set_expr_list()
                         .into_iter()
                         .flat_map(|list| list.set_exprs())
                     {
                         let Some(expr) = set_expr.expr() else {
+                            values += 1;
                             column_targets.next();
                             continue;
                         };
@@ -17938,6 +17954,7 @@ impl Lowerer {
                                 paired = false;
                                 continue;
                             };
+                            values += columns.range.len();
                             for column in columns.range {
                                 let column_target = column_targets.next();
                                 if paired
@@ -17950,6 +17967,7 @@ impl Lowerer {
                             }
                             continue;
                         }
+                        values += 1;
                         let column_target = column_targets.next();
                         let ty = self.lower_expr_in(ExprContext::Update, &expr);
                         if paired
@@ -17957,6 +17975,18 @@ impl Lowerer {
                             && let Some(column_target) = column_target
                         {
                             self.check_set_assignment(table, &column_target, &expr, ty);
+                        }
+                    }
+                    if paired && let Some(list) = multiple.set_expr_list() {
+                        let is_row_constructor = list.row_token().is_some() || values != 1;
+                        if is_row_constructor && values != targets {
+                            self.push_error(
+                                list.syntax(),
+                                SemaError::RowLengthMismatch {
+                                    expected: targets,
+                                    found: values,
+                                },
+                            );
                         }
                     }
                 }
