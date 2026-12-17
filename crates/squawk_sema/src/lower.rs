@@ -317,10 +317,10 @@ enum CalleeKind {
     OrderedSet,
 }
 
-#[derive(Clone, Copy, PartialEq, Eq)]
-enum WindowSpecKind {
+#[derive(Clone, Copy)]
+enum WindowSpecKind<'a> {
     WindowClause,
-    OverClause,
+    OverClause(&'a ast::OverWindowSpec),
 }
 
 #[derive(Clone, Copy)]
@@ -27993,7 +27993,7 @@ impl Lowerer {
     fn lower_window_spec(
         &mut self,
         window_spec: &ast::WindowSpec,
-        kind: WindowSpecKind,
+        kind: WindowSpecKind<'_>,
     ) -> WindowClauses {
         let mut clauses = WindowClauses {
             partition_by: window_spec.partition_by_clause().is_some(),
@@ -28019,10 +28019,13 @@ impl Lowerer {
                     clause: WindowClause::OrderBy,
                 })
             } else if base_clauses.frame {
-                Some(SemaError::WindowFrameCopy {
-                    name,
-                    help: kind == WindowSpecKind::OverClause && !clauses.order_by && !clauses.frame,
-                })
+                let over_range = match kind {
+                    WindowSpecKind::OverClause(over) if !clauses.order_by && !clauses.frame => {
+                        Some(self.node_range(over.syntax()))
+                    }
+                    WindowSpecKind::OverClause(_) | WindowSpecKind::WindowClause => None,
+                };
+                Some(SemaError::WindowFrameCopy { name, over_range })
             } else {
                 None
             };
@@ -28853,7 +28856,7 @@ impl Lowerer {
         match call.over_clause().and_then(|clause| clause.over_target()) {
             Some(ast::OverTarget::OverWindowSpec(spec)) => {
                 if let Some(window_spec) = spec.window_spec() {
-                    self.lower_window_spec(&window_spec, WindowSpecKind::OverClause);
+                    self.lower_window_spec(&window_spec, WindowSpecKind::OverClause(&spec));
                 }
             }
             Some(ast::OverTarget::WindowRef(window_ref)) => {

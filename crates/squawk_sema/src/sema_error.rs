@@ -881,7 +881,7 @@ pub(crate) enum SemaError {
     },
     WindowFrameCopy {
         name: Name,
-        help: bool,
+        over_range: Option<TextRange>,
     },
     WindowAggregateOrderBy,
     WindowDistinct,
@@ -2142,6 +2142,19 @@ impl SemaError {
                     fix,
                 }
             }
+            SemaError::WindowFrameCopy {
+                name,
+                over_range: Some(over_range),
+            } => Suggestion {
+                message: "omit the parentheses in this `over` clause".into(),
+                fix: Fix {
+                    title: "Remove the parentheses".into(),
+                    edits: vec![Edit::replace(
+                        over_range,
+                        quote_ident(names.resolve(name)).into_owned(),
+                    )],
+                },
+            },
             SemaError::TransitionRowVariable { row_range } => Suggestion {
                 message: "use `old table` or `new table` to name transition tables".into(),
                 fix: Fix {
@@ -2515,9 +2528,6 @@ impl SemaError {
             SemaError::UnsupportedJsonEncoding => Some("only `utf8` is supported"),
             SemaError::TypedTableAlter { cascade: None, .. } => {
                 Some("use `alter ... cascade` to alter the typed tables too")
-            }
-            SemaError::WindowFrameCopy { help, .. } => {
-                help.then_some("omit the parentheses in this `over` clause")
             }
             SemaError::MissingWithinGroup {
                 within_at: None, ..
