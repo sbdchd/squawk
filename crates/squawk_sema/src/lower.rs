@@ -76,7 +76,7 @@ use crate::{
         ErrorArgs, ErrorCandidate, ErrorCandidates, ErrorParam, ErrorReturnType, ForeignKeyPair,
         GeneratedKind, LockStrength, LockedSource, LockingConflict, LookupKind, MissingEquality,
         MissingEqualityField, NumericOverflow, ObjectKind, OperandName, OperatorReplacement,
-        OrdinalityColumnDefListFix, OutsideSearchPath, Quantifier, SemaError,
+        OrdinalityColumnDefListFix, OutsideSearchPath, Quantifier, RowParens, SemaError,
         SetReturningConstruct, Similar, SimilarColumn, SimilarType, TriggerFunctionKind,
         TruncateCascade, UniqueKind, ViewColumnRename, WindowClause,
     },
@@ -17738,19 +17738,37 @@ impl Lowerer {
             && let Some(column_target) =
                 column_targets.and_then(|list| list.column_targets().nth(source_len))
         {
-            let row_help = source_len == 1
-                && source.nth_output_expr(0).is_some_and(|expr| {
-                    matches!(expr, ast::Expr::TupleExpr(tuple) if tuple.exprs().count() == target_len)
-                });
+            let row_parens = if source_len == 1 {
+                self.extra_row_parens(source, target_len)
+            } else {
+                None
+            };
             self.push_error(
                 column_target.syntax(),
                 SemaError::InsertMoreTargetsThanExpressions {
                     expressions: source_len,
                     targets: target_len,
-                    row_help,
+                    row_parens,
                 },
             );
         }
+    }
+
+    fn extra_row_parens(
+        &self,
+        source: &ast::SelectVariant,
+        target_len: usize,
+    ) -> Option<RowParens> {
+        let Some(ast::Expr::TupleExpr(row)) = source.nth_output_expr(0) else {
+            return None;
+        };
+        if row.exprs().count() != target_len {
+            return None;
+        }
+        Some(RowParens {
+            open: self.token_range(&row.l_paren_token()?),
+            close: self.token_range(&row.r_paren_token()?),
+        })
     }
 
     fn lower_on_conflict(

@@ -286,8 +286,12 @@ insert into missing (a) values (1, 2);
        ╭▸ 
     10 │ insert into t (a, b) values ((1, 2));
        │                   ━
-       │
-       ╰ help: remove the extra parentheses
+       ╰╴
+    help: remove the extra parentheses
+       ╭╴
+    10 - insert into t (a, b) values ((1, 2));
+    10 + insert into t (a, b) values (1, 2);
+       ╰╴
     error: `insert` has 3 expressions but 2 target columns
        ╭▸ 
     11 │ insert into t select * from u;

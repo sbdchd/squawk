@@ -714,7 +714,7 @@ pub(crate) enum SemaError {
     InsertMoreTargetsThanExpressions {
         expressions: usize,
         targets: usize,
-        row_help: bool,
+        row_parens: Option<RowParens>,
     },
     MissingShellType,
     WrongRelationKind {
@@ -1063,6 +1063,12 @@ pub(crate) enum GeneratedKind {
 pub(crate) enum CascadeEdit {
     Insert(TextSize),
     ReplaceRestrict(TextRange),
+}
+
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub(crate) struct RowParens {
+    pub(crate) open: TextRange,
+    pub(crate) close: TextRange,
 }
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
@@ -2155,6 +2161,16 @@ impl SemaError {
                     )],
                 },
             },
+            SemaError::InsertMoreTargetsThanExpressions {
+                row_parens: Some(RowParens { open, close }),
+                ..
+            } => Suggestion {
+                message: "remove the extra parentheses".into(),
+                fix: Fix {
+                    title: "Remove the extra parentheses".into(),
+                    edits: vec![Edit::delete(open), Edit::delete(close)],
+                },
+            },
             SemaError::TransitionRowVariable { row_range } => Suggestion {
                 message: "use `old table` or `new table` to name transition tables".into(),
                 fix: Fix {
@@ -2477,9 +2493,6 @@ impl SemaError {
             SemaError::WholeRowConflictTarget => Some("list the columns of a unique index instead"),
             SemaError::MissingConflictTarget { key: None, .. } => {
                 Some("specify a conflict target, like `on conflict (column_name)`")
-            }
-            SemaError::InsertMoreTargetsThanExpressions { row_help, .. } => {
-                row_help.then_some("remove the extra parentheses")
             }
             SemaError::MissingShellType => Some(
                 "create the type as a shell type, then create its canonicalization function, then do a full `create type`",
