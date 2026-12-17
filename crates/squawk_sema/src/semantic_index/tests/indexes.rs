@@ -522,6 +522,29 @@ alter table t add exclude using gist (j with =);
 }
 
 #[test]
+fn tied_default_operator_classes() {
+    assert_snapshot!(check("
+create access method myam type index handler bthandler;
+create operator class c1 default for type regclass using myam as
+  operator 1 = (oid, oid),
+  function 1 btoidcmp(oid, oid);
+create operator class c2 default for type regproc using myam as
+  operator 1 = (oid, oid),
+  function 1 btoidcmp(oid, oid);
+create table t (a int4);
+
+create index on t using myam (a);
+"), @"
+    error: type `int4` has no default operator class for access method `myam`
+       ╭▸ 
+    11 │ create index on t using myam (a);
+       │                               ━
+       │
+       ╰ help: specify an operator class
+    ");
+}
+
+#[test]
 fn alter_table_rename_index() {
     assert_snapshot!(check("
 create table t (a int);

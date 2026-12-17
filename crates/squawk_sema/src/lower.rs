@@ -25276,6 +25276,9 @@ impl Lowerer {
                 }
             }
         }
+        if exact.count > 1 {
+            return DefaultClass::Unknown;
+        }
         for matches in [exact, preferred, compatible] {
             match matches.count {
                 0 => {}
@@ -25284,7 +25287,7 @@ impl Lowerer {
                         return DefaultClass::Found(class);
                     }
                 }
-                _ => return DefaultClass::Unknown,
+                _ => return DefaultClass::Missing,
             }
         }
         DefaultClass::Missing
