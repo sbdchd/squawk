@@ -44,6 +44,7 @@ pub(crate) enum SimilarType {
 pub(crate) enum Similar {
     Column(SimilarColumn),
     Table(Name),
+    Alias(Name),
     Type(SimilarType),
     Window(Name),
     EnumLabel(Name),
@@ -1998,6 +1999,14 @@ impl SemaError {
                 "a relation with a similar name exists",
                 range,
                 quote_ident(names.resolve(table)).into_owned(),
+            ),
+            SemaError::UnresolvedReference {
+                similar: Some(Similar::Alias(alias)),
+                ..
+            } => replace_suggestion(
+                "reference the table alias instead",
+                range,
+                quote_ident(names.resolve(alias)).into_owned(),
             ),
             SemaError::UnresolvedReference {
                 similar: Some(Similar::Type(similar)),

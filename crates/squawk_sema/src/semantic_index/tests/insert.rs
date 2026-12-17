@@ -200,7 +200,13 @@ insert into t as x values (1) on conflict (a) do update set a = x.a + t.a return
     error: table `t` is not in the `from` clause
       ╭▸ 
     3 │ insert into t as x values (1) on conflict (a) do update set a = x.a + t.a returning x.a;
-      ╰╴                                                                      ━
+      │                                                                       ━
+      ╰╴
+    help: reference the table alias instead
+      ╭╴
+    3 - insert into t as x values (1) on conflict (a) do update set a = x.a + t.a returning x.a;
+    3 + insert into t as x values (1) on conflict (a) do update set a = x.a + x.a returning x.a;
+      ╰╴
     ");
 }
 

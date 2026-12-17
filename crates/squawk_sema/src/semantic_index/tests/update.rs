@@ -78,7 +78,13 @@ update t as x set a = x.a + t.a;
     error: table `t` is not in the `from` clause
       ╭▸ 
     3 │ update t as x set a = x.a + t.a;
-      ╰╴                            ━
+      │                             ━
+      ╰╴
+    help: reference the table alias instead
+      ╭╴
+    3 - update t as x set a = x.a + t.a;
+    3 + update t as x set a = x.a + x.a;
+      ╰╴
     ");
 }
 

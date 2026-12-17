@@ -27968,6 +27968,24 @@ impl Lowerer {
         )
     }
 
+    fn aliased_table(&self, name: Name) -> Option<Name> {
+        let mut aliases = self
+            .scopes
+            .iter()
+            .rev()
+            .flat_map(|scope| self.visible_sources(scope))
+            .filter_map(|source| {
+                let source = &self.index.sources[source];
+                let SourceKind::Table(table) = source.kind else {
+                    return None;
+                };
+                let alias = source.name?;
+                (alias != name && self.index.tables[table].name == name).then_some(alias)
+            });
+        let alias = aliases.next()?;
+        aliases.next().is_none().then_some(alias)
+    }
+
     fn is_shadowed_in_from(&self, name: Name) -> bool {
         self.scopes.iter().any(|scope| {
             self.index.queries[scope.query]
@@ -32403,7 +32421,10 @@ impl Lowerer {
     fn similar(&self, name: Name, source: RefSource) -> Option<Similar> {
         match source {
             RefSource::Column => self.similar_column(name).map(Similar::Column),
-            RefSource::Qualifier => self.similar_source(name).map(Similar::Table),
+            RefSource::Qualifier => match self.aliased_table(name) {
+                Some(alias) => Some(Similar::Alias(alias)),
+                None => self.similar_source(name).map(Similar::Table),
+            },
             RefSource::Table { schema, lookup } => {
                 self.similar_table(schema, name, lookup).map(Similar::Table)
             }

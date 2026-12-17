@@ -162,11 +162,23 @@ merge into t as x using u as y on x.a = y.c and t.a = u.c when matched then dele
     error: table `t` is not in the `from` clause
       ╭▸ 
     4 │ merge into t as x using u as y on x.a = y.c and t.a = u.c when matched then delete;
-      ╰╴                                                ━
+      │                                                 ━
+      ╰╴
+    help: reference the table alias instead
+      ╭╴
+    4 - merge into t as x using u as y on x.a = y.c and t.a = u.c when matched then delete;
+    4 + merge into t as x using u as y on x.a = y.c and x.a = u.c when matched then delete;
+      ╰╴
     error: table `u` is not in the `from` clause
       ╭▸ 
     4 │ merge into t as x using u as y on x.a = y.c and t.a = u.c when matched then delete;
-      ╰╴                                                      ━
+      │                                                       ━
+      ╰╴
+    help: reference the table alias instead
+      ╭╴
+    4 - merge into t as x using u as y on x.a = y.c and t.a = u.c when matched then delete;
+    4 + merge into t as x using u as y on x.a = y.c and t.a = y.c when matched then delete;
+      ╰╴
     ");
 }
 
