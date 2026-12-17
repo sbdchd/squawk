@@ -69,7 +69,7 @@ use crate::{
         WindowClauses, WindowId,
     },
     sema_error::{
-        AmbiguousCandidates, ArgKeyword, ArgLabel, AssignmentCast, CandidateReason,
+        AmbiguousCandidates, ArgKeyword, ArgLabel, AssignmentCast, CandidateReason, CascadeEdit,
         ColumnDefListReason, ColumnDependent, ColumnDependentKind, ColumnListKind, ColumnTypeName,
         Comparison, CompoundOp, ConflictAction, ConflictRuleEvent, ConflictTargetKey,
         DefaultChange, DirectArgs, DocumentTest, DomainConstraint, DropRelation, ErrorArg,
@@ -14234,7 +14234,7 @@ impl Lowerer {
             Some(ast::AlterTypeAction::AlterTypeAttributeActionList(list)) => {
                 let ty = ty.filter(|ty| self.require_composite_type(*ty, &path));
                 for action in list.actions() {
-                    self.lower_alter_type_attribute_action(ty, &action, path.syntax());
+                    self.lower_alter_type_attribute_action(ty, &action, &path);
                 }
             }
             Some(ast::AlterTypeAction::RenameAttribute(rename)) => {
@@ -14247,8 +14247,9 @@ impl Lowerer {
                     && let Some(from) = self.index.columns[column].name
                     && let Some(tables) = self.typed_tables_to_alter(
                         ty,
+                        &path,
+                        rename.syntax(),
                         rename.drop_behavior().as_ref(),
-                        path.syntax(),
                     )
                 {
                     for table in tables {
@@ -14416,7 +14417,7 @@ impl Lowerer {
         &mut self,
         ty: Option<TypeId>,
         action: &ast::AlterTypeAttributeAction,
-        node: &SyntaxNode,
+        path: &ast::PathRef,
     ) {
         match action {
             ast::AlterTypeAttributeAction::AddAttribute(add) => {
@@ -14424,8 +14425,12 @@ impl Lowerer {
                 let column_type = self.column_type(column_ty, add.ty(), add.collate());
                 if let (Some(ty), Some(field)) = (ty, add.composite_field())
                     && !self.report_type_member_of_itself(add.ty(), column_ty, ty)
-                    && let Some(tables) =
-                        self.typed_tables_to_alter(ty, add.drop_behavior().as_ref(), node)
+                    && let Some(tables) = self.typed_tables_to_alter(
+                        ty,
+                        path,
+                        add.syntax(),
+                        add.drop_behavior().as_ref(),
+                    )
                 {
                     for table in tables {
                         self.add_typed_table_column(table, &field, column_type);
@@ -14440,8 +14445,12 @@ impl Lowerer {
                     .and_then(|field| self.lower_type_attribute_ref(ty, &field, if_missing))
                     && let Some(ty) = ty
                     && let Some(name) = self.index.columns[column].name
-                    && let Some(tables) =
-                        self.typed_tables_to_alter(ty, drop.drop_behavior().as_ref(), node)
+                    && let Some(tables) = self.typed_tables_to_alter(
+                        ty,
+                        path,
+                        drop.syntax(),
+                        drop.drop_behavior().as_ref(),
+                    )
                 {
                     for table in tables {
                         self.drop_table_column(table, name);
@@ -14460,8 +14469,12 @@ impl Lowerer {
                 if let (Some(ty), Some(column)) = (ty, column)
                     && let Some(name) = self.index.columns[column].name
                     && !self.report_type_member_of_itself(alter.ty(), column_ty, ty)
-                    && let Some(tables) =
-                        self.typed_tables_to_alter(ty, alter.drop_behavior().as_ref(), node)
+                    && let Some(tables) = self.typed_tables_to_alter(
+                        ty,
+                        path,
+                        alter.syntax(),
+                        alter.drop_behavior().as_ref(),
+                    )
                 {
                     for table in tables {
                         self.set_table_column_type(table, name, column_type);
@@ -14573,16 +14586,24 @@ impl Lowerer {
     fn typed_tables_to_alter(
         &mut self,
         ty: TypeId,
+        path: &ast::PathRef,
+        action: &SyntaxNode,
         drop_behavior: Option<&ast::DropBehavior>,
-        node: &SyntaxNode,
     ) -> Option<SmallVec<[TableId; 4]>> {
         let tables: SmallVec<[TableId; 4]> = self.typed_tables(ty).collect();
-        if !tables.is_empty() && !matches!(drop_behavior, Some(ast::DropBehavior::Cascade(_))) {
-            let name = self.index.types[ty].name;
-            self.push_error(node, SemaError::TypedTableAlter { name });
-            return None;
+        if tables.is_empty() {
+            return Some(tables);
         }
-        Some(tables)
+        let cascade = match drop_behavior {
+            Some(ast::DropBehavior::Cascade(_)) => return Some(tables),
+            Some(ast::DropBehavior::Restrict(restrict)) => Some(CascadeEdit::ReplaceRestrict(
+                self.node_range(restrict.syntax()),
+            )),
+            None => Some(CascadeEdit::Insert(self.node_range(action).end())),
+        };
+        let name = self.index.types[ty].name;
+        self.push_error(path.syntax(), SemaError::TypedTableAlter { name, cascade });
+        None
     }
 
     fn set_table_of_type(&mut self, table: TableId, ty: Option<TypeId>) {
@@ -20338,11 +20359,19 @@ impl Lowerer {
             });
             if let Some(column) = column
                 && let Some(new_name) = rename.column_name()
-                && self
-                    .typed_tables_to_alter(ty, None, path.syntax())
-                    .is_some()
             {
-                self.rename_type_attribute(ty, column, &new_name);
+                if self.typed_tables(ty).next().is_some() {
+                    let name = self.index.types[ty].name;
+                    self.push_error(
+                        path.syntax(),
+                        SemaError::TypedTableAlter {
+                            name,
+                            cascade: None,
+                        },
+                    );
+                } else {
+                    self.rename_type_attribute(ty, column, &new_name);
+                }
             }
         }
         true

@@ -684,6 +684,7 @@ pub(crate) enum SemaError {
     },
     TypedTableAlter {
         name: Name,
+        cascade: Option<CascadeEdit>,
     },
     InvalidDomainConstraint {
         constraint: DomainConstraint,
@@ -1056,6 +1057,12 @@ pub(crate) enum DefaultChange {
 pub(crate) enum GeneratedKind {
     Stored,
     Virtual,
+}
+
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub(crate) enum CascadeEdit {
+    Insert(TextSize),
+    ReplaceRestrict(TextRange),
 }
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
@@ -2115,6 +2122,26 @@ impl SemaError {
                     },
                 }
             }
+            SemaError::TypedTableAlter {
+                cascade: Some(cascade),
+                ..
+            } => {
+                let message = "use `cascade` to alter the typed tables too";
+                let fix = match cascade {
+                    CascadeEdit::Insert(offset) => Fix {
+                        title: "Add `cascade`".into(),
+                        edits: vec![Edit::insert(" cascade", offset)],
+                    },
+                    CascadeEdit::ReplaceRestrict(range) => Fix {
+                        title: "Replace with `cascade`".into(),
+                        edits: vec![Edit::replace(range, "cascade")],
+                    },
+                };
+                Suggestion {
+                    message: message.into(),
+                    fix,
+                }
+            }
             SemaError::TransitionRowVariable { row_range } => Suggestion {
                 message: "use `old table` or `new table` to name transition tables".into(),
                 fix: Fix {
@@ -2431,9 +2458,6 @@ impl SemaError {
                     | SetReturningConstruct::Case
                     | SetReturningConstruct::Coalesce,
             } => Some("move the set-returning function into a `lateral` `from` item"),
-            SemaError::TypedTableAlter { .. } => {
-                Some("use `alter ... cascade` to alter the typed tables too")
-            }
             SemaError::TriggerFunctionArgs {
                 kind: TriggerFunctionKind::Trigger,
             } => Some("use `tg_nargs` and `tg_argv` to access the trigger's arguments"),
@@ -2489,6 +2513,9 @@ impl SemaError {
             SemaError::JsonSerializeReturningType { .. } => Some("return a string type or `bytea`"),
             SemaError::JsonEncodingNonBytea { .. } => Some("return `bytea` or remove the encoding"),
             SemaError::UnsupportedJsonEncoding => Some("only `utf8` is supported"),
+            SemaError::TypedTableAlter { cascade: None, .. } => {
+                Some("use `alter ... cascade` to alter the typed tables too")
+            }
             SemaError::WindowFrameCopy { help, .. } => {
                 help.then_some("omit the parentheses in this `over` clause")
             }
@@ -3989,7 +4016,7 @@ impl fmt::Display for ErrorMessage<'_> {
                 };
                 write!(f, "`{}` is not {article} {expected}", n(name))
             }
-            SemaError::TypedTableAlter { name } => write!(
+            SemaError::TypedTableAlter { name, .. } => write!(
                 f,
                 "cannot alter type `{}` because it is the type of a typed table",
                 n(name)
