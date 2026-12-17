@@ -1911,6 +1911,7 @@ impl Lowerer {
                         SemaError::DependentObjects {
                             object: ObjectKind::Type,
                             name: self.index.types[*ty].name,
+                            cascade: self.cascade_edit(path.syntax(), drop_behavior),
                         },
                     );
                     return;
@@ -4851,6 +4852,7 @@ impl Lowerer {
                 let error = SemaError::DependentObjects {
                     object: ObjectKind::Table(table.kind),
                     name: table.name,
+                    cascade: self.cascade_edit(path.syntax(), drop_behavior),
                 };
                 self.push_error(path.syntax(), error);
                 return;
@@ -9957,6 +9959,10 @@ impl Lowerer {
                     SemaError::DependentObjects {
                         object: ObjectKind::Schema,
                         name,
+                        cascade: self.cascade_edit(
+                            schema_ref.syntax(),
+                            drop_schema.drop_behavior().as_ref(),
+                        ),
                     },
                 );
             } else {
@@ -10865,6 +10871,8 @@ impl Lowerer {
                     SemaError::DependentObjects {
                         object: ObjectKind::Operator,
                         name: self.index.operators[id].name,
+                        cascade: self
+                            .cascade_edit(op.syntax(), drop_operator.drop_behavior().as_ref()),
                     },
                 );
             }
@@ -11660,6 +11668,7 @@ impl Lowerer {
                         SemaError::DependentObjects {
                             object: ObjectKind::Function,
                             name: self.index.functions[function].name,
+                            cascade: self.cascade_edit(path.syntax(), drop_behavior),
                         },
                     );
                 }
@@ -20190,6 +20199,29 @@ impl Lowerer {
             return None;
         }
         Some(table)
+    }
+
+    fn cascade_edit(
+        &self,
+        node: &SyntaxNode,
+        drop_behavior: Option<&ast::DropBehavior>,
+    ) -> Option<CascadeEdit> {
+        match drop_behavior {
+            Some(ast::DropBehavior::Cascade(_)) => None,
+            Some(ast::DropBehavior::Restrict(restrict)) => Some(CascadeEdit::ReplaceRestrict(
+                self.node_range(restrict.syntax()),
+            )),
+            None => {
+                let stmt = node.ancestors().find_map(ast::Stmt::cast)?;
+                let last =
+                    std::iter::successors(stmt.syntax().last_token(), |token| token.prev_token())
+                        .find(|token| {
+                        !token.kind().is_trivia() && token.kind() != SyntaxKind::SEMICOLON
+                    })?;
+                let range = InIrFile::new(self.file_id, last.text_range());
+                Some(CascadeEdit::Insert(self.index.range(range).value.end()))
+            }
+        }
     }
 
     fn report_wrong_relation_kind(

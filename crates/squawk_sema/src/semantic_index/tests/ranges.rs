@@ -132,7 +132,12 @@ select mfr();
     error: cannot drop type `fr2` because other objects depend on it
        ╭▸ 
     17 │ drop type fr2;
-       ╰╴          ━━━
+       │           ━━━
+       ╰╴
+    help: use `cascade` to drop the dependent objects too
+       ╭╴
+    17 │ drop type fr2 cascade;
+       ╰╴              +++++++
     error: cannot find function `fr(numeric, int4)`
        ╭▸ 
     20 │ select fr(1.0, 2);

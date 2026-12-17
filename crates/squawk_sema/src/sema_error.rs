@@ -466,6 +466,7 @@ pub(crate) enum SemaError {
     DependentObjects {
         object: ObjectKind,
         name: Name,
+        cascade: Option<CascadeEdit>,
     },
     RequiredBySystem {
         schema: Name,
@@ -1376,6 +1377,23 @@ impl TriggerFunctionKind {
 
 const COPY_SELECT_HINT: &str = "try the `copy (select ...) to` variant";
 
+fn cascade_suggestion(cascade: CascadeEdit, message: &'static str) -> Suggestion {
+    let fix = match cascade {
+        CascadeEdit::Insert(offset) => Fix {
+            title: "Add `cascade`".into(),
+            edits: vec![Edit::insert(" cascade", offset)],
+        },
+        CascadeEdit::ReplaceRestrict(range) => Fix {
+            title: "Replace with `cascade`".into(),
+            edits: vec![Edit::replace(range, "cascade")],
+        },
+    };
+    Suggestion {
+        message: message.into(),
+        fix,
+    }
+}
+
 fn copy_target(copy_from: bool, kind: TableKind) -> (&'static str, Option<&'static str>) {
     match (copy_from, kind) {
         (true, TableKind::View) => ("view", Some(COPY_SELECT_HINT)),
@@ -2147,26 +2165,14 @@ impl SemaError {
                     },
                 }
             }
+            SemaError::DependentObjects {
+                cascade: Some(cascade),
+                ..
+            } => cascade_suggestion(cascade, "use `cascade` to drop the dependent objects too"),
             SemaError::TypedTableAlter {
                 cascade: Some(cascade),
                 ..
-            } => {
-                let message = "use `cascade` to alter the typed tables too";
-                let fix = match cascade {
-                    CascadeEdit::Insert(offset) => Fix {
-                        title: "Add `cascade`".into(),
-                        edits: vec![Edit::insert(" cascade", offset)],
-                    },
-                    CascadeEdit::ReplaceRestrict(range) => Fix {
-                        title: "Replace with `cascade`".into(),
-                        edits: vec![Edit::replace(range, "cascade")],
-                    },
-                };
-                Suggestion {
-                    message: message.into(),
-                    fix,
-                }
-            }
+            } => cascade_suggestion(cascade, "use `cascade` to alter the typed tables too"),
             SemaError::WindowFrameCopy {
                 name,
                 over_range: Some(over_range),
@@ -3492,7 +3498,7 @@ impl fmt::Display for ErrorMessage<'_> {
             SemaError::DuplicateParam { name } => {
                 write!(f, "parameter `{}` defined more than once", n(name))
             }
-            SemaError::DependentObjects { object, name } => write!(
+            SemaError::DependentObjects { object, name, .. } => write!(
                 f,
                 "cannot drop {} `{}` because other objects depend on it",
                 object,
