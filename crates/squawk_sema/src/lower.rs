@@ -24279,19 +24279,17 @@ impl Lowerer {
             }
             return self.builtin_ty(BuiltinTy::Bool);
         }
+        let name = self.intern(operator);
         for (expr, right) in list.exprs().zip(elements) {
-            let Some(OperatorRef {
-                operator,
-                reference,
-            }) = self.add_expr_operator_ref_at(
-                op_range,
-                expr.syntax().text_range(),
-                None,
-                operator,
-                Some(left),
-                Some(right),
-            )
-            else {
+            let resolution = match self.resolve_operator(None, name, Some(left), Some(right)) {
+                Ok(resolution) => resolution,
+                Err(error) => {
+                    self.push_error(expr.syntax(), error);
+                    Resolution::Unknown
+                }
+            };
+            let reference = self.add_ref_at(name, ReferenceKind::Operator, op_range, resolution);
+            let Resolution::Operator(operator) = resolution else {
                 continue;
             };
             let found = self.record_operator_call(reference, operator, Some(left), Some(right));
@@ -24544,11 +24542,16 @@ impl Lowerer {
         left: Option<ArgType>,
         right: Option<ArgType>,
     ) -> LoweredOperator {
-        let Some(OperatorRef {
-            operator,
-            reference,
-        }) = self.add_expr_operator_ref_at(range, range, schema, text, left, right)
-        else {
+        let name = self.intern(text);
+        let resolution = match self.resolve_operator(schema, name, left, right) {
+            Ok(resolution) => resolution,
+            Err(error) => {
+                self.push_error_at(InIrFile::new(self.file_id, range), error);
+                Resolution::Unknown
+            }
+        };
+        let reference = self.add_ref_at(name, ReferenceKind::Operator, range, resolution);
+        let Resolution::Operator(operator) = resolution else {
             return LoweredOperator::default();
         };
         LoweredOperator {
@@ -24557,17 +24560,14 @@ impl Lowerer {
         }
     }
 
-    fn add_expr_operator_ref_at(
+    fn resolve_operator(
         &mut self,
-        range: TextRange,
-        error_range: TextRange,
         schema: Option<Name>,
-        text: &str,
+        name: Name,
         left: Option<ArgType>,
         right: Option<ArgType>,
-    ) -> Option<OperatorRef> {
-        let name = self.intern(text);
-        let mut resolution = self.select_operator(schema, name, left, right);
+    ) -> Result<Resolution, SemaError> {
+        let resolution = self.select_operator(schema, name, left, right);
         if matches!(resolution, Resolution::Unresolved | Resolution::Ambiguous)
             && let Some(left_name) =
                 left.map_or(Some(None), |left| self.operand_name(left).map(Some))
@@ -24591,19 +24591,25 @@ impl Lowerer {
                 lookup: LookupKind::Call,
                 ambiguous,
                 candidates,
-                replacement: self.operator_replacement(schema, text, left, right),
+                replacement: self.operator_replacement(schema, name, left, right),
             };
-            self.push_error_at(InIrFile::new(self.file_id, error_range), error);
-            resolution = Resolution::Unknown;
+            return Err(error);
         }
-        let reference = self.add_ref_at(name, ReferenceKind::Operator, range, resolution);
-        let Resolution::Operator(operator) = resolution else {
-            return None;
+        Ok(resolution)
+    }
+
+    fn check_case_operand_comparison(&mut self, operand: Ty, condition: Ty, expr: &ast::Expr) {
+        let Some(name) = self.index.names.lookup("=") else {
+            return;
         };
-        Some(OperatorRef {
-            operator,
-            reference,
-        })
+        if let Err(error) = self.resolve_operator(
+            None,
+            name,
+            Some(ArgType::Known(operand)),
+            Some(ArgType::Known(condition)),
+        ) {
+            self.push_error(expr.syntax(), error);
+        }
     }
 
     fn operator_result_type(
@@ -24794,14 +24800,14 @@ impl Lowerer {
     fn operator_replacement(
         &self,
         schema: Option<Name>,
-        text: &str,
+        name: Name,
         left: Option<ArgType>,
         right: Option<ArgType>,
     ) -> Option<OperatorReplacement> {
         let (None, Some(left), Some(right)) = (schema, left, right) else {
             return None;
         };
-        let replacement = match text {
+        let replacement = match self.index.names.resolve(name) {
             "+" => {
                 let overloads = self.overloads();
                 if !overloads.is_string(left) && !overloads.is_string(right) {
@@ -27519,9 +27525,14 @@ impl Lowerer {
                 self.lower_case_keywords(case);
                 let operand = case.expr();
                 let operand_ty = match &operand {
-                    Some(operand) => self
-                        .lower_expr(operand)
-                        .filter(|_| !is_unknown_expr(operand)),
+                    Some(operand) => {
+                        let ty = self.lower_expr(operand);
+                        if is_unknown_expr(operand) {
+                            self.builtin_ty(BuiltinTy::Text)
+                        } else {
+                            ty
+                        }
+                    }
                     None => None,
                 };
                 let mut results: SmallVec<[ArgType; 4]> = SmallVec::new();
@@ -27532,9 +27543,14 @@ impl Lowerer {
                 {
                     if let Some(condition) = when.condition() {
                         if operand.is_some() {
-                            self.lower_expr(&condition);
+                            let ty = self.lower_expr(&condition);
                             if let Some(operand_ty) = operand_ty {
                                 self.lower_literal_comparison(operand_ty, &condition);
+                                if let Some(ty) = ty
+                                    && !is_unknown_expr(&condition)
+                                {
+                                    self.check_case_operand_comparison(operand_ty, ty, &condition);
+                                }
                             }
                         } else {
                             self.lower_condition(ConditionKind::CaseWhen, &condition);
@@ -32675,11 +32691,6 @@ fn operator_args(left: Option<ArgType>, right: Option<ArgType>) -> SmallVec<[Cal
             ..CallArg::default()
         })
         .collect()
-}
-
-struct OperatorRef {
-    operator: OperatorId,
-    reference: RefId,
 }
 
 #[derive(Default)]
