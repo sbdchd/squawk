@@ -13933,7 +13933,15 @@ impl Lowerer {
         ast_ty: Option<ast::Type>,
         collate: Option<ast::Collate>,
     ) -> ColumnType {
-        let explicit = collate.map(|collate| self.lower_collate(&collate));
+        let explicit = collate.map(|collate| {
+            if let Some(ty) = ty
+                && self.index.is_collatable(ty) == Some(false)
+            {
+                let ty = self.index.ty_name(ty);
+                self.push_error(collate.syntax(), SemaError::CollationNotSupported { ty });
+            }
+            self.lower_collate(&collate)
+        });
         let Some(ty) = ty else {
             return ColumnType {
                 ty,
@@ -19446,13 +19454,6 @@ impl Lowerer {
         for column_def in list.column_defs() {
             let ty = column_def.ty().and_then(|ty| self.lower_type(&ty));
             let column_type = self.column_type(ty, column_def.ty(), column_def.collate());
-            if let Some(collate) = column_def.collate()
-                && let Some(ty) = ty
-                && self.index.is_collatable(ty) == Some(false)
-            {
-                let ty = self.index.ty_name(ty);
-                self.push_error(collate.syntax(), SemaError::CollationNotSupported { ty });
-            }
             let Some(column_name) = column_def.name() else {
                 continue;
             };

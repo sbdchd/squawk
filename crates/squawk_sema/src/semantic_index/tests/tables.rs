@@ -761,6 +761,10 @@ select h from t;
        ╭▸ 
     10 │ alter table t add column e nope_type;
        ╰╴                           ━━━━━━━━━
+    error: type `int4` does not support collations
+       ╭▸ 
+    11 │ alter table t add column f int collate nope_collation;
+       ╰╴                               ━━━━━━━━━━━━━━━━━━━━━━
     error: cannot find collation `nope_collation`
        ╭▸ 
     11 │ alter table t add column f int collate nope_collation;

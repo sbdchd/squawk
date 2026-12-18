@@ -296,3 +296,53 @@ create function f(anyelement) returns anyelement
        ╰╴                           ━━━━━━━━━━━
     "#);
 }
+
+#[test]
+fn collate_on_non_collatable_column_type() {
+    assert_snapshot!(check(r#"
+create table t (b int, c int collate "C");
+
+alter table t alter column b type int8 collate "C";
+
+alter table t add column d int collate "C";
+
+create type comp as (x int collate "C");
+
+alter type comp add attribute y int collate "C";
+
+alter type comp alter attribute x type int8 collate "C";
+
+create domain d as int collate "C";
+
+create table ok (s text collate "C");
+"#), @r#"
+    error: type `int4` does not support collations
+      ╭▸ 
+    2 │ create table t (b int, c int collate "C");
+      ╰╴                             ━━━━━━━━━━━
+    error: type `int8` does not support collations
+      ╭▸ 
+    4 │ alter table t alter column b type int8 collate "C";
+      ╰╴                                       ━━━━━━━━━━━
+    error: type `int4` does not support collations
+      ╭▸ 
+    6 │ alter table t add column d int collate "C";
+      ╰╴                               ━━━━━━━━━━━
+    error: type `int4` does not support collations
+      ╭▸ 
+    8 │ create type comp as (x int collate "C");
+      ╰╴                           ━━━━━━━━━━━
+    error: type `int4` does not support collations
+       ╭▸ 
+    10 │ alter type comp add attribute y int collate "C";
+       ╰╴                                    ━━━━━━━━━━━
+    error: type `int8` does not support collations
+       ╭▸ 
+    12 │ alter type comp alter attribute x type int8 collate "C";
+       ╰╴                                            ━━━━━━━━━━━
+    error: type `int4` does not support collations
+       ╭▸ 
+    14 │ create domain d as int collate "C";
+       ╰╴                       ━━━━━━━━━━━
+    "#);
+}
