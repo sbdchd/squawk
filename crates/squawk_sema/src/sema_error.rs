@@ -657,6 +657,10 @@ pub(crate) enum SemaError {
     InvalidUuidValue {
         value: Name,
     },
+    ValueLen {
+        ty: ColumnTypeName,
+        error: LenError,
+    },
     InvalidBinaryDigit {
         digit: Name,
     },
@@ -1128,6 +1132,27 @@ impl Comparison {
             Comparison::NotIn => "`not in` compares each element using `<>`",
             Comparison::Using => "`using` compares the joined columns using `=`",
         }
+    }
+}
+
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub(crate) enum LenError {
+    TooLong { len: usize, unit: LenUnit },
+    Mismatch { len: usize },
+}
+
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub(crate) enum LenUnit {
+    Chars,
+    Bits,
+}
+
+impl fmt::Display for LenUnit {
+    fn fmt(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {
+        f.write_str(match self {
+            LenUnit::Chars => "characters",
+            LenUnit::Bits => "bits",
+        })
     }
 }
 
@@ -2007,6 +2032,7 @@ impl SemaError {
             | SemaError::InvalidJsonValue { .. }
             | SemaError::UnsupportedJsonEscape => DiagnosticKind::InvalidLiteral,
             SemaError::IntValueOutOfRange { .. }
+            | SemaError::ValueLen { .. }
             | SemaError::FloatValueOutOfRange { .. }
             | SemaError::NumericValueOutOfRange { .. } => DiagnosticKind::ValueOutOfRange,
             SemaError::NotEnum { .. }
@@ -3045,6 +3071,10 @@ impl SemaError {
                 })
             }
             SemaError::CheckOptionNotUpdatable { reason } => Cow::Borrowed(reason.note()),
+            SemaError::ValueLen {
+                error: LenError::TooLong { len, unit },
+                ..
+            } => Cow::Owned(format!("the value has {len} {unit}")),
             SemaError::PseudoTypeColumn { .. } => Cow::Borrowed(
                 "pseudo-types can only be used for function arguments and return types",
             ),
@@ -4181,6 +4211,18 @@ impl fmt::Display for ErrorMessage<'_> {
             SemaError::InvalidUuidValue { value } => {
                 write!(f, "invalid input value `{}` for type `uuid`", n(value))
             }
+            SemaError::ValueLen {
+                ty,
+                error: LenError::TooLong { .. },
+            } => write!(f, "value is too long for type `{}`", self.column_ty(ty)),
+            SemaError::ValueLen {
+                ty,
+                error: LenError::Mismatch { len },
+            } => write!(
+                f,
+                "bit string length {len} does not match type `{}`",
+                self.column_ty(ty)
+            ),
             SemaError::InvalidBinaryDigit { digit } => {
                 write!(f, "invalid digit `{}` in bit string", n(digit))
             }

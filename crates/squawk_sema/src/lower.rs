@@ -76,11 +76,12 @@ use crate::{
         Comparison, CompoundOp, ConflictAction, ConflictRuleEvent, ConflictTargetKey,
         DefaultChange, DirectArgs, DocumentTest, DomainConstraint, DropRelation, ErrorArg,
         ErrorArgs, ErrorCandidate, ErrorCandidates, ErrorParam, ErrorReturnType, ForeignKeyPair,
-        GeneratedKind, IndexOwner, LockStrength, LockedSource, LockingConflict, LookupKind,
-        MissingEquality, MissingEqualityField, NumericOverflow, ObjectKind, OperandName,
-        OperatorReplacement, OrdinalityColumnDefListFix, OutsideSearchPath, Quantifier, RowParens,
-        SemaError, SetReturningConstruct, Similar, SimilarColumn, SimilarType, TriggerFunctionKind,
-        TruncateCascade, UniqueKind, ViewColumnRename, ViewNotUpdatable, WindowClause,
+        GeneratedKind, IndexOwner, LenError, LenUnit, LockStrength, LockedSource, LockingConflict,
+        LookupKind, MissingEquality, MissingEqualityField, NumericOverflow, ObjectKind,
+        OperandName, OperatorReplacement, OrdinalityColumnDefListFix, OutsideSearchPath,
+        Quantifier, RowParens, SemaError, SetReturningConstruct, Similar, SimilarColumn,
+        SimilarType, TriggerFunctionKind, TruncateCascade, UniqueKind, ViewColumnRename,
+        ViewNotUpdatable, WindowClause,
     },
     semantic_index::{ColumnsVersion, IndexData, NameVersion, ObjectName, ObjectNameVersion},
 };
@@ -17791,6 +17792,59 @@ impl Lowerer {
         })
     }
 
+    fn check_lit_len(&mut self, target: Ty, typmod: Typmod, lit: &ast::Literal) {
+        let typmod = match typmod {
+            Typmod::Unknown | Typmod::Unspecified => self.index.domain_typmod(target),
+            Typmod::Numeric(_) | Typmod::Length(_) | Typmod::Precision(_) | Typmod::Interval(_) => {
+                typmod
+            }
+        };
+        let Typmod::Length(max) = typmod else {
+            return;
+        };
+        let Ok(max) = usize::try_from(max) else {
+            return;
+        };
+        let Some(base @ Ty::Type(id)) = self.index.base_type(target) else {
+            return;
+        };
+        if self.index.types[id].schema != self.known.pg_catalog || !lit.is_string() {
+            return;
+        }
+        let Some(value) = lit.decoded_value() else {
+            return;
+        };
+        let text = value.text();
+        let error = match self.index.names.resolve(self.index.types[id].name) {
+            "varchar" | "bpchar" => {
+                if text.trim_end_matches(' ').chars().count() <= max {
+                    return;
+                }
+                LenError::TooLong {
+                    len: text.chars().count(),
+                    unit: LenUnit::Chars,
+                }
+            }
+            "bit" => match pg_bit::parse_bit(text) {
+                Ok(len) if len != max => LenError::Mismatch { len },
+                Ok(_) | Err(_) => return,
+            },
+            "varbit" => match pg_bit::parse_bit(text) {
+                Ok(len) if len > max => LenError::TooLong {
+                    len,
+                    unit: LenUnit::Bits,
+                },
+                Ok(_) | Err(_) => return,
+            },
+            _ => return,
+        };
+        let ty = ColumnTypeName {
+            ty: self.index.ty_name(base),
+            typmod,
+        };
+        self.push_error(lit.syntax(), SemaError::ValueLen { ty, error });
+    }
+
     fn check_assignment(&mut self, assignment: Assignment, expr: &ast::Expr) {
         let Assignment {
             column,
@@ -17809,6 +17863,9 @@ impl Lowerer {
             && let Some(literal) = unparen.as_literal()
         {
             self.check_unknown_literal(target, typmod, &literal);
+            if !default {
+                self.check_lit_len(target, typmod, &literal);
+            }
         }
         let ArgType::Known(ty) = value else {
             return;
