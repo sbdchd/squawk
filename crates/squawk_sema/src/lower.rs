@@ -74,10 +74,10 @@ use crate::{
         Comparison, CompoundOp, ConflictAction, ConflictRuleEvent, ConflictTargetKey,
         DefaultChange, DirectArgs, DocumentTest, DomainConstraint, DropRelation, ErrorArg,
         ErrorArgs, ErrorCandidate, ErrorCandidates, ErrorParam, ErrorReturnType, ForeignKeyPair,
-        GeneratedKind, LockStrength, LockedSource, LockingConflict, LookupKind, MissingEquality,
-        MissingEqualityField, NumericOverflow, ObjectKind, OperandName, OperatorReplacement,
-        OrdinalityColumnDefListFix, OutsideSearchPath, Quantifier, RowParens, SemaError,
-        SetReturningConstruct, Similar, SimilarColumn, SimilarType, TriggerFunctionKind,
+        GeneratedKind, IndexOwner, LockStrength, LockedSource, LockingConflict, LookupKind,
+        MissingEquality, MissingEqualityField, NumericOverflow, ObjectKind, OperandName,
+        OperatorReplacement, OrdinalityColumnDefListFix, OutsideSearchPath, Quantifier, RowParens,
+        SemaError, SetReturningConstruct, Similar, SimilarColumn, SimilarType, TriggerFunctionKind,
         TruncateCascade, UniqueKind, ViewColumnRename, ViewNotUpdatable, WindowClause,
     },
     semantic_index::{ColumnsVersion, IndexData, NameVersion, ObjectName, ObjectNameVersion},
@@ -22580,10 +22580,34 @@ impl Lowerer {
     fn lower_drop_index(&mut self, drop_index: &ast::DropIndex) {
         let if_missing = IfMissing::from_if_exists(drop_index.if_exists().as_ref());
         for path in drop_index.index_refs().filter_map(|index| index.path_ref()) {
-            if let Some(index) = self.lower_index_ref(&path, if_missing) {
-                self.drop_index(index);
+            let Some(index) = self.lower_index_ref(&path, if_missing) else {
+                continue;
+            };
+            if let Some(owner) = self.index_owner(index) {
+                let index = self.index.indexes[index].name;
+                self.push_error(path.syntax(), SemaError::IndexRequiredBy { index, owner });
+                continue;
             }
+            self.drop_index(index);
         }
+    }
+
+    fn index_owner(&self, index: IndexId) -> Option<IndexOwner> {
+        if let Some(constraint) = self.index_constraint(index) {
+            let constraint = &self.index.constraints[constraint];
+            return match constraint.owner {
+                ConstraintOwner::Table(table) => Some(IndexOwner::Constraint {
+                    name: constraint.name,
+                    table: self.index.tables[table].name,
+                }),
+                ConstraintOwner::Domain(_) => None,
+            };
+        }
+        let parent = self.index.indexes[index].parent?;
+        if self.dropped.indexes.contains(&parent) {
+            return None;
+        }
+        Some(IndexOwner::Index(self.index.indexes[parent].name))
     }
 
     fn lower_reindex(&mut self, reindex: &ast::Reindex) {

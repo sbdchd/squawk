@@ -769,6 +769,12 @@ select h from t;
        ╭▸ 
     11 │ alter table t add column f int collate nope_collation;
        ╰╴                                       ━━━━━━━━━━━━━━
+    error: cannot drop index `g_pk` because constraint `g_pk` on table `t` requires it
+       ╭▸ 
+    15 │ drop index g_pk;
+       │            ━━━━
+       │
+       ╰ help: drop the constraint instead
     error: cannot find column `h`
        ╭▸ 
     19 │ select h from t;

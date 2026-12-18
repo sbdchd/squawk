@@ -962,6 +962,10 @@ pub(crate) enum SemaError {
         from: ColumnTypeName,
         to: ColumnTypeName,
     },
+    IndexRequiredBy {
+        index: Name,
+        owner: IndexOwner,
+    },
     CheckOptionNotUpdatable {
         reason: ViewNotUpdatable,
     },
@@ -1114,6 +1118,12 @@ impl Comparison {
             Comparison::Using => "`using` compares the joined columns using `=`",
         }
     }
+}
+
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub(crate) enum IndexOwner {
+    Constraint { name: Name, table: Name },
+    Index(Name),
 }
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
@@ -1927,6 +1937,7 @@ impl SemaError {
             SemaError::DuplicateWindow { .. } => DiagnosticKind::DuplicateWindow,
             SemaError::DuplicateParam { .. } => DiagnosticKind::DuplicateParam,
             SemaError::DependentObjects { .. }
+            | SemaError::IndexRequiredBy { .. }
             | SemaError::DropColumnWithDependents { .. }
             | SemaError::AlterColumnTypeWithDependents { .. } => {
                 DiagnosticKind::DependentObjectsStillExist
@@ -2587,6 +2598,14 @@ impl SemaError {
                 Some("pass the parameter explicitly, or cast the arguments to the default's type")
             }
             SemaError::NoDefaultOperatorClass { .. } => Some("specify an operator class"),
+            SemaError::IndexRequiredBy {
+                owner: IndexOwner::Constraint { .. },
+                ..
+            } => Some("drop the constraint instead"),
+            SemaError::IndexRequiredBy {
+                owner: IndexOwner::Index(_),
+                ..
+            } => Some("drop the partitioned index instead"),
             SemaError::EmptyArrayType { cast: None } => Some("add a cast, like `array[]::int[]`"),
             SemaError::SetReturningFunctionIn {
                 construct:
@@ -4040,6 +4059,25 @@ impl fmt::Display for ErrorMessage<'_> {
                 n(column),
                 self.column_ty(from),
                 self.column_ty(to)
+            ),
+            SemaError::IndexRequiredBy {
+                index,
+                owner: IndexOwner::Constraint { name, table },
+            } => write!(
+                f,
+                "cannot drop index `{}` because constraint `{}` on table `{}` requires it",
+                n(index),
+                n(name),
+                n(table)
+            ),
+            SemaError::IndexRequiredBy {
+                index,
+                owner: IndexOwner::Index(parent),
+            } => write!(
+                f,
+                "cannot drop index `{}` because partitioned index `{}` requires it",
+                n(index),
+                n(parent)
             ),
             SemaError::CheckOptionNotUpdatable { .. } => f.write_str(
                 "`with check option` is only supported on automatically updatable views",
