@@ -34,6 +34,8 @@ use crate::partition_bound::{
     BoundKeyType, ListValue, PartitionBound, PartitionKey, RangeValue, partition_bounds_overlap,
     range_value, range_values,
 };
+use crate::pg_bit::BitInputError;
+use crate::pg_bytea::ByteaInputError;
 use crate::pg_float::{FloatInputError, FloatType};
 use crate::pg_int::{IntInputError, IntType};
 use crate::pg_json::{JsonInputError, JsonType};
@@ -87,7 +89,7 @@ use crate::{
         ArgCount, ArgMismatch, ArgType, BuiltinTypes, CallArg, CallMismatch, Coercion, CommonType,
         CommonTypeResult, MissingParam, Overloads,
     },
-    pg_bool, pg_float, pg_int, pg_json, pg_names, pg_numeric, pg_uuid,
+    pg_bit, pg_bool, pg_bytea, pg_float, pg_int, pg_json, pg_names, pg_numeric, pg_uuid,
 };
 
 #[derive(Clone, Copy)]
@@ -291,6 +293,8 @@ enum LiteralTarget {
     Numeric(Option<NumericTypmod>),
     Uuid,
     Json(JsonType),
+    Bit,
+    Bytea,
 }
 
 #[derive(Clone, Copy)]
@@ -13995,6 +13999,8 @@ impl Lowerer {
             "uuid" => Some(LiteralTarget::Uuid),
             "json" => Some(LiteralTarget::Json(JsonType::Json)),
             "jsonb" => Some(LiteralTarget::Json(JsonType::Jsonb)),
+            "bit" | "varbit" => Some(LiteralTarget::Bit),
+            "bytea" => Some(LiteralTarget::Bytea),
             _ => None,
         }
     }
@@ -14083,6 +14089,8 @@ impl Lowerer {
             LiteralTarget::Numeric(typmod) => self.check_numeric_value(typmod, literal),
             LiteralTarget::Uuid => self.check_uuid_value(literal),
             LiteralTarget::Json(ty) => self.check_json_value(ty, literal),
+            LiteralTarget::Bit => self.check_bit_value(literal),
+            LiteralTarget::Bytea => self.check_bytea_value(literal),
         }
     }
 
@@ -14229,6 +14237,63 @@ impl Lowerer {
                 error,
             ),
             None => self.push_error(literal.syntax(), error),
+        }
+    }
+
+    fn check_bit_value(&mut self, lit: &ast::Literal) {
+        if !lit.is_string() {
+            return;
+        }
+        let Some(value) = lit.decoded_value() else {
+            return;
+        };
+        let (range, error) = match pg_bit::parse_bit(value.text()) {
+            Ok(_) => return,
+            Err(BitInputError::InvalidBinaryDigit { range }) => (
+                range,
+                SemaError::InvalidBinaryDigit {
+                    digit: self.intern(&value.text()[range]),
+                },
+            ),
+            Err(BitInputError::InvalidHexDigit { range }) => (
+                range,
+                SemaError::InvalidHexBitDigit {
+                    digit: self.intern(&value.text()[range]),
+                },
+            ),
+        };
+        self.push_error_at(
+            InIrFile::new(self.file_id, value.source_range(range)),
+            error,
+        );
+    }
+
+    fn check_bytea_value(&mut self, lit: &ast::Literal) {
+        if !lit.is_string() {
+            return;
+        }
+        let Some(value) = lit.decoded_value() else {
+            return;
+        };
+        let (range, error) = match pg_bytea::check_bytea(value.text()) {
+            Ok(()) => return,
+            Err(ByteaInputError::InvalidHexDigit { range }) => (
+                Some(range),
+                SemaError::InvalidByteaHexDigit {
+                    digit: self.intern(&value.text()[range]),
+                },
+            ),
+            Err(ByteaInputError::OddHexDigits) => (None, SemaError::OddHexDigits),
+            Err(ByteaInputError::InvalidEscape { range }) => {
+                (Some(range), SemaError::InvalidByteaEscape)
+            }
+        };
+        match range {
+            Some(range) => self.push_error_at(
+                InIrFile::new(self.file_id, value.source_range(range)),
+                error,
+            ),
+            None => self.push_error(lit.syntax(), error),
         }
     }
 
@@ -28388,7 +28453,9 @@ impl Lowerer {
             LiteralTarget::Enum(_)
             | LiteralTarget::Bool
             | LiteralTarget::Uuid
-            | LiteralTarget::Json(_) => None,
+            | LiteralTarget::Json(_)
+            | LiteralTarget::Bit
+            | LiteralTarget::Bytea => None,
         }
     }
 

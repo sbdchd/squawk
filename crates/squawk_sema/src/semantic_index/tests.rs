@@ -1,7 +1,9 @@
 mod access_methods;
 mod aggregates;
+mod bit_strings;
 mod bools;
 mod builtins;
+mod byteas;
 mod casts;
 mod collations;
 mod comments;

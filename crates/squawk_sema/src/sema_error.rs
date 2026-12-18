@@ -657,6 +657,17 @@ pub(crate) enum SemaError {
     InvalidUuidValue {
         value: Name,
     },
+    InvalidBinaryDigit {
+        digit: Name,
+    },
+    InvalidHexBitDigit {
+        digit: Name,
+    },
+    InvalidByteaHexDigit {
+        digit: Name,
+    },
+    OddHexDigits,
+    InvalidByteaEscape,
     InvalidJsonValue {
         ty: JsonType,
         escape: Option<Name>,
@@ -1988,6 +1999,11 @@ impl SemaError {
             | SemaError::InvalidFloatValue { .. }
             | SemaError::InvalidNumericValue { .. }
             | SemaError::InvalidUuidValue { .. }
+            | SemaError::InvalidBinaryDigit { .. }
+            | SemaError::InvalidHexBitDigit { .. }
+            | SemaError::InvalidByteaHexDigit { .. }
+            | SemaError::OddHexDigits
+            | SemaError::InvalidByteaEscape
             | SemaError::InvalidJsonValue { .. }
             | SemaError::UnsupportedJsonEscape => DiagnosticKind::InvalidLiteral,
             SemaError::IntValueOutOfRange { .. }
@@ -2598,6 +2614,9 @@ impl SemaError {
                 Some("pass the parameter explicitly, or cast the arguments to the default's type")
             }
             SemaError::NoDefaultOperatorClass { .. } => Some("specify an operator class"),
+            SemaError::InvalidByteaEscape => Some(
+                r"write `\\` for a backslash, or `\` followed by three octal digits for a byte",
+            ),
             SemaError::IndexRequiredBy {
                 owner: IndexOwner::Constraint { .. },
                 ..
@@ -4162,6 +4181,23 @@ impl fmt::Display for ErrorMessage<'_> {
             SemaError::InvalidUuidValue { value } => {
                 write!(f, "invalid input value `{}` for type `uuid`", n(value))
             }
+            SemaError::InvalidBinaryDigit { digit } => {
+                write!(f, "invalid digit `{}` in bit string", n(digit))
+            }
+            SemaError::InvalidHexBitDigit { digit } => {
+                write!(f, "invalid digit `{}` in hexadecimal bit string", n(digit))
+            }
+            SemaError::InvalidByteaHexDigit { digit } => {
+                write!(
+                    f,
+                    "invalid digit `{}` in hexadecimal `bytea` value",
+                    n(digit)
+                )
+            }
+            SemaError::OddHexDigits => {
+                f.write_str("hexadecimal `bytea` value has an odd number of digits")
+            }
+            SemaError::InvalidByteaEscape => f.write_str("invalid escape in `bytea` value"),
             SemaError::InvalidJsonValue { ty, escape: None } => {
                 write!(f, "invalid JSON syntax for type `{ty}`")
             }
