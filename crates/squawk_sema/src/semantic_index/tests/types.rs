@@ -215,7 +215,12 @@ drop type a, b, d;
     error: cannot drop type `a` because other objects depend on it
       ╭▸ 
     5 │ drop type a, b;
-      ╰╴          ━
+      │           ━
+      ╰╴
+    help: use `cascade` to drop the dependent objects too
+      ╭╴
+    5 │ drop type a, b cascade;
+      ╰╴               +++++++
     ");
 }
 
@@ -273,7 +278,12 @@ select null::t;
     error: cannot drop function `t_send` because other objects depend on it
       ╭▸ 
     8 │ drop function t_send(t);
-      ╰╴              ━━━━━━
+      │               ━━━━━━
+      ╰╴
+    help: use `cascade` to drop the dependent objects too
+      ╭╴
+    8 │ drop function t_send(t) cascade;
+      ╰╴                        +++++++
     error: cannot find type `t`
        ╭▸ 
     10 │ select null::t;

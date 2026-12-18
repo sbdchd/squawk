@@ -1162,7 +1162,10 @@ impl<'a> Overloads<'a> {
         if self.is_record(arg) {
             return self.coerce_record(param);
         }
-        if self.pseudo(arg).is_some() {
+        if let Some(pseudo) = self.pseudo(arg) {
+            if pseudo == Pseudo::Any && self.pseudo(param).is_none() {
+                return None;
+            }
             return Some(Match::Uncertain);
         }
         let Some(arg_base) = self.index.base_type(arg) else {

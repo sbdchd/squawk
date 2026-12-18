@@ -260,8 +260,12 @@ window w as (partition by a);
        ╭▸ 
     16 │ select count(*) over (w)
        │                       ━
-       │
-       ╰ help: omit the parentheses in this `over` clause
+       ╰╴
+    help: omit the parentheses in this `over` clause
+       ╭╴
+    16 - select count(*) over (w)
+    16 + select count(*) over w
+       ╰╴
     error: cannot copy window `w` because it has a frame clause
        ╭▸ 
     19 │ select count(*) over (w rows unbounded preceding)

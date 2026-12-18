@@ -47,7 +47,13 @@ delete from t as x where x.a = 1 and t.a = 1;
     error: table `t` is not in the `from` clause
       ╭▸ 
     3 │ delete from t as x where x.a = 1 and t.a = 1;
-      ╰╴                                     ━
+      │                                      ━
+      ╰╴
+    help: reference the table alias instead
+      ╭╴
+    3 - delete from t as x where x.a = 1 and t.a = 1;
+    3 + delete from t as x where x.a = 1 and x.a = 1;
+      ╰╴
     ");
 }
 

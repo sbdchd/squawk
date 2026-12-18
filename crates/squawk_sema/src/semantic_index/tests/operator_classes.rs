@@ -292,11 +292,21 @@ drop function cmp_big(bigint, bigint);
     error: cannot drop function `cmp` because other objects depend on it
        ╭▸ 
     10 │ drop function cmp(int, int);
-       ╰╴              ━━━
+       │               ━━━
+       ╰╴
+    help: use `cascade` to drop the dependent objects too
+       ╭╴
+    10 │ drop function cmp(int, int) cascade;
+       ╰╴                            +++++++
     error: cannot drop function `cmp` because other objects depend on it
        ╭▸ 
     14 │ drop function cmp(int, int);
-       ╰╴              ━━━
+       │               ━━━
+       ╰╴
+    help: use `cascade` to drop the dependent objects too
+       ╭╴
+    14 │ drop function cmp(int, int) cascade;
+       ╰╴                            +++++++
     ");
 }
 
