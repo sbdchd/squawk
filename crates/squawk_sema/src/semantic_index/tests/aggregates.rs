@@ -1063,3 +1063,79 @@ drop function agg1(int);
        ╰╴
     ");
 }
+
+#[test]
+fn ordered_set_variadic_must_be_any() {
+    assert_snapshot!(check(r#"
+create function sf(int, variadic int[]) returns int
+  language sql
+  as 'select 1';
+
+create aggregate a1(variadic int[] order by variadic int[]) (
+  sfunc = sf,
+  stype = int
+);
+create aggregate a2(int order by variadic int[]) (
+  sfunc = sf,
+  stype = int
+);
+create aggregate a3(variadic "any" order by variadic "any") (
+  sfunc = sf,
+  stype = int
+);
+"#), @r#"
+    error: a variadic ordered-set aggregate must use `variadic "any"`
+      ╭▸ 
+    6 │ create aggregate a1(variadic int[] order by variadic int[]) (
+      ╰╴                    ━━━━━━━━━━━━━━
+    error: a variadic ordered-set aggregate must use `variadic "any"`
+       ╭▸ 
+    10 │ create aggregate a2(int order by variadic int[]) (
+       ╰╴                                 ━━━━━━━━━━━━━━
+    error: cannot find function `sf`
+       ╭▸ 
+    15 │   sfunc = sf,
+       ╰╴          ━━
+    "#);
+}
+
+#[test]
+fn any_input_transition_function() {
+    assert_snapshot!(check(r#"
+create function sf(int, variadic int[]) returns int
+  language sql
+  as 'select 1';
+create function sh(int, text) returns int
+  language sql
+  as 'select 1';
+create function sk(int, variadic "any") returns int
+  language internal
+  as 'int4inc';
+
+create aggregate a1(variadic "any" order by variadic "any") (
+  sfunc = sf,
+  stype = int
+);
+create aggregate a2("any") (
+  sfunc = sh,
+  stype = int
+);
+create aggregate a3(variadic "any" order by variadic "any") (
+  sfunc = sk,
+  stype = int
+);
+create aggregate a4(variadic "any") (
+  sfunc = sk,
+  stype = int
+);
+"#), @"
+    error: cannot find function `sf`
+       ╭▸ 
+    13 │   sfunc = sf,
+       ╰╴          ━━
+    error: cannot find function `sh`
+       ╭▸ 
+    17 │   sfunc = sh,
+       ╰╴          ━━
+    ");
+}

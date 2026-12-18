@@ -129,7 +129,12 @@ select table_name from information_schema.tables;
     error: cannot drop schema `information_schema` because other objects depend on it
       ╭▸ 
     2 │ drop schema information_schema;
-      ╰╴            ━━━━━━━━━━━━━━━━━━
+      │             ━━━━━━━━━━━━━━━━━━
+      ╰╴
+    help: use `cascade` to drop the dependent objects too
+      ╭╴
+    2 │ drop schema information_schema cascade;
+      ╰╴                               +++++++
     error: cannot find schema `information_schema`
       ╭▸ 
     9 │ select table_name from information_schema.tables;

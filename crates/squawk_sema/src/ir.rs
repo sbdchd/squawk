@@ -145,12 +145,18 @@ impl From<ast::GeneratedWhen> for IdentityKind {
     }
 }
 
+#[derive(Debug, Clone, Copy)]
+pub(crate) enum IndexKey {
+    Columns(IdxRange<Name>),
+    WithExprs(IdxRange<Option<Name>>),
+}
+
 #[derive(Debug)]
 pub struct Index {
     pub schema: Name,
     pub name: Name,
     pub table: Option<TableId>,
-    pub(crate) key: Option<IdxRange<Name>>,
+    pub(crate) key: Option<IndexKey>,
     pub(crate) columns: IdxRange<Name>,
     pub(crate) parent: Option<IndexId>,
     pub(crate) generated_name_part: Option<Name>,

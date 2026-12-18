@@ -123,7 +123,12 @@ select a from u;
     error: cannot drop table `t` because other objects depend on it
       ╭▸ 
     4 │ drop table t;
-      ╰╴           ━
+      │            ━
+      ╰╴
+    help: use `cascade` to drop the dependent objects too
+      ╭╴
+    4 │ drop table t cascade;
+      ╰╴             +++++++
     ");
 }
 
@@ -228,7 +233,12 @@ select a from u;
     error: cannot drop table `t` because other objects depend on it
       ╭▸ 
     8 │ drop table t;
-      ╰╴           ━
+      │            ━
+      ╰╴
+    help: use `cascade` to drop the dependent objects too
+      ╭╴
+    8 │ drop table t cascade;
+      ╰╴             +++++++
     ");
 }
 

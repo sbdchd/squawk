@@ -43,26 +43,38 @@ select a, b from x;
       ╭▸ 
     4 │ alter type t add attribute c int;
       │            ━
-      │
-      ╰ help: use `alter ... cascade` to alter the typed tables too
+      ╰╴
+    help: use `cascade` to alter the typed tables too
+      ╭╴
+    4 │ alter type t add attribute c int cascade;
+      ╰╴                                 +++++++
     error: cannot alter type `t` because it is the type of a typed table
       ╭▸ 
     5 │ alter type t drop attribute b;
       │            ━
-      │
-      ╰ help: use `alter ... cascade` to alter the typed tables too
+      ╰╴
+    help: use `cascade` to alter the typed tables too
+      ╭╴
+    5 │ alter type t drop attribute b cascade;
+      ╰╴                              +++++++
     error: cannot alter type `t` because it is the type of a typed table
       ╭▸ 
     6 │ alter type t rename attribute a to a2;
       │            ━
-      │
-      ╰ help: use `alter ... cascade` to alter the typed tables too
+      ╰╴
+    help: use `cascade` to alter the typed tables too
+      ╭╴
+    6 │ alter type t rename attribute a to a2 cascade;
+      ╰╴                                      +++++++
     error: cannot alter type `t` because it is the type of a typed table
       ╭▸ 
     7 │ alter type t alter attribute a type bigint;
       │            ━
-      │
-      ╰ help: use `alter ... cascade` to alter the typed tables too
+      ╰╴
+    help: use `cascade` to alter the typed tables too
+      ╭╴
+    7 │ alter type t alter attribute a type bigint cascade;
+      ╰╴                                           +++++++
     error: cannot find column `c`
       ╭▸ 
     9 │ select c from x;
@@ -96,6 +108,46 @@ select a, b from x;
 }
 
 #[test]
+fn alter_type_attribute_typed_table_restrict() {
+    assert_snapshot!(check("
+create type t as (a int, b text);
+create table x of t;
+
+alter type t drop attribute b restrict;
+alter type t add attribute c int, drop attribute b;
+"), @"
+    error: cannot alter type `t` because it is the type of a typed table
+      ╭▸ 
+    5 │ alter type t drop attribute b restrict;
+      │            ━
+      ╰╴
+    help: use `cascade` to alter the typed tables too
+      ╭╴
+    5 - alter type t drop attribute b restrict;
+    5 + alter type t drop attribute b cascade;
+      ╰╴
+    error: cannot alter type `t` because it is the type of a typed table
+      ╭▸ 
+    6 │ alter type t add attribute c int, drop attribute b;
+      │            ━
+      ╰╴
+    help: use `cascade` to alter the typed tables too
+      ╭╴
+    6 │ alter type t add attribute c int cascade, drop attribute b;
+      ╰╴                                 +++++++
+    error: cannot alter type `t` because it is the type of a typed table
+      ╭▸ 
+    6 │ alter type t add attribute c int, drop attribute b;
+      │            ━
+      ╰╴
+    help: use `cascade` to alter the typed tables too
+      ╭╴
+    6 │ alter type t add attribute c int, drop attribute b cascade;
+      ╰╴                                                   +++++++
+    ");
+}
+
+#[test]
 fn alter_type_attribute_typed_table_of() {
     assert_snapshot!(check("
 create type t as (a int);
@@ -114,8 +166,11 @@ alter type t add attribute c int;
       ╭▸ 
     5 │ alter type t add attribute b int;
       │            ━
-      │
-      ╰ help: use `alter ... cascade` to alter the typed tables too
+      ╰╴
+    help: use `cascade` to alter the typed tables too
+      ╭╴
+    5 │ alter type t add attribute b int cascade;
+      ╰╴                                 +++++++
     error: cannot find column `b`
       ╭▸ 
     8 │ select b from y;

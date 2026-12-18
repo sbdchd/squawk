@@ -522,6 +522,75 @@ alter table t add exclude using gist (j with =);
 }
 
 #[test]
+fn tied_default_operator_classes() {
+    assert_snapshot!(check("
+create access method myam type index handler bthandler;
+create operator class c1 default for type regclass using myam as
+  operator 1 = (oid, oid),
+  function 1 btoidcmp(oid, oid);
+create operator class c2 default for type regproc using myam as
+  operator 1 = (oid, oid),
+  function 1 btoidcmp(oid, oid);
+create table t (a int4);
+
+create index on t using myam (a);
+"), @"
+    error: type `int4` has no default operator class for access method `myam`
+       ╭▸ 
+    11 │ create index on t using myam (a);
+       │                               ━
+       │
+       ╰ help: specify an operator class
+    ");
+}
+
+#[test]
+fn alter_index_column_statistics() {
+    assert_snapshot!(check("
+create table t (a int, b int);
+create index i on t (a, b);
+create index j on t ((a + 1));
+alter table t add primary key (a);
+
+alter index i alter column 2 set statistics 100;
+alter index t_pkey alter column 1 set statistics 100;
+alter index j alter column 1 set statistics 100;
+
+create index k on t (a, (b + 1));
+alter index k alter column 1 set statistics 100;
+alter index k alter column 2 set statistics 100;
+
+alter table t rename column a to c;
+alter index k alter column 1 set statistics 100;
+"), @"
+    error: cannot alter statistics on non-expression column `b` of index `i`
+      ╭▸ 
+    7 │ alter index i alter column 2 set statistics 100;
+      │                            ━
+      │
+      ╰ help: alter statistics on the table column instead
+    error: cannot alter statistics on non-expression column `a` of index `t_pkey`
+      ╭▸ 
+    8 │ alter index t_pkey alter column 1 set statistics 100;
+      │                                 ━
+      │
+      ╰ help: alter statistics on the table column instead
+    error: cannot alter statistics on non-expression column `a` of index `k`
+       ╭▸ 
+    12 │ alter index k alter column 1 set statistics 100;
+       │                            ━
+       │
+       ╰ help: alter statistics on the table column instead
+    error: cannot alter statistics on non-expression column `c` of index `k`
+       ╭▸ 
+    16 │ alter index k alter column 1 set statistics 100;
+       │                            ━
+       │
+       ╰ help: alter statistics on the table column instead
+    ");
+}
+
+#[test]
 fn alter_table_rename_index() {
     assert_snapshot!(check("
 create table t (a int);

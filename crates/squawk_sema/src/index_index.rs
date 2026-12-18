@@ -5,13 +5,14 @@ use squawk_syntax::SyntaxNodePtr;
 use crate::arena::{IdxRange, LayeredArena, LayeredMultimap};
 use crate::file::InIrFile;
 use crate::interner::{Name, QualifiedName};
-use crate::ir::{Index, IndexId, TableId};
+use crate::ir::{Index, IndexId, IndexKey, TableId};
 use crate::qualified_index::QualifiedIndex;
 
 #[derive(Debug, Default)]
 pub struct IndexIndex {
     indexes: QualifiedIndex<Index>,
     keys: LayeredArena<Name>,
+    expr_keys: LayeredArena<Option<Name>>,
     by_table: LayeredMultimap<TableId, IndexId>,
 }
 
@@ -20,6 +21,7 @@ impl IndexIndex {
         IndexIndex {
             indexes: QualifiedIndex::on_top_of(&base.indexes),
             keys: LayeredArena::on_top_of(&base.keys),
+            expr_keys: LayeredArena::on_top_of(&base.expr_keys),
             by_table: LayeredMultimap::on_top_of(&base.by_table),
         }
     }
@@ -35,6 +37,33 @@ impl IndexIndex {
 
     pub(crate) fn alloc_key(&mut self, columns: impl IntoIterator<Item = Name>) -> IdxRange<Name> {
         self.keys.alloc_many(columns)
+    }
+
+    pub(crate) fn alloc_expr_key(
+        &mut self,
+        items: impl IntoIterator<Item = Option<Name>>,
+    ) -> IdxRange<Option<Name>> {
+        self.expr_keys.alloc_many(items)
+    }
+
+    pub(crate) fn alloc_renamed_index_key(
+        &mut self,
+        key: IndexKey,
+        from: Name,
+        to: Name,
+    ) -> IndexKey {
+        match key {
+            IndexKey::Columns(key) => IndexKey::Columns(self.alloc_renamed_key(key, from, to)),
+            IndexKey::WithExprs(key) => {
+                IndexKey::WithExprs(self.expr_keys.alloc_mapped_copies(key, |column| {
+                    if column == Some(from) {
+                        Some(to)
+                    } else {
+                        column
+                    }
+                }))
+            }
+        }
     }
 
     pub(crate) fn alloc_key_copies(&mut self, key: IdxRange<Name>) -> IdxRange<Name> {
@@ -59,16 +88,36 @@ impl IndexIndex {
         key.iter().map(|column| self.keys[column])
     }
 
+    pub(crate) fn column_key(&self, id: IndexId) -> Option<IdxRange<Name>> {
+        match self.indexes[id].key? {
+            IndexKey::Columns(key) => Some(key),
+            IndexKey::WithExprs(_) => None,
+        }
+    }
+
     pub(crate) fn key(&self, id: IndexId) -> Option<impl Iterator<Item = Name> + '_> {
-        let key = self.indexes[id].key?;
+        let key = self.column_key(id)?;
         Some(key.iter().map(|column| self.keys[column]))
     }
 
-    pub(crate) fn set_key(
-        &mut self,
-        id: IndexId,
-        key: Option<IdxRange<Name>>,
-    ) -> Option<IdxRange<Name>> {
+    pub(crate) fn key_contains(&self, key: IndexKey, column: Name) -> bool {
+        match key {
+            IndexKey::Columns(key) => key.iter().any(|id| self.keys[id] == column),
+            IndexKey::WithExprs(key) => key.iter().any(|id| self.expr_keys[id] == Some(column)),
+        }
+    }
+
+    pub(crate) fn key_column(&self, id: IndexId, position: usize) -> Option<Name> {
+        match self.indexes[id].key? {
+            IndexKey::Columns(key) => key.iter().nth(position).map(|column| self.keys[column]),
+            IndexKey::WithExprs(key) => key
+                .iter()
+                .nth(position)
+                .and_then(|column| self.expr_keys[column]),
+        }
+    }
+
+    pub(crate) fn set_key(&mut self, id: IndexId, key: Option<IndexKey>) -> Option<IndexKey> {
         std::mem::replace(&mut self.indexes.local_mut(id).key, key)
     }
 
@@ -133,6 +182,7 @@ impl IndexIndex {
     pub(crate) fn shrink_to_fit(&mut self) {
         self.indexes.shrink_to_fit();
         self.keys.shrink_to_fit();
+        self.expr_keys.shrink_to_fit();
         self.by_table.shrink_to_fit();
     }
 }

@@ -200,7 +200,13 @@ insert into t as x values (1) on conflict (a) do update set a = x.a + t.a return
     error: table `t` is not in the `from` clause
       ╭▸ 
     3 │ insert into t as x values (1) on conflict (a) do update set a = x.a + t.a returning x.a;
-      ╰╴                                                                      ━
+      │                                                                       ━
+      ╰╴
+    help: reference the table alias instead
+      ╭╴
+    3 - insert into t as x values (1) on conflict (a) do update set a = x.a + t.a returning x.a;
+    3 + insert into t as x values (1) on conflict (a) do update set a = x.a + x.a returning x.a;
+      ╰╴
     ");
 }
 
@@ -286,8 +292,12 @@ insert into missing (a) values (1, 2);
        ╭▸ 
     10 │ insert into t (a, b) values ((1, 2));
        │                   ━
-       │
-       ╰ help: remove the extra parentheses
+       ╰╴
+    help: remove the extra parentheses
+       ╭╴
+    10 - insert into t (a, b) values ((1, 2));
+    10 + insert into t (a, b) values (1, 2);
+       ╰╴
     error: `insert` has 3 expressions but 2 target columns
        ╭▸ 
     11 │ insert into t select * from u;
@@ -992,6 +1002,11 @@ insert into v (name) values ('a');
       │
       ├ note: `id` is an identity column defined as `generated always`
       ╰ help: use `overriding system value` to insert an explicit value
+    help: use `default` to assign the generated value
+      ╭╴
+    7 - insert into t (id, name) values (1, 'a');
+    7 + insert into t (id, name) values (default, 'a');
+      ╰╴
     error: column `id` can only be set to `default`
       ╭▸ 
     8 │ insert into t (id, name) values (default, 'a'), (1, 'b');
@@ -999,6 +1014,11 @@ insert into v (name) values ('a');
       │
       ├ note: `id` is an identity column defined as `generated always`
       ╰ help: use `overriding system value` to insert an explicit value
+    help: use `default` to assign the generated value
+      ╭╴
+    8 - insert into t (id, name) values (default, 'a'), (1, 'b');
+    8 + insert into t (id, name) values (default, 'a'), (default, 'b');
+      ╰╴
     error: column `id` can only be set to `default`
        ╭▸ 
     13 │ insert into t (id) select 1;
@@ -1012,12 +1032,22 @@ insert into v (name) values ('a');
        │              ━━
        │
        ╰ note: `id` is an identity column defined as `generated always`
+    help: use `default` to assign the generated value
+       ╭╴
+    15 - update t set id = 1;
+    15 + update t set id = default;
+       ╰╴
     error: column `id` can only be set to `default`
        ╭▸ 
     17 │ update t set (name, id) = ('x', 1);
        │                     ━━
        │
        ╰ note: `id` is an identity column defined as `generated always`
+    help: use `default` to assign the generated value
+       ╭╴
+    17 - update t set (name, id) = ('x', 1);
+    17 + update t set (name, id) = ('x', default);
+       ╰╴
     error: column `id` can only be set to `default`
        ╭▸ 
     18 │ update t set (name, id) = (select 'x', 1);
@@ -1031,6 +1061,11 @@ insert into v (name) values ('a');
        │
        ├ note: `c` is an identity column defined as `generated always`
        ╰ help: use `overriding system value` to insert an explicit value
+    help: use `default` to assign the generated value
+       ╭╴
+    22 - insert into t (c) values (1);
+    22 + insert into t (c) values (default);
+       ╰╴
     ");
 }
 
@@ -1052,18 +1087,33 @@ update t set b = 2;
       │                            ━
       │
       ╰ note: `b` is a generated column
+    help: use `default` to assign the generated value
+      ╭╴
+    6 - insert into t values ('a', 1);
+    6 + insert into t values ('a', default);
+      ╰╴
     error: column `b` can only be set to `default`
       ╭▸ 
     7 │ insert into t (b) overriding system value values (2);
       │                ━
       │
       ╰ note: `b` is a generated column
+    help: use `default` to assign the generated value
+      ╭╴
+    7 - insert into t (b) overriding system value values (2);
+    7 + insert into t (b) overriding system value values (default);
+      ╰╴
     error: column `b` can only be set to `default`
       ╭▸ 
     9 │ update t set b = 2;
       │              ━
       │
       ╰ note: `b` is a generated column
+    help: use `default` to assign the generated value
+      ╭╴
+    9 - update t set b = 2;
+    9 + update t set b = default;
+      ╰╴
     ");
 }
 

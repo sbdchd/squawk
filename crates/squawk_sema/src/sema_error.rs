@@ -44,6 +44,7 @@ pub(crate) enum SimilarType {
 pub(crate) enum Similar {
     Column(SimilarColumn),
     Table(Name),
+    Alias(Name),
     Type(SimilarType),
     Window(Name),
     EnumLabel(Name),
@@ -465,6 +466,7 @@ pub(crate) enum SemaError {
     DependentObjects {
         object: ObjectKind,
         name: Name,
+        cascade: Option<CascadeEdit>,
     },
     RequiredBySystem {
         schema: Name,
@@ -684,6 +686,7 @@ pub(crate) enum SemaError {
     },
     TypedTableAlter {
         name: Name,
+        cascade: Option<CascadeEdit>,
     },
     InvalidDomainConstraint {
         constraint: DomainConstraint,
@@ -713,7 +716,7 @@ pub(crate) enum SemaError {
     InsertMoreTargetsThanExpressions {
         expressions: usize,
         targets: usize,
-        row_help: bool,
+        row_parens: Option<RowParens>,
     },
     MissingShellType,
     WrongRelationKind {
@@ -880,10 +883,25 @@ pub(crate) enum SemaError {
     },
     WindowFrameCopy {
         name: Name,
-        help: bool,
+        over_range: Option<TextRange>,
     },
     WindowAggregateOrderBy,
     WindowDistinct,
+    JsonSerializeReturningType {
+        ty: TyName,
+    },
+    JsonEncodingNonBytea {
+        ty: TyName,
+    },
+    UnsupportedJsonEncoding,
+    OrderedSetVariadicNotAny,
+    ReplaceFunctionRowType {
+        function: Name,
+    },
+    IndexColumnStatistics {
+        column: Name,
+        index: Name,
+    },
     MisplacedMergeAction,
     TriggerReturnType {
         name: Name,
@@ -972,6 +990,7 @@ pub(crate) enum SemaError {
     GeneratedColumnInsert {
         column: Name,
         identity: bool,
+        value: Option<TextRange>,
     },
     CannotCast {
         source: TyName,
@@ -1006,6 +1025,7 @@ pub(crate) enum SemaError {
     GeneratedColumnUpdate {
         column: Name,
         identity: bool,
+        value: Option<TextRange>,
     },
 }
 
@@ -1049,6 +1069,18 @@ pub(crate) enum DefaultChange {
 pub(crate) enum GeneratedKind {
     Stored,
     Virtual,
+}
+
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub(crate) enum CascadeEdit {
+    Insert(TextSize),
+    ReplaceRestrict(TextRange),
+}
+
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub(crate) struct RowParens {
+    pub(crate) open: TextRange,
+    pub(crate) close: TextRange,
 }
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
@@ -1346,6 +1378,23 @@ impl TriggerFunctionKind {
 }
 
 const COPY_SELECT_HINT: &str = "try the `copy (select ...) to` variant";
+
+fn cascade_suggestion(cascade: CascadeEdit, message: &'static str) -> Suggestion {
+    let fix = match cascade {
+        CascadeEdit::Insert(offset) => Fix {
+            title: "Add `cascade`".into(),
+            edits: vec![Edit::insert(" cascade", offset)],
+        },
+        CascadeEdit::ReplaceRestrict(range) => Fix {
+            title: "Replace with `cascade`".into(),
+            edits: vec![Edit::replace(range, "cascade")],
+        },
+    };
+    Suggestion {
+        message: message.into(),
+        fix,
+    }
+}
 
 fn copy_target(copy_from: bool, kind: TableKind) -> (&'static str, Option<&'static str>) {
     match (copy_from, kind) {
@@ -1774,6 +1823,7 @@ impl SemaError {
                 DiagnosticKind::InvalidTableDefinition
             }
             SemaError::ReplaceFunctionReturnType { .. }
+            | SemaError::ReplaceFunctionRowType { .. }
             | SemaError::ReplaceFunctionParamName { .. }
             | SemaError::ReplaceFunctionRemovesDefaults { .. } => {
                 DiagnosticKind::IncompatibleReplacement
@@ -1792,6 +1842,11 @@ impl SemaError {
             | SemaError::WindowFrameCopy { .. }
             | SemaError::WindowAggregateOrderBy
             | SemaError::WindowDistinct => DiagnosticKind::WindowingError,
+            SemaError::JsonSerializeReturningType { .. } => DiagnosticKind::TypeMismatch,
+            SemaError::JsonEncodingNonBytea { .. }
+            | SemaError::UnsupportedJsonEncoding
+            | SemaError::OrderedSetVariadicNotAny
+            | SemaError::IndexColumnStatistics { .. } => DiagnosticKind::FeatureNotSupported,
             SemaError::MisplacedMergeAction => DiagnosticKind::MisplacedMergeAction,
             SemaError::Duplicate { object, .. }
             | SemaError::DuplicateInSchema { object, .. }
@@ -1976,6 +2031,14 @@ impl SemaError {
                 quote_ident(names.resolve(table)).into_owned(),
             ),
             SemaError::UnresolvedReference {
+                similar: Some(Similar::Alias(alias)),
+                ..
+            } => replace_suggestion(
+                "reference the table alias instead",
+                range,
+                quote_ident(names.resolve(alias)).into_owned(),
+            ),
+            SemaError::UnresolvedReference {
                 similar: Some(Similar::Type(similar)),
                 ..
             } => {
@@ -2104,6 +2167,49 @@ impl SemaError {
                     },
                 }
             }
+            SemaError::GeneratedColumnInsert {
+                value: Some(value), ..
+            }
+            | SemaError::GeneratedColumnUpdate {
+                value: Some(value), ..
+            } => Suggestion {
+                message: "use `default` to assign the generated value".into(),
+                fix: Fix {
+                    title: "Replace with `default`".into(),
+                    edits: vec![Edit::replace(value, "default")],
+                },
+            },
+            SemaError::DependentObjects {
+                cascade: Some(cascade),
+                ..
+            } => cascade_suggestion(cascade, "use `cascade` to drop the dependent objects too"),
+            SemaError::TypedTableAlter {
+                cascade: Some(cascade),
+                ..
+            } => cascade_suggestion(cascade, "use `cascade` to alter the typed tables too"),
+            SemaError::WindowFrameCopy {
+                name,
+                over_range: Some(over_range),
+            } => Suggestion {
+                message: "omit the parentheses in this `over` clause".into(),
+                fix: Fix {
+                    title: "Remove the parentheses".into(),
+                    edits: vec![Edit::replace(
+                        over_range,
+                        quote_ident(names.resolve(name)).into_owned(),
+                    )],
+                },
+            },
+            SemaError::InsertMoreTargetsThanExpressions {
+                row_parens: Some(RowParens { open, close }),
+                ..
+            } => Suggestion {
+                message: "remove the extra parentheses".into(),
+                fix: Fix {
+                    title: "Remove the extra parentheses".into(),
+                    edits: vec![Edit::delete(open), Edit::delete(close)],
+                },
+            },
             SemaError::TransitionRowVariable { row_range } => Suggestion {
                 message: "use `old table` or `new table` to name transition tables".into(),
                 fix: Fix {
@@ -2420,18 +2526,12 @@ impl SemaError {
                     | SetReturningConstruct::Case
                     | SetReturningConstruct::Coalesce,
             } => Some("move the set-returning function into a `lateral` `from` item"),
-            SemaError::TypedTableAlter { .. } => {
-                Some("use `alter ... cascade` to alter the typed tables too")
-            }
             SemaError::TriggerFunctionArgs {
                 kind: TriggerFunctionKind::Trigger,
             } => Some("use `tg_nargs` and `tg_argv` to access the trigger's arguments"),
             SemaError::WholeRowConflictTarget => Some("list the columns of a unique index instead"),
             SemaError::MissingConflictTarget { key: None, .. } => {
                 Some("specify a conflict target, like `on conflict (column_name)`")
-            }
-            SemaError::InsertMoreTargetsThanExpressions { row_help, .. } => {
-                row_help.then_some("remove the extra parentheses")
             }
             SemaError::MissingShellType => Some(
                 "create the type as a shell type, then create its canonicalization function, then do a full `create type`",
@@ -2475,8 +2575,14 @@ impl SemaError {
                 kind: GeneratedKind::Stored,
                 ..
             } => Some("use `drop expression` instead"),
-            SemaError::WindowFrameCopy { help, .. } => {
-                help.then_some("omit the parentheses in this `over` clause")
+            SemaError::JsonSerializeReturningType { .. } => Some("return a string type or `bytea`"),
+            SemaError::JsonEncodingNonBytea { .. } => Some("return `bytea` or remove the encoding"),
+            SemaError::UnsupportedJsonEncoding => Some("only `utf8` is supported"),
+            SemaError::IndexColumnStatistics { .. } => {
+                Some("alter statistics on the table column instead")
+            }
+            SemaError::TypedTableAlter { cascade: None, .. } => {
+                Some("use `alter ... cascade` to alter the typed tables too")
             }
             SemaError::MissingWithinGroup {
                 within_at: None, ..
@@ -2537,6 +2643,7 @@ impl SemaError {
                 table_range: None, ..
             } => Some("use `alter type` instead"),
             SemaError::ReplaceFunctionReturnType { .. }
+            | SemaError::ReplaceFunctionRowType { .. }
             | SemaError::ReplaceFunctionParamName { .. }
             | SemaError::ReplaceFunctionRemovesDefaults { .. } => {
                 Some("drop the existing function first, then create it again")
@@ -2817,8 +2924,12 @@ impl SemaError {
                 names.resolve(view),
                 names.resolve(column)
             )),
-            SemaError::GeneratedColumnInsert { column, identity }
-            | SemaError::GeneratedColumnUpdate { column, identity } => {
+            SemaError::GeneratedColumnInsert {
+                column, identity, ..
+            }
+            | SemaError::GeneratedColumnUpdate {
+                column, identity, ..
+            } => {
                 let column = names.resolve(column);
                 Cow::Owned(if identity {
                     format!("`{column}` is an identity column defined as `generated always`")
@@ -3405,7 +3516,7 @@ impl fmt::Display for ErrorMessage<'_> {
             SemaError::DuplicateParam { name } => {
                 write!(f, "parameter `{}` defined more than once", n(name))
             }
-            SemaError::DependentObjects { object, name } => write!(
+            SemaError::DependentObjects { object, name, .. } => write!(
                 f,
                 "cannot drop {} `{}` because other objects depend on it",
                 object,
@@ -3736,6 +3847,11 @@ impl fmt::Display for ErrorMessage<'_> {
                 n(function),
                 self.ty(ty)
             ),
+            SemaError::ReplaceFunctionRowType { function } => write!(
+                f,
+                "cannot change the row type defined by the `out` parameters of function `{}`",
+                n(function)
+            ),
             SemaError::ReplaceFunctionReturnType { function, from, to } => write!(
                 f,
                 "cannot change the return type of function `{}` from `{}` to `{}`",
@@ -3794,6 +3910,27 @@ impl fmt::Display for ErrorMessage<'_> {
                 "partition `{}` conflicts with existing default partition `{}`",
                 n(partition),
                 n(existing)
+            ),
+            SemaError::JsonSerializeReturningType { ty } => write!(
+                f,
+                "cannot return type `{}` from `json_serialize`",
+                self.ty(ty)
+            ),
+            SemaError::JsonEncodingNonBytea { ty } => write!(
+                f,
+                "cannot set a JSON encoding when returning type `{}`",
+                self.ty(ty)
+            ),
+            SemaError::UnsupportedJsonEncoding => write!(f, "unsupported JSON encoding"),
+            SemaError::OrderedSetVariadicNotAny => write!(
+                f,
+                r#"a variadic ordered-set aggregate must use `variadic "any"`"#
+            ),
+            SemaError::IndexColumnStatistics { column, index } => write!(
+                f,
+                "cannot alter statistics on non-expression column `{}` of index `{}`",
+                n(column),
+                n(index)
             ),
             SemaError::CannotCast { source, target } => write!(
                 f,
@@ -3964,7 +4101,7 @@ impl fmt::Display for ErrorMessage<'_> {
                 };
                 write!(f, "`{}` is not {article} {expected}", n(name))
             }
-            SemaError::TypedTableAlter { name } => write!(
+            SemaError::TypedTableAlter { name, .. } => write!(
                 f,
                 "cannot alter type `{}` because it is the type of a typed table",
                 n(name)

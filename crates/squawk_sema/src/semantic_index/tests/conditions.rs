@@ -644,3 +644,36 @@ select 1 in ('1.5');
       ╰╴             ━━━━━
     ");
 }
+
+#[test]
+fn simple_case_operand_comparison() {
+    assert_snapshot!(check("
+create table t (a int, b bool);
+
+select case 'x' when true then 1 end;
+select case '1' when 1 then 1 end;
+select case a when b then 1 when 2 then 2 end from t;
+
+select case b when true then 1 end from t;
+select case 1 when 1.5 then 1 end;
+"), @"
+    error: cannot find operator `text = bool`
+      ╭▸ 
+    4 │ select case 'x' when true then 1 end;
+      │                      ━━━━
+      │
+      ╰ help: consider adding explicit type casts
+    error: cannot find operator `text = int4`
+      ╭▸ 
+    5 │ select case '1' when 1 then 1 end;
+      │                      ━
+      │
+      ╰ help: consider adding explicit type casts
+    error: cannot find operator `int4 = bool`
+      ╭▸ 
+    6 │ select case a when b then 1 when 2 then 2 end from t;
+      │                    ━
+      │
+      ╰ help: consider adding explicit type casts
+    ");
+}

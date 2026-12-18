@@ -204,11 +204,22 @@ drop trigger tr on t;
     error: cannot drop function `f` because other objects depend on it
       ╭▸ 
     5 │ drop function f();
-      ╰╴              ━
+      │               ━
+      ╰╴
+    help: use `cascade` to drop the dependent objects too
+      ╭╴
+    5 │ drop function f() cascade;
+      ╰╴                  +++++++
     error: cannot drop function `f` because other objects depend on it
       ╭▸ 
     6 │ drop function f() restrict;
-      ╰╴              ━
+      │               ━
+      ╰╴
+    help: use `cascade` to drop the dependent objects too
+      ╭╴
+    6 - drop function f() restrict;
+    6 + drop function f() cascade;
+      ╰╴
     ");
 }
 
@@ -304,7 +315,12 @@ drop trigger tr2 on t;
     error: cannot drop function `g` because other objects depend on it
       ╭▸ 
     7 │ drop function g;
-      ╰╴              ━
+      │               ━
+      ╰╴
+    help: use `cascade` to drop the dependent objects too
+      ╭╴
+    7 │ drop function g cascade;
+      ╰╴                +++++++
     error: cannot find trigger `tr2`
       ╭▸ 
     9 │ drop trigger tr2 on t;
@@ -326,7 +342,12 @@ select g();
     error: cannot drop function `f` because other objects depend on it
       ╭▸ 
     5 │ drop function f;
-      ╰╴              ━
+      │               ━
+      ╰╴
+    help: use `cascade` to drop the dependent objects too
+      ╭╴
+    5 │ drop function f cascade;
+      ╰╴                +++++++
     ");
 }
 
@@ -361,7 +382,12 @@ drop operator === (int, int);
     error: cannot drop function `to_text` because other objects depend on it
        ╭▸ 
     12 │ drop function to_text;
-       ╰╴              ━━━━━━━
+       │               ━━━━━━━
+       ╰╴
+    help: use `cascade` to drop the dependent objects too
+       ╭╴
+    12 │ drop function to_text cascade;
+       ╰╴                      +++++++
     error: cannot find constraint `c`
        ╭▸ 
     16 │ alter table u drop constraint c;
@@ -394,7 +420,12 @@ select a, b from t;
     error: cannot drop function `f` because other objects depend on it
       ╭▸ 
     5 │ drop function f;
-      ╰╴              ━
+      │               ━
+      ╰╴
+    help: use `cascade` to drop the dependent objects too
+      ╭╴
+    5 │ drop function f cascade;
+      ╰╴                +++++++
     ");
 }
 
@@ -413,7 +444,12 @@ select d from t;
     error: cannot drop function `f` because other objects depend on it
       ╭▸ 
     5 │ drop function f;
-      ╰╴              ━
+      │               ━
+      ╰╴
+    help: use `cascade` to drop the dependent objects too
+      ╭╴
+    5 │ drop function f cascade;
+      ╰╴                +++++++
     error: cannot find column `b`
       ╭▸ 
     8 │ select b from t;
@@ -473,7 +509,12 @@ select c from u;
     error: cannot drop function `f` because other objects depend on it
       ╭▸ 
     6 │ drop function f;
-      ╰╴              ━
+      │               ━
+      ╰╴
+    help: use `cascade` to drop the dependent objects too
+      ╭╴
+    6 │ drop function f cascade;
+      ╰╴                +++++++
     error: cannot find column `c`
       ╭▸ 
     9 │ select c from u;
@@ -501,7 +542,12 @@ drop function f;
     error: cannot drop function `f` because other objects depend on it
       ╭▸ 
     8 │ drop function f;
-      ╰╴              ━
+      │               ━
+      ╰╴
+    help: use `cascade` to drop the dependent objects too
+      ╭╴
+    8 │ drop function f cascade;
+      ╰╴                +++++++
     ");
 }
 
@@ -532,15 +578,31 @@ drop table t;
     error: cannot drop table `t` because other objects depend on it
       ╭▸ 
     6 │ drop table t;
-      ╰╴           ━
+      │            ━
+      ╰╴
+    help: use `cascade` to drop the dependent objects too
+      ╭╴
+    6 │ drop table t cascade;
+      ╰╴             +++++++
     error: cannot drop table `t` because other objects depend on it
       ╭▸ 
     7 │ drop table t restrict;
-      ╰╴           ━
+      │            ━
+      ╰╴
+    help: use `cascade` to drop the dependent objects too
+      ╭╴
+    7 - drop table t restrict;
+    7 + drop table t cascade;
+      ╰╴
     error: cannot drop view `v` because other objects depend on it
       ╭▸ 
     8 │ drop view v;
-      ╰╴          ━
+      │           ━
+      ╰╴
+    help: use `cascade` to drop the dependent objects too
+      ╭╴
+    8 │ drop view v cascade;
+      ╰╴            +++++++
     ");
 }
 
@@ -637,7 +699,12 @@ alter table u drop constraint fk;
     error: cannot drop table `t` because other objects depend on it
       ╭▸ 
     4 │ drop table t;
-      ╰╴           ━
+      │            ━
+      ╰╴
+    help: use `cascade` to drop the dependent objects too
+      ╭╴
+    4 │ drop table t cascade;
+      ╰╴             +++++++
     error: cannot find constraint `fk`
       ╭▸ 
     7 │ alter table u drop constraint fk;
@@ -657,7 +724,12 @@ select f();
     error: cannot drop table `t` because other objects depend on it
       ╭▸ 
     4 │ drop table t;
-      ╰╴           ━
+      │            ━
+      ╰╴
+    help: use `cascade` to drop the dependent objects too
+      ╭╴
+    4 │ drop table t cascade;
+      ╰╴             +++++++
     error: cannot find function `f()`
       ╭▸ 
     6 │ select f();
@@ -680,11 +752,21 @@ select * from w;
     error: cannot drop function `f` because other objects depend on it
       ╭▸ 
     6 │ drop function f;
-      ╰╴              ━
+      │               ━
+      ╰╴
+    help: use `cascade` to drop the dependent objects too
+      ╭╴
+    6 │ drop function f cascade;
+      ╰╴                +++++++
     error: cannot drop view `v` because other objects depend on it
       ╭▸ 
     7 │ drop view v;
-      ╰╴          ━
+      │           ━
+      ╰╴
+    help: use `cascade` to drop the dependent objects too
+      ╭╴
+    7 │ drop view v cascade;
+      ╰╴            +++++++
     error: cannot find relation `w`
       ╭▸ 
     9 │ select * from w;
@@ -706,7 +788,12 @@ drop table t;
     error: cannot drop table `t` because other objects depend on it
       ╭▸ 
     8 │ drop table t;
-      ╰╴           ━
+      │            ━
+      ╰╴
+    help: use `cascade` to drop the dependent objects too
+      ╭╴
+    8 │ drop table t cascade;
+      ╰╴             +++++++
     ");
 }
 
@@ -743,7 +830,12 @@ drop extension pg_trgm;
     error: cannot drop schema `s` because other objects depend on it
       ╭▸ 
     4 │ drop schema s;
-      ╰╴            ━
+      │             ━
+      ╰╴
+    help: use `cascade` to drop the dependent objects too
+      ╭╴
+    4 │ drop schema s cascade;
+      ╰╴              +++++++
     error: cannot find extension `hstore`
       ╭▸ 
     6 │ drop extension hstore;
@@ -767,7 +859,12 @@ drop extension citext;
     error: cannot drop schema `s3` because other objects depend on it
       ╭▸ 
     7 │ drop schema s3;
-      ╰╴            ━━
+      │             ━━
+      ╰╴
+    help: use `cascade` to drop the dependent objects too
+      ╭╴
+    7 │ drop schema s3 cascade;
+      ╰╴               +++++++
     error: cannot find extension `citext`
        ╭▸ 
     10 │ drop extension citext;
@@ -809,7 +906,12 @@ select (v).m from u;
     error: cannot drop type `mood` because other objects depend on it
       ╭▸ 
     6 │ drop type mood;
-      ╰╴          ━━━━
+      │           ━━━━
+      ╰╴
+    help: use `cascade` to drop the dependent objects too
+      ╭╴
+    6 │ drop type mood cascade;
+      ╰╴               +++++++
     error: cannot find column `m`
       ╭▸ 
     9 │ select m from t;
@@ -854,7 +956,12 @@ select to_text(null);
     error: cannot drop type `mood` because other objects depend on it
       ╭▸ 
     9 │ drop type mood;
-      ╰╴          ━━━━
+      │           ━━━━
+      ╰╴
+    help: use `cascade` to drop the dependent objects too
+      ╭╴
+    9 │ drop type mood cascade;
+      ╰╴               +++++++
     error: cannot find function `f(unknown)`
        ╭▸ 
     11 │ select f(null);
@@ -932,7 +1039,12 @@ select null::pos3;
     error: cannot drop type `pos2` because other objects depend on it
       ╭▸ 
     7 │ drop domain pos2;
-      ╰╴            ━━━━
+      │             ━━━━
+      ╰╴
+    help: use `cascade` to drop the dependent objects too
+      ╭╴
+    7 │ drop domain pos2 cascade;
+      ╰╴                 +++++++
     error: cannot find column `a`
        ╭▸ 
     10 │ select a from t;
@@ -968,7 +1080,12 @@ select (c).z from v;
     error: cannot drop table `t` because other objects depend on it
       ╭▸ 
     6 │ drop table t;
-      ╰╴           ━
+      │            ━
+      ╰╴
+    help: use `cascade` to drop the dependent objects too
+      ╭╴
+    6 │ drop table t cascade;
+      ╰╴             +++++++
     error: cannot find column `x`
       ╭▸ 
     9 │ select x from u;
@@ -1004,7 +1121,12 @@ drop type mood;
     error: cannot drop type `mood` because other objects depend on it
       ╭▸ 
     8 │ drop type mood;
-      ╰╴          ━━━━
+      │           ━━━━
+      ╰╴
+    help: use `cascade` to drop the dependent objects too
+      ╭╴
+    8 │ drop type mood cascade;
+      ╰╴               +++++++
     ");
 }
 
@@ -1027,11 +1149,21 @@ select t_out(null);
     error: cannot drop type `t` because other objects depend on it
       ╭▸ 
     7 │ drop type t;
-      ╰╴          ━
+      │           ━
+      ╰╴
+    help: use `cascade` to drop the dependent objects too
+      ╭╴
+    7 │ drop type t cascade;
+      ╰╴            +++++++
     error: cannot drop function `t_in` because other objects depend on it
       ╭▸ 
     8 │ drop function t_in;
-      ╰╴              ━━━━
+      │               ━━━━
+      ╰╴
+    help: use `cascade` to drop the dependent objects too
+      ╭╴
+    8 │ drop function t_in cascade;
+      ╰╴                   +++++++
     error: cannot find type `t`
        ╭▸ 
     10 │ select null::t;
@@ -1115,7 +1247,12 @@ select * from x;
     error: cannot drop type `t` because other objects depend on it
       ╭▸ 
     4 │ drop type t;
-      ╰╴          ━
+      │           ━
+      ╰╴
+    help: use `cascade` to drop the dependent objects too
+      ╭╴
+    4 │ drop type t cascade;
+      ╰╴            +++++++
     error: cannot find relation `x`
       ╭▸ 
     6 │ select * from x;
@@ -1135,7 +1272,12 @@ select s(1);
     error: cannot drop function `add` because other objects depend on it
       ╭▸ 
     4 │ drop function add(int, int);
-      ╰╴              ━━━
+      │               ━━━
+      ╰╴
+    help: use `cascade` to drop the dependent objects too
+      ╭╴
+    4 │ drop function add(int, int) cascade;
+      ╰╴                            +++++++
     error: cannot find function `s(int4)`
       ╭▸ 
     6 │ select s(1);
@@ -1157,7 +1299,12 @@ alter domain d drop constraint c;
     error: cannot drop function `f` because other objects depend on it
       ╭▸ 
     4 │ drop function f(int);
-      ╰╴              ━
+      │               ━
+      ╰╴
+    help: use `cascade` to drop the dependent objects too
+      ╭╴
+    4 │ drop function f(int) cascade;
+      ╰╴                     +++++++
     error: cannot find constraint `c`
       ╭▸ 
     6 │ alter domain d drop constraint c;
@@ -1181,11 +1328,22 @@ drop schema if exists e;
     error: cannot drop schema `s` because other objects depend on it
       ╭▸ 
     4 │ drop schema s;
-      ╰╴            ━
+      │             ━
+      ╰╴
+    help: use `cascade` to drop the dependent objects too
+      ╭╴
+    4 │ drop schema s cascade;
+      ╰╴              +++++++
     error: cannot drop schema `s` because other objects depend on it
       ╭▸ 
     5 │ drop schema s restrict;
-      ╰╴            ━
+      │             ━
+      ╰╴
+    help: use `cascade` to drop the dependent objects too
+      ╭╴
+    5 - drop schema s restrict;
+    5 + drop schema s cascade;
+      ╰╴
     error: cannot find schema `e`
       ╭▸ 
     9 │ drop schema e;
@@ -1347,7 +1505,12 @@ alter table u drop constraint ex2;
     error: cannot drop function `f` because other objects depend on it
       ╭▸ 
     5 │ drop function f(int);
-      ╰╴              ━
+      │               ━
+      ╰╴
+    help: use `cascade` to drop the dependent objects too
+      ╭╴
+    5 │ drop function f(int) cascade;
+      ╰╴                     +++++++
     error: cannot find constraint `ex`
       ╭▸ 
     7 │ alter table t drop constraint ex;
@@ -1381,11 +1544,21 @@ drop function cmp2(int, int);
     error: cannot drop function `cmp` because other objects depend on it
       ╭▸ 
     4 │ drop function cmp(int, int);
-      ╰╴              ━━━
+      │               ━━━
+      ╰╴
+    help: use `cascade` to drop the dependent objects too
+      ╭╴
+    4 │ drop function cmp(int, int) cascade;
+      ╰╴                            +++++++
     error: cannot drop function `cmp2` because other objects depend on it
        ╭▸ 
     10 │ drop function cmp2(int, int);
-       ╰╴              ━━━━
+       │               ━━━━
+       ╰╴
+    help: use `cascade` to drop the dependent objects too
+       ╭╴
+    10 │ drop function cmp2(int, int) cascade;
+       ╰╴                             +++++++
     ");
 }
 
@@ -1412,19 +1585,39 @@ drop function cmp2(int, int);
     error: cannot drop function `cmp` because other objects depend on it
       ╭▸ 
     6 │ drop function cmp(int, int);
-      ╰╴              ━━━
+      │               ━━━
+      ╰╴
+    help: use `cascade` to drop the dependent objects too
+      ╭╴
+    6 │ drop function cmp(int, int) cascade;
+      ╰╴                            +++++++
     error: cannot drop function `cmp` because other objects depend on it
       ╭▸ 
     8 │ drop function cmp(int, int);
-      ╰╴              ━━━
+      │               ━━━
+      ╰╴
+    help: use `cascade` to drop the dependent objects too
+      ╭╴
+    8 │ drop function cmp(int, int) cascade;
+      ╰╴                            +++++++
     error: cannot drop function `cmp2` because other objects depend on it
        ╭▸ 
     13 │ drop function cmp2(int, int);
-       ╰╴              ━━━━
+       │               ━━━━
+       ╰╴
+    help: use `cascade` to drop the dependent objects too
+       ╭╴
+    13 │ drop function cmp2(int, int) cascade;
+       ╰╴                             +++++++
     error: cannot drop function `cmp2` because other objects depend on it
        ╭▸ 
     15 │ drop function cmp2(int, int);
-       ╰╴              ━━━━
+       │               ━━━━
+       ╰╴
+    help: use `cascade` to drop the dependent objects too
+       ╭╴
+    15 │ drop function cmp2(int, int) cascade;
+       ╰╴                             +++++++
     ");
 }
 
@@ -1449,11 +1642,22 @@ drop function eq;
     error: cannot drop operator `===` because other objects depend on it
       ╭▸ 
     7 │ drop operator === (int, int);
-      ╰╴              ━━━
+      │               ━━━
+      ╰╴
+    help: use `cascade` to drop the dependent objects too
+      ╭╴
+    7 │ drop operator === (int, int) cascade;
+      ╰╴                             +++++++
     error: cannot drop operator `===` because other objects depend on it
       ╭▸ 
     8 │ drop operator === (int, int) restrict;
-      ╰╴              ━━━
+      │               ━━━
+      ╰╴
+    help: use `cascade` to drop the dependent objects too
+      ╭╴
+    8 - drop operator === (int, int) restrict;
+    8 + drop operator === (int, int) cascade;
+      ╰╴
     ");
 }
 
@@ -1471,7 +1675,12 @@ drop operator class c using btree;
     error: cannot drop function `eq` because other objects depend on it
       ╭▸ 
     5 │ drop function eq;
-      ╰╴              ━━
+      │               ━━
+      ╰╴
+    help: use `cascade` to drop the dependent objects too
+      ╭╴
+    5 │ drop function eq cascade;
+      ╰╴                 +++++++
     error: cannot find operator `int4 === int4`
       ╭▸ 
     7 │ drop operator === (int, int);
@@ -1498,7 +1707,12 @@ drop type s;
     error: cannot drop type `s` because other objects depend on it
        ╭▸ 
     13 │ drop type s;
-       ╰╴          ━
+       │           ━
+       ╰╴
+    help: use `cascade` to drop the dependent objects too
+       ╭╴
+    13 │ drop type s cascade;
+       ╰╴            +++++++
     ");
 }
 
@@ -1774,6 +1988,11 @@ drop table u;
     error: cannot drop table `u` because other objects depend on it
        ╭▸ 
     29 │ drop table u;
-       ╰╴           ━
+       │            ━
+       ╰╴
+    help: use `cascade` to drop the dependent objects too
+       ╭╴
+    29 │ drop table u cascade;
+       ╰╴             +++++++
     ");
 }

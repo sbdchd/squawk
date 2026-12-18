@@ -312,6 +312,7 @@ pub(crate) fn validate_with(
                 ast::AsPolicyType(it) => validate_as_policy_type(&it, errors),
                 ast::JsonEncoding(it) => validate_json_encoding(&it, errors),
                 ast::ClusterLegacy(it) => validate_cluster_legacy(&it, errors),
+                ast::OptionOwnedBy(it) => validate_option_owned_by(&it, errors),
                 ast::CreateGroup(it) => validate_new_role(it.role(), errors),
                 ast::CreateRole(it) => validate_new_role(it.role(), errors),
                 ast::CreateUser(it) => validate_new_role(it.role(), errors),
@@ -1451,6 +1452,21 @@ fn validate_json_encoding(it: &ast::JsonEncoding, acc: &mut Vec<SyntaxError>) {
         acc.push(SyntaxError::new(
             format!("unknown JSON encoding `{name}`"),
             ident.text_range(),
+        ));
+    }
+}
+
+fn validate_option_owned_by(it: &ast::OptionOwnedBy, acc: &mut Vec<SyntaxError>) {
+    if let Some(ast::OwnedByTarget::QualifiedColumnNameRef(column)) = it.owned_by_target()
+        && let Some(path) = column.path_ref()
+        && path.qualifier().is_none()
+        && path
+            .segment()
+            .is_some_and(|segment| ast::normalize_name_node(segment.syntax()) != "none")
+    {
+        acc.push(SyntaxError::new(
+            "expected a table-qualified column name or `none`",
+            column.syntax().text_range(),
         ));
     }
 }

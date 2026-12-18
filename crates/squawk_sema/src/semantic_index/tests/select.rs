@@ -698,6 +698,10 @@ select 1, 'a' union select 2, 3;
       │                       ━━━━━━━━━
       │
       ╰ note: expected `int4`, found `text`
+    error: invalid input value `a` for type `int4`
+      ╭▸ 
+    5 │ select 'a' union select 1;
+      ╰╴       ━━━
     error: mismatched types in `union`
       ╭▸ 
     7 │ select 1 union select now();
@@ -728,6 +732,10 @@ select 1, 'a' union select 2, 3;
        │                          ━━━━━━━━━
        │
        ╰ note: expected `int4`, found `text`
+    error: invalid input value `a` for type `int4`
+       ╭▸ 
+    15 │ select 1, 'a' union select 2, 3;
+       ╰╴          ━━━
     ");
 }
 
@@ -1071,4 +1079,34 @@ select a from t3;
 select 1 a into t4 intersect select 2;
 select a from t4;
 "), @"no diagnostics");
+}
+
+#[test]
+fn qualifier_references_aliased_table() {
+    assert_snapshot!(check("
+create table users (id int);
+
+select users.id from users u;
+select users.id from users u, users v;
+select usres.id from users u;
+"), @"
+    error: table `users` is not in the `from` clause
+      ╭▸ 
+    4 │ select users.id from users u;
+      │        ━━━━━
+      ╰╴
+    help: reference the table alias instead
+      ╭╴
+    4 - select users.id from users u;
+    4 + select u.id from users u;
+      ╰╴
+    error: table `users` is not in the `from` clause
+      ╭▸ 
+    5 │ select users.id from users u, users v;
+      ╰╴       ━━━━━
+    error: table `usres` is not in the `from` clause
+      ╭▸ 
+    6 │ select usres.id from users u;
+      ╰╴       ━━━━━
+    ");
 }
