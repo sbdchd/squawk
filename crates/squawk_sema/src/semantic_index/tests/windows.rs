@@ -243,15 +243,33 @@ window w as (partition by a);
     error: cannot override `partition by` clause of window `w`
       ╭▸ 
     8 │ window w as (partition by a), w2 as (w partition by b);
-      ╰╴                                     ━
+      │                                      ━
+      ╰╴
+    help: remove this `partition by` clause
+      ╭╴
+    8 - window w as (partition by a), w2 as (w partition by b);
+    8 + window w as (partition by a), w2 as (w);
+      ╰╴
     error: cannot override `order by` clause of window `w`
       ╭▸ 
     9 │ select count(*) over w2 from t window w as (order by a), w2 as (w order by b);
-      ╰╴                                                                ━
+      │                                                                 ━
+      ╰╴
+    help: remove this `order by` clause
+      ╭╴
+    9 - select count(*) over w2 from t window w as (order by a), w2 as (w order by b);
+    9 + select count(*) over w2 from t window w as (order by a), w2 as (w);
+      ╰╴
     error: cannot override `partition by` clause of window `w2`
        ╭▸ 
     12 │ window w as (partition by a), w2 as (w order by b), w3 as (w2 partition by a);
-       ╰╴                                                           ━━
+       │                                                            ━━
+       ╰╴
+    help: remove this `partition by` clause
+       ╭╴
+    12 - window w as (partition by a), w2 as (w order by b), w3 as (w2 partition by a);
+    12 + window w as (partition by a), w2 as (w order by b), w3 as (w2);
+       ╰╴
     error: cannot copy window `w` because it has a frame clause
        ╭▸ 
     15 │ window w as (order by a rows unbounded preceding), w2 as (w);
@@ -273,11 +291,23 @@ window w as (partition by a);
     error: cannot override `order by` clause of window `w`
        ╭▸ 
     22 │ select count(*) over (w order by b)
-       ╰╴                      ━
+       │                       ━
+       ╰╴
+    help: remove this `order by` clause
+       ╭╴
+    22 - select count(*) over (w order by b)
+    22 + select count(*) over (w)
+       ╰╴
     error: cannot override `partition by` clause of window `w`
        ╭▸ 
     25 │ select count(*) over (w partition by b) from t window w as ();
-       ╰╴                      ━
+       │                       ━
+       ╰╴
+    help: remove this `partition by` clause
+       ╭╴
+    25 - select count(*) over (w partition by b) from t window w as ();
+    25 + select count(*) over (w) from t window w as ();
+       ╰╴
     ");
 }
 

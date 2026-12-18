@@ -28266,15 +28266,25 @@ impl Lowerer {
                 clauses: base_clauses,
                 ..
             } = self.index.windows[base];
-            let error = if clauses.partition_by {
+            let error = if let Some(partition_by) = window_spec.partition_by_clause() {
                 Some(SemaError::WindowOverride {
                     name,
                     clause: WindowClause::PartitionBy,
+                    removal: TextRange::new(
+                        self.node_range(window_ref.syntax()).end(),
+                        self.node_range(partition_by.syntax()).end(),
+                    ),
                 })
-            } else if clauses.order_by && base_clauses.order_by {
+            } else if let Some(order_by) = window_spec.order_by_clause()
+                && base_clauses.order_by
+            {
                 Some(SemaError::WindowOverride {
                     name,
                     clause: WindowClause::OrderBy,
+                    removal: TextRange::new(
+                        self.node_range(window_ref.syntax()).end(),
+                        self.node_range(order_by.syntax()).end(),
+                    ),
                 })
             } else if base_clauses.frame {
                 let over_range = match kind {

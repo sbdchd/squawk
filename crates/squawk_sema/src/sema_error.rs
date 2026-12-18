@@ -880,6 +880,7 @@ pub(crate) enum SemaError {
     WindowOverride {
         name: Name,
         clause: WindowClause,
+        removal: TextRange,
     },
     WindowFrameCopy {
         name: Name,
@@ -2246,6 +2247,15 @@ impl SemaError {
                 cascade: Some(cascade),
                 ..
             } => cascade_suggestion(cascade, "use `cascade` to alter the typed tables too"),
+            SemaError::WindowOverride {
+                clause, removal, ..
+            } => Suggestion {
+                message: format!("remove this {clause} clause").into(),
+                fix: Fix {
+                    title: format!("Remove the {clause} clause").into(),
+                    edits: vec![Edit::delete(removal)],
+                },
+            },
             SemaError::WindowFrameCopy {
                 name,
                 over_range: Some(over_range),
@@ -4394,7 +4404,7 @@ impl fmt::Display for ErrorMessage<'_> {
             SemaError::MissingArrayType { ty } => {
                 write!(f, "type `{}` has no array type", self.ty(ty))
             }
-            SemaError::WindowOverride { name, clause } => {
+            SemaError::WindowOverride { name, clause, .. } => {
                 write!(f, "cannot override {clause} clause of window `{}`", n(name))
             }
             SemaError::WindowFrameCopy { name, .. } => write!(
