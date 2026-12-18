@@ -78,7 +78,7 @@ use crate::{
         MissingEqualityField, NumericOverflow, ObjectKind, OperandName, OperatorReplacement,
         OrdinalityColumnDefListFix, OutsideSearchPath, Quantifier, RowParens, SemaError,
         SetReturningConstruct, Similar, SimilarColumn, SimilarType, TriggerFunctionKind,
-        TruncateCascade, UniqueKind, ViewColumnRename, WindowClause,
+        TruncateCascade, UniqueKind, ViewColumnRename, ViewNotUpdatable, WindowClause,
     },
     semantic_index::{ColumnsVersion, IndexData, NameVersion, ObjectName, ObjectNameVersion},
 };
@@ -12931,10 +12931,21 @@ impl Lowerer {
         for column in join_columns.into_iter().flatten() {
             self.record_column_dep(Object::Table(table), column);
         }
-        if let (Some(query), Some(query_node)) = (query, create_view.query())
-            && let Some(base) = self.auto_updatable_view_base(query, &query_node, refs, calls)
-        {
-            self.view_bases.insert(table, base);
+        if let (Some(query), Some(query_node)) = (query, create_view.query()) {
+            match self.view_update(query, &query_node, refs, calls) {
+                ViewUpdate::Updatable(base) => {
+                    self.view_bases.insert(table, base);
+                }
+                ViewUpdate::NotUpdatable(reason) => {
+                    if let Some(check_option) = create_view.with_check_option() {
+                        self.push_error(
+                            check_option.syntax(),
+                            SemaError::CheckOptionNotUpdatable { reason },
+                        );
+                    }
+                }
+                ViewUpdate::Unknown => {}
+            }
         }
         self.depend_on_refs(refs, self.index.tables.range_from(start), Object::Table);
     }
@@ -12953,76 +12964,157 @@ impl Lowerer {
             })
     }
 
-    fn auto_updatable_view_base(
+    fn view_update(
         &self,
         query: QueryId,
         node: &ast::SelectVariant,
         refs: RefId,
         calls: CallsCheckpoint,
-    ) -> Option<TableId> {
-        let ast::SelectVariant::Select(select) = node else {
-            return None;
+    ) -> ViewUpdate {
+        let select = match node {
+            ast::SelectVariant::Select(select) => select,
+            ast::SelectVariant::CompoundSelect(_) => {
+                return ViewUpdate::NotUpdatable(ViewNotUpdatable::SetOp);
+            }
+            ast::SelectVariant::Values(_) => {
+                return ViewUpdate::NotUpdatable(ViewNotUpdatable::NotSingleRelation);
+            }
+            ast::SelectVariant::ParenSelect(_)
+            | ast::SelectVariant::SelectInto(_)
+            | ast::SelectVariant::Table(_) => return ViewUpdate::Unknown,
         };
-        let select_clause = select.select_clause()?;
-        if select.with_clause().is_some()
-            || select_clause.select_quantifier().is_some_and(|quantifier| {
-                matches!(quantifier, ast::SelectQuantifier::DistinctClause(_))
-            })
-            || select.group_by_clause().is_some()
-            || select.having_clause().is_some()
-            || select.window_clause().is_some()
-            || select.tail_clauses().any(|clause| match clause {
-                ast::SelectTailClause::FetchClause(_)
-                | ast::SelectTailClause::LimitClause(_)
-                | ast::SelectTailClause::OffsetClause(_) => true,
-                ast::SelectTailClause::LockingClause(_)
-                | ast::SelectTailClause::OrderByClause(_) => false,
-            })
-            || select.from_clause().is_some_and(|from| {
-                from.items().any(|item| {
-                    matches!(
-                        item,
-                        ast::FromListItem::FromItem(ast::FromItem::RelationFromItem(relation))
-                            if relation.tablesample_clause().is_some()
-                    )
-                })
-            })
-        {
-            return None;
-        }
+        let Some(select_clause) = select.select_clause() else {
+            return ViewUpdate::Unknown;
+        };
         let depth = self.scopes.depth().child();
         let calls = self.calls.since(calls);
-        if calls.aggregates_at(depth).next().is_some()
+        let reason = if select_clause.select_quantifier().is_some_and(|quantifier| {
+            matches!(quantifier, ast::SelectQuantifier::DistinctClause(_))
+        }) {
+            Some(ViewNotUpdatable::Distinct)
+        } else if select.group_by_clause().is_some() {
+            Some(ViewNotUpdatable::GroupBy)
+        } else if select.having_clause().is_some() {
+            Some(ViewNotUpdatable::Having)
+        } else if select.with_clause().is_some() {
+            Some(ViewNotUpdatable::With)
+        } else if select.tail_clauses().any(|clause| match clause {
+            ast::SelectTailClause::FetchClause(_)
+            | ast::SelectTailClause::LimitClause(_)
+            | ast::SelectTailClause::OffsetClause(_) => true,
+            ast::SelectTailClause::LockingClause(_) | ast::SelectTailClause::OrderByClause(_) => {
+                false
+            }
+        }) {
+            Some(ViewNotUpdatable::LimitOffset)
+        } else if calls
+            .aggregates_at(depth)
+            .any(|call| call.kind == AggregateCallKind::Aggregate)
             || calls.outer_aggregates.contains(&depth)
-            || calls.set_returning_at(depth).next().is_some()
         {
-            return None;
-        }
-        let [source] = self.index.queries[query].sources[..] else {
-            return None;
+            Some(ViewNotUpdatable::Aggregate)
+        } else if calls
+            .aggregates_at(depth)
+            .any(|call| call.kind == AggregateCallKind::Window)
+        {
+            Some(ViewNotUpdatable::WindowFn)
+        } else if calls.set_returning_at(depth).next().is_some() {
+            Some(ViewNotUpdatable::SetReturning)
+        } else {
+            None
         };
-        let SourceKind::Table(table) = self.index.sources[source].kind else {
-            return None;
+        if let Some(reason) = reason {
+            return ViewUpdate::NotUpdatable(reason);
+        }
+        let mut items = select
+            .from_clause()
+            .into_iter()
+            .flat_map(|from| from.items());
+        let relation = match (items.next(), items.next()) {
+            (
+                Some(ast::FromListItem::FromItem(ast::FromItem::RelationFromItem(relation))),
+                None,
+            ) => relation,
+            (
+                Some(
+                    ast::FromListItem::JoinExpr(_)
+                    | ast::FromListItem::FromItem(
+                        ast::FromItem::ExprFromItem(_)
+                        | ast::FromItem::FunctionFromItem(_)
+                        | ast::FromItem::GraphTableFromItem(_)
+                        | ast::FromItem::JsonTableFromItem(_)
+                        | ast::FromItem::ParenFromItem(_)
+                        | ast::FromItem::RowsFromItem(_)
+                        | ast::FromItem::XmlTableFromItem(_),
+                    ),
+                )
+                | None,
+                _,
+            )
+            | (Some(_), Some(_)) => {
+                return ViewUpdate::NotUpdatable(ViewNotUpdatable::NotSingleRelation);
+            }
+        };
+        let [source] = self.index.queries[query].sources[..] else {
+            return ViewUpdate::Unknown;
+        };
+        let table = match self.index.sources[source].kind {
+            SourceKind::Table(table) => table,
+            SourceKind::Cte(_)
+            | SourceKind::Subquery(_)
+            | SourceKind::Function(_)
+            | SourceKind::Join => {
+                return ViewUpdate::NotUpdatable(ViewNotUpdatable::NotSingleRelation);
+            }
+            SourceKind::External
+            | SourceKind::UsingAlias
+            | SourceKind::Returning(_)
+            | SourceKind::Excluded(_)
+            | SourceKind::RuleRelation(_)
+            | SourceKind::ElementVariable
+            | SourceKind::Other => return ViewUpdate::Unknown,
         };
         match self.index.tables[table].kind {
             TableKind::Table | TableKind::ForeignTable | TableKind::View => {}
             TableKind::MaterializedView | TableKind::Sequence | TableKind::PropertyGraph => {
-                return None;
+                return ViewUpdate::NotUpdatable(ViewNotUpdatable::NotSingleRelation);
             }
         }
-        let has_updatable_column = select_clause
+        if relation.tablesample_clause().is_some() {
+            return ViewUpdate::NotUpdatable(ViewNotUpdatable::Tablesample);
+        }
+        if select.window_clause().is_some() {
+            return ViewUpdate::Unknown;
+        }
+        let mut maybe_column = false;
+        for target in select_clause
             .target_list()
             .into_iter()
             .flat_map(|list| list.targets())
-            .any(|target| {
-                if target.star().is_some() {
-                    return !self.index.tables[table].columns.range.is_empty();
+        {
+            if target.star().is_some() {
+                if self.index.tables[table].columns.range.is_empty() {
+                    continue;
                 }
-                target
-                    .expr()
-                    .is_some_and(|expr| self.is_source_column(refs, source, &expr))
-            });
-        has_updatable_column.then_some(table)
+                return ViewUpdate::Updatable(table);
+            }
+            let Some(expr) = target.expr() else {
+                maybe_column = true;
+                continue;
+            };
+            if self.is_source_column(refs, source, &expr) {
+                return ViewUpdate::Updatable(table);
+            }
+            maybe_column |= matches!(
+                expr.unparen(),
+                ast::Expr::NameRef(_) | ast::Expr::FieldExpr(_)
+            );
+        }
+        if maybe_column {
+            ViewUpdate::Unknown
+        } else {
+            ViewUpdate::NotUpdatable(ViewNotUpdatable::NoUpdatableColumns)
+        }
     }
 
     fn is_source_column(&self, refs: RefId, source: SourceId, expr: &ast::Expr) -> bool {
@@ -32774,6 +32866,12 @@ struct AggregateCall {
     kind: AggregateCallKind,
     depth: QueryDepth,
     ptr: InIrFile<SyntaxNodePtr>,
+}
+
+enum ViewUpdate {
+    Updatable(TableId),
+    NotUpdatable(ViewNotUpdatable),
+    Unknown,
 }
 
 #[derive(Default)]

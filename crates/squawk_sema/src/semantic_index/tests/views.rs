@@ -993,3 +993,174 @@ create recursive view nums (n) as
 select n from nums;
 "), @"no diagnostics");
 }
+
+#[test]
+fn check_option_not_updatable() {
+    assert_snapshot!(check(r#"
+create table t (
+  a int,
+  b int
+);
+create materialized view mv as
+  select a from t;
+
+create view v1 as
+  select a from t group by a
+  with check option;
+create view v2 as
+  select distinct a from t
+  with check option;
+create view v3 as
+  select count(*) from t having count(*) > 0
+  with check option;
+create view v4 as
+  select a from t union select b from t
+  with check option;
+create view v5 as
+  with c as (
+    select 1
+  )
+  select a from t
+  with check option;
+create view v6 as
+  select a from t limit 1
+  with check option;
+create view v7 as
+  select count(*) from t
+  with check option;
+create view v8 as
+  select a, row_number() over () from t
+  with check option;
+create view v9 as
+  select a, generate_series(1, 2) from t
+  with check option;
+create view v10 as
+  select t.a from t, t as u
+  with check option;
+create view v11 as
+  select a from mv
+  with check option;
+create view v12 as
+  select a from t tablesample system (1)
+  with check option;
+create view v13 as
+  select 1 as x from t
+  with check option;
+create view v14 as
+  values (1)
+  with check option;
+create view v15 as
+  select 1
+  with check option;
+create view v16 as
+  select a from (select a from t) s
+  with check option;
+
+create view ok1 as
+  select a, b + 1 as c from t
+  with local check option;
+create view ok2 as
+  select * from t where a > 0
+  with cascaded check option;
+create view ok3 as
+  select a from t order by a
+  with check option;
+"#), @"
+    error: `with check option` is only supported on automatically updatable views
+       ╭▸ 
+    11 │   with check option;
+       │   ━━━━━━━━━━━━━━━━━
+       │
+       ╰ note: views containing `group by` are not automatically updatable
+    error: `with check option` is only supported on automatically updatable views
+       ╭▸ 
+    14 │   with check option;
+       │   ━━━━━━━━━━━━━━━━━
+       │
+       ╰ note: views containing `distinct` are not automatically updatable
+    error: `with check option` is only supported on automatically updatable views
+       ╭▸ 
+    17 │   with check option;
+       │   ━━━━━━━━━━━━━━━━━
+       │
+       ╰ note: views containing `having` are not automatically updatable
+    error: `with check option` is only supported on automatically updatable views
+       ╭▸ 
+    20 │   with check option;
+       │   ━━━━━━━━━━━━━━━━━
+       │
+       ╰ note: views containing `union`, `intersect`, or `except` are not automatically updatable
+    error: `with check option` is only supported on automatically updatable views
+       ╭▸ 
+    26 │   with check option;
+       │   ━━━━━━━━━━━━━━━━━
+       │
+       ╰ note: views containing `with` are not automatically updatable
+    error: `with check option` is only supported on automatically updatable views
+       ╭▸ 
+    29 │   with check option;
+       │   ━━━━━━━━━━━━━━━━━
+       │
+       ╰ note: views containing `limit` or `offset` are not automatically updatable
+    error: `with check option` is only supported on automatically updatable views
+       ╭▸ 
+    32 │   with check option;
+       │   ━━━━━━━━━━━━━━━━━
+       │
+       ╰ note: views that return aggregate functions are not automatically updatable
+    error: `with check option` is only supported on automatically updatable views
+       ╭▸ 
+    35 │   with check option;
+       │   ━━━━━━━━━━━━━━━━━
+       │
+       ╰ note: views that return window functions are not automatically updatable
+    error: `with check option` is only supported on automatically updatable views
+       ╭▸ 
+    38 │   with check option;
+       │   ━━━━━━━━━━━━━━━━━
+       │
+       ╰ note: views that return set-returning functions are not automatically updatable
+    error: `with check option` is only supported on automatically updatable views
+       ╭▸ 
+    41 │   with check option;
+       │   ━━━━━━━━━━━━━━━━━
+       │
+       ╰ note: views that do not select from a single table or view are not automatically updatable
+    error: `with check option` is only supported on automatically updatable views
+       ╭▸ 
+    44 │   with check option;
+       │   ━━━━━━━━━━━━━━━━━
+       │
+       ╰ note: views that do not select from a single table or view are not automatically updatable
+    error: `with check option` is only supported on automatically updatable views
+       ╭▸ 
+    47 │   with check option;
+       │   ━━━━━━━━━━━━━━━━━
+       │
+       ╰ note: views containing `tablesample` are not automatically updatable
+    error: `with check option` is only supported on automatically updatable views
+       ╭▸ 
+    50 │   with check option;
+       │   ━━━━━━━━━━━━━━━━━
+       │
+       ╰ note: views that have no updatable columns are not automatically updatable
+    error: `with check option` is only supported on automatically updatable views
+       ╭▸ 
+    53 │   with check option;
+       │   ━━━━━━━━━━━━━━━━━
+       │
+       ╰ note: views that do not select from a single table or view are not automatically updatable
+    error: `with check option` is only supported on automatically updatable views
+       ╭▸ 
+    56 │   with check option;
+       │   ━━━━━━━━━━━━━━━━━
+       │
+       ╰ note: views that do not select from a single table or view are not automatically updatable
+    error: `with check option` is only supported on automatically updatable views
+       ╭▸ 
+    59 │   with check option;
+       │   ━━━━━━━━━━━━━━━━━
+       │
+       ╰ note: views that do not select from a single table or view are not automatically updatable
+    ");
+}

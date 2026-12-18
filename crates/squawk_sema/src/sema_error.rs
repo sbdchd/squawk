@@ -961,6 +961,9 @@ pub(crate) enum SemaError {
         from: ColumnTypeName,
         to: ColumnTypeName,
     },
+    CheckOptionNotUpdatable {
+        reason: ViewNotUpdatable,
+    },
     ViewColumnCollationChanged {
         column: Name,
         from: Name,
@@ -1108,6 +1111,61 @@ impl Comparison {
             Comparison::In => "`in` compares each element using `=`",
             Comparison::NotIn => "`not in` compares each element using `<>`",
             Comparison::Using => "`using` compares the joined columns using `=`",
+        }
+    }
+}
+
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub(crate) enum ViewNotUpdatable {
+    Distinct,
+    GroupBy,
+    Having,
+    SetOp,
+    With,
+    LimitOffset,
+    Aggregate,
+    WindowFn,
+    SetReturning,
+    NotSingleRelation,
+    Tablesample,
+    NoUpdatableColumns,
+}
+
+impl ViewNotUpdatable {
+    fn note(self) -> &'static str {
+        match self {
+            ViewNotUpdatable::Distinct => {
+                "views containing `distinct` are not automatically updatable"
+            }
+            ViewNotUpdatable::GroupBy => {
+                "views containing `group by` are not automatically updatable"
+            }
+            ViewNotUpdatable::Having => "views containing `having` are not automatically updatable",
+            ViewNotUpdatable::SetOp => {
+                "views containing `union`, `intersect`, or `except` are not automatically updatable"
+            }
+            ViewNotUpdatable::With => "views containing `with` are not automatically updatable",
+            ViewNotUpdatable::LimitOffset => {
+                "views containing `limit` or `offset` are not automatically updatable"
+            }
+            ViewNotUpdatable::Aggregate => {
+                "views that return aggregate functions are not automatically updatable"
+            }
+            ViewNotUpdatable::WindowFn => {
+                "views that return window functions are not automatically updatable"
+            }
+            ViewNotUpdatable::SetReturning => {
+                "views that return set-returning functions are not automatically updatable"
+            }
+            ViewNotUpdatable::NotSingleRelation => {
+                "views that do not select from a single table or view are not automatically updatable"
+            }
+            ViewNotUpdatable::Tablesample => {
+                "views containing `tablesample` are not automatically updatable"
+            }
+            ViewNotUpdatable::NoUpdatableColumns => {
+                "views that have no updatable columns are not automatically updatable"
+            }
         }
     }
 }
@@ -1809,6 +1867,7 @@ impl SemaError {
             SemaError::MisplacedColumnReference { .. } => DiagnosticKind::InvalidColumnReference,
             SemaError::EmptyArrayType { .. } => DiagnosticKind::IndeterminateType,
             SemaError::MisplacedSubquery { .. }
+            | SemaError::CheckOptionNotUpdatable { .. }
             | SemaError::UnnestColumnDefList
             | SemaError::TransitionRowVariable { .. } => DiagnosticKind::FeatureNotSupported,
             SemaError::GeneratedColumnReference { .. } => DiagnosticKind::InvalidColumnReference,
@@ -2937,6 +2996,7 @@ impl SemaError {
                     format!("`{column}` is a generated column")
                 })
             }
+            SemaError::CheckOptionNotUpdatable { reason } => Cow::Borrowed(reason.note()),
             SemaError::PseudoTypeColumn { .. } => Cow::Borrowed(
                 "pseudo-types can only be used for function arguments and return types",
             ),
@@ -3970,6 +4030,9 @@ impl fmt::Display for ErrorMessage<'_> {
                 n(column),
                 self.column_ty(from),
                 self.column_ty(to)
+            ),
+            SemaError::CheckOptionNotUpdatable { .. } => f.write_str(
+                "`with check option` is only supported on automatically updatable views",
             ),
             SemaError::ViewColumnCollationChanged { column, from, to } => write!(
                 f,
