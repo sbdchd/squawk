@@ -69,23 +69,23 @@ pub(crate) enum OperandName {
 }
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
-pub(crate) enum OperatorReplacement {
+pub(crate) enum OpReplacement {
     Concat,
     Equals,
 }
 
-impl OperatorReplacement {
+impl OpReplacement {
     pub(crate) fn text(self) -> &'static str {
         match self {
-            OperatorReplacement::Concat => "||",
-            OperatorReplacement::Equals => "=",
+            OpReplacement::Concat => "||",
+            OpReplacement::Equals => "=",
         }
     }
 
     fn message(self) -> &'static str {
         match self {
-            OperatorReplacement::Concat => "use `||` to concatenate strings",
-            OperatorReplacement::Equals => "use `=` to compare for equality",
+            OpReplacement::Concat => "use `||` to concatenate strings",
+            OpReplacement::Equals => "use `=` to compare for equality",
         }
     }
 }
@@ -115,15 +115,50 @@ pub(crate) enum ArgLabel {
 }
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
-pub(crate) struct MissingEquality {
+pub(crate) struct MissingOpType {
     pub(crate) ty: TyName,
-    pub(crate) field: Option<MissingEqualityField>,
+    pub(crate) field: Option<MissingOpField>,
 }
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
-pub(crate) struct MissingEqualityField {
+pub(crate) struct MissingOpField {
     pub(crate) name: Name,
     pub(crate) owner: TyName,
+}
+
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub(crate) enum OpNeed {
+    Equality,
+    Ordering,
+}
+
+impl fmt::Display for OpNeed {
+    fn fmt(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {
+        f.write_str(match self {
+            OpNeed::Equality => "equality",
+            OpNeed::Ordering => "ordering",
+        })
+    }
+}
+
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub(crate) enum OpClause {
+    GroupBy,
+    Distinct,
+    PartitionBy,
+    SetOp(CompoundOp),
+    OrderBy,
+}
+
+impl OpClause {
+    pub(crate) fn need(self) -> OpNeed {
+        match self {
+            OpClause::GroupBy | OpClause::Distinct | OpClause::PartitionBy | OpClause::SetOp(_) => {
+                OpNeed::Equality
+            }
+            OpClause::OrderBy => OpNeed::Ordering,
+        }
+    }
 }
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
@@ -624,7 +659,7 @@ pub(crate) enum SemaError {
         lookup: LookupKind,
         ambiguous: bool,
         candidates: Option<ErrorCandidates>,
-        replacement: Option<OperatorReplacement>,
+        replacement: Option<OpReplacement>,
     },
     InvalidEnumValue {
         ty: Name,
@@ -856,9 +891,10 @@ pub(crate) enum SemaError {
     NonIntegerConstant {
         clause: OutputClause,
     },
-    MissingGroupingEquality {
+    MissingOp {
+        clause: OpClause,
         ty: TyName,
-        missing: MissingEquality,
+        missing: MissingOpType,
     },
     MissingArrayType {
         ty: TyName,
@@ -2100,7 +2136,7 @@ impl SemaError {
             SemaError::InvalidOrdinal { .. } | SemaError::NonIntegerConstant { .. } => {
                 DiagnosticKind::InvalidOrdinal
             }
-            SemaError::MissingGroupingEquality { .. } => DiagnosticKind::TypeMismatch,
+            SemaError::MissingOp { .. } => DiagnosticKind::TypeMismatch,
             SemaError::MissingArrayType { .. } => DiagnosticKind::MissingArrayType,
             SemaError::PolymorphicDefaultTypeMismatch { .. } => DiagnosticKind::TypeMismatch,
             SemaError::NoDefaultOperatorClass { .. } => DiagnosticKind::MissingDefaultOperatorClass,
@@ -3157,17 +3193,23 @@ impl SemaError {
                 "the select list has {available} {}",
                 plural_columns(available)
             )),
-            SemaError::MissingGroupingEquality {
-                missing: MissingEquality { ty, field },
+            SemaError::MissingOp {
+                clause,
+                missing: MissingOpType { ty, field },
                 ..
             } => Cow::Owned(match field {
-                Some(MissingEqualityField { name, owner }) => format!(
-                    "field `{}` of type `{}` has type `{}`, which has no equality operator",
+                Some(MissingOpField { name, owner }) => format!(
+                    "field `{}` of type `{}` has type `{}`, which has no {} operator",
                     names.resolve(name),
                     message.ty(owner),
-                    message.ty(ty)
+                    message.ty(ty),
+                    clause.need()
                 ),
-                None => format!("type `{}` has no equality operator", message.ty(ty)),
+                None => format!(
+                    "type `{}` has no {} operator",
+                    message.ty(ty),
+                    clause.need()
+                ),
             }),
             _ => return vec![],
         };
@@ -4471,9 +4513,19 @@ impl fmt::Display for ErrorMessage<'_> {
                 "access method `{}` does not support unique indexes",
                 n(access_method)
             ),
-            SemaError::MissingGroupingEquality { ty, .. } => {
-                write!(f, "cannot group by type `{}`", self.ty(ty))
-            }
+            SemaError::MissingOp { clause, ty, .. } => match clause {
+                OpClause::GroupBy => write!(f, "cannot group by type `{}`", self.ty(ty)),
+                OpClause::Distinct => {
+                    write!(f, "cannot use `distinct` with type `{}`", self.ty(ty))
+                }
+                OpClause::PartitionBy => {
+                    write!(f, "cannot partition by type `{}`", self.ty(ty))
+                }
+                OpClause::SetOp(op) => {
+                    write!(f, "cannot use `{op}` with type `{}`", self.ty(ty))
+                }
+                OpClause::OrderBy => write!(f, "cannot order by type `{}`", self.ty(ty)),
+            },
             SemaError::InvalidOrdinal {
                 clause, position, ..
             } => {

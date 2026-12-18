@@ -77,11 +77,11 @@ use crate::{
         DefaultChange, DirectArgs, DocumentTest, DomainConstraint, DropRelation, ErrorArg,
         ErrorArgs, ErrorCandidate, ErrorCandidates, ErrorParam, ErrorReturnType, ForeignKeyPair,
         GeneratedKind, IndexOwner, LenError, LenUnit, LockStrength, LockedSource, LockingConflict,
-        LookupKind, MissingEquality, MissingEqualityField, NumericOverflow, ObjectKind,
-        OperandName, OperatorReplacement, OrdinalityColumnDefListFix, OutsideSearchPath,
-        Quantifier, RowParens, SemaError, SetReturningConstruct, Similar, SimilarColumn,
-        SimilarType, TriggerFunctionKind, TruncateCascade, UniqueKind, ViewColumnRename,
-        ViewNotUpdatable, WindowClause,
+        LookupKind, MissingOpField, MissingOpType, NumericOverflow, ObjectKind, OpClause, OpNeed,
+        OpReplacement, OperandName, OrdinalityColumnDefListFix, OutsideSearchPath, Quantifier,
+        RowParens, SemaError, SetReturningConstruct, Similar, SimilarColumn, SimilarType,
+        TriggerFunctionKind, TruncateCascade, UniqueKind, ViewColumnRename, ViewNotUpdatable,
+        WindowClause,
     },
     semantic_index::{ColumnsVersion, IndexData, NameVersion, ObjectName, ObjectNameVersion},
 };
@@ -94,38 +94,42 @@ use crate::{
 };
 
 #[derive(Clone, Copy)]
-enum GroupingEquality {
+enum OpSupport {
     Supported,
-    Missing(MissingGroupingEquality),
+    Missing(MissingSupport),
     Unknown,
 }
 
 #[derive(Clone, Copy)]
-struct MissingGroupingEquality {
+struct MissingSupport {
     ty: Ty,
-    field: Option<MissingGroupingField>,
+    field: Option<MissingSupportField>,
 }
 
 #[derive(Clone, Copy)]
-struct MissingGroupingField {
+struct MissingSupportField {
     name: Name,
     owner: Ty,
 }
 
 #[derive(Clone, Copy)]
-enum OperatorStrategy {
+enum OpStrategy {
+    BtreeLess,
     BtreeEqual,
     HashEqual,
 }
 
-impl OperatorStrategy {
-    fn equality() -> [Self; 2] {
-        [Self::BtreeEqual, Self::HashEqual]
+impl OpStrategy {
+    fn for_need(need: OpNeed) -> &'static [Self] {
+        match need {
+            OpNeed::Equality => &[Self::BtreeEqual, Self::HashEqual],
+            OpNeed::Ordering => &[Self::BtreeLess],
+        }
     }
 
     fn access_method(self) -> BuiltinAm {
         match self {
-            Self::BtreeEqual => BuiltinAm::Btree,
+            Self::BtreeLess | Self::BtreeEqual => BuiltinAm::Btree,
             Self::HashEqual => BuiltinAm::Hash,
         }
     }
@@ -133,6 +137,7 @@ impl OperatorStrategy {
     fn number(self) -> u16 {
         // https://github.com/postgres/postgres/blob/master/src/include/access/stratnum.h
         match self {
+            Self::BtreeLess => 1,
             Self::BtreeEqual => 3,
             Self::HashEqual => 1,
         }
@@ -16666,6 +16671,11 @@ impl Lowerer {
         let distinct_on = distinct
             .as_ref()
             .and_then(|distinct| distinct.distinct_on());
+        let target_range = parts
+            .select_clause
+            .as_ref()
+            .and_then(|select_clause| select_clause.target_list())
+            .map(|list| list.syntax().text_range());
         let columns = self.lower_target_list(
             id,
             parts
@@ -16675,7 +16685,32 @@ impl Lowerer {
         );
         self.index.queries[id].columns = columns;
         for expr in distinct_on.iter().flat_map(ast::DistinctOn::exprs) {
-            self.lower_expr_with_outputs(&expr, &columns, OutputClause::DistinctOn);
+            if let Some(ty) =
+                self.lower_expr_with_outputs(&expr, &columns, OutputClause::DistinctOn)
+            {
+                self.check_op_support(ty, OpClause::Distinct, expr.syntax());
+            }
+        }
+        if let Some(distinct) = &distinct
+            && distinct_on.is_none()
+        {
+            for column in columns.range {
+                let Column { ty, ptr, .. } = self.index.columns[column];
+                let Some(ty) = ty else {
+                    continue;
+                };
+                let Some(error) = self.missing_op_error(ty, OpClause::Distinct) else {
+                    continue;
+                };
+                let in_targets = ptr.file_id == self.file_id
+                    && target_range
+                        .is_some_and(|range| range.contains_range(ptr.value.text_range()));
+                if in_targets {
+                    self.push_error_ptr(ptr, error);
+                } else {
+                    self.push_error(distinct.syntax(), error);
+                }
+            }
         }
 
         if let Some(expr) = parts.where_clause.and_then(|clause| clause.expr()) {
@@ -16777,6 +16812,8 @@ impl Lowerer {
                 {
                     self.check_recursive_cte_types(cte, lhs, &lhs_node, resolved);
                     columns = Some(self.index.queries[lhs].columns);
+                } else if let Some(resolved) = columns {
+                    self.check_compound_equality(compound, resolved);
                 }
             }
         }
@@ -16788,6 +16825,29 @@ impl Lowerer {
         self.lower_tail_clauses_for_outputs(id, compound.tail_clauses());
         self.ctes.truncate(mark);
         id
+    }
+
+    fn check_compound_equality(&mut self, compound: &ast::CompoundSelect, columns: Columns) {
+        let Some(op) = compound.op() else {
+            return;
+        };
+        let all_or_distinct = match &op {
+            ast::CompoundOp::Union(union) => union.all_or_distinct(),
+            ast::CompoundOp::Intersect(intersect) => intersect.all_or_distinct(),
+            ast::CompoundOp::Except(except) => except.all_or_distinct(),
+        };
+        if let Some(ast::AllOrDistinct::All(_)) = all_or_distinct {
+            return;
+        }
+        let clause = OpClause::SetOp(op.clone().into());
+        for column in columns.range {
+            if let Some(ty) = self.index.columns[column].ty
+                && let Some(error) = self.missing_op_error(ty, clause)
+            {
+                self.push_error(op.syntax(), error);
+                return;
+            }
+        }
     }
 
     fn check_compound_arity(
@@ -24882,7 +24942,7 @@ impl Lowerer {
                 lookup: LookupKind::Call,
                 ambiguous,
                 candidates,
-                replacement: self.operator_replacement(schema, name, left, right),
+                replacement: self.op_replacement(schema, name, left, right),
             };
             return Err(error);
         }
@@ -25088,13 +25148,13 @@ impl Lowerer {
             .value
     }
 
-    fn operator_replacement(
+    fn op_replacement(
         &self,
         schema: Option<Name>,
         name: Name,
         left: Option<ArgType>,
         right: Option<ArgType>,
-    ) -> Option<OperatorReplacement> {
+    ) -> Option<OpReplacement> {
         let (None, Some(left), Some(right)) = (schema, left, right) else {
             return None;
         };
@@ -25104,9 +25164,9 @@ impl Lowerer {
                 if !overloads.is_string(left) && !overloads.is_string(right) {
                     return None;
                 }
-                OperatorReplacement::Concat
+                OpReplacement::Concat
             }
-            "==" => OperatorReplacement::Equals,
+            "==" => OpReplacement::Equals,
             _ => return None,
         };
         let name = self.index.names.lookup(replacement.text())?;
@@ -25723,13 +25783,13 @@ impl Lowerer {
     }
 
     fn family_has_equality(&self, family: OperatorFamilyId, left: Ty, right: Ty) -> bool {
-        self.family_has_operator(family, OperatorStrategy::BtreeEqual, left, right)
+        self.family_has_operator(family, OpStrategy::BtreeEqual, left, right)
     }
 
     fn family_has_operator(
         &self,
         family: OperatorFamilyId,
-        strategy: OperatorStrategy,
+        strategy: OpStrategy,
         left: Ty,
         right: Ty,
     ) -> bool {
@@ -27320,7 +27380,9 @@ impl Lowerer {
                     .flat_map(|list| list.sort_bys())
                 {
                     if let Some(expr) = sort_by.expr() {
-                        self.lower_expr_with_outputs(&expr, outputs, OutputClause::OrderBy);
+                        let ty =
+                            self.lower_expr_with_outputs(&expr, outputs, OutputClause::OrderBy);
+                        self.check_sort_by(&sort_by, &expr, ty);
                     }
                 }
             }
@@ -28126,96 +28188,126 @@ impl Lowerer {
             .into_iter()
             .flat_map(|list| list.sort_bys())
         {
-            self.lower_exprs(sort_by.expr());
+            self.lower_sort_by(&sort_by);
         }
     }
 
-    fn grouping_equality(&self, ty: Ty) -> GroupingEquality {
-        self.grouping_equality_inner(ty, &mut SmallVec::new())
+    fn op_support(&self, ty: Ty, need: OpNeed) -> OpSupport {
+        self.op_support_inner(ty, need, &mut SmallVec::new())
     }
 
-    fn grouping_equality_inner(
+    fn op_support_inner(
         &self,
         ty: Ty,
+        need: OpNeed,
         visiting: &mut SmallVec<[Ty; 8]>,
-    ) -> GroupingEquality {
+    ) -> OpSupport {
         let Some(ty) = self.index.base_type(ty) else {
-            return GroupingEquality::Unknown;
+            return OpSupport::Unknown;
         };
         if visiting.contains(&ty) {
-            return GroupingEquality::Unknown;
+            return OpSupport::Unknown;
         }
         visiting.push(ty);
-        let equality = self.type_grouping_equality(ty, visiting);
+        let support = self.type_op_support(ty, need, visiting);
         visiting.pop();
-        equality
+        support
     }
 
-    fn type_grouping_equality(&self, ty: Ty, visiting: &mut SmallVec<[Ty; 8]>) -> GroupingEquality {
-        let mut equality = GroupingEquality::Missing(MissingGroupingEquality { ty, field: None });
-        for strategy in OperatorStrategy::equality() {
+    fn type_op_support(&self, ty: Ty, need: OpNeed, visiting: &mut SmallVec<[Ty; 8]>) -> OpSupport {
+        let mut support = OpSupport::Missing(MissingSupport { ty, field: None });
+        for &strategy in OpStrategy::for_need(need) {
             let Some(access_method) = self.builtin_am(strategy.access_method()) else {
-                equality = GroupingEquality::Unknown;
+                support = OpSupport::Unknown;
                 continue;
             };
             match self.default_operator_class(access_method, ty) {
                 DefaultClass::Found(class) => {
                     let class = &self.index.operator_classes[class];
                     let (Some(input), Some(family)) = (class.ty, class.family) else {
-                        equality = GroupingEquality::Unknown;
+                        support = OpSupport::Unknown;
                         continue;
                     };
                     if self.family_has_operator(family, strategy, input, input) {
                         if self.overloads().is_pseudo(input)
                             && let Some(element) = self.index.element_type(ty)
                         {
-                            return self.grouping_equality_inner(element, visiting);
+                            return self.op_support_inner(element, need, visiting);
                         }
                         if self.overloads().is_record_pseudo(input)
                             && let Some(columns) = self.ty_columns(ty)
                         {
-                            return self.columns_grouping_equality(ty, columns, visiting);
+                            return self.columns_op_support(ty, columns, need, visiting);
                         }
-                        return GroupingEquality::Supported;
+                        return OpSupport::Supported;
                     }
                 }
-                DefaultClass::Unknown => equality = GroupingEquality::Unknown,
+                DefaultClass::Unknown => support = OpSupport::Unknown,
                 DefaultClass::Missing => {}
             }
         }
-        equality
+        support
     }
 
-    fn columns_grouping_equality(
+    fn columns_op_support(
         &self,
         owner: Ty,
         columns: &Columns,
+        need: OpNeed,
         visiting: &mut SmallVec<[Ty; 8]>,
-    ) -> GroupingEquality {
-        let mut equality = if columns.complete {
-            GroupingEquality::Supported
+    ) -> OpSupport {
+        let mut support = if columns.complete {
+            OpSupport::Supported
         } else {
-            GroupingEquality::Unknown
+            OpSupport::Unknown
         };
         for column in columns.range {
             let column = &self.index.columns[column];
             let Some(ty) = column.ty else {
-                equality = GroupingEquality::Unknown;
+                support = OpSupport::Unknown;
                 continue;
             };
-            match self.grouping_equality_inner(ty, visiting) {
-                GroupingEquality::Missing(MissingGroupingEquality { ty, field: None }) => {
-                    return GroupingEquality::Missing(MissingGroupingEquality {
+            match self.op_support_inner(ty, need, visiting) {
+                OpSupport::Missing(MissingSupport { ty, field: None }) => {
+                    return OpSupport::Missing(MissingSupport {
                         ty,
-                        field: column.name.map(|name| MissingGroupingField { name, owner }),
+                        field: column.name.map(|name| MissingSupportField { name, owner }),
                     });
                 }
-                missing @ GroupingEquality::Missing(_) => return missing,
-                GroupingEquality::Unknown => equality = GroupingEquality::Unknown,
-                GroupingEquality::Supported => {}
+                missing @ OpSupport::Missing(_) => return missing,
+                OpSupport::Unknown => support = OpSupport::Unknown,
+                OpSupport::Supported => {}
             }
         }
-        equality
+        support
+    }
+
+    fn missing_op_error(&mut self, ty: Ty, clause: OpClause) -> Option<SemaError> {
+        if Some(ty) == self.builtin_ty(BuiltinTy::Unknown) {
+            return None;
+        }
+        let OpSupport::Missing(MissingSupport { ty: missing, field }) =
+            self.op_support(ty, clause.need())
+        else {
+            return None;
+        };
+        Some(SemaError::MissingOp {
+            clause,
+            ty: self.index.ty_name(ty),
+            missing: MissingOpType {
+                ty: self.index.ty_name(missing),
+                field: field.map(|MissingSupportField { name, owner }| MissingOpField {
+                    name,
+                    owner: self.index.ty_name(owner),
+                }),
+            },
+        })
+    }
+
+    fn check_op_support(&mut self, ty: Ty, clause: OpClause, node: &SyntaxNode) {
+        if let Some(error) = self.missing_op_error(ty, clause) {
+            self.push_error(node, error);
+        }
     }
 
     fn lower_grouping_expr(&mut self, expr: &ast::Expr, outputs: &Columns) {
@@ -28227,25 +28319,23 @@ impl Lowerer {
             }
             return;
         }
-        if let Some(ty) = self.lower_expr_with_outputs(expr, outputs, OutputClause::GroupBy)
-            && let GroupingEquality::Missing(MissingGroupingEquality { ty: missing, field }) =
-                self.grouping_equality(ty)
+        if let Some(ty) = self.lower_expr_with_outputs(expr, outputs, OutputClause::GroupBy) {
+            self.check_op_support(ty, OpClause::GroupBy, expr.syntax());
+        }
+    }
+
+    fn lower_sort_by(&mut self, sort_by: &ast::SortBy) -> Option<Ty> {
+        let expr = sort_by.expr()?;
+        let ty = self.lower_expr(&expr);
+        self.check_sort_by(sort_by, &expr, ty);
+        ty
+    }
+
+    fn check_sort_by(&mut self, sort_by: &ast::SortBy, expr: &ast::Expr, ty: Option<Ty>) {
+        if let Some(ty) = ty
+            && !matches!(sort_by.sort_order(), Some(ast::SortOrder::SortUsing(_)))
         {
-            self.push_error(
-                expr.syntax(),
-                SemaError::MissingGroupingEquality {
-                    ty: self.index.ty_name(ty),
-                    missing: MissingEquality {
-                        ty: self.index.ty_name(missing),
-                        field: field.map(|MissingGroupingField { name, owner }| {
-                            MissingEqualityField {
-                                name,
-                                owner: self.index.ty_name(owner),
-                            }
-                        }),
-                    },
-                },
-            );
+            self.check_op_support(ty, OpClause::OrderBy, expr.syntax());
         }
     }
 
@@ -28450,8 +28540,14 @@ impl Lowerer {
             clauses.order_by |= base_clauses.order_by;
         }
         let order_by_ty = self.with_expr_context(ExprContext::WindowDefinition, |this| {
-            if let Some(partition_by) = window_spec.partition_by_clause() {
-                this.lower_exprs(partition_by.exprs());
+            for expr in window_spec
+                .partition_by_clause()
+                .iter()
+                .flat_map(|partition_by| partition_by.exprs())
+            {
+                if let Some(ty) = this.lower_expr(&expr) {
+                    this.check_op_support(ty, OpClause::PartitionBy, expr.syntax());
+                }
             }
             this.lower_window_order_by(window_spec.order_by_clause())
         });
@@ -28493,11 +28589,11 @@ impl Lowerer {
             .into_iter()
             .flat_map(|list| list.sort_bys());
         let first = sort_bys.next()?;
-        let ty = first.expr().and_then(|expr| self.lower_expr(&expr));
+        let ty = self.lower_sort_by(&first);
         let mut single = true;
         for sort_by in sort_bys {
             single = false;
-            self.lower_exprs(sort_by.expr());
+            self.lower_sort_by(&sort_by);
         }
         ty.filter(|_| single)
     }

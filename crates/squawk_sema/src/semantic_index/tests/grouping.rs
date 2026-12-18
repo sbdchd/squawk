@@ -375,3 +375,143 @@ select a, count(*) from t group by a;
 select distinct on (1) count(*) from t order by 1;
 "), @"no diagnostics");
 }
+
+#[test]
+fn missing_equality_and_ordering_operators() {
+    assert_snapshot!(check(r#"
+create table t (
+  a json,
+  b int,
+  c box,
+  d json[],
+  p point
+);
+create type pr as (
+  x int,
+  j json
+);
+create table r (v pr);
+
+select distinct a from t;
+select distinct on (a) a from t;
+select distinct c, d from t;
+select distinct * from r;
+select a from t union select a from t;
+select b, a from t intersect select b, a from t;
+select a from t except distinct select a from t;
+select count(*) over (partition by a) from t;
+select count(*) over (order by a) from t;
+select a from t order by a;
+select b from t order by a desc;
+select a from t order by 1;
+select v from r order by v;
+select p from t order by p nulls first;
+select array_agg(a order by a) from t;
+
+select distinct on (b) a from t order by b;
+select a from t union all select a from t;
+select a from t order by a using <;
+select distinct b, 'x' from t;
+select 'a' as x order by x;
+select 'a' union select 'b';
+select distinct array[b] from t order by 1;
+select (b, b) from t order by 1;
+"#), @"
+    error: cannot use `distinct` with type `json`
+       ╭▸ 
+    15 │ select distinct a from t;
+       │                 ━
+       │
+       ╰ note: type `json` has no equality operator
+    error: cannot use `distinct` with type `json`
+       ╭▸ 
+    16 │ select distinct on (a) a from t;
+       │                     ━
+       │
+       ╰ note: type `json` has no equality operator
+    error: cannot use `distinct` with type `box`
+       ╭▸ 
+    17 │ select distinct c, d from t;
+       │                 ━
+       │
+       ╰ note: type `box` has no equality operator
+    error: cannot use `distinct` with type `json[]`
+       ╭▸ 
+    17 │ select distinct c, d from t;
+       │                    ━
+       │
+       ╰ note: type `json` has no equality operator
+    error: cannot use `distinct` with type `pr`
+       ╭▸ 
+    18 │ select distinct * from r;
+       │        ━━━━━━━━
+       │
+       ╰ note: field `j` of type `pr` has type `json`, which has no equality operator
+    error: cannot use `union` with type `json`
+       ╭▸ 
+    19 │ select a from t union select a from t;
+       │                 ━━━━━
+       │
+       ╰ note: type `json` has no equality operator
+    error: cannot use `intersect` with type `json`
+       ╭▸ 
+    20 │ select b, a from t intersect select b, a from t;
+       │                    ━━━━━━━━━
+       │
+       ╰ note: type `json` has no equality operator
+    error: cannot use `except` with type `json`
+       ╭▸ 
+    21 │ select a from t except distinct select a from t;
+       │                 ━━━━━━━━━━━━━━━
+       │
+       ╰ note: type `json` has no equality operator
+    error: cannot partition by type `json`
+       ╭▸ 
+    22 │ select count(*) over (partition by a) from t;
+       │                                    ━
+       │
+       ╰ note: type `json` has no equality operator
+    error: cannot order by type `json`
+       ╭▸ 
+    23 │ select count(*) over (order by a) from t;
+       │                                ━
+       │
+       ╰ note: type `json` has no ordering operator
+    error: cannot order by type `json`
+       ╭▸ 
+    24 │ select a from t order by a;
+       │                          ━
+       │
+       ╰ note: type `json` has no ordering operator
+    error: cannot order by type `json`
+       ╭▸ 
+    25 │ select b from t order by a desc;
+       │                          ━
+       │
+       ╰ note: type `json` has no ordering operator
+    error: cannot order by type `json`
+       ╭▸ 
+    26 │ select a from t order by 1;
+       │                          ━
+       │
+       ╰ note: type `json` has no ordering operator
+    error: cannot order by type `pr`
+       ╭▸ 
+    27 │ select v from r order by v;
+       │                          ━
+       │
+       ╰ note: field `j` of type `pr` has type `json`, which has no ordering operator
+    error: cannot order by type `point`
+       ╭▸ 
+    28 │ select p from t order by p nulls first;
+       │                          ━
+       │
+       ╰ note: type `point` has no ordering operator
+    error: cannot order by type `json`
+       ╭▸ 
+    29 │ select array_agg(a order by a) from t;
+       │                             ━
+       │
+       ╰ note: type `json` has no ordering operator
+    ");
+}
