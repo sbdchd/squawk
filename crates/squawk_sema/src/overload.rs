@@ -1684,6 +1684,14 @@ impl<'a> Overloads<'a> {
         matches!(self.pseudo(ty), Some(Pseudo::Record))
     }
 
+    pub(crate) fn is_range_pseudo(&self, ty: Ty) -> bool {
+        matches!(self.pseudo(ty), Some(Pseudo::AnyRange))
+    }
+
+    pub(crate) fn is_multirange_pseudo(&self, ty: Ty) -> bool {
+        matches!(self.pseudo(ty), Some(Pseudo::AnyMultirange))
+    }
+
     pub(crate) fn is_preferred_in_category(&self, ty: Ty, category_of: Ty) -> bool {
         self.is_preferred(ty) && self.category(ty) == self.category(category_of)
     }

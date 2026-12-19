@@ -130,6 +130,7 @@ pub(crate) struct MissingOpField {
 pub(crate) enum OpNeed {
     Equality,
     Ordering,
+    Hashing,
 }
 
 impl fmt::Display for OpNeed {
@@ -137,6 +138,7 @@ impl fmt::Display for OpNeed {
         f.write_str(match self {
             OpNeed::Equality => "equality",
             OpNeed::Ordering => "ordering",
+            OpNeed::Hashing => "hashable equality",
         })
     }
 }
@@ -148,6 +150,7 @@ pub(crate) enum OpClause {
     PartitionBy,
     SetOp(CompoundOp),
     OrderBy,
+    RecursiveUnion,
 }
 
 impl OpClause {
@@ -157,6 +160,7 @@ impl OpClause {
                 OpNeed::Equality
             }
             OpClause::OrderBy => OpNeed::Ordering,
+            OpClause::RecursiveUnion => OpNeed::Hashing,
         }
     }
 }
@@ -4557,6 +4561,13 @@ impl fmt::Display for ErrorMessage<'_> {
                     write!(f, "cannot use `{op}` with type `{}`", self.ty(ty))
                 }
                 OpClause::OrderBy => write!(f, "cannot order by type `{}`", self.ty(ty)),
+                OpClause::RecursiveUnion => {
+                    write!(
+                        f,
+                        "cannot use type `{}` in a recursive `union`",
+                        self.ty(ty)
+                    )
+                }
             },
             SemaError::InvalidOrdinal {
                 clause, position, ..

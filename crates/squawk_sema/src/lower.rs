@@ -124,6 +124,7 @@ impl OpStrategy {
         match need {
             OpNeed::Equality => &[Self::BtreeEqual, Self::HashEqual],
             OpNeed::Ordering => &[Self::BtreeLess],
+            OpNeed::Hashing => &[Self::HashEqual],
         }
     }
 
@@ -193,6 +194,8 @@ impl Lowerer {
             identity: Setting::new(Identity::default()),
             search_cycle: None,
             search_cycle_columns: FxHashMap::default(),
+            cte_refs: FxHashMap::default(),
+            cte_hash_errors: vec![],
             unexpanded_columns: FxHashMap::default(),
             preparing: false,
             prepared_states: FxHashMap::default(),
@@ -227,6 +230,7 @@ impl Lowerer {
         self.channels.clear();
         for stmt in file.value.stmts() {
             self.lower_stmt(&stmt);
+            self.report_cte_hash_errors();
             self.check_foreign_keys();
             self.stmt.clear();
         }
@@ -547,6 +551,8 @@ pub(crate) struct Lowerer {
     identity: Setting<Identity>,
     search_cycle: Option<SearchCycle>,
     search_cycle_columns: FxHashMap<CteId, usize>,
+    cte_refs: FxHashMap<CteId, u32>,
+    cte_hash_errors: Vec<CteHashError>,
     unexpanded_columns: FxHashMap<SourceId, usize>,
     preparing: bool,
     prepared_states: FxHashMap<Name, PreparedState>,
@@ -775,6 +781,13 @@ struct SearchCycle {
     cte: CteId,
     with_table: ast::WithTable,
     added: Option<IdxRange<Column>>,
+}
+
+struct CteHashError {
+    cte: CteId,
+    self_refs: u32,
+    ptr: InIrFile<SyntaxNodePtr>,
+    error: SemaError,
 }
 
 #[derive(Clone, Copy)]
@@ -16812,10 +16825,23 @@ impl Lowerer {
                 };
                 columns = self.compound_columns(compound, operands);
                 if let Some(RecursiveCte { id: cte, .. }) = recursive_cte
+                    && let Some(&self_refs) = self.cte_refs.get(&cte)
                     && let Some(resolved) = columns
                     && matches!(compound.op(), Some(ast::CompoundOp::Union(_)))
                 {
                     self.check_recursive_cte_types(cte, lhs, &lhs_node, resolved);
+                    if self.check_compound_equality(compound, resolved)
+                        && let Some(op) = compound.op()
+                        && let Some(error) =
+                            self.columns_missing_op(resolved, OpClause::RecursiveUnion)
+                    {
+                        self.cte_hash_errors.push(CteHashError {
+                            cte,
+                            self_refs,
+                            ptr: self.ptr(op.syntax()),
+                            error,
+                        });
+                    }
                     columns = Some(self.index.queries[lhs].columns);
                 } else if let Some(resolved) = columns {
                     self.check_compound_equality(compound, resolved);
@@ -16832,9 +16858,13 @@ impl Lowerer {
         id
     }
 
-    fn check_compound_equality(&mut self, compound: &ast::CompoundSelect, columns: Columns) {
+    fn check_compound_equality(
+        &mut self,
+        compound: &ast::CompoundSelect,
+        columns: Columns,
+    ) -> bool {
         let Some(op) = compound.op() else {
-            return;
+            return false;
         };
         let all_or_distinct = match &op {
             ast::CompoundOp::Union(union) => union.all_or_distinct(),
@@ -16842,17 +16872,32 @@ impl Lowerer {
             ast::CompoundOp::Except(except) => except.all_or_distinct(),
         };
         if let Some(ast::AllOrDistinct::All(_)) = all_or_distinct {
-            return;
+            return false;
         }
         let clause = OpClause::SetOp(op.clone().into());
-        for column in columns.range {
-            if let Some(ty) = self.index.columns[column].ty
-                && let Some(error) = self.missing_op_error(ty, clause)
-            {
-                self.push_error(op.syntax(), error);
-                return;
+        if let Some(error) = self.columns_missing_op(columns, clause) {
+            self.push_error(op.syntax(), error);
+            return false;
+        }
+        true
+    }
+
+    fn columns_missing_op(&mut self, columns: Columns, clause: OpClause) -> Option<SemaError> {
+        columns.range.into_iter().find_map(|column| {
+            let ty = self.index.columns[column].ty?;
+            self.missing_op_error(ty, clause)
+        })
+    }
+
+    fn report_cte_hash_errors(&mut self) {
+        let mut errors = std::mem::take(&mut self.cte_hash_errors);
+        for pending in errors.drain(..) {
+            if self.cte_refs.get(&pending.cte).copied().unwrap_or(0) > pending.self_refs {
+                self.push_error_ptr(pending.ptr, pending.error);
             }
         }
+        self.cte_hash_errors = errors;
+        self.cte_refs.clear();
     }
 
     fn check_compound_arity(
@@ -19858,6 +19903,7 @@ impl Lowerer {
             self.lower_pending_cte(&pending);
         }
         let (kind, resolution, columns) = if let Some(cte) = cte {
+            *self.cte_refs.entry(cte).or_default() += 1;
             (
                 SourceKind::Cte(cte),
                 Resolution::Cte(cte),
@@ -28314,6 +28360,18 @@ impl Lowerer {
                             && let Some(columns) = self.ty_columns(ty)
                         {
                             return self.columns_op_support(ty, columns, need, visiting);
+                        }
+                        if self.overloads().is_range_pseudo(input)
+                            && let Ty::Type(id) = ty
+                            && let Some(subtype) = self.index.types[id].subtype
+                        {
+                            return self.op_support_inner(subtype, need, visiting);
+                        }
+                        if self.overloads().is_multirange_pseudo(input)
+                            && let Ty::Type(id) = ty
+                            && let Some(range) = self.index.types[id].range
+                        {
+                            return self.op_support_inner(Ty::Type(range), need, visiting);
                         }
                         return OpSupport::Supported;
                     }
