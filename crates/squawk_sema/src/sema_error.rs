@@ -69,23 +69,23 @@ pub(crate) enum OperandName {
 }
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
-pub(crate) enum OperatorReplacement {
+pub(crate) enum OpReplacement {
     Concat,
     Equals,
 }
 
-impl OperatorReplacement {
+impl OpReplacement {
     pub(crate) fn text(self) -> &'static str {
         match self {
-            OperatorReplacement::Concat => "||",
-            OperatorReplacement::Equals => "=",
+            OpReplacement::Concat => "||",
+            OpReplacement::Equals => "=",
         }
     }
 
     fn message(self) -> &'static str {
         match self {
-            OperatorReplacement::Concat => "use `||` to concatenate strings",
-            OperatorReplacement::Equals => "use `=` to compare for equality",
+            OpReplacement::Concat => "use `||` to concatenate strings",
+            OpReplacement::Equals => "use `=` to compare for equality",
         }
     }
 }
@@ -115,15 +115,50 @@ pub(crate) enum ArgLabel {
 }
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
-pub(crate) struct MissingEquality {
+pub(crate) struct MissingOpType {
     pub(crate) ty: TyName,
-    pub(crate) field: Option<MissingEqualityField>,
+    pub(crate) field: Option<MissingOpField>,
 }
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
-pub(crate) struct MissingEqualityField {
+pub(crate) struct MissingOpField {
     pub(crate) name: Name,
     pub(crate) owner: TyName,
+}
+
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub(crate) enum OpNeed {
+    Equality,
+    Ordering,
+}
+
+impl fmt::Display for OpNeed {
+    fn fmt(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {
+        f.write_str(match self {
+            OpNeed::Equality => "equality",
+            OpNeed::Ordering => "ordering",
+        })
+    }
+}
+
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub(crate) enum OpClause {
+    GroupBy,
+    Distinct,
+    PartitionBy,
+    SetOp(CompoundOp),
+    OrderBy,
+}
+
+impl OpClause {
+    pub(crate) fn need(self) -> OpNeed {
+        match self {
+            OpClause::GroupBy | OpClause::Distinct | OpClause::PartitionBy | OpClause::SetOp(_) => {
+                OpNeed::Equality
+            }
+            OpClause::OrderBy => OpNeed::Ordering,
+        }
+    }
 }
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
@@ -624,7 +659,7 @@ pub(crate) enum SemaError {
         lookup: LookupKind,
         ambiguous: bool,
         candidates: Option<ErrorCandidates>,
-        replacement: Option<OperatorReplacement>,
+        replacement: Option<OpReplacement>,
     },
     InvalidEnumValue {
         ty: Name,
@@ -657,6 +692,21 @@ pub(crate) enum SemaError {
     InvalidUuidValue {
         value: Name,
     },
+    ValueLen {
+        ty: ColumnTypeName,
+        error: LenError,
+    },
+    InvalidBinaryDigit {
+        digit: Name,
+    },
+    InvalidHexBitDigit {
+        digit: Name,
+    },
+    InvalidByteaHexDigit {
+        digit: Name,
+    },
+    OddHexDigits,
+    InvalidByteaEscape,
     InvalidJsonValue {
         ty: JsonType,
         escape: Option<Name>,
@@ -841,9 +891,10 @@ pub(crate) enum SemaError {
     NonIntegerConstant {
         clause: OutputClause,
     },
-    MissingGroupingEquality {
+    MissingOp {
+        clause: OpClause,
         ty: TyName,
-        missing: MissingEquality,
+        missing: MissingOpType,
     },
     MissingArrayType {
         ty: TyName,
@@ -880,6 +931,7 @@ pub(crate) enum SemaError {
     WindowOverride {
         name: Name,
         clause: WindowClause,
+        removal: TextRange,
     },
     WindowFrameCopy {
         name: Name,
@@ -960,6 +1012,13 @@ pub(crate) enum SemaError {
         column: Name,
         from: ColumnTypeName,
         to: ColumnTypeName,
+    },
+    IndexRequiredBy {
+        index: Name,
+        owner: IndexOwner,
+    },
+    CheckOptionNotUpdatable {
+        reason: ViewNotUpdatable,
     },
     ViewColumnCollationChanged {
         column: Name,
@@ -1108,6 +1167,88 @@ impl Comparison {
             Comparison::In => "`in` compares each element using `=`",
             Comparison::NotIn => "`not in` compares each element using `<>`",
             Comparison::Using => "`using` compares the joined columns using `=`",
+        }
+    }
+}
+
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub(crate) enum LenError {
+    TooLong { len: usize, unit: LenUnit },
+    Mismatch { len: usize },
+}
+
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub(crate) enum LenUnit {
+    Chars,
+    Bits,
+}
+
+impl fmt::Display for LenUnit {
+    fn fmt(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {
+        f.write_str(match self {
+            LenUnit::Chars => "characters",
+            LenUnit::Bits => "bits",
+        })
+    }
+}
+
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub(crate) enum IndexOwner {
+    Constraint { name: Name, table: Name },
+    Index(Name),
+}
+
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub(crate) enum ViewNotUpdatable {
+    Distinct,
+    GroupBy,
+    Having,
+    SetOp,
+    With,
+    LimitOffset,
+    Aggregate,
+    WindowFn,
+    SetReturning,
+    NotSingleRelation,
+    Tablesample,
+    NoUpdatableColumns,
+}
+
+impl ViewNotUpdatable {
+    fn note(self) -> &'static str {
+        match self {
+            ViewNotUpdatable::Distinct => {
+                "views containing `distinct` are not automatically updatable"
+            }
+            ViewNotUpdatable::GroupBy => {
+                "views containing `group by` are not automatically updatable"
+            }
+            ViewNotUpdatable::Having => "views containing `having` are not automatically updatable",
+            ViewNotUpdatable::SetOp => {
+                "views containing `union`, `intersect`, or `except` are not automatically updatable"
+            }
+            ViewNotUpdatable::With => "views containing `with` are not automatically updatable",
+            ViewNotUpdatable::LimitOffset => {
+                "views containing `limit` or `offset` are not automatically updatable"
+            }
+            ViewNotUpdatable::Aggregate => {
+                "views that return aggregate functions are not automatically updatable"
+            }
+            ViewNotUpdatable::WindowFn => {
+                "views that return window functions are not automatically updatable"
+            }
+            ViewNotUpdatable::SetReturning => {
+                "views that return set-returning functions are not automatically updatable"
+            }
+            ViewNotUpdatable::NotSingleRelation => {
+                "views that do not select from a single table or view are not automatically updatable"
+            }
+            ViewNotUpdatable::Tablesample => {
+                "views containing `tablesample` are not automatically updatable"
+            }
+            ViewNotUpdatable::NoUpdatableColumns => {
+                "views that have no updatable columns are not automatically updatable"
+            }
         }
     }
 }
@@ -1809,6 +1950,7 @@ impl SemaError {
             SemaError::MisplacedColumnReference { .. } => DiagnosticKind::InvalidColumnReference,
             SemaError::EmptyArrayType { .. } => DiagnosticKind::IndeterminateType,
             SemaError::MisplacedSubquery { .. }
+            | SemaError::CheckOptionNotUpdatable { .. }
             | SemaError::UnnestColumnDefList
             | SemaError::TransitionRowVariable { .. } => DiagnosticKind::FeatureNotSupported,
             SemaError::GeneratedColumnReference { .. } => DiagnosticKind::InvalidColumnReference,
@@ -1867,6 +2009,7 @@ impl SemaError {
             SemaError::DuplicateWindow { .. } => DiagnosticKind::DuplicateWindow,
             SemaError::DuplicateParam { .. } => DiagnosticKind::DuplicateParam,
             SemaError::DependentObjects { .. }
+            | SemaError::IndexRequiredBy { .. }
             | SemaError::DropColumnWithDependents { .. }
             | SemaError::AlterColumnTypeWithDependents { .. } => {
                 DiagnosticKind::DependentObjectsStillExist
@@ -1917,9 +2060,15 @@ impl SemaError {
             | SemaError::InvalidFloatValue { .. }
             | SemaError::InvalidNumericValue { .. }
             | SemaError::InvalidUuidValue { .. }
+            | SemaError::InvalidBinaryDigit { .. }
+            | SemaError::InvalidHexBitDigit { .. }
+            | SemaError::InvalidByteaHexDigit { .. }
+            | SemaError::OddHexDigits
+            | SemaError::InvalidByteaEscape
             | SemaError::InvalidJsonValue { .. }
             | SemaError::UnsupportedJsonEscape => DiagnosticKind::InvalidLiteral,
             SemaError::IntValueOutOfRange { .. }
+            | SemaError::ValueLen { .. }
             | SemaError::FloatValueOutOfRange { .. }
             | SemaError::NumericValueOutOfRange { .. } => DiagnosticKind::ValueOutOfRange,
             SemaError::NotEnum { .. }
@@ -1987,7 +2136,7 @@ impl SemaError {
             SemaError::InvalidOrdinal { .. } | SemaError::NonIntegerConstant { .. } => {
                 DiagnosticKind::InvalidOrdinal
             }
-            SemaError::MissingGroupingEquality { .. } => DiagnosticKind::TypeMismatch,
+            SemaError::MissingOp { .. } => DiagnosticKind::TypeMismatch,
             SemaError::MissingArrayType { .. } => DiagnosticKind::MissingArrayType,
             SemaError::PolymorphicDefaultTypeMismatch { .. } => DiagnosticKind::TypeMismatch,
             SemaError::NoDefaultOperatorClass { .. } => DiagnosticKind::MissingDefaultOperatorClass,
@@ -2187,6 +2336,15 @@ impl SemaError {
                 cascade: Some(cascade),
                 ..
             } => cascade_suggestion(cascade, "use `cascade` to alter the typed tables too"),
+            SemaError::WindowOverride {
+                clause, removal, ..
+            } => Suggestion {
+                message: format!("remove this {clause} clause").into(),
+                fix: Fix {
+                    title: format!("Remove the {clause} clause").into(),
+                    edits: vec![Edit::delete(removal)],
+                },
+            },
             SemaError::WindowFrameCopy {
                 name,
                 over_range: Some(over_range),
@@ -2518,6 +2676,17 @@ impl SemaError {
                 Some("pass the parameter explicitly, or cast the arguments to the default's type")
             }
             SemaError::NoDefaultOperatorClass { .. } => Some("specify an operator class"),
+            SemaError::InvalidByteaEscape => Some(
+                r"write `\\` for a backslash, or `\` followed by three octal digits for a byte",
+            ),
+            SemaError::IndexRequiredBy {
+                owner: IndexOwner::Constraint { .. },
+                ..
+            } => Some("drop the constraint instead"),
+            SemaError::IndexRequiredBy {
+                owner: IndexOwner::Index(_),
+                ..
+            } => Some("drop the partitioned index instead"),
             SemaError::EmptyArrayType { cast: None } => Some("add a cast, like `array[]::int[]`"),
             SemaError::SetReturningFunctionIn {
                 construct:
@@ -2937,6 +3106,11 @@ impl SemaError {
                     format!("`{column}` is a generated column")
                 })
             }
+            SemaError::CheckOptionNotUpdatable { reason } => Cow::Borrowed(reason.note()),
+            SemaError::ValueLen {
+                error: LenError::TooLong { len, unit },
+                ..
+            } => Cow::Owned(format!("the value has {len} {unit}")),
             SemaError::PseudoTypeColumn { .. } => Cow::Borrowed(
                 "pseudo-types can only be used for function arguments and return types",
             ),
@@ -3019,17 +3193,23 @@ impl SemaError {
                 "the select list has {available} {}",
                 plural_columns(available)
             )),
-            SemaError::MissingGroupingEquality {
-                missing: MissingEquality { ty, field },
+            SemaError::MissingOp {
+                clause,
+                missing: MissingOpType { ty, field },
                 ..
             } => Cow::Owned(match field {
-                Some(MissingEqualityField { name, owner }) => format!(
-                    "field `{}` of type `{}` has type `{}`, which has no equality operator",
+                Some(MissingOpField { name, owner }) => format!(
+                    "field `{}` of type `{}` has type `{}`, which has no {} operator",
                     names.resolve(name),
                     message.ty(owner),
-                    message.ty(ty)
+                    message.ty(ty),
+                    clause.need()
                 ),
-                None => format!("type `{}` has no equality operator", message.ty(ty)),
+                None => format!(
+                    "type `{}` has no {} operator",
+                    message.ty(ty),
+                    clause.need()
+                ),
             }),
             _ => return vec![],
         };
@@ -3971,6 +4151,28 @@ impl fmt::Display for ErrorMessage<'_> {
                 self.column_ty(from),
                 self.column_ty(to)
             ),
+            SemaError::IndexRequiredBy {
+                index,
+                owner: IndexOwner::Constraint { name, table },
+            } => write!(
+                f,
+                "cannot drop index `{}` because constraint `{}` on table `{}` requires it",
+                n(index),
+                n(name),
+                n(table)
+            ),
+            SemaError::IndexRequiredBy {
+                index,
+                owner: IndexOwner::Index(parent),
+            } => write!(
+                f,
+                "cannot drop index `{}` because partitioned index `{}` requires it",
+                n(index),
+                n(parent)
+            ),
+            SemaError::CheckOptionNotUpdatable { .. } => f.write_str(
+                "`with check option` is only supported on automatically updatable views",
+            ),
             SemaError::ViewColumnCollationChanged { column, from, to } => write!(
                 f,
                 "cannot change collation of view column `{}` from `{}` to `{}`",
@@ -4051,6 +4253,35 @@ impl fmt::Display for ErrorMessage<'_> {
             SemaError::InvalidUuidValue { value } => {
                 write!(f, "invalid input value `{}` for type `uuid`", n(value))
             }
+            SemaError::ValueLen {
+                ty,
+                error: LenError::TooLong { .. },
+            } => write!(f, "value is too long for type `{}`", self.column_ty(ty)),
+            SemaError::ValueLen {
+                ty,
+                error: LenError::Mismatch { len },
+            } => write!(
+                f,
+                "bit string length {len} does not match type `{}`",
+                self.column_ty(ty)
+            ),
+            SemaError::InvalidBinaryDigit { digit } => {
+                write!(f, "invalid digit `{}` in bit string", n(digit))
+            }
+            SemaError::InvalidHexBitDigit { digit } => {
+                write!(f, "invalid digit `{}` in hexadecimal bit string", n(digit))
+            }
+            SemaError::InvalidByteaHexDigit { digit } => {
+                write!(
+                    f,
+                    "invalid digit `{}` in hexadecimal `bytea` value",
+                    n(digit)
+                )
+            }
+            SemaError::OddHexDigits => {
+                f.write_str("hexadecimal `bytea` value has an odd number of digits")
+            }
+            SemaError::InvalidByteaEscape => f.write_str("invalid escape in `bytea` value"),
             SemaError::InvalidJsonValue { ty, escape: None } => {
                 write!(f, "invalid JSON syntax for type `{ty}`")
             }
@@ -4282,9 +4513,19 @@ impl fmt::Display for ErrorMessage<'_> {
                 "access method `{}` does not support unique indexes",
                 n(access_method)
             ),
-            SemaError::MissingGroupingEquality { ty, .. } => {
-                write!(f, "cannot group by type `{}`", self.ty(ty))
-            }
+            SemaError::MissingOp { clause, ty, .. } => match clause {
+                OpClause::GroupBy => write!(f, "cannot group by type `{}`", self.ty(ty)),
+                OpClause::Distinct => {
+                    write!(f, "cannot use `distinct` with type `{}`", self.ty(ty))
+                }
+                OpClause::PartitionBy => {
+                    write!(f, "cannot partition by type `{}`", self.ty(ty))
+                }
+                OpClause::SetOp(op) => {
+                    write!(f, "cannot use `{op}` with type `{}`", self.ty(ty))
+                }
+                OpClause::OrderBy => write!(f, "cannot order by type `{}`", self.ty(ty)),
+            },
             SemaError::InvalidOrdinal {
                 clause, position, ..
             } => {
@@ -4331,7 +4572,7 @@ impl fmt::Display for ErrorMessage<'_> {
             SemaError::MissingArrayType { ty } => {
                 write!(f, "type `{}` has no array type", self.ty(ty))
             }
-            SemaError::WindowOverride { name, clause } => {
+            SemaError::WindowOverride { name, clause, .. } => {
                 write!(f, "cannot override {clause} clause of window `{}`", n(name))
             }
             SemaError::WindowFrameCopy { name, .. } => write!(

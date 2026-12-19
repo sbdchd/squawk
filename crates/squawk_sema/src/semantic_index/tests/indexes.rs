@@ -676,3 +676,73 @@ alter table v set tablespace pg_default;
        ╰╴            ━
     ");
 }
+
+#[test]
+fn drop_index_required_by() {
+    assert_snapshot!(check(r#"
+create table t (
+  a int primary key,
+  b int unique,
+  c int,
+  constraint ex exclude (c with =)
+);
+create table p (a int) partition by list (a);
+create table p1
+  partition of p
+  for values in (1);
+create index p_a_idx on p (a);
+create index plain on t (c);
+
+drop index t_pkey;
+drop index t_b_key;
+drop index ex;
+drop index if exists t_pkey cascade;
+drop index p1_a_idx;
+drop index plain, t_pkey;
+drop index p_a_idx;
+
+alter table t drop constraint t_pkey;
+drop index t_pkey;
+"#), @"
+    error: cannot drop index `t_pkey` because constraint `t_pkey` on table `t` requires it
+       ╭▸ 
+    15 │ drop index t_pkey;
+       │            ━━━━━━
+       │
+       ╰ help: drop the constraint instead
+    error: cannot drop index `t_b_key` because constraint `t_b_key` on table `t` requires it
+       ╭▸ 
+    16 │ drop index t_b_key;
+       │            ━━━━━━━
+       │
+       ╰ help: drop the constraint instead
+    error: cannot drop index `ex` because constraint `ex` on table `t` requires it
+       ╭▸ 
+    17 │ drop index ex;
+       │            ━━
+       │
+       ╰ help: drop the constraint instead
+    error: cannot drop index `t_pkey` because constraint `t_pkey` on table `t` requires it
+       ╭▸ 
+    18 │ drop index if exists t_pkey cascade;
+       │                      ━━━━━━
+       │
+       ╰ help: drop the constraint instead
+    error: cannot drop index `p1_a_idx` because partitioned index `p_a_idx` requires it
+       ╭▸ 
+    19 │ drop index p1_a_idx;
+       │            ━━━━━━━━
+       │
+       ╰ help: drop the partitioned index instead
+    error: cannot drop index `t_pkey` because constraint `t_pkey` on table `t` requires it
+       ╭▸ 
+    20 │ drop index plain, t_pkey;
+       │                   ━━━━━━
+       │
+       ╰ help: drop the constraint instead
+    error: cannot find index `t_pkey`
+       ╭▸ 
+    24 │ drop index t_pkey;
+       ╰╴           ━━━━━━
+    ");
+}

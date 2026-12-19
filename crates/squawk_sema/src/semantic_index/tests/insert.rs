@@ -1449,3 +1449,110 @@ returning excluded.k;
        ╰╴          ━━━━━━━━
     ");
 }
+
+#[test]
+fn literal_too_long_for_column() {
+    assert_snapshot!(check(r#"
+create table v (
+  a varchar(3),
+  c char(3),
+  b bit(3),
+  vb varbit(3),
+  d bit,
+  e char
+);
+create domain short as varchar(3);
+create table s (x short);
+
+insert into v (a) values ('toolong'), ('héél'), ('abcd ');
+insert into v (c, b, vb) values ('abcd', '10', '1011');
+insert into v (b, d, e) values ('x1', '10', 'ab');
+update v set a = 'toolong';
+update v set (a, c) = ('x', 'toolong');
+insert into v (a) select 'toolong';
+insert into s values ('toolong');
+
+insert into v (a, c, b, vb, d, e) values (
+  'ab   ', 'abc  ', '101', '10', '1', 'a'
+);
+insert into v (a) values (e'ab\t'), ('héé');
+create table dflt (
+  a varchar(3) default 'toolong',
+  b bit(3) default '10'
+);
+select 'toolong'::varchar(3), '1011'::bit(3);
+"#), @"
+    error: value is too long for type `varchar(3)`
+       ╭▸ 
+    13 │ insert into v (a) values ('toolong'), ('héél'), ('abcd ');
+       │                           ━━━━━━━━━
+       │
+       ╰ note: the value has 7 characters
+    error: value is too long for type `varchar(3)`
+       ╭▸ 
+    13 │ insert into v (a) values ('toolong'), ('héél'), ('abcd ');
+       │                                        ━━━━━━
+       │
+       ╰ note: the value has 4 characters
+    error: value is too long for type `varchar(3)`
+       ╭▸ 
+    13 │ insert into v (a) values ('toolong'), ('héél'), ('abcd ');
+       │                                                  ━━━━━━━
+       │
+       ╰ note: the value has 5 characters
+    error: value is too long for type `bpchar(3)`
+       ╭▸ 
+    14 │ insert into v (c, b, vb) values ('abcd', '10', '1011');
+       │                                  ━━━━━━
+       │
+       ╰ note: the value has 4 characters
+    error: bit string length 2 does not match type `bit(3)`
+       ╭▸ 
+    14 │ insert into v (c, b, vb) values ('abcd', '10', '1011');
+       ╰╴                                         ━━━━
+    error: value is too long for type `varbit(3)`
+       ╭▸ 
+    14 │ insert into v (c, b, vb) values ('abcd', '10', '1011');
+       │                                                ━━━━━━
+       │
+       ╰ note: the value has 4 bits
+    error: bit string length 4 does not match type `bit(3)`
+       ╭▸ 
+    15 │ insert into v (b, d, e) values ('x1', '10', 'ab');
+       ╰╴                                ━━━━
+    error: bit string length 2 does not match type `bit(1)`
+       ╭▸ 
+    15 │ insert into v (b, d, e) values ('x1', '10', 'ab');
+       ╰╴                                      ━━━━
+    error: value is too long for type `bpchar(1)`
+       ╭▸ 
+    15 │ insert into v (b, d, e) values ('x1', '10', 'ab');
+       │                                             ━━━━
+       │
+       ╰ note: the value has 2 characters
+    error: value is too long for type `varchar(3)`
+       ╭▸ 
+    16 │ update v set a = 'toolong';
+       │                  ━━━━━━━━━
+       │
+       ╰ note: the value has 7 characters
+    error: value is too long for type `bpchar(3)`
+       ╭▸ 
+    17 │ update v set (a, c) = ('x', 'toolong');
+       │                             ━━━━━━━━━
+       │
+       ╰ note: the value has 7 characters
+    error: value is too long for type `varchar(3)`
+       ╭▸ 
+    18 │ insert into v (a) select 'toolong';
+       │                          ━━━━━━━━━
+       │
+       ╰ note: the value has 7 characters
+    error: value is too long for type `varchar(3)`
+       ╭▸ 
+    19 │ insert into s values ('toolong');
+       │                       ━━━━━━━━━
+       │
+       ╰ note: the value has 7 characters
+    ");
+}

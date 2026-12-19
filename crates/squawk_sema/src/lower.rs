@@ -34,6 +34,8 @@ use crate::partition_bound::{
     BoundKeyType, ListValue, PartitionBound, PartitionKey, RangeValue, partition_bounds_overlap,
     range_value, range_values,
 };
+use crate::pg_bit::BitInputError;
+use crate::pg_bytea::ByteaInputError;
 use crate::pg_float::{FloatInputError, FloatType};
 use crate::pg_int::{IntInputError, IntType};
 use crate::pg_json::{JsonInputError, JsonType};
@@ -74,11 +76,12 @@ use crate::{
         Comparison, CompoundOp, ConflictAction, ConflictRuleEvent, ConflictTargetKey,
         DefaultChange, DirectArgs, DocumentTest, DomainConstraint, DropRelation, ErrorArg,
         ErrorArgs, ErrorCandidate, ErrorCandidates, ErrorParam, ErrorReturnType, ForeignKeyPair,
-        GeneratedKind, LockStrength, LockedSource, LockingConflict, LookupKind, MissingEquality,
-        MissingEqualityField, NumericOverflow, ObjectKind, OperandName, OperatorReplacement,
-        OrdinalityColumnDefListFix, OutsideSearchPath, Quantifier, RowParens, SemaError,
-        SetReturningConstruct, Similar, SimilarColumn, SimilarType, TriggerFunctionKind,
-        TruncateCascade, UniqueKind, ViewColumnRename, WindowClause,
+        GeneratedKind, IndexOwner, LenError, LenUnit, LockStrength, LockedSource, LockingConflict,
+        LookupKind, MissingOpField, MissingOpType, NumericOverflow, ObjectKind, OpClause, OpNeed,
+        OpReplacement, OperandName, OrdinalityColumnDefListFix, OutsideSearchPath, Quantifier,
+        RowParens, SemaError, SetReturningConstruct, Similar, SimilarColumn, SimilarType,
+        TriggerFunctionKind, TruncateCascade, UniqueKind, ViewColumnRename, ViewNotUpdatable,
+        WindowClause,
     },
     semantic_index::{ColumnsVersion, IndexData, NameVersion, ObjectName, ObjectNameVersion},
 };
@@ -87,42 +90,46 @@ use crate::{
         ArgCount, ArgMismatch, ArgType, BuiltinTypes, CallArg, CallMismatch, Coercion, CommonType,
         CommonTypeResult, MissingParam, Overloads,
     },
-    pg_bool, pg_float, pg_int, pg_json, pg_names, pg_numeric, pg_uuid,
+    pg_bit, pg_bool, pg_bytea, pg_float, pg_int, pg_json, pg_names, pg_numeric, pg_uuid,
 };
 
 #[derive(Clone, Copy)]
-enum GroupingEquality {
+enum OpSupport {
     Supported,
-    Missing(MissingGroupingEquality),
+    Missing(MissingSupport),
     Unknown,
 }
 
 #[derive(Clone, Copy)]
-struct MissingGroupingEquality {
+struct MissingSupport {
     ty: Ty,
-    field: Option<MissingGroupingField>,
+    field: Option<MissingSupportField>,
 }
 
 #[derive(Clone, Copy)]
-struct MissingGroupingField {
+struct MissingSupportField {
     name: Name,
     owner: Ty,
 }
 
 #[derive(Clone, Copy)]
-enum OperatorStrategy {
+enum OpStrategy {
+    BtreeLess,
     BtreeEqual,
     HashEqual,
 }
 
-impl OperatorStrategy {
-    fn equality() -> [Self; 2] {
-        [Self::BtreeEqual, Self::HashEqual]
+impl OpStrategy {
+    fn for_need(need: OpNeed) -> &'static [Self] {
+        match need {
+            OpNeed::Equality => &[Self::BtreeEqual, Self::HashEqual],
+            OpNeed::Ordering => &[Self::BtreeLess],
+        }
     }
 
     fn access_method(self) -> BuiltinAm {
         match self {
-            Self::BtreeEqual => BuiltinAm::Btree,
+            Self::BtreeLess | Self::BtreeEqual => BuiltinAm::Btree,
             Self::HashEqual => BuiltinAm::Hash,
         }
     }
@@ -130,6 +137,7 @@ impl OperatorStrategy {
     fn number(self) -> u16 {
         // https://github.com/postgres/postgres/blob/master/src/include/access/stratnum.h
         match self {
+            Self::BtreeLess => 1,
             Self::BtreeEqual => 3,
             Self::HashEqual => 1,
         }
@@ -291,6 +299,8 @@ enum LiteralTarget {
     Numeric(Option<NumericTypmod>),
     Uuid,
     Json(JsonType),
+    Bit,
+    Bytea,
 }
 
 #[derive(Clone, Copy)]
@@ -12931,10 +12941,21 @@ impl Lowerer {
         for column in join_columns.into_iter().flatten() {
             self.record_column_dep(Object::Table(table), column);
         }
-        if let (Some(query), Some(query_node)) = (query, create_view.query())
-            && let Some(base) = self.auto_updatable_view_base(query, &query_node, refs, calls)
-        {
-            self.view_bases.insert(table, base);
+        if let (Some(query), Some(query_node)) = (query, create_view.query()) {
+            match self.view_update(query, &query_node, refs, calls) {
+                ViewUpdate::Updatable(base) => {
+                    self.view_bases.insert(table, base);
+                }
+                ViewUpdate::NotUpdatable(reason) => {
+                    if let Some(check_option) = create_view.with_check_option() {
+                        self.push_error(
+                            check_option.syntax(),
+                            SemaError::CheckOptionNotUpdatable { reason },
+                        );
+                    }
+                }
+                ViewUpdate::Unknown => {}
+            }
         }
         self.depend_on_refs(refs, self.index.tables.range_from(start), Object::Table);
     }
@@ -12953,76 +12974,157 @@ impl Lowerer {
             })
     }
 
-    fn auto_updatable_view_base(
+    fn view_update(
         &self,
         query: QueryId,
         node: &ast::SelectVariant,
         refs: RefId,
         calls: CallsCheckpoint,
-    ) -> Option<TableId> {
-        let ast::SelectVariant::Select(select) = node else {
-            return None;
+    ) -> ViewUpdate {
+        let select = match node {
+            ast::SelectVariant::Select(select) => select,
+            ast::SelectVariant::CompoundSelect(_) => {
+                return ViewUpdate::NotUpdatable(ViewNotUpdatable::SetOp);
+            }
+            ast::SelectVariant::Values(_) => {
+                return ViewUpdate::NotUpdatable(ViewNotUpdatable::NotSingleRelation);
+            }
+            ast::SelectVariant::ParenSelect(_)
+            | ast::SelectVariant::SelectInto(_)
+            | ast::SelectVariant::Table(_) => return ViewUpdate::Unknown,
         };
-        let select_clause = select.select_clause()?;
-        if select.with_clause().is_some()
-            || select_clause.select_quantifier().is_some_and(|quantifier| {
-                matches!(quantifier, ast::SelectQuantifier::DistinctClause(_))
-            })
-            || select.group_by_clause().is_some()
-            || select.having_clause().is_some()
-            || select.window_clause().is_some()
-            || select.tail_clauses().any(|clause| match clause {
-                ast::SelectTailClause::FetchClause(_)
-                | ast::SelectTailClause::LimitClause(_)
-                | ast::SelectTailClause::OffsetClause(_) => true,
-                ast::SelectTailClause::LockingClause(_)
-                | ast::SelectTailClause::OrderByClause(_) => false,
-            })
-            || select.from_clause().is_some_and(|from| {
-                from.items().any(|item| {
-                    matches!(
-                        item,
-                        ast::FromListItem::FromItem(ast::FromItem::RelationFromItem(relation))
-                            if relation.tablesample_clause().is_some()
-                    )
-                })
-            })
-        {
-            return None;
-        }
+        let Some(select_clause) = select.select_clause() else {
+            return ViewUpdate::Unknown;
+        };
         let depth = self.scopes.depth().child();
         let calls = self.calls.since(calls);
-        if calls.aggregates_at(depth).next().is_some()
+        let reason = if select_clause.select_quantifier().is_some_and(|quantifier| {
+            matches!(quantifier, ast::SelectQuantifier::DistinctClause(_))
+        }) {
+            Some(ViewNotUpdatable::Distinct)
+        } else if select.group_by_clause().is_some() {
+            Some(ViewNotUpdatable::GroupBy)
+        } else if select.having_clause().is_some() {
+            Some(ViewNotUpdatable::Having)
+        } else if select.with_clause().is_some() {
+            Some(ViewNotUpdatable::With)
+        } else if select.tail_clauses().any(|clause| match clause {
+            ast::SelectTailClause::FetchClause(_)
+            | ast::SelectTailClause::LimitClause(_)
+            | ast::SelectTailClause::OffsetClause(_) => true,
+            ast::SelectTailClause::LockingClause(_) | ast::SelectTailClause::OrderByClause(_) => {
+                false
+            }
+        }) {
+            Some(ViewNotUpdatable::LimitOffset)
+        } else if calls
+            .aggregates_at(depth)
+            .any(|call| call.kind == AggregateCallKind::Aggregate)
             || calls.outer_aggregates.contains(&depth)
-            || calls.set_returning_at(depth).next().is_some()
         {
-            return None;
-        }
-        let [source] = self.index.queries[query].sources[..] else {
-            return None;
+            Some(ViewNotUpdatable::Aggregate)
+        } else if calls
+            .aggregates_at(depth)
+            .any(|call| call.kind == AggregateCallKind::Window)
+        {
+            Some(ViewNotUpdatable::WindowFn)
+        } else if calls.set_returning_at(depth).next().is_some() {
+            Some(ViewNotUpdatable::SetReturning)
+        } else {
+            None
         };
-        let SourceKind::Table(table) = self.index.sources[source].kind else {
-            return None;
+        if let Some(reason) = reason {
+            return ViewUpdate::NotUpdatable(reason);
+        }
+        let mut items = select
+            .from_clause()
+            .into_iter()
+            .flat_map(|from| from.items());
+        let relation = match (items.next(), items.next()) {
+            (
+                Some(ast::FromListItem::FromItem(ast::FromItem::RelationFromItem(relation))),
+                None,
+            ) => relation,
+            (
+                Some(
+                    ast::FromListItem::JoinExpr(_)
+                    | ast::FromListItem::FromItem(
+                        ast::FromItem::ExprFromItem(_)
+                        | ast::FromItem::FunctionFromItem(_)
+                        | ast::FromItem::GraphTableFromItem(_)
+                        | ast::FromItem::JsonTableFromItem(_)
+                        | ast::FromItem::ParenFromItem(_)
+                        | ast::FromItem::RowsFromItem(_)
+                        | ast::FromItem::XmlTableFromItem(_),
+                    ),
+                )
+                | None,
+                _,
+            )
+            | (Some(_), Some(_)) => {
+                return ViewUpdate::NotUpdatable(ViewNotUpdatable::NotSingleRelation);
+            }
+        };
+        let [source] = self.index.queries[query].sources[..] else {
+            return ViewUpdate::Unknown;
+        };
+        let table = match self.index.sources[source].kind {
+            SourceKind::Table(table) => table,
+            SourceKind::Cte(_)
+            | SourceKind::Subquery(_)
+            | SourceKind::Function(_)
+            | SourceKind::Join => {
+                return ViewUpdate::NotUpdatable(ViewNotUpdatable::NotSingleRelation);
+            }
+            SourceKind::External
+            | SourceKind::UsingAlias
+            | SourceKind::Returning(_)
+            | SourceKind::Excluded(_)
+            | SourceKind::RuleRelation(_)
+            | SourceKind::ElementVariable
+            | SourceKind::Other => return ViewUpdate::Unknown,
         };
         match self.index.tables[table].kind {
             TableKind::Table | TableKind::ForeignTable | TableKind::View => {}
             TableKind::MaterializedView | TableKind::Sequence | TableKind::PropertyGraph => {
-                return None;
+                return ViewUpdate::NotUpdatable(ViewNotUpdatable::NotSingleRelation);
             }
         }
-        let has_updatable_column = select_clause
+        if relation.tablesample_clause().is_some() {
+            return ViewUpdate::NotUpdatable(ViewNotUpdatable::Tablesample);
+        }
+        if select.window_clause().is_some() {
+            return ViewUpdate::Unknown;
+        }
+        let mut maybe_column = false;
+        for target in select_clause
             .target_list()
             .into_iter()
             .flat_map(|list| list.targets())
-            .any(|target| {
-                if target.star().is_some() {
-                    return !self.index.tables[table].columns.range.is_empty();
+        {
+            if target.star().is_some() {
+                if self.index.tables[table].columns.range.is_empty() {
+                    continue;
                 }
-                target
-                    .expr()
-                    .is_some_and(|expr| self.is_source_column(refs, source, &expr))
-            });
-        has_updatable_column.then_some(table)
+                return ViewUpdate::Updatable(table);
+            }
+            let Some(expr) = target.expr() else {
+                maybe_column = true;
+                continue;
+            };
+            if self.is_source_column(refs, source, &expr) {
+                return ViewUpdate::Updatable(table);
+            }
+            maybe_column |= matches!(
+                expr.unparen(),
+                ast::Expr::NameRef(_) | ast::Expr::FieldExpr(_)
+            );
+        }
+        if maybe_column {
+            ViewUpdate::Unknown
+        } else {
+            ViewUpdate::NotUpdatable(ViewNotUpdatable::NoUpdatableColumns)
+        }
     }
 
     fn is_source_column(&self, refs: RefId, source: SourceId, expr: &ast::Expr) -> bool {
@@ -13903,6 +14005,8 @@ impl Lowerer {
             "uuid" => Some(LiteralTarget::Uuid),
             "json" => Some(LiteralTarget::Json(JsonType::Json)),
             "jsonb" => Some(LiteralTarget::Json(JsonType::Jsonb)),
+            "bit" | "varbit" => Some(LiteralTarget::Bit),
+            "bytea" => Some(LiteralTarget::Bytea),
             _ => None,
         }
     }
@@ -13933,7 +14037,15 @@ impl Lowerer {
         ast_ty: Option<ast::Type>,
         collate: Option<ast::Collate>,
     ) -> ColumnType {
-        let explicit = collate.map(|collate| self.lower_collate(&collate));
+        let explicit = collate.map(|collate| {
+            if let Some(ty) = ty
+                && self.index.is_collatable(ty) == Some(false)
+            {
+                let ty = self.index.ty_name(ty);
+                self.push_error(collate.syntax(), SemaError::CollationNotSupported { ty });
+            }
+            self.lower_collate(&collate)
+        });
         let Some(ty) = ty else {
             return ColumnType {
                 ty,
@@ -13983,6 +14095,8 @@ impl Lowerer {
             LiteralTarget::Numeric(typmod) => self.check_numeric_value(typmod, literal),
             LiteralTarget::Uuid => self.check_uuid_value(literal),
             LiteralTarget::Json(ty) => self.check_json_value(ty, literal),
+            LiteralTarget::Bit => self.check_bit_value(literal),
+            LiteralTarget::Bytea => self.check_bytea_value(literal),
         }
     }
 
@@ -14129,6 +14243,63 @@ impl Lowerer {
                 error,
             ),
             None => self.push_error(literal.syntax(), error),
+        }
+    }
+
+    fn check_bit_value(&mut self, lit: &ast::Literal) {
+        if !lit.is_string() {
+            return;
+        }
+        let Some(value) = lit.decoded_value() else {
+            return;
+        };
+        let (range, error) = match pg_bit::parse_bit(value.text()) {
+            Ok(_) => return,
+            Err(BitInputError::InvalidBinaryDigit { range }) => (
+                range,
+                SemaError::InvalidBinaryDigit {
+                    digit: self.intern(&value.text()[range]),
+                },
+            ),
+            Err(BitInputError::InvalidHexDigit { range }) => (
+                range,
+                SemaError::InvalidHexBitDigit {
+                    digit: self.intern(&value.text()[range]),
+                },
+            ),
+        };
+        self.push_error_at(
+            InIrFile::new(self.file_id, value.source_range(range)),
+            error,
+        );
+    }
+
+    fn check_bytea_value(&mut self, lit: &ast::Literal) {
+        if !lit.is_string() {
+            return;
+        }
+        let Some(value) = lit.decoded_value() else {
+            return;
+        };
+        let (range, error) = match pg_bytea::check_bytea(value.text()) {
+            Ok(()) => return,
+            Err(ByteaInputError::InvalidHexDigit { range }) => (
+                Some(range),
+                SemaError::InvalidByteaHexDigit {
+                    digit: self.intern(&value.text()[range]),
+                },
+            ),
+            Err(ByteaInputError::OddHexDigits) => (None, SemaError::OddHexDigits),
+            Err(ByteaInputError::InvalidEscape { range }) => {
+                (Some(range), SemaError::InvalidByteaEscape)
+            }
+        };
+        match range {
+            Some(range) => self.push_error_at(
+                InIrFile::new(self.file_id, value.source_range(range)),
+                error,
+            ),
+            None => self.push_error(lit.syntax(), error),
         }
     }
 
@@ -16500,6 +16671,11 @@ impl Lowerer {
         let distinct_on = distinct
             .as_ref()
             .and_then(|distinct| distinct.distinct_on());
+        let target_range = parts
+            .select_clause
+            .as_ref()
+            .and_then(|select_clause| select_clause.target_list())
+            .map(|list| list.syntax().text_range());
         let columns = self.lower_target_list(
             id,
             parts
@@ -16509,7 +16685,32 @@ impl Lowerer {
         );
         self.index.queries[id].columns = columns;
         for expr in distinct_on.iter().flat_map(ast::DistinctOn::exprs) {
-            self.lower_expr_with_outputs(&expr, &columns, OutputClause::DistinctOn);
+            if let Some(ty) =
+                self.lower_expr_with_outputs(&expr, &columns, OutputClause::DistinctOn)
+            {
+                self.check_op_support(ty, OpClause::Distinct, expr.syntax());
+            }
+        }
+        if let Some(distinct) = &distinct
+            && distinct_on.is_none()
+        {
+            for column in columns.range {
+                let Column { ty, ptr, .. } = self.index.columns[column];
+                let Some(ty) = ty else {
+                    continue;
+                };
+                let Some(error) = self.missing_op_error(ty, OpClause::Distinct) else {
+                    continue;
+                };
+                let in_targets = ptr.file_id == self.file_id
+                    && target_range
+                        .is_some_and(|range| range.contains_range(ptr.value.text_range()));
+                if in_targets {
+                    self.push_error_ptr(ptr, error);
+                } else {
+                    self.push_error(distinct.syntax(), error);
+                }
+            }
         }
 
         if let Some(expr) = parts.where_clause.and_then(|clause| clause.expr()) {
@@ -16611,6 +16812,8 @@ impl Lowerer {
                 {
                     self.check_recursive_cte_types(cte, lhs, &lhs_node, resolved);
                     columns = Some(self.index.queries[lhs].columns);
+                } else if let Some(resolved) = columns {
+                    self.check_compound_equality(compound, resolved);
                 }
             }
         }
@@ -16622,6 +16825,29 @@ impl Lowerer {
         self.lower_tail_clauses_for_outputs(id, compound.tail_clauses());
         self.ctes.truncate(mark);
         id
+    }
+
+    fn check_compound_equality(&mut self, compound: &ast::CompoundSelect, columns: Columns) {
+        let Some(op) = compound.op() else {
+            return;
+        };
+        let all_or_distinct = match &op {
+            ast::CompoundOp::Union(union) => union.all_or_distinct(),
+            ast::CompoundOp::Intersect(intersect) => intersect.all_or_distinct(),
+            ast::CompoundOp::Except(except) => except.all_or_distinct(),
+        };
+        if let Some(ast::AllOrDistinct::All(_)) = all_or_distinct {
+            return;
+        }
+        let clause = OpClause::SetOp(op.clone().into());
+        for column in columns.range {
+            if let Some(ty) = self.index.columns[column].ty
+                && let Some(error) = self.missing_op_error(ty, clause)
+            {
+                self.push_error(op.syntax(), error);
+                return;
+            }
+        }
     }
 
     fn check_compound_arity(
@@ -17626,6 +17852,59 @@ impl Lowerer {
         })
     }
 
+    fn check_lit_len(&mut self, target: Ty, typmod: Typmod, lit: &ast::Literal) {
+        let typmod = match typmod {
+            Typmod::Unknown | Typmod::Unspecified => self.index.domain_typmod(target),
+            Typmod::Numeric(_) | Typmod::Length(_) | Typmod::Precision(_) | Typmod::Interval(_) => {
+                typmod
+            }
+        };
+        let Typmod::Length(max) = typmod else {
+            return;
+        };
+        let Ok(max) = usize::try_from(max) else {
+            return;
+        };
+        let Some(base @ Ty::Type(id)) = self.index.base_type(target) else {
+            return;
+        };
+        if self.index.types[id].schema != self.known.pg_catalog || !lit.is_string() {
+            return;
+        }
+        let Some(value) = lit.decoded_value() else {
+            return;
+        };
+        let text = value.text();
+        let error = match self.index.names.resolve(self.index.types[id].name) {
+            "varchar" | "bpchar" => {
+                if text.trim_end_matches(' ').chars().count() <= max {
+                    return;
+                }
+                LenError::TooLong {
+                    len: text.chars().count(),
+                    unit: LenUnit::Chars,
+                }
+            }
+            "bit" => match pg_bit::parse_bit(text) {
+                Ok(len) if len != max => LenError::Mismatch { len },
+                Ok(_) | Err(_) => return,
+            },
+            "varbit" => match pg_bit::parse_bit(text) {
+                Ok(len) if len > max => LenError::TooLong {
+                    len,
+                    unit: LenUnit::Bits,
+                },
+                Ok(_) | Err(_) => return,
+            },
+            _ => return,
+        };
+        let ty = ColumnTypeName {
+            ty: self.index.ty_name(base),
+            typmod,
+        };
+        self.push_error(lit.syntax(), SemaError::ValueLen { ty, error });
+    }
+
     fn check_assignment(&mut self, assignment: Assignment, expr: &ast::Expr) {
         let Assignment {
             column,
@@ -17644,6 +17923,9 @@ impl Lowerer {
             && let Some(literal) = unparen.as_literal()
         {
             self.check_unknown_literal(target, typmod, &literal);
+            if !default {
+                self.check_lit_len(target, typmod, &literal);
+            }
         }
         let ArgType::Known(ty) = value else {
             return;
@@ -19446,13 +19728,6 @@ impl Lowerer {
         for column_def in list.column_defs() {
             let ty = column_def.ty().and_then(|ty| self.lower_type(&ty));
             let column_type = self.column_type(ty, column_def.ty(), column_def.collate());
-            if let Some(collate) = column_def.collate()
-                && let Some(ty) = ty
-                && self.index.is_collatable(ty) == Some(false)
-            {
-                let ty = self.index.ty_name(ty);
-                self.push_error(collate.syntax(), SemaError::CollationNotSupported { ty });
-            }
             let Some(column_name) = column_def.name() else {
                 continue;
             };
@@ -22487,10 +22762,34 @@ impl Lowerer {
     fn lower_drop_index(&mut self, drop_index: &ast::DropIndex) {
         let if_missing = IfMissing::from_if_exists(drop_index.if_exists().as_ref());
         for path in drop_index.index_refs().filter_map(|index| index.path_ref()) {
-            if let Some(index) = self.lower_index_ref(&path, if_missing) {
-                self.drop_index(index);
+            let Some(index) = self.lower_index_ref(&path, if_missing) else {
+                continue;
+            };
+            if let Some(owner) = self.index_owner(index) {
+                let index = self.index.indexes[index].name;
+                self.push_error(path.syntax(), SemaError::IndexRequiredBy { index, owner });
+                continue;
             }
+            self.drop_index(index);
         }
+    }
+
+    fn index_owner(&self, index: IndexId) -> Option<IndexOwner> {
+        if let Some(constraint) = self.index_constraint(index) {
+            let constraint = &self.index.constraints[constraint];
+            return match constraint.owner {
+                ConstraintOwner::Table(table) => Some(IndexOwner::Constraint {
+                    name: constraint.name,
+                    table: self.index.tables[table].name,
+                }),
+                ConstraintOwner::Domain(_) => None,
+            };
+        }
+        let parent = self.index.indexes[index].parent?;
+        if self.dropped.indexes.contains(&parent) {
+            return None;
+        }
+        Some(IndexOwner::Index(self.index.indexes[parent].name))
     }
 
     fn lower_reindex(&mut self, reindex: &ast::Reindex) {
@@ -24643,7 +24942,7 @@ impl Lowerer {
                 lookup: LookupKind::Call,
                 ambiguous,
                 candidates,
-                replacement: self.operator_replacement(schema, name, left, right),
+                replacement: self.op_replacement(schema, name, left, right),
             };
             return Err(error);
         }
@@ -24849,13 +25148,13 @@ impl Lowerer {
             .value
     }
 
-    fn operator_replacement(
+    fn op_replacement(
         &self,
         schema: Option<Name>,
         name: Name,
         left: Option<ArgType>,
         right: Option<ArgType>,
-    ) -> Option<OperatorReplacement> {
+    ) -> Option<OpReplacement> {
         let (None, Some(left), Some(right)) = (schema, left, right) else {
             return None;
         };
@@ -24865,9 +25164,9 @@ impl Lowerer {
                 if !overloads.is_string(left) && !overloads.is_string(right) {
                     return None;
                 }
-                OperatorReplacement::Concat
+                OpReplacement::Concat
             }
-            "==" => OperatorReplacement::Equals,
+            "==" => OpReplacement::Equals,
             _ => return None,
         };
         let name = self.index.names.lookup(replacement.text())?;
@@ -25484,13 +25783,13 @@ impl Lowerer {
     }
 
     fn family_has_equality(&self, family: OperatorFamilyId, left: Ty, right: Ty) -> bool {
-        self.family_has_operator(family, OperatorStrategy::BtreeEqual, left, right)
+        self.family_has_operator(family, OpStrategy::BtreeEqual, left, right)
     }
 
     fn family_has_operator(
         &self,
         family: OperatorFamilyId,
-        strategy: OperatorStrategy,
+        strategy: OpStrategy,
         left: Ty,
         right: Ty,
     ) -> bool {
@@ -27081,7 +27380,9 @@ impl Lowerer {
                     .flat_map(|list| list.sort_bys())
                 {
                     if let Some(expr) = sort_by.expr() {
-                        self.lower_expr_with_outputs(&expr, outputs, OutputClause::OrderBy);
+                        let ty =
+                            self.lower_expr_with_outputs(&expr, outputs, OutputClause::OrderBy);
+                        self.check_sort_by(&sort_by, &expr, ty);
                     }
                 }
             }
@@ -27887,96 +28188,126 @@ impl Lowerer {
             .into_iter()
             .flat_map(|list| list.sort_bys())
         {
-            self.lower_exprs(sort_by.expr());
+            self.lower_sort_by(&sort_by);
         }
     }
 
-    fn grouping_equality(&self, ty: Ty) -> GroupingEquality {
-        self.grouping_equality_inner(ty, &mut SmallVec::new())
+    fn op_support(&self, ty: Ty, need: OpNeed) -> OpSupport {
+        self.op_support_inner(ty, need, &mut SmallVec::new())
     }
 
-    fn grouping_equality_inner(
+    fn op_support_inner(
         &self,
         ty: Ty,
+        need: OpNeed,
         visiting: &mut SmallVec<[Ty; 8]>,
-    ) -> GroupingEquality {
+    ) -> OpSupport {
         let Some(ty) = self.index.base_type(ty) else {
-            return GroupingEquality::Unknown;
+            return OpSupport::Unknown;
         };
         if visiting.contains(&ty) {
-            return GroupingEquality::Unknown;
+            return OpSupport::Unknown;
         }
         visiting.push(ty);
-        let equality = self.type_grouping_equality(ty, visiting);
+        let support = self.type_op_support(ty, need, visiting);
         visiting.pop();
-        equality
+        support
     }
 
-    fn type_grouping_equality(&self, ty: Ty, visiting: &mut SmallVec<[Ty; 8]>) -> GroupingEquality {
-        let mut equality = GroupingEquality::Missing(MissingGroupingEquality { ty, field: None });
-        for strategy in OperatorStrategy::equality() {
+    fn type_op_support(&self, ty: Ty, need: OpNeed, visiting: &mut SmallVec<[Ty; 8]>) -> OpSupport {
+        let mut support = OpSupport::Missing(MissingSupport { ty, field: None });
+        for &strategy in OpStrategy::for_need(need) {
             let Some(access_method) = self.builtin_am(strategy.access_method()) else {
-                equality = GroupingEquality::Unknown;
+                support = OpSupport::Unknown;
                 continue;
             };
             match self.default_operator_class(access_method, ty) {
                 DefaultClass::Found(class) => {
                     let class = &self.index.operator_classes[class];
                     let (Some(input), Some(family)) = (class.ty, class.family) else {
-                        equality = GroupingEquality::Unknown;
+                        support = OpSupport::Unknown;
                         continue;
                     };
                     if self.family_has_operator(family, strategy, input, input) {
                         if self.overloads().is_pseudo(input)
                             && let Some(element) = self.index.element_type(ty)
                         {
-                            return self.grouping_equality_inner(element, visiting);
+                            return self.op_support_inner(element, need, visiting);
                         }
                         if self.overloads().is_record_pseudo(input)
                             && let Some(columns) = self.ty_columns(ty)
                         {
-                            return self.columns_grouping_equality(ty, columns, visiting);
+                            return self.columns_op_support(ty, columns, need, visiting);
                         }
-                        return GroupingEquality::Supported;
+                        return OpSupport::Supported;
                     }
                 }
-                DefaultClass::Unknown => equality = GroupingEquality::Unknown,
+                DefaultClass::Unknown => support = OpSupport::Unknown,
                 DefaultClass::Missing => {}
             }
         }
-        equality
+        support
     }
 
-    fn columns_grouping_equality(
+    fn columns_op_support(
         &self,
         owner: Ty,
         columns: &Columns,
+        need: OpNeed,
         visiting: &mut SmallVec<[Ty; 8]>,
-    ) -> GroupingEquality {
-        let mut equality = if columns.complete {
-            GroupingEquality::Supported
+    ) -> OpSupport {
+        let mut support = if columns.complete {
+            OpSupport::Supported
         } else {
-            GroupingEquality::Unknown
+            OpSupport::Unknown
         };
         for column in columns.range {
             let column = &self.index.columns[column];
             let Some(ty) = column.ty else {
-                equality = GroupingEquality::Unknown;
+                support = OpSupport::Unknown;
                 continue;
             };
-            match self.grouping_equality_inner(ty, visiting) {
-                GroupingEquality::Missing(MissingGroupingEquality { ty, field: None }) => {
-                    return GroupingEquality::Missing(MissingGroupingEquality {
+            match self.op_support_inner(ty, need, visiting) {
+                OpSupport::Missing(MissingSupport { ty, field: None }) => {
+                    return OpSupport::Missing(MissingSupport {
                         ty,
-                        field: column.name.map(|name| MissingGroupingField { name, owner }),
+                        field: column.name.map(|name| MissingSupportField { name, owner }),
                     });
                 }
-                missing @ GroupingEquality::Missing(_) => return missing,
-                GroupingEquality::Unknown => equality = GroupingEquality::Unknown,
-                GroupingEquality::Supported => {}
+                missing @ OpSupport::Missing(_) => return missing,
+                OpSupport::Unknown => support = OpSupport::Unknown,
+                OpSupport::Supported => {}
             }
         }
-        equality
+        support
+    }
+
+    fn missing_op_error(&mut self, ty: Ty, clause: OpClause) -> Option<SemaError> {
+        if Some(ty) == self.builtin_ty(BuiltinTy::Unknown) {
+            return None;
+        }
+        let OpSupport::Missing(MissingSupport { ty: missing, field }) =
+            self.op_support(ty, clause.need())
+        else {
+            return None;
+        };
+        Some(SemaError::MissingOp {
+            clause,
+            ty: self.index.ty_name(ty),
+            missing: MissingOpType {
+                ty: self.index.ty_name(missing),
+                field: field.map(|MissingSupportField { name, owner }| MissingOpField {
+                    name,
+                    owner: self.index.ty_name(owner),
+                }),
+            },
+        })
+    }
+
+    fn check_op_support(&mut self, ty: Ty, clause: OpClause, node: &SyntaxNode) {
+        if let Some(error) = self.missing_op_error(ty, clause) {
+            self.push_error(node, error);
+        }
     }
 
     fn lower_grouping_expr(&mut self, expr: &ast::Expr, outputs: &Columns) {
@@ -27988,25 +28319,23 @@ impl Lowerer {
             }
             return;
         }
-        if let Some(ty) = self.lower_expr_with_outputs(expr, outputs, OutputClause::GroupBy)
-            && let GroupingEquality::Missing(MissingGroupingEquality { ty: missing, field }) =
-                self.grouping_equality(ty)
+        if let Some(ty) = self.lower_expr_with_outputs(expr, outputs, OutputClause::GroupBy) {
+            self.check_op_support(ty, OpClause::GroupBy, expr.syntax());
+        }
+    }
+
+    fn lower_sort_by(&mut self, sort_by: &ast::SortBy) -> Option<Ty> {
+        let expr = sort_by.expr()?;
+        let ty = self.lower_expr(&expr);
+        self.check_sort_by(sort_by, &expr, ty);
+        ty
+    }
+
+    fn check_sort_by(&mut self, sort_by: &ast::SortBy, expr: &ast::Expr, ty: Option<Ty>) {
+        if let Some(ty) = ty
+            && !matches!(sort_by.sort_order(), Some(ast::SortOrder::SortUsing(_)))
         {
-            self.push_error(
-                expr.syntax(),
-                SemaError::MissingGroupingEquality {
-                    ty: self.index.ty_name(ty),
-                    missing: MissingEquality {
-                        ty: self.index.ty_name(missing),
-                        field: field.map(|MissingGroupingField { name, owner }| {
-                            MissingEqualityField {
-                                name,
-                                owner: self.index.ty_name(owner),
-                            }
-                        }),
-                    },
-                },
-            );
+            self.check_op_support(ty, OpClause::OrderBy, expr.syntax());
         }
     }
 
@@ -28173,15 +28502,25 @@ impl Lowerer {
                 clauses: base_clauses,
                 ..
             } = self.index.windows[base];
-            let error = if clauses.partition_by {
+            let error = if let Some(partition_by) = window_spec.partition_by_clause() {
                 Some(SemaError::WindowOverride {
                     name,
                     clause: WindowClause::PartitionBy,
+                    removal: TextRange::new(
+                        self.node_range(window_ref.syntax()).end(),
+                        self.node_range(partition_by.syntax()).end(),
+                    ),
                 })
-            } else if clauses.order_by && base_clauses.order_by {
+            } else if let Some(order_by) = window_spec.order_by_clause()
+                && base_clauses.order_by
+            {
                 Some(SemaError::WindowOverride {
                     name,
                     clause: WindowClause::OrderBy,
+                    removal: TextRange::new(
+                        self.node_range(window_ref.syntax()).end(),
+                        self.node_range(order_by.syntax()).end(),
+                    ),
                 })
             } else if base_clauses.frame {
                 let over_range = match kind {
@@ -28201,8 +28540,14 @@ impl Lowerer {
             clauses.order_by |= base_clauses.order_by;
         }
         let order_by_ty = self.with_expr_context(ExprContext::WindowDefinition, |this| {
-            if let Some(partition_by) = window_spec.partition_by_clause() {
-                this.lower_exprs(partition_by.exprs());
+            for expr in window_spec
+                .partition_by_clause()
+                .iter()
+                .flat_map(|partition_by| partition_by.exprs())
+            {
+                if let Some(ty) = this.lower_expr(&expr) {
+                    this.check_op_support(ty, OpClause::PartitionBy, expr.syntax());
+                }
             }
             this.lower_window_order_by(window_spec.order_by_clause())
         });
@@ -28244,11 +28589,11 @@ impl Lowerer {
             .into_iter()
             .flat_map(|list| list.sort_bys());
         let first = sort_bys.next()?;
-        let ty = first.expr().and_then(|expr| self.lower_expr(&expr));
+        let ty = self.lower_sort_by(&first);
         let mut single = true;
         for sort_by in sort_bys {
             single = false;
-            self.lower_exprs(sort_by.expr());
+            self.lower_sort_by(&sort_by);
         }
         ty.filter(|_| single)
     }
@@ -28261,7 +28606,9 @@ impl Lowerer {
             LiteralTarget::Enum(_)
             | LiteralTarget::Bool
             | LiteralTarget::Uuid
-            | LiteralTarget::Json(_) => None,
+            | LiteralTarget::Json(_)
+            | LiteralTarget::Bit
+            | LiteralTarget::Bytea => None,
         }
     }
 
@@ -32773,6 +33120,12 @@ struct AggregateCall {
     kind: AggregateCallKind,
     depth: QueryDepth,
     ptr: InIrFile<SyntaxNodePtr>,
+}
+
+enum ViewUpdate {
+    Updatable(TableId),
+    NotUpdatable(ViewNotUpdatable),
+    Unknown,
 }
 
 #[derive(Default)]
