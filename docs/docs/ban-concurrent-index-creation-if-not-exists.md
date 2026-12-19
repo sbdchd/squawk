@@ -45,7 +45,7 @@ create index concurrently email_idx on app.app_user (email);
 
 This rule allows `if not exists` when the same migration drops the index first.
 
-If you enabled the opt-in [ban-drop-index](ban-drop-index.md) rule, it reports the inserted `drop index`. Add `-- squawk-ignore ban-drop-index` on the line above it.
+If you enabled the opt-in [ban-drop-index](ban-drop-index.md) rule, it reports the `drop index`. Add `-- squawk-ignore ban-drop-index` on the line above it.
 
 Some migration tools can't run the drop and the create from one file:
 
