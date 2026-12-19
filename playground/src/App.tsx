@@ -38,7 +38,12 @@ import {
 } from "./providers"
 import { language as pgsqlMonarchLanguage } from "./pgsql"
 import { breakpoints, colors, transitions } from "./tokens.stylex"
-import BUILTINS_SQL from "./builtins.sql?raw"
+import {
+  builtinsUri,
+  currentUri,
+  getBuiltinsModel,
+  getCurrentModel,
+} from "./models"
 
 const modes = ["Lint", "Format", "Syntax Tree", "Tokens"] as const
 const STORAGE_KEY = "playground-history-v3"
@@ -773,33 +778,6 @@ function registerMonacoProvidersOnce() {
     documentSemanticTokensProvider.dispose()
     tokenProvider.dispose()
   }
-}
-
-const builtinsUri = monaco.Uri.parse("file:///builtins.sql")
-const currentUri = monaco.Uri.parse("file:///current.sql")
-
-function getBuiltinsModel() {
-  let builtinsModel = monaco.editor.getModel(builtinsUri)
-  if (!builtinsModel) {
-    builtinsModel = monaco.editor.createModel(
-      BUILTINS_SQL,
-      "pgsql",
-      builtinsUri,
-    )
-  }
-  return builtinsModel
-}
-
-function getCurrentModel(defaultText?: string | undefined) {
-  let currentModel = monaco.editor.getModel(currentUri)
-  if (!currentModel) {
-    currentModel = monaco.editor.createModel(
-      defaultText ?? "",
-      "pgsql",
-      currentUri,
-    )
-  }
-  return currentModel
 }
 
 // TODO: this is hacky

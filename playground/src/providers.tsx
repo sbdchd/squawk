@@ -1,4 +1,5 @@
 import * as monaco from "monaco-editor"
+import { currentUri, getBuiltinsModel } from "./models"
 import {
   code_actions,
   completion,
@@ -185,9 +186,6 @@ export async function provideHover(
   }
 }
 
-const builtinsUri = monaco.Uri.parse("file:///builtins.sql")
-const currentUri = monaco.Uri.parse("file:///current.sql")
-
 export async function provideDefinition(
   model: monaco.editor.ITextModel,
   position: monaco.Position,
@@ -239,7 +237,7 @@ export async function provideTypeDefinition(
 }
 
 function toLocation(result: LocationRange): monaco.languages.Location {
-  const uri = result.file === "current" ? currentUri : builtinsUri
+  const uri = result.file === "current" ? currentUri : getBuiltinsModel().uri
   return {
     uri,
     range: {
