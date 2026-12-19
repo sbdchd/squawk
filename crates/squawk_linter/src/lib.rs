@@ -49,6 +49,7 @@ use rules::ban_drop_trigger;
 use rules::ban_drop_type;
 use rules::ban_drop_view;
 use rules::ban_duplicate_column_assignments;
+use rules::ban_set_null_on_not_null_column;
 use rules::ban_truncate_cascade;
 use rules::ban_uncommitted_transaction;
 use rules::changing_column_type;
@@ -163,6 +164,7 @@ pub enum Rule {
     BanAlterSystemOptions,
     BanAlterExtension,
     DroppingForeignKeyConstraint,
+    BanSetNullOnNotNullColumn,
     // xtask:new-rule:error-name
 }
 
@@ -301,6 +303,7 @@ impl TryFrom<&str> for Rule {
             "ban-alter-system-options" => Ok(Rule::BanAlterSystemOptions),
             "ban-alter-extension" => Ok(Rule::BanAlterExtension),
             "dropping-foreign-key-constraint" => Ok(Rule::DroppingForeignKeyConstraint),
+            "ban-set-null-on-not-null-column" => Ok(Rule::BanSetNullOnNotNullColumn),
             // xtask:new-rule:str-name
             _ => Err(format!("Unknown violation name: {s}")),
         }
@@ -411,6 +414,7 @@ impl fmt::Display for Rule {
             Rule::BanAlterSystemOptions => "ban-alter-system-options",
             Rule::BanAlterExtension => "ban-alter-extension",
             Rule::DroppingForeignKeyConstraint => "dropping-foreign-key-constraint",
+            Rule::BanSetNullOnNotNullColumn => "ban-set-null-on-not-null-column",
             // xtask:new-rule:variant-to-name
         };
         write!(f, "{val}")
@@ -729,6 +733,9 @@ impl Linter {
         }
         if self.rules.contains(&Rule::DroppingForeignKeyConstraint) {
             dropping_foreign_key_constraint(self, file);
+        }
+        if self.rules.contains(&Rule::BanSetNullOnNotNullColumn) {
+            ban_set_null_on_not_null_column(self, file);
         }
         // xtask:new-rule:rule-call
 
