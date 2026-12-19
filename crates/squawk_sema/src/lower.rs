@@ -77,18 +77,18 @@ use crate::{
         DefaultChange, DirectArgs, DocumentTest, DomainConstraint, DropRelation, ErrorArg,
         ErrorArgs, ErrorCandidate, ErrorCandidates, ErrorParam, ErrorReturnType, ForeignKeyPair,
         GeneratedKind, IndexOwner, LenError, LenUnit, LockStrength, LockedSource, LockingConflict,
-        LookupKind, MissingOpField, MissingOpType, NumericOverflow, ObjectKind, OpClause, OpNeed,
-        OpReplacement, OperandName, OrdinalityColumnDefListFix, OutsideSearchPath, Quantifier,
-        RowParens, SemaError, SetReturningConstruct, Similar, SimilarColumn, SimilarType,
-        TriggerFunctionKind, TruncateCascade, UniqueKind, ViewColumnRename, ViewNotUpdatable,
-        WindowClause,
+        LookupKind, MismatchSource, MissingOpField, MissingOpType, NumericOverflow, ObjectKind,
+        OpClause, OpNeed, OpReplacement, OperandName, OrdinalityColumnDefListFix,
+        OutsideSearchPath, Quantifier, RowParens, SemaError, SetReturningConstruct, Similar,
+        SimilarColumn, SimilarType, TriggerFunctionKind, TruncateCascade, UniqueKind,
+        ViewColumnRename, ViewNotUpdatable, WindowClause,
     },
     semantic_index::{ColumnsVersion, IndexData, NameVersion, ObjectName, ObjectNameVersion},
 };
 use crate::{
     overload::{
         ArgCount, ArgMismatch, ArgType, BuiltinTypes, CallArg, CallMismatch, Coercion, CommonType,
-        CommonTypeResult, MissingParam, Overloads,
+        CommonTypeResult, MissingParam, Overloads, TypeMismatch,
     },
     pg_bit, pg_bool, pg_bytea, pg_float, pg_int, pg_json, pg_names, pg_numeric, pg_uuid,
 };
@@ -781,6 +781,11 @@ struct SearchCycle {
 struct RecursiveCte {
     id: CteId,
     column_list: bool,
+}
+
+struct CaseResult {
+    ty: ArgType,
+    expr: ast::Expr,
 }
 
 #[derive(Clone, Copy)]
@@ -17176,7 +17181,7 @@ impl Lowerer {
             });
         }
         if let Some(common) = out.common.get_mut(position) {
-            common.push(&self.overloads(), arg);
+            self.push_common_type(common, MismatchSource::Values, arg, expr.syntax());
         }
         if out.insert_source && !expr.is_default() {
             self.insert_values.push(InsertValue {
@@ -24673,14 +24678,14 @@ impl Lowerer {
         args: &[CallArg],
     ) -> Option<Ty> {
         match keyword {
-            ast::FunctionLikeKeyword::Coalesce
-            | ast::FunctionLikeKeyword::Greatest
-            | ast::FunctionLikeKeyword::Least => {
-                let ty = self.common_args_type(args);
-                if let Some(ty) = ty {
-                    self.check_unknown_literal_args(call, ty);
-                }
-                ty
+            ast::FunctionLikeKeyword::Coalesce => {
+                self.common_args_type(call, MismatchSource::Coalesce, args)
+            }
+            ast::FunctionLikeKeyword::Greatest => {
+                self.common_args_type(call, MismatchSource::Greatest, args)
+            }
+            ast::FunctionLikeKeyword::Least => {
+                self.common_args_type(call, MismatchSource::Least, args)
             }
             ast::FunctionLikeKeyword::Nullif => {
                 let ty = self.nullif_type(args);
@@ -24771,12 +24776,50 @@ impl Lowerer {
         }
     }
 
-    fn common_args_type(&self, args: &[CallArg]) -> Option<Ty> {
+    fn common_args_type(
+        &mut self,
+        call: &ast::CallExpr,
+        source: MismatchSource,
+        args: &[CallArg],
+    ) -> Option<Ty> {
         let mut common = CommonType::empty();
-        for arg in args {
-            common.push(&self.overloads(), arg.ty);
+        for (arg, node) in args
+            .iter()
+            .zip(call.arg_list().into_iter().flat_map(|list| list.args()))
+        {
+            self.push_common_type(&mut common, source, arg.ty, node.syntax());
         }
-        common.resolve(&self.overloads())
+        let ty = common.resolve(&self.overloads());
+        if let Some(ty) = ty {
+            self.check_unknown_literal_args(call, ty);
+        }
+        ty
+    }
+
+    fn push_common_type(
+        &mut self,
+        common: &mut CommonType,
+        source: MismatchSource,
+        arg: ArgType,
+        node: &SyntaxNode,
+    ) {
+        if let Some(mismatch) = common.push(&self.overloads(), arg) {
+            self.push_common_type_mismatch(source, mismatch, node);
+        }
+    }
+
+    fn push_common_type_mismatch(
+        &mut self,
+        source: MismatchSource,
+        TypeMismatch { left, right }: TypeMismatch,
+        node: &SyntaxNode,
+    ) {
+        let error = SemaError::CommonTypeMismatch {
+            source,
+            left: self.index.ty_name(left),
+            right: self.index.ty_name(right),
+        };
+        self.push_error(node, error);
     }
 
     fn lower_common_expr(&mut self, common: &mut CommonType, expr: &ast::Expr) {
@@ -27700,7 +27743,12 @@ impl Lowerer {
                     }
                     let ty = self.lower_expr(&expr);
                     self.array_cast = ArrayCast::None;
-                    common.push(&self.overloads(), expr_arg_type(Some(&expr), ty));
+                    self.push_common_type(
+                        &mut common,
+                        MismatchSource::Array,
+                        expr_arg_type(Some(&expr), ty),
+                        expr.syntax(),
+                    );
                     element = element.or(ty);
                 }
                 let common = match common.finish(&self.overloads()) {
@@ -27888,7 +27936,7 @@ impl Lowerer {
                     }
                     None => None,
                 };
-                let mut results: SmallVec<[ArgType; 4]> = SmallVec::new();
+                let mut results: SmallVec<[CaseResult; 4]> = smallvec![];
                 for when in case
                     .when_clause_list()
                     .into_iter()
@@ -27911,20 +27959,48 @@ impl Lowerer {
                     }
                     if let Some(then) = when.then() {
                         let ty = self.lower_expr(&then);
-                        results.push(expr_arg_type(Some(&then), ty));
+                        results.push(CaseResult {
+                            ty: expr_arg_type(Some(&then), ty),
+                            expr: then,
+                        });
                     }
                 }
-                let else_result = match case.else_clause().and_then(|clause| clause.expr()) {
+                let else_expr = case.else_clause().and_then(|clause| clause.expr());
+                let else_result = match &else_expr {
                     Some(expr) => {
-                        let ty = self.lower_expr(&expr);
-                        expr_arg_type(Some(&expr), ty)
+                        let ty = self.lower_expr(expr);
+                        expr_arg_type(Some(expr), ty)
                     }
                     None => ArgType::UnknownLiteral,
                 };
                 let mut common = CommonType::empty();
                 common.push(&self.overloads(), else_result);
-                for result in results {
-                    common.push(&self.overloads(), result);
+                let mut only_else = matches!(else_result, ArgType::Known(_));
+                for CaseResult {
+                    ty: result,
+                    expr: then,
+                } in results
+                {
+                    if let Some(TypeMismatch { left, right }) =
+                        common.push(&self.overloads(), result)
+                    {
+                        match &else_expr {
+                            Some(else_expr) if only_else => self.push_common_type_mismatch(
+                                MismatchSource::Case,
+                                TypeMismatch {
+                                    left: right,
+                                    right: left,
+                                },
+                                else_expr.syntax(),
+                            ),
+                            Some(_) | None => self.push_common_type_mismatch(
+                                MismatchSource::Case,
+                                TypeMismatch { left, right },
+                                then.syntax(),
+                            ),
+                        }
+                    }
+                    only_else &= !matches!(result, ArgType::Known(_));
                 }
                 self.check_contained_set_returning(calls, SetReturningConstruct::Case);
                 let ty = common.resolve(&self.overloads());

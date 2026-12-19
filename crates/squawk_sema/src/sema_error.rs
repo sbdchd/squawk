@@ -751,6 +751,11 @@ pub(crate) enum SemaError {
         left: TyName,
         right: TyName,
     },
+    CommonTypeMismatch {
+        source: MismatchSource,
+        left: TyName,
+        right: TyName,
+    },
     RecursiveCteTypeMismatch {
         name: Name,
         column: usize,
@@ -1332,6 +1337,29 @@ impl fmt::Display for ArgKeyword {
             ArgKeyword::Document(DocumentTest::Is) => "is document",
             ArgKeyword::Document(DocumentTest::IsNot) => "is not document",
             ArgKeyword::Condition(condition) => condition.keyword(),
+        })
+    }
+}
+
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub(crate) enum MismatchSource {
+    Case,
+    Coalesce,
+    Greatest,
+    Least,
+    Values,
+    Array,
+}
+
+impl fmt::Display for MismatchSource {
+    fn fmt(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {
+        f.write_str(match self {
+            MismatchSource::Case => "case",
+            MismatchSource::Coalesce => "coalesce",
+            MismatchSource::Greatest => "greatest",
+            MismatchSource::Least => "least",
+            MismatchSource::Values => "values",
+            MismatchSource::Array => "array",
         })
     }
 }
@@ -2080,9 +2108,9 @@ impl SemaError {
             | SemaError::TableRowTypeAlteredAsType { .. } => DiagnosticKind::WrongTypeKind,
             SemaError::TypedTableAlter { .. } => DiagnosticKind::TypedTableAlter,
             SemaError::InvalidDomainConstraint { .. } => DiagnosticKind::InvalidDomainConstraint,
-            SemaError::CompoundTypeMismatch { .. } | SemaError::RecursiveCteTypeMismatch { .. } => {
-                DiagnosticKind::TypeMismatch
-            }
+            SemaError::CompoundTypeMismatch { .. }
+            | SemaError::CommonTypeMismatch { .. }
+            | SemaError::RecursiveCteTypeMismatch { .. } => DiagnosticKind::TypeMismatch,
             SemaError::OverlappingPartition { .. } => DiagnosticKind::InvalidTableDefinition,
             SemaError::AlterColumnTypeWithoutUsing { .. }
             | SemaError::CannotCast { .. }
@@ -3175,7 +3203,8 @@ impl SemaError {
                 message.ty(column_ty),
                 message.ty(expr_ty)
             )),
-            SemaError::CompoundTypeMismatch { left, right, .. } => Cow::Owned(format!(
+            SemaError::CompoundTypeMismatch { left, right, .. }
+            | SemaError::CommonTypeMismatch { left, right, .. } => Cow::Owned(format!(
                 "expected `{}`, found `{}`",
                 message.ty(left),
                 message.ty(right)
@@ -4357,6 +4386,9 @@ impl fmt::Display for ErrorMessage<'_> {
             ),
             SemaError::CompoundTypeMismatch { op, .. } => {
                 write!(f, "mismatched types in `{op}`")
+            }
+            SemaError::CommonTypeMismatch { source, .. } => {
+                write!(f, "mismatched types in `{source}`")
             }
             SemaError::SubqueryColumnCount { expected, found } => write!(
                 f,

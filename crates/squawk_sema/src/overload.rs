@@ -67,6 +67,12 @@ pub(crate) struct ArgMismatch {
     pub(crate) expected: Ty,
 }
 
+#[derive(Debug, Clone, Copy)]
+pub(crate) struct TypeMismatch {
+    pub(crate) left: Ty,
+    pub(crate) right: Ty,
+}
+
 pub(crate) struct CommonType {
     common: Option<Ty>,
     untyped: bool,
@@ -96,12 +102,23 @@ impl CommonType {
         }
     }
 
-    pub(crate) fn push(&mut self, overloads: &Overloads<'_>, arg: ArgType) {
+    pub(crate) fn push(&mut self, overloads: &Overloads<'_>, arg: ArgType) -> Option<TypeMismatch> {
+        let mut mismatch = None;
         match arg {
             ArgType::Known(ty) => {
                 self.all_unknown = false;
                 self.common = match self.common {
-                    Some(common) => overloads.select_common_type(common, ty),
+                    Some(common) => match overloads.select_common_type_or_mismatch(common, ty) {
+                        CommonTypeResult::Found(found) => Some(found),
+                        CommonTypeResult::Unknown => overloads.select_common_type(common, ty),
+                        CommonTypeResult::Mismatch => {
+                            mismatch = Some(TypeMismatch {
+                                left: common,
+                                right: ty,
+                            });
+                            None
+                        }
+                    },
                     None if self.untyped => None,
                     None => Some(ty),
                 };
@@ -113,6 +130,7 @@ impl CommonType {
                 self.untyped = true;
             }
         }
+        mismatch
     }
 
     pub(crate) fn finish(self, overloads: &Overloads<'_>) -> ArgType {
@@ -1379,6 +1397,11 @@ impl<'a> Overloads<'a> {
         else {
             return CommonTypeResult::Unknown;
         };
+        match (self.is_record(left_base), self.is_record(right_base)) {
+            (true, false) if self.is_concrete(right_base) => return CommonTypeResult::Mismatch,
+            (false, true) if self.is_concrete(left_base) => return CommonTypeResult::Mismatch,
+            (true, _) | (_, true) | (false, false) => {}
+        }
         if self.is_pseudo(left_base) || self.is_pseudo(right_base) {
             return CommonTypeResult::Unknown;
         }
@@ -1389,6 +1412,9 @@ impl<'a> Overloads<'a> {
             return CommonTypeResult::Mismatch;
         }
         match self.select_common_type(left, right) {
+            Some(ty) if self.coerce(left, ty).is_none() || self.coerce(right, ty).is_none() => {
+                CommonTypeResult::Mismatch
+            }
             Some(ty) => CommonTypeResult::Found(ty),
             None => CommonTypeResult::Unknown,
         }
@@ -1612,6 +1638,11 @@ impl<'a> Overloads<'a> {
 
     pub(crate) fn is_pseudo(&self, ty: Ty) -> bool {
         self.pseudo(ty).is_some()
+    }
+
+    fn is_concrete(&self, ty: Ty) -> bool {
+        self.category(ty)
+            .is_some_and(|category| category != Category::Pseudo)
     }
 
     pub(crate) fn is_polymorphic(&self, ty: Ty) -> bool {
