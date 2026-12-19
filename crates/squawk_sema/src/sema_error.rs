@@ -948,6 +948,7 @@ pub(crate) enum SemaError {
     },
     WindowAggregateOrderBy,
     WindowDistinct,
+    AnonRecordLiteral,
     JsonSerializeReturningType {
         ty: TyName,
     },
@@ -1980,6 +1981,7 @@ impl SemaError {
                 DiagnosticKind::FeatureNotSupported
             }
             SemaError::MisplacedColumnReference { .. } => DiagnosticKind::InvalidColumnReference,
+            SemaError::AnonRecordLiteral => DiagnosticKind::FeatureNotSupported,
             SemaError::EmptyArrayType { .. } => DiagnosticKind::IndeterminateType,
             SemaError::MisplacedSubquery { .. }
             | SemaError::CheckOptionNotUpdatable { .. }
@@ -2704,6 +2706,7 @@ impl SemaError {
             SemaError::NonIntegerConstant { .. } => {
                 Some("refer to an output column by its name or integer position")
             }
+            SemaError::AnonRecordLiteral => Some("cast the literal to the composite type"),
             SemaError::PolymorphicDefaultTypeMismatch { .. } => {
                 Some("pass the parameter explicitly, or cast the arguments to the default's type")
             }
@@ -2939,6 +2942,9 @@ impl SemaError {
                 Some("aggregate `order by` is not supported for window functions")
             }
             SemaError::WindowDistinct => Some("`distinct` is not supported for window functions"),
+            SemaError::AnonRecordLiteral => {
+                Some("cannot use an untyped literal as an anonymous `record`")
+            }
             SemaError::MisplacedMergeAction => {
                 Some("`merge_action` is only allowed in the `returning` list of a `merge`")
             }
@@ -3506,6 +3512,7 @@ impl fmt::Display for ErrorMessage<'_> {
             | SemaError::MissingShellType
             | SemaError::WindowAggregateOrderBy
             | SemaError::WindowDistinct
+            | SemaError::AnonRecordLiteral
             | SemaError::MisplacedMergeAction
             | SemaError::UnnestColumnDefList
             | SemaError::MissingColumnDefList

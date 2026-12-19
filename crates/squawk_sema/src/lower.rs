@@ -24627,6 +24627,20 @@ impl Lowerer {
         }
     }
 
+    fn check_anon_record_literal(&mut self, expr: &ast::Expr, declared: Ty) -> bool {
+        if !self.overloads().is_record_pseudo(declared) {
+            return false;
+        }
+        let Some(literal) = unknown_literal(expr) else {
+            return false;
+        };
+        if let Some(ast::LitKind::Null(_)) = literal.kind() {
+            return false;
+        }
+        self.push_error(literal.syntax(), SemaError::AnonRecordLiteral);
+        true
+    }
+
     fn check_row_length(&mut self, lhs: &ast::TupleExpr, rhs: &ast::TupleExpr) {
         let expected = lhs.exprs().count();
         let found = rhs.exprs().count();
@@ -24658,10 +24672,13 @@ impl Lowerer {
             elements.push(arg);
         }
         let common = common.finish(&self.overloads());
+        let per_element = elements.len() <= 1 || common == ArgType::Untyped;
         match common {
             ArgType::Known(ty) if elements.len() > 1 => self.lower_literal_comparison(ty, rhs),
             ArgType::Known(_) | ArgType::UnknownLiteral | ArgType::Untyped => {
-                if let Some(lhs_ty) = lhs_ty {
+                if let Some(lhs_ty) = lhs_ty
+                    && !per_element
+                {
                     self.lower_literal_comparison(lhs_ty, rhs);
                 }
             }
@@ -24691,6 +24708,18 @@ impl Lowerer {
                 }
             };
             let reference = self.add_ref_at(name, ReferenceKind::Operator, op_range, resolution);
+            let anonymous = if let Resolution::Operator(operator) = resolution
+                && let Operand::Ty(ty) = self.index.operators[operator].right
+            {
+                self.check_anon_record_literal(&expr, ty)
+            } else {
+                false
+            };
+            if let Some(lhs_ty) = lhs_ty
+                && !anonymous
+            {
+                self.lower_literal_comparison(lhs_ty, &expr);
+            }
             let Resolution::Operator(operator) = resolution else {
                 continue;
             };
@@ -27930,15 +27959,17 @@ impl Lowerer {
                     .map(|op| self.lower_bin_operator(op, left, right))
                     .unwrap_or_default();
                 let comparison = op.as_ref().is_some_and(|op| op.is_comparison());
+                let mut anonymous_left = false;
+                let mut anonymous_right = false;
                 if let Some(operator) = operator {
                     let operator = &self.index.operators[operator];
                     let operands = Operands {
                         left: operator.left,
                         right: operator.right,
                     };
-                    for (expr, operand) in [
-                        (lhs.as_ref(), operands.left),
-                        (rhs.as_ref(), operands.right),
+                    for (expr, operand, anonymous) in [
+                        (lhs.as_ref(), operands.left, &mut anonymous_left),
+                        (rhs.as_ref(), operands.right, &mut anonymous_right),
                     ] {
                         let Some(expr) = expr else {
                             continue;
@@ -27946,7 +27977,9 @@ impl Lowerer {
                         let Operand::Ty(ty) = operand else {
                             continue;
                         };
-                        if !comparison && let Some(literal) = unknown_literal(expr) {
+                        if self.check_anon_record_literal(expr, ty) {
+                            *anonymous = true;
+                        } else if !comparison && let Some(literal) = unknown_literal(expr) {
                             self.check_unknown_literal(ty, Typmod::Unspecified, &literal);
                         } else if let Some(literal) = expr.as_literal() {
                             self.record_literal_type(&literal, ty);
@@ -27956,11 +27989,13 @@ impl Lowerer {
                 if comparison {
                     if let Some(rhs) = &rhs
                         && let Some(lhs_ty) = lhs_ty
+                        && !anonymous_right
                     {
                         self.lower_literal_comparison(lhs_ty, rhs);
                     }
                     if let Some(lhs) = &lhs
                         && let Some(rhs_ty) = rhs_ty
+                        && !anonymous_left
                     {
                         self.lower_literal_comparison(rhs_ty, lhs);
                     }
