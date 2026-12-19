@@ -763,8 +763,8 @@ pub(crate) enum SemaError {
     RecursiveCteTypeMismatch {
         name: Name,
         column: usize,
-        non_recursive: TyName,
-        overall: TyName,
+        non_recursive: ColumnTypeName,
+        overall: ColumnTypeName,
     },
     ColumnListTooLong {
         owner: ColumnListKind,
@@ -3225,8 +3225,8 @@ impl SemaError {
                 ..
             } => Cow::Owned(format!(
                 "expected `{}`, found `{}` in the non-recursive term",
-                message.ty(overall),
-                message.ty(non_recursive)
+                message.column_ty(overall),
+                message.column_ty(non_recursive)
             )),
             SemaError::InvalidOrdinal { available, .. } => Cow::Owned(format!(
                 "the select list has {available} {}",

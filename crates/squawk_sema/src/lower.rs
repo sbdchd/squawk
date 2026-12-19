@@ -16939,18 +16939,36 @@ impl Lowerer {
         for (position, (column, resolved)) in
             columns.range.iter().zip(overall.range.iter()).enumerate()
         {
-            let Column { ty, ptr, .. } = self.index.columns[column];
-            let (Some(ty), Some(overall)) = (ty, self.index.columns[resolved].ty) else {
+            let Column {
+                ty, typmod, ptr, ..
+            } = self.index.columns[column];
+            let Column {
+                ty: overall,
+                typmod: overall_typmod,
+                ..
+            } = self.index.columns[resolved];
+            let (Some(ty), Some(overall)) = (ty, overall) else {
                 continue;
             };
-            if ty == overall || output_is_unknown_literal(non_recursive_node, position) {
+            let typmod_mismatch = typmod != overall_typmod
+                && typmod != Typmod::Unknown
+                && overall_typmod != Typmod::Unknown;
+            if (ty == overall && !typmod_mismatch)
+                || output_is_unknown_literal(non_recursive_node, position)
+            {
                 continue;
             }
             let error = SemaError::RecursiveCteTypeMismatch {
                 name: self.index.ctes[cte].name,
                 column: position + 1,
-                non_recursive: self.index.ty_name(ty),
-                overall: self.index.ty_name(overall),
+                non_recursive: ColumnTypeName {
+                    ty: self.index.ty_name(ty),
+                    typmod,
+                },
+                overall: ColumnTypeName {
+                    ty: self.index.ty_name(overall),
+                    typmod: overall_typmod,
+                },
             };
             match non_recursive_node.nth_output_expr(position) {
                 Some(expr) => self.push_error(expr.syntax(), error),
