@@ -65,7 +65,7 @@ fn integer_comment<T: fmt::Display + fmt::UpperHex + fmt::Binary>(value: T) -> S
     )
 }
 
-const NUMERIC_MAX_DISPLAY_SCALE: isize = 1000;
+const NUMERIC_MAX_DISPLAY_SCALE: usize = 1000;
 
 fn numeric_value(text: &str) -> Option<String> {
     let text = text.replace('_', "");
@@ -73,7 +73,7 @@ fn numeric_value(text: &str) -> Option<String> {
         Some((mantissa, exponent)) => (mantissa, exponent.parse::<isize>().ok()?),
         None => (text.as_str(), 0),
     };
-    if exponent.abs() > NUMERIC_MAX_DISPLAY_SCALE {
+    if exponent.unsigned_abs() > NUMERIC_MAX_DISPLAY_SCALE {
         return None;
     }
     let (int_part, frac_part) = mantissa.split_once('.').unwrap_or((mantissa, ""));
@@ -85,7 +85,9 @@ fn numeric_value(text: &str) -> Option<String> {
         return None;
     }
     let digits_len = int_part.len() + frac_part.len();
-    let point = isize::try_from(int_part.len()).ok()? + exponent;
+    let point = isize::try_from(int_part.len())
+        .ok()?
+        .checked_add(exponent)?;
     let mut value = String::with_capacity(digits_len + exponent.unsigned_abs() + 2);
     let mut digits = int_part.chars().chain(frac_part.chars());
     if point <= 0 {
