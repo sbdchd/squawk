@@ -678,3 +678,87 @@ select row('1', 't', '9.96')::c;
        ╰ note: a field with precision 2 and scale 1 must round to an absolute value less than `10^1`
     ");
 }
+
+#[test]
+fn composite_compared_to_untyped_literal() {
+    assert_snapshot!(check("
+create type pair as (
+  a int,
+  b bool
+);
+create table t (
+  p pair,
+  i int
+);
+
+select * from t where p = '(1,t)';
+select * from t where '(1,t)' = p;
+select * from t where p <> '(1,t)';
+select * from t where p < '(1,t)';
+select * from t where p in ('(1,t)');
+select * from t where p is distinct from '(1,t)';
+select * from t where row(1, true) = '(1,t)';
+select * from t where t = '(,)';
+select * from t where p = '(1,x)';
+
+select * from t where p in ('(1,t)', '(2,f)');
+select * from t where p = '(1,t)'::pair;
+select * from t where p = null;
+select coalesce(p, '(1,t)') from t;
+"), @"
+    error: cannot use an untyped literal as an anonymous `record`
+       ╭▸ 
+    11 │ select * from t where p = '(1,t)';
+       │                           ━━━━━━━
+       │
+       ╰ help: cast the literal to the composite type
+    error: cannot use an untyped literal as an anonymous `record`
+       ╭▸ 
+    12 │ select * from t where '(1,t)' = p;
+       │                       ━━━━━━━
+       │
+       ╰ help: cast the literal to the composite type
+    error: cannot use an untyped literal as an anonymous `record`
+       ╭▸ 
+    13 │ select * from t where p <> '(1,t)';
+       │                            ━━━━━━━
+       │
+       ╰ help: cast the literal to the composite type
+    error: cannot use an untyped literal as an anonymous `record`
+       ╭▸ 
+    14 │ select * from t where p < '(1,t)';
+       │                           ━━━━━━━
+       │
+       ╰ help: cast the literal to the composite type
+    error: cannot use an untyped literal as an anonymous `record`
+       ╭▸ 
+    15 │ select * from t where p in ('(1,t)');
+       │                             ━━━━━━━
+       │
+       ╰ help: cast the literal to the composite type
+    error: cannot use an untyped literal as an anonymous `record`
+       ╭▸ 
+    16 │ select * from t where p is distinct from '(1,t)';
+       │                                          ━━━━━━━
+       │
+       ╰ help: cast the literal to the composite type
+    error: cannot use an untyped literal as an anonymous `record`
+       ╭▸ 
+    17 │ select * from t where row(1, true) = '(1,t)';
+       │                                      ━━━━━━━
+       │
+       ╰ help: cast the literal to the composite type
+    error: cannot use an untyped literal as an anonymous `record`
+       ╭▸ 
+    18 │ select * from t where t = '(,)';
+       │                           ━━━━━
+       │
+       ╰ help: cast the literal to the composite type
+    error: cannot use an untyped literal as an anonymous `record`
+       ╭▸ 
+    19 │ select * from t where p = '(1,x)';
+       │                           ━━━━━━━
+       │
+       ╰ help: cast the literal to the composite type
+    ");
+}

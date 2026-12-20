@@ -130,6 +130,7 @@ pub(crate) struct MissingOpField {
 pub(crate) enum OpNeed {
     Equality,
     Ordering,
+    Hashing,
 }
 
 impl fmt::Display for OpNeed {
@@ -137,6 +138,7 @@ impl fmt::Display for OpNeed {
         f.write_str(match self {
             OpNeed::Equality => "equality",
             OpNeed::Ordering => "ordering",
+            OpNeed::Hashing => "hashable equality",
         })
     }
 }
@@ -148,6 +150,7 @@ pub(crate) enum OpClause {
     PartitionBy,
     SetOp(CompoundOp),
     OrderBy,
+    RecursiveUnion,
 }
 
 impl OpClause {
@@ -157,6 +160,7 @@ impl OpClause {
                 OpNeed::Equality
             }
             OpClause::OrderBy => OpNeed::Ordering,
+            OpClause::RecursiveUnion => OpNeed::Hashing,
         }
     }
 }
@@ -751,6 +755,11 @@ pub(crate) enum SemaError {
         left: TyName,
         right: TyName,
     },
+    CommonTypeMismatch {
+        source: MismatchSource,
+        left: TyName,
+        right: TyName,
+    },
     RecursiveCteTypeMismatch {
         name: Name,
         column: usize,
@@ -939,6 +948,7 @@ pub(crate) enum SemaError {
     },
     WindowAggregateOrderBy,
     WindowDistinct,
+    AnonRecordLiteral,
     JsonSerializeReturningType {
         ty: TyName,
     },
@@ -1332,6 +1342,29 @@ impl fmt::Display for ArgKeyword {
             ArgKeyword::Document(DocumentTest::Is) => "is document",
             ArgKeyword::Document(DocumentTest::IsNot) => "is not document",
             ArgKeyword::Condition(condition) => condition.keyword(),
+        })
+    }
+}
+
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub(crate) enum MismatchSource {
+    Case,
+    Coalesce,
+    Greatest,
+    Least,
+    Values,
+    Array,
+}
+
+impl fmt::Display for MismatchSource {
+    fn fmt(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {
+        f.write_str(match self {
+            MismatchSource::Case => "case",
+            MismatchSource::Coalesce => "coalesce",
+            MismatchSource::Greatest => "greatest",
+            MismatchSource::Least => "least",
+            MismatchSource::Values => "values",
+            MismatchSource::Array => "array",
         })
     }
 }
@@ -1948,6 +1981,7 @@ impl SemaError {
                 DiagnosticKind::FeatureNotSupported
             }
             SemaError::MisplacedColumnReference { .. } => DiagnosticKind::InvalidColumnReference,
+            SemaError::AnonRecordLiteral => DiagnosticKind::FeatureNotSupported,
             SemaError::EmptyArrayType { .. } => DiagnosticKind::IndeterminateType,
             SemaError::MisplacedSubquery { .. }
             | SemaError::CheckOptionNotUpdatable { .. }
@@ -2080,9 +2114,9 @@ impl SemaError {
             | SemaError::TableRowTypeAlteredAsType { .. } => DiagnosticKind::WrongTypeKind,
             SemaError::TypedTableAlter { .. } => DiagnosticKind::TypedTableAlter,
             SemaError::InvalidDomainConstraint { .. } => DiagnosticKind::InvalidDomainConstraint,
-            SemaError::CompoundTypeMismatch { .. } | SemaError::RecursiveCteTypeMismatch { .. } => {
-                DiagnosticKind::TypeMismatch
-            }
+            SemaError::CompoundTypeMismatch { .. }
+            | SemaError::CommonTypeMismatch { .. }
+            | SemaError::RecursiveCteTypeMismatch { .. } => DiagnosticKind::TypeMismatch,
             SemaError::OverlappingPartition { .. } => DiagnosticKind::InvalidTableDefinition,
             SemaError::AlterColumnTypeWithoutUsing { .. }
             | SemaError::CannotCast { .. }
@@ -2672,6 +2706,7 @@ impl SemaError {
             SemaError::NonIntegerConstant { .. } => {
                 Some("refer to an output column by its name or integer position")
             }
+            SemaError::AnonRecordLiteral => Some("cast the literal to the composite type"),
             SemaError::PolymorphicDefaultTypeMismatch { .. } => {
                 Some("pass the parameter explicitly, or cast the arguments to the default's type")
             }
@@ -2907,6 +2942,9 @@ impl SemaError {
                 Some("aggregate `order by` is not supported for window functions")
             }
             SemaError::WindowDistinct => Some("`distinct` is not supported for window functions"),
+            SemaError::AnonRecordLiteral => {
+                Some("cannot use an untyped literal as an anonymous `record`")
+            }
             SemaError::MisplacedMergeAction => {
                 Some("`merge_action` is only allowed in the `returning` list of a `merge`")
             }
@@ -3175,7 +3213,8 @@ impl SemaError {
                 message.ty(column_ty),
                 message.ty(expr_ty)
             )),
-            SemaError::CompoundTypeMismatch { left, right, .. } => Cow::Owned(format!(
+            SemaError::CompoundTypeMismatch { left, right, .. }
+            | SemaError::CommonTypeMismatch { left, right, .. } => Cow::Owned(format!(
                 "expected `{}`, found `{}`",
                 message.ty(left),
                 message.ty(right)
@@ -3473,6 +3512,7 @@ impl fmt::Display for ErrorMessage<'_> {
             | SemaError::MissingShellType
             | SemaError::WindowAggregateOrderBy
             | SemaError::WindowDistinct
+            | SemaError::AnonRecordLiteral
             | SemaError::MisplacedMergeAction
             | SemaError::UnnestColumnDefList
             | SemaError::MissingColumnDefList
@@ -4358,6 +4398,9 @@ impl fmt::Display for ErrorMessage<'_> {
             SemaError::CompoundTypeMismatch { op, .. } => {
                 write!(f, "mismatched types in `{op}`")
             }
+            SemaError::CommonTypeMismatch { source, .. } => {
+                write!(f, "mismatched types in `{source}`")
+            }
             SemaError::SubqueryColumnCount { expected, found } => write!(
                 f,
                 "subquery has {found} {} but {expected} {} expected",
@@ -4525,6 +4568,13 @@ impl fmt::Display for ErrorMessage<'_> {
                     write!(f, "cannot use `{op}` with type `{}`", self.ty(ty))
                 }
                 OpClause::OrderBy => write!(f, "cannot order by type `{}`", self.ty(ty)),
+                OpClause::RecursiveUnion => {
+                    write!(
+                        f,
+                        "cannot use type `{}` in a recursive `union`",
+                        self.ty(ty)
+                    )
+                }
             },
             SemaError::InvalidOrdinal {
                 clause, position, ..

@@ -543,3 +543,129 @@ select x from (select * from a) s (x, y);
        ╰╴                                      ━
     ");
 }
+
+#[test]
+fn recursive_union_requires_hashable_equality() {
+    assert_snapshot!(check("
+create table j (
+  a json,
+  i int
+);
+create type moneyrange as range (subtype = money);
+
+with recursive r(a) as (
+  select '{}'::json union select a from r where false
+)
+select * from r;
+with recursive r(i, a) as (
+  select 1, '{}'::json union select i, a from r where false
+)
+select * from r;
+with recursive r(v) as (
+  select b'1'::varbit union select v from r where false
+)
+select * from r;
+with recursive r(x) as (
+  select 1::money union select x from r where false
+)
+select * from r;
+with recursive r(x) as (
+  select moneyrange(1::money, 2::money) union select x from r where false
+)
+select * from r;
+with recursive r(x) as (
+  select moneymultirange(moneyrange(1::money, 2::money))
+  union
+  select x from r where false
+)
+select * from r;
+
+with recursive r(a) as (
+  select '{}'::json union all select a from r where false
+)
+select * from r;
+with recursive r(v) as (
+  select b'1'::varbit union all select v from r where false
+)
+select * from r;
+with recursive r(m) as (
+  select '01:02:03:04:05:06'::macaddr8 union select m from r where false
+)
+select * from r;
+with recursive r(x) as (
+  select '(1,2)'::tid union select x from r where false
+)
+select * from r;
+with recursive r(x) as (
+  select '[1,2)'::int4range union select x from r where false
+)
+select * from r;
+
+with recursive r(x) as (
+  select 1::money union select 2::money
+)
+select * from r;
+with recursive s(y) as (
+  select 1 union select y + 1 from s where y < 2
+),
+r(x) as (
+  select 1::money union select 2::money from s
+)
+select * from r;
+
+with recursive r(x) as (
+  select 1::money union select x from r where false
+)
+select 1;
+with recursive r(x) as (
+  select 1::money union select x from r where false
+),
+s as (
+  select * from r
+)
+select 1;
+"), @"
+    error: cannot use `union` with type `json`
+      ╭▸ 
+    9 │   select '{}'::json union select a from r where false
+      │                     ━━━━━
+      │
+      ╰ note: type `json` has no equality operator
+    error: cannot use `union` with type `json`
+       ╭▸ 
+    13 │   select 1, '{}'::json union select i, a from r where false
+       │                        ━━━━━
+       │
+       ╰ note: type `json` has no equality operator
+    error: cannot use type `varbit` in a recursive `union`
+       ╭▸ 
+    17 │   select b'1'::varbit union select v from r where false
+       │                       ━━━━━
+       │
+       ╰ note: type `varbit` has no hashable equality operator
+    error: cannot use type `money` in a recursive `union`
+       ╭▸ 
+    21 │   select 1::money union select x from r where false
+       │                   ━━━━━
+       │
+       ╰ note: type `money` has no hashable equality operator
+    error: cannot use type `moneyrange` in a recursive `union`
+       ╭▸ 
+    25 │   select moneyrange(1::money, 2::money) union select x from r where false
+       │                                         ━━━━━
+       │
+       ╰ note: type `money` has no hashable equality operator
+    error: cannot use type `moneymultirange` in a recursive `union`
+       ╭▸ 
+    30 │   union
+       │   ━━━━━
+       │
+       ╰ note: type `money` has no hashable equality operator
+    error: cannot use type `money` in a recursive `union`
+       ╭▸ 
+    73 │   select 1::money union select x from r where false
+       │                   ━━━━━
+       │
+       ╰ note: type `money` has no hashable equality operator
+    ");
+}

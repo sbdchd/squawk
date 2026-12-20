@@ -669,9 +669,134 @@ alter table users drop column name, drop column nme;
 }
 
 #[test]
+fn common_type_mismatch() {
+    assert_snapshot!(check("
+create table t (
+  a int,
+  d date,
+  m money
+);
+
+select case when true then a else 'x'::text end from t;
+select case when true then 1 when false then now() else 2 end;
+select case when true then 1 when false then 2 else 'x'::text end;
+select case a when 1 then 1 else 'x'::text end from t;
+select coalesce(a, 'x'::text) from t;
+select greatest(1, true);
+select least(1, 2.5, 'x'::text);
+values (1), ('x'::text);
+select array[1, 'x'::text];
+select coalesce(m, 1) from t;
+select coalesce('{}'::int[], array['x'::text]);
+select array[[1], ['x'::text]];
+select coalesce(1, row(1));
+select case when true then t else row(1) end from t;
+
+select coalesce(a, null, 'x') from t;
+select case when true then 1 else 2.5 end;
+select coalesce(1::int, 1::bigint);
+select case when true then d else now() end from t;
+select array[1, '2'];
+insert into t values (1, now()), (2, null);
+"), @"
+    error: mismatched types in `case`
+      ╭▸ 
+    8 │ select case when true then a else 'x'::text end from t;
+      │                                   ━━━━━━━━━
+      │
+      ╰ note: expected `int4`, found `text`
+    error: mismatched types in `case`
+      ╭▸ 
+    9 │ select case when true then 1 when false then now() else 2 end;
+      │                                              ━━━━━
+      │
+      ╰ note: expected `int4`, found `timestamptz`
+    error: mismatched types in `case`
+       ╭▸ 
+    10 │ select case when true then 1 when false then 2 else 'x'::text end;
+       │                                                     ━━━━━━━━━
+       │
+       ╰ note: expected `int4`, found `text`
+    error: mismatched types in `case`
+       ╭▸ 
+    11 │ select case a when 1 then 1 else 'x'::text end from t;
+       │                                  ━━━━━━━━━
+       │
+       ╰ note: expected `int4`, found `text`
+    error: mismatched types in `coalesce`
+       ╭▸ 
+    12 │ select coalesce(a, 'x'::text) from t;
+       │                    ━━━━━━━━━
+       │
+       ╰ note: expected `int4`, found `text`
+    error: mismatched types in `greatest`
+       ╭▸ 
+    13 │ select greatest(1, true);
+       │                    ━━━━
+       │
+       ╰ note: expected `int4`, found `bool`
+    error: mismatched types in `least`
+       ╭▸ 
+    14 │ select least(1, 2.5, 'x'::text);
+       │                      ━━━━━━━━━
+       │
+       ╰ note: expected `numeric`, found `text`
+    error: mismatched types in `values`
+       ╭▸ 
+    15 │ values (1), ('x'::text);
+       │              ━━━━━━━━━
+       │
+       ╰ note: expected `int4`, found `text`
+    error: mismatched types in `array`
+       ╭▸ 
+    16 │ select array[1, 'x'::text];
+       │                 ━━━━━━━━━
+       │
+       ╰ note: expected `int4`, found `text`
+    error: mismatched types in `coalesce`
+       ╭▸ 
+    17 │ select coalesce(m, 1) from t;
+       │                    ━
+       │
+       ╰ note: expected `money`, found `int4`
+    error: mismatched types in `coalesce`
+       ╭▸ 
+    18 │ select coalesce('{}'::int[], array['x'::text]);
+       │                              ━━━━━━━━━━━━━━━━
+       │
+       ╰ note: expected `int4[]`, found `text[]`
+    error: mismatched types in `array`
+       ╭▸ 
+    19 │ select array[[1], ['x'::text]];
+       │                   ━━━━━━━━━━━
+       │
+       ╰ note: expected `int4[]`, found `text[]`
+    error: mismatched types in `coalesce`
+       ╭▸ 
+    20 │ select coalesce(1, row(1));
+       │                    ━━━━━━
+       │
+       ╰ note: expected `int4`, found `record`
+    error: mismatched types in `case`
+       ╭▸ 
+    21 │ select case when true then t else row(1) end from t;
+       │                                   ━━━━━━
+       │
+       ╰ note: expected `t`, found `record`
+    error: invalid input value `x` for type `int4`
+       ╭▸ 
+    23 │ select coalesce(a, null, 'x') from t;
+       ╰╴                         ━━━
+    ");
+}
+
+#[test]
 fn set_operation_type_mismatch() {
     assert_snapshot!(check("
-create table t (a int, n text);
+create table t (
+  a int,
+  n text
+);
 select a from t union select n from t;
 select 1 union select 'a'::text;
 select 'a' union select 1;
@@ -681,6 +806,8 @@ select 1::int union select 1::bigint union select 'x'::text;
 select 1 intersect select true;
 select 1 except select 1.5;
 select 'a'::varchar union select 'b'::text;
+select '{}'::int[] union select array['x'::text];
+select 1 union select row(1);
 select x + 1 from (select 1 as x union select 1.5) s;
 values (1) union values ('a'::text);
 (select 1) union (select 'x'::text);
@@ -688,53 +815,65 @@ select 1, 'a' union select 2, 3;
 "), @"
     error: mismatched types in `union`
       ╭▸ 
-    3 │ select a from t union select n from t;
+    6 │ select a from t union select n from t;
       │                              ━
       │
       ╰ note: expected `int4`, found `text`
     error: mismatched types in `union`
       ╭▸ 
-    4 │ select 1 union select 'a'::text;
+    7 │ select 1 union select 'a'::text;
       │                       ━━━━━━━━━
       │
       ╰ note: expected `int4`, found `text`
     error: invalid input value `a` for type `int4`
       ╭▸ 
-    5 │ select 'a' union select 1;
+    8 │ select 'a' union select 1;
       ╰╴       ━━━
     error: mismatched types in `union`
-      ╭▸ 
-    7 │ select 1 union select now();
-      │                       ━━━━━
-      │
-      ╰ note: expected `int4`, found `timestamptz`
-    error: mismatched types in `union`
-      ╭▸ 
-    8 │ select 1::int union select 1::bigint union select 'x'::text;
-      │                                                   ━━━━━━━━━
-      │
-      ╰ note: expected `int8`, found `text`
-    error: mismatched types in `intersect`
-      ╭▸ 
-    9 │ select 1 intersect select true;
-      │                           ━━━━
-      │
-      ╰ note: expected `int4`, found `bool`
+       ╭▸ 
+    10 │ select 1 union select now();
+       │                       ━━━━━
+       │
+       ╰ note: expected `int4`, found `timestamptz`
     error: mismatched types in `union`
        ╭▸ 
-    13 │ values (1) union values ('a'::text);
+    11 │ select 1::int union select 1::bigint union select 'x'::text;
+       │                                                   ━━━━━━━━━
+       │
+       ╰ note: expected `int8`, found `text`
+    error: mismatched types in `intersect`
+       ╭▸ 
+    12 │ select 1 intersect select true;
+       │                           ━━━━
+       │
+       ╰ note: expected `int4`, found `bool`
+    error: mismatched types in `union`
+       ╭▸ 
+    15 │ select '{}'::int[] union select array['x'::text];
+       │                                 ━━━━━━━━━━━━━━━━
+       │
+       ╰ note: expected `int4[]`, found `text[]`
+    error: mismatched types in `union`
+       ╭▸ 
+    16 │ select 1 union select row(1);
+       │                       ━━━━━━
+       │
+       ╰ note: expected `int4`, found `record`
+    error: mismatched types in `union`
+       ╭▸ 
+    18 │ values (1) union values ('a'::text);
        │                          ━━━━━━━━━
        │
        ╰ note: expected `int4`, found `text`
     error: mismatched types in `union`
        ╭▸ 
-    14 │ (select 1) union (select 'x'::text);
+    19 │ (select 1) union (select 'x'::text);
        │                          ━━━━━━━━━
        │
        ╰ note: expected `int4`, found `text`
     error: invalid input value `a` for type `int4`
        ╭▸ 
-    15 │ select 1, 'a' union select 2, 3;
+    20 │ select 1, 'a' union select 2, 3;
        ╰╴          ━━━
     ");
 }

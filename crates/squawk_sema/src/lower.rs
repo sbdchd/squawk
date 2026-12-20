@@ -77,18 +77,18 @@ use crate::{
         DefaultChange, DirectArgs, DocumentTest, DomainConstraint, DropRelation, ErrorArg,
         ErrorArgs, ErrorCandidate, ErrorCandidates, ErrorParam, ErrorReturnType, ForeignKeyPair,
         GeneratedKind, IndexOwner, LenError, LenUnit, LockStrength, LockedSource, LockingConflict,
-        LookupKind, MissingOpField, MissingOpType, NumericOverflow, ObjectKind, OpClause, OpNeed,
-        OpReplacement, OperandName, OrdinalityColumnDefListFix, OutsideSearchPath, Quantifier,
-        RowParens, SemaError, SetReturningConstruct, Similar, SimilarColumn, SimilarType,
-        TriggerFunctionKind, TruncateCascade, UniqueKind, ViewColumnRename, ViewNotUpdatable,
-        WindowClause,
+        LookupKind, MismatchSource, MissingOpField, MissingOpType, NumericOverflow, ObjectKind,
+        OpClause, OpNeed, OpReplacement, OperandName, OrdinalityColumnDefListFix,
+        OutsideSearchPath, Quantifier, RowParens, SemaError, SetReturningConstruct, Similar,
+        SimilarColumn, SimilarType, TriggerFunctionKind, TruncateCascade, UniqueKind,
+        ViewColumnRename, ViewNotUpdatable, WindowClause,
     },
     semantic_index::{ColumnsVersion, IndexData, NameVersion, ObjectName, ObjectNameVersion},
 };
 use crate::{
     overload::{
         ArgCount, ArgMismatch, ArgType, BuiltinTypes, CallArg, CallMismatch, Coercion, CommonType,
-        CommonTypeResult, MissingParam, Overloads,
+        CommonTypeResult, MissingParam, Overloads, TypeMismatch,
     },
     pg_bit, pg_bool, pg_bytea, pg_float, pg_int, pg_json, pg_names, pg_numeric, pg_uuid,
 };
@@ -124,6 +124,7 @@ impl OpStrategy {
         match need {
             OpNeed::Equality => &[Self::BtreeEqual, Self::HashEqual],
             OpNeed::Ordering => &[Self::BtreeLess],
+            OpNeed::Hashing => &[Self::HashEqual],
         }
     }
 
@@ -193,6 +194,8 @@ impl Lowerer {
             identity: Setting::new(Identity::default()),
             search_cycle: None,
             search_cycle_columns: FxHashMap::default(),
+            cte_refs: FxHashMap::default(),
+            cte_hash_errors: vec![],
             unexpanded_columns: FxHashMap::default(),
             preparing: false,
             prepared_states: FxHashMap::default(),
@@ -227,6 +230,7 @@ impl Lowerer {
         self.channels.clear();
         for stmt in file.value.stmts() {
             self.lower_stmt(&stmt);
+            self.report_cte_hash_errors();
             self.check_foreign_keys();
             self.stmt.clear();
         }
@@ -547,6 +551,8 @@ pub(crate) struct Lowerer {
     identity: Setting<Identity>,
     search_cycle: Option<SearchCycle>,
     search_cycle_columns: FxHashMap<CteId, usize>,
+    cte_refs: FxHashMap<CteId, u32>,
+    cte_hash_errors: Vec<CteHashError>,
     unexpanded_columns: FxHashMap<SourceId, usize>,
     preparing: bool,
     prepared_states: FxHashMap<Name, PreparedState>,
@@ -777,10 +783,22 @@ struct SearchCycle {
     added: Option<IdxRange<Column>>,
 }
 
+struct CteHashError {
+    cte: CteId,
+    self_refs: u32,
+    ptr: InIrFile<SyntaxNodePtr>,
+    error: SemaError,
+}
+
 #[derive(Clone, Copy)]
 struct RecursiveCte {
     id: CteId,
     column_list: bool,
+}
+
+struct CaseResult {
+    ty: ArgType,
+    expr: ast::Expr,
 }
 
 #[derive(Clone, Copy)]
@@ -16807,10 +16825,23 @@ impl Lowerer {
                 };
                 columns = self.compound_columns(compound, operands);
                 if let Some(RecursiveCte { id: cte, .. }) = recursive_cte
+                    && let Some(&self_refs) = self.cte_refs.get(&cte)
                     && let Some(resolved) = columns
                     && matches!(compound.op(), Some(ast::CompoundOp::Union(_)))
                 {
                     self.check_recursive_cte_types(cte, lhs, &lhs_node, resolved);
+                    if self.check_compound_equality(compound, resolved)
+                        && let Some(op) = compound.op()
+                        && let Some(error) =
+                            self.columns_missing_op(resolved, OpClause::RecursiveUnion)
+                    {
+                        self.cte_hash_errors.push(CteHashError {
+                            cte,
+                            self_refs,
+                            ptr: self.ptr(op.syntax()),
+                            error,
+                        });
+                    }
                     columns = Some(self.index.queries[lhs].columns);
                 } else if let Some(resolved) = columns {
                     self.check_compound_equality(compound, resolved);
@@ -16827,9 +16858,13 @@ impl Lowerer {
         id
     }
 
-    fn check_compound_equality(&mut self, compound: &ast::CompoundSelect, columns: Columns) {
+    fn check_compound_equality(
+        &mut self,
+        compound: &ast::CompoundSelect,
+        columns: Columns,
+    ) -> bool {
         let Some(op) = compound.op() else {
-            return;
+            return false;
         };
         let all_or_distinct = match &op {
             ast::CompoundOp::Union(union) => union.all_or_distinct(),
@@ -16837,17 +16872,32 @@ impl Lowerer {
             ast::CompoundOp::Except(except) => except.all_or_distinct(),
         };
         if let Some(ast::AllOrDistinct::All(_)) = all_or_distinct {
-            return;
+            return false;
         }
         let clause = OpClause::SetOp(op.clone().into());
-        for column in columns.range {
-            if let Some(ty) = self.index.columns[column].ty
-                && let Some(error) = self.missing_op_error(ty, clause)
-            {
-                self.push_error(op.syntax(), error);
-                return;
+        if let Some(error) = self.columns_missing_op(columns, clause) {
+            self.push_error(op.syntax(), error);
+            return false;
+        }
+        true
+    }
+
+    fn columns_missing_op(&mut self, columns: Columns, clause: OpClause) -> Option<SemaError> {
+        columns.range.into_iter().find_map(|column| {
+            let ty = self.index.columns[column].ty?;
+            self.missing_op_error(ty, clause)
+        })
+    }
+
+    fn report_cte_hash_errors(&mut self) {
+        let mut errors = std::mem::take(&mut self.cte_hash_errors);
+        for pending in errors.drain(..) {
+            if self.cte_refs.get(&pending.cte).copied().unwrap_or(0) > pending.self_refs {
+                self.push_error_ptr(pending.ptr, pending.error);
             }
         }
+        self.cte_hash_errors = errors;
+        self.cte_refs.clear();
     }
 
     fn check_compound_arity(
@@ -17176,7 +17226,7 @@ impl Lowerer {
             });
         }
         if let Some(common) = out.common.get_mut(position) {
-            common.push(&self.overloads(), arg);
+            self.push_common_type(common, MismatchSource::Values, arg, expr.syntax());
         }
         if out.insert_source && !expr.is_default() {
             self.insert_values.push(InsertValue {
@@ -19853,6 +19903,7 @@ impl Lowerer {
             self.lower_pending_cte(&pending);
         }
         let (kind, resolution, columns) = if let Some(cte) = cte {
+            *self.cte_refs.entry(cte).or_default() += 1;
             (
                 SourceKind::Cte(cte),
                 Resolution::Cte(cte),
@@ -24576,6 +24627,20 @@ impl Lowerer {
         }
     }
 
+    fn check_anon_record_literal(&mut self, expr: &ast::Expr, declared: Ty) -> bool {
+        if !self.overloads().is_record_pseudo(declared) {
+            return false;
+        }
+        let Some(literal) = unknown_literal(expr) else {
+            return false;
+        };
+        if let Some(ast::LitKind::Null(_)) = literal.kind() {
+            return false;
+        }
+        self.push_error(literal.syntax(), SemaError::AnonRecordLiteral);
+        true
+    }
+
     fn check_row_length(&mut self, lhs: &ast::TupleExpr, rhs: &ast::TupleExpr) {
         let expected = lhs.exprs().count();
         let found = rhs.exprs().count();
@@ -24607,10 +24672,13 @@ impl Lowerer {
             elements.push(arg);
         }
         let common = common.finish(&self.overloads());
+        let per_element = elements.len() <= 1 || common == ArgType::Untyped;
         match common {
             ArgType::Known(ty) if elements.len() > 1 => self.lower_literal_comparison(ty, rhs),
             ArgType::Known(_) | ArgType::UnknownLiteral | ArgType::Untyped => {
-                if let Some(lhs_ty) = lhs_ty {
+                if let Some(lhs_ty) = lhs_ty
+                    && !per_element
+                {
                     self.lower_literal_comparison(lhs_ty, rhs);
                 }
             }
@@ -24640,6 +24708,18 @@ impl Lowerer {
                 }
             };
             let reference = self.add_ref_at(name, ReferenceKind::Operator, op_range, resolution);
+            let anonymous = if let Resolution::Operator(operator) = resolution
+                && let Operand::Ty(ty) = self.index.operators[operator].right
+            {
+                self.check_anon_record_literal(&expr, ty)
+            } else {
+                false
+            };
+            if let Some(lhs_ty) = lhs_ty
+                && !anonymous
+            {
+                self.lower_literal_comparison(lhs_ty, &expr);
+            }
             let Resolution::Operator(operator) = resolution else {
                 continue;
             };
@@ -24673,14 +24753,14 @@ impl Lowerer {
         args: &[CallArg],
     ) -> Option<Ty> {
         match keyword {
-            ast::FunctionLikeKeyword::Coalesce
-            | ast::FunctionLikeKeyword::Greatest
-            | ast::FunctionLikeKeyword::Least => {
-                let ty = self.common_args_type(args);
-                if let Some(ty) = ty {
-                    self.check_unknown_literal_args(call, ty);
-                }
-                ty
+            ast::FunctionLikeKeyword::Coalesce => {
+                self.common_args_type(call, MismatchSource::Coalesce, args)
+            }
+            ast::FunctionLikeKeyword::Greatest => {
+                self.common_args_type(call, MismatchSource::Greatest, args)
+            }
+            ast::FunctionLikeKeyword::Least => {
+                self.common_args_type(call, MismatchSource::Least, args)
             }
             ast::FunctionLikeKeyword::Nullif => {
                 let ty = self.nullif_type(args);
@@ -24771,12 +24851,50 @@ impl Lowerer {
         }
     }
 
-    fn common_args_type(&self, args: &[CallArg]) -> Option<Ty> {
+    fn common_args_type(
+        &mut self,
+        call: &ast::CallExpr,
+        source: MismatchSource,
+        args: &[CallArg],
+    ) -> Option<Ty> {
         let mut common = CommonType::empty();
-        for arg in args {
-            common.push(&self.overloads(), arg.ty);
+        for (arg, node) in args
+            .iter()
+            .zip(call.arg_list().into_iter().flat_map(|list| list.args()))
+        {
+            self.push_common_type(&mut common, source, arg.ty, node.syntax());
         }
-        common.resolve(&self.overloads())
+        let ty = common.resolve(&self.overloads());
+        if let Some(ty) = ty {
+            self.check_unknown_literal_args(call, ty);
+        }
+        ty
+    }
+
+    fn push_common_type(
+        &mut self,
+        common: &mut CommonType,
+        source: MismatchSource,
+        arg: ArgType,
+        node: &SyntaxNode,
+    ) {
+        if let Some(mismatch) = common.push(&self.overloads(), arg) {
+            self.push_common_type_mismatch(source, mismatch, node);
+        }
+    }
+
+    fn push_common_type_mismatch(
+        &mut self,
+        source: MismatchSource,
+        TypeMismatch { left, right }: TypeMismatch,
+        node: &SyntaxNode,
+    ) {
+        let error = SemaError::CommonTypeMismatch {
+            source,
+            left: self.index.ty_name(left),
+            right: self.index.ty_name(right),
+        };
+        self.push_error(node, error);
     }
 
     fn lower_common_expr(&mut self, common: &mut CommonType, expr: &ast::Expr) {
@@ -27700,7 +27818,12 @@ impl Lowerer {
                     }
                     let ty = self.lower_expr(&expr);
                     self.array_cast = ArrayCast::None;
-                    common.push(&self.overloads(), expr_arg_type(Some(&expr), ty));
+                    self.push_common_type(
+                        &mut common,
+                        MismatchSource::Array,
+                        expr_arg_type(Some(&expr), ty),
+                        expr.syntax(),
+                    );
                     element = element.or(ty);
                 }
                 let common = match common.finish(&self.overloads()) {
@@ -27836,15 +27959,17 @@ impl Lowerer {
                     .map(|op| self.lower_bin_operator(op, left, right))
                     .unwrap_or_default();
                 let comparison = op.as_ref().is_some_and(|op| op.is_comparison());
+                let mut anonymous_left = false;
+                let mut anonymous_right = false;
                 if let Some(operator) = operator {
                     let operator = &self.index.operators[operator];
                     let operands = Operands {
                         left: operator.left,
                         right: operator.right,
                     };
-                    for (expr, operand) in [
-                        (lhs.as_ref(), operands.left),
-                        (rhs.as_ref(), operands.right),
+                    for (expr, operand, anonymous) in [
+                        (lhs.as_ref(), operands.left, &mut anonymous_left),
+                        (rhs.as_ref(), operands.right, &mut anonymous_right),
                     ] {
                         let Some(expr) = expr else {
                             continue;
@@ -27852,7 +27977,9 @@ impl Lowerer {
                         let Operand::Ty(ty) = operand else {
                             continue;
                         };
-                        if !comparison && let Some(literal) = unknown_literal(expr) {
+                        if self.check_anon_record_literal(expr, ty) {
+                            *anonymous = true;
+                        } else if !comparison && let Some(literal) = unknown_literal(expr) {
                             self.check_unknown_literal(ty, Typmod::Unspecified, &literal);
                         } else if let Some(literal) = expr.as_literal() {
                             self.record_literal_type(&literal, ty);
@@ -27862,11 +27989,13 @@ impl Lowerer {
                 if comparison {
                     if let Some(rhs) = &rhs
                         && let Some(lhs_ty) = lhs_ty
+                        && !anonymous_right
                     {
                         self.lower_literal_comparison(lhs_ty, rhs);
                     }
                     if let Some(lhs) = &lhs
                         && let Some(rhs_ty) = rhs_ty
+                        && !anonymous_left
                     {
                         self.lower_literal_comparison(rhs_ty, lhs);
                     }
@@ -27888,7 +28017,7 @@ impl Lowerer {
                     }
                     None => None,
                 };
-                let mut results: SmallVec<[ArgType; 4]> = SmallVec::new();
+                let mut results: SmallVec<[CaseResult; 4]> = smallvec![];
                 for when in case
                     .when_clause_list()
                     .into_iter()
@@ -27911,20 +28040,48 @@ impl Lowerer {
                     }
                     if let Some(then) = when.then() {
                         let ty = self.lower_expr(&then);
-                        results.push(expr_arg_type(Some(&then), ty));
+                        results.push(CaseResult {
+                            ty: expr_arg_type(Some(&then), ty),
+                            expr: then,
+                        });
                     }
                 }
-                let else_result = match case.else_clause().and_then(|clause| clause.expr()) {
+                let else_expr = case.else_clause().and_then(|clause| clause.expr());
+                let else_result = match &else_expr {
                     Some(expr) => {
-                        let ty = self.lower_expr(&expr);
-                        expr_arg_type(Some(&expr), ty)
+                        let ty = self.lower_expr(expr);
+                        expr_arg_type(Some(expr), ty)
                     }
                     None => ArgType::UnknownLiteral,
                 };
                 let mut common = CommonType::empty();
                 common.push(&self.overloads(), else_result);
-                for result in results {
-                    common.push(&self.overloads(), result);
+                let mut only_else = matches!(else_result, ArgType::Known(_));
+                for CaseResult {
+                    ty: result,
+                    expr: then,
+                } in results
+                {
+                    if let Some(TypeMismatch { left, right }) =
+                        common.push(&self.overloads(), result)
+                    {
+                        match &else_expr {
+                            Some(else_expr) if only_else => self.push_common_type_mismatch(
+                                MismatchSource::Case,
+                                TypeMismatch {
+                                    left: right,
+                                    right: left,
+                                },
+                                else_expr.syntax(),
+                            ),
+                            Some(_) | None => self.push_common_type_mismatch(
+                                MismatchSource::Case,
+                                TypeMismatch { left, right },
+                                then.syntax(),
+                            ),
+                        }
+                    }
+                    only_else &= !matches!(result, ArgType::Known(_));
                 }
                 self.check_contained_set_returning(calls, SetReturningConstruct::Case);
                 let ty = common.resolve(&self.overloads());
@@ -28238,6 +28395,18 @@ impl Lowerer {
                             && let Some(columns) = self.ty_columns(ty)
                         {
                             return self.columns_op_support(ty, columns, need, visiting);
+                        }
+                        if self.overloads().is_range_pseudo(input)
+                            && let Ty::Type(id) = ty
+                            && let Some(subtype) = self.index.types[id].subtype
+                        {
+                            return self.op_support_inner(subtype, need, visiting);
+                        }
+                        if self.overloads().is_multirange_pseudo(input)
+                            && let Ty::Type(id) = ty
+                            && let Some(range) = self.index.types[id].range
+                        {
+                            return self.op_support_inner(Ty::Type(range), need, visiting);
                         }
                         return OpSupport::Supported;
                     }
