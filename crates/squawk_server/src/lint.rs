@@ -1,5 +1,5 @@
 use gen_lsp_types::{
-    Code, CodeDescription, Diagnostic, DiagnosticSeverity, Message, Position, Range, TextEdit,
+    Code, CodeDescription, Diagnostic, DiagnosticSeverity, Message, Range, TextEdit,
 };
 use squawk_diagnostics::Edit;
 use squawk_ide::db::{Db, line_index as file_line_index, original_file, parse};
@@ -12,15 +12,13 @@ use url::Url;
 use crate::{
     diagnostic::{AssociatedDiagnosticData, DIAGNOSTIC_NAME},
     ignore::{ignore_file_edit, ignore_line_edit},
+    lsp_utils,
 };
 
 fn to_text_edit(edit: Edit, line_index: &LineIndex) -> Option<TextEdit> {
-    let start_line = line_index.try_line_col(edit.text_range.start())?;
-    let end_line = line_index.try_line_col(edit.text_range.end())?;
-    let range = Range::new(
-        Position::new(start_line.line, start_line.col),
-        Position::new(end_line.line, end_line.col),
-    );
+    let start = lsp_utils::try_position(line_index, edit.text_range.start())?;
+    let end = lsp_utils::try_position(line_index, edit.text_range.end())?;
+    let range = Range::new(start, end);
     Some(TextEdit::new(
         range,
         edit.text.unwrap_or_default().into_owned(),
@@ -28,17 +26,14 @@ fn to_text_edit(edit: Edit, line_index: &LineIndex) -> Option<TextEdit> {
 }
 
 fn diagnostic_range(line_index: &LineIndex, range: TextRange) -> Range {
-    let start = line_index.line_col(range.start());
-    let mut end = line_index.line_col(range.end());
+    let start = lsp_utils::position(line_index, range.start());
+    let mut end = lsp_utils::position(line_index, range.end());
 
     if start == end {
-        end.col += 1;
+        end.character += 1;
     }
 
-    Range::new(
-        Position::new(start.line, start.col),
-        Position::new(end.line, end.col),
-    )
+    Range::new(start, end)
 }
 
 pub(crate) fn lint(db: &dyn Db, file_id: FileId) -> Vec<Diagnostic> {
@@ -313,6 +308,20 @@ create table t(a varchar(10));
         1:17 Warning prefer-text-field: changing the size of a `varchar` field requires an `access exclusive` lock, that will prevent all reads and writes to the table
 
         help: use a `text` field with a `check` constraint
+        ");
+    }
+
+    #[test]
+    fn diagnostic_positions_use_utf16() {
+        let sql = "
+with t as (select 1 a)
+select 'é', '🦀', b from t;
+";
+        assert_snapshot!(check(sql), @"
+        2:18 Error semantic-error: cannot find column `b`
+
+        help: a column with a similar name exists
+        fix: Replace with `a`
         ");
     }
 }

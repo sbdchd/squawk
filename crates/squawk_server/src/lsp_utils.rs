@@ -11,7 +11,7 @@ use squawk_ide::code_actions::ActionKind;
 use squawk_ide::db::{Db, line_index, original_file};
 use squawk_ide::folding_ranges::{Fold, FoldKind};
 use squawk_ide::semantic_tokens::{SemanticTokenModifier, SemanticTokenType};
-use squawk_line_index::{LineIndex, TextRange, TextSize, find_newline};
+use squawk_line_index::{LineIndex, TextRange, TextSize, WideEncoding, WideLineCol, find_newline};
 use squawk_sema::file::FileId;
 use squawk_sema::file::InFile;
 use url::Url;
@@ -36,8 +36,16 @@ pub(crate) fn text_range(index: &LineIndex, range: gen_lsp_types::Range) -> Opti
 
 fn text_size(index: &LineIndex, position: gen_lsp_types::Position) -> Option<TextSize> {
     let line_range = index.line(position.line)?;
-
-    let col = TextSize::from(position.character);
+    let col = match index.to_utf8(
+        WideEncoding::Utf16,
+        WideLineCol {
+            line: position.line,
+            col: position.character,
+        },
+    ) {
+        Some(line_col) => TextSize::from(line_col.col),
+        None => line_range.len(),
+    };
     let clamped_len = col.min(line_range.len());
 
     if clamped_len < col {
@@ -49,7 +57,16 @@ fn text_size(index: &LineIndex, position: gen_lsp_types::Position) -> Option<Tex
         );
     }
 
-    Some(line_range.start() + clamped_len)
+    let offset = line_range.start() + clamped_len;
+    if index.try_line_col(offset).is_none() {
+        warn!(
+            "Position line {}, col {} falls inside a multi-byte character",
+            position.line, position.character
+        );
+        return None;
+    }
+
+    Some(offset)
 }
 
 pub(crate) fn offset(
@@ -155,28 +172,38 @@ pub(crate) fn completion_item(
     }
 }
 
-pub(crate) fn range(line_index: &LineIndex, range: TextRange) -> gen_lsp_types::Range {
-    let start = line_index.line_col(range.start());
-    let end = line_index.line_col(range.end());
+pub(crate) fn try_position(
+    line_index: &LineIndex,
+    offset: TextSize,
+) -> Option<gen_lsp_types::Position> {
+    let line_col = line_index.try_line_col(offset)?;
+    let wide = line_index.to_wide(WideEncoding::Utf16, line_col)?;
+    Some(gen_lsp_types::Position::new(wide.line, wide.col))
+}
 
+pub(crate) fn position(line_index: &LineIndex, offset: TextSize) -> gen_lsp_types::Position {
+    try_position(line_index, offset).expect("invalid offset")
+}
+
+pub(crate) fn range(line_index: &LineIndex, range: TextRange) -> gen_lsp_types::Range {
     gen_lsp_types::Range::new(
-        gen_lsp_types::Position::new(start.line, start.col),
-        gen_lsp_types::Position::new(end.line, end.col),
+        position(line_index, range.start()),
+        position(line_index, range.end()),
     )
 }
 
 pub(crate) fn folding_range(line_index: &LineIndex, fold: &Fold) -> FoldingRange {
-    let start = line_index.line_col(fold.range.start());
-    let end = line_index.line_col(fold.range.end());
+    let start = position(line_index, fold.range.start());
+    let end = position(line_index, fold.range.end());
     let kind = match fold.kind {
         FoldKind::Comment => Some(LspFoldingRangeKind::Comment),
         _ => Some(LspFoldingRangeKind::Region),
     };
     FoldingRange {
         start_line: start.line,
-        start_character: Some(start.col),
+        start_character: Some(start.character),
         end_line: end.line,
-        end_character: Some(end.col),
+        end_character: Some(end.character),
         kind,
         collapsed_text: None,
     }
@@ -556,5 +583,74 @@ mod tests {
     #[test]
     fn apply_incremental_changes_cr_line_endings() {
         assert_snapshot!(edit_third_line("\r"), @"line 1<CR>line 2<CR>replaced");
+    }
+
+    #[test]
+    fn apply_incremental_changes_utf16_two_byte_char() {
+        let content = "select 'é';";
+        let changes = vec![partial_change(
+            Range::new(Position::new(0, 9), Position::new(0, 9)),
+            "x",
+        )];
+        let result = apply_incremental_changes(content, changes);
+        assert_eq!(result, "select 'éx';");
+    }
+
+    #[test]
+    fn apply_incremental_changes_utf16_surrogate_pair() {
+        let content = "select '🦀';";
+        let inserted = apply_incremental_changes(
+            content,
+            vec![partial_change(
+                Range::new(Position::new(0, 10), Position::new(0, 10)),
+                "x",
+            )],
+        );
+        assert_eq!(inserted, "select '🦀x';");
+
+        let replaced = apply_incremental_changes(
+            content,
+            vec![partial_change(
+                Range::new(Position::new(0, 8), Position::new(0, 10)),
+                "ok",
+            )],
+        );
+        assert_eq!(replaced, "select 'ok';");
+
+        let mid_surrogate = apply_incremental_changes(
+            content,
+            vec![partial_change(
+                Range::new(Position::new(0, 9), Position::new(0, 9)),
+                "x",
+            )],
+        );
+        assert_eq!(mid_surrogate, content);
+    }
+
+    #[test]
+    fn apply_incremental_changes_utf16_max_column_clamping() {
+        let content = "select 'é';";
+        let result = apply_incremental_changes(
+            content,
+            vec![partial_change(
+                Range::new(Position::new(0, 9), Position::new(0, u32::MAX)),
+                "';",
+            )],
+        );
+        assert_eq!(result, "select 'é';");
+    }
+
+    #[test]
+    fn utf16_range_and_text_range_roundtrip() {
+        let content = "select 'é', '🦀', a;";
+        let index = LineIndex::new(content);
+        let a_start = TextSize::try_from(content.rfind('a').unwrap()).unwrap();
+        let a_range = TextRange::at(a_start, TextSize::new(1));
+        let lsp_range = range(&index, a_range);
+        assert_eq!(
+            lsp_range,
+            Range::new(Position::new(0, 18), Position::new(0, 19))
+        );
+        assert_eq!(text_range(&index, lsp_range), Some(a_range));
     }
 }

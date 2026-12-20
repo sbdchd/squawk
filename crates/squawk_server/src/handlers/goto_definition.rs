@@ -13,7 +13,9 @@ pub(crate) fn handle_goto_definition(
 
     let db = snapshot.db();
     let file = snapshot.file(&uri).unwrap();
-    let position = lsp_utils::offset(db, file, position).unwrap();
+    let Some(position) = lsp_utils::offset(db, file, position) else {
+        return DefinitionResponse::Definition(Definition::LocationList(vec![]));
+    };
 
     let ranges = goto_definition(db, position)
         .into_iter()

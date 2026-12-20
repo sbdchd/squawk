@@ -11,7 +11,9 @@ pub(crate) fn handle_references(snapshot: &Snapshot, params: ReferenceParams) ->
 
     let db = snapshot.db();
     let file = snapshot.file(&uri).unwrap();
-    let position = lsp_utils::offset(db, file, position).unwrap();
+    let Some(position) = lsp_utils::offset(db, file, position) else {
+        return vec![];
+    };
 
     let refs = find_references(db, position);
     let include_declaration = params.context.include_declaration;
