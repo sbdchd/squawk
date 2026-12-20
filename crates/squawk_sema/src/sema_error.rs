@@ -21,6 +21,7 @@ use squawk_literal::float::FloatType;
 use squawk_literal::int::IntType;
 use squawk_literal::json::JsonType;
 use squawk_literal::numeric::NumericTypmod;
+use squawk_literal::range::RangeSyntaxError;
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub(crate) struct SimilarColumn {
@@ -716,6 +717,10 @@ pub(crate) enum SemaError {
         escape: Option<Name>,
     },
     UnsupportedJsonEscape,
+    InvalidRangeValue {
+        error: RangeSyntaxError,
+    },
+    RangeBoundsOutOfOrder,
     NumericValueOutOfRange {
         value: Name,
         overflow: NumericOverflow,
@@ -2100,7 +2105,9 @@ impl SemaError {
             | SemaError::OddHexDigits
             | SemaError::InvalidByteaEscape
             | SemaError::InvalidJsonValue { .. }
-            | SemaError::UnsupportedJsonEscape => DiagnosticKind::InvalidLiteral,
+            | SemaError::UnsupportedJsonEscape
+            | SemaError::InvalidRangeValue { .. }
+            | SemaError::RangeBoundsOutOfOrder => DiagnosticKind::InvalidLiteral,
             SemaError::IntValueOutOfRange { .. }
             | SemaError::ValueLen { .. }
             | SemaError::FloatValueOutOfRange { .. }
@@ -2711,6 +2718,9 @@ impl SemaError {
                 Some("pass the parameter explicitly, or cast the arguments to the default's type")
             }
             SemaError::NoDefaultOperatorClass { .. } => Some("specify an operator class"),
+            SemaError::InvalidRangeValue {
+                error: RangeSyntaxError::TooManyCommas,
+            } => Some(r#"quote a bound that contains a comma, like `["a,b",c)`"#),
             SemaError::InvalidByteaEscape => Some(
                 r"write `\\` for a backslash, or `\` followed by three octal digits for a byte",
             ),
@@ -3065,6 +3075,9 @@ impl SemaError {
                     "`int8` values range from -9223372036854775808 to 9223372036854775807"
                 }
             }),
+            SemaError::InvalidRangeValue {
+                error: RangeSyntaxError::ExpectedRangeStart,
+            } => Cow::Borrowed("a range starts with `[` or `(`, or is `empty`"),
             SemaError::InvalidBoolValue { similar: None, .. } => Cow::Borrowed(
                 "expected one of `true`, `false`, `yes`, `no`, `on`, `off`, `1`, or `0`",
             ),
@@ -4335,6 +4348,26 @@ impl fmt::Display for ErrorMessage<'_> {
             ),
             SemaError::UnsupportedJsonEscape => {
                 write!(f, r"unsupported Unicode escape `\u0000` for type `jsonb`")
+            }
+            SemaError::InvalidRangeValue { error } => f.write_str(match error {
+                RangeSyntaxError::MissingOpen => "expected `[` or `(` at start of range value",
+                RangeSyntaxError::MissingComma => "expected `,` after range lower bound",
+                RangeSyntaxError::TooManyCommas => "too many commas in range value",
+                RangeSyntaxError::JunkAfterEmpty => "unexpected text after `empty` in range value",
+                RangeSyntaxError::JunkAfterClose => "unexpected text after end of range value",
+                RangeSyntaxError::MissingLeftBrace => "expected `{` at start of multirange value",
+                RangeSyntaxError::ExpectedRangeStart => "expected a range in multirange value",
+                RangeSyntaxError::ExpectedCommaOrEnd => {
+                    "expected `,` or `}` after range in multirange value"
+                }
+                RangeSyntaxError::JunkAfterRightBrace => {
+                    "unexpected text after end of multirange value"
+                }
+                RangeSyntaxError::UnexpectedEnd => "unexpected end of range value",
+                RangeSyntaxError::UnexpectedMultirangeEnd => "unexpected end of multirange value",
+            }),
+            SemaError::RangeBoundsOutOfOrder => {
+                f.write_str("range lower bound is greater than its upper bound")
             }
             SemaError::NumericValueOutOfRange {
                 value,

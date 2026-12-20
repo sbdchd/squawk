@@ -16,10 +16,16 @@ doctest = false
 
 [dependencies]
 squawk-lexer.workspace = true
+drop_bomb.workspace = true
 text-size.workspace = true
 num-bigint.workspace = true
 serde.workspace = true
 serde_json.workspace = true
+smallvec.workspace = true
+
+[dev-dependencies]
+insta.workspace = true
+annotate-snippets.workspace = true
 
 [lints]
 workspace = true

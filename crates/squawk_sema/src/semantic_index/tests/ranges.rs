@@ -158,3 +158,223 @@ create type textrange2 as range (subtype = text);
 select textrange2('a', 'c')::textmultirange2;
 "), @"no diagnostics");
 }
+
+#[test]
+fn valid_range_values() {
+    assert_snapshot!(check(r#"
+select
+  '[1,4)'::int4range,
+  '(,]'::int8range,
+  ' empty '::int4range,
+  '["1", 2)'::int4range;
+select '[1.5,2]'::numrange, '[1,1)'::int4range;
+"#), @"no diagnostics");
+}
+
+#[test]
+fn invalid_range_syntax() {
+    assert_snapshot!(check(r#"
+select '1,4)'::int4range, '[1]'::int4range, '[1,2,3]'::int4range;
+
+select
+  'empty x'::int4range,
+  '[1,2] x'::int4range,
+  '[1,2'::int4range,
+  '[1,"2)'::int4range;
+"#), @r#"
+    error: expected `[` or `(` at start of range value
+      ╭▸ 
+    2 │ select '1,4)'::int4range, '[1]'::int4range, '[1,2,3]'::int4range;
+      ╰╴        ━
+    error: expected `,` after range lower bound
+      ╭▸ 
+    2 │ select '1,4)'::int4range, '[1]'::int4range, '[1,2,3]'::int4range;
+      ╰╴                             ━
+    error: too many commas in range value
+      ╭▸ 
+    2 │ select '1,4)'::int4range, '[1]'::int4range, '[1,2,3]'::int4range;
+      │                                                  ━━
+      │
+      ╰ help: quote a bound that contains a comma, like `["a,b",c)`
+    error: unexpected text after `empty` in range value
+      ╭▸ 
+    5 │   'empty x'::int4range,
+      ╰╴         ━
+    error: unexpected text after end of range value
+      ╭▸ 
+    6 │   '[1,2] x'::int4range,
+      ╰╴         ━
+    error: unexpected end of range value
+      ╭▸ 
+    7 │   '[1,2'::int4range,
+      ╰╴  ━━━━━━
+    error: unexpected end of range value
+      ╭▸ 
+    8 │   '[1,"2)'::int4range;
+      ╰╴  ━━━━━━━━
+    "#);
+}
+
+#[test]
+fn invalid_range_bounds() {
+    assert_snapshot!(check(r#"
+select '[1,x)'::int4range, '[1, 99999999999)'::int4range, '[a,2]'::numrange;
+
+select '[5,1]'::int4range, '[x,y)'::int4range, '1,x)'::int4range;
+
+create type floatrange as range (subtype = float8);
+create table t (r floatrange);
+insert into t values ('[1,nope]');
+
+create type mood as enum (
+  'happy',
+  'sad'
+);
+create type moodrange as range (subtype = mood);
+select '[happy,sda]'::moodrange;
+"#), @"
+    error: invalid input value `x` for type `int4`
+      ╭▸ 
+    2 │ select '[1,x)'::int4range, '[1, 99999999999)'::int4range, '[a,2]'::numrange;
+      ╰╴           ━
+    error: value ` 99999999999` is out of range for type `int4`
+      ╭▸ 
+    2 │ select '[1,x)'::int4range, '[1, 99999999999)'::int4range, '[a,2]'::numrange;
+      │                                ━━━━━━━━━━━━
+      │
+      ╰ note: `int4` values range from -2147483648 to 2147483647
+    error: invalid input value `a` for type `numeric`
+      ╭▸ 
+    2 │ select '[1,x)'::int4range, '[1, 99999999999)'::int4range, '[a,2]'::numrange;
+      ╰╴                                                            ━
+    error: range lower bound is greater than its upper bound
+      ╭▸ 
+    4 │ select '[5,1]'::int4range, '[x,y)'::int4range, '1,x)'::int4range;
+      ╰╴        ━━━━━
+    error: invalid input value `x` for type `int4`
+      ╭▸ 
+    4 │ select '[5,1]'::int4range, '[x,y)'::int4range, '1,x)'::int4range;
+      ╰╴                             ━
+    error: invalid input value `y` for type `int4`
+      ╭▸ 
+    4 │ select '[5,1]'::int4range, '[x,y)'::int4range, '1,x)'::int4range;
+      ╰╴                               ━
+    error: expected `[` or `(` at start of range value
+      ╭▸ 
+    4 │ select '[5,1]'::int4range, '[x,y)'::int4range, '1,x)'::int4range;
+      ╰╴                                                ━
+    error: invalid input value `x` for type `int4`
+      ╭▸ 
+    4 │ select '[5,1]'::int4range, '[x,y)'::int4range, '1,x)'::int4range;
+      ╰╴                                                  ━
+    error: invalid input value `nope` for type `float8`
+      ╭▸ 
+    8 │ insert into t values ('[1,nope]');
+      ╰╴                          ━━━━
+    error: invalid input value `sda` for enum `mood`
+       ╭▸ 
+    15 │ select '[happy,sda]'::moodrange;
+       ╰╴               ━━━
+    ");
+}
+
+#[test]
+fn invalid_multirange_values() {
+    assert_snapshot!(check(r#"
+select
+  '[1,2)'::int4multirange,
+  '{1, [2,x)}'::int4multirange,
+  '{[1,2) [3,4)}'::int4multirange;
+
+select
+  '{[1,2),}'::int4multirange,
+  '{} x'::int4multirange,
+  '{[1,2)'::int4multirange,
+  '{[5,1)}'::int4multirange;
+"#), @"
+    error: expected `{` at start of multirange value
+      ╭▸ 
+    3 │   '[1,2)'::int4multirange,
+      ╰╴   ━
+    error: expected a range in multirange value
+      ╭▸ 
+    4 │   '{1, [2,x)}'::int4multirange,
+      │     ━
+      │
+      ╰ note: a range starts with `[` or `(`, or is `empty`
+    error: invalid input value `x` for type `int4`
+      ╭▸ 
+    4 │   '{1, [2,x)}'::int4multirange,
+      ╰╴          ━
+    error: expected `,` or `}` after range in multirange value
+      ╭▸ 
+    5 │   '{[1,2) [3,4)}'::int4multirange;
+      ╰╴          ━
+    error: expected a range in multirange value
+      ╭▸ 
+    8 │   '{[1,2),}'::int4multirange,
+      │           ━
+      │
+      ╰ note: a range starts with `[` or `(`, or is `empty`
+    error: unexpected text after end of multirange value
+      ╭▸ 
+    9 │   '{} x'::int4multirange,
+      ╰╴      ━
+    error: unexpected end of multirange value
+       ╭▸ 
+    10 │   '{[1,2)'::int4multirange,
+       ╰╴  ━━━━━━━━
+    error: range lower bound is greater than its upper bound
+       ╭▸ 
+    11 │   '{[5,1)}'::int4multirange;
+       ╰╴    ━━━━━
+    ");
+}
+
+#[test]
+fn multiple_errors_in_one_literal() {
+    assert_snapshot!(check(r#"
+select '1,x] y'::int4range;
+
+select '{x, [1,y), [5,1) [2,z)} junk'::int4multirange;
+"#), @"
+    error: expected `[` or `(` at start of range value
+      ╭▸ 
+    2 │ select '1,x] y'::int4range;
+      ╰╴        ━
+    error: invalid input value `x` for type `int4`
+      ╭▸ 
+    2 │ select '1,x] y'::int4range;
+      ╰╴          ━
+    error: unexpected text after end of range value
+      ╭▸ 
+    2 │ select '1,x] y'::int4range;
+      ╰╴             ━
+    error: expected a range in multirange value
+      ╭▸ 
+    4 │ select '{x, [1,y), [5,1) [2,z)} junk'::int4multirange;
+      │          ━
+      │
+      ╰ note: a range starts with `[` or `(`, or is `empty`
+    error: invalid input value `y` for type `int4`
+      ╭▸ 
+    4 │ select '{x, [1,y), [5,1) [2,z)} junk'::int4multirange;
+      ╰╴               ━
+    error: range lower bound is greater than its upper bound
+      ╭▸ 
+    4 │ select '{x, [1,y), [5,1) [2,z)} junk'::int4multirange;
+      ╰╴                   ━━━━━
+    error: expected `,` or `}` after range in multirange value
+      ╭▸ 
+    4 │ select '{x, [1,y), [5,1) [2,z)} junk'::int4multirange;
+      ╰╴                         ━
+    error: invalid input value `z` for type `int4`
+      ╭▸ 
+    4 │ select '{x, [1,y), [5,1) [2,z)} junk'::int4multirange;
+      ╰╴                            ━
+    error: unexpected text after end of multirange value
+      ╭▸ 
+    4 │ select '{x, [1,y), [5,1) [2,z)} junk'::int4multirange;
+      ╰╴                                ━━━━
+    ");
+}

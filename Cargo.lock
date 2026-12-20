@@ -2561,9 +2561,13 @@ dependencies = [
 name = "squawk-literal"
 version = "2.75.0"
 dependencies = [
+ "annotate-snippets",
+ "drop_bomb",
+ "insta",
  "num-bigint",
  "serde",
  "serde_json",
+ "smallvec",
  "squawk-lexer",
  "text-size",
 ]
