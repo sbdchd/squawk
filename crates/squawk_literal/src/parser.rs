@@ -3,18 +3,27 @@ use std::cell::Cell;
 use drop_bomb::DebugDropBomb;
 use smallvec::SmallVec;
 
-use crate::range::RangeSyntaxError;
-use crate::token::{Token, TokenKind, tokenize};
+use text_size::TextRange;
+
+use crate::input_error::InputErrorKind;
+use crate::token::{Token, TokenKind, delimiter_kind, next_token};
 use crate::token_set::TokenSet;
 
 const PARSER_STEP_LIMIT: u32 = 1_000_000;
 
 pub(crate) type Tokens = SmallVec<[Token; 16]>;
 
-pub(crate) fn lex(text: &str) -> Tokens {
-    tokenize(text)
-        .filter(|token| token.kind != TokenKind::WHITESPACE)
-        .collect()
+pub(crate) fn lex(text: &str, array_delimiter: Option<char>) -> Tokens {
+    let array_delimiter = array_delimiter.filter(|&c| delimiter_kind(c) == Some(TokenKind::DELIM));
+    let mut tokens = Tokens::new();
+    let mut pos = 0;
+    while let Some(token) = next_token(text, pos, array_delimiter) {
+        pos = token.range.end().into();
+        if token.kind != TokenKind::WHITESPACE {
+            tokens.push(token);
+        }
+    }
+    tokens
 }
 
 #[allow(non_camel_case_types, clippy::upper_case_acronyms)]
@@ -24,7 +33,15 @@ pub(crate) enum NodeKind {
     LOWER_BOUND,
     UPPER_BOUND,
     EMPTY_RANGE,
-    ERROR(RangeSyntaxError),
+    ARRAY,
+    UNCLOSED_ARRAY,
+    DIMENSION,
+    BAD_DIMENSION,
+    DIM_LOWER,
+    DIM_UPPER,
+    ELEMENT,
+    BAD_ELEMENT,
+    ERROR(InputErrorKind),
 }
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
@@ -33,7 +50,7 @@ pub(crate) enum Event {
     Start(NodeKind),
     Finish,
     Token,
-    Error(RangeSyntaxError),
+    Error(InputErrorKind),
 }
 
 pub(crate) type Events = SmallVec<[Event; 32]>;
@@ -108,7 +125,19 @@ impl<'t> Parser<'t> {
         self.events.push(Event::Token);
     }
 
-    pub(crate) fn error(&mut self, kind: RangeSyntaxError) {
+    pub(crate) fn joined(&self) -> bool {
+        let (Some(prev), Some(current)) = (
+            self.pos
+                .checked_sub(1)
+                .and_then(|prev| self.tokens.get(prev)),
+            self.tokens.get(self.pos),
+        ) else {
+            return false;
+        };
+        prev.range.end() == current.range.start()
+    }
+
+    pub(crate) fn error(&mut self, kind: InputErrorKind) {
         self.events.push(Event::Error(kind));
     }
 }
@@ -134,6 +163,21 @@ impl Marker {
     }
 }
 
+pub(crate) fn junk(p: &mut Parser<'_>, kind: InputErrorKind) {
+    if p.at(TokenKind::EOF) {
+        return;
+    }
+    let m = p.start();
+    while !p.at(TokenKind::EOF) {
+        p.bump_any();
+    }
+    m.complete(p, NodeKind::ERROR(kind));
+}
+
+pub(crate) fn span(tokens: &[Token]) -> Option<TextRange> {
+    Some(tokens.first()?.range.cover(tokens.last()?.range))
+}
+
 #[cfg(test)]
 mod tests {
     use super::{Parser, lex};
@@ -142,7 +186,7 @@ mod tests {
     #[test]
     #[should_panic(expected = "the parser seems stuck")]
     fn parser_runs_out_of_fuel_without_progress() {
-        let tokens = lex("[1,2)");
+        let tokens = lex("[1,2)", None);
         let p = Parser::new(&tokens);
         while !p.at(EOF) {}
     }

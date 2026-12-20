@@ -1,5 +1,6 @@
 mod access_methods;
 mod aggregates;
+mod arrays;
 mod bit_strings;
 mod bools;
 mod builtins;

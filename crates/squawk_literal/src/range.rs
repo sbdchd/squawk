@@ -1,11 +1,11 @@
-use std::borrow::Cow;
-
 use smallvec::SmallVec;
-use text_size::{TextRange, TextSize};
+use text_size::TextRange;
 
+use crate::input_error::InputError;
 use crate::parser::{Parser, lex};
 use crate::range_build::build;
 use crate::range_grammar::{multirange_literal, range_literal};
+use crate::value::Value;
 
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub enum Range<'a> {
@@ -19,53 +19,21 @@ pub enum Range<'a> {
 
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub struct RangeBound<'a> {
-    pub text: Cow<'a, str>,
-    pub range: TextRange,
+    pub value: Value<'a>,
     pub inclusive: bool,
-}
-
-impl RangeBound<'_> {
-    pub fn source_range(&self, range: TextRange) -> Option<TextRange> {
-        debug_assert!(range.end() <= TextSize::of(&*self.text));
-        match self.text {
-            Cow::Borrowed(_) => Some(range + self.range.start()),
-            Cow::Owned(_) => None,
-        }
-    }
-}
-
-#[derive(Debug, Clone, Copy, PartialEq, Eq)]
-pub enum RangeSyntaxError {
-    MissingOpen,
-    MissingComma,
-    TooManyCommas,
-    JunkAfterEmpty,
-    JunkAfterClose,
-    MissingLeftBrace,
-    ExpectedRangeStart,
-    ExpectedCommaOrEnd,
-    JunkAfterRightBrace,
-    UnexpectedEnd,
-    UnexpectedMultirangeEnd,
-}
-
-#[derive(Debug, Clone, Copy, PartialEq, Eq)]
-pub struct RangeInputError {
-    pub kind: RangeSyntaxError,
-    pub range: Option<TextRange>,
 }
 
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub enum RangeEvent<'a> {
     Range(Range<'a>),
-    Error(RangeInputError),
+    Error(InputError),
 }
 
 pub type RangeEvents<'a> = SmallVec<[RangeEvent<'a>; 2]>;
 
 // see: https://github.com/postgres/postgres/blob/b82d69abf64fc0c2fc6fdd491d7cecb8244680c2/src/backend/utils/adt/rangetypes.c#L2579
 pub fn parse_range(text: &str) -> RangeEvents<'_> {
-    let tokens = lex(text);
+    let tokens = lex(text, None);
     let mut p = Parser::new(&tokens);
     range_literal(&mut p);
     build(text, &tokens, &p.finish())
@@ -73,7 +41,7 @@ pub fn parse_range(text: &str) -> RangeEvents<'_> {
 
 // see: https://github.com/postgres/postgres/blob/b82d69abf64fc0c2fc6fdd491d7cecb8244680c2/src/backend/utils/adt/multirangetypes.c#L118
 pub fn parse_multirange(text: &str) -> RangeEvents<'_> {
-    let tokens = lex(text);
+    let tokens = lex(text, None);
     let mut p = Parser::new(&tokens);
     multirange_literal(&mut p);
     build(text, &tokens, &p.finish())
@@ -91,7 +59,7 @@ mod tests {
 
     #[track_caller]
     fn check(text: &str, grammar: fn(&mut Parser<'_>)) -> String {
-        let tokens = lex(text);
+        let tokens = lex(text, None);
         let mut p = Parser::new(&tokens);
         grammar(&mut p);
         let events = p.finish();
@@ -135,7 +103,7 @@ mod tests {
         match bound {
             Some(bound) => format!(
                 "`{}` {}",
-                bound.text,
+                bound.value.text(),
                 if bound.inclusive {
                     "inclusive"
                 } else {
@@ -165,10 +133,10 @@ mod tests {
         RANGE
           L_BRACK "["
           LOWER_BOUND
-            TEXT "1"
+            INT "1"
           COMMA ","
           UPPER_BOUND
-            TEXT "4"
+            INT "4"
           R_PAREN ")"
         "#);
         assert_snapshot!(range("(,]"), @r#"
@@ -207,7 +175,7 @@ mod tests {
         assert_snapshot!(range("[1]"), @r#"
         L_BRACK "["
         LOWER_BOUND
-          TEXT "1"
+          INT "1"
         R_BRACK "]"
         ---
         error: MissingComma
@@ -230,7 +198,7 @@ mod tests {
         RANGE
           L_BRACK "["
           LOWER_BOUND
-            TEXT "1"
+            INT "1"
           COMMA ","
           UPPER_BOUND
             UNTERMINATED_QUOTED "\"2)"
@@ -244,10 +212,10 @@ mod tests {
         RANGE
           L_BRACK "["
           LOWER_BOUND
-            TEXT "1"
+            INT "1"
           COMMA ","
           UPPER_BOUND
-            TEXT "2"
+            INT "2"
             UNTERMINATED_ESCAPE "\\"
         ---
         error: UnexpectedEnd
@@ -262,10 +230,10 @@ mod tests {
         assert_snapshot!(range(" 1,2]"), @r#"
         RANGE
           LOWER_BOUND
-            TEXT "1"
+            INT "1"
           COMMA ","
           UPPER_BOUND
-            TEXT "2"
+            INT "2"
           R_BRACK "]"
         ---
         error: MissingOpen
@@ -275,17 +243,13 @@ mod tests {
         "#);
         assert_snapshot!(range("2)"), @r#"
         LOWER_BOUND
-          TEXT "2"
+          INT "2"
         R_PAREN ")"
         ---
         error: MissingOpen
           ╭▸ 
         1 │ 2)
           ╰╴━
-        error: MissingComma
-          ╭▸ 
-        1 │ 2)
-          ╰╴ ━
         "#);
         assert_snapshot!(range("abc"), @r#"
         LOWER_BOUND
@@ -300,15 +264,15 @@ mod tests {
         RANGE
           L_BRACK "["
           LOWER_BOUND
-            TEXT "1"
+            INT "1"
           COMMA ","
           UPPER_BOUND
-            TEXT "2"
+            INT "2"
           ERROR(TooManyCommas)
             COMMA ","
-            TEXT "3"
+            INT "3"
             COMMA ","
-            TEXT "4"
+            INT "4"
           R_BRACK "]"
         ---
         error: TooManyCommas
@@ -320,13 +284,13 @@ mod tests {
         RANGE
           L_BRACK "["
           LOWER_BOUND
-            TEXT "1"
+            INT "1"
           COMMA ","
           UPPER_BOUND
-            TEXT "2"
+            INT "2"
           ERROR(TooManyCommas)
             COMMA ","
-            TEXT "3"
+            INT "3"
         ---
         error: TooManyCommas
           ╭▸ 
@@ -341,7 +305,7 @@ mod tests {
         RANGE
           L_BRACK "["
           LOWER_BOUND
-            TEXT "1"
+            INT "1"
           COMMA ","
           UPPER_BOUND
             TEXT "x"
@@ -358,7 +322,7 @@ mod tests {
         RANGE
           L_BRACK "["
           LOWER_BOUND
-            TEXT "1"
+            INT "1"
           COMMA ","
           UPPER_BOUND
             TEXT "x"
@@ -381,10 +345,10 @@ mod tests {
         RANGE
           L_BRACK "["
           LOWER_BOUND
-            TEXT "1"
+            INT "1"
           COMMA ","
           UPPER_BOUND
-            TEXT "2"
+            INT "2"
           R_PAREN ")"
         COMMA ","
         EMPTY_RANGE
@@ -393,7 +357,7 @@ mod tests {
         RANGE
           L_PAREN "("
           LOWER_BOUND
-            TEXT "3"
+            INT "3"
           COMMA ","
           UPPER_BOUND
           R_BRACK "]"
@@ -419,15 +383,15 @@ mod tests {
         ");
         assert_snapshot!(multirange("{1, [2,3), x}"), @r#"
         L_CURLY "{"
-        TEXT "1"
+        INT "1"
         COMMA ","
         RANGE
           L_BRACK "["
           LOWER_BOUND
-            TEXT "2"
+            INT "2"
           COMMA ","
           UPPER_BOUND
-            TEXT "3"
+            INT "3"
           R_PAREN ")"
         COMMA ","
         TEXT "x"
@@ -447,18 +411,18 @@ mod tests {
         RANGE
           L_BRACK "["
           LOWER_BOUND
-            TEXT "1"
+            INT "1"
           COMMA ","
           UPPER_BOUND
-            TEXT "2"
+            INT "2"
           R_PAREN ")"
         RANGE
           L_BRACK "["
           LOWER_BOUND
-            TEXT "3"
+            INT "3"
           COMMA ","
           UPPER_BOUND
-            TEXT "4"
+            INT "4"
           R_PAREN ")"
         R_CURLY "}"
         ---
@@ -471,18 +435,18 @@ mod tests {
         L_CURLY "{"
         TEXT "x"
         L_BRACK "["
-        TEXT "1"
+        INT "1"
         COMMA ","
-        TEXT "2"
+        INT "2"
         R_PAREN ")"
         COMMA ","
         RANGE
           L_BRACK "["
           LOWER_BOUND
-            TEXT "3"
+            INT "3"
           COMMA ","
           UPPER_BOUND
-            TEXT "4"
+            INT "4"
           R_PAREN ")"
         R_CURLY "}"
         ---
@@ -496,10 +460,10 @@ mod tests {
         RANGE
           L_BRACK "["
           LOWER_BOUND
-            TEXT "1"
+            INT "1"
           COMMA ","
           UPPER_BOUND
-            TEXT "2"
+            INT "2"
           R_PAREN ")"
         COMMA ","
         R_CURLY "}"
@@ -516,10 +480,10 @@ mod tests {
         RANGE
           L_BRACK "["
           LOWER_BOUND
-            TEXT "1"
+            INT "1"
           COMMA ","
           UPPER_BOUND
-            TEXT "2"
+            INT "2"
         ---
         error: ExpectedRangeStart
           ╭▸ 
@@ -550,10 +514,10 @@ mod tests {
         RANGE
           L_BRACK "["
           LOWER_BOUND
-            TEXT "1"
+            INT "1"
           COMMA ","
           UPPER_BOUND
-            TEXT "2"
+            INT "2"
           R_PAREN ")"
         ---
         error: UnexpectedMultirangeEnd

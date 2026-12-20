@@ -2,15 +2,15 @@ use std::fmt::Write;
 
 use annotate_snippets::{AnnotationKind, Level, Renderer, Snippet, renderer::DecorStyle};
 
+use crate::input_error::InputError;
 use crate::parser::Event;
-use crate::range::RangeInputError;
 use crate::token::Token;
 
 pub(crate) fn render(
     text: &str,
     tokens: &[Token],
     events: &[Event],
-    errors: impl Iterator<Item = RangeInputError>,
+    errors: impl Iterator<Item = InputError>,
 ) -> String {
     let mut out = String::new();
     let mut indent = String::new();
@@ -34,7 +34,7 @@ pub(crate) fn render(
         }
     }
 
-    let mut errors: Vec<RangeInputError> = errors.collect();
+    let mut errors: Vec<InputError> = errors.collect();
     if errors.is_empty() {
         return out;
     }

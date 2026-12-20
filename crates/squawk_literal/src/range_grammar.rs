@@ -1,5 +1,5 @@
-use crate::parser::{NodeKind, NodeKind::*, Parser};
-use crate::range::RangeSyntaxError;
+use crate::input_error::InputErrorKind;
+use crate::parser::{NodeKind, NodeKind::*, Parser, junk};
 use crate::token::TokenKind::*;
 use crate::token_set::TokenSet;
 
@@ -11,16 +11,16 @@ const ITEM_END: TokenSet = TokenSet::new(&[COMMA, R_CURLY]);
 pub(crate) fn range_literal(p: &mut Parser<'_>) {
     if p.at(EMPTY_KW) {
         empty_range(p);
-        junk(p, RangeSyntaxError::JunkAfterEmpty);
+        junk(p, InputErrorKind::JunkAfterEmpty);
         return;
     }
     range(p);
-    junk(p, RangeSyntaxError::JunkAfterClose);
+    junk(p, InputErrorKind::JunkAfterClose);
 }
 
 pub(crate) fn multirange_literal(p: &mut Parser<'_>) {
     if !p.eat(L_CURLY) {
-        p.error(RangeSyntaxError::MissingLeftBrace);
+        p.error(InputErrorKind::MissingLeftBrace);
         return;
     }
     if multirange_end(p) {
@@ -41,19 +41,19 @@ pub(crate) fn multirange_literal(p: &mut Parser<'_>) {
             return;
         }
     }
-    p.error(RangeSyntaxError::UnexpectedMultirangeEnd);
+    p.error(InputErrorKind::UnexpectedMultirangeEnd);
 }
 
 fn multirange_end(p: &mut Parser<'_>) -> bool {
     if !p.eat(R_CURLY) {
         return false;
     }
-    junk(p, RangeSyntaxError::JunkAfterRightBrace);
+    junk(p, InputErrorKind::JunkAfterRightBrace);
     true
 }
 
 fn recover_multirange_item(p: &mut Parser<'_>) -> bool {
-    p.error(RangeSyntaxError::ExpectedCommaOrEnd);
+    p.error(InputErrorKind::ExpectedCommaOrEnd);
     if p.at_ts(RANGE_FIRST) {
         return false;
     }
@@ -71,7 +71,7 @@ fn multirange_item(p: &mut Parser<'_>) {
     } else if p.at(EMPTY_KW) {
         empty_range(p);
     } else if !p.at(EOF) {
-        p.error(RangeSyntaxError::ExpectedRangeStart);
+        p.error(InputErrorKind::ExpectedRangeStart);
         skip_item(p);
     }
 }
@@ -94,22 +94,11 @@ fn skip_item(p: &mut Parser<'_>) {
     }
 }
 
-fn junk(p: &mut Parser<'_>, kind: RangeSyntaxError) {
-    if p.at(EOF) {
-        return;
-    }
-    let m = p.start();
-    while !p.at(EOF) {
-        p.bump_any();
-    }
-    m.complete(p, ERROR(kind));
-}
-
 fn range(p: &mut Parser<'_>) {
     let m = p.start();
     let missing_open = !p.at_ts(RANGE_FIRST);
     if missing_open {
-        p.error(RangeSyntaxError::MissingOpen);
+        p.error(InputErrorKind::MissingOpen);
         if p.at(EOF) {
             m.abandon(p);
             return;
@@ -119,7 +108,9 @@ fn range(p: &mut Parser<'_>) {
     }
     bound(p, LOWER_BOUND);
     if p.at_ts(RANGE_CLOSE) {
-        p.error(RangeSyntaxError::MissingComma);
+        if !missing_open {
+            p.error(InputErrorKind::MissingComma);
+        }
         p.bump_any();
         m.abandon(p);
         return;
@@ -129,7 +120,7 @@ fn range(p: &mut Parser<'_>) {
             m.abandon(p);
             return;
         }
-        p.error(RangeSyntaxError::UnexpectedEnd);
+        p.error(InputErrorKind::UnexpectedEnd);
         m.complete(p, RANGE);
         return;
     }
@@ -143,7 +134,7 @@ fn range_close(p: &mut Parser<'_>) {
         too_many_commas(p);
     }
     if !p.at_ts(RANGE_CLOSE) {
-        p.error(RangeSyntaxError::UnexpectedEnd);
+        p.error(InputErrorKind::UnexpectedEnd);
     }
     p.bump_any();
 }
@@ -154,7 +145,7 @@ fn too_many_commas(p: &mut Parser<'_>) {
     while !p.at(EOF) && !p.at_ts(RANGE_CLOSE) {
         p.bump_any();
     }
-    m.complete(p, ERROR(RangeSyntaxError::TooManyCommas));
+    m.complete(p, ERROR(InputErrorKind::TooManyCommas));
 }
 
 fn bound(p: &mut Parser<'_>, kind: NodeKind) {

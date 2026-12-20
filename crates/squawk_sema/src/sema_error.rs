@@ -18,10 +18,10 @@ use crate::lookup::TableLookup;
 use crate::lower::OutputClause;
 use crate::semantic_index::{DiagnosticKind, Errors, Suggestion};
 use squawk_literal::float::FloatType;
+use squawk_literal::input_error::InputErrorKind;
 use squawk_literal::int::IntType;
 use squawk_literal::json::JsonType;
 use squawk_literal::numeric::NumericTypmod;
-use squawk_literal::range::RangeSyntaxError;
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub(crate) struct SimilarColumn {
@@ -717,8 +717,8 @@ pub(crate) enum SemaError {
         escape: Option<Name>,
     },
     UnsupportedJsonEscape,
-    InvalidRangeValue {
-        error: RangeSyntaxError,
+    InvalidLiteralSyntax {
+        error: InputErrorKind,
     },
     RangeBoundsOutOfOrder,
     NumericValueOutOfRange {
@@ -2106,7 +2106,7 @@ impl SemaError {
             | SemaError::InvalidByteaEscape
             | SemaError::InvalidJsonValue { .. }
             | SemaError::UnsupportedJsonEscape
-            | SemaError::InvalidRangeValue { .. }
+            | SemaError::InvalidLiteralSyntax { .. }
             | SemaError::RangeBoundsOutOfOrder => DiagnosticKind::InvalidLiteral,
             SemaError::IntValueOutOfRange { .. }
             | SemaError::ValueLen { .. }
@@ -2718,9 +2718,21 @@ impl SemaError {
                 Some("pass the parameter explicitly, or cast the arguments to the default's type")
             }
             SemaError::NoDefaultOperatorClass { .. } => Some("specify an operator class"),
-            SemaError::InvalidRangeValue {
-                error: RangeSyntaxError::TooManyCommas,
+            SemaError::InvalidLiteralSyntax {
+                error: InputErrorKind::TooManyCommas,
             } => Some(r#"quote a bound that contains a comma, like `["a,b",c)`"#),
+            SemaError::InvalidLiteralSyntax {
+                error:
+                    InputErrorKind::ArrayDimensionMissing
+                    | InputErrorKind::ArrayDimensionMissingValue
+                    | InputErrorKind::ArrayDimensionMissingRBracket,
+            } => Some("write array dimensions like `[1:3]`, without spaces"),
+            SemaError::InvalidLiteralSyntax {
+                error: InputErrorKind::ArrayUnexpectedDelimiter,
+            } => Some(r#"write `NULL` for a null element, or `""` for an empty string"#),
+            SemaError::InvalidLiteralSyntax {
+                error: InputErrorKind::ArrayIncorrectlyQuoted,
+            } => Some("quote the whole element, or none of it"),
             SemaError::InvalidByteaEscape => Some(
                 r"write `\\` for a backslash, or `\` followed by three octal digits for a byte",
             ),
@@ -3075,9 +3087,14 @@ impl SemaError {
                     "`int8` values range from -9223372036854775808 to 9223372036854775807"
                 }
             }),
-            SemaError::InvalidRangeValue {
-                error: RangeSyntaxError::ExpectedRangeStart,
+            SemaError::InvalidLiteralSyntax {
+                error: InputErrorKind::ExpectedRangeStart,
             } => Cow::Borrowed("a range starts with `[` or `(`, or is `empty`"),
+            SemaError::InvalidLiteralSyntax {
+                error: InputErrorKind::ArraySubArraysMismatch,
+            } => Cow::Borrowed(
+                "every sub-array at the same depth must have the same number of elements",
+            ),
             SemaError::InvalidBoolValue { similar: None, .. } => Cow::Borrowed(
                 "expected one of `true`, `false`, `yes`, `no`, `on`, `off`, `1`, or `0`",
             ),
@@ -4349,22 +4366,62 @@ impl fmt::Display for ErrorMessage<'_> {
             SemaError::UnsupportedJsonEscape => {
                 write!(f, r"unsupported Unicode escape `\u0000` for type `jsonb`")
             }
-            SemaError::InvalidRangeValue { error } => f.write_str(match error {
-                RangeSyntaxError::MissingOpen => "expected `[` or `(` at start of range value",
-                RangeSyntaxError::MissingComma => "expected `,` after range lower bound",
-                RangeSyntaxError::TooManyCommas => "too many commas in range value",
-                RangeSyntaxError::JunkAfterEmpty => "unexpected text after `empty` in range value",
-                RangeSyntaxError::JunkAfterClose => "unexpected text after end of range value",
-                RangeSyntaxError::MissingLeftBrace => "expected `{` at start of multirange value",
-                RangeSyntaxError::ExpectedRangeStart => "expected a range in multirange value",
-                RangeSyntaxError::ExpectedCommaOrEnd => {
+            SemaError::InvalidLiteralSyntax { error } => f.write_str(match error {
+                InputErrorKind::MissingOpen => "expected `[` or `(` at start of range value",
+                InputErrorKind::MissingComma => "expected `,` after range lower bound",
+                InputErrorKind::TooManyCommas => "too many commas in range value",
+                InputErrorKind::JunkAfterEmpty => "unexpected text after `empty` in range value",
+                InputErrorKind::JunkAfterClose => "unexpected text after end of range value",
+                InputErrorKind::MissingLeftBrace => "expected `{` at start of multirange value",
+                InputErrorKind::ExpectedRangeStart => "expected a range in multirange value",
+                InputErrorKind::ExpectedCommaOrEnd => {
                     "expected `,` or `}` after range in multirange value"
                 }
-                RangeSyntaxError::JunkAfterRightBrace => {
+                InputErrorKind::JunkAfterRightBrace => {
                     "unexpected text after end of multirange value"
                 }
-                RangeSyntaxError::UnexpectedEnd => "unexpected end of range value",
-                RangeSyntaxError::UnexpectedMultirangeEnd => "unexpected end of multirange value",
+                InputErrorKind::UnexpectedEnd => "unexpected end of range value",
+                InputErrorKind::UnexpectedMultirangeEnd => "unexpected end of multirange value",
+                InputErrorKind::ArrayMissingStart => {
+                    "expected `{` or dimensions at start of array value"
+                }
+                InputErrorKind::ArrayMissingEquals => "expected `=` after array dimensions",
+                InputErrorKind::ArrayContentsMissingStart => {
+                    "expected `{` after `=` in array value"
+                }
+                InputErrorKind::ArrayDimensionMissing => {
+                    "expected an integer after `[` in array dimensions"
+                }
+                InputErrorKind::ArrayDimensionMissingValue => {
+                    "expected an integer after `:` in array dimensions"
+                }
+                InputErrorKind::ArrayDimensionMissingRBracket => {
+                    "expected `]` after array dimension"
+                }
+                InputErrorKind::ArrayBoundOutOfRange => "array bound is out of integer range",
+                InputErrorKind::ArrayUpperBelowLower => {
+                    "array upper bound is less than its lower bound"
+                }
+                InputErrorKind::ArrayUpperTooLarge => "array upper bound is too large",
+                InputErrorKind::ArraySizeTooLarge => "array size exceeds the maximum allowed",
+                InputErrorKind::ArrayTooManyDimensions => "array has more than 6 dimensions",
+                InputErrorKind::ArrayUnexpectedLCurly => "unexpected `{` in array value",
+                InputErrorKind::ArrayUnexpectedRCurly => {
+                    "expected an element after the delimiter in array value"
+                }
+                InputErrorKind::ArrayUnexpectedDelimiter => "empty element in array value",
+                InputErrorKind::ArrayUnexpectedElement => {
+                    "expected a delimiter or `}` after sub-array in array value"
+                }
+                InputErrorKind::ArrayIncorrectlyQuoted => "incorrectly quoted array element",
+                InputErrorKind::ArrayDimensionsMismatch => {
+                    "array dimensions do not match the contents"
+                }
+                InputErrorKind::ArraySubArraysMismatch => {
+                    "sub-arrays of a multidimensional array have mismatched lengths"
+                }
+                InputErrorKind::ArrayJunkAfterEnd => "unexpected text after end of array value",
+                InputErrorKind::ArrayUnexpectedEnd => "unexpected end of array value",
             }),
             SemaError::RangeBoundsOutOfOrder => {
                 f.write_str("range lower bound is greater than its upper bound")

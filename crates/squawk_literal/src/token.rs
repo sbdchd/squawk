@@ -11,12 +11,17 @@ pub enum TokenKind {
     L_BRACK,
     R_BRACK,
     COMMA,
+    COLON,
+    EQ,
+    SEMICOLON,
+    DELIM,
     WHITESPACE,
     QUOTED,
     UNTERMINATED_QUOTED,
     ESCAPE,
     UNTERMINATED_ESCAPE,
     EMPTY_KW,
+    INT,
     TEXT,
     EOF,
 }
@@ -57,8 +62,13 @@ impl Token {
             | TokenKind::L_BRACK
             | TokenKind::R_BRACK
             | TokenKind::COMMA
+            | TokenKind::COLON
+            | TokenKind::EQ
+            | TokenKind::SEMICOLON
+            | TokenKind::DELIM
             | TokenKind::WHITESPACE
             | TokenKind::EMPTY_KW
+            | TokenKind::INT
             | TokenKind::TEXT
             | TokenKind::EOF => out.push_str(raw),
         }
@@ -68,13 +78,26 @@ impl Token {
 pub fn tokenize(text: &str) -> impl Iterator<Item = Token> + '_ {
     let mut pos = 0;
     std::iter::from_fn(move || {
-        let token = next_token(text, pos)?;
+        let token = next_token(text, pos, None)?;
         pos = token.range.end().into();
         Some(token)
     })
 }
 
-pub fn next_token(text: &str, pos: usize) -> Option<Token> {
+pub(crate) fn delimiter_kind(delimiter: char) -> Option<TokenKind> {
+    match delimiter {
+        ',' => Some(TokenKind::COMMA),
+        ';' => Some(TokenKind::SEMICOLON),
+        ':' => Some(TokenKind::COLON),
+        '=' => Some(TokenKind::EQ),
+        c if is_special(c) || is_whitespace(c) || c.is_alphanumeric() || matches!(c, '+' | '-') => {
+            None
+        }
+        _ => Some(TokenKind::DELIM),
+    }
+}
+
+pub(crate) fn next_token(text: &str, pos: usize, array_delimiter: Option<char>) -> Option<Token> {
     let rest = &text[pos..];
     let first = rest.chars().next()?;
     let (kind, len) = match first {
@@ -85,19 +108,24 @@ pub fn next_token(text: &str, pos: usize) -> Option<Token> {
         '[' => (TokenKind::L_BRACK, 1),
         ']' => (TokenKind::R_BRACK, 1),
         ',' => (TokenKind::COMMA, 1),
+        ':' => (TokenKind::COLON, 1),
+        '=' => (TokenKind::EQ, 1),
+        ';' => (TokenKind::SEMICOLON, 1),
         '"' => quoted(rest),
         '\\' => match rest[1..].chars().next() {
             Some(c) => (TokenKind::ESCAPE, 1 + c.len_utf8()),
             None => (TokenKind::UNTERMINATED_ESCAPE, 1),
         },
+        c if Some(c) == array_delimiter => (TokenKind::DELIM, c.len_utf8()),
         c if is_whitespace(c) => (
             TokenKind::WHITESPACE,
             rest.len() - rest.trim_start_matches(is_whitespace).len(),
         ),
         _ if starts_with_empty_kw(rest) => (TokenKind::EMPTY_KW, EMPTY_KW.len()),
+        _ if let Some(len) = int_len(rest) => (TokenKind::INT, len),
         _ => (
             TokenKind::TEXT,
-            rest.find(|c: char| is_special(c) || is_whitespace(c))
+            rest.find(|c: char| is_special(c) || is_whitespace(c) || Some(c) == array_delimiter)
                 .unwrap_or(rest.len()),
         ),
     };
@@ -133,8 +161,17 @@ fn starts_with_empty_kw(rest: &str) -> bool {
         .is_some_and(|prefix| prefix.eq_ignore_ascii_case(EMPTY_KW.as_bytes()))
 }
 
+fn int_len(rest: &str) -> Option<usize> {
+    let sign = usize::from(rest.starts_with(['+', '-']));
+    let digits = rest[sign..].bytes().take_while(u8::is_ascii_digit).count();
+    (digits > 0).then_some(sign + digits)
+}
+
 fn is_special(c: char) -> bool {
-    matches!(c, '{' | '}' | '(' | ')' | '[' | ']' | ',' | '"' | '\\')
+    matches!(
+        c,
+        '{' | '}' | '(' | ')' | '[' | ']' | ',' | ':' | '=' | ';' | '"' | '\\'
+    )
 }
 
 fn offset(pos: usize) -> TextSize {
@@ -143,7 +180,7 @@ fn offset(pos: usize) -> TextSize {
 
 #[cfg(test)]
 mod tests {
-    use super::{TokenKind::*, tokenize};
+    use super::{TokenKind::*, next_token, tokenize};
 
     #[track_caller]
     fn lex(text: &str) -> Vec<(super::TokenKind, &str)> {
@@ -168,10 +205,10 @@ mod tests {
             vec![
                 (L_CURLY, "{"),
                 (L_BRACK, "["),
-                (TEXT, "1"),
+                (INT, "1"),
                 (COMMA, ","),
                 (WHITESPACE, " "),
-                (TEXT, "2"),
+                (INT, "2"),
                 (R_PAREN, ")"),
                 (R_CURLY, "}"),
             ]
@@ -191,6 +228,69 @@ mod tests {
             ]
         );
         assert_eq!(decode(r#"a"b,""c\""d\,é"#), r#"ab,"c"d,é"#);
+    }
+
+    #[test]
+    fn array_punctuation() {
+        assert_eq!(
+            lex("[1:3]={a;b}"),
+            vec![
+                (L_BRACK, "["),
+                (INT, "1"),
+                (COLON, ":"),
+                (INT, "3"),
+                (R_BRACK, "]"),
+                (EQ, "="),
+                (L_CURLY, "{"),
+                (TEXT, "a"),
+                (SEMICOLON, ";"),
+                (TEXT, "b"),
+                (R_CURLY, "}"),
+            ]
+        );
+    }
+
+    #[test]
+    fn custom_delimiter() {
+        let text = "a|b|-1";
+        let mut tokens = vec![];
+        let mut pos = 0;
+        while let Some(token) = next_token(text, pos, Some('|')) {
+            pos = token.range.end().into();
+            tokens.push((token.kind, token.text(text)));
+        }
+        assert_eq!(
+            tokens,
+            vec![
+                (TEXT, "a"),
+                (DELIM, "|"),
+                (TEXT, "b"),
+                (DELIM, "|"),
+                (INT, "-1"),
+            ]
+        );
+        assert_eq!(lex("a|b"), vec![(TEXT, "a|b")]);
+    }
+
+    #[test]
+    fn ints() {
+        assert_eq!(
+            lex("+1 -23 1x x1 - +"),
+            vec![
+                (INT, "+1"),
+                (WHITESPACE, " "),
+                (INT, "-23"),
+                (WHITESPACE, " "),
+                (INT, "1"),
+                (TEXT, "x"),
+                (WHITESPACE, " "),
+                (TEXT, "x1"),
+                (WHITESPACE, " "),
+                (TEXT, "-"),
+                (WHITESPACE, " "),
+                (TEXT, "+"),
+            ]
+        );
     }
 
     #[test]

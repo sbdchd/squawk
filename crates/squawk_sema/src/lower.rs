@@ -37,15 +37,18 @@ use crate::partition_bound::{
 use crate::qualified_index::{Qualified, QualifiedIndex};
 use crate::query_scopes::{QueryContexts, QueryDepth, QueryScope, QueryScopes, ScopeMerge};
 use crate::undo::{Identity, OpenSavepoint, OpenTransaction, SetScope, Setting, Snapshot, Undo};
+use squawk_literal::array::{self, ArrayEvent};
 use squawk_literal::bit::{self, BitInputError};
 use squawk_literal::bool;
 use squawk_literal::bytea::{self, ByteaInputError};
 use squawk_literal::float::{self, FloatInputError, FloatType};
+use squawk_literal::input_error::InputError;
 use squawk_literal::int::{self, IntInputError, IntType};
 use squawk_literal::json::{self, JsonInputError, JsonType};
 use squawk_literal::numeric::{self, NumericInputError, NumericTypmod};
-use squawk_literal::range::{self, Range, RangeBound, RangeEvent, RangeInputError};
+use squawk_literal::range::{self, Range, RangeBound, RangeEvent};
 use squawk_literal::uuid;
+use squawk_literal::value::Value;
 use squawk_syntax::comments::preceding_comment;
 
 use crate::{
@@ -308,8 +311,17 @@ enum LiteralTarget {
     Json(JsonType),
     Bit,
     Bytea,
-    Range { subtype: Option<Ty> },
-    Multirange { subtype: Option<Ty> },
+    Range {
+        subtype: Option<Ty>,
+    },
+    Multirange {
+        subtype: Option<Ty>,
+    },
+    Array {
+        element: Ty,
+        typmod: Typmod,
+        delimiter: char,
+    },
 }
 
 struct LiteralError {
@@ -326,6 +338,13 @@ impl LiteralError {
         LiteralError {
             range: Some(range),
             error,
+        }
+    }
+
+    fn syntax(error: InputError) -> LiteralError {
+        LiteralError {
+            range: error.range,
+            error: SemaError::InvalidLiteralSyntax { error: error.kind },
         }
     }
 }
@@ -14029,8 +14048,10 @@ impl Lowerer {
     }
 
     fn literal_target(&self, ty: Ty, typmod: Typmod) -> Option<LiteralTarget> {
-        let Ty::Type(id) = self.index.base_type(ty)? else {
-            return None;
+        let id = match self.index.base_type(ty)? {
+            Ty::Type(id) => id,
+            Ty::Array(element) => return self.array_literal_target(element.into(), typmod),
+            Ty::Table(_) | Ty::Cte(_) => return None,
         };
         let ty = &self.index.types[id];
         if ty.kind == TypeKind::Enum {
@@ -14064,6 +14085,18 @@ impl Lowerer {
             "bytea" => Some(LiteralTarget::Bytea),
             _ => None,
         }
+    }
+
+    fn array_literal_target(&self, element: Ty, typmod: Typmod) -> Option<LiteralTarget> {
+        let delimiter = match self.index.base_type(element)? {
+            Ty::Type(id) => self.index.types[id].delimiter,
+            Ty::Table(_) | Ty::Cte(_) | Ty::Array(_) => ',',
+        };
+        Some(LiteralTarget::Array {
+            element,
+            typmod,
+            delimiter,
+        })
     }
 
     fn lower_typmod(&self, ty: Ty, ast_ty: &ast::Type) -> Typmod {
@@ -14153,7 +14186,8 @@ impl Lowerer {
             | LiteralTarget::Bit
             | LiteralTarget::Bytea
             | LiteralTarget::Range { .. }
-            | LiteralTarget::Multirange { .. } => self.check_literal_value(target, literal),
+            | LiteralTarget::Multirange { .. }
+            | LiteralTarget::Array { .. } => self.check_literal_value(target, literal),
         }
     }
 
@@ -14239,6 +14273,23 @@ impl Lowerer {
                 let target = self.range_bound_target(subtype);
                 for event in range::parse_multirange(text) {
                     self.range_event(target, event, errors);
+                }
+            }
+            LiteralTarget::Array {
+                element,
+                typmod,
+                delimiter,
+            } => {
+                let target = self.literal_target(element, typmod);
+                for event in array::parse_array(text, delimiter) {
+                    match event {
+                        ArrayEvent::Error(error) => errors.push(LiteralError::syntax(error)),
+                        ArrayEvent::Element(value) => {
+                            if let Some(target) = target {
+                                self.value_errors(target, &value, errors);
+                            }
+                        }
+                    }
                 }
             }
         }
@@ -14408,10 +14459,7 @@ impl Lowerer {
         errors: &mut Vec<LiteralError>,
     ) {
         match event {
-            RangeEvent::Error(RangeInputError { kind, range }) => errors.push(LiteralError {
-                range,
-                error: SemaError::InvalidRangeValue { error: kind },
-            }),
+            RangeEvent::Error(error) => errors.push(LiteralError::syntax(error)),
             RangeEvent::Range(Range::Empty) => {}
             RangeEvent::Range(Range::Bounds {
                 range,
@@ -14435,26 +14483,35 @@ impl Lowerer {
     ) {
         let before = errors.len();
         for bound in lower.into_iter().chain(upper) {
-            let start = errors.len();
-            self.literal_text_errors(target, &bound.text, errors);
-            for error in &mut errors[start..] {
-                error.range = Some(
-                    error
-                        .range
-                        .and_then(|range| bound.source_range(range))
-                        .unwrap_or(bound.range),
-                );
-            }
+            self.value_errors(target, &bound.value, errors);
         }
         if errors.len() == before
             && let LiteralTarget::Int(ty) = target
             && let Some(lower) = lower
             && let Some(upper) = upper
-            && let Ok(lower) = int::parse_int(&lower.text, ty)
-            && let Ok(upper) = int::parse_int(&upper.text, ty)
+            && let Ok(lower) = int::parse_int(&lower.value.text(), ty)
+            && let Ok(upper) = int::parse_int(&upper.value.text(), ty)
             && lower > upper
         {
             errors.push(LiteralError::at(range, SemaError::RangeBoundsOutOfOrder));
+        }
+    }
+
+    fn value_errors(
+        &mut self,
+        target: LiteralTarget,
+        value: &Value<'_>,
+        errors: &mut Vec<LiteralError>,
+    ) {
+        let start = errors.len();
+        self.literal_text_errors(target, &value.text(), errors);
+        for error in &mut errors[start..] {
+            error.range = Some(
+                error
+                    .range
+                    .and_then(|range| value.source_range(range))
+                    .unwrap_or(value.range),
+            );
         }
     }
 
@@ -28934,7 +28991,8 @@ impl Lowerer {
             | LiteralTarget::Bit
             | LiteralTarget::Bytea
             | LiteralTarget::Range { .. }
-            | LiteralTarget::Multirange { .. } => None,
+            | LiteralTarget::Multirange { .. }
+            | LiteralTarget::Array { .. } => None,
         }
     }
 

@@ -1,17 +1,12 @@
-use std::borrow::Cow;
-
 use smallvec::SmallVec;
 use text_size::{TextRange, TextSize};
 
-use crate::parser::{Event, NodeKind, NodeKind::*};
-use crate::range::{Range, RangeBound, RangeEvent, RangeEvents, RangeInputError};
+use crate::input_error::InputError;
+use crate::parser::{Event, NodeKind, NodeKind::*, span};
+use crate::range::{Range, RangeBound, RangeEvent, RangeEvents};
+use crate::token::Token;
 use crate::token::TokenKind::*;
-use crate::token::{Token, tokenize};
-use crate::token_set::TokenSet;
-
-const DECODED: TokenSet =
-    TokenSet::new(&[QUOTED, UNTERMINATED_QUOTED, ESCAPE, UNTERMINATED_ESCAPE]);
-const UNTERMINATED: TokenSet = TokenSet::new(&[UNTERMINATED_QUOTED, UNTERMINATED_ESCAPE]);
+use crate::value::Value;
 
 struct Frame<'a> {
     kind: NodeKind,
@@ -38,7 +33,7 @@ pub(crate) fn build<'a>(text: &'a str, tokens: &[Token], events: &[Event]) -> Ra
                 upper: None,
             }),
             Event::Token => pos += 1,
-            Event::Error(kind) => out.push(RangeEvent::Error(RangeInputError {
+            Event::Error(kind) => out.push(RangeEvent::Error(InputError {
                 kind,
                 range: tokens.get(pos).map(|token| token.range),
             })),
@@ -46,7 +41,7 @@ pub(crate) fn build<'a>(text: &'a str, tokens: &[Token], events: &[Event]) -> Ra
                 let frame = stack.pop().expect("`Finish` without a matching `Start`");
                 let nodes = &tokens[frame.first..pos];
                 match frame.kind {
-                    ERROR(kind) => out.push(RangeEvent::Error(RangeInputError {
+                    ERROR(kind) => out.push(RangeEvent::Error(InputError {
                         kind,
                         range: span(nodes),
                     })),
@@ -63,6 +58,8 @@ pub(crate) fn build<'a>(text: &'a str, tokens: &[Token], events: &[Event]) -> Ra
                             }
                         }
                     }
+                    ARRAY | UNCLOSED_ARRAY | DIMENSION | BAD_DIMENSION | DIM_LOWER | DIM_UPPER
+                    | ELEMENT | BAD_ELEMENT => {}
                     RANGE => {
                         let (Some(first), Some(last)) = (nodes.first(), nodes.last()) else {
                             continue;
@@ -89,10 +86,6 @@ pub(crate) fn build<'a>(text: &'a str, tokens: &[Token], events: &[Event]) -> Ra
     out
 }
 
-fn span(tokens: &[Token]) -> Option<TextRange> {
-    Some(tokens.first()?.range.cover(tokens.last()?.range))
-}
-
 fn range_bound<'a>(
     text: &'a str,
     tokens: &[Token],
@@ -103,33 +96,14 @@ fn range_bound<'a>(
         Some(prev) => tokens[prev].range.end(),
         None => tokens.first()?.range.start(),
     };
-    let end = tokens
+    let stop = tokens
         .get(end)
         .map_or(TextSize::of(text), |token| token.range.start());
-    let range = TextRange::new(start, end);
-    let raw = &text[range];
-    if raw.is_empty() {
+    if start == stop {
         return None;
     }
-    let mut decoded = false;
-    for token in tokenize(raw) {
-        if UNTERMINATED.contains(token.kind) {
-            return None;
-        }
-        decoded |= DECODED.contains(token.kind);
-    }
-    let text = if decoded {
-        let mut out = String::with_capacity(raw.len());
-        for token in tokenize(raw) {
-            token.push_decoded(raw, &mut out);
-        }
-        Cow::Owned(out)
-    } else {
-        Cow::Borrowed(raw)
-    };
     Some(RangeBound {
-        text,
-        range,
+        value: Value::new(text, TextRange::new(start, stop), &tokens[first..end])?,
         inclusive: false,
     })
 }
