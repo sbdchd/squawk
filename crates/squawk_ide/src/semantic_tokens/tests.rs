@@ -15,12 +15,24 @@ fn check_semantic_tokens(sql: &str) -> String {
 
 #[must_use]
 #[track_caller]
+fn check_semantic_tokens_with_errors(sql: &str) -> String {
+    let parse = SourceFile::parse(sql);
+    assert!(!parse.errors().is_empty());
+    render_semantic_tokens(sql, &parse.tree(), None)
+}
+
+#[must_use]
+#[track_caller]
 fn check_semantic_tokens_in_range(sql: &str, range: Option<TextRange>) -> String {
     let parse = SourceFile::parse(sql);
     assert_eq!(parse.errors(), vec![]);
-    let tree = parse.tree();
+    render_semantic_tokens(sql, &parse.tree(), range)
+}
+
+#[must_use]
+fn render_semantic_tokens(sql: &str, tree: &SourceFile, range: Option<TextRange>) -> String {
     let mut db = squawk_ide_db::Database::default();
-    let file = InFile::new(db.add_file(sql.into()), &tree);
+    let file = InFile::new(db.add_file(sql.into()), tree);
     let mut builder = SemanticIndexBuilder::new();
     builder.add_file(file);
     let index = builder.build();
@@ -1575,5 +1587,122 @@ create statistics s (ndistinct, mcv, bogus) on a, b from u;
     "from" @ 53..57: Keyword
     "u" @ 58..59: NameRef
     ";" @ 59..60: Punctuation
+    "#);
+}
+
+#[test]
+fn embedded_sql_continuation_literal() {
+    assert_snapshot!(check_semantic_tokens("
+create function f() returns int
+  language sql
+  as 'select 1'
+  ' + 2';
+"), @r#"
+    "create" @ 1..7: Keyword
+    "function" @ 8..16: Keyword
+    "f" @ 17..18: Function (Definition)
+    "(" @ 18..19: Punctuation
+    ")" @ 19..20: Punctuation
+    "returns" @ 21..28: Keyword
+    "int" @ 29..32: Type
+    "language" @ 35..43: Keyword
+    "sql" @ 44..47: Language
+    "as" @ 50..52: Keyword
+    "'" @ 53..54: String
+    "select" @ 54..60: Keyword
+    "1'\n  '" @ 61..67: Number
+    "+" @ 68..69: Operator
+    "2" @ 70..71: Number
+    "'" @ 71..72: String
+    ";" @ 72..73: Punctuation
+    "#);
+}
+
+#[test]
+fn embedded_sql_unicode_escape_literal() {
+    assert_snapshot!(check_semantic_tokens("
+create function f() returns int
+  language sql
+  as u&'select !0031'
+  uescape
+  '!';
+"), @r#"
+    "create" @ 1..7: Keyword
+    "function" @ 8..16: Keyword
+    "f" @ 17..18: Function (Definition)
+    "(" @ 18..19: Punctuation
+    ")" @ 19..20: Punctuation
+    "returns" @ 21..28: Keyword
+    "int" @ 29..32: Type
+    "language" @ 35..43: Keyword
+    "sql" @ 44..47: Language
+    "as" @ 50..52: Keyword
+    "u&'" @ 53..56: String
+    "select" @ 56..62: Keyword
+    "!0031" @ 63..68: Number
+    "'" @ 68..69: String
+    "uescape" @ 72..79: Keyword
+    "'!'" @ 82..85: String
+    ";" @ 85..86: Punctuation
+    "#);
+}
+
+#[test]
+fn embedded_sql_continuation_with_comment() {
+    assert_snapshot!(check_semantic_tokens("
+create function f() returns int
+  language sql
+  as 'select 1 '
+  -- plus two
+  '+ 2';
+"), @r#"
+    "create" @ 1..7: Keyword
+    "function" @ 8..16: Keyword
+    "f" @ 17..18: Function (Definition)
+    "(" @ 18..19: Punctuation
+    ")" @ 19..20: Punctuation
+    "returns" @ 21..28: Keyword
+    "int" @ 29..32: Type
+    "language" @ 35..43: Keyword
+    "sql" @ 44..47: Language
+    "as" @ 50..52: Keyword
+    "'" @ 53..54: String
+    "select" @ 54..60: Keyword
+    "1" @ 61..62: Number
+    "'" @ 63..64: String
+    "-- plus two" @ 67..78: Comment
+    "'" @ 81..82: String
+    "+" @ 82..83: Operator
+    "2" @ 84..85: Number
+    "'" @ 85..86: String
+    ";" @ 86..87: Punctuation
+    "#);
+}
+
+#[test]
+fn embedded_sql_duplicate_as() {
+    assert_snapshot!(check_semantic_tokens_with_errors("
+create function f() returns int
+  language sql
+  as 'select 1'
+  as 'select 2';
+"), @r#"
+    "create" @ 1..7: Keyword
+    "function" @ 8..16: Keyword
+    "f" @ 17..18: Function (Definition)
+    "(" @ 18..19: Punctuation
+    ")" @ 19..20: Punctuation
+    "returns" @ 21..28: Keyword
+    "int" @ 29..32: Type
+    "language" @ 35..43: Keyword
+    "sql" @ 44..47: Language
+    "as" @ 50..52: Keyword
+    "'select 1'" @ 53..63: String
+    "as" @ 66..68: Keyword
+    "'" @ 69..70: String
+    "select" @ 70..76: Keyword
+    "2" @ 77..78: Number
+    "'" @ 78..79: String
+    ";" @ 79..80: Punctuation
     "#);
 }
