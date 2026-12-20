@@ -824,6 +824,7 @@ pub struct Type {
     pub(crate) category: Option<TypeCategory>,
     pub(crate) preferred: bool,
     pub(crate) collatable: bool,
+    pub(crate) delimiter: char,
     pub(crate) array_name: Option<Name>,
 }
 

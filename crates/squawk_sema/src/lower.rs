@@ -13554,6 +13554,7 @@ impl Lowerer {
         let mut category = None;
         let mut preferred = false;
         let mut collatable = false;
+        let mut delimiter = ',';
         let mut kind = TypeKind::Type;
         match create_type.kind() {
             Some(ast::CreateTypeKind::CompositeType(composite)) => {
@@ -13683,6 +13684,7 @@ impl Lowerer {
                 category = Some(options.category);
                 preferred = options.preferred;
                 collatable = options.collatable;
+                delimiter = options.delimiter;
             }
             Some(ast::CreateTypeKind::EnumType(_)) => kind = TypeKind::Enum,
             None => kind = TypeKind::Shell,
@@ -13732,6 +13734,7 @@ impl Lowerer {
             subscript_results.slice,
         );
         types.set_category(range, category, preferred, collatable);
+        types.set_delimiter(range, delimiter);
         if let Some(multirange_name) = multirange_name {
             let multirange = self.alloc_multirange_type(range, multirange_name);
             if self.file_id != FileId::Builtins.into()
@@ -13894,6 +13897,7 @@ impl Lowerer {
                 category: None,
                 preferred: false,
                 collatable: false,
+                delimiter: ',',
                 array_name,
             },
             &self.index.columns,
@@ -15053,6 +15057,7 @@ impl Lowerer {
         let mut category = TypeCategory::User;
         let mut preferred = false;
         let mut collatable = false;
+        let mut delimiter = ',';
         for option in options {
             let Some(name) = option.name() else {
                 continue;
@@ -15125,6 +15130,16 @@ impl Lowerer {
                         value.literal().and_then(|literal| literal.bool_value()) == Some(true)
                     });
                 }
+                "delimiter" => {
+                    if let Some(text) = value
+                        .and_then(|value| value.literal())
+                        .and_then(|literal| literal.string_value())
+                        && let mut chars = text.chars()
+                        && let (Some(c), None) = (chars.next(), chars.next())
+                    {
+                        delimiter = c;
+                    }
+                }
                 _ => {}
             }
         }
@@ -15134,6 +15149,7 @@ impl Lowerer {
             category,
             preferred,
             collatable,
+            delimiter,
         }
     }
 
@@ -32341,6 +32357,7 @@ impl Lowerer {
                 category: None,
                 preferred: false,
                 collatable: false,
+                delimiter: ',',
                 array_name,
             },
             &self.index.columns,
@@ -32413,6 +32430,7 @@ impl Lowerer {
                 category: None,
                 preferred: false,
                 collatable: false,
+                delimiter: ',',
                 array_name,
             },
             &self.index.columns,
@@ -33423,6 +33441,7 @@ struct BaseTypeOptions {
     category: TypeCategory,
     preferred: bool,
     collatable: bool,
+    delimiter: char,
 }
 
 fn params_conflict(a: ParamMode, b: ParamMode) -> bool {

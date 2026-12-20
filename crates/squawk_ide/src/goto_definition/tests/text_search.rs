@@ -36,9 +36,9 @@ create text search configuration c (
         3 │   copy = english
           │          ─────── 1. source
           │
-          ⸬  builtins.sql:48537:45
+          ⸬  builtins.sql:48538:45
           │
-    48537 │ create text search configuration pg_catalog.english (
+    48538 │ create text search configuration pg_catalog.english (
           ╰╴                                            ─────── 2. destination
     ");
 }

@@ -198,6 +198,10 @@ impl TypeIndex {
         ty.collatable = collatable;
     }
 
+    pub(crate) fn set_delimiter(&mut self, id: TypeId, delimiter: char) {
+        self.local_mut(id).delimiter = delimiter;
+    }
+
     pub(crate) fn set_subscript(
         &mut self,
         id: TypeId,
