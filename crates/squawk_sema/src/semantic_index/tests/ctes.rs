@@ -669,3 +669,62 @@ select 1;
        ╰ note: type `money` has no hashable equality operator
     ");
 }
+
+#[test]
+fn recursive_cte_typmod_mismatch() {
+    assert_snapshot!(check("
+create table t (
+  v varchar(5),
+  s text
+);
+
+with recursive r(x) as (
+  select 'a'::varchar(1) union all select x || 'b' from r where false
+)
+select * from r;
+with recursive r(x) as (
+  select 1::numeric(5, 2) union all select x + 1 from r where false
+)
+select * from r;
+
+with recursive r(x) as (
+  select 'a'::varchar(1) union all select x from r where false
+)
+select * from r;
+with recursive r(x) as (
+  select v from t union all select x from r where false
+)
+select * from r;
+with recursive r(x) as (
+  select v from t union all select (x || 'b')::varchar(5) from r where false
+)
+select * from r;
+with recursive r(x) as (
+  select s from t union all select x || 'b' from r where false
+)
+select * from r;
+with recursive r(x) as (
+  select 'a'::varchar(1) union all select 'bb'::varchar(1) from r where false
+)
+select * from r;
+with recursive r(x) as (
+  select v from t union all select v from t, r where false
+)
+select * from r;
+"), @"
+    error: mismatched types for column 1 of recursive query `r`
+      ╭▸ 
+    8 │   select 'a'::varchar(1) union all select x || 'b' from r where false
+      │          ━━━━━━━━━━━━━━━
+      │
+      ├ note: expected `varchar`, found `varchar(1)` in the non-recursive term
+      ╰ help: cast the output of the non-recursive term to the overall type
+    error: mismatched types for column 1 of recursive query `r`
+       ╭▸ 
+    12 │   select 1::numeric(5, 2) union all select x + 1 from r where false
+       │          ━━━━━━━━━━━━━━━━
+       │
+       ├ note: expected `numeric`, found `numeric(5, 2)` in the non-recursive term
+       ╰ help: cast the output of the non-recursive term to the overall type
+    ");
+}

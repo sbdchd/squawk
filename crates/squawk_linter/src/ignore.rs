@@ -84,6 +84,8 @@ pub(crate) fn find_ignores(ctx: &mut Linter, file: &SyntaxNode) {
                     // ranges for any unknown names we encounter, which makes
                     // this more complicated
                     for x in rule_names.split(',') {
+                        let segment_offset = offset;
+                        offset += x.len() + 1;
                         if x.is_empty() {
                             continue;
                         }
@@ -95,12 +97,8 @@ pub(crate) fn find_ignores(ctx: &mut Linter, file: &SyntaxNode) {
                             let trim_start_size = x.len() - without_start.len();
                             let trimmed = without_start.trim_end();
 
-                            let range = range
-                                .checked_add(TextSize::try_from(offset).unwrap())
-                                .unwrap();
-
-                            let start =
-                                range.start() + TextSize::try_from(trim_start_size).unwrap();
+                            let start = range.start()
+                                + TextSize::try_from(segment_offset + trim_start_size).unwrap();
                             let end = start + TextSize::of(trimmed);
                             let range = TextRange::new(start, end);
 
@@ -110,8 +108,6 @@ pub(crate) fn find_ignores(ctx: &mut Linter, file: &SyntaxNode) {
                                 range,
                             ));
                         }
-
-                        offset += x.len() + 1;
                     }
                     ctx.ignore(Ignore {
                         range,
@@ -150,9 +146,10 @@ pub fn has_disable_assume_in_transaction(file: &SyntaxNode) -> bool {
 #[cfg(test)]
 mod test {
 
-    use insta::assert_debug_snapshot;
+    use insta::{assert_debug_snapshot, assert_snapshot};
 
     use super::IgnoreKind;
+    use crate::test_utils::lint_errors;
     use crate::{Linter, Rule, find_ignores};
 
     #[test]
@@ -738,5 +735,35 @@ alter table t drop column c cascade;
             BanDropColumn,
         ]
         ");
+    }
+
+    #[test]
+    fn ignore_empty_segment_preserves_utf8_range() {
+        let sql = r#"
+-- squawk-ignore,é
+select 1;
+"#;
+        assert_snapshot!(lint_errors(sql, Rule::UnusedIgnore), @"
+        warning[unused-ignore]: unknown name `é`
+          ╭▸ 
+        2 │ -- squawk-ignore,é
+          ╰╴                 ━
+        "
+        );
+    }
+
+    #[test]
+    fn ignore_multiple_empty_segments_preserve_range() {
+        let sql = r#"
+-- squawk-ignore,,,é
+select 1;
+"#;
+        assert_snapshot!(lint_errors(sql, Rule::UnusedIgnore), @"
+        warning[unused-ignore]: unknown name `é`
+          ╭▸ 
+        2 │ -- squawk-ignore,,,é
+          ╰╴                   ━
+        "
+        );
     }
 }

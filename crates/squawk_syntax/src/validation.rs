@@ -1755,21 +1755,8 @@ fn validate_call_expr(call_expr: &ast::CallExpr, acc: &mut Vec<SyntaxError>) {
     validate_sub_type_fn(call_expr, acc);
     if let Some(arg_list) = call_expr.arg_list() {
         validate_variadic_arg_last(&arg_list, acc);
-        if call_expr.within_clause().is_some()
-            && let Some(order_by) = arg_list.args().find_map(|arg| arg.order_by_clause())
-        {
-            acc.push(SyntaxError::new(
-                "`order by` cannot be used in the arguments with `within group`",
-                order_by.syntax().text_range(),
-            ));
-        }
-        if call_expr.within_clause().is_some()
-            && let Some(variadic) = arg_list.args().find_map(|arg| arg.variadic_token())
-        {
-            acc.push(SyntaxError::new(
-                "`variadic` cannot be used with `within group`",
-                variadic.text_range(),
-            ));
+        if call_expr.within_clause().is_some() {
+            validate_within_group_args(&arg_list, acc);
         }
     }
     let Some(name_ref) = call_expr.expr().and_then(|expr| expr.as_name_ref()) else {
@@ -1824,6 +1811,27 @@ fn validate_call_expr(call_expr: &ast::CallExpr, acc: &mut Vec<SyntaxError>) {
         _ => format!("invalid function name `{}`", token.text()),
     };
     acc.push(SyntaxError::new(message, token.text_range()));
+}
+
+fn validate_within_group_args(arg_list: &ast::ArgList, acc: &mut Vec<SyntaxError>) {
+    if let Some(order_by) = arg_list.args().find_map(|arg| arg.order_by_clause()) {
+        acc.push(SyntaxError::new(
+            "`order by` cannot be used in the arguments with `within group`",
+            order_by.syntax().text_range(),
+        ));
+    }
+    if let Some(ast::AllOrDistinct::Distinct(distinct)) = arg_list.all_or_distinct() {
+        acc.push(SyntaxError::new(
+            "`distinct` cannot be used with `within group`",
+            distinct.syntax().text_range(),
+        ));
+    }
+    if let Some(variadic) = arg_list.args().find_map(|arg| arg.variadic_token()) {
+        acc.push(SyntaxError::new(
+            "`variadic` cannot be used with `within group`",
+            variadic.text_range(),
+        ));
+    }
 }
 
 fn validate_variadic_arg_last(arg_list: &ast::ArgList, acc: &mut Vec<SyntaxError>) {

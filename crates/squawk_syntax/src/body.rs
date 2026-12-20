@@ -52,7 +52,7 @@ impl<T: BodyLanguage> Body<T> {
         }
     }
 
-    pub(crate) fn from_options(options: &ast::FuncOptionList, context: T::Context) -> Option<Self> {
+    pub(crate) fn literal_from_options(options: &ast::FuncOptionList) -> Option<ast::Literal> {
         let mut matches = false;
         let mut body = None;
 
@@ -73,7 +73,12 @@ impl<T: BodyLanguage> Body<T> {
         }
 
         matches.then_some(())?;
-        Some(Self::parse(body?.decoded_value()?, context))
+        body
+    }
+
+    pub(crate) fn from_options(options: &ast::FuncOptionList, context: T::Context) -> Option<Self> {
+        let body = Self::literal_from_options(options)?;
+        Some(Self::parse(body.decoded_value()?, context))
     }
 
     pub fn to_parse(&self) -> Parse<T> {

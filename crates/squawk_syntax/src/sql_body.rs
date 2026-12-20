@@ -4,6 +4,7 @@ use crate::{
     SyntaxNode, ast,
     ast::AstNode,
     body::{Body, BodyLanguage},
+    decoded_text::DecodedText,
     parsing,
     syntax_error::SyntaxError,
     validation,
@@ -26,7 +27,7 @@ impl BodyLanguage for ast::SourceFile {
 }
 
 impl ast::Literal {
-    pub fn sql_body(&self) -> Option<SqlBody> {
+    fn sql_body_decoded(&self) -> Option<DecodedText> {
         let definition = ast::AsDefinition::cast(self.syntax().parent()?)?;
         if definition.literal()? != *self {
             return None;
@@ -35,7 +36,18 @@ impl ast::Literal {
             .syntax()
             .ancestors()
             .find_map(ast::FuncOptionList::cast)?;
-        SqlBody::from_options(&options, ())
+        if SqlBody::literal_from_options(&options).as_ref() != Some(self) {
+            return None;
+        }
+        self.decoded_value()
+    }
+
+    pub fn is_sql_body(&self) -> bool {
+        self.sql_body_decoded().is_some()
+    }
+
+    pub fn sql_body(&self) -> Option<SqlBody> {
+        Some(SqlBody::parse(self.sql_body_decoded()?, ()))
     }
 }
 

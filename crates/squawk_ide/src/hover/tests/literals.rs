@@ -633,6 +633,19 @@ select 1$0e2000000000;
 }
 
 #[test]
+fn numeric_literal_min_isize_exponent() {
+    assert_snapshot!(hover(r"
+select 1$0e-9223372036854775808;
+"), @"
+    hover: numeric
+      ╭▸ file0.sql:2:8
+      │
+    2 │ select 1e-9223372036854775808;
+      ╰╴       ────────────────────── hover
+    ");
+}
+
+#[test]
 fn integer_literal_with_underscores() {
     assert_snapshot!(hover(r"
 select 1_00$00;

@@ -10,7 +10,7 @@ pub(crate) fn handle_hover(snapshot: &Snapshot, params: HoverParams) -> Option<H
 
     let db = snapshot.db();
     let file = snapshot.file(&uri).unwrap();
-    let position = lsp_utils::offset(db, file, position).unwrap();
+    let position = lsp_utils::offset(db, file, position)?;
 
     let hover_info = hover(db, position);
 

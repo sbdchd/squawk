@@ -195,9 +195,8 @@ create table c (
     }
 
     fn apply_text_edits(sql: &str, mut edits: Vec<gen_lsp_types::TextEdit>) -> String {
-        use squawk_line_index::{LineCol, LineIndex};
+        use squawk_line_index::LineIndex;
 
-        // Sort edits by position (reverse order to apply from end to start)
         edits.sort_by(|a, b| {
             b.range
                 .start
@@ -210,20 +209,8 @@ create table c (
         let mut result = sql.to_string();
 
         for edit in edits {
-            // Convert LSP positions to byte offsets
-            let start_offset = line_index.offset(LineCol {
-                line: edit.range.start.line,
-                col: edit.range.start.character,
-            });
-            let end_offset = line_index.offset(LineCol {
-                line: edit.range.end.line,
-                col: edit.range.end.character,
-            });
-
-            let start_byte: usize = start_offset.unwrap_or_default().into();
-            let end_byte: usize = end_offset.unwrap_or_default().into();
-
-            result.replace_range(start_byte..end_byte, &edit.new_text);
+            let range = crate::lsp_utils::text_range(&line_index, edit.range).unwrap();
+            result.replace_range(std::ops::Range::<usize>::from(range), &edit.new_text);
         }
 
         result

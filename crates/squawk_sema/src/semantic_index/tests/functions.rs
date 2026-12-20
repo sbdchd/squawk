@@ -319,6 +319,107 @@ create function f() returns int
 }
 
 #[test]
+fn create_function_sql_body_fixes() {
+    assert_snapshot!(check("
+-- 🦀🦀🦀🦀🦀🦀🦀🦀🦀🦀🦀🦀🦀
+create table t (a int primary key);
+create table p (a int) partition by list (a);
+create table child (a int references t (a));
+create function rec() returns record
+  language sql
+  as 'select 1';
+
+create function f_fixes() returns void
+  language sql
+  as $body$
+    insert into t values (1) on conflict do select;
+    select * from rec() with ordinality as r(a int);
+    select * from t, (select t.a) s;
+    truncate only (p);
+    truncate t;
+    truncate t restrict;
+    create function inner_f(out a int) returns text language sql as 'select 1';
+  $body$;
+"), @"
+    error: `on conflict do select` requires a conflict target
+       ╭▸ 
+    13 │     insert into t values (1) on conflict do select;
+       │                              ━━━━━━━━━━━
+       │
+       ╰ help: specify a conflict target, like `on conflict (column_name)`
+    error: `on conflict do select` requires a `returning` clause
+       ╭▸ 
+    13 │     insert into t values (1) on conflict do select;
+       │                                          ━━━━━━━━━
+       ╰╴
+    help: add a `returning` clause to return the conflicting rows
+       ╭╴
+    13 │     insert into t values (1) on conflict do select returning *;
+       ╰╴                                                   +++++++++++
+    error: `with ordinality` cannot be used with a column definition list
+       ╭▸ 
+    14 │     select * from rec() with ordinality as r(a int);
+       │                                             ━━━━━━━
+       ╰╴
+    help: put the column definition list inside `rows from`
+       ╭╴
+    14 -     select * from rec() with ordinality as r(a int);
+    14 +     select * from rows from (rec() as (a int)) with ordinality as r;
+       ╰╴
+    error: table `t` is not in the `from` clause
+       ╭▸ 
+    15 │     select * from t, (select t.a) s;
+       │                              ━
+       ╰╴
+    help: to reference table `t`, mark the subquery as `lateral`
+       ╭╴
+    15 │     select * from t, lateral (select t.a) s;
+       ╰╴                     +++++++
+    error: cannot use `only` to truncate partitioned table `p`
+       ╭▸ 
+    16 │     truncate only (p);
+       │                    ━
+       ╰╴
+    help: remove `only` to also truncate the partitions
+       ╭╴
+    16 -     truncate only (p);
+    16 +     truncate p;
+       ╰╴
+    error: cannot truncate `t` because a foreign key references it
+       ╭▸ 
+    17 │     truncate t;
+       │              ━
+       │
+       ╰ note: table `child` references `t`
+    help: truncate `child` at the same time, or use `cascade`
+       ╭╴
+    17 │     truncate t cascade;
+       ╰╴               +++++++
+    error: cannot truncate `t` because a foreign key references it
+       ╭▸ 
+    18 │     truncate t restrict;
+       │              ━
+       │
+       ╰ note: table `child` references `t`
+    help: truncate `child` at the same time, or use `cascade`
+       ╭╴
+    18 -     truncate t restrict;
+    18 +     truncate t cascade;
+       ╰╴
+    error: function `inner_f` must return `int4` because it has `out` parameters
+       ╭▸ 
+    19 │     create function inner_f(out a int) returns text language sql as 'select 1';
+       │                                                ━━━━
+       ╰╴
+    help: the `out` parameters already determine the result type
+       ╭╴
+    19 -     create function inner_f(out a int) returns text language sql as 'select 1';
+    19 +     create function inner_f(out a int) language sql as 'select 1';
+       ╰╴
+    ");
+}
+
+#[test]
 fn create_function_non_sql_body() {
     assert_snapshot!(check("
 create function f() returns int

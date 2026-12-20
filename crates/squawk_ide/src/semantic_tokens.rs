@@ -3,6 +3,10 @@ use squawk_syntax::{
     SyntaxKind, SyntaxNode, SyntaxToken,
     ast::{self, AstNode, NameLike},
     match_ast,
+    quote::{
+        dollar_quote_tag, strip_dollar_quotes, strip_prefixed_quotes, strip_quotes,
+        strip_unicode_esc_prefix,
+    },
 };
 
 use squawk_sema::file::{FileId, InFile, InIrFile, IrFileId};
@@ -274,7 +278,16 @@ impl Highlighter<'_> {
                 continue;
             }
             match element {
-                NodeOrToken::Node(node) => self.node(file_id, &node),
+                NodeOrToken::Node(node) => {
+                    if let Some(literal) = ast::Literal::cast(node.clone())
+                        && literal.is_sql_body()
+                    {
+                        self.sql_body_literal(file_id, &literal);
+                        preorder.skip_subtree();
+                        continue;
+                    }
+                    self.node(file_id, &node);
+                }
                 NodeOrToken::Token(token) => self.token(file_id, &token),
             }
         }
@@ -335,6 +348,24 @@ impl Highlighter<'_> {
         }
     }
 
+    fn sql_body_literal(&mut self, file_id: IrFileId, literal: &ast::Literal) {
+        let mut after_uescape = false;
+        for element in literal.syntax().children_with_tokens() {
+            let Some(token) = element.into_token() else {
+                continue;
+            };
+            if token.kind() == SyntaxKind::UESCAPE_KW {
+                after_uescape = true;
+            }
+            if !after_uescape && let Some(delimiters) = string_token_delimiters(&token) {
+                self.push(file_id, delimiters.open, SemanticTokenType::String, None);
+                self.push(file_id, delimiters.close, SemanticTokenType::String, None);
+            } else {
+                self.token(file_id, &token);
+            }
+        }
+    }
+
     fn token(&mut self, file_id: IrFileId, token: &SyntaxToken) {
         if token.kind() == SyntaxKind::POSITIONAL_PARAM {
             self.push(
@@ -354,28 +385,7 @@ impl Highlighter<'_> {
         } else {
             token_type
         };
-        let range = token.text_range();
-        if let Some(body) = token
-            .parent()
-            .and_then(ast::Literal::cast)
-            .and_then(|literal| literal.sql_body())
-        {
-            let content = body.source_range(TextRange::up_to(TextSize::of(body.text())));
-            self.push(
-                file_id,
-                TextRange::new(range.start(), content.start()),
-                token_type,
-                None,
-            );
-            self.push(
-                file_id,
-                TextRange::new(content.end(), range.end()),
-                token_type,
-                None,
-            );
-            return;
-        }
-        self.push(file_id, range, token_type, None);
+        self.push(file_id, token.text_range(), token_type, None);
     }
 
     fn param_mode(&mut self, file_id: IrFileId, mode: ast::ParamMode) {
@@ -576,6 +586,53 @@ fn keyword_used_as_name(token: &SyntaxToken) -> bool {
                 | SyntaxKind::VACUUM_OPTION_NAME
                 | SyntaxKind::XML_PI_TARGET
         )
+    })
+}
+
+struct StringDelimiters {
+    open: TextRange,
+    close: TextRange,
+}
+
+fn string_token_delimiters(token: &SyntaxToken) -> Option<StringDelimiters> {
+    let range = token.text_range();
+    let text = token.text();
+    let (open_len, close_len) = match token.kind() {
+        SyntaxKind::STRING => {
+            strip_quotes(text)?;
+            (TextSize::new(1), TextSize::new(1))
+        }
+        SyntaxKind::ESC_STRING => {
+            strip_prefixed_quotes(text, ['e', 'E'])?;
+            (TextSize::new(2), TextSize::new(1))
+        }
+        SyntaxKind::NATIONAL_STRING => {
+            strip_prefixed_quotes(text, ['n', 'N'])?;
+            (TextSize::new(2), TextSize::new(1))
+        }
+        SyntaxKind::UNICODE_ESC_STRING => {
+            strip_unicode_esc_prefix(text)?;
+            (TextSize::new(3), TextSize::new(1))
+        }
+        SyntaxKind::BIT_STRING => {
+            strip_prefixed_quotes(text, ['b', 'B'])?;
+            (TextSize::new(2), TextSize::new(1))
+        }
+        SyntaxKind::HEX_STRING => {
+            strip_prefixed_quotes(text, ['x', 'X'])?;
+            (TextSize::new(2), TextSize::new(1))
+        }
+        SyntaxKind::DOLLAR_QUOTED_STRING => {
+            let tag = dollar_quote_tag(text)?;
+            strip_dollar_quotes(text)?;
+            let len = TextSize::try_from(tag.len() + 2).unwrap();
+            (len, len)
+        }
+        _ => return None,
+    };
+    Some(StringDelimiters {
+        open: TextRange::at(range.start(), open_len),
+        close: TextRange::new(range.end() - close_len, range.end()),
     })
 }
 

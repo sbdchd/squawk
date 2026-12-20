@@ -16939,18 +16939,36 @@ impl Lowerer {
         for (position, (column, resolved)) in
             columns.range.iter().zip(overall.range.iter()).enumerate()
         {
-            let Column { ty, ptr, .. } = self.index.columns[column];
-            let (Some(ty), Some(overall)) = (ty, self.index.columns[resolved].ty) else {
+            let Column {
+                ty, typmod, ptr, ..
+            } = self.index.columns[column];
+            let Column {
+                ty: overall,
+                typmod: overall_typmod,
+                ..
+            } = self.index.columns[resolved];
+            let (Some(ty), Some(overall)) = (ty, overall) else {
                 continue;
             };
-            if ty == overall || output_is_unknown_literal(non_recursive_node, position) {
+            let typmod_mismatch = typmod != overall_typmod
+                && typmod != Typmod::Unknown
+                && overall_typmod != Typmod::Unknown;
+            if (ty == overall && !typmod_mismatch)
+                || output_is_unknown_literal(non_recursive_node, position)
+            {
                 continue;
             }
             let error = SemaError::RecursiveCteTypeMismatch {
                 name: self.index.ctes[cte].name,
                 column: position + 1,
-                non_recursive: self.index.ty_name(ty),
-                overall: self.index.ty_name(overall),
+                non_recursive: ColumnTypeName {
+                    ty: self.index.ty_name(ty),
+                    typmod,
+                },
+                overall: ColumnTypeName {
+                    ty: self.index.ty_name(overall),
+                    typmod: overall_typmod,
+                },
             };
             match non_recursive_node.nth_output_expr(position) {
                 Some(expr) => self.push_error(expr.syntax(), error),
@@ -19237,7 +19255,7 @@ impl Lowerer {
                                     && expanded_unnest(&call).is_none() =>
                             {
                                 let fix = OrdinalityColumnDefListFix {
-                                    call_range: call.syntax().text_range(),
+                                    call_range: self.node_range(call.syntax()),
                                     alias: from_item
                                         .alias()
                                         .and_then(|alias| alias.name())
@@ -19491,7 +19509,7 @@ impl Lowerer {
         self.from_subqueries.push(FromSubquery {
             depth: self.scopes.depth(),
             sources: self.next_source_position(),
-            lateral_at: paren.syntax().text_range().start(),
+            lateral_at: self.node_range(paren.syntax()).start(),
         });
         let query = self.lower_query(query);
         self.from_subqueries.pop();
@@ -23591,12 +23609,12 @@ impl Lowerer {
                     SemaError::TruncateOnlyPartitioned {
                         name: self.index.tables[table].name,
                         only_range: TextRange::new(
-                            only.text_range().start(),
-                            name_ref.syntax().text_range().start(),
+                            self.token_range(&only).start(),
+                            self.node_range(name_ref.syntax()).start(),
                         ),
                         r_paren_range: relation_name
                             .r_paren_token()
-                            .map(|token| token.text_range()),
+                            .map(|token| self.token_range(&token)),
                     },
                 );
                 return;
@@ -23605,17 +23623,17 @@ impl Lowerer {
         let cascade = match truncate.drop_behavior() {
             Some(ast::DropBehavior::Cascade(_)) => return,
             Some(ast::DropBehavior::Restrict(restrict)) => {
-                TruncateCascade::ReplaceRestrict(restrict.syntax().text_range())
+                TruncateCascade::ReplaceRestrict(self.node_range(restrict.syntax()))
             }
             None => {
                 let Some(end) = truncate
                     .identity_actions()
                     .last()
-                    .map(|action| action.syntax().text_range().end())
+                    .map(|action| self.node_range(action.syntax()).end())
                     .or_else(|| {
                         truncate
                             .table_list()
-                            .map(|list| list.syntax().text_range().end())
+                            .map(|list| self.node_range(list.syntax()).end())
                     })
                 else {
                     return;
@@ -26175,7 +26193,7 @@ impl Lowerer {
         self.push_error_at(
             InIrFile::new(self.file_id, range),
             SemaError::DoSelectWithoutReturning {
-                returning_at: on_conflict.syntax().text_range().end(),
+                returning_at: self.node_range(on_conflict.syntax()).end(),
             },
         );
     }
@@ -26194,11 +26212,13 @@ impl Lowerer {
         else {
             return;
         };
-        let insert_at = conflict.text_range().end();
         let key = table
             .and_then(|table| self.conflict_target_key(table))
-            .map(|columns| ConflictTargetKey { columns, insert_at });
-        let range = TextRange::new(on.text_range().start(), insert_at);
+            .map(|columns| ConflictTargetKey {
+                columns,
+                insert_at: self.token_range(&conflict).end(),
+            });
+        let range = TextRange::new(on.text_range().start(), conflict.text_range().end());
         self.push_error_at(
             InIrFile::new(self.file_id, range),
             SemaError::MissingConflictTarget { action, key },
@@ -32669,12 +32689,13 @@ impl Lowerer {
         }
         let returns = func_type.setof_token().is_none().then(|| {
             let range = ret_clause.syntax().text_range();
-            match ret_clause.syntax().prev_sibling_or_token() {
+            let range = match ret_clause.syntax().prev_sibling_or_token() {
                 Some(prev) if prev.kind() == SyntaxKind::WHITESPACE => {
                     TextRange::new(prev.text_range().start(), range.end())
                 }
                 _ => range,
-            }
+            };
+            self.index.range(InIrFile::new(self.file_id, range)).value
         });
         self.push_error(
             func_type.syntax(),
@@ -33079,17 +33100,9 @@ impl Lowerer {
             if matches.next().is_some() {
                 return None;
             }
-            let lateral_at = self
-                .index
-                .range(InIrFile::new(
-                    self.file_id,
-                    TextRange::empty(subquery.lateral_at),
-                ))
-                .value
-                .start();
             return Some(LateralSource {
                 table: source.name?,
-                lateral_at,
+                lateral_at: subquery.lateral_at,
             });
         }
         None
