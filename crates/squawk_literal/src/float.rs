@@ -1,9 +1,9 @@
 use std::{cmp::Ordering, fmt};
 
-use squawk_syntax::identifier::is_scanner_space;
+use squawk_lexer::is_whitespace;
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
-pub(crate) enum FloatType {
+pub enum FloatType {
     Float4,
     Float8,
 }
@@ -49,14 +49,14 @@ impl FloatType {
 }
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
-pub(crate) enum FloatInputError {
+pub enum FloatInputError {
     InvalidSyntax,
     OutOfRange,
 }
 
 // see: https://github.com/postgres/postgres/blob/26bd08fb5c069fbdf55867adc398cfca0f55d5c8/src/backend/utils/adt/float.c#L436
-pub(crate) fn check_float(text: &str, ty: FloatType) -> Result<(), FloatInputError> {
-    let text = text.trim_start_matches(is_scanner_space);
+pub fn check_float(text: &str, ty: FloatType) -> Result<(), FloatInputError> {
+    let text = text.trim_start_matches(is_whitespace);
     let unsigned = text.strip_prefix(['+', '-']).unwrap_or(text);
     let bytes = unsigned.as_bytes();
     let (len, out_of_range) = if let Some(len) = special_float_len(bytes) {
@@ -73,7 +73,7 @@ pub(crate) fn check_float(text: &str, ty: FloatType) -> Result<(), FloatInputErr
     }
     if !bytes[len..]
         .iter()
-        .all(|&byte| is_scanner_space(char::from(byte)))
+        .all(|&byte| is_whitespace(char::from(byte)))
     {
         return Err(FloatInputError::InvalidSyntax);
     }

@@ -6,7 +6,7 @@ use squawk_syntax::{AstPtr, SyntaxNodePtr, ast, sql_body::SqlBody};
 use crate::arena::{IdxRange, LayeredArena};
 use crate::file::{InIrFile, IrFileId, IrFileRange};
 use crate::interner::Name;
-use crate::pg_numeric::NumericTypmod;
+use squawk_literal::numeric::NumericTypmod;
 
 pub(crate) type QueryId = Idx<Query>;
 pub type ScopeId = Idx<Scope>;

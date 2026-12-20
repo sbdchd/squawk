@@ -16,11 +16,11 @@ use squawk_syntax::quote::{quote_ident, quote_string_literal};
 use crate::expr_context::{ConditionKind, ExprContext};
 use crate::lookup::TableLookup;
 use crate::lower::OutputClause;
-use crate::pg_float::FloatType;
-use crate::pg_int::IntType;
-use crate::pg_json::JsonType;
-use crate::pg_numeric::NumericTypmod;
 use crate::semantic_index::{DiagnosticKind, Errors, Suggestion};
+use squawk_literal::float::FloatType;
+use squawk_literal::int::IntType;
+use squawk_literal::json::JsonType;
+use squawk_literal::numeric::NumericTypmod;
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub(crate) struct SimilarColumn {

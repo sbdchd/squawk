@@ -1,7 +1,7 @@
 use std::cmp::Ordering;
 
 use num_bigint::BigUint;
-use squawk_syntax::identifier::is_scanner_space;
+use squawk_lexer::is_whitespace;
 
 const DEC_DIGITS: i64 = 4;
 const NUMERIC_DSCALE_MAX: i64 = 0x3FFF;
@@ -9,13 +9,13 @@ const NUMERIC_MAX_DECIMAL_DIGITS: u32 = 131_072;
 const NUMERIC_MAX_DECIMAL_BITS: u64 = 435_412;
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
-pub(crate) struct NumericTypmod {
-    pub(crate) precision: i32,
-    pub(crate) scale: i32,
+pub struct NumericTypmod {
+    pub precision: i32,
+    pub scale: i32,
 }
 
 impl NumericTypmod {
-    pub(crate) fn new(precision: i64, scale: i64) -> Option<NumericTypmod> {
+    pub fn new(precision: i64, scale: i64) -> Option<NumericTypmod> {
         if !(1..=1000).contains(&precision) || !(-1000..=1000).contains(&scale) {
             return None;
         }
@@ -25,13 +25,13 @@ impl NumericTypmod {
         })
     }
 
-    pub(crate) fn max_digits(self) -> i32 {
+    pub fn max_digits(self) -> i32 {
         self.precision - self.scale
     }
 }
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
-pub(crate) enum NumericInputError {
+pub enum NumericInputError {
     InvalidSyntax,
     FieldOverflow,
     InfiniteOverflow,
@@ -98,11 +98,8 @@ impl Decimal<'_> {
 }
 
 // see: https://github.com/postgres/postgres/blob/b82d69abf64fc0c2fc6fdd491d7cecb8244680c2/src/backend/utils/adt/numeric.c#L626
-pub(crate) fn check_numeric(
-    text: &str,
-    typmod: Option<NumericTypmod>,
-) -> Result<(), NumericInputError> {
-    let text = text.trim_start_matches(is_scanner_space).as_bytes();
+pub fn check_numeric(text: &str, typmod: Option<NumericTypmod>) -> Result<(), NumericInputError> {
+    let text = text.trim_start_matches(is_whitespace).as_bytes();
     let unsigned = match text {
         [b'+' | b'-', rest @ ..] => rest,
         _ => text,
@@ -352,7 +349,7 @@ fn decimal_from_u128(mut value: u128, buf: &mut [u8; 39]) -> Decimal<'_> {
 }
 
 fn is_blank(text: &[u8]) -> bool {
-    text.iter().all(|&byte| is_scanner_space(char::from(byte)))
+    text.iter().all(|&byte| is_whitespace(char::from(byte)))
 }
 
 #[cfg(test)]

@@ -1,12 +1,12 @@
 use std::fmt;
 
 use serde::de::IgnoredAny;
-use squawk_rowan::{TextRange, TextSize};
+use text_size::{TextRange, TextSize};
 
-use crate::pg_numeric::{self, NumericInputError};
+use crate::numeric::{self, NumericInputError};
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
-pub(crate) enum JsonType {
+pub enum JsonType {
     Json,
     Jsonb,
 }
@@ -21,14 +21,14 @@ impl fmt::Display for JsonType {
 }
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
-pub(crate) enum JsonInputError {
+pub enum JsonInputError {
     InvalidSyntax { range: Option<TextRange> },
     UnsupportedEscape { range: TextRange },
     NumericOverflow { range: TextRange },
 }
 
 // see: https://github.com/postgres/postgres/blob/b82d69abf64fc0c2fc6fdd491d7cecb8244680c2/src/common/jsonapi.c#L745
-pub(crate) fn check_json(text: &str, ty: JsonType) -> Result<(), JsonInputError> {
+pub fn check_json(text: &str, ty: JsonType) -> Result<(), JsonInputError> {
     if serde_json::from_str::<IgnoredAny>(text).is_err() {
         return Err(JsonInputError::InvalidSyntax { range: None });
     }
@@ -52,7 +52,7 @@ fn check_jsonb(text: &str) -> Result<(), JsonInputError> {
                 }) {
                     i += 1;
                 }
-                if pg_numeric::check_numeric(&text[start..i], None)
+                if numeric::check_numeric(&text[start..i], None)
                     == Err(NumericInputError::FormatOverflow)
                 {
                     return Err(JsonInputError::NumericOverflow {
@@ -114,7 +114,7 @@ fn text_range(start: usize, end: usize) -> TextRange {
 
 #[cfg(test)]
 mod tests {
-    use squawk_rowan::{TextRange, TextSize};
+    use text_size::{TextRange, TextSize};
 
     use super::{
         JsonInputError::{InvalidSyntax, NumericOverflow, UnsupportedEscape},

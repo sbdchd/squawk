@@ -1,14 +1,14 @@
-use squawk_rowan::{TextRange, TextSize};
+use text_size::{TextRange, TextSize};
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
-pub(crate) enum ByteaInputError {
+pub enum ByteaInputError {
     InvalidHexDigit { range: TextRange },
     OddHexDigits,
     InvalidEscape { range: TextRange },
 }
 
 // see: https://github.com/postgres/postgres/blob/b82d69abf64fc0c2fc6fdd491d7cecb8244680c2/src/backend/utils/adt/bytea.c#L201
-pub(crate) fn check_bytea(text: &str) -> Result<(), ByteaInputError> {
+pub fn check_bytea(text: &str) -> Result<(), ByteaInputError> {
     match text.strip_prefix(r"\x") {
         Some(hex) => check_hex(hex, 2),
         None => check_escape(text),
@@ -75,7 +75,7 @@ fn check_escape(text: &str) -> Result<(), ByteaInputError> {
 
 #[cfg(test)]
 mod tests {
-    use squawk_rowan::{TextRange, TextSize};
+    use text_size::{TextRange, TextSize};
 
     use super::{ByteaInputError, check_bytea};
 

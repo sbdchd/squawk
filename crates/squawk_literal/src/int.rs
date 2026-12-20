@@ -1,9 +1,9 @@
 use std::fmt;
 
-use squawk_syntax::identifier::is_scanner_space;
+use squawk_lexer::is_whitespace;
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
-pub(crate) enum IntType {
+pub enum IntType {
     Int2,
     Int4,
     Int8,
@@ -30,15 +30,15 @@ impl IntType {
 }
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
-pub(crate) enum IntInputError {
+pub enum IntInputError {
     InvalidSyntax,
     OutOfRange,
 }
 
 // see: https://github.com/postgres/postgres/blob/b82d69abf64fc0c2fc6fdd491d7cecb8244680c2/src/backend/utils/adt/numutils.c#L388
-pub(crate) fn parse_int(text: &str, ty: IntType) -> Result<i64, IntInputError> {
+pub fn parse_int(text: &str, ty: IntType) -> Result<i64, IntInputError> {
     let limit = 1u64 << (ty.bits() - 1);
-    let mut rest = text.trim_start_matches(is_scanner_space).as_bytes();
+    let mut rest = text.trim_start_matches(is_whitespace).as_bytes();
     let neg = match rest {
         [b'-', tail @ ..] => {
             rest = tail;
@@ -81,7 +81,7 @@ pub(crate) fn parse_int(text: &str, ty: IntType) -> Result<i64, IntInputError> {
     if i == 0
         || !digits[i..]
             .iter()
-            .all(|&byte| is_scanner_space(char::from(byte)))
+            .all(|&byte| is_whitespace(char::from(byte)))
     {
         return Err(IntInputError::InvalidSyntax);
     }

@@ -34,15 +34,17 @@ use crate::partition_bound::{
     BoundKeyType, ListValue, PartitionBound, PartitionKey, RangeValue, partition_bounds_overlap,
     range_value, range_values,
 };
-use crate::pg_bit::BitInputError;
-use crate::pg_bytea::ByteaInputError;
-use crate::pg_float::{FloatInputError, FloatType};
-use crate::pg_int::{IntInputError, IntType};
-use crate::pg_json::{JsonInputError, JsonType};
-use crate::pg_numeric::{NumericInputError, NumericTypmod};
 use crate::qualified_index::{Qualified, QualifiedIndex};
 use crate::query_scopes::{QueryContexts, QueryDepth, QueryScope, QueryScopes, ScopeMerge};
 use crate::undo::{Identity, OpenSavepoint, OpenTransaction, SetScope, Setting, Snapshot, Undo};
+use squawk_literal::bit::{self, BitInputError};
+use squawk_literal::bool;
+use squawk_literal::bytea::{self, ByteaInputError};
+use squawk_literal::float::{self, FloatInputError, FloatType};
+use squawk_literal::int::{self, IntInputError, IntType};
+use squawk_literal::json::{self, JsonInputError, JsonType};
+use squawk_literal::numeric::{self, NumericInputError, NumericTypmod};
+use squawk_literal::uuid;
 use squawk_syntax::comments::preceding_comment;
 
 use crate::{
@@ -90,7 +92,7 @@ use crate::{
         ArgCount, ArgMismatch, ArgType, BuiltinTypes, CallArg, CallMismatch, Coercion, CommonType,
         CommonTypeResult, MissingParam, Overloads, TypeMismatch,
     },
-    pg_bit, pg_bool, pg_bytea, pg_float, pg_int, pg_json, pg_names, pg_numeric, pg_uuid,
+    pg_names,
 };
 
 #[derive(Clone, Copy)]
@@ -14156,7 +14158,7 @@ impl Lowerer {
         let Some(value) = literal.string_value() else {
             return;
         };
-        let overflow = match (pg_numeric::check_numeric(&value, typmod), typmod) {
+        let overflow = match (numeric::check_numeric(&value, typmod), typmod) {
             (Ok(()), _)
             | (Err(NumericInputError::FieldOverflow | NumericInputError::InfiniteOverflow), None) =>
             {
@@ -14186,7 +14188,7 @@ impl Lowerer {
         let Some(value) = literal.string_value() else {
             return;
         };
-        let error = match pg_int::parse_int(&value, ty) {
+        let error = match int::parse_int(&value, ty) {
             Ok(_) => return,
             Err(IntInputError::InvalidSyntax) => SemaError::InvalidIntValue {
                 ty,
@@ -14204,7 +14206,7 @@ impl Lowerer {
         let Some(value) = literal.string_value() else {
             return;
         };
-        let error = match pg_float::check_float(&value, ty) {
+        let error = match float::check_float(&value, ty) {
             Ok(()) => return,
             Err(FloatInputError::InvalidSyntax) => SemaError::InvalidFloatValue {
                 ty,
@@ -14222,7 +14224,7 @@ impl Lowerer {
         let Some(value) = literal.string_value() else {
             return;
         };
-        if pg_uuid::is_valid_uuid(&value) {
+        if uuid::is_valid_uuid(&value) {
             return;
         }
         let error = SemaError::InvalidUuidValue {
@@ -14238,7 +14240,7 @@ impl Lowerer {
         let Some(value) = literal.decoded_value() else {
             return;
         };
-        let (range, error) = match pg_json::check_json(value.text(), ty) {
+        let (range, error) = match json::check_json(value.text(), ty) {
             Ok(()) => return,
             Err(JsonInputError::InvalidSyntax { range }) => {
                 let escape = range.map(|range| self.intern(&value.text()[range]));
@@ -14271,7 +14273,7 @@ impl Lowerer {
         let Some(value) = lit.decoded_value() else {
             return;
         };
-        let (range, error) = match pg_bit::parse_bit(value.text()) {
+        let (range, error) = match bit::parse_bit(value.text()) {
             Ok(_) => return,
             Err(BitInputError::InvalidBinaryDigit { range }) => (
                 range,
@@ -14299,7 +14301,7 @@ impl Lowerer {
         let Some(value) = lit.decoded_value() else {
             return;
         };
-        let (range, error) = match pg_bytea::check_bytea(value.text()) {
+        let (range, error) = match bytea::check_bytea(value.text()) {
             Ok(()) => return,
             Err(ByteaInputError::InvalidHexDigit { range }) => (
                 Some(range),
@@ -14325,7 +14327,7 @@ impl Lowerer {
         let Some(value) = literal.string_value() else {
             return;
         };
-        if pg_bool::parse_bool(&value).is_some() {
+        if bool::parse_bool(&value).is_some() {
             return;
         }
         let error = SemaError::InvalidBoolValue {
@@ -17953,11 +17955,11 @@ impl Lowerer {
                     unit: LenUnit::Chars,
                 }
             }
-            "bit" => match pg_bit::parse_bit(text) {
+            "bit" => match bit::parse_bit(text) {
                 Ok(len) if len != max => LenError::Mismatch { len },
                 Ok(_) | Err(_) => return,
             },
-            "varbit" => match pg_bit::parse_bit(text) {
+            "varbit" => match bit::parse_bit(text) {
                 Ok(len) if len > max => LenError::TooLong {
                     len,
                     unit: LenUnit::Bits,
@@ -33635,7 +33637,7 @@ fn typmod_value(expr: &ast::Expr) -> Option<i64> {
     }
     let literal = expr.as_literal()?;
     if literal.is_string() {
-        return pg_int::parse_int(&literal.string_value()?, IntType::Int4).ok();
+        return int::parse_int(&literal.string_value()?, IntType::Int4).ok();
     }
     i64::try_from(literal.integer_value_u64()?).ok()
 }
@@ -33645,7 +33647,7 @@ fn similar_bool_input(value: &str) -> Option<&'static str> {
         return None;
     }
     find_best_match_for_name(
-        pg_bool::BOOL_INPUTS.iter().copied(),
+        bool::BOOL_INPUTS.iter().copied(),
         |candidate| candidate,
         &value.to_ascii_lowercase_smolstr(),
         None,
@@ -33837,10 +33839,10 @@ fn config_bool(assignment: &ast::ConfigAssignment) -> Option<bool> {
         return None;
     }
     match first {
-        ast::ConfigValue::ConfigValueName(name) => pg_bool::parse_bool(&name.text()),
+        ast::ConfigValue::ConfigValueName(name) => bool::parse_bool(&name.text()),
         ast::ConfigValue::Literal(literal) => match literal.string_value() {
-            Some(text) => pg_bool::parse_bool(&text),
-            None => pg_bool::parse_bool(&literal.syntax().text().to_string()),
+            Some(text) => bool::parse_bool(&text),
+            None => bool::parse_bool(&literal.syntax().text().to_string()),
         },
         ast::ConfigValue::PrefixExpr(_) => None,
     }
@@ -33851,8 +33853,8 @@ fn attribute_bool(option: &ast::AttributeOption) -> bool {
         return true;
     };
     let value = match value.literal().and_then(|literal| literal.string_value()) {
-        Some(text) => pg_bool::parse_bool(&text),
-        None => pg_bool::parse_bool(&value.syntax().text().to_string()),
+        Some(text) => bool::parse_bool(&text),
+        None => bool::parse_bool(&value.syntax().text().to_string()),
     };
     value.unwrap_or(true)
 }

@@ -1,10 +1,10 @@
-use squawk_syntax::identifier::is_scanner_space;
+use squawk_lexer::is_whitespace;
 
-pub(crate) const BOOL_INPUTS: [&str; 6] = ["true", "false", "yes", "no", "on", "off"];
+pub const BOOL_INPUTS: [&str; 6] = ["true", "false", "yes", "no", "on", "off"];
 
 // see: https://github.com/postgres/postgres/blob/b82d69abf64fc0c2fc6fdd491d7cecb8244680c2/src/backend/utils/adt/bool.c#L127
-pub(crate) fn parse_bool(text: &str) -> Option<bool> {
-    let text = text.trim_matches(is_scanner_space);
+pub fn parse_bool(text: &str) -> Option<bool> {
+    let text = text.trim_matches(is_whitespace);
     let first = text.bytes().next()?;
     let is_prefix_of = |keyword: &str| {
         text.len() <= keyword.len() && keyword[..text.len()].eq_ignore_ascii_case(text)
