@@ -1,0 +1,186 @@
+---
+source: crates/squawk_syntax/src/test.rs
+input_file: crates/squawk_syntax/test_data/validation/within_group_distinct.sql
+---
+SOURCE_FILE@0..228
+  SELECT@0..62
+    SELECT_CLAUSE@0..54
+      SELECT_KW@0..6 "select"
+      WHITESPACE@6..7 " "
+      TARGET_LIST@7..54
+        TARGET@7..54
+          CALL_EXPR@7..54
+            NAME_REF@7..16
+              IDENT@7..16 "array_agg"
+            ARG_LIST@16..28
+              L_PAREN@16..17 "("
+              DISTINCT@17..25
+                DISTINCT_KW@17..25 "distinct"
+              WHITESPACE@25..26 " "
+              ARG@26..27
+                NAME_REF@26..27
+                  IDENT@26..27 "a"
+              R_PAREN@27..28 ")"
+            WHITESPACE@28..29 " "
+            WITHIN_CLAUSE@29..54
+              WITHIN_KW@29..35 "within"
+              WHITESPACE@35..36 " "
+              GROUP_KW@36..41 "group"
+              WHITESPACE@41..42 " "
+              L_PAREN@42..43 "("
+              ORDER_BY_CLAUSE@43..53
+                ORDER_KW@43..48 "order"
+                WHITESPACE@48..49 " "
+                BY_KW@49..51 "by"
+                WHITESPACE@51..52 " "
+                SORT_BY_LIST@52..53
+                  SORT_BY@52..53
+                    NAME_REF@52..53
+                      IDENT@52..53 "a"
+              R_PAREN@53..54 ")"
+    WHITESPACE@54..55 " "
+    FROM_CLAUSE@55..61
+      FROM_KW@55..59 "from"
+      WHITESPACE@59..60 " "
+      RELATION_FROM_ITEM@60..61
+        RELATION_NAME_REF@60..61
+          PATH_REF@60..61
+            PATH_SEGMENT_REF@60..61
+              IDENT@60..61 "t"
+    SEMICOLON@61..62 ";"
+  WHITESPACE@62..63 "\n"
+  SELECT@63..124
+    SELECT_CLAUSE@63..116
+      SELECT_KW@63..69 "select"
+      WHITESPACE@69..70 " "
+      TARGET_LIST@70..116
+        TARGET@70..116
+          CALL_EXPR@70..116
+            NAME_REF@70..75
+              IDENT@70..75 "count"
+            ARG_LIST@75..90
+              L_PAREN@75..76 "("
+              DISTINCT@76..84
+                DISTINCT_KW@76..84 "distinct"
+              WHITESPACE@84..85 " "
+              ARG@85..86
+                NAME_REF@85..86
+                  IDENT@85..86 "a"
+              COMMA@86..87 ","
+              WHITESPACE@87..88 " "
+              ARG@88..89
+                NAME_REF@88..89
+                  IDENT@88..89 "b"
+              R_PAREN@89..90 ")"
+            WHITESPACE@90..91 " "
+            WITHIN_CLAUSE@91..116
+              WITHIN_KW@91..97 "within"
+              WHITESPACE@97..98 " "
+              GROUP_KW@98..103 "group"
+              WHITESPACE@103..104 " "
+              L_PAREN@104..105 "("
+              ORDER_BY_CLAUSE@105..115
+                ORDER_KW@105..110 "order"
+                WHITESPACE@110..111 " "
+                BY_KW@111..113 "by"
+                WHITESPACE@113..114 " "
+                SORT_BY_LIST@114..115
+                  SORT_BY@114..115
+                    NAME_REF@114..115
+                      IDENT@114..115 "a"
+              R_PAREN@115..116 ")"
+    WHITESPACE@116..117 " "
+    FROM_CLAUSE@117..123
+      FROM_KW@117..121 "from"
+      WHITESPACE@121..122 " "
+      RELATION_FROM_ITEM@122..123
+        RELATION_NAME_REF@122..123
+          PATH_REF@122..123
+            PATH_SEGMENT_REF@122..123
+              IDENT@122..123 "t"
+    SEMICOLON@123..124 ";"
+  WHITESPACE@124..125 "\n"
+  SELECT@125..190
+    SELECT_CLAUSE@125..182
+      SELECT_KW@125..131 "select"
+      WHITESPACE@131..132 " "
+      TARGET_LIST@132..182
+        TARGET@132..182
+          CALL_EXPR@132..182
+            NAME_REF@132..147
+              IDENT@132..147 "percentile_disc"
+            ARG_LIST@147..156
+              L_PAREN@147..148 "("
+              ALL@148..151
+                ALL_KW@148..151 "all"
+              WHITESPACE@151..152 " "
+              ARG@152..155
+                LITERAL@152..155
+                  NUMERIC_NUMBER@152..155 "0.5"
+              R_PAREN@155..156 ")"
+            WHITESPACE@156..157 " "
+            WITHIN_CLAUSE@157..182
+              WITHIN_KW@157..163 "within"
+              WHITESPACE@163..164 " "
+              GROUP_KW@164..169 "group"
+              WHITESPACE@169..170 " "
+              L_PAREN@170..171 "("
+              ORDER_BY_CLAUSE@171..181
+                ORDER_KW@171..176 "order"
+                WHITESPACE@176..177 " "
+                BY_KW@177..179 "by"
+                WHITESPACE@179..180 " "
+                SORT_BY_LIST@180..181
+                  SORT_BY@180..181
+                    NAME_REF@180..181
+                      IDENT@180..181 "a"
+              R_PAREN@181..182 ")"
+    WHITESPACE@182..183 " "
+    FROM_CLAUSE@183..189
+      FROM_KW@183..187 "from"
+      WHITESPACE@187..188 " "
+      RELATION_FROM_ITEM@188..189
+        RELATION_NAME_REF@188..189
+          PATH_REF@188..189
+            PATH_SEGMENT_REF@188..189
+              IDENT@188..189 "t"
+    SEMICOLON@189..190 ";"
+  WHITESPACE@190..191 "\n"
+  SELECT@191..227
+    SELECT_CLAUSE@191..219
+      SELECT_KW@191..197 "select"
+      WHITESPACE@197..198 " "
+      TARGET_LIST@198..219
+        TARGET@198..219
+          CALL_EXPR@198..219
+            NAME_REF@198..207
+              IDENT@198..207 "array_agg"
+            ARG_LIST@207..219
+              L_PAREN@207..208 "("
+              DISTINCT@208..216
+                DISTINCT_KW@208..216 "distinct"
+              WHITESPACE@216..217 " "
+              ARG@217..218
+                NAME_REF@217..218
+                  IDENT@217..218 "a"
+              R_PAREN@218..219 ")"
+    WHITESPACE@219..220 " "
+    FROM_CLAUSE@220..226
+      FROM_KW@220..224 "from"
+      WHITESPACE@224..225 " "
+      RELATION_FROM_ITEM@225..226
+        RELATION_NAME_REF@225..226
+          PATH_REF@225..226
+            PATH_SEGMENT_REF@225..226
+              IDENT@225..226 "t"
+    SEMICOLON@226..227 ";"
+  WHITESPACE@227..228 "\n"
+
+error[syntax-error]: `distinct` cannot be used with `within group`
+  ╭▸ 
+1 │ select array_agg(distinct a) within group (order by a) from t;
+  ╰╴                 ━━━━━━━━
+error[syntax-error]: `distinct` cannot be used with `within group`
+  ╭▸ 
+2 │ select count(distinct a, b) within group (order by a) from t;
+  ╰╴             ━━━━━━━━
