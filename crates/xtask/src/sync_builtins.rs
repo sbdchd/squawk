@@ -261,6 +261,10 @@ select
         case
           when t.typmodout <> 0 then
             'typmod_out = ' || t.typmodout::regproc::text
+        end,
+        case
+          when t.typdelim <> ',' then
+            'delimiter = ' || quote_literal(t.typdelim::text)
         end
       ],
       null

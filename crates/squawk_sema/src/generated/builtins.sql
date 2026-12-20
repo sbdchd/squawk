@@ -32574,7 +32574,8 @@ create type pg_catalog.box (
   output = box_out,
   element = point,
   subscript = raw_array_subscript_handler,
-  category = 'G'
+  category = 'G',
+  delimiter = ';'
 );
 
 -- subscript: pg_catalog.point

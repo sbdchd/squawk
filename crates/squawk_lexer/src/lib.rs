@@ -32,7 +32,7 @@ pub const BOM: &str = "\u{feff}";
 // see:
 // - https://github.com/postgres/postgres/blob/db0c96cc18aec417101e37e59fcc53d4bf647915/src/backend/parser/scansup.c#L107-L128
 // - https://github.com/postgres/postgres/blob/db0c96cc18aec417101e37e59fcc53d4bf647915/src/backend/parser/scan.l#L204-L229
-const fn is_whitespace(c: char) -> bool {
+pub const fn is_whitespace(c: char) -> bool {
     matches!(
         c,
         ' ' // space

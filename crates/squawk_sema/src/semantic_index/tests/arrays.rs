@@ -1,0 +1,384 @@
+use insta::assert_snapshot;
+
+use super::check;
+
+#[test]
+fn valid_array_values() {
+    assert_snapshot!(check(r#"
+select
+  '{}'::int[],
+  '{1,2,3}'::int[],
+  '{{1,2},{3,4}}'::int[],
+  '[0:1]={1,2}'::int[];
+
+select '{NULL,"NULL","a,b","c\"d",e f}'::text[], '{[1:2],x=y,empty}'::text[];
+
+select '{(1,1),(0,0);(2,2),(1,1)}'::box[];
+
+select
+  '{1.234}'::numeric(3, 2)[],
+  '{t,f,null}'::bool[],
+  '{"[1,2)",empty}'::int4range[];
+
+select '{"{\"a\":1}",null}'::jsonb[];
+"#), @"no diagnostics");
+}
+
+#[test]
+fn invalid_array_syntax() {
+    assert_snapshot!(check(r#"
+select '1,2'::int[], '[1:3]'::int[], '[1:2]=1'::int[];
+
+select '[ 1]={1}'::int[], '[1:]={1}'::int[], '[1 ]={1}'::int[];
+
+select '{1,}'::int[], '{,1}'::int[], '{1{2}}'::int[], '{{1} {2}}'::int[];
+
+select '{"a"b}'::text[], '{1} x'::int[], '{1,2'::int[];
+"#), @r#"
+    error: expected `{` or dimensions at start of array value
+      ╭▸ 
+    2 │ select '1,2'::int[], '[1:3]'::int[], '[1:2]=1'::int[];
+      ╰╴        ━
+    error: expected `=` after array dimensions
+      ╭▸ 
+    2 │ select '1,2'::int[], '[1:3]'::int[], '[1:2]=1'::int[];
+      ╰╴                     ━━━━━━━
+    error: expected `{` after `=` in array value
+      ╭▸ 
+    2 │ select '1,2'::int[], '[1:3]'::int[], '[1:2]=1'::int[];
+      ╰╴                                            ━
+    error: expected an integer after `[` in array dimensions
+      ╭▸ 
+    4 │ select '[ 1]={1}'::int[], '[1:]={1}'::int[], '[1 ]={1}'::int[];
+      │           ━
+      │
+      ╰ help: write array dimensions like `[1:3]`, without spaces
+    error: expected an integer after `:` in array dimensions
+      ╭▸ 
+    4 │ select '[ 1]={1}'::int[], '[1:]={1}'::int[], '[1 ]={1}'::int[];
+      │                               ━
+      │
+      ╰ help: write array dimensions like `[1:3]`, without spaces
+    error: expected `]` after array dimension
+      ╭▸ 
+    4 │ select '[ 1]={1}'::int[], '[1:]={1}'::int[], '[1 ]={1}'::int[];
+      │                                                  ━
+      │
+      ╰ help: write array dimensions like `[1:3]`, without spaces
+    error: expected an element after the delimiter in array value
+      ╭▸ 
+    6 │ select '{1,}'::int[], '{,1}'::int[], '{1{2}}'::int[], '{{1} {2}}'::int[];
+      ╰╴           ━
+    error: empty element in array value
+      ╭▸ 
+    6 │ select '{1,}'::int[], '{,1}'::int[], '{1{2}}'::int[], '{{1} {2}}'::int[];
+      │                         ━
+      │
+      ╰ help: write `NULL` for a null element, or `""` for an empty string
+    error: unexpected `{` in array value
+      ╭▸ 
+    6 │ select '{1,}'::int[], '{,1}'::int[], '{1{2}}'::int[], '{{1} {2}}'::int[];
+      ╰╴                                        ━
+    error: unexpected `{` in array value
+      ╭▸ 
+    6 │ select '{1,}'::int[], '{,1}'::int[], '{1{2}}'::int[], '{{1} {2}}'::int[];
+      ╰╴                                                            ━
+    error: incorrectly quoted array element
+      ╭▸ 
+    8 │ select '{"a"b}'::text[], '{1} x'::int[], '{1,2'::int[];
+      │             ━
+      │
+      ╰ help: quote the whole element, or none of it
+    error: unexpected text after end of array value
+      ╭▸ 
+    8 │ select '{"a"b}'::text[], '{1} x'::int[], '{1,2'::int[];
+      ╰╴                              ━
+    error: unexpected end of array value
+      ╭▸ 
+    8 │ select '{"a"b}'::text[], '{1} x'::int[], '{1,2'::int[];
+      ╰╴                                         ━━━━━━
+    "#);
+}
+
+#[test]
+fn invalid_array_dimensions() {
+    assert_snapshot!(check(r#"
+select
+  '[99999999999]={1}'::int[],
+  '[3:1]={1}'::int[],
+  '[2147483647]={1}'::int[];
+
+select '[-2147483648:2147483646]={1}'::int[];
+
+select '[1][1][1][1][1][1][1]={1}'::int[], '{{{{{{{1}}}}}}}'::int[];
+"#), @"
+    error: array bound is out of integer range
+      ╭▸ 
+    3 │   '[99999999999]={1}'::int[],
+      ╰╴    ━━━━━━━━━━━
+    error: array upper bound is less than its lower bound
+      ╭▸ 
+    4 │   '[3:1]={1}'::int[],
+      ╰╴   ━━━━━
+    error: array upper bound is too large
+      ╭▸ 
+    5 │   '[2147483647]={1}'::int[];
+      ╰╴   ━━━━━━━━━━━━
+    error: array size exceeds the maximum allowed
+      ╭▸ 
+    7 │ select '[-2147483648:2147483646]={1}'::int[];
+      ╰╴        ━━━━━━━━━━━━━━━━━━━━━━━━
+    error: array has more than 6 dimensions
+      ╭▸ 
+    9 │ select '[1][1][1][1][1][1][1]={1}'::int[], '{{{{{{{1}}}}}}}'::int[];
+      ╰╴                          ━━━
+    error: array has more than 6 dimensions
+      ╭▸ 
+    9 │ select '[1][1][1][1][1][1][1]={1}'::int[], '{{{{{{{1}}}}}}}'::int[];
+      ╰╴                                                  ━
+    ");
+}
+
+#[test]
+fn mismatched_array_dimensions() {
+    assert_snapshot!(check(r#"
+select
+  '{{1,2},{3}}'::int[],
+  '{{1},2}'::int[],
+  '[1:2]={1,2,3}'::int[],
+  '[1:3]={}'::int[];
+"#), @"
+    error: sub-arrays of a multidimensional array have mismatched lengths
+      ╭▸ 
+    3 │   '{{1,2},{3}}'::int[],
+      │           ━━━
+      │
+      ╰ note: every sub-array at the same depth must have the same number of elements
+    error: sub-arrays of a multidimensional array have mismatched lengths
+      ╭▸ 
+    4 │   '{{1},2}'::int[],
+      │         ━
+      │
+      ╰ note: every sub-array at the same depth must have the same number of elements
+    error: array dimensions do not match the contents
+      ╭▸ 
+    5 │   '[1:2]={1,2,3}'::int[],
+      ╰╴         ━━━━━━━
+    error: array dimensions do not match the contents
+      ╭▸ 
+    6 │   '[1:3]={}'::int[];
+      ╰╴         ━━
+    ");
+}
+
+#[test]
+fn invalid_array_elements() {
+    assert_snapshot!(check(r#"
+select '{x,2}'::int[], '{1,"abc"}'::int[], '{NULL,x}'::int[], '{"NULL"}'::int[];
+
+select '{t,maybe}'::bool[], '{"{bad"}'::json[], '{123.4}'::numeric(3, 1)[];
+
+select '{"[5,1)"}'::int4range[], '{[1,2),[3,4)}'::int4range[];
+
+select '{"a\"b", 1x}'::int[], '{99999999999}'::int[];
+"#), @r#"
+    error: invalid input value `x` for type `int4`
+      ╭▸ 
+    2 │ select '{x,2}'::int[], '{1,"abc"}'::int[], '{NULL,x}'::int[], '{"NULL"}'::int[];
+      ╰╴         ━
+    error: invalid input value `abc` for type `int4`
+      ╭▸ 
+    2 │ select '{x,2}'::int[], '{1,"abc"}'::int[], '{NULL,x}'::int[], '{"NULL"}'::int[];
+      ╰╴                           ━━━━━
+    error: invalid input value `x` for type `int4`
+      ╭▸ 
+    2 │ select '{x,2}'::int[], '{1,"abc"}'::int[], '{NULL,x}'::int[], '{"NULL"}'::int[];
+      ╰╴                                                  ━
+    error: invalid input value `NULL` for type `int4`
+      ╭▸ 
+    2 │ select '{x,2}'::int[], '{1,"abc"}'::int[], '{NULL,x}'::int[], '{"NULL"}'::int[];
+      ╰╴                                                                ━━━━━━
+    error: invalid input value `maybe` for type `bool`
+      ╭▸ 
+    4 │ select '{t,maybe}'::bool[], '{"{bad"}'::json[], '{123.4}'::numeric(3, 1)[];
+      │            ━━━━━
+      │
+      ╰ note: expected one of `true`, `false`, `yes`, `no`, `on`, `off`, `1`, or `0`
+    error: invalid JSON syntax for type `json`
+      ╭▸ 
+    4 │ select '{t,maybe}'::bool[], '{"{bad"}'::json[], '{123.4}'::numeric(3, 1)[];
+      ╰╴                              ━━━━━━
+    error: value `123.4` is out of range for type `numeric(3, 1)`
+      ╭▸ 
+    4 │ select '{t,maybe}'::bool[], '{"{bad"}'::json[], '{123.4}'::numeric(3, 1)[];
+      │                                                   ━━━━━
+      │
+      ╰ note: a field with precision 3 and scale 1 must round to an absolute value less than `10^2`
+    error: range lower bound is greater than its upper bound
+      ╭▸ 
+    6 │ select '{"[5,1)"}'::int4range[], '{[1,2),[3,4)}'::int4range[];
+      ╰╴         ━━━━━━━
+    error: unexpected end of range value
+      ╭▸ 
+    6 │ select '{"[5,1)"}'::int4range[], '{[1,2),[3,4)}'::int4range[];
+      ╰╴                                   ━━
+    error: expected `[` or `(` at start of range value
+      ╭▸ 
+    6 │ select '{"[5,1)"}'::int4range[], '{[1,2),[3,4)}'::int4range[];
+      ╰╴                                      ━
+    error: unexpected end of range value
+      ╭▸ 
+    6 │ select '{"[5,1)"}'::int4range[], '{[1,2),[3,4)}'::int4range[];
+      ╰╴                                         ━━
+    error: expected `[` or `(` at start of range value
+      ╭▸ 
+    6 │ select '{"[5,1)"}'::int4range[], '{[1,2),[3,4)}'::int4range[];
+      ╰╴                                            ━
+    error: invalid input value `a"b` for type `int4`
+      ╭▸ 
+    8 │ select '{"a\"b", 1x}'::int[], '{99999999999}'::int[];
+      ╰╴         ━━━━━━
+    error: invalid input value `1x` for type `int4`
+      ╭▸ 
+    8 │ select '{"a\"b", 1x}'::int[], '{99999999999}'::int[];
+      ╰╴                 ━━
+    error: value `99999999999` is out of range for type `int4`
+      ╭▸ 
+    8 │ select '{"a\"b", 1x}'::int[], '{99999999999}'::int[];
+      │                                 ━━━━━━━━━━━
+      │
+      ╰ note: `int4` values range from -2147483648 to 2147483647
+    "#);
+}
+
+#[test]
+fn array_literal_contexts() {
+    assert_snapshot!(check(r#"
+create type mood as enum (
+  'happy',
+  'sad'
+);
+select '{happy,sda}'::mood[];
+
+create domain posint as int;
+select '{x}'::posint[];
+
+create domain ints as int[];
+select '{1,x}'::ints;
+
+create table t (
+  a int[],
+  b text[]
+);
+insert into t values ('{1,x}', '{a,b');
+select * from t where a = '{1,,2}';
+"#), @r#"
+    error: invalid input value `sda` for enum `mood`
+      ╭▸ 
+    6 │ select '{happy,sda}'::mood[];
+      ╰╴               ━━━
+    error: invalid input value `x` for type `int4`
+      ╭▸ 
+    9 │ select '{x}'::posint[];
+      ╰╴         ━
+    error: invalid input value `x` for type `int4`
+       ╭▸ 
+    12 │ select '{1,x}'::ints;
+       ╰╴           ━
+    error: invalid input value `x` for type `int4`
+       ╭▸ 
+    18 │ insert into t values ('{1,x}', '{a,b');
+       ╰╴                          ━
+    error: unexpected end of array value
+       ╭▸ 
+    18 │ insert into t values ('{1,x}', '{a,b');
+       ╰╴                               ━━━━━━
+    error: empty element in array value
+       ╭▸ 
+    19 │ select * from t where a = '{1,,2}';
+       │                               ━
+       │
+       ╰ help: write `NULL` for a null element, or `""` for an empty string
+    "#);
+}
+
+#[test]
+fn multiple_errors_in_one_array() {
+    assert_snapshot!(check(r#"
+select '[1:]={1,x,,"a"b,{2} 3,99999999999} junk'::int[];
+"#), @r#"
+    error: expected an integer after `:` in array dimensions
+      ╭▸ 
+    2 │ select '[1:]={1,x,,"a"b,{2} 3,99999999999} junk'::int[];
+      │            ━
+      │
+      ╰ help: write array dimensions like `[1:3]`, without spaces
+    error: invalid input value `x` for type `int4`
+      ╭▸ 
+    2 │ select '[1:]={1,x,,"a"b,{2} 3,99999999999} junk'::int[];
+      ╰╴                ━
+    error: empty element in array value
+      ╭▸ 
+    2 │ select '[1:]={1,x,,"a"b,{2} 3,99999999999} junk'::int[];
+      │                   ━
+      │
+      ╰ help: write `NULL` for a null element, or `""` for an empty string
+    error: incorrectly quoted array element
+      ╭▸ 
+    2 │ select '[1:]={1,x,,"a"b,{2} 3,99999999999} junk'::int[];
+      │                       ━
+      │
+      ╰ help: quote the whole element, or none of it
+    error: expected a delimiter or `}` after sub-array in array value
+      ╭▸ 
+    2 │ select '[1:]={1,x,,"a"b,{2} 3,99999999999} junk'::int[];
+      ╰╴                            ━
+    error: value `99999999999` is out of range for type `int4`
+      ╭▸ 
+    2 │ select '[1:]={1,x,,"a"b,{2} 3,99999999999} junk'::int[];
+      │                               ━━━━━━━━━━━
+      │
+      ╰ note: `int4` values range from -2147483648 to 2147483647
+    error: unexpected text after end of array value
+      ╭▸ 
+    2 │ select '[1:]={1,x,,"a"b,{2} 3,99999999999} junk'::int[];
+      ╰╴                                           ━━━━
+    "#);
+}
+
+#[test]
+fn array_delimiters() {
+    assert_snapshot!(check(r#"
+create type mytype;
+create function mytype_in(cstring) returns mytype
+  language c
+  as 'mytype', 'mytype_in';
+create function mytype_out(mytype) returns cstring
+  language c
+  as 'mytype', 'mytype_out';
+create type mytype (
+  input = mytype_in,
+  output = mytype_out,
+  delimiter = ';'
+);
+select '{a,b;c}'::mytype[], '{a,b;c'::mytype[], '{a;;b}'::mytype[];
+
+create extension postgis;
+select '[1:2]={POINT(1 2):POINT(3 4)}'::geometry[], '{a,b:}'::geometry[];
+"#), @r#"
+    error: unexpected end of array value
+       ╭▸ 
+    14 │ select '{a,b;c}'::mytype[], '{a,b;c'::mytype[], '{a;;b}'::mytype[];
+       ╰╴                            ━━━━━━━━
+    error: empty element in array value
+       ╭▸ 
+    14 │ select '{a,b;c}'::mytype[], '{a,b;c'::mytype[], '{a;;b}'::mytype[];
+       │                                                     ━
+       │
+       ╰ help: write `NULL` for a null element, or `""` for an empty string
+    error: expected an element after the delimiter in array value
+       ╭▸ 
+    17 │ select '[1:2]={POINT(1 2):POINT(3 4)}'::geometry[], '{a,b:}'::geometry[];
+       ╰╴                                                          ━
+    "#);
+}

@@ -1,7 +1,7 @@
 const UUID_LEN: usize = 16;
 
 // see: https://github.com/postgres/postgres/blob/b82d69abf64fc0c2fc6fdd491d7cecb8244680c2/src/backend/utils/adt/uuid.c#L131
-pub(crate) fn is_valid_uuid(text: &str) -> bool {
+pub fn is_valid_uuid(text: &str) -> bool {
     let mut rest = text.as_bytes();
     let braces = if let [b'{', tail @ ..] = rest {
         rest = tail;

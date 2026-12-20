@@ -1,13 +1,13 @@
-use squawk_rowan::{TextRange, TextSize};
+use text_size::{TextRange, TextSize};
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
-pub(crate) enum BitInputError {
+pub enum BitInputError {
     InvalidBinaryDigit { range: TextRange },
     InvalidHexDigit { range: TextRange },
 }
 
 // see: https://github.com/postgres/postgres/blob/b82d69abf64fc0c2fc6fdd491d7cecb8244680c2/src/backend/utils/adt/varbit.c#L147
-pub(crate) fn parse_bit(text: &str) -> Result<usize, BitInputError> {
+pub fn parse_bit(text: &str) -> Result<usize, BitInputError> {
     let (hex, start) = match text.as_bytes().first() {
         Some(b'b' | b'B') => (false, 1),
         Some(b'x' | b'X') => (true, 1),
@@ -36,7 +36,7 @@ pub(crate) fn parse_bit(text: &str) -> Result<usize, BitInputError> {
 
 #[cfg(test)]
 mod tests {
-    use squawk_rowan::{TextRange, TextSize};
+    use text_size::{TextRange, TextSize};
 
     use super::{BitInputError, parse_bit};
 

@@ -1,6 +1,6 @@
 use insta::assert_snapshot;
 
-use super::check;
+use super::{build_index, check};
 
 #[test]
 fn unresolved_type() {
@@ -497,4 +497,33 @@ drop type if exists double precision, nosuch[];
     3 │ drop domain d, nosuch;
       ╰╴               ━━━━━━
     ");
+}
+
+#[test]
+fn type_delimiters() {
+    let (_, index) = build_index(
+        "
+create type mytype;
+create function mytype_in(cstring) returns mytype
+  language c
+  as 'mytype', 'mytype_in';
+create function mytype_out(mytype) returns cstring
+  language c
+  as 'mytype', 'mytype_out';
+create type mytype (
+  input = mytype_in,
+  output = mytype_out,
+  delimiter = '|'
+);
+",
+    );
+    let delimiter = |schema: &str, name: &str| {
+        let schema = index.names.lookup(schema).unwrap();
+        let name = index.names.lookup(name).unwrap();
+        let id = index.types.named(schema, name).next().unwrap();
+        index.types[id].delimiter
+    };
+    assert_eq!(delimiter("pg_catalog", "box"), ';');
+    assert_eq!(delimiter("pg_catalog", "int4"), ',');
+    assert_eq!(delimiter("public", "mytype"), '|');
 }

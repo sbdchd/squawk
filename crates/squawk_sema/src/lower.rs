@@ -34,15 +34,21 @@ use crate::partition_bound::{
     BoundKeyType, ListValue, PartitionBound, PartitionKey, RangeValue, partition_bounds_overlap,
     range_value, range_values,
 };
-use crate::pg_bit::BitInputError;
-use crate::pg_bytea::ByteaInputError;
-use crate::pg_float::{FloatInputError, FloatType};
-use crate::pg_int::{IntInputError, IntType};
-use crate::pg_json::{JsonInputError, JsonType};
-use crate::pg_numeric::{NumericInputError, NumericTypmod};
 use crate::qualified_index::{Qualified, QualifiedIndex};
 use crate::query_scopes::{QueryContexts, QueryDepth, QueryScope, QueryScopes, ScopeMerge};
 use crate::undo::{Identity, OpenSavepoint, OpenTransaction, SetScope, Setting, Snapshot, Undo};
+use squawk_literal::array::{self, ArrayEvent};
+use squawk_literal::bit::{self, BitInputError};
+use squawk_literal::bool;
+use squawk_literal::bytea::{self, ByteaInputError};
+use squawk_literal::float::{self, FloatInputError, FloatType};
+use squawk_literal::input_error::InputError;
+use squawk_literal::int::{self, IntInputError, IntType};
+use squawk_literal::json::{self, JsonInputError, JsonType};
+use squawk_literal::numeric::{self, NumericInputError, NumericTypmod};
+use squawk_literal::range::{self, Range, RangeBound, RangeEvent};
+use squawk_literal::uuid;
+use squawk_literal::value::Value;
 use squawk_syntax::comments::preceding_comment;
 
 use crate::{
@@ -90,7 +96,7 @@ use crate::{
         ArgCount, ArgMismatch, ArgType, BuiltinTypes, CallArg, CallMismatch, Coercion, CommonType,
         CommonTypeResult, MissingParam, Overloads, TypeMismatch,
     },
-    pg_bit, pg_bool, pg_bytea, pg_float, pg_int, pg_json, pg_names, pg_numeric, pg_uuid,
+    pg_names,
 };
 
 #[derive(Clone, Copy)]
@@ -305,6 +311,42 @@ enum LiteralTarget {
     Json(JsonType),
     Bit,
     Bytea,
+    Range {
+        subtype: Option<Ty>,
+    },
+    Multirange {
+        subtype: Option<Ty>,
+    },
+    Array {
+        element: Ty,
+        typmod: Typmod,
+        delimiter: char,
+    },
+}
+
+struct LiteralError {
+    range: Option<TextRange>,
+    error: SemaError,
+}
+
+impl LiteralError {
+    fn whole(error: SemaError) -> LiteralError {
+        LiteralError { range: None, error }
+    }
+
+    fn at(range: TextRange, error: SemaError) -> LiteralError {
+        LiteralError {
+            range: Some(range),
+            error,
+        }
+    }
+
+    fn syntax(error: InputError) -> LiteralError {
+        LiteralError {
+            range: error.range,
+            error: SemaError::InvalidLiteralSyntax { error: error.kind },
+        }
+    }
 }
 
 #[derive(Clone, Copy)]
@@ -13552,6 +13594,7 @@ impl Lowerer {
         let mut category = None;
         let mut preferred = false;
         let mut collatable = false;
+        let mut delimiter = ',';
         let mut kind = TypeKind::Type;
         match create_type.kind() {
             Some(ast::CreateTypeKind::CompositeType(composite)) => {
@@ -13681,6 +13724,7 @@ impl Lowerer {
                 category = Some(options.category);
                 preferred = options.preferred;
                 collatable = options.collatable;
+                delimiter = options.delimiter;
             }
             Some(ast::CreateTypeKind::EnumType(_)) => kind = TypeKind::Enum,
             None => kind = TypeKind::Shell,
@@ -13730,6 +13774,7 @@ impl Lowerer {
             subscript_results.slice,
         );
         types.set_category(range, category, preferred, collatable);
+        types.set_delimiter(range, delimiter);
         if let Some(multirange_name) = multirange_name {
             let multirange = self.alloc_multirange_type(range, multirange_name);
             if self.file_id != FileId::Builtins.into()
@@ -13892,6 +13937,7 @@ impl Lowerer {
                 category: None,
                 preferred: false,
                 collatable: false,
+                delimiter: ',',
                 array_name,
             },
             &self.index.columns,
@@ -14002,12 +14048,24 @@ impl Lowerer {
     }
 
     fn literal_target(&self, ty: Ty, typmod: Typmod) -> Option<LiteralTarget> {
-        let Ty::Type(id) = self.index.base_type(ty)? else {
-            return None;
+        let id = match self.index.base_type(ty)? {
+            Ty::Type(id) => id,
+            Ty::Array(element) => return self.array_literal_target(element.into(), typmod),
+            Ty::Table(_) | Ty::Cte(_) => return None,
         };
         let ty = &self.index.types[id];
         if ty.kind == TypeKind::Enum {
             return Some(LiteralTarget::Enum(id));
+        }
+        if ty.kind == TypeKind::Range {
+            return Some(LiteralTarget::Range {
+                subtype: ty.subtype,
+            });
+        }
+        if ty.kind == TypeKind::Multirange {
+            return Some(LiteralTarget::Multirange {
+                subtype: ty.range.and_then(|range| self.index.types[range].subtype),
+            });
         }
         if ty.schema != self.known.pg_catalog {
             return None;
@@ -14027,6 +14085,18 @@ impl Lowerer {
             "bytea" => Some(LiteralTarget::Bytea),
             _ => None,
         }
+    }
+
+    fn array_literal_target(&self, element: Ty, typmod: Typmod) -> Option<LiteralTarget> {
+        let delimiter = match self.index.base_type(element)? {
+            Ty::Type(id) => self.index.types[id].delimiter,
+            Ty::Table(_) | Ty::Cte(_) | Ty::Array(_) => ',',
+        };
+        Some(LiteralTarget::Array {
+            element,
+            typmod,
+            delimiter,
+        })
     }
 
     fn lower_typmod(&self, ty: Ty, ast_ty: &ast::Type) -> Typmod {
@@ -14107,14 +14177,17 @@ impl Lowerer {
     fn lower_literal_value(&mut self, target: LiteralTarget, literal: &ast::Literal) {
         match target {
             LiteralTarget::Enum(ty) => self.lower_enum_value(ty, literal),
-            LiteralTarget::Bool => self.check_bool_value(literal),
-            LiteralTarget::Int(ty) => self.check_int_value(ty, literal),
-            LiteralTarget::Float(ty) => self.check_float_value(ty, literal),
-            LiteralTarget::Numeric(typmod) => self.check_numeric_value(typmod, literal),
-            LiteralTarget::Uuid => self.check_uuid_value(literal),
-            LiteralTarget::Json(ty) => self.check_json_value(ty, literal),
-            LiteralTarget::Bit => self.check_bit_value(literal),
-            LiteralTarget::Bytea => self.check_bytea_value(literal),
+            LiteralTarget::Bool
+            | LiteralTarget::Int(_)
+            | LiteralTarget::Float(_)
+            | LiteralTarget::Numeric(_)
+            | LiteralTarget::Uuid
+            | LiteralTarget::Json(_)
+            | LiteralTarget::Bit
+            | LiteralTarget::Bytea
+            | LiteralTarget::Range { .. }
+            | LiteralTarget::Multirange { .. }
+            | LiteralTarget::Array { .. } => self.check_literal_value(target, literal),
         }
     }
 
@@ -14152,20 +14225,104 @@ impl Lowerer {
         }
     }
 
-    fn check_numeric_value(&mut self, typmod: Option<NumericTypmod>, literal: &ast::Literal) {
-        let Some(value) = literal.string_value() else {
+    fn check_literal_value(&mut self, target: LiteralTarget, literal: &ast::Literal) {
+        if !literal.is_string() {
+            return;
+        }
+        let Some(value) = literal.decoded_value() else {
             return;
         };
-        let overflow = match (pg_numeric::check_numeric(&value, typmod), typmod) {
+        let mut errors = vec![];
+        self.literal_text_errors(target, value.text(), &mut errors);
+        for LiteralError { range, error } in errors {
+            match range {
+                Some(range) => self.push_error_at(
+                    InIrFile::new(self.file_id, value.source_range(range)),
+                    error,
+                ),
+                None => self.push_error(literal.syntax(), error),
+            }
+        }
+    }
+
+    fn literal_text_errors(
+        &mut self,
+        target: LiteralTarget,
+        text: &str,
+        errors: &mut Vec<LiteralError>,
+    ) {
+        match target {
+            LiteralTarget::Enum(ty) => errors.extend(self.enum_text_error(ty, text)),
+            LiteralTarget::Bool => errors.extend(self.bool_text_error(text)),
+            LiteralTarget::Int(ty) => errors.extend(self.int_text_error(ty, text)),
+            LiteralTarget::Float(ty) => errors.extend(self.float_text_error(ty, text)),
+            LiteralTarget::Numeric(typmod) => {
+                errors.extend(self.numeric_text_error(typmod, text));
+            }
+            LiteralTarget::Uuid => errors.extend(self.uuid_text_error(text)),
+            LiteralTarget::Json(ty) => errors.extend(self.json_text_error(ty, text)),
+            LiteralTarget::Bit => errors.extend(self.bit_text_error(text)),
+            LiteralTarget::Bytea => errors.extend(self.bytea_text_error(text)),
+            LiteralTarget::Range { subtype } => {
+                let target = self.range_bound_target(subtype);
+                for event in range::parse_range(text) {
+                    self.range_event(target, event, errors);
+                }
+            }
+            LiteralTarget::Multirange { subtype } => {
+                let target = self.range_bound_target(subtype);
+                for event in range::parse_multirange(text) {
+                    self.range_event(target, event, errors);
+                }
+            }
+            LiteralTarget::Array {
+                element,
+                typmod,
+                delimiter,
+            } => {
+                let target = self.literal_target(element, typmod);
+                for event in array::parse_array(text, delimiter) {
+                    match event {
+                        ArrayEvent::Error(error) => errors.push(LiteralError::syntax(error)),
+                        ArrayEvent::Element(value) => {
+                            if let Some(target) = target {
+                                self.value_errors(target, &value, errors);
+                            }
+                        }
+                    }
+                }
+            }
+        }
+    }
+
+    fn enum_text_error(&mut self, ty: TypeId, text: &str) -> Option<LiteralError> {
+        let value = self.intern(text);
+        if self.find_enum_label(ty, value).is_some() {
+            return None;
+        }
+        Some(LiteralError::whole(SemaError::InvalidEnumValue {
+            ty: self.index.types[ty].name,
+            value,
+            similar: None,
+        }))
+    }
+
+    fn numeric_text_error(
+        &mut self,
+        typmod: Option<NumericTypmod>,
+        text: &str,
+    ) -> Option<LiteralError> {
+        let overflow = match (numeric::check_numeric(text, typmod), typmod) {
             (Ok(()), _)
             | (Err(NumericInputError::FieldOverflow | NumericInputError::InfiniteOverflow), None) =>
             {
-                return;
+                return None;
             }
             (Err(NumericInputError::InvalidSyntax), _) => {
-                let value = self.intern(&value);
-                self.push_error(literal.syntax(), SemaError::InvalidNumericValue { value });
-                return;
+                let value = self.intern(text);
+                return Some(LiteralError::whole(SemaError::InvalidNumericValue {
+                    value,
+                }));
             }
             (Err(NumericInputError::FormatOverflow), _) => NumericOverflow::Format,
             (Err(NumericInputError::FieldOverflow), Some(typmod)) => {
@@ -14175,164 +14332,187 @@ impl Lowerer {
                 NumericOverflow::Infinite(typmod)
             }
         };
-        let value = self.intern(&value);
-        self.push_error(
-            literal.syntax(),
-            SemaError::NumericValueOutOfRange { value, overflow },
-        );
+        let value = self.intern(text);
+        Some(LiteralError::whole(SemaError::NumericValueOutOfRange {
+            value,
+            overflow,
+        }))
     }
 
-    fn check_int_value(&mut self, ty: IntType, literal: &ast::Literal) {
-        let Some(value) = literal.string_value() else {
-            return;
-        };
-        let error = match pg_int::parse_int(&value, ty) {
-            Ok(_) => return,
+    fn int_text_error(&mut self, ty: IntType, text: &str) -> Option<LiteralError> {
+        let error = match int::parse_int(text, ty) {
+            Ok(_) => return None,
             Err(IntInputError::InvalidSyntax) => SemaError::InvalidIntValue {
                 ty,
-                value: self.intern(&value),
+                value: self.intern(text),
             },
             Err(IntInputError::OutOfRange) => SemaError::IntValueOutOfRange {
                 ty,
-                value: self.intern(&value),
+                value: self.intern(text),
             },
         };
-        self.push_error(literal.syntax(), error);
+        Some(LiteralError::whole(error))
     }
 
-    fn check_float_value(&mut self, ty: FloatType, literal: &ast::Literal) {
-        let Some(value) = literal.string_value() else {
-            return;
-        };
-        let error = match pg_float::check_float(&value, ty) {
-            Ok(()) => return,
+    fn float_text_error(&mut self, ty: FloatType, text: &str) -> Option<LiteralError> {
+        let error = match float::check_float(text, ty) {
+            Ok(()) => return None,
             Err(FloatInputError::InvalidSyntax) => SemaError::InvalidFloatValue {
                 ty,
-                value: self.intern(&value),
+                value: self.intern(text),
             },
             Err(FloatInputError::OutOfRange) => SemaError::FloatValueOutOfRange {
                 ty,
-                value: self.intern(&value),
+                value: self.intern(text),
             },
         };
-        self.push_error(literal.syntax(), error);
+        Some(LiteralError::whole(error))
     }
 
-    fn check_uuid_value(&mut self, literal: &ast::Literal) {
-        let Some(value) = literal.string_value() else {
-            return;
-        };
-        if pg_uuid::is_valid_uuid(&value) {
-            return;
+    fn uuid_text_error(&mut self, text: &str) -> Option<LiteralError> {
+        if uuid::is_valid_uuid(text) {
+            return None;
         }
-        let error = SemaError::InvalidUuidValue {
-            value: self.intern(&value),
-        };
-        self.push_error(literal.syntax(), error);
+        Some(LiteralError::whole(SemaError::InvalidUuidValue {
+            value: self.intern(text),
+        }))
     }
 
-    fn check_json_value(&mut self, ty: JsonType, literal: &ast::Literal) {
-        if !literal.is_string() {
-            return;
-        }
-        let Some(value) = literal.decoded_value() else {
-            return;
-        };
-        let (range, error) = match pg_json::check_json(value.text(), ty) {
-            Ok(()) => return,
+    fn json_text_error(&mut self, ty: JsonType, text: &str) -> Option<LiteralError> {
+        let error = match json::check_json(text, ty) {
+            Ok(()) => return None,
             Err(JsonInputError::InvalidSyntax { range }) => {
-                let escape = range.map(|range| self.intern(&value.text()[range]));
-                (range, SemaError::InvalidJsonValue { ty, escape })
+                let escape = range.map(|range| self.intern(&text[range]));
+                LiteralError {
+                    range,
+                    error: SemaError::InvalidJsonValue { ty, escape },
+                }
             }
             Err(JsonInputError::UnsupportedEscape { range }) => {
-                (Some(range), SemaError::UnsupportedJsonEscape)
+                LiteralError::at(range, SemaError::UnsupportedJsonEscape)
             }
-            Err(JsonInputError::NumericOverflow { range }) => (
-                Some(range),
+            Err(JsonInputError::NumericOverflow { range }) => LiteralError::at(
+                range,
                 SemaError::NumericValueOutOfRange {
-                    value: self.intern(&value.text()[range]),
+                    value: self.intern(&text[range]),
                     overflow: NumericOverflow::Format,
                 },
             ),
         };
-        match range {
-            Some(range) => self.push_error_at(
-                InIrFile::new(self.file_id, value.source_range(range)),
-                error,
-            ),
-            None => self.push_error(literal.syntax(), error),
-        }
+        Some(error)
     }
 
-    fn check_bit_value(&mut self, lit: &ast::Literal) {
-        if !lit.is_string() {
-            return;
-        }
-        let Some(value) = lit.decoded_value() else {
-            return;
-        };
-        let (range, error) = match pg_bit::parse_bit(value.text()) {
-            Ok(_) => return,
-            Err(BitInputError::InvalidBinaryDigit { range }) => (
+    fn bit_text_error(&mut self, text: &str) -> Option<LiteralError> {
+        let error = match bit::parse_bit(text) {
+            Ok(_) => return None,
+            Err(BitInputError::InvalidBinaryDigit { range }) => LiteralError::at(
                 range,
                 SemaError::InvalidBinaryDigit {
-                    digit: self.intern(&value.text()[range]),
+                    digit: self.intern(&text[range]),
                 },
             ),
-            Err(BitInputError::InvalidHexDigit { range }) => (
+            Err(BitInputError::InvalidHexDigit { range }) => LiteralError::at(
                 range,
                 SemaError::InvalidHexBitDigit {
-                    digit: self.intern(&value.text()[range]),
+                    digit: self.intern(&text[range]),
                 },
             ),
         };
-        self.push_error_at(
-            InIrFile::new(self.file_id, value.source_range(range)),
-            error,
-        );
+        Some(error)
     }
 
-    fn check_bytea_value(&mut self, lit: &ast::Literal) {
-        if !lit.is_string() {
-            return;
-        }
-        let Some(value) = lit.decoded_value() else {
-            return;
-        };
-        let (range, error) = match pg_bytea::check_bytea(value.text()) {
-            Ok(()) => return,
-            Err(ByteaInputError::InvalidHexDigit { range }) => (
-                Some(range),
+    fn bytea_text_error(&mut self, text: &str) -> Option<LiteralError> {
+        let error = match bytea::check_bytea(text) {
+            Ok(()) => return None,
+            Err(ByteaInputError::InvalidHexDigit { range }) => LiteralError::at(
+                range,
                 SemaError::InvalidByteaHexDigit {
-                    digit: self.intern(&value.text()[range]),
+                    digit: self.intern(&text[range]),
                 },
             ),
-            Err(ByteaInputError::OddHexDigits) => (None, SemaError::OddHexDigits),
+            Err(ByteaInputError::OddHexDigits) => LiteralError::whole(SemaError::OddHexDigits),
             Err(ByteaInputError::InvalidEscape { range }) => {
-                (Some(range), SemaError::InvalidByteaEscape)
+                LiteralError::at(range, SemaError::InvalidByteaEscape)
             }
         };
-        match range {
-            Some(range) => self.push_error_at(
-                InIrFile::new(self.file_id, value.source_range(range)),
-                error,
-            ),
-            None => self.push_error(lit.syntax(), error),
+        Some(error)
+    }
+
+    fn bool_text_error(&mut self, text: &str) -> Option<LiteralError> {
+        if bool::parse_bool(text).is_some() {
+            return None;
+        }
+        Some(LiteralError::whole(SemaError::InvalidBoolValue {
+            value: self.intern(text),
+            similar: similar_bool_input(text),
+        }))
+    }
+
+    fn range_bound_target(&self, subtype: Option<Ty>) -> Option<LiteralTarget> {
+        self.literal_target(subtype?, Typmod::Unspecified)
+    }
+
+    fn range_event(
+        &mut self,
+        target: Option<LiteralTarget>,
+        event: RangeEvent<'_>,
+        errors: &mut Vec<LiteralError>,
+    ) {
+        match event {
+            RangeEvent::Error(error) => errors.push(LiteralError::syntax(error)),
+            RangeEvent::Range(Range::Empty) => {}
+            RangeEvent::Range(Range::Bounds {
+                range,
+                lower,
+                upper,
+            }) => {
+                if let Some(target) = target {
+                    self.range_bound_errors(target, range, lower.as_ref(), upper.as_ref(), errors);
+                }
+            }
         }
     }
 
-    fn check_bool_value(&mut self, literal: &ast::Literal) {
-        let Some(value) = literal.string_value() else {
-            return;
-        };
-        if pg_bool::parse_bool(&value).is_some() {
-            return;
+    fn range_bound_errors(
+        &mut self,
+        target: LiteralTarget,
+        range: TextRange,
+        lower: Option<&RangeBound<'_>>,
+        upper: Option<&RangeBound<'_>>,
+        errors: &mut Vec<LiteralError>,
+    ) {
+        let before = errors.len();
+        for bound in lower.into_iter().chain(upper) {
+            self.value_errors(target, &bound.value, errors);
         }
-        let error = SemaError::InvalidBoolValue {
-            value: self.intern(&value),
-            similar: similar_bool_input(&value),
-        };
-        self.push_error(literal.syntax(), error);
+        if errors.len() == before
+            && let LiteralTarget::Int(ty) = target
+            && let Some(lower) = lower
+            && let Some(upper) = upper
+            && let Ok(lower) = int::parse_int(&lower.value.text(), ty)
+            && let Ok(upper) = int::parse_int(&upper.value.text(), ty)
+            && lower > upper
+        {
+            errors.push(LiteralError::at(range, SemaError::RangeBoundsOutOfOrder));
+        }
+    }
+
+    fn value_errors(
+        &mut self,
+        target: LiteralTarget,
+        value: &Value<'_>,
+        errors: &mut Vec<LiteralError>,
+    ) {
+        let start = errors.len();
+        self.literal_text_errors(target, &value.text(), errors);
+        for error in &mut errors[start..] {
+            error.range = Some(
+                error
+                    .range
+                    .and_then(|range| value.source_range(range))
+                    .unwrap_or(value.range),
+            );
+        }
     }
 
     fn lower_literal_comparison(&mut self, other: Ty, expr: &ast::Expr) {
@@ -15051,6 +15231,7 @@ impl Lowerer {
         let mut category = TypeCategory::User;
         let mut preferred = false;
         let mut collatable = false;
+        let mut delimiter = ',';
         for option in options {
             let Some(name) = option.name() else {
                 continue;
@@ -15123,6 +15304,16 @@ impl Lowerer {
                         value.literal().and_then(|literal| literal.bool_value()) == Some(true)
                     });
                 }
+                "delimiter" => {
+                    if let Some(text) = value
+                        .and_then(|value| value.literal())
+                        .and_then(|literal| literal.string_value())
+                        && let mut chars = text.chars()
+                        && let (Some(c), None) = (chars.next(), chars.next())
+                    {
+                        delimiter = c;
+                    }
+                }
                 _ => {}
             }
         }
@@ -15132,6 +15323,7 @@ impl Lowerer {
             category,
             preferred,
             collatable,
+            delimiter,
         }
     }
 
@@ -17953,11 +18145,11 @@ impl Lowerer {
                     unit: LenUnit::Chars,
                 }
             }
-            "bit" => match pg_bit::parse_bit(text) {
+            "bit" => match bit::parse_bit(text) {
                 Ok(len) if len != max => LenError::Mismatch { len },
                 Ok(_) | Err(_) => return,
             },
-            "varbit" => match pg_bit::parse_bit(text) {
+            "varbit" => match bit::parse_bit(text) {
                 Ok(len) if len > max => LenError::TooLong {
                     len,
                     unit: LenUnit::Bits,
@@ -28797,7 +28989,10 @@ impl Lowerer {
             | LiteralTarget::Uuid
             | LiteralTarget::Json(_)
             | LiteralTarget::Bit
-            | LiteralTarget::Bytea => None,
+            | LiteralTarget::Bytea
+            | LiteralTarget::Range { .. }
+            | LiteralTarget::Multirange { .. }
+            | LiteralTarget::Array { .. } => None,
         }
     }
 
@@ -30018,7 +30213,7 @@ impl Lowerer {
     fn check_condition(&mut self, condition: ConditionKind, expr: &ast::Expr, found: Option<Ty>) {
         if is_unknown_expr(expr) {
             if let Some(literal) = unknown_literal(expr) {
-                self.check_bool_value(&literal);
+                self.check_literal_value(LiteralTarget::Bool, &literal);
             }
             return;
         }
@@ -32339,6 +32534,7 @@ impl Lowerer {
                 category: None,
                 preferred: false,
                 collatable: false,
+                delimiter: ',',
                 array_name,
             },
             &self.index.columns,
@@ -32411,6 +32607,7 @@ impl Lowerer {
                 category: None,
                 preferred: false,
                 collatable: false,
+                delimiter: ',',
                 array_name,
             },
             &self.index.columns,
@@ -33421,6 +33618,7 @@ struct BaseTypeOptions {
     category: TypeCategory,
     preferred: bool,
     collatable: bool,
+    delimiter: char,
 }
 
 fn params_conflict(a: ParamMode, b: ParamMode) -> bool {
@@ -33635,7 +33833,7 @@ fn typmod_value(expr: &ast::Expr) -> Option<i64> {
     }
     let literal = expr.as_literal()?;
     if literal.is_string() {
-        return pg_int::parse_int(&literal.string_value()?, IntType::Int4).ok();
+        return int::parse_int(&literal.string_value()?, IntType::Int4).ok();
     }
     i64::try_from(literal.integer_value_u64()?).ok()
 }
@@ -33645,7 +33843,7 @@ fn similar_bool_input(value: &str) -> Option<&'static str> {
         return None;
     }
     find_best_match_for_name(
-        pg_bool::BOOL_INPUTS.iter().copied(),
+        bool::BOOL_INPUTS.iter().copied(),
         |candidate| candidate,
         &value.to_ascii_lowercase_smolstr(),
         None,
@@ -33837,10 +34035,10 @@ fn config_bool(assignment: &ast::ConfigAssignment) -> Option<bool> {
         return None;
     }
     match first {
-        ast::ConfigValue::ConfigValueName(name) => pg_bool::parse_bool(&name.text()),
+        ast::ConfigValue::ConfigValueName(name) => bool::parse_bool(&name.text()),
         ast::ConfigValue::Literal(literal) => match literal.string_value() {
-            Some(text) => pg_bool::parse_bool(&text),
-            None => pg_bool::parse_bool(&literal.syntax().text().to_string()),
+            Some(text) => bool::parse_bool(&text),
+            None => bool::parse_bool(&literal.syntax().text().to_string()),
         },
         ast::ConfigValue::PrefixExpr(_) => None,
     }
@@ -33851,8 +34049,8 @@ fn attribute_bool(option: &ast::AttributeOption) -> bool {
         return true;
     };
     let value = match value.literal().and_then(|literal| literal.string_value()) {
-        Some(text) => pg_bool::parse_bool(&text),
-        None => pg_bool::parse_bool(&value.syntax().text().to_string()),
+        Some(text) => bool::parse_bool(&text),
+        None => bool::parse_bool(&value.syntax().text().to_string()),
     };
     value.unwrap_or(true)
 }
