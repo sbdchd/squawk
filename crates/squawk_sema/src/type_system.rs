@@ -102,15 +102,15 @@ impl CommonType {
         }
     }
 
-    pub(crate) fn push(&mut self, overloads: &Overloads<'_>, arg: ArgType) -> Option<TypeMismatch> {
+    pub(crate) fn push(&mut self, types: &TypeSystem<'_>, arg: ArgType) -> Option<TypeMismatch> {
         let mut mismatch = None;
         match arg {
             ArgType::Known(ty) => {
                 self.all_unknown = false;
                 self.common = match self.common {
-                    Some(common) => match overloads.select_common_type_or_mismatch(common, ty) {
+                    Some(common) => match types.select_common_type_or_mismatch(common, ty) {
                         CommonTypeResult::Found(found) => Some(found),
-                        CommonTypeResult::Unknown => overloads.select_common_type(common, ty),
+                        CommonTypeResult::Unknown => types.select_common_type(common, ty),
                         CommonTypeResult::Mismatch => {
                             mismatch = Some(TypeMismatch {
                                 left: common,
@@ -133,7 +133,7 @@ impl CommonType {
         mismatch
     }
 
-    pub(crate) fn finish(self, overloads: &Overloads<'_>) -> ArgType {
+    pub(crate) fn finish(self, types: &TypeSystem<'_>) -> ArgType {
         if self.untyped {
             return ArgType::Untyped;
         }
@@ -141,17 +141,17 @@ impl CommonType {
             return ArgType::UnknownLiteral;
         }
         let common = if self.has_unknown {
-            self.common.and_then(|ty| overloads.index.base_type(ty))
+            self.common.and_then(|ty| types.index.base_type(ty))
         } else {
             self.common
         };
         common.map_or(ArgType::Untyped, ArgType::Known)
     }
 
-    pub(crate) fn resolve(self, overloads: &Overloads<'_>) -> Option<Ty> {
-        match self.finish(overloads) {
+    pub(crate) fn resolve(self, types: &TypeSystem<'_>) -> Option<Ty> {
+        match self.finish(types) {
             ArgType::Known(ty) => Some(ty),
-            ArgType::UnknownLiteral => overloads.builtin_types.text.map(Ty::Type),
+            ArgType::UnknownLiteral => types.builtin_types.text.map(Ty::Type),
             ArgType::Untyped => None,
         }
     }
@@ -281,7 +281,7 @@ struct OperatorViable {
     args: SmallVec<[CallArg; 2]>,
 }
 
-pub(crate) struct Overloads<'a> {
+pub(crate) struct TypeSystem<'a> {
     index: &'a IndexData,
     pg_catalog: Name,
     builtin_types: BuiltinTypes,
@@ -289,15 +289,15 @@ pub(crate) struct Overloads<'a> {
     inheritances: &'a InheritanceGraph,
 }
 
-impl<'a> Overloads<'a> {
+impl<'a> TypeSystem<'a> {
     pub(crate) fn new(
         index: &'a IndexData,
         pg_catalog: Name,
         builtin_types: BuiltinTypes,
         dropped_casts: &'a FxHashSet<CastId>,
         inheritances: &'a InheritanceGraph,
-    ) -> Overloads<'a> {
-        Overloads {
+    ) -> TypeSystem<'a> {
+        TypeSystem {
             index,
             pg_catalog,
             builtin_types,

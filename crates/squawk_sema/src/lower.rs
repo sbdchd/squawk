@@ -92,11 +92,11 @@ use crate::{
     semantic_index::{ColumnsVersion, IndexData, NameVersion, ObjectName, ObjectNameVersion},
 };
 use crate::{
-    overload::{
-        ArgCount, ArgMismatch, ArgType, BuiltinTypes, CallArg, CallMismatch, Coercion, CommonType,
-        CommonTypeResult, MissingParam, Overloads, TypeMismatch,
-    },
     pg_names,
+    type_system::{
+        ArgCount, ArgMismatch, ArgType, BuiltinTypes, CallArg, CallMismatch, Coercion, CommonType,
+        CommonTypeResult, MissingParam, TypeMismatch, TypeSystem,
+    },
 };
 
 #[derive(Clone, Copy)]
@@ -3252,10 +3252,7 @@ impl Lowerer {
                         .map(|ty| CallArg::positional(ty.map_or(ArgType::Untyped, ArgType::Known)))
                         .collect();
                     let function = &self.index.functions[function];
-                    finalfunc_ret = self
-                        .overloads()
-                        .return_type(function, &args)
-                        .or(function.ret);
+                    finalfunc_ret = self.types().return_type(function, &args).or(function.ret);
                 }
             }
         }
@@ -11185,7 +11182,7 @@ impl Lowerer {
         left: Option<ArgType>,
         right: Option<ArgType>,
     ) -> Resolution {
-        self.overloads()
+        self.types()
             .select_operator(self.operator_candidates(schema, name), left, right)
     }
 
@@ -11196,9 +11193,8 @@ impl Lowerer {
         left: Option<ArgType>,
         right: Option<ArgType>,
     ) -> Option<ErrorCandidates> {
-        let overloads = self.overloads();
-        let mut tied =
-            overloads.tied_operators(self.operator_candidates(schema, name), left, right);
+        let types = self.types();
+        let mut tied = types.tied_operators(self.operator_candidates(schema, name), left, right);
         let mut shown: SmallVec<[OperatorId; MAX_CANDIDATES]> =
             tied.by_ref().take(MAX_CANDIDATES).collect();
         let total = shown.len() + tied.count();
@@ -17301,7 +17297,7 @@ impl Lowerer {
         rhs_node: &ast::SelectVariant,
         position: usize,
     ) -> Ty {
-        match self.overloads().select_common_type_or_mismatch(left, right) {
+        match self.types().select_common_type_or_mismatch(left, right) {
             CommonTypeResult::Found(ty) => ty,
             CommonTypeResult::Unknown => left,
             CommonTypeResult::Mismatch => {
@@ -17419,7 +17415,7 @@ impl Lowerer {
             UnknownOutputs::ResolveAsText | UnknownOutputs::ResolveFromContext => None,
         };
         for (column, common) in columns.iter_mut().zip(common) {
-            match common.finish(&self.overloads()) {
+            match common.finish(&self.types()) {
                 ArgType::Known(ty) => column.ty = Some(ty),
                 ArgType::UnknownLiteral => column.ty = text.or(column.ty),
                 ArgType::Untyped => {}
@@ -18102,9 +18098,7 @@ impl Lowerer {
     }
 
     fn check_explicit_cast(&mut self, source: Ty, target: Ty, node: &SyntaxNode) {
-        let coercion = self
-            .overloads()
-            .coercion(source, target, CastContext::Explicit);
+        let coercion = self.types().coercion(source, target, CastContext::Explicit);
         if coercion == Coercion::No {
             let error = SemaError::CannotCast {
                 source: self.index.ty_name(source),
@@ -18231,12 +18225,12 @@ impl Lowerer {
         let ArgType::Known(ty) = value else {
             return;
         };
-        let overloads = self.overloads();
-        if overloads.coercion(ty, target, CastContext::Assignment) != Coercion::No {
+        let types = self.types();
+        if types.coercion(ty, target, CastContext::Assignment) != Coercion::No {
             return;
         }
         let cast =
-            (overloads.coercion(ty, target, CastContext::Explicit) == Coercion::Yes).then(|| {
+            (types.coercion(ty, target, CastContext::Explicit) == Coercion::Yes).then(|| {
                 AssignmentCast {
                     parens: !expr.binds_tighter_than_cast(),
                 }
@@ -20681,15 +20675,15 @@ impl Lowerer {
         } else {
             self.index.functions[function].columns?
         };
-        let overloads = self.overloads();
+        let types = self.types();
         if !columns.range.iter().any(|id| {
             self.index.columns[id]
                 .ty
-                .is_some_and(|ty| overloads.is_pseudo(ty))
+                .is_some_and(|ty| types.is_pseudo(ty))
         }) {
             return Some(columns);
         }
-        let substitutions = overloads.substitutions(&self.index.functions[function], args);
+        let substitutions = types.substitutions(&self.index.functions[function], args);
         Some(self.substitute_columns(function, columns, substitutions))
     }
 
@@ -21895,11 +21889,11 @@ impl Lowerer {
         else {
             return false;
         };
-        let overloads = self.overloads();
-        if overloads.coercion(current, ty, CastContext::Assignment) != Coercion::No {
+        let types = self.types();
+        if types.coercion(current, ty, CastContext::Assignment) != Coercion::No {
             return false;
         }
-        let explicit = overloads.coercion(current, ty, CastContext::Explicit) == Coercion::Yes;
+        let explicit = types.coercion(current, ty, CastContext::Explicit) == Coercion::Yes;
         let error = SemaError::AlterColumnTypeWithoutUsing {
             column,
             ty: self.index.ty_name(ty),
@@ -24216,7 +24210,7 @@ impl Lowerer {
     }
 
     fn rejects_collation(&self, ty: Ty) -> bool {
-        self.index.is_collatable(ty) == Some(false) && !self.overloads().is_polymorphic(ty)
+        self.index.is_collatable(ty) == Some(false) && !self.types().is_polymorphic(ty)
     }
 
     fn lower_collate(&mut self, collate: &ast::Collate) -> ColumnCollation {
@@ -24915,7 +24909,7 @@ impl Lowerer {
     }
 
     fn check_anon_record_literal(&mut self, expr: &ast::Expr, declared: Ty) -> bool {
-        if !self.overloads().is_record_pseudo(declared) {
+        if !self.types().is_record_pseudo(declared) {
             return false;
         }
         let Some(literal) = unknown_literal(expr) else {
@@ -24955,10 +24949,10 @@ impl Lowerer {
         for expr in list.exprs() {
             let ty = self.lower_expr(&expr);
             let arg = expr_arg_type(Some(&expr), ty);
-            common.push(&self.overloads(), arg);
+            common.push(&self.types(), arg);
             elements.push(arg);
         }
-        let common = common.finish(&self.overloads());
+        let common = common.finish(&self.types());
         let per_element = elements.len() <= 1 || common == ArgType::Untyped;
         match common {
             ArgType::Known(ty) if elements.len() > 1 => self.lower_literal_comparison(ty, rhs),
@@ -25030,7 +25024,7 @@ impl Lowerer {
         for expr in tuple.exprs() {
             self.lower_common_expr(&mut common, &expr);
         }
-        common.finish(&self.overloads())
+        common.finish(&self.types())
     }
 
     fn keyword_call_type(
@@ -25080,7 +25074,7 @@ impl Lowerer {
             .zip(call.arg_list().into_iter().flat_map(|list| list.args()))
         {
             if let ArgType::Known(found) = arg.ty
-                && self.overloads().rejects_arg(arg.ty, xml)
+                && self.types().rejects_arg(arg.ty, xml)
             {
                 let error = SemaError::KeywordArgTypeMismatch {
                     keyword: ArgKeyword::Xmlconcat,
@@ -25097,7 +25091,7 @@ impl Lowerer {
         let arg = expr_arg_type(Some(expr), self.lower_expr(expr));
         if let ArgType::Known(found) = arg
             && let Some(xml) = self.builtin_ty(BuiltinTy::Xml)
-            && self.overloads().rejects_arg(arg, xml)
+            && self.types().rejects_arg(arg, xml)
         {
             let error = SemaError::KeywordArgTypeMismatch {
                 keyword: ArgKeyword::Document(test),
@@ -25129,8 +25123,8 @@ impl Lowerer {
             return fallback;
         };
         match self.index.operators[operator].left {
-            Operand::Ty(ty) if self.overloads().is_record_pseudo(ty) => known,
-            Operand::Ty(ty) if self.overloads().is_pseudo(ty) => {
+            Operand::Ty(ty) if self.types().is_record_pseudo(ty) => known,
+            Operand::Ty(ty) if self.types().is_pseudo(ty) => {
                 known.and_then(|ty| self.index.base_type(ty))
             }
             Operand::Ty(ty) => Some(ty),
@@ -25151,7 +25145,7 @@ impl Lowerer {
         {
             self.push_common_type(&mut common, source, arg.ty, node.syntax());
         }
-        let ty = common.resolve(&self.overloads());
+        let ty = common.resolve(&self.types());
         if let Some(ty) = ty {
             self.check_unknown_literal_args(call, ty);
         }
@@ -25165,7 +25159,7 @@ impl Lowerer {
         arg: ArgType,
         node: &SyntaxNode,
     ) {
-        if let Some(mismatch) = common.push(&self.overloads(), arg) {
+        if let Some(mismatch) = common.push(&self.types(), arg) {
             self.push_common_type_mismatch(source, mismatch, node);
         }
     }
@@ -25186,7 +25180,7 @@ impl Lowerer {
 
     fn lower_common_expr(&mut self, common: &mut CommonType, expr: &ast::Expr) {
         let ty = self.lower_expr(expr);
-        common.push(&self.overloads(), expr_arg_type(Some(expr), ty));
+        common.push(&self.types(), expr_arg_type(Some(expr), ty));
     }
 
     fn lower_quantified_operand(
@@ -25230,7 +25224,7 @@ impl Lowerer {
         if let Some(element) = self.index.element_type(base) {
             return Some(ArgType::Known(element));
         }
-        if !self.overloads().is_pseudo(base) {
+        if !self.types().is_pseudo(base) {
             let error = SemaError::QuantifiedArgTypeMismatch {
                 quantifier,
                 found: self.index.ty_name(base),
@@ -25565,8 +25559,8 @@ impl Lowerer {
         };
         let replacement = match self.index.names.resolve(name) {
             "+" => {
-                let overloads = self.overloads();
-                if !overloads.is_string(left) && !overloads.is_string(right) {
+                let types = self.types();
+                if !types.is_string(left) && !types.is_string(right) {
                     return None;
                 }
                 OpReplacement::Concat
@@ -26085,7 +26079,7 @@ impl Lowerer {
         else {
             return true;
         };
-        if self.overloads().is_pseudo(input) {
+        if self.types().is_pseudo(input) {
             return false;
         }
         if let Some(family) = family
@@ -26094,9 +26088,9 @@ impl Lowerer {
         {
             return true;
         }
-        let overloads = self.overloads();
-        !overloads.rejects_arg(ArgType::Known(referenced_ty), input)
-            && !overloads.rejects_arg(ArgType::Known(ty), input)
+        let types = self.types();
+        !types.rejects_arg(ArgType::Known(referenced_ty), input)
+            && !types.rejects_arg(ArgType::Known(ty), input)
     }
 
     fn check_default_operator_class(
@@ -26146,7 +26140,7 @@ impl Lowerer {
         let Some(ty) = self.index.base_type(ty) else {
             return DefaultClass::Unknown;
         };
-        let overloads = self.overloads();
+        let types = self.types();
         let mut exact = DefaultMatches::default();
         let mut preferred = DefaultMatches::default();
         let mut compatible = DefaultMatches::default();
@@ -26162,8 +26156,8 @@ impl Lowerer {
             };
             if input == ty {
                 exact.push(id);
-            } else if exact.count == 0 && overloads.binary_coercible(ty, input) {
-                if overloads.is_preferred_in_category(input, ty) {
+            } else if exact.count == 0 && types.binary_coercible(ty, input) {
+                if types.is_preferred_in_category(input, ty) {
                     preferred.push(id);
                 } else {
                     compatible.push(id);
@@ -27194,7 +27188,7 @@ impl Lowerer {
                 let right_ty = self.index.columns[right].ty;
                 let ty = match (left_ty, right_ty) {
                     (Some(left_ty), Some(right_ty)) => self
-                        .overloads()
+                        .types()
                         .select_common_type(left_ty, right_ty)
                         .or(Some(left_ty)),
                     (left_ty, right_ty) => left_ty.or(right_ty),
@@ -28159,7 +28153,7 @@ impl Lowerer {
                     );
                     element = element.or(ty);
                 }
-                let common = match common.finish(&self.overloads()) {
+                let common = match common.finish(&self.types()) {
                     ArgType::Known(ty) => Some(ty),
                     ArgType::UnknownLiteral if array.exprs().next().is_some() => {
                         self.builtin_ty(BuiltinTy::Text)
@@ -28184,7 +28178,7 @@ impl Lowerer {
                     });
                 }
                 let element = element?;
-                if let Some(name) = self.overloads().polymorphic_array_name(element) {
+                if let Some(name) = self.types().polymorphic_array_name(element) {
                     let name = self.intern(name);
                     return self.find_type_in(self.known.pg_catalog, name).map(Ty::Type);
                 }
@@ -28198,7 +28192,7 @@ impl Lowerer {
                 {
                     self.lower_common_expr(&mut common, &expr);
                 }
-                if let ArgType::Known(ty) = common.finish(&self.overloads()) {
+                if let ArgType::Known(ty) = common.finish(&self.types()) {
                     for expr in [between.target(), between.start(), between.end()]
                         .into_iter()
                         .flatten()
@@ -28388,16 +28382,14 @@ impl Lowerer {
                     None => ArgType::UnknownLiteral,
                 };
                 let mut common = CommonType::empty();
-                common.push(&self.overloads(), else_result);
+                common.push(&self.types(), else_result);
                 let mut only_else = matches!(else_result, ArgType::Known(_));
                 for CaseResult {
                     ty: result,
                     expr: then,
                 } in results
                 {
-                    if let Some(TypeMismatch { left, right }) =
-                        common.push(&self.overloads(), result)
-                    {
+                    if let Some(TypeMismatch { left, right }) = common.push(&self.types(), result) {
                         match &else_expr {
                             Some(else_expr) if only_else => self.push_common_type_mismatch(
                                 MismatchSource::Case,
@@ -28417,7 +28409,7 @@ impl Lowerer {
                     only_else &= !matches!(result, ArgType::Known(_));
                 }
                 self.check_contained_set_returning(calls, SetReturningConstruct::Case);
-                let ty = common.resolve(&self.overloads());
+                let ty = common.resolve(&self.types());
                 if let Some(ty) = ty {
                     for expr in case
                         .when_clause_list()
@@ -28725,23 +28717,23 @@ impl Lowerer {
                         continue;
                     };
                     if self.family_has_operator(family, strategy, input, input) {
-                        if self.overloads().is_pseudo(input)
+                        if self.types().is_pseudo(input)
                             && let Some(element) = self.index.element_type(ty)
                         {
                             return self.op_support_inner(element, need, visiting);
                         }
-                        if self.overloads().is_record_pseudo(input)
+                        if self.types().is_record_pseudo(input)
                             && let Some(columns) = self.ty_columns(ty)
                         {
                             return self.columns_op_support(ty, columns, need, visiting);
                         }
-                        if self.overloads().is_range_pseudo(input)
+                        if self.types().is_range_pseudo(input)
                             && let Ty::Type(id) = ty
                             && let Some(subtype) = self.index.types[id].subtype
                         {
                             return self.op_support_inner(subtype, need, visiting);
                         }
-                        if self.overloads().is_multirange_pseudo(input)
+                        if self.types().is_multirange_pseudo(input)
                             && let Ty::Type(id) = ty
                             && let Some(range) = self.index.types[id].range
                         {
@@ -29531,7 +29523,7 @@ impl Lowerer {
 
     fn check_json_serialize_returning(&mut self, returning: &ast::JsonReturningClause, ty: Ty) {
         if self.builtin_ty(BuiltinTy::Bytea) == Some(ty)
-            || self.overloads().is_string(ArgType::Known(ty))
+            || self.types().is_string(ArgType::Known(ty))
         {
             return;
         }
@@ -29795,7 +29787,7 @@ impl Lowerer {
         if let Some(function) = function
             && let Some(callee) = &callee
             && let Some(conflict) = self
-                .overloads()
+                .types()
                 .default_conflict(&self.index.functions[function], &args)
         {
             let error = SemaError::PolymorphicDefaultTypeMismatch {
@@ -30001,7 +29993,7 @@ impl Lowerer {
 
     fn check_literal_args(&mut self, function: FunctionId, call: &ast::CallExpr, args: &[CallArg]) {
         let Some(params) = self
-            .overloads()
+            .types()
             .arg_types(&self.index.functions[function], args)
         else {
             return;
@@ -30356,7 +30348,7 @@ impl Lowerer {
     ) {
         if let Some(found) = found
             && let Some(bool) = self.builtin_ty(BuiltinTy::Bool)
-            && self.overloads().rejects_arg(ArgType::Known(found), bool)
+            && self.types().rejects_arg(ArgType::Known(found), bool)
         {
             let error = SemaError::ComparisonTypeMismatch {
                 comparison,
@@ -30377,7 +30369,7 @@ impl Lowerer {
         }
         if let Some(found) = found
             && let Some(bool) = self.builtin_ty(BuiltinTy::Bool)
-            && self.overloads().rejects_arg(ArgType::Known(found), bool)
+            && self.types().rejects_arg(ArgType::Known(found), bool)
         {
             let error = SemaError::KeywordArgTypeMismatch {
                 keyword: ArgKeyword::Condition(condition),
@@ -30660,8 +30652,8 @@ impl Lowerer {
         if arg.name.is_some() || arg.variadic {
             return None;
         }
-        let overloads = self.overloads();
-        if overloads.has_exact_match(
+        let types = self.types();
+        if types.has_exact_match(
             self.routine_candidates(schema, name, FunctionKind::Function),
             args,
         ) {
@@ -30680,7 +30672,7 @@ impl Lowerer {
         };
         let ty = if array { ty.array() } else { ty };
         let coercion = match arg.ty {
-            ArgType::Known(source) => overloads.function_style_cast(source, ty),
+            ArgType::Known(source) => types.function_style_cast(source, ty),
             ArgType::UnknownLiteral => Coercion::Yes,
             ArgType::Untyped => Coercion::Unknown,
         };
@@ -30920,7 +30912,7 @@ impl Lowerer {
         args: &[CallArg],
     ) -> Option<Ty> {
         if let Some(element) = self
-            .overloads()
+            .types()
             .missing_array_type(&self.index.functions[function], args)
         {
             let ty = self.index.ty_name(element);
@@ -30932,7 +30924,7 @@ impl Lowerer {
         let ty = self.call_type(function, args);
         self.index.call_types.insert(reference, ty);
         let substitutions = self
-            .overloads()
+            .types()
             .substitutions(&self.index.functions[function], args);
         if !substitutions.is_empty() {
             let substitutions = self.index.substitutions.alloc_many(substitutions);
@@ -31004,7 +30996,7 @@ impl Lowerer {
         args: &[CallArg],
         kind: FunctionKind,
     ) -> Resolution {
-        self.overloads()
+        self.types()
             .select(self.routine_candidates(schema, name, kind), args)
     }
 
@@ -31062,9 +31054,9 @@ impl Lowerer {
         name: Name,
         args: &[CallArg],
     ) -> Option<ErrorCandidates> {
-        let overloads = self.overloads();
+        let types = self.types();
         let mut tied =
-            overloads.tied_functions(self.routine_candidates(schema, name, call_kind(kind)), args);
+            types.tied_functions(self.routine_candidates(schema, name, call_kind(kind)), args);
         let mut shown: SmallVec<[FunctionId; MAX_CANDIDATES]> =
             tied.by_ref().take(MAX_CANDIDATES).collect();
         let total = shown.len() + tied.count();
@@ -31090,13 +31082,13 @@ impl Lowerer {
         if args.iter().any(|arg| arg.name.is_some() || arg.variadic) {
             return None;
         }
-        let overloads = self.overloads();
-        match overloads.mismatch(&self.index.functions[function], args)? {
+        let types = self.types();
+        match types.mismatch(&self.index.functions[function], args)? {
             CallMismatch::ArgType(ArgMismatch {
                 position,
                 found,
                 expected,
-            }) => (!overloads.is_pseudo(expected)).then(|| CandidateReason::ArgType {
+            }) => (!types.is_pseudo(expected)).then(|| CandidateReason::ArgType {
                 position,
                 expected: self.index.ty_name(expected),
                 found: self.index.ty_name(found),
@@ -31224,7 +31216,7 @@ impl Lowerer {
             function
         };
         match self
-            .overloads()
+            .types()
             .mismatch(&self.index.functions[function], args)?
         {
             CallMismatch::ArgCount(ArgCount { min, max, missing }) => Some(CallMismatchError {
@@ -31313,8 +31305,8 @@ impl Lowerer {
         }
     }
 
-    fn overloads(&self) -> Overloads<'_> {
-        Overloads::new(
+    fn types(&self) -> TypeSystem<'_> {
+        TypeSystem::new(
             &self.index,
             self.known.pg_catalog,
             self.builtin_types,
@@ -31324,18 +31316,18 @@ impl Lowerer {
     }
 
     fn call_type(&self, function: FunctionId, args: &[CallArg]) -> Option<Ty> {
-        self.overloads()
+        self.types()
             .return_type(&self.index.functions[function], args)
     }
 
     fn find_field_function(&self, arg: Ty, name: Name) -> Option<FieldFunction> {
         let args = [CallArg::positional(ArgType::Known(arg))];
-        let overloads = self.overloads();
-        let is_record = overloads.is_record(arg);
+        let types = self.types();
+        let is_record = types.is_record(arg);
         let candidates = self
             .routine_candidates(None, name, FunctionKind::Function)
-            .filter(|id| !is_record || overloads.accepts_record(&self.index.functions[*id]));
-        let Resolution::Function(function) = overloads.select(candidates, &args) else {
+            .filter(|id| !is_record || types.accepts_record(&self.index.functions[*id]));
+        let Resolution::Function(function) = types.select(candidates, &args) else {
             return None;
         };
         Some(FieldFunction { function, arg })
@@ -31387,9 +31379,7 @@ impl Lowerer {
         };
         self.find_function_by(None, name, |function| {
             function.kind != FunctionKind::Procedure
-                && self
-                    .overloads()
-                    .accepts_args(function, &[CallArg::default()])
+                && self.types().accepts_args(function, &[CallArg::default()])
                 && self.takes_row_of(function, table)
         })
     }
