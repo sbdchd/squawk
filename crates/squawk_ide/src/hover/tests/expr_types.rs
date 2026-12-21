@@ -248,6 +248,140 @@ select (f(int4range(1, 3))).a x$0;
 }
 
 #[test]
+fn sema_type_single_output_composite() {
+    assert_snapshot!(hover_title("
+create type pair as (
+  a int,
+  b text
+);
+create function f(x anyelement, out y anyelement)
+  language sql
+  as $$ select $1 $$;
+
+select (f(null::pair)).a x$0;
+"), @"hover: column x int4");
+    assert_snapshot!(hover_title("
+create type pair as (
+  a int,
+  b text
+);
+create function f(x anyelement, out y anyelement)
+  language sql
+  as $$ select $1 $$;
+
+select a x$0 from f(null::pair);
+"), @"hover: column x int4");
+    assert_snapshot!(hover_title("
+create type pair as (
+  a int,
+  b text
+);
+create function f(x anyelement, out y anyelement)
+  language sql
+  as $$ select $1 $$;
+
+select a x$0 from (select (f(null::pair)).*) s;
+"), @"hover: column x int4");
+    assert_snapshot!(hover_title("
+create type pair as (
+  a int,
+  b text
+);
+create function f(x anyelement, out y anyelement)
+  language sql
+  as $$ select $1 $$;
+
+select (select r from f(null::pair) r) x$0;
+"), @"hover: column x pair");
+    assert_snapshot!(hover_title("
+create type pair as (
+  a int,
+  b text
+);
+create function f(out y pair)
+  language sql
+  as $$ select null::pair $$;
+
+select (f()).a x$0;
+"), @"hover: column x int4");
+    assert_snapshot!(hover_title("
+create type pair as (
+  a int,
+  b text
+);
+create function f(out y pair)
+  language sql
+  as $$ select null::pair $$;
+
+select a x$0 from f();
+"), @"hover: column x int4");
+    assert_snapshot!(hover_title("
+create type pair as (
+  a int,
+  b text
+);
+create function f(inout y anyelement)
+  language sql
+  as $$ select $1 $$;
+
+select (f(null::pair)).a x$0;
+"), @"hover: column x int4");
+    assert_snapshot!(hover_title("
+create type pair as (
+  a int,
+  b text
+);
+create function f(x anyelement) returns table (y anyelement)
+  language sql
+  as $$ select $1 $$;
+
+select a x$0 from f(null::pair);
+"), @"hover: column x int4");
+    assert_snapshot!(hover_title("
+create type pair as (
+  a int,
+  b text
+);
+create domain dp as pair;
+create function f(x anyelement, out y anyelement)
+  language sql
+  as $$ select $1 $$;
+
+select (f(null::dp)).a x$0;
+"), @"hover: column x int4");
+    assert_snapshot!(hover_title("
+create type pair as (
+  a int,
+  b text
+);
+create domain dp as pair;
+create function f(x anyelement, out y anyelement)
+  language sql
+  as $$ select $1 $$;
+
+select (select r from f(null::dp) r) x$0;
+"), @"hover: column x dp");
+}
+
+#[test]
+fn sema_type_single_output_scalar() {
+    assert_snapshot!(hover_title("
+create function f(x anyelement, out y anyelement)
+  language sql
+  as $$ select $1 $$;
+
+select y$0 from f(1) r;
+"), @"hover: column public.f.y int4");
+    assert_snapshot!(hover_title("
+create function f(x anyelement, out y anyelement)
+  language sql
+  as $$ select $1 $$;
+
+select (select r from f(1) r) x$0;
+"), @"hover: column x int4");
+}
+
+#[test]
 fn sema_type_unknown_view_column_is_text() {
     assert_snapshot!(hover_title("
 create view v as select null as x;

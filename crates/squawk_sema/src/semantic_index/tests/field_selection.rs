@@ -694,6 +694,42 @@ select ('{}'::jsonb).nope;
 }
 
 #[test]
+fn single_output_function_fields() {
+    assert_snapshot!(check("
+create type pair as (
+  a int,
+  b text
+);
+create function f(x anyelement, out y anyelement)
+  language sql
+  as $$ select $1 $$;
+create function g(out y int)
+  language sql
+  as $$ select 1 $$;
+
+select (f(null::pair)).a;
+select a from f(null::pair);
+select (f(null::pair)).y;
+
+select (f(1)).y;
+select (g()).y;
+"), @"
+    error: cannot find column `y`
+       ╭▸ 
+    15 │ select (f(null::pair)).y;
+       ╰╴                       ━
+    error: no field `y` on type `int4`
+       ╭▸ 
+    17 │ select (f(1)).y;
+       ╰╴              ━
+    error: no field `y` on type `int4`
+       ╭▸ 
+    18 │ select (g()).y;
+       ╰╴             ━
+    ");
+}
+
+#[test]
 fn record_field_through_cte() {
     assert_snapshot!(check("
 with cte as (select pg_get_keywords() k) select (k).word from cte;

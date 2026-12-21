@@ -19419,6 +19419,7 @@ impl Lowerer {
 
     fn lower_from_item(&mut self, from_item: &ast::FromItem) {
         let mut scalar = None;
+        let mut row = None;
         let RelationSource {
             mut name,
             kind,
@@ -19513,6 +19514,11 @@ impl Lowerer {
                     },
                 };
                 scalar = function_scalar;
+                row = callee
+                    .and_then(|callee| self.index.call_types.get(&callee.reference))
+                    .copied()
+                    .flatten()
+                    .filter(|ty| self.ty_columns(*ty).is_some());
                 let name = match callee {
                     Some(callee) => Some(callee.name),
                     None => function_item
@@ -19673,22 +19679,12 @@ impl Lowerer {
         });
         if let Some(ty) = scalar {
             self.scalar_sources.insert(source, ty);
-        } else if let SourceKind::Function(function) = kind
-            && from_item.with_ordinality().is_none()
+        } else if from_item.with_ordinality().is_none()
             && column_def_list(from_item).is_none()
-            && let Some(ty) = self.function_row_type(function)
+            && let Some(ty) = row
         {
             self.row_sources.insert(source, ty);
         }
-    }
-
-    fn function_row_type(&self, function: FunctionId) -> Option<Ty> {
-        let function = &self.index.functions[function];
-        if function.columns.is_some() {
-            return None;
-        }
-        let ret = function.ret?;
-        (!self.overloads().is_pseudo(ret) && self.ty_columns(ret).is_some()).then_some(ret)
     }
 
     fn check_duplicate_source(
@@ -20391,7 +20387,9 @@ impl Lowerer {
         match self.function_row_columns(function, args) {
             Some(columns) => FunctionColumns {
                 columns,
-                scalar: None,
+                scalar: self
+                    .call_type(function, args)
+                    .filter(|ty| self.is_not_composite(*ty)),
             },
             None => self.scalar_function_columns(function, args, call, scalar_alias),
         }
@@ -20598,7 +20596,7 @@ impl Lowerer {
         args: &[CallArg],
     ) -> Option<ColumnDefListReason> {
         let record = self.builtin_ty(BuiltinTy::Record);
-        if self.index.functions[function].columns.is_some()
+        if self.function_record_columns(function).is_some()
             && self.index.functions[function].ret == record
         {
             return Some(ColumnDefListReason::OutParams);
@@ -20640,20 +20638,32 @@ impl Lowerer {
 
     fn call_returns_anonymous_record(&mut self, function: FunctionId, args: &[CallArg]) -> bool {
         let ty = self.call_type(function, args);
-        self.index.functions[function].columns.is_none() && self.is_record(ty)
+        self.function_record_columns(function).is_none() && self.is_record(ty)
     }
 
     fn returns_anonymous_record(&mut self, function: FunctionId) -> bool {
         let record = self.builtin_ty(BuiltinTy::Record);
+        self.function_record_columns(function).is_none()
+            && self.index.functions[function].ret.is_some()
+            && self.index.functions[function].ret == record
+    }
+
+    fn function_record_columns(&self, function: FunctionId) -> Option<Columns> {
         let function = &self.index.functions[function];
-        function.columns.is_none() && function.ret.is_some() && function.ret == record
+        function
+            .columns
+            .filter(|columns| columns.range.len() > 1 || function.kind == FunctionKind::Procedure)
     }
 
     fn function_row_columns(&mut self, function: FunctionId, args: &[CallArg]) -> Option<Columns> {
-        let Some(columns) = self.index.functions[function].columns else {
-            return self
-                .call_type(function, args)
-                .and_then(|ty| self.ty_columns(ty).copied());
+        let ty = self.call_type(function, args);
+        if let Some(columns) = ty.and_then(|ty| self.ty_columns(ty)) {
+            return Some(*columns);
+        }
+        let columns = if self.is_record(ty) {
+            self.function_record_columns(function)?
+        } else {
+            self.index.functions[function].columns?
         };
         let overloads = self.overloads();
         if !columns.range.iter().any(|id| {
@@ -27437,7 +27447,7 @@ impl Lowerer {
                 reference,
                 function,
             } = self.called_function(call, refs)?;
-            return Some(match self.index.functions[function].columns {
+            return Some(match self.function_record_columns(function) {
                 Some(columns) => {
                     let substitutions = self
                         .index
@@ -31890,14 +31900,12 @@ impl Lowerer {
             );
         };
         let ty = self.record_call(reference, function, &args);
-        let columns = match self.index.functions[function].columns {
-            Some(_) => self.function_row_columns(function, &args),
-            None => None,
-        };
-        match columns {
+        if !self.is_record(ty) {
+            return self.expr_field_base(ty);
+        }
+        match self.function_row_columns(function, &args) {
             Some(columns) => FieldBase::Columns { columns, ty },
-            None if self.is_record(ty) => FieldBase::OpaqueRecord(ty),
-            None => self.expr_field_base(ty),
+            None => FieldBase::OpaqueRecord(ty),
         }
     }
 

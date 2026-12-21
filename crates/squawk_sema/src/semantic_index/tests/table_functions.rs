@@ -148,6 +148,24 @@ select x, y from t, unnest(ps);
 }
 
 #[test]
+fn single_output_record_requires_column_def_list() {
+    assert_snapshot!(check("
+create function f(out y record)
+  language sql
+  as $$ select 1, null::text $$;
+
+select a, b from f() as r (a int, b text);
+
+select * from f();
+"), @"
+    error: a column definition list is required for functions returning `record`
+      ╭▸ 
+    8 │ select * from f();
+      ╰╴              ━━━
+    ");
+}
+
+#[test]
 fn record_function_requires_column_def_list() {
     assert_snapshot!(check("
 create function f() returns record language sql as 'select 1, null::text';
