@@ -626,6 +626,63 @@ fn sema_type_row_constructor_projection_and_cast() {
 }
 
 #[test]
+fn sema_type_rows_from_composite_whole_row() {
+    assert_snapshot!(hover_title("
+create type pair as (
+  a int,
+  b text
+);
+create function mono() returns pair
+  language sql
+  as $$ select null::pair $$;
+
+select array_agg(r) x$0 from rows from (mono()) r;
+"), @"hover: column x pair[]");
+    assert_snapshot!(hover_title("
+create type pair as (
+  a int,
+  b text
+);
+create function ident(x anyelement) returns anyelement
+  language sql
+  as $$ select $1 $$;
+
+select ident(r) x$0 from rows from (ident(null::pair)) r;
+"), @"hover: column x pair");
+    assert_snapshot!(hover_title("
+create type pair as (
+  a int,
+  b text
+);
+create function f(x anyelement, out y anyelement)
+  language sql
+  as $$ select $1 $$;
+
+select array_agg(r) x$0 from rows from (f(null::pair)) r;
+"), @"hover: column x pair[]");
+    assert_snapshot!(hover_title("
+create type pair as (
+  a int,
+  b text
+);
+create domain dp as pair;
+create function f() returns dp
+  language sql
+  as $$ select null::dp $$;
+
+select array_agg(r) x$0 from rows from (f()) r;
+"), @"hover: column x dp[]");
+    assert_snapshot!(hover_title("
+create type pair as (
+  a int,
+  b text
+);
+
+select array_agg(r) x$0 from rows from (unnest(array[null::pair])) r;
+"), @"hover: column x pair[]");
+}
+
+#[test]
 fn sema_type_unknown_view_column_is_text() {
     assert_snapshot!(hover_title("
 create view v as select null as x;

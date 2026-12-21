@@ -19514,11 +19514,7 @@ impl Lowerer {
                     },
                 };
                 scalar = function_scalar;
-                row = callee
-                    .and_then(|callee| self.index.call_types.get(&callee.reference))
-                    .copied()
-                    .flatten()
-                    .filter(|ty| self.ty_columns(*ty).is_some());
+                row = callee.and_then(|callee| self.call_row_type(callee.reference));
                 let name = match callee {
                     Some(callee) => Some(callee.name),
                     None => function_item
@@ -19611,12 +19607,22 @@ impl Lowerer {
                 }
             }
             ast::FromItem::RowsFromItem(rows_from_item) => {
+                let refs = self.index.references.next_idx();
                 let queries = self.index.queries.next_idx();
                 let FunctionColumns {
                     columns,
                     scalar: rows_from_scalar,
                 } = self.lower_rows_from_columns(rows_from_item, from_item);
                 scalar = rows_from_scalar;
+                let mut args = rows_from_item.rows_from_args();
+                if let (Some(arg), None) = (args.next(), args.next())
+                    && arg.column_def_list().is_none()
+                    && let Some(call) = arg.call_expr()
+                    && let Some(CalledFunction { reference, .. }) =
+                        self.called_function(&call, refs)
+                {
+                    row = self.call_row_type(reference);
+                }
                 let name = rows_from_item
                     .rows_from_args()
                     .next()
@@ -19685,6 +19691,15 @@ impl Lowerer {
         {
             self.row_sources.insert(source, ty);
         }
+    }
+
+    fn call_row_type(&self, reference: RefId) -> Option<Ty> {
+        self.index
+            .call_types
+            .get(&reference)
+            .copied()
+            .flatten()
+            .filter(|ty| self.ty_columns(*ty).is_some())
     }
 
     fn check_duplicate_source(
