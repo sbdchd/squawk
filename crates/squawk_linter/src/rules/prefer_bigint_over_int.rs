@@ -154,6 +154,26 @@ create table users (
     }
 
     #[test]
+    fn user_defined_int_ok() {
+        let sql = r#"
+create table t (
+  a app.int,
+  b app.int4,
+  c app.integer
+);
+        "#;
+        lint_ok(sql, Rule::PreferBigintOverInt);
+    }
+
+    #[test]
+    fn pg_catalog_int4_err() {
+        let sql = r#"
+create table t (a pg_catalog.int4);
+        "#;
+        assert_snapshot!(fix_sql(sql, Rule::PreferBigintOverInt), @"create table t (a pg_catalog.int8);");
+    }
+
+    #[test]
     fn ok() {
         let sql = r#"
 create table users (
