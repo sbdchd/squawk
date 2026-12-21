@@ -348,3 +348,78 @@ select g3('1', '2');
        ╰ note: candidate `g3(float8, int4)`
     ");
 }
+
+#[test]
+fn cross_schema_shadowing_and_variadic_overloads() {
+    assert_snapshot!(check("
+create schema s1;
+create schema s2;
+set search_path to s1, s2;
+create function s1.f(a int, b int default 0) returns int
+  language sql
+  return 1;
+create function s2.f(a int) returns int
+  language sql
+  return 2;
+select f(1);
+
+create function s1.g(a int, b text) returns int
+  language sql
+  return 1;
+create function s2.g(b text, a int) returns int
+  language sql
+  return 2;
+select g(a => 1, b => 'x');
+
+create function s1.v1(a int) returns int
+  language sql
+  return 1;
+create function s1.v1(a int, variadic b int[] default '{}') returns int
+  language sql
+  return 2;
+select v1(1);
+
+create function s1.v2(variadic a int[]) returns int
+  language sql
+  return 1;
+create function s1.v2(a int, variadic b int[]) returns int
+  language sql
+  return 2;
+create function s1.v2(a int, b int) returns int
+  language sql
+  return 3;
+select v2(1, 2);
+
+create function s1.v3(a int, variadic b int[] default '{}') returns int
+  language sql
+  return 1;
+select v3(a => 1);
+
+create function s1.iv(variadic x int2vector) returns int
+  language sql
+  return 1;
+select iv(1::int2, 2::int2);
+select iv('1 2'::int2vector);
+"), @"
+    error: function `v1` is ambiguous
+       ╭▸ 
+    27 │ select v1(1);
+       │        ━━
+       │
+       ├ note: candidate `v1(int4)`
+       ╰ note: candidate `v1(int4, variadic int4[])`
+    error: cannot find function `v3(a => int4)`
+       ╭▸ 
+    43 │ select v3(a => 1);
+       │        ━━
+       │
+       ╰ help: consider adding explicit type casts
+    error: mismatched types for argument `$1` of `iv`
+       ╭▸ 
+    49 │ select iv('1 2'::int2vector);
+       │           ━━━━━━━━━━━━━━━━━
+       │
+       ├ note: expected `int2`, found `int2vector`
+       ╰ help: consider adding explicit type casts
+    ");
+}

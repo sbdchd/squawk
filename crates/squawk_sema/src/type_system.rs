@@ -404,33 +404,61 @@ impl<'a> TypeSystem<'a> {
             };
             if viable
                 .iter()
-                .any(|other| self.is_shadowed(&self.index.functions[other.id], function))
+                .any(|other| self.is_shadowed_by(&candidate, other, args))
             {
                 continue;
             }
-            if let Some(other) = viable.iter_mut().find(|other| {
-                other.params == candidate.params && other.params.iter().all(Option::is_some)
-            }) {
-                let existing = &self.index.functions[other.id];
-                let existing_expanded = self.expands_variadic(existing, args);
-                if existing_expanded != self.expands_variadic(function, args) {
-                    if existing_expanded && existing.schema == function.schema {
-                        *other = candidate;
-                    }
-                    continue;
-                }
-            }
+            viable.retain(|other| !self.variadic_shadowed_by(other, &candidate, args));
             viable.push(candidate);
         }
         viable
     }
 
+    fn is_shadowed_by(
+        &self,
+        candidate: &Candidate<FunctionId>,
+        existing: &Candidate<FunctionId>,
+        args: &[CallArg],
+    ) -> bool {
+        let candidate_fn = &self.index.functions[candidate.id];
+        let existing_fn = &self.index.functions[existing.id];
+        let same_effective =
+            existing.params == candidate.params && existing.params.iter().all(Option::is_some);
+        if existing_fn.schema != candidate_fn.schema {
+            same_effective || self.same_signature(existing_fn, candidate_fn)
+        } else {
+            (self.same_signature(existing_fn, candidate_fn)
+                && self.same_input_types(existing_fn, candidate_fn))
+                || self.variadic_shadowed_by(candidate, existing, args)
+        }
+    }
+
+    fn variadic_shadowed_by(
+        &self,
+        variadic: &Candidate<FunctionId>,
+        non_variadic: &Candidate<FunctionId>,
+        args: &[CallArg],
+    ) -> bool {
+        let variadic_fn = &self.index.functions[variadic.id];
+        let non_variadic_fn = &self.index.functions[non_variadic.id];
+        variadic.params == non_variadic.params
+            && variadic.params.iter().all(Option::is_some)
+            && variadic_fn.schema == non_variadic_fn.schema
+            && self.expands_variadic(variadic_fn, args)
+            && !self.expands_variadic(non_variadic_fn, args)
+    }
+
     fn expands_variadic(&self, function: &Function, args: &[CallArg]) -> bool {
-        !args.iter().any(|arg| arg.variadic)
-            && self
-                .inputs(function)
-                .last()
-                .is_some_and(|param| param.mode == ParamMode::Variadic)
+        if args.iter().any(|arg| arg.variadic) {
+            return false;
+        }
+        let mut count = 0;
+        let mut last_variadic = false;
+        for param in self.inputs(function) {
+            count += 1;
+            last_variadic = param.mode == ParamMode::Variadic;
+        }
+        last_variadic && args.len() >= count
     }
 
     pub(crate) fn select_operator(
@@ -947,11 +975,6 @@ impl<'a> TypeSystem<'a> {
             .filter(move |param| param.mode != ParamMode::Out || procedure)
     }
 
-    fn is_shadowed(&self, existing: &Function, function: &Function) -> bool {
-        self.same_signature(existing, function)
-            && (existing.schema != function.schema || self.same_input_types(existing, function))
-    }
-
     fn same_input_types(&self, a: &Function, b: &Function) -> bool {
         let input_types = |function: &Function| {
             self.inputs(function)
@@ -1041,6 +1064,12 @@ impl<'a> TypeSystem<'a> {
         let mut assigned: SmallVec<[bool; 8]> = smallvec![false; inputs.len()];
         let mut params = SmallVec::with_capacity(args.len());
         let mut seen_named = false;
+        if variadic
+            && args.iter().any(|arg| arg.name.is_some())
+            && !args.iter().any(|arg| arg.variadic)
+        {
+            return None;
+        }
         for (i, arg) in args.iter().enumerate() {
             let position = match arg.name {
                 Some(name) => {
@@ -1098,7 +1127,7 @@ impl<'a> TypeSystem<'a> {
                 | Pseudo::AnyCompatibleMultirange
                 | Pseudo::Record,
             )
-            | None => Some(ty.element().unwrap_or(ty)),
+            | None => Some(self.index.element_type(ty).unwrap_or(ty)),
         }
     }
 
