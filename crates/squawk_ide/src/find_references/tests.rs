@@ -2,7 +2,7 @@ use insta::assert_snapshot;
 
 use crate::test_utils::render_targets;
 
-use crate::find_references::find_references_with_index as find_references;
+use crate::find_references::{Declarations, find_references_with_index as find_references};
 
 #[track_caller]
 fn refs(sql: &str) -> String {
@@ -11,8 +11,24 @@ fn refs(sql: &str) -> String {
 
 #[track_caller]
 fn refs_files(files: &[&str]) -> String {
-    render_targets(files, "find references", "reference", find_references)
-        .unwrap_or_else(|| "no references".to_string())
+    render_targets(
+        files,
+        "find references",
+        "reference",
+        |index, file, position| find_references(index, file, position, Declarations::Include),
+    )
+    .unwrap_or_else(|| "no references".to_string())
+}
+
+#[track_caller]
+fn refs_without_declaration(files: &[&str]) -> String {
+    render_targets(
+        files,
+        "find references",
+        "reference",
+        |index, file, position| find_references(index, file, position, Declarations::Exclude),
+    )
+    .unwrap_or_else(|| "no references".to_string())
 }
 
 #[test]
@@ -1650,4 +1666,57 @@ drop table ACTORS$0;
       │            1. source
       ╰╴           4. reference
     "#);
+}
+
+#[test]
+fn exclude_declaration_from_usage() {
+    assert_snapshot!(refs_without_declaration(&["
+create table t (id int);
+select * from t$0;
+select * from t;
+"]), @"
+    info: find references
+      ╭▸ file0.sql:3:15
+      │
+    3 │ select * from t;
+      │               ┬
+      │               │
+      │               1. source
+      │               2. reference
+    4 │ select * from t;
+      ╰╴              ─ 3. reference
+    ");
+}
+
+#[test]
+fn exclude_declaration_from_declaration_end() {
+    assert_snapshot!(refs_without_declaration(&["
+create table t$0 (id int);
+select * from t;
+"]), @"
+    info: find references
+      ╭▸ file0.sql:2:14
+      │
+    2 │ create table t (id int);
+      │              ─ 1. source
+    3 │ select * from t;
+      ╰╴              ─ 2. reference
+    ");
+}
+
+#[test]
+fn exclude_declaration_across_files() {
+    assert_snapshot!(refs_without_declaration(&[
+        "create table t (id int);",
+        "select * from t$0;",
+    ]), @"
+    info: find references
+      ╭▸ file1.sql:1:15
+      │
+    1 │ select * from t;
+      │               ┬
+      │               │
+      │               1. source
+      ╰╴              2. reference
+    ");
 }

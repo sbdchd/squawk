@@ -5,6 +5,7 @@ use log::info;
 use serde::{Deserialize, Serialize};
 use squawk_ide::builtins::builtins_file;
 use squawk_ide::db::{self, Database, File, original_file};
+use squawk_ide::find_references::{Declarations, find_references};
 use squawk_ide::folding_ranges::{FoldKind, folding_ranges};
 use squawk_ide::semantic_tokens::{SemanticTokenType, semantic_tokens};
 use squawk_line_index::{LineIndex, find_newline};
@@ -451,9 +452,7 @@ impl SquawkDatabase {
 
     pub fn find_references(&self, line: u32, col: u32) -> Result<JsValue, Error> {
         let position = self.position(line, col)?;
-        self.locations(squawk_ide::find_references::find_references(
-            &self.db, position,
-        ))
+        self.locations(find_references(&self.db, position, Declarations::Include))
     }
 
     pub fn document_symbols(&self) -> Result<JsValue, Error> {
