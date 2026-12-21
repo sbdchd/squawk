@@ -6,18 +6,23 @@ use smallvec::SmallVec;
 use text_size::TextRange;
 
 use crate::input_error::InputErrorKind;
-use crate::token::{Token, TokenKind, delimiter_kind, next_token};
+use crate::token::{Dialect, Token, TokenKind, delimiter_kind, next_token};
 use crate::token_set::TokenSet;
 
 const PARSER_STEP_LIMIT: u32 = 1_000_000;
 
 pub(crate) type Tokens = SmallVec<[Token; 16]>;
 
-pub(crate) fn lex(text: &str, array_delimiter: Option<char>) -> Tokens {
-    let array_delimiter = array_delimiter.filter(|&c| delimiter_kind(c) == Some(TokenKind::DELIM));
+pub(crate) fn lex(text: &str, dialect: Dialect) -> Tokens {
+    let dialect = match dialect {
+        Dialect::Range => Dialect::Range,
+        Dialect::Array { delimiter } => Dialect::Array {
+            delimiter: delimiter.filter(|&c| delimiter_kind(c) == Some(TokenKind::DELIM)),
+        },
+    };
     let mut tokens = Tokens::new();
     let mut pos = 0;
-    while let Some(token) = next_token(text, pos, array_delimiter) {
+    while let Some(token) = next_token(text, pos, dialect) {
         pos = token.range.end().into();
         if token.kind != TokenKind::WHITESPACE {
             tokens.push(token);
@@ -181,12 +186,13 @@ pub(crate) fn span(tokens: &[Token]) -> Option<TextRange> {
 #[cfg(test)]
 mod tests {
     use super::{Parser, lex};
+    use crate::token::Dialect;
     use crate::token::TokenKind::*;
 
     #[test]
     #[should_panic(expected = "the parser seems stuck")]
     fn parser_runs_out_of_fuel_without_progress() {
-        let tokens = lex("[1,2)", None);
+        let tokens = lex("[1,2)", Dialect::Range);
         let p = Parser::new(&tokens);
         while !p.at(EOF) {}
     }
