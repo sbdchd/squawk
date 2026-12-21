@@ -37,12 +37,12 @@ fn check_name(ctx: &mut Linter, name_like: &impl ast::NameLike) {
 }
 
 fn truncate(name_like: &impl ast::NameLike) -> Option<String> {
-    let raw = name_like.syntax().text().to_string();
-    if has_escaped_quotes(&raw) {
+    let ident = name_like.text();
+    if ident.contains('"') {
         return None;
     }
 
-    let ident = name_like.text();
+    let raw = name_like.syntax().text().to_string();
     let truncated = truncate_identifier(&ident);
 
     Some(if raw.starts_with('"') || needs_quoting(truncated) {
@@ -50,12 +50,6 @@ fn truncate(name_like: &impl ast::NameLike) -> Option<String> {
     } else {
         truncated.to_owned()
     })
-}
-
-fn has_escaped_quotes(text: &str) -> bool {
-    text.strip_prefix('"')
-        .and_then(|t| t.strip_suffix('"'))
-        .is_some_and(|text| text.contains(r#""""#))
 }
 
 #[cfg(test)]
@@ -193,6 +187,17 @@ create table "table_very_long_very_long_very_long_very_long_very_long_very_long"
           ╭▸ 
         1 │ create table "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa""b" (id bigint);
           ╰╴             ━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━
+        "#);
+    }
+
+    #[test]
+    fn unicode_escaped_quote_no_fix() {
+        let sql = format!(r#"create table U&"\0022{}" (id int);"#, "a".repeat(63));
+        assert_snapshot!(lint_errors(&sql, Rule::IdentifierTooLong), @r#"
+        warning[identifier-too-long]: `"aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa` is too long and will be truncated to 63 bytes
+          ╭▸ 
+        1 │ create table U&"\0022aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa" (id int);
+          ╰╴             ━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━
         "#);
     }
 
