@@ -9,7 +9,7 @@ pub(crate) fn handle_hover(snapshot: &Snapshot, params: HoverParams) -> Option<H
     let position = params.text_document_position_params.position;
 
     let db = snapshot.db();
-    let file = snapshot.file(&uri).unwrap();
+    let file = snapshot.file(&uri)?;
     let position = lsp_utils::offset(db, file, position)?;
 
     let hover_info = hover(db, position);
@@ -21,4 +21,26 @@ pub(crate) fn handle_hover(snapshot: &Snapshot, params: HoverParams) -> Option<H
         }),
         range: None,
     })
+}
+
+#[cfg(test)]
+mod tests {
+    use gen_lsp_types::HoverParams;
+    use serde_json::json;
+
+    use super::handle_hover;
+    use crate::global_state::GlobalState;
+
+    #[test]
+    fn hover_for_unopened_file() {
+        let (sender, _receiver) = crossbeam_channel::unbounded();
+        let state = GlobalState::new(sender);
+        let params: HoverParams = serde_json::from_value(json!({
+            "textDocument": { "uri": "file:///unopened.sql" },
+            "position": { "line": 0, "character": 0 }
+        }))
+        .unwrap();
+
+        assert!(handle_hover(&state.snapshot(), params).is_none());
+    }
 }

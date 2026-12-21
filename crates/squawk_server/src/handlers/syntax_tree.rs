@@ -25,7 +25,9 @@ pub(crate) fn handle_syntax_tree(snapshot: &Snapshot, params: SyntaxTreeParams) 
     info!("Generating syntax tree for: {uri}");
 
     let db = snapshot.db();
-    let file = snapshot.file(&uri).unwrap();
+    let Some(file) = snapshot.file(&uri) else {
+        return String::new();
+    };
     let parse = parse(db, file);
     let syntax_tree = format!("{:#?}", parse.syntax_node());
 

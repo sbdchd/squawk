@@ -13,7 +13,9 @@ pub(crate) fn handle_document_symbol(
     let uri = params.text_document.uri;
 
     let db = snapshot.db();
-    let file = snapshot.file(&uri).unwrap();
+    let Some(file) = snapshot.file(&uri) else {
+        return DocumentSymbolResponse::DocumentSymbolList(vec![]);
+    };
     let line_index = line_index(db, file);
 
     let symbols = document_symbols(db, file);

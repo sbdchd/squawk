@@ -25,7 +25,9 @@ pub(crate) fn handle_tokens(snapshot: &Snapshot, params: TokensParams) -> String
     info!("Generating tokens for: {uri}");
 
     let db = snapshot.db();
-    let file = snapshot.file(&uri).unwrap();
+    let Some(file) = snapshot.file(&uri) else {
+        return String::new();
+    };
     let content = original_file(db, file).content(db);
 
     // TODO: move this to a tracked function

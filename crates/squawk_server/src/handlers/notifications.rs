@@ -29,7 +29,9 @@ pub(crate) fn handle_did_change(state: &mut GlobalState, params: DidChangeTextDo
     let uri = params.text_document.text_document_identifier.uri;
 
     let db = state.db();
-    let file = state.file(&uri).unwrap();
+    let Some(file) = state.file(&uri) else {
+        return;
+    };
     let content = original_file(db, file).content(db);
 
     let updated_content = lsp_utils::apply_incremental_changes(content, params.content_changes);
@@ -59,4 +61,32 @@ pub(crate) fn handle_did_close(
     state.send(Message::Notification(notification));
 
     Ok(())
+}
+
+#[cfg(test)]
+mod tests {
+    use gen_lsp_types::DidChangeTextDocumentParams;
+    use serde_json::json;
+
+    use super::handle_did_change;
+    use crate::global_state::GlobalState;
+
+    #[test]
+    fn did_change_for_unopened_file() {
+        let (sender, _receiver) = crossbeam_channel::unbounded();
+        let mut state = GlobalState::new(sender);
+        let params: DidChangeTextDocumentParams = serde_json::from_value(json!({
+            "textDocument": { "uri": "file:///unopened.sql", "version": 1 },
+            "contentChanges": [{ "text": "select 1;" }]
+        }))
+        .unwrap();
+
+        handle_did_change(&mut state, params);
+
+        assert!(
+            state
+                .file(&"file:///unopened.sql".parse().unwrap())
+                .is_none()
+        );
+    }
 }

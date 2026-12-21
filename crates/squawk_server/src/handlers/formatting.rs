@@ -12,7 +12,9 @@ pub(crate) fn handle_formatting(
     params: &DocumentFormattingParams,
 ) -> Result<Option<Vec<TextEdit>>> {
     let db = snapshot.db();
-    let file = snapshot.file(&params.text_document.uri).unwrap();
+    let Some(file) = snapshot.file(&params.text_document.uri) else {
+        return Ok(None);
+    };
     let content = original_file(db, file).content(db);
     let line_ending = find_newline(content)
         .map(|(_, ending)| ending)

@@ -11,7 +11,9 @@ pub(crate) fn handle_inlay_hints(snapshot: &Snapshot, params: InlayHintParams) -
     let uri = params.text_document.uri;
 
     let db = snapshot.db();
-    let file = snapshot.file(&uri).unwrap();
+    let Some(file) = snapshot.file(&uri) else {
+        return vec![];
+    };
     let current_line_index = line_index(db, file);
 
     let hints = inlay_hints(db, file);
