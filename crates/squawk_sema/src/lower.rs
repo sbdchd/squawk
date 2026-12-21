@@ -29794,15 +29794,6 @@ impl Lowerer {
         }
         if let Some(function) = function
             && let Some(callee) = &callee
-            && let Some(element) = self
-                .overloads()
-                .missing_array_type(&self.index.functions[function], &args[..direct_args])
-        {
-            let ty = self.index.ty_name(element);
-            self.push_error(callee.syntax(), SemaError::MissingArrayType { ty });
-        }
-        if let Some(function) = function
-            && let Some(callee) = &callee
             && let Some(conflict) = self
                 .overloads()
                 .default_conflict(&self.index.functions[function], &args)
@@ -30883,6 +30874,16 @@ impl Lowerer {
         function: FunctionId,
         args: &[CallArg],
     ) -> Option<Ty> {
+        if let Some(element) = self
+            .overloads()
+            .missing_array_type(&self.index.functions[function], args)
+        {
+            let ty = self.index.ty_name(element);
+            self.push_error_at(
+                self.index.references[reference].range,
+                SemaError::MissingArrayType { ty },
+            );
+        }
         let ty = self.call_type(function, args);
         self.index.call_types.insert(reference, ty);
         let substitutions = self

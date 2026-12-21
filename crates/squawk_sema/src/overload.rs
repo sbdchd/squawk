@@ -673,7 +673,15 @@ impl<'a> Overloads<'a> {
             (Pseudo::AnyCompatibleArray, solution.compatible),
         ]
         .into_iter()
-        .filter(|(pseudo, _)| variadic == Some(*pseudo) || ret == Some(*pseudo))
+        .filter(|(pseudo, _)| {
+            variadic == Some(*pseudo)
+                || ret == Some(*pseudo)
+                || function.columns.is_some_and(|columns| {
+                    columns.range.iter().any(|id| {
+                        self.index.columns[id].ty.and_then(|ty| self.pseudo(ty)) == Some(*pseudo)
+                    })
+                })
+        })
         .find_map(|(_, element)| element.filter(|element| array_of(*element).is_none()))
     }
 

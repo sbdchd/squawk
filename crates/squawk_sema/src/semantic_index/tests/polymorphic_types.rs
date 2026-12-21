@@ -307,6 +307,69 @@ select is_ints(f(a, a)), is_int(f(a, a)) from t;
 }
 
 #[test]
+fn polymorphic_output_array_of_array() {
+    assert_snapshot!(check("
+create function dup(x anyelement, out a anyelement, out b anyarray)
+  language sql
+  as $$ select $1, array[$1] $$;
+create function tab(x anyelement) returns table (a anyelement, b anyarray)
+  language sql
+  as $$ select $1, array[$1] $$;
+create function compat(
+  x anycompatible
+) returns table (a anycompatible, b anycompatiblearray)
+  language sql
+  as $$ select $1, array[$1] $$;
+
+select (dup(array[1])).b;
+select ((array[1]).dup).b;
+
+select (tab(array[1])).b;
+select b from tab(array[1]);
+
+select (compat(array[1])).b;
+"), @"
+    error: type `int4[]` has no array type
+       ╭▸ 
+    14 │ select (dup(array[1])).b;
+       ╰╴        ━━━
+    error: type `int4[]` has no array type
+       ╭▸ 
+    15 │ select ((array[1]).dup).b;
+       ╰╴                   ━━━
+    error: type `int4[]` has no array type
+       ╭▸ 
+    17 │ select (tab(array[1])).b;
+       ╰╴        ━━━
+    error: type `int4[]` has no array type
+       ╭▸ 
+    18 │ select b from tab(array[1]);
+       ╰╴              ━━━
+    error: type `int4[]` has no array type
+       ╭▸ 
+    20 │ select (compat(array[1])).b;
+       ╰╴        ━━━━━━
+    ");
+}
+
+#[test]
+fn polymorphic_output_array_valid_elements() {
+    assert_snapshot!(check("
+create function dup(x anyelement, out a anyelement, out b anyarray)
+  language sql
+  as $$ select $1, array[$1] $$;
+create function first(x anyarray, out a anyelement, out b anyarray)
+  language sql
+  as $$ select $1[1], $1 $$;
+
+select (dup(1)).b;
+select ((1).dup).b;
+select (first(array[1])).a;
+select b from first(array[1]);
+"), @"no diagnostics");
+}
+
+#[test]
 fn polymorphic_array_of_array() {
     assert_snapshot!(check("
 create function f(variadic x anyarray) returns int language sql return 1;
