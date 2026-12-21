@@ -29,7 +29,7 @@ pub(super) fn rewrite_as_dollar_quoted_string(
     let replacement = quote_dollar_string_literal(&literal.string_value()?)?;
     actions.push(CodeAction {
         title: "Rewrite as dollar-quoted string".to_owned(),
-        edits: vec![Edit::replace(string.text_range(), replacement)],
+        edits: vec![Edit::replace(literal.syntax().text_range(), replacement)],
         kind: ActionKind::RefactorRewrite,
     });
 
@@ -50,6 +50,22 @@ mod test {
             rewrite_as_dollar_quoted_string,
             "select 'fo$0o';"),
             @"select $$foo$$;"
+        );
+    }
+
+    #[test]
+    fn rewrite_continued_string() {
+        assert_snapshot!(apply_code_action(
+            rewrite_as_dollar_quoted_string,
+            "select 'fo$0o'
+        'bar';"),
+            @"select $$foobar$$;"
+        );
+        assert_snapshot!(apply_code_action(
+            rewrite_as_dollar_quoted_string,
+            "select E'foo'
+        'ba$0r';"),
+            @"select $$foobar$$;"
         );
     }
 
