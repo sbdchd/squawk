@@ -1,13 +1,17 @@
 use squawk_syntax::ast::{self, AstNode};
 
 use crate::{
-    Linter, Rule, Violation, fixes::add_concurrently, transactions::TablesCreatedInTransaction,
+    Linter, Rule, Violation,
+    fixes::add_concurrently,
+    transactions::{TablesCreatedInTransaction, TransactionState},
 };
 
 pub(crate) fn require_concurrent_index_creation(ctx: &mut Linter, file: &ast::SourceFile) {
     let mut tables_created = TablesCreatedInTransaction::new(ctx.settings.assume_in_transaction);
+    let mut transaction = TransactionState::new(ctx.settings.assume_in_transaction);
     for stmt in file.stmts() {
         tables_created.update(&stmt);
+        transaction.update(&stmt);
         if let ast::Stmt::CreateIndex(create_index) = stmt
             && let Some(table_name) = create_index
                 .table_relation_name()
@@ -16,17 +20,23 @@ pub(crate) fn require_concurrent_index_creation(ctx: &mut Linter, file: &ast::So
             && create_index.concurrently_token().is_none()
             && !tables_created.contains(&table_name)
         {
-            let fix = create_index
-                .index_token()
-                .map(|token| add_concurrently(token.text_range().end()));
-
-            ctx.report(Violation::for_node(
-                        Rule::RequireConcurrentIndexCreation,
+            let violation = Violation::for_node(
+                Rule::RequireConcurrentIndexCreation,
                 "during normal index creation, table updates are blocked, but reads are still allowed".into(),
-                        create_index.syntax(),
-                    )
+                create_index.syntax(),
+            );
+            let violation = if transaction.inside_transaction() {
+                violation.help("create the index `concurrently` outside of a transaction")
+            } else {
+                violation
                     .help("use `concurrently` to avoid blocking writes")
-                    .fix(fix));
+                    .fix(
+                        create_index
+                            .index_token()
+                            .map(|token| add_concurrently(token.text_range().end())),
+                    )
+            };
+            ctx.report(violation);
         }
     }
 }
@@ -80,10 +90,7 @@ commit;";
         3 │ create index on existing.t (id);
           │ ━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━
           │
-          ├ help: use `concurrently` to avoid blocking writes
-          ╭╴
-        3 │ create index concurrently on existing.t (id);
-          ╰╴             ++++++++++++
+          ╰ help: create the index `concurrently` outside of a transaction
         ");
     }
 
@@ -106,6 +113,22 @@ commit;"#;
         assert_snapshot!(fix("
 CREATE INDEX ON t (a);
 "), @"CREATE INDEX concurrently ON t (a);");
+    }
+
+    #[test]
+    fn inside_transaction_err() {
+        assert_snapshot!(lint_errors("
+BEGIN;
+CREATE INDEX idx ON t (a);
+COMMIT;
+", Rule::RequireConcurrentIndexCreation), @"
+        warning[require-concurrent-index-creation]: during normal index creation, table updates are blocked, but reads are still allowed
+          ╭▸ 
+        3 │ CREATE INDEX idx ON t (a);
+          │ ━━━━━━━━━━━━━━━━━━━━━━━━━━
+          │
+          ╰ help: create the index `concurrently` outside of a transaction
+        ");
     }
 
     /// ```sql

@@ -54,7 +54,7 @@ impl BundledExtension {
         BundledExtension::Vector,
     ];
 
-    pub(crate) fn from_name(name: &str) -> Option<BundledExtension> {
+    pub fn from_name(name: &str) -> Option<BundledExtension> {
         Some(match name {
             "bloom" => BundledExtension::Bloom,
             "btree_gin" => BundledExtension::BtreeGin,
@@ -78,6 +78,10 @@ impl BundledExtension {
         })
     }
 
+    pub fn from_path(path: &str) -> Option<BundledExtension> {
+        Self::from_name(path.strip_suffix(".sql")?)
+    }
+
     pub fn from_file(file_id: FileId) -> Option<BundledExtension> {
         match file_id {
             FileId::Extension(extension) => Some(extension),
@@ -89,8 +93,7 @@ impl BundledExtension {
         FileId::Extension(self)
     }
 
-    #[cfg(test)]
-    pub(crate) fn name(self) -> &'static str {
+    pub fn name(self) -> &'static str {
         match self {
             BundledExtension::Bloom => "bloom",
             BundledExtension::BtreeGin => "btree_gin",

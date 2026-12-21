@@ -19,7 +19,9 @@ pub(crate) fn handle_code_action(
     let mut actions: Vec<CodeActionResponse> = vec![];
 
     let db = snapshot.db();
-    let file = snapshot.file(&uri).unwrap();
+    let Some(file) = snapshot.file(&uri) else {
+        return Ok(None);
+    };
     let line_index = line_index(db, file);
     if let Some(position) = lsp_utils::offset(db, file, params.range.start) {
         let ide_actions = code_actions(db, position).unwrap_or_default();

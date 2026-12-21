@@ -1,9 +1,18 @@
 use squawk_syntax::ast;
 
+pub(crate) fn builtin_type_segment(path: &ast::PathRef) -> Option<ast::PathSegmentRef> {
+    if let Some(qualifier) = path.qualifier()
+        && (qualifier.qualifier().is_some() || qualifier.segment()?.text() != "pg_catalog")
+    {
+        return None;
+    }
+    path.segment()
+}
+
 pub(crate) fn is_not_valid_int_type(ty: &ast::Type, is_invalid_name: fn(&str) -> bool) -> bool {
     ty.element_type()
         .and_then(|ty| ty.path_ref())
-        .and_then(|path| path.segment())
+        .and_then(|path| builtin_type_segment(&path))
         .is_some_and(|segment| is_invalid_name(&segment.text()))
 }
 

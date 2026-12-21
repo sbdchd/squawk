@@ -1706,3 +1706,22 @@ create function f() returns int
     ";" @ 79..80: Punctuation
     "#);
 }
+
+#[test]
+fn incomplete_statements_have_no_empty_tokens() {
+    assert_snapshot!(check_semantic_tokens_with_errors("
+listen;
+savepoint;
+prepare;
+declare;
+"), @r#"
+    "listen" @ 1..7: Keyword
+    ";" @ 7..8: Punctuation
+    "savepoint" @ 9..18: Keyword
+    ";" @ 18..19: Punctuation
+    "prepare" @ 20..27: Keyword
+    ";" @ 27..28: Punctuation
+    "declare" @ 29..36: Keyword
+    ";" @ 36..37: Punctuation
+    "#);
+}

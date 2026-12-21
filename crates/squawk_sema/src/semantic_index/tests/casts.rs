@@ -3,6 +3,97 @@ use insta::assert_snapshot;
 use super::check;
 
 #[test]
+fn treat_set_returning_contexts() {
+    assert_snapshot!(check("
+select 1 where treat(array[1] as unnest) > 0;
+
+select coalesce(treat(array[1] as unnest), 0);
+
+select case when true then treat(array[1] as unnest) end;
+"), @"
+    error: set-returning functions are not allowed in `where`
+      ╭▸ 
+    2 │ select 1 where treat(array[1] as unnest) > 0;
+      ╰╴               ━━━━━━━━━━━━━━━━━━━━━━━━━
+    error: set-returning functions are not allowed in `coalesce`
+      ╭▸ 
+    4 │ select coalesce(treat(array[1] as unnest), 0);
+      │                 ━━━━━━━━━━━━━━━━━━━━━━━━━
+      │
+      ╰ help: move the set-returning function into a `lateral` `from` item
+    error: set-returning functions are not allowed in `case`
+      ╭▸ 
+    6 │ select case when true then treat(array[1] as unnest) end;
+      │                            ━━━━━━━━━━━━━━━━━━━━━━━━━
+      │
+      ╰ help: move the set-returning function into a `lateral` `from` item
+    ");
+}
+
+#[test]
+fn treat_aggregate_contexts() {
+    assert_snapshot!(check("
+select 1 where treat(1 as sum) > 0;
+"), @"
+    error: aggregates are not allowed in `where`
+      ╭▸ 
+    2 │ select 1 where treat(1 as sum) > 0;
+      ╰╴               ━━━━━━━━━━━━━━━
+    ");
+}
+
+#[test]
+fn treat_nested_aggregates() {
+    assert_snapshot!(check("
+select treat(treat(1 as sum) as sum);
+"), @"
+    error: aggregates cannot be nested
+      ╭▸ 
+    2 │ select treat(treat(1 as sum) as sum);
+      ╰╴             ━━━━━━━━━━━━━━━
+    ");
+}
+
+#[test]
+fn treat_aggregate_contains_set_returning() {
+    assert_snapshot!(check("
+select treat(treat(array[1] as unnest) as sum);
+"), @"
+    error: aggregates cannot contain set-returning functions
+      ╭▸ 
+    2 │ select treat(treat(array[1] as unnest) as sum);
+      │              ━━━━━━━━━━━━━━━━━━━━━━━━━
+      │
+      ╰ help: move the set-returning function into a `lateral` `from` item
+    ");
+}
+
+#[test]
+fn treat_window_without_over() {
+    assert_snapshot!(check("
+select treat(1 as first_value);
+"), @"
+    error: window function `first_value` requires an `over` clause
+      ╭▸ 
+    2 │ select treat(1 as first_value);
+      │        ━━━━━━━━━━━━━━━━━━━━━━━
+      │
+      ╰ help: use function-call notation with an `over` clause
+    ");
+}
+
+#[test]
+fn treat_allowed_select_calls() {
+    assert_snapshot!(check("
+select treat(array[1] as unnest);
+
+select treat(1 as sum);
+
+select (treat(null::regclass as pg_partition_tree)).relid;
+"), @"no diagnostics");
+}
+
+#[test]
 fn builtin_implicit_casts() {
     assert_snapshot!(check("
 create function f(x bigint) returns int language sql return 1;
@@ -472,5 +563,152 @@ select array[]::point;
        │        ━━━━━━━
        │
        ╰ help: add a cast, like `array[]::int[]`
+    ");
+}
+
+#[test]
+fn internal_rejected_in_coercions_and_overloads() {
+    assert_snapshot!(check("
+select 'x'::text::internal;
+select internal('x'::text);
+
+create function f(x internal) returns int
+  language internal
+  as 'int4in';
+create function f(x int) returns int
+  language sql
+  return 1;
+select f('1');
+
+create function g(x anyelement) returns int
+  language sql
+  return 1;
+create function h(x internal) returns int
+  language sql
+  return g(x);
+"), @"
+    error: cannot cast type `text` to type `internal`
+      ╭▸ 
+    2 │ select 'x'::text::internal;
+      ╰╴       ━━━━━━━━━━━━━━━━━━━
+    error: cannot find function `internal(text)`
+      ╭▸ 
+    3 │ select internal('x'::text);
+      │        ━━━━━━━━
+      ╰╴
+    help: a function with a similar name exists
+      ╭╴
+    3 - select internal('x'::text);
+    3 + select interval('x'::text);
+      ╰╴
+    error: mismatched types for argument `$1` of `g`
+       ╭▸ 
+    18 │   return g(x);
+       │            ━
+       │
+       ├ note: expected `anyelement`, found `internal`
+       ╰ help: consider adding explicit type casts
+    ");
+}
+
+#[test]
+fn function_style_cast_record_complex_and_dot_notation() {
+    assert_snapshot!(check("
+create type pair as (
+  a int,
+  b text
+);
+create table t (a int);
+create domain d_pair as pair;
+create domain d_t as t;
+
+select text(row(1)), int4(row(1)), date(row(1));
+select record('1');
+
+select t('(1)'), pair('(1, a)');
+select ('(1)'::text).t, ('(1, a)'::text).pair;
+
+select ((1, 'a')::pair).d_pair;
+select t.d_t from t;
+select t.text, t.t from t;
+
+select ('abc').upper, ('1').int4, ('abc').nope;
+"), @"
+    error: cannot find function `text(record)`
+       ╭▸ 
+    10 │ select text(row(1)), int4(row(1)), date(row(1));
+       │        ━━━━
+       │
+       ├ note: `text(bool)` expects `bool` for argument `$1`, found `record`
+       ├ note: `text(bpchar)` expects `bpchar` for argument `$1`, found `record`
+       ├ note: `text(inet)` expects `inet` for argument `$1`, found `record`
+       ├ note: `text(name)` expects `name` for argument `$1`, found `record`
+       ├ note: `text(xml)` expects `xml` for argument `$1`, found `record`
+       ├ note: and 1 other candidate
+       ╰ help: consider adding explicit type casts
+    error: cannot find function `int4(record)`
+       ╭▸ 
+    10 │ select text(row(1)), int4(row(1)), date(row(1));
+       │                      ━━━━
+       │
+       ├ note: `int4(float8)` expects `float8` for argument `$1`, found `record`
+       ├ note: `int4(jsonb)` expects `jsonb` for argument `$1`, found `record`
+       ├ note: `int4(numeric)` expects `numeric` for argument `$1`, found `record`
+       ├ note: `int4(float4)` expects `float4` for argument `$1`, found `record`
+       ├ note: `int4(int2)` expects `int2` for argument `$1`, found `record`
+       ├ note: and 5 other candidates
+       ╰ help: consider adding explicit type casts
+    error: cannot find function `date(record)`
+       ╭▸ 
+    10 │ select text(row(1)), int4(row(1)), date(row(1));
+       │                                    ━━━━
+       │
+       ├ note: `date(timestamptz)` expects `timestamptz` for argument `$1`, found `record`
+       ├ note: `date(timestamp)` expects `timestamp` for argument `$1`, found `record`
+       ╰ help: consider adding explicit type casts
+    error: cannot find function `record(unknown)`
+       ╭▸ 
+    11 │ select record('1');
+       │        ━━━━━━
+       │
+       ╰ help: consider adding explicit type casts
+    error: cannot find function `t(unknown)`
+       ╭▸ 
+    13 │ select t('(1)'), pair('(1, a)');
+       │        ━
+       │
+       ╰ help: consider adding explicit type casts
+    error: cannot find function `pair(unknown)`
+       ╭▸ 
+    13 │ select t('(1)'), pair('(1, a)');
+       │                  ━━━━
+       │
+       ╰ help: consider adding explicit type casts
+    error: no field `t` on type `text`
+       ╭▸ 
+    14 │ select ('(1)'::text).t, ('(1, a)'::text).pair;
+       ╰╴                     ━
+    error: no field `pair` on type `text`
+       ╭▸ 
+    14 │ select ('(1)'::text).t, ('(1, a)'::text).pair;
+       ╰╴                                         ━━━━
+    error: cannot find column `t.text`
+       ╭▸ 
+    18 │ select t.text, t.t from t;
+       ╰╴         ━━━━
+    error: cannot find column `t.t`
+       ╭▸ 
+    18 │ select t.text, t.t from t;
+       │                  ━
+       ╰╴
+    help: a column with a similar name exists
+       ╭╴
+    18 - select t.text, t.t from t;
+    18 + select t.text, t.a from t;
+       ╰╴
+    error: no field `nope` on type `unknown`
+       ╭▸ 
+    20 │ select ('abc').upper, ('1').int4, ('abc').nope;
+       ╰╴                                          ━━━━
     ");
 }

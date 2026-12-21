@@ -4,7 +4,7 @@ use crate::array_build::build;
 use crate::array_grammar::array_literal;
 use crate::input_error::InputError;
 use crate::parser::{Parser, lex};
-use crate::token::delimiter_kind;
+use crate::token::{Dialect, delimiter_kind};
 use crate::value::Value;
 
 #[derive(Debug, Clone, PartialEq, Eq)]
@@ -20,7 +20,12 @@ pub fn parse_array(text: &str, delimiter: char) -> ArrayEvents<'_> {
     let Some(delim) = delimiter_kind(delimiter) else {
         return ArrayEvents::new();
     };
-    let tokens = lex(text, Some(delimiter));
+    let tokens = lex(
+        text,
+        Dialect::Array {
+            delimiter: Some(delimiter),
+        },
+    );
     let mut p = Parser::new(&tokens);
     array_literal(&mut p, delim);
     build(text, &tokens, &p.finish())
@@ -35,12 +40,17 @@ mod tests {
     use crate::array_grammar::array_literal;
     use crate::parser::{Parser, lex};
     use crate::test_render::render;
-    use crate::token::delimiter_kind;
+    use crate::token::{Dialect, delimiter_kind};
 
     #[track_caller]
     fn array_with(text: &str, delimiter: char) -> String {
         let delim = delimiter_kind(delimiter).unwrap();
-        let tokens = lex(text, Some(delimiter));
+        let tokens = lex(
+            text,
+            Dialect::Array {
+                delimiter: Some(delimiter),
+            },
+        );
         let mut p = Parser::new(&tokens);
         array_literal(&mut p, delim);
         let events = p.finish();
@@ -746,6 +756,32 @@ mod tests {
           ╭▸ 
         1 │ {a"b"}
           ╰╴  ━━━
+        "#);
+        assert_snapshot!(array(r#"{"a""b"}"#), @r#"
+        ARRAY
+          L_CURLY "{"
+          BAD_ELEMENT
+            QUOTED "\"a\""
+            QUOTED "\"b\""
+          R_CURLY "}"
+        ---
+        error: ArrayIncorrectlyQuoted
+          ╭▸ 
+        1 │ {"a""b"}
+          ╰╴    ━━━
+        "#);
+        assert_snapshot!(array(r#"{""""}"#), @r#"
+        ARRAY
+          L_CURLY "{"
+          BAD_ELEMENT
+            QUOTED "\"\""
+            QUOTED "\"\""
+          R_CURLY "}"
+        ---
+        error: ArrayIncorrectlyQuoted
+          ╭▸ 
+        1 │ {""""}
+          ╰╴   ━━
         "#);
         assert_snapshot!(array(r#"{"a"b"c"d,e}"#), @r#"
         ARRAY

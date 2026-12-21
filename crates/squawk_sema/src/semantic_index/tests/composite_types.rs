@@ -762,3 +762,29 @@ select coalesce(p, '(1,t)') from t;
        ╰ help: cast the literal to the composite type
     ");
 }
+
+#[test]
+fn composite_array_and_record_array_coercion() {
+    assert_snapshot!(check("
+create type comp as (
+  a int
+);
+create function takes_records(x record[]) returns int
+  language sql
+  return 1;
+create function takes_comps(x comp[]) returns int
+  language sql
+  return 1;
+
+select takes_records(array[row(1)::comp]);
+select takes_comps(array[row(1)]);
+"), @"
+    error: mismatched types for argument `$1` of `takes_comps`
+       ╭▸ 
+    13 │ select takes_comps(array[row(1)]);
+       │                    ━━━━━━━━━━━━━
+       │
+       ├ note: expected `comp[]`, found `record[]`
+       ╰ help: consider adding explicit type casts
+    ");
+}

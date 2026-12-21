@@ -95,6 +95,15 @@ alter role e with login;
 }
 
 #[test]
+fn rename_role_to_keyword() {
+    assert_snapshot!(check("
+create role r;
+alter role r rename to admin;
+drop role admin;
+"), @"no diagnostics");
+}
+
+#[test]
 fn drop_role() {
     assert_snapshot!(check("
 create role a;

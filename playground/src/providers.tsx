@@ -1,5 +1,5 @@
 import * as monaco from "monaco-editor"
-import { currentUri, getBuiltinsModel } from "./models"
+import { currentUri, getBuiltinsModel, getExtensionModel } from "./models"
 import {
   code_actions,
   completion,
@@ -24,7 +24,9 @@ export async function provideInlayHints(
 ): Promise<monaco.languages.InlayHintList> {
   const content = model.getValue()
   const version = model.getVersionId()
-  if (!content) return { hints: [], dispose: () => {} }
+  if (!content) {
+    return { hints: [], dispose: () => {} }
+  }
 
   try {
     const wasmHints = inlay_hints(content, version)
@@ -53,7 +55,9 @@ export async function provideDocumentSymbols(
 ): Promise<monaco.languages.DocumentSymbol[]> {
   const content = model.getValue()
   const version = model.getVersionId()
-  if (!content) return []
+  if (!content) {
+    return []
+  }
 
   try {
     const symbols = document_symbols(content, version)
@@ -108,7 +112,9 @@ export function ideCodeActions(
 ): monaco.languages.CodeAction[] {
   const content = model.getValue()
   const version = model.getVersionId()
-  if (!content) return []
+  if (!content) {
+    return []
+  }
 
   try {
     const actions = code_actions(
@@ -118,7 +124,9 @@ export function ideCodeActions(
       range.startColumn - 1,
     )
 
-    if (!actions) return []
+    if (!actions) {
+      return []
+    }
 
     return actions.map((action) => ({
       title: action.title,
@@ -151,7 +159,9 @@ export async function provideHover(
 ): Promise<monaco.languages.Hover | null> {
   const content = model.getValue()
   const version = model.getVersionId()
-  if (!content) return null
+  if (!content) {
+    return null
+  }
 
   try {
     const result = hover(
@@ -161,7 +171,9 @@ export async function provideHover(
       position.column - 1,
     )
 
-    if (!result) return null
+    if (!result) {
+      return null
+    }
 
     const contents: monaco.IMarkdownString[] = [
       {
@@ -192,7 +204,9 @@ export async function provideDefinition(
 ): Promise<Array<monaco.languages.Location> | null> {
   const content = model.getValue()
   const version = model.getVersionId()
-  if (!content) return null
+  if (!content) {
+    return null
+  }
 
   try {
     const results = goto_definition(
@@ -202,9 +216,11 @@ export async function provideDefinition(
       position.column - 1,
     )
 
-    if (!results) return null
+    if (!results) {
+      return null
+    }
 
-    return results.map(toLocation)
+    return results.map(toLocation).filter((loc) => loc != null)
   } catch (e) {
     console.error("Error in provideDefinition:", e)
     return null
@@ -217,7 +233,9 @@ export async function provideTypeDefinition(
 ): Promise<monaco.languages.Location | null> {
   const content = model.getValue()
   const version = model.getVersionId()
-  if (!content) return null
+  if (!content) {
+    return null
+  }
 
   try {
     const result = goto_type_definition(
@@ -227,7 +245,9 @@ export async function provideTypeDefinition(
       position.column - 1,
     )
 
-    if (!result) return null
+    if (!result) {
+      return null
+    }
 
     return toLocation(result)
   } catch (e) {
@@ -236,8 +256,20 @@ export async function provideTypeDefinition(
   }
 }
 
-function toLocation(result: LocationRange): monaco.languages.Location {
-  const uri = result.file === "current" ? currentUri : getBuiltinsModel().uri
+function toLocation(result: LocationRange): monaco.languages.Location | null {
+  let uri: monaco.Uri
+  if (result.file === "current") {
+    uri = currentUri
+  } else if (result.file === "builtins") {
+    uri = getBuiltinsModel().uri
+  } else {
+    const name = result.file.slice("extension:".length)
+    const model = getExtensionModel(name)
+    if (!model) {
+      return null
+    }
+    uri = model.uri
+  }
   return {
     uri,
     range: {
@@ -255,7 +287,9 @@ export async function provideReferences(
 ): Promise<monaco.languages.Location[]> {
   const content = model.getValue()
   const version = model.getVersionId()
-  if (!content) return []
+  if (!content) {
+    return []
+  }
 
   try {
     const results = find_references(
@@ -286,7 +320,9 @@ export async function provideSelectionRanges(
 ): Promise<monaco.languages.SelectionRange[][]> {
   const content = model.getValue()
   const version = model.getVersionId()
-  if (!content) return []
+  if (!content) {
+    return []
+  }
 
   try {
     const wasmPositions = positions.map((pos) => ({
@@ -317,7 +353,9 @@ export async function provideFoldingRanges(
 ): Promise<monaco.languages.FoldingRange[]> {
   const content = model.getValue()
   const version = model.getVersionId()
-  if (!content) return []
+  if (!content) {
+    return []
+  }
 
   try {
     const wasmRanges = folding_ranges(content, version)
@@ -368,10 +406,14 @@ export const semanticTokensProvider: monaco.languages.DocumentSemanticTokensProv
       await wasmReady()
       // TODO: figure out if we can make this faster, it currently takes like
       // 10+ seconds on the builtins.sql
-      if (model.getLineCount() > 2000) return null
+      if (model.getLineCount() > 2000) {
+        return null
+      }
       const content = model.getValue()
       const version = model.getVersionId()
-      if (!content) return null
+      if (!content) {
+        return null
+      }
 
       try {
         const data = semantic_tokens(content, version)
@@ -391,9 +433,13 @@ export const formattedSemanticTokensProvider: monaco.languages.DocumentSemanticT
     },
     async provideDocumentSemanticTokens(model) {
       await wasmReady()
-      if (model.getLineCount() > 2000) return null
+      if (model.getLineCount() > 2000) {
+        return null
+      }
       const content = model.getValue()
-      if (!content) return null
+      if (!content) {
+        return null
+      }
 
       try {
         const data = formatted_semantic_tokens(content)
@@ -412,7 +458,9 @@ export async function provideCompletionItems(
 ): Promise<monaco.languages.CompletionList> {
   const content = model.getValue()
   const version = model.getVersionId()
-  if (!content) return { suggestions: [] }
+  if (!content) {
+    return { suggestions: [] }
+  }
 
   try {
     const items = completion(

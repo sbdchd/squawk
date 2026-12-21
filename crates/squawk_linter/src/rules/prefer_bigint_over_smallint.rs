@@ -119,6 +119,17 @@ create table users (
     }
 
     #[test]
+    fn user_defined_smallint_ok() {
+        let sql = r#"
+create table t (
+  a app.smallint,
+  b app.int2
+);
+        "#;
+        lint_ok(sql, Rule::PreferBigintOverSmallint);
+    }
+
+    #[test]
     fn ok() {
         let sql = r#"
 create table users (

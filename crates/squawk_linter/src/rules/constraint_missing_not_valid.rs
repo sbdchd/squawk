@@ -1,9 +1,17 @@
 use rustc_hash::FxHashSet;
+use smallvec::SmallVec;
 
-use squawk_syntax::ast::{self, AstNode, NameLike};
+use squawk_syntax::ast::{self, AstNode};
 
+use crate::name::{Name, path_name};
 use crate::transactions::{TablesCreatedInTransaction, TransactionControl, TransactionState};
 use crate::{Linter, Rule, Violation};
+
+#[derive(Debug, PartialEq, Eq, Hash)]
+struct TableConstraint {
+    table: SmallVec<[Name; 2]>,
+    constraint: Name,
+}
 
 fn not_valid_validate_in_transaction(
     ctx: &mut Linter,
@@ -11,13 +19,22 @@ fn not_valid_validate_in_transaction(
     file: &ast::SourceFile,
 ) {
     let mut transaction = TransactionState::new(assume_in_transaction);
-    let mut not_valid_names: FxHashSet<String> = FxHashSet::default();
+    let mut tables_created = TablesCreatedInTransaction::new(assume_in_transaction);
+    let mut not_valid_constraints: FxHashSet<TableConstraint> = FxHashSet::default();
     for stmt in file.stmts() {
+        tables_created.update(&stmt);
         if let Some(TransactionControl::End { .. }) = transaction.update(&stmt) {
-            not_valid_names.clear();
+            not_valid_constraints.clear();
         }
         let inside_transaction = transaction.inside_transaction();
-        if let ast::Stmt::AlterTable(alter_table) = stmt {
+        if let ast::Stmt::AlterTable(alter_table) = stmt
+            && let Some(table) = alter_table
+                .table_relation_name()
+                .and_then(|relation| relation.table_name_ref())
+                .and_then(|table| table.path_ref())
+            && !tables_created.contains(&table)
+        {
+            let table_name = path_name(table.segments());
             for action in alter_table.actions() {
                 match action {
                     ast::AlterTableAction::ValidateConstraint(validate_constraint) => {
@@ -26,7 +43,10 @@ fn not_valid_validate_in_transaction(
                             .and_then(|constraint| constraint.path_ref())
                             .and_then(|path| path.segment())
                             && inside_transaction
-                            && not_valid_names.contains(constraint_name.text().as_ref())
+                            && not_valid_constraints.contains(&TableConstraint {
+                                table: table_name.clone(),
+                                constraint: Name::from_node(&constraint_name),
+                            })
                         {
                             ctx.report(
                                     Violation::for_node(
@@ -41,7 +61,10 @@ fn not_valid_validate_in_transaction(
                             && constraint.is_not_valid()
                             && let Some(constraint_name) = constraint.constraint_name()
                         {
-                            not_valid_names.insert(constraint_name.text().into_owned());
+                            not_valid_constraints.insert(TableConstraint {
+                                table: table_name.clone(),
+                                constraint: Name::from_node(&constraint_name),
+                            });
                         }
                     }
                     _ => (),
@@ -49,7 +72,7 @@ fn not_valid_validate_in_transaction(
             }
         }
         if !inside_transaction {
-            not_valid_names.clear();
+            not_valid_constraints.clear();
         }
     }
 }
@@ -336,6 +359,47 @@ ALTER TABLE "app_email" VALIDATE CONSTRAINT "fk_user";
 COMMIT;
         "#;
         assert_snapshot!(lint_errors(sql, Rule::ConstraintMissingNotValid));
+    }
+
+    #[test]
+    fn not_valid_validate_different_table_ok() {
+        let sql = r#"
+BEGIN;
+ALTER TABLE t1 ADD CONSTRAINT c CHECK (id > 0) NOT VALID;
+ALTER TABLE t2 VALIDATE CONSTRAINT c;
+COMMIT;
+        "#;
+        lint_ok(sql, Rule::ConstraintMissingNotValid);
+    }
+
+    #[test]
+    fn not_valid_validate_new_table_ok() {
+        let sql = r#"
+BEGIN;
+CREATE TABLE t (id int);
+ALTER TABLE t ADD CONSTRAINT c CHECK (id > 0) NOT VALID;
+ALTER TABLE t VALIDATE CONSTRAINT c;
+COMMIT;
+        "#;
+        lint_ok(sql, Rule::ConstraintMissingNotValid);
+    }
+
+    #[test]
+    fn not_valid_validate_schema_qualified_err() {
+        let sql = r#"
+BEGIN;
+ALTER TABLE public.t ADD CONSTRAINT "C" CHECK (id > 0) NOT VALID;
+ALTER TABLE t VALIDATE CONSTRAINT "C";
+COMMIT;
+        "#;
+        assert_snapshot!(lint_errors(sql, Rule::ConstraintMissingNotValid), @r#"
+        warning[constraint-missing-not-valid]: using `not valid` and `validate constraint` in the same transaction will block all reads while the constraint is validated
+          ╭▸ 
+        4 │ ALTER TABLE t VALIDATE CONSTRAINT "C";
+          │               ━━━━━━━━━━━━━━━━━━━━━━━
+          │
+          ╰ help: add constraint as `not valid` in one transaction and `validate constraint` in a separate transaction
+        "#);
     }
 
     #[test]

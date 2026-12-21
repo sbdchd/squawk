@@ -3,12 +3,13 @@ use std::fmt::Write as _;
 
 use log::info;
 use serde::{Deserialize, Serialize};
-use squawk_ide::builtins::builtins_file;
-use squawk_ide::db::{self, Database, File, original_file};
+use squawk_ide::db::{self, Database, original_file};
+use squawk_ide::find_references::{Declarations, find_references};
 use squawk_ide::folding_ranges::{FoldKind, folding_ranges};
 use squawk_ide::semantic_tokens::{SemanticTokenType, semantic_tokens};
 use squawk_line_index::{LineIndex, find_newline};
 use squawk_rowan::{TextRange, TextSize};
+use squawk_sema::extensions::BundledExtension;
 use squawk_sema::file::{FileId, FileIndex, InFile};
 use squawk_syntax::ast::AstNode;
 use wasm_bindgen::prelude::*;
@@ -155,6 +156,9 @@ fn encode_semantic_tokens(db: &Database, file: FileId) -> Vec<u32> {
         for mut text_range in line_index.lines(token.range) {
             if let Some((index, _)) = find_newline(&content[text_range]) {
                 text_range = TextRange::at(text_range.start(), TextSize::try_from(index).unwrap());
+            }
+            if text_range.is_empty() {
+                continue;
             }
             let start_lc = line_index.line_col(text_range.start());
             let end_lc = line_index.line_col(text_range.end());
@@ -448,9 +452,7 @@ impl SquawkDatabase {
 
     pub fn find_references(&self, line: u32, col: u32) -> Result<JsValue, Error> {
         let position = self.position(line, col)?;
-        self.locations(squawk_ide::find_references::find_references(
-            &self.db, position,
-        ))
+        self.locations(find_references(&self.db, position, Declarations::Include))
     }
 
     pub fn document_symbols(&self) -> Result<JsValue, Error> {
@@ -653,6 +655,10 @@ impl SquawkDatabase {
         serde_wasm_bindgen::to_value(&legend).map_err(into_error)
     }
 
+    pub fn extension_sql(name: &str) -> Option<String> {
+        BundledExtension::from_name(name).map(|extension| extension.sql().to_string())
+    }
+
     pub fn completion(&self, line: u32, col: u32) -> Result<JsValue, Error> {
         let position = self.position(line, col)?;
         let items = squawk_ide::completion::completion(&self.db, position);
@@ -691,12 +697,11 @@ impl SquawkDatabase {
     }
 }
 
-fn file_string(db: &Database, file: File) -> &'static str {
-    // TODO: this will need to change when we add extension support
-    if file == builtins_file(db) {
-        "builtins"
-    } else {
-        "current"
+fn file_string(file_id: FileId) -> Cow<'static, str> {
+    match file_id {
+        FileId::Builtins => Cow::Borrowed("builtins"),
+        FileId::Extension(extension) => Cow::Owned(format!("extension:{}", extension.name())),
+        FileId::File(_) | FileId::Completion { .. } => Cow::Borrowed("current"),
     }
 }
 
@@ -705,7 +710,6 @@ fn into_error<E: std::fmt::Display>(err: E) -> Error {
 }
 
 fn location_range(db: &Database, loc: InFile<TextRange>) -> LocationRange {
-    let file = original_file(db, loc.file_id);
     let line_index = db::line_index(db, loc.file_id);
     let start = line_index.line_col(loc.value.start());
     let end = line_index.line_col(loc.value.end());
@@ -717,7 +721,7 @@ fn location_range(db: &Database, loc: InFile<TextRange>) -> LocationRange {
         .unwrap();
 
     LocationRange {
-        file: file_string(db, file).to_string(),
+        file: file_string(loc.file_id).into_owned(),
         start_line: start_wide.line,
         start_column: start_wide.col,
         end_line: end_wide.line,
@@ -732,16 +736,22 @@ fn position_to_offset(
     col: u32,
 ) -> Result<InFile<squawk_rowan::TextSize>, Error> {
     let line_index = db::line_index(db, file);
-    let wide_pos = squawk_line_index::WideLineCol { line, col };
-
-    let pos = line_index
-        .to_utf8(squawk_line_index::WideEncoding::Utf16, wide_pos)
+    let offset = utf16_position_offset(line_index, line, col)
         .ok_or_else(|| Error::new("Invalid position"))?;
-
-    let offset = line_index
-        .offset(pos)
-        .ok_or_else(|| Error::new("Invalid position offset"))?;
     Ok(InFile::new(file, offset))
+}
+
+fn utf16_position_offset(line_index: &LineIndex, line: u32, col: u32) -> Option<TextSize> {
+    let line_range = line_index.line(line)?;
+    let col = line_index
+        .to_utf8(
+            squawk_line_index::WideEncoding::Utf16,
+            squawk_line_index::WideLineCol { line, col },
+        )
+        .map_or(line_range.len(), |line_col| TextSize::from(line_col.col));
+    let offset = line_range.start() + col.min(line_range.len());
+    line_index.try_line_col(offset)?;
+    Some(offset)
 }
 
 fn convert_document_symbol(
@@ -1001,4 +1011,67 @@ struct WasmCompletionItem {
 struct Position {
     line: u32,
     column: u32,
+}
+
+#[cfg(test)]
+mod tests {
+    use squawk_ide::db::Database;
+    use squawk_line_index::{LineIndex, UniversalNewlines};
+    use squawk_rowan::TextSize;
+    use squawk_sema::file::InFile;
+
+    use super::{SquawkDatabase, location_range, utf16_position_offset};
+
+    #[test]
+    fn position_inside_surrogate_pair() {
+        let line_index = LineIndex::new("select '🦀';");
+        assert_eq!(
+            utf16_position_offset(&line_index, 0, 8),
+            Some(TextSize::new(8))
+        );
+        assert_eq!(utf16_position_offset(&line_index, 0, 9), None);
+        assert_eq!(
+            utf16_position_offset(&line_index, 0, 10),
+            Some(TextSize::new(12))
+        );
+    }
+
+    #[test]
+    fn position_past_end_of_line() {
+        let line_index = LineIndex::new("select 1;\nselect 2;");
+        assert_eq!(
+            utf16_position_offset(&line_index, 0, 100),
+            Some(TextSize::new(10))
+        );
+        assert_eq!(
+            utf16_position_offset(&line_index, 1, 100),
+            Some(TextSize::new(19))
+        );
+        assert_eq!(utf16_position_offset(&line_index, 2, 0), None);
+    }
+
+    #[test]
+    fn goto_definition_extension_function() {
+        let mut db = Database::default();
+        let sql = "create extension h3;\nselect h3_get_num_cells(5);\n";
+        let file = db.add_file(sql.into());
+        let offset = TextSize::try_from(sql.find("h3_get_num_cells").unwrap()).unwrap();
+        let locations =
+            squawk_ide::goto_definition::goto_definition(&db, InFile::new(file, offset));
+        let [loc] = locations.as_slice() else {
+            panic!("expected single definition, got {locations:?}");
+        };
+        let range = location_range(&db, *loc);
+        assert_eq!(range.file, "extension:h3");
+        let ext_sql = SquawkDatabase::extension_sql("h3").unwrap();
+        let line = ext_sql
+            .universal_newlines()
+            .nth(range.start_line as usize)
+            .unwrap();
+        assert!(
+            line.as_str().contains("h3_get_num_cells"),
+            "got line: {}",
+            line.as_str()
+        );
+    }
 }

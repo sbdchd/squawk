@@ -2,6 +2,7 @@ use gen_lsp_types::{
     DocumentDiagnosticParams, DocumentDiagnosticReport, FullDocumentDiagnosticReport,
     RelatedFullDocumentDiagnosticReport,
 };
+use squawk_ide::builtins::is_stub_url;
 
 use crate::global_state::Snapshot;
 
@@ -13,7 +14,7 @@ pub(crate) fn handle_document_diagnostic(
 
     let diagnostics = snapshot
         .file(&uri)
-        .filter(|_| !snapshot.is_builtins(&uri))
+        .filter(|_| !is_stub_url(&uri))
         .map(|file| crate::lint::lint(snapshot.db(), file))
         .unwrap_or_default();
 

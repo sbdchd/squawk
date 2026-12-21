@@ -148,6 +148,42 @@ select x, y from t, unnest(ps);
 }
 
 #[test]
+fn single_output_record_requires_column_def_list() {
+    assert_snapshot!(check("
+create function f(out y record)
+  language sql
+  as $$ select 1, null::text $$;
+
+select a, b from f() as r (a int, b text);
+
+select * from f();
+"), @"
+    error: a column definition list is required for functions returning `record`
+      ╭▸ 
+    8 │ select * from f();
+      ╰╴              ━━━
+    ");
+}
+
+#[test]
+fn functional_projection_sources() {
+    assert_snapshot!(check("
+create type pair as (
+  a int,
+  b text
+);
+create function dup(x anyelement, out a anyelement, out b anyarray)
+  language sql
+  as $$ select $1, array[$1] $$;
+
+select a from a(null::pair);
+select a from a(dup(1));
+select t.v from a(dup(1)) t (v);
+select b from rows from (b(dup(1)));
+"), @"no diagnostics");
+}
+
+#[test]
 fn record_function_requires_column_def_list() {
     assert_snapshot!(check("
 create function f() returns record language sql as 'select 1, null::text';
@@ -632,4 +668,48 @@ select c.c from rows from (cast((table u) as int));
 
 select unnest.ordinality from rows from (unnest(array[1])) with ordinality;
 "), @"no diagnostics");
+}
+
+#[test]
+fn from_expr_rows_from_composite_and_record_array_casts() {
+    assert_snapshot!(check("
+create type pair as (
+  a int,
+  b text
+);
+create domain d_pair as pair;
+create table ptab (p pair);
+create function id(x anyelement) returns anyelement
+  language sql
+  return x;
+
+select (t.id).a from cast(row(1, 'a') as pair) as t;
+select (t.id).a from ptab, coalesce(p, p) as t;
+select (t.id).a from ptab, d_pair(p) as t;
+select (t.id).a from rows from (cast(row(1, 'a') as pair)) as t;
+select (t.id).a from ptab, rows from (coalesce(p, p)) as t;
+
+select relid from treat(null::regclass as pg_partition_tree);
+select relid from rows from (treat(null::regclass as pg_partition_tree));
+select * from treat(null::regclass as pg_partition_tree) as t (a int);
+
+select t.f1, t.nope from cast(row(1, 'a') as record) as t;
+select * from cast(generate_series(1, 2) as int);
+
+select (a::record[])[1].a from (select array[(1, 'x')::pair] as a) s;
+select * from (select array[(1, 'x')::pair] as a) s, unnest(a::record[]) as u;
+"), @"
+    error: a column definition list is redundant for a function with `out` parameters
+       ╭▸ 
+    20 │ select * from treat(null::regclass as pg_partition_tree) as t (a int);
+       ╰╴                                                              ━━━━━━━
+    error: cannot find column `t.nope`
+       ╭▸ 
+    22 │ select t.f1, t.nope from cast(row(1, 'a') as record) as t;
+       ╰╴               ━━━━
+    error: set-returning functions must appear at the top level of `from`
+       ╭▸ 
+    23 │ select * from cast(generate_series(1, 2) as int);
+       ╰╴                   ━━━━━━━━━━━━━━━━━━━━━
+    ");
 }

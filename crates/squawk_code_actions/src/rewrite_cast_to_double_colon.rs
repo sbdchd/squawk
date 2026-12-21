@@ -35,7 +35,11 @@ pub(super) fn rewrite_cast_to_double_colon(
     let expr_text = expr.syntax().text();
     let type_text = explicit_cast_type(&cast_expr)?;
 
-    let replacement = format!("{expr_text}::{type_text}");
+    let replacement = if expr.binds_tighter_than_cast() {
+        format!("{expr_text}::{type_text}")
+    } else {
+        format!("({expr_text})::{type_text}")
+    };
 
     actions.push(CodeAction {
         title: "Rewrite as cast operator `::`".to_owned(),
@@ -60,6 +64,15 @@ mod test {
             rewrite_cast_to_double_colon,
             "select ca$0st(foo as text) from t;"),
             @"select foo::text from t;"
+        );
+    }
+
+    #[test]
+    fn rewrite_cast_to_double_colon_prefix_expression() {
+        assert_snapshot!(apply_code_action(
+            rewrite_cast_to_double_colon,
+            "select ca$0st(not a as text);"),
+            @"select (not a)::text;"
         );
     }
 
@@ -95,7 +108,7 @@ mod test {
         assert_snapshot!(apply_code_action(
             rewrite_cast_to_double_colon,
             "select ca$0st(1 + 2 as bigint) from t;"),
-            @"select 1 + 2::bigint from t;"
+            @"select (1 + 2)::bigint from t;"
         );
     }
 

@@ -18982,7 +18982,7 @@ fn build_cast_expr<'a>(ctx: &Ctx, cast_expr: &ast::CastExpr) -> Doc<'a> {
         if let Some(qualifier) = cast_expr.interval_qualifier() {
             doc = doc
                 .append(space_before(qualifier.syntax()))
-                .append(build_interval_qualifier(&qualifier));
+                .append(build_interval_qualifier(ctx, &qualifier));
         }
     }
     doc
@@ -19948,6 +19948,7 @@ fn build_type<'a>(ctx: &Ctx, ty: &ast::Type) -> Doc<'a> {
                     .append(Doc::text("interval"));
             }
             doc = doc.append(build_type_precision(
+                ctx,
                 interval_type.l_paren_token(),
                 interval_type.literal(),
                 interval_type.r_paren_token(),
@@ -19955,7 +19956,7 @@ fn build_type<'a>(ctx: &Ctx, ty: &ast::Type) -> Doc<'a> {
             if let Some(qualifier) = interval_type.interval_qualifier() {
                 doc = doc
                     .append(space_before(qualifier.syntax()))
-                    .append(build_interval_qualifier(&qualifier));
+                    .append(build_interval_qualifier(ctx, &qualifier));
             }
             doc
         }
@@ -19980,6 +19981,7 @@ fn build_type<'a>(ctx: &Ctx, ty: &ast::Type) -> Doc<'a> {
                     .append(Doc::text("time"));
             }
             doc.append(build_type_precision(
+                ctx,
                 time_type.l_paren_token(),
                 time_type.literal(),
                 time_type.r_paren_token(),
@@ -19994,6 +19996,7 @@ fn build_type<'a>(ctx: &Ctx, ty: &ast::Type) -> Doc<'a> {
                     .append(Doc::text("timestamp"));
             }
             doc.append(build_type_precision(
+                ctx,
                 timestamp_type.l_paren_token(),
                 timestamp_type.literal(),
                 timestamp_type.r_paren_token(),
@@ -20004,16 +20007,38 @@ fn build_type<'a>(ctx: &Ctx, ty: &ast::Type) -> Doc<'a> {
 }
 
 fn build_array_bound<'a>(ctx: &Ctx, bound: &ast::ArrayBound) -> Doc<'a> {
-    let mut doc = Doc::text("[");
-    if let Some(expr) = bound.expr() {
-        doc = doc
-            .append(leading_comments(expr.syntax()))
-            .append(build_expr(ctx, &expr));
+    let body = bound
+        .expr()
+        .map(|expr| leading_comments(expr.syntax()).append(build_expr(ctx, &expr)));
+    build_type_modifier_body(ctx, "[", body, bound.r_brack_token(), "]")
+}
+
+fn build_type_modifier_body<'a>(
+    ctx: &Ctx,
+    open: &'static str,
+    body: Option<Doc<'a>>,
+    r_delimiter: Option<SyntaxToken>,
+    close: &'static str,
+) -> Doc<'a> {
+    if let Some(r_delimiter) = r_delimiter
+        && has_comment_inside(&r_delimiter)
+    {
+        return Doc::text(open)
+            .append(wrap_body_or_empty(ctx, body, Some(r_delimiter)))
+            .append(Doc::text(close))
+            .group();
     }
-    if let Some(r_brack) = bound.r_brack_token() {
-        doc = doc.append(comments_before(&r_brack));
-    }
-    doc.append(Doc::text("]"))
+    Doc::text(open)
+        .append(body.unwrap_or_else(Doc::nil))
+        .append(Doc::text(close))
+}
+
+fn has_comment_inside(r_delimiter: &SyntaxToken) -> bool {
+    r_delimiter
+        .parent()
+        .into_iter()
+        .flat_map(|parent| parent.descendants_with_tokens())
+        .any(|el| el.kind() == SyntaxKind::COMMENT)
 }
 
 fn build_keyword_type<'a>(ctx: &Ctx, node: &SyntaxNode, arg_list: Option<ast::ArgList>) -> Doc<'a> {
@@ -20032,30 +20057,29 @@ fn build_type_args<'a>(ctx: &Ctx, arg_list: Option<ast::ArgList>) -> Doc<'a> {
     let Some(arg_list) = arg_list else {
         return Doc::nil();
     };
-    let args: Vec<Doc<'a>> = arg_list
-        .args()
-        .map(|arg| {
-            let mut doc = leading_comments(arg.syntax());
-            if let Some(expr) = arg.expr() {
-                doc = doc.append(build_expr(ctx, &expr));
-            }
-            doc.append(trailing_comments(arg.syntax()))
-        })
-        .collect();
-    let mut doc = Doc::text("(");
-    if args.is_empty() {
-        if let Some(r_paren) = arg_list.r_paren_token() {
-            doc = doc.append(comments_before(&r_paren));
-        }
-    } else {
-        doc = doc.append(Doc::list(
-            Itertools::intersperse(args.into_iter(), Doc::text(",").append(Doc::space())).collect(),
-        ));
+    let r_paren = arg_list.r_paren_token();
+    if let Some(r_paren) = &r_paren
+        && has_comment_inside(r_paren)
+    {
+        let body = build_comma_separated_nodes(arg_list.args(), |arg| {
+            arg.expr()
+                .map_or_else(Doc::nil, |expr| build_expr(ctx, &expr))
+        });
+        return build_type_modifier_body(ctx, "(", body, Some(r_paren.clone()), ")");
     }
-    doc.append(Doc::text(")"))
+    let args = arg_list.args().map(|arg| {
+        arg.expr()
+            .map_or_else(Doc::nil, |expr| build_expr(ctx, &expr))
+    });
+    Doc::text("(")
+        .append(Doc::list(
+            Itertools::intersperse(args, Doc::text(",").append(Doc::space())).collect(),
+        ))
+        .append(Doc::text(")"))
 }
 
 fn build_type_precision<'a>(
+    ctx: &Ctx,
     l_paren: Option<SyntaxToken>,
     literal: Option<ast::Literal>,
     r_paren: Option<SyntaxToken>,
@@ -20063,16 +20087,9 @@ fn build_type_precision<'a>(
     let Some(l_paren) = l_paren else {
         return Doc::nil();
     };
-    let mut doc = comments_before(&l_paren).append(Doc::text("("));
-    if let Some(literal) = literal {
-        doc = doc
-            .append(leading_comments(literal.syntax()))
-            .append(build_literal(&literal));
-    }
-    if let Some(r_paren) = r_paren {
-        doc = doc.append(comments_before(&r_paren));
-    }
-    doc.append(Doc::text(")"))
+    let body =
+        literal.map(|literal| leading_comments(literal.syntax()).append(build_literal(&literal)));
+    comments_before(&l_paren).append(build_type_modifier_body(ctx, "(", body, r_paren, ")"))
 }
 
 fn build_timezone<'a>(timezone: Option<ast::Timezone>) -> Doc<'a> {
@@ -20090,7 +20107,7 @@ fn build_timezone<'a>(timezone: Option<ast::Timezone>) -> Doc<'a> {
     }
 }
 
-fn build_interval_qualifier<'a>(qualifier: &ast::IntervalQualifier) -> Doc<'a> {
+fn build_interval_qualifier<'a>(ctx: &Ctx, qualifier: &ast::IntervalQualifier) -> Doc<'a> {
     match qualifier {
         ast::IntervalQualifier::IntervalSecond(second) => {
             let mut doc = Doc::nil();
@@ -20113,6 +20130,7 @@ fn build_interval_qualifier<'a>(qualifier: &ast::IntervalQualifier) -> Doc<'a> {
                     .append(Doc::text("second"));
             }
             doc.append(build_type_precision(
+                ctx,
                 second.l_paren_token(),
                 second.literal(),
                 second.r_paren_token(),

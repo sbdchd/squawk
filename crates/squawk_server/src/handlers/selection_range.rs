@@ -12,7 +12,9 @@ pub(crate) fn handle_selection_range(
     let uri = params.text_document.uri;
 
     let db = snapshot.db();
-    let file = snapshot.file(&uri).unwrap();
+    let Some(file) = snapshot.file(&uri) else {
+        return vec![];
+    };
     let parse = parse(db, file);
     let root = parse.syntax_node();
     let line_index = line_index(db, file);

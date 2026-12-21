@@ -109,3 +109,11 @@ select varchar(10) 'abc', character varying(10) 'abc', national character varyin
 select varchar e'a', varchar u&'a', timestamp $$2020-01-01$$, interval u&'1 day', double precision $tag$1.5$tag$;
 
 select national character e'a', national char e'a', national character varying u&'a', national char varying $$a$$, national character(10) e'a', nchar varying u&'a';
+
+select '00:00:00'::time (-- c
+0);
+select 'a'::varchar (-- c
+10);
+create table t (a int[-- c
+1], b numeric(10, -- c
+2), c numeric(10 /* d */, 2));

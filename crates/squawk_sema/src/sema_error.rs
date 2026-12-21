@@ -396,7 +396,7 @@ pub(crate) enum SemaError {
     NestedWindow,
     WindowWithoutOver {
         name: Name,
-        over_at: TextSize,
+        over_at: Option<TextSize>,
     },
     MisplacedAggregate {
         context: ExprContext,
@@ -721,6 +721,10 @@ pub(crate) enum SemaError {
         error: InputErrorKind,
     },
     RangeBoundsOutOfOrder,
+    RangeBoundOverflow {
+        ty: IntType,
+        value: Name,
+    },
     NumericValueOutOfRange {
         value: Name,
         overflow: NumericOverflow,
@@ -912,6 +916,17 @@ pub(crate) enum SemaError {
     },
     MissingArrayType {
         ty: TyName,
+    },
+    PolymorphicExpectedNonArray {
+        pseudo: TyName,
+        ty: TyName,
+    },
+    PolymorphicExpectedEnum {
+        pseudo: TyName,
+        ty: TyName,
+    },
+    UndeterminedPolymorphicType {
+        pseudo: TyName,
     },
     PolymorphicDefaultTypeMismatch {
         pseudo: TyName,
@@ -2109,6 +2124,7 @@ impl SemaError {
             | SemaError::InvalidLiteralSyntax { .. }
             | SemaError::RangeBoundsOutOfOrder => DiagnosticKind::InvalidLiteral,
             SemaError::IntValueOutOfRange { .. }
+            | SemaError::RangeBoundOverflow { .. }
             | SemaError::ValueLen { .. }
             | SemaError::FloatValueOutOfRange { .. }
             | SemaError::NumericValueOutOfRange { .. } => DiagnosticKind::ValueOutOfRange,
@@ -2179,7 +2195,10 @@ impl SemaError {
             }
             SemaError::MissingOp { .. } => DiagnosticKind::TypeMismatch,
             SemaError::MissingArrayType { .. } => DiagnosticKind::MissingArrayType,
-            SemaError::PolymorphicDefaultTypeMismatch { .. } => DiagnosticKind::TypeMismatch,
+            SemaError::PolymorphicExpectedNonArray { .. }
+            | SemaError::PolymorphicExpectedEnum { .. }
+            | SemaError::UndeterminedPolymorphicType { .. }
+            | SemaError::PolymorphicDefaultTypeMismatch { .. } => DiagnosticKind::TypeMismatch,
             SemaError::NoDefaultOperatorClass { .. } => DiagnosticKind::MissingDefaultOperatorClass,
             SemaError::KeywordArgTypeMismatch { .. } => DiagnosticKind::TypeMismatch,
             SemaError::QuantifiedArgTypeMismatch { .. } => DiagnosticKind::TypeMismatch,
@@ -2540,7 +2559,10 @@ impl SemaError {
                     edits: vec![Edit::delete(returns)],
                 },
             },
-            SemaError::WindowWithoutOver { over_at, .. } => Suggestion {
+            SemaError::WindowWithoutOver {
+                over_at: Some(over_at),
+                ..
+            } => Suggestion {
                 message: "add an empty `over` clause to compute it over all rows".into(),
                 fix: Fix {
                     title: "Insert `over ()`".into(),
@@ -2710,10 +2732,16 @@ impl SemaError {
 
     pub(crate) fn help(&self) -> Option<&'static str> {
         match *self {
+            SemaError::WindowWithoutOver { over_at: None, .. } => {
+                Some("use function-call notation with an `over` clause")
+            }
             SemaError::NonIntegerConstant { .. } => {
                 Some("refer to an output column by its name or integer position")
             }
             SemaError::AnonRecordLiteral => Some("cast the literal to the composite type"),
+            SemaError::UndeterminedPolymorphicType { .. } => {
+                Some("add an explicit type cast to the argument")
+            }
             SemaError::PolymorphicDefaultTypeMismatch { .. } => {
                 Some("pass the parameter explicitly, or cast the arguments to the default's type")
             }
@@ -3080,6 +3108,9 @@ impl SemaError {
                 Some(note) => Cow::Borrowed(note),
                 None => return vec![],
             },
+            SemaError::RangeBoundOverflow { .. } => Cow::Borrowed(
+                "integer ranges are stored as `[lower, upper)`, which adds 1 to an exclusive lower bound or an inclusive upper bound",
+            ),
             SemaError::IntValueOutOfRange { ty, .. } => Cow::Borrowed(match ty {
                 IntType::Int2 => "`int2` values range from -32768 to 32767",
                 IntType::Int4 => "`int4` values range from -2147483648 to 2147483647",
@@ -3211,6 +3242,12 @@ impl SemaError {
                         Cow::Owned(message.foreign_key_pair(pair).to_string())
                     })
                     .collect();
+            }
+            SemaError::PolymorphicExpectedNonArray { ty, .. } => {
+                Cow::Owned(format!("`{}` is an array type", message.ty(ty)))
+            }
+            SemaError::PolymorphicExpectedEnum { ty, .. } => {
+                Cow::Owned(format!("`{}` is not an enum type", message.ty(ty)))
             }
             SemaError::PolymorphicDefaultTypeMismatch {
                 resolved,
@@ -4426,6 +4463,9 @@ impl fmt::Display for ErrorMessage<'_> {
             SemaError::RangeBoundsOutOfOrder => {
                 f.write_str("range lower bound is greater than its upper bound")
             }
+            SemaError::RangeBoundOverflow { ty, value } => {
+                write!(f, "range bound `{}` overflows `{ty}`", n(value))
+            }
             SemaError::NumericValueOutOfRange {
                 value,
                 overflow:
@@ -4706,8 +4746,13 @@ impl fmt::Display for ErrorMessage<'_> {
                 comparison.operator(),
                 self.ty(right)
             ),
-            SemaError::PolymorphicDefaultTypeMismatch { pseudo, .. } => {
+            SemaError::PolymorphicExpectedNonArray { pseudo, .. }
+            | SemaError::PolymorphicExpectedEnum { pseudo, .. }
+            | SemaError::PolymorphicDefaultTypeMismatch { pseudo, .. } => {
                 write!(f, "mismatched types for `{}`", self.ty(pseudo))
+            }
+            SemaError::UndeterminedPolymorphicType { pseudo } => {
+                write!(f, "cannot infer type for `{}`", self.ty(pseudo))
             }
             SemaError::MissingArrayType { ty } => {
                 write!(f, "type `{}` has no array type", self.ty(ty))

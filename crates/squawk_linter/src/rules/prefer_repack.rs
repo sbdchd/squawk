@@ -5,7 +5,40 @@ use squawk_syntax::ast::{self, AstNode};
 use crate::transactions::TransactionState;
 use crate::{Linter, Rule, Version, Violation};
 
+fn repack_options(vacuum: &ast::Vacuum) -> Option<String> {
+    if vacuum.freeze_token().is_some() {
+        return None;
+    }
+    let mut options = "concurrently".to_owned();
+    if vacuum.verbose_token().is_some() {
+        options.push_str(", verbose");
+    }
+    if vacuum.analyze_token().is_some() || vacuum.analyse_token().is_some() {
+        options.push_str(", analyze");
+    }
+    if let Some(option_list) = vacuum.vacuum_option_list() {
+        for option in option_list.vacuum_options() {
+            let name = option.vacuum_option_name()?.syntax().first_token()?;
+            let name = name.text().to_ascii_lowercase();
+            let name = match name.as_str() {
+                "full" => continue,
+                "verbose" => "verbose",
+                "analyze" | "analyse" => "analyze",
+                _ => return None,
+            };
+            options.push_str(", ");
+            options.push_str(name);
+            if let Some(value) = option.vacuum_option_value() {
+                options.push(' ');
+                options.push_str(&value.syntax().to_string());
+            }
+        }
+    }
+    Some(options)
+}
+
 fn vacuum_full_fix(vacuum: &ast::Vacuum) -> Option<Fix> {
+    let options = repack_options(vacuum)?;
     let mut tables = vacuum.table_and_columns_list()?.table_and_columnss();
     let table = tables.next()?;
     if tables.next().is_some() || table.column_ref_list().is_some() {
@@ -16,7 +49,7 @@ fn vacuum_full_fix(vacuum: &ast::Vacuum) -> Option<Fix> {
         return None;
     }
     let path = relation.table_name_ref()?.path_ref()?;
-    let replacement = format!("repack (concurrently) {}", path.syntax());
+    let replacement = format!("repack ({options}) {}", path.syntax());
     let range = vacuum.syntax().text_range();
     let end = vacuum
         .semicolon_token()
@@ -233,6 +266,23 @@ mod test {
     }
 
     #[test]
+    fn fix_vacuum_full_keeps_options() {
+        assert_snapshot!(fix("
+vacuum full verbose analyze foo;
+
+vacuum (full, analyze) foo;
+
+vacuum (full, verbose false, analyse) foo;
+"), @"
+        repack (concurrently, verbose, analyze) foo;
+
+        repack (concurrently, analyze) foo;
+
+        repack (concurrently, verbose false, analyze) foo;
+        ");
+    }
+
+    #[test]
     fn fix_keeps_following_stmt() {
         assert_snapshot!(fix("cluster foo; -- c\nselect 1;"), @"
         repack (concurrently) foo; -- c
@@ -247,6 +297,8 @@ vacuum full a, b;
 vacuum (full) c (x);
 vacuum full only d;
 cluster;
+vacuum full freeze e;
+vacuum (full, parallel 2) f;
 ";
         assert_snapshot!(lint_errors_with(sql, pg19(), Rule::PreferRepack), @"
         warning[prefer-repack]: `vacuum full` requires an `access exclusive` lock which blocks reads and writes to the table
@@ -271,6 +323,18 @@ cluster;
           ╭▸ 
         5 │ cluster;
           │ ━━━━━━━━
+          │
+          ╰ help: use `repack` to rewrite the table without blocking reads and writes
+        warning[prefer-repack]: `vacuum full` requires an `access exclusive` lock which blocks reads and writes to the table
+          ╭▸ 
+        6 │ vacuum full freeze e;
+          │ ━━━━━━━━━━━━━━━━━━━━━
+          │
+          ╰ help: use `repack` to rewrite the table without blocking reads and writes
+        warning[prefer-repack]: `vacuum full` requires an `access exclusive` lock which blocks reads and writes to the table
+          ╭▸ 
+        7 │ vacuum (full, parallel 2) f;
+          │ ━━━━━━━━━━━━━━━━━━━━━━━━━━━━
           │
           ╰ help: use `repack` to rewrite the table without blocking reads and writes
         ");

@@ -12,7 +12,9 @@ pub(crate) fn handle_folding_range(
     let uri = params.text_document.uri;
 
     let db = snapshot.db();
-    let file = snapshot.file(&uri).unwrap();
+    let Some(file) = snapshot.file(&uri) else {
+        return vec![];
+    };
     let line_idx = line_index(db, file);
 
     let lsp_folds: Vec<FoldingRange> = folding_ranges(db, file)

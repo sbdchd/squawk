@@ -75,10 +75,16 @@ impl Token {
     }
 }
 
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub(crate) enum Dialect {
+    Range,
+    Array { delimiter: Option<char> },
+}
+
 pub fn tokenize(text: &str) -> impl Iterator<Item = Token> + '_ {
     let mut pos = 0;
     std::iter::from_fn(move || {
-        let token = next_token(text, pos, None)?;
+        let token = next_token(text, pos, Dialect::Range)?;
         pos = token.range.end().into();
         Some(token)
     })
@@ -97,7 +103,11 @@ pub(crate) fn delimiter_kind(delimiter: char) -> Option<TokenKind> {
     }
 }
 
-pub(crate) fn next_token(text: &str, pos: usize, array_delimiter: Option<char>) -> Option<Token> {
+pub(crate) fn next_token(text: &str, pos: usize, dialect: Dialect) -> Option<Token> {
+    let array_delimiter = match dialect {
+        Dialect::Range => None,
+        Dialect::Array { delimiter } => delimiter,
+    };
     let rest = &text[pos..];
     let first = rest.chars().next()?;
     let (kind, len) = match first {
@@ -111,7 +121,7 @@ pub(crate) fn next_token(text: &str, pos: usize, array_delimiter: Option<char>) 
         ':' => (TokenKind::COLON, 1),
         '=' => (TokenKind::EQ, 1),
         ';' => (TokenKind::SEMICOLON, 1),
-        '"' => quoted(rest),
+        '"' => quoted(rest, dialect),
         '\\' => match rest[1..].chars().next() {
             Some(c) => (TokenKind::ESCAPE, 1 + c.len_utf8()),
             None => (TokenKind::UNTERMINATED_ESCAPE, 1),
@@ -136,7 +146,7 @@ pub(crate) fn next_token(text: &str, pos: usize, array_delimiter: Option<char>) 
     })
 }
 
-fn quoted(rest: &str) -> (TokenKind, usize) {
+fn quoted(rest: &str, dialect: Dialect) -> (TokenKind, usize) {
     let bytes = rest.as_bytes();
     let mut i = 1;
     while i < bytes.len() {
@@ -145,7 +155,7 @@ fn quoted(rest: &str) -> (TokenKind, usize) {
                 Some(c) => i += 1 + c.len_utf8(),
                 None => break,
             },
-            b'"' if bytes.get(i + 1) == Some(&b'"') => i += 2,
+            b'"' if dialect == Dialect::Range && bytes.get(i + 1) == Some(&b'"') => i += 2,
             b'"' => return (TokenKind::QUOTED, i + 1),
             _ => i += 1,
         }
@@ -180,7 +190,7 @@ fn offset(pos: usize) -> TextSize {
 
 #[cfg(test)]
 mod tests {
-    use super::{TokenKind::*, next_token, tokenize};
+    use super::{Dialect, TokenKind::*, next_token, tokenize};
 
     #[track_caller]
     fn lex(text: &str) -> Vec<(super::TokenKind, &str)> {
@@ -255,7 +265,13 @@ mod tests {
         let text = "a|b|-1";
         let mut tokens = vec![];
         let mut pos = 0;
-        while let Some(token) = next_token(text, pos, Some('|')) {
+        while let Some(token) = next_token(
+            text,
+            pos,
+            Dialect::Array {
+                delimiter: Some('|'),
+            },
+        ) {
             pos = token.range.end().into();
             tokens.push((token.kind, token.text(text)));
         }

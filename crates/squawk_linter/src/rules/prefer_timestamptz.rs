@@ -32,9 +32,13 @@ pub(crate) fn is_not_allowed_timestamp(ty: &ast::Type) -> bool {
 fn fix_timestamp(ty: &ast::Type) -> Option<Fix> {
     let ty = ty.element_type()?;
     match &ty {
-        ast::Type::TimestampType(_) => {
+        ast::Type::TimestampType(timestamp_type) => {
             let range = ty.syntax().text_range();
-            let edit = Edit::replace(range, "timestamptz");
+            let replacement = match timestamp_type.literal() {
+                Some(precision) => format!("timestamptz({})", precision.syntax().text()),
+                None => "timestamptz".to_owned(),
+            };
+            let edit = Edit::replace(range, replacement);
             Some(Fix::new("Replace with `timestamptz`", vec![edit]))
         }
         ast::Type::PathType(path_type) => {
@@ -131,6 +135,13 @@ create table app.events
             timestamps timestamptz[]
         );
         ");
+    }
+
+    #[test]
+    fn fix_timestamp_with_precision() {
+        assert_snapshot!(fix("
+create table t (a timestamp(3), b timestamp(3) without time zone, c timestamp(6)[]);
+"), @"create table t (a timestamptz(3), b timestamptz(3), c timestamptz(6)[]);");
     }
 
     #[test]

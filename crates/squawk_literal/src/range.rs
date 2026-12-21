@@ -5,6 +5,7 @@ use crate::input_error::InputError;
 use crate::parser::{Parser, lex};
 use crate::range_build::build;
 use crate::range_grammar::{multirange_literal, range_literal};
+use crate::token::Dialect;
 use crate::value::Value;
 
 #[derive(Debug, Clone, PartialEq, Eq)]
@@ -33,7 +34,7 @@ pub type RangeEvents<'a> = SmallVec<[RangeEvent<'a>; 2]>;
 
 // see: https://github.com/postgres/postgres/blob/b82d69abf64fc0c2fc6fdd491d7cecb8244680c2/src/backend/utils/adt/rangetypes.c#L2579
 pub fn parse_range(text: &str) -> RangeEvents<'_> {
-    let tokens = lex(text, None);
+    let tokens = lex(text, Dialect::Range);
     let mut p = Parser::new(&tokens);
     range_literal(&mut p);
     build(text, &tokens, &p.finish())
@@ -41,7 +42,7 @@ pub fn parse_range(text: &str) -> RangeEvents<'_> {
 
 // see: https://github.com/postgres/postgres/blob/b82d69abf64fc0c2fc6fdd491d7cecb8244680c2/src/backend/utils/adt/multirangetypes.c#L118
 pub fn parse_multirange(text: &str) -> RangeEvents<'_> {
-    let tokens = lex(text, None);
+    let tokens = lex(text, Dialect::Range);
     let mut p = Parser::new(&tokens);
     multirange_literal(&mut p);
     build(text, &tokens, &p.finish())
@@ -56,10 +57,11 @@ mod tests {
     use crate::range_build::build;
     use crate::range_grammar::{multirange_literal, range_literal};
     use crate::test_render::render;
+    use crate::token::Dialect;
 
     #[track_caller]
     fn check(text: &str, grammar: fn(&mut Parser<'_>)) -> String {
-        let tokens = lex(text, None);
+        let tokens = lex(text, Dialect::Range);
         let mut p = Parser::new(&tokens);
         grammar(&mut p);
         let events = p.finish();

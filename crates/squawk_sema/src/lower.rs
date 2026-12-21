@@ -92,11 +92,12 @@ use crate::{
     semantic_index::{ColumnsVersion, IndexData, NameVersion, ObjectName, ObjectNameVersion},
 };
 use crate::{
-    overload::{
-        ArgCount, ArgMismatch, ArgType, BuiltinTypes, CallArg, CallMismatch, Coercion, CommonType,
-        CommonTypeResult, MissingParam, Overloads, TypeMismatch,
-    },
     pg_names,
+    type_system::{
+        ArgCount, ArgMismatch, ArgType, BuiltinTypes, CallArg, CallMismatch, Coercion,
+        CommonMismatch, CommonType, CommonTypeResult, MissingParam, PolymorphicConstraint,
+        TypeMismatch, TypeSystem,
+    },
 };
 
 #[derive(Clone, Copy)]
@@ -200,6 +201,7 @@ impl Lowerer {
             identity: Setting::new(Identity::default()),
             search_cycle: None,
             search_cycle_columns: FxHashMap::default(),
+            recursive_ctes: SmallVec::new(),
             cte_refs: FxHashMap::default(),
             cte_hash_errors: vec![],
             unexpanded_columns: FxHashMap::default(),
@@ -367,10 +369,17 @@ struct DropRoutine {
     function_range: Option<TextRange>,
 }
 
-#[derive(Clone, Copy, PartialEq, Eq)]
-enum CalleeKind {
-    Plain,
-    OrderedSet,
+struct CalleeName {
+    schema: Option<Name>,
+    name: Name,
+    node: SyntaxNode,
+}
+
+#[derive(Clone, Copy)]
+enum CallProjection {
+    Disallowed,
+    RowSource(SourceId),
+    Expr,
 }
 
 #[derive(Clone, Copy)]
@@ -593,6 +602,7 @@ pub(crate) struct Lowerer {
     identity: Setting<Identity>,
     search_cycle: Option<SearchCycle>,
     search_cycle_columns: FxHashMap<CteId, usize>,
+    recursive_ctes: SmallVec<[CteId; 2]>,
     cte_refs: FxHashMap<CteId, u32>,
     cte_hash_errors: Vec<CteHashError>,
     unexpanded_columns: FxHashMap<SourceId, usize>,
@@ -675,6 +685,11 @@ struct Dropped {
     operators: FxHashSet<OperatorId>,
     casts: FxHashSet<CastId>,
     functions: FxHashSet<FunctionId>,
+}
+
+struct CalledFunction {
+    reference: RefId,
+    function: FunctionId,
 }
 
 #[derive(PartialEq, Eq, Hash)]
@@ -1090,16 +1105,23 @@ enum ColumnDefs<'a> {
     Rejected,
 }
 
+#[derive(Clone, Copy)]
+enum SourceRow {
+    Scalar(Ty),
+    Composite(Ty),
+    Record,
+}
+
 struct FunctionSource {
     callee: Option<Callee>,
     function: Option<FunctionId>,
     columns: Columns,
-    scalar: Option<Ty>,
+    row: SourceRow,
 }
 
 struct FunctionColumns {
     columns: Columns,
-    scalar: Option<Ty>,
+    row: SourceRow,
 }
 
 #[derive(Clone, Copy)]
@@ -1219,7 +1241,7 @@ struct IdentPart<'a> {
 #[derive(Clone, Copy)]
 struct FieldFunction {
     function: FunctionId,
-    arg: Ty,
+    arg: ArgType,
 }
 
 #[derive(Clone, Copy)]
@@ -1231,6 +1253,7 @@ enum RecordColumns {
 enum FieldBase {
     Source(Option<SourceId>),
     Scalar(Ty),
+    UnknownLiteral(Option<Ty>),
     Expr(Option<Ty>),
     OpaqueRecord(Option<Ty>),
     Columns { columns: Columns, ty: Option<Ty> },
@@ -3247,10 +3270,7 @@ impl Lowerer {
                         .map(|ty| CallArg::positional(ty.map_or(ArgType::Untyped, ArgType::Known)))
                         .collect();
                     let function = &self.index.functions[function];
-                    finalfunc_ret = self
-                        .overloads()
-                        .return_type(function, &args)
-                        .or(function.ret);
+                    finalfunc_ret = self.types().return_type(function, &args).or(function.ret);
                 }
             }
         }
@@ -5804,7 +5824,7 @@ impl Lowerer {
         let (Some(role), Some(new_role)) = (role, rename.role()) else {
             return;
         };
-        if new_role.ident_token().is_none() {
+        if new_role.kind() != Some(ast::RoleKind::Name) {
             return;
         }
         let new_name = self.intern(&new_role.text());
@@ -9907,20 +9927,21 @@ impl Lowerer {
                 name
             }
             Some(ast::CreateSchemaTarget::AuthorizationSchema(authorization)) => {
-                authorization.role().map(|role| {
-                    if role.ident_token().is_some() {
-                        let name = self.intern(&role.text());
-                        self.alloc_schema(if_exists, create_schema, role.syntax(), name);
-                        self.add_role_ref(name, role.syntax(), IfMissing::Error);
-                        return name;
-                    }
-                    let name = if role.session_user_token().is_some() {
-                        self.intern("session_user")
-                    } else {
-                        self.intern("current_user")
+                authorization.role().and_then(|role| {
+                    let name = match role.kind()? {
+                        ast::RoleKind::Name => {
+                            let name = self.intern(&role.text());
+                            self.alloc_schema(if_exists, create_schema, role.syntax(), name);
+                            self.add_role_ref(name, role.syntax(), IfMissing::Error);
+                            return Some(name);
+                        }
+                        ast::RoleKind::SessionUser => self.intern("session_user"),
+                        ast::RoleKind::CurrentRole | ast::RoleKind::CurrentUser => {
+                            self.intern("current_user")
+                        }
                     };
                     self.alloc_schema(if_exists, create_schema, role.syntax(), name);
-                    name
+                    Some(name)
                 })
             }
             None => None,
@@ -11179,7 +11200,7 @@ impl Lowerer {
         left: Option<ArgType>,
         right: Option<ArgType>,
     ) -> Resolution {
-        self.overloads()
+        self.types()
             .select_operator(self.operator_candidates(schema, name), left, right)
     }
 
@@ -11190,9 +11211,8 @@ impl Lowerer {
         left: Option<ArgType>,
         right: Option<ArgType>,
     ) -> Option<ErrorCandidates> {
-        let overloads = self.overloads();
-        let mut tied =
-            overloads.tied_operators(self.operator_candidates(schema, name), left, right);
+        let types = self.types();
+        let mut tied = types.tied_operators(self.operator_candidates(schema, name), left, right);
         let mut shown: SmallVec<[OperatorId; MAX_CANDIDATES]> =
             tied.by_ref().take(MAX_CANDIDATES).collect();
         let total = shown.len() + tied.count();
@@ -14485,16 +14505,51 @@ impl Lowerer {
         for bound in lower.into_iter().chain(upper) {
             self.value_errors(target, &bound.value, errors);
         }
-        if errors.len() == before
-            && let LiteralTarget::Int(ty) = target
-            && let Some(lower) = lower
-            && let Some(upper) = upper
-            && let Ok(lower) = int::parse_int(&lower.value.text(), ty)
-            && let Ok(upper) = int::parse_int(&upper.value.text(), ty)
-            && lower > upper
-        {
-            errors.push(LiteralError::at(range, SemaError::RangeBoundsOutOfOrder));
+        if errors.len() != before {
+            return;
         }
+        let LiteralTarget::Int(ty) = target else {
+            return;
+        };
+        let lower_value = lower.and_then(|bound| int::parse_int(&bound.value.text(), ty).ok());
+        let upper_value = upper.and_then(|bound| int::parse_int(&bound.value.text(), ty).ok());
+        if let (Some(lower), Some(upper), Some(lower_value), Some(upper_value)) =
+            (lower, upper, lower_value, upper_value)
+        {
+            if lower_value > upper_value {
+                errors.push(LiteralError::at(range, SemaError::RangeBoundsOutOfOrder));
+                return;
+            }
+            if lower_value == upper_value && !(lower.inclusive && upper.inclusive) {
+                return;
+            }
+        }
+        let max = int_type_max(ty);
+        if let Some(lower) = lower
+            && !lower.inclusive
+            && lower_value == Some(max)
+        {
+            self.push_range_bound_overflow(ty, lower, errors);
+        }
+        if let Some(upper) = upper
+            && upper.inclusive
+            && upper_value == Some(max)
+        {
+            self.push_range_bound_overflow(ty, upper, errors);
+        }
+    }
+
+    fn push_range_bound_overflow(
+        &mut self,
+        ty: IntType,
+        bound: &RangeBound<'_>,
+        errors: &mut Vec<LiteralError>,
+    ) {
+        let value = self.intern(bound.value.text().trim());
+        errors.push(LiteralError::at(
+            bound.value.range,
+            SemaError::RangeBoundOverflow { ty, value },
+        ));
     }
 
     fn value_errors(
@@ -16982,6 +17037,10 @@ impl Lowerer {
                 for (column, query_column) in list.range.iter().zip(columns.range) {
                     let column_type = self.index.columns[query_column].column_type();
                     self.index.columns[column].set_type(column_type);
+                    if let Some(record) = self.column_record_columns(query_column) {
+                        self.record_columns
+                            .insert(self.index.columns[column].ptr, record);
+                    }
                 }
             } else {
                 self.index.ctes[cte].columns = columns;
@@ -17004,7 +17063,13 @@ impl Lowerer {
         }
         let mut columns = lhs.map(|lhs| self.index.queries[lhs].columns);
         if let Some(rhs) = compound.rhs() {
+            if let Some(RecursiveCte { id: cte, .. }) = recursive_cte {
+                self.recursive_ctes.push(cte);
+            }
             let rhs_query = self.lower_query(rhs.clone());
+            if recursive_cte.is_some() {
+                self.recursive_ctes.pop();
+            }
             if let Some(lhs) = lhs
                 && self.check_compound_arity(compound, lhs, rhs_query, &rhs)
                 && let Some(lhs_node) = compound.lhs()
@@ -17260,7 +17325,7 @@ impl Lowerer {
         rhs_node: &ast::SelectVariant,
         position: usize,
     ) -> Ty {
-        match self.overloads().select_common_type_or_mismatch(left, right) {
+        match self.types().select_common_type_or_mismatch(left, right) {
             CommonTypeResult::Found(ty) => ty,
             CommonTypeResult::Unknown => left,
             CommonTypeResult::Mismatch => {
@@ -17378,7 +17443,8 @@ impl Lowerer {
             UnknownOutputs::ResolveAsText | UnknownOutputs::ResolveFromContext => None,
         };
         for (column, common) in columns.iter_mut().zip(common) {
-            match common.finish(&self.overloads()) {
+            self.verify_common_type(&common, MismatchSource::Values);
+            match common.finish(&self.types()) {
                 ArgType::Known(ty) => column.ty = Some(ty),
                 ArgType::UnknownLiteral => column.ty = text.or(column.ty),
                 ArgType::Untyped => {}
@@ -18061,9 +18127,7 @@ impl Lowerer {
     }
 
     fn check_explicit_cast(&mut self, source: Ty, target: Ty, node: &SyntaxNode) {
-        let coercion = self
-            .overloads()
-            .coercion(source, target, CastContext::Explicit);
+        let coercion = self.types().coercion(source, target, CastContext::Explicit);
         if coercion == Coercion::No {
             let error = SemaError::CannotCast {
                 source: self.index.ty_name(source),
@@ -18190,12 +18254,12 @@ impl Lowerer {
         let ArgType::Known(ty) = value else {
             return;
         };
-        let overloads = self.overloads();
-        if overloads.coercion(ty, target, CastContext::Assignment) != Coercion::No {
+        let types = self.types();
+        if types.coercion(ty, target, CastContext::Assignment) != Coercion::No {
             return;
         }
         let cast =
-            (overloads.coercion(ty, target, CastContext::Explicit) == Coercion::Yes).then(|| {
+            (types.coercion(ty, target, CastContext::Explicit) == Coercion::Yes).then(|| {
                 AssignmentCast {
                     parens: !expr.binds_tighter_than_cast(),
                 }
@@ -19377,7 +19441,7 @@ impl Lowerer {
     }
 
     fn lower_from_item(&mut self, from_item: &ast::FromItem) {
-        let mut scalar = None;
+        let mut source_row = SourceRow::Record;
         let RelationSource {
             mut name,
             kind,
@@ -19438,7 +19502,7 @@ impl Lowerer {
                     callee,
                     function,
                     columns,
-                    scalar: function_scalar,
+                    row,
                 } = match function_item.call_expr() {
                     Some(call) => {
                         let column_defs = match &column_def_list {
@@ -19468,10 +19532,15 @@ impl Lowerer {
                         callee: None,
                         function: None,
                         columns: self.unknown_columns(),
-                        scalar: None,
+                        row: SourceRow::Record,
                     },
                 };
-                scalar = function_scalar;
+                source_row = match row {
+                    SourceRow::Record => callee
+                        .and_then(|callee| self.call_row_type(callee.reference))
+                        .map_or(SourceRow::Record, SourceRow::Composite),
+                    SourceRow::Scalar(_) | SourceRow::Composite(_) => row,
+                };
                 let name = match callee {
                     Some(callee) => Some(callee.name),
                     None => function_item
@@ -19519,8 +19588,13 @@ impl Lowerer {
             }
             ast::FromItem::ExprFromItem(expr_item) => match expr_item.expr() {
                 Some(expr) => {
+                    let calls = self.calls.checkpoint();
+                    let refs = self.index.references.next_idx();
                     let queries = self.index.queries.next_idx();
                     let ty = self.with_from_function(|this| this.lower_expr(&expr));
+                    let top = treat_node(&expr);
+                    self.check_from_set_returning(calls, top.as_ref());
+                    let record = self.expr_record_columns(&expr, ty, refs);
                     let list = column_def_list(from_item);
                     let column_defs = match &list {
                         Some(list) if from_item.with_ordinality().is_some() => {
@@ -19533,15 +19607,16 @@ impl Lowerer {
                         Some(list) => ColumnDefs::List(list),
                         None => ColumnDefs::None,
                     };
-                    self.check_expr_column_defs(&expr, ty, column_defs);
+                    self.check_expr_column_defs(&expr, ty, record, column_defs);
                     let name = self.inferred_name(expr.clone(), queries);
                     let value = self.value_columns(
                         name,
                         ty,
+                        record,
                         expr.syntax(),
                         scalar_alias(from_item).as_ref(),
                     );
-                    scalar = value.scalar;
+                    source_row = value.row;
                     RelationSource {
                         name,
                         kind: SourceKind::Other,
@@ -19564,12 +19639,28 @@ impl Lowerer {
                 }
             }
             ast::FromItem::RowsFromItem(rows_from_item) => {
+                let refs = self.index.references.next_idx();
                 let queries = self.index.queries.next_idx();
-                let FunctionColumns {
-                    columns,
-                    scalar: rows_from_scalar,
-                } = self.lower_rows_from_columns(rows_from_item, from_item);
-                scalar = rows_from_scalar;
+                let FunctionColumns { columns, row } =
+                    self.lower_rows_from_columns(rows_from_item, from_item);
+                source_row = match row {
+                    SourceRow::Record => {
+                        let mut args = rows_from_item.rows_from_args();
+                        if let (Some(arg), None) = (args.next(), args.next())
+                            && arg.column_def_list().is_none()
+                            && let Some(call) = arg.call_expr()
+                            && let Some(expr) = call.expr()
+                            && let Some(reference) =
+                                self.callee_reference(expr.syntax().text_range(), refs)
+                            && let Some(ty) = self.call_row_type(reference)
+                        {
+                            SourceRow::Composite(ty)
+                        } else {
+                            SourceRow::Record
+                        }
+                    }
+                    SourceRow::Scalar(_) | SourceRow::Composite(_) => row,
+                };
                 let name = rows_from_item
                     .rows_from_args()
                     .next()
@@ -19598,7 +19689,7 @@ impl Lowerer {
 
         if let Some(with_ordinality) = from_item.with_ordinality() {
             columns = self.with_ordinality_column(&columns, &with_ordinality);
-            scalar = None;
+            source_row = SourceRow::Record;
         }
 
         let mut alias_ptr = None;
@@ -19630,24 +19721,25 @@ impl Lowerer {
             alias_ptr,
             columns,
         });
-        if let Some(ty) = scalar {
-            self.scalar_sources.insert(source, ty);
-        } else if let SourceKind::Function(function) = kind
-            && from_item.with_ordinality().is_none()
-            && column_def_list(from_item).is_none()
-            && let Some(ty) = self.function_row_type(function)
-        {
-            self.row_sources.insert(source, ty);
+        match source_row {
+            SourceRow::Scalar(ty) => {
+                self.scalar_sources.insert(source, ty);
+            }
+            SourceRow::Composite(ty) if column_def_list(from_item).is_none() => {
+                self.row_sources.insert(source, ty);
+            }
+            SourceRow::Composite(_) | SourceRow::Record => {}
         }
     }
 
-    fn function_row_type(&self, function: FunctionId) -> Option<Ty> {
-        let function = &self.index.functions[function];
-        if function.columns.is_some() {
-            return None;
-        }
-        let ret = function.ret?;
-        (!self.overloads().is_pseudo(ret) && self.ty_columns(ret).is_some()).then_some(ret)
+    fn call_row_type(&self, reference: RefId) -> Option<Ty> {
+        self.index
+            .call_types
+            .get(&reference)
+            .copied()
+            .flatten()
+            .or_else(|| self.resolution_type(self.index.references[reference].resolution))
+            .filter(|ty| self.ty_columns(*ty).is_some())
     }
 
     fn check_duplicate_source(
@@ -20185,7 +20277,7 @@ impl Lowerer {
                     let calls = self.calls.checkpoint();
                     let LoweredCall { args, callee, ty } =
                         self.with_from_function(|this| this.lower_call_with_args(&call));
-                    self.check_from_set_returning(calls, Some(&call));
+                    self.check_from_set_returning(calls, Some(call.syntax()));
                     if let Some(Callee {
                         resolution: Resolution::Function(function),
                         ..
@@ -20202,34 +20294,38 @@ impl Lowerer {
                     }
                     FunctionColumns {
                         columns: self.column_def_list_columns(&list),
-                        scalar: None,
+                        row: SourceRow::Record,
                     }
                 }
                 (Some(call), None) => {
-                    let FunctionSource {
-                        columns, scalar, ..
-                    } = self.lower_function_source(&call, None, outer_column_defs);
-                    FunctionColumns { columns, scalar }
+                    let FunctionSource { columns, row, .. } =
+                        self.lower_function_source(&call, None, outer_column_defs);
+                    FunctionColumns { columns, row }
                 }
                 (None, list) => {
                     let item_defs = list.as_ref().map_or(outer_column_defs, ColumnDefs::List);
                     let value = match arg.expr() {
                         Some(expr) => {
+                            let calls = self.calls.checkpoint();
+                            let refs = self.index.references.next_idx();
                             let queries = self.index.queries.next_idx();
                             let ty = self.with_from_function(|this| this.lower_expr(&expr));
-                            self.check_expr_column_defs(&expr, ty, item_defs);
+                            let top = treat_node(&expr);
+                            self.check_from_set_returning(calls, top.as_ref());
+                            let record = self.expr_record_columns(&expr, ty, refs);
+                            self.check_expr_column_defs(&expr, ty, record, item_defs);
                             let name = self.inferred_name(expr.clone(), queries);
-                            self.value_columns(name, ty, expr.syntax(), None)
+                            self.value_columns(name, ty, record, expr.syntax(), None)
                         }
                         None => FunctionColumns {
                             columns: self.unknown_columns(),
-                            scalar: None,
+                            row: SourceRow::Record,
                         },
                     };
                     match list {
                         Some(list) => FunctionColumns {
                             columns: self.column_def_list_columns(&list),
-                            scalar: None,
+                            row: SourceRow::Record,
                         },
                         None => value,
                     }
@@ -20241,9 +20337,9 @@ impl Lowerer {
     }
 
     fn combine_function_columns(&mut self, items: &[FunctionColumns]) -> FunctionColumns {
-        let scalar = match items {
-            [item] => item.scalar,
-            _ => None,
+        let row = match items {
+            [item] => item.row,
+            _ => SourceRow::Record,
         };
         let columns = Columns {
             range: self
@@ -20252,7 +20348,7 @@ impl Lowerer {
                 .alloc_copies(items.iter().flat_map(|item| item.columns.range)),
             complete: items.iter().all(|item| item.columns.complete),
         };
-        FunctionColumns { columns, scalar }
+        FunctionColumns { columns, row }
     }
 
     fn lower_function_source(
@@ -20271,7 +20367,7 @@ impl Lowerer {
         let queries = self.index.queries.next_idx();
         let LoweredCall { args, callee, ty } =
             self.with_from_function(|this| this.lower_call_with_args(call));
-        self.check_from_set_returning(calls, Some(call));
+        self.check_from_set_returning(calls, Some(call.syntax()));
         let value_ty = match call.function_like_keyword() {
             Some(keyword) => Some(self.keyword_call_type(call, keyword, &args)),
             None => ty.map(Some),
@@ -20281,13 +20377,13 @@ impl Lowerer {
                 self.check_value_column_defs(call.syntax(), ty, column_defs);
             }
             let name = self.inferred_name(ast::Expr::CallExpr(call.clone()), queries);
-            let FunctionColumns { columns, scalar } =
-                self.value_columns(name, ty, call.syntax(), scalar_alias);
+            let FunctionColumns { columns, row } =
+                self.value_columns(name, ty, None, call.syntax(), scalar_alias);
             return FunctionSource {
                 callee,
                 function: None,
                 columns,
-                scalar,
+                row,
             };
         }
         let Some(Callee {
@@ -20300,7 +20396,7 @@ impl Lowerer {
                 callee,
                 function: None,
                 columns: self.unknown_columns(),
-                scalar: None,
+                row: SourceRow::Record,
             };
         };
         self.record_call(reference, function, &args);
@@ -20314,7 +20410,7 @@ impl Lowerer {
                 callee,
                 function: Some(function),
                 columns: self.unknown_columns(),
-                scalar: None,
+                row: SourceRow::Record,
             };
         }
         match column_defs {
@@ -20330,13 +20426,13 @@ impl Lowerer {
             }
             ColumnDefs::Rejected => {}
         }
-        let FunctionColumns { columns, scalar } =
+        let FunctionColumns { columns, row } =
             self.function_columns(function, &args, call, scalar_alias);
         FunctionSource {
             callee,
             function: Some(function),
             columns,
-            scalar,
+            row,
         }
     }
 
@@ -20348,10 +20444,14 @@ impl Lowerer {
         scalar_alias: Option<&ast::TableAlias>,
     ) -> FunctionColumns {
         match self.function_row_columns(function, args) {
-            Some(columns) => FunctionColumns {
-                columns,
-                scalar: None,
-            },
+            Some(columns) => {
+                let row = match self.call_type(function, args) {
+                    Some(ty) if self.is_not_composite(ty) => SourceRow::Scalar(ty),
+                    Some(ty) if self.ty_columns(ty).is_some() => SourceRow::Composite(ty),
+                    Some(_) | None => SourceRow::Record,
+                };
+                FunctionColumns { columns, row }
+            }
             None => self.scalar_function_columns(function, args, call, scalar_alias),
         }
     }
@@ -20385,7 +20485,7 @@ impl Lowerer {
                 }
                 _ => FunctionColumns {
                     columns: self.unknown_columns(),
-                    scalar: None,
+                    row: SourceRow::Record,
                 },
             };
             resolutions.push(resolution);
@@ -20404,7 +20504,7 @@ impl Lowerer {
             resolution,
         );
         self.index.call_types.insert(reference, None);
-        let FunctionColumns { columns, scalar } = self.combine_function_columns(&items);
+        let FunctionColumns { columns, row } = self.combine_function_columns(&items);
         FunctionSource {
             callee: Some(Callee {
                 name,
@@ -20414,7 +20514,7 @@ impl Lowerer {
             }),
             function: None,
             columns,
-            scalar,
+            row,
         }
     }
 
@@ -20429,7 +20529,7 @@ impl Lowerer {
         if self.index.functions[function].ret.is_none() || self.is_record(ty) {
             return FunctionColumns {
                 columns: self.unknown_columns(),
-                scalar: None,
+                row: SourceRow::Record,
             };
         }
         let (name, ptr) = match (scalar_alias, call.expr()) {
@@ -20450,7 +20550,7 @@ impl Lowerer {
                 range,
                 complete: true,
             },
-            scalar: ty,
+            row: ty.map_or(SourceRow::Record, SourceRow::Scalar),
         }
     }
 
@@ -20490,14 +20590,24 @@ impl Lowerer {
         &mut self,
         expr: &ast::Expr,
         ty: Option<Ty>,
+        record: Option<RecordColumns>,
         column_defs: ColumnDefs<'_>,
     ) {
-        if self.is_record(ty) && is_row_constructor(expr) {
-            if let ColumnDefs::List(list) = column_defs {
-                let reason = ColumnDefListReason::RowConstructor;
-                self.push_error(list.syntax(), SemaError::UnexpectedColumnDefList { reason });
+        if self.is_record(ty) {
+            if is_row_constructor(expr) {
+                if let ColumnDefs::List(list) = column_defs {
+                    let reason = ColumnDefListReason::RowConstructor;
+                    self.push_error(list.syntax(), SemaError::UnexpectedColumnDefList { reason });
+                }
+                return;
             }
-            return;
+            if matches!(record, Some(RecordColumns::Known(_))) {
+                if let ColumnDefs::List(list) = column_defs {
+                    let reason = ColumnDefListReason::OutParams;
+                    self.push_error(list.syntax(), SemaError::UnexpectedColumnDefList { reason });
+                }
+                return;
+            }
         }
         self.check_value_column_defs(expr.syntax(), ty, column_defs);
     }
@@ -20511,23 +20621,30 @@ impl Lowerer {
         &mut self,
         name: Option<Name>,
         ty: Option<Ty>,
+        record: Option<RecordColumns>,
         node: &SyntaxNode,
         alias: Option<&ast::TableAlias>,
     ) -> FunctionColumns {
         let unknown = FunctionColumns {
             columns: self.unknown_columns(),
-            scalar: None,
+            row: SourceRow::Record,
         };
         let Some(ty) = ty else {
             return unknown;
         };
         if self.is_record(Some(ty)) {
-            return unknown;
+            return match record {
+                Some(RecordColumns::Known(columns)) => FunctionColumns {
+                    columns,
+                    row: SourceRow::Record,
+                },
+                Some(RecordColumns::Opaque) | None => unknown,
+            };
         }
         if let Some(columns) = self.ty_columns(ty) {
             return FunctionColumns {
                 columns: *columns,
-                scalar: None,
+                row: SourceRow::Composite(ty),
             };
         }
         let (name, ptr) = match alias {
@@ -20547,7 +20664,7 @@ impl Lowerer {
                 range: IdxRange::single(column),
                 complete: name.is_some(),
             },
-            scalar: Some(ty),
+            row: SourceRow::Scalar(ty),
         }
     }
 
@@ -20557,7 +20674,7 @@ impl Lowerer {
         args: &[CallArg],
     ) -> Option<ColumnDefListReason> {
         let record = self.builtin_ty(BuiltinTy::Record);
-        if self.index.functions[function].columns.is_some()
+        if self.function_record_columns(function).is_some()
             && self.index.functions[function].ret == record
         {
             return Some(ColumnDefListReason::OutParams);
@@ -20599,42 +20716,56 @@ impl Lowerer {
 
     fn call_returns_anonymous_record(&mut self, function: FunctionId, args: &[CallArg]) -> bool {
         let ty = self.call_type(function, args);
-        self.index.functions[function].columns.is_none() && self.is_record(ty)
+        self.function_record_columns(function).is_none() && self.is_record(ty)
     }
 
-    fn returns_anonymous_record(&mut self, function: FunctionId) -> bool {
-        let record = self.builtin_ty(BuiltinTy::Record);
+    fn function_record_columns(&self, function: FunctionId) -> Option<Columns> {
         let function = &self.index.functions[function];
-        function.columns.is_none() && function.ret.is_some() && function.ret == record
+        function
+            .columns
+            .filter(|columns| columns.range.len() > 1 || function.kind == FunctionKind::Procedure)
     }
 
     fn function_row_columns(&mut self, function: FunctionId, args: &[CallArg]) -> Option<Columns> {
-        let Some(columns) = self.index.functions[function].columns else {
-            return self
-                .call_type(function, args)
-                .and_then(|ty| self.ty_columns(ty).copied());
+        let ty = self.call_type(function, args);
+        if let Some(columns) = ty.and_then(|ty| self.ty_columns(ty)) {
+            return Some(*columns);
+        }
+        let columns = if self.is_record(ty) {
+            self.function_record_columns(function)?
+        } else {
+            self.index.functions[function].columns?
         };
-        let overloads = self.overloads();
+        let types = self.types();
         if !columns.range.iter().any(|id| {
             self.index.columns[id]
                 .ty
-                .is_some_and(|ty| overloads.is_pseudo(ty))
+                .is_some_and(|ty| types.is_pseudo(ty))
         }) {
             return Some(columns);
         }
-        let substitutions = overloads.substitutions(&self.index.functions[function], args);
+        let substitutions = types.substitutions(&self.index.functions[function], args);
+        Some(self.substitute_columns(function, columns, substitutions))
+    }
+
+    fn substitute_columns(
+        &mut self,
+        function: FunctionId,
+        columns: Columns,
+        substitutions: SmallVec<[Substitution; 2]>,
+    ) -> Columns {
         if substitutions.is_empty() {
-            return Some(columns);
+            return columns;
         }
         let key = SubstitutedColumnsKey {
             function,
             substitutions,
         };
         if let Some(&range) = self.substituted_columns.get(&key) {
-            return Some(Columns {
+            return Columns {
                 range,
                 complete: columns.complete,
-            });
+            };
         }
         let range = self
             .index
@@ -20651,10 +20782,10 @@ impl Lowerer {
         let owner = self.index.column_owner(columns.range.start());
         self.index.set_column_owner(range, owner);
         self.substituted_columns.insert(key, range);
-        Some(Columns {
+        Columns {
             range,
             complete: columns.complete,
-        })
+        }
     }
 
     fn with_ordinality_column(
@@ -21819,11 +21950,11 @@ impl Lowerer {
         else {
             return false;
         };
-        let overloads = self.overloads();
-        if overloads.coercion(current, ty, CastContext::Assignment) != Coercion::No {
+        let types = self.types();
+        if types.coercion(current, ty, CastContext::Assignment) != Coercion::No {
             return false;
         }
-        let explicit = overloads.coercion(current, ty, CastContext::Explicit) == Coercion::Yes;
+        let explicit = types.coercion(current, ty, CastContext::Explicit) == Coercion::Yes;
         let error = SemaError::AlterColumnTypeWithoutUsing {
             column,
             ty: self.index.ty_name(ty),
@@ -22344,12 +22475,17 @@ impl Lowerer {
     }
 
     fn lower_trigger_function(&mut self, callee: &ast::Expr, kind: TriggerFunctionKind) {
-        if let Some(Callee {
-            name,
+        let Some(CalleeName { schema, name, node }) = self.lower_callee_name(callee) else {
+            return;
+        };
+        let Callee {
             resolution: Resolution::Function(function),
             ..
-        }) = self.lower_callee(callee, &[], None, CalleeKind::Plain, None)
-            && let Some(ret) = self.index.functions[function].ret
+        } = self.lower_function_name(schema, name, &[], &node)
+        else {
+            return;
+        };
+        if let Some(ret) = self.index.functions[function].ret
             && let Some(expected) = self.builtin_ty(kind.return_type())
             && ret != expected
         {
@@ -24139,7 +24275,7 @@ impl Lowerer {
     }
 
     fn rejects_collation(&self, ty: Ty) -> bool {
-        self.index.is_collatable(ty) == Some(false) && !self.overloads().is_polymorphic(ty)
+        self.index.is_collatable(ty) == Some(false) && !self.types().is_polymorphic(ty)
     }
 
     fn lower_collate(&mut self, collate: &ast::Collate) -> ColumnCollation {
@@ -24838,7 +24974,7 @@ impl Lowerer {
     }
 
     fn check_anon_record_literal(&mut self, expr: &ast::Expr, declared: Ty) -> bool {
-        if !self.overloads().is_record_pseudo(declared) {
+        if !self.types().is_record_pseudo(declared) {
             return false;
         }
         let Some(literal) = unknown_literal(expr) else {
@@ -24878,10 +25014,10 @@ impl Lowerer {
         for expr in list.exprs() {
             let ty = self.lower_expr(&expr);
             let arg = expr_arg_type(Some(&expr), ty);
-            common.push(&self.overloads(), arg);
+            common.push(&self.types(), arg, None);
             elements.push(arg);
         }
-        let common = common.finish(&self.overloads());
+        let common = common.finish(&self.types());
         let per_element = elements.len() <= 1 || common == ArgType::Untyped;
         match common {
             ArgType::Known(ty) if elements.len() > 1 => self.lower_literal_comparison(ty, rhs),
@@ -24953,7 +25089,7 @@ impl Lowerer {
         for expr in tuple.exprs() {
             self.lower_common_expr(&mut common, &expr);
         }
-        common.finish(&self.overloads())
+        common.finish(&self.types())
     }
 
     fn keyword_call_type(
@@ -25003,7 +25139,7 @@ impl Lowerer {
             .zip(call.arg_list().into_iter().flat_map(|list| list.args()))
         {
             if let ArgType::Known(found) = arg.ty
-                && self.overloads().rejects_arg(arg.ty, xml)
+                && self.types().rejects_arg(arg.ty, xml)
             {
                 let error = SemaError::KeywordArgTypeMismatch {
                     keyword: ArgKeyword::Xmlconcat,
@@ -25020,7 +25156,7 @@ impl Lowerer {
         let arg = expr_arg_type(Some(expr), self.lower_expr(expr));
         if let ArgType::Known(found) = arg
             && let Some(xml) = self.builtin_ty(BuiltinTy::Xml)
-            && self.overloads().rejects_arg(arg, xml)
+            && self.types().rejects_arg(arg, xml)
         {
             let error = SemaError::KeywordArgTypeMismatch {
                 keyword: ArgKeyword::Document(test),
@@ -25052,8 +25188,8 @@ impl Lowerer {
             return fallback;
         };
         match self.index.operators[operator].left {
-            Operand::Ty(ty) if self.overloads().is_record_pseudo(ty) => known,
-            Operand::Ty(ty) if self.overloads().is_pseudo(ty) => {
+            Operand::Ty(ty) if self.types().is_record_pseudo(ty) => known,
+            Operand::Ty(ty) if self.types().is_pseudo(ty) => {
                 known.and_then(|ty| self.index.base_type(ty))
             }
             Operand::Ty(ty) => Some(ty),
@@ -25074,7 +25210,8 @@ impl Lowerer {
         {
             self.push_common_type(&mut common, source, arg.ty, node.syntax());
         }
-        let ty = common.resolve(&self.overloads());
+        self.verify_common_type(&common, source);
+        let ty = common.resolve(&self.types());
         if let Some(ty) = ty {
             self.check_unknown_literal_args(call, ty);
         }
@@ -25088,8 +25225,24 @@ impl Lowerer {
         arg: ArgType,
         node: &SyntaxNode,
     ) {
-        if let Some(mismatch) = common.push(&self.overloads(), arg) {
+        let range = self.node_range(node);
+        if let Some(mismatch) = common.push(&self.types(), arg, Some(range)) {
             self.push_common_type_mismatch(source, mismatch, node);
+        }
+    }
+
+    fn verify_common_type(&mut self, common: &CommonType, source: MismatchSource) {
+        if let Some(CommonMismatch {
+            mismatch: TypeMismatch { left, right },
+            range: Some(range),
+        }) = common.verify(&self.types())
+        {
+            let error = SemaError::CommonTypeMismatch {
+                source,
+                left: self.index.ty_name(left),
+                right: self.index.ty_name(right),
+            };
+            self.push_error_at(InIrFile::new(self.file_id, range), error);
         }
     }
 
@@ -25109,7 +25262,7 @@ impl Lowerer {
 
     fn lower_common_expr(&mut self, common: &mut CommonType, expr: &ast::Expr) {
         let ty = self.lower_expr(expr);
-        common.push(&self.overloads(), expr_arg_type(Some(expr), ty));
+        common.push(&self.types(), expr_arg_type(Some(expr), ty), None);
     }
 
     fn lower_quantified_operand(
@@ -25153,7 +25306,7 @@ impl Lowerer {
         if let Some(element) = self.index.element_type(base) {
             return Some(ArgType::Known(element));
         }
-        if !self.overloads().is_pseudo(base) {
+        if !self.types().is_pseudo(base) {
             let error = SemaError::QuantifiedArgTypeMismatch {
                 quantifier,
                 found: self.index.ty_name(base),
@@ -25488,8 +25641,8 @@ impl Lowerer {
         };
         let replacement = match self.index.names.resolve(name) {
             "+" => {
-                let overloads = self.overloads();
-                if !overloads.is_string(left) && !overloads.is_string(right) {
+                let types = self.types();
+                if !types.is_string(left) && !types.is_string(right) {
                     return None;
                 }
                 OpReplacement::Concat
@@ -26008,7 +26161,7 @@ impl Lowerer {
         else {
             return true;
         };
-        if self.overloads().is_pseudo(input) {
+        if self.types().is_pseudo(input) {
             return false;
         }
         if let Some(family) = family
@@ -26017,9 +26170,9 @@ impl Lowerer {
         {
             return true;
         }
-        let overloads = self.overloads();
-        !overloads.rejects_arg(ArgType::Known(referenced_ty), input)
-            && !overloads.rejects_arg(ArgType::Known(ty), input)
+        let types = self.types();
+        !types.rejects_arg(ArgType::Known(referenced_ty), input)
+            && !types.rejects_arg(ArgType::Known(ty), input)
     }
 
     fn check_default_operator_class(
@@ -26069,7 +26222,7 @@ impl Lowerer {
         let Some(ty) = self.index.base_type(ty) else {
             return DefaultClass::Unknown;
         };
-        let overloads = self.overloads();
+        let types = self.types();
         let mut exact = DefaultMatches::default();
         let mut preferred = DefaultMatches::default();
         let mut compatible = DefaultMatches::default();
@@ -26085,8 +26238,8 @@ impl Lowerer {
             };
             if input == ty {
                 exact.push(id);
-            } else if exact.count == 0 && overloads.binary_coercible(ty, input) {
-                if overloads.is_preferred_in_category(input, ty) {
+            } else if exact.count == 0 && types.binary_coercible(ty, input) {
+                if types.is_preferred_in_category(input, ty) {
                     preferred.push(id);
                 } else {
                     compatible.push(id);
@@ -27117,7 +27270,7 @@ impl Lowerer {
                 let right_ty = self.index.columns[right].ty;
                 let ty = match (left_ty, right_ty) {
                     (Some(left_ty), Some(right_ty)) => self
-                        .overloads()
+                        .types()
                         .select_common_type(left_ty, right_ty)
                         .or(Some(left_ty)),
                     (left_ty, right_ty) => left_ty.or(right_ty),
@@ -27273,16 +27426,8 @@ impl Lowerer {
             }
             let refs = self.index.references.next_idx();
             let queries = self.index.queries.next_idx();
-            let (ty, record) = if let ast::Expr::TupleExpr(tuple) = expr.unparen() {
-                let columns = self.lower_row_columns(&tuple);
-                (
-                    self.builtin_ty(BuiltinTy::Record),
-                    Some(RecordColumns::Known(columns)),
-                )
-            } else {
-                let ty = self.lower_expr(&expr);
-                (ty, self.expr_record_columns(&expr, ty, refs))
-            };
+            let ty = self.lower_expr(&expr);
+            let record = self.expr_record_columns(&expr, ty, refs);
             let Some((column_name, node)) = ColumnName::from_target(&target) else {
                 continue;
             };
@@ -27375,52 +27520,125 @@ impl Lowerer {
     ) -> Option<RecordColumns> {
         let expr = expr.unparen();
         let is_record = self.is_record(ty);
-        let may_be_row = ty.is_none() && expr.is_name_path();
+        let may_be_row = ty.is_none() && is_record_path(&expr);
         if !is_record && !may_be_row {
             return None;
+        }
+        if let Some(&columns) = self.record_columns.get(&self.ptr(expr.syntax())) {
+            return Some(columns);
+        }
+        if let ast::Expr::CastExpr(cast) = &expr
+            && cast.kind() != Some(ast::CastKind::Treat)
+            && let Some(expr) = cast.expr()
+        {
+            return self.expr_record_columns(&expr, ty, refs).or_else(|| {
+                (is_unknown_expr(&expr) || is_opaque_record(&expr)).then_some(RecordColumns::Opaque)
+            });
+        }
+        let called = if let ast::Expr::CallExpr(call) = &expr {
+            self.called_function(call, refs)
+        } else if let ast::Expr::FieldExpr(field) = &expr {
+            field
+                .field()
+                .and_then(|field| self.function_reference(field.syntax().text_range(), refs))
+        } else if let ast::Expr::CastExpr(cast) = &expr
+            && cast.kind() == Some(ast::CastKind::Treat)
+        {
+            cast.ty()
+                .and_then(|ty| self.function_reference(ty.syntax().text_range(), refs))
+        } else {
+            None
+        };
+        if let Some(CalledFunction {
+            reference,
+            function,
+        }) = called
+        {
+            return Some(match self.function_record_columns(function) {
+                Some(columns) => {
+                    let substitutions = self
+                        .index
+                        .call_substitutions
+                        .get(&reference)
+                        .map(|range| {
+                            range
+                                .iter()
+                                .map(|id| self.index.substitutions[id])
+                                .collect()
+                        })
+                        .unwrap_or_default();
+                    RecordColumns::Known(self.substitute_columns(function, columns, substitutions))
+                }
+                None => RecordColumns::Opaque,
+            });
+        }
+        if let ast::Expr::CallExpr(call) = &expr
+            && let Some(callee_expr) = call.expr()
+            && let Some(reference) = self.callee_reference(callee_expr.syntax().text_range(), refs)
+            && let Resolution::Column { source, column } =
+                self.index.references[reference].resolution
+        {
+            return match source {
+                Some(_) => self.source_column_record_columns(source, column),
+                None => is_record.then_some(RecordColumns::Opaque),
+            };
         }
         if is_opaque_record(&expr) {
             return Some(RecordColumns::Opaque);
         }
-        if let ast::Expr::CallExpr(call) = &expr {
-            let function = self.called_function(call, refs)?;
-            return Some(match self.index.functions[function].columns {
-                Some(columns) => RecordColumns::Known(columns),
-                None => RecordColumns::Opaque,
-            });
-        }
-        if !expr.is_name_path() {
+        if !is_record_path(&expr) {
             return None;
         }
         let reference = self.index.references.range_from(refs).iter().next_back()?;
         let resolution = self.index.references[reference].resolution;
-        if let Resolution::Column { column, .. } = resolution {
-            return self.column_record_columns(column);
+        if let Resolution::Column { source, column } = resolution {
+            return self.source_column_record_columns(source, column);
+        }
+        if let Resolution::Param(_) = resolution {
+            return is_record.then_some(RecordColumns::Opaque);
         }
         if let Resolution::Source(source) = resolution {
-            let Source { kind, columns, .. } = self.index.sources[source];
-            let is_row = match kind {
-                SourceKind::Subquery(_) | SourceKind::Join => true,
-                SourceKind::Function(function) => {
-                    is_record || columns.range.len() > 1 || self.returns_anonymous_record(function)
-                }
-                SourceKind::Other => is_record || columns.range.len() > 1,
-                SourceKind::Table(_)
-                | SourceKind::Cte(_)
-                | SourceKind::External
-                | SourceKind::UsingAlias
-                | SourceKind::Returning(_)
-                | SourceKind::Excluded(_)
-                | SourceKind::RuleRelation(_)
-                | SourceKind::ElementVariable => is_record,
-            };
+            let columns = self.index.sources[source].columns;
+            let is_row = is_record || self.source_is_anonymous_record(source);
             return (is_row && columns.complete).then_some(RecordColumns::Known(columns));
         }
         None
     }
 
-    fn column_record_columns(&self, column: ColumnId) -> Option<RecordColumns> {
-        let Column { ptr, merge, .. } = self.index.columns[column];
+    fn source_is_anonymous_record(&self, source: SourceId) -> bool {
+        match self.index.sources[source].kind {
+            SourceKind::Subquery(_) | SourceKind::Join | SourceKind::UsingAlias => true,
+            SourceKind::Function(_) | SourceKind::Other => {
+                !self.scalar_sources.contains_key(&source)
+                    && !self.row_sources.contains_key(&source)
+            }
+            SourceKind::Table(_)
+            | SourceKind::Cte(_)
+            | SourceKind::External
+            | SourceKind::Returning(_)
+            | SourceKind::Excluded(_)
+            | SourceKind::RuleRelation(_)
+            | SourceKind::ElementVariable => false,
+        }
+    }
+
+    fn source_column_record_columns(
+        &mut self,
+        source: Option<SourceId>,
+        column: ColumnId,
+    ) -> Option<RecordColumns> {
+        if let Some(source) = source
+            && let SourceKind::Cte(cte) = self.index.sources[source].kind
+            && self.recursive_ctes.contains(&cte)
+            && self.is_record(self.index.columns[column].ty)
+        {
+            return Some(RecordColumns::Opaque);
+        }
+        self.column_record_columns(column)
+    }
+
+    fn column_record_columns(&mut self, column: ColumnId) -> Option<RecordColumns> {
+        let Column { ptr, merge, ty, .. } = self.index.columns[column];
         let ptr = match merge {
             Some(merge) => {
                 let inputs = self.index.merges[merge].columns;
@@ -27430,6 +27648,7 @@ impl Lowerer {
                         .any(|input| {
                             self.record_columns
                                 .contains_key(&self.index.columns[input].ptr)
+                                || self.is_record(self.index.columns[input].ty)
                         })
                         .then_some(RecordColumns::Opaque);
                 }
@@ -27437,7 +27656,10 @@ impl Lowerer {
             }
             None => ptr,
         };
-        self.record_columns.get(&ptr).copied()
+        self.record_columns
+            .get(&ptr)
+            .copied()
+            .or_else(|| self.is_record(ty).then_some(RecordColumns::Opaque))
     }
 
     fn record_field_base(&mut self, ty: Option<Ty>, record: Option<RecordColumns>) -> FieldBase {
@@ -27609,21 +27831,32 @@ impl Lowerer {
         Some(self.index.references[reference].resolution)
     }
 
-    fn called_function(&self, call: &ast::CallExpr, refs: RefId) -> Option<FunctionId> {
-        let end = call.expr()?.syntax().text_range().end();
+    fn called_function(&self, call: &ast::CallExpr, refs: RefId) -> Option<CalledFunction> {
+        self.function_reference(call.expr()?.syntax().text_range(), refs)
+    }
+
+    fn function_reference(&self, range: TextRange, refs: RefId) -> Option<CalledFunction> {
+        let reference = self.callee_reference(range, refs)?;
+        if let Resolution::Function(function) = self.index.references[reference].resolution {
+            Some(CalledFunction {
+                reference,
+                function,
+            })
+        } else {
+            None
+        }
+    }
+
+    fn callee_reference(&self, range: TextRange, refs: RefId) -> Option<RefId> {
         self.index
             .references
             .range_from(refs)
             .iter()
-            .find_map(|reference| {
-                let reference = &self.index.references[reference];
-                if let Resolution::Function(function) = reference.resolution
-                    && reference.range.value.end() == end
-                {
-                    Some(function)
-                } else {
-                    None
-                }
+            .find(|&reference| {
+                matches!(
+                    self.index.references[reference].resolution,
+                    Resolution::Function(_) | Resolution::Column { .. }
+                ) && range.contains_range(self.index.references[reference].range.value)
             })
     }
 
@@ -27638,7 +27871,7 @@ impl Lowerer {
         star: &SyntaxToken,
     ) -> Option<FieldBase> {
         let base = self.lower_field_base(field_expr);
-        if let Some(FieldBase::Scalar(ty)) = base {
+        if let Some(FieldBase::Scalar(ty) | FieldBase::UnknownLiteral(Some(ty))) = base {
             let range = InIrFile::new(self.file_id, star.text_range());
             let error = SemaError::StarNotComposite {
                 ty: self.index.ty_name(ty),
@@ -27662,8 +27895,14 @@ impl Lowerer {
             Some(FieldBase::Source(Some(source))) => {
                 let columns = self.index.sources[*source].columns;
                 let unexpanded = self.unexpanded_columns.get(source).copied().unwrap_or(0);
+                let ty = self
+                    .scalar_sources
+                    .get(source)
+                    .or_else(|| self.row_sources.get(source))
+                    .copied()
+                    .or_else(|| self.index.source_type(*source));
                 (
-                    self.index.source_type(*source),
+                    ty,
                     Some(Columns {
                         range: columns.range.without_last(unexpanded),
                         ..columns
@@ -27671,6 +27910,7 @@ impl Lowerer {
                 )
             }
             Some(FieldBase::Scalar(ty)) => (Some(*ty), None),
+            Some(FieldBase::UnknownLiteral(ty)) => (*ty, None),
             Some(FieldBase::OpaqueRecord(ty)) => (*ty, None),
             Some(FieldBase::Expr(Some(ty))) => (Some(*ty), self.ty_columns(*ty).copied()),
             Some(FieldBase::Columns { columns, ty }) => (*ty, Some(*columns)),
@@ -28038,7 +28278,8 @@ impl Lowerer {
                     );
                     element = element.or(ty);
                 }
-                let common = match common.finish(&self.overloads()) {
+                self.verify_common_type(&common, MismatchSource::Array);
+                let common = match common.finish(&self.types()) {
                     ArgType::Known(ty) => Some(ty),
                     ArgType::UnknownLiteral if array.exprs().next().is_some() => {
                         self.builtin_ty(BuiltinTy::Text)
@@ -28063,7 +28304,7 @@ impl Lowerer {
                     });
                 }
                 let element = element?;
-                if let Some(name) = self.overloads().polymorphic_array_name(element) {
+                if let Some(name) = self.types().polymorphic_array_name(element) {
                     let name = self.intern(name);
                     return self.find_type_in(self.known.pg_catalog, name).map(Ty::Type);
                 }
@@ -28077,7 +28318,7 @@ impl Lowerer {
                 {
                     self.lower_common_expr(&mut common, &expr);
                 }
-                if let ArgType::Known(ty) = common.finish(&self.overloads()) {
+                if let ArgType::Known(ty) = common.finish(&self.types()) {
                     for expr in [between.target(), between.start(), between.end()]
                         .into_iter()
                         .flatten()
@@ -28267,15 +28508,19 @@ impl Lowerer {
                     None => ArgType::UnknownLiteral,
                 };
                 let mut common = CommonType::empty();
-                common.push(&self.overloads(), else_result);
+                let else_range = else_expr
+                    .as_ref()
+                    .map(|expr| self.node_range(expr.syntax()));
+                common.push(&self.types(), else_result, else_range);
                 let mut only_else = matches!(else_result, ArgType::Known(_));
                 for CaseResult {
                     ty: result,
                     expr: then,
                 } in results
                 {
+                    let range = self.node_range(then.syntax());
                     if let Some(TypeMismatch { left, right }) =
-                        common.push(&self.overloads(), result)
+                        common.push(&self.types(), result, Some(range))
                     {
                         match &else_expr {
                             Some(else_expr) if only_else => self.push_common_type_mismatch(
@@ -28295,8 +28540,9 @@ impl Lowerer {
                     }
                     only_else &= !matches!(result, ArgType::Known(_));
                 }
+                self.verify_common_type(&common, MismatchSource::Case);
                 self.check_contained_set_returning(calls, SetReturningConstruct::Case);
-                let ty = common.resolve(&self.overloads());
+                let ty = common.resolve(&self.types());
                 if let Some(ty) = ty {
                     for expr in case
                         .when_clause_list()
@@ -28315,7 +28561,7 @@ impl Lowerer {
                     return self.lower_treat(cast);
                 }
                 let ty = cast.ty().and_then(|ty| self.lower_type(&ty));
-                if let Some(expr) = cast.expr() {
+                let source = if let Some(expr) = cast.expr() {
                     if is_array_literal(&expr) {
                         self.array_cast = self.array_cast_target(ty);
                     }
@@ -28327,7 +28573,10 @@ impl Lowerer {
                     {
                         self.check_explicit_cast(source, target, cast.syntax());
                     }
-                }
+                    source
+                } else {
+                    None
+                };
                 self.lower_exprs(cast.literal().map(ast::Expr::Literal));
                 let literal = cast
                     .literal()
@@ -28344,6 +28593,22 @@ impl Lowerer {
                     {
                         self.check_row_literals(ty, &tuple);
                     }
+                }
+                if self.is_record(ty) && source.is_some_and(|ty| self.ty_columns(ty).is_some()) {
+                    return source;
+                }
+                if let Some(target) = ty
+                    && self
+                        .index
+                        .element_type(target)
+                        .is_some_and(|element| self.is_record(Some(element)))
+                    && let Some(source) = source
+                    && self
+                        .index
+                        .element_type(source)
+                        .is_some_and(|element| self.ty_columns(element).is_some())
+                {
+                    return Some(source);
                 }
                 return ty;
             }
@@ -28447,7 +28712,7 @@ impl Lowerer {
             }
             ast::Expr::SliceExpr(_) => return self.lower_subscripts(expr),
             ast::Expr::TupleExpr(tuple) => {
-                self.lower_exprs(tuple.exprs());
+                self.lower_row_columns(tuple);
                 return self.builtin_ty(BuiltinTy::Record);
             }
         }
@@ -28598,23 +28863,23 @@ impl Lowerer {
                         continue;
                     };
                     if self.family_has_operator(family, strategy, input, input) {
-                        if self.overloads().is_pseudo(input)
+                        if self.types().is_pseudo(input)
                             && let Some(element) = self.index.element_type(ty)
                         {
                             return self.op_support_inner(element, need, visiting);
                         }
-                        if self.overloads().is_record_pseudo(input)
+                        if self.types().is_record_pseudo(input)
                             && let Some(columns) = self.ty_columns(ty)
                         {
                             return self.columns_op_support(ty, columns, need, visiting);
                         }
-                        if self.overloads().is_range_pseudo(input)
+                        if self.types().is_range_pseudo(input)
                             && let Ty::Type(id) = ty
                             && let Some(subtype) = self.index.types[id].subtype
                         {
                             return self.op_support_inner(subtype, need, visiting);
                         }
-                        if self.overloads().is_multirange_pseudo(input)
+                        if self.types().is_multirange_pseudo(input)
                             && let Ty::Type(id) = ty
                             && let Some(range) = self.index.types[id].range
                         {
@@ -29404,7 +29669,7 @@ impl Lowerer {
 
     fn check_json_serialize_returning(&mut self, returning: &ast::JsonReturningClause, ty: Ty) {
         if self.builtin_ty(BuiltinTy::Bytea) == Some(ty)
-            || self.overloads().is_string(ArgType::Known(ty))
+            || self.types().is_string(ArgType::Known(ty))
         {
             return;
         }
@@ -29560,11 +29825,18 @@ impl Lowerer {
         let refs = self.index.references.next_idx();
         let calls = self.calls.checkpoint();
         let callee = call.expr();
-        let row_source = self.row_source_arg(call);
+        let projection = self.call_projection(call);
         let CallArgs {
             mut args,
             named: named_args,
         } = self.lower_call_args(call.arg_list());
+        if let CallProjection::RowSource(source) = projection
+            && let [arg] = args.as_mut_slice()
+            && arg.ty == ArgType::Untyped
+            && let Some(row_ty) = self.source_row_type(source)
+        {
+            arg.ty = ArgType::Known(row_ty);
+        }
         let within = call.within_clause();
         let direct_args = args.len();
         for sort_by in within
@@ -29591,15 +29863,7 @@ impl Lowerer {
                 variadic: false,
             });
         }
-        let kind = if within.is_some() {
-            CalleeKind::OrderedSet
-        } else {
-            CalleeKind::Plain
-        };
-        let arg_list = call.arg_list();
-        let target = callee.as_ref().and_then(|callee| {
-            self.lower_callee(callee, &args, row_source, kind, arg_list.as_ref())
-        });
+        let target = self.lower_callee(call, &args, projection, refs);
         let function = match target.map(|target| target.resolution) {
             Some(Resolution::Function(function)) => Some(function),
             Some(
@@ -29664,32 +29928,6 @@ impl Lowerer {
                     },
                 );
             }
-        }
-        if let Some(function) = function
-            && let Some(callee) = &callee
-            && let Some(element) = self
-                .overloads()
-                .missing_array_type(&self.index.functions[function], &args[..direct_args])
-        {
-            let ty = self.index.ty_name(element);
-            self.push_error(callee.syntax(), SemaError::MissingArrayType { ty });
-        }
-        if let Some(function) = function
-            && let Some(callee) = &callee
-            && let Some(conflict) = self
-                .overloads()
-                .default_conflict(&self.index.functions[function], &args)
-        {
-            let error = SemaError::PolymorphicDefaultTypeMismatch {
-                pseudo: self.index.ty_name(conflict.param),
-                resolved: self.index.ty_name(conflict.resolved),
-                default: self.index.ty_name(conflict.default),
-                param: ErrorParam {
-                    name: conflict.name,
-                    position: conflict.position,
-                },
-            };
-            self.push_error(callee.syntax(), error);
         }
         if let Some(function) = function
             && let Some(callee) = &callee
@@ -29883,7 +30121,7 @@ impl Lowerer {
 
     fn check_literal_args(&mut self, function: FunctionId, call: &ast::CallExpr, args: &[CallArg]) {
         let Some(params) = self
-            .overloads()
+            .types()
             .arg_types(&self.index.functions[function], args)
         else {
             return;
@@ -29932,23 +30170,24 @@ impl Lowerer {
         if let Some(construct) = construct {
             self.check_contained_set_returning(calls, construct);
         }
-        if !function
-            .is_some_and(|function| self.index.functions[function].returns == ReturnKind::Set)
-        {
+        if let Some(function) = function {
+            self.check_set_returning_function(call.syntax(), function);
+        }
+    }
+
+    fn check_set_returning_function(&mut self, node: &SyntaxNode, function: FunctionId) {
+        if self.index.functions[function].returns != ReturnKind::Set {
             return;
         }
         let context = self.expr_context;
         if context.allows_set_returning() {
-            let ptr = self.ptr(call.syntax());
+            let ptr = self.ptr(node);
             let depth = self.scopes.depth();
             self.calls
                 .set_returning
                 .push(SetReturningCall { depth, ptr });
         } else {
-            self.push_error(
-                call.syntax(),
-                SemaError::MisplacedSetReturningFunction { context },
-            );
+            self.push_error(node, SemaError::MisplacedSetReturningFunction { context });
         }
     }
 
@@ -29981,8 +30220,8 @@ impl Lowerer {
         }
     }
 
-    fn check_from_set_returning(&mut self, calls: CallsCheckpoint, top: Option<&ast::CallExpr>) {
-        let top = top.map(|call| self.ptr(call.syntax()));
+    fn check_from_set_returning(&mut self, calls: CallsCheckpoint, top: Option<&SyntaxNode>) {
+        let top = top.map(|node| self.ptr(node));
         let inner = self
             .contained_set_returning(calls)
             .filter(|call| Some(call.ptr) != top)
@@ -30009,14 +30248,11 @@ impl Lowerer {
     ) {
         if call.over_clause().is_none()
             && let Some(function) = function
-            && let Function {
-                window: true, name, ..
-            } = self.index.functions[function]
         {
-            let over_at = self.node_range(call.syntax()).end();
-            self.push_error(
+            self.check_window_without_over(
                 call.syntax(),
-                SemaError::WindowWithoutOver { name, over_at },
+                function,
+                Some(self.node_range(call.syntax()).end()),
             );
         }
         let kind = if call.over_clause().is_some() {
@@ -30026,6 +30262,58 @@ impl Lowerer {
         } else {
             return;
         };
+        self.check_aggregate(call.syntax(), kind, refs, calls);
+    }
+
+    fn check_window_without_over(
+        &mut self,
+        node: &SyntaxNode,
+        function: FunctionId,
+        over_at: Option<TextSize>,
+    ) {
+        if let Function {
+            window: true, name, ..
+        } = self.index.functions[function]
+        {
+            self.push_error(node, SemaError::WindowWithoutOver { name, over_at });
+        }
+    }
+
+    fn check_plain_call(
+        &mut self,
+        node: &SyntaxNode,
+        function: FunctionId,
+        refs: RefId,
+        calls: CallsCheckpoint,
+    ) {
+        let aggregate = self.index.functions[function].kind == FunctionKind::Aggregate;
+        if aggregate {
+            self.check_contained_set_returning(calls, SetReturningConstruct::Aggregate);
+        }
+        self.check_set_returning_function(node, function);
+        self.check_window_without_over(node, function, None);
+        if self.index.functions[function].aggregate_kind.is_some() {
+            let name = self.index.functions[function].name;
+            self.push_error(
+                node,
+                SemaError::MissingWithinGroup {
+                    name,
+                    within_at: None,
+                },
+            );
+        }
+        if aggregate {
+            self.check_aggregate(node, AggregateCallKind::Aggregate, refs, calls);
+        }
+    }
+
+    fn check_aggregate(
+        &mut self,
+        node: &SyntaxNode,
+        kind: AggregateCallKind,
+        refs: RefId,
+        calls: CallsCheckpoint,
+    ) {
         let owner = match kind {
             AggregateCallKind::Aggregate => self.aggregate_owner(refs),
             AggregateCallKind::Window => AggregateOwner {
@@ -30040,7 +30328,7 @@ impl Lowerer {
                 return;
             }
         }
-        let ptr = self.ptr(call.syntax());
+        let ptr = self.ptr(node);
         let context = self.owner_context(depth);
         let misplaced = match kind {
             AggregateCallKind::Aggregate if context.allows_aggregates() => None,
@@ -30198,7 +30486,7 @@ impl Lowerer {
     ) {
         if let Some(found) = found
             && let Some(bool) = self.builtin_ty(BuiltinTy::Bool)
-            && self.overloads().rejects_arg(ArgType::Known(found), bool)
+            && self.types().rejects_arg(ArgType::Known(found), bool)
         {
             let error = SemaError::ComparisonTypeMismatch {
                 comparison,
@@ -30219,7 +30507,7 @@ impl Lowerer {
         }
         if let Some(found) = found
             && let Some(bool) = self.builtin_ty(BuiltinTy::Bool)
-            && self.overloads().rejects_arg(ArgType::Known(found), bool)
+            && self.types().rejects_arg(ArgType::Known(found), bool)
         {
             let error = SemaError::KeywordArgTypeMismatch {
                 keyword: ArgKeyword::Condition(condition),
@@ -30291,14 +30579,7 @@ impl Lowerer {
         }
     }
 
-    fn lower_callee(
-        &mut self,
-        callee: &ast::Expr,
-        args: &[CallArg],
-        row_source: Option<SourceId>,
-        kind: CalleeKind,
-        arg_list: Option<&ast::ArgList>,
-    ) -> Option<Callee> {
+    fn lower_callee_name(&mut self, callee: &ast::Expr) -> Option<CalleeName> {
         let (schema, name_ref) = match callee {
             ast::Expr::NameRef(name_ref) => (None, name_ref.clone()),
             ast::Expr::FieldExpr(field_expr) => match (field_expr.base(), field_expr.field()) {
@@ -30355,64 +30636,80 @@ impl Lowerer {
         let schema = schema
             .filter(|schema| schema.sql_value_function().is_none() && !schema.text().is_empty())
             .map(|schema| self.lower_schema_ref(schema.syntax(), &schema.text()));
-        let row_source = row_source.filter(|_| schema.is_none());
-        let row_function = row_source.and_then(|source| self.find_row_function(source, name));
-        let row_column = row_source.and_then(|source| self.find_source_column(source, name));
-        let (kind, resolution) = match (row_function, row_column) {
-            (Some(function), _) => (
-                ReferenceKind::Function(RoutineKind::Function),
-                Resolution::Function(function),
-            ),
-            (None, Some(column)) => (
-                ReferenceKind::Column,
-                Resolution::Column {
-                    source: row_source,
-                    column,
-                },
-            ),
-            (None, None) => {
-                if schema.is_none()
-                    && row_source.is_none()
-                    && kind == CalleeKind::Plain
-                    && let [
-                        CallArg {
-                            ty: ArgType::Known(arg),
-                            name: None,
-                            variadic: false,
-                        },
-                    ] = args
-                    && let Some(column) = self
-                        .ty_columns(*arg)
-                        .and_then(|columns| self.find_column_in(columns.range, name))
-                    && self.find_field_function(*arg, name).is_none()
-                {
-                    let resolution = Resolution::Column {
-                        source: None,
-                        column,
-                    };
-                    let reference =
-                        self.add_ref(name, ReferenceKind::Column, name_ref.syntax(), resolution);
-                    return Some(Callee {
-                        name,
-                        reference,
-                        resolution,
-                        ty: None,
-                    });
-                }
-                let incomplete_row =
-                    row_source.is_some_and(|source| !self.index.sources[source].columns.complete);
-                return Some(self.lower_function_name(
-                    schema,
-                    name,
-                    args,
-                    kind,
-                    incomplete_row,
-                    arg_list,
-                    name_ref.syntax(),
-                ));
-            }
+        Some(CalleeName {
+            schema,
+            name,
+            node: name_ref.syntax().clone(),
+        })
+    }
+
+    fn lower_callee(
+        &mut self,
+        call: &ast::CallExpr,
+        args: &[CallArg],
+        projection: CallProjection,
+        refs: RefId,
+    ) -> Option<Callee> {
+        let CalleeName { schema, name, node } = self.lower_callee_name(&call.expr()?)?;
+        let projection = match schema {
+            Some(_) => CallProjection::Disallowed,
+            None => projection,
         };
-        let reference = self.add_ref(name, kind, name_ref.syntax(), resolution);
+        if call.within_clause().is_none()
+            && let Some(FunctionStyleCast { resolution, ty }) =
+                self.function_style_cast(schema, name, args)
+        {
+            let reference = self.add_ref_from(
+                name,
+                &node,
+                resolution,
+                RefSource::Type {
+                    schema,
+                    candidates: TypeCandidates::TypeName,
+                },
+            );
+            return Some(Callee {
+                name,
+                reference,
+                resolution,
+                ty: Some(ty),
+            });
+        }
+        let resolution = self.find_routine(schema, name, args, FunctionKind::Function);
+        if resolution == Resolution::Unresolved
+            && let Some(resolution) = self.functional_projection(projection, call, name, args, refs)
+        {
+            let reference = self.add_ref(name, ReferenceKind::Column, &node, resolution);
+            return Some(Callee {
+                name,
+                reference,
+                resolution,
+                ty: self.resolution_type(resolution),
+            });
+        }
+        let incomplete_row = match projection {
+            CallProjection::RowSource(source) => !self.index.sources[source].columns.complete,
+            CallProjection::Disallowed | CallProjection::Expr => false,
+        };
+        let arg_list = call.arg_list();
+        let resolution = match resolution {
+            Resolution::Unresolved if incomplete_row => Resolution::Unknown,
+            resolution => self.report_unresolved_routine(
+                resolution,
+                RoutineKind::Function,
+                schema,
+                name,
+                args,
+                arg_list.as_ref(),
+                &node,
+            ),
+        };
+        let reference = self.add_ref(
+            name,
+            ReferenceKind::Function(RoutineKind::Function),
+            &node,
+            resolution,
+        );
         Some(Callee {
             name,
             reference,
@@ -30421,19 +30718,70 @@ impl Lowerer {
         })
     }
 
+    fn functional_projection(
+        &mut self,
+        projection: CallProjection,
+        call: &ast::CallExpr,
+        name: Name,
+        args: &[CallArg],
+        refs: RefId,
+    ) -> Option<Resolution> {
+        match projection {
+            CallProjection::Disallowed => None,
+            CallProjection::RowSource(source) => match self.find_source_column(source, name) {
+                Some(_)
+                    if self
+                        .has_duplicate_column(self.index.sources[source].columns.range, name) =>
+                {
+                    Some(Resolution::Ambiguous)
+                }
+                Some(column) => Some(Resolution::Column {
+                    source: Some(source),
+                    column,
+                }),
+                None => self
+                    .source_system_column(source, name)
+                    .map(|column| Resolution::SystemColumn { source, column }),
+            },
+            CallProjection::Expr => {
+                let [
+                    CallArg {
+                        ty: ArgType::Known(arg),
+                        name: None,
+                        variadic: false,
+                    },
+                ] = args
+                else {
+                    return None;
+                };
+                let column = self
+                    .ty_columns(*arg)
+                    .copied()
+                    .or_else(|| {
+                        let expr = call.arg_list()?.args().next()?.expr()?;
+                        match self.expr_record_columns(&expr, Some(*arg), refs)? {
+                            RecordColumns::Known(columns) => Some(columns),
+                            RecordColumns::Opaque => None,
+                        }
+                    })
+                    .and_then(|columns| self.find_column_in(columns.range, name))?;
+                Some(Resolution::Column {
+                    source: None,
+                    column,
+                })
+            }
+        }
+    }
+
     fn lower_function_name(
         &mut self,
         schema: Option<Name>,
         name: Name,
         args: &[CallArg],
-        kind: CalleeKind,
-        incomplete_row: bool,
-        arg_list: Option<&ast::ArgList>,
         node: &SyntaxNode,
     ) -> Callee {
-        if kind == CalleeKind::Plain
-            && let Some(FunctionStyleCast { resolution, ty }) =
-                self.function_style_cast(schema, name, args)
+        if let Some(FunctionStyleCast { resolution, ty }) =
+            self.function_style_cast(schema, name, args)
         {
             let reference = self.add_ref_from(
                 name,
@@ -30451,18 +30799,16 @@ impl Lowerer {
                 ty: Some(ty),
             };
         }
-        let resolution = match self.find_routine(schema, name, args, FunctionKind::Function) {
-            Resolution::Unresolved if incomplete_row => Resolution::Unknown,
-            resolution => self.report_unresolved_routine(
-                resolution,
-                RoutineKind::Function,
-                schema,
-                name,
-                args,
-                arg_list,
-                node,
-            ),
-        };
+        let resolution = self.find_routine(schema, name, args, FunctionKind::Function);
+        let resolution = self.report_unresolved_routine(
+            resolution,
+            RoutineKind::Function,
+            schema,
+            name,
+            args,
+            None,
+            node,
+        );
         let reference = self.add_ref(
             name,
             ReferenceKind::Function(RoutineKind::Function),
@@ -30489,8 +30835,8 @@ impl Lowerer {
         if arg.name.is_some() || arg.variadic {
             return None;
         }
-        let overloads = self.overloads();
-        if overloads.has_exact_match(
+        let types = self.types();
+        if types.has_exact_match(
             self.routine_candidates(schema, name, FunctionKind::Function),
             args,
         ) {
@@ -30500,17 +30846,71 @@ impl Lowerer {
             TypeMatch::Named(resolution) => (resolution, false),
             TypeMatch::Array(owner) => (owner.resolution(), true),
         };
-        let ty = if let Resolution::Type(ty) = resolution {
-            Ty::Type(ty)
-        } else if let Resolution::Table(table) = resolution {
-            Ty::Table(table)
-        } else {
-            return None;
+        let ty = match resolution {
+            Resolution::Type(id) => {
+                let ty = &self.index.types[id];
+                if ty.kind == TypeKind::Shell || (!array && ty.columns.is_some()) {
+                    return None;
+                }
+                Ty::Type(id)
+            }
+            Resolution::Table(table) if array => Ty::Table(table),
+            Resolution::Table(_)
+            | Resolution::Column { .. }
+            | Resolution::SystemColumn { .. }
+            | Resolution::Source(_)
+            | Resolution::Cte(_)
+            | Resolution::Function(_)
+            | Resolution::Param(_)
+            | Resolution::Window(_)
+            | Resolution::JsonPath(_)
+            | Resolution::Savepoint(_)
+            | Resolution::Cursor(_)
+            | Resolution::PreparedTransaction(_)
+            | Resolution::PreparedStatement(_)
+            | Resolution::Channel(_)
+            | Resolution::Index(_)
+            | Resolution::Constraint(_)
+            | Resolution::Trigger(_)
+            | Resolution::Rule(_)
+            | Resolution::Role(_)
+            | Resolution::Policy(_)
+            | Resolution::AccessMethod(_)
+            | Resolution::EventTrigger(_)
+            | Resolution::Language(_)
+            | Resolution::ForeignDataWrapper(_)
+            | Resolution::Server(_)
+            | Resolution::Conversion(_)
+            | Resolution::OperatorFamily(_)
+            | Resolution::OperatorClass(_)
+            | Resolution::Statistics(_)
+            | Resolution::TextSearch(_)
+            | Resolution::Publication(_)
+            | Resolution::Subscription(_)
+            | Resolution::GraphElement(_)
+            | Resolution::GraphLabel(_)
+            | Resolution::EnumLabel(_)
+            | Resolution::GraphProperty(_)
+            | Resolution::Collation(_)
+            | Resolution::Schema(_)
+            | Resolution::Tablespace(_)
+            | Resolution::Database(_)
+            | Resolution::Extension(_)
+            | Resolution::Operator(_)
+            | Resolution::Unknown
+            | Resolution::Unresolved
+            | Resolution::Ambiguous => return None,
         };
         let ty = if array { ty.array() } else { ty };
         let coercion = match arg.ty {
-            ArgType::Known(source) => overloads.function_style_cast(source, ty),
-            ArgType::UnknownLiteral => Coercion::Yes,
+            ArgType::Known(source) => types.function_style_cast(source, ty),
+            ArgType::UnknownLiteral => {
+                if types.is_pseudo(ty) {
+                    Coercion::No
+                } else {
+                    Coercion::Yes
+                }
+            }
             ArgType::Untyped => Coercion::Unknown,
         };
         match coercion {
@@ -30552,6 +30952,8 @@ impl Lowerer {
     }
 
     fn lower_treat(&mut self, cast: &ast::CastExpr) -> Option<Ty> {
+        let refs = self.index.references.next_idx();
+        let calls = self.calls.checkpoint();
         let ty = match cast.expr() {
             Some(expr) => {
                 let ty = self.lower_expr(&expr);
@@ -30570,20 +30972,15 @@ impl Lowerer {
             ty,
             variadic: false,
         }];
-        let callee = self.lower_function_name(
-            Some(self.known.pg_catalog),
-            name,
-            &args,
-            CalleeKind::Plain,
-            false,
-            None,
-            &node,
-        );
+        let callee = self.lower_function_name(Some(self.known.pg_catalog), name, &args, &node);
         if callee.ty.is_some() {
             return callee.ty;
         }
         match callee.resolution {
-            Resolution::Function(function) => self.record_call(callee.reference, function, &args),
+            Resolution::Function(function) => {
+                self.check_plain_call(cast.syntax(), function, refs, calls);
+                self.record_call(callee.reference, function, &args)
+            }
             resolution => self.resolution_type(resolution),
         }
     }
@@ -30597,6 +30994,16 @@ impl Lowerer {
             .is_some_and(|list| list.sort_bys().nth(1).is_some())
     }
 
+    fn call_projection(&mut self, call: &ast::CallExpr) -> CallProjection {
+        if !call_allows_projection(call) {
+            return CallProjection::Disallowed;
+        }
+        match self.row_source_arg(call) {
+            Some(source) => CallProjection::RowSource(source),
+            None => CallProjection::Expr,
+        }
+    }
+
     fn row_source_arg(&mut self, call: &ast::CallExpr) -> Option<SourceId> {
         let mut args = call.arg_list()?.args();
         let (Some(arg), None) = (args.next(), args.next()) else {
@@ -30604,9 +31011,9 @@ impl Lowerer {
         };
         let name_ref = arg.expr()?.as_name_ref()?;
         let name = self.name_ref_name(&name_ref)?;
-        match self.resolve_column(name) {
+        let source = match self.resolve_column(name) {
             Resolution::Column { .. } | Resolution::SystemColumn { .. } | Resolution::Ambiguous => {
-                None
+                return None;
             }
             Resolution::Source(_)
             | Resolution::Cte(_)
@@ -30650,8 +31057,9 @@ impl Lowerer {
             | Resolution::Extension(_)
             | Resolution::Operator(_)
             | Resolution::Unknown
-            | Resolution::Unresolved => self.resolve_source(name),
-        }
+            | Resolution::Unresolved => self.resolve_source(name)?,
+        };
+        (!self.scalar_sources.contains_key(&source)).then_some(source)
     }
 
     fn lower_func_arg_exprs(
@@ -30743,10 +31151,60 @@ impl Lowerer {
         function: FunctionId,
         args: &[CallArg],
     ) -> Option<Ty> {
+        if let Some(conflict) = self
+            .types()
+            .default_conflict(&self.index.functions[function], args)
+        {
+            let error = SemaError::PolymorphicDefaultTypeMismatch {
+                pseudo: self.index.ty_name(conflict.param),
+                resolved: self.index.ty_name(conflict.resolved),
+                default: self.index.ty_name(conflict.default),
+                param: ErrorParam {
+                    name: conflict.name,
+                    position: conflict.position,
+                },
+            };
+            self.push_error_at(self.index.references[reference].range, error);
+        }
+        if let Some(constraint) = self
+            .types()
+            .polymorphic_constraint(&self.index.functions[function], args)
+        {
+            let error = match constraint {
+                PolymorphicConstraint::ExpectedNonArray { pseudo, ty } => {
+                    SemaError::PolymorphicExpectedNonArray {
+                        pseudo: self.index.ty_name(pseudo),
+                        ty: self.index.ty_name(ty),
+                    }
+                }
+                PolymorphicConstraint::ExpectedEnum { pseudo, ty } => {
+                    SemaError::PolymorphicExpectedEnum {
+                        pseudo: self.index.ty_name(pseudo),
+                        ty: self.index.ty_name(ty),
+                    }
+                }
+                PolymorphicConstraint::Undetermined { pseudo } => {
+                    SemaError::UndeterminedPolymorphicType {
+                        pseudo: self.index.ty_name(pseudo),
+                    }
+                }
+            };
+            self.push_error_at(self.index.references[reference].range, error);
+        }
+        if let Some(element) = self
+            .types()
+            .missing_array_type(&self.index.functions[function], args)
+        {
+            let ty = self.index.ty_name(element);
+            self.push_error_at(
+                self.index.references[reference].range,
+                SemaError::MissingArrayType { ty },
+            );
+        }
         let ty = self.call_type(function, args);
         self.index.call_types.insert(reference, ty);
         let substitutions = self
-            .overloads()
+            .types()
             .substitutions(&self.index.functions[function], args);
         if !substitutions.is_empty() {
             let substitutions = self.index.substitutions.alloc_many(substitutions);
@@ -30818,7 +31276,7 @@ impl Lowerer {
         args: &[CallArg],
         kind: FunctionKind,
     ) -> Resolution {
-        self.overloads()
+        self.types()
             .select(self.routine_candidates(schema, name, kind), args)
     }
 
@@ -30876,9 +31334,9 @@ impl Lowerer {
         name: Name,
         args: &[CallArg],
     ) -> Option<ErrorCandidates> {
-        let overloads = self.overloads();
+        let types = self.types();
         let mut tied =
-            overloads.tied_functions(self.routine_candidates(schema, name, call_kind(kind)), args);
+            types.tied_functions(self.routine_candidates(schema, name, call_kind(kind)), args);
         let mut shown: SmallVec<[FunctionId; MAX_CANDIDATES]> =
             tied.by_ref().take(MAX_CANDIDATES).collect();
         let total = shown.len() + tied.count();
@@ -30904,13 +31362,13 @@ impl Lowerer {
         if args.iter().any(|arg| arg.name.is_some() || arg.variadic) {
             return None;
         }
-        let overloads = self.overloads();
-        match overloads.mismatch(&self.index.functions[function], args)? {
+        let types = self.types();
+        match types.mismatch(&self.index.functions[function], args)? {
             CallMismatch::ArgType(ArgMismatch {
                 position,
                 found,
                 expected,
-            }) => (!overloads.is_pseudo(expected)).then(|| CandidateReason::ArgType {
+            }) => (!types.is_pseudo(expected)).then(|| CandidateReason::ArgType {
                 position,
                 expected: self.index.ty_name(expected),
                 found: self.index.ty_name(found),
@@ -31038,7 +31496,7 @@ impl Lowerer {
             function
         };
         match self
-            .overloads()
+            .types()
             .mismatch(&self.index.functions[function], args)?
         {
             CallMismatch::ArgCount(ArgCount { min, max, missing }) => Some(CallMismatchError {
@@ -31127,8 +31585,8 @@ impl Lowerer {
         }
     }
 
-    fn overloads(&self) -> Overloads<'_> {
-        Overloads::new(
+    fn types(&self) -> TypeSystem<'_> {
+        TypeSystem::new(
             &self.index,
             self.known.pg_catalog,
             self.builtin_types,
@@ -31138,18 +31596,22 @@ impl Lowerer {
     }
 
     fn call_type(&self, function: FunctionId, args: &[CallArg]) -> Option<Ty> {
-        self.overloads()
+        self.types()
             .return_type(&self.index.functions[function], args)
     }
 
     fn find_field_function(&self, arg: Ty, name: Name) -> Option<FieldFunction> {
-        let args = [CallArg::positional(ArgType::Known(arg))];
-        let overloads = self.overloads();
-        let is_record = overloads.is_record(arg);
+        self.find_field_function_arg(ArgType::Known(arg), name)
+    }
+
+    fn find_field_function_arg(&self, arg: ArgType, name: Name) -> Option<FieldFunction> {
+        let args = [CallArg::positional(arg)];
+        let types = self.types();
+        let is_record = matches!(arg, ArgType::Known(ty) if types.is_record(ty));
         let candidates = self
             .routine_candidates(None, name, FunctionKind::Function)
-            .filter(|id| !is_record || overloads.accepts_record(&self.index.functions[*id]));
-        let Resolution::Function(function) = overloads.select(candidates, &args) else {
+            .filter(|id| !is_record || types.accepts_record(&self.index.functions[*id]));
+        let Resolution::Function(function) = types.select(candidates, &args) else {
             return None;
         };
         Some(FieldFunction { function, arg })
@@ -31167,47 +31629,35 @@ impl Lowerer {
             field.syntax(),
             Resolution::Function(function),
         );
-        let args = [CallArg::positional(ArgType::Known(arg))];
+        let args = [CallArg::positional(arg)];
         self.record_call(reference, function, &args)
     }
 
+    fn add_field_cast_ref(
+        &mut self,
+        name: Name,
+        field: &ast::NameRef,
+        FunctionStyleCast { resolution, ty }: FunctionStyleCast,
+    ) -> Ty {
+        self.add_ref_from(
+            name,
+            field.syntax(),
+            resolution,
+            RefSource::Type {
+                schema: None,
+                candidates: TypeCandidates::TypeName,
+            },
+        );
+        ty
+    }
+
     fn source_row_type(&mut self, source: SourceId) -> Option<Ty> {
-        match self.index.sources[source].kind {
-            SourceKind::Table(table) => Some(Ty::Table(table)),
-            SourceKind::Cte(cte) => Some(Ty::Cte(cte)),
-            SourceKind::External
-            | SourceKind::Subquery(_)
-            | SourceKind::Function(_)
-            | SourceKind::Join
-            | SourceKind::UsingAlias
-            | SourceKind::Returning(_)
-            | SourceKind::Excluded(_)
-            | SourceKind::RuleRelation(_)
-            | SourceKind::ElementVariable
-            | SourceKind::Other => self.builtin_ty(BuiltinTy::Record),
-        }
-    }
-
-    fn find_row_function(&self, source: SourceId, name: Name) -> Option<FunctionId> {
-        let SourceKind::Table(table) = self.index.sources[source].kind else {
-            return None;
-        };
-        self.find_function_by(None, name, |function| {
-            function.kind != FunctionKind::Procedure
-                && self
-                    .overloads()
-                    .accepts_args(function, &[CallArg::default()])
-                && self.takes_row_of(function, table)
-        })
-    }
-
-    fn takes_row_of(&self, function: &Function, table: TableId) -> bool {
-        function
-            .params
-            .iter()
-            .map(|id| &self.index.params[id])
-            .find(|param| param.mode != ParamMode::Out)
-            .is_some_and(|param| param.ty == Some(Ty::Table(table)))
+        self.scalar_sources
+            .get(&source)
+            .or_else(|| self.row_sources.get(&source))
+            .copied()
+            .or_else(|| self.index.source_type(source))
+            .or_else(|| self.builtin_ty(BuiltinTy::Record))
     }
 
     fn find_function_by(
@@ -31430,6 +31880,19 @@ impl Lowerer {
     }
 
     fn lower_field_expr(&mut self, field_expr: &ast::FieldExpr) -> Option<Ty> {
+        let refs = self.index.references.next_idx();
+        let calls = self.calls.checkpoint();
+        let ty = self.lower_field_expr_inner(field_expr);
+        if let Some(field) = field_expr.field()
+            && let Some(CalledFunction { function, .. }) =
+                self.function_reference(field.syntax().text_range(), refs)
+        {
+            self.check_plain_call(field_expr.syntax(), function, refs, calls);
+        }
+        ty
+    }
+
+    fn lower_field_expr_inner(&mut self, field_expr: &ast::FieldExpr) -> Option<Ty> {
         let source = match self.lower_field_base(field_expr)? {
             FieldBase::Source(Some(source)) => source,
             FieldBase::Source(None) => {
@@ -31450,25 +31913,41 @@ impl Lowerer {
                     return self.add_field_function_ref(column, &field, function);
                 }
                 let args = [CallArg::positional(ArgType::Known(ty))];
-                if let Some(FunctionStyleCast { resolution, ty }) =
-                    self.function_style_cast(None, column, &args)
-                {
-                    self.add_ref_from(
-                        column,
-                        field.syntax(),
-                        resolution,
-                        RefSource::Type {
-                            schema: None,
-                            candidates: TypeCandidates::TypeName,
-                        },
-                    );
-                    return Some(ty);
+                if let Some(cast) = self.function_style_cast(None, column, &args) {
+                    return Some(self.add_field_cast_ref(column, &field, cast));
                 }
                 let error = SemaError::UnresolvedField {
                     column,
                     ty: self.index.ty_name(ty),
                 };
                 self.push_error(field.syntax(), error);
+                self.add_ref(
+                    column,
+                    ReferenceKind::Column,
+                    field.syntax(),
+                    Resolution::Unknown,
+                );
+                return None;
+            }
+            FieldBase::UnknownLiteral(ty) => {
+                let field = field_expr.field()?;
+                let column = self.name_ref_name(&field)?;
+                let args = [CallArg::positional(ArgType::UnknownLiteral)];
+                if let Some(cast) = self.function_style_cast(None, column, &args) {
+                    return Some(self.add_field_cast_ref(column, &field, cast));
+                }
+                if let Some(function) =
+                    self.find_field_function_arg(ArgType::UnknownLiteral, column)
+                {
+                    return self.add_field_function_ref(column, &field, function);
+                }
+                if let Some(ty) = ty {
+                    let error = SemaError::UnresolvedField {
+                        column,
+                        ty: self.index.ty_name(ty),
+                    };
+                    self.push_error(field.syntax(), error);
+                }
                 self.add_ref(
                     column,
                     ReferenceKind::Column,
@@ -31487,9 +31966,14 @@ impl Lowerer {
                     && self
                         .ty_columns(ty)
                         .is_some_and(|columns| self.find_column_in(columns.range, name).is_none())
-                    && let Some(function) = self.find_field_function(ty, name)
                 {
-                    return self.add_field_function_ref(name, &field, function);
+                    if let Some(function) = self.find_field_function(ty, name) {
+                        return self.add_field_function_ref(name, &field, function);
+                    }
+                    let args = [CallArg::positional(ArgType::Known(ty))];
+                    if let Some(cast) = self.function_style_cast(None, name, &args) {
+                        return Some(self.add_field_cast_ref(name, &field, cast));
+                    }
                 }
                 return self.add_field_ref(ty, &field);
             }
@@ -31528,24 +32012,20 @@ impl Lowerer {
                 ReferenceKind::Column,
                 Resolution::SystemColumn { source, column },
             ),
-            None => match self.find_row_function(source, name) {
-                Some(function) if let Some(arg) = self.source_row_type(source) => {
-                    return self.add_field_function_ref(
+            None => {
+                if let Some(row) = self.source_row_type(source) {
+                    if let Some(function) = self.find_field_function(row, name) {
+                        return self.add_field_function_ref(name, &field, function);
+                    }
+                    if let Some(cast) = self.function_style_cast(
+                        None,
                         name,
-                        &field,
-                        FieldFunction { function, arg },
-                    );
+                        &[CallArg::positional(ArgType::Known(row))],
+                    ) {
+                        return Some(self.add_field_cast_ref(name, &field, cast));
+                    }
                 }
-                Some(function) => (
-                    ReferenceKind::Function(RoutineKind::Function),
-                    Resolution::Function(function),
-                ),
-                None if let Some(row) = self.source_row_type(source)
-                    && let Some(function) = self.find_field_function(row, name) =>
-                {
-                    return self.add_field_function_ref(name, &field, function);
-                }
-                None if self.index.sources[source].columns.complete => {
+                if self.index.sources[source].columns.complete {
                     let resolution = match self.index.sources[source].name {
                         Some(qualifier) => {
                             let columns = self.index.sources[source].columns.range;
@@ -31563,9 +32043,10 @@ impl Lowerer {
                         None => Resolution::Unresolved,
                     };
                     (ReferenceKind::Column, resolution)
+                } else {
+                    (ReferenceKind::Column, Resolution::Unknown)
                 }
-                None => (ReferenceKind::Column, Resolution::Unknown),
-            },
+            }
         };
         self.add_ref(name, kind, field.syntax(), resolution);
         self.check_default_column_ref(field_expr.syntax(), resolution);
@@ -31615,11 +32096,12 @@ impl Lowerer {
                         } if let Some(ty) = self.scalar_sources.get(&source) => {
                             FieldBase::Scalar(*ty)
                         }
-                        Resolution::Column { column, .. } => {
+                        Resolution::Column { source, column } => {
                             let ty = self.resolution_type(resolution);
-                            let record = self.column_record_columns(column);
+                            let record = self.source_column_record_columns(source, column);
                             self.record_field_base(ty, record)
                         }
+                        Resolution::Param(_) => self.param_field_base(resolution),
                         _ => self.expr_field_base(self.resolution_type(resolution)),
                     }
                 }
@@ -31638,12 +32120,12 @@ impl Lowerer {
         {
             let resolution = Resolution::Param(param);
             self.add_ref(name, ReferenceKind::Param, name_ref.syntax(), resolution);
-            return Some(self.expr_field_base(self.resolution_type(resolution)));
+            return Some(self.param_field_base(resolution));
         }
         if let ast::Expr::FieldExpr(inner) = &base
             && let Some(resolution) = self.lower_param_field(inner)
         {
-            return Some(self.expr_field_base(self.resolution_type(resolution)));
+            return Some(self.param_field_base(resolution));
         }
         let mut schema = None;
         let qualifier = match &base {
@@ -31691,11 +32173,11 @@ impl Lowerer {
             None => {
                 let refs = self.index.references.next_idx();
                 let ty = self.lower_expr(&base);
-                let ty = if is_unknown_expr(&base) {
-                    self.builtin_ty(BuiltinTy::Unknown)
-                } else {
-                    ty
-                };
+                if is_unknown_expr(&base) {
+                    return Some(FieldBase::UnknownLiteral(
+                        self.builtin_ty(BuiltinTy::Unknown),
+                    ));
+                }
                 let record = self.expr_record_columns(&base, ty, refs);
                 self.record_field_base(ty, record)
             }
@@ -31742,7 +32224,10 @@ impl Lowerer {
             });
         }
         let range = self.index.columns.alloc_many(columns);
-        Columns { range, complete }
+        let columns = Columns { range, complete };
+        self.record_columns
+            .insert(self.ptr(tuple.syntax()), RecordColumns::Known(columns));
+        columns
     }
 
     fn is_record(&mut self, ty: Option<Ty>) -> bool {
@@ -31786,6 +32271,12 @@ impl Lowerer {
         None
     }
 
+    fn param_field_base(&mut self, resolution: Resolution) -> FieldBase {
+        let ty = self.resolution_type(resolution);
+        let record = self.is_record(ty).then_some(RecordColumns::Opaque);
+        self.record_field_base(ty, record)
+    }
+
     fn expr_field_base(&self, ty: Option<Ty>) -> FieldBase {
         match ty {
             Some(ty) if self.is_not_composite(ty) => FieldBase::Scalar(ty),
@@ -31808,6 +32299,18 @@ impl Lowerer {
             let record = self.is_record(ty).then_some(RecordColumns::Opaque);
             return self.record_field_base(ty, record);
         }
+        if let Some(Callee {
+            resolution: Resolution::Column { source, column },
+            ..
+        }) = callee
+            && self.is_record(ty)
+        {
+            let record = match source {
+                Some(_) => self.source_column_record_columns(source, column),
+                None => Some(RecordColumns::Opaque),
+            };
+            return self.record_field_base(ty, record);
+        }
         if ty.is_some() {
             return self.expr_field_base(ty);
         }
@@ -31822,11 +32325,12 @@ impl Lowerer {
             );
         };
         let ty = self.record_call(reference, function, &args);
-        let columns = self.index.functions[function].columns;
-        match columns {
+        if !self.is_record(ty) {
+            return self.expr_field_base(ty);
+        }
+        match self.function_row_columns(function, &args) {
             Some(columns) => FieldBase::Columns { columns, ty },
-            None if self.is_record(ty) => FieldBase::OpaqueRecord(ty),
-            None => self.expr_field_base(ty),
+            None => FieldBase::OpaqueRecord(ty),
         }
     }
 
@@ -34232,6 +34736,13 @@ fn scalar_alias(from_item: &ast::FromItem) -> Option<ast::TableAlias> {
     alias.name()
 }
 
+fn treat_node(expr: &ast::Expr) -> Option<SyntaxNode> {
+    let ast::Expr::CastExpr(cast) = expr.unparen() else {
+        return None;
+    };
+    (cast.kind() == Some(ast::CastKind::Treat)).then(|| cast.syntax().clone())
+}
+
 fn is_row_constructor(expr: &ast::Expr) -> bool {
     let mut expr = expr.unparen();
     while let ast::Expr::CastExpr(cast) = &expr {
@@ -34247,10 +34758,71 @@ fn is_json_aggregate(call: &ast::CallExpr) -> bool {
     call.json_array_agg_fn().is_some() || call.json_object_agg_fn().is_some()
 }
 
+fn is_whole_row_path(expr: &ast::Expr) -> bool {
+    match expr.unparen() {
+        ast::Expr::NameRef(_) => true,
+        ast::Expr::FieldExpr(field) => {
+            field.star_token().is_some()
+                && field.base().is_some_and(|base| is_whole_row_path(&base))
+        }
+        ast::Expr::ArrayExpr(_)
+        | ast::Expr::BetweenExpr(_)
+        | ast::Expr::BinExpr(_)
+        | ast::Expr::CallExpr(_)
+        | ast::Expr::CaseExpr(_)
+        | ast::Expr::CastExpr(_)
+        | ast::Expr::Collate(_)
+        | ast::Expr::IndexExpr(_)
+        | ast::Expr::Literal(_)
+        | ast::Expr::ParenExpr(_)
+        | ast::Expr::PostfixExpr(_)
+        | ast::Expr::PrefixExpr(_)
+        | ast::Expr::SliceExpr(_)
+        | ast::Expr::TupleExpr(_) => false,
+    }
+}
+
+fn call_allows_projection(call: &ast::CallExpr) -> bool {
+    if call.over_clause().is_some()
+        || call.filter_clause().is_some()
+        || call.within_clause().is_some()
+        || call.null_treatment().is_some()
+    {
+        return false;
+    }
+    let Some(arg_list) = call.arg_list() else {
+        return false;
+    };
+    if arg_list.all_or_distinct().is_some() || arg_list.star_token().is_some() {
+        return false;
+    }
+    let mut args = arg_list.args();
+    let (Some(arg), None) = (args.next(), args.next()) else {
+        return false;
+    };
+    arg.variadic_token().is_none()
+        && arg.order_by_clause().is_none()
+        && matches!(arg.func_arg_expr(), Some(ast::FuncArgExpr::Expr(_)))
+}
+
+fn is_record_path(expr: &ast::Expr) -> bool {
+    let expr = expr.unparen();
+    if expr.is_name_path() || is_whole_row_path(&expr) {
+        return true;
+    }
+    let ast::Expr::FieldExpr(field) = expr else {
+        return false;
+    };
+    field.field().is_some() && field.base().is_some_and(|base| is_whole_row_path(&base))
+}
+
 fn is_opaque_record(expr: &ast::Expr) -> bool {
     match expr.unparen() {
-        ast::Expr::CaseExpr(_) | ast::Expr::IndexExpr(_) | ast::Expr::ParenExpr(_) => true,
-        ast::Expr::FieldExpr(field_expr) => !ast::Expr::FieldExpr(field_expr).is_name_path(),
+        ast::Expr::CaseExpr(_)
+        | ast::Expr::IndexExpr(_)
+        | ast::Expr::Literal(_)
+        | ast::Expr::ParenExpr(_) => true,
+        ast::Expr::FieldExpr(field_expr) => !is_record_path(&ast::Expr::FieldExpr(field_expr)),
         ast::Expr::CastExpr(cast) => {
             cast.literal().is_some()
                 || cast
@@ -34262,7 +34834,6 @@ fn is_opaque_record(expr: &ast::Expr) -> bool {
         | ast::Expr::BetweenExpr(_)
         | ast::Expr::BinExpr(_)
         | ast::Expr::Collate(_)
-        | ast::Expr::Literal(_)
         | ast::Expr::NameRef(_)
         | ast::Expr::PostfixExpr(_)
         | ast::Expr::PrefixExpr(_)
@@ -34590,5 +35161,13 @@ fn alter_table_target(action: &ast::AlterTableAction) -> AlterTableTarget {
         | ast::AlterTableAction::SetWithoutOids(_)
         | ast::AlterTableAction::SplitPartition(_)
         | ast::AlterTableAction::ValidateConstraint(_) => AlterTableTarget::TableOrForeignTable,
+    }
+}
+
+fn int_type_max(ty: IntType) -> i64 {
+    match ty {
+        IntType::Int2 => i64::from(i16::MAX),
+        IntType::Int4 => i64::from(i32::MAX),
+        IntType::Int8 => i64::MAX,
     }
 }

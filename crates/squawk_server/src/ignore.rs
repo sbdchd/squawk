@@ -3,9 +3,9 @@ use squawk_lexer::BOM;
 use squawk_line_index::{LineEnding, LineIndex, TextSize};
 use squawk_linter::{
     Rule, Violation,
-    ignore::{IGNORE_FILE_TEXT, IGNORE_LINE_TEXT},
+    ignore::{IGNORE_FILE_TEXT, IGNORE_LINE_TEXT, IgnoreKind, ignore_rule_info},
 };
-use squawk_syntax::{Parse, SourceFile, SyntaxKind, SyntaxToken, ast::AstNode};
+use squawk_syntax::{Parse, SourceFile, SyntaxKind, ast::AstNode};
 
 const UNSUPPORTED_RULES: &[Rule] = &[Rule::UnusedIgnore];
 
@@ -22,29 +22,32 @@ pub(crate) fn ignore_line_edit(
     let rule_name = violation.code.to_string();
 
     let violation_line = line_index.line_col(violation.text_range.start());
-    let previous_line = violation_line.line.checked_sub(1)?;
-    let previous_line_offset = line_index.line(previous_line)?.start();
-    let previous_line_token = tree
-        .syntax()
-        .token_at_offset(previous_line_offset)
-        .right_biased()?;
-
-    match previous_line_token.kind() {
-        SyntaxKind::COMMENT if is_ignore_comment(&previous_line_token) => {
-            let (_str, ignore_comment_range, _ignore_kind) =
-                squawk_linter::ignore::ignore_rule_info(&previous_line_token)?;
-            Some(Edit::insert(
-                format!(" {rule_name},"),
-                ignore_comment_range.start(),
-            ))
-        }
-
-        // TODO: we need to handle indenting correctly
-        _ => Some(Edit::insert(
-            format!("-- {IGNORE_LINE_TEXT} {rule_name}{}", line_ending.as_str()),
-            line_index.line(violation_line.line)?.start(),
-        )),
+    if let Some(previous_line) = violation_line.line.checked_sub(1)
+        && let Some(previous_line_range) = line_index.line(previous_line)
+        && let Some(previous_line_token) = tree
+            .syntax()
+            .token_at_offset(previous_line_range.start())
+            .right_biased()
+        && previous_line_token.kind() == SyntaxKind::COMMENT
+        && let Some((_, ignore_comment_range, IgnoreKind::Line)) =
+            ignore_rule_info(&previous_line_token)
+    {
+        return Some(Edit::insert(
+            format!(" {rule_name},"),
+            ignore_comment_range.start(),
+        ));
     }
+
+    let line_start = if violation_line.line == 0 {
+        start_after_bom(&tree)
+    } else {
+        line_index.line(violation_line.line)?.start()
+    };
+    // TODO: we need to handle indenting correctly
+    Some(Edit::insert(
+        format!("-- {IGNORE_LINE_TEXT} {rule_name}{}", line_ending.as_str()),
+        line_start,
+    ))
 }
 
 pub(crate) fn ignore_file_edit(
@@ -57,19 +60,17 @@ pub(crate) fn ignore_file_edit(
         return None;
     }
     let rule_name = violation.code.to_string();
-    let at = match parse.tree().syntax().first_token() {
-        Some(token) if token.text() == BOM => token.text_range().end(),
-        _ => TextSize::new(0),
-    };
     Some(Edit::insert(
         format!("-- {IGNORE_FILE_TEXT} {rule_name}{}", line_ending.as_str()),
-        at,
+        start_after_bom(&parse.tree()),
     ))
 }
 
-fn is_ignore_comment(token: &SyntaxToken) -> bool {
-    assert_eq!(token.kind(), SyntaxKind::COMMENT);
-    squawk_linter::ignore::ignore_rule_info(token).is_some()
+fn start_after_bom(tree: &SourceFile) -> TextSize {
+    match tree.syntax().first_token() {
+        Some(token) if token.text() == BOM => token.text_range().end(),
+        _ => TextSize::new(0),
+    }
 }
 
 #[cfg(test)]
@@ -96,16 +97,7 @@ create table c (
   b int
 );
 ";
-        let ignore_line_edits = lint_sql(sql)
-            .into_iter()
-            .filter_map(|x| {
-                let data = x.data?;
-                let associated_data: AssociatedDiagnosticData =
-                    serde_json::from_value(data).unwrap();
-                associated_data.ignore_line_edit
-            })
-            .collect::<Vec<_>>();
-        assert_snapshot!(apply_text_edits(sql, ignore_line_edits), @r"
+        assert_snapshot!(apply_text_edits(sql, ignore_line_edits(sql)), @r"
         -- squawk-ignore prefer-robust-stmts
         create table a (
         -- squawk-ignore prefer-bigint-over-int
@@ -125,6 +117,43 @@ create table c (
           b int
         );
         ");
+    }
+
+    #[test]
+    fn ignore_line_on_first_line() {
+        let sql = "create table a (a text);\n";
+        assert_snapshot!(apply_text_edits(sql, ignore_line_edits(sql)), @"
+        -- squawk-ignore prefer-robust-stmts
+        create table a (a text);
+        ");
+
+        let sql = "\u{feff}create table a (a text);\n";
+        assert_eq!(
+            apply_text_edits(sql, ignore_line_edits(sql)),
+            "\u{feff}-- squawk-ignore prefer-robust-stmts\ncreate table a (a text);\n"
+        );
+    }
+
+    #[test]
+    fn ignore_line_after_ignore_file_comment() {
+        let sql = "-- squawk-ignore-file prefer-bigint-over-int\ncreate table a (a text);\n";
+        assert_snapshot!(apply_text_edits(sql, ignore_line_edits(sql)), @"
+        -- squawk-ignore-file prefer-bigint-over-int
+        -- squawk-ignore prefer-robust-stmts
+        create table a (a text);
+        ");
+    }
+
+    fn ignore_line_edits(sql: &str) -> Vec<gen_lsp_types::TextEdit> {
+        lint_sql(sql)
+            .into_iter()
+            .filter_map(|x| {
+                let data = x.data?;
+                let associated_data: AssociatedDiagnosticData =
+                    serde_json::from_value(data).unwrap();
+                associated_data.ignore_line_edit
+            })
+            .collect()
     }
 
     #[test]
@@ -265,6 +294,7 @@ create table c (
     #[test]
     fn ignore_line_with_lf_line_endings() {
         assert_snapshot!(ignore_line_edits_with_line_ending("\n"), @"
+        -- squawk-ignore prefer-robust-stmts
         create table a (
         -- squawk-ignore prefer-bigint-over-int
           a int
@@ -280,6 +310,7 @@ create table c (
     #[test]
     fn ignore_line_with_crlf_line_endings() {
         assert_snapshot!(ignore_line_edits_with_line_ending("\r\n"), @"
+        -- squawk-ignore prefer-robust-stmts<CR>
         create table a (<CR>
         -- squawk-ignore prefer-bigint-over-int<CR>
           a int<CR>
@@ -294,6 +325,6 @@ create table c (
 
     #[test]
     fn ignore_line_with_cr_line_endings() {
-        assert_snapshot!(ignore_line_edits_with_line_ending("\r"), @"create table a (<CR>-- squawk-ignore prefer-bigint-over-int<CR>  a int<CR>);<CR><CR>-- squawk-ignore prefer-robust-stmts, prefer-text-field<CR>create table b (<CR>  b text<CR>);<CR>");
+        assert_snapshot!(ignore_line_edits_with_line_ending("\r"), @"-- squawk-ignore prefer-robust-stmts<CR>create table a (<CR>-- squawk-ignore prefer-bigint-over-int<CR>  a int<CR>);<CR><CR>-- squawk-ignore prefer-robust-stmts, prefer-text-field<CR>create table b (<CR>  b text<CR>);<CR>");
     }
 }

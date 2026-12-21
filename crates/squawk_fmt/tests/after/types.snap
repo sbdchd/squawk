@@ -194,3 +194,25 @@ select
   national char varying $$a$$,
   national character(10) e'a',
   nchar varying u&'a';
+
+select
+  '00:00:00'::time(
+    -- c
+    0
+  );
+select
+  'a'::varchar(
+    -- c
+    10
+  );
+create table t (
+  a int[
+    -- c
+    1
+  ],
+  b numeric(
+    10, -- c
+    2
+  ),
+  c numeric(10 /* d */, 2)
+);

@@ -2,11 +2,11 @@ use squawk_diagnostics::{Edit, Fix};
 use squawk_rowan::TextRange;
 use squawk_syntax::ast::{self, AstNode};
 
-use crate::visitors::visit_not_allowed_types;
+use crate::visitors::{builtin_type_segment, visit_not_allowed_types};
 use crate::{Linter, Rule, Violation};
 
 fn is_char_type(x: &str) -> bool {
-    x.eq_ignore_ascii_case("character") || x.eq_ignore_ascii_case("bpchar")
+    x == "character" || x == "bpchar"
 }
 
 fn create_fix(range: TextRange, args: Option<ast::ArgList>) -> Fix {
@@ -21,7 +21,9 @@ fn create_fix(range: TextRange, args: Option<ast::ArgList>) -> Fix {
 }
 
 fn check_path_type(ctx: &mut Linter, path_type: &ast::PathType) {
-    if let Some(name_ref) = path_type.path_ref().and_then(|x| x.segment())
+    if let Some(name_ref) = path_type
+        .path_ref()
+        .and_then(|path| builtin_type_segment(&path))
         && is_char_type(&name_ref.text())
     {
         let fix = create_fix(name_ref.syntax().text_range(), path_type.arg_list());
@@ -170,6 +172,18 @@ create table t (
     fn internal_char_type_ok() {
         let sql = r#"
 create table t (a "char", b pg_catalog.char, c "char"[]);
+        "#;
+        lint_ok(sql, Rule::BanCharField);
+    }
+
+    #[test]
+    fn user_defined_types_ok() {
+        let sql = r#"
+create table t (
+  a app.bpchar,
+  b app.character(10),
+  c "CHARACTER"
+);
         "#;
         lint_ok(sql, Rule::BanCharField);
     }

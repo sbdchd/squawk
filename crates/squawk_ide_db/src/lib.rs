@@ -55,7 +55,7 @@ pub fn parse(db: &dyn Db, file_id: FileId) -> Parse<SourceFile> {
 }
 
 #[salsa::interned(no_lifetime)]
-struct ExtensionFile {
+pub(crate) struct ExtensionFile {
     extension: BundledExtension,
 }
 

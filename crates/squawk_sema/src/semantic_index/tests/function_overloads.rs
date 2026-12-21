@@ -39,7 +39,7 @@ select f('1'), f(1);
 }
 
 #[test]
-fn unknown_literals_narrow_past_mixed_categories() {
+fn unknown_literals_mixed_categories_ambiguous() {
     assert_snapshot!(check("
 create function f(a int4, b float8) returns int language sql return 1;
 create function f(a bool, b int4) returns text language sql return '';
@@ -50,6 +50,20 @@ create function h(a bool, b int8) returns text language sql return '';
 create function k(x int) returns int language sql return 1;
 select k(f('1', '1')), k(g('1', '1')), h('1', '1');
 "), @"
+    error: function `f` is ambiguous
+      ╭▸ 
+    9 │ select k(f('1', '1')), k(g('1', '1')), h('1', '1');
+      │          ━
+      │
+      ├ note: candidate `f(int4, float8)`
+      ╰ note: candidate `f(bool, int4)`
+    error: function `g` is ambiguous
+      ╭▸ 
+    9 │ select k(f('1', '1')), k(g('1', '1')), h('1', '1');
+      │                          ━
+      │
+      ├ note: candidate `g(int4, text)`
+      ╰ note: candidate `g(bool, varchar)`
     error: function `h` is ambiguous
       ╭▸ 
     9 │ select k(f('1', '1')), k(g('1', '1')), h('1', '1');
@@ -267,4 +281,145 @@ select substring('abcd' for '2'::text);
 select substring('abcd' for 2::bigint);
 select substring('abcd' for 1.6::numeric);
 "), @"no diagnostics");
+}
+
+#[test]
+fn overload_preferred_category_and_multi_unknown() {
+    assert_snapshot!(check("
+create function f(x timetz) returns text
+  language sql
+  return 'a';
+create function f(x interval) returns int
+  language sql
+  return 1;
+select f(time '12:00:00');
+
+create function g1(a text, b int) returns int
+  language sql
+  return 1;
+create function g1(a int, b text) returns int
+  language sql
+  return 2;
+select g1('1', '2');
+
+create function g2(a text, b int) returns int
+  language sql
+  return 1;
+create function g2(a int, b date) returns int
+  language sql
+  return 2;
+select g2('1', '2');
+
+create function g3(a int, b float8) returns int
+  language sql
+  return 1;
+create function g3(a float8, b int) returns int
+  language sql
+  return 2;
+select g3('1', '2');
+"), @"
+    error: function `f` is ambiguous
+      ╭▸ 
+    8 │ select f(time '12:00:00');
+      │        ━
+      │
+      ├ note: candidate `f(timetz)`
+      ╰ note: candidate `f(interval)`
+    error: function `g1` is ambiguous
+       ╭▸ 
+    16 │ select g1('1', '2');
+       │        ━━
+       │
+       ├ note: candidate `g1(text, int4)`
+       ╰ note: candidate `g1(int4, text)`
+    error: function `g2` is ambiguous
+       ╭▸ 
+    24 │ select g2('1', '2');
+       │        ━━
+       │
+       ├ note: candidate `g2(text, int4)`
+       ╰ note: candidate `g2(int4, date)`
+    error: function `g3` is ambiguous
+       ╭▸ 
+    32 │ select g3('1', '2');
+       │        ━━
+       │
+       ├ note: candidate `g3(int4, float8)`
+       ╰ note: candidate `g3(float8, int4)`
+    ");
+}
+
+#[test]
+fn cross_schema_shadowing_and_variadic_overloads() {
+    assert_snapshot!(check("
+create schema s1;
+create schema s2;
+set search_path to s1, s2;
+create function s1.f(a int, b int default 0) returns int
+  language sql
+  return 1;
+create function s2.f(a int) returns int
+  language sql
+  return 2;
+select f(1);
+
+create function s1.g(a int, b text) returns int
+  language sql
+  return 1;
+create function s2.g(b text, a int) returns int
+  language sql
+  return 2;
+select g(a => 1, b => 'x');
+
+create function s1.v1(a int) returns int
+  language sql
+  return 1;
+create function s1.v1(a int, variadic b int[] default '{}') returns int
+  language sql
+  return 2;
+select v1(1);
+
+create function s1.v2(variadic a int[]) returns int
+  language sql
+  return 1;
+create function s1.v2(a int, variadic b int[]) returns int
+  language sql
+  return 2;
+create function s1.v2(a int, b int) returns int
+  language sql
+  return 3;
+select v2(1, 2);
+
+create function s1.v3(a int, variadic b int[] default '{}') returns int
+  language sql
+  return 1;
+select v3(a => 1);
+
+create function s1.iv(variadic x int2vector) returns int
+  language sql
+  return 1;
+select iv(1::int2, 2::int2);
+select iv('1 2'::int2vector);
+"), @"
+    error: function `v1` is ambiguous
+       ╭▸ 
+    27 │ select v1(1);
+       │        ━━
+       │
+       ├ note: candidate `v1(int4)`
+       ╰ note: candidate `v1(int4, variadic int4[])`
+    error: cannot find function `v3(a => int4)`
+       ╭▸ 
+    43 │ select v3(a => 1);
+       │        ━━
+       │
+       ╰ help: consider adding explicit type casts
+    error: mismatched types for argument `$1` of `iv`
+       ╭▸ 
+    49 │ select iv('1 2'::int2vector);
+       │           ━━━━━━━━━━━━━━━━━
+       │
+       ├ note: expected `int2`, found `int2vector`
+       ╰ help: consider adding explicit type casts
+    ");
 }

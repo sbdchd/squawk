@@ -92,6 +92,18 @@ create schema authorization current_user;
 }
 
 #[test]
+fn create_schema_authorization_keyword_role() {
+    assert_snapshot!(check("
+create role admin;
+create role owner;
+create schema authorization admin
+  create table admin.t (id int);
+create schema authorization owner;
+select * from admin.t;
+"), @"no diagnostics");
+}
+
+#[test]
 fn drop_pg_catalog_schema() {
     assert_snapshot!(check("
 drop schema pg_catalog;

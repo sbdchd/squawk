@@ -9,7 +9,7 @@ use gen_lsp_types::{
 use log::info;
 use lsp_server::{Message, Request, Response};
 use rustc_hash::FxHashMap;
-use squawk_ide::builtins::{builtins_file, builtins_url};
+use squawk_ide::builtins::{builtins_url, extension_url};
 use squawk_ide::db::{Database, Db, File};
 use squawk_sema::file::{FileId, FileIndex};
 use squawk_thread::TaskPool;
@@ -57,16 +57,10 @@ impl GlobalState {
             let handle = TaskPool::new_with_threads(sender, threads);
             Handle { handle, receiver }
         };
-        let db = Database::default();
-        let mut uris = FxHashMap::default();
-        if let Some(uri) = builtins_url(&db) {
-            uris.insert(builtins_file(&db), uri);
-        }
-
         Self {
-            db,
+            db: Database::default(),
             files: Arc::new(FxHashMap::default()),
-            uris: Arc::new(uris),
+            uris: Arc::new(FxHashMap::default()),
             req_queue: ReqQueue::default(),
             task_pool,
             sender,
@@ -309,11 +303,11 @@ impl Snapshot {
     }
 
     pub(crate) fn uri(&self, file: File) -> Option<Url> {
-        self.uris.get(&file).cloned()
-    }
-
-    pub(crate) fn is_builtins(&self, uri: &Url) -> bool {
-        self.uris.get(&builtins_file(&self.db)) == Some(uri)
+        match file.file_id(&self.db) {
+            FileId::Builtins => builtins_url(&self.db),
+            FileId::Extension(extension) => extension_url(&self.db, extension),
+            FileId::File(_) | FileId::Completion { .. } => self.uris.get(&file).cloned(),
+        }
     }
 }
 

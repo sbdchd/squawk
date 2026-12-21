@@ -3,12 +3,15 @@ use squawk_syntax::ast::{self, AstNode};
 
 use crate::{Linter, Rule, Violation};
 
-use crate::visitors::visit_not_allowed_types;
+use crate::visitors::{builtin_type_segment, visit_not_allowed_types};
 
 fn is_not_allowed_varchar(ty: &ast::Type) -> bool {
     match ty.element_type() {
         Some(ast::Type::PathType(path_type)) => {
-            let Some(segment) = path_type.path_ref().and_then(|x| x.segment()) else {
+            let Some(segment) = path_type
+                .path_ref()
+                .and_then(|path| builtin_type_segment(&path))
+            else {
                 return false;
             };
             // if we don't have any args, then it's the same as `text`
@@ -129,6 +132,14 @@ ALTER TABLE "foo_table" ADD COLUMN "foo_column" varchar(256) NULL;
 COMMIT;
         "#;
         assert_snapshot!(lint_errors(sql, Rule::PreferTextField));
+    }
+
+    #[test]
+    fn user_defined_varchar_ok() {
+        let sql = r#"
+create table t (a app.varchar(10));
+        "#;
+        lint_ok(sql, Rule::PreferTextField);
     }
 
     #[test]

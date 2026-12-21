@@ -203,13 +203,13 @@ impl Symbols<'_> {
             ast::Stmt::SavepointCreate(savepoint) => self.node_symbol(stmt, savepoint.savepoint()),
             ast::Stmt::Listen(listen) => listen
                 .channel()
-                .map(|channel| channel_symbol(stmt, &channel, "listen")),
+                .and_then(|channel| channel_symbol(stmt, &channel, "listen")),
             ast::Stmt::Notify(notify) => notify
                 .channel_ref()
-                .map(|channel| channel_symbol(stmt, &channel, "notify")),
+                .and_then(|channel| channel_symbol(stmt, &channel, "notify")),
             ast::Stmt::Unlisten(unlisten) => unlisten
                 .channel_ref()
-                .map(|channel| channel_symbol(stmt, &channel, "unlisten")),
+                .and_then(|channel| channel_symbol(stmt, &channel, "unlisten")),
             ast::Stmt::Select(select) => {
                 self.ctes(select, result);
                 None
@@ -679,13 +679,17 @@ impl Symbols<'_> {
             .enum_labels(ty)
             .filter_map(|label| {
                 let label = &self.index.enum_labels[label];
+                let name = self.name(label.name);
+                if name.trim().is_empty() {
+                    return None;
+                }
                 let range = self.local_range(
                     label.name_ptr.file_id,
                     label.name_ptr.value.text_range(),
                     full_range,
                 )?;
                 Some(DocumentSymbol {
-                    name: self.name(label.name).to_string(),
+                    name: name.to_string(),
                     detail: None,
                     kind: DocumentSymbolKind::Variant,
                     full_range: range,
@@ -761,15 +765,23 @@ impl Symbols<'_> {
     }
 }
 
-fn channel_symbol(stmt: &ast::Stmt, channel: &impl NameLike, detail: &str) -> DocumentSymbol {
-    DocumentSymbol {
-        name: channel.text().into_owned(),
+fn channel_symbol(
+    stmt: &ast::Stmt,
+    channel: &impl NameLike,
+    detail: &str,
+) -> Option<DocumentSymbol> {
+    let name = channel.text();
+    if name.trim().is_empty() {
+        return None;
+    }
+    Some(DocumentSymbol {
+        name: name.into_owned(),
         detail: Some(detail.to_string()),
         kind: DocumentSymbolKind::Channel,
         full_range: stmt.syntax().text_range(),
         focus_range: channel.syntax().text_range(),
         children: vec![],
-    }
+    })
 }
 
 struct Described {
