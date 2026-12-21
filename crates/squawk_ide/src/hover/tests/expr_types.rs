@@ -567,6 +567,53 @@ select (r).relid x$0 from (select treat(null::regclass as pg_partition_tree) r) 
 }
 
 #[test]
+fn sema_type_field_function_source_type() {
+    assert_snapshot!(hover_title("select r.array_agg x$0 from generate_series(1, 1) r;"), @"hover: column x int4[]");
+    assert_snapshot!(hover_title("select r.abs x$0 from generate_series(-1, -1) r;"), @"hover: column x int4");
+    assert_snapshot!(hover_title("
+create function f(x anyelement, out y anyelement)
+  language sql
+  as $$ select $1 $$;
+
+select r.abs x$0 from f(-1) r;
+"), @"hover: column x int4");
+    assert_snapshot!(hover_title("
+create type pair as (
+  a int,
+  b text
+);
+create function f() returns pair
+  language sql
+  as $$ select null::pair $$;
+
+select r.array_agg x$0 from f() r;
+"), @"hover: column x pair[]");
+    assert_snapshot!(hover_title("
+create type pair as (
+  a int,
+  b text
+);
+create domain dp as pair;
+create function f() returns dp
+  language sql
+  as $$ select null::dp $$;
+
+select r.array_agg x$0 from f() r;
+"), @"hover: column x dp[]");
+    assert_snapshot!(hover_title("
+create type pair as (
+  a int,
+  b text
+);
+create function ident(x anyelement) returns anyelement
+  language sql
+  as $$ select $1 $$;
+
+select r.ident x$0 from ident(null::pair) r;
+"), @"hover: column x pair");
+}
+
+#[test]
 fn sema_type_unknown_view_column_is_text() {
     assert_snapshot!(hover_title("
 create view v as select null as x;

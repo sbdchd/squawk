@@ -815,6 +815,20 @@ select (r).relid from (select treat(null::regclass as pg_partition_tree) r) s;
 }
 
 #[test]
+fn field_function_scalar_source_type() {
+    assert_snapshot!(check("
+select r.abs from generate_series(-1, -1) r;
+select r.array_agg from generate_series(1, 1) r;
+
+create function f(x anyelement, out y anyelement)
+  language sql
+  as $$ select $1 $$;
+
+select r.abs from f(-1) r;
+"), @"no diagnostics");
+}
+
+#[test]
 fn record_field_through_cte() {
     assert_snapshot!(check("
 with cte as (select pg_get_keywords() k) select (k).word from cte;

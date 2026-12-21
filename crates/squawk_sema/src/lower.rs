@@ -31295,6 +31295,13 @@ impl Lowerer {
     }
 
     fn source_row_type(&mut self, source: SourceId) -> Option<Ty> {
+        if let Some(&ty) = self
+            .scalar_sources
+            .get(&source)
+            .or_else(|| self.row_sources.get(&source))
+        {
+            return Some(ty);
+        }
         match self.index.sources[source].kind {
             SourceKind::Table(table) => Some(Ty::Table(table)),
             SourceKind::Cte(cte) => Some(Ty::Cte(cte)),
