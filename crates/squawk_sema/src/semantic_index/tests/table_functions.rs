@@ -669,3 +669,47 @@ select c.c from rows from (cast((table u) as int));
 select unnest.ordinality from rows from (unnest(array[1])) with ordinality;
 "), @"no diagnostics");
 }
+
+#[test]
+fn from_expr_rows_from_composite_and_record_array_casts() {
+    assert_snapshot!(check("
+create type pair as (
+  a int,
+  b text
+);
+create domain d_pair as pair;
+create table ptab (p pair);
+create function id(x anyelement) returns anyelement
+  language sql
+  return x;
+
+select (t.id).a from cast(row(1, 'a') as pair) as t;
+select (t.id).a from ptab, coalesce(p, p) as t;
+select (t.id).a from ptab, d_pair(p) as t;
+select (t.id).a from rows from (cast(row(1, 'a') as pair)) as t;
+select (t.id).a from ptab, rows from (coalesce(p, p)) as t;
+
+select relid from treat(null::regclass as pg_partition_tree);
+select relid from rows from (treat(null::regclass as pg_partition_tree));
+select * from treat(null::regclass as pg_partition_tree) as t (a int);
+
+select t.f1, t.nope from cast(row(1, 'a') as record) as t;
+select * from cast(generate_series(1, 2) as int);
+
+select (a::record[])[1].a from (select array[(1, 'x')::pair] as a) s;
+select * from (select array[(1, 'x')::pair] as a) s, unnest(a::record[]) as u;
+"), @"
+    error: a column definition list is redundant for a function with `out` parameters
+       ╭▸ 
+    20 │ select * from treat(null::regclass as pg_partition_tree) as t (a int);
+       ╰╴                                                              ━━━━━━━
+    error: cannot find column `t.nope`
+       ╭▸ 
+    22 │ select t.f1, t.nope from cast(row(1, 'a') as record) as t;
+       ╰╴               ━━━━
+    error: set-returning functions must appear at the top level of `from`
+       ╭▸ 
+    23 │ select * from cast(generate_series(1, 2) as int);
+       ╰╴                   ━━━━━━━━━━━━━━━━━━━━━
+    ");
+}

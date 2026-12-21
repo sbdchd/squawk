@@ -1096,16 +1096,23 @@ enum ColumnDefs<'a> {
     Rejected,
 }
 
+#[derive(Clone, Copy)]
+enum SourceRow {
+    Scalar(Ty),
+    Composite(Ty),
+    Record,
+}
+
 struct FunctionSource {
     callee: Option<Callee>,
     function: Option<FunctionId>,
     columns: Columns,
-    scalar: Option<Ty>,
+    row: SourceRow,
 }
 
 struct FunctionColumns {
     columns: Columns,
-    scalar: Option<Ty>,
+    row: SourceRow,
 }
 
 #[derive(Clone, Copy)]
@@ -19414,8 +19421,7 @@ impl Lowerer {
     }
 
     fn lower_from_item(&mut self, from_item: &ast::FromItem) {
-        let mut scalar = None;
-        let mut row = None;
+        let mut source_row = SourceRow::Record;
         let RelationSource {
             mut name,
             kind,
@@ -19476,7 +19482,7 @@ impl Lowerer {
                     callee,
                     function,
                     columns,
-                    scalar: function_scalar,
+                    row,
                 } = match function_item.call_expr() {
                     Some(call) => {
                         let column_defs = match &column_def_list {
@@ -19506,11 +19512,15 @@ impl Lowerer {
                         callee: None,
                         function: None,
                         columns: self.unknown_columns(),
-                        scalar: None,
+                        row: SourceRow::Record,
                     },
                 };
-                scalar = function_scalar;
-                row = callee.and_then(|callee| self.call_row_type(callee.reference));
+                source_row = match row {
+                    SourceRow::Record => callee
+                        .and_then(|callee| self.call_row_type(callee.reference))
+                        .map_or(SourceRow::Record, SourceRow::Composite),
+                    SourceRow::Scalar(_) | SourceRow::Composite(_) => row,
+                };
                 let name = match callee {
                     Some(callee) => Some(callee.name),
                     None => function_item
@@ -19558,8 +19568,13 @@ impl Lowerer {
             }
             ast::FromItem::ExprFromItem(expr_item) => match expr_item.expr() {
                 Some(expr) => {
+                    let calls = self.calls.checkpoint();
+                    let refs = self.index.references.next_idx();
                     let queries = self.index.queries.next_idx();
                     let ty = self.with_from_function(|this| this.lower_expr(&expr));
+                    let top = treat_node(&expr);
+                    self.check_from_set_returning(calls, top.as_ref());
+                    let record = self.expr_record_columns(&expr, ty, refs);
                     let list = column_def_list(from_item);
                     let column_defs = match &list {
                         Some(list) if from_item.with_ordinality().is_some() => {
@@ -19572,15 +19587,16 @@ impl Lowerer {
                         Some(list) => ColumnDefs::List(list),
                         None => ColumnDefs::None,
                     };
-                    self.check_expr_column_defs(&expr, ty, column_defs);
+                    self.check_expr_column_defs(&expr, ty, record, column_defs);
                     let name = self.inferred_name(expr.clone(), queries);
                     let value = self.value_columns(
                         name,
                         ty,
+                        record,
                         expr.syntax(),
                         scalar_alias(from_item).as_ref(),
                     );
-                    scalar = value.scalar;
+                    source_row = value.row;
                     RelationSource {
                         name,
                         kind: SourceKind::Other,
@@ -19605,20 +19621,26 @@ impl Lowerer {
             ast::FromItem::RowsFromItem(rows_from_item) => {
                 let refs = self.index.references.next_idx();
                 let queries = self.index.queries.next_idx();
-                let FunctionColumns {
-                    columns,
-                    scalar: rows_from_scalar,
-                } = self.lower_rows_from_columns(rows_from_item, from_item);
-                scalar = rows_from_scalar;
-                let mut args = rows_from_item.rows_from_args();
-                if let (Some(arg), None) = (args.next(), args.next())
-                    && arg.column_def_list().is_none()
-                    && let Some(call) = arg.call_expr()
-                    && let Some(expr) = call.expr()
-                    && let Some(reference) = self.callee_reference(expr.syntax().text_range(), refs)
-                {
-                    row = self.call_row_type(reference);
-                }
+                let FunctionColumns { columns, row } =
+                    self.lower_rows_from_columns(rows_from_item, from_item);
+                source_row = match row {
+                    SourceRow::Record => {
+                        let mut args = rows_from_item.rows_from_args();
+                        if let (Some(arg), None) = (args.next(), args.next())
+                            && arg.column_def_list().is_none()
+                            && let Some(call) = arg.call_expr()
+                            && let Some(expr) = call.expr()
+                            && let Some(reference) =
+                                self.callee_reference(expr.syntax().text_range(), refs)
+                            && let Some(ty) = self.call_row_type(reference)
+                        {
+                            SourceRow::Composite(ty)
+                        } else {
+                            SourceRow::Record
+                        }
+                    }
+                    SourceRow::Scalar(_) | SourceRow::Composite(_) => row,
+                };
                 let name = rows_from_item
                     .rows_from_args()
                     .next()
@@ -19647,7 +19669,7 @@ impl Lowerer {
 
         if let Some(with_ordinality) = from_item.with_ordinality() {
             columns = self.with_ordinality_column(&columns, &with_ordinality);
-            scalar = None;
+            source_row = SourceRow::Record;
         }
 
         let mut alias_ptr = None;
@@ -19679,13 +19701,14 @@ impl Lowerer {
             alias_ptr,
             columns,
         });
-        if let Some(ty) = scalar {
-            self.scalar_sources.insert(source, ty);
-        } else if from_item.with_ordinality().is_none()
-            && column_def_list(from_item).is_none()
-            && let Some(ty) = row
-        {
-            self.row_sources.insert(source, ty);
+        match source_row {
+            SourceRow::Scalar(ty) => {
+                self.scalar_sources.insert(source, ty);
+            }
+            SourceRow::Composite(ty) if column_def_list(from_item).is_none() => {
+                self.row_sources.insert(source, ty);
+            }
+            SourceRow::Composite(_) | SourceRow::Record => {}
         }
     }
 
@@ -20234,7 +20257,7 @@ impl Lowerer {
                     let calls = self.calls.checkpoint();
                     let LoweredCall { args, callee, ty } =
                         self.with_from_function(|this| this.lower_call_with_args(&call));
-                    self.check_from_set_returning(calls, Some(&call));
+                    self.check_from_set_returning(calls, Some(call.syntax()));
                     if let Some(Callee {
                         resolution: Resolution::Function(function),
                         ..
@@ -20251,34 +20274,38 @@ impl Lowerer {
                     }
                     FunctionColumns {
                         columns: self.column_def_list_columns(&list),
-                        scalar: None,
+                        row: SourceRow::Record,
                     }
                 }
                 (Some(call), None) => {
-                    let FunctionSource {
-                        columns, scalar, ..
-                    } = self.lower_function_source(&call, None, outer_column_defs);
-                    FunctionColumns { columns, scalar }
+                    let FunctionSource { columns, row, .. } =
+                        self.lower_function_source(&call, None, outer_column_defs);
+                    FunctionColumns { columns, row }
                 }
                 (None, list) => {
                     let item_defs = list.as_ref().map_or(outer_column_defs, ColumnDefs::List);
                     let value = match arg.expr() {
                         Some(expr) => {
+                            let calls = self.calls.checkpoint();
+                            let refs = self.index.references.next_idx();
                             let queries = self.index.queries.next_idx();
                             let ty = self.with_from_function(|this| this.lower_expr(&expr));
-                            self.check_expr_column_defs(&expr, ty, item_defs);
+                            let top = treat_node(&expr);
+                            self.check_from_set_returning(calls, top.as_ref());
+                            let record = self.expr_record_columns(&expr, ty, refs);
+                            self.check_expr_column_defs(&expr, ty, record, item_defs);
                             let name = self.inferred_name(expr.clone(), queries);
-                            self.value_columns(name, ty, expr.syntax(), None)
+                            self.value_columns(name, ty, record, expr.syntax(), None)
                         }
                         None => FunctionColumns {
                             columns: self.unknown_columns(),
-                            scalar: None,
+                            row: SourceRow::Record,
                         },
                     };
                     match list {
                         Some(list) => FunctionColumns {
                             columns: self.column_def_list_columns(&list),
-                            scalar: None,
+                            row: SourceRow::Record,
                         },
                         None => value,
                     }
@@ -20290,9 +20317,9 @@ impl Lowerer {
     }
 
     fn combine_function_columns(&mut self, items: &[FunctionColumns]) -> FunctionColumns {
-        let scalar = match items {
-            [item] => item.scalar,
-            _ => None,
+        let row = match items {
+            [item] => item.row,
+            _ => SourceRow::Record,
         };
         let columns = Columns {
             range: self
@@ -20301,7 +20328,7 @@ impl Lowerer {
                 .alloc_copies(items.iter().flat_map(|item| item.columns.range)),
             complete: items.iter().all(|item| item.columns.complete),
         };
-        FunctionColumns { columns, scalar }
+        FunctionColumns { columns, row }
     }
 
     fn lower_function_source(
@@ -20320,7 +20347,7 @@ impl Lowerer {
         let queries = self.index.queries.next_idx();
         let LoweredCall { args, callee, ty } =
             self.with_from_function(|this| this.lower_call_with_args(call));
-        self.check_from_set_returning(calls, Some(call));
+        self.check_from_set_returning(calls, Some(call.syntax()));
         let value_ty = match call.function_like_keyword() {
             Some(keyword) => Some(self.keyword_call_type(call, keyword, &args)),
             None => ty.map(Some),
@@ -20330,13 +20357,13 @@ impl Lowerer {
                 self.check_value_column_defs(call.syntax(), ty, column_defs);
             }
             let name = self.inferred_name(ast::Expr::CallExpr(call.clone()), queries);
-            let FunctionColumns { columns, scalar } =
-                self.value_columns(name, ty, call.syntax(), scalar_alias);
+            let FunctionColumns { columns, row } =
+                self.value_columns(name, ty, None, call.syntax(), scalar_alias);
             return FunctionSource {
                 callee,
                 function: None,
                 columns,
-                scalar,
+                row,
             };
         }
         let Some(Callee {
@@ -20349,7 +20376,7 @@ impl Lowerer {
                 callee,
                 function: None,
                 columns: self.unknown_columns(),
-                scalar: None,
+                row: SourceRow::Record,
             };
         };
         self.record_call(reference, function, &args);
@@ -20363,7 +20390,7 @@ impl Lowerer {
                 callee,
                 function: Some(function),
                 columns: self.unknown_columns(),
-                scalar: None,
+                row: SourceRow::Record,
             };
         }
         match column_defs {
@@ -20379,13 +20406,13 @@ impl Lowerer {
             }
             ColumnDefs::Rejected => {}
         }
-        let FunctionColumns { columns, scalar } =
+        let FunctionColumns { columns, row } =
             self.function_columns(function, &args, call, scalar_alias);
         FunctionSource {
             callee,
             function: Some(function),
             columns,
-            scalar,
+            row,
         }
     }
 
@@ -20397,12 +20424,14 @@ impl Lowerer {
         scalar_alias: Option<&ast::TableAlias>,
     ) -> FunctionColumns {
         match self.function_row_columns(function, args) {
-            Some(columns) => FunctionColumns {
-                columns,
-                scalar: self
-                    .call_type(function, args)
-                    .filter(|ty| self.is_not_composite(*ty)),
-            },
+            Some(columns) => {
+                let row = match self.call_type(function, args) {
+                    Some(ty) if self.is_not_composite(ty) => SourceRow::Scalar(ty),
+                    Some(ty) if self.ty_columns(ty).is_some() => SourceRow::Composite(ty),
+                    Some(_) | None => SourceRow::Record,
+                };
+                FunctionColumns { columns, row }
+            }
             None => self.scalar_function_columns(function, args, call, scalar_alias),
         }
     }
@@ -20436,7 +20465,7 @@ impl Lowerer {
                 }
                 _ => FunctionColumns {
                     columns: self.unknown_columns(),
-                    scalar: None,
+                    row: SourceRow::Record,
                 },
             };
             resolutions.push(resolution);
@@ -20455,7 +20484,7 @@ impl Lowerer {
             resolution,
         );
         self.index.call_types.insert(reference, None);
-        let FunctionColumns { columns, scalar } = self.combine_function_columns(&items);
+        let FunctionColumns { columns, row } = self.combine_function_columns(&items);
         FunctionSource {
             callee: Some(Callee {
                 name,
@@ -20465,7 +20494,7 @@ impl Lowerer {
             }),
             function: None,
             columns,
-            scalar,
+            row,
         }
     }
 
@@ -20480,7 +20509,7 @@ impl Lowerer {
         if self.index.functions[function].ret.is_none() || self.is_record(ty) {
             return FunctionColumns {
                 columns: self.unknown_columns(),
-                scalar: None,
+                row: SourceRow::Record,
             };
         }
         let (name, ptr) = match (scalar_alias, call.expr()) {
@@ -20501,7 +20530,7 @@ impl Lowerer {
                 range,
                 complete: true,
             },
-            scalar: ty,
+            row: ty.map_or(SourceRow::Record, SourceRow::Scalar),
         }
     }
 
@@ -20541,14 +20570,24 @@ impl Lowerer {
         &mut self,
         expr: &ast::Expr,
         ty: Option<Ty>,
+        record: Option<RecordColumns>,
         column_defs: ColumnDefs<'_>,
     ) {
-        if self.is_record(ty) && is_row_constructor(expr) {
-            if let ColumnDefs::List(list) = column_defs {
-                let reason = ColumnDefListReason::RowConstructor;
-                self.push_error(list.syntax(), SemaError::UnexpectedColumnDefList { reason });
+        if self.is_record(ty) {
+            if is_row_constructor(expr) {
+                if let ColumnDefs::List(list) = column_defs {
+                    let reason = ColumnDefListReason::RowConstructor;
+                    self.push_error(list.syntax(), SemaError::UnexpectedColumnDefList { reason });
+                }
+                return;
             }
-            return;
+            if matches!(record, Some(RecordColumns::Known(_))) {
+                if let ColumnDefs::List(list) = column_defs {
+                    let reason = ColumnDefListReason::OutParams;
+                    self.push_error(list.syntax(), SemaError::UnexpectedColumnDefList { reason });
+                }
+                return;
+            }
         }
         self.check_value_column_defs(expr.syntax(), ty, column_defs);
     }
@@ -20562,23 +20601,30 @@ impl Lowerer {
         &mut self,
         name: Option<Name>,
         ty: Option<Ty>,
+        record: Option<RecordColumns>,
         node: &SyntaxNode,
         alias: Option<&ast::TableAlias>,
     ) -> FunctionColumns {
         let unknown = FunctionColumns {
             columns: self.unknown_columns(),
-            scalar: None,
+            row: SourceRow::Record,
         };
         let Some(ty) = ty else {
             return unknown;
         };
         if self.is_record(Some(ty)) {
-            return unknown;
+            return match record {
+                Some(RecordColumns::Known(columns)) => FunctionColumns {
+                    columns,
+                    row: SourceRow::Record,
+                },
+                Some(RecordColumns::Opaque) | None => unknown,
+            };
         }
         if let Some(columns) = self.ty_columns(ty) {
             return FunctionColumns {
                 columns: *columns,
-                scalar: None,
+                row: SourceRow::Composite(ty),
             };
         }
         let (name, ptr) = match alias {
@@ -20598,7 +20644,7 @@ impl Lowerer {
                 range: IdxRange::single(column),
                 complete: name.is_some(),
             },
-            scalar: Some(ty),
+            row: SourceRow::Scalar(ty),
         }
     }
 
@@ -28504,6 +28550,19 @@ impl Lowerer {
                 if self.is_record(ty) && source.is_some_and(|ty| self.ty_columns(ty).is_some()) {
                     return source;
                 }
+                if let Some(target) = ty
+                    && self
+                        .index
+                        .element_type(target)
+                        .is_some_and(|element| self.is_record(Some(element)))
+                    && let Some(source) = source
+                    && self
+                        .index
+                        .element_type(source)
+                        .is_some_and(|element| self.ty_columns(element).is_some())
+                {
+                    return Some(source);
+                }
                 return ty;
             }
             ast::Expr::Collate(collate) => {
@@ -30115,8 +30174,8 @@ impl Lowerer {
         }
     }
 
-    fn check_from_set_returning(&mut self, calls: CallsCheckpoint, top: Option<&ast::CallExpr>) {
-        let top = top.map(|call| self.ptr(call.syntax()));
+    fn check_from_set_returning(&mut self, calls: CallsCheckpoint, top: Option<&SyntaxNode>) {
+        let top = top.map(|node| self.ptr(node));
         let inner = self
             .contained_set_returning(calls)
             .filter(|call| Some(call.ptr) != top)
@@ -34505,6 +34564,13 @@ fn scalar_alias(from_item: &ast::FromItem) -> Option<ast::TableAlias> {
         return None;
     }
     alias.name()
+}
+
+fn treat_node(expr: &ast::Expr) -> Option<SyntaxNode> {
+    let ast::Expr::CastExpr(cast) = expr.unparen() else {
+        return None;
+    };
+    (cast.kind() == Some(ast::CastKind::Treat)).then(|| cast.syntax().clone())
 }
 
 fn is_row_constructor(expr: &ast::Expr) -> bool {
