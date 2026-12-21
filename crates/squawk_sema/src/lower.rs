@@ -29813,23 +29813,6 @@ impl Lowerer {
         }
         if let Some(function) = function
             && let Some(callee) = &callee
-            && let Some(conflict) = self
-                .types()
-                .default_conflict(&self.index.functions[function], &args)
-        {
-            let error = SemaError::PolymorphicDefaultTypeMismatch {
-                pseudo: self.index.ty_name(conflict.param),
-                resolved: self.index.ty_name(conflict.resolved),
-                default: self.index.ty_name(conflict.default),
-                param: ErrorParam {
-                    name: conflict.name,
-                    position: conflict.position,
-                },
-            };
-            self.push_error(callee.syntax(), error);
-        }
-        if let Some(function) = function
-            && let Some(callee) = &callee
             && within.is_none()
             && let Function {
                 kind: FunctionKind::Aggregate,
@@ -30938,6 +30921,21 @@ impl Lowerer {
         function: FunctionId,
         args: &[CallArg],
     ) -> Option<Ty> {
+        if let Some(conflict) = self
+            .types()
+            .default_conflict(&self.index.functions[function], args)
+        {
+            let error = SemaError::PolymorphicDefaultTypeMismatch {
+                pseudo: self.index.ty_name(conflict.param),
+                resolved: self.index.ty_name(conflict.resolved),
+                default: self.index.ty_name(conflict.default),
+                param: ErrorParam {
+                    name: conflict.name,
+                    position: conflict.position,
+                },
+            };
+            self.push_error_at(self.index.references[reference].range, error);
+        }
         if let Some(constraint) = self
             .types()
             .polymorphic_constraint(&self.index.functions[function], args)

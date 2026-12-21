@@ -617,3 +617,120 @@ select r_compat_nonarray(array[1]);
        ╰ note: `int4[]` is an array type
     ");
 }
+
+#[test]
+fn polymorphic_defaults_dotted_and_missing_arrays() {
+    assert_snapshot!(check("
+create function f(a anyelement, b anyelement default 1) returns anyelement
+  language sql
+  return a;
+create function pg_catalog.pf(
+  a anyelement,
+  b anyelement default 1
+) returns anyelement
+  language sql
+  return a;
+select (2.5).f;
+select treat(2.5 as pf);
+select f('not_an_int');
+
+create function dc1(
+  a anycompatible default 1,
+  b anycompatible default 'x'::text
+) returns anycompatible
+  language sql
+  return a;
+create function dc2(
+  a anyelement default 1,
+  b anyelement default 'x'::text
+) returns anyelement
+  language sql
+  return a;
+create function dc3(
+  a anyelement,
+  b anyrange default int4range(1, 2)
+) returns anyelement
+  language sql
+  return a;
+select dc1();
+select dc2();
+select dc3('x'::text);
+
+create function ma1(x anyelement default array[1]) returns anyarray
+  language sql
+  return array[x];
+create function ma2(
+  x anyelement default array[1],
+  out a anyelement,
+  out b anyarray
+)
+  language sql
+  as 'select x, array[x]';
+create function ma3(x anyelement, y anyarray) returns anyelement
+  language sql
+  return x;
+create function ma4(x anycompatible, y anycompatiblearray) returns anycompatible
+  language sql
+  return x;
+select ma1();
+select (ma2()).b;
+select ma3(array[1], null);
+select ma4(array[1], null);
+"), @"
+    error: mismatched types for `anyelement`
+       ╭▸ 
+    11 │ select (2.5).f;
+       │              ━
+       │
+       ├ note: expected `numeric`, found `int4` from the default for `b`
+       ╰ help: pass the parameter explicitly, or cast the arguments to the default's type
+    error: mismatched types for `anyelement`
+       ╭▸ 
+    12 │ select treat(2.5 as pf);
+       │                     ━━
+       │
+       ├ note: expected `numeric`, found `int4` from the default for `b`
+       ╰ help: pass the parameter explicitly, or cast the arguments to the default's type
+    error: invalid input value `not_an_int` for type `int4`
+       ╭▸ 
+    13 │ select f('not_an_int');
+       ╰╴         ━━━━━━━━━━━━
+    error: mismatched types for `anycompatible`
+       ╭▸ 
+    33 │ select dc1();
+       │        ━━━
+       │
+       ├ note: expected `int4`, found `text` from the default for `b`
+       ╰ help: pass the parameter explicitly, or cast the arguments to the default's type
+    error: mismatched types for `anyelement`
+       ╭▸ 
+    34 │ select dc2();
+       │        ━━━
+       │
+       ├ note: expected `int4`, found `text` from the default for `b`
+       ╰ help: pass the parameter explicitly, or cast the arguments to the default's type
+    error: mismatched types for `anyrange`
+       ╭▸ 
+    35 │ select dc3('x'::text);
+       │        ━━━
+       │
+       ├ note: expected `text`, found `int4` from the default for `b`
+       ╰ help: pass the parameter explicitly, or cast the arguments to the default's type
+    error: type `int4[]` has no array type
+       ╭▸ 
+    53 │ select ma1();
+       ╰╴       ━━━
+    error: type `int4[]` has no array type
+       ╭▸ 
+    54 │ select (ma2()).b;
+       ╰╴        ━━━
+    error: type `int4[]` has no array type
+       ╭▸ 
+    55 │ select ma3(array[1], null);
+       ╰╴       ━━━
+    error: type `int4[]` has no array type
+       ╭▸ 
+    56 │ select ma4(array[1], null);
+       ╰╴       ━━━
+    ");
+}

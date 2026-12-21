@@ -753,9 +753,14 @@ impl<'a> TypeSystem<'a> {
     }
 
     pub(crate) fn missing_array_type(&self, function: &Function, args: &[CallArg]) -> Option<Ty> {
-        let params = self.bind(function, args)?;
-        let solution = self.solve(&params, args)?;
+        let bound = self.bind_with_defaults(function, args)?;
+        let solution = self.solve(&bound.params, &bound.args)?;
         if solution.uncertain {
+            return None;
+        }
+        let missing_element = solution.element.filter(|ty| array_of(*ty).is_none());
+        let missing_compatible = solution.compatible.filter(|ty| array_of(*ty).is_none());
+        if missing_element.is_none() && missing_compatible.is_none() {
             return None;
         }
         let inputs: SmallVec<[&Param; 8]> = self.inputs(function).collect();
@@ -769,22 +774,39 @@ impl<'a> TypeSystem<'a> {
                     .enumerate()
                     .any(|(i, arg)| arg.name.is_none() && !arg.variadic && i + 1 >= inputs.len())
             });
+        let has_unknown_anyarray = bound.params.iter().zip(&bound.args).any(|(param, arg)| {
+            param.and_then(|ty| self.pseudo(ty)) == Some(Pseudo::AnyArray)
+                && arg.ty == ArgType::UnknownLiteral
+        });
+        let has_compat_array = bound
+            .params
+            .iter()
+            .any(|param| param.and_then(|ty| self.pseudo(ty)) == Some(Pseudo::AnyCompatibleArray));
         let ret = function.ret.and_then(|ty| self.pseudo(ty));
-        [
-            (Pseudo::AnyArray, solution.element),
-            (Pseudo::AnyCompatibleArray, solution.compatible),
-        ]
-        .into_iter()
-        .filter(|(pseudo, _)| {
-            variadic == Some(*pseudo)
-                || ret == Some(*pseudo)
-                || function.columns.is_some_and(|columns| {
-                    columns.range.iter().any(|id| {
-                        self.index.columns[id].ty.and_then(|ty| self.pseudo(ty)) == Some(*pseudo)
-                    })
+        let has_column = |pseudo: Pseudo| {
+            function.columns.is_some_and(|columns| {
+                columns.range.iter().any(|id| {
+                    self.index.columns[id].ty.and_then(|ty| self.pseudo(ty)) == Some(pseudo)
                 })
-        })
-        .find_map(|(_, element)| element.filter(|element| array_of(*element).is_none()))
+            })
+        };
+        let needs_array = |pseudo: Pseudo, param_needs_array: bool| {
+            variadic == Some(pseudo)
+                || param_needs_array
+                || ret == Some(pseudo)
+                || has_column(pseudo)
+        };
+        if let Some(element) = missing_element
+            && needs_array(Pseudo::AnyArray, has_unknown_anyarray)
+        {
+            return Some(element);
+        }
+        if let Some(element) = missing_compatible
+            && needs_array(Pseudo::AnyCompatibleArray, has_compat_array)
+        {
+            return Some(element);
+        }
+        None
     }
 
     pub(crate) fn polymorphic_constraint(
@@ -986,16 +1008,20 @@ impl<'a> TypeSystem<'a> {
         function: &Function,
         args: &[CallArg],
     ) -> Option<SmallVec<[Option<Ty>; 4]>> {
-        let mut params = self.bind(function, args)?;
-        if params
+        let mut bound = self.bind_with_defaults(function, args)?;
+        if bound
+            .params
             .iter()
+            .take(args.len())
             .flatten()
             .all(|param| self.pseudo(*param).is_none())
         {
-            return Some(params);
+            bound.params.truncate(args.len());
+            return Some(bound.params);
         }
-        let solution = self.solve(&params, args)?;
-        for param in &mut params {
+        let solution = self.solve(&bound.params, &bound.args)?;
+        bound.params.truncate(args.len());
+        for param in &mut bound.params {
             let Some(pseudo) = param.and_then(|ty| self.pseudo(ty)) else {
                 continue;
             };
@@ -1013,7 +1039,7 @@ impl<'a> TypeSystem<'a> {
                 | Pseudo::AnyCompatibleMultirange => None,
             };
         }
-        Some(params)
+        Some(bound.params)
     }
 
     fn candidate<Id>(
@@ -1130,7 +1156,7 @@ impl<'a> TypeSystem<'a> {
             mut params,
             assigned,
         } = self.bind_inputs(function, args)?;
-        let solution = self
+        let mut solution = self
             .solve(&params, args)
             .filter(|solution| !solution.uncertain)?;
         let mut bound_args = SmallVec::<[CallArg; 4]>::from_slice(args);
@@ -1144,14 +1170,50 @@ impl<'a> TypeSystem<'a> {
                     .default_ty
                     .map_or(ArgType::UnknownLiteral, ArgType::Known),
             ));
-            if self.solve(&params, &bound_args).is_some() {
+            if let Some(next) = self.solve(&params, &bound_args) {
+                if next.uncertain {
+                    return None;
+                }
+                solution = next;
                 continue;
             }
             let ty = param.ty?;
+            let pseudo = self.pseudo(ty)?;
+            let default_ty = param.default_ty?;
+            let (resolved, default) = match self.resolve_pseudo(pseudo, &solution) {
+                Some(resolved) => (resolved, default_ty),
+                None => match pseudo {
+                    Pseudo::AnyRange => (solution.element?, self.subtype_of(default_ty)?),
+                    Pseudo::AnyMultirange => (
+                        solution.element?,
+                        self.range_of(default_ty)
+                            .and_then(|range| self.subtype_of(range))?,
+                    ),
+                    Pseudo::AnyArray => (solution.element?, self.index.element_type(default_ty)?),
+                    Pseudo::AnyCompatibleRange => {
+                        (solution.compatible?, self.subtype_of(default_ty)?)
+                    }
+                    Pseudo::AnyCompatibleMultirange => (
+                        solution.compatible?,
+                        self.range_of(default_ty)
+                            .and_then(|range| self.subtype_of(range))?,
+                    ),
+                    Pseudo::AnyCompatibleArray => {
+                        (solution.compatible?, self.index.element_type(default_ty)?)
+                    }
+                    Pseudo::Any
+                    | Pseudo::AnyElement
+                    | Pseudo::AnyNonArray
+                    | Pseudo::AnyEnum
+                    | Pseudo::AnyCompatible
+                    | Pseudo::AnyCompatibleNonArray
+                    | Pseudo::Record => return None,
+                },
+            };
             return Some(DefaultConflict {
                 param: ty,
-                resolved: self.resolve_pseudo(self.pseudo(ty)?, &solution)?,
-                default: param.default_ty?,
+                resolved,
+                default,
                 name: param.name,
                 position,
             });
