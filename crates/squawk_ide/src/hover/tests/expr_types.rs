@@ -522,6 +522,51 @@ select cast(null::dp as record) x$0;
 }
 
 #[test]
+fn sema_type_dotted_record_function() {
+    assert_snapshot!(hover_title("
+create function dup(x anyelement, out a anyelement, out b anyarray)
+  language sql
+  as $$ select $1, array[$1] $$;
+
+select ((1).dup).a x$0;
+"), @"hover: column x int4");
+    assert_snapshot!(hover_title("
+create function dup(x anyelement, out a anyelement, out b anyarray)
+  language sql
+  as $$ select $1, array[$1] $$;
+
+select ((1).dup).b x$0;
+"), @"hover: column x int4[]");
+    assert_snapshot!(hover_title("
+create function dup(x anyelement, out a anyelement, out b anyarray)
+  language sql
+  as $$ select $1, array[$1] $$;
+
+select (r).a x$0 from (select (1).dup r) s;
+"), @"hover: column x int4");
+    assert_snapshot!(hover_title("
+create function dup(x anyelement, out a anyelement, out b anyarray)
+  language sql
+  as $$ select $1, array[$1] $$;
+
+select b x$0 from (select ((1).dup).*) s;
+"), @"hover: column x int4[]");
+    assert_snapshot!(hover_title("
+create function dup(x anyelement, out a anyelement, out b anyarray)
+  language sql
+  as $$ select $1, array[$1] $$;
+
+select (((1).dup)::record).a x$0;
+"), @"hover: column x int4");
+    assert_snapshot!(hover_title("
+select (treat(null::regclass as pg_partition_tree)).relid x$0;
+"), @"hover: column x regclass");
+    assert_snapshot!(hover_title("
+select (r).relid x$0 from (select treat(null::regclass as pg_partition_tree) r) s;
+"), @"hover: column x regclass");
+}
+
+#[test]
 fn sema_type_unknown_view_column_is_text() {
     assert_snapshot!(hover_title("
 create view v as select null as x;

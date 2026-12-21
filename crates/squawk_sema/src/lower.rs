@@ -27440,20 +27440,33 @@ impl Lowerer {
         if !is_record && !may_be_row {
             return None;
         }
-        if is_opaque_record(&expr) {
-            return Some(RecordColumns::Opaque);
-        }
         if let ast::Expr::CastExpr(cast) = &expr
             && cast.kind() != Some(ast::CastKind::Treat)
             && let Some(expr) = cast.expr()
         {
-            return self.expr_record_columns(&expr, ty, refs);
+            return self.expr_record_columns(&expr, ty, refs).or_else(|| {
+                (is_unknown_expr(&expr) || is_opaque_record(&expr)).then_some(RecordColumns::Opaque)
+            });
         }
-        if let ast::Expr::CallExpr(call) = &expr {
-            let CalledFunction {
-                reference,
-                function,
-            } = self.called_function(call, refs)?;
+        let called = if let ast::Expr::CallExpr(call) = &expr {
+            self.called_function(call, refs)
+        } else if let ast::Expr::FieldExpr(field) = &expr {
+            field
+                .field()
+                .and_then(|field| self.function_reference(field.syntax().text_range(), refs))
+        } else if let ast::Expr::CastExpr(cast) = &expr
+            && cast.kind() == Some(ast::CastKind::Treat)
+        {
+            cast.ty()
+                .and_then(|ty| self.function_reference(ty.syntax().text_range(), refs))
+        } else {
+            None
+        };
+        if let Some(CalledFunction {
+            reference,
+            function,
+        }) = called
+        {
             return Some(match self.function_record_columns(function) {
                 Some(columns) => {
                     let substitutions = self
@@ -27471,6 +27484,9 @@ impl Lowerer {
                 }
                 None => RecordColumns::Opaque,
             });
+        }
+        if is_opaque_record(&expr) {
+            return Some(RecordColumns::Opaque);
         }
         if !expr.is_name_path() {
             return None;
@@ -27693,14 +27709,17 @@ impl Lowerer {
     }
 
     fn called_function(&self, call: &ast::CallExpr, refs: RefId) -> Option<CalledFunction> {
-        let end = call.expr()?.syntax().text_range().end();
+        self.function_reference(call.expr()?.syntax().text_range(), refs)
+    }
+
+    fn function_reference(&self, range: TextRange, refs: RefId) -> Option<CalledFunction> {
         self.index
             .references
             .range_from(refs)
             .iter()
             .find_map(|reference| {
                 if let Resolution::Function(function) = self.index.references[reference].resolution
-                    && self.index.references[reference].range.value.end() == end
+                    && range.contains_range(self.index.references[reference].range.value)
                 {
                     Some(CalledFunction {
                         reference,

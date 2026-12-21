@@ -798,6 +798,23 @@ select (cast(case when true then row(1) end as record)).f1;
 }
 
 #[test]
+fn dotted_record_function_fields() {
+    assert_snapshot!(check("
+create function dup(x anyelement, out a anyelement, out b anyarray)
+  language sql
+  as $$ select $1, array[$1] $$;
+
+select ((1).dup).a, ((1).dup).b;
+select ((1).dup).*;
+select (((1).dup)::record).a;
+select (r).b from (select (1).dup r) s;
+
+select (treat(null::regclass as pg_partition_tree)).relid;
+select (r).relid from (select treat(null::regclass as pg_partition_tree) r) s;
+"), @"no diagnostics");
+}
+
+#[test]
 fn record_field_through_cte() {
     assert_snapshot!(check("
 with cte as (select pg_get_keywords() k) select (k).word from cte;
