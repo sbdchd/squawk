@@ -8,9 +8,12 @@ use crate::document_symbols::{
 };
 
 fn find_symbols(sql: &str) -> Vec<DocumentSymbol> {
-    let parse = SourceFile::parse(sql);
-    assert_eq!(parse.errors(), vec![]);
-    let file = parse.tree();
+    assert_eq!(SourceFile::parse(sql).errors(), vec![]);
+    find_symbols_allow_errors(sql)
+}
+
+fn find_symbols_allow_errors(sql: &str) -> Vec<DocumentSymbol> {
+    let file = SourceFile::parse(sql).tree();
     let mut db = squawk_ide_db::Database::default();
     let file = InFile::new(db.add_file(sql.into()), &file);
     let mut builder = SemanticIndexBuilder::new();
@@ -905,6 +908,34 @@ fn create_type_with_schema() {
 }
 
 #[test]
+fn create_type_enum_empty_variant() {
+    assert_snapshot!(symbols("
+create type e as enum (
+  '',
+  'a'
+);
+"), @"
+    info: enum: public.e
+      ╭▸ 
+    2 │   create type e as enum (
+      │   │           ━ focus range
+      │ ┌─┘
+      │ │
+    3 │ │   '',
+    4 │ │   'a'
+    5 │ │ );
+      │ └──┘ full range
+      │
+      ⸬  
+    4 │     'a'
+      │     ┯━━
+      │     │
+      │     full range for `variant: a`
+      ╰╴    focus range
+    ");
+}
+
+#[test]
 fn create_type_enum_multiple_variants() {
     assert_snapshot!(
         symbols("create type priority as enum ('low', 'medium', 'high', 'urgent');"),
@@ -1285,6 +1316,20 @@ create table t (id bigint);
       │                 full range for `column: id bigint`
       ╰╴                focus range
     ");
+}
+
+#[test]
+fn listen_notify_unlisten_without_channel() {
+    assert_eq!(
+        find_symbols_allow_errors(
+            "
+listen;
+notify;
+unlisten;
+"
+        ),
+        vec![]
+    );
 }
 
 #[test]
