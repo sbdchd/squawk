@@ -5804,7 +5804,7 @@ impl Lowerer {
         let (Some(role), Some(new_role)) = (role, rename.role()) else {
             return;
         };
-        if new_role.ident_token().is_none() {
+        if new_role.kind() != Some(ast::RoleKind::Name) {
             return;
         }
         let new_name = self.intern(&new_role.text());
@@ -9907,20 +9907,21 @@ impl Lowerer {
                 name
             }
             Some(ast::CreateSchemaTarget::AuthorizationSchema(authorization)) => {
-                authorization.role().map(|role| {
-                    if role.ident_token().is_some() {
-                        let name = self.intern(&role.text());
-                        self.alloc_schema(if_exists, create_schema, role.syntax(), name);
-                        self.add_role_ref(name, role.syntax(), IfMissing::Error);
-                        return name;
-                    }
-                    let name = if role.session_user_token().is_some() {
-                        self.intern("session_user")
-                    } else {
-                        self.intern("current_user")
+                authorization.role().and_then(|role| {
+                    let name = match role.kind()? {
+                        ast::RoleKind::Name => {
+                            let name = self.intern(&role.text());
+                            self.alloc_schema(if_exists, create_schema, role.syntax(), name);
+                            self.add_role_ref(name, role.syntax(), IfMissing::Error);
+                            return Some(name);
+                        }
+                        ast::RoleKind::SessionUser => self.intern("session_user"),
+                        ast::RoleKind::CurrentRole | ast::RoleKind::CurrentUser => {
+                            self.intern("current_user")
+                        }
                     };
                     self.alloc_schema(if_exists, create_schema, role.syntax(), name);
-                    name
+                    Some(name)
                 })
             }
             None => None,
