@@ -917,6 +917,17 @@ pub(crate) enum SemaError {
     MissingArrayType {
         ty: TyName,
     },
+    PolymorphicExpectedNonArray {
+        pseudo: TyName,
+        ty: TyName,
+    },
+    PolymorphicExpectedEnum {
+        pseudo: TyName,
+        ty: TyName,
+    },
+    UndeterminedPolymorphicType {
+        pseudo: TyName,
+    },
     PolymorphicDefaultTypeMismatch {
         pseudo: TyName,
         resolved: TyName,
@@ -2184,7 +2195,10 @@ impl SemaError {
             }
             SemaError::MissingOp { .. } => DiagnosticKind::TypeMismatch,
             SemaError::MissingArrayType { .. } => DiagnosticKind::MissingArrayType,
-            SemaError::PolymorphicDefaultTypeMismatch { .. } => DiagnosticKind::TypeMismatch,
+            SemaError::PolymorphicExpectedNonArray { .. }
+            | SemaError::PolymorphicExpectedEnum { .. }
+            | SemaError::UndeterminedPolymorphicType { .. }
+            | SemaError::PolymorphicDefaultTypeMismatch { .. } => DiagnosticKind::TypeMismatch,
             SemaError::NoDefaultOperatorClass { .. } => DiagnosticKind::MissingDefaultOperatorClass,
             SemaError::KeywordArgTypeMismatch { .. } => DiagnosticKind::TypeMismatch,
             SemaError::QuantifiedArgTypeMismatch { .. } => DiagnosticKind::TypeMismatch,
@@ -2725,6 +2739,9 @@ impl SemaError {
                 Some("refer to an output column by its name or integer position")
             }
             SemaError::AnonRecordLiteral => Some("cast the literal to the composite type"),
+            SemaError::UndeterminedPolymorphicType { .. } => {
+                Some("add an explicit type cast to the argument")
+            }
             SemaError::PolymorphicDefaultTypeMismatch { .. } => {
                 Some("pass the parameter explicitly, or cast the arguments to the default's type")
             }
@@ -3225,6 +3242,12 @@ impl SemaError {
                         Cow::Owned(message.foreign_key_pair(pair).to_string())
                     })
                     .collect();
+            }
+            SemaError::PolymorphicExpectedNonArray { ty, .. } => {
+                Cow::Owned(format!("`{}` is an array type", message.ty(ty)))
+            }
+            SemaError::PolymorphicExpectedEnum { ty, .. } => {
+                Cow::Owned(format!("`{}` is not an enum type", message.ty(ty)))
             }
             SemaError::PolymorphicDefaultTypeMismatch {
                 resolved,
@@ -4723,8 +4746,13 @@ impl fmt::Display for ErrorMessage<'_> {
                 comparison.operator(),
                 self.ty(right)
             ),
-            SemaError::PolymorphicDefaultTypeMismatch { pseudo, .. } => {
+            SemaError::PolymorphicExpectedNonArray { pseudo, .. }
+            | SemaError::PolymorphicExpectedEnum { pseudo, .. }
+            | SemaError::PolymorphicDefaultTypeMismatch { pseudo, .. } => {
                 write!(f, "mismatched types for `{}`", self.ty(pseudo))
+            }
+            SemaError::UndeterminedPolymorphicType { pseudo } => {
+                write!(f, "cannot infer type for `{}`", self.ty(pseudo))
             }
             SemaError::MissingArrayType { ty } => {
                 write!(f, "type `{}` has no array type", self.ty(ty))

@@ -283,7 +283,15 @@ struct Polymorphic {
     compatible: Option<Ty>,
     compatible_range: Option<Ty>,
     compatible_multirange: Option<Ty>,
+    has_compatible_range: bool,
     uncertain: bool,
+}
+
+#[derive(Debug, Clone, Copy)]
+pub(crate) enum PolymorphicConstraint {
+    ExpectedNonArray { pseudo: Ty, ty: Ty },
+    ExpectedEnum { pseudo: Ty, ty: Ty },
+    Undetermined { pseudo: Ty },
 }
 
 #[derive(Debug, Clone, Copy)]
@@ -779,6 +787,97 @@ impl<'a> TypeSystem<'a> {
         .find_map(|(_, element)| element.filter(|element| array_of(*element).is_none()))
     }
 
+    pub(crate) fn polymorphic_constraint(
+        &self,
+        function: &Function,
+        args: &[CallArg],
+    ) -> Option<PolymorphicConstraint> {
+        let bound = self.bind_with_defaults(function, args)?;
+        let solution = self
+            .solve(&bound.params, &bound.args)
+            .filter(|solution| !solution.uncertain)?;
+        for ty in function.ret.into_iter().chain(
+            function
+                .columns
+                .into_iter()
+                .flat_map(|columns| columns.range)
+                .filter_map(|id| self.index.columns[id].ty),
+        ) {
+            match self.pseudo(ty) {
+                Some(Pseudo::AnyNonArray) => {
+                    if let Some(element) = solution.element
+                        && self.is_array(element)
+                    {
+                        return Some(PolymorphicConstraint::ExpectedNonArray {
+                            pseudo: ty,
+                            ty: element,
+                        });
+                    }
+                }
+                Some(Pseudo::AnyEnum) => {
+                    if let Some(element) = solution.element
+                        && !self.is_enum(element)
+                    {
+                        return Some(PolymorphicConstraint::ExpectedEnum {
+                            pseudo: ty,
+                            ty: element,
+                        });
+                    }
+                }
+                Some(Pseudo::AnyCompatibleNonArray) => {
+                    if let Some(compatible) = solution.compatible
+                        && self.is_array(compatible)
+                    {
+                        return Some(PolymorphicConstraint::ExpectedNonArray {
+                            pseudo: ty,
+                            ty: compatible,
+                        });
+                    }
+                }
+                Some(
+                    Pseudo::Any
+                    | Pseudo::AnyElement
+                    | Pseudo::AnyArray
+                    | Pseudo::AnyRange
+                    | Pseudo::AnyMultirange
+                    | Pseudo::AnyCompatible
+                    | Pseudo::AnyCompatibleArray
+                    | Pseudo::AnyCompatibleRange
+                    | Pseudo::AnyCompatibleMultirange
+                    | Pseudo::Record,
+                )
+                | None => {}
+            }
+        }
+        if solution.has_compatible_range
+            && solution.compatible_range.is_none()
+            && !bound.args.iter().any(|arg| arg.ty == ArgType::Untyped)
+        {
+            for ty in bound
+                .params
+                .iter()
+                .flatten()
+                .copied()
+                .chain(function.ret)
+                .chain(
+                    function
+                        .columns
+                        .into_iter()
+                        .flat_map(|columns| columns.range)
+                        .filter_map(|id| self.index.columns[id].ty),
+                )
+            {
+                if matches!(
+                    self.pseudo(ty),
+                    Some(Pseudo::AnyCompatibleRange | Pseudo::AnyCompatibleMultirange)
+                ) {
+                    return Some(PolymorphicConstraint::Undetermined { pseudo: ty });
+                }
+            }
+        }
+        None
+    }
+
     pub(crate) fn return_type(&self, function: &Function, args: &[CallArg]) -> Option<Ty> {
         let ret = function.ret?;
         let Some(pseudo) = self.pseudo(ret) else {
@@ -856,19 +955,24 @@ impl<'a> TypeSystem<'a> {
 
     fn resolve_pseudo(&self, pseudo: Pseudo, solution: &Polymorphic) -> Option<Ty> {
         let compatible = || {
-            solution
-                .compatible
-                .or_else(|| self.builtin_types.text.map(Ty::Type))
+            solution.compatible.or_else(|| {
+                (!solution.has_compatible_range)
+                    .then(|| self.builtin_types.text.map(Ty::Type))
+                    .flatten()
+            })
         };
         match pseudo {
             Pseudo::Any | Pseudo::Record => None,
-            Pseudo::AnyElement | Pseudo::AnyNonArray | Pseudo::AnyEnum => solution.element,
+            Pseudo::AnyElement => solution.element,
+            Pseudo::AnyNonArray => solution.element.filter(|&ty| !self.is_array(ty)),
+            Pseudo::AnyEnum => solution.element.filter(|&ty| self.is_enum(ty)),
             Pseudo::AnyArray => solution.array.or_else(|| array_of(solution.element?)),
             Pseudo::AnyRange => solution.range,
             Pseudo::AnyMultirange => solution
                 .multirange
                 .or_else(|| self.multirange_of(solution.range?)),
-            Pseudo::AnyCompatible | Pseudo::AnyCompatibleNonArray => compatible(),
+            Pseudo::AnyCompatible => compatible(),
+            Pseudo::AnyCompatibleNonArray => compatible().filter(|&ty| !self.is_array(ty)),
             Pseudo::AnyCompatibleArray => array_of(compatible()?),
             Pseudo::AnyCompatibleRange => solution.compatible_range,
             Pseudo::AnyCompatibleMultirange => solution
@@ -1314,7 +1418,7 @@ impl<'a> TypeSystem<'a> {
                 Pseudo::AnyNonArray | Pseudo::AnyCompatibleNonArray => {
                     self.index.element_type(arg_base).is_none()
                 }
-                Pseudo::AnyEnum => self.type_kind(arg_base) == Some(TypeKind::Enum),
+                Pseudo::AnyEnum => self.type_kind(arg) == Some(TypeKind::Enum),
                 Pseudo::AnyRange | Pseudo::AnyCompatibleRange => {
                     self.type_kind(arg_base) == Some(TypeKind::Range)
                 }
@@ -1405,6 +1509,7 @@ impl<'a> TypeSystem<'a> {
         let mut is_enum = false;
         let mut compatible_nonarray = false;
         let mut compatible: SmallVec<[CompatibleType; 4]> = SmallVec::new();
+        let mut compatible_range_subtype = None;
         for (arg, param) in args.iter().zip(params) {
             let Some(pseudo) = param
                 .and_then(|param| self.pseudo(param))
@@ -1415,6 +1520,10 @@ impl<'a> TypeSystem<'a> {
             nonarray |= pseudo == Pseudo::AnyNonArray;
             is_enum |= pseudo == Pseudo::AnyEnum;
             compatible_nonarray |= pseudo == Pseudo::AnyCompatibleNonArray;
+            solution.has_compatible_range |= matches!(
+                pseudo,
+                Pseudo::AnyCompatibleRange | Pseudo::AnyCompatibleMultirange
+            );
             let actual = match arg.ty {
                 ArgType::Known(ty) if self.pseudo(ty).is_none() || self.is_record(ty) => ty,
                 ArgType::UnknownLiteral => continue,
@@ -1445,7 +1554,24 @@ impl<'a> TypeSystem<'a> {
                     };
                     push_compatible(&mut compatible, element, element_base);
                 }
-                Pseudo::AnyCompatibleRange => unify(&mut solution.compatible_range, base)?,
+                Pseudo::AnyCompatibleRange => {
+                    let first = solution.compatible_range.is_none();
+                    unify(&mut solution.compatible_range, base)?;
+                    if first {
+                        match self.subtype_of(base) {
+                            Some(subtype) => {
+                                compatible_range_subtype = Some(subtype);
+                                match self.index.base_type(subtype) {
+                                    Some(subtype_base) => {
+                                        push_compatible(&mut compatible, subtype, subtype_base);
+                                    }
+                                    None => solution.uncertain = true,
+                                }
+                            }
+                            None => solution.uncertain = true,
+                        }
+                    }
+                }
                 Pseudo::AnyCompatibleMultirange => {
                     unify(&mut solution.compatible_multirange, base)?;
                 }
@@ -1474,18 +1600,31 @@ impl<'a> TypeSystem<'a> {
         }
         if let Some(multirange) = solution.compatible_multirange {
             match self.range_of(multirange) {
-                Some(range) => unify(&mut solution.compatible_range, range)?,
+                Some(range) => {
+                    let first = solution.compatible_range.is_none();
+                    unify(&mut solution.compatible_range, range)?;
+                    if first {
+                        match self.subtype_of(range) {
+                            Some(subtype) => {
+                                compatible_range_subtype = Some(subtype);
+                                match self.index.base_type(subtype) {
+                                    Some(subtype_base) => {
+                                        push_compatible(&mut compatible, subtype, subtype_base);
+                                    }
+                                    None => solution.uncertain = true,
+                                }
+                            }
+                            None => solution.uncertain = true,
+                        }
+                    }
+                }
                 None => solution.uncertain = true,
             }
         }
-        let target = match solution.compatible_range {
-            Some(range) => {
-                let subtype = self.subtype_of(range);
-                solution.uncertain |= subtype.is_none();
-                subtype
-            }
-            None if compatible.is_empty() => None,
-            None => Some(self.common_type(&compatible)?),
+        let target = if compatible.is_empty() {
+            None
+        } else {
+            Some(self.common_type(&compatible)?)
         };
         if let Some(target) = target {
             for compatible in &compatible {
@@ -1494,6 +1633,9 @@ impl<'a> TypeSystem<'a> {
                     Match::Uncertain => solution.uncertain = true,
                     Match::Polymorphic | Match::UnknownLiteral => return None,
                 }
+            }
+            if compatible_range_subtype.is_some_and(|subtype| target != subtype) {
+                return None;
             }
             if compatible_nonarray && self.is_array(target) {
                 return None;
@@ -1601,9 +1743,7 @@ impl<'a> TypeSystem<'a> {
     }
 
     fn is_enum(&self, ty: Ty) -> bool {
-        self.index
-            .base_type(ty)
-            .is_some_and(|base| self.type_kind(base) == Some(TypeKind::Enum))
+        self.type_kind(ty) == Some(TypeKind::Enum)
     }
 
     fn multirange_of(&self, range: Ty) -> Option<Ty> {

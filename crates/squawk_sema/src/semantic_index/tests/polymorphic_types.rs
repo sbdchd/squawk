@@ -527,3 +527,93 @@ create function f3(anyelement, anyarray) returns anyarray
   as 'select array[$1] || $2';
 "), @"no diagnostics");
 }
+
+#[test]
+fn polymorphic_enum_domain_compatible_range_and_return_constraints() {
+    assert_snapshot!(check("
+create type mood as enum (
+  'sad',
+  'happy'
+);
+create domain my_mood as mood;
+select enum_first(null::my_mood);
+
+create type textrange as range (subtype = text);
+create type bpcharrange as range (subtype = bpchar);
+create domain myint as int;
+create type myintrange as range (subtype = myint);
+create function fc(x anycompatible, r anycompatiblerange) returns anycompatible
+  language sql
+  return x;
+create function fc2(r anycompatiblerange, x anycompatible) returns anycompatible
+  language sql
+  return x;
+select fc('a'::varchar, textrange('a', 'z'));
+select fc('a'::text, bpcharrange('a', 'z'));
+select fc2(myintrange(1::myint, 5::myint), 2::int);
+select fc2(null, 'a');
+
+create function r_nonarray(x anyelement) returns anynonarray
+  language sql
+  return x;
+create function r_enum(x anyelement) returns anyenum
+  language sql
+  return x;
+create function r_compat_nonarray(x anycompatible) returns anycompatiblenonarray
+  language sql
+  return x;
+select r_nonarray(array[1]);
+select r_enum(1);
+select r_compat_nonarray(array[1]);
+"), @"
+    error: mismatched types for argument `$1` of `enum_first`
+      ╭▸ 
+    7 │ select enum_first(null::my_mood);
+      │                   ━━━━━━━━━━━━━
+      │
+      ├ note: expected `anyenum`, found `my_mood`
+      ╰ help: consider adding explicit type casts
+    error: cannot find function `fc(varchar, textrange)`
+       ╭▸ 
+    19 │ select fc('a'::varchar, textrange('a', 'z'));
+       │        ━━
+       │
+       ╰ help: consider adding explicit type casts
+    error: cannot find function `fc(text, bpcharrange)`
+       ╭▸ 
+    20 │ select fc('a'::text, bpcharrange('a', 'z'));
+       │        ━━
+       │
+       ╰ help: consider adding explicit type casts
+    error: cannot find function `fc2(myintrange, int4)`
+       ╭▸ 
+    21 │ select fc2(myintrange(1::myint, 5::myint), 2::int);
+       │        ━━━
+       │
+       ╰ help: consider adding explicit type casts
+    error: cannot infer type for `anycompatiblerange`
+       ╭▸ 
+    22 │ select fc2(null, 'a');
+       │        ━━━
+       │
+       ╰ help: add an explicit type cast to the argument
+    error: mismatched types for `anynonarray`
+       ╭▸ 
+    33 │ select r_nonarray(array[1]);
+       │        ━━━━━━━━━━
+       │
+       ╰ note: `int4[]` is an array type
+    error: mismatched types for `anyenum`
+       ╭▸ 
+    34 │ select r_enum(1);
+       │        ━━━━━━
+       │
+       ╰ note: `int4` is not an enum type
+    error: mismatched types for `anycompatiblenonarray`
+       ╭▸ 
+    35 │ select r_compat_nonarray(array[1]);
+       │        ━━━━━━━━━━━━━━━━━
+       │
+       ╰ note: `int4[]` is an array type
+    ");
+}

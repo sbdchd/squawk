@@ -95,7 +95,8 @@ use crate::{
     pg_names,
     type_system::{
         ArgCount, ArgMismatch, ArgType, BuiltinTypes, CallArg, CallMismatch, Coercion,
-        CommonMismatch, CommonType, CommonTypeResult, MissingParam, TypeMismatch, TypeSystem,
+        CommonMismatch, CommonType, CommonTypeResult, MissingParam, PolymorphicConstraint,
+        TypeMismatch, TypeSystem,
     },
 };
 
@@ -30937,6 +30938,31 @@ impl Lowerer {
         function: FunctionId,
         args: &[CallArg],
     ) -> Option<Ty> {
+        if let Some(constraint) = self
+            .types()
+            .polymorphic_constraint(&self.index.functions[function], args)
+        {
+            let error = match constraint {
+                PolymorphicConstraint::ExpectedNonArray { pseudo, ty } => {
+                    SemaError::PolymorphicExpectedNonArray {
+                        pseudo: self.index.ty_name(pseudo),
+                        ty: self.index.ty_name(ty),
+                    }
+                }
+                PolymorphicConstraint::ExpectedEnum { pseudo, ty } => {
+                    SemaError::PolymorphicExpectedEnum {
+                        pseudo: self.index.ty_name(pseudo),
+                        ty: self.index.ty_name(ty),
+                    }
+                }
+                PolymorphicConstraint::Undetermined { pseudo } => {
+                    SemaError::UndeterminedPolymorphicType {
+                        pseudo: self.index.ty_name(pseudo),
+                    }
+                }
+            };
+            self.push_error_at(self.index.references[reference].range, error);
+        }
         if let Some(element) = self
             .types()
             .missing_array_type(&self.index.functions[function], args)
