@@ -83,6 +83,57 @@ impl DecodedText {
             .marks
             .get(idx)
             .map_or(decoded, |next| decoded.min(next.decoded - 1));
-        Some(TextSize::new(decoded))
+        let decoded = self
+            .text
+            .floor_char_boundary(usize::try_from(decoded).unwrap());
+        Some(TextSize::new(u32::try_from(decoded).unwrap()))
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use insta::assert_snapshot;
+    use squawk_rowan::TextSize;
+
+    use crate::{
+        SourceFile,
+        ast::{self, AstNode},
+    };
+
+    fn decoded_cursor(sql: &str) -> String {
+        const MARKER: &str = "$0";
+        let cursor = sql.find(MARKER).expect("no $0 marker");
+        let sql = sql.replacen(MARKER, "", 1);
+
+        let parse = SourceFile::parse(&sql);
+        assert_eq!(parse.errors(), []);
+        let decoded = parse
+            .tree()
+            .syntax()
+            .descendants()
+            .find_map(ast::Literal::cast)
+            .and_then(|literal| literal.decoded_value())
+            .expect("no string literal");
+
+        let cursor = decoded
+            .decoded_pos(TextSize::try_from(cursor).unwrap())
+            .expect("cursor is outside the literal");
+        let mut text = decoded.into_text();
+        text.insert_str(usize::from(cursor), MARKER);
+        text
+    }
+
+    #[test]
+    fn decoded_pos_between_continued_strings_after_multibyte_char() {
+        assert_snapshot!(decoded_cursor("select 'select é$0'\n'a';"), @"select $0éa");
+        assert_snapshot!(decoded_cursor("select 'select é'\n$0'a';"), @"select $0éa");
+        assert_snapshot!(decoded_cursor("select 'select é'\n'$0a';"), @"select é$0a");
+    }
+
+    #[test]
+    fn decoded_pos_inside_escape_for_multibyte_char() {
+        assert_snapshot!(decoded_cursor(r"select e'begin \$0u00e9; end;';"), @"begin $0é; end;");
+        assert_snapshot!(decoded_cursor(r"select e'begin \u00e$09; end;';"), @"begin $0é; end;");
+        assert_snapshot!(decoded_cursor(r"select e'begin \u00e9$0; end;';"), @"begin é$0; end;");
     }
 }
