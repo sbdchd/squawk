@@ -3,6 +3,97 @@ use insta::assert_snapshot;
 use super::check;
 
 #[test]
+fn treat_set_returning_contexts() {
+    assert_snapshot!(check("
+select 1 where treat(array[1] as unnest) > 0;
+
+select coalesce(treat(array[1] as unnest), 0);
+
+select case when true then treat(array[1] as unnest) end;
+"), @"
+    error: set-returning functions are not allowed in `where`
+      ╭▸ 
+    2 │ select 1 where treat(array[1] as unnest) > 0;
+      ╰╴               ━━━━━━━━━━━━━━━━━━━━━━━━━
+    error: set-returning functions are not allowed in `coalesce`
+      ╭▸ 
+    4 │ select coalesce(treat(array[1] as unnest), 0);
+      │                 ━━━━━━━━━━━━━━━━━━━━━━━━━
+      │
+      ╰ help: move the set-returning function into a `lateral` `from` item
+    error: set-returning functions are not allowed in `case`
+      ╭▸ 
+    6 │ select case when true then treat(array[1] as unnest) end;
+      │                            ━━━━━━━━━━━━━━━━━━━━━━━━━
+      │
+      ╰ help: move the set-returning function into a `lateral` `from` item
+    ");
+}
+
+#[test]
+fn treat_aggregate_contexts() {
+    assert_snapshot!(check("
+select 1 where treat(1 as sum) > 0;
+"), @"
+    error: aggregates are not allowed in `where`
+      ╭▸ 
+    2 │ select 1 where treat(1 as sum) > 0;
+      ╰╴               ━━━━━━━━━━━━━━━
+    ");
+}
+
+#[test]
+fn treat_nested_aggregates() {
+    assert_snapshot!(check("
+select treat(treat(1 as sum) as sum);
+"), @"
+    error: aggregates cannot be nested
+      ╭▸ 
+    2 │ select treat(treat(1 as sum) as sum);
+      ╰╴             ━━━━━━━━━━━━━━━
+    ");
+}
+
+#[test]
+fn treat_aggregate_contains_set_returning() {
+    assert_snapshot!(check("
+select treat(treat(array[1] as unnest) as sum);
+"), @"
+    error: aggregates cannot contain set-returning functions
+      ╭▸ 
+    2 │ select treat(treat(array[1] as unnest) as sum);
+      │              ━━━━━━━━━━━━━━━━━━━━━━━━━
+      │
+      ╰ help: move the set-returning function into a `lateral` `from` item
+    ");
+}
+
+#[test]
+fn treat_window_without_over() {
+    assert_snapshot!(check("
+select treat(1 as first_value);
+"), @"
+    error: window function `first_value` requires an `over` clause
+      ╭▸ 
+    2 │ select treat(1 as first_value);
+      │        ━━━━━━━━━━━━━━━━━━━━━━━
+      │
+      ╰ help: use function-call notation with an `over` clause
+    ");
+}
+
+#[test]
+fn treat_allowed_select_calls() {
+    assert_snapshot!(check("
+select treat(array[1] as unnest);
+
+select treat(1 as sum);
+
+select (treat(null::regclass as pg_partition_tree)).relid;
+"), @"no diagnostics");
+}
+
+#[test]
 fn builtin_implicit_casts() {
     assert_snapshot!(check("
 create function f(x bigint) returns int language sql return 1;

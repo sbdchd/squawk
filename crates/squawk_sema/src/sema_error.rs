@@ -396,7 +396,7 @@ pub(crate) enum SemaError {
     NestedWindow,
     WindowWithoutOver {
         name: Name,
-        over_at: TextSize,
+        over_at: Option<TextSize>,
     },
     MisplacedAggregate {
         context: ExprContext,
@@ -2545,7 +2545,10 @@ impl SemaError {
                     edits: vec![Edit::delete(returns)],
                 },
             },
-            SemaError::WindowWithoutOver { over_at, .. } => Suggestion {
+            SemaError::WindowWithoutOver {
+                over_at: Some(over_at),
+                ..
+            } => Suggestion {
                 message: "add an empty `over` clause to compute it over all rows".into(),
                 fix: Fix {
                     title: "Insert `over ()`".into(),
@@ -2715,6 +2718,9 @@ impl SemaError {
 
     pub(crate) fn help(&self) -> Option<&'static str> {
         match *self {
+            SemaError::WindowWithoutOver { over_at: None, .. } => {
+                Some("use function-call notation with an `over` clause")
+            }
             SemaError::NonIntegerConstant { .. } => {
                 Some("refer to an output column by its name or integer position")
             }

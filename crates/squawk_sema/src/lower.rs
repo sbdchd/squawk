@@ -30050,23 +30050,24 @@ impl Lowerer {
         if let Some(construct) = construct {
             self.check_contained_set_returning(calls, construct);
         }
-        if !function
-            .is_some_and(|function| self.index.functions[function].returns == ReturnKind::Set)
-        {
+        if let Some(function) = function {
+            self.check_set_returning_function(call.syntax(), function);
+        }
+    }
+
+    fn check_set_returning_function(&mut self, node: &SyntaxNode, function: FunctionId) {
+        if self.index.functions[function].returns != ReturnKind::Set {
             return;
         }
         let context = self.expr_context;
         if context.allows_set_returning() {
-            let ptr = self.ptr(call.syntax());
+            let ptr = self.ptr(node);
             let depth = self.scopes.depth();
             self.calls
                 .set_returning
                 .push(SetReturningCall { depth, ptr });
         } else {
-            self.push_error(
-                call.syntax(),
-                SemaError::MisplacedSetReturningFunction { context },
-            );
+            self.push_error(node, SemaError::MisplacedSetReturningFunction { context });
         }
     }
 
@@ -30127,14 +30128,11 @@ impl Lowerer {
     ) {
         if call.over_clause().is_none()
             && let Some(function) = function
-            && let Function {
-                window: true, name, ..
-            } = self.index.functions[function]
         {
-            let over_at = self.node_range(call.syntax()).end();
-            self.push_error(
+            self.check_window_without_over(
                 call.syntax(),
-                SemaError::WindowWithoutOver { name, over_at },
+                function,
+                Some(self.node_range(call.syntax()).end()),
             );
         }
         let kind = if call.over_clause().is_some() {
@@ -30144,6 +30142,48 @@ impl Lowerer {
         } else {
             return;
         };
+        self.check_aggregate(call.syntax(), kind, refs, calls);
+    }
+
+    fn check_window_without_over(
+        &mut self,
+        node: &SyntaxNode,
+        function: FunctionId,
+        over_at: Option<TextSize>,
+    ) {
+        if let Function {
+            window: true, name, ..
+        } = self.index.functions[function]
+        {
+            self.push_error(node, SemaError::WindowWithoutOver { name, over_at });
+        }
+    }
+
+    fn check_plain_call(
+        &mut self,
+        node: &SyntaxNode,
+        function: FunctionId,
+        refs: RefId,
+        calls: CallsCheckpoint,
+    ) {
+        let aggregate = self.index.functions[function].kind == FunctionKind::Aggregate;
+        if aggregate {
+            self.check_contained_set_returning(calls, SetReturningConstruct::Aggregate);
+        }
+        self.check_set_returning_function(node, function);
+        self.check_window_without_over(node, function, None);
+        if aggregate {
+            self.check_aggregate(node, AggregateCallKind::Aggregate, refs, calls);
+        }
+    }
+
+    fn check_aggregate(
+        &mut self,
+        node: &SyntaxNode,
+        kind: AggregateCallKind,
+        refs: RefId,
+        calls: CallsCheckpoint,
+    ) {
         let owner = match kind {
             AggregateCallKind::Aggregate => self.aggregate_owner(refs),
             AggregateCallKind::Window => AggregateOwner {
@@ -30158,7 +30198,7 @@ impl Lowerer {
                 return;
             }
         }
-        let ptr = self.ptr(call.syntax());
+        let ptr = self.ptr(node);
         let context = self.owner_context(depth);
         let misplaced = match kind {
             AggregateCallKind::Aggregate if context.allows_aggregates() => None,
@@ -30683,6 +30723,8 @@ impl Lowerer {
     }
 
     fn lower_treat(&mut self, cast: &ast::CastExpr) -> Option<Ty> {
+        let refs = self.index.references.next_idx();
+        let calls = self.calls.checkpoint();
         let ty = match cast.expr() {
             Some(expr) => {
                 let ty = self.lower_expr(&expr);
@@ -30714,7 +30756,10 @@ impl Lowerer {
             return callee.ty;
         }
         match callee.resolution {
-            Resolution::Function(function) => self.record_call(callee.reference, function, &args),
+            Resolution::Function(function) => {
+                self.check_plain_call(cast.syntax(), function, refs, calls);
+                self.record_call(callee.reference, function, &args)
+            }
             resolution => self.resolution_type(resolution),
         }
     }
@@ -31578,6 +31623,19 @@ impl Lowerer {
     }
 
     fn lower_field_expr(&mut self, field_expr: &ast::FieldExpr) -> Option<Ty> {
+        let refs = self.index.references.next_idx();
+        let calls = self.calls.checkpoint();
+        let ty = self.lower_field_expr_inner(field_expr);
+        if let Some(field) = field_expr.field()
+            && let Some(CalledFunction { function, .. }) =
+                self.function_reference(field.syntax().text_range(), refs)
+        {
+            self.check_plain_call(field_expr.syntax(), function, refs, calls);
+        }
+        ty
+    }
+
+    fn lower_field_expr_inner(&mut self, field_expr: &ast::FieldExpr) -> Option<Ty> {
         let source = match self.lower_field_base(field_expr)? {
             FieldBase::Source(Some(source)) => source,
             FieldBase::Source(None) => {

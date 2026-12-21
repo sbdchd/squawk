@@ -3,6 +3,131 @@ use insta::assert_snapshot;
 use super::check;
 
 #[test]
+fn field_function_set_returning_contexts() {
+    assert_snapshot!(check("
+select 1 where (array[1]).unnest > 0;
+
+select coalesce((array[1]).unnest, 0);
+
+select case when true then (array[1]).unnest end;
+"), @"
+    error: set-returning functions are not allowed in `where`
+      ╭▸ 
+    2 │ select 1 where (array[1]).unnest > 0;
+      ╰╴               ━━━━━━━━━━━━━━━━━
+    error: set-returning functions are not allowed in `coalesce`
+      ╭▸ 
+    4 │ select coalesce((array[1]).unnest, 0);
+      │                 ━━━━━━━━━━━━━━━━━
+      │
+      ╰ help: move the set-returning function into a `lateral` `from` item
+    error: set-returning functions are not allowed in `case`
+      ╭▸ 
+    6 │ select case when true then (array[1]).unnest end;
+      │                            ━━━━━━━━━━━━━━━━━
+      │
+      ╰ help: move the set-returning function into a `lateral` `from` item
+    ");
+}
+
+#[test]
+fn field_function_aggregate_contexts() {
+    assert_snapshot!(check("
+select 1 where (1).sum > 0;
+
+select 1 from generate_series(1, 1) r where r.sum > 0;
+"), @"
+    error: aggregates are not allowed in `where`
+      ╭▸ 
+    2 │ select 1 where (1).sum > 0;
+      ╰╴               ━━━━━━━
+    error: aggregates are not allowed in `where`
+      ╭▸ 
+    4 │ select 1 from generate_series(1, 1) r where r.sum > 0;
+      ╰╴                                            ━━━━━
+    ");
+}
+
+#[test]
+fn field_function_nested_aggregates() {
+    assert_snapshot!(check("
+select ((1).sum).sum;
+
+select sum((1).sum);
+select (sum(1)).sum;
+"), @"
+    error: aggregates cannot be nested
+      ╭▸ 
+    2 │ select ((1).sum).sum;
+      ╰╴        ━━━━━━━
+    error: aggregates cannot be nested
+      ╭▸ 
+    4 │ select sum((1).sum);
+      ╰╴           ━━━━━━━
+    error: aggregates cannot be nested
+      ╭▸ 
+    5 │ select (sum(1)).sum;
+      ╰╴        ━━━━━━
+    ");
+}
+
+#[test]
+fn field_function_aggregate_contains_set_returning() {
+    assert_snapshot!(check("
+select ((array[1]).unnest).sum;
+
+select sum((array[1]).unnest);
+select (unnest(array[1])).sum;
+"), @"
+    error: aggregates cannot contain set-returning functions
+      ╭▸ 
+    2 │ select ((array[1]).unnest).sum;
+      │         ━━━━━━━━━━━━━━━━━
+      │
+      ╰ help: move the set-returning function into a `lateral` `from` item
+    error: aggregates cannot contain set-returning functions
+      ╭▸ 
+    4 │ select sum((array[1]).unnest);
+      │            ━━━━━━━━━━━━━━━━━
+      │
+      ╰ help: move the set-returning function into a `lateral` `from` item
+    error: aggregates cannot contain set-returning functions
+      ╭▸ 
+    5 │ select (unnest(array[1])).sum;
+      │         ━━━━━━━━━━━━━━━━
+      │
+      ╰ help: move the set-returning function into a `lateral` `from` item
+    ");
+}
+
+#[test]
+fn field_function_window_without_over() {
+    assert_snapshot!(check("
+select (1).first_value;
+"), @"
+    error: window function `first_value` requires an `over` clause
+      ╭▸ 
+    2 │ select (1).first_value;
+      │        ━━━━━━━━━━━━━━━
+      │
+      ╰ help: use function-call notation with an `over` clause
+    ");
+}
+
+#[test]
+fn field_function_allowed_select_calls() {
+    assert_snapshot!(check("
+select (array[1]).unnest;
+select abs((array[1]).unnest);
+
+select (1).sum;
+select (1).sum + sum(2);
+
+select r.array_agg from generate_series(1, 1) r;
+"), @"no diagnostics");
+}
+
+#[test]
 fn column_and_function_notation() {
     assert_snapshot!(check("
 create table t (a text);
