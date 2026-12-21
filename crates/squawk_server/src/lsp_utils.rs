@@ -298,6 +298,9 @@ pub(crate) fn to_semantic_tokens(
             if let Some((index, _)) = find_newline(&text[text_range]) {
                 text_range = TextRange::at(text_range.start(), TextSize::try_from(index).unwrap());
             }
+            if text_range.is_empty() {
+                continue;
+            }
             let lsp_range = range(line_index, text_range);
             let len = lsp_range.end.character - lsp_range.start.character;
             encoder.push_token_at(lsp_range.start, len, token.token_type, token.modifiers);
@@ -427,6 +430,25 @@ mod tests {
                 text: text.to_string(),
             },
         )
+    }
+
+    #[test]
+    fn semantic_tokens_skip_blank_lines() {
+        use squawk_ide::semantic_tokens::{SemanticToken, SemanticTokenType};
+
+        let text = "/* a\n\nb */";
+        let line_index = LineIndex::new(text);
+        let tokens = to_semantic_tokens(
+            text,
+            &line_index,
+            &[SemanticToken {
+                range: TextRange::new(0.into(), TextSize::of(text)),
+                token_type: SemanticTokenType::Comment,
+                modifiers: None,
+            }],
+        );
+        assert!(tokens.iter().all(|token| token.length > 0));
+        assert_eq!(tokens.len(), 2);
     }
 
     #[test]

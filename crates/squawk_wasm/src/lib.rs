@@ -156,6 +156,9 @@ fn encode_semantic_tokens(db: &Database, file: FileId) -> Vec<u32> {
             if let Some((index, _)) = find_newline(&content[text_range]) {
                 text_range = TextRange::at(text_range.start(), TextSize::try_from(index).unwrap());
             }
+            if text_range.is_empty() {
+                continue;
+            }
             let start_lc = line_index.line_col(text_range.start());
             let end_lc = line_index.line_col(text_range.end());
             let start_wide = line_index

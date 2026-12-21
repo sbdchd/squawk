@@ -516,7 +516,7 @@ impl Highlighter<'_> {
         modifiers: Option<SemanticTokenModifier>,
     ) {
         let range = self.original_range(file_id, range);
-        if range.intersect(self.range).is_none() {
+        if range.is_empty() || range.intersect(self.range).is_none() {
             return;
         }
         self.tokens.push(SemanticToken {
