@@ -1234,7 +1234,7 @@ struct IdentPart<'a> {
 #[derive(Clone, Copy)]
 struct FieldFunction {
     function: FunctionId,
-    arg: Ty,
+    arg: ArgType,
 }
 
 #[derive(Clone, Copy)]
@@ -1246,6 +1246,7 @@ enum RecordColumns {
 enum FieldBase {
     Source(Option<SourceId>),
     Scalar(Ty),
+    UnknownLiteral(Option<Ty>),
     Expr(Option<Ty>),
     OpaqueRecord(Option<Ty>),
     Columns { columns: Columns, ty: Option<Ty> },
@@ -27859,7 +27860,7 @@ impl Lowerer {
         star: &SyntaxToken,
     ) -> Option<FieldBase> {
         let base = self.lower_field_base(field_expr);
-        if let Some(FieldBase::Scalar(ty)) = base {
+        if let Some(FieldBase::Scalar(ty) | FieldBase::UnknownLiteral(Some(ty))) = base {
             let range = InIrFile::new(self.file_id, star.text_range());
             let error = SemaError::StarNotComposite {
                 ty: self.index.ty_name(ty),
@@ -27898,6 +27899,7 @@ impl Lowerer {
                 )
             }
             Some(FieldBase::Scalar(ty)) => (Some(*ty), None),
+            Some(FieldBase::UnknownLiteral(ty)) => (*ty, None),
             Some(FieldBase::OpaqueRecord(ty)) => (*ty, None),
             Some(FieldBase::Expr(Some(ty))) => (Some(*ty), self.ty_columns(*ty).copied()),
             Some(FieldBase::Columns { columns, ty }) => (*ty, Some(*columns)),
@@ -30789,17 +30791,71 @@ impl Lowerer {
             TypeMatch::Named(resolution) => (resolution, false),
             TypeMatch::Array(owner) => (owner.resolution(), true),
         };
-        let ty = if let Resolution::Type(ty) = resolution {
-            Ty::Type(ty)
-        } else if let Resolution::Table(table) = resolution {
-            Ty::Table(table)
-        } else {
-            return None;
+        let ty = match resolution {
+            Resolution::Type(id) => {
+                let ty = &self.index.types[id];
+                if ty.kind == TypeKind::Shell || (!array && ty.columns.is_some()) {
+                    return None;
+                }
+                Ty::Type(id)
+            }
+            Resolution::Table(table) if array => Ty::Table(table),
+            Resolution::Table(_)
+            | Resolution::Column { .. }
+            | Resolution::SystemColumn { .. }
+            | Resolution::Source(_)
+            | Resolution::Cte(_)
+            | Resolution::Function(_)
+            | Resolution::Param(_)
+            | Resolution::Window(_)
+            | Resolution::JsonPath(_)
+            | Resolution::Savepoint(_)
+            | Resolution::Cursor(_)
+            | Resolution::PreparedTransaction(_)
+            | Resolution::PreparedStatement(_)
+            | Resolution::Channel(_)
+            | Resolution::Index(_)
+            | Resolution::Constraint(_)
+            | Resolution::Trigger(_)
+            | Resolution::Rule(_)
+            | Resolution::Role(_)
+            | Resolution::Policy(_)
+            | Resolution::AccessMethod(_)
+            | Resolution::EventTrigger(_)
+            | Resolution::Language(_)
+            | Resolution::ForeignDataWrapper(_)
+            | Resolution::Server(_)
+            | Resolution::Conversion(_)
+            | Resolution::OperatorFamily(_)
+            | Resolution::OperatorClass(_)
+            | Resolution::Statistics(_)
+            | Resolution::TextSearch(_)
+            | Resolution::Publication(_)
+            | Resolution::Subscription(_)
+            | Resolution::GraphElement(_)
+            | Resolution::GraphLabel(_)
+            | Resolution::EnumLabel(_)
+            | Resolution::GraphProperty(_)
+            | Resolution::Collation(_)
+            | Resolution::Schema(_)
+            | Resolution::Tablespace(_)
+            | Resolution::Database(_)
+            | Resolution::Extension(_)
+            | Resolution::Operator(_)
+            | Resolution::Unknown
+            | Resolution::Unresolved
+            | Resolution::Ambiguous => return None,
         };
         let ty = if array { ty.array() } else { ty };
         let coercion = match arg.ty {
             ArgType::Known(source) => types.function_style_cast(source, ty),
-            ArgType::UnknownLiteral => Coercion::Yes,
+            ArgType::UnknownLiteral => {
+                if types.is_pseudo(ty) {
+                    Coercion::No
+                } else {
+                    Coercion::Yes
+                }
+            }
             ArgType::Untyped => Coercion::Unknown,
         };
         match coercion {
@@ -31487,9 +31543,13 @@ impl Lowerer {
     }
 
     fn find_field_function(&self, arg: Ty, name: Name) -> Option<FieldFunction> {
-        let args = [CallArg::positional(ArgType::Known(arg))];
+        self.find_field_function_arg(ArgType::Known(arg), name)
+    }
+
+    fn find_field_function_arg(&self, arg: ArgType, name: Name) -> Option<FieldFunction> {
+        let args = [CallArg::positional(arg)];
         let types = self.types();
-        let is_record = types.is_record(arg);
+        let is_record = matches!(arg, ArgType::Known(ty) if types.is_record(ty));
         let candidates = self
             .routine_candidates(None, name, FunctionKind::Function)
             .filter(|id| !is_record || types.accepts_record(&self.index.functions[*id]));
@@ -31511,8 +31571,26 @@ impl Lowerer {
             field.syntax(),
             Resolution::Function(function),
         );
-        let args = [CallArg::positional(ArgType::Known(arg))];
+        let args = [CallArg::positional(arg)];
         self.record_call(reference, function, &args)
+    }
+
+    fn add_field_cast_ref(
+        &mut self,
+        name: Name,
+        field: &ast::NameRef,
+        FunctionStyleCast { resolution, ty }: FunctionStyleCast,
+    ) -> Ty {
+        self.add_ref_from(
+            name,
+            field.syntax(),
+            resolution,
+            RefSource::Type {
+                schema: None,
+                candidates: TypeCandidates::TypeName,
+            },
+        );
+        ty
     }
 
     fn source_row_type(&mut self, source: SourceId) -> Option<Ty> {
@@ -31797,25 +31875,41 @@ impl Lowerer {
                     return self.add_field_function_ref(column, &field, function);
                 }
                 let args = [CallArg::positional(ArgType::Known(ty))];
-                if let Some(FunctionStyleCast { resolution, ty }) =
-                    self.function_style_cast(None, column, &args)
-                {
-                    self.add_ref_from(
-                        column,
-                        field.syntax(),
-                        resolution,
-                        RefSource::Type {
-                            schema: None,
-                            candidates: TypeCandidates::TypeName,
-                        },
-                    );
-                    return Some(ty);
+                if let Some(cast) = self.function_style_cast(None, column, &args) {
+                    return Some(self.add_field_cast_ref(column, &field, cast));
                 }
                 let error = SemaError::UnresolvedField {
                     column,
                     ty: self.index.ty_name(ty),
                 };
                 self.push_error(field.syntax(), error);
+                self.add_ref(
+                    column,
+                    ReferenceKind::Column,
+                    field.syntax(),
+                    Resolution::Unknown,
+                );
+                return None;
+            }
+            FieldBase::UnknownLiteral(ty) => {
+                let field = field_expr.field()?;
+                let column = self.name_ref_name(&field)?;
+                let args = [CallArg::positional(ArgType::UnknownLiteral)];
+                if let Some(cast) = self.function_style_cast(None, column, &args) {
+                    return Some(self.add_field_cast_ref(column, &field, cast));
+                }
+                if let Some(function) =
+                    self.find_field_function_arg(ArgType::UnknownLiteral, column)
+                {
+                    return self.add_field_function_ref(column, &field, function);
+                }
+                if let Some(ty) = ty {
+                    let error = SemaError::UnresolvedField {
+                        column,
+                        ty: self.index.ty_name(ty),
+                    };
+                    self.push_error(field.syntax(), error);
+                }
                 self.add_ref(
                     column,
                     ReferenceKind::Column,
@@ -31834,9 +31928,14 @@ impl Lowerer {
                     && self
                         .ty_columns(ty)
                         .is_some_and(|columns| self.find_column_in(columns.range, name).is_none())
-                    && let Some(function) = self.find_field_function(ty, name)
                 {
-                    return self.add_field_function_ref(name, &field, function);
+                    if let Some(function) = self.find_field_function(ty, name) {
+                        return self.add_field_function_ref(name, &field, function);
+                    }
+                    let args = [CallArg::positional(ArgType::Known(ty))];
+                    if let Some(cast) = self.function_style_cast(None, name, &args) {
+                        return Some(self.add_field_cast_ref(name, &field, cast));
+                    }
                 }
                 return self.add_field_ref(ty, &field);
             }
@@ -31880,7 +31979,10 @@ impl Lowerer {
                     return self.add_field_function_ref(
                         name,
                         &field,
-                        FieldFunction { function, arg },
+                        FieldFunction {
+                            function,
+                            arg: ArgType::Known(arg),
+                        },
                     );
                 }
                 Some(function) => (
@@ -31891,6 +31993,15 @@ impl Lowerer {
                     && let Some(function) = self.find_field_function(row, name) =>
                 {
                     return self.add_field_function_ref(name, &field, function);
+                }
+                None if let Some(row) = self.source_row_type(source)
+                    && let Some(cast) = self.function_style_cast(
+                        None,
+                        name,
+                        &[CallArg::positional(ArgType::Known(row))],
+                    ) =>
+                {
+                    return Some(self.add_field_cast_ref(name, &field, cast));
                 }
                 None if self.index.sources[source].columns.complete => {
                     let resolution = match self.index.sources[source].name {
@@ -32039,11 +32150,11 @@ impl Lowerer {
             None => {
                 let refs = self.index.references.next_idx();
                 let ty = self.lower_expr(&base);
-                let ty = if is_unknown_expr(&base) {
-                    self.builtin_ty(BuiltinTy::Unknown)
-                } else {
-                    ty
-                };
+                if is_unknown_expr(&base) {
+                    return Some(FieldBase::UnknownLiteral(
+                        self.builtin_ty(BuiltinTy::Unknown),
+                    ));
+                }
                 let record = self.expr_record_columns(&base, ty, refs);
                 self.record_field_base(ty, record)
             }

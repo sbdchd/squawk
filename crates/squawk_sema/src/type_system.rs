@@ -1323,6 +1323,9 @@ impl<'a> TypeSystem<'a> {
     }
 
     pub(crate) fn function_style_cast(&self, source: Ty, target: Ty) -> Coercion {
+        if self.is_pseudo(source) || self.is_pseudo(target) {
+            return Coercion::No;
+        }
         match self.coercion_path(source, target, CastContext::Explicit) {
             CoercionPath::Relabel => Coercion::Yes,
             CoercionPath::ViaIo => {

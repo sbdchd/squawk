@@ -610,3 +610,105 @@ create function h(x internal) returns int
        ╰ help: consider adding explicit type casts
     ");
 }
+
+#[test]
+fn function_style_cast_record_complex_and_dot_notation() {
+    assert_snapshot!(check("
+create type pair as (
+  a int,
+  b text
+);
+create table t (a int);
+create domain d_pair as pair;
+create domain d_t as t;
+
+select text(row(1)), int4(row(1)), date(row(1));
+select record('1');
+
+select t('(1)'), pair('(1, a)');
+select ('(1)'::text).t, ('(1, a)'::text).pair;
+
+select ((1, 'a')::pair).d_pair;
+select t.d_t from t;
+select t.text, t.t from t;
+
+select ('abc').upper, ('1').int4, ('abc').nope;
+"), @"
+    error: cannot find function `text(record)`
+       ╭▸ 
+    10 │ select text(row(1)), int4(row(1)), date(row(1));
+       │        ━━━━
+       │
+       ├ note: `text(bool)` expects `bool` for argument `$1`, found `record`
+       ├ note: `text(bpchar)` expects `bpchar` for argument `$1`, found `record`
+       ├ note: `text(inet)` expects `inet` for argument `$1`, found `record`
+       ├ note: `text(name)` expects `name` for argument `$1`, found `record`
+       ├ note: `text(xml)` expects `xml` for argument `$1`, found `record`
+       ├ note: and 1 other candidate
+       ╰ help: consider adding explicit type casts
+    error: cannot find function `int4(record)`
+       ╭▸ 
+    10 │ select text(row(1)), int4(row(1)), date(row(1));
+       │                      ━━━━
+       │
+       ├ note: `int4(float8)` expects `float8` for argument `$1`, found `record`
+       ├ note: `int4(jsonb)` expects `jsonb` for argument `$1`, found `record`
+       ├ note: `int4(numeric)` expects `numeric` for argument `$1`, found `record`
+       ├ note: `int4(float4)` expects `float4` for argument `$1`, found `record`
+       ├ note: `int4(int2)` expects `int2` for argument `$1`, found `record`
+       ├ note: and 5 other candidates
+       ╰ help: consider adding explicit type casts
+    error: cannot find function `date(record)`
+       ╭▸ 
+    10 │ select text(row(1)), int4(row(1)), date(row(1));
+       │                                    ━━━━
+       │
+       ├ note: `date(timestamptz)` expects `timestamptz` for argument `$1`, found `record`
+       ├ note: `date(timestamp)` expects `timestamp` for argument `$1`, found `record`
+       ╰ help: consider adding explicit type casts
+    error: cannot find function `record(unknown)`
+       ╭▸ 
+    11 │ select record('1');
+       │        ━━━━━━
+       │
+       ╰ help: consider adding explicit type casts
+    error: cannot find function `t(unknown)`
+       ╭▸ 
+    13 │ select t('(1)'), pair('(1, a)');
+       │        ━
+       │
+       ╰ help: consider adding explicit type casts
+    error: cannot find function `pair(unknown)`
+       ╭▸ 
+    13 │ select t('(1)'), pair('(1, a)');
+       │                  ━━━━
+       │
+       ╰ help: consider adding explicit type casts
+    error: no field `t` on type `text`
+       ╭▸ 
+    14 │ select ('(1)'::text).t, ('(1, a)'::text).pair;
+       ╰╴                     ━
+    error: no field `pair` on type `text`
+       ╭▸ 
+    14 │ select ('(1)'::text).t, ('(1, a)'::text).pair;
+       ╰╴                                         ━━━━
+    error: cannot find column `t.text`
+       ╭▸ 
+    18 │ select t.text, t.t from t;
+       ╰╴         ━━━━
+    error: cannot find column `t.t`
+       ╭▸ 
+    18 │ select t.text, t.t from t;
+       │                  ━
+       ╰╴
+    help: a column with a similar name exists
+       ╭╴
+    18 - select t.text, t.t from t;
+    18 + select t.text, t.a from t;
+       ╰╴
+    error: no field `nope` on type `unknown`
+       ╭▸ 
+    20 │ select ('abc').upper, ('1').int4, ('abc').nope;
+       ╰╴                                          ━━━━
+    ");
+}
