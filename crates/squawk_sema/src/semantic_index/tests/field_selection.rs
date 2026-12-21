@@ -829,6 +829,39 @@ select r.abs from f(-1) r;
 }
 
 #[test]
+fn row_constructor_projection_and_cast() {
+    assert_snapshot!(check("
+select f1(row(1));
+select f2(row(1, 'x'::text));
+select (row(1)::record).f1;
+select ((row(1)::record)::record).f1;
+select (row(1)::record).*;
+
+select (r).f1 from (select row(1)::record r) s;
+select f1(r) from (select row(1)::record r) s;
+
+select f1(row(s.*)) from (select 1 a, 2 b) s;
+"), @"no diagnostics");
+}
+
+#[test]
+fn row_cast_missing_and_opaque_fields() {
+    assert_snapshot!(check("
+select (row(1)::record).f2;
+select ((row(row(1))::record).f1).f1;
+"), @"
+    error: no field `f2` on type `record`
+      ╭▸ 
+    2 │ select (row(1)::record).f2;
+      ╰╴                        ━━
+    error: no field `f1` on type `record`
+      ╭▸ 
+    3 │ select ((row(row(1))::record).f1).f1;
+      ╰╴                                  ━━
+    ");
+}
+
+#[test]
 fn record_field_through_cte() {
     assert_snapshot!(check("
 with cte as (select pg_get_keywords() k) select (k).word from cte;

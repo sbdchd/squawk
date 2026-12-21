@@ -27334,16 +27334,8 @@ impl Lowerer {
             }
             let refs = self.index.references.next_idx();
             let queries = self.index.queries.next_idx();
-            let (ty, record) = if let ast::Expr::TupleExpr(tuple) = expr.unparen() {
-                let columns = self.lower_row_columns(&tuple);
-                (
-                    self.builtin_ty(BuiltinTy::Record),
-                    Some(RecordColumns::Known(columns)),
-                )
-            } else {
-                let ty = self.lower_expr(&expr);
-                (ty, self.expr_record_columns(&expr, ty, refs))
-            };
+            let ty = self.lower_expr(&expr);
+            let record = self.expr_record_columns(&expr, ty, refs);
             let Some((column_name, node)) = ColumnName::from_target(&target) else {
                 continue;
             };
@@ -27439,6 +27431,9 @@ impl Lowerer {
         let may_be_row = ty.is_none() && expr.is_name_path();
         if !is_record && !may_be_row {
             return None;
+        }
+        if let Some(&columns) = self.record_columns.get(&self.ptr(expr.syntax())) {
+            return Some(columns);
         }
         if let ast::Expr::CastExpr(cast) = &expr
             && cast.kind() != Some(ast::CastKind::Treat)
@@ -28557,7 +28552,7 @@ impl Lowerer {
             }
             ast::Expr::SliceExpr(_) => return self.lower_subscripts(expr),
             ast::Expr::TupleExpr(tuple) => {
-                self.lower_exprs(tuple.exprs());
+                self.lower_row_columns(tuple);
                 return self.builtin_ty(BuiltinTy::Record);
             }
         }
@@ -31872,7 +31867,10 @@ impl Lowerer {
             });
         }
         let range = self.index.columns.alloc_many(columns);
-        Columns { range, complete }
+        let columns = Columns { range, complete };
+        self.record_columns
+            .insert(self.ptr(tuple.syntax()), RecordColumns::Known(columns));
+        columns
     }
 
     fn is_record(&mut self, ty: Option<Ty>) -> bool {

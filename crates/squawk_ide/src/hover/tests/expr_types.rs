@@ -614,6 +614,18 @@ select r.ident x$0 from ident(null::pair) r;
 }
 
 #[test]
+fn sema_type_row_constructor_projection_and_cast() {
+    assert_snapshot!(hover_title("select f1(row(1)) x$0;"), @"hover: column x int4");
+    assert_snapshot!(hover_title("select f2(row(1, 'x'::text)) x$0;"), @"hover: column x text");
+    assert_snapshot!(hover_title("select (row(1)::record).f1 x$0;"), @"hover: column x int4");
+    assert_snapshot!(hover_title("select ((row(1)::record)::record).f1 x$0;"), @"hover: column x int4");
+    assert_snapshot!(hover_title("select f1 x$0 from (select (row(1)::record).*) s;"), @"hover: column x int4");
+    assert_snapshot!(hover_title("select (r).f1 x$0 from (select row(1)::record r) s;"), @"hover: column x int4");
+    assert_snapshot!(hover_title("select f1(r) x$0 from (select row(1)::record r) s;"), @"hover: column x int4");
+    assert_snapshot!(hover_title("select f1(row(s.*)) x$0 from (select 1 a, 2 b) s;"), @"hover: column x int4");
+}
+
+#[test]
 fn sema_type_unknown_view_column_is_text() {
     assert_snapshot!(hover_title("
 create view v as select null as x;
