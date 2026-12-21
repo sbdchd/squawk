@@ -16,16 +16,26 @@ pub(super) fn rewrite_timestamp_type(
     let token = token_from_offset(db, position)?;
     let ty = token.parent_ancestors().find_map(ast::Type::cast)?;
 
-    let replacement = match &ty {
-        ast::Type::TimeType(time_type) => match time_type.timezone()? {
-            ast::Timezone::WithoutTimezone(_) => "time",
-            ast::Timezone::WithTimezone(_) => "timetz",
-        },
-        ast::Type::TimestampType(timestamp_type) => match timestamp_type.timezone()? {
-            ast::Timezone::WithoutTimezone(_) => "timestamp",
-            ast::Timezone::WithTimezone(_) => "timestamptz",
-        },
+    let (name, precision) = match &ty {
+        ast::Type::TimeType(time_type) => (
+            match time_type.timezone()? {
+                ast::Timezone::WithoutTimezone(_) => "time",
+                ast::Timezone::WithTimezone(_) => "timetz",
+            },
+            time_type.literal(),
+        ),
+        ast::Type::TimestampType(timestamp_type) => (
+            match timestamp_type.timezone()? {
+                ast::Timezone::WithoutTimezone(_) => "timestamp",
+                ast::Timezone::WithTimezone(_) => "timestamptz",
+            },
+            timestamp_type.literal(),
+        ),
         _ => return None,
+    };
+    let replacement = match precision {
+        Some(precision) => format!("{name}({})", precision.syntax().text()),
+        None => name.to_owned(),
     };
 
     actions.push(CodeAction {
@@ -104,6 +114,24 @@ mod test {
             rewrite_timestamp_type,
             "create table t(a ti$0me with time zone);"),
             @"create table t(a timetz);"
+        );
+    }
+
+    #[test]
+    fn rewrite_timestamp_with_precision() {
+        assert_snapshot!(apply_code_action(
+            rewrite_timestamp_type,
+            "create table t(a time$0stamp(3) without time zone);"),
+            @"create table t(a timestamp(3));"
+        );
+    }
+
+    #[test]
+    fn rewrite_time_with_precision() {
+        assert_snapshot!(apply_code_action(
+            rewrite_timestamp_type,
+            "create table t(a ti$0me(3) with time zone);"),
+            @"create table t(a timetz(3));"
         );
     }
 }
