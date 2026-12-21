@@ -167,6 +167,87 @@ select (r).a x$0 from (select g(1) r) s;
 }
 
 #[test]
+fn sema_type_polymorphic_table_output_only_types() {
+    assert_snapshot!(hover_title("
+create function f(x anyelement) returns table (a anyelement, b anyarray)
+  language sql
+  as $$ select $1, array[$1] $$;
+
+select (f(1)).b x$0;
+"), @"hover: column x int4[]");
+    assert_snapshot!(hover_title("
+create function f(x anyelement) returns table (a anyelement, b anyarray)
+  language sql
+  as $$ select $1, array[$1] $$;
+
+select b x$0 from f(1);
+"), @"hover: column x int4[]");
+    assert_snapshot!(hover_title("
+create function f(x anyelement) returns table (a anyelement, b anyarray)
+  language sql
+  as $$ select $1, array[$1] $$;
+
+select b x$0 from (select (f(1)).*) s;
+"), @"hover: column x int4[]");
+    assert_snapshot!(hover_title("
+create function f(x anyelement) returns table (a anyelement, b anyarray)
+  language sql
+  as $$ select $1, array[$1] $$;
+
+select (r).b x$0 from (select f(1) r) s;
+"), @"hover: column x int4[]");
+    assert_snapshot!(hover_title("
+create function f(x anyarray) returns table (a anyelement, b anyarray)
+  language sql
+  as $$ select $1[1], $1 $$;
+
+select (f(array[1])).a x$0;
+"), @"hover: column x int4");
+    assert_snapshot!(hover_title("
+create function f(
+  x anycompatible,
+  y anycompatible
+) returns table (a anycompatible, b anycompatiblearray)
+  language sql
+  as $$ select $1, array[$1, $2] $$;
+
+select (f(1, 1.5)).b x$0;
+"), @"hover: column x numeric[]");
+    assert_snapshot!(hover_title("
+create function f(
+  x anycompatiblearray
+) returns table (a anycompatiblenonarray, b anycompatiblearray)
+  language sql
+  as $$ select $1[1], $1 $$;
+
+select (f(array[1])).a x$0;
+"), @"hover: column x int4");
+    assert_snapshot!(hover_title("
+create function f(x anyrange) returns table (a anyelement, b anyrange)
+  language sql
+  as $$ select lower($1), $1 $$;
+
+select (f(int4range(1, 3))).a x$0;
+"), @"hover: column x int4");
+    assert_snapshot!(hover_title("
+create function f(x anymultirange) returns table (a anyrange, b anymultirange)
+  language sql
+  as $$ select range_merge($1), $1 $$;
+
+select (f(int4multirange(int4range(1, 3)))).a x$0;
+"), @"hover: column x int4range");
+    assert_snapshot!(hover_title("
+create function f(
+  x anycompatiblerange
+) returns table (a anycompatiblemultirange, b anycompatiblerange)
+  language sql
+  as $$ select multirange($1), $1 $$;
+
+select (f(int4range(1, 3))).a x$0;
+"), @"hover: column x int4multirange");
+}
+
+#[test]
 fn sema_type_unknown_view_column_is_text() {
     assert_snapshot!(hover_title("
 create view v as select null as x;

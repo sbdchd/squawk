@@ -714,6 +714,13 @@ impl<'a> Overloads<'a> {
             .iter()
             .filter_map(|id| self.index.params[id].ty)
             .chain(function.ret)
+            .chain(
+                function
+                    .columns
+                    .into_iter()
+                    .flat_map(|columns| columns.range)
+                    .filter_map(|id| self.index.columns[id].ty),
+            )
         {
             if let Some(pseudo) = self.pseudo(ty)
                 && !matches!(pseudo, Pseudo::Any | Pseudo::Record)
