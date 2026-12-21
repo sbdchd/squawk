@@ -575,8 +575,16 @@ impl<'a> TypeSystem<'a> {
                 .matches
                 .iter()
                 .zip(&candidate.params)
-                .filter(|(m, param)| {
-                    **m == Match::Implicit && param.is_some_and(|param| self.is_preferred(param))
+                .zip(args)
+                .filter(|((m, param), arg)| {
+                    **m == Match::Implicit
+                        && matches!(
+                            arg.ty,
+                            ArgType::Known(input)
+                                if param.is_some_and(|param| {
+                                    self.is_preferred_in_category(param, input)
+                                })
+                        )
                 })
                 .count()
         });
@@ -1581,6 +1589,7 @@ impl<'a> TypeSystem<'a> {
         if viable.len() < 2 {
             return;
         }
+        let mut slots: SmallVec<[UnknownSlot; 4]> = SmallVec::new();
         for (position, _) in args
             .iter()
             .enumerate()
@@ -1601,18 +1610,39 @@ impl<'a> TypeSystem<'a> {
             {
                 first
             } else {
-                continue;
+                return;
             };
             let has_preferred = viable.iter().any(|candidate| {
                 category_at(candidate) == Some(category)
                     && candidate.params[position].is_some_and(|param| self.is_preferred(param))
             });
-            viable.retain(|candidate| {
-                category_at(candidate) == Some(category)
-                    && (!has_preferred
-                        || candidate.params[position].is_some_and(|param| self.is_preferred(param)))
+            slots.push(UnknownSlot {
+                position,
+                category,
+                has_preferred,
             });
         }
+        if slots.is_empty() {
+            return;
+        }
+        let matches = |candidate: &Candidate<Id>| {
+            slots
+                .iter()
+                .all(|slot| self.matches_unknown_slot(candidate, *slot))
+        };
+        if viable.iter().any(matches) {
+            viable.retain(|candidate| matches(candidate));
+        }
+    }
+
+    fn matches_unknown_slot<Id>(&self, candidate: &Candidate<Id>, slot: UnknownSlot) -> bool {
+        let Some(param) = candidate.params[slot.position] else {
+            return false;
+        };
+        if self.category(param) != Some(slot.category) {
+            return false;
+        }
+        !slot.has_preferred || self.is_preferred(param)
     }
 
     fn assume_known_type<Id>(&self, viable: &mut Viable<Id>, args: &[CallArg]) {
@@ -1839,6 +1869,13 @@ fn unify(slot: &mut Option<Ty>, ty: Ty) -> Option<()> {
             Some(())
         }
     }
+}
+
+#[derive(Clone, Copy)]
+struct UnknownSlot {
+    position: usize,
+    category: Category,
+    has_preferred: bool,
 }
 
 #[derive(Clone, Copy)]
