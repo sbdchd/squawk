@@ -677,6 +677,11 @@ struct Dropped {
     functions: FxHashSet<FunctionId>,
 }
 
+struct CalledFunction {
+    reference: RefId,
+    function: FunctionId,
+}
+
 #[derive(PartialEq, Eq, Hash)]
 struct SubstitutedColumnsKey {
     function: FunctionId,
@@ -20624,18 +20629,27 @@ impl Lowerer {
             return Some(columns);
         }
         let substitutions = overloads.substitutions(&self.index.functions[function], args);
+        Some(self.substitute_columns(function, columns, substitutions))
+    }
+
+    fn substitute_columns(
+        &mut self,
+        function: FunctionId,
+        columns: Columns,
+        substitutions: SmallVec<[Substitution; 2]>,
+    ) -> Columns {
         if substitutions.is_empty() {
-            return Some(columns);
+            return columns;
         }
         let key = SubstitutedColumnsKey {
             function,
             substitutions,
         };
         if let Some(&range) = self.substituted_columns.get(&key) {
-            return Some(Columns {
+            return Columns {
                 range,
                 complete: columns.complete,
-            });
+            };
         }
         let range = self
             .index
@@ -20652,10 +20666,10 @@ impl Lowerer {
         let owner = self.index.column_owner(columns.range.start());
         self.index.set_column_owner(range, owner);
         self.substituted_columns.insert(key, range);
-        Some(Columns {
+        Columns {
             range,
             complete: columns.complete,
-        })
+        }
     }
 
     fn with_ordinality_column(
@@ -27384,9 +27398,25 @@ impl Lowerer {
             return Some(RecordColumns::Opaque);
         }
         if let ast::Expr::CallExpr(call) = &expr {
-            let function = self.called_function(call, refs)?;
+            let CalledFunction {
+                reference,
+                function,
+            } = self.called_function(call, refs)?;
             return Some(match self.index.functions[function].columns {
-                Some(columns) => RecordColumns::Known(columns),
+                Some(columns) => {
+                    let substitutions = self
+                        .index
+                        .call_substitutions
+                        .get(&reference)
+                        .map(|range| {
+                            range
+                                .iter()
+                                .map(|id| self.index.substitutions[id])
+                                .collect()
+                        })
+                        .unwrap_or_default();
+                    RecordColumns::Known(self.substitute_columns(function, columns, substitutions))
+                }
                 None => RecordColumns::Opaque,
             });
         }
@@ -27610,18 +27640,20 @@ impl Lowerer {
         Some(self.index.references[reference].resolution)
     }
 
-    fn called_function(&self, call: &ast::CallExpr, refs: RefId) -> Option<FunctionId> {
+    fn called_function(&self, call: &ast::CallExpr, refs: RefId) -> Option<CalledFunction> {
         let end = call.expr()?.syntax().text_range().end();
         self.index
             .references
             .range_from(refs)
             .iter()
             .find_map(|reference| {
-                let reference = &self.index.references[reference];
-                if let Resolution::Function(function) = reference.resolution
-                    && reference.range.value.end() == end
+                if let Resolution::Function(function) = self.index.references[reference].resolution
+                    && self.index.references[reference].range.value.end() == end
                 {
-                    Some(function)
+                    Some(CalledFunction {
+                        reference,
+                        function,
+                    })
                 } else {
                     None
                 }
@@ -31823,7 +31855,10 @@ impl Lowerer {
             );
         };
         let ty = self.record_call(reference, function, &args);
-        let columns = self.index.functions[function].columns;
+        let columns = match self.index.functions[function].columns {
+            Some(_) => self.function_row_columns(function, &args),
+            None => None,
+        };
         match columns {
             Some(columns) => FieldBase::Columns { columns, ty },
             None if self.is_record(ty) => FieldBase::OpaqueRecord(ty),

@@ -143,6 +143,30 @@ select r$0 from dr(int4range(1, 2));
 }
 
 #[test]
+fn sema_type_polymorphic_field_selection() {
+    assert_snapshot!(hover_title("
+create function g(x anyelement) returns table(a anyelement, b anyelement)
+  as $$ select $1, $1 $$
+  language sql;
+create view v as select (g(1)).a;
+select a$0 from v;
+"), @"hover: column public.v.a int4");
+    assert_snapshot!(hover_title("
+create function g(x anyelement) returns table(a anyelement, b anyelement)
+  as $$ select $1, $1 $$
+  language sql;
+create view v as select (g(1)).*;
+select a$0 from v;
+"), @"hover: column public.v.a int4");
+    assert_snapshot!(hover_title("
+create function g(x anyelement) returns table(a anyelement, b anyelement)
+  as $$ select $1, $1 $$
+  language sql;
+select (r).a x$0 from (select g(1) r) s;
+"), @"hover: column x int4");
+}
+
+#[test]
 fn sema_type_unknown_view_column_is_text() {
     assert_snapshot!(hover_title("
 create view v as select null as x;
