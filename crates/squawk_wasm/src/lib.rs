@@ -732,16 +732,22 @@ fn position_to_offset(
     col: u32,
 ) -> Result<InFile<squawk_rowan::TextSize>, Error> {
     let line_index = db::line_index(db, file);
-    let wide_pos = squawk_line_index::WideLineCol { line, col };
-
-    let pos = line_index
-        .to_utf8(squawk_line_index::WideEncoding::Utf16, wide_pos)
+    let offset = utf16_position_offset(line_index, line, col)
         .ok_or_else(|| Error::new("Invalid position"))?;
-
-    let offset = line_index
-        .offset(pos)
-        .ok_or_else(|| Error::new("Invalid position offset"))?;
     Ok(InFile::new(file, offset))
+}
+
+fn utf16_position_offset(line_index: &LineIndex, line: u32, col: u32) -> Option<TextSize> {
+    let line_range = line_index.line(line)?;
+    let col = line_index
+        .to_utf8(
+            squawk_line_index::WideEncoding::Utf16,
+            squawk_line_index::WideLineCol { line, col },
+        )
+        .map_or(line_range.len(), |line_col| TextSize::from(line_col.col));
+    let offset = line_range.start() + col.min(line_range.len());
+    line_index.try_line_col(offset)?;
+    Some(offset)
 }
 
 fn convert_document_symbol(
@@ -1001,4 +1007,40 @@ struct WasmCompletionItem {
 struct Position {
     line: u32,
     column: u32,
+}
+
+#[cfg(test)]
+mod tests {
+    use squawk_line_index::LineIndex;
+    use squawk_rowan::TextSize;
+
+    use super::utf16_position_offset;
+
+    #[test]
+    fn position_inside_surrogate_pair() {
+        let line_index = LineIndex::new("select '🦀';");
+        assert_eq!(
+            utf16_position_offset(&line_index, 0, 8),
+            Some(TextSize::new(8))
+        );
+        assert_eq!(utf16_position_offset(&line_index, 0, 9), None);
+        assert_eq!(
+            utf16_position_offset(&line_index, 0, 10),
+            Some(TextSize::new(12))
+        );
+    }
+
+    #[test]
+    fn position_past_end_of_line() {
+        let line_index = LineIndex::new("select 1;\nselect 2;");
+        assert_eq!(
+            utf16_position_offset(&line_index, 0, 100),
+            Some(TextSize::new(10))
+        );
+        assert_eq!(
+            utf16_position_offset(&line_index, 1, 100),
+            Some(TextSize::new(19))
+        );
+        assert_eq!(utf16_position_offset(&line_index, 2, 0), None);
+    }
 }
