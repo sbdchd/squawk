@@ -1224,3 +1224,84 @@ select ('{}'::jsonb).nope;
       ╰╴                     ━━━━
     ");
 }
+
+#[test]
+fn whole_row_star_paren_fields_and_record_projections() {
+    assert_snapshot!(check("
+select ((s.*)::record).a from (select 1 as a) s;
+select ((s.*)::record).* from (select 1 as a) s;
+select (o.r).a, (o.r).nope from (select (s.*) as r from (select 1 as a) s) o;
+
+create type pair as (
+  a int,
+  b text
+);
+create function mk() returns pair
+  language sql
+  as $$ select (1, 'x')::pair $$;
+select (p.*), (p.*)::int from mk() as p;
+select (g.*), (g.*)::int[] from generate_series(1, 2) as g;
+
+select ((s).x).f1 from (select row(1, 'a') as x) s;
+select ((s.*).x).f1 from (select row(1, 'a') as x) s;
+select (o.y).f1 from (select (s).x as y from (select row(1, 'a') as x) s) o;
+select f1((s).x) from (select row(1, 'a') as x) s;
+
+select (x(s)).f1, (x(s)).nope from (select row(1, 'a') as x) s;
+select (o.y).f1, (o.y).nope
+from (select x(s) as y from (select row(1, 'a') as x) s) o;
+select (f1(row(row(1)))).f1;
+select (f1(row(row(1)))).*;
+
+select (o.y).a, (o.y).nope
+from (
+  select u as y
+  from (select 1 as a, 2 as b) s join (select 1 as a, 3 as c) t using (a) as u
+) o;
+select (o.y).a, (o.y).nope
+from (select j as y from rows from (json_to_record('{}') as (a int)) as j) o;
+select (o.y).a, (o.y).nope
+from (select u as y from unnest(array[row(1)]) as u (a int)) o;
+"), @"
+    error: no field `nope` on type `record`
+      ╭▸ 
+    4 │ select (o.r).a, (o.r).nope from (select (s.*) as r from (select 1 as a) s) o;
+      ╰╴                      ━━━━
+    error: cannot cast type `pair` to type `int4`
+       ╭▸ 
+    13 │ select (p.*), (p.*)::int from mk() as p;
+       ╰╴              ━━━━━━━━━━
+    error: cannot cast type `int4` to type `int4[]`
+       ╭▸ 
+    14 │ select (g.*), (g.*)::int[] from generate_series(1, 2) as g;
+       ╰╴              ━━━━━━━━━━━━
+    error: no field `nope` on type `record`
+       ╭▸ 
+    21 │ select (x(s)).f1, (x(s)).nope from (select row(1, 'a') as x) s;
+       ╰╴                         ━━━━
+    error: no field `nope` on type `record`
+       ╭▸ 
+    22 │ select (o.y).f1, (o.y).nope
+       ╰╴                       ━━━━
+    error: no field `f1` on type `record`
+       ╭▸ 
+    24 │ select (f1(row(row(1)))).f1;
+       ╰╴                         ━━
+    error: cannot expand `.*` on a `record` with unknown columns
+       ╭▸ 
+    25 │ select (f1(row(row(1)))).*;
+       ╰╴                         ━
+    error: no field `nope` on type `record`
+       ╭▸ 
+    27 │ select (o.y).a, (o.y).nope
+       ╰╴                      ━━━━
+    error: no field `nope` on type `record`
+       ╭▸ 
+    32 │ select (o.y).a, (o.y).nope
+       ╰╴                      ━━━━
+    error: no field `nope` on type `record`
+       ╭▸ 
+    34 │ select (o.y).a, (o.y).nope
+       ╰╴                      ━━━━
+    ");
+}

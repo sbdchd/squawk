@@ -20653,13 +20653,6 @@ impl Lowerer {
         self.function_record_columns(function).is_none() && self.is_record(ty)
     }
 
-    fn returns_anonymous_record(&mut self, function: FunctionId) -> bool {
-        let record = self.builtin_ty(BuiltinTy::Record);
-        self.function_record_columns(function).is_none()
-            && self.index.functions[function].ret.is_some()
-            && self.index.functions[function].ret == record
-    }
-
     fn function_record_columns(&self, function: FunctionId) -> Option<Columns> {
         let function = &self.index.functions[function];
         function
@@ -27457,7 +27450,7 @@ impl Lowerer {
     ) -> Option<RecordColumns> {
         let expr = expr.unparen();
         let is_record = self.is_record(ty);
-        let may_be_row = ty.is_none() && expr.is_name_path();
+        let may_be_row = ty.is_none() && is_record_path(&expr);
         if !is_record && !may_be_row {
             return None;
         }
@@ -27509,10 +27502,21 @@ impl Lowerer {
                 None => RecordColumns::Opaque,
             });
         }
+        if let ast::Expr::CallExpr(call) = &expr
+            && let Some(callee_expr) = call.expr()
+            && let Some(reference) = self.callee_reference(callee_expr.syntax().text_range(), refs)
+            && let Resolution::Column { source, column } =
+                self.index.references[reference].resolution
+        {
+            return match source {
+                Some(_) => self.column_record_columns(column),
+                None => is_record.then_some(RecordColumns::Opaque),
+            };
+        }
         if is_opaque_record(&expr) {
             return Some(RecordColumns::Opaque);
         }
-        if !expr.is_name_path() {
+        if !is_record_path(&expr) {
             return None;
         }
         let reference = self.index.references.range_from(refs).iter().next_back()?;
@@ -27521,25 +27525,28 @@ impl Lowerer {
             return self.column_record_columns(column);
         }
         if let Resolution::Source(source) = resolution {
-            let Source { kind, columns, .. } = self.index.sources[source];
-            let is_row = match kind {
-                SourceKind::Subquery(_) | SourceKind::Join => true,
-                SourceKind::Function(function) => {
-                    is_record || columns.range.len() > 1 || self.returns_anonymous_record(function)
-                }
-                SourceKind::Other => is_record || columns.range.len() > 1,
-                SourceKind::Table(_)
-                | SourceKind::Cte(_)
-                | SourceKind::External
-                | SourceKind::UsingAlias
-                | SourceKind::Returning(_)
-                | SourceKind::Excluded(_)
-                | SourceKind::RuleRelation(_)
-                | SourceKind::ElementVariable => is_record,
-            };
+            let columns = self.index.sources[source].columns;
+            let is_row = is_record || self.source_is_anonymous_record(source);
             return (is_row && columns.complete).then_some(RecordColumns::Known(columns));
         }
         None
+    }
+
+    fn source_is_anonymous_record(&self, source: SourceId) -> bool {
+        match self.index.sources[source].kind {
+            SourceKind::Subquery(_) | SourceKind::Join | SourceKind::UsingAlias => true,
+            SourceKind::Function(_) | SourceKind::Other => {
+                !self.scalar_sources.contains_key(&source)
+                    && !self.row_sources.contains_key(&source)
+            }
+            SourceKind::Table(_)
+            | SourceKind::Cte(_)
+            | SourceKind::External
+            | SourceKind::Returning(_)
+            | SourceKind::Excluded(_)
+            | SourceKind::RuleRelation(_)
+            | SourceKind::ElementVariable => false,
+        }
     }
 
     fn column_record_columns(&self, column: ColumnId) -> Option<RecordColumns> {
@@ -27796,8 +27803,14 @@ impl Lowerer {
             Some(FieldBase::Source(Some(source))) => {
                 let columns = self.index.sources[*source].columns;
                 let unexpanded = self.unexpanded_columns.get(source).copied().unwrap_or(0);
+                let ty = self
+                    .scalar_sources
+                    .get(source)
+                    .or_else(|| self.row_sources.get(source))
+                    .copied()
+                    .or_else(|| self.index.source_type(*source));
                 (
-                    self.index.source_type(*source),
+                    ty,
                     Some(Columns {
                         range: columns.range.without_last(unexpanded),
                         ..columns
@@ -32057,6 +32070,18 @@ impl Lowerer {
             let record = self.is_record(ty).then_some(RecordColumns::Opaque);
             return self.record_field_base(ty, record);
         }
+        if let Some(Callee {
+            resolution: Resolution::Column { source, column },
+            ..
+        }) = callee
+            && self.is_record(ty)
+        {
+            let record = match source {
+                Some(_) => self.column_record_columns(column),
+                None => Some(RecordColumns::Opaque),
+            };
+            return self.record_field_base(ty, record);
+        }
         if ty.is_some() {
             return self.expr_field_base(ty);
         }
@@ -34497,10 +34522,45 @@ fn is_json_aggregate(call: &ast::CallExpr) -> bool {
     call.json_array_agg_fn().is_some() || call.json_object_agg_fn().is_some()
 }
 
+fn is_whole_row_path(expr: &ast::Expr) -> bool {
+    match expr.unparen() {
+        ast::Expr::NameRef(_) => true,
+        ast::Expr::FieldExpr(field) => {
+            field.star_token().is_some()
+                && field.base().is_some_and(|base| is_whole_row_path(&base))
+        }
+        ast::Expr::ArrayExpr(_)
+        | ast::Expr::BetweenExpr(_)
+        | ast::Expr::BinExpr(_)
+        | ast::Expr::CallExpr(_)
+        | ast::Expr::CaseExpr(_)
+        | ast::Expr::CastExpr(_)
+        | ast::Expr::Collate(_)
+        | ast::Expr::IndexExpr(_)
+        | ast::Expr::Literal(_)
+        | ast::Expr::ParenExpr(_)
+        | ast::Expr::PostfixExpr(_)
+        | ast::Expr::PrefixExpr(_)
+        | ast::Expr::SliceExpr(_)
+        | ast::Expr::TupleExpr(_) => false,
+    }
+}
+
+fn is_record_path(expr: &ast::Expr) -> bool {
+    let expr = expr.unparen();
+    if expr.is_name_path() || is_whole_row_path(&expr) {
+        return true;
+    }
+    let ast::Expr::FieldExpr(field) = expr else {
+        return false;
+    };
+    field.field().is_some() && field.base().is_some_and(|base| is_whole_row_path(&base))
+}
+
 fn is_opaque_record(expr: &ast::Expr) -> bool {
     match expr.unparen() {
         ast::Expr::CaseExpr(_) | ast::Expr::IndexExpr(_) | ast::Expr::ParenExpr(_) => true,
-        ast::Expr::FieldExpr(field_expr) => !ast::Expr::FieldExpr(field_expr).is_name_path(),
+        ast::Expr::FieldExpr(field_expr) => !is_record_path(&ast::Expr::FieldExpr(field_expr)),
         ast::Expr::CastExpr(cast) => {
             cast.literal().is_some()
                 || cast
