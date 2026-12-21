@@ -448,6 +448,80 @@ select a(g(1)) x$0;
 }
 
 #[test]
+fn sema_type_record_cast_preserves_columns() {
+    assert_snapshot!(hover_title("
+create function g(x anyelement) returns table (a anyelement, b anyelement)
+  language sql
+  as $$ select $1, $1 $$;
+
+select (cast(g(1) as record)).a x$0;
+"), @"hover: column x int4");
+    assert_snapshot!(hover_title("
+create function g(x anyelement) returns table (a anyelement, b anyelement)
+  language sql
+  as $$ select $1, $1 $$;
+
+select (g(1)::record).a x$0;
+"), @"hover: column x int4");
+    assert_snapshot!(hover_title("
+create function g(x anyelement) returns table (a anyelement, b anyelement)
+  language sql
+  as $$ select $1, $1 $$;
+
+select (r).a x$0 from (select cast(g(1) as record) r) s;
+"), @"hover: column x int4");
+    assert_snapshot!(hover_title("
+create function g(x anyelement) returns table (a anyelement, b anyelement)
+  language sql
+  as $$ select $1, $1 $$;
+
+select (cast(r as record)).a x$0 from (select g(1) r) s;
+"), @"hover: column x int4");
+    assert_snapshot!(hover_title("
+create function g(x anyelement) returns table (a anyelement, b anyelement)
+  language sql
+  as $$ select $1, $1 $$;
+
+select a x$0 from (select (g(1)::record).*) s;
+"), @"hover: column x int4");
+    assert_snapshot!(hover_title("
+create function g(x anyelement) returns table (a anyelement, b anyarray)
+  language sql
+  as $$ select $1, array[$1] $$;
+
+select b((g(1)::record)::record) x$0;
+"), @"hover: column x int4[]");
+    assert_snapshot!(hover_title("
+select (cast(s as record)).a x$0 from (select 1 a) s;
+"), @"hover: column x int4");
+    assert_snapshot!(hover_title("
+create type pair as (
+  a int,
+  b text
+);
+
+select (cast(null::pair as record)).a x$0;
+"), @"hover: column x int4");
+    assert_snapshot!(hover_title("
+create type pair as (
+  a int,
+  b text
+);
+
+select cast(null::pair as record) x$0;
+"), @"hover: column x pair");
+    assert_snapshot!(hover_title("
+create type pair as (
+  a int,
+  b text
+);
+create domain dp as pair;
+
+select cast(null::dp as record) x$0;
+"), @"hover: column x dp");
+}
+
+#[test]
 fn sema_type_unknown_view_column_is_text() {
     assert_snapshot!(hover_title("
 create view v as select null as x;

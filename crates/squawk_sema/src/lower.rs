@@ -27443,6 +27443,12 @@ impl Lowerer {
         if is_opaque_record(&expr) {
             return Some(RecordColumns::Opaque);
         }
+        if let ast::Expr::CastExpr(cast) = &expr
+            && cast.kind() != Some(ast::CastKind::Treat)
+            && let Some(expr) = cast.expr()
+        {
+            return self.expr_record_columns(&expr, ty, refs);
+        }
         if let ast::Expr::CallExpr(call) = &expr {
             let CalledFunction {
                 reference,
@@ -28394,7 +28400,7 @@ impl Lowerer {
                     return self.lower_treat(cast);
                 }
                 let ty = cast.ty().and_then(|ty| self.lower_type(&ty));
-                if let Some(expr) = cast.expr() {
+                let source = if let Some(expr) = cast.expr() {
                     if is_array_literal(&expr) {
                         self.array_cast = self.array_cast_target(ty);
                     }
@@ -28406,7 +28412,10 @@ impl Lowerer {
                     {
                         self.check_explicit_cast(source, target, cast.syntax());
                     }
-                }
+                    source
+                } else {
+                    None
+                };
                 self.lower_exprs(cast.literal().map(ast::Expr::Literal));
                 let literal = cast
                     .literal()
@@ -28423,6 +28432,9 @@ impl Lowerer {
                     {
                         self.check_row_literals(ty, &tuple);
                     }
+                }
+                if self.is_record(ty) && source.is_some_and(|ty| self.ty_columns(ty).is_some()) {
+                    return source;
                 }
                 return ty;
             }

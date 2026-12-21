@@ -749,6 +749,55 @@ select a(r) from t;
 }
 
 #[test]
+fn record_cast_preserves_columns() {
+    assert_snapshot!(check("
+create function g(x anyelement) returns table (a anyelement, b anyarray)
+  language sql
+  as $$ select $1, array[$1] $$;
+
+select (cast(g(1) as record)).a;
+select a from (select (g(1)::record).*) s;
+select (r).a from (select cast(g(1) as record) r) s;
+select b((g(1)::record)::record);
+
+select (cast(r as record)).a from (select g(1) r) s;
+select (cast(s as record)).a from (select 1 a) s;
+"), @"no diagnostics");
+}
+
+#[test]
+fn record_cast_field_errors() {
+    assert_snapshot!(check("
+create function g(x anyelement) returns table (a anyelement, b anyelement)
+  language sql
+  as $$ select $1, $1 $$;
+
+select (g(1)::record).nope;
+
+select (cast(null as record)).a;
+select ((select row(1))::record).f1;
+select (cast(case when true then row(1) end as record)).f1;
+"), @"
+    error: no field `nope` on type `record`
+      ╭▸ 
+    6 │ select (g(1)::record).nope;
+      ╰╴                      ━━━━
+    error: no field `a` on type `record`
+      ╭▸ 
+    8 │ select (cast(null as record)).a;
+      ╰╴                              ━
+    error: no field `f1` on type `record`
+      ╭▸ 
+    9 │ select ((select row(1))::record).f1;
+      ╰╴                                 ━━
+    error: no field `f1` on type `record`
+       ╭▸ 
+    10 │ select (cast(case when true then row(1) end as record)).f1;
+       ╰╴                                                        ━━
+    ");
+}
+
+#[test]
 fn record_field_through_cte() {
     assert_snapshot!(check("
 with cte as (select pg_get_keywords() k) select (k).word from cte;
