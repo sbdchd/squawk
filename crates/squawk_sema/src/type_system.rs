@@ -1,5 +1,6 @@
 use rustc_hash::FxHashSet;
 use smallvec::{SmallVec, smallvec};
+use squawk_rowan::TextRange;
 
 use crate::{
     inheritance_graph::InheritanceGraph,
@@ -73,11 +74,24 @@ pub(crate) struct TypeMismatch {
     pub(crate) right: Ty,
 }
 
+#[derive(Debug, Clone, Copy)]
+pub(crate) struct CommonMismatch {
+    pub(crate) mismatch: TypeMismatch,
+    pub(crate) range: Option<TextRange>,
+}
+
+#[derive(Clone, Copy)]
+struct CommonInput {
+    ty: Ty,
+    range: Option<TextRange>,
+}
+
 pub(crate) struct CommonType {
     common: Option<Ty>,
     untyped: bool,
     all_unknown: bool,
     has_unknown: bool,
+    inputs: SmallVec<[CommonInput; 4]>,
 }
 
 impl CommonType {
@@ -87,28 +101,40 @@ impl CommonType {
             untyped: false,
             all_unknown: true,
             has_unknown: false,
+            inputs: SmallVec::new(),
         }
     }
 
     pub(crate) fn new(start: ArgType) -> CommonType {
-        CommonType {
-            common: match start {
-                ArgType::Known(ty) => Some(ty),
-                ArgType::UnknownLiteral | ArgType::Untyped => None,
-            },
-            untyped: start == ArgType::Untyped,
-            all_unknown: true,
-            has_unknown: start == ArgType::UnknownLiteral,
+        let mut common = CommonType::empty();
+        match start {
+            ArgType::Known(ty) => {
+                common.all_unknown = false;
+                common.common = Some(ty);
+                common.inputs.push(CommonInput { ty, range: None });
+            }
+            ArgType::UnknownLiteral => common.has_unknown = true,
+            ArgType::Untyped => {
+                common.all_unknown = false;
+                common.untyped = true;
+            }
         }
+        common
     }
 
-    pub(crate) fn push(&mut self, types: &TypeSystem<'_>, arg: ArgType) -> Option<TypeMismatch> {
+    pub(crate) fn push(
+        &mut self,
+        types: &TypeSystem<'_>,
+        arg: ArgType,
+        range: Option<TextRange>,
+    ) -> Option<TypeMismatch> {
         let mut mismatch = None;
         match arg {
             ArgType::Known(ty) => {
                 self.all_unknown = false;
+                self.inputs.push(CommonInput { ty, range });
                 self.common = match self.common {
-                    Some(common) => match types.select_common_type_or_mismatch(common, ty) {
+                    Some(common) => match types.select_common_step(common, ty) {
                         CommonTypeResult::Found(found) => Some(found),
                         CommonTypeResult::Unknown => types.select_common_type(common, ty),
                         CommonTypeResult::Mismatch => {
@@ -133,6 +159,25 @@ impl CommonType {
         mismatch
     }
 
+    pub(crate) fn verify(&self, types: &TypeSystem<'_>) -> Option<CommonMismatch> {
+        if self.untyped || self.all_unknown {
+            return None;
+        }
+        let common = self.candidate(types)?;
+        self.inputs.iter().find_map(|input| {
+            types
+                .coerce(input.ty, common)
+                .is_none()
+                .then_some(CommonMismatch {
+                    mismatch: TypeMismatch {
+                        left: common,
+                        right: input.ty,
+                    },
+                    range: input.range,
+                })
+        })
+    }
+
     pub(crate) fn finish(self, types: &TypeSystem<'_>) -> ArgType {
         if self.untyped {
             return ArgType::Untyped;
@@ -140,12 +185,17 @@ impl CommonType {
         if self.all_unknown {
             return ArgType::UnknownLiteral;
         }
-        let common = if self.has_unknown {
-            self.common.and_then(|ty| types.index.base_type(ty))
-        } else {
-            self.common
+        let Some(common) = self.candidate(types) else {
+            return ArgType::Untyped;
         };
-        common.map_or(ArgType::Untyped, ArgType::Known)
+        if self
+            .inputs
+            .iter()
+            .any(|input| types.coerce(input.ty, common).is_none())
+        {
+            return ArgType::Untyped;
+        }
+        ArgType::Known(common)
     }
 
     pub(crate) fn resolve(self, types: &TypeSystem<'_>) -> Option<Ty> {
@@ -153,6 +203,14 @@ impl CommonType {
             ArgType::Known(ty) => Some(ty),
             ArgType::UnknownLiteral => types.builtin_types.text.map(Ty::Type),
             ArgType::Untyped => None,
+        }
+    }
+
+    fn candidate(&self, types: &TypeSystem<'_>) -> Option<Ty> {
+        if self.has_unknown {
+            self.common.and_then(|ty| types.index.base_type(ty))
+        } else {
+            self.common
         }
     }
 }
@@ -1404,6 +1462,17 @@ impl<'a> TypeSystem<'a> {
     }
 
     pub(crate) fn select_common_type_or_mismatch(&self, left: Ty, right: Ty) -> CommonTypeResult {
+        match self.select_common_step(left, right) {
+            CommonTypeResult::Found(ty)
+                if self.coerce(left, ty).is_none() || self.coerce(right, ty).is_none() =>
+            {
+                CommonTypeResult::Mismatch
+            }
+            result => result,
+        }
+    }
+
+    fn select_common_step(&self, left: Ty, right: Ty) -> CommonTypeResult {
         if left == right {
             return CommonTypeResult::Found(left);
         }
@@ -1427,9 +1496,6 @@ impl<'a> TypeSystem<'a> {
             return CommonTypeResult::Mismatch;
         }
         match self.select_common_type(left, right) {
-            Some(ty) if self.coerce(left, ty).is_none() || self.coerce(right, ty).is_none() => {
-                CommonTypeResult::Mismatch
-            }
             Some(ty) => CommonTypeResult::Found(ty),
             None => CommonTypeResult::Unknown,
         }

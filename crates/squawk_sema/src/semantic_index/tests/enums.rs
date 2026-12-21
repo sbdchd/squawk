@@ -25,6 +25,12 @@ select 'sad'::mood, 'blue'::mood;
       ╭▸ 
     8 │ select * from t where m = 'nope' or d in ('happy', 'nope');
       ╰╴                          ━━━━━━
+    error: cannot find operator `moody = mood`
+      ╭▸ 
+    8 │ select * from t where m = 'nope' or d in ('happy', 'nope');
+      │                                       ━━
+      │
+      ╰ help: consider adding explicit type casts
     error: invalid input value `nope` for enum `mood`
       ╭▸ 
     8 │ select * from t where m = 'nope' or d in ('happy', 'nope');

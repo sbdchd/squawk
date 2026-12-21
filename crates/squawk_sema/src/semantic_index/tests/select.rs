@@ -1249,3 +1249,71 @@ select usres.id from users u;
       ╰╴       ━━━━━
     ");
 }
+
+#[test]
+fn common_type_two_phase_and_in_unknowns() {
+    assert_snapshot!(check("
+create table parent (id int);
+create table child1 () inherits (parent);
+create table child2 () inherits (parent);
+
+select case when true then child1 when false then child2 else parent end
+from child1,
+  child2,
+  parent;
+select case when true then child1 when false then parent else child2 end
+from child1,
+  child2,
+  parent;
+select coalesce(child1, child2, parent) from child1, child2, parent;
+select array[child1, child2, parent] from child1, child2, parent;
+select case when true then child1 else child2 end from child1, child2;
+
+create type ca as (x int);
+create type cb as (x int);
+create type cc as (x int);
+create function ca_to_cb(ca) returns cb
+  language sql
+  return row(1)::cb;
+create function cb_to_cc(cb) returns cc
+  language sql
+  return row(1)::cc;
+create cast (ca as cb) with function ca_to_cb(ca) as implicit;
+create cast (cb as cc) with function cb_to_cc(cb) as implicit;
+create table ct (
+  a ca,
+  b cb,
+  c cc
+);
+select coalesce(a, b, c) from ct;
+
+create function eq_pt_text(point, text) returns bool
+  language sql
+  return true;
+create operator = (
+  leftarg = point,
+  rightarg = text,
+  function = eq_pt_text
+);
+select point(1, 2) in ('(1,2)', '(3,4)');
+"), @"
+    error: mismatched types in `case`
+       ╭▸ 
+    16 │ select case when true then child1 else child2 end from child1, child2;
+       │                            ━━━━━━
+       │
+       ╰ note: expected `child2`, found `child1`
+    error: mismatched types in `coalesce`
+       ╭▸ 
+    34 │ select coalesce(a, b, c) from ct;
+       │                 ━
+       │
+       ╰ note: expected `cc`, found `ca`
+    error: cannot find operator `point = point`
+       ╭▸ 
+    44 │ select point(1, 2) in ('(1,2)', '(3,4)');
+       │                    ━━
+       │
+       ╰ help: consider adding explicit type casts
+    ");
+}

@@ -94,8 +94,8 @@ use crate::{
 use crate::{
     pg_names,
     type_system::{
-        ArgCount, ArgMismatch, ArgType, BuiltinTypes, CallArg, CallMismatch, Coercion, CommonType,
-        CommonTypeResult, MissingParam, TypeMismatch, TypeSystem,
+        ArgCount, ArgMismatch, ArgType, BuiltinTypes, CallArg, CallMismatch, Coercion,
+        CommonMismatch, CommonType, CommonTypeResult, MissingParam, TypeMismatch, TypeSystem,
     },
 };
 
@@ -17415,6 +17415,7 @@ impl Lowerer {
             UnknownOutputs::ResolveAsText | UnknownOutputs::ResolveFromContext => None,
         };
         for (column, common) in columns.iter_mut().zip(common) {
+            self.verify_common_type(&common, MismatchSource::Values);
             match common.finish(&self.types()) {
                 ArgType::Known(ty) => column.ty = Some(ty),
                 ArgType::UnknownLiteral => column.ty = text.or(column.ty),
@@ -24949,7 +24950,7 @@ impl Lowerer {
         for expr in list.exprs() {
             let ty = self.lower_expr(&expr);
             let arg = expr_arg_type(Some(&expr), ty);
-            common.push(&self.types(), arg);
+            common.push(&self.types(), arg, None);
             elements.push(arg);
         }
         let common = common.finish(&self.types());
@@ -25145,6 +25146,7 @@ impl Lowerer {
         {
             self.push_common_type(&mut common, source, arg.ty, node.syntax());
         }
+        self.verify_common_type(&common, source);
         let ty = common.resolve(&self.types());
         if let Some(ty) = ty {
             self.check_unknown_literal_args(call, ty);
@@ -25159,8 +25161,24 @@ impl Lowerer {
         arg: ArgType,
         node: &SyntaxNode,
     ) {
-        if let Some(mismatch) = common.push(&self.types(), arg) {
+        let range = self.node_range(node);
+        if let Some(mismatch) = common.push(&self.types(), arg, Some(range)) {
             self.push_common_type_mismatch(source, mismatch, node);
+        }
+    }
+
+    fn verify_common_type(&mut self, common: &CommonType, source: MismatchSource) {
+        if let Some(CommonMismatch {
+            mismatch: TypeMismatch { left, right },
+            range: Some(range),
+        }) = common.verify(&self.types())
+        {
+            let error = SemaError::CommonTypeMismatch {
+                source,
+                left: self.index.ty_name(left),
+                right: self.index.ty_name(right),
+            };
+            self.push_error_at(InIrFile::new(self.file_id, range), error);
         }
     }
 
@@ -25180,7 +25198,7 @@ impl Lowerer {
 
     fn lower_common_expr(&mut self, common: &mut CommonType, expr: &ast::Expr) {
         let ty = self.lower_expr(expr);
-        common.push(&self.types(), expr_arg_type(Some(expr), ty));
+        common.push(&self.types(), expr_arg_type(Some(expr), ty), None);
     }
 
     fn lower_quantified_operand(
@@ -28153,6 +28171,7 @@ impl Lowerer {
                     );
                     element = element.or(ty);
                 }
+                self.verify_common_type(&common, MismatchSource::Array);
                 let common = match common.finish(&self.types()) {
                     ArgType::Known(ty) => Some(ty),
                     ArgType::UnknownLiteral if array.exprs().next().is_some() => {
@@ -28382,14 +28401,20 @@ impl Lowerer {
                     None => ArgType::UnknownLiteral,
                 };
                 let mut common = CommonType::empty();
-                common.push(&self.types(), else_result);
+                let else_range = else_expr
+                    .as_ref()
+                    .map(|expr| self.node_range(expr.syntax()));
+                common.push(&self.types(), else_result, else_range);
                 let mut only_else = matches!(else_result, ArgType::Known(_));
                 for CaseResult {
                     ty: result,
                     expr: then,
                 } in results
                 {
-                    if let Some(TypeMismatch { left, right }) = common.push(&self.types(), result) {
+                    let range = self.node_range(then.syntax());
+                    if let Some(TypeMismatch { left, right }) =
+                        common.push(&self.types(), result, Some(range))
+                    {
                         match &else_expr {
                             Some(else_expr) if only_else => self.push_common_type_mismatch(
                                 MismatchSource::Case,
@@ -28408,6 +28433,7 @@ impl Lowerer {
                     }
                     only_else &= !matches!(result, ArgType::Known(_));
                 }
+                self.verify_common_type(&common, MismatchSource::Case);
                 self.check_contained_set_returning(calls, SetReturningConstruct::Case);
                 let ty = common.resolve(&self.types());
                 if let Some(ty) = ty {
