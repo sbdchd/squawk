@@ -369,10 +369,17 @@ struct DropRoutine {
     function_range: Option<TextRange>,
 }
 
-#[derive(Clone, Copy, PartialEq, Eq)]
-enum CalleeKind {
-    Plain,
-    OrderedSet,
+struct CalleeName {
+    schema: Option<Name>,
+    name: Name,
+    node: SyntaxNode,
+}
+
+#[derive(Clone, Copy)]
+enum CallProjection {
+    Disallowed,
+    RowSource(SourceId),
+    Expr,
 }
 
 #[derive(Clone, Copy)]
@@ -22468,13 +22475,17 @@ impl Lowerer {
     }
 
     fn lower_trigger_function(&mut self, callee: &ast::Expr, kind: TriggerFunctionKind) {
-        let refs = self.index.references.next_idx();
-        if let Some(Callee {
-            name,
+        let Some(CalleeName { schema, name, node }) = self.lower_callee_name(callee) else {
+            return;
+        };
+        let Callee {
             resolution: Resolution::Function(function),
             ..
-        }) = self.lower_callee(callee, &[], None, CalleeKind::Plain, None, refs)
-            && let Some(ret) = self.index.functions[function].ret
+        } = self.lower_function_name(schema, name, &[], &node)
+        else {
+            return;
+        };
+        if let Some(ret) = self.index.functions[function].ret
             && let Some(expected) = self.builtin_ty(kind.return_type())
             && ret != expected
         {
@@ -29814,11 +29825,18 @@ impl Lowerer {
         let refs = self.index.references.next_idx();
         let calls = self.calls.checkpoint();
         let callee = call.expr();
-        let row_source = self.row_source_arg(call);
+        let projection = self.call_projection(call);
         let CallArgs {
             mut args,
             named: named_args,
         } = self.lower_call_args(call.arg_list());
+        if let CallProjection::RowSource(source) = projection
+            && let [arg] = args.as_mut_slice()
+            && arg.ty == ArgType::Untyped
+            && let Some(row_ty) = self.source_row_type(source)
+        {
+            arg.ty = ArgType::Known(row_ty);
+        }
         let within = call.within_clause();
         let direct_args = args.len();
         for sort_by in within
@@ -29845,15 +29863,7 @@ impl Lowerer {
                 variadic: false,
             });
         }
-        let kind = if within.is_some() {
-            CalleeKind::OrderedSet
-        } else {
-            CalleeKind::Plain
-        };
-        let arg_list = call.arg_list();
-        let target = callee.as_ref().and_then(|callee| {
-            self.lower_callee(callee, &args, row_source, kind, arg_list.as_ref(), refs)
-        });
+        let target = self.lower_callee(call, &args, projection, refs);
         let function = match target.map(|target| target.resolution) {
             Some(Resolution::Function(function)) => Some(function),
             Some(
@@ -30569,15 +30579,7 @@ impl Lowerer {
         }
     }
 
-    fn lower_callee(
-        &mut self,
-        callee: &ast::Expr,
-        args: &[CallArg],
-        row_source: Option<SourceId>,
-        kind: CalleeKind,
-        arg_list: Option<&ast::ArgList>,
-        refs: RefId,
-    ) -> Option<Callee> {
+    fn lower_callee_name(&mut self, callee: &ast::Expr) -> Option<CalleeName> {
         let (schema, name_ref) = match callee {
             ast::Expr::NameRef(name_ref) => (None, name_ref.clone()),
             ast::Expr::FieldExpr(field_expr) => match (field_expr.base(), field_expr.field()) {
@@ -30634,82 +30636,141 @@ impl Lowerer {
         let schema = schema
             .filter(|schema| schema.sql_value_function().is_none() && !schema.text().is_empty())
             .map(|schema| self.lower_schema_ref(schema.syntax(), &schema.text()));
-        let row_source = row_source.filter(|_| schema.is_none());
-        let row_function = row_source.and_then(|source| self.find_row_function(source, name));
-        let row_column = row_source.and_then(|source| self.find_source_column(source, name));
-        let (kind, resolution) = match (row_function, row_column) {
-            (Some(function), _) => (
-                ReferenceKind::Function(RoutineKind::Function),
-                Resolution::Function(function),
-            ),
-            (None, Some(column)) => (
-                ReferenceKind::Column,
-                Resolution::Column {
-                    source: row_source,
-                    column,
-                },
-            ),
-            (None, None) => {
-                if schema.is_none()
-                    && row_source.is_none()
-                    && kind == CalleeKind::Plain
-                    && let [
-                        CallArg {
-                            ty: ArgType::Known(arg),
-                            name: None,
-                            variadic: false,
-                        },
-                    ] = args
-                    && let Some(column) = self
-                        .ty_columns(*arg)
-                        .copied()
-                        .or_else(|| {
-                            let argument = arg_list?.args().next()?;
-                            if argument.order_by_clause().is_some() {
-                                return None;
-                            }
-                            let expr = argument.expr()?;
-                            match self.expr_record_columns(&expr, Some(*arg), refs)? {
-                                RecordColumns::Known(columns) => Some(columns),
-                                RecordColumns::Opaque => None,
-                            }
-                        })
-                        .and_then(|columns| self.find_column_in(columns.range, name))
-                    && self.find_field_function(*arg, name).is_none()
-                {
-                    let resolution = Resolution::Column {
-                        source: None,
-                        column,
-                    };
-                    let reference =
-                        self.add_ref(name, ReferenceKind::Column, name_ref.syntax(), resolution);
-                    return Some(Callee {
-                        name,
-                        reference,
-                        resolution,
-                        ty: self.resolution_type(resolution),
-                    });
-                }
-                let incomplete_row =
-                    row_source.is_some_and(|source| !self.index.sources[source].columns.complete);
-                return Some(self.lower_function_name(
-                    schema,
-                    name,
-                    args,
-                    kind,
-                    incomplete_row,
-                    arg_list,
-                    name_ref.syntax(),
-                ));
-            }
+        Some(CalleeName {
+            schema,
+            name,
+            node: name_ref.syntax().clone(),
+        })
+    }
+
+    fn lower_callee(
+        &mut self,
+        call: &ast::CallExpr,
+        args: &[CallArg],
+        projection: CallProjection,
+        refs: RefId,
+    ) -> Option<Callee> {
+        let CalleeName { schema, name, node } = self.lower_callee_name(&call.expr()?)?;
+        let projection = match schema {
+            Some(_) => CallProjection::Disallowed,
+            None => projection,
         };
-        let reference = self.add_ref(name, kind, name_ref.syntax(), resolution);
+        if call.within_clause().is_none()
+            && let Some(FunctionStyleCast { resolution, ty }) =
+                self.function_style_cast(schema, name, args)
+        {
+            let reference = self.add_ref_from(
+                name,
+                &node,
+                resolution,
+                RefSource::Type {
+                    schema,
+                    candidates: TypeCandidates::TypeName,
+                },
+            );
+            return Some(Callee {
+                name,
+                reference,
+                resolution,
+                ty: Some(ty),
+            });
+        }
+        let resolution = self.find_routine(schema, name, args, FunctionKind::Function);
+        if resolution == Resolution::Unresolved
+            && let Some(resolution) = self.functional_projection(projection, call, name, args, refs)
+        {
+            let reference = self.add_ref(name, ReferenceKind::Column, &node, resolution);
+            return Some(Callee {
+                name,
+                reference,
+                resolution,
+                ty: self.resolution_type(resolution),
+            });
+        }
+        let incomplete_row = match projection {
+            CallProjection::RowSource(source) => !self.index.sources[source].columns.complete,
+            CallProjection::Disallowed | CallProjection::Expr => false,
+        };
+        let arg_list = call.arg_list();
+        let resolution = match resolution {
+            Resolution::Unresolved if incomplete_row => Resolution::Unknown,
+            resolution => self.report_unresolved_routine(
+                resolution,
+                RoutineKind::Function,
+                schema,
+                name,
+                args,
+                arg_list.as_ref(),
+                &node,
+            ),
+        };
+        let reference = self.add_ref(
+            name,
+            ReferenceKind::Function(RoutineKind::Function),
+            &node,
+            resolution,
+        );
         Some(Callee {
             name,
             reference,
             resolution,
-            ty: self.resolution_type(resolution),
+            ty: None,
         })
+    }
+
+    fn functional_projection(
+        &mut self,
+        projection: CallProjection,
+        call: &ast::CallExpr,
+        name: Name,
+        args: &[CallArg],
+        refs: RefId,
+    ) -> Option<Resolution> {
+        match projection {
+            CallProjection::Disallowed => None,
+            CallProjection::RowSource(source) => match self.find_source_column(source, name) {
+                Some(_)
+                    if self
+                        .has_duplicate_column(self.index.sources[source].columns.range, name) =>
+                {
+                    Some(Resolution::Ambiguous)
+                }
+                Some(column) => Some(Resolution::Column {
+                    source: Some(source),
+                    column,
+                }),
+                None => self
+                    .source_system_column(source, name)
+                    .map(|column| Resolution::SystemColumn { source, column }),
+            },
+            CallProjection::Expr => {
+                let [
+                    CallArg {
+                        ty: ArgType::Known(arg),
+                        name: None,
+                        variadic: false,
+                    },
+                ] = args
+                else {
+                    return None;
+                };
+                let column = self
+                    .ty_columns(*arg)
+                    .copied()
+                    .or_else(|| {
+                        let expr = call.arg_list()?.args().next()?.expr()?;
+                        match self.expr_record_columns(&expr, Some(*arg), refs)? {
+                            RecordColumns::Known(columns) => Some(columns),
+                            RecordColumns::Opaque => None,
+                        }
+                    })
+                    .and_then(|columns| self.find_column_in(columns.range, name))?;
+                Some(Resolution::Column {
+                    source: None,
+                    column,
+                })
+            }
+        }
     }
 
     fn lower_function_name(
@@ -30717,14 +30778,10 @@ impl Lowerer {
         schema: Option<Name>,
         name: Name,
         args: &[CallArg],
-        kind: CalleeKind,
-        incomplete_row: bool,
-        arg_list: Option<&ast::ArgList>,
         node: &SyntaxNode,
     ) -> Callee {
-        if kind == CalleeKind::Plain
-            && let Some(FunctionStyleCast { resolution, ty }) =
-                self.function_style_cast(schema, name, args)
+        if let Some(FunctionStyleCast { resolution, ty }) =
+            self.function_style_cast(schema, name, args)
         {
             let reference = self.add_ref_from(
                 name,
@@ -30742,18 +30799,16 @@ impl Lowerer {
                 ty: Some(ty),
             };
         }
-        let resolution = match self.find_routine(schema, name, args, FunctionKind::Function) {
-            Resolution::Unresolved if incomplete_row => Resolution::Unknown,
-            resolution => self.report_unresolved_routine(
-                resolution,
-                RoutineKind::Function,
-                schema,
-                name,
-                args,
-                arg_list,
-                node,
-            ),
-        };
+        let resolution = self.find_routine(schema, name, args, FunctionKind::Function);
+        let resolution = self.report_unresolved_routine(
+            resolution,
+            RoutineKind::Function,
+            schema,
+            name,
+            args,
+            None,
+            node,
+        );
         let reference = self.add_ref(
             name,
             ReferenceKind::Function(RoutineKind::Function),
@@ -30917,15 +30972,7 @@ impl Lowerer {
             ty,
             variadic: false,
         }];
-        let callee = self.lower_function_name(
-            Some(self.known.pg_catalog),
-            name,
-            &args,
-            CalleeKind::Plain,
-            false,
-            None,
-            &node,
-        );
+        let callee = self.lower_function_name(Some(self.known.pg_catalog), name, &args, &node);
         if callee.ty.is_some() {
             return callee.ty;
         }
@@ -30947,6 +30994,16 @@ impl Lowerer {
             .is_some_and(|list| list.sort_bys().nth(1).is_some())
     }
 
+    fn call_projection(&mut self, call: &ast::CallExpr) -> CallProjection {
+        if !call_allows_projection(call) {
+            return CallProjection::Disallowed;
+        }
+        match self.row_source_arg(call) {
+            Some(source) => CallProjection::RowSource(source),
+            None => CallProjection::Expr,
+        }
+    }
+
     fn row_source_arg(&mut self, call: &ast::CallExpr) -> Option<SourceId> {
         let mut args = call.arg_list()?.args();
         let (Some(arg), None) = (args.next(), args.next()) else {
@@ -30954,9 +31011,9 @@ impl Lowerer {
         };
         let name_ref = arg.expr()?.as_name_ref()?;
         let name = self.name_ref_name(&name_ref)?;
-        match self.resolve_column(name) {
+        let source = match self.resolve_column(name) {
             Resolution::Column { .. } | Resolution::SystemColumn { .. } | Resolution::Ambiguous => {
-                None
+                return None;
             }
             Resolution::Source(_)
             | Resolution::Cte(_)
@@ -31000,8 +31057,9 @@ impl Lowerer {
             | Resolution::Extension(_)
             | Resolution::Operator(_)
             | Resolution::Unknown
-            | Resolution::Unresolved => self.resolve_source(name),
-        }
+            | Resolution::Unresolved => self.resolve_source(name)?,
+        };
+        (!self.scalar_sources.contains_key(&source)).then_some(source)
     }
 
     fn lower_func_arg_exprs(
@@ -31602,26 +31660,6 @@ impl Lowerer {
             .or_else(|| self.builtin_ty(BuiltinTy::Record))
     }
 
-    fn find_row_function(&self, source: SourceId, name: Name) -> Option<FunctionId> {
-        let Some(Ty::Table(table)) = self.index.source_type(source) else {
-            return None;
-        };
-        self.find_function_by(None, name, |function| {
-            function.kind != FunctionKind::Procedure
-                && self.types().accepts_args(function, &[CallArg::default()])
-                && self.takes_row_of(function, table)
-        })
-    }
-
-    fn takes_row_of(&self, function: &Function, table: TableId) -> bool {
-        function
-            .params
-            .iter()
-            .map(|id| &self.index.params[id])
-            .find(|param| param.mode != ParamMode::Out)
-            .is_some_and(|param| param.ty == Some(Ty::Table(table)))
-    }
-
     fn find_function_by(
         &self,
         schema: Option<Name>,
@@ -31974,36 +32012,20 @@ impl Lowerer {
                 ReferenceKind::Column,
                 Resolution::SystemColumn { source, column },
             ),
-            None => match self.find_row_function(source, name) {
-                Some(function) if let Some(arg) = self.source_row_type(source) => {
-                    return self.add_field_function_ref(
-                        name,
-                        &field,
-                        FieldFunction {
-                            function,
-                            arg: ArgType::Known(arg),
-                        },
-                    );
-                }
-                Some(function) => (
-                    ReferenceKind::Function(RoutineKind::Function),
-                    Resolution::Function(function),
-                ),
-                None if let Some(row) = self.source_row_type(source)
-                    && let Some(function) = self.find_field_function(row, name) =>
-                {
-                    return self.add_field_function_ref(name, &field, function);
-                }
-                None if let Some(row) = self.source_row_type(source)
-                    && let Some(cast) = self.function_style_cast(
+            None => {
+                if let Some(row) = self.source_row_type(source) {
+                    if let Some(function) = self.find_field_function(row, name) {
+                        return self.add_field_function_ref(name, &field, function);
+                    }
+                    if let Some(cast) = self.function_style_cast(
                         None,
                         name,
                         &[CallArg::positional(ArgType::Known(row))],
-                    ) =>
-                {
-                    return Some(self.add_field_cast_ref(name, &field, cast));
+                    ) {
+                        return Some(self.add_field_cast_ref(name, &field, cast));
+                    }
                 }
-                None if self.index.sources[source].columns.complete => {
+                if self.index.sources[source].columns.complete {
                     let resolution = match self.index.sources[source].name {
                         Some(qualifier) => {
                             let columns = self.index.sources[source].columns.range;
@@ -32021,9 +32043,10 @@ impl Lowerer {
                         None => Resolution::Unresolved,
                     };
                     (ReferenceKind::Column, resolution)
+                } else {
+                    (ReferenceKind::Column, Resolution::Unknown)
                 }
-                None => (ReferenceKind::Column, Resolution::Unknown),
-            },
+            }
         };
         self.add_ref(name, kind, field.syntax(), resolution);
         self.check_default_column_ref(field_expr.syntax(), resolution);
@@ -34757,6 +34780,29 @@ fn is_whole_row_path(expr: &ast::Expr) -> bool {
         | ast::Expr::SliceExpr(_)
         | ast::Expr::TupleExpr(_) => false,
     }
+}
+
+fn call_allows_projection(call: &ast::CallExpr) -> bool {
+    if call.over_clause().is_some()
+        || call.filter_clause().is_some()
+        || call.within_clause().is_some()
+        || call.null_treatment().is_some()
+    {
+        return false;
+    }
+    let Some(arg_list) = call.arg_list() else {
+        return false;
+    };
+    if arg_list.all_or_distinct().is_some() || arg_list.star_token().is_some() {
+        return false;
+    }
+    let mut args = arg_list.args();
+    let (Some(arg), None) = (args.next(), args.next()) else {
+        return false;
+    };
+    arg.variadic_token().is_none()
+        && arg.order_by_clause().is_none()
+        && matches!(arg.func_arg_expr(), Some(ast::FuncArgExpr::Expr(_)))
 }
 
 fn is_record_path(expr: &ast::Expr) -> bool {

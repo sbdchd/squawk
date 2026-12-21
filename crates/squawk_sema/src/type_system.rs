@@ -638,15 +638,6 @@ impl<'a> TypeSystem<'a> {
         }
     }
 
-    pub(crate) fn accepts_args(&self, function: &Function, args: &[CallArg]) -> bool {
-        self.bind(function, args).is_some_and(|params| {
-            args.iter()
-                .zip(&params)
-                .all(|(arg, param)| self.arg_match(arg.ty, *param).is_some())
-                && self.solve(&params, args).is_some()
-        })
-    }
-
     pub(crate) fn mismatch(&self, function: &Function, args: &[CallArg]) -> Option<CallMismatch> {
         let inputs: SmallVec<[&Param; 8]> = self.inputs(function).collect();
         let variadic = inputs

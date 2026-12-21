@@ -1472,3 +1472,204 @@ select treat(1 as mode);
        ╰ help: move the aggregated arguments into `within group (order by ...)`
     ");
 }
+
+#[test]
+fn functional_projection_precedence_scalar_sources_ambiguity_and_decorations() {
+    assert_snapshot!(check("
+create table t (
+  count int,
+  pg_typeof int,
+  to_json int
+);
+select count(t), pg_typeof(t), to_json(t) from t where count(t) > 0;
+
+create table parent (a int);
+create table child (f int) inherits (parent);
+create function f(parent) returns text
+  language sql
+  as $$ select 'ok' $$;
+select f(c) + 1, c.f + 1 from child c;
+
+select b(g) from generate_series(1, 2) as g (b);
+select abs(g) from generate_series(-1, -1) as g (abs);
+
+create table u (a int);
+create function amb(u, int default 1) returns int
+  language sql
+  as $$ select 1 $$;
+create function amb(u, text default 'x') returns int
+  language sql
+  as $$ select 2 $$;
+select u.amb from u;
+select amb(u) from u;
+
+create type pair as (
+  a int,
+  b text
+);
+create function a(pair, int default 1) returns int
+  language sql
+  as $$ select 1 $$;
+create function a(pair, text default 'x') returns int
+  language sql
+  as $$ select 2 $$;
+select ((1, 'x')::pair).a;
+select a((1, 'x')::pair);
+
+select
+  a(u) over (),
+  a(u) filter (where true),
+  a(distinct u),
+  a(all u),
+  a(u order by 1),
+  a(variadic u)
+from u;
+select
+  b((1, 'x')::pair) over (),
+  b((1, 'x')::pair) filter (where true),
+  b(distinct (1, 'x')::pair),
+  b((1, 'x')::pair order by 1),
+  b(variadic (1, 'x')::pair);
+"), @"
+    error: aggregates are not allowed in `where`
+      ╭▸ 
+    7 │ select count(t), pg_typeof(t), to_json(t) from t where count(t) > 0;
+      ╰╴                                                       ━━━━━━━━
+    error: cannot find operator `text + int4`
+       ╭▸ 
+    14 │ select f(c) + 1, c.f + 1 from child c;
+       │             ━
+       ╰╴
+    help: use `||` to concatenate strings
+       ╭╴
+    14 - select f(c) + 1, c.f + 1 from child c;
+    14 + select f(c) || 1, c.f + 1 from child c;
+       ╰╴
+    error: cannot find function `b(int4)`
+       ╭▸ 
+    16 │ select b(g) from generate_series(1, 2) as g (b);
+       │        ━
+       ╰╴
+    help: a function with a similar name exists
+       ╭╴
+    16 - select b(g) from generate_series(1, 2) as g (b);
+    16 + select f(g) from generate_series(1, 2) as g (b);
+       ╰╴
+    error: cannot find column `u.amb`
+       ╭▸ 
+    26 │ select u.amb from u;
+       ╰╴         ━━━
+    error: function `amb` is ambiguous
+       ╭▸ 
+    27 │ select amb(u) from u;
+       │        ━━━
+       │
+       ├ note: candidate `amb(u, int4)`
+       ╰ note: candidate `amb(u, text)`
+    error: function `a` is ambiguous
+       ╭▸ 
+    40 │ select a((1, 'x')::pair);
+       │        ━
+       │
+       ├ note: candidate `a(pair, int4)`
+       ╰ note: candidate `a(pair, text)`
+    error: cannot find function `a(u)`
+       ╭▸ 
+    43 │   a(u) over (),
+       │   ━
+       │
+       ├ note: `a(pair, int4)` expects `pair` for argument `$1`, found `u`
+       ├ note: `a(pair, text)` expects `pair` for argument `$1`, found `u`
+       ╰ help: consider adding explicit type casts
+    error: cannot find function `a(u)`
+       ╭▸ 
+    44 │   a(u) filter (where true),
+       │   ━
+       │
+       ├ note: `a(pair, int4)` expects `pair` for argument `$1`, found `u`
+       ├ note: `a(pair, text)` expects `pair` for argument `$1`, found `u`
+       ╰ help: consider adding explicit type casts
+    error: cannot find function `a(u)`
+       ╭▸ 
+    45 │   a(distinct u),
+       │   ━
+       │
+       ├ note: `a(pair, int4)` expects `pair` for argument `$1`, found `u`
+       ├ note: `a(pair, text)` expects `pair` for argument `$1`, found `u`
+       ╰ help: consider adding explicit type casts
+    error: cannot find function `a(u)`
+       ╭▸ 
+    46 │   a(all u),
+       │   ━
+       │
+       ├ note: `a(pair, int4)` expects `pair` for argument `$1`, found `u`
+       ├ note: `a(pair, text)` expects `pair` for argument `$1`, found `u`
+       ╰ help: consider adding explicit type casts
+    error: cannot find function `a(u)`
+       ╭▸ 
+    47 │   a(u order by 1),
+       │   ━
+       │
+       ├ note: `a(pair, int4)` expects `pair` for argument `$1`, found `u`
+       ├ note: `a(pair, text)` expects `pair` for argument `$1`, found `u`
+       ╰ help: consider adding explicit type casts
+    error: cannot find function `a(variadic u)`
+       ╭▸ 
+    48 │   a(variadic u)
+       │   ━
+       │
+       ├ note: candidate `a(pair, int4)`
+       ├ note: candidate `a(pair, text)`
+       ╰ help: consider adding explicit type casts
+    error: cannot find function `b(pair)`
+       ╭▸ 
+    51 │   b((1, 'x')::pair) over (),
+       │   ━
+       ╰╴
+    help: a function with a similar name exists
+       ╭╴
+    51 -   b((1, 'x')::pair) over (),
+    51 +   a((1, 'x')::pair) over (),
+       ╰╴
+    error: cannot find function `b(pair)`
+       ╭▸ 
+    52 │   b((1, 'x')::pair) filter (where true),
+       │   ━
+       ╰╴
+    help: a function with a similar name exists
+       ╭╴
+    52 -   b((1, 'x')::pair) filter (where true),
+    52 +   a((1, 'x')::pair) filter (where true),
+       ╰╴
+    error: cannot find function `b(pair)`
+       ╭▸ 
+    53 │   b(distinct (1, 'x')::pair),
+       │   ━
+       ╰╴
+    help: a function with a similar name exists
+       ╭╴
+    53 -   b(distinct (1, 'x')::pair),
+    53 +   a(distinct (1, 'x')::pair),
+       ╰╴
+    error: cannot find function `b(pair)`
+       ╭▸ 
+    54 │   b((1, 'x')::pair order by 1),
+       │   ━
+       ╰╴
+    help: a function with a similar name exists
+       ╭╴
+    54 -   b((1, 'x')::pair order by 1),
+    54 +   a((1, 'x')::pair order by 1),
+       ╰╴
+    error: cannot find function `b(variadic pair)`
+       ╭▸ 
+    55 │   b(variadic (1, 'x')::pair);
+       │   ━
+       ╰╴
+    help: a function with a similar name exists
+       ╭╴
+    55 -   b(variadic (1, 'x')::pair);
+    55 +   a(variadic (1, 'x')::pair);
+       ╰╴
+    ");
+}
