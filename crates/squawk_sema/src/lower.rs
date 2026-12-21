@@ -30280,6 +30280,16 @@ impl Lowerer {
         }
         self.check_set_returning_function(node, function);
         self.check_window_without_over(node, function, None);
+        if self.index.functions[function].aggregate_kind.is_some() {
+            let name = self.index.functions[function].name;
+            self.push_error(
+                node,
+                SemaError::MissingWithinGroup {
+                    name,
+                    within_at: None,
+                },
+            );
+        }
         if aggregate {
             self.check_aggregate(node, AggregateCallKind::Aggregate, refs, calls);
         }
@@ -31506,31 +31516,16 @@ impl Lowerer {
     }
 
     fn source_row_type(&mut self, source: SourceId) -> Option<Ty> {
-        if let Some(&ty) = self
-            .scalar_sources
+        self.scalar_sources
             .get(&source)
             .or_else(|| self.row_sources.get(&source))
-        {
-            return Some(ty);
-        }
-        match self.index.sources[source].kind {
-            SourceKind::Table(table) => Some(Ty::Table(table)),
-            SourceKind::Cte(cte) => Some(Ty::Cte(cte)),
-            SourceKind::External
-            | SourceKind::Subquery(_)
-            | SourceKind::Function(_)
-            | SourceKind::Join
-            | SourceKind::UsingAlias
-            | SourceKind::Returning(_)
-            | SourceKind::Excluded(_)
-            | SourceKind::RuleRelation(_)
-            | SourceKind::ElementVariable
-            | SourceKind::Other => self.builtin_ty(BuiltinTy::Record),
-        }
+            .copied()
+            .or_else(|| self.index.source_type(source))
+            .or_else(|| self.builtin_ty(BuiltinTy::Record))
     }
 
     fn find_row_function(&self, source: SourceId, name: Name) -> Option<FunctionId> {
-        let SourceKind::Table(table) = self.index.sources[source].kind else {
+        let Some(Ty::Table(table)) = self.index.source_type(source) else {
             return None;
         };
         self.find_function_by(None, name, |function| {

@@ -1424,3 +1424,51 @@ select (r.x).f1, (r.x).nope from r;
        ╰╴                       ━━━━
     ");
 }
+
+#[test]
+fn field_calls_on_returning_excluded_rule_and_ordered_set_aggregates() {
+    assert_snapshot!(check("
+create table t (a int primary key);
+create function f(t) returns int
+  language sql
+  as $$ select $1.a $$;
+create function id(t) returns t
+  language sql
+  as $$ select $1 $$;
+
+insert into t values (1) on conflict (a) do update set a = excluded.f;
+update t set a = 2 returning old.f, new.f, (new.id).a, new.nope;
+create rule r as on insert
+  to t
+  do also select new.f, new.nope;
+
+select (1).mode;
+select (1).rank;
+select treat(1 as mode);
+"), @"
+    error: cannot find column `new.nope`
+       ╭▸ 
+    11 │ update t set a = 2 returning old.f, new.f, (new.id).a, new.nope;
+       ╰╴                                                           ━━━━
+    error: cannot find column `new.nope`
+       ╭▸ 
+    14 │   do also select new.f, new.nope;
+       ╰╴                            ━━━━
+    error: ordered-set aggregate `mode` requires a `within group` clause
+       ╭▸ 
+    16 │ select (1).mode;
+       │        ━━━━━━━━
+       │
+       ╰ help: move the aggregated arguments into `within group (order by ...)`
+    error: no field `rank` on type `int4`
+       ╭▸ 
+    17 │ select (1).rank;
+       ╰╴           ━━━━
+    error: ordered-set aggregate `mode` requires a `within group` clause
+       ╭▸ 
+    18 │ select treat(1 as mode);
+       │        ━━━━━━━━━━━━━━━━
+       │
+       ╰ help: move the aggregated arguments into `within group (order by ...)`
+    ");
+}
