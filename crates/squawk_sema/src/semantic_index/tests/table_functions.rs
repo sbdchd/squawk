@@ -166,6 +166,24 @@ select * from f();
 }
 
 #[test]
+fn functional_projection_sources() {
+    assert_snapshot!(check("
+create type pair as (
+  a int,
+  b text
+);
+create function dup(x anyelement, out a anyelement, out b anyarray)
+  language sql
+  as $$ select $1, array[$1] $$;
+
+select a from a(null::pair);
+select a from a(dup(1));
+select t.v from a(dup(1)) t (v);
+select b from rows from (b(dup(1)));
+"), @"no diagnostics");
+}
+
+#[test]
 fn record_function_requires_column_def_list() {
     assert_snapshot!(check("
 create function f() returns record language sql as 'select 1, null::text';

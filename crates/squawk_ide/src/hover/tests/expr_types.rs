@@ -683,6 +683,68 @@ select array_agg(r) x$0 from rows from (unnest(array[null::pair])) r;
 }
 
 #[test]
+fn sema_type_functional_projection_from() {
+    assert_snapshot!(hover_title("
+create type pair as (
+  a int,
+  b text
+);
+
+select a x$0 from a(null::pair);
+"), @"hover: column x int4");
+    assert_snapshot!(hover_title("
+create function dup(x anyelement, out a anyelement, out b anyarray)
+  language sql
+  as $$ select $1, array[$1] $$;
+
+select a x$0 from a(dup(1));
+"), @"hover: column x int4");
+    assert_snapshot!(hover_title("
+create function dup(x anyelement, out a anyelement, out b anyarray)
+  language sql
+  as $$ select $1, array[$1] $$;
+
+select r x$0 from a(dup(1)) r;
+"), @"hover: column x int4");
+    assert_snapshot!(hover_title("
+create function dup(x anyelement, out a anyelement, out b anyarray)
+  language sql
+  as $$ select $1, array[$1] $$;
+
+select t.v x$0 from a(dup(1)) t (v);
+"), @"hover: column x int4");
+    assert_snapshot!(hover_title("
+create function dup(x anyelement, out a anyelement, out b anyarray)
+  language sql
+  as $$ select $1, array[$1] $$;
+
+select b x$0 from rows from (b(dup(1)));
+"), @"hover: column x int4[]");
+    assert_snapshot!(hover_title("
+create type pair as (
+  a int,
+  b text
+);
+create type holder as (
+  v pair
+);
+
+select array_agg(r) x$0 from v(null::holder) r;
+"), @"hover: column x pair[]");
+    assert_snapshot!(hover_title("
+create type pair as (
+  a int,
+  b text
+);
+create type holder as (
+  v pair
+);
+
+select array_agg(r) x$0 from rows from (v(null::holder)) r;
+"), @"hover: column x pair[]");
+}
+
+#[test]
 fn sema_type_unknown_view_column_is_text() {
     assert_snapshot!(hover_title("
 create view v as select null as x;

@@ -19618,8 +19618,8 @@ impl Lowerer {
                 if let (Some(arg), None) = (args.next(), args.next())
                     && arg.column_def_list().is_none()
                     && let Some(call) = arg.call_expr()
-                    && let Some(CalledFunction { reference, .. }) =
-                        self.called_function(&call, refs)
+                    && let Some(expr) = call.expr()
+                    && let Some(reference) = self.callee_reference(expr.syntax().text_range(), refs)
                 {
                     row = self.call_row_type(reference);
                 }
@@ -19699,6 +19699,7 @@ impl Lowerer {
             .get(&reference)
             .copied()
             .flatten()
+            .or_else(|| self.resolution_type(self.index.references[reference].resolution))
             .filter(|ty| self.ty_columns(*ty).is_some())
     }
 
@@ -27723,21 +27724,27 @@ impl Lowerer {
     }
 
     fn function_reference(&self, range: TextRange, refs: RefId) -> Option<CalledFunction> {
+        let reference = self.callee_reference(range, refs)?;
+        if let Resolution::Function(function) = self.index.references[reference].resolution {
+            Some(CalledFunction {
+                reference,
+                function,
+            })
+        } else {
+            None
+        }
+    }
+
+    fn callee_reference(&self, range: TextRange, refs: RefId) -> Option<RefId> {
         self.index
             .references
             .range_from(refs)
             .iter()
-            .find_map(|reference| {
-                if let Resolution::Function(function) = self.index.references[reference].resolution
-                    && range.contains_range(self.index.references[reference].range.value)
-                {
-                    Some(CalledFunction {
-                        reference,
-                        function,
-                    })
-                } else {
-                    None
-                }
+            .find(|&reference| {
+                matches!(
+                    self.index.references[reference].resolution,
+                    Resolution::Function(_) | Resolution::Column { .. }
+                ) && range.contains_range(self.index.references[reference].range.value)
             })
     }
 
@@ -30529,7 +30536,7 @@ impl Lowerer {
                         name,
                         reference,
                         resolution,
-                        ty: None,
+                        ty: self.resolution_type(resolution),
                     });
                 }
                 let incomplete_row =
@@ -30550,7 +30557,7 @@ impl Lowerer {
             name,
             reference,
             resolution,
-            ty: None,
+            ty: self.resolution_type(resolution),
         })
     }
 
