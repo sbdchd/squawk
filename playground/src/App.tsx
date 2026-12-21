@@ -9,6 +9,7 @@ import * as monaco from "monaco-editor"
 import * as stylex from "@stylexjs/stylex"
 import {
   LintError,
+  LocationFile,
   Fix,
   SubMessage,
   useDumpCst,
@@ -41,8 +42,10 @@ import { breakpoints, colors, transitions } from "./tokens.stylex"
 import {
   builtinsUri,
   currentUri,
+  extensionNameFromUri,
   getBuiltinsModel,
   getCurrentModel,
+  getExtensionModel,
 } from "./models"
 
 const modes = ["Lint", "Format", "Syntax Tree", "Tokens"] as const
@@ -350,7 +353,7 @@ export function App() {
   const [mode, setActiveMode] = useMode()
   const [text, setState] = useState(() => initialValue() ?? SETTINGS.value)
   const [version, setVersion] = useState(0)
-  const [file, setFile] = useState<"current" | "builtins">("current")
+  const [file, setFile] = useState<LocationFile>("current")
   const editorRef = useRef<monaco.editor.IStandaloneCodeEditor | null>(null)
 
   const markers = useMarkers(text, version)
@@ -386,8 +389,9 @@ export function App() {
           {...stylex.props(styles.panels, mode != null && styles.panelsSplit)}
         >
           <div {...stylex.props(styles.column)}>
-            {file == "builtins" ? (
-              <BuiltinsBanner
+            {file != "current" ? (
+              <StubBanner
+                file={file}
                 onBack={() => {
                   // TODO: Might want to use an imperative ref so we can move this into the Editor
                   editorRef.current?.setModel(getCurrentModel())
@@ -409,6 +413,11 @@ export function App() {
                   setFile("builtins")
                 } else if (model?.path === currentUri.path) {
                   setFile("current")
+                } else if (model) {
+                  const ext = extensionNameFromUri(model)
+                  if (ext != null) {
+                    setFile(`extension:${ext}`)
+                  }
                 }
               }}
               ref={editorRef}
@@ -433,10 +442,20 @@ export function App() {
   )
 }
 
-function BuiltinsBanner({ onBack }: { onBack: () => void }) {
+function StubBanner({
+  file,
+  onBack,
+}: {
+  file: Exclude<LocationFile, "current">
+  onBack: () => void
+}) {
+  const label =
+    file === "builtins"
+      ? "Viewing postgres stubs (read-only)"
+      : `Viewing ${file.slice("extension:".length)} extension stubs (read-only)`
   return (
     <div {...stylex.props(styles.banner, styles.bannerRow, styles.bannerInfo)}>
-      <div>Viewing postgres stubs (read-only)</div>
+      <div>{label}</div>
       <button {...stylex.props(styles.bannerButton)} onClick={onBack}>
         Go Back
       </button>
@@ -873,6 +892,16 @@ function Editor({
         } else if (resource.path === currentUri.path) {
           // we're already in the "current" file
           switched = true
+        } else {
+          const ext = extensionNameFromUri(resource)
+          if (ext != null) {
+            const model = getExtensionModel(ext)
+            if (model) {
+              editor.setModel(model)
+              editor.updateOptions({ readOnly: true })
+              switched = true
+            }
+          }
         }
 
         if (switched && selectionOrPosition) {

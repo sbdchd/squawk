@@ -163,6 +163,10 @@ export function semantic_tokens_legend(): SemanticTokensLegend {
   return SquawkDatabase.semantic_tokens_legend()
 }
 
+export function extension_sql(name: string): string | null {
+  return SquawkDatabase.extension_sql(name) ?? null
+}
+
 type FormatResult = { ok: true; text: string } | { ok: false; error: string }
 
 function format(content: string, version: number): FormatResult {
@@ -239,8 +243,10 @@ function useWasmStatus() {
   return isReady
 }
 
+export type LocationFile = "current" | "builtins" | `extension:${string}`
+
 export interface LocationRange {
-  file: "current" | "builtins"
+  file: LocationFile
   start_line: number
   start_column: number
   end_line: number
