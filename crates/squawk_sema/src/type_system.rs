@@ -1108,7 +1108,7 @@ impl<'a> TypeSystem<'a> {
         };
         match arg {
             ArgType::Known(arg) => self.coerce(arg, param),
-            ArgType::UnknownLiteral => Some(Match::UnknownLiteral),
+            ArgType::UnknownLiteral => (!self.is_internal(param)).then_some(Match::UnknownLiteral),
             ArgType::Untyped => Some(Match::Uncertain),
         }
     }
@@ -1165,6 +1165,9 @@ impl<'a> TypeSystem<'a> {
     fn coercion_path(&self, source: Ty, target: Ty, context: CastContext) -> CoercionPath {
         if source == target {
             return CoercionPath::Relabel;
+        }
+        if self.is_internal(source) || self.is_internal(target) {
+            return CoercionPath::Missing;
         }
         if self.pseudo(source).is_some() || self.pseudo(target).is_some() {
             return CoercionPath::Unknown;
@@ -1257,6 +1260,9 @@ impl<'a> TypeSystem<'a> {
     fn coerce_type(&self, arg: Ty, param: Ty) -> Option<Match> {
         if arg == param {
             return Some(Match::Exact);
+        }
+        if self.is_internal(arg) || self.is_internal(param) {
+            return None;
         }
         if self.is_record(arg) {
             return self.coerce_record(param);
@@ -1738,9 +1744,16 @@ impl<'a> TypeSystem<'a> {
         })
     }
 
+    fn is_internal(&self, ty: Ty) -> bool {
+        self.builtin_name(ty) == Some("internal")
+    }
+
     pub(crate) fn binary_coercible(&self, source: Ty, target: Ty) -> bool {
         if source == target {
             return true;
+        }
+        if self.is_internal(source) || self.is_internal(target) {
+            return false;
         }
         let Some(source) = self.index.base_type(source) else {
             return false;

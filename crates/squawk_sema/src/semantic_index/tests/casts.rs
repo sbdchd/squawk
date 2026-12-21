@@ -565,3 +565,48 @@ select array[]::point;
        ╰ help: add a cast, like `array[]::int[]`
     ");
 }
+
+#[test]
+fn internal_rejected_in_coercions_and_overloads() {
+    assert_snapshot!(check("
+select 'x'::text::internal;
+select internal('x'::text);
+
+create function f(x internal) returns int
+  language internal
+  as 'int4in';
+create function f(x int) returns int
+  language sql
+  return 1;
+select f('1');
+
+create function g(x anyelement) returns int
+  language sql
+  return 1;
+create function h(x internal) returns int
+  language sql
+  return g(x);
+"), @"
+    error: cannot cast type `text` to type `internal`
+      ╭▸ 
+    2 │ select 'x'::text::internal;
+      ╰╴       ━━━━━━━━━━━━━━━━━━━
+    error: cannot find function `internal(text)`
+      ╭▸ 
+    3 │ select internal('x'::text);
+      │        ━━━━━━━━
+      ╰╴
+    help: a function with a similar name exists
+      ╭╴
+    3 - select internal('x'::text);
+    3 + select interval('x'::text);
+      ╰╴
+    error: mismatched types for argument `$1` of `g`
+       ╭▸ 
+    18 │   return g(x);
+       │            ━
+       │
+       ├ note: expected `anyelement`, found `internal`
+       ╰ help: consider adding explicit type casts
+    ");
+}
