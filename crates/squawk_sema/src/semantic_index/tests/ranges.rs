@@ -216,6 +216,63 @@ select
 }
 
 #[test]
+fn discrete_range_bound_overflow() {
+    assert_snapshot!(check(r#"
+select
+  '[,2147483647]'::int4range,
+  '(2147483647,]'::int4range,
+  '[2147483647,2147483647]'::int4range,
+  '[,9223372036854775807]'::int8range,
+  '(9223372036854775807,]'::int8range;
+
+select
+  '[1,2147483647)'::int4range,
+  '[2147483647,]'::int4range,
+  '(2147483647,2147483647]'::int4range,
+  '{[,2147483647)}'::int4multirange;
+
+select '{[1,2147483647]}'::int4multirange;
+"#), @"
+    error: range bound `2147483647` overflows `int4`
+      ╭▸ 
+    3 │   '[,2147483647]'::int4range,
+      │      ━━━━━━━━━━
+      │
+      ╰ note: integer ranges are stored as `[lower, upper)`, which adds 1 to an exclusive lower bound or an inclusive upper bound
+    error: range bound `2147483647` overflows `int4`
+      ╭▸ 
+    4 │   '(2147483647,]'::int4range,
+      │     ━━━━━━━━━━
+      │
+      ╰ note: integer ranges are stored as `[lower, upper)`, which adds 1 to an exclusive lower bound or an inclusive upper bound
+    error: range bound `2147483647` overflows `int4`
+      ╭▸ 
+    5 │   '[2147483647,2147483647]'::int4range,
+      │                ━━━━━━━━━━
+      │
+      ╰ note: integer ranges are stored as `[lower, upper)`, which adds 1 to an exclusive lower bound or an inclusive upper bound
+    error: range bound `9223372036854775807` overflows `int8`
+      ╭▸ 
+    6 │   '[,9223372036854775807]'::int8range,
+      │      ━━━━━━━━━━━━━━━━━━━
+      │
+      ╰ note: integer ranges are stored as `[lower, upper)`, which adds 1 to an exclusive lower bound or an inclusive upper bound
+    error: range bound `9223372036854775807` overflows `int8`
+      ╭▸ 
+    7 │   '(9223372036854775807,]'::int8range;
+      │     ━━━━━━━━━━━━━━━━━━━
+      │
+      ╰ note: integer ranges are stored as `[lower, upper)`, which adds 1 to an exclusive lower bound or an inclusive upper bound
+    error: range bound `2147483647` overflows `int4`
+       ╭▸ 
+    15 │ select '{[1,2147483647]}'::int4multirange;
+       │             ━━━━━━━━━━
+       │
+       ╰ note: integer ranges are stored as `[lower, upper)`, which adds 1 to an exclusive lower bound or an inclusive upper bound
+    ");
+}
+
+#[test]
 fn invalid_range_bounds() {
     assert_snapshot!(check(r#"
 select '[1,x)'::int4range, '[1, 99999999999)'::int4range, '[a,2]'::numrange;

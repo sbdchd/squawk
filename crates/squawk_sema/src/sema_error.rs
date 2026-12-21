@@ -721,6 +721,10 @@ pub(crate) enum SemaError {
         error: InputErrorKind,
     },
     RangeBoundsOutOfOrder,
+    RangeBoundOverflow {
+        ty: IntType,
+        value: Name,
+    },
     NumericValueOutOfRange {
         value: Name,
         overflow: NumericOverflow,
@@ -2109,6 +2113,7 @@ impl SemaError {
             | SemaError::InvalidLiteralSyntax { .. }
             | SemaError::RangeBoundsOutOfOrder => DiagnosticKind::InvalidLiteral,
             SemaError::IntValueOutOfRange { .. }
+            | SemaError::RangeBoundOverflow { .. }
             | SemaError::ValueLen { .. }
             | SemaError::FloatValueOutOfRange { .. }
             | SemaError::NumericValueOutOfRange { .. } => DiagnosticKind::ValueOutOfRange,
@@ -3080,6 +3085,9 @@ impl SemaError {
                 Some(note) => Cow::Borrowed(note),
                 None => return vec![],
             },
+            SemaError::RangeBoundOverflow { .. } => Cow::Borrowed(
+                "integer ranges are stored as `[lower, upper)`, which adds 1 to an exclusive lower bound or an inclusive upper bound",
+            ),
             SemaError::IntValueOutOfRange { ty, .. } => Cow::Borrowed(match ty {
                 IntType::Int2 => "`int2` values range from -32768 to 32767",
                 IntType::Int4 => "`int4` values range from -2147483648 to 2147483647",
@@ -4425,6 +4433,9 @@ impl fmt::Display for ErrorMessage<'_> {
             }),
             SemaError::RangeBoundsOutOfOrder => {
                 f.write_str("range lower bound is greater than its upper bound")
+            }
+            SemaError::RangeBoundOverflow { ty, value } => {
+                write!(f, "range bound `{}` overflows `{ty}`", n(value))
             }
             SemaError::NumericValueOutOfRange {
                 value,

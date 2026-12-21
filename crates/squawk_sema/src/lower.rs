@@ -14491,16 +14491,51 @@ impl Lowerer {
         for bound in lower.into_iter().chain(upper) {
             self.value_errors(target, &bound.value, errors);
         }
-        if errors.len() == before
-            && let LiteralTarget::Int(ty) = target
-            && let Some(lower) = lower
-            && let Some(upper) = upper
-            && let Ok(lower) = int::parse_int(&lower.value.text(), ty)
-            && let Ok(upper) = int::parse_int(&upper.value.text(), ty)
-            && lower > upper
-        {
-            errors.push(LiteralError::at(range, SemaError::RangeBoundsOutOfOrder));
+        if errors.len() != before {
+            return;
         }
+        let LiteralTarget::Int(ty) = target else {
+            return;
+        };
+        let lower_value = lower.and_then(|bound| int::parse_int(&bound.value.text(), ty).ok());
+        let upper_value = upper.and_then(|bound| int::parse_int(&bound.value.text(), ty).ok());
+        if let (Some(lower), Some(upper), Some(lower_value), Some(upper_value)) =
+            (lower, upper, lower_value, upper_value)
+        {
+            if lower_value > upper_value {
+                errors.push(LiteralError::at(range, SemaError::RangeBoundsOutOfOrder));
+                return;
+            }
+            if lower_value == upper_value && !(lower.inclusive && upper.inclusive) {
+                return;
+            }
+        }
+        let max = int_type_max(ty);
+        if let Some(lower) = lower
+            && !lower.inclusive
+            && lower_value == Some(max)
+        {
+            self.push_range_bound_overflow(ty, lower, errors);
+        }
+        if let Some(upper) = upper
+            && upper.inclusive
+            && upper_value == Some(max)
+        {
+            self.push_range_bound_overflow(ty, upper, errors);
+        }
+    }
+
+    fn push_range_bound_overflow(
+        &mut self,
+        ty: IntType,
+        bound: &RangeBound<'_>,
+        errors: &mut Vec<LiteralError>,
+    ) {
+        let value = self.intern(bound.value.text().trim());
+        errors.push(LiteralError::at(
+            bound.value.range,
+            SemaError::RangeBoundOverflow { ty, value },
+        ));
     }
 
     fn value_errors(
@@ -34626,5 +34661,13 @@ fn alter_table_target(action: &ast::AlterTableAction) -> AlterTableTarget {
         | ast::AlterTableAction::SetWithoutOids(_)
         | ast::AlterTableAction::SplitPartition(_)
         | ast::AlterTableAction::ValidateConstraint(_) => AlterTableTarget::TableOrForeignTable,
+    }
+}
+
+fn int_type_max(ty: IntType) -> i64 {
+    match ty {
+        IntType::Int2 => i64::from(i16::MAX),
+        IntType::Int4 => i64::from(i32::MAX),
+        IntType::Int8 => i64::MAX,
     }
 }
