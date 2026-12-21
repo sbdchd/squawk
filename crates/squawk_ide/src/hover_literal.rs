@@ -29,8 +29,13 @@ pub(crate) fn hover_literal(literal: &ast::Literal) -> Option<LiteralHover> {
         }
         LitKind::BitString(_) => {
             let binary = literal.decoded_value()?.into_text();
-            let hex = binary_to_hex(&binary)?;
-            Some(bit_comment(&hex, &binary))
+            if !binary.bytes().all(|byte| matches!(byte, b'0' | b'1')) {
+                return None;
+            }
+            Some(match binary_to_hex(&binary) {
+                Some(hex) => bit_comment(&hex, &binary),
+                None => format!("value of literal: {}", InlineCode(&format!("b'{binary}'"))),
+            })
         }
         LitKind::HexString(_) => {
             let hex = literal.decoded_value()?.into_text();
@@ -138,21 +143,16 @@ impl std::fmt::Display for InlineCode<'_> {
 }
 
 fn binary_to_hex(binary: &str) -> Option<String> {
-    if !binary.bytes().all(|byte| matches!(byte, b'0' | b'1')) {
+    debug_assert!(binary.bytes().all(|byte| matches!(byte, b'0' | b'1')));
+    if !binary.len().is_multiple_of(4) {
         return None;
     }
-    let mut hex = String::with_capacity(binary.len().div_ceil(4));
-    let first = match binary.len() % 4 {
-        0 => 4,
-        len => len,
-    };
-    let mut start = 0;
-    let mut end = first.min(binary.len());
-    while start < binary.len() {
-        let digit = u32::from_str_radix(&binary[start..end], 2).ok()?;
+    let mut hex = String::with_capacity(binary.len() / 4);
+    for nibble in binary.as_bytes().chunks(4) {
+        let digit = nibble
+            .iter()
+            .fold(0, |digit, &bit| digit * 2 + u32::from(bit == b'1'));
         hex.push(char::from_digit(digit, 16)?.to_ascii_uppercase());
-        start = end;
-        end += 4;
     }
     Some(hex)
 }

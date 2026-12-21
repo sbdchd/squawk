@@ -293,6 +293,21 @@ fn bit_string_non_ascii() {
 }
 
 #[test]
+fn bit_string_not_multiple_of_four() {
+    assert_snapshot!(hover(r"
+select b'1$001';
+"), @"
+    hover: bit
+      ╭▸ file0.sql:2:8
+      │
+    2 │ select b'101';
+      │        ────── hover
+      │
+      ╰ note: value of literal: ` b'101' `
+    ");
+}
+
+#[test]
 fn bit_string_keeps_width() {
     assert_snapshot!(hover(r"
 select b'0$00';
@@ -303,7 +318,7 @@ select b'0$00';
     2 │ select b'00';
       │        ───── hover
       │
-      ╰ note: value of literal: ` x'0'|b'00' `
+      ╰ note: value of literal: ` b'00' `
     ");
 }
 
