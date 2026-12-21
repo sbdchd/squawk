@@ -382,6 +382,72 @@ select (select r from f(1) r) x$0;
 }
 
 #[test]
+fn sema_type_functional_record_projection() {
+    assert_snapshot!(hover_title("
+create function g(x anyelement) returns table (a anyelement, b anyelement)
+  language sql
+  as $$ select $1, $1 $$;
+
+select a(g(1)) x$0;
+"), @"hover: column x int4");
+    assert_snapshot!(hover_title("
+create function g(x anyelement) returns table (a anyelement, b anyelement)
+  language sql
+  as $$ select $1, $1 $$;
+
+select a((g(1))) x$0;
+"), @"hover: column x int4");
+    assert_snapshot!(hover_title("
+create function g(x anyelement) returns table (a anyelement, b anyelement)
+  language sql
+  as $$ select $1, $1 $$;
+
+select a(r) x$0 from (select g(1) r) s;
+"), @"hover: column x int4");
+    assert_snapshot!(hover_title("
+create function g(x anyelement) returns table (a anyelement, b anyelement)
+  language sql
+  as $$ select $1, $1 $$;
+
+select a(s.r) x$0 from (select g(1) r) s;
+"), @"hover: column x int4");
+    assert_snapshot!(hover_title("
+create function g(x anyelement) returns table (a anyelement, b anyelement)
+  language sql
+  as $$ select $1, $1 $$;
+
+with t as (
+  select g(1) r
+)
+select a(r) x$0 from t;
+"), @"hover: column x int4");
+    assert_snapshot!(hover_title("
+create function g(x anyelement, out a anyelement, out b anyarray)
+  language sql
+  as $$ select $1, array[$1] $$;
+
+select b(g(1)) x$0;
+"), @"hover: column x int4[]");
+    assert_snapshot!(hover_title("
+create function g(x anyelement) returns table (a anyelement, b anyarray)
+  language sql
+  as $$ select $1, array[$1] $$;
+
+select b(g(1)) x$0;
+"), @"hover: column x int4[]");
+    assert_snapshot!(hover_title("
+create function g(x anyelement) returns table (a anyelement, b anyelement)
+  language sql
+  as $$ select $1, $1 $$;
+create function a(anyelement) returns text
+  language sql
+  as $$ select 'function'::text $$;
+
+select a(g(1)) x$0;
+"), @"hover: column x text");
+}
+
+#[test]
 fn sema_type_unknown_view_column_is_text() {
     assert_snapshot!(hover_title("
 create view v as select null as x;

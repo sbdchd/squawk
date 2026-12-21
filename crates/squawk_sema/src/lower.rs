@@ -22404,11 +22404,12 @@ impl Lowerer {
     }
 
     fn lower_trigger_function(&mut self, callee: &ast::Expr, kind: TriggerFunctionKind) {
+        let refs = self.index.references.next_idx();
         if let Some(Callee {
             name,
             resolution: Resolution::Function(function),
             ..
-        }) = self.lower_callee(callee, &[], None, CalleeKind::Plain, None)
+        }) = self.lower_callee(callee, &[], None, CalleeKind::Plain, None, refs)
             && let Some(ret) = self.index.functions[function].ret
             && let Some(expected) = self.builtin_ty(kind.return_type())
             && ret != expected
@@ -29676,7 +29677,7 @@ impl Lowerer {
         };
         let arg_list = call.arg_list();
         let target = callee.as_ref().and_then(|callee| {
-            self.lower_callee(callee, &args, row_source, kind, arg_list.as_ref())
+            self.lower_callee(callee, &args, row_source, kind, arg_list.as_ref(), refs)
         });
         let function = match target.map(|target| target.resolution) {
             Some(Resolution::Function(function)) => Some(function),
@@ -30376,6 +30377,7 @@ impl Lowerer {
         row_source: Option<SourceId>,
         kind: CalleeKind,
         arg_list: Option<&ast::ArgList>,
+        refs: RefId,
     ) -> Option<Callee> {
         let (schema, name_ref) = match callee {
             ast::Expr::NameRef(name_ref) => (None, name_ref.clone()),
@@ -30461,6 +30463,18 @@ impl Lowerer {
                     ] = args
                     && let Some(column) = self
                         .ty_columns(*arg)
+                        .copied()
+                        .or_else(|| {
+                            let argument = arg_list?.args().next()?;
+                            if argument.order_by_clause().is_some() {
+                                return None;
+                            }
+                            let expr = argument.expr()?;
+                            match self.expr_record_columns(&expr, Some(*arg), refs)? {
+                                RecordColumns::Known(columns) => Some(columns),
+                                RecordColumns::Opaque => None,
+                            }
+                        })
                         .and_then(|columns| self.find_column_in(columns.range, name))
                     && self.find_field_function(*arg, name).is_none()
                 {

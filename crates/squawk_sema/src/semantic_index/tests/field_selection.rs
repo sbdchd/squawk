@@ -730,6 +730,25 @@ select (g()).y;
 }
 
 #[test]
+fn functional_record_projection() {
+    assert_snapshot!(check("
+create function g(x anyelement) returns table (a anyelement, b anyarray)
+  language sql
+  as $$ select $1, array[$1] $$;
+
+select a(g(1)), b(g(1));
+select a((g(1)));
+
+select a(r), b(s.r) from (select g(1) r) s;
+
+with t as (
+  select g(1) r
+)
+select a(r) from t;
+"), @"no diagnostics");
+}
+
+#[test]
 fn record_field_through_cte() {
     assert_snapshot!(check("
 with cte as (select pg_get_keywords() k) select (k).word from cte;
