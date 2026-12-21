@@ -201,6 +201,7 @@ impl Lowerer {
             identity: Setting::new(Identity::default()),
             search_cycle: None,
             search_cycle_columns: FxHashMap::default(),
+            recursive_ctes: SmallVec::new(),
             cte_refs: FxHashMap::default(),
             cte_hash_errors: vec![],
             unexpanded_columns: FxHashMap::default(),
@@ -594,6 +595,7 @@ pub(crate) struct Lowerer {
     identity: Setting<Identity>,
     search_cycle: Option<SearchCycle>,
     search_cycle_columns: FxHashMap<CteId, usize>,
+    recursive_ctes: SmallVec<[CteId; 2]>,
     cte_refs: FxHashMap<CteId, u32>,
     cte_hash_errors: Vec<CteHashError>,
     unexpanded_columns: FxHashMap<SourceId, usize>,
@@ -17027,6 +17029,10 @@ impl Lowerer {
                 for (column, query_column) in list.range.iter().zip(columns.range) {
                     let column_type = self.index.columns[query_column].column_type();
                     self.index.columns[column].set_type(column_type);
+                    if let Some(record) = self.column_record_columns(query_column) {
+                        self.record_columns
+                            .insert(self.index.columns[column].ptr, record);
+                    }
                 }
             } else {
                 self.index.ctes[cte].columns = columns;
@@ -17049,7 +17055,13 @@ impl Lowerer {
         }
         let mut columns = lhs.map(|lhs| self.index.queries[lhs].columns);
         if let Some(rhs) = compound.rhs() {
+            if let Some(RecursiveCte { id: cte, .. }) = recursive_cte {
+                self.recursive_ctes.push(cte);
+            }
             let rhs_query = self.lower_query(rhs.clone());
+            if recursive_cte.is_some() {
+                self.recursive_ctes.pop();
+            }
             if let Some(lhs) = lhs
                 && self.check_compound_arity(compound, lhs, rhs_query, &rhs)
                 && let Some(lhs_node) = compound.lhs()
@@ -27555,7 +27567,7 @@ impl Lowerer {
                 self.index.references[reference].resolution
         {
             return match source {
-                Some(_) => self.column_record_columns(column),
+                Some(_) => self.source_column_record_columns(source, column),
                 None => is_record.then_some(RecordColumns::Opaque),
             };
         }
@@ -27567,8 +27579,11 @@ impl Lowerer {
         }
         let reference = self.index.references.range_from(refs).iter().next_back()?;
         let resolution = self.index.references[reference].resolution;
-        if let Resolution::Column { column, .. } = resolution {
-            return self.column_record_columns(column);
+        if let Resolution::Column { source, column } = resolution {
+            return self.source_column_record_columns(source, column);
+        }
+        if let Resolution::Param(_) = resolution {
+            return is_record.then_some(RecordColumns::Opaque);
         }
         if let Resolution::Source(source) = resolution {
             let columns = self.index.sources[source].columns;
@@ -27595,8 +27610,23 @@ impl Lowerer {
         }
     }
 
-    fn column_record_columns(&self, column: ColumnId) -> Option<RecordColumns> {
-        let Column { ptr, merge, .. } = self.index.columns[column];
+    fn source_column_record_columns(
+        &mut self,
+        source: Option<SourceId>,
+        column: ColumnId,
+    ) -> Option<RecordColumns> {
+        if let Some(source) = source
+            && let SourceKind::Cte(cte) = self.index.sources[source].kind
+            && self.recursive_ctes.contains(&cte)
+            && self.is_record(self.index.columns[column].ty)
+        {
+            return Some(RecordColumns::Opaque);
+        }
+        self.column_record_columns(column)
+    }
+
+    fn column_record_columns(&mut self, column: ColumnId) -> Option<RecordColumns> {
+        let Column { ptr, merge, ty, .. } = self.index.columns[column];
         let ptr = match merge {
             Some(merge) => {
                 let inputs = self.index.merges[merge].columns;
@@ -27606,6 +27636,7 @@ impl Lowerer {
                         .any(|input| {
                             self.record_columns
                                 .contains_key(&self.index.columns[input].ptr)
+                                || self.is_record(self.index.columns[input].ty)
                         })
                         .then_some(RecordColumns::Opaque);
                 }
@@ -27613,7 +27644,10 @@ impl Lowerer {
             }
             None => ptr,
         };
-        self.record_columns.get(&ptr).copied()
+        self.record_columns
+            .get(&ptr)
+            .copied()
+            .or_else(|| self.is_record(ty).then_some(RecordColumns::Opaque))
     }
 
     fn record_field_base(&mut self, ty: Option<Ty>, record: Option<RecordColumns>) -> FieldBase {
@@ -31933,11 +31967,12 @@ impl Lowerer {
                         } if let Some(ty) = self.scalar_sources.get(&source) => {
                             FieldBase::Scalar(*ty)
                         }
-                        Resolution::Column { column, .. } => {
+                        Resolution::Column { source, column } => {
                             let ty = self.resolution_type(resolution);
-                            let record = self.column_record_columns(column);
+                            let record = self.source_column_record_columns(source, column);
                             self.record_field_base(ty, record)
                         }
+                        Resolution::Param(_) => self.param_field_base(resolution),
                         _ => self.expr_field_base(self.resolution_type(resolution)),
                     }
                 }
@@ -31956,12 +31991,12 @@ impl Lowerer {
         {
             let resolution = Resolution::Param(param);
             self.add_ref(name, ReferenceKind::Param, name_ref.syntax(), resolution);
-            return Some(self.expr_field_base(self.resolution_type(resolution)));
+            return Some(self.param_field_base(resolution));
         }
         if let ast::Expr::FieldExpr(inner) = &base
             && let Some(resolution) = self.lower_param_field(inner)
         {
-            return Some(self.expr_field_base(self.resolution_type(resolution)));
+            return Some(self.param_field_base(resolution));
         }
         let mut schema = None;
         let qualifier = match &base {
@@ -32107,6 +32142,12 @@ impl Lowerer {
         None
     }
 
+    fn param_field_base(&mut self, resolution: Resolution) -> FieldBase {
+        let ty = self.resolution_type(resolution);
+        let record = self.is_record(ty).then_some(RecordColumns::Opaque);
+        self.record_field_base(ty, record)
+    }
+
     fn expr_field_base(&self, ty: Option<Ty>) -> FieldBase {
         match ty {
             Some(ty) if self.is_not_composite(ty) => FieldBase::Scalar(ty),
@@ -32136,7 +32177,7 @@ impl Lowerer {
             && self.is_record(ty)
         {
             let record = match source {
-                Some(_) => self.column_record_columns(column),
+                Some(_) => self.source_column_record_columns(source, column),
                 None => Some(RecordColumns::Opaque),
             };
             return self.record_field_base(ty, record);
@@ -34625,7 +34666,10 @@ fn is_record_path(expr: &ast::Expr) -> bool {
 
 fn is_opaque_record(expr: &ast::Expr) -> bool {
     match expr.unparen() {
-        ast::Expr::CaseExpr(_) | ast::Expr::IndexExpr(_) | ast::Expr::ParenExpr(_) => true,
+        ast::Expr::CaseExpr(_)
+        | ast::Expr::IndexExpr(_)
+        | ast::Expr::Literal(_)
+        | ast::Expr::ParenExpr(_) => true,
         ast::Expr::FieldExpr(field_expr) => !is_record_path(&ast::Expr::FieldExpr(field_expr)),
         ast::Expr::CastExpr(cast) => {
             cast.literal().is_some()
@@ -34638,7 +34682,6 @@ fn is_opaque_record(expr: &ast::Expr) -> bool {
         | ast::Expr::BetweenExpr(_)
         | ast::Expr::BinExpr(_)
         | ast::Expr::Collate(_)
-        | ast::Expr::Literal(_)
         | ast::Expr::NameRef(_)
         | ast::Expr::PostfixExpr(_)
         | ast::Expr::PrefixExpr(_)

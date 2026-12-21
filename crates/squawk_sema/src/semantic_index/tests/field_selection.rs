@@ -1305,3 +1305,122 @@ from (select u as y from unnest(array[row(1)]) as u (a int)) o;
        ╰╴                      ━━━━
     ");
 }
+
+#[test]
+fn opaque_record_params_null_unions_and_recursive_refs() {
+    assert_snapshot!(check("
+create function f(x record) returns int
+  language sql
+  as $$ select x.a $$;
+create function f2(x record) returns int
+  language sql
+  as $$ select (x).a $$;
+create function f3(x record) returns record
+  language sql
+  as $$ select x.* $$;
+create function f4(x record) returns int
+  language sql
+  as $$ select f4.x.a $$;
+create function f5(record) returns int
+  language sql
+  as $$ select ($1).a $$;
+create function f6(record) returns record
+  language sql
+  as $$ select ($1).* $$;
+
+select (t.r).a, (t.r).* from json_to_record('{}') as t (r record);
+
+create function g(out a record, out b int)
+  language sql
+  as $$ select row(1), 2 $$;
+select (a).x, (a).* from g();
+
+select (s.x).f1, (s.x).* from (select null as x union all select row(1)) s;
+select (s.x).f1, (s.x).nope from (select row(1) as x union all select null) s;
+
+with recursive r as (
+  select row(1) as x
+  union all
+  select row((r.x).f1 + 1) from r where (r.x).f1 < 3
+)
+select (r.x).f1, (r.x).nope from r;
+
+with recursive r(x) as (
+  select row(1) union all select row((r.x).f1 + 1) from r
+)
+select (r.x).f1, (r.x).nope from r;
+"), @"
+    error: no field `a` on type `record`
+      ╭▸ 
+    4 │   as $$ select x.a $$;
+      ╰╴                 ━
+    error: no field `a` on type `record`
+      ╭▸ 
+    7 │   as $$ select (x).a $$;
+      ╰╴                   ━
+    error: cannot expand `.*` on a `record` with unknown columns
+       ╭▸ 
+    10 │   as $$ select x.* $$;
+       ╰╴                 ━
+    error: no field `a` on type `record`
+       ╭▸ 
+    13 │   as $$ select f4.x.a $$;
+       ╰╴                    ━
+    error: no field `a` on type `record`
+       ╭▸ 
+    16 │   as $$ select ($1).a $$;
+       ╰╴                    ━
+    error: cannot expand `.*` on a `record` with unknown columns
+       ╭▸ 
+    19 │   as $$ select ($1).* $$;
+       ╰╴                    ━
+    error: no field `a` on type `record`
+       ╭▸ 
+    21 │ select (t.r).a, (t.r).* from json_to_record('{}') as t (r record);
+       ╰╴             ━
+    error: cannot expand `.*` on a `record` with unknown columns
+       ╭▸ 
+    21 │ select (t.r).a, (t.r).* from json_to_record('{}') as t (r record);
+       ╰╴                      ━
+    error: no field `x` on type `record`
+       ╭▸ 
+    26 │ select (a).x, (a).* from g();
+       ╰╴           ━
+    error: cannot expand `.*` on a `record` with unknown columns
+       ╭▸ 
+    26 │ select (a).x, (a).* from g();
+       ╰╴                  ━
+    error: no field `f1` on type `record`
+       ╭▸ 
+    28 │ select (s.x).f1, (s.x).* from (select null as x union all select row(1)) s;
+       ╰╴             ━━
+    error: cannot expand `.*` on a `record` with unknown columns
+       ╭▸ 
+    28 │ select (s.x).f1, (s.x).* from (select null as x union all select row(1)) s;
+       ╰╴                       ━
+    error: no field `nope` on type `record`
+       ╭▸ 
+    29 │ select (s.x).f1, (s.x).nope from (select row(1) as x union all select null) s;
+       ╰╴                       ━━━━
+    error: no field `f1` on type `record`
+       ╭▸ 
+    34 │   select row((r.x).f1 + 1) from r where (r.x).f1 < 3
+       ╰╴                   ━━
+    error: no field `f1` on type `record`
+       ╭▸ 
+    34 │   select row((r.x).f1 + 1) from r where (r.x).f1 < 3
+       ╰╴                                              ━━
+    error: no field `nope` on type `record`
+       ╭▸ 
+    36 │ select (r.x).f1, (r.x).nope from r;
+       ╰╴                       ━━━━
+    error: no field `f1` on type `record`
+       ╭▸ 
+    39 │   select row(1) union all select row((r.x).f1 + 1) from r
+       ╰╴                                           ━━
+    error: no field `nope` on type `record`
+       ╭▸ 
+    41 │ select (r.x).f1, (r.x).nope from r;
+       ╰╴                       ━━━━
+    ");
+}
