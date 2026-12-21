@@ -1320,6 +1320,17 @@ impl<'a> TypeSystem<'a> {
         }
         let arg_element = self.index.element_type(arg_base)?;
         let param_element = self.index.element_type(param_base)?;
+        if self.is_record(arg_element) && !self.is_record(param_element) {
+            return None;
+        }
+        if self.is_record(param_element)
+            && self
+                .index
+                .base_type(arg_element)
+                .is_some_and(|base| self.category(base) == Some(Category::Composite))
+        {
+            return Some(Match::Implicit);
+        }
         match self.coerce_type(arg_element, param_element)? {
             Match::Exact | Match::DomainBase | Match::Implicit => Some(Match::Implicit),
             Match::Uncertain => Some(Match::Uncertain),
@@ -1728,6 +1739,9 @@ impl<'a> TypeSystem<'a> {
     }
 
     pub(crate) fn binary_coercible(&self, source: Ty, target: Ty) -> bool {
+        if source == target {
+            return true;
+        }
         let Some(source) = self.index.base_type(source) else {
             return false;
         };
@@ -1736,6 +1750,18 @@ impl<'a> TypeSystem<'a> {
         }
         if self.pseudo(target).is_some() {
             return self.coerce(source, target) == Some(Match::Polymorphic);
+        }
+        if self
+            .index
+            .element_type(target)
+            .is_some_and(|element| self.is_record(element))
+            && self.index.element_type(source).is_some_and(|element| {
+                self.index
+                    .base_type(element)
+                    .is_some_and(|base| self.category(base) == Some(Category::Composite))
+            })
+        {
+            return true;
         }
         self.index
             .casts
