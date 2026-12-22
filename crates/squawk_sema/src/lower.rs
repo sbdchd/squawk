@@ -17214,15 +17214,18 @@ impl Lowerer {
                 modifier: overall_type_modifier,
                 ..
             } = self.index.columns[resolved];
+            let ty = if output_is_unknown_literal(non_recursive_node, position) {
+                self.builtin_ty(BuiltinTy::Text)
+            } else {
+                ty
+            };
             let (Some(ty), Some(overall)) = (ty, overall) else {
                 continue;
             };
             let type_modifier_mismatch = modifier != overall_type_modifier
                 && modifier != TypeModifier::Unknown
                 && overall_type_modifier != TypeModifier::Unknown;
-            if (ty == overall && !type_modifier_mismatch)
-                || output_is_unknown_literal(non_recursive_node, position)
-            {
+            if ty == overall && !type_modifier_mismatch {
                 continue;
             }
             let error = SemaError::RecursiveCteTypeMismatch {

@@ -728,3 +728,36 @@ select * from r;
        ╰ help: cast the output of the non-recursive term to the overall type
     ");
 }
+
+#[test]
+fn recursive_cte_untyped_non_recursive_term() {
+    assert_snapshot!(check("
+with recursive c(id, n) as (
+  select 1, null union all select id + 1, id from c where id < 3
+)
+select * from c;
+
+with recursive c(id, n) as (
+  select 1, 'a' union all select id + 1, n from c where id < 3
+)
+select * from c;
+
+with recursive c(id, n) as (
+  select 1, 'a' union all select id + 1, 'b' from c where id < 3
+)
+select * from c;
+
+with recursive c(id, n) as (
+  select 1, null union all select id + 1, null from c where id < 3
+)
+select * from c;
+"), @"
+    error: mismatched types for column 2 of recursive query `c`
+      ╭▸ 
+    3 │   select 1, null union all select id + 1, id from c where id < 3
+      │             ━━━━
+      │
+      ├ note: expected `int4`, found `text` in the non-recursive term
+      ╰ help: cast the output of the non-recursive term to the overall type
+    ");
+}
