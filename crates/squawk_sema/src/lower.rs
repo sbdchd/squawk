@@ -19536,8 +19536,8 @@ impl Lowerer {
                 if hides_lhs {
                     self.pop_hidden();
                 }
-                if join.natural_token().is_some() {
-                    self.lower_natural_join(start, mid, kind);
+                if let Some(natural) = join.natural_token() {
+                    self.lower_natural_join(&natural, start, mid, kind);
                 }
                 if let Some(condition) = join.join_condition() {
                     self.with_expr_context(ExprContext::JoinCondition, |this| {
@@ -25236,7 +25236,7 @@ impl Lowerer {
         }
         let name = self.intern(operator);
         for (expr, right) in list.exprs().zip(elements) {
-            let resolution = match self.resolve_operator(None, name, Some(left), Some(right)) {
+            let resolution = match self.resolve_operator(name, Some(left), Some(right)) {
                 Ok(resolution) => resolution,
                 Err(error) => {
                     self.push_error(expr.syntax(), error);
@@ -25601,7 +25601,7 @@ impl Lowerer {
         right: Option<ArgType>,
     ) -> LoweredOperator {
         let name = self.intern(text);
-        let resolution = match self.resolve_operator(schema, name, left, right) {
+        let resolution = match self.resolve_operator_with_schema(schema, name, left, right) {
             Ok(resolution) => resolution,
             Err(error) => {
                 self.push_error_at(InIrFile::new(self.file_id, range), error);
@@ -25619,6 +25619,15 @@ impl Lowerer {
     }
 
     fn resolve_operator(
+        &mut self,
+        name: Name,
+        left: Option<ArgType>,
+        right: Option<ArgType>,
+    ) -> Result<Resolution, SemaError> {
+        self.resolve_operator_with_schema(None, name, left, right)
+    }
+
+    fn resolve_operator_with_schema(
         &mut self,
         schema: Option<Name>,
         name: Name,
@@ -25671,7 +25680,6 @@ impl Lowerer {
             return;
         };
         if let Err(error) = self.resolve_operator(
-            None,
             name,
             Some(ArgType::Known(operand)),
             Some(ArgType::Known(condition)),
@@ -27305,7 +27313,7 @@ impl Lowerer {
             let name = self.intern(&column_ref.text());
             let MergedColumn { resolution, inputs } = self.merge_column(name, start, mid, kind);
             if let Some(inputs) = inputs {
-                self.check_using_operator(inputs, column_ref.syntax());
+                self.check_using_operator(inputs, column_ref.syntax().text_range());
             }
             let input_resolution = match inputs {
                 Some(inputs) => Resolution::Column {
@@ -27385,7 +27393,13 @@ impl Lowerer {
         self.push_source(source);
     }
 
-    fn lower_natural_join(&mut self, start: SourcePosition, mid: SourcePosition, kind: JoinKind) {
+    fn lower_natural_join(
+        &mut self,
+        natural: &SyntaxToken,
+        start: SourcePosition,
+        mid: SourcePosition,
+        kind: JoinKind,
+    ) {
         let query = &self.index.queries[self.scope().query];
         let right_sources = || {
             query
@@ -27416,18 +27430,15 @@ impl Lowerer {
             for column in source.columns.range {
                 if let Some(name) = self.index.columns[column].name
                     && right.remove(&name)
+                    && let Some(inputs) = self.merge_column(name, start, mid, kind).inputs
                 {
-                    self.merge_column(name, start, mid, kind);
+                    self.check_using_operator(inputs, natural.text_range());
                 }
             }
         }
     }
 
-    fn check_using_operator(
-        &mut self,
-        MergeInputs { left, right }: MergeInputs,
-        node: &SyntaxNode,
-    ) {
+    fn check_using_operator(&mut self, MergeInputs { left, right }: MergeInputs, range: TextRange) {
         let (Some(left), Some(right)) = (self.index.columns[left].ty, self.index.columns[right].ty)
         else {
             return;
@@ -27437,12 +27448,19 @@ impl Lowerer {
         };
         let left_arg = Some(ArgType::Known(left));
         let right_arg = Some(ArgType::Known(right));
-        let Resolution::Operator(operator) = self.find_operator(None, name, left_arg, right_arg)
-        else {
+        let range = InIrFile::new(self.file_id, range);
+        let resolution = match self.resolve_operator(name, left_arg, right_arg) {
+            Ok(resolution) => resolution,
+            Err(error) => {
+                self.push_error_at(range, error);
+                return;
+            }
+        };
+        let Resolution::Operator(operator) = resolution else {
             return;
         };
         let found = self.operator_result_type(operator, left_arg, right_arg);
-        self.check_comparison(Comparison::Using, node, left, right, found);
+        self.check_comparison_at(Comparison::Using, range, left, right, found);
     }
 
     fn merge_inputs_column(&mut self, MergeInputs { left, right }: MergeInputs) -> ColumnId {
@@ -30751,6 +30769,18 @@ impl Lowerer {
         right: Ty,
         found: Option<Ty>,
     ) {
+        let range = self.ptr(node).file_range();
+        self.check_comparison_at(comparison, range, left, right, found);
+    }
+
+    fn check_comparison_at(
+        &mut self,
+        comparison: Comparison,
+        range: IrFileRange,
+        left: Ty,
+        right: Ty,
+        found: Option<Ty>,
+    ) {
         if let Some(found) = found
             && let Some(bool) = self.builtin_ty(BuiltinTy::Bool)
             && self.types().rejects_arg(ArgType::Known(found), bool)
@@ -30761,7 +30791,7 @@ impl Lowerer {
                 right: self.index.ty_name(right),
                 found: self.index.ty_name(found),
             };
-            self.push_error(node, error);
+            self.push_error_at(range, error);
         }
     }
 

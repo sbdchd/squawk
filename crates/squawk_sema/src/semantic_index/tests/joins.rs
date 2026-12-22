@@ -483,3 +483,72 @@ select * from t x join (u x cross join u y) on true;
       ╰╴                          ━
     ");
 }
+
+#[test]
+fn join_using_missing_equality() {
+    assert_snapshot!(check("
+create table t (
+  a int,
+  j json,
+  p point
+);
+create table u (
+  a text,
+  j json,
+  p point
+);
+create table v (a bigint);
+
+select * from t join u using (a);
+select * from t join u using (j);
+select * from t join u using (p);
+select * from t natural join u;
+select * from t join u on t.a = u.a;
+
+select * from t join v using (a);
+select * from t natural join v;
+"), @"
+    error: cannot find operator `int4 = text`
+       ╭▸ 
+    14 │ select * from t join u using (a);
+       │                               ━
+       │
+       ╰ help: consider adding explicit type casts
+    error: cannot find operator `json = json`
+       ╭▸ 
+    15 │ select * from t join u using (j);
+       │                               ━
+       │
+       ╰ help: consider adding explicit type casts
+    error: cannot find operator `point = point`
+       ╭▸ 
+    16 │ select * from t join u using (p);
+       │                               ━
+       │
+       ╰ help: consider adding explicit type casts
+    error: cannot find operator `int4 = text`
+       ╭▸ 
+    17 │ select * from t natural join u;
+       │                 ━━━━━━━
+       │
+       ╰ help: consider adding explicit type casts
+    error: cannot find operator `json = json`
+       ╭▸ 
+    17 │ select * from t natural join u;
+       │                 ━━━━━━━
+       │
+       ╰ help: consider adding explicit type casts
+    error: cannot find operator `point = point`
+       ╭▸ 
+    17 │ select * from t natural join u;
+       │                 ━━━━━━━
+       │
+       ╰ help: consider adding explicit type casts
+    error: cannot find operator `int4 = text`
+       ╭▸ 
+    18 │ select * from t join u on t.a = u.a;
+       │                               ━
+       │
+       ╰ help: consider adding explicit type casts
+    ");
+}
