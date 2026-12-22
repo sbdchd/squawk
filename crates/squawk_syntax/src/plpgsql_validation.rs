@@ -556,12 +556,33 @@ fn validate_return(
         .map(|expr| expr.syntax().text_range())
         .or_else(|| it.var().map(|var| var.syntax().text_range()))
     else {
+        match returns {
+            PlpgsqlReturns::Value => {
+                if it.semicolon_token().is_some()
+                    && let Some(token) = it.return_token()
+                {
+                    acc.push(SyntaxError::new(
+                        "`return` must have a value",
+                        token.text_range(),
+                    ));
+                }
+            }
+            PlpgsqlReturns::Void
+            | PlpgsqlReturns::EventTrigger
+            | PlpgsqlReturns::Set
+            | PlpgsqlReturns::OutParams
+            | PlpgsqlReturns::Procedure => (),
+        }
         return;
     };
     let (message, help) = match returns {
         PlpgsqlReturns::Value => return,
         PlpgsqlReturns::Void => (
             "`return` cannot have a value in a function returning `void`",
+            None,
+        ),
+        PlpgsqlReturns::EventTrigger => (
+            "`return` cannot have a value in a function returning `event_trigger`",
             None,
         ),
         PlpgsqlReturns::Procedure => ("`return` cannot have a value in a procedure", None),

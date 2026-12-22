@@ -273,7 +273,7 @@ fn plpgsql_suite_score() {
 
     assert_snapshot!(table, @"
     file                       bodies  tokens  unparsed   err
-    plpgsql.sql                   254    9716       782    65
+    plpgsql.sql                   254    9716       782    66
     plpgsql_array.sql              26     913         0     0
     plpgsql_cache.sql               2      59        10     1
     plpgsql_call.sql               45    1591         7     2
@@ -287,7 +287,7 @@ fn plpgsql_suite_score() {
     plpgsql_trap.sql                7     340        21     1
     plpgsql_trigger.sql             1      55         0     0
     plpgsql_varprops.sql           33     683         0     3
-    total                         549   18627       872    84
+    total                         549   18627       872    85
     ");
 }
 

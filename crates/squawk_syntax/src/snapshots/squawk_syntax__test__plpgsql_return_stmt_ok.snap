@@ -2,9 +2,9 @@
 source: crates/squawk_syntax/src/test.rs
 input_file: crates/squawk_parser/tests/data/plpgsql/ok/return_stmt.sql
 ---
-PLPGSQL@0..415
+PLPGSQL@0..405
   WHITESPACE@0..1 "\n"
-  PLPGSQL_BLOCK@1..414
+  PLPGSQL_BLOCK@1..404
     PLPGSQL_DECLARE_SECTION@1..39
       DECLARE_KW@1..8 "declare"
       WHITESPACE@8..11 "\n  "
@@ -39,240 +39,262 @@ PLPGSQL@0..415
     WHITESPACE@39..40 "\n"
     BEGIN_KW@40..45 "begin"
     WHITESPACE@45..48 "\n  "
-    PLPGSQL_BODY@48..410
-      PLPGSQL_RETURN_STMT@48..55
+    PLPGSQL_BODY@48..400
+      PLPGSQL_RETURN_STMT@48..57
         RETURN_KW@48..54 "return"
-        SEMICOLON@54..55 ";"
-      WHITESPACE@55..58 "\n  "
-      PLPGSQL_RETURN_STMT@58..67
-        RETURN_KW@58..64 "return"
-        WHITESPACE@64..65 " "
-        PLPGSQL_EXPR@65..66
-          TARGET_LIST@65..66
-            TARGET@65..66
-              LITERAL@65..66
-                INT_NUMBER@65..66 "1"
-        SEMICOLON@66..67 ";"
-      WHITESPACE@67..70 "\n  "
-      PLPGSQL_RETURN_STMT@70..106
-        RETURN_KW@70..76 "return"
-        WHITESPACE@76..77 " "
-        PLPGSQL_EXPR@77..105
-          TARGET_LIST@77..105
-            TARGET@77..105
-              PAREN_EXPR@77..105
-                L_PAREN@77..78 "("
-                SELECT@78..104
-                  SELECT_CLAUSE@78..92
-                    SELECT_KW@78..84 "select"
-                    WHITESPACE@84..85 " "
-                    TARGET_LIST@85..92
-                      TARGET@85..92
-                        CALL_EXPR@85..92
-                          NAME_REF@85..88
-                            IDENT@85..88 "max"
-                          ARG_LIST@88..92
-                            L_PAREN@88..89 "("
-                            ARG@89..91
-                              NAME_REF@89..91
-                                IDENT@89..91 "f1"
-                            R_PAREN@91..92 ")"
-                  WHITESPACE@92..93 " "
-                  FROM_CLAUSE@93..104
-                    FROM_KW@93..97 "from"
-                    WHITESPACE@97..98 " "
-                    RELATION_FROM_ITEM@98..104
-                      RELATION_NAME_REF@98..104
-                        PATH_REF@98..104
-                          PATH_SEGMENT_REF@98..104
-                            IDENT@98..104 "onecol"
-                R_PAREN@104..105 ")"
-        SEMICOLON@105..106 ";"
-      WHITESPACE@106..109 "\n  "
-      PLPGSQL_RETURN_NEXT_STMT@109..121
-        RETURN_KW@109..115 "return"
-        WHITESPACE@115..116 " "
-        NEXT_KW@116..120 "next"
-        SEMICOLON@120..121 ";"
-      WHITESPACE@121..124 "\n  "
-      PLPGSQL_RETURN_NEXT_STMT@124..138
-        RETURN_KW@124..130 "return"
-        WHITESPACE@130..131 " "
-        NEXT_KW@131..135 "next"
-        WHITESPACE@135..136 " "
-        PLPGSQL_EXPR@136..137
-          TARGET_LIST@136..137
-            TARGET@136..137
-              LITERAL@136..137
-                INT_NUMBER@136..137 "1"
-        SEMICOLON@137..138 ";"
-      WHITESPACE@138..141 "\n  "
-      PLPGSQL_RETURN_STMT@141..155
-        RETURN_KW@141..147 "return"
-        WHITESPACE@147..148 " "
-        PLPGSQL_EXPR@148..154
-          TARGET_LIST@148..154
-            TARGET@148..154
-              FIELD_EXPR@148..154
-                NAME_REF@148..152
-                  NEXT_KW@148..152 "next"
-                DOT@152..153 "."
-                NAME_REF@153..154
-                  IDENT@153..154 "x"
-        SEMICOLON@154..155 ";"
-      WHITESPACE@155..158 "\n  "
-      PLPGSQL_RETURN_QUERY_STMT@158..180
-        RETURN_KW@158..164 "return"
-        WHITESPACE@164..165 " "
-        QUERY_KW@165..170 "query"
-        WHITESPACE@170..171 " "
-        SELECT@171..179
-          SELECT_CLAUSE@171..179
-            SELECT_KW@171..177 "select"
-            WHITESPACE@177..178 " "
-            TARGET_LIST@178..179
-              TARGET@178..179
-                LITERAL@178..179
-                  INT_NUMBER@178..179 "1"
-        SEMICOLON@179..180 ";"
-      WHITESPACE@180..183 "\n  "
-      PLPGSQL_RETURN_QUERY_STMT@183..212
-        RETURN_KW@183..189 "return"
-        WHITESPACE@189..190 " "
-        QUERY_KW@190..195 "query"
-        WHITESPACE@195..196 " "
-        VALUES@196..211
-          VALUES_KW@196..202 "values"
-          WHITESPACE@202..203 " "
-          ROW_LIST@203..211
-            ROW@203..206
-              L_PAREN@203..204 "("
-              LITERAL@204..205
-                INT_NUMBER@204..205 "1"
-              R_PAREN@205..206 ")"
-            COMMA@206..207 ","
-            WHITESPACE@207..208 " "
-            ROW@208..211
-              L_PAREN@208..209 "("
-              LITERAL@209..210
-                INT_NUMBER@209..210 "2"
-              R_PAREN@210..211 ")"
-        SEMICOLON@211..212 ";"
-      WHITESPACE@212..215 "\n  "
-      PLPGSQL_RETURN_QUERY_STMT@215..265
-        RETURN_KW@215..221 "return"
-        WHITESPACE@221..222 " "
-        QUERY_KW@222..227 "query"
-        WHITESPACE@227..228 " "
-        INSERT@228..264
-          INSERT_KW@228..234 "insert"
-          WHITESPACE@234..235 " "
-          INTO_KW@235..239 "into"
-          WHITESPACE@239..240 " "
-          RELATION_NAME_REF@240..241
-            PATH_REF@240..241
-              PATH_SEGMENT_REF@240..241
-                IDENT@240..241 "t"
-          WHITESPACE@241..242 " "
-          VALUES@242..252
-            VALUES_KW@242..248 "values"
-            WHITESPACE@248..249 " "
-            ROW_LIST@249..252
-              ROW@249..252
-                L_PAREN@249..250 "("
-                LITERAL@250..251
-                  INT_NUMBER@250..251 "1"
-                R_PAREN@251..252 ")"
-          WHITESPACE@252..253 " "
-          RETURNING_CLAUSE@253..264
-            RETURNING_KW@253..262 "returning"
-            WHITESPACE@262..263 " "
-            TARGET_LIST@263..264
-              TARGET@263..264
-                NAME_REF@263..264
-                  IDENT@263..264 "a"
-        SEMICOLON@264..265 ";"
-      WHITESPACE@265..268 "\n  "
-      PLPGSQL_RETURN_QUERY_EXECUTE_STMT@268..300
-        RETURN_KW@268..274 "return"
-        WHITESPACE@274..275 " "
-        QUERY_KW@275..280 "query"
-        WHITESPACE@280..281 " "
-        EXECUTE_KW@281..288 "execute"
-        WHITESPACE@288..289 " "
-        PLPGSQL_EXPR@289..299
-          TARGET_LIST@289..299
-            TARGET@289..299
-              LITERAL@289..299
-                STRING@289..299 "'select 1'"
-        SEMICOLON@299..300 ";"
-      WHITESPACE@300..303 "\n  "
-      PLPGSQL_RETURN_QUERY_EXECUTE_STMT@303..344
-        RETURN_KW@303..309 "return"
-        WHITESPACE@309..310 " "
-        QUERY_KW@310..315 "query"
-        WHITESPACE@315..316 " "
-        EXECUTE_KW@316..323 "execute"
-        WHITESPACE@323..324 " "
-        PLPGSQL_EXPR@324..335
-          TARGET_LIST@324..335
-            TARGET@324..335
-              LITERAL@324..335
-                STRING@324..335 "'select $1'"
-        WHITESPACE@335..336 " "
-        PLPGSQL_USING_CLAUSE@336..343
-          USING_KW@336..341 "using"
-          WHITESPACE@341..342 " "
-          PLPGSQL_EXPR@342..343
-            TARGET_LIST@342..343
-              TARGET@342..343
-                LITERAL@342..343
-                  INT_NUMBER@342..343 "7"
-        SEMICOLON@343..344 ";"
-      WHITESPACE@344..347 "\n  "
-      PLPGSQL_RETURN_QUERY_EXECUTE_STMT@347..395
-        RETURN_KW@347..353 "return"
-        WHITESPACE@353..354 " "
-        QUERY_KW@354..359 "query"
-        WHITESPACE@359..360 " "
-        EXECUTE_KW@360..367 "execute"
-        WHITESPACE@367..368 " "
-        PLPGSQL_EXPR@368..383
-          TARGET_LIST@368..383
-            TARGET@368..383
-              LITERAL@368..383
-                STRING@368..383 "'select $1, $2'"
-        WHITESPACE@383..384 " "
-        PLPGSQL_USING_CLAUSE@384..394
-          USING_KW@384..389 "using"
-          WHITESPACE@389..390 " "
-          PLPGSQL_EXPR@390..391
-            TARGET_LIST@390..391
-              TARGET@390..391
-                LITERAL@390..391
-                  INT_NUMBER@390..391 "7"
-          COMMA@391..392 ","
-          WHITESPACE@392..393 " "
-          PLPGSQL_EXPR@393..394
-            TARGET_LIST@393..394
-              TARGET@393..394
-                LITERAL@393..394
-                  INT_NUMBER@393..394 "8"
-        SEMICOLON@394..395 ";"
-      WHITESPACE@395..398 "\n  "
-      PLPGSQL_ASSIGN_STMT@398..410
-        PLPGSQL_ASSIGN_TARGET@398..404
-          PLPGSQL_VAR_NAME_REF@398..404
-            RETURN_KW@398..404 "return"
-        WHITESPACE@404..405 " "
-        COLON_EQ@405..407 ":="
-        WHITESPACE@407..408 " "
-        PLPGSQL_EXPR@408..409
-          TARGET_LIST@408..409
-            TARGET@408..409
-              LITERAL@408..409
-                INT_NUMBER@408..409 "2"
-        SEMICOLON@409..410 ";"
-    WHITESPACE@410..411 "\n"
-    END_KW@411..414 "end"
-  WHITESPACE@414..415 "\n"
+        WHITESPACE@54..55 " "
+        PLPGSQL_EXPR@55..56
+          TARGET_LIST@55..56
+            TARGET@55..56
+              LITERAL@55..56
+                INT_NUMBER@55..56 "1"
+        SEMICOLON@56..57 ";"
+      WHITESPACE@57..60 "\n  "
+      PLPGSQL_RETURN_STMT@60..96
+        RETURN_KW@60..66 "return"
+        WHITESPACE@66..67 " "
+        PLPGSQL_EXPR@67..95
+          TARGET_LIST@67..95
+            TARGET@67..95
+              PAREN_EXPR@67..95
+                L_PAREN@67..68 "("
+                SELECT@68..94
+                  SELECT_CLAUSE@68..82
+                    SELECT_KW@68..74 "select"
+                    WHITESPACE@74..75 " "
+                    TARGET_LIST@75..82
+                      TARGET@75..82
+                        CALL_EXPR@75..82
+                          NAME_REF@75..78
+                            IDENT@75..78 "max"
+                          ARG_LIST@78..82
+                            L_PAREN@78..79 "("
+                            ARG@79..81
+                              NAME_REF@79..81
+                                IDENT@79..81 "f1"
+                            R_PAREN@81..82 ")"
+                  WHITESPACE@82..83 " "
+                  FROM_CLAUSE@83..94
+                    FROM_KW@83..87 "from"
+                    WHITESPACE@87..88 " "
+                    RELATION_FROM_ITEM@88..94
+                      RELATION_NAME_REF@88..94
+                        PATH_REF@88..94
+                          PATH_SEGMENT_REF@88..94
+                            IDENT@88..94 "onecol"
+                R_PAREN@94..95 ")"
+        SEMICOLON@95..96 ";"
+      WHITESPACE@96..99 "\n  "
+      PLPGSQL_RETURN_NEXT_STMT@99..111
+        RETURN_KW@99..105 "return"
+        WHITESPACE@105..106 " "
+        NEXT_KW@106..110 "next"
+        SEMICOLON@110..111 ";"
+      WHITESPACE@111..114 "\n  "
+      PLPGSQL_RETURN_NEXT_STMT@114..128
+        RETURN_KW@114..120 "return"
+        WHITESPACE@120..121 " "
+        NEXT_KW@121..125 "next"
+        WHITESPACE@125..126 " "
+        PLPGSQL_EXPR@126..127
+          TARGET_LIST@126..127
+            TARGET@126..127
+              LITERAL@126..127
+                INT_NUMBER@126..127 "1"
+        SEMICOLON@127..128 ";"
+      WHITESPACE@128..131 "\n  "
+      PLPGSQL_RETURN_STMT@131..145
+        RETURN_KW@131..137 "return"
+        WHITESPACE@137..138 " "
+        PLPGSQL_EXPR@138..144
+          TARGET_LIST@138..144
+            TARGET@138..144
+              FIELD_EXPR@138..144
+                NAME_REF@138..142
+                  NEXT_KW@138..142 "next"
+                DOT@142..143 "."
+                NAME_REF@143..144
+                  IDENT@143..144 "x"
+        SEMICOLON@144..145 ";"
+      WHITESPACE@145..148 "\n  "
+      PLPGSQL_RETURN_QUERY_STMT@148..170
+        RETURN_KW@148..154 "return"
+        WHITESPACE@154..155 " "
+        QUERY_KW@155..160 "query"
+        WHITESPACE@160..161 " "
+        SELECT@161..169
+          SELECT_CLAUSE@161..169
+            SELECT_KW@161..167 "select"
+            WHITESPACE@167..168 " "
+            TARGET_LIST@168..169
+              TARGET@168..169
+                LITERAL@168..169
+                  INT_NUMBER@168..169 "1"
+        SEMICOLON@169..170 ";"
+      WHITESPACE@170..173 "\n  "
+      PLPGSQL_RETURN_QUERY_STMT@173..202
+        RETURN_KW@173..179 "return"
+        WHITESPACE@179..180 " "
+        QUERY_KW@180..185 "query"
+        WHITESPACE@185..186 " "
+        VALUES@186..201
+          VALUES_KW@186..192 "values"
+          WHITESPACE@192..193 " "
+          ROW_LIST@193..201
+            ROW@193..196
+              L_PAREN@193..194 "("
+              LITERAL@194..195
+                INT_NUMBER@194..195 "1"
+              R_PAREN@195..196 ")"
+            COMMA@196..197 ","
+            WHITESPACE@197..198 " "
+            ROW@198..201
+              L_PAREN@198..199 "("
+              LITERAL@199..200
+                INT_NUMBER@199..200 "2"
+              R_PAREN@200..201 ")"
+        SEMICOLON@201..202 ";"
+      WHITESPACE@202..205 "\n  "
+      PLPGSQL_RETURN_QUERY_STMT@205..255
+        RETURN_KW@205..211 "return"
+        WHITESPACE@211..212 " "
+        QUERY_KW@212..217 "query"
+        WHITESPACE@217..218 " "
+        INSERT@218..254
+          INSERT_KW@218..224 "insert"
+          WHITESPACE@224..225 " "
+          INTO_KW@225..229 "into"
+          WHITESPACE@229..230 " "
+          RELATION_NAME_REF@230..231
+            PATH_REF@230..231
+              PATH_SEGMENT_REF@230..231
+                IDENT@230..231 "t"
+          WHITESPACE@231..232 " "
+          VALUES@232..242
+            VALUES_KW@232..238 "values"
+            WHITESPACE@238..239 " "
+            ROW_LIST@239..242
+              ROW@239..242
+                L_PAREN@239..240 "("
+                LITERAL@240..241
+                  INT_NUMBER@240..241 "1"
+                R_PAREN@241..242 ")"
+          WHITESPACE@242..243 " "
+          RETURNING_CLAUSE@243..254
+            RETURNING_KW@243..252 "returning"
+            WHITESPACE@252..253 " "
+            TARGET_LIST@253..254
+              TARGET@253..254
+                NAME_REF@253..254
+                  IDENT@253..254 "a"
+        SEMICOLON@254..255 ";"
+      WHITESPACE@255..258 "\n  "
+      PLPGSQL_RETURN_QUERY_EXECUTE_STMT@258..290
+        RETURN_KW@258..264 "return"
+        WHITESPACE@264..265 " "
+        QUERY_KW@265..270 "query"
+        WHITESPACE@270..271 " "
+        EXECUTE_KW@271..278 "execute"
+        WHITESPACE@278..279 " "
+        PLPGSQL_EXPR@279..289
+          TARGET_LIST@279..289
+            TARGET@279..289
+              LITERAL@279..289
+                STRING@279..289 "'select 1'"
+        SEMICOLON@289..290 ";"
+      WHITESPACE@290..293 "\n  "
+      PLPGSQL_RETURN_QUERY_EXECUTE_STMT@293..334
+        RETURN_KW@293..299 "return"
+        WHITESPACE@299..300 " "
+        QUERY_KW@300..305 "query"
+        WHITESPACE@305..306 " "
+        EXECUTE_KW@306..313 "execute"
+        WHITESPACE@313..314 " "
+        PLPGSQL_EXPR@314..325
+          TARGET_LIST@314..325
+            TARGET@314..325
+              LITERAL@314..325
+                STRING@314..325 "'select $1'"
+        WHITESPACE@325..326 " "
+        PLPGSQL_USING_CLAUSE@326..333
+          USING_KW@326..331 "using"
+          WHITESPACE@331..332 " "
+          PLPGSQL_EXPR@332..333
+            TARGET_LIST@332..333
+              TARGET@332..333
+                LITERAL@332..333
+                  INT_NUMBER@332..333 "7"
+        SEMICOLON@333..334 ";"
+      WHITESPACE@334..337 "\n  "
+      PLPGSQL_RETURN_QUERY_EXECUTE_STMT@337..385
+        RETURN_KW@337..343 "return"
+        WHITESPACE@343..344 " "
+        QUERY_KW@344..349 "query"
+        WHITESPACE@349..350 " "
+        EXECUTE_KW@350..357 "execute"
+        WHITESPACE@357..358 " "
+        PLPGSQL_EXPR@358..373
+          TARGET_LIST@358..373
+            TARGET@358..373
+              LITERAL@358..373
+                STRING@358..373 "'select $1, $2'"
+        WHITESPACE@373..374 " "
+        PLPGSQL_USING_CLAUSE@374..384
+          USING_KW@374..379 "using"
+          WHITESPACE@379..380 " "
+          PLPGSQL_EXPR@380..381
+            TARGET_LIST@380..381
+              TARGET@380..381
+                LITERAL@380..381
+                  INT_NUMBER@380..381 "7"
+          COMMA@381..382 ","
+          WHITESPACE@382..383 " "
+          PLPGSQL_EXPR@383..384
+            TARGET_LIST@383..384
+              TARGET@383..384
+                LITERAL@383..384
+                  INT_NUMBER@383..384 "8"
+        SEMICOLON@384..385 ";"
+      WHITESPACE@385..388 "\n  "
+      PLPGSQL_ASSIGN_STMT@388..400
+        PLPGSQL_ASSIGN_TARGET@388..394
+          PLPGSQL_VAR_NAME_REF@388..394
+            RETURN_KW@388..394 "return"
+        WHITESPACE@394..395 " "
+        COLON_EQ@395..397 ":="
+        WHITESPACE@397..398 " "
+        PLPGSQL_EXPR@398..399
+          TARGET_LIST@398..399
+            TARGET@398..399
+              LITERAL@398..399
+                INT_NUMBER@398..399 "2"
+        SEMICOLON@399..400 ";"
+    WHITESPACE@400..401 "\n"
+    END_KW@401..404 "end"
+  WHITESPACE@404..405 "\n"
+---
+PLPGSQL@0..21
+  WHITESPACE@0..1 "\n"
+  PLPGSQL_BLOCK@1..20
+    BEGIN_KW@1..6 "begin"
+    WHITESPACE@6..9 "\n  "
+    PLPGSQL_BODY@9..16
+      PLPGSQL_RETURN_STMT@9..16
+        RETURN_KW@9..15 "return"
+        SEMICOLON@15..16 ";"
+    WHITESPACE@16..17 "\n"
+    END_KW@17..20 "end"
+  WHITESPACE@20..21 "\n"
+---
+PLPGSQL@0..21
+  WHITESPACE@0..1 "\n"
+  PLPGSQL_BLOCK@1..20
+    BEGIN_KW@1..6 "begin"
+    WHITESPACE@6..9 "\n  "
+    PLPGSQL_BODY@9..16
+      PLPGSQL_RETURN_STMT@9..16
+        RETURN_KW@9..15 "return"
+        SEMICOLON@15..16 ";"
+    WHITESPACE@16..17 "\n"
+    END_KW@17..20 "end"
+  WHITESPACE@20..21 "\n"

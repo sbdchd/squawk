@@ -14,6 +14,7 @@ pub type Plpgsql = Body<ast::Plpgsql>;
 pub enum PlpgsqlReturns {
     Value,
     Void,
+    EventTrigger,
     Set,
     OutParams,
     Procedure,
@@ -67,8 +68,13 @@ impl ast::CreateFunction {
             Some(ret) if ret.table_token().is_some() => return PlpgsqlReturns::Set,
             Some(ret) => match ret.func_type() {
                 Some(ast::FuncType::Type(ast::Type::SetofType(_))) => return PlpgsqlReturns::Set,
-                Some(ast::FuncType::Type(ast::Type::PathType(path))) if is_void(&path) => {
-                    return PlpgsqlReturns::Void;
+                Some(ast::FuncType::PercentType(percent)) if percent.setof_token().is_some() => {
+                    return PlpgsqlReturns::Set;
+                }
+                Some(ast::FuncType::Type(ast::Type::PathType(path))) => {
+                    if let Some(returns) = pg_catalog_returns(&path) {
+                        return returns;
+                    }
                 }
                 Some(ast::FuncType::Type(_) | ast::FuncType::PercentType(_)) | None => (),
             },
@@ -92,19 +98,21 @@ impl ast::CreateFunction {
     }
 }
 
-fn is_void(path: &ast::PathType) -> bool {
-    let Some(path) = path.path_ref() else {
-        return false;
-    };
+fn pg_catalog_returns(path: &ast::PathType) -> Option<PlpgsqlReturns> {
+    let path = path.path_ref()?;
     if let Some(qualifier) = path.qualifier()
         && qualifier
             .segment()
             .is_none_or(|segment| ast::normalize_name_node(segment.syntax()) != "pg_catalog")
     {
-        return false;
+        return None;
     }
-    path.segment()
-        .is_some_and(|segment| ast::normalize_name_node(segment.syntax()) == "void")
+    let segment = path.segment()?;
+    match ast::normalize_name_node(segment.syntax()).as_ref() {
+        "void" => Some(PlpgsqlReturns::Void),
+        "event_trigger" => Some(PlpgsqlReturns::EventTrigger),
+        _ => None,
+    }
 }
 
 fn collect_param_names(param_list: &ast::ParamList, out: &mut Vec<String>) {
