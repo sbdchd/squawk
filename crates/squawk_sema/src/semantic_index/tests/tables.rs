@@ -1431,3 +1431,142 @@ create table g7 (
        ╰ note: expected one of `true`, `false`, `yes`, `no`, `on`, `off`, `1`, or `0`
     ");
 }
+
+#[test]
+fn alter_type_dependent_expressions() {
+    assert_snapshot!(check("
+create table t (
+  a int check (a > 0),
+  b int
+);
+alter table t alter a type text;
+
+create table i (
+  a int,
+  b int
+);
+create index i_expr on i ((a + 1));
+alter table i alter a type text;
+
+create table p (a int);
+create index p_pred on p (a) where a > 0;
+alter table p alter a type text;
+
+create table j (a int unique);
+alter table j alter a type json using a::text::json;
+
+create table h (a int);
+create index h_hash
+  on h using hash (a);
+alter table h alter a type point using point(a, a);
+
+create table o (a text);
+create index o_pattern on o (a text_pattern_ops);
+alter table o alter a type int using a::int;
+
+create table s (
+  a int,
+  b int
+);
+create statistics s_expr on (a + 1) from s;
+alter table s alter a type text;
+
+create table m (
+  a int,
+  b int
+);
+create statistics m_cols (ndistinct) on a, b from m;
+alter table m alter a type json using a::text::json;
+
+create table r (a int check (a > 0));
+alter table r rename a to c;
+alter table r alter c type text;
+
+create table ok1 (a int check (a > 0));
+alter table ok1 alter a type bigint;
+
+create table ok2 (
+  a int,
+  b int
+);
+create index ok2_idx on ok2 (a int4_ops);
+alter table ok2 alter a type text;
+
+create table ok3 (a text);
+create index ok3_idx on ok3 (a text_pattern_ops);
+alter table ok3 alter a type varchar;
+
+create table ok4 (a int check (a > 0));
+alter table ok4 drop constraint ok4_a_check;
+alter table ok4 alter a type text;
+
+create table ok6 (
+  p point,
+  exclude using gist (p with ~=)
+);
+alter table ok6 alter p type box using box(p, p);
+
+create table ok5 (
+  a int,
+  b int
+);
+create index ok5_idx on ok5 ((a + 1));
+drop index ok5_idx;
+alter table ok5 alter a type text;
+"), @"
+    error: cannot change type of column `a` to `text`
+      ╭▸ 
+    6 │ alter table t alter a type text;
+      │                            ━━━━
+      │
+      ╰ note: check constraint `t_a_check` would need operator `text > int4`, which does not exist
+    error: cannot change type of column `a` to `text`
+       ╭▸ 
+    13 │ alter table i alter a type text;
+       │                            ━━━━
+       │
+       ╰ note: index `i_expr` would need operator `text + int4`, which does not exist
+    error: cannot change type of column `a` to `text`
+       ╭▸ 
+    17 │ alter table p alter a type text;
+       │                            ━━━━
+       │
+       ╰ note: index `p_pred` would need operator `text > int4`, which does not exist
+    error: cannot change type of column `a` to `json`
+       ╭▸ 
+    20 │ alter table j alter a type json using a::text::json;
+       │                            ━━━━
+       │
+       ╰ note: index `j_a_key` needs a default `btree` operator class, but type `json` has none
+    error: cannot change type of column `a` to `point`
+       ╭▸ 
+    25 │ alter table h alter a type point using point(a, a);
+       │                            ━━━━━
+       │
+       ╰ note: index `h_hash` needs a default `hash` operator class, but type `point` has none
+    error: cannot change type of column `a` to `int4`
+       ╭▸ 
+    29 │ alter table o alter a type int using a::int;
+       │                            ━━━
+       │
+       ╰ note: operator class `text_pattern_ops` of index `o_pattern` does not accept type `int4`
+    error: cannot change type of column `a` to `text`
+       ╭▸ 
+    36 │ alter table s alter a type text;
+       │                            ━━━━
+       │
+       ╰ note: statistics object `s_expr` would need operator `text + int4`, which does not exist
+    error: cannot change type of column `a` to `json`
+       ╭▸ 
+    43 │ alter table m alter a type json using a::text::json;
+       │                            ━━━━
+       │
+       ╰ note: statistics object `m_cols` needs a default `btree` operator class, but type `json` has none
+    error: cannot change type of column `c` to `text`
+       ╭▸ 
+    47 │ alter table r alter c type text;
+       │                            ━━━━
+       │
+       ╰ note: check constraint `r_a_check` would need operator `text > int4`, which does not exist
+    ");
+}

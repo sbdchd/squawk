@@ -19,7 +19,10 @@ use crate::builtin_fn::BuiltinFn;
 use crate::builtin_ty::BuiltinTy;
 use crate::column_exprs::{ColumnExpr, ColumnExprId, ColumnExprKind, ColumnExprs, ColumnKey};
 use crate::cte_scopes::{CteScopes, PendingCte};
-use crate::dependency_graph::{DependencyGraph, Object, rename_schema_objects, set_object_schema};
+use crate::dependency_graph::{
+    ColumnRename, DependencyGraph, Object, TypeDependent, TypeDependentKind, TypeDependentObject,
+    rename_schema_objects, set_object_schema,
+};
 use crate::edit_distance::{find_best_match_for_name, find_best_match_for_name_with_substrings};
 use crate::expr_context::{ConditionKind, ExprContext};
 use crate::extensions::BundledExtension;
@@ -87,7 +90,8 @@ use crate::{
         NumericOverflow, ObjectKind, OpClause, OpNeed, OpReplacement, OperandName,
         OrdinalityColumnDefListFix, OutsideSearchPath, Quantifier, RowParens, SemaError,
         SetReturningConstruct, Similar, SimilarColumn, SimilarType, TriggerFunctionKind,
-        TruncateCascade, UniqueKind, ViewColumnRename, ViewNotUpdatable, WindowClause,
+        TruncateCascade, TypeDependentFailure, TypeDependentName, UniqueKind, ViewColumnRename,
+        ViewNotUpdatable, WindowClause,
     },
     semantic_index::{ColumnsVersion, IndexData, NameVersion, ObjectName, ObjectNameVersion},
 };
@@ -387,6 +391,26 @@ enum CallProjection {
 enum WindowSpecKind<'a> {
     WindowClause,
     OverClause(&'a ast::OverWindowSpec),
+}
+
+struct BrokenTypeDependent {
+    dependent: TypeDependentName,
+    failure: TypeDependentFailure,
+}
+
+#[derive(Clone, Copy)]
+struct ColumnTypeChange<'a> {
+    table: TableId,
+    column: Name,
+    ty: Ty,
+    renames: &'a [ColumnRename],
+}
+
+#[derive(Clone, Copy)]
+enum InferredType {
+    Known(Ty),
+    UnknownLiteral,
+    Opaque,
 }
 
 struct SetAssignment {
@@ -2393,6 +2417,7 @@ impl Lowerer {
         if !self.index.tables.is_local(table) {
             return;
         }
+        self.dependencies.rename_column(table, from, to);
         if let Some(expression) = self.column_exprs.get(ColumnKey {
             table,
             column: from,
@@ -7644,6 +7669,7 @@ impl Lowerer {
                     generated_name_part,
                 );
                 self.depend_on_refs(refs, IdxRange::single(id), Object::Statistics);
+                self.push_statistics_dependents(table, id, on_clause.as_ref());
                 self.record_comment(create_statistics.syntax(), Item::Statistics(id));
                 self.add_item(segment.syntax(), Item::Statistics(id));
             }
@@ -7680,6 +7706,7 @@ impl Lowerer {
                     generated_name_part,
                 );
                 self.depend_on_refs(refs, IdxRange::single(id), Object::Statistics);
+                self.push_statistics_dependents(Some(table), id, on_clause.as_ref());
                 self.record_comment(create_statistics.syntax(), Item::Statistics(id));
             }
         }
@@ -7782,6 +7809,333 @@ impl Lowerer {
                 self.drop_statistics(statistics);
             }
         }
+    }
+
+    fn push_statistics_dependents(
+        &mut self,
+        table: Option<TableId>,
+        statistics: StatisticsId,
+        on_clause: Option<&ast::StatisticsOnClause>,
+    ) {
+        let (Some(table), Some(on_clause)) = (table, on_clause) else {
+            return;
+        };
+        let object = TypeDependentObject::Statistics(statistics);
+        let btree = self.builtin_am(BuiltinAm::Btree);
+        for expr in on_clause.exprs() {
+            if let Some(name_ref) = expr.as_name_ref() {
+                if let Some(column) = self.name_ref_name(&name_ref)
+                    && let Some(access_method) = btree
+                {
+                    self.dependencies.add_type_dependent(
+                        table,
+                        object,
+                        TypeDependentKind::Key {
+                            column,
+                            access_method,
+                            operator_class: None,
+                        },
+                    );
+                }
+            } else {
+                self.dependencies
+                    .add_type_dependent(table, object, TypeDependentKind::expr(expr));
+            }
+        }
+    }
+
+    fn type_dependent_name(
+        &self,
+        table: TableId,
+        object: TypeDependentObject,
+    ) -> Option<TypeDependentName> {
+        match object {
+            TypeDependentObject::Constraint(id) => {
+                let name = self.index.constraints[id].name;
+                (self.find_constraint(ConstraintOwner::Table(table), name) == Some(id))
+                    .then_some(TypeDependentName::Constraint(name))
+            }
+            TypeDependentObject::Index(id) => {
+                let Index { schema, name, .. } = self.index.indexes[id];
+                (!self.dropped.indexes.contains(&id)
+                    && self.find_index_in(schema, name) == Some(id))
+                .then_some(TypeDependentName::Index(name))
+            }
+            TypeDependentObject::Statistics(id) => {
+                let Statistics { schema, name, .. } = self.index.statistics[id];
+                (!self.dropped.statistics.contains(&id)
+                    && self.find_statistics_in(schema, name) == Some(id))
+                .then_some(TypeDependentName::Statistics(name))
+            }
+        }
+    }
+
+    fn check_type_dependents(
+        &mut self,
+        table: TableId,
+        column: Name,
+        ty: Ty,
+        node: &SyntaxNode,
+    ) -> bool {
+        let Some(current) = self
+            .find_table_column(table, column)
+            .and_then(|id| self.index.columns[id].ty)
+        else {
+            return false;
+        };
+        if current == ty {
+            return false;
+        }
+        let dependents = self.dependencies.type_dependents(table);
+        let broken = dependents
+            .iter()
+            .find_map(|dependent| self.check_type_dependent(dependent, table, column, current, ty));
+        if let Some(BrokenTypeDependent { dependent, failure }) = broken {
+            let error = SemaError::AlterColumnTypeBreaksDependent {
+                column,
+                ty: self.index.ty_name(ty),
+                dependent,
+                failure,
+            };
+            self.push_error(node, error);
+            return true;
+        }
+        let Some(btree) = self.builtin_am(BuiltinAm::Btree) else {
+            return false;
+        };
+        for index in self.index.indexes.on_table(table) {
+            let registered = dependents.iter().any(|dependent| {
+                matches!(dependent.object, TypeDependentObject::Index(id) if id == index)
+            });
+            if registered
+                || !self.index.indexes[index].unique
+                || self.dropped.indexes.contains(&index)
+                || !self.index_key_contains(index, column)
+            {
+                continue;
+            }
+            let Some(failure) = self.key_dependent_failure(btree, None, current, ty) else {
+                continue;
+            };
+            let error = SemaError::AlterColumnTypeBreaksDependent {
+                column,
+                ty: self.index.ty_name(ty),
+                dependent: TypeDependentName::Index(self.index.indexes[index].name),
+                failure,
+            };
+            self.push_error(node, error);
+            return true;
+        }
+        false
+    }
+
+    fn check_type_dependent(
+        &self,
+        dependent: &TypeDependent,
+        table: TableId,
+        column: Name,
+        current: Ty,
+        ty: Ty,
+    ) -> Option<BrokenTypeDependent> {
+        let failure = match &dependent.kind {
+            TypeDependentKind::Expr { expr, renames } => {
+                let change = |ty| ColumnTypeChange {
+                    table,
+                    column,
+                    ty,
+                    renames,
+                };
+                if self
+                    .infer_dependent_expr_type(change(current), expr)
+                    .is_err()
+                {
+                    return None;
+                }
+                self.infer_dependent_expr_type(change(ty), expr).err()?
+            }
+            &TypeDependentKind::Key {
+                column: key_column,
+                access_method,
+                operator_class,
+            } => {
+                if key_column != column {
+                    return None;
+                }
+                self.key_dependent_failure(access_method, operator_class, current, ty)?
+            }
+        };
+        let dependent = self.type_dependent_name(table, dependent.object)?;
+        Some(BrokenTypeDependent { dependent, failure })
+    }
+
+    fn key_dependent_failure(
+        &self,
+        access_method: AccessMethodId,
+        operator_class: Option<OperatorClassId>,
+        current: Ty,
+        ty: Ty,
+    ) -> Option<TypeDependentFailure> {
+        let operator_class = match self.default_operator_class(access_method, current) {
+            DefaultClass::Found(default) if operator_class == Some(default) => None,
+            DefaultClass::Found(_) | DefaultClass::Missing | DefaultClass::Unknown => {
+                operator_class
+            }
+        };
+        let types = self.types();
+        match operator_class {
+            Some(class) => {
+                let input = self.index.operator_classes[class].ty?;
+                if types.is_pseudo(input) || types.is_binary_coercible(ty, input) {
+                    return None;
+                }
+                Some(TypeDependentFailure::OperatorClass {
+                    class: self.index.operator_classes[class].name,
+                })
+            }
+            None => match self.default_operator_class(access_method, ty) {
+                DefaultClass::Missing => Some(TypeDependentFailure::NoDefaultOperatorClass {
+                    access_method: self.index.access_methods[access_method].name,
+                }),
+                DefaultClass::Found(_) | DefaultClass::Unknown => None,
+            },
+        }
+    }
+
+    fn infer_dependent_expr_type(
+        &self,
+        change: ColumnTypeChange<'_>,
+        expr: &ast::Expr,
+    ) -> Result<InferredType, TypeDependentFailure> {
+        match expr {
+            ast::Expr::NameRef(name_ref) => {
+                if name_ref.sql_value_function().is_some() {
+                    return Ok(InferredType::Opaque);
+                }
+                let Some(name) = self.index.names.lookup(&name_ref.text()) else {
+                    return Ok(InferredType::Opaque);
+                };
+                let name = change
+                    .renames
+                    .iter()
+                    .find(|rename| rename.from == name)
+                    .map_or(name, |rename| rename.to);
+                if name == change.column {
+                    return Ok(InferredType::Known(change.ty));
+                }
+                Ok(self
+                    .find_table_column(change.table, name)
+                    .and_then(|id| self.index.columns[id].ty)
+                    .map_or(InferredType::Opaque, InferredType::Known))
+            }
+            ast::Expr::ParenExpr(paren) => match paren.expr() {
+                Some(inner) => self.infer_dependent_expr_type(change, &inner),
+                None => Ok(InferredType::Opaque),
+            },
+            ast::Expr::Literal(literal) => {
+                if expr.is_unknown_literal() {
+                    return Ok(InferredType::UnknownLiteral);
+                }
+                Ok(BuiltinTy::from(literal)
+                    .and_then(|builtin| self.builtin_ty(builtin))
+                    .map_or(InferredType::Opaque, InferredType::Known))
+            }
+            ast::Expr::BinExpr(bin) => self.infer_dependent_bin_expr_type(change, bin),
+            ast::Expr::ArrayExpr(_)
+            | ast::Expr::BetweenExpr(_)
+            | ast::Expr::CallExpr(_)
+            | ast::Expr::CaseExpr(_)
+            | ast::Expr::CastExpr(_)
+            | ast::Expr::Collate(_)
+            | ast::Expr::FieldExpr(_)
+            | ast::Expr::IndexExpr(_)
+            | ast::Expr::PostfixExpr(_)
+            | ast::Expr::PrefixExpr(_)
+            | ast::Expr::SliceExpr(_)
+            | ast::Expr::TupleExpr(_) => Ok(InferredType::Opaque),
+        }
+    }
+
+    fn infer_dependent_bin_expr_type(
+        &self,
+        change: ColumnTypeChange<'_>,
+        bin: &ast::BinExpr,
+    ) -> Result<InferredType, TypeDependentFailure> {
+        let Some(op) = bin.op() else {
+            return Ok(InferredType::Opaque);
+        };
+        let mut operands = [InferredType::Opaque; 2];
+        for (operand, expr) in operands.iter_mut().zip([bin.lhs(), bin.rhs()]) {
+            if let Some(expr) = expr {
+                *operand = self.infer_dependent_expr_type(change, &expr)?;
+            }
+        }
+        let name = match &op {
+            ast::BinOp::Caret(token)
+            | ast::BinOp::Eq(token)
+            | ast::BinOp::Gteq(token)
+            | ast::BinOp::LAngle(token)
+            | ast::BinOp::Lteq(token)
+            | ast::BinOp::Minus(token)
+            | ast::BinOp::Neq(token)
+            | ast::BinOp::Neqb(token)
+            | ast::BinOp::Percent(token)
+            | ast::BinOp::Plus(token)
+            | ast::BinOp::RAngle(token)
+            | ast::BinOp::Slash(token)
+            | ast::BinOp::Star(token) => match token.text() {
+                "!=" => "<>",
+                text => text,
+            },
+            ast::BinOp::Like(_) => "~~",
+            ast::BinOp::Ilike(_) => "~~*",
+            ast::BinOp::And(_)
+            | ast::BinOp::AtTimeZone(_)
+            | ast::BinOp::ColonColon(_)
+            | ast::BinOp::ColonEq(_)
+            | ast::BinOp::CustomOp(_)
+            | ast::BinOp::Escape(_)
+            | ast::BinOp::FatArrow(_)
+            | ast::BinOp::In(_)
+            | ast::BinOp::Is(_)
+            | ast::BinOp::IsDistinctFrom(_)
+            | ast::BinOp::IsNot(_)
+            | ast::BinOp::IsNotDistinctFrom(_)
+            | ast::BinOp::NotIlike(_)
+            | ast::BinOp::NotIn(_)
+            | ast::BinOp::NotLike(_)
+            | ast::BinOp::NotSimilarTo(_)
+            | ast::BinOp::OperatorCall(_)
+            | ast::BinOp::Or(_)
+            | ast::BinOp::Overlaps(_)
+            | ast::BinOp::SimilarTo(_) => return Ok(InferredType::Opaque),
+        };
+        let arg = |inferred: InferredType| match inferred {
+            InferredType::Known(ty) => Some(ArgType::Known(ty)),
+            InferredType::UnknownLiteral => Some(ArgType::UnknownLiteral),
+            InferredType::Opaque => None,
+        };
+        let (Some(left), Some(right)) = (arg(operands[0]), arg(operands[1])) else {
+            return Ok(InferredType::Opaque);
+        };
+        let Some(name) = self.index.names.lookup(name) else {
+            return Ok(InferredType::Opaque);
+        };
+        let resolution = self.find_operator(None, name, Some(left), Some(right));
+        if let Resolution::Operator(operator) = resolution {
+            return Ok(self
+                .operator_result_type(operator, Some(left), Some(right))
+                .map_or(InferredType::Opaque, InferredType::Known));
+        }
+        if let Resolution::Unresolved = resolution
+            && let (ArgType::Known(left), ArgType::Known(right)) = (left, right)
+        {
+            return Err(TypeDependentFailure::Operator {
+                name,
+                left: self.index.ty_name(left),
+                right: self.index.ty_name(right),
+            });
+        }
+        Ok(InferredType::Opaque)
     }
 
     fn alloc_statistics(
@@ -12707,10 +13061,7 @@ impl Lowerer {
             .partition_item_list()
             .into_iter()
             .flat_map(|list| list.partition_items())
-            .map(|item| match item.expr()?.unparen() {
-                ast::Expr::NameRef(name_ref) => self.name_ref_name(&name_ref),
-                _ => None,
-            })
+            .map(|item| self.name_ref_name(&item.expr()?.as_name_ref()?))
             .collect();
         let key = match columns {
             Some(columns) => PartitionKey::Columns(self.index.indexes.alloc_key(columns)),
@@ -16067,8 +16418,8 @@ impl Lowerer {
         }
     }
 
-    fn builtin_ty(&mut self, ty: BuiltinTy) -> Option<Ty> {
-        let name = self.intern(ty.name());
+    fn builtin_ty(&self, ty: BuiltinTy) -> Option<Ty> {
+        let name = self.index.names.lookup(ty.name())?;
         self.find_type_in(self.known.pg_catalog, name).map(Ty::Type)
     }
 
@@ -22052,6 +22403,12 @@ impl Lowerer {
                         self.push_error(column_ref.syntax(), error);
                         return;
                     }
+                    if let Some(ty) = ty
+                        && let Some(ty_node) = set_type.ty()
+                        && self.check_type_dependents(table, column, ty, ty_node.syntax())
+                    {
+                        return;
+                    }
                     self.set_table_column_type(table, column, column_type);
                     self.revalidate_foreign_keys(table, column, alter_column.syntax());
                     self.set_inherited_column_type(
@@ -22546,6 +22903,7 @@ impl Lowerer {
         let include = create_index
             .index_include_clause()
             .and_then(|include| include.partition_item_list());
+        let mut dependents: SmallVec<[TypeDependentKind; 4]> = smallvec![];
         for (list, is_key) in create_index
             .partition_item_list()
             .map(|list| (list, true))
@@ -22554,10 +22912,29 @@ impl Lowerer {
         {
             for item in list.partition_items() {
                 let op_class = item.op_class_ref();
-                if let Some(path) = op_class.as_ref().and_then(|op_class| op_class.path_ref()) {
-                    self.lower_operator_class_ref(&path, access_method, IfMissing::Error);
-                }
+                let operator_class = op_class
+                    .as_ref()
+                    .and_then(|op_class| op_class.path_ref())
+                    .and_then(|path| {
+                        self.lower_operator_class_ref(&path, access_method, IfMissing::Error)
+                    });
                 if let Some(expr) = item.expr() {
+                    if is_key {
+                        let column = expr
+                            .as_name_ref()
+                            .and_then(|name_ref| self.name_ref_name(&name_ref));
+                        match (column, access_method) {
+                            (Some(column), Some(access_method)) => {
+                                dependents.push(TypeDependentKind::Key {
+                                    column,
+                                    access_method,
+                                    operator_class,
+                                });
+                            }
+                            (Some(_), None) => {}
+                            (None, _) => dependents.push(TypeDependentKind::expr(expr.clone())),
+                        }
+                    }
                     let ty = self.lower_expr_in(ExprContext::IndexExpression, &expr);
                     if is_key
                         && op_class.is_none()
@@ -22571,6 +22948,7 @@ impl Lowerer {
         }
         if let Some(expr) = create_index.where_clause().and_then(|clause| clause.expr()) {
             self.lower_condition(ConditionKind::IndexPredicate, &expr);
+            dependents.push(TypeDependentKind::expr(expr));
         }
         self.scopes.pop();
         let columns = self.alloc_referenced_columns(refs);
@@ -22604,10 +22982,7 @@ impl Lowerer {
         {
             let columns: SmallVec<[Name; 4]> = items
                 .partition_items()
-                .filter_map(|item| match item.expr()?.unparen() {
-                    ast::Expr::NameRef(name_ref) => self.name_ref_name(&name_ref),
-                    _ => None,
-                })
+                .filter_map(|item| self.name_ref_name(&item.expr()?.as_name_ref()?))
                 .collect();
             self.check_partitioned_unique(table, &columns, UniqueKind::UniqueIndex, items.syntax());
         }
@@ -22686,6 +23061,14 @@ impl Lowerer {
             }
         }
         let created = self.index.indexes.range_from(start);
+        if let Some(table) = table
+            && !created.is_empty()
+        {
+            let object = TypeDependentObject::Index(created.start());
+            for kind in dependents {
+                self.dependencies.add_type_dependent(table, object, kind);
+            }
+        }
         self.depend_on_refs(refs, created, Object::Index);
         if recurse {
             for index in created {
@@ -24812,6 +25195,13 @@ impl Lowerer {
             None,
         );
         self.depend_on_refs(start, IdxRange::single(constraint), Object::Constraint);
+        if let Some(expr) = check.expr() {
+            self.dependencies.add_type_dependent(
+                table,
+                TypeDependentObject::Constraint(constraint),
+                TypeDependentKind::expr(expr),
+            );
+        }
     }
 
     fn lower_default_constraint(
@@ -25863,7 +26253,7 @@ impl Lowerer {
     }
 
     fn operator_result_type(
-        &mut self,
+        &self,
         operator: OperatorId,
         left: Option<ArgType>,
         right: Option<ArgType>,
@@ -26749,10 +27139,7 @@ impl Lowerer {
                 if item.collate().is_some() || item.op_class_ref().is_some() {
                     return None;
                 }
-                let ast::Expr::NameRef(name_ref) = item.expr()?.unparen() else {
-                    return None;
-                };
-                let name = self.name_ref_name(&name_ref)?;
+                let name = self.name_ref_name(&item.expr()?.as_name_ref()?)?;
                 self.columns_contain(table_columns.range, name)
                     .then_some(name)
             })
@@ -26841,7 +27228,7 @@ impl Lowerer {
     }
 
     fn check_whole_row_conflict_target(&mut self, target: Option<SourceId>, expr: &ast::Expr) {
-        let ast::Expr::NameRef(name_ref) = expr.unparen() else {
+        let Some(name_ref) = expr.as_name_ref() else {
             return;
         };
         if name_ref.sql_value_function().is_some() {
@@ -32557,7 +32944,7 @@ impl Lowerer {
             return Some(self.lower_row_field_base(&tuple));
         }
         if let ast::Expr::ParenExpr(_) = base
-            && let ast::Expr::NameRef(name_ref) = base.unparen()
+            && let Some(name_ref) = base.as_name_ref()
             && name_ref.sql_value_function().is_none()
         {
             let name = self.name_ref_name(&name_ref)?;

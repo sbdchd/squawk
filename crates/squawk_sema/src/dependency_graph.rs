@@ -2,6 +2,7 @@ use std::collections::hash_map::Entry;
 
 use rustc_hash::{FxHashMap, FxHashSet};
 use smallvec::SmallVec;
+use squawk_syntax::ast;
 
 use crate::column_exprs::ColumnExprId;
 use crate::interner::Name;
@@ -50,8 +51,48 @@ struct Dependency {
     referenced: Object,
 }
 
+#[derive(Clone, Copy)]
+pub(crate) enum TypeDependentObject {
+    Constraint(ConstraintId),
+    Index(IndexId),
+    Statistics(StatisticsId),
+}
+
+pub(crate) enum TypeDependentKind {
+    Expr {
+        expr: ast::Expr,
+        renames: SmallVec<[ColumnRename; 1]>,
+    },
+    Key {
+        column: Name,
+        access_method: AccessMethodId,
+        operator_class: Option<OperatorClassId>,
+    },
+}
+
+#[derive(Clone, Copy)]
+pub(crate) struct ColumnRename {
+    pub(crate) from: Name,
+    pub(crate) to: Name,
+}
+
+pub(crate) struct TypeDependent {
+    pub(crate) object: TypeDependentObject,
+    pub(crate) kind: TypeDependentKind,
+}
+
+impl TypeDependentKind {
+    pub(crate) fn expr(expr: ast::Expr) -> Self {
+        Self::Expr {
+            expr,
+            renames: SmallVec::new(),
+        }
+    }
+}
+
 #[derive(Default)]
 pub(crate) struct DependencyGraph {
+    type_dependents: FxHashMap<TableId, Vec<TypeDependent>>,
     edges: FxHashSet<Dependency>,
     by_referenced: FxHashMap<Object, SmallVec<[Object; 2]>>,
     moved_from: FxHashMap<Object, SmallVec<[Object; 1]>>,
@@ -60,6 +101,43 @@ pub(crate) struct DependencyGraph {
 }
 
 impl DependencyGraph {
+    pub(crate) fn add_type_dependent(
+        &mut self,
+        table: TableId,
+        object: TypeDependentObject,
+        kind: TypeDependentKind,
+    ) {
+        self.type_dependents
+            .entry(table)
+            .or_default()
+            .push(TypeDependent { object, kind });
+    }
+
+    pub(crate) fn type_dependents(&self, table: TableId) -> &[TypeDependent] {
+        self.type_dependents.get(&table).map_or(&[], Vec::as_slice)
+    }
+
+    pub(crate) fn rename_column(&mut self, table: TableId, from: Name, to: Name) {
+        let Some(dependents) = self.type_dependents.get_mut(&table) else {
+            return;
+        };
+        for dependent in dependents {
+            match &mut dependent.kind {
+                TypeDependentKind::Expr { renames, .. } => {
+                    match renames.iter_mut().find(|rename| rename.to == from) {
+                        Some(rename) => rename.to = to,
+                        None => renames.push(ColumnRename { from, to }),
+                    }
+                }
+                TypeDependentKind::Key { column, .. } => {
+                    if *column == from {
+                        *column = to;
+                    }
+                }
+            }
+        }
+    }
+
     pub(crate) fn add_dependency(&mut self, dependent: Object, referenced: Object) {
         if !self.edges.insert(Dependency {
             dependent,

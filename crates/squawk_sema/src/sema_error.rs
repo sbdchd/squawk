@@ -1126,6 +1126,12 @@ pub(crate) enum SemaError {
         column: Name,
         view: Name,
     },
+    AlterColumnTypeBreaksDependent {
+        column: Name,
+        ty: TyName,
+        dependent: TypeDependentName,
+        failure: TypeDependentFailure,
+    },
     GeneratedColumnUpdate {
         column: Name,
         identity: bool,
@@ -1361,6 +1367,42 @@ impl fmt::Display for ColumnListKind {
 pub(crate) enum DocumentTest {
     Is,
     IsNot,
+}
+
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub(crate) enum TypeDependentName {
+    Constraint(Name),
+    Index(Name),
+    Statistics(Name),
+}
+
+impl TypeDependentName {
+    fn display(self, names: &Interner) -> String {
+        match self {
+            TypeDependentName::Constraint(name) => {
+                format!("check constraint `{}`", names.resolve(name))
+            }
+            TypeDependentName::Index(name) => format!("index `{}`", names.resolve(name)),
+            TypeDependentName::Statistics(name) => {
+                format!("statistics object `{}`", names.resolve(name))
+            }
+        }
+    }
+}
+
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub(crate) enum TypeDependentFailure {
+    Operator {
+        name: Name,
+        left: TyName,
+        right: TyName,
+    },
+    NoDefaultOperatorClass {
+        access_method: Name,
+    },
+    OperatorClass {
+        class: Name,
+    },
 }
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
@@ -2095,6 +2137,7 @@ impl SemaError {
             | SemaError::AlterColumnTypeWithDependents { .. } => {
                 DiagnosticKind::DependentObjectsStillExist
             }
+            SemaError::AlterColumnTypeBreaksDependent { .. } => DiagnosticKind::TypeMismatch,
             SemaError::TruncateReferenced { .. } => DiagnosticKind::FeatureNotSupported,
             SemaError::RequiredBySystem { .. } => DiagnosticKind::RequiredBySystem,
             SemaError::AccessMethodKindMismatch { .. } => DiagnosticKind::AccessMethodKindMismatch,
@@ -3219,6 +3262,32 @@ impl SemaError {
                 names.resolve(dependent.name),
                 names.resolve(column)
             )),
+            SemaError::AlterColumnTypeBreaksDependent {
+                ty,
+                dependent,
+                failure,
+                ..
+            } => {
+                let dependent = dependent.display(names);
+                Cow::Owned(match failure {
+                    TypeDependentFailure::Operator { name, left, right } => format!(
+                        "{dependent} would need operator `{} {} {}`, which does not exist",
+                        message.ty(left),
+                        names.resolve(name),
+                        message.ty(right)
+                    ),
+                    TypeDependentFailure::NoDefaultOperatorClass { access_method } => format!(
+                        "{dependent} needs a default `{}` operator class, but type `{}` has none",
+                        names.resolve(access_method),
+                        message.ty(ty)
+                    ),
+                    TypeDependentFailure::OperatorClass { class } => format!(
+                        "operator class `{}` of {dependent} does not accept type `{}`",
+                        names.resolve(class),
+                        message.ty(ty)
+                    ),
+                })
+            }
             SemaError::AlterColumnTypeWithDependents { column, view } => Cow::Owned(format!(
                 "view `{}` depends on column `{}`",
                 names.resolve(view),
@@ -4282,6 +4351,12 @@ impl fmt::Display for ErrorMessage<'_> {
                 "cannot drop column `{}.{}` because other objects depend on it",
                 n(table),
                 n(column)
+            ),
+            SemaError::AlterColumnTypeBreaksDependent { column, ty, .. } => write!(
+                f,
+                "cannot change type of column `{}` to `{}`",
+                n(column),
+                self.ty(ty)
             ),
             SemaError::AlterColumnTypeWithDependents { column, .. } => write!(
                 f,

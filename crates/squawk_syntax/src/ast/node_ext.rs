@@ -409,10 +409,10 @@ impl ast::Expr {
     }
 
     pub fn as_name_ref(&self) -> Option<ast::NameRef> {
-        match self {
-            ast::Expr::NameRef(name_ref) => Some(name_ref.clone()),
-            _ => None,
-        }
+        let ast::Expr::NameRef(name_ref) = self.unparen() else {
+            return None;
+        };
+        Some(name_ref)
     }
 
     pub fn as_field_expr(&self) -> Option<ast::FieldExpr> {
@@ -3032,6 +3032,7 @@ fn name() {
 #[test]
 fn name_ref() {
     assert_snapshot!(extract_name_ref("select foo"), @"foo");
+    assert_snapshot!(extract_name_ref("select ((foo));"), @"foo");
     assert_snapshot!(extract_name_ref("select FOO"), @"foo");
     assert_snapshot!(extract_name_ref(r#"select "foo""#), @"foo");
     assert_snapshot!(extract_name_ref(r#"select "Foo""#), @"Foo");
@@ -3053,9 +3054,7 @@ fn name_ref() {
             .targets()
             .next()
             .unwrap();
-        let ast::Expr::NameRef(name_ref) = target.expr().unwrap() else {
-            unreachable!()
-        };
+        let name_ref = target.expr().unwrap().as_name_ref().unwrap();
         name_ref.text().into_owned()
     }
 }
