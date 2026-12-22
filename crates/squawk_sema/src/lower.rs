@@ -77,17 +77,17 @@ use crate::{
         Window, WindowClauses, WindowId,
     },
     sema_error::{
-        AmbiguousCandidates, ArgKeyword, ArgLabel, AssignmentCast, CandidateReason, CascadeEdit,
-        ColumnDefListReason, ColumnDependent, ColumnDependentKind, ColumnListKind, ColumnTypeName,
-        Comparison, CompoundOp, ConflictAction, ConflictRuleEvent, ConflictTargetKey,
-        DefaultChange, DirectArgs, DocumentTest, DomainConstraint, DropRelation, ErrorArg,
-        ErrorArgs, ErrorCandidate, ErrorCandidates, ErrorParam, ErrorReturnType, ForeignKeyPair,
-        GeneratedKind, IndexOwner, LenError, LenUnit, LockStrength, LockedSource, LockingConflict,
-        LookupKind, MismatchSource, MissingOpField, MissingOpType, NumericOverflow, ObjectKind,
-        OpClause, OpNeed, OpReplacement, OperandName, OrdinalityColumnDefListFix,
-        OutsideSearchPath, Quantifier, RowParens, SemaError, SetReturningConstruct, Similar,
-        SimilarColumn, SimilarType, TriggerFunctionKind, TruncateCascade, UniqueKind,
-        ViewColumnRename, ViewNotUpdatable, WindowClause,
+        AmbiguousCandidates, ArgKeyword, ArgLabel, AssignmentCast, AssignmentKind, CandidateReason,
+        CascadeEdit, ColumnDefListReason, ColumnDependent, ColumnDependentKind, ColumnListKind,
+        ColumnTypeName, Comparison, CompoundOp, ConflictAction, ConflictRuleEvent,
+        ConflictTargetKey, DefaultChange, DirectArgs, DocumentTest, DomainConstraint, DropRelation,
+        ErrorArg, ErrorArgs, ErrorCandidate, ErrorCandidates, ErrorParam, ErrorReturnType,
+        ForeignKeyPair, GeneratedKind, IndexOwner, LenError, LenUnit, LockStrength, LockedSource,
+        LockingConflict, LookupKind, MismatchSource, MissingOpField, MissingOpType,
+        NumericOverflow, ObjectKind, OpClause, OpNeed, OpReplacement, OperandName,
+        OrdinalityColumnDefListFix, OutsideSearchPath, Quantifier, RowParens, SemaError,
+        SetReturningConstruct, Similar, SimilarColumn, SimilarType, TriggerFunctionKind,
+        TruncateCascade, UniqueKind, ViewColumnRename, ViewNotUpdatable, WindowClause,
     },
     semantic_index::{ColumnsVersion, IndexData, NameVersion, ObjectName, ObjectNameVersion},
 };
@@ -774,7 +774,7 @@ struct Assignment {
     target: Ty,
     modifier: TypeModifier,
     value: ArgType,
-    default: bool,
+    kind: AssignmentKind,
 }
 
 struct ForeignKeyMismatch {
@@ -4462,10 +4462,13 @@ impl Lowerer {
         let (Some(table), Some(column)) = (table, column) else {
             return;
         };
-        if kind == ColumnExprKind::Default
-            && let Some(id) = self.find_table_column(table, column)
+        let assignment_kind = match kind {
+            ColumnExprKind::Default => AssignmentKind::Default,
+            ColumnExprKind::Generated { .. } => AssignmentKind::Generated,
+        };
+        if let Some(id) = self.find_table_column(table, column)
             && let Some(assignment) =
-                self.column_assignment(column, id, expr_arg_type(Some(expr), ty), true)
+                self.column_assignment(column, id, expr_arg_type(Some(expr), ty), assignment_kind)
             && !self.attach_empty_array_cast(assignment.target, expr)
             && !self.index.errors.any_since(errors)
         {
@@ -17970,7 +17973,8 @@ impl Lowerer {
         {
             for value in values {
                 if let Some((column, id)) = target_column(self, value.position)
-                    && let Some(assignment) = self.column_assignment(column, id, value.ty, false)
+                    && let Some(assignment) =
+                        self.column_assignment(column, id, value.ty, AssignmentKind::Value)
                 {
                     self.check_assignment(assignment, &value.expr);
                 }
@@ -17987,9 +17991,12 @@ impl Lowerer {
             };
             let ty = if insert_output_is_unknown_literal(source, position) {
                 if !self.stmt.keyed_outputs.contains(&id) && !resolves_unknowns_as_text(source) {
-                    if let Some(assignment) =
-                        self.column_assignment(column, target, ArgType::UnknownLiteral, false)
-                    {
+                    if let Some(assignment) = self.column_assignment(
+                        column,
+                        target,
+                        ArgType::UnknownLiteral,
+                        AssignmentKind::Value,
+                    ) {
                         self.check_insert_output_literals(assignment, source, position);
                     }
                     continue;
@@ -18002,7 +18009,7 @@ impl Lowerer {
                 continue;
             };
             let Some(assignment) =
-                self.column_assignment(column, target, ArgType::Known(ty), false)
+                self.column_assignment(column, target, ArgType::Known(ty), AssignmentKind::Value)
             else {
                 continue;
             };
@@ -18117,8 +18124,12 @@ impl Lowerer {
     ) {
         if let Some(column) = column
             && let Some(id) = self.find_table_column(table, column)
-            && let Some(assignment) =
-                self.column_assignment(column, id, expr_arg_type(Some(expr), ty), false)
+            && let Some(assignment) = self.column_assignment(
+                column,
+                id,
+                expr_arg_type(Some(expr), ty),
+                AssignmentKind::Value,
+            )
         {
             self.check_assignment(assignment, expr);
         }
@@ -18245,7 +18256,7 @@ impl Lowerer {
         column: Name,
         id: ColumnId,
         value: ArgType,
-        default: bool,
+        kind: AssignmentKind,
     ) -> Option<Assignment> {
         let target = &self.index.columns[id];
         Some(Assignment {
@@ -18253,7 +18264,7 @@ impl Lowerer {
             target: target.ty?,
             modifier: target.modifier,
             value,
-            default,
+            kind,
         })
     }
 
@@ -18318,7 +18329,7 @@ impl Lowerer {
             target,
             modifier,
             value,
-            default,
+            kind,
             ..
         } = assignment;
         if self.attach_empty_array_cast(target, expr) {
@@ -18331,8 +18342,9 @@ impl Lowerer {
             && let Some(literal) = unparen.as_literal()
         {
             self.check_unknown_literal(target, modifier, &literal);
-            if !default {
-                self.check_literal_length(target, modifier, &literal);
+            match kind {
+                AssignmentKind::Value => self.check_literal_length(target, modifier, &literal),
+                AssignmentKind::Default | AssignmentKind::Generated => {}
             }
         }
         let ArgType::Known(ty) = value else {
@@ -18352,7 +18364,7 @@ impl Lowerer {
         let Assignment {
             column,
             target,
-            default,
+            kind,
             ..
         } = assignment;
         let types = self.types();
@@ -18366,7 +18378,7 @@ impl Lowerer {
             column,
             column_ty: self.index.ty_name(target),
             expr_ty: self.index.ty_name(ty),
-            default,
+            kind,
             cast,
         };
         self.push_error(node, error);
@@ -18832,7 +18844,7 @@ impl Lowerer {
         }
         let column = self.intern(&column_target.name()?.text());
         let id = self.find_table_column(table, column)?;
-        self.column_assignment(column, id, value, false)
+        self.column_assignment(column, id, value, AssignmentKind::Value)
     }
 
     fn check_duplicate_assignment(

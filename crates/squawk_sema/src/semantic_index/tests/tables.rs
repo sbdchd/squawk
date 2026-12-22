@@ -1359,3 +1359,75 @@ truncate p5;
        ╰╴            +++++++
     ");
 }
+
+#[test]
+fn generated_column_type_mismatch() {
+    assert_snapshot!(check("
+create table g1 (
+  a int,
+  b int generated always as (a > 1) stored
+);
+create table g2 (
+  a int,
+  b int generated always as (a > 1) virtual
+);
+create table g3 (
+  a int,
+  b int generated always as ('1'::text) stored
+);
+create table g4 (
+  a int,
+  b bool generated always as ('x') stored
+);
+
+create table g5 (
+  a int,
+  b bigint generated always as (a * 2) stored
+);
+create table g6 (
+  a int,
+  b text generated always as (a > 1) stored
+);
+create table g7 (
+  a int,
+  b varchar(3) generated always as ('toolong') stored
+);
+"), @"
+    error: mismatched types for generation expression of column `b`
+      ╭▸ 
+    4 │   b int generated always as (a > 1) stored
+      │                              ━━━━━
+      │
+      ╰ note: expected `int4`, found `bool`
+    help: cast the expression to the column's type
+      ╭╴
+    4 │   b int generated always as ((a > 1)::int4) stored
+      ╰╴                             +     +++++++
+    error: mismatched types for generation expression of column `b`
+      ╭▸ 
+    8 │   b int generated always as (a > 1) virtual
+      │                              ━━━━━
+      │
+      ╰ note: expected `int4`, found `bool`
+    help: cast the expression to the column's type
+      ╭╴
+    8 │   b int generated always as ((a > 1)::int4) virtual
+      ╰╴                             +     +++++++
+    error: mismatched types for generation expression of column `b`
+       ╭▸ 
+    12 │   b int generated always as ('1'::text) stored
+       │                              ━━━━━━━━━
+       │
+       ╰ note: expected `int4`, found `text`
+    help: cast the expression to the column's type
+       ╭╴
+    12 │   b int generated always as ('1'::text::int4) stored
+       ╰╴                                      ++++++
+    error: invalid input value `x` for type `bool`
+       ╭▸ 
+    16 │   b bool generated always as ('x') stored
+       │                               ━━━
+       │
+       ╰ note: expected one of `true`, `false`, `yes`, `no`, `on`, `off`, `1`, or `0`
+    ");
+}

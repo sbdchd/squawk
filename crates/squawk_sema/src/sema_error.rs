@@ -203,6 +203,13 @@ pub(crate) struct AssignmentCast {
 }
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub(crate) enum AssignmentKind {
+    Value,
+    Default,
+    Generated,
+}
+
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub(crate) struct ForeignKeyPair {
     pub(crate) column: Name,
     pub(crate) referenced_column: Name,
@@ -1094,7 +1101,7 @@ pub(crate) enum SemaError {
         column: Name,
         column_ty: TyName,
         expr_ty: TyName,
-        default: bool,
+        kind: AssignmentKind,
         cast: Option<AssignmentCast>,
     },
     AlterColumnTypeWithoutUsing {
@@ -4172,12 +4179,14 @@ impl fmt::Display for ErrorMessage<'_> {
                 n(table),
                 n(column)
             ),
-            SemaError::AssignmentTypeMismatch {
-                column, default, ..
-            } => write!(
+            SemaError::AssignmentTypeMismatch { column, kind, .. } => write!(
                 f,
                 "mismatched types for {}column `{}`",
-                if default { "default of " } else { "" },
+                match kind {
+                    AssignmentKind::Value => "",
+                    AssignmentKind::Default => "default of ",
+                    AssignmentKind::Generated => "generation expression of ",
+                },
                 n(column)
             ),
             SemaError::OverlappingPartition {
