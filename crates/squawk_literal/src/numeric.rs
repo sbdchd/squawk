@@ -9,17 +9,17 @@ const NUMERIC_MAX_DECIMAL_DIGITS: u32 = 131_072;
 const NUMERIC_MAX_DECIMAL_BITS: u64 = 435_412;
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
-pub struct NumericTypmod {
+pub struct NumericTypeModifier {
     pub precision: i32,
     pub scale: i32,
 }
 
-impl NumericTypmod {
-    pub fn new(precision: i64, scale: i64) -> Option<NumericTypmod> {
+impl NumericTypeModifier {
+    pub fn new(precision: i64, scale: i64) -> Option<NumericTypeModifier> {
         if !(1..=1000).contains(&precision) || !(-1000..=1000).contains(&scale) {
             return None;
         }
-        Some(NumericTypmod {
+        Some(NumericTypeModifier {
             precision: i32::try_from(precision).ok()?,
             scale: i32::try_from(scale).ok()?,
         })
@@ -67,8 +67,11 @@ impl Decimal<'_> {
     }
 
     // see: https://github.com/postgres/postgres/blob/b82d69abf64fc0c2fc6fdd491d7cecb8244680c2/src/backend/utils/adt/numeric.c#L1229
-    fn check_typmod(&self, typmod: NumericTypmod) -> Result<(), NumericInputError> {
-        let scale = i64::from(typmod.scale);
+    fn check_type_modifier(
+        &self,
+        type_modifier: NumericTypeModifier,
+    ) -> Result<(), NumericInputError> {
+        let scale = i64::from(type_modifier.scale);
         let mut leading = None;
         let mut all_nines = true;
         let mut round_up = false;
@@ -90,7 +93,7 @@ impl Decimal<'_> {
             None if round_up => -scale,
             None => return Ok(()),
         };
-        if leading >= i64::from(typmod.max_digits()) {
+        if leading >= i64::from(type_modifier.max_digits()) {
             return Err(NumericInputError::FieldOverflow);
         }
         Ok(())
@@ -98,7 +101,10 @@ impl Decimal<'_> {
 }
 
 // see: https://github.com/postgres/postgres/blob/b82d69abf64fc0c2fc6fdd491d7cecb8244680c2/src/backend/utils/adt/numeric.c#L626
-pub fn check_numeric(text: &str, typmod: Option<NumericTypmod>) -> Result<(), NumericInputError> {
+pub fn check_numeric(
+    text: &str,
+    type_modifier: Option<NumericTypeModifier>,
+) -> Result<(), NumericInputError> {
     let text = text.trim_start_matches(is_whitespace).as_bytes();
     let unsigned = match text {
         [b'+' | b'-', rest @ ..] => rest,
@@ -121,7 +127,7 @@ pub fn check_numeric(text: &str, typmod: Option<NumericTypmod>) -> Result<(), Nu
         if !is_blank(rest) {
             return Err(NumericInputError::InvalidSyntax);
         }
-        if infinite && typmod.is_some() {
+        if infinite && type_modifier.is_some() {
             return Err(NumericInputError::InfiniteOverflow);
         }
         return Ok(());
@@ -149,12 +155,12 @@ pub fn check_numeric(text: &str, typmod: Option<NumericTypmod>) -> Result<(), Nu
                 buf = [0u8; 39];
                 decimal_from_u128(value, &mut buf)
             }
-            NonDecimal::Big(digits) => return check_big_integer(digits, radix, typmod),
+            NonDecimal::Big(digits) => return check_big_integer(digits, radix, type_modifier),
         }
     };
     decimal.check_format()?;
-    match typmod {
-        Some(typmod) => decimal.check_typmod(typmod),
+    match type_modifier {
+        Some(type_modifier) => decimal.check_type_modifier(type_modifier),
         None => Ok(()),
     }
 }
@@ -294,7 +300,7 @@ fn parse_non_decimal(
 fn check_big_integer(
     digits: &[u8],
     radix: u32,
-    typmod: Option<NumericTypmod>,
+    type_modifier: Option<NumericTypeModifier>,
 ) -> Result<(), NumericInputError> {
     let mut values = Vec::with_capacity(digits.len());
     values.extend(
@@ -313,13 +319,13 @@ fn check_big_integer(
     if overflows {
         return Err(NumericInputError::FormatOverflow);
     }
-    let Some(typmod) = typmod else {
+    let Some(type_modifier) = type_modifier else {
         return Ok(());
     };
-    let Ok(max_digits) = u32::try_from(typmod.max_digits()) else {
+    let Ok(max_digits) = u32::try_from(type_modifier.max_digits()) else {
         return Err(NumericInputError::FieldOverflow);
     };
-    let half = match u32::try_from(-typmod.scale - 1) {
+    let half = match u32::try_from(-type_modifier.scale - 1) {
         Ok(exponent) => BigUint::from(5u32) * ten.pow(exponent),
         Err(_) => BigUint::ZERO,
     };
@@ -357,15 +363,15 @@ mod tests {
     use num_bigint::BigUint;
 
     use super::{
-        NUMERIC_MAX_DECIMAL_BITS, NUMERIC_MAX_DECIMAL_DIGITS, NumericInputError, NumericTypmod,
-        check_numeric,
+        NUMERIC_MAX_DECIMAL_BITS, NUMERIC_MAX_DECIMAL_DIGITS, NumericInputError,
+        NumericTypeModifier, check_numeric,
     };
 
     #[test]
     fn check_numerics() {
         use NumericInputError::{FieldOverflow, FormatOverflow, InfiniteOverflow, InvalidSyntax};
 
-        let typmod = |precision, scale| NumericTypmod::new(precision, scale);
+        let modifier = |precision, scale| NumericTypeModifier::new(precision, scale);
 
         assert_eq!(check_numeric(" 1.5 ", None), Ok(()));
         assert_eq!(check_numeric("+.5", None), Ok(()));
@@ -395,29 +401,32 @@ mod tests {
 
         assert_eq!(check_numeric("1e131072", None), Err(FormatOverflow));
         assert_eq!(check_numeric("1e-16384", None), Err(FormatOverflow));
-        assert_eq!(check_numeric("0e-16384", typmod(5, 2)), Err(FormatOverflow));
+        assert_eq!(
+            check_numeric("0e-16384", modifier(5, 2)),
+            Err(FormatOverflow)
+        );
         assert_eq!(check_numeric("0e1073741824", None), Err(FormatOverflow));
 
-        assert_eq!(check_numeric("9.94", typmod(2, 1)), Ok(()));
-        assert_eq!(check_numeric("9.96", typmod(2, 1)), Err(FieldOverflow));
-        assert_eq!(check_numeric("0.006", typmod(2, 2)), Ok(()));
-        assert_eq!(check_numeric("0.995", typmod(2, 2)), Err(FieldOverflow));
-        assert_eq!(check_numeric("99949", typmod(3, -2)), Ok(()));
-        assert_eq!(check_numeric("99950", typmod(3, -2)), Err(FieldOverflow));
-        assert_eq!(check_numeric("0.0095", typmod(1, 3)), Err(FieldOverflow));
-        assert_eq!(check_numeric("5", typmod(1, -4)), Ok(()));
-        assert_eq!(check_numeric("0xFF", typmod(3, 0)), Ok(()));
-        assert_eq!(check_numeric("0xFF", typmod(2, 0)), Err(FieldOverflow));
-        assert_eq!(check_numeric("NaN", typmod(3, 1)), Ok(()));
+        assert_eq!(check_numeric("9.94", modifier(2, 1)), Ok(()));
+        assert_eq!(check_numeric("9.96", modifier(2, 1)), Err(FieldOverflow));
+        assert_eq!(check_numeric("0.006", modifier(2, 2)), Ok(()));
+        assert_eq!(check_numeric("0.995", modifier(2, 2)), Err(FieldOverflow));
+        assert_eq!(check_numeric("99949", modifier(3, -2)), Ok(()));
+        assert_eq!(check_numeric("99950", modifier(3, -2)), Err(FieldOverflow));
+        assert_eq!(check_numeric("0.0095", modifier(1, 3)), Err(FieldOverflow));
+        assert_eq!(check_numeric("5", modifier(1, -4)), Ok(()));
+        assert_eq!(check_numeric("0xFF", modifier(3, 0)), Ok(()));
+        assert_eq!(check_numeric("0xFF", modifier(2, 0)), Err(FieldOverflow));
+        assert_eq!(check_numeric("NaN", modifier(3, 1)), Ok(()));
         assert_eq!(
-            check_numeric("Infinity", typmod(3, 1)),
+            check_numeric("Infinity", modifier(3, 1)),
             Err(InfiniteOverflow)
         );
 
         let big = "0x1FFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFF";
         assert_eq!(check_numeric(big, None), Ok(()));
-        assert_eq!(check_numeric(big, typmod(39, 0)), Ok(()));
-        assert_eq!(check_numeric(big, typmod(3, 0)), Err(FieldOverflow));
+        assert_eq!(check_numeric(big, modifier(39, 0)), Ok(()));
+        assert_eq!(check_numeric(big, modifier(3, 0)), Err(FieldOverflow));
         assert_eq!(check_numeric(&format!("{big}z"), None), Err(InvalidSyntax));
         assert_eq!(
             check_numeric(&format!("0x{}", "F".repeat(108_800)), None),

@@ -175,7 +175,7 @@ impl TypeIndex {
     pub(crate) fn set_base(&mut self, id: TypeId, base: ColumnType) {
         let ty = self.local_mut(id);
         ty.base = base.ty;
-        ty.typmod = base.typmod;
+        ty.modifier = base.modifier;
         ty.collation = base.collation;
     }
 

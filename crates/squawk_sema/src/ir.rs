@@ -6,7 +6,7 @@ use squawk_syntax::{AstPtr, SyntaxNodePtr, ast, sql_body::SqlBody};
 use crate::arena::{IdxRange, LayeredArena};
 use crate::file::{InIrFile, IrFileId, IrFileRange};
 use crate::interner::Name;
-use squawk_literal::numeric::NumericTypmod;
+use squawk_literal::numeric::NumericTypeModifier;
 
 pub(crate) type QueryId = Idx<Query>;
 pub type ScopeId = Idx<Scope>;
@@ -733,30 +733,30 @@ impl From<ElementTy> for Ty {
 }
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
-pub(crate) enum Typmod {
+pub(crate) enum TypeModifier {
     Unknown,
     Unspecified,
-    Numeric(NumericTypmod),
+    Numeric(NumericTypeModifier),
     Length(i32),
     Precision(i32),
-    Interval(IntervalTypmod),
+    Interval(IntervalTypeModifier),
 }
 
-impl Typmod {
-    pub(crate) fn numeric(self) -> Option<NumericTypmod> {
+impl TypeModifier {
+    pub(crate) fn numeric(self) -> Option<NumericTypeModifier> {
         match self {
-            Typmod::Numeric(typmod) => Some(typmod),
-            Typmod::Unknown
-            | Typmod::Unspecified
-            | Typmod::Length(_)
-            | Typmod::Precision(_)
-            | Typmod::Interval(_) => None,
+            TypeModifier::Numeric(type_modifier) => Some(type_modifier),
+            TypeModifier::Unknown
+            | TypeModifier::Unspecified
+            | TypeModifier::Length(_)
+            | TypeModifier::Precision(_)
+            | TypeModifier::Interval(_) => None,
         }
     }
 }
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
-pub(crate) struct IntervalTypmod {
+pub(crate) struct IntervalTypeModifier {
     pub(crate) fields: Option<ast::IntervalFields>,
     pub(crate) precision: Option<i32>,
 }
@@ -771,24 +771,27 @@ pub(crate) enum ColumnCollation {
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub(crate) struct ColumnType {
     pub(crate) ty: Option<Ty>,
-    pub(crate) typmod: Typmod,
+    pub(crate) modifier: TypeModifier,
     pub(crate) collation: ColumnCollation,
 }
 
 impl ColumnType {
     pub(crate) fn common(ty: Option<Ty>, left: ColumnType, right: ColumnType) -> ColumnType {
-        let typmod = match ty {
+        let modifier = match ty {
             Some(ty)
                 if left.ty.is_some_and(|left| left != ty)
                     || right.ty.is_some_and(|right| right != ty) =>
             {
-                Typmod::Unspecified
+                TypeModifier::Unspecified
             }
-            Some(_) if left.typmod == right.typmod => left.typmod,
-            Some(_) if left.typmod != Typmod::Unknown && right.typmod != Typmod::Unknown => {
-                Typmod::Unspecified
+            Some(_) if left.modifier == right.modifier => left.modifier,
+            Some(_)
+                if left.modifier != TypeModifier::Unknown
+                    && right.modifier != TypeModifier::Unknown =>
+            {
+                TypeModifier::Unspecified
             }
-            Some(_) | None => Typmod::Unknown,
+            Some(_) | None => TypeModifier::Unknown,
         };
         let collation = if left.ty == ty && right.ty == ty && left.collation == right.collation {
             left.collation
@@ -797,7 +800,7 @@ impl ColumnType {
         };
         ColumnType {
             ty,
-            typmod,
+            modifier,
             collation,
         }
     }
@@ -813,7 +816,7 @@ pub struct Type {
     pub shell_name_ptr: Option<InIrFile<SyntaxNodePtr>>,
     pub columns: Option<Columns>,
     pub base: Option<Ty>,
-    pub(crate) typmod: Typmod,
+    pub(crate) modifier: TypeModifier,
     pub(crate) collation: ColumnCollation,
     pub(crate) element: Option<Ty>,
     pub subtype: Option<Ty>,
@@ -1047,7 +1050,7 @@ pub struct Column {
     pub name: Option<Name>,
     pub ptr: InIrFile<SyntaxNodePtr>,
     pub ty: Option<Ty>,
-    pub(crate) typmod: Typmod,
+    pub(crate) modifier: TypeModifier,
     pub(crate) collation: ColumnCollation,
     pub(crate) merge: Option<MergeId>,
 }
@@ -1056,7 +1059,7 @@ impl Column {
     pub(crate) fn column_type(&self) -> ColumnType {
         ColumnType {
             ty: self.ty,
-            typmod: self.typmod,
+            modifier: self.modifier,
             collation: self.collation,
         }
     }
@@ -1065,12 +1068,12 @@ impl Column {
         &mut self,
         ColumnType {
             ty,
-            typmod,
+            modifier,
             collation,
         }: ColumnType,
     ) {
         self.ty = ty;
-        self.typmod = typmod;
+        self.modifier = modifier;
         self.collation = collation;
     }
 }

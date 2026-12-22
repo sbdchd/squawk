@@ -45,7 +45,7 @@ use squawk_literal::float::{self, FloatInputError, FloatType};
 use squawk_literal::input_error::InputError;
 use squawk_literal::int::{self, IntInputError, IntType};
 use squawk_literal::json::{self, JsonInputError, JsonType};
-use squawk_literal::numeric::{self, NumericInputError, NumericTypmod};
+use squawk_literal::numeric::{self, NumericInputError, NumericTypeModifier};
 use squawk_literal::range::{self, Range, RangeBound, RangeEvent};
 use squawk_literal::uuid;
 use squawk_literal::value::Value;
@@ -61,9 +61,9 @@ use crate::{
         EventTrigger, EventTriggerId, Extension, ExtensionId, ForeignDataWrapper,
         ForeignDataWrapperId, Function, FunctionId, FunctionKind, GraphElement, GraphElementId,
         GraphElementKind, GraphLabel, GraphLabelId, GraphProperty, GraphPropertyId, IdentityKind,
-        Index, IndexId, IndexKey, IntervalTypmod, Item, ItemRange, JsonPath, JsonPathId, Language,
-        LanguageId, MemberKind, MemberOwner, Merge, Operand, Operands, Operator, OperatorClass,
-        OperatorClassId, OperatorFamily, OperatorFamilyId, OperatorFamilyMember,
+        Index, IndexId, IndexKey, IntervalTypeModifier, Item, ItemRange, JsonPath, JsonPathId,
+        Language, LanguageId, MemberKind, MemberOwner, Merge, Operand, Operands, Operator,
+        OperatorClass, OperatorClassId, OperatorFamily, OperatorFamilyId, OperatorFamilyMember,
         OperatorFamilyMemberId, OperatorId, Param, ParamId, ParamMode, Policy, PolicyId,
         PreparedStatement, PreparedStatementId, PreparedTransaction, PreparedTransactionId,
         Publication, PublicationId, Query, QueryId, QueryKind, RefId, Reference, ReferenceKind,
@@ -73,8 +73,8 @@ use crate::{
         Star, Statistics, StatisticsId, Subscript, Subscription, SubscriptionId, Substitution,
         SystemColumn, Table, TableId, TableKind, Tablespace, TablespaceId, TextSearch,
         TextSearchId, TextSearchKind, Transaction, TransactionId, Transform, TransformId,
-        TransformKey, Trigger, TriggerId, Ty, Type, TypeCategory, TypeId, TypeKind, Typmod, Window,
-        WindowClauses, WindowId,
+        TransformKey, Trigger, TriggerId, Ty, Type, TypeCategory, TypeId, TypeKind, TypeModifier,
+        Window, WindowClauses, WindowId,
     },
     sema_error::{
         AmbiguousCandidates, ArgKeyword, ArgLabel, AssignmentCast, CandidateReason, CascadeEdit,
@@ -308,7 +308,7 @@ enum LiteralTarget {
     Bool,
     Int(IntType),
     Float(FloatType),
-    Numeric(Option<NumericTypmod>),
+    Numeric(Option<NumericTypeModifier>),
     Uuid,
     Json(JsonType),
     Bit,
@@ -321,7 +321,7 @@ enum LiteralTarget {
     },
     Array {
         element: Ty,
-        typmod: Typmod,
+        modifier: TypeModifier,
         delimiter: char,
     },
 }
@@ -770,7 +770,7 @@ struct InsertValue {
 struct Assignment {
     column: Name,
     target: Ty,
-    typmod: Typmod,
+    modifier: TypeModifier,
     value: ArgType,
     default: bool,
 }
@@ -2880,7 +2880,7 @@ impl Lowerer {
                 name: Some(self.intern("last_value")),
                 ptr,
                 ty: int8,
-                typmod: Typmod::Unknown,
+                modifier: TypeModifier::Unknown,
                 collation: ColumnCollation::Unknown,
                 merge: None,
             },
@@ -2888,7 +2888,7 @@ impl Lowerer {
                 name: Some(self.intern("log_cnt")),
                 ptr,
                 ty: int8,
-                typmod: Typmod::Unknown,
+                modifier: TypeModifier::Unknown,
                 collation: ColumnCollation::Unknown,
                 merge: None,
             },
@@ -2896,7 +2896,7 @@ impl Lowerer {
                 name: Some(self.intern("is_called")),
                 ptr,
                 ty: bool,
-                typmod: Typmod::Unknown,
+                modifier: TypeModifier::Unknown,
                 collation: ColumnCollation::Unknown,
                 merge: None,
             },
@@ -3118,7 +3118,7 @@ impl Lowerer {
         let mut params = match param_list {
             Some(param_list) => self.alloc_params(Some(param_list)),
             None => FunctionParams {
-                params: self.alloc_basetype_param(attributes.as_ref()),
+                params: self.alloc_base_type_param(attributes.as_ref()),
                 aggregate_kind: None,
             },
         };
@@ -8932,7 +8932,7 @@ impl Lowerer {
                         name: Some(name),
                         ptr: this.ptr(name_node),
                         ty,
-                        typmod: Typmod::Unknown,
+                        modifier: TypeModifier::Unknown,
                         collation: ColumnCollation::Unknown,
                         merge: None,
                     });
@@ -9394,7 +9394,7 @@ impl Lowerer {
                 name: Some(name),
                 ptr: self.ptr(&node),
                 ty,
-                typmod: Typmod::Unknown,
+                modifier: TypeModifier::Unknown,
                 collation: ColumnCollation::Unknown,
                 merge: None,
             });
@@ -13442,11 +13442,11 @@ impl Lowerer {
                 );
                 return true;
             }
-            let typmod_changed = old_column.typmod != new_column.typmod
-                && old_column.typmod != Typmod::Unknown
-                && new_column.typmod != Typmod::Unknown;
+            let type_modifier_changed = old_column.modifier != new_column.modifier
+                && old_column.modifier != TypeModifier::Unknown
+                && new_column.modifier != TypeModifier::Unknown;
             if let (Some(old_ty), Some(new_ty)) = (old_column.ty, new_column.ty)
-                && (old_ty != new_ty || typmod_changed)
+                && (old_ty != new_ty || type_modifier_changed)
             {
                 self.push_error_ptr(
                     new_column.ptr,
@@ -13454,11 +13454,11 @@ impl Lowerer {
                         column: from,
                         from: ColumnTypeName {
                             ty: self.index.ty_name(old_ty),
-                            typmod: old_column.typmod,
+                            modifier: old_column.modifier,
                         },
                         to: ColumnTypeName {
                             ty: self.index.ty_name(new_ty),
-                            typmod: new_column.typmod,
+                            modifier: new_column.modifier,
                         },
                     },
                 );
@@ -13627,7 +13627,7 @@ impl Lowerer {
                     let ty = field.ty().and_then(|ty| self.lower_type(&ty));
                     let ColumnType {
                         ty,
-                        typmod,
+                        modifier,
                         collation,
                     } = self.column_type(ty, field.ty(), field.collate());
                     if let Some(name) = field.name() {
@@ -13635,7 +13635,7 @@ impl Lowerer {
                             name: Some(self.intern(&name.text())),
                             ptr: self.ptr(name.syntax()),
                             ty,
-                            typmod,
+                            modifier,
                             collation,
                             merge: None,
                         };
@@ -13946,7 +13946,7 @@ impl Lowerer {
                 shell_name_ptr: Some(ty.name_ptr),
                 columns,
                 base: None,
-                typmod: Typmod::Unspecified,
+                modifier: TypeModifier::Unspecified,
                 collation: ColumnCollation::Unknown,
                 element: None,
                 subtype: None,
@@ -14067,10 +14067,10 @@ impl Lowerer {
         label
     }
 
-    fn literal_target(&self, ty: Ty, typmod: Typmod) -> Option<LiteralTarget> {
+    fn literal_target(&self, ty: Ty, modifier: TypeModifier) -> Option<LiteralTarget> {
         let id = match self.index.base_type(ty)? {
             Ty::Type(id) => id,
-            Ty::Array(element) => return self.array_literal_target(element.into(), typmod),
+            Ty::Array(element) => return self.array_literal_target(element.into(), modifier),
             Ty::Table(_) | Ty::Cte(_) => return None,
         };
         let ty = &self.index.types[id];
@@ -14097,7 +14097,7 @@ impl Lowerer {
             "int8" => Some(LiteralTarget::Int(IntType::Int8)),
             "float4" => Some(LiteralTarget::Float(FloatType::Float4)),
             "float8" => Some(LiteralTarget::Float(FloatType::Float8)),
-            "numeric" => Some(LiteralTarget::Numeric(typmod.numeric())),
+            "numeric" => Some(LiteralTarget::Numeric(modifier.numeric())),
             "uuid" => Some(LiteralTarget::Uuid),
             "json" => Some(LiteralTarget::Json(JsonType::Json)),
             "jsonb" => Some(LiteralTarget::Json(JsonType::Jsonb)),
@@ -14107,35 +14107,35 @@ impl Lowerer {
         }
     }
 
-    fn array_literal_target(&self, element: Ty, typmod: Typmod) -> Option<LiteralTarget> {
+    fn array_literal_target(&self, element: Ty, modifier: TypeModifier) -> Option<LiteralTarget> {
         let delimiter = match self.index.base_type(element)? {
             Ty::Type(id) => self.index.types[id].delimiter,
             Ty::Table(_) | Ty::Cte(_) | Ty::Array(_) => ',',
         };
         Some(LiteralTarget::Array {
             element,
-            typmod,
+            modifier,
             delimiter,
         })
     }
 
-    fn lower_typmod(&self, ty: Ty, ast_ty: &ast::Type) -> Typmod {
+    fn lower_type_modifier(&self, ty: Ty, ast_ty: &ast::Type) -> TypeModifier {
         let (Ty::Type(id) | Ty::Array(ElementTy::Type(id))) = ty else {
-            return Typmod::Unspecified;
+            return TypeModifier::Unspecified;
         };
         let Some(ast_ty) = ast_ty.element_type() else {
-            return Typmod::Unknown;
+            return TypeModifier::Unknown;
         };
         let ty = &self.index.types[id];
         if ty.kind == TypeKind::Domain {
-            return Typmod::Unspecified;
+            return TypeModifier::Unspecified;
         }
         if ty.schema == self.known.pg_catalog {
-            builtin_typmod(self.index.names.resolve(ty.name), &ast_ty)
+            builtin_type_modifier(self.index.names.resolve(ty.name), &ast_ty)
         } else if ast_ty.arg_list().is_some() {
-            Typmod::Unknown
+            TypeModifier::Unknown
         } else {
-            Typmod::Unspecified
+            TypeModifier::Unspecified
         }
     }
 
@@ -14157,14 +14157,16 @@ impl Lowerer {
         let Some(ty) = ty else {
             return ColumnType {
                 ty,
-                typmod: Typmod::Unknown,
+                modifier: TypeModifier::Unknown,
                 collation: ColumnCollation::Unknown,
             };
         };
-        let typmod = ast_ty.map_or(Typmod::Unknown, |ast_ty| self.lower_typmod(ty, &ast_ty));
+        let modifier = ast_ty.map_or(TypeModifier::Unknown, |ast_ty| {
+            self.lower_type_modifier(ty, &ast_ty)
+        });
         ColumnType {
             ty: Some(ty),
-            typmod,
+            modifier,
             collation: explicit.unwrap_or_else(|| self.type_collation(ty)),
         }
     }
@@ -14211,15 +14213,23 @@ impl Lowerer {
         }
     }
 
-    fn check_unknown_literal(&mut self, target: Ty, typmod: Typmod, literal: &ast::Literal) {
+    fn check_unknown_literal(
+        &mut self,
+        target: Ty,
+        modifier: TypeModifier,
+        literal: &ast::Literal,
+    ) {
         self.record_literal_type(literal, target);
-        let typmod = match typmod {
-            Typmod::Unknown | Typmod::Unspecified => self.index.domain_typmod(target),
-            Typmod::Numeric(_) | Typmod::Length(_) | Typmod::Precision(_) | Typmod::Interval(_) => {
-                typmod
+        let modifier = match modifier {
+            TypeModifier::Unknown | TypeModifier::Unspecified => {
+                self.index.domain_type_modifier(target)
             }
+            TypeModifier::Numeric(_)
+            | TypeModifier::Length(_)
+            | TypeModifier::Precision(_)
+            | TypeModifier::Interval(_) => modifier,
         };
-        if let Some(target) = self.literal_target(target, typmod) {
+        if let Some(target) = self.literal_target(target, modifier) {
             self.lower_literal_value(target, literal);
         }
     }
@@ -14240,7 +14250,7 @@ impl Lowerer {
             if let ast::Expr::TupleExpr(tuple) = &expr {
                 self.check_row_literals(ty, tuple);
             } else if let Some(literal) = unknown_literal(&expr) {
-                self.check_unknown_literal(ty, column.typmod, &literal);
+                self.check_unknown_literal(ty, column.modifier, &literal);
             }
         }
     }
@@ -14276,8 +14286,8 @@ impl Lowerer {
             LiteralTarget::Bool => errors.extend(self.bool_text_error(text)),
             LiteralTarget::Int(ty) => errors.extend(self.int_text_error(ty, text)),
             LiteralTarget::Float(ty) => errors.extend(self.float_text_error(ty, text)),
-            LiteralTarget::Numeric(typmod) => {
-                errors.extend(self.numeric_text_error(typmod, text));
+            LiteralTarget::Numeric(modifier) => {
+                errors.extend(self.numeric_text_error(modifier, text));
             }
             LiteralTarget::Uuid => errors.extend(self.uuid_text_error(text)),
             LiteralTarget::Json(ty) => errors.extend(self.json_text_error(ty, text)),
@@ -14297,10 +14307,10 @@ impl Lowerer {
             }
             LiteralTarget::Array {
                 element,
-                typmod,
+                modifier,
                 delimiter,
             } => {
-                let target = self.literal_target(element, typmod);
+                let target = self.literal_target(element, modifier);
                 for event in array::parse_array(text, delimiter) {
                     match event {
                         ArrayEvent::Error(error) => errors.push(LiteralError::syntax(error)),
@@ -14329,10 +14339,10 @@ impl Lowerer {
 
     fn numeric_text_error(
         &mut self,
-        typmod: Option<NumericTypmod>,
+        modifier: Option<NumericTypeModifier>,
         text: &str,
     ) -> Option<LiteralError> {
-        let overflow = match (numeric::check_numeric(text, typmod), typmod) {
+        let overflow = match (numeric::check_numeric(text, modifier), modifier) {
             (Ok(()), _)
             | (Err(NumericInputError::FieldOverflow | NumericInputError::InfiniteOverflow), None) =>
             {
@@ -14345,11 +14355,11 @@ impl Lowerer {
                 }));
             }
             (Err(NumericInputError::FormatOverflow), _) => NumericOverflow::Format,
-            (Err(NumericInputError::FieldOverflow), Some(typmod)) => {
-                NumericOverflow::Typmod(typmod)
+            (Err(NumericInputError::FieldOverflow), Some(modifier)) => {
+                NumericOverflow::TypeModifier(modifier)
             }
-            (Err(NumericInputError::InfiniteOverflow), Some(typmod)) => {
-                NumericOverflow::Infinite(typmod)
+            (Err(NumericInputError::InfiniteOverflow), Some(modifier)) => {
+                NumericOverflow::Infinite(modifier)
             }
         };
         let value = self.intern(text);
@@ -14469,7 +14479,7 @@ impl Lowerer {
     }
 
     fn range_bound_target(&self, subtype: Option<Ty>) -> Option<LiteralTarget> {
-        self.literal_target(subtype?, Typmod::Unspecified)
+        self.literal_target(subtype?, TypeModifier::Unspecified)
     }
 
     fn range_event(
@@ -14571,7 +14581,7 @@ impl Lowerer {
     }
 
     fn lower_literal_comparison(&mut self, other: Ty, expr: &ast::Expr) {
-        let Some(target) = self.literal_target(other, Typmod::Unspecified) else {
+        let Some(target) = self.literal_target(other, TypeModifier::Unspecified) else {
             return;
         };
         match expr {
@@ -15084,7 +15094,7 @@ impl Lowerer {
             name: Some(name),
             ptr: self.ptr(name_node.syntax()),
             ty: ty.ty,
-            typmod: ty.typmod,
+            modifier: ty.modifier,
             collation: ty.collation,
             merge: None,
         });
@@ -15171,7 +15181,7 @@ impl Lowerer {
             name: Some(name),
             ptr: self.ptr(name_node.syntax()),
             ty: column_ty.ty,
-            typmod: column_ty.typmod,
+            modifier: column_ty.modifier,
             collation: column_ty.collation,
             merge: None,
         });
@@ -15560,7 +15570,7 @@ impl Lowerer {
                     name: Some(name),
                     ptr: ty.name_ptr,
                     ty: ty.base,
-                    typmod: Typmod::Unknown,
+                    modifier: TypeModifier::Unknown,
                     collation: ColumnCollation::Unknown,
                     merge: None,
                 };
@@ -15997,7 +16007,7 @@ impl Lowerer {
 
     fn check_unknown_literal_as(&mut self, expr: &ast::Expr, ty: Ty) {
         if let Some(literal) = unknown_literal(expr) {
-            self.check_unknown_literal(ty, Typmod::Unspecified, &literal);
+            self.check_unknown_literal(ty, TypeModifier::Unspecified, &literal);
         }
     }
 
@@ -16806,7 +16816,7 @@ impl Lowerer {
                         .name_ptr
                         .map_or(param.ptr, |ptr| ptr.syntax_node_ptr()),
                     ty: param.ty,
-                    typmod: Typmod::Unknown,
+                    modifier: TypeModifier::Unknown,
                     collation: ColumnCollation::Unknown,
                     merge: None,
                 }),
@@ -17197,20 +17207,20 @@ impl Lowerer {
             columns.range.iter().zip(overall.range.iter()).enumerate()
         {
             let Column {
-                ty, typmod, ptr, ..
+                ty, modifier, ptr, ..
             } = self.index.columns[column];
             let Column {
                 ty: overall,
-                typmod: overall_typmod,
+                modifier: overall_type_modifier,
                 ..
             } = self.index.columns[resolved];
             let (Some(ty), Some(overall)) = (ty, overall) else {
                 continue;
             };
-            let typmod_mismatch = typmod != overall_typmod
-                && typmod != Typmod::Unknown
-                && overall_typmod != Typmod::Unknown;
-            if (ty == overall && !typmod_mismatch)
+            let type_modifier_mismatch = modifier != overall_type_modifier
+                && modifier != TypeModifier::Unknown
+                && overall_type_modifier != TypeModifier::Unknown;
+            if (ty == overall && !type_modifier_mismatch)
                 || output_is_unknown_literal(non_recursive_node, position)
             {
                 continue;
@@ -17220,11 +17230,11 @@ impl Lowerer {
                 column: position + 1,
                 non_recursive: ColumnTypeName {
                     ty: self.index.ty_name(ty),
-                    typmod,
+                    modifier,
                 },
                 overall: ColumnTypeName {
                     ty: self.index.ty_name(overall),
-                    typmod: overall_typmod,
+                    modifier: overall_type_modifier,
                 },
             };
             match non_recursive_node.nth_output_expr(position) {
@@ -17496,7 +17506,7 @@ impl Lowerer {
                 name: Some(name),
                 ptr: self.ptr(expr.syntax()),
                 ty,
-                typmod: Typmod::Unknown,
+                modifier: TypeModifier::Unknown,
                 collation: ColumnCollation::Unknown,
                 merge: None,
             });
@@ -18170,20 +18180,23 @@ impl Lowerer {
         Some(Assignment {
             column,
             target: target.ty?,
-            typmod: target.typmod,
+            modifier: target.modifier,
             value,
             default,
         })
     }
 
-    fn check_lit_len(&mut self, target: Ty, typmod: Typmod, lit: &ast::Literal) {
-        let typmod = match typmod {
-            Typmod::Unknown | Typmod::Unspecified => self.index.domain_typmod(target),
-            Typmod::Numeric(_) | Typmod::Length(_) | Typmod::Precision(_) | Typmod::Interval(_) => {
-                typmod
+    fn check_literal_length(&mut self, target: Ty, modifier: TypeModifier, lit: &ast::Literal) {
+        let modifier = match modifier {
+            TypeModifier::Unknown | TypeModifier::Unspecified => {
+                self.index.domain_type_modifier(target)
             }
+            TypeModifier::Numeric(_)
+            | TypeModifier::Length(_)
+            | TypeModifier::Precision(_)
+            | TypeModifier::Interval(_) => modifier,
         };
-        let Typmod::Length(max) = typmod else {
+        let TypeModifier::Length(max) = modifier else {
             return;
         };
         let Ok(max) = usize::try_from(max) else {
@@ -18224,7 +18237,7 @@ impl Lowerer {
         };
         let ty = ColumnTypeName {
             ty: self.index.ty_name(base),
-            typmod,
+            modifier,
         };
         self.push_error(lit.syntax(), SemaError::ValueLen { ty, error });
     }
@@ -18233,7 +18246,7 @@ impl Lowerer {
         let Assignment {
             column,
             target,
-            typmod,
+            modifier,
             value,
             default,
         } = assignment;
@@ -18246,9 +18259,9 @@ impl Lowerer {
         } else if value == ArgType::UnknownLiteral
             && let Some(literal) = unparen.as_literal()
         {
-            self.check_unknown_literal(target, typmod, &literal);
+            self.check_unknown_literal(target, modifier, &literal);
             if !default {
-                self.check_lit_len(target, typmod, &literal);
+                self.check_literal_length(target, modifier, &literal);
             }
         }
         let ArgType::Known(ty) = value else {
@@ -18452,7 +18465,7 @@ impl Lowerer {
         match on_conflict.conflict_target() {
             Some(ast::ConflictTarget::ConflictOnIndex(on_index)) => {
                 if let Some(table) = checked {
-                    self.check_conflict_arbiter(table, &on_index);
+                    self.check_conflict_target(table, &on_index);
                 }
                 for item in on_index
                     .conflict_index_item_list()
@@ -20541,7 +20554,7 @@ impl Lowerer {
             name: Some(name),
             ptr,
             ty,
-            typmod: Typmod::Unknown,
+            modifier: TypeModifier::Unknown,
             collation: ColumnCollation::Unknown,
             merge: None,
         }));
@@ -20655,7 +20668,7 @@ impl Lowerer {
             name,
             ptr,
             ty: Some(ty),
-            typmod: Typmod::Unknown,
+            modifier: TypeModifier::Unknown,
             collation: ColumnCollation::Unknown,
             merge: None,
         });
@@ -20801,7 +20814,7 @@ impl Lowerer {
             name: Some(name),
             ptr: self.ptr(with_ordinality.syntax()),
             ty,
-            typmod: Typmod::Unknown,
+            modifier: TypeModifier::Unknown,
             collation: ColumnCollation::Unknown,
             merge: None,
         });
@@ -24907,9 +24920,9 @@ impl Lowerer {
         }
         if let ast::Expr::ParenExpr(paren) = rhs
             && let Some(query) = paren.select_variant()
-            && let Some(width) = sublink_width(op, lhs)
+            && let Some(width) = subquery_width(op, lhs)
         {
-            let query = self.lower_compared_sublink(query, width);
+            let query = self.lower_compared_subquery(query, width);
             let ty = self.single_column_type(query).filter(|_| width == 1);
             return expr_arg_type(Some(rhs), ty);
         }
@@ -24974,7 +24987,7 @@ impl Lowerer {
     }
 
     fn check_anon_record_literal(&mut self, expr: &ast::Expr, declared: Ty) -> bool {
-        if !self.types().is_record_pseudo(declared) {
+        if !self.types().is_record(declared) {
             return false;
         }
         let Some(literal) = unknown_literal(expr) else {
@@ -25188,7 +25201,7 @@ impl Lowerer {
             return fallback;
         };
         match self.index.operators[operator].left {
-            Operand::Ty(ty) if self.types().is_record_pseudo(ty) => known,
+            Operand::Ty(ty) if self.types().is_record(ty) => known,
             Operand::Ty(ty) if self.types().is_pseudo(ty) => {
                 known.and_then(|ty| self.index.base_type(ty))
             }
@@ -25280,7 +25293,7 @@ impl Lowerer {
             (Quantifier::All, all_fn.expr(), all_fn.select_variant())
         };
         if let Some(query) = query {
-            let query = self.lower_compared_sublink(query, width);
+            let query = self.lower_compared_subquery(query, width);
             return Some(
                 self.single_column_type(query)
                     .filter(|_| width == 1)
@@ -26296,7 +26309,7 @@ impl Lowerer {
             })
     }
 
-    fn check_conflict_arbiter(&mut self, table: TableId, on_index: &ast::ConflictOnIndex) {
+    fn check_conflict_target(&mut self, table: TableId, on_index: &ast::ConflictOnIndex) {
         if self.function.is_some() {
             return;
         }
@@ -27442,7 +27455,7 @@ impl Lowerer {
             let name = self.output_column_name(&column_name, &node, queries);
             let ColumnType {
                 mut ty,
-                typmod,
+                modifier,
                 collation,
             } = self.expr_column_type(ty, &expr, refs);
             if let Some(text) = text
@@ -27456,7 +27469,7 @@ impl Lowerer {
                     name,
                     ptr: self.ptr(&node),
                     ty,
-                    typmod,
+                    modifier,
                     collation,
                     merge: None,
                 },
@@ -27681,48 +27694,51 @@ impl Lowerer {
         let Some(ty) = ty else {
             return ColumnType {
                 ty,
-                typmod: Typmod::Unknown,
+                modifier: TypeModifier::Unknown,
                 collation: ColumnCollation::Unknown,
             };
         };
         ColumnType {
             ty: Some(ty),
-            typmod: self.expr_typmod(ty, expr, refs),
+            modifier: self.expr_type_modifier(ty, expr, refs),
             collation: self.expr_collation(ty, expr, refs),
         }
     }
 
-    fn expr_typmod(&self, ty: Ty, expr: &ast::Expr, refs: RefId) -> Typmod {
+    fn expr_type_modifier(&self, ty: Ty, expr: &ast::Expr, refs: RefId) -> TypeModifier {
         match expr.unparen() {
             ast::Expr::CastExpr(cast) => {
                 if cast.kind() == Some(ast::CastKind::Treat) {
-                    return Typmod::Unknown;
+                    return TypeModifier::Unknown;
                 }
                 if let Some(qualifier) = cast.interval_qualifier() {
-                    return interval_qualifier_typmod(&qualifier);
+                    return interval_qualifier_type_modifier(&qualifier);
                 }
-                cast.ty()
-                    .map_or(Typmod::Unknown, |cast_ty| self.lower_typmod(ty, &cast_ty))
+                cast.ty().map_or(TypeModifier::Unknown, |cast_ty| {
+                    self.lower_type_modifier(ty, &cast_ty)
+                })
             }
-            ast::Expr::Collate(collate) => collate
-                .expr()
-                .map_or(Typmod::Unknown, |expr| self.expr_typmod(ty, &expr, refs)),
+            ast::Expr::Collate(collate) => collate.expr().map_or(TypeModifier::Unknown, |expr| {
+                self.expr_type_modifier(ty, &expr, refs)
+            }),
             expr @ (ast::Expr::NameRef(_) | ast::Expr::FieldExpr(_)) => self
                 .expr_column(&expr, refs)
-                .map_or(Typmod::Unknown, |column| self.index.columns[column].typmod),
+                .map_or(TypeModifier::Unknown, |column| {
+                    self.index.columns[column].modifier
+                }),
             ast::Expr::Literal(literal) => {
                 if literal.positional_param_index().is_some() {
-                    Typmod::Unknown
+                    TypeModifier::Unknown
                 } else {
-                    Typmod::Unspecified
+                    TypeModifier::Unspecified
                 }
             }
             ast::Expr::CallExpr(call) => match self.called_function(&call, refs) {
-                Some(_) => Typmod::Unspecified,
-                None => Typmod::Unknown,
+                Some(_) => TypeModifier::Unspecified,
+                None => TypeModifier::Unknown,
             },
             ast::Expr::BinExpr(_) | ast::Expr::PrefixExpr(_) | ast::Expr::PostfixExpr(_) => {
-                Typmod::Unspecified
+                TypeModifier::Unspecified
             }
             ast::Expr::ArrayExpr(_)
             | ast::Expr::BetweenExpr(_)
@@ -27730,7 +27746,7 @@ impl Lowerer {
             | ast::Expr::IndexExpr(_)
             | ast::Expr::ParenExpr(_)
             | ast::Expr::SliceExpr(_)
-            | ast::Expr::TupleExpr(_) => Typmod::Unknown,
+            | ast::Expr::TupleExpr(_) => TypeModifier::Unknown,
         }
     }
 
@@ -28293,7 +28309,7 @@ impl Lowerer {
                     }
                 }
                 if let Some(query) = array.select_variant() {
-                    let query = self.lower_scalar_sublink(query);
+                    let query = self.lower_scalar_subquery(query);
                     element = element.or_else(|| {
                         let columns = self.index.queries[query].columns;
                         columns
@@ -28433,7 +28449,7 @@ impl Lowerer {
                         if self.check_anon_record_literal(expr, ty) {
                             *anonymous = true;
                         } else if !comparison && let Some(literal) = unknown_literal(expr) {
-                            self.check_unknown_literal(ty, Typmod::Unspecified, &literal);
+                            self.check_unknown_literal(ty, TypeModifier::Unspecified, &literal);
                         } else if let Some(literal) = expr.as_literal() {
                             self.record_literal_type(&literal, ty);
                         }
@@ -28583,10 +28599,10 @@ impl Lowerer {
                     .or_else(|| cast.expr().and_then(|expr| expr.as_literal()));
                 if let Some(ty) = ty {
                     if let Some(literal) = literal {
-                        let typmod = cast
-                            .ty()
-                            .map_or(Typmod::Unknown, |cast_ty| self.lower_typmod(ty, &cast_ty));
-                        self.check_unknown_literal(ty, typmod, &literal);
+                        let modifier = cast.ty().map_or(TypeModifier::Unknown, |cast_ty| {
+                            self.lower_type_modifier(ty, &cast_ty)
+                        });
+                        self.check_unknown_literal(ty, modifier, &literal);
                         self.lower_reg_literal(ty, &literal);
                     } else if let Some(ast::Expr::TupleExpr(tuple)) =
                         cast.expr().map(|expr| expr.unparen())
@@ -28635,7 +28651,7 @@ impl Lowerer {
             ast::Expr::ParenExpr(paren) => {
                 let ty = paren.expr().and_then(|expr| self.lower_expr(&expr));
                 if let Some(query) = paren.select_variant() {
-                    let query = self.lower_scalar_sublink(query);
+                    let query = self.lower_scalar_subquery(query);
                     return self.single_column_type(query);
                 }
                 return ty;
@@ -28868,18 +28884,18 @@ impl Lowerer {
                         {
                             return self.op_support_inner(element, need, visiting);
                         }
-                        if self.types().is_record_pseudo(input)
+                        if self.types().is_record(input)
                             && let Some(columns) = self.ty_columns(ty)
                         {
                             return self.columns_op_support(ty, columns, need, visiting);
                         }
-                        if self.types().is_range_pseudo(input)
+                        if self.types().is_any_range(input)
                             && let Ty::Type(id) = ty
                             && let Some(subtype) = self.index.types[id].subtype
                         {
                             return self.op_support_inner(subtype, need, visiting);
                         }
-                        if self.types().is_multirange_pseudo(input)
+                        if self.types().is_any_multirange(input)
                             && let Ty::Type(id) = ty
                             && let Some(range) = self.index.types[id].range
                         {
@@ -29245,7 +29261,7 @@ impl Lowerer {
     }
 
     fn range_offset_target(&self, ty: Ty) -> Option<LiteralTarget> {
-        match self.literal_target(ty, Typmod::Unspecified)? {
+        match self.literal_target(ty, TypeModifier::Unspecified)? {
             LiteralTarget::Int(ty) => Some(LiteralTarget::Int(ty)),
             LiteralTarget::Float(_) => Some(LiteralTarget::Float(FloatType::Float8)),
             LiteralTarget::Numeric(_) => Some(LiteralTarget::Numeric(None)),
@@ -29290,18 +29306,18 @@ impl Lowerer {
         }
         if let Some(all_fn) = call.all_fn() {
             self.lower_exprs(all_fn.expr());
-            self.lower_opt_sublink(all_fn.select_variant());
+            self.lower_opt_subquery_expr(all_fn.select_variant());
         }
         if let Some(any_fn) = call.any_fn() {
             self.lower_exprs(any_fn.expr());
-            self.lower_opt_sublink(any_fn.select_variant());
+            self.lower_opt_subquery_expr(any_fn.select_variant());
         }
         if let Some(some_fn) = call.some_fn() {
             self.lower_exprs(some_fn.expr());
-            self.lower_opt_sublink(some_fn.select_variant());
+            self.lower_opt_subquery_expr(some_fn.select_variant());
         }
         if let Some(exists_fn) = call.exists_fn() {
-            self.lower_opt_sublink(exists_fn.select_variant());
+            self.lower_opt_subquery_expr(exists_fn.select_variant());
             return Some(LoweredCall::typed(self.builtin_ty(BuiltinTy::Bool)));
         }
         if let Some(collation_for_fn) = call.collation_for_fn() {
@@ -29471,7 +29487,7 @@ impl Lowerer {
             }
             for format in json_array.json_select_formats() {
                 if let Some(query) = format.select_variant() {
-                    let query = self.lower_sublink(query);
+                    let query = self.lower_subquery_expr(query);
                     let ty = self.single_column_type(query);
                     has_jsonb |= ty.is_some_and(|ty| self.is_jsonb(ty));
                 }
@@ -29679,15 +29695,15 @@ impl Lowerer {
         }
     }
 
-    fn lower_opt_sublink(&mut self, query: Option<ast::SelectVariant>) {
+    fn lower_opt_subquery_expr(&mut self, query: Option<ast::SelectVariant>) {
         if let Some(query) = query {
-            self.lower_sublink(query);
+            self.lower_subquery_expr(query);
         }
     }
 
-    fn lower_scalar_sublink(&mut self, query: ast::SelectVariant) -> QueryId {
+    fn lower_scalar_subquery(&mut self, query: ast::SelectVariant) -> QueryId {
         let ptr = self.ptr(query.syntax());
-        let query = self.lower_sublink(query);
+        let query = self.lower_subquery_expr(query);
         let columns = self.index.queries[query].columns;
         if columns.complete && columns.range.len() != 1 {
             self.push_error_ptr(
@@ -29701,9 +29717,9 @@ impl Lowerer {
         query
     }
 
-    fn lower_compared_sublink(&mut self, query: ast::SelectVariant, width: usize) -> QueryId {
+    fn lower_compared_subquery(&mut self, query: ast::SelectVariant, width: usize) -> QueryId {
         let ptr = self.ptr(query.syntax());
-        let query = self.lower_sublink(query);
+        let query = self.lower_subquery_expr(query);
         let columns = self.index.queries[query].columns;
         if columns.complete && columns.range.len() != width {
             self.push_error_ptr(
@@ -29717,7 +29733,7 @@ impl Lowerer {
         query
     }
 
-    fn lower_sublink(&mut self, query: ast::SelectVariant) -> QueryId {
+    fn lower_subquery_expr(&mut self, query: ast::SelectVariant) -> QueryId {
         let context = self.expr_context;
         if context.disallows_subqueries() {
             self.push_error(query.syntax(), SemaError::MisplacedSubquery { context });
@@ -30147,7 +30163,7 @@ impl Lowerer {
                 && let Some(param) = param
                 && let Some(literal) = unknown_literal(&expr)
             {
-                self.check_unknown_literal(param, Typmod::Unspecified, &literal);
+                self.check_unknown_literal(param, TypeModifier::Unspecified, &literal);
             }
         }
     }
@@ -32218,7 +32234,7 @@ impl Lowerer {
                 name: Some(self.intern(&format!("f{}", columns.len() + 1))),
                 ptr: self.ptr(expr.syntax()),
                 ty,
-                typmod: Typmod::Unknown,
+                modifier: TypeModifier::Unknown,
                 collation: ColumnCollation::Unknown,
                 merge: None,
             });
@@ -32731,7 +32747,7 @@ impl Lowerer {
             name: Some(self.intern(&column_name.text())),
             ptr: self.ptr(column_name.syntax()),
             ty: None,
-            typmod: Typmod::Unknown,
+            modifier: TypeModifier::Unknown,
             collation: ColumnCollation::Unknown,
             merge: None,
         }
@@ -33027,7 +33043,7 @@ impl Lowerer {
                 shell_name_ptr: None,
                 columns: None,
                 base: None,
-                typmod: Typmod::Unspecified,
+                modifier: TypeModifier::Unspecified,
                 collation: ColumnCollation::Unknown,
                 element: None,
                 subtype: None,
@@ -33100,7 +33116,7 @@ impl Lowerer {
                 shell_name_ptr: None,
                 columns,
                 base: None,
-                typmod: Typmod::Unspecified,
+                modifier: TypeModifier::Unspecified,
                 collation: ColumnCollation::Unknown,
                 element: None,
                 subtype: None,
@@ -33431,7 +33447,10 @@ impl Lowerer {
         }
     }
 
-    fn alloc_basetype_param(&mut self, attributes: Option<&ast::AttributeList>) -> IdxRange<Param> {
+    fn alloc_base_type_param(
+        &mut self,
+        attributes: Option<&ast::AttributeList>,
+    ) -> IdxRange<Param> {
         let start = self.index.params.next_idx();
         let basetype = attributes
             .into_iter()
@@ -33482,7 +33501,7 @@ impl Lowerer {
             name: Some(self.intern(&column_ref.text())),
             ptr: self.ptr(column_ref.syntax()),
             ty,
-            typmod: Typmod::Unknown,
+            modifier: TypeModifier::Unknown,
             collation: ColumnCollation::Unknown,
             merge: None,
         };
@@ -34208,25 +34227,25 @@ fn operand_ty(arg: ArgType, declared: Operand) -> Option<Ty> {
     }
 }
 
-fn builtin_typmod(name: &str, ty: &ast::Type) -> Typmod {
+fn builtin_type_modifier(name: &str, ty: &ast::Type) -> TypeModifier {
     match ty {
         ast::Type::IntervalType(interval) => {
             if let Some(qualifier) = interval.interval_qualifier() {
-                return interval_qualifier_typmod(&qualifier);
+                return interval_qualifier_type_modifier(&qualifier);
             }
             return match interval.literal() {
                 Some(literal) => match precision_value(&literal) {
-                    Some(precision) => Typmod::Interval(IntervalTypmod {
+                    Some(precision) => TypeModifier::Interval(IntervalTypeModifier {
                         fields: None,
                         precision: Some(precision),
                     }),
-                    None => Typmod::Unknown,
+                    None => TypeModifier::Unknown,
                 },
-                None => Typmod::Unspecified,
+                None => TypeModifier::Unspecified,
             };
         }
-        ast::Type::TimeType(time) => return precision_typmod(time.literal()),
-        ast::Type::TimestampType(timestamp) => return precision_typmod(timestamp.literal()),
+        ast::Type::TimeType(time) => return precision_type_modifier(time.literal()),
+        ast::Type::TimestampType(timestamp) => return precision_type_modifier(timestamp.literal()),
         ast::Type::ArrayType(_)
         | ast::Type::BitType(_)
         | ast::Type::BitVaryingType(_)
@@ -34238,7 +34257,7 @@ fn builtin_typmod(name: &str, ty: &ast::Type) -> Typmod {
     }
     let Some(args) = ty.arg_list() else {
         return match ty {
-            ast::Type::BitType(_) | ast::Type::CharacterType(_) => Typmod::Length(1),
+            ast::Type::BitType(_) | ast::Type::CharacterType(_) => TypeModifier::Length(1),
             ast::Type::ArrayType(_)
             | ast::Type::BitVaryingType(_)
             | ast::Type::DoubleType(_)
@@ -34247,20 +34266,22 @@ fn builtin_typmod(name: &str, ty: &ast::Type) -> Typmod {
             | ast::Type::SetofType(_)
             | ast::Type::TimeType(_)
             | ast::Type::TimestampType(_)
-            | ast::Type::VarcharType(_) => Typmod::Unspecified,
+            | ast::Type::VarcharType(_) => TypeModifier::Unspecified,
         };
     };
     match name {
-        "float4" | "float8" => Typmod::Unspecified,
-        "numeric" => numeric_typmod(&args).map_or(Typmod::Unknown, Typmod::Numeric),
+        "float4" | "float8" => TypeModifier::Unspecified,
+        "numeric" => {
+            numeric_type_modifier(&args).map_or(TypeModifier::Unknown, TypeModifier::Numeric)
+        }
         "bit" | "bpchar" | "varbit" | "varchar" => single_arg(&args)
-            .and_then(|arg| i32::try_from(typmod_value(&arg)?).ok())
-            .map_or(Typmod::Unknown, Typmod::Length),
+            .and_then(|arg| i32::try_from(type_modifier_value(&arg)?).ok())
+            .map_or(TypeModifier::Unknown, TypeModifier::Length),
         "time" | "timetz" | "timestamp" | "timestamptz" => match single_arg(&args) {
-            Some(ast::Expr::Literal(literal)) => precision_typmod(Some(literal)),
-            Some(_) | None => Typmod::Unknown,
+            Some(ast::Expr::Literal(literal)) => precision_type_modifier(Some(literal)),
+            Some(_) | None => TypeModifier::Unknown,
         },
-        _ => Typmod::Unknown,
+        _ => TypeModifier::Unknown,
     }
 }
 
@@ -34270,10 +34291,12 @@ fn single_arg(args: &ast::ArgList) -> Option<ast::Expr> {
     args.next().is_none().then_some(expr)
 }
 
-fn precision_typmod(literal: Option<ast::Literal>) -> Typmod {
+fn precision_type_modifier(literal: Option<ast::Literal>) -> TypeModifier {
     match literal {
-        Some(literal) => precision_value(&literal).map_or(Typmod::Unknown, Typmod::Precision),
-        None => Typmod::Unspecified,
+        Some(literal) => {
+            precision_value(&literal).map_or(TypeModifier::Unknown, TypeModifier::Precision)
+        }
+        None => TypeModifier::Unspecified,
     }
 }
 
@@ -34283,7 +34306,7 @@ fn precision_value(literal: &ast::Literal) -> Option<i32> {
     Some(precision.min(MAX_PRECISION))
 }
 
-fn interval_qualifier_typmod(qualifier: &ast::IntervalQualifier) -> Typmod {
+fn interval_qualifier_type_modifier(qualifier: &ast::IntervalQualifier) -> TypeModifier {
     let precision = match qualifier {
         ast::IntervalQualifier::IntervalSecond(second) => second.literal(),
         ast::IntervalQualifier::IntervalDay(_)
@@ -34295,27 +34318,27 @@ fn interval_qualifier_typmod(qualifier: &ast::IntervalQualifier) -> Typmod {
     let precision = match precision {
         Some(literal) => match precision_value(&literal) {
             Some(precision) => Some(precision),
-            None => return Typmod::Unknown,
+            None => return TypeModifier::Unknown,
         },
         None => None,
     };
-    Typmod::Interval(IntervalTypmod {
+    TypeModifier::Interval(IntervalTypeModifier {
         fields: Some(qualifier.fields()),
         precision,
     })
 }
 
-fn numeric_typmod(args: &ast::ArgList) -> Option<NumericTypmod> {
+fn numeric_type_modifier(args: &ast::ArgList) -> Option<NumericTypeModifier> {
     let mut args = args.args();
-    let precision = typmod_value(&args.next()?.expr()?)?;
+    let precision = type_modifier_value(&args.next()?.expr()?)?;
     let scale = match args.next() {
-        Some(arg) => typmod_value(&arg.expr()?)?,
+        Some(arg) => type_modifier_value(&arg.expr()?)?,
         None => 0,
     };
     if args.next().is_some() {
         return None;
     }
-    NumericTypmod::new(precision, scale)
+    NumericTypeModifier::new(precision, scale)
 }
 
 fn negated_integer_type(value: u64) -> BuiltinTy {
@@ -34328,7 +34351,7 @@ fn negated_integer_type(value: u64) -> BuiltinTy {
     }
 }
 
-fn typmod_value(expr: &ast::Expr) -> Option<i64> {
+fn type_modifier_value(expr: &ast::Expr) -> Option<i64> {
     if let ast::Expr::PrefixExpr(prefix) = expr
         && let Some(ast::PrefixOp::Minus(_)) = prefix.op()
     {
@@ -34607,7 +34630,7 @@ fn member_number(literal: Option<&ast::Literal>) -> Option<u16> {
     u16::try_from(literal?.integer_value_u64()?).ok()
 }
 
-fn sublink_width(op: Option<&ast::BinOp>, lhs: Option<&ast::Expr>) -> Option<usize> {
+fn subquery_width(op: Option<&ast::BinOp>, lhs: Option<&ast::Expr>) -> Option<usize> {
     match op? {
         ast::BinOp::In(_) | ast::BinOp::NotIn(_) => {
             Some(lhs.and_then(|lhs| lhs.row_width()).unwrap_or(1))

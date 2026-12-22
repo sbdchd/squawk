@@ -224,10 +224,10 @@ pub(crate) enum Coercion {
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 enum CoercionPath {
-    Relabel,
+    Binary,
     Function,
-    ViaIo,
-    ArrayCoerce,
+    InOut,
+    Array,
     Missing,
     Unknown,
 }
@@ -1304,10 +1304,10 @@ impl<'a> TypeSystem<'a> {
             return Coercion::Yes;
         }
         match self.coercion_path(source, target, context) {
-            CoercionPath::Relabel
+            CoercionPath::Binary
             | CoercionPath::Function
-            | CoercionPath::ViaIo
-            | CoercionPath::ArrayCoerce => Coercion::Yes,
+            | CoercionPath::InOut
+            | CoercionPath::Array => Coercion::Yes,
             CoercionPath::Missing => Coercion::No,
             CoercionPath::Unknown => Coercion::Unknown,
         }
@@ -1318,8 +1318,8 @@ impl<'a> TypeSystem<'a> {
             return Coercion::No;
         }
         match self.coercion_path(source, target, CastContext::Explicit) {
-            CoercionPath::Relabel => Coercion::Yes,
-            CoercionPath::ViaIo => {
+            CoercionPath::Binary => Coercion::Yes,
+            CoercionPath::InOut => {
                 let composite_to_string = self.category(source) == Some(Category::Composite)
                     && self.category(target) == Some(Category::String);
                 if composite_to_string {
@@ -1328,9 +1328,7 @@ impl<'a> TypeSystem<'a> {
                     Coercion::Yes
                 }
             }
-            CoercionPath::Function | CoercionPath::ArrayCoerce | CoercionPath::Missing => {
-                Coercion::No
-            }
+            CoercionPath::Function | CoercionPath::Array | CoercionPath::Missing => Coercion::No,
             CoercionPath::Unknown => Coercion::Unknown,
         }
     }
@@ -1353,7 +1351,7 @@ impl<'a> TypeSystem<'a> {
 
     fn coercion_path(&self, source: Ty, target: Ty, context: CastContext) -> CoercionPath {
         if source == target {
-            return CoercionPath::Relabel;
+            return CoercionPath::Binary;
         }
         if self.is_internal(source) || self.is_internal(target) {
             return CoercionPath::Missing;
@@ -1367,7 +1365,7 @@ impl<'a> TypeSystem<'a> {
             return CoercionPath::Unknown;
         };
         if source == target {
-            return CoercionPath::Relabel;
+            return CoercionPath::Binary;
         }
         if let Some(cast) = self
             .index
@@ -1381,8 +1379,8 @@ impl<'a> TypeSystem<'a> {
             }
             return match cast.method {
                 CastMethod::Function => CoercionPath::Function,
-                CastMethod::Binary => CoercionPath::Relabel,
-                CastMethod::InOut => CoercionPath::ViaIo,
+                CastMethod::Binary => CoercionPath::Binary,
+                CastMethod::InOut => CoercionPath::InOut,
             };
         }
         if context == CastContext::Explicit
@@ -1398,10 +1396,10 @@ impl<'a> TypeSystem<'a> {
             )
         {
             match self.coercion_path(source_element, target_element, context) {
-                CoercionPath::Relabel
+                CoercionPath::Binary
                 | CoercionPath::Function
-                | CoercionPath::ViaIo
-                | CoercionPath::ArrayCoerce => return CoercionPath::ArrayCoerce,
+                | CoercionPath::InOut
+                | CoercionPath::Array => return CoercionPath::Array,
                 CoercionPath::Unknown => return CoercionPath::Unknown,
                 CoercionPath::Missing => {}
             }
@@ -1411,15 +1409,15 @@ impl<'a> TypeSystem<'a> {
         else {
             return CoercionPath::Unknown;
         };
-        let via_io = match context {
+        let in_out = match context {
             CastContext::Implicit => false,
             CastContext::Assignment => target_category == Category::String,
             CastContext::Explicit => {
                 target_category == Category::String || source_category == Category::String
             }
         };
-        if via_io {
-            CoercionPath::ViaIo
+        if in_out {
+            CoercionPath::InOut
         } else {
             CoercionPath::Missing
         }
@@ -2055,15 +2053,11 @@ impl<'a> TypeSystem<'a> {
         }
     }
 
-    pub(crate) fn is_record_pseudo(&self, ty: Ty) -> bool {
-        matches!(self.pseudo(ty), Some(Pseudo::Record))
-    }
-
-    pub(crate) fn is_range_pseudo(&self, ty: Ty) -> bool {
+    pub(crate) fn is_any_range(&self, ty: Ty) -> bool {
         matches!(self.pseudo(ty), Some(Pseudo::AnyRange))
     }
 
-    pub(crate) fn is_multirange_pseudo(&self, ty: Ty) -> bool {
+    pub(crate) fn is_any_multirange(&self, ty: Ty) -> bool {
         matches!(self.pseudo(ty), Some(Pseudo::AnyMultirange))
     }
 

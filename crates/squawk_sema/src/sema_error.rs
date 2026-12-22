@@ -5,8 +5,8 @@ use crate::arena::IdxRange;
 use crate::builtin_ty::BuiltinTy;
 use crate::interner::{Interner, Name};
 use crate::ir::{
-    AccessMethodKind, IntervalTypmod, ParamMode, ReferenceKind, Resolution, ReturnKind,
-    RoutineKind, TableKind, TextSearchKind, TypeKind, Typmod,
+    AccessMethodKind, IntervalTypeModifier, ParamMode, ReferenceKind, Resolution, ReturnKind,
+    RoutineKind, TableKind, TextSearchKind, TypeKind, TypeModifier,
 };
 use squawk_diagnostics::{Edit, Fix};
 use squawk_rowan::{TextRange, TextSize};
@@ -21,7 +21,7 @@ use squawk_literal::float::FloatType;
 use squawk_literal::input_error::InputErrorKind;
 use squawk_literal::int::IntType;
 use squawk_literal::json::JsonType;
-use squawk_literal::numeric::NumericTypmod;
+use squawk_literal::numeric::NumericTypeModifier;
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub(crate) struct SimilarColumn {
@@ -60,7 +60,7 @@ pub(crate) struct TyName {
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub(crate) struct ColumnTypeName {
     pub(crate) ty: TyName,
-    pub(crate) typmod: Typmod,
+    pub(crate) modifier: TypeModifier,
 }
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
@@ -375,8 +375,8 @@ impl ObjectKind {
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub(crate) enum NumericOverflow {
     Format,
-    Typmod(NumericTypmod),
-    Infinite(NumericTypmod),
+    TypeModifier(NumericTypeModifier),
+    Infinite(NumericTypeModifier),
 }
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
@@ -3160,24 +3160,24 @@ impl SemaError {
                 Cow::Owned(format!("expected an array, found `{}`", message.ty(found)))
             }
             SemaError::NumericValueOutOfRange {
-                overflow: NumericOverflow::Typmod(typmod),
+                overflow: NumericOverflow::TypeModifier(type_modifier),
                 ..
             } => {
-                let bound = match typmod.max_digits() {
+                let bound = match type_modifier.max_digits() {
                     0 => "1".to_owned(),
                     digits => format!("10^{digits}"),
                 };
                 Cow::Owned(format!(
                     "a field with precision {} and scale {} must round to an absolute value less than `{bound}`",
-                    typmod.precision, typmod.scale
+                    type_modifier.precision, type_modifier.scale
                 ))
             }
             SemaError::NumericValueOutOfRange {
-                overflow: NumericOverflow::Infinite(typmod),
+                overflow: NumericOverflow::Infinite(type_modifier),
                 ..
             } => Cow::Owned(format!(
                 "a field with precision {} and scale {} cannot hold an infinite value",
-                typmod.precision, typmod.scale
+                type_modifier.precision, type_modifier.scale
             )),
             SemaError::DropColumnWithDependents {
                 column, dependent, ..
@@ -3351,16 +3351,18 @@ impl ErrorMessage<'_> {
         })
     }
 
-    fn column_ty(&self, ColumnTypeName { ty, typmod }: ColumnTypeName) -> impl fmt::Display + '_ {
+    fn column_ty(&self, ColumnTypeName { ty, modifier }: ColumnTypeName) -> impl fmt::Display + '_ {
         fmt::from_fn(move |f| {
             f.write_str(self.names.resolve(ty.name))?;
-            match typmod {
-                Typmod::Unknown | Typmod::Unspecified => {}
-                Typmod::Numeric(NumericTypmod { precision, scale }) => {
+            match modifier {
+                TypeModifier::Unknown | TypeModifier::Unspecified => {}
+                TypeModifier::Numeric(NumericTypeModifier { precision, scale }) => {
                     write!(f, "({precision}, {scale})")?;
                 }
-                Typmod::Length(value) | Typmod::Precision(value) => write!(f, "({value})")?,
-                Typmod::Interval(IntervalTypmod { fields, precision }) => {
+                TypeModifier::Length(value) | TypeModifier::Precision(value) => {
+                    write!(f, "({value})")?;
+                }
+                TypeModifier::Interval(IntervalTypeModifier { fields, precision }) => {
                     if let Some(fields) = fields {
                         write!(f, " {}", fields.label())?;
                     }
@@ -4469,8 +4471,8 @@ impl fmt::Display for ErrorMessage<'_> {
             SemaError::NumericValueOutOfRange {
                 value,
                 overflow:
-                    NumericOverflow::Typmod(NumericTypmod { precision, scale })
-                    | NumericOverflow::Infinite(NumericTypmod { precision, scale }),
+                    NumericOverflow::TypeModifier(NumericTypeModifier { precision, scale })
+                    | NumericOverflow::Infinite(NumericTypeModifier { precision, scale }),
             } => write!(
                 f,
                 "value `{}` is out of range for type `numeric({precision}, {scale})`",
