@@ -826,3 +826,84 @@ select 1::int4::text::void;
       ╰ help: cast the literal to the composite type
     ");
 }
+
+#[test]
+fn pseudo_type_input() {
+    assert_snapshot!(check("
+select null::trigger;
+select 'x'::event_trigger;
+select null::language_handler;
+select '{1}'::anyarray;
+select 'x'::anyrange;
+select '[1,2]'::anycompatiblerange;
+select 'x'::pg_ddl_command;
+select null::internal;
+select 'x'::anyenum;
+select 1::trigger;
+select 1::anyarray;
+select 1::anyenum;
+select 1::pg_ddl_command;
+
+select null::anyarray;
+select null::anyelement;
+select 'x'::anyelement;
+select null::anyrange;
+select 'x'::anycompatible;
+select array[1]::anyarray;
+select int4range(1, 2)::anyrange;
+select 1::anyelement;
+"), @"
+    error: cannot accept a value of type `trigger`
+      ╭▸ 
+    2 │ select null::trigger;
+      ╰╴       ━━━━
+    error: cannot accept a value of type `event_trigger`
+      ╭▸ 
+    3 │ select 'x'::event_trigger;
+      ╰╴       ━━━
+    error: cannot accept a value of type `language_handler`
+      ╭▸ 
+    4 │ select null::language_handler;
+      ╰╴       ━━━━
+    error: cannot accept a value of type `anyarray`
+      ╭▸ 
+    5 │ select '{1}'::anyarray;
+      ╰╴       ━━━━━
+    error: cannot accept a value of type `anyrange`
+      ╭▸ 
+    6 │ select 'x'::anyrange;
+      ╰╴       ━━━
+    error: cannot accept a value of type `anycompatiblerange`
+      ╭▸ 
+    7 │ select '[1,2]'::anycompatiblerange;
+      ╰╴       ━━━━━━━
+    error: cannot accept a value of type `pg_ddl_command`
+      ╭▸ 
+    8 │ select 'x'::pg_ddl_command;
+      ╰╴       ━━━
+    error: cannot cast type `unknown` to type `internal`
+      ╭▸ 
+    9 │ select null::internal;
+      ╰╴       ━━━━
+    error: cannot cast type `unknown` to type `anyenum`
+       ╭▸ 
+    10 │ select 'x'::anyenum;
+       ╰╴       ━━━
+    error: cannot cast type `int4` to type `trigger`
+       ╭▸ 
+    11 │ select 1::trigger;
+       ╰╴       ━━━━━━━━━━
+    error: cannot cast type `int4` to type `anyarray`
+       ╭▸ 
+    12 │ select 1::anyarray;
+       ╰╴       ━━━━━━━━━━━
+    error: cannot cast type `int4` to type `anyenum`
+       ╭▸ 
+    13 │ select 1::anyenum;
+       ╰╴       ━━━━━━━━━━
+    error: cannot cast type `int4` to type `pg_ddl_command`
+       ╭▸ 
+    14 │ select 1::pg_ddl_command;
+       ╰╴       ━━━━━━━━━━━━━━━━━
+    ");
+}

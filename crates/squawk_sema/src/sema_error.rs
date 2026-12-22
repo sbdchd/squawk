@@ -938,6 +938,9 @@ pub(crate) enum SemaError {
     XmlserializeResultType {
         ty: TyName,
     },
+    PseudoTypeInput {
+        ty: TyName,
+    },
     ParamTypeMismatch {
         param: Name,
         first: TyName,
@@ -2277,6 +2280,7 @@ impl SemaError {
             | SemaError::UndeterminedPolymorphicType { .. }
             | SemaError::ParamTypeMismatch { .. }
             | SemaError::XmlserializeResultType { .. }
+            | SemaError::PseudoTypeInput { .. }
             | SemaError::UndeterminedParamType { .. }
             | SemaError::PolymorphicDefaultTypeMismatch { .. } => DiagnosticKind::TypeMismatch,
             SemaError::NoDefaultOperatorClass { .. } => DiagnosticKind::MissingDefaultOperatorClass,
@@ -4882,6 +4886,9 @@ impl fmt::Display for ErrorMessage<'_> {
             }
             SemaError::UndeterminedPolymorphicType { pseudo } => {
                 write!(f, "cannot infer type for `{}`", self.ty(pseudo))
+            }
+            SemaError::PseudoTypeInput { ty } => {
+                write!(f, "cannot accept a value of type `{}`", self.ty(ty))
             }
             SemaError::XmlserializeResultType { ty } => {
                 write!(

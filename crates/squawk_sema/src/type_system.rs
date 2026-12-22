@@ -258,6 +258,14 @@ enum Match {
 }
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub(crate) enum PseudoInput {
+    Accepted,
+    RejectsLiterals,
+    RejectsAll,
+    NoUnknownCast,
+}
+
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
 enum Pseudo {
     Any,
     AnyElement,
@@ -1965,6 +1973,67 @@ impl<'a> TypeSystem<'a> {
             "record" => Pseudo::Record,
             _ => return None,
         })
+    }
+
+    pub(crate) fn pseudo_input(&self, ty: Ty) -> PseudoInput {
+        if let Some(pseudo) = self.pseudo(ty) {
+            return match pseudo {
+                Pseudo::AnyArray
+                | Pseudo::AnyRange
+                | Pseudo::AnyMultirange
+                | Pseudo::AnyCompatibleArray
+                | Pseudo::AnyCompatibleRange
+                | Pseudo::AnyCompatibleMultirange => PseudoInput::RejectsLiterals,
+                Pseudo::AnyEnum => PseudoInput::NoUnknownCast,
+                Pseudo::Any
+                | Pseudo::AnyElement
+                | Pseudo::AnyNonArray
+                | Pseudo::AnyCompatible
+                | Pseudo::AnyCompatibleNonArray
+                | Pseudo::Record => PseudoInput::Accepted,
+            };
+        }
+        let Ty::Type(id) = ty else {
+            return PseudoInput::Accepted;
+        };
+        if self.index.types[id].category != Some(Category::Pseudo) {
+            return PseudoInput::Accepted;
+        }
+        match self.builtin_name(ty) {
+            Some(
+                "trigger" | "event_trigger" | "language_handler" | "fdw_handler"
+                | "index_am_handler" | "tsm_handler" | "table_am_handler",
+            ) => PseudoInput::RejectsAll,
+            Some("pg_ddl_command") => PseudoInput::RejectsLiterals,
+            Some("internal") => PseudoInput::NoUnknownCast,
+            _ => PseudoInput::Accepted,
+        }
+    }
+
+    pub(crate) fn rejects_polymorphic_cast(&self, source: Ty, target: Ty) -> bool {
+        let Some(pseudo) = self.pseudo(target) else {
+            return false;
+        };
+        if self.pseudo(source).is_some() {
+            return false;
+        }
+        let base_kind = || {
+            self.index
+                .base_type(source)
+                .and_then(|base| self.type_kind(base))
+        };
+        match pseudo {
+            Pseudo::AnyArray | Pseudo::AnyCompatibleArray => !self.is_array(source),
+            Pseudo::AnyNonArray | Pseudo::AnyCompatibleNonArray => self.is_array(source),
+            Pseudo::AnyEnum => !self.is_enum(source),
+            Pseudo::AnyRange | Pseudo::AnyCompatibleRange => {
+                base_kind().is_some_and(|kind| kind != TypeKind::Range)
+            }
+            Pseudo::AnyMultirange | Pseudo::AnyCompatibleMultirange => {
+                base_kind().is_some_and(|kind| kind != TypeKind::Multirange)
+            }
+            Pseudo::Any | Pseudo::AnyElement | Pseudo::AnyCompatible | Pseudo::Record => false,
+        }
     }
 
     fn is_internal(&self, ty: Ty) -> bool {

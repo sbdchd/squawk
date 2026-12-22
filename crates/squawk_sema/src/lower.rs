@@ -100,7 +100,7 @@ use crate::{
     type_system::{
         ArgCount, ArgMismatch, ArgType, BuiltinTypes, CallArg, CallMismatch, Coercion,
         CommonMismatch, CommonType, CommonTypeResult, MissingParam, PolymorphicConstraint,
-        TypeMismatch, TypeSystem,
+        PseudoInput, TypeMismatch, TypeSystem,
     },
 };
 
@@ -18715,6 +18715,31 @@ impl Lowerer {
         }
     }
 
+    fn check_pseudo_type_input(&mut self, target: Ty, literal: &ast::Literal) -> bool {
+        let null = literal.is_null();
+        if !null && !ast::Expr::Literal(literal.clone()).is_unknown_literal() {
+            return false;
+        }
+        let error = match self.types().pseudo_input(target) {
+            PseudoInput::Accepted => return false,
+            PseudoInput::RejectsLiterals if null => return false,
+            PseudoInput::RejectsLiterals | PseudoInput::RejectsAll => SemaError::PseudoTypeInput {
+                ty: self.index.ty_name(target),
+            },
+            PseudoInput::NoUnknownCast => {
+                let Some(unknown) = self.builtin_ty(BuiltinTy::Unknown) else {
+                    return false;
+                };
+                SemaError::CannotCast {
+                    source: self.index.ty_name(unknown),
+                    target: self.index.ty_name(target),
+                }
+            }
+        };
+        self.push_error(literal.syntax(), error);
+        true
+    }
+
     fn check_explicit_cast(&mut self, source: Ty, target: Ty, node: &SyntaxNode) {
         self.check_cast(source, target, node, CastContext::Explicit);
     }
@@ -18724,7 +18749,10 @@ impl Lowerer {
             && !self.types().is_pseudo(source)
             && self.ty_columns(source).is_none();
         let coercion = self.types().coercion(source, target, context);
-        if coercion == Coercion::No || scalar_to_record {
+        if coercion == Coercion::No
+            || scalar_to_record
+            || self.types().rejects_polymorphic_cast(source, target)
+        {
             let error = SemaError::CannotCast {
                 source: self.index.ty_name(source),
                 target: self.index.ty_name(target),
@@ -29462,6 +29490,7 @@ impl Lowerer {
                     .or_else(|| cast.expr().and_then(|expr| expr.as_literal()));
                 if let Some(ty) = ty {
                     if let Some(literal) = literal
+                        && !self.check_pseudo_type_input(ty, &literal)
                         && !self.check_anon_record_literal(&ast::Expr::Literal(literal.clone()), ty)
                     {
                         let modifier = cast.ty().map_or(TypeModifier::Unknown, |cast_ty| {
