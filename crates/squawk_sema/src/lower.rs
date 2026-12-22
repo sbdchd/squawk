@@ -10829,7 +10829,7 @@ impl Lowerer {
         let text = op.operator_text();
         let name = self.intern(&text);
         if self
-            .find_operator(Some(schema), name, left, right)
+            .find_operator_with_operands(Some(schema), name, left, right)
             .is_some()
         {
             self.report_duplicate(ObjectKind::Operator, op.syntax(), name);
@@ -10902,7 +10902,7 @@ impl Lowerer {
             return;
         }
         if self
-            .find_operator(Some(schema), name, left, right)
+            .find_operator_with_operands(Some(schema), name, left, right)
             .is_some()
         {
             let error = SemaError::DuplicateInSchema {
@@ -11137,7 +11137,7 @@ impl Lowerer {
         if_missing: IfMissing,
     ) -> Option<OperatorId> {
         let name = self.intern(text);
-        let id = self.find_operator(schema, name, left, right);
+        let id = self.find_operator_with_operands(schema, name, left, right);
         let resolution = match id {
             Some(id) => Resolution::Operator(id),
             None => match if_missing {
@@ -11174,7 +11174,7 @@ impl Lowerer {
         id
     }
 
-    fn find_operator(
+    fn find_operator_with_operands(
         &self,
         schema: Option<Name>,
         name: Name,
@@ -11193,7 +11193,7 @@ impl Lowerer {
             })
     }
 
-    fn select_operator(
+    fn find_operator(
         &self,
         schema: Option<Name>,
         name: Name,
@@ -11201,7 +11201,7 @@ impl Lowerer {
         right: Option<ArgType>,
     ) -> Resolution {
         self.types()
-            .select_operator(self.operator_candidates(schema, name), left, right)
+            .resolve_operator(self.operator_candidates(schema, name), left, right)
     }
 
     fn tied_operators(
@@ -17325,7 +17325,7 @@ impl Lowerer {
         rhs_node: &ast::SelectVariant,
         position: usize,
     ) -> Ty {
-        match self.types().select_common_type_or_mismatch(left, right) {
+        match self.types().resolve_common_type(left, right) {
             CommonTypeResult::Found(ty) => ty,
             CommonTypeResult::Unknown => left,
             CommonTypeResult::Mismatch => {
@@ -24766,7 +24766,7 @@ impl Lowerer {
         let text = op.operator_text();
         let name = self.intern(&text);
         let operand = Some(ty.map_or(ArgType::Untyped, ArgType::Known));
-        let resolution = self.select_operator(schema, name, operand, operand);
+        let resolution = self.find_operator(schema, name, operand, operand);
         self.add_ref_at(name, ReferenceKind::Operator, range, resolution);
     }
 
@@ -25183,7 +25183,7 @@ impl Lowerer {
             return fallback;
         };
         let Resolution::Operator(operator) =
-            self.select_operator(None, name, Some(left.ty), Some(right.ty))
+            self.find_operator(None, name, Some(left.ty), Some(right.ty))
         else {
             return fallback;
         };
@@ -25399,7 +25399,7 @@ impl Lowerer {
         left: Option<ArgType>,
         right: Option<ArgType>,
     ) -> Result<Resolution, SemaError> {
-        let resolution = self.select_operator(schema, name, left, right);
+        let resolution = self.find_operator(schema, name, left, right);
         if matches!(resolution, Resolution::Unresolved | Resolution::Ambiguous)
             && let Some(left_name) =
                 left.map_or(Some(None), |left| self.operand_name(left).map(Some))
@@ -25652,7 +25652,7 @@ impl Lowerer {
         };
         let name = self.index.names.lookup(replacement.text())?;
         matches!(
-            self.select_operator(None, name, Some(left), Some(right)),
+            self.find_operator(None, name, Some(left), Some(right)),
             Resolution::Operator(_)
         )
         .then_some(replacement)
@@ -26238,7 +26238,7 @@ impl Lowerer {
             };
             if input == ty {
                 exact.push(id);
-            } else if exact.count == 0 && types.binary_coercible(ty, input) {
+            } else if exact.count == 0 && types.is_binary_coercible(ty, input) {
                 if types.is_preferred_in_category(input, ty) {
                     preferred.push(id);
                 } else {
@@ -27197,7 +27197,7 @@ impl Lowerer {
         };
         let left_arg = Some(ArgType::Known(left));
         let right_arg = Some(ArgType::Known(right));
-        let Resolution::Operator(operator) = self.select_operator(None, name, left_arg, right_arg)
+        let Resolution::Operator(operator) = self.find_operator(None, name, left_arg, right_arg)
         else {
             return;
         };
@@ -27271,7 +27271,7 @@ impl Lowerer {
                 let ty = match (left_ty, right_ty) {
                     (Some(left_ty), Some(right_ty)) => self
                         .types()
-                        .select_common_type(left_ty, right_ty)
+                        .find_common_type(left_ty, right_ty)
                         .or(Some(left_ty)),
                     (left_ty, right_ty) => left_ty.or(right_ty),
                 };
@@ -31277,7 +31277,7 @@ impl Lowerer {
         kind: FunctionKind,
     ) -> Resolution {
         self.types()
-            .select(self.routine_candidates(schema, name, kind), args)
+            .resolve_function(self.routine_candidates(schema, name, kind), args)
     }
 
     fn routine_candidates(
@@ -31611,7 +31611,7 @@ impl Lowerer {
         let candidates = self
             .routine_candidates(None, name, FunctionKind::Function)
             .filter(|id| !is_record || types.accepts_record(&self.index.functions[*id]));
-        let Resolution::Function(function) = types.select(candidates, &args) else {
+        let Resolution::Function(function) = types.resolve_function(candidates, &args) else {
             return None;
         };
         Some(FieldFunction { function, arg })

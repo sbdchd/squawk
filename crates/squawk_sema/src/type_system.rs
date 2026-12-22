@@ -134,9 +134,9 @@ impl CommonType {
                 self.all_unknown = false;
                 self.inputs.push(CommonInput { ty, range });
                 self.common = match self.common {
-                    Some(common) => match types.select_common_step(common, ty) {
+                    Some(common) => match types.common_type_step(common, ty) {
                         CommonTypeResult::Found(found) => Some(found),
-                        CommonTypeResult::Unknown => types.select_common_type(common, ty),
+                        CommonTypeResult::Unknown => types.find_common_type(common, ty),
                         CommonTypeResult::Mismatch => {
                             mismatch = Some(TypeMismatch {
                                 left: common,
@@ -372,7 +372,7 @@ impl<'a> TypeSystem<'a> {
         }
     }
 
-    pub(crate) fn select(
+    pub(crate) fn resolve_function(
         &self,
         candidates: impl Iterator<Item = FunctionId>,
         args: &[CallArg],
@@ -469,7 +469,7 @@ impl<'a> TypeSystem<'a> {
         last_variadic && args.len() >= count
     }
 
-    pub(crate) fn select_operator(
+    pub(crate) fn resolve_operator(
         &self,
         candidates: impl Iterator<Item = (OperatorId, &'a Operator)>,
         left: Option<ArgType>,
@@ -1701,7 +1701,7 @@ impl<'a> TypeSystem<'a> {
         Some(solution)
     }
 
-    pub(crate) fn select_common_type(&self, left: Ty, right: Ty) -> Option<Ty> {
+    pub(crate) fn find_common_type(&self, left: Ty, right: Ty) -> Option<Ty> {
         let left = CompatibleType {
             actual: left,
             base: self.index.base_type(left)?,
@@ -1713,8 +1713,8 @@ impl<'a> TypeSystem<'a> {
         self.common_type(&[left, right])
     }
 
-    pub(crate) fn select_common_type_or_mismatch(&self, left: Ty, right: Ty) -> CommonTypeResult {
-        match self.select_common_step(left, right) {
+    pub(crate) fn resolve_common_type(&self, left: Ty, right: Ty) -> CommonTypeResult {
+        match self.common_type_step(left, right) {
             CommonTypeResult::Found(ty)
                 if self.coerce(left, ty).is_none() || self.coerce(right, ty).is_none() =>
             {
@@ -1724,7 +1724,7 @@ impl<'a> TypeSystem<'a> {
         }
     }
 
-    fn select_common_step(&self, left: Ty, right: Ty) -> CommonTypeResult {
+    fn common_type_step(&self, left: Ty, right: Ty) -> CommonTypeResult {
         if left == right {
             return CommonTypeResult::Found(left);
         }
@@ -1747,7 +1747,7 @@ impl<'a> TypeSystem<'a> {
         {
             return CommonTypeResult::Mismatch;
         }
-        match self.select_common_type(left, right) {
+        match self.find_common_type(left, right) {
             Some(ty) => CommonTypeResult::Found(ty),
             None => CommonTypeResult::Unknown,
         }
@@ -1973,7 +1973,7 @@ impl<'a> TypeSystem<'a> {
         self.builtin_name(ty) == Some("internal")
     }
 
-    pub(crate) fn binary_coercible(&self, source: Ty, target: Ty) -> bool {
+    pub(crate) fn is_binary_coercible(&self, source: Ty, target: Ty) -> bool {
         if source == target {
             return true;
         }
