@@ -423,3 +423,62 @@ select iv('1 2'::int2vector);
        ╰ help: consider adding explicit type casts
     ");
 }
+
+#[test]
+fn xmlserialize_xmlroot_types() {
+    assert_snapshot!(check("
+create table t (
+  s text,
+  x xml,
+  i int
+);
+create domain dt as text;
+
+select xmlserialize(content '<a/>'::text as text);
+select xmlserialize(content s as text) from t;
+select xmlserialize(content x as int) from t;
+select xmlserialize(content x as xml) from t;
+select xmlroot(s, version '1.0') from t;
+select xmlroot(i, version no value) from t;
+
+select xmlserialize(document '<a/>' as text);
+select xmlserialize(content x as varchar(10)) from t;
+select xmlserialize(content x as name) from t;
+select xmlserialize(content x as dt) from t;
+select xmlroot('<a/>', version '1.0');
+select xmlroot(x, version '1.0') from t;
+"), @"
+    error: mismatched types for argument of `xmlserialize`
+      ╭▸ 
+    9 │ select xmlserialize(content '<a/>'::text as text);
+      │                             ━━━━━━━━━━━━
+      │
+      ╰ note: expected `xml`, found `text`
+    error: mismatched types for argument of `xmlserialize`
+       ╭▸ 
+    10 │ select xmlserialize(content s as text) from t;
+       │                             ━
+       │
+       ╰ note: expected `xml`, found `text`
+    error: cannot cast `xmlserialize` result to type `int4`
+       ╭▸ 
+    11 │ select xmlserialize(content x as int) from t;
+       ╰╴                                 ━━━
+    error: cannot cast `xmlserialize` result to type `xml`
+       ╭▸ 
+    12 │ select xmlserialize(content x as xml) from t;
+       ╰╴                                 ━━━
+    error: mismatched types for argument of `xmlroot`
+       ╭▸ 
+    13 │ select xmlroot(s, version '1.0') from t;
+       │                ━
+       │
+       ╰ note: expected `xml`, found `text`
+    error: mismatched types for argument of `xmlroot`
+       ╭▸ 
+    14 │ select xmlroot(i, version no value) from t;
+       │                ━
+       │
+       ╰ note: expected `xml`, found `int4`
+    ");
+}

@@ -935,6 +935,9 @@ pub(crate) enum SemaError {
     UndeterminedPolymorphicType {
         pseudo: TyName,
     },
+    XmlserializeResultType {
+        ty: TyName,
+    },
     ParamTypeMismatch {
         param: Name,
         first: TyName,
@@ -1410,6 +1413,8 @@ pub(crate) enum ArgKeyword {
     SimilarTo,
     Escape,
     Xmlconcat,
+    Xmlroot,
+    Xmlserialize,
     JsonValue,
     JsonQuery,
     JsonExists,
@@ -1424,6 +1429,8 @@ impl fmt::Display for ArgKeyword {
             ArgKeyword::SimilarTo => "similar to",
             ArgKeyword::Escape => "escape",
             ArgKeyword::Xmlconcat => "xmlconcat",
+            ArgKeyword::Xmlroot => "xmlroot",
+            ArgKeyword::Xmlserialize => "xmlserialize",
             ArgKeyword::JsonValue => "json_value",
             ArgKeyword::JsonQuery => "json_query",
             ArgKeyword::JsonExists => "json_exists",
@@ -2269,6 +2276,7 @@ impl SemaError {
             | SemaError::PolymorphicExpectedEnum { .. }
             | SemaError::UndeterminedPolymorphicType { .. }
             | SemaError::ParamTypeMismatch { .. }
+            | SemaError::XmlserializeResultType { .. }
             | SemaError::UndeterminedParamType { .. }
             | SemaError::PolymorphicDefaultTypeMismatch { .. } => DiagnosticKind::TypeMismatch,
             SemaError::NoDefaultOperatorClass { .. } => DiagnosticKind::MissingDefaultOperatorClass,
@@ -4874,6 +4882,13 @@ impl fmt::Display for ErrorMessage<'_> {
             }
             SemaError::UndeterminedPolymorphicType { pseudo } => {
                 write!(f, "cannot infer type for `{}`", self.ty(pseudo))
+            }
+            SemaError::XmlserializeResultType { ty } => {
+                write!(
+                    f,
+                    "cannot cast `xmlserialize` result to type `{}`",
+                    self.ty(ty)
+                )
             }
             SemaError::ParamTypeMismatch { param, .. } => {
                 write!(f, "mismatched types for parameter `{}`", n(param))

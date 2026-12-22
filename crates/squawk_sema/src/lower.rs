@@ -25862,6 +25862,21 @@ impl Lowerer {
         }
     }
 
+    fn lower_xml_arg(&mut self, keyword: ArgKeyword, expr: &ast::Expr) {
+        let arg = expr_arg_type(Some(expr), self.lower_expr(expr));
+        if let ArgType::Known(found) = arg
+            && let Some(xml) = self.builtin_ty(BuiltinTy::Xml)
+            && self.types().rejects_arg(arg, xml)
+        {
+            let error = SemaError::KeywordArgTypeMismatch {
+                keyword,
+                expected: self.index.ty_name(xml),
+                found: self.index.ty_name(found),
+            };
+            self.push_error(expr.syntax(), error);
+        }
+    }
+
     fn xmlconcat_type(&mut self, call: &ast::CallExpr, args: &[CallArg]) -> Option<Ty> {
         let xml = self.builtin_ty(BuiltinTy::Xml)?;
         for (arg, node) in args
@@ -25911,18 +25926,7 @@ impl Lowerer {
     }
 
     fn lower_document_test(&mut self, expr: &ast::Expr, test: DocumentTest) {
-        let arg = expr_arg_type(Some(expr), self.lower_expr(expr));
-        if let ArgType::Known(found) = arg
-            && let Some(xml) = self.builtin_ty(BuiltinTy::Xml)
-            && self.types().rejects_arg(arg, xml)
-        {
-            let error = SemaError::KeywordArgTypeMismatch {
-                keyword: ArgKeyword::Document(test),
-                expected: self.index.ty_name(xml),
-                found: self.index.ty_name(found),
-            };
-            self.push_error(expr.syntax(), error);
-        }
+        self.lower_xml_arg(ArgKeyword::Document(test), expr);
     }
 
     fn check_nullif_literals(&mut self, call: &ast::CallExpr, args: &[CallArg], ty: Ty) {
@@ -30475,12 +30479,27 @@ impl Lowerer {
             return Some(LoweredCall::typed(self.builtin_ty(BuiltinTy::Xml)));
         }
         if let Some(xml_root) = call.xml_root_fn() {
-            self.lower_exprs(xml_root.expr());
+            if let Some(expr) = xml_root.expr() {
+                self.lower_xml_arg(ArgKeyword::Xmlroot, &expr);
+            }
             return Some(LoweredCall::typed(self.builtin_ty(BuiltinTy::Xml)));
         }
         if let Some(xml_serialize) = call.xml_serialize_fn() {
-            self.lower_exprs(xml_serialize.expr());
-            let ty = xml_serialize.ty().and_then(|ty| self.lower_type(&ty));
+            if let Some(expr) = xml_serialize.expr() {
+                self.lower_xml_arg(ArgKeyword::Xmlserialize, &expr);
+            }
+            let ty_node = xml_serialize.ty();
+            let ty = ty_node.as_ref().and_then(|ty| self.lower_type(ty));
+            if let Some(ty) = ty
+                && let Some(ty_node) = ty_node
+                && let Some(text) = self.builtin_ty(BuiltinTy::Text)
+                && self.types().coercion(text, ty, CastContext::Implicit) == Coercion::No
+            {
+                let error = SemaError::XmlserializeResultType {
+                    ty: self.index.ty_name(ty),
+                };
+                self.push_error(ty_node.syntax(), error);
+            }
             return Some(LoweredCall::typed(ty));
         }
         None
