@@ -16273,6 +16273,13 @@ impl Lowerer {
                     return TypeLookup::Unknown;
                 };
                 return match self.lower_type_lookup(&element, if_missing) {
+                    TypeLookup::Found(element) if !self.has_array_type(element) => {
+                        if let IfMissing::Error = if_missing {
+                            let ty = self.index.ty_name(element);
+                            self.push_error(array.syntax(), SemaError::MissingArrayType { ty });
+                        }
+                        TypeLookup::Unknown
+                    }
                     TypeLookup::Found(element) => TypeLookup::Found(element.array()),
                     lookup @ (TypeLookup::Missing | TypeLookup::Unknown) => lookup,
                 };
@@ -18713,8 +18720,11 @@ impl Lowerer {
     }
 
     fn check_cast(&mut self, source: Ty, target: Ty, node: &SyntaxNode, context: CastContext) {
+        let scalar_to_record = self.types().is_record(target)
+            && !self.types().is_pseudo(source)
+            && self.ty_columns(source).is_none();
         let coercion = self.types().coercion(source, target, context);
-        if coercion == Coercion::No {
+        if coercion == Coercion::No || scalar_to_record {
             let error = SemaError::CannotCast {
                 source: self.index.ty_name(source),
                 target: self.index.ty_name(target),
@@ -21346,6 +21356,18 @@ impl Lowerer {
             Some(_) => ColumnDefListReason::NamedComposite,
             None => ColumnDefListReason::NotRecord,
         })
+    }
+
+    fn has_array_type(&mut self, element: Ty) -> bool {
+        let Ty::Type(id) = element else {
+            return true;
+        };
+        if self.index.types[id].category != Some(TypeCategory::Pseudo) {
+            return true;
+        }
+        [BuiltinTy::Record, BuiltinTy::Cstring]
+            .into_iter()
+            .any(|builtin| self.builtin_ty(builtin) == Some(element))
     }
 
     fn is_pseudo_column_type(&mut self, ty: Ty) -> bool {
@@ -29439,7 +29461,9 @@ impl Lowerer {
                     .literal()
                     .or_else(|| cast.expr().and_then(|expr| expr.as_literal()));
                 if let Some(ty) = ty {
-                    if let Some(literal) = literal {
+                    if let Some(literal) = literal
+                        && !self.check_anon_record_literal(&ast::Expr::Literal(literal.clone()), ty)
+                    {
                         let modifier = cast.ty().map_or(TypeModifier::Unknown, |cast_ty| {
                             self.lower_type_modifier(ty, &cast_ty)
                         });

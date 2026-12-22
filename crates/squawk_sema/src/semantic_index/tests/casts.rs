@@ -777,3 +777,52 @@ select row(1, null)::c;
        ╰╴       ━━━━━━━━━━━━━━
     ");
 }
+
+#[test]
+fn pseudo_type_casts() {
+    assert_snapshot!(check("
+select 1::record;
+select null::void[];
+select 1::void;
+select 1::cstring;
+select null::trigger[];
+select '(1)'::record;
+
+select null::void;
+select null::record;
+select row(1)::record;
+select 'x'::cstring;
+select null::record[];
+select null::cstring[];
+select null::anyarray;
+select 'x'::void;
+select 1::int4::text::void;
+"), @"
+    error: cannot cast type `int4` to type `record`
+      ╭▸ 
+    2 │ select 1::record;
+      ╰╴       ━━━━━━━━━
+    error: type `void` has no array type
+      ╭▸ 
+    3 │ select null::void[];
+      ╰╴             ━━━━━━
+    error: cannot cast type `int4` to type `void`
+      ╭▸ 
+    4 │ select 1::void;
+      ╰╴       ━━━━━━━
+    error: cannot cast type `int4` to type `cstring`
+      ╭▸ 
+    5 │ select 1::cstring;
+      ╰╴       ━━━━━━━━━━
+    error: type `trigger` has no array type
+      ╭▸ 
+    6 │ select null::trigger[];
+      ╰╴             ━━━━━━━━━
+    error: cannot use an untyped literal as an anonymous `record`
+      ╭▸ 
+    7 │ select '(1)'::record;
+      │        ━━━━━
+      │
+      ╰ help: cast the literal to the composite type
+    ");
+}
