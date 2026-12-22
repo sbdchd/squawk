@@ -448,6 +448,10 @@ select t::text from t;
        ╭▸ 
     10 │ select a::mood from t;
        ╰╴       ━━━━━━━
+    error: row has 1 entry but 6 were expected
+       ╭▸ 
+    12 │ select row(1)::t from t;
+       ╰╴       ━━━━━━
     ");
 }
 
@@ -735,5 +739,41 @@ select row(1, 2)::record;
       ╭▸ 
     4 │ select cast(row(1) as bool);
       ╰╴       ━━━━━━━━━━━━━━━━━━━━
+    ");
+}
+
+#[test]
+fn row_cast_to_composite() {
+    assert_snapshot!(check("
+create type c as (
+  a int,
+  b text
+);
+
+select row(now(), 'a')::c;
+select row(row(1), 'a')::c;
+select row(1)::c;
+select row(1, 'a', 3)::c;
+
+select row(1, 'a')::c;
+select row(1.5, true)::c;
+select row(1, null)::c;
+"), @"
+    error: cannot cast type `timestamptz` to type `int4`
+      ╭▸ 
+    7 │ select row(now(), 'a')::c;
+      ╰╴           ━━━━━
+    error: cannot cast type `record` to type `int4`
+      ╭▸ 
+    8 │ select row(row(1), 'a')::c;
+      ╰╴           ━━━━━━
+    error: row has 1 entry but 2 were expected
+      ╭▸ 
+    9 │ select row(1)::c;
+      ╰╴       ━━━━━━
+    error: row has 3 entries but 2 were expected
+       ╭▸ 
+    10 │ select row(1, 'a', 3)::c;
+       ╰╴       ━━━━━━━━━━━━━━
     ");
 }

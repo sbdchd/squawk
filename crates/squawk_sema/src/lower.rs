@@ -18218,16 +18218,55 @@ impl Lowerer {
         }
     }
 
-    fn check_row_cast(&mut self, target: Ty, node: &SyntaxNode) {
-        if self.ty_columns(target).is_none()
-            && self.types().record_coercion(target) == Coercion::No
-            && let Some(record) = self.builtin_ty(BuiltinTy::Record)
-        {
-            let error = SemaError::CannotCast {
-                source: self.index.ty_name(record),
-                target: self.index.ty_name(target),
+    fn check_row_cast(&mut self, tuple: &ast::TupleExpr, target: Ty, node: &SyntaxNode) {
+        let Some(&source_columns) = self.ty_columns(target) else {
+            if self.types().record_coercion(target) == Coercion::No
+                && let Some(record) = self.builtin_ty(BuiltinTy::Record)
+            {
+                let error = SemaError::CannotCast {
+                    source: self.index.ty_name(record),
+                    target: self.index.ty_name(target),
+                };
+                self.push_error(node, error);
+            }
+            return;
+        };
+        let Some(&RecordColumns::Known(columns)) =
+            self.record_columns.get(&self.ptr(tuple.syntax()))
+        else {
+            return;
+        };
+        if !columns.complete || !source_columns.complete {
+            return;
+        }
+        let expected = source_columns.range.len();
+        let found = columns.range.len();
+        if expected != found {
+            self.push_error(
+                tuple.syntax(),
+                SemaError::RowLengthMismatch { expected, found },
+            );
+            return;
+        }
+        let paired = tuple.exprs().count() == found;
+        let mut exprs = tuple.exprs();
+        for (column, target_column) in columns.range.iter().zip(source_columns.range.iter()) {
+            let expr = if paired { exprs.next() } else { None };
+            let (Some(source), Some(target)) = (
+                self.index.columns[column].ty,
+                self.index.columns[target_column].ty,
+            ) else {
+                continue;
             };
-            self.push_error(node, error);
+            let Some(expr) = expr else {
+                self.check_explicit_cast(source, target, tuple.syntax());
+                continue;
+            };
+            match expr.unparen() {
+                ast::Expr::TupleExpr(inner) => self.check_row_cast(&inner, target, expr.syntax()),
+                _ if is_unknown_expr(&expr) => {}
+                _ => self.check_explicit_cast(source, target, expr.syntax()),
+            }
         }
     }
 
@@ -28718,10 +28757,10 @@ impl Lowerer {
                     }
                     let source = self.lower_expr(&expr);
                     self.array_cast = ArrayCast::None;
-                    if let ast::Expr::TupleExpr(_) = expr.unparen()
+                    if let ast::Expr::TupleExpr(tuple) = expr.unparen()
                         && let Some(target) = ty
                     {
-                        self.check_row_cast(target, cast.syntax());
+                        self.check_row_cast(&tuple, target, cast.syntax());
                     } else if let Some(source) = source
                         && let Some(target) = ty
                         && !is_unknown_expr(&expr)
