@@ -1556,3 +1556,189 @@ select 'toolong'::varchar(3), '1011'::bit(3);
        ╰ note: the value has 7 characters
     ");
 }
+
+#[test]
+fn insert_select_type_mismatch() {
+    assert_snapshot!(check("
+create table t (
+  a int,
+  b text
+);
+create table u (x bool);
+create table v (c varchar(3));
+
+insert into t (a) select true union all select false;
+insert into t (a) table u;
+insert into t (a) select now() union all select now();
+
+insert into t (a) select distinct '1';
+insert into t (a) select '1' group by 1;
+insert into t (a) select '1' as x order by x;
+insert into t (a) (select '1' order by 1);
+insert into t (a) select distinct on (1) '1';
+insert into t (a) select '1' union select '2';
+
+insert into t (a) values ('1') order by 1;
+insert into t (a) values ('1'), ('2') limit 1;
+insert into t (a) with c as (
+  select 1
+)
+values ('1');
+insert into t (a) (values ('1')) offset 0;
+
+insert into v (c) select distinct 'toolong';
+insert into v (c) values ('x'), ('toolong') limit 1;
+insert into v (c) select 'x' union select 'toolong';
+insert into v (c) select 'x' union all (select 'y' union all select 'toolong');
+
+insert into t (a) select 1.5 union all select 2;
+insert into t (a, b) select distinct on (2) 1, '1';
+insert into t (a) select '1' limit 1;
+insert into t (a) select '1' as x from u group by x;
+insert into t (a) values ('1'), (2.5) order by 1;
+insert into t (a) (values ('1'));
+"), @"
+    error: mismatched types for column `a`
+      ╭▸ 
+    9 │ insert into t (a) select true union all select false;
+      │                          ━━━━
+      │
+      ├ note: expected `int4`, found `bool`
+      ╰ help: rewrite the expression to produce the column's type
+    error: mismatched types for column `a`
+       ╭▸ 
+    10 │ insert into t (a) table u;
+       │                   ━━━━━━━
+       │
+       ├ note: expected `int4`, found `bool`
+       ╰ help: rewrite the expression to produce the column's type
+    error: mismatched types for column `a`
+       ╭▸ 
+    11 │ insert into t (a) select now() union all select now();
+       │                          ━━━━━
+       │
+       ├ note: expected `int4`, found `timestamptz`
+       ╰ help: rewrite the expression to produce the column's type
+    error: mismatched types for column `a`
+       ╭▸ 
+    13 │ insert into t (a) select distinct '1';
+       │                                   ━━━
+       │
+       ╰ note: expected `int4`, found `text`
+    help: cast the expression to the column's type
+       ╭╴
+    13 │ insert into t (a) select distinct '1'::int4;
+       ╰╴                                     ++++++
+    error: mismatched types for column `a`
+       ╭▸ 
+    14 │ insert into t (a) select '1' group by 1;
+       │                          ━━━
+       │
+       ╰ note: expected `int4`, found `text`
+    help: cast the expression to the column's type
+       ╭╴
+    14 │ insert into t (a) select '1'::int4 group by 1;
+       ╰╴                            ++++++
+    error: mismatched types for column `a`
+       ╭▸ 
+    15 │ insert into t (a) select '1' as x order by x;
+       │                          ━━━
+       │
+       ╰ note: expected `int4`, found `text`
+    help: cast the expression to the column's type
+       ╭╴
+    15 │ insert into t (a) select '1'::int4 as x order by x;
+       ╰╴                            ++++++
+    error: mismatched types for column `a`
+       ╭▸ 
+    16 │ insert into t (a) (select '1' order by 1);
+       │                           ━━━
+       │
+       ╰ note: expected `int4`, found `text`
+    help: cast the expression to the column's type
+       ╭╴
+    16 │ insert into t (a) (select '1'::int4 order by 1);
+       ╰╴                             ++++++
+    error: mismatched types for column `a`
+       ╭▸ 
+    17 │ insert into t (a) select distinct on (1) '1';
+       │                                          ━━━
+       │
+       ╰ note: expected `int4`, found `text`
+    help: cast the expression to the column's type
+       ╭╴
+    17 │ insert into t (a) select distinct on (1) '1'::int4;
+       ╰╴                                            ++++++
+    error: mismatched types for column `a`
+       ╭▸ 
+    18 │ insert into t (a) select '1' union select '2';
+       │                          ━━━
+       │
+       ├ note: expected `int4`, found `text`
+       ╰ help: rewrite the expression to produce the column's type
+    error: mismatched types for column `a`
+       ╭▸ 
+    20 │ insert into t (a) values ('1') order by 1;
+       │                           ━━━
+       │
+       ╰ note: expected `int4`, found `text`
+    help: cast the expression to the column's type
+       ╭╴
+    20 │ insert into t (a) values ('1'::int4) order by 1;
+       ╰╴                             ++++++
+    error: mismatched types for column `a`
+       ╭▸ 
+    21 │ insert into t (a) values ('1'), ('2') limit 1;
+       │                           ━━━
+       │
+       ╰ note: expected `int4`, found `text`
+    help: cast the expression to the column's type
+       ╭╴
+    21 │ insert into t (a) values ('1'::int4), ('2') limit 1;
+       ╰╴                             ++++++
+    error: mismatched types for column `a`
+       ╭▸ 
+    25 │ values ('1');
+       │         ━━━
+       │
+       ╰ note: expected `int4`, found `text`
+    help: cast the expression to the column's type
+       ╭╴
+    25 │ values ('1'::int4);
+       ╰╴           ++++++
+    error: mismatched types for column `a`
+       ╭▸ 
+    26 │ insert into t (a) (values ('1')) offset 0;
+       │                            ━━━
+       │
+       ╰ note: expected `int4`, found `text`
+    help: cast the expression to the column's type
+       ╭╴
+    26 │ insert into t (a) (values ('1'::int4)) offset 0;
+       ╰╴                              ++++++
+    error: value is too long for type `varchar(3)`
+       ╭▸ 
+    28 │ insert into v (c) select distinct 'toolong';
+       │                                   ━━━━━━━━━
+       │
+       ╰ note: the value has 7 characters
+    error: value is too long for type `varchar(3)`
+       ╭▸ 
+    29 │ insert into v (c) values ('x'), ('toolong') limit 1;
+       │                                  ━━━━━━━━━
+       │
+       ╰ note: the value has 7 characters
+    error: value is too long for type `varchar(3)`
+       ╭▸ 
+    30 │ insert into v (c) select 'x' union select 'toolong';
+       │                                           ━━━━━━━━━
+       │
+       ╰ note: the value has 7 characters
+    error: value is too long for type `varchar(3)`
+       ╭▸ 
+    31 │ insert into v (c) select 'x' union all (select 'y' union all select 'toolong');
+       │                                                                     ━━━━━━━━━
+       │
+       ╰ note: the value has 7 characters
+    ");
+}

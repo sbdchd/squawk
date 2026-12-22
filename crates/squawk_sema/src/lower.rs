@@ -633,6 +633,7 @@ struct StmtScratch {
     column_origins: FxHashMap<ColumnId, ColumnId>,
     percent_type_refs: FxHashSet<RefId>,
     output_aggregates: FxHashMap<ColumnId, AggregateCallKind>,
+    keyed_outputs: FxHashSet<ColumnId>,
 }
 
 impl StmtScratch {
@@ -640,6 +641,7 @@ impl StmtScratch {
         self.column_origins.clear();
         self.percent_type_refs.clear();
         self.output_aggregates.clear();
+        self.keyed_outputs.clear();
     }
 }
 
@@ -17365,10 +17367,11 @@ impl Lowerer {
             .row_list()
             .and_then(|list| list.rows().next())
             .map_or(0, |row| row.exprs().count());
-        let insert_source = values
-            .syntax()
-            .parent()
-            .is_some_and(|parent| ast::Insert::can_cast(parent.kind()));
+        let insert_source = !values.has_extra_clauses()
+            && values
+                .syntax()
+                .parent()
+                .is_some_and(|parent| ast::Insert::can_cast(parent.kind()));
         let context = if insert_source
             && values
                 .row_list()
@@ -17962,7 +17965,9 @@ impl Lowerer {
             let column = (*targets.get(position)?)?;
             Some((column, this.find_table_column(table, column)?))
         };
-        if let ast::SelectVariant::Values(_) = source {
+        if let ast::SelectVariant::Values(_) = source
+            && !resolves_unknowns_as_text(source)
+        {
             for value in values {
                 if let Some((column, id)) = target_column(self, value.position)
                     && let Some(assignment) = self.column_assignment(column, id, value.ty, false)
@@ -17980,18 +17985,20 @@ impl Lowerer {
             let Some((column, target)) = target_column(self, position) else {
                 continue;
             };
-            if insert_output_is_unknown_literal(source, position) {
-                if let Some(assignment) =
-                    self.column_assignment(column, target, ArgType::UnknownLiteral, false)
-                {
-                    self.check_insert_output_literals(assignment, source, position);
+            let ty = if insert_output_is_unknown_literal(source, position) {
+                if !self.stmt.keyed_outputs.contains(&id) && !resolves_unknowns_as_text(source) {
+                    if let Some(assignment) =
+                        self.column_assignment(column, target, ArgType::UnknownLiteral, false)
+                    {
+                        self.check_insert_output_literals(assignment, source, position);
+                    }
+                    continue;
                 }
-                continue;
-            }
-            let Some(ty) = self.index.columns[id].ty else {
-                continue;
+                self.builtin_ty(BuiltinTy::Text)
+            } else {
+                self.index.columns[id].ty
             };
-            let Some(expr) = source.nth_output_expr(position) else {
+            let Some(ty) = ty else {
                 continue;
             };
             let Some(assignment) =
@@ -17999,7 +18006,58 @@ impl Lowerer {
             else {
                 continue;
             };
-            self.check_assignment(assignment, &expr);
+            if Some(ty) == self.builtin_ty(BuiltinTy::Text) {
+                self.check_output_literal_lengths(assignment, source, position);
+            }
+            if let Some(expr) = source.nth_output_expr(position) {
+                self.check_assignment(assignment, &expr);
+            } else if let Some(expr) = source.leftmost_output_expr(position) {
+                self.check_assignment_ty(assignment, ty, expr.syntax(), None);
+            } else {
+                self.check_assignment_ty(assignment, ty, source.syntax(), None);
+            }
+        }
+    }
+
+    fn check_output_literal_lengths(
+        &mut self,
+        assignment: Assignment,
+        source: &ast::SelectVariant,
+        position: usize,
+    ) {
+        match source {
+            ast::SelectVariant::Select(_) => {
+                if let Some(expr) = source.nth_output_expr(position) {
+                    self.check_output_literal_length(assignment, &expr);
+                }
+            }
+            ast::SelectVariant::Values(values) => {
+                for expr in values
+                    .row_list()
+                    .into_iter()
+                    .flat_map(|list| list.rows())
+                    .filter_map(|row| values_row_expr(&row, position))
+                {
+                    self.check_output_literal_length(assignment, &expr);
+                }
+            }
+            ast::SelectVariant::ParenSelect(paren) => {
+                if let Some(inner) = paren.select() {
+                    self.check_output_literal_lengths(assignment, &inner, position);
+                }
+            }
+            ast::SelectVariant::CompoundSelect(compound) => {
+                for operand in [compound.lhs(), compound.rhs()].into_iter().flatten() {
+                    self.check_output_literal_lengths(assignment, &operand, position);
+                }
+            }
+            ast::SelectVariant::SelectInto(_) | ast::SelectVariant::Table(_) => {}
+        }
+    }
+
+    fn check_output_literal_length(&mut self, assignment: Assignment, expr: &ast::Expr) {
+        if let Some(literal) = expr.unparen().as_literal() {
+            self.check_literal_length(assignment.target, assignment.modifier, &literal);
         }
     }
 
@@ -18247,11 +18305,11 @@ impl Lowerer {
 
     fn check_assignment(&mut self, assignment: Assignment, expr: &ast::Expr) {
         let Assignment {
-            column,
             target,
             modifier,
             value,
             default,
+            ..
         } = assignment;
         if self.attach_empty_array_cast(target, expr) {
             return;
@@ -18270,16 +18328,30 @@ impl Lowerer {
         let ArgType::Known(ty) = value else {
             return;
         };
+        let parens = !expr.binds_tighter_than_cast();
+        self.check_assignment_ty(assignment, ty, expr.syntax(), Some(parens));
+    }
+
+    fn check_assignment_ty(
+        &mut self,
+        assignment: Assignment,
+        ty: Ty,
+        node: &SyntaxNode,
+        cast_parens: Option<bool>,
+    ) {
+        let Assignment {
+            column,
+            target,
+            default,
+            ..
+        } = assignment;
         let types = self.types();
         if types.coercion(ty, target, CastContext::Assignment) != Coercion::No {
             return;
         }
-        let cast =
-            (types.coercion(ty, target, CastContext::Explicit) == Coercion::Yes).then(|| {
-                AssignmentCast {
-                    parens: !expr.binds_tighter_than_cast(),
-                }
-            });
+        let cast = cast_parens
+            .filter(|_| types.coercion(ty, target, CastContext::Explicit) == Coercion::Yes)
+            .map(|parens| AssignmentCast { parens });
         let error = SemaError::AssignmentTypeMismatch {
             column,
             column_ty: self.index.ty_name(target),
@@ -18287,7 +18359,7 @@ impl Lowerer {
             default,
             cast,
         };
-        self.push_error(expr.syntax(), error);
+        self.push_error(node, error);
     }
 
     fn check_insert_generated_column(
@@ -28156,6 +28228,7 @@ impl Lowerer {
                 column,
             },
         );
+        self.stmt.keyed_outputs.insert(column);
         if clause == OutputClause::GroupBy {
             self.check_grouping_output(column, literal.syntax());
         }
@@ -28193,10 +28266,11 @@ impl Lowerer {
             }
         };
         self.add_ref(name, ReferenceKind::Column, name_ref.syntax(), resolution);
-        if clause == OutputClause::GroupBy
-            && let Resolution::Column { column, .. } = resolution
-        {
-            self.check_grouping_output(column, name_ref.syntax());
+        if let Resolution::Column { column, .. } = resolution {
+            self.stmt.keyed_outputs.insert(column);
+            if clause == OutputClause::GroupBy {
+                self.check_grouping_output(column, name_ref.syntax());
+            }
         }
         self.resolution_type(resolution)
     }
@@ -34694,6 +34768,24 @@ fn subscript_results(
             result: None,
             slice: None,
         },
+    }
+}
+
+fn resolves_unknowns_as_text(source: &ast::SelectVariant) -> bool {
+    match source {
+        ast::SelectVariant::Select(select) => matches!(
+            select
+                .select_clause()
+                .and_then(|clause| clause.select_quantifier()),
+            Some(ast::SelectQuantifier::DistinctClause(distinct)) if distinct.distinct_on().is_none()
+        ),
+        ast::SelectVariant::Values(values) => values.has_extra_clauses(),
+        ast::SelectVariant::ParenSelect(paren) => paren.select().is_some_and(|inner| {
+            resolves_unknowns_as_text(&inner) || (inner.is_values() && paren.has_extra_clauses())
+        }),
+        ast::SelectVariant::CompoundSelect(_)
+        | ast::SelectVariant::SelectInto(_)
+        | ast::SelectVariant::Table(_) => false,
     }
 }
 

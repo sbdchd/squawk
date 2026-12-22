@@ -2821,7 +2821,47 @@ impl ast::CreateTableAsQuery {
     }
 }
 
+impl ast::Values {
+    pub fn has_extra_clauses(&self) -> bool {
+        self.with_clause().is_some() || self.tail_clauses().next().is_some()
+    }
+}
+
+impl ast::ParenSelect {
+    pub fn has_extra_clauses(&self) -> bool {
+        self.with_clause().is_some() || self.tail_clauses().next().is_some()
+    }
+}
+
 impl ast::SelectVariant {
+    pub fn leftmost_output_expr(&self, position: usize) -> Option<ast::Expr> {
+        match self {
+            ast::SelectVariant::CompoundSelect(compound) => {
+                compound.lhs()?.leftmost_output_expr(position)
+            }
+            ast::SelectVariant::ParenSelect(paren) => {
+                paren.select()?.leftmost_output_expr(position)
+            }
+            ast::SelectVariant::Select(_)
+            | ast::SelectVariant::SelectInto(_)
+            | ast::SelectVariant::Table(_)
+            | ast::SelectVariant::Values(_) => self.nth_output_expr(position),
+        }
+    }
+
+    pub fn is_values(&self) -> bool {
+        match self {
+            ast::SelectVariant::Values(_) => true,
+            ast::SelectVariant::ParenSelect(paren) => {
+                paren.select().is_some_and(|inner| inner.is_values())
+            }
+            ast::SelectVariant::Select(_)
+            | ast::SelectVariant::CompoundSelect(_)
+            | ast::SelectVariant::SelectInto(_)
+            | ast::SelectVariant::Table(_) => false,
+        }
+    }
+
     pub fn nth_output_expr(&self, position: usize) -> Option<ast::Expr> {
         match self {
             ast::SelectVariant::Select(select) => select
