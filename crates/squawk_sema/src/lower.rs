@@ -28420,7 +28420,9 @@ impl Lowerer {
                 {
                     self.check_condition(condition, lhs, lhs_ty);
                 }
-                if is_row_constructor_comparison(op.as_ref(), lhs.as_ref(), rhs.as_ref()) {
+                if is_row_constructor_comparison(op.as_ref(), lhs.as_ref(), rhs.as_ref())
+                    || is_distinct_from_null(op.as_ref(), lhs.as_ref(), rhs.as_ref())
+                {
                     return self.builtin_ty(BuiltinTy::Bool);
                 }
                 let LoweredOperator { ty, operator } = op
@@ -34941,6 +34943,17 @@ fn is_row_constructor_comparison(
         Some(ast::BinOp::CustomOp(_) | ast::BinOp::OperatorCall(_))
     ) && matches!(lhs.map(ast::Expr::unparen), Some(ast::Expr::TupleExpr(_)))
         && matches!(rhs.map(ast::Expr::unparen), Some(ast::Expr::TupleExpr(_)))
+}
+
+fn is_distinct_from_null(
+    op: Option<&ast::BinOp>,
+    lhs: Option<&ast::Expr>,
+    rhs: Option<&ast::Expr>,
+) -> bool {
+    matches!(
+        op,
+        Some(ast::BinOp::IsDistinctFrom(_) | ast::BinOp::IsNotDistinctFrom(_))
+    ) && (lhs.is_some_and(ast::Expr::is_null) || rhs.is_some_and(ast::Expr::is_null))
 }
 
 fn bool_test_condition(op: &ast::BinOp, rhs: &ast::Expr) -> Option<ConditionKind> {

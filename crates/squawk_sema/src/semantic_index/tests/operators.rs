@@ -570,3 +570,22 @@ select 1::int2 ### 1::int2;
        ╰ help: consider adding explicit type casts
     ");
 }
+
+#[test]
+fn distinct_from_null_without_equality_operator() {
+    assert_snapshot!(check("
+select
+  '{}'::json is distinct from null,
+  null is not distinct from point '(1,1)',
+  '{}'::json is distinct from (null);
+
+select '{}'::json is distinct from '{}'::json;
+"), @"
+    error: cannot find operator `json = json`
+      ╭▸ 
+    7 │ select '{}'::json is distinct from '{}'::json;
+      │                   ━━━━━━━━━━━━━━━━
+      │
+      ╰ help: consider adding explicit type casts
+    ");
+}

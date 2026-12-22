@@ -395,6 +395,12 @@ impl ast::Expr {
         expr
     }
 
+    pub fn is_null(&self) -> bool {
+        self.unparen()
+            .as_literal()
+            .is_some_and(|literal| literal.is_null())
+    }
+
     pub fn as_literal(&self) -> Option<ast::Literal> {
         match self {
             ast::Expr::Literal(literal) => Some(literal.clone()),
@@ -599,6 +605,10 @@ enum StringDecoding {
 impl ast::Literal {
     pub fn is_string(&self) -> bool {
         self.kind().is_some_and(|kind| kind.is_string())
+    }
+
+    pub fn is_null(&self) -> bool {
+        matches!(self.kind(), Some(LitKind::Null(_)))
     }
 
     pub fn bool_value(&self) -> Option<bool> {
