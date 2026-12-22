@@ -18811,9 +18811,14 @@ impl Lowerer {
     }
 
     fn lower_set_clause(&mut self, target: Option<SourceId>, set_clause: &ast::SetClause) {
-        let table = self
-            .target_table(target)
-            .filter(|table| self.index.tables[*table].kind == TableKind::Table);
+        let table =
+            self.target_table(target)
+                .filter(|table| match self.index.tables[*table].kind {
+                    TableKind::Table | TableKind::ForeignTable | TableKind::View => true,
+                    TableKind::MaterializedView
+                    | TableKind::Sequence
+                    | TableKind::PropertyGraph => false,
+                });
         let mut seen = smallvec![];
         let mut assignments: SmallVec<[SetAssignment; 4]> = smallvec![];
         for set_column in set_clause

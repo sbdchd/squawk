@@ -1164,3 +1164,68 @@ create view ok3 as
        ╰ note: views that do not select from a single table or view are not automatically updatable
     ");
 }
+
+#[test]
+fn view_update_types() {
+    assert_snapshot!(check("
+create table t (
+  a int,
+  b text
+);
+create view v as
+  select * from t;
+
+update v set a = b;
+update v set a = 'x';
+merge into v
+using t on true
+when matched then
+  update set a = t.b;
+merge into v
+using t on true
+when not matched then
+  insert values (t.b, t.b);
+insert into v values ('x', 'y');
+
+update v set a = 1;
+"), @"
+    error: mismatched types for column `a`
+      ╭▸ 
+    9 │ update v set a = b;
+      │                  ━
+      │
+      ╰ note: expected `int4`, found `text`
+    help: cast the expression to the column's type
+      ╭╴
+    9 │ update v set a = b::int4;
+      ╰╴                  ++++++
+    error: invalid input value `x` for type `int4`
+       ╭▸ 
+    10 │ update v set a = 'x';
+       ╰╴                 ━━━
+    error: mismatched types for column `a`
+       ╭▸ 
+    14 │   update set a = t.b;
+       │                  ━━━
+       │
+       ╰ note: expected `int4`, found `text`
+    help: cast the expression to the column's type
+       ╭╴
+    14 │   update set a = t.b::int4;
+       ╰╴                    ++++++
+    error: mismatched types for column `a`
+       ╭▸ 
+    18 │   insert values (t.b, t.b);
+       │                  ━━━
+       │
+       ╰ note: expected `int4`, found `text`
+    help: cast the expression to the column's type
+       ╭╴
+    18 │   insert values (t.b::int4, t.b);
+       ╰╴                    ++++++
+    error: invalid input value `x` for type `int4`
+       ╭▸ 
+    19 │ insert into v values ('x', 'y');
+       ╰╴                      ━━━
+    ");
+}
