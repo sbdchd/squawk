@@ -241,3 +241,91 @@ create table c5 (m mood references p2);
        ╰ note: column `m` has type `mood` but referenced column `m` has type `dm`
     ");
 }
+
+#[test]
+fn literal_custom_comparison_operator() {
+    assert_snapshot!(check("
+create type e as enum (
+  'a',
+  'b'
+);
+create type er as range (subtype = e);
+create function eqt(e, text) returns bool
+  language sql
+  return $1::text = $2;
+create operator = (
+  leftarg = e,
+  rightarg = text,
+  function = eqt
+);
+create function ltt(e, text) returns bool
+  language sql
+  return $1::text < $2;
+create operator < (
+  leftarg = e,
+  rightarg = text,
+  function = ltt
+);
+create function aeq(e[], text) returns bool
+  language sql
+  return $1::text = $2;
+create operator = (
+  leftarg = e[],
+  rightarg = text,
+  function = aeq
+);
+create function req(er, text) returns bool
+  language sql
+  return $1::text = $2;
+create operator = (
+  leftarg = er,
+  rightarg = text,
+  function = req
+);
+create table t (
+  x e,
+  xs e[],
+  r er
+);
+
+select 'a'::e = 'zzz';
+select x < 'zzz' from t;
+select x = any('{zzz}') from t;
+select x in ('zzz') from t;
+select case x when 'zzz' then 1 end from t;
+select nullif(x, 'zzz') from t;
+select xs = '{zzz}' from t;
+select r = '[zzz,zzz]' from t;
+
+select 'zzz' = 'a'::e;
+select x <> 'zzz' from t;
+select x in ('zzz', 'yyy') from t;
+select x not in ('zzz') from t;
+select xs <> '{zzz}' from t;
+"), @"
+    error: invalid input value `zzz` for enum `e`
+       ╭▸ 
+    54 │ select 'zzz' = 'a'::e;
+       ╰╴       ━━━━━
+    error: invalid input value `zzz` for enum `e`
+       ╭▸ 
+    55 │ select x <> 'zzz' from t;
+       ╰╴            ━━━━━
+    error: invalid input value `zzz` for enum `e`
+       ╭▸ 
+    56 │ select x in ('zzz', 'yyy') from t;
+       ╰╴             ━━━━━
+    error: invalid input value `yyy` for enum `e`
+       ╭▸ 
+    56 │ select x in ('zzz', 'yyy') from t;
+       ╰╴                    ━━━━━
+    error: invalid input value `zzz` for enum `e`
+       ╭▸ 
+    57 │ select x not in ('zzz') from t;
+       ╰╴                 ━━━━━
+    error: invalid input value `zzz` for enum `e`
+       ╭▸ 
+    58 │ select xs <> '{zzz}' from t;
+       ╰╴               ━━━
+    ");
+}

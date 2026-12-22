@@ -14585,6 +14585,13 @@ impl Lowerer {
         }
     }
 
+    fn comparison_literal_ty(&self, declared: Option<Operand>, other: Ty) -> Ty {
+        match declared {
+            Some(Operand::Ty(ty)) if !self.types().is_pseudo(ty) => ty,
+            Some(Operand::Ty(_) | Operand::None | Operand::Unknown) | None => other,
+        }
+    }
+
     fn lower_literal_comparison(&mut self, other: Ty, expr: &ast::Expr) {
         let Some(target) = self.literal_target(other, TypeModifier::Unspecified) else {
             return;
@@ -25237,9 +25244,12 @@ impl Lowerer {
                 }
             };
             let reference = self.add_ref_at(name, ReferenceKind::Operator, op_range, resolution);
-            let anonymous = if let Resolution::Operator(operator) = resolution
-                && let Operand::Ty(ty) = self.index.operators[operator].right
-            {
+            let declared_right = if let Resolution::Operator(operator) = resolution {
+                Some(self.index.operators[operator].right)
+            } else {
+                None
+            };
+            let anonymous = if let Some(Operand::Ty(ty)) = declared_right {
                 self.check_anon_record_literal(&expr, ty)
             } else {
                 false
@@ -25247,7 +25257,8 @@ impl Lowerer {
             if let Some(lhs_ty) = lhs_ty
                 && !anonymous
             {
-                self.lower_literal_comparison(lhs_ty, &expr);
+                let target = self.comparison_literal_ty(declared_right, lhs_ty);
+                self.lower_literal_comparison(target, &expr);
             }
             let Resolution::Operator(operator) = resolution else {
                 continue;
@@ -25294,7 +25305,7 @@ impl Lowerer {
             ast::FunctionLikeKeyword::Nullif => {
                 let ty = self.nullif_type(args);
                 if let Some(ty) = ty {
-                    self.check_unknown_literal_args(call, ty);
+                    self.check_nullif_literals(call, args, ty);
                 }
                 ty
             }
@@ -25350,6 +25361,43 @@ impl Lowerer {
         }
     }
 
+    fn check_nullif_literals(&mut self, call: &ast::CallExpr, args: &[CallArg], ty: Ty) {
+        let operands = self.nullif_operator(args).map(|operator| {
+            let operator = &self.index.operators[operator];
+            Operands {
+                left: operator.left,
+                right: operator.right,
+            }
+        });
+        let declared = [
+            operands.map(|operands| operands.left),
+            operands.map(|operands| operands.right),
+        ];
+        for (expr, declared) in call
+            .arg_list()
+            .into_iter()
+            .flat_map(|list| list.args())
+            .filter_map(|arg| arg.expr())
+            .zip(declared)
+        {
+            let target = self.comparison_literal_ty(declared, ty);
+            self.check_unknown_literal_as(&expr, target);
+        }
+    }
+
+    fn nullif_operator(&self, args: &[CallArg]) -> Option<OperatorId> {
+        let [left, right] = args else {
+            return None;
+        };
+        let name = self.index.names.lookup("=")?;
+        let Resolution::Operator(operator) =
+            self.find_operator(None, name, Some(left.ty), Some(right.ty))
+        else {
+            return None;
+        };
+        Some(operator)
+    }
+
     fn nullif_type(&self, args: &[CallArg]) -> Option<Ty> {
         let [left, right] = args else {
             return None;
@@ -25362,12 +25410,7 @@ impl Lowerer {
             ArgType::Known(ty) => Some(ty),
             ArgType::UnknownLiteral | ArgType::Untyped => None,
         };
-        let Some(name) = self.index.names.lookup("=") else {
-            return fallback;
-        };
-        let Resolution::Operator(operator) =
-            self.find_operator(None, name, Some(left.ty), Some(right.ty))
-        else {
+        let Some(operator) = self.nullif_operator(args) else {
             return fallback;
         };
         match self.index.operators[operator].left {
@@ -25611,6 +25654,16 @@ impl Lowerer {
             return Err(error);
         }
         Ok(resolution)
+    }
+
+    fn case_operand_equality(&self, operand: Ty, condition: ArgType) -> Option<Operand> {
+        let name = self.index.names.lookup("=")?;
+        let Resolution::Operator(operator) =
+            self.find_operator(None, name, Some(ArgType::Known(operand)), Some(condition))
+        else {
+            return None;
+        };
+        Some(self.index.operators[operator].right)
     }
 
     fn check_case_operand_comparison(&mut self, operand: Ty, condition: Ty, expr: &ast::Expr) {
@@ -28634,17 +28687,28 @@ impl Lowerer {
                     }
                 }
                 if comparison {
+                    let operands = operator.map(|operator| {
+                        let operator = &self.index.operators[operator];
+                        Operands {
+                            left: operator.left,
+                            right: operator.right,
+                        }
+                    });
                     if let Some(rhs) = &rhs
                         && let Some(lhs_ty) = lhs_ty
                         && !anonymous_right
                     {
-                        self.lower_literal_comparison(lhs_ty, rhs);
+                        let target = self
+                            .comparison_literal_ty(operands.map(|operands| operands.right), lhs_ty);
+                        self.lower_literal_comparison(target, rhs);
                     }
                     if let Some(lhs) = &lhs
                         && let Some(rhs_ty) = rhs_ty
                         && !anonymous_left
                     {
-                        self.lower_literal_comparison(rhs_ty, lhs);
+                        let target = self
+                            .comparison_literal_ty(operands.map(|operands| operands.left), rhs_ty);
+                        self.lower_literal_comparison(target, lhs);
                     }
                 }
                 return ty;
@@ -28674,7 +28738,12 @@ impl Lowerer {
                         if operand.is_some() {
                             let ty = self.lower_expr(&condition);
                             if let Some(operand_ty) = operand_ty {
-                                self.lower_literal_comparison(operand_ty, &condition);
+                                let declared = self.case_operand_equality(
+                                    operand_ty,
+                                    expr_arg_type(Some(&condition), ty),
+                                );
+                                let target = self.comparison_literal_ty(declared, operand_ty);
+                                self.lower_literal_comparison(target, &condition);
                                 if let Some(ty) = ty
                                     && !is_unknown_expr(&condition)
                                 {
