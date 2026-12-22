@@ -25,25 +25,57 @@ pub struct Hover {
 
 impl Hover {
     pub fn markdown(&self) -> String {
+        const OPENING_SUFFIX: &str = "sql\n";
+        const SEPARATOR: &str = "---\n";
+
         let snippet = &self.snippet;
-        let mut out = format!(
-            "
-```sql
-{snippet}
-```
-"
+        let fence_len = backtick_fence_len(snippet);
+        let sections = [&self.substitutions, &self.comment];
+        let sections_len: usize = sections
+            .into_iter()
+            .flatten()
+            .map(|section| SEPARATOR.len() + section.len() + '\n'.len_utf8())
+            .sum();
+        let mut out = String::with_capacity(
+            '\n'.len_utf8()
+                + fence_len
+                + OPENING_SUFFIX.len()
+                + snippet.len()
+                + '\n'.len_utf8()
+                + fence_len
+                + '\n'.len_utf8()
+                + sections_len,
         );
+        out.push('\n');
+        out.extend(std::iter::repeat_n('`', fence_len));
+        out.push_str(OPENING_SUFFIX);
+        out.push_str(snippet);
+        out.push('\n');
+        out.extend(std::iter::repeat_n('`', fence_len));
+        out.push('\n');
 
-        if let Some(substitutions) = &self.substitutions {
-            writeln!(out, "---\n{substitutions}").unwrap();
-        }
-
-        if let Some(comment) = &self.comment {
-            writeln!(out, "---\n{comment}").unwrap();
+        for section in sections.into_iter().flatten() {
+            out.push_str(SEPARATOR);
+            out.push_str(section);
+            out.push('\n');
         }
 
         out
     }
+}
+
+fn backtick_fence_len(text: &str) -> usize {
+    let mut longest = 0;
+    let mut run = 0;
+    for byte in text.bytes() {
+        if byte == b'`' {
+            run += 1;
+            longest = longest.max(run);
+        } else {
+            run = 0;
+        }
+    }
+    (longest + 1).max(3)
 }
 
 pub fn hover(db: &dyn Db, position: InFile<TextSize>) -> Option<Hover> {
