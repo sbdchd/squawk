@@ -114,7 +114,11 @@ fn format_stdin(config: &FormatConfig, path: Option<&str>) -> Result<ExitCode> {
         (Formatted::Unchanged, FormatMode::Check | FormatMode::Diff) => ExitCode::SUCCESS,
         (Formatted::Changed(formatted), FormatMode::Write) => {
             stdout.write_all(formatted.as_bytes())?;
-            ExitCode::SUCCESS
+            if config.exit_non_zero_on_format {
+                ExitCode::FAILURE
+            } else {
+                ExitCode::SUCCESS
+            }
         }
         (Formatted::Changed(_), FormatMode::Check) => ExitCode::FAILURE,
         (Formatted::Changed(formatted), FormatMode::Diff) => {
