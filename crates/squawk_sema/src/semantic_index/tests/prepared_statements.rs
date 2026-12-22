@@ -143,3 +143,70 @@ execute q3;
 select a from t3;
 "), @"no diagnostics");
 }
+
+#[test]
+fn prepare_parameter_inference() {
+    assert_snapshot!(check("
+create table t (
+  a int,
+  b text
+);
+
+prepare p1 as
+  insert into t values ($1, $1);
+prepare p2 as
+  select $2::int;
+prepare p3(int, unknown) as
+  select $1;
+prepare p4 as
+  update t set a = $1, b = $1;
+prepare p5 as
+  insert into t values ($1, $1::text);
+
+prepare p6 as
+  insert into t values ($1, $2);
+prepare p7 as
+  select $1;
+prepare p8(unknown) as
+  insert into t (a) values ($1);
+prepare p9 as
+  select $1::int, $1::text;
+prepare p10 as
+  update t set a = $1 where a = $1;
+prepare p11 as
+  update t set b = $1 where a = $1;
+prepare p12 as
+  insert into t values (1, $1), (2, $1);
+"), @"
+    error: mismatched types for parameter `$1`
+      ╭▸ 
+    8 │   insert into t values ($1, $1);
+      │                             ━━
+      │
+      ╰ note: `$1` is used as both `int4` and `text`
+    error: cannot infer type for parameter `$1`
+      ╭▸ 
+    9 │ prepare p2 as
+      │         ━━
+      │
+      ╰ help: declare the parameter's type in the `prepare` statement
+    error: cannot infer type for parameter `$2`
+       ╭▸ 
+    11 │ prepare p3(int, unknown) as
+       │         ━━
+       │
+       ╰ help: declare the parameter's type in the `prepare` statement
+    error: mismatched types for parameter `$1`
+       ╭▸ 
+    14 │   update t set a = $1, b = $1;
+       │                            ━━
+       │
+       ╰ note: `$1` is used as both `int4` and `text`
+    error: mismatched types for parameter `$1`
+       ╭▸ 
+    16 │   insert into t values ($1, $1::text);
+       │                         ━━
+       │
+       ╰ note: `$1` is used as both `text` and `int4`
+    ");
+}

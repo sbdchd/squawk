@@ -935,6 +935,14 @@ pub(crate) enum SemaError {
     UndeterminedPolymorphicType {
         pseudo: TyName,
     },
+    ParamTypeMismatch {
+        param: Name,
+        first: TyName,
+        second: TyName,
+    },
+    UndeterminedParamType {
+        param: Name,
+    },
     PolymorphicDefaultTypeMismatch {
         pseudo: TyName,
         resolved: TyName,
@@ -2205,6 +2213,8 @@ impl SemaError {
             SemaError::PolymorphicExpectedNonArray { .. }
             | SemaError::PolymorphicExpectedEnum { .. }
             | SemaError::UndeterminedPolymorphicType { .. }
+            | SemaError::ParamTypeMismatch { .. }
+            | SemaError::UndeterminedParamType { .. }
             | SemaError::PolymorphicDefaultTypeMismatch { .. } => DiagnosticKind::TypeMismatch,
             SemaError::NoDefaultOperatorClass { .. } => DiagnosticKind::MissingDefaultOperatorClass,
             SemaError::KeywordArgTypeMismatch { .. } => DiagnosticKind::TypeMismatch,
@@ -2749,6 +2759,9 @@ impl SemaError {
             SemaError::UndeterminedPolymorphicType { .. } => {
                 Some("add an explicit type cast to the argument")
             }
+            SemaError::UndeterminedParamType { .. } => {
+                Some("declare the parameter's type in the `prepare` statement")
+            }
             SemaError::PolymorphicDefaultTypeMismatch { .. } => {
                 Some("pass the parameter explicitly, or cast the arguments to the default's type")
             }
@@ -3240,6 +3253,16 @@ impl SemaError {
                 names.resolve(table),
                 event,
                 names.resolve(rule)
+            )),
+            SemaError::ParamTypeMismatch {
+                param,
+                first,
+                second,
+            } => Cow::Owned(format!(
+                "`{}` is used as both `{}` and `{}`",
+                names.resolve(param),
+                message.ty(first),
+                message.ty(second)
             )),
             SemaError::ForeignKeyTypeMismatch { pairs, .. } => {
                 return pairs
@@ -4764,6 +4787,12 @@ impl fmt::Display for ErrorMessage<'_> {
             }
             SemaError::UndeterminedPolymorphicType { pseudo } => {
                 write!(f, "cannot infer type for `{}`", self.ty(pseudo))
+            }
+            SemaError::ParamTypeMismatch { param, .. } => {
+                write!(f, "mismatched types for parameter `{}`", n(param))
+            }
+            SemaError::UndeterminedParamType { param } => {
+                write!(f, "cannot infer type for parameter `{}`", n(param))
             }
             SemaError::MissingArrayType { ty } => {
                 write!(f, "type `{}` has no array type", self.ty(ty))

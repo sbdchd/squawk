@@ -189,6 +189,7 @@ impl Lowerer {
             prepared_statements: FxHashMap::default(),
             channels: FxHashMap::default(),
             prepare_params: None,
+            prepare_param_types: None,
             dependencies: DependencyGraph::default(),
             inheritances: InheritanceGraph::default(),
             column_exprs: ColumnExprs::default(),
@@ -386,6 +387,19 @@ enum CallProjection {
 enum WindowSpecKind<'a> {
     WindowClause,
     OverClause(&'a ast::OverWindowSpec),
+}
+
+struct SetAssignment {
+    column_target: ast::ColumnTarget,
+    expr: ast::Expr,
+    ty: Option<Ty>,
+}
+
+#[derive(Clone, Copy)]
+enum PrepareParam {
+    Declared,
+    Unreferenced,
+    Referenced { ty: Option<Ty> },
 }
 
 #[derive(Clone, Copy)]
@@ -590,6 +604,7 @@ pub(crate) struct Lowerer {
     prepared_statements: FxHashMap<Name, PreparedStatementId>,
     channels: FxHashMap<Name, ChannelId>,
     prepare_params: Option<IdxRange<Param>>,
+    prepare_param_types: Option<Vec<PrepareParam>>,
     dependencies: DependencyGraph,
     inheritances: InheritanceGraph,
     column_exprs: ColumnExprs,
@@ -1020,6 +1035,8 @@ impl TypeLookup {
 }
 
 const MAX_CANDIDATES: usize = 5;
+// https://github.com/postgres/postgres/blob/892cfb4cbfe0e37cc492f0e750e80cfa6394d26d/src/interfaces/libpq/libpq-fe.h#L524
+const MAX_PREPARE_PARAMS: usize = 65535;
 
 fn param_types_match<'a>(
     mut params: impl Iterator<Item = &'a Param>,
@@ -5444,6 +5461,7 @@ impl Lowerer {
 
     fn lower_prepare(&mut self, prepare: &ast::Prepare) {
         let start = self.index.params.next_idx();
+        let mut types = vec![];
         for param in prepare
             .param_list()
             .into_iter()
@@ -5452,11 +5470,15 @@ impl Lowerer {
             let mut param = self.param_def(&param);
             if param.ty.is_some() && param.ty == self.builtin_ty(BuiltinTy::Unknown) {
                 param.ty = None;
+                types.push(PrepareParam::Unreferenced);
+            } else {
+                types.push(PrepareParam::Declared);
             }
             self.index.params.alloc(param);
         }
         let params = self.index.params.range_from(start);
         let outer = self.prepare_params.replace(params);
+        let outer_types = self.prepare_param_types.replace(types);
         let columns = match prepare.stmt() {
             Some(stmt) => {
                 let outer = std::mem::replace(&mut self.preparing, true);
@@ -5467,9 +5489,13 @@ impl Lowerer {
             None => self.unknown_columns(),
         };
         self.prepare_params = outer;
+        let types = std::mem::replace(&mut self.prepare_param_types, outer_types);
         let Some(prepared) = prepare.name() else {
             return;
         };
+        if let Some(types) = types {
+            self.check_undetermined_params(&types, prepared.syntax());
+        }
         let name = self.intern(&prepared.text());
         let id = self.index.prepared_statements.alloc(PreparedStatement {
             name,
@@ -5503,6 +5529,52 @@ impl Lowerer {
             entry.insert(id);
         } else {
             self.report_duplicate(ObjectKind::PreparedStatement, prepared.syntax(), name);
+        }
+    }
+
+    fn check_undetermined_params(&mut self, types: &[PrepareParam], node: &SyntaxNode) {
+        for (index, param) in types.iter().enumerate() {
+            if let PrepareParam::Unreferenced = param {
+                let param = self.intern(&format!("${}", index + 1));
+                self.push_error(node, SemaError::UndeterminedParamType { param });
+            }
+        }
+    }
+
+    fn deduce_param_type(&mut self, expr: &ast::Expr, ty: Ty) {
+        let ast::Expr::Literal(literal) = expr.unparen() else {
+            return;
+        };
+        let Some(index) = literal.positional_param_index() else {
+            return;
+        };
+        let Some(PrepareParam::Referenced { ty: deduced }) = self
+            .prepare_param_types
+            .as_mut()
+            .and_then(|types| types.get_mut(index))
+        else {
+            return;
+        };
+        let Some(first) = *deduced else {
+            *deduced = Some(ty);
+            return;
+        };
+        if first == ty {
+            return;
+        }
+        let error = SemaError::ParamTypeMismatch {
+            param: self.intern(&format!("${}", index + 1)),
+            first: self.index.ty_name(first),
+            second: self.index.ty_name(ty),
+        };
+        self.push_error(literal.syntax(), error);
+    }
+
+    fn deduced_param_type(&self, literal: &ast::Literal) -> Option<Ty> {
+        let index = literal.positional_param_index()?;
+        match self.prepare_param_types.as_ref()?.get(index)? {
+            PrepareParam::Referenced { ty } => *ty,
+            PrepareParam::Declared | PrepareParam::Unreferenced => None,
         }
     }
 
@@ -17707,11 +17779,11 @@ impl Lowerer {
                 .flat_map(|clause| clause.items()),
         );
 
-        if let Some(set_clause) = update.set_clause() {
-            self.lower_set_clause(target, &set_clause);
-        }
         if let Some(where_clause) = update.where_clause_or_current_of() {
             self.lower_where_clause_or_current_of(&where_clause);
+        }
+        if let Some(set_clause) = update.set_clause() {
+            self.lower_set_clause(target, &set_clause);
         }
         if let Some(returning_clause) = update.returning_clause() {
             let columns = self.lower_returning(id, target, &returning_clause);
@@ -18406,8 +18478,13 @@ impl Lowerer {
                 AssignmentKind::Default | AssignmentKind::Generated => {}
             }
         }
-        let ArgType::Known(ty) = value else {
-            return;
+        let ty = match value {
+            ArgType::Known(ty) => ty,
+            ArgType::Untyped => {
+                self.deduce_param_type(expr, target);
+                return;
+            }
+            ArgType::UnknownLiteral => return,
         };
         let parens = !expr.binds_tighter_than_cast();
         self.check_assignment_ty(assignment, ty, expr.syntax(), Some(parens));
@@ -18723,6 +18800,7 @@ impl Lowerer {
             .target_table(target)
             .filter(|table| self.index.tables[*table].kind == TableKind::Table);
         let mut seen = smallvec![];
+        let mut assignments: SmallVec<[SetAssignment; 4]> = smallvec![];
         for set_column in set_clause
             .set_column_list()
             .into_iter()
@@ -18745,10 +18823,12 @@ impl Lowerer {
                     }
                     if let Some(expr) = single.set_expr().and_then(|set_expr| set_expr.expr()) {
                         let ty = self.lower_expr_in(ExprContext::Update, &expr);
-                        if let Some(table) = table
-                            && let Some(column_target) = single.column_target()
-                        {
-                            self.check_set_assignment(table, &column_target, &expr, ty);
+                        if let Some(column_target) = single.column_target() {
+                            assignments.push(SetAssignment {
+                                column_target,
+                                expr,
+                                ty,
+                            });
                         }
                     }
                 }
@@ -18841,12 +18921,12 @@ impl Lowerer {
                             values += columns.range.len();
                             for column in columns.range {
                                 let column_target = column_targets.next();
-                                if paired
-                                    && let Some(table) = table
-                                    && let Some(column_target) = column_target
-                                {
-                                    let ty = self.index.columns[column].ty;
-                                    self.check_set_assignment(table, &column_target, &expr, ty);
+                                if paired && let Some(column_target) = column_target {
+                                    assignments.push(SetAssignment {
+                                        column_target,
+                                        expr: expr.clone(),
+                                        ty: self.index.columns[column].ty,
+                                    });
                                 }
                             }
                             continue;
@@ -18854,11 +18934,12 @@ impl Lowerer {
                         values += 1;
                         let column_target = column_targets.next();
                         let ty = self.lower_expr_in(ExprContext::Update, &expr);
-                        if paired
-                            && let Some(table) = table
-                            && let Some(column_target) = column_target
-                        {
-                            self.check_set_assignment(table, &column_target, &expr, ty);
+                        if paired && let Some(column_target) = column_target {
+                            assignments.push(SetAssignment {
+                                column_target,
+                                expr,
+                                ty,
+                            });
                         }
                     }
                     if paired && let Some(list) = multiple.set_expr_list() {
@@ -18874,6 +18955,16 @@ impl Lowerer {
                         }
                     }
                 }
+            }
+        }
+        if let Some(table) = table {
+            for assignment in assignments {
+                self.check_set_assignment(
+                    table,
+                    &assignment.column_target,
+                    &assignment.expr,
+                    assignment.ty,
+                );
             }
         }
     }
@@ -28504,7 +28595,9 @@ impl Lowerer {
             }
             ast::Expr::Literal(literal) => {
                 if let Some(resolution) = self.lower_positional_param(literal) {
-                    return self.resolution_type(resolution);
+                    return self
+                        .resolution_type(resolution)
+                        .or_else(|| self.deduced_param_type(literal));
                 }
                 return self.literal_type(literal);
             }
@@ -28857,6 +28950,11 @@ impl Lowerer {
                         && !is_unknown_expr(&expr)
                     {
                         self.check_explicit_cast(source, target, cast.syntax());
+                    }
+                    if source.is_none()
+                        && let Some(target) = ty
+                    {
+                        self.deduce_param_type(&expr, target);
                     }
                     source
                 } else {
@@ -32120,6 +32218,16 @@ impl Lowerer {
 
     fn lower_positional_param(&mut self, literal: &ast::Literal) -> Option<Resolution> {
         let index = literal.positional_param_index()?;
+        if let Some(types) = &mut self.prepare_param_types
+            && index < MAX_PREPARE_PARAMS
+        {
+            if index >= types.len() {
+                types.resize(index + 1, PrepareParam::Unreferenced);
+            }
+            if let PrepareParam::Unreferenced = types[index] {
+                types[index] = PrepareParam::Referenced { ty: None };
+            }
+        }
         let resolution = match self.prepare_params {
             Some(params) => params
                 .iter()
