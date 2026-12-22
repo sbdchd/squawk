@@ -1365,6 +1365,8 @@ pub(crate) enum DocumentTest {
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub(crate) enum ArgKeyword {
+    SimilarTo,
+    Escape,
     Xmlconcat,
     Document(DocumentTest),
     Condition(ConditionKind),
@@ -1373,6 +1375,8 @@ pub(crate) enum ArgKeyword {
 impl fmt::Display for ArgKeyword {
     fn fmt(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {
         f.write_str(match self {
+            ArgKeyword::SimilarTo => "similar to",
+            ArgKeyword::Escape => "escape",
             ArgKeyword::Xmlconcat => "xmlconcat",
             ArgKeyword::Document(DocumentTest::Is) => "is document",
             ArgKeyword::Document(DocumentTest::IsNot) => "is not document",

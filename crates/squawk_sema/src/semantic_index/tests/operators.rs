@@ -589,3 +589,46 @@ select '{}'::json is distinct from '{}'::json;
       ╰ help: consider adding explicit type casts
     ");
 }
+
+#[test]
+fn similar_to_pattern_type() {
+    assert_snapshot!(check("
+create table t (
+  a text,
+  b int
+);
+
+select a similar to b from t;
+select a not similar to b from t;
+select a similar to b escape '#' from t;
+select a similar to 'x%' escape b from t;
+
+select a similar to 'x%' from t;
+select a similar to a from t;
+"), @"
+    error: mismatched types for argument of `similar to`
+      ╭▸ 
+    7 │ select a similar to b from t;
+      │                     ━
+      │
+      ╰ note: expected `text`, found `int4`
+    error: mismatched types for argument of `similar to`
+      ╭▸ 
+    8 │ select a not similar to b from t;
+      │                         ━
+      │
+      ╰ note: expected `text`, found `int4`
+    error: mismatched types for argument of `similar to`
+      ╭▸ 
+    9 │ select a similar to b escape '#' from t;
+      │                     ━
+      │
+      ╰ note: expected `text`, found `int4`
+    error: mismatched types for argument of `escape`
+       ╭▸ 
+    10 │ select a similar to 'x%' escape b from t;
+       │                                 ━
+       │
+       ╰ note: expected `text`, found `int4`
+    ");
+}

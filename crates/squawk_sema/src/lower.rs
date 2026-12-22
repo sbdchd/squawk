@@ -25142,10 +25142,14 @@ impl Lowerer {
         rhs: &ast::Expr,
         left: ArgType,
     ) -> ArgType {
-        let similar = matches!(
-            op,
-            Some(ast::BinOp::SimilarTo(_) | ast::BinOp::NotSimilarTo(_))
-        );
+        let similar_range = if let Some(ast::BinOp::SimilarTo(similar_to)) = op {
+            Some(similar_to.syntax().text_range())
+        } else if let Some(ast::BinOp::NotSimilarTo(not_similar_to)) = op {
+            Some(not_similar_to.syntax().text_range())
+        } else {
+            None
+        };
+        let similar = similar_range.is_some();
         let pattern = matches!(
             op,
             Some(
@@ -25159,17 +25163,27 @@ impl Lowerer {
             && let Some(ast::BinOp::Escape(escape_token)) = escape.op()
             && (similar || pattern)
         {
-            let function = if similar {
-                BuiltinFn::SimilarToEscape
-            } else {
-                BuiltinFn::LikeEscape
-            };
+            let range = escape_token.text_range();
+            if similar {
+                let pattern = escape
+                    .lhs()
+                    .and_then(|expr| self.lower_similar_to_arg(&expr, ArgKeyword::SimilarTo));
+                let escape = escape
+                    .rhs()
+                    .and_then(|expr| self.lower_similar_to_arg(&expr, ArgKeyword::Escape));
+                let (Some(pattern), Some(escape)) = (pattern, escape) else {
+                    return ArgType::Untyped;
+                };
+                return self
+                    .lower_system_call(BuiltinFn::SimilarToEscape, &[pattern, escape], range)
+                    .map_or(ArgType::Untyped, ArgType::Known);
+            }
             let args = [
                 self.lower_positional_arg(escape.lhs()),
                 self.lower_positional_arg(escape.rhs()),
             ];
             return self
-                .lower_system_call(function, &args, escape_token.text_range())
+                .lower_system_call(BuiltinFn::LikeEscape, &args, range)
                 .map_or(ArgType::Untyped, ArgType::Known);
         }
         if let Some(ast::BinOp::In(_) | ast::BinOp::NotIn(_)) = op
@@ -25194,13 +25208,32 @@ impl Lowerer {
             let ty = self.single_column_type(query).filter(|_| width == 1);
             return expr_arg_type(Some(rhs), ty);
         }
-        let arg = expr_arg_type(Some(rhs), self.lower_expr(rhs));
-        if similar {
+        if let Some(range) = similar_range {
+            let Some(pattern) = self.lower_similar_to_arg(rhs, ArgKeyword::SimilarTo) else {
+                return ArgType::Untyped;
+            };
             return self
-                .system_call_type(BuiltinFn::SimilarToEscape, &[CallArg::positional(arg)])
+                .lower_system_call(BuiltinFn::SimilarToEscape, &[pattern], range)
                 .map_or(ArgType::Untyped, ArgType::Known);
         }
-        arg
+        expr_arg_type(Some(rhs), self.lower_expr(rhs))
+    }
+
+    fn lower_similar_to_arg(&mut self, expr: &ast::Expr, keyword: ArgKeyword) -> Option<CallArg> {
+        let arg = expr_arg_type(Some(expr), self.lower_expr(expr));
+        if let ArgType::Known(found) = arg
+            && let Some(expected) = self.builtin_ty(BuiltinTy::Text)
+            && self.types().rejects_arg(arg, expected)
+        {
+            let error = SemaError::KeywordArgTypeMismatch {
+                keyword,
+                expected: self.index.ty_name(expected),
+                found: self.index.ty_name(found),
+            };
+            self.push_error(expr.syntax(), error);
+            return None;
+        }
+        Some(CallArg::positional(arg))
     }
 
     fn check_row_lengths(&mut self, op: &ast::BinOp, lhs: &ast::TupleExpr, rhs: &ast::Expr) {
@@ -31635,19 +31668,6 @@ impl Lowerer {
             resolution,
             ty: None,
         }
-    }
-
-    fn system_call_type(&mut self, function: BuiltinFn, args: &[CallArg]) -> Option<Ty> {
-        let name = self.intern(function.name());
-        let Resolution::Function(function) = self.find_routine(
-            Some(self.known.pg_catalog),
-            name,
-            args,
-            FunctionKind::Function,
-        ) else {
-            return None;
-        };
-        self.call_type(function, args)
     }
 
     fn lower_special_call(
