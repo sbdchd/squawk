@@ -1,16 +1,16 @@
 use crate::ast::AstNode;
 use crate::generated::keywords::PLPGSQL_UNRESERVED_KEYWORDS;
-use crate::plpgsql::PlpgsqlReturns;
+use crate::plpgsql::{PlpgsqlContext, PlpgsqlReturns};
 use crate::quote::is_keyword_in;
 use crate::{SyntaxNode, SyntaxToken, ast, match_ast, syntax_error::SyntaxError, validation};
 use squawk_parser::SyntaxKind::*;
 use squawk_rowan::WalkEvent;
 
-pub(crate) fn validate(root: &SyntaxNode, returns: PlpgsqlReturns, acc: &mut Vec<SyntaxError>) {
-    validation::validate_with(root, acc, |node, acc| validate_node(node, returns, acc));
+pub(crate) fn validate(root: &SyntaxNode, context: &PlpgsqlContext, acc: &mut Vec<SyntaxError>) {
+    validation::validate_with(root, acc, |node, acc| validate_node(node, context, acc));
 }
 
-fn validate_node(node: &SyntaxNode, returns: PlpgsqlReturns, acc: &mut Vec<SyntaxError>) {
+fn validate_node(node: &SyntaxNode, context: &PlpgsqlContext, acc: &mut Vec<SyntaxError>) {
     match_ast! {
         match node {
             ast::PercentType(it) => validate_plpgsql_percent_type(
@@ -46,8 +46,8 @@ fn validate_node(node: &SyntaxNode, returns: PlpgsqlReturns, acc: &mut Vec<Synta
                 validate_exit(it.syntax(), it.label(), ExitKind::Continue, acc);
             },
             ast::PlpgsqlGetDiagStmt(it) => validate_diag_items(&it, acc),
-            ast::PlpgsqlReturnStmt(it) => validate_return(&it, returns, acc),
-            ast::PlpgsqlForVariable(it) => validate_for_variable(&it, acc),
+            ast::PlpgsqlReturnStmt(it) => validate_return(&it, context.returns, acc),
+            ast::PlpgsqlForVariable(it) => validate_for_variable(&it, context, acc),
             ast::PlpgsqlPercentRowtype(it) => validate_plpgsql_percent_type(
                 it.syntax(),
                 it.percent_token(),
@@ -505,7 +505,11 @@ fn validate_diag_items(it: &ast::PlpgsqlGetDiagStmt, acc: &mut Vec<SyntaxError>)
     }
 }
 
-fn validate_for_variable(it: &ast::PlpgsqlForVariable, acc: &mut Vec<SyntaxError>) {
+fn validate_for_variable(
+    it: &ast::PlpgsqlForVariable,
+    context: &PlpgsqlContext,
+    acc: &mut Vec<SyntaxError>,
+) {
     let Some(name) = it.name() else {
         return;
     };
@@ -516,6 +520,9 @@ fn validate_for_variable(it: &ast::PlpgsqlForVariable, acc: &mut Vec<SyntaxError
         return;
     }
     let text = ast::normalize_name_node(name.syntax());
+    if context.params.iter().any(|param| param == text.as_ref()) {
+        return;
+    }
     let declared = it
         .syntax()
         .ancestors()

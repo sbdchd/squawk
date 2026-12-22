@@ -19,23 +19,47 @@ pub enum PlpgsqlReturns {
     Procedure,
 }
 
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct PlpgsqlContext {
+    pub returns: PlpgsqlReturns,
+    pub params: Box<[String]>,
+}
+
 impl BodyLanguage for ast::Plpgsql {
     const LANGUAGE: &'static str = "plpgsql";
 
-    type Context = PlpgsqlReturns;
+    type Context = PlpgsqlContext;
 
     fn parse_text(text: &str) -> (GreenNode, Vec<SyntaxError>) {
         parsing::parse_plpgsql_text(text)
     }
 
-    fn validate(root: &SyntaxNode, returns: PlpgsqlReturns, acc: &mut Vec<SyntaxError>) {
-        plpgsql_validation::validate(root, returns, acc);
+    fn validate(root: &SyntaxNode, context: &PlpgsqlContext, acc: &mut Vec<SyntaxError>) {
+        plpgsql_validation::validate(root, context, acc);
     }
 }
 
 impl ast::CreateFunction {
     pub fn plpgsql(&self) -> Option<Plpgsql> {
-        Plpgsql::from_options(&self.option_list()?, self.plpgsql_returns())
+        Plpgsql::from_options(&self.option_list()?, || self.plpgsql_context())
+    }
+
+    fn plpgsql_context(&self) -> PlpgsqlContext {
+        let mut params = Vec::new();
+        if let Some(param_list) = self.param_list() {
+            collect_param_names(&param_list, &mut params);
+        }
+        if let Some(table_args) = self.ret_type().and_then(|ret| ret.return_table_arg_list()) {
+            for arg in table_args.args() {
+                if let Some(name) = arg.name() {
+                    params.push(ast::normalize_name_node(name.syntax()).into_owned());
+                }
+            }
+        }
+        PlpgsqlContext {
+            returns: self.plpgsql_returns(),
+            params: params.into_boxed_slice(),
+        }
     }
 
     fn plpgsql_returns(&self) -> PlpgsqlReturns {
@@ -83,9 +107,26 @@ fn is_void(path: &ast::PathType) -> bool {
         .is_some_and(|segment| ast::normalize_name_node(segment.syntax()) == "void")
 }
 
+fn collect_param_names(param_list: &ast::ParamList, out: &mut Vec<String>) {
+    for param in param_list.params() {
+        if let Some(name) = param.name() {
+            out.push(ast::normalize_name_node(name.syntax()).into_owned());
+        }
+    }
+}
+
 impl ast::CreateProcedure {
     pub fn plpgsql(&self) -> Option<Plpgsql> {
-        Plpgsql::from_options(&self.option_list()?, PlpgsqlReturns::Procedure)
+        Plpgsql::from_options(&self.option_list()?, || {
+            let mut params = Vec::new();
+            if let Some(param_list) = self.param_list() {
+                collect_param_names(&param_list, &mut params);
+            }
+            PlpgsqlContext {
+                returns: PlpgsqlReturns::Procedure,
+                params: params.into_boxed_slice(),
+            }
+        })
     }
 }
 
@@ -98,7 +139,10 @@ impl ast::Do {
         }
         Some(Plpgsql::parse(
             self.body()?.decoded_value()?,
-            PlpgsqlReturns::Void,
+            PlpgsqlContext {
+                returns: PlpgsqlReturns::Void,
+                params: Box::default(),
+            },
         ))
     }
 }
@@ -309,5 +353,35 @@ mod tests {
         1 │ do E'begin\n null null;\n end';
           ╰╴             ━
         "#);
+    }
+
+    #[test]
+    fn for_loop_allows_keyword_named_function_params() {
+        let valid = [
+            "create function f(info record) returns void language plpgsql as $$ begin for info in select 1 loop null; end loop; end; $$;",
+            "create function f(info int) returns int language plpgsql as $$ begin for info in 1..3 loop null; end loop; return info; end; $$;",
+            "create function f(out info int) language plpgsql as $$ begin for info in 1..3 loop null; end loop; end; $$;",
+            "create function f(inout info int) language plpgsql as $$ begin for info in 1..3 loop null; end loop; end; $$;",
+            "create function f(variadic info int[]) returns void language plpgsql as $$ begin for info in 1..3 loop null; end loop; end; $$;",
+            "create function f() returns table (info int) language plpgsql as $$ begin for info in 1..3 loop return next; end loop; end; $$;",
+            "create procedure p(info int) language plpgsql as $$ begin for info in 1..3 loop null; end loop; end; $$;",
+        ];
+        for sql in valid {
+            let body = find(sql).expect("no plpgsql body");
+            assert!(
+                body.errors().is_empty(),
+                "expected no errors for:\n{sql}\n{}",
+                render_errors(sql, &body.errors())
+            );
+        }
+
+        let invalid = "create function f(other int) returns void language plpgsql as $$ begin for info in 1..3 loop null; end loop; end; $$;";
+        let errors = find(invalid).expect("no plpgsql body").errors();
+        assert_snapshot!(render_errors(invalid, &errors), @"
+        error[syntax-error]: expected loop variable, found keyword `info`
+          ╭▸ 
+        1 │ create function f(other int) returns void language plpgsql as $$ begin for info in 1..3 loop null; end loop; end; $$;
+          ╰╴                                                                           ━━━━
+        ");
     }
 }

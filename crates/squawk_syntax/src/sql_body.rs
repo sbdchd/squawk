@@ -21,7 +21,7 @@ impl BodyLanguage for ast::SourceFile {
         parsing::parse_text(text)
     }
 
-    fn validate(root: &SyntaxNode, _context: (), acc: &mut Vec<SyntaxError>) {
+    fn validate(root: &SyntaxNode, _context: &(), acc: &mut Vec<SyntaxError>) {
         validation::validate(root, acc);
     }
 }
@@ -53,13 +53,13 @@ impl ast::Literal {
 
 impl ast::CreateFunction {
     pub fn sql_body(&self) -> Option<SqlBody> {
-        SqlBody::from_options(&self.option_list()?, ())
+        SqlBody::from_options(&self.option_list()?, || ())
     }
 }
 
 impl ast::CreateProcedure {
     pub fn sql_body(&self) -> Option<SqlBody> {
-        SqlBody::from_options(&self.option_list()?, ())
+        SqlBody::from_options(&self.option_list()?, || ())
     }
 }
 
