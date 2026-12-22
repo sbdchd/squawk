@@ -401,8 +401,8 @@ pub(crate) fn fmt_github_annotations<W: io::Write>(
                 file = violation.file,
                 line = violation.line + 1,
                 line_end = violation.line_end + 1,
-                col = violation.column,
-                col_end = violation.column_end,
+                col = violation.column + 1,
+                col_end = violation.column_end + 1,
                 title = violation.rule_name,
                 message = violation.message,
             )?;
@@ -466,20 +466,20 @@ fn to_gitlab_issue(v: &ReportViolation) -> GitLabIssue {
         desc.push_str(help.trim());
     }
 
+    let begin = v.line + 1;
+    let end = if v.line_end >= v.line {
+        v.line_end + 1
+    } else {
+        begin
+    };
+
     GitLabIssue {
         description: desc,
         severity: String::from(&v.level),
         fingerprint: make_fingerprint(v),
         location: GitLabLocation {
             path: v.file.clone(),
-            lines: GitLabLines {
-                begin: v.line,
-                end: if v.line_end >= v.line {
-                    v.line_end
-                } else {
-                    v.line
-                },
-            },
+            lines: GitLabLines { begin, end },
         },
         check_name: v.rule_name.clone(),
     }
@@ -693,7 +693,31 @@ SELECT 1;
 
         assert!(res.is_ok());
 
-        assert_snapshot!(String::from_utf8_lossy(&buff), @r#"[{"description":"missing `set lock_timeout` before potentially slow `access exclusive` lock operations Note: statement requires: `access exclusive` lock; blocking: reads, writes, schema changes Suggestion: configure a `lock_timeout` before this statement","severity":"minor","fingerprint":"b1fae04be6aa946b","location":{"path":"main.sql","lines":{"begin":1,"end":1}},"check_name":"require-lock-timeout"},{"description":"missing `set statement_timeout` before potentially slow operations Suggestion: configure a `statement_timeout` before this statement","severity":"minor","fingerprint":"fb7c0a33e1af275c","location":{"path":"main.sql","lines":{"begin":1,"end":1}},"check_name":"require-statement-timeout"},{"description":"adding a new column that is `not null` and has no default value to an existing table effectively makes it required Suggestion: make the field nullable or add a non-volatile default","severity":"minor","fingerprint":"864644227e68c956","location":{"path":"main.sql","lines":{"begin":1,"end":1}},"check_name":"adding-required-field"},{"description":"missing `if not exists`, the migration can't be rerun if it fails part way through","severity":"minor","fingerprint":"3d59c4e6ac036bf0","location":{"path":"main.sql","lines":{"begin":1,"end":1}},"check_name":"prefer-robust-stmts"},{"description":"using 32-bit integer fields can result in hitting the max `int` limit Suggestion: use 64-bit integer values instead to prevent hitting this limit","severity":"minor","fingerprint":"6a58400572841968","location":{"path":"main.sql","lines":{"begin":1,"end":1}},"check_name":"prefer-bigint-over-int"},{"description":"adding a new column that is `not null` and has no default value to an existing table effectively makes it required Suggestion: make the field nullable or add a non-volatile default","severity":"minor","fingerprint":"50b70a65a67fe3d9","location":{"path":"main.sql","lines":{"begin":2,"end":2}},"check_name":"adding-required-field"},{"description":"missing `if not exists`, the migration can't be rerun if it fails part way through","severity":"minor","fingerprint":"aa585e94f7a9ef96","location":{"path":"main.sql","lines":{"begin":2,"end":2}},"check_name":"prefer-robust-stmts"},{"description":"using 32-bit integer fields can result in hitting the max `int` limit Suggestion: use 64-bit integer values instead to prevent hitting this limit","severity":"minor","fingerprint":"21fd7bc09f72b2e3","location":{"path":"main.sql","lines":{"begin":2,"end":2}},"check_name":"prefer-bigint-over-int"}]"#);
+        assert_snapshot!(String::from_utf8_lossy(&buff), @r#"[{"description":"missing `set lock_timeout` before potentially slow `access exclusive` lock operations Note: statement requires: `access exclusive` lock; blocking: reads, writes, schema changes Suggestion: configure a `lock_timeout` before this statement","severity":"minor","fingerprint":"b1fae04be6aa946b","location":{"path":"main.sql","lines":{"begin":2,"end":2}},"check_name":"require-lock-timeout"},{"description":"missing `set statement_timeout` before potentially slow operations Suggestion: configure a `statement_timeout` before this statement","severity":"minor","fingerprint":"fb7c0a33e1af275c","location":{"path":"main.sql","lines":{"begin":2,"end":2}},"check_name":"require-statement-timeout"},{"description":"adding a new column that is `not null` and has no default value to an existing table effectively makes it required Suggestion: make the field nullable or add a non-volatile default","severity":"minor","fingerprint":"864644227e68c956","location":{"path":"main.sql","lines":{"begin":2,"end":2}},"check_name":"adding-required-field"},{"description":"missing `if not exists`, the migration can't be rerun if it fails part way through","severity":"minor","fingerprint":"3d59c4e6ac036bf0","location":{"path":"main.sql","lines":{"begin":2,"end":2}},"check_name":"prefer-robust-stmts"},{"description":"using 32-bit integer fields can result in hitting the max `int` limit Suggestion: use 64-bit integer values instead to prevent hitting this limit","severity":"minor","fingerprint":"6a58400572841968","location":{"path":"main.sql","lines":{"begin":2,"end":2}},"check_name":"prefer-bigint-over-int"},{"description":"adding a new column that is `not null` and has no default value to an existing table effectively makes it required Suggestion: make the field nullable or add a non-volatile default","severity":"minor","fingerprint":"50b70a65a67fe3d9","location":{"path":"main.sql","lines":{"begin":3,"end":3}},"check_name":"adding-required-field"},{"description":"missing `if not exists`, the migration can't be rerun if it fails part way through","severity":"minor","fingerprint":"aa585e94f7a9ef96","location":{"path":"main.sql","lines":{"begin":3,"end":3}},"check_name":"prefer-robust-stmts"},{"description":"using 32-bit integer fields can result in hitting the max `int` limit Suggestion: use 64-bit integer values instead to prevent hitting this limit","severity":"minor","fingerprint":"21fd7bc09f72b2e3","location":{"path":"main.sql","lines":{"begin":3,"end":3}},"check_name":"prefer-bigint-over-int"}]"#);
+    }
+
+    #[test]
+    fn first_line_first_column_is_one_based_for_gitlab_and_github_annotations() {
+        let sql = "alter table t drop column c;\n";
+        let report = check_sql(sql, "stdin", &[], &[], None, false);
+
+        let mut gitlab_buff = Vec::new();
+        super::fmt_gitlab(&mut gitlab_buff, vec![report]).unwrap();
+        let issues: serde_json::Value = serde_json::from_slice(&gitlab_buff).unwrap();
+        let issues = issues.as_array().unwrap();
+        assert!(!issues.is_empty());
+        for issue in issues {
+            assert_eq!(issue["location"]["lines"]["begin"], 1);
+            assert_eq!(issue["location"]["lines"]["end"], 1);
+        }
+
+        let report = check_sql(sql, "stdin", &[], &[], None, false);
+        let mut github_buff = Vec::new();
+        super::fmt_github_annotations(&mut github_buff, &[report]).unwrap();
+        let output = String::from_utf8(github_buff).unwrap();
+        assert!(output.starts_with(
+            "::warning file=stdin,line=1,col=1,endLine=1,endColumn=29,title=require-lock-timeout::"
+        ));
     }
 
     #[test]
