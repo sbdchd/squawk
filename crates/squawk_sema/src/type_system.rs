@@ -2009,6 +2009,17 @@ impl<'a> TypeSystem<'a> {
             })
     }
 
+    pub(crate) fn record_coercion(&self, target: Ty) -> Coercion {
+        if self.is_pseudo(target) {
+            return Coercion::Unknown;
+        }
+        match self.category(target) {
+            Some(Category::String) => Coercion::Yes,
+            Some(Category::Composite) | None => Coercion::Unknown,
+            Some(_) => Coercion::No,
+        }
+    }
+
     pub(crate) fn is_pseudo(&self, ty: Ty) -> bool {
         self.pseudo(ty).is_some()
     }

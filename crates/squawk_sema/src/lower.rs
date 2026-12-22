@@ -18218,6 +18218,19 @@ impl Lowerer {
         }
     }
 
+    fn check_row_cast(&mut self, target: Ty, node: &SyntaxNode) {
+        if self.ty_columns(target).is_none()
+            && self.types().record_coercion(target) == Coercion::No
+            && let Some(record) = self.builtin_ty(BuiltinTy::Record)
+        {
+            let error = SemaError::CannotCast {
+                source: self.index.ty_name(record),
+                target: self.index.ty_name(target),
+            };
+            self.push_error(node, error);
+        }
+    }
+
     fn check_explicit_cast(&mut self, source: Ty, target: Ty, node: &SyntaxNode) {
         let coercion = self.types().coercion(source, target, CastContext::Explicit);
         if coercion == Coercion::No {
@@ -28705,7 +28718,11 @@ impl Lowerer {
                     }
                     let source = self.lower_expr(&expr);
                     self.array_cast = ArrayCast::None;
-                    if let Some(source) = source
+                    if let ast::Expr::TupleExpr(_) = expr.unparen()
+                        && let Some(target) = ty
+                    {
+                        self.check_row_cast(target, cast.syntax());
+                    } else if let Some(source) = source
                         && let Some(target) = ty
                         && !is_unknown_expr(&expr)
                     {

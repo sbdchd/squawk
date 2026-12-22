@@ -712,3 +712,28 @@ select ('abc').upper, ('1').int4, ('abc').nope;
        ╰╴                                          ━━━━
     ");
 }
+
+#[test]
+fn row_cast_to_scalar() {
+    assert_snapshot!(check("
+select row(1, 2)::int;
+select (1, 2)::int;
+select cast(row(1) as bool);
+
+select row(1, 2)::text;
+select row(1, 2)::record;
+"), @"
+    error: cannot cast type `record` to type `int4`
+      ╭▸ 
+    2 │ select row(1, 2)::int;
+      ╰╴       ━━━━━━━━━━━━━━
+    error: cannot cast type `record` to type `int4`
+      ╭▸ 
+    3 │ select (1, 2)::int;
+      ╰╴       ━━━━━━━━━━━
+    error: cannot cast type `record` to type `bool`
+      ╭▸ 
+    4 │ select cast(row(1) as bool);
+      ╰╴       ━━━━━━━━━━━━━━━━━━━━
+    ");
+}
