@@ -18297,7 +18297,13 @@ impl Lowerer {
         }
     }
 
-    fn check_row_cast(&mut self, tuple: &ast::TupleExpr, target: Ty, node: &SyntaxNode) {
+    fn check_row_cast(
+        &mut self,
+        tuple: &ast::TupleExpr,
+        target: Ty,
+        node: &SyntaxNode,
+        context: CastContext,
+    ) {
         let Some(&source_columns) = self.ty_columns(target) else {
             if self.types().record_coercion(target) == Coercion::No
                 && let Some(record) = self.builtin_ty(BuiltinTy::Record)
@@ -18338,19 +18344,25 @@ impl Lowerer {
                 continue;
             };
             let Some(expr) = expr else {
-                self.check_explicit_cast(source, target, tuple.syntax());
+                self.check_cast(source, target, tuple.syntax(), context);
                 continue;
             };
             match expr.unparen() {
-                ast::Expr::TupleExpr(inner) => self.check_row_cast(&inner, target, expr.syntax()),
+                ast::Expr::TupleExpr(inner) => {
+                    self.check_row_cast(&inner, target, expr.syntax(), context);
+                }
                 _ if is_unknown_expr(&expr) => {}
-                _ => self.check_explicit_cast(source, target, expr.syntax()),
+                _ => self.check_cast(source, target, expr.syntax(), context),
             }
         }
     }
 
     fn check_explicit_cast(&mut self, source: Ty, target: Ty, node: &SyntaxNode) {
-        let coercion = self.types().coercion(source, target, CastContext::Explicit);
+        self.check_cast(source, target, node, CastContext::Explicit);
+    }
+
+    fn check_cast(&mut self, source: Ty, target: Ty, node: &SyntaxNode, context: CastContext) {
+        let coercion = self.types().coercion(source, target, context);
         if coercion == Coercion::No {
             let error = SemaError::CannotCast {
                 source: self.index.ty_name(source),
@@ -18469,6 +18481,9 @@ impl Lowerer {
         let unparen = expr.unparen();
         if let ast::Expr::TupleExpr(tuple) = &unparen {
             self.check_row_literals(target, tuple);
+            if self.ty_columns(target).is_some() {
+                self.check_row_cast(tuple, target, expr.syntax(), CastContext::Assignment);
+            }
         } else if value == ArgType::UnknownLiteral
             && let Some(literal) = unparen.as_literal()
         {
@@ -29007,7 +29022,7 @@ impl Lowerer {
                     if let ast::Expr::TupleExpr(tuple) = expr.unparen()
                         && let Some(target) = ty
                     {
-                        self.check_row_cast(&tuple, target, cast.syntax());
+                        self.check_row_cast(&tuple, target, cast.syntax(), CastContext::Explicit);
                     } else if let Some(source) = source
                         && let Some(target) = ty
                         && !is_unknown_expr(&expr)
@@ -30362,7 +30377,7 @@ impl Lowerer {
             | None => None,
         };
         if let Some(function) = function {
-            self.check_literal_args(function, call, &args);
+            self.check_call_args(function, call, &args);
             if let Some(callee) = &callee {
                 self.check_ordered_set_args(
                     call,
@@ -30565,7 +30580,7 @@ impl Lowerer {
         Some(self.index.range(range).value)
     }
 
-    fn check_literal_args(&mut self, function: FunctionId, call: &ast::CallExpr, args: &[CallArg]) {
+    fn check_call_args(&mut self, function: FunctionId, call: &ast::CallExpr, args: &[CallArg]) {
         let Some(params) = self
             .types()
             .arg_types(&self.index.functions[function], args)
@@ -30589,11 +30604,15 @@ impl Lowerer {
             .flat_map(|list| list.sort_bys())
             .map(|sort_by| sort_by.expr());
         for (expr, param) in direct_args.chain(within_args).zip(params) {
-            if let Some(expr) = expr
-                && let Some(param) = param
-                && let Some(literal) = unknown_literal(&expr)
-            {
+            let (Some(expr), Some(param)) = (expr, param) else {
+                continue;
+            };
+            if let Some(literal) = unknown_literal(&expr) {
                 self.check_unknown_literal(param, TypeModifier::Unspecified, &literal);
+            } else if let ast::Expr::TupleExpr(tuple) = expr.unparen()
+                && self.ty_columns(param).is_some()
+            {
+                self.check_row_cast(&tuple, param, expr.syntax(), CastContext::Implicit);
             }
         }
     }

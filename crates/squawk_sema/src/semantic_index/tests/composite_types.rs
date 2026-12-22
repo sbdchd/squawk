@@ -788,3 +788,63 @@ select takes_comps(array[row(1)]);
        ╰ help: consider adding explicit type casts
     ");
 }
+
+#[test]
+fn row_to_composite_coercion() {
+    assert_snapshot!(check("
+create type ct as (
+  x int,
+  y text
+);
+create table t (
+  c ct,
+  n numeric
+);
+create function f(ct) returns int
+  language sql
+  return 1;
+
+insert into t values ((now(), 'a'));
+insert into t values ((1, 'a', 2));
+update t set c = (now(), 'a');
+create table d (c ct default (now(), 'a'));
+select f((now(), 'a'));
+select f((1, 'a', 3));
+select f((1.5, 'a'));
+
+insert into t values ((1, 'a'));
+insert into t values ((1, 2));
+insert into t values ((1.5, 'a'));
+insert into t values ((1::bigint, 'a'));
+select f((1, 'a'));
+"), @"
+    error: cannot cast type `timestamptz` to type `int4`
+       ╭▸ 
+    14 │ insert into t values ((now(), 'a'));
+       ╰╴                       ━━━━━
+    error: row has 3 entries but 2 were expected
+       ╭▸ 
+    15 │ insert into t values ((1, 'a', 2));
+       ╰╴                      ━━━━━━━━━━━
+    error: cannot cast type `timestamptz` to type `int4`
+       ╭▸ 
+    16 │ update t set c = (now(), 'a');
+       ╰╴                  ━━━━━
+    error: cannot cast type `timestamptz` to type `int4`
+       ╭▸ 
+    17 │ create table d (c ct default (now(), 'a'));
+       ╰╴                              ━━━━━
+    error: cannot cast type `timestamptz` to type `int4`
+       ╭▸ 
+    18 │ select f((now(), 'a'));
+       ╰╴          ━━━━━
+    error: row has 3 entries but 2 were expected
+       ╭▸ 
+    19 │ select f((1, 'a', 3));
+       ╰╴         ━━━━━━━━━━━
+    error: cannot cast type `numeric` to type `int4`
+       ╭▸ 
+    20 │ select f((1.5, 'a'));
+       ╰╴          ━━━
+    ");
+}
