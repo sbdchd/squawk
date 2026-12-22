@@ -51,6 +51,7 @@ impl Cmd {
             if !conf.no_error_on_unmatched_pattern {
                 process::exit(1);
             }
+            return None;
         }
         if conf.is_stdin {
             return Some(Input::Stdin(Stdin {

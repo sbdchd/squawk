@@ -179,6 +179,13 @@ fn unmatched_pattern() {
         .args(["format", "--no-error-on-unmatched-pattern", "missing.sql"])
         .assert()
         .code(0);
+
+    squawk(dir.path())
+        .args(["format", "--no-error-on-unmatched-pattern", "missing.sql"])
+        .stdin("select 1,2;\n")
+        .assert()
+        .code(0)
+        .stdout_eq("");
 }
 
 #[test]
