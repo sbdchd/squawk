@@ -18009,13 +18009,7 @@ impl Lowerer {
             if Some(ty) == self.builtin_ty(BuiltinTy::Text) {
                 self.check_output_literal_lengths(assignment, source, position);
             }
-            if let Some(expr) = source.nth_output_expr(position) {
-                self.check_assignment(assignment, &expr);
-            } else if let Some(expr) = source.leftmost_output_expr(position) {
-                self.check_assignment_ty(assignment, ty, expr.syntax(), None);
-            } else {
-                self.check_assignment_ty(assignment, ty, source.syntax(), None);
-            }
+            self.check_output_assignment(assignment, ty, source, position);
         }
     }
 
@@ -18058,6 +18052,22 @@ impl Lowerer {
     fn check_output_literal_length(&mut self, assignment: Assignment, expr: &ast::Expr) {
         if let Some(literal) = expr.unparen().as_literal() {
             self.check_literal_length(assignment.target, assignment.modifier, &literal);
+        }
+    }
+
+    fn check_output_assignment(
+        &mut self,
+        assignment: Assignment,
+        ty: Ty,
+        source: &ast::SelectVariant,
+        position: usize,
+    ) {
+        if let Some(expr) = source.nth_output_expr(position) {
+            self.check_assignment(assignment, &expr);
+        } else if let Some(expr) = source.leftmost_output_expr(position) {
+            self.check_assignment_ty(assignment, ty, expr.syntax(), None);
+        } else {
+            self.check_assignment_ty(assignment, ty, source.syntax(), None);
         }
     }
 
@@ -18701,7 +18711,8 @@ impl Lowerer {
                         .map_or(0, |list| list.column_targets().count());
                     if let Some(paren_select) = multiple.paren_select() {
                         let ptr = self.ptr(paren_select.syntax());
-                        let query = self.lower_query(ast::SelectVariant::ParenSelect(paren_select));
+                        let source = ast::SelectVariant::ParenSelect(paren_select);
+                        let query = self.lower_query(source.clone());
                         let columns = self.index.queries[query].columns;
                         if columns.complete && columns.range.len() != targets {
                             self.push_error_ptr(
@@ -18711,6 +18722,23 @@ impl Lowerer {
                                     found: columns.range.len(),
                                 },
                             );
+                        } else if columns.complete
+                            && let Some(table) = table
+                            && let Some(list) = multiple.column_target_list()
+                        {
+                            for (position, (column_target, column)) in
+                                list.column_targets().zip(columns.range).enumerate()
+                            {
+                                if let Some(ty) = self.index.columns[column].ty
+                                    && let Some(assignment) = self.set_assignment(
+                                        table,
+                                        &column_target,
+                                        ArgType::Known(ty),
+                                    )
+                                {
+                                    self.check_output_assignment(assignment, ty, &source, position);
+                                }
+                            }
                         }
                     }
                     let mut column_targets = multiple
@@ -18786,22 +18814,25 @@ impl Lowerer {
         expr: &ast::Expr,
         ty: Option<Ty>,
     ) {
-        if column_target.accessors().next().is_some() {
-            return;
+        if let Some(assignment) =
+            self.set_assignment(table, column_target, expr_arg_type(Some(expr), ty))
+        {
+            self.check_assignment(assignment, expr);
         }
-        let Some(name) = column_target.name() else {
-            return;
-        };
-        let column = self.intern(&name.text());
-        let Some(id) = self.find_table_column(table, column) else {
-            return;
-        };
-        let Some(assignment) =
-            self.column_assignment(column, id, expr_arg_type(Some(expr), ty), false)
-        else {
-            return;
-        };
-        self.check_assignment(assignment, expr);
+    }
+
+    fn set_assignment(
+        &mut self,
+        table: TableId,
+        column_target: &ast::ColumnTarget,
+        value: ArgType,
+    ) -> Option<Assignment> {
+        if column_target.accessors().next().is_some() {
+            return None;
+        }
+        let column = self.intern(&column_target.name()?.text());
+        let id = self.find_table_column(table, column)?;
+        self.column_assignment(column, id, value, false)
     }
 
     fn check_duplicate_assignment(
