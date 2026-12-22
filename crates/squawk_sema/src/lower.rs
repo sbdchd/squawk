@@ -19838,9 +19838,11 @@ impl Lowerer {
                 let mut columns = vec![];
                 if let Some(json_table) = json_table_item.json_table() {
                     self.with_from_function(|this| {
-                        if let Some(expr) = json_table.expr() {
-                            this.lower_expr(&expr);
-                        }
+                        this.lower_json_query_input(
+                            ArgKeyword::JsonTable,
+                            json_table.document_expr(),
+                            json_table.path_expr(),
+                        );
                         this.lower_json_passing(json_table.json_passing_clause());
                         let paths_mark = this.json_paths.len();
                         if let Some(clause) = json_table.json_path_name_clause() {
@@ -25470,6 +25472,34 @@ impl Lowerer {
         Some(xml)
     }
 
+    fn lower_json_query_input(
+        &mut self,
+        keyword: ArgKeyword,
+        document: Option<ast::Expr>,
+        path: Option<ast::Expr>,
+    ) {
+        for (expr, target) in [(document, BuiltinTy::Jsonb), (path, BuiltinTy::Jsonpath)] {
+            let Some(expr) = expr else {
+                continue;
+            };
+            let ty = self.lower_expr(&expr);
+            if let ArgType::Known(found) = expr_arg_type(Some(&expr), ty)
+                && let Some(expected) = self.builtin_ty(target)
+                && self
+                    .types()
+                    .coercion(found, expected, CastContext::Explicit)
+                    == Coercion::No
+            {
+                let error = SemaError::KeywordArgTypeMismatch {
+                    keyword,
+                    expected: self.index.ty_name(expected),
+                    found: self.index.ty_name(found),
+                };
+                self.push_error(expr.syntax(), error);
+            }
+        }
+    }
+
     fn lower_document_test(&mut self, expr: &ast::Expr, test: DocumentTest) {
         let arg = expr_arg_type(Some(expr), self.lower_expr(expr));
         if let ArgType::Known(found) = arg
@@ -29897,10 +29927,10 @@ impl Lowerer {
             return Some(LoweredCall::typed(ty));
         }
         if let Some(json_exists) = call.json_exists_fn() {
-            self.lower_exprs(
-                [json_exists.document(), json_exists.path()]
-                    .into_iter()
-                    .flatten(),
+            self.lower_json_query_input(
+                ArgKeyword::JsonExists,
+                json_exists.document(),
+                json_exists.path(),
             );
             self.lower_json_passing(json_exists.json_passing_clause());
             self.lower_json_behavior(
@@ -29937,10 +29967,10 @@ impl Lowerer {
             return Some(LoweredCall::typed(ty));
         }
         if let Some(json_query) = call.json_query_fn() {
-            self.lower_exprs(
-                [json_query.document(), json_query.path()]
-                    .into_iter()
-                    .flatten(),
+            self.lower_json_query_input(
+                ArgKeyword::JsonQuery,
+                json_query.document(),
+                json_query.path(),
             );
             self.lower_json_passing(json_query.json_passing_clause());
             self.lower_json_behavior(
@@ -29958,10 +29988,10 @@ impl Lowerer {
             return Some(LoweredCall::typed(ty));
         }
         if let Some(json_value) = call.json_value_fn() {
-            self.lower_exprs(
-                [json_value.document(), json_value.path()]
-                    .into_iter()
-                    .flatten(),
+            self.lower_json_query_input(
+                ArgKeyword::JsonValue,
+                json_value.document(),
+                json_value.path(),
             );
             self.lower_json_passing(json_value.json_passing_clause());
             self.lower_json_behavior(

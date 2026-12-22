@@ -167,3 +167,66 @@ select json_object('a': 1 returning bytea format json encoding utf16);
        ╰ help: only `utf8` is supported
     "#);
 }
+
+#[test]
+fn sqljson_query_input_types() {
+    assert_snapshot!(check("
+create table t (
+  i int,
+  b bytea,
+  j jsonb,
+  s text,
+  p jsonpath
+);
+
+select json_value(1, '$');
+select json_value(j, 1) from t;
+select json_query(i, '$') from t;
+select json_query(j, i) from t;
+select json_exists(b, '$') from t;
+select * from t, json_table(t.i, '$' columns (a int)) as jt;
+
+select json_value('{}', '$');
+select json_value(s, p) from t;
+select json_query(j::json, s) from t;
+select json_exists(j, '$.a') from t;
+select * from t, json_table(t.s, '$' columns (a int)) as jt;
+"), @"
+    error: mismatched types for argument of `json_value`
+       ╭▸ 
+    10 │ select json_value(1, '$');
+       │                   ━
+       │
+       ╰ note: expected `jsonb`, found `int4`
+    error: mismatched types for argument of `json_value`
+       ╭▸ 
+    11 │ select json_value(j, 1) from t;
+       │                      ━
+       │
+       ╰ note: expected `jsonpath`, found `int4`
+    error: mismatched types for argument of `json_query`
+       ╭▸ 
+    12 │ select json_query(i, '$') from t;
+       │                   ━
+       │
+       ╰ note: expected `jsonb`, found `int4`
+    error: mismatched types for argument of `json_query`
+       ╭▸ 
+    13 │ select json_query(j, i) from t;
+       │                      ━
+       │
+       ╰ note: expected `jsonpath`, found `int4`
+    error: mismatched types for argument of `json_exists`
+       ╭▸ 
+    14 │ select json_exists(b, '$') from t;
+       │                    ━
+       │
+       ╰ note: expected `jsonb`, found `bytea`
+    error: mismatched types for argument of `json_table`
+       ╭▸ 
+    15 │ select * from t, json_table(t.i, '$' columns (a int)) as jt;
+       │                             ━━━
+       │
+       ╰ note: expected `jsonb`, found `int4`
+    ");
+}
