@@ -200,3 +200,44 @@ alter type status add value 'done' after 'zzz';
       ╰╴                                         ━━━━━
     ");
 }
+
+#[test]
+fn foreign_key_on_domain_over_enum() {
+    assert_snapshot!(check("
+create type mood as enum (
+  'a',
+  'b'
+);
+create domain dm as mood;
+create table p (m dm primary key);
+create table p2 (m mood primary key);
+
+create table c (m dm references p);
+create table c2 (m dm references p2);
+create table c3 (m mood references p);
+
+create domain di as int;
+create table p3 (x di primary key);
+create table c4 (x di references p3);
+create table c5 (m mood references p2);
+"), @"
+    error: mismatched types in foreign key constraint `c_m_fkey`
+       ╭▸ 
+    10 │ create table c (m dm references p);
+       │                      ━━━━━━━━━━━━
+       │
+       ╰ note: column `m` has type `dm` but referenced column `m` has type `dm`
+    error: mismatched types in foreign key constraint `c2_m_fkey`
+       ╭▸ 
+    11 │ create table c2 (m dm references p2);
+       │                       ━━━━━━━━━━━━━
+       │
+       ╰ note: column `m` has type `dm` but referenced column `m` has type `mood`
+    error: mismatched types in foreign key constraint `c3_m_fkey`
+       ╭▸ 
+    12 │ create table c3 (m mood references p);
+       │                         ━━━━━━━━━━━━
+       │
+       ╰ note: column `m` has type `mood` but referenced column `m` has type `dm`
+    ");
+}

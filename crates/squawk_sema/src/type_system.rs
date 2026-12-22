@@ -2064,6 +2064,10 @@ impl<'a> TypeSystem<'a> {
         }
     }
 
+    pub(crate) fn is_any_enum(&self, ty: Ty) -> bool {
+        matches!(self.pseudo(ty), Some(Pseudo::AnyEnum))
+    }
+
     pub(crate) fn is_any_range(&self, ty: Ty) -> bool {
         matches!(self.pseudo(ty), Some(Pseudo::AnyRange))
     }

@@ -26319,14 +26319,15 @@ impl Lowerer {
         })
     }
 
-    fn foreign_key_types_compatible(&self, ty: Ty, referenced_ty: Ty) -> bool {
+    fn foreign_key_types_compatible(&self, declared_ty: Ty, declared_referenced_ty: Ty) -> bool {
         let (Some(ty), Some(referenced_ty)) = (
-            self.index.base_type(ty),
-            self.index.base_type(referenced_ty),
+            self.index.base_type(declared_ty),
+            self.index.base_type(declared_referenced_ty),
         ) else {
             return true;
         };
-        if ty == referenced_ty {
+        let domain = ty != declared_ty || referenced_ty != declared_referenced_ty;
+        if ty == referenced_ty && !domain {
             return true;
         }
         let Some(btree) = self.builtin_am(BuiltinAm::Btree) else {
@@ -26344,7 +26345,11 @@ impl Lowerer {
         else {
             return true;
         };
-        if self.types().is_pseudo(input) {
+        let types = self.types();
+        if ty == referenced_ty {
+            return !types.is_any_enum(input);
+        }
+        if types.is_pseudo(input) {
             return false;
         }
         if let Some(family) = family
@@ -26353,7 +26358,6 @@ impl Lowerer {
         {
             return true;
         }
-        let types = self.types();
         !types.rejects_arg(ArgType::Known(referenced_ty), input)
             && !types.rejects_arg(ArgType::Known(ty), input)
     }
