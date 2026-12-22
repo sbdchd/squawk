@@ -53,7 +53,12 @@ pub fn ignore_rule_info(token: &SyntaxToken) -> Option<(&str, TextRange, IgnoreK
             (IGNORE_FILE_TEXT, IgnoreKind::File),
             (IGNORE_LINE_TEXT, IgnoreKind::Line),
         ] {
-            if let Some(without_prefix) = without_end.strip_prefix(prefix) {
+            if let Some(without_prefix) = without_end.strip_prefix(prefix)
+                && without_prefix
+                    .chars()
+                    .next()
+                    .is_none_or(|c| c.is_whitespace() || c == ',')
+            {
                 let start =
                     range.start() + TextSize::try_from(trim_start_size + prefix.len()).unwrap();
                 let end = range.end() - TextSize::try_from(trim_end_size).unwrap();
@@ -86,7 +91,7 @@ pub(crate) fn find_ignores(ctx: &mut Linter, file: &SyntaxNode) {
                     for x in rule_names.split(',') {
                         let segment_offset = offset;
                         offset += x.len() + 1;
-                        if x.is_empty() {
+                        if x.trim().is_empty() {
                             continue;
                         }
                         if let Ok(violation_name) = Rule::try_from(x.trim()) {
@@ -765,5 +770,50 @@ select 1;
           ╰╴                   ━
         "
         );
+    }
+
+    #[test]
+    fn line_ignore_bare_ignores_all_rules() {
+        let sql = "
+-- squawk-ignore
+alter table t drop column c;
+";
+        let parse = squawk_syntax::SourceFile::parse(sql);
+        let mut linter = Linter::with_default_rules();
+        assert_eq!(linter.lint(&parse, sql), vec![]);
+    }
+
+    #[test]
+    fn multiple_line_ignores_on_same_line_merge() {
+        let sql = "
+/* squawk-ignore ban-drop-column */ /* squawk-ignore prefer-robust-stmts */ alter table t drop column c;
+";
+        let parse = squawk_syntax::SourceFile::parse(sql);
+        let mut linter = Linter::from([Rule::BanDropColumn, Rule::PreferRobustStmts]);
+        assert_eq!(linter.lint(&parse, sql), vec![]);
+    }
+
+    #[test]
+    fn whitespace_only_comma_segment_is_ignored() {
+        let sql = "
+-- squawk-ignore , ban-drop-column
+alter table t drop column c;
+";
+        let parse = squawk_syntax::SourceFile::parse(sql);
+        let mut linter = Linter::from([Rule::BanDropColumn, Rule::UnusedIgnore]);
+        assert_eq!(linter.lint(&parse, sql), vec![]);
+    }
+
+    #[test]
+    fn non_directive_prefix_is_not_an_ignore() {
+        let sql = "
+-- squawk-ignore-next-line
+-- squawk-ignored
+-- squawk-ignore-file-extra
+select 1;
+";
+        let parse = squawk_syntax::SourceFile::parse(sql);
+        let mut linter = Linter::from([Rule::UnusedIgnore]);
+        assert_eq!(linter.lint(&parse, sql), vec![]);
     }
 }
