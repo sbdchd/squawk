@@ -7,6 +7,34 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+## v2.76.0 - 2026-12-21
+
+### Added
+
+- linter: add dropping-foreign-key-constraint rule (#1543)
+
+- sema: validate range, multirange, and array literals (#1555)
+- sema: more literal, collate, length checks (#1552)
+- sema: validate group by items (#1547)
+- sema: checks for set, json, out types, aggs + fixes (#1550)
+- sema: collate errors and ordinal errors (#1545)
+- sema: typed scopes, positions, and checkpoints (#1546)
+
+### Changed
+
+- parser/syntax/sema: adjust some error messages (#1549)
+
+### Fixed
+
+- sema: fix many misc bugs + goto def in playground for ext (#1556)
+- sema: fix some panics + some gaps in checks (#1554)
+- sema: fix type mismatches, recursive union hashing, and anonymous record literals (#1553)
+- sema: fix column naming edge cases (#1544)
+
+### Internal
+
+- workflows: make target matrix more explicit, add riscv64 support (#1548)
+
 ## v2.75.0 - 2026-12-06
 
 ### Added
