@@ -448,3 +448,24 @@ select width_bucket(1, array[1, 2]);
       ╰ note: type `xid` has no ordering operator
     ");
 }
+
+#[test]
+fn array_remove_element_equality() {
+    assert_snapshot!(check("
+select array_remove(array['1'::json], '1');
+select array_replace(array['1'::json], '1', '2');
+"), @"
+    error: `array_remove` cannot compare values of type `json[]`
+      ╭▸ 
+    2 │ select array_remove(array['1'::json], '1');
+      │        ━━━━━━━━━━━━
+      │
+      ╰ note: type `json` has no equality operator
+    error: `array_replace` cannot compare values of type `json[]`
+      ╭▸ 
+    3 │ select array_replace(array['1'::json], '1', '2');
+      │        ━━━━━━━━━━━━━
+      │
+      ╰ note: type `json` has no equality operator
+    ");
+}

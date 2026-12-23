@@ -32147,7 +32147,9 @@ impl Lowerer {
         args: &[CallArg],
     ) {
         let need = match self.builtin_function_name(function) {
-            Some("array_position" | "array_positions") => OpNeed::Equality,
+            Some("array_position" | "array_positions" | "array_remove" | "array_replace") => {
+                OpNeed::Equality
+            }
             Some("width_bucket") if args.len() == 2 => OpNeed::Ordering,
             _ => return,
         };
