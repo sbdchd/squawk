@@ -453,6 +453,7 @@ pub(crate) enum SemaError {
     OrderedSetOver {
         name: Name,
     },
+    NullifSetReturning,
     AggregateWindowModify {
         name: Name,
     },
@@ -2195,6 +2196,7 @@ impl SemaError {
             SemaError::TooManySubscripts { .. } => DiagnosticKind::ValueOutOfRange,
             SemaError::FixedLengthArraySlice { .. }
             | SemaError::OrderedSetOver { .. }
+            | SemaError::NullifSetReturning
             | SemaError::AggregateWindowModify { .. }
             | SemaError::WindowWithinGroup { .. }
             | SemaError::FullJoinCondition
@@ -4070,6 +4072,9 @@ impl fmt::Display for ErrorMessage<'_> {
                     "aggregate `{}` cannot be used as a window function",
                     n(name)
                 )
+            }
+            SemaError::NullifSetReturning => {
+                f.write_str("`nullif` cannot use a set-returning `=` operator")
             }
             SemaError::OrderedSetOver { name } => write!(
                 f,

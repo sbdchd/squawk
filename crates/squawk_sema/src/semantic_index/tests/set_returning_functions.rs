@@ -371,14 +371,34 @@ select (generate_series(1, 2), 1) in ((1, 1), (2, 2));
 #[test]
 fn set_returning_operator_placement() {
     assert_snapshot!(check("
-create function f(int, int) returns setof bool language sql as 'select true';
-create operator @@@ (leftarg = int, rightarg = int, function = f);
+create function f(int, int) returns setof bool
+  language sql
+  as 'select true';
+create operator @@@ (
+  leftarg = int,
+  rightarg = int,
+  function = f
+);
 select 1 where 1 @@@ 2;
 select 1 @@@ 2;
 "), @"
     error: set-returning functions are not allowed in `where`
+       ╭▸ 
+    10 │ select 1 where 1 @@@ 2;
+       ╰╴               ━━━━━━━
+    ");
+}
+
+#[test]
+fn set_returning_equality_operator() {
+    assert_snapshot!(check("
+create function f(json, json) returns setof bool language sql as 'select true';
+create operator = (leftarg = json, rightarg = json, function = f);
+select nullif('1'::json, '1'::json);
+"), @"
+    error: `nullif` cannot use a set-returning `=` operator
       ╭▸ 
-    4 │ select 1 where 1 @@@ 2;
-      ╰╴               ━━━━━━━
+    4 │ select nullif('1'::json, '1'::json);
+      ╰╴       ━━━━━━━━━━━━━━━━━━━━━━━━━━━━
     ");
 }

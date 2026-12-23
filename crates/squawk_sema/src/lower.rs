@@ -26588,14 +26588,22 @@ impl Lowerer {
             return;
         };
         let name = self.intern("=");
-        let operator = match self.resolve_operator(name, Some(left.ty), Some(right.ty)) {
-            Ok(Resolution::Operator(operator)) => operator,
-            Ok(_) => return,
+        let resolution = match self.resolve_operator(name, Some(left.ty), Some(right.ty)) {
+            Ok(resolution) => resolution,
             Err(error) => {
                 self.push_error(call.syntax(), error);
                 return;
             }
         };
+        let Resolution::Operator(operator) = resolution else {
+            return;
+        };
+        if let Some(function) = self.index.operators[operator].function
+            && self.index.functions[function].returns == ReturnKind::Set
+        {
+            self.push_error(call.syntax(), SemaError::NullifSetReturning);
+            return;
+        }
         let operand_ty = |arg: &CallArg, declared: Operand| match (arg.ty, declared) {
             (ArgType::Known(ty), _)
             | (ArgType::UnknownLiteral | ArgType::Untyped, Operand::Ty(ty)) => Some(ty),
