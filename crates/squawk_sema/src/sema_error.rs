@@ -436,6 +436,9 @@ pub(crate) enum SemaError {
     },
     UndeterminedAnyarrayElement,
     MisplacedRowExpansion,
+    UndeterminedRowType {
+        name: Name,
+    },
     RecordColumnTypeMismatch {
         position: usize,
         left: TyName,
@@ -2126,9 +2129,9 @@ impl SemaError {
             SemaError::EmptyArrayType { .. } => DiagnosticKind::IndeterminateType,
             SemaError::SubArrayLengthMismatch { .. } => DiagnosticKind::InvalidLiteral,
             SemaError::TooManySubscripts { .. } => DiagnosticKind::ValueOutOfRange,
-            SemaError::FixedLengthArraySlice { .. } | SemaError::MisplacedRowExpansion => {
-                DiagnosticKind::FeatureNotSupported
-            }
+            SemaError::FixedLengthArraySlice { .. }
+            | SemaError::MisplacedRowExpansion
+            | SemaError::UndeterminedRowType { .. } => DiagnosticKind::FeatureNotSupported,
             SemaError::NotSubscriptable { .. }
             | SemaError::UndeterminedAnyarrayElement
             | SemaError::PopulateRecordNotRow { .. }
@@ -2917,6 +2920,9 @@ impl SemaError {
                 ..
             } => Some("drop the partitioned index instead"),
             SemaError::EmptyArrayType { cast: None } => Some("add a cast, like `array[]::int[]`"),
+            SemaError::UndeterminedRowType { .. } => {
+                Some("call it in `from` with a column definition list, like `as t(a int)`")
+            }
             SemaError::SetReturningFunctionIn {
                 construct:
                     SetReturningConstruct::Aggregate
@@ -3881,6 +3887,9 @@ impl fmt::Display for ErrorMessage<'_> {
             }
             SemaError::MisplacedRowExpansion => {
                 f.write_str("row expansion with `.*` is not allowed here")
+            }
+            SemaError::UndeterminedRowType { name } => {
+                write!(f, "cannot infer row type for result of `{}`", n(name))
             }
             SemaError::RecordColumnTypeMismatch { position, .. } => {
                 write!(

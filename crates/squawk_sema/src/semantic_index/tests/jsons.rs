@@ -247,3 +247,41 @@ select * from jsonb_populate_record(null::t, '{}');
       ╰ note: expected a row type, found `int4`
     ");
 }
+
+#[test]
+fn record_function_in_select_list() {
+    assert_snapshot!(check(r#"
+select json_to_record('{"a": 1}');
+
+select * from json_to_record('{"a": 1}') as x(a int);
+
+select * from rows from (json_to_record('{"a": 1}') as (a int));
+
+select * from json_each(to_json(json_to_record('{"a": 1}')));
+
+select (json_to_record('{"a": 1}')).a;
+"#), @r#"
+    error: cannot infer row type for result of `json_to_record`
+      ╭▸ 
+    2 │ select json_to_record('{"a": 1}');
+      │        ━━━━━━━━━━━━━━
+      │
+      ╰ help: call it in `from` with a column definition list, like `as t(a int)`
+    error: cannot infer row type for result of `json_to_record`
+      ╭▸ 
+    8 │ select * from json_each(to_json(json_to_record('{"a": 1}')));
+      │                                 ━━━━━━━━━━━━━━
+      │
+      ╰ help: call it in `from` with a column definition list, like `as t(a int)`
+    error: cannot infer row type for result of `json_to_record`
+       ╭▸ 
+    10 │ select (json_to_record('{"a": 1}')).a;
+       │         ━━━━━━━━━━━━━━
+       │
+       ╰ help: call it in `from` with a column definition list, like `as t(a int)`
+    error: no field `a` on type `record`
+       ╭▸ 
+    10 │ select (json_to_record('{"a": 1}')).a;
+       ╰╴                                    ━
+    "#);
+}

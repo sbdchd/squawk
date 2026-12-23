@@ -29583,6 +29583,13 @@ impl Lowerer {
             }
             ast::Expr::CallExpr(call) => {
                 let LoweredCall { args, callee, ty } = self.lower_call_with_args(call);
+                if let Some(Callee {
+                    resolution: Resolution::Function(function),
+                    ..
+                }) = callee
+                {
+                    self.check_caller_defined_row(function, call);
+                }
                 if let Some(keyword) = call.function_like_keyword() {
                     return self.keyword_call_type(call, keyword, &args);
                 }
@@ -31647,6 +31654,20 @@ impl Lowerer {
                 self.check_row_cast(&tuple, param, expr.syntax(), CastContext::Implicit);
             }
         }
+    }
+
+    fn check_caller_defined_row(&mut self, function: FunctionId, call: &ast::CallExpr) {
+        if !matches!(
+            self.builtin_function_name(function),
+            Some("json_to_record" | "jsonb_to_record" | "json_to_recordset" | "jsonb_to_recordset")
+        ) {
+            return;
+        }
+        let name = self.index.functions[function].name;
+        let node = call
+            .expr()
+            .map_or_else(|| call.syntax().clone(), |expr| expr.syntax().clone());
+        self.push_error(&node, SemaError::UndeterminedRowType { name });
     }
 
     fn check_populate_record_arg(
@@ -33902,6 +33923,13 @@ impl Lowerer {
 
     fn lower_call_field_base(&mut self, call: &ast::CallExpr) -> FieldBase {
         let LoweredCall { args, callee, ty } = self.lower_call_with_args(call);
+        if let Some(Callee {
+            resolution: Resolution::Function(function),
+            ..
+        }) = callee
+        {
+            self.check_caller_defined_row(function, call);
+        }
         if let Some(keyword) = call.function_like_keyword() {
             let ty = self.keyword_call_type(call, keyword, &args);
             let record = self.is_record(ty).then_some(RecordColumns::Opaque);
