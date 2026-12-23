@@ -15031,10 +15031,22 @@ impl Lowerer {
         }
     }
 
-    fn comparison_literal_ty(&self, declared: Option<Operand>, other: Ty) -> Ty {
+    fn comparison_literal_ty(
+        &self,
+        declared: Option<Operand>,
+        other_declared: Option<Operand>,
+        other: Ty,
+    ) -> Option<Ty> {
+        let types = self.types();
         match declared {
-            Some(Operand::Ty(ty)) if !self.types().is_pseudo(ty) => ty,
-            Some(Operand::Ty(_) | Operand::None | Operand::Unknown) | None => other,
+            Some(Operand::Ty(ty)) if !types.is_pseudo(ty) => Some(ty),
+            Some(Operand::Ty(ty))
+                if types.is_polymorphic(ty)
+                    && matches!(other_declared, Some(Operand::Ty(other)) if !types.is_pseudo(other)) =>
+            {
+                None
+            }
+            Some(Operand::Ty(_) | Operand::None | Operand::Unknown) | None => Some(other),
         }
     }
 
@@ -25950,11 +25962,16 @@ impl Lowerer {
                 }
             };
             let reference = self.add_ref_at(name, ReferenceKind::Operator, op_range, resolution);
-            let declared_right = if let Resolution::Operator(operator) = resolution {
-                Some(self.index.operators[operator].right)
+            let declared = if let Resolution::Operator(operator) = resolution {
+                let operator = &self.index.operators[operator];
+                Some(Operands {
+                    left: operator.left,
+                    right: operator.right,
+                })
             } else {
                 None
             };
+            let declared_right = declared.map(|declared| declared.right);
             let anonymous = if let Some(Operand::Ty(ty)) = declared_right {
                 self.check_anon_record_literal(&expr, ty)
             } else {
@@ -25962,8 +25979,12 @@ impl Lowerer {
             };
             if let Some(lhs_ty) = lhs_ty
                 && !anonymous
+                && let Some(target) = self.comparison_literal_ty(
+                    declared_right,
+                    declared.map(|declared| declared.left),
+                    lhs_ty,
+                )
             {
-                let target = self.comparison_literal_ty(declared_right, lhs_ty);
                 self.lower_literal_comparison(target, &expr);
             }
             let Resolution::Operator(operator) = resolution else {
@@ -26095,19 +26116,18 @@ impl Lowerer {
                 right: operator.right,
             }
         });
-        let declared = [
-            operands.map(|operands| operands.left),
-            operands.map(|operands| operands.right),
-        ];
-        for (expr, declared) in call
+        let left = operands.map(|operands| operands.left);
+        let right = operands.map(|operands| operands.right);
+        for (expr, (declared, other_declared)) in call
             .arg_list()
             .into_iter()
             .flat_map(|list| list.args())
             .filter_map(|arg| arg.expr())
-            .zip(declared)
+            .zip([(left, right), (right, left)])
         {
-            let target = self.comparison_literal_ty(declared, ty);
-            self.check_unknown_literal_as(&expr, target);
+            if let Some(target) = self.comparison_literal_ty(declared, other_declared, ty) {
+                self.check_unknown_literal_as(&expr, target);
+            }
         }
     }
 
@@ -26419,14 +26439,18 @@ impl Lowerer {
         Ok(resolution)
     }
 
-    fn case_operand_equality(&self, operand: Ty, condition: ArgType) -> Option<Operand> {
+    fn case_operand_equality(&self, operand: Ty, condition: ArgType) -> Option<Operands> {
         let name = self.index.names.lookup("=")?;
         let Resolution::Operator(operator) =
             self.find_operator(None, name, Some(ArgType::Known(operand)), Some(condition))
         else {
             return None;
         };
-        Some(self.index.operators[operator].right)
+        let operator = &self.index.operators[operator];
+        Some(Operands {
+            left: operator.left,
+            right: operator.right,
+        })
     }
 
     fn check_case_operand_comparison(&mut self, operand: Ty, condition: Ty, expr: &ast::Expr) {
@@ -29639,20 +29663,20 @@ impl Lowerer {
                             right: operator.right,
                         }
                     });
+                    let left = operands.map(|operands| operands.left);
+                    let right = operands.map(|operands| operands.right);
                     if let Some(rhs) = &rhs
                         && let Some(lhs_ty) = lhs_ty
                         && !anonymous_right
+                        && let Some(target) = self.comparison_literal_ty(right, left, lhs_ty)
                     {
-                        let target = self
-                            .comparison_literal_ty(operands.map(|operands| operands.right), lhs_ty);
                         self.lower_literal_comparison(target, rhs);
                     }
                     if let Some(lhs) = &lhs
                         && let Some(rhs_ty) = rhs_ty
                         && !anonymous_left
+                        && let Some(target) = self.comparison_literal_ty(left, right, rhs_ty)
                     {
-                        let target = self
-                            .comparison_literal_ty(operands.map(|operands| operands.left), rhs_ty);
                         self.lower_literal_comparison(target, lhs);
                     }
                 }
@@ -29687,8 +29711,13 @@ impl Lowerer {
                                     operand_ty,
                                     expr_arg_type(Some(&condition), ty),
                                 );
-                                let target = self.comparison_literal_ty(declared, operand_ty);
-                                self.lower_literal_comparison(target, &condition);
+                                if let Some(target) = self.comparison_literal_ty(
+                                    declared.map(|declared| declared.right),
+                                    declared.map(|declared| declared.left),
+                                    operand_ty,
+                                ) {
+                                    self.lower_literal_comparison(target, &condition);
+                                }
                                 if let Some(ty) = ty
                                     && !is_unknown_expr(&condition)
                                 {

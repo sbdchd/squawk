@@ -636,16 +636,32 @@ select a similar to a from t;
 #[test]
 fn nullif_equality_operator_result_type() {
     assert_snapshot!(check("
-create function f(json, json) returns int language sql as 'select 1';
-create operator = (leftarg = json, rightarg = json, function = f);
+create function f(json, json) returns int
+  language sql
+  as 'select 1';
+create operator = (
+  leftarg = json,
+  rightarg = json,
+  function = f
+);
 select nullif('1'::json, '1'::json);
 "), @"
     error: mismatched types for result of operator `json = json`
-      ╭▸ 
-    4 │ select nullif('1'::json, '1'::json);
-      │        ━━━━━━━━━━━━━━━━━━━━━━━━━━━━
-      │
-      ├ note: expected `bool`, found `int4`
-      ╰ note: `nullif` compares its arguments using `=`
+       ╭▸ 
+    10 │ select nullif('1'::json, '1'::json);
+       │        ━━━━━━━━━━━━━━━━━━━━━━━━━━━━
+       │
+       ├ note: expected `bool`, found `int4`
+       ╰ note: `nullif` compares its arguments using `=`
     ");
+}
+
+#[test]
+fn anycompatible_operand_literal() {
+    assert_snapshot!(check("
+create type e as enum ('a');
+create function eq(e, anycompatible) returns bool language sql as 'select true';
+create operator = (leftarg = e, rightarg = anycompatible, function = eq);
+select 'a'::e = 'zz';
+"), @"no diagnostics");
 }
