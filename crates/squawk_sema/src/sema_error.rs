@@ -454,6 +454,9 @@ pub(crate) enum SemaError {
         name: Name,
     },
     NullifSetReturning,
+    TooManyDottedNames {
+        max: usize,
+    },
     JsonReturningSetof,
     AggregateWindowModify {
         name: Name,
@@ -2201,6 +2204,7 @@ impl SemaError {
             SemaError::FixedLengthArraySlice { .. }
             | SemaError::OrderedSetOver { .. }
             | SemaError::NullifSetReturning
+            | SemaError::TooManyDottedNames { .. }
             | SemaError::JsonReturningSetof
             | SemaError::AggregateWindowModify { .. }
             | SemaError::WindowWithinGroup { .. }
@@ -3449,6 +3453,9 @@ impl SemaError {
             SemaError::NullTreatmentNotAllowed {
                 aggregate: false, ..
             } => Cow::Borrowed("only window functions accept `respect nulls` and `ignore nulls`"),
+            SemaError::TooManyDottedNames { max } => Cow::Owned(format!(
+                "names can have at most {max} dot-separated parts here"
+            )),
             SemaError::RowComparisonNotBool { found } => {
                 Cow::Owned(format!("expected `bool`, found `{}`", message.ty(found)))
             }
@@ -4084,6 +4091,9 @@ impl fmt::Display for ErrorMessage<'_> {
             }
             SemaError::JsonReturningSetof => {
                 f.write_str("SQL/JSON functions cannot return `setof` types")
+            }
+            SemaError::TooManyDottedNames { .. } => {
+                f.write_str("qualified name has too many parts")
             }
             SemaError::NullifSetReturning => {
                 f.write_str("`nullif` cannot use a set-returning `=` operator")

@@ -68,6 +68,12 @@ select postgres.public.t.a, postgres.public.t.nope, a.b.c.d.e from t;
       ╭▸ 
     3 │ select postgres.public.t.a, postgres.public.t.nope, a.b.c.d.e from t;
       ╰╴                                              ━━━━
+    error: qualified name has too many parts
+      ╭▸ 
+    3 │ select postgres.public.t.a, postgres.public.t.nope, a.b.c.d.e from t;
+      │                                                     ━━━━━━━━━
+      │
+      ╰ note: names can have at most 4 dot-separated parts here
     ");
 }
 

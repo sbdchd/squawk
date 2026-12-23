@@ -30105,6 +30105,15 @@ impl Lowerer {
                 return self.resolution_type(resolution);
             }
             ast::Expr::FieldExpr(field_expr) => {
+                if field_expr
+                    .syntax()
+                    .parent()
+                    .is_none_or(|parent| parent.kind() != SyntaxKind::FIELD_EXPR)
+                    && expr.name_path_len().is_some_and(|len| len > 4)
+                {
+                    self.push_error(expr.syntax(), SemaError::TooManyDottedNames { max: 4 });
+                    return None;
+                }
                 if let Some(star) = field_expr.star_token() {
                     if is_misplaced_row_expansion(field_expr) {
                         self.push_error(field_expr.syntax(), SemaError::MisplacedRowExpansion);

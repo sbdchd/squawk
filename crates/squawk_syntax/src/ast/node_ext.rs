@@ -497,6 +497,16 @@ impl ast::Expr {
         }
     }
 
+    pub fn name_path_len(&self) -> Option<usize> {
+        let mut len = 1;
+        let mut expr = self.clone();
+        while let ast::Expr::FieldExpr(field) = expr {
+            len += 1;
+            expr = field.base()?;
+        }
+        matches!(expr, ast::Expr::NameRef(_)).then_some(len)
+    }
+
     pub fn is_name_path(&self) -> bool {
         match self {
             ast::Expr::NameRef(_) => true,
