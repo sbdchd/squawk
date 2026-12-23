@@ -913,6 +913,7 @@ pub struct Function {
     pub ret: Option<Ty>,
     pub(crate) returns: ReturnKind,
     pub columns: Option<Columns>,
+    pub(crate) native: bool,
 }
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]

@@ -12348,6 +12348,7 @@ impl Lowerer {
             ret,
             returns,
             columns,
+            native,
             ..
         } = self.index.functions[function];
         if self
@@ -12376,6 +12377,7 @@ impl Lowerer {
             ret,
             returns,
             columns,
+            native,
         });
         self.index.set_param_function(params, id);
         if let Some(columns) = columns {
@@ -14324,6 +14326,7 @@ impl Lowerer {
             ret: Some(Ty::Type(ty)),
             returns: ReturnKind::Single,
             columns: None,
+            native: false,
         });
         self.index.set_param_function(params, function);
         self.dependencies
@@ -16787,7 +16790,7 @@ impl Lowerer {
             && let Some(type_path) = path_type.path_ref()
             && create_function
                 .option_list()
-                .is_some_and(|options| creates_shell_return_type(&options))
+                .is_some_and(|options| is_native_language(&options))
         {
             self.alloc_implicit_shell_type(create_function.syntax(), &type_path);
         }
@@ -35196,6 +35199,9 @@ impl Lowerer {
             ret,
             returns,
             columns,
+            native: ast::CreateFunction::cast(node.clone())
+                .and_then(|create_function| create_function.option_list())
+                .is_some_and(|options| is_native_language(&options)),
         });
         self.index.set_param_function(params, id);
         if let Some(columns) = columns {
@@ -36445,7 +36451,7 @@ fn same_access_method(a: Option<AccessMethodId>, b: Option<AccessMethodId>) -> b
     }
 }
 
-fn creates_shell_return_type(options: &ast::FuncOptionList) -> bool {
+fn is_native_language(options: &ast::FuncOptionList) -> bool {
     is_language(options, "c") || is_language(options, "internal")
 }
 
