@@ -19631,6 +19631,10 @@ impl Lowerer {
                     }
                 }
                 ast::Accessor::FieldAccessor(field) => {
+                    if field.star_token().is_some() {
+                        self.push_error(field.syntax(), SemaError::MisplacedRowExpansion);
+                        return;
+                    }
                     if let Some(slice) = subscript.take() {
                         ty = ty.and_then(|ty| self.subscripted(ty, slice));
                     }

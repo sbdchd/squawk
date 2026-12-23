@@ -465,3 +465,19 @@ update t set (a, b) = (select 1, 'x' union all select 2, 'y');
        ╰╴                                      ++++++
     ");
 }
+
+#[test]
+fn star_assignment_target() {
+    assert_snapshot!(check("
+create type c as (
+  x int
+);
+create table t (a c);
+update t set a.* = row(1);
+"), @"
+    error: row expansion with `.*` is not allowed here
+      ╭▸ 
+    6 │ update t set a.* = row(1);
+      ╰╴              ━━
+    ");
+}
