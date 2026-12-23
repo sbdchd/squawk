@@ -395,6 +395,13 @@ impl ast::Expr {
         expr
     }
 
+    pub fn subquery(&self) -> Option<ast::SelectVariant> {
+        match self.unparen() {
+            ast::Expr::ParenExpr(paren) => paren.select_variant(),
+            _ => None,
+        }
+    }
+
     pub fn is_null(&self) -> bool {
         self.unparen()
             .as_literal()
@@ -1633,16 +1640,7 @@ impl ast::CompoundSelectOperand {
         match self {
             ast::CompoundSelectOperand::SelectVariant(select) => Some(select.clone()),
             ast::CompoundSelectOperand::ParenExpr(paren) => {
-                let mut paren = paren.clone();
-                loop {
-                    if let Some(select) = paren.select_variant() {
-                        return Some(select);
-                    }
-                    let ast::Expr::ParenExpr(inner) = paren.expr()? else {
-                        return None;
-                    };
-                    paren = inner;
-                }
+                ast::Expr::ParenExpr(paren.clone()).subquery()
             }
         }
     }

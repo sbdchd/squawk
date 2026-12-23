@@ -26251,6 +26251,7 @@ impl Lowerer {
             let all_fn = call.all_fn()?;
             (Quantifier::All, all_fn.expr(), all_fn.select_variant())
         };
+        let query = query.or_else(|| expr.as_ref()?.subquery());
         if let Some(query) = query {
             let query = self.lower_compared_subquery(query, width);
             return Some(

@@ -236,3 +236,21 @@ select c.c from cast((select * from u) as int);
 select c.c from cast((select * from u union select 1) as int);
 "), @"no diagnostics");
 }
+
+#[test]
+fn quantified_parenthesized_subquery() {
+    assert_snapshot!(check("
+create table t (a int);
+
+select * from t where a = any ((select 1));
+
+select * from t where a = any ((select array[1]));
+"), @"
+    error: cannot find operator `int4 = int4[]`
+      ╭▸ 
+    6 │ select * from t where a = any ((select array[1]));
+      │                         ━
+      │
+      ╰ help: consider adding explicit type casts
+    ");
+}
