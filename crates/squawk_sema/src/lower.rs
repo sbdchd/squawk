@@ -190,6 +190,7 @@ impl Lowerer {
             txn: TransactionState::default(),
             cursors: FxHashMap::default(),
             scalar_sources: FxHashMap::default(),
+            other_locked_sources: FxHashMap::default(),
             row_sources: FxHashMap::default(),
             prepared_transactions: FxHashMap::default(),
             prepared_statements: FxHashMap::default(),
@@ -628,6 +629,7 @@ pub(crate) struct Lowerer {
     txn: TransactionState,
     cursors: FxHashMap<Name, CursorId>,
     scalar_sources: FxHashMap<SourceId, Ty>,
+    other_locked_sources: FxHashMap<SourceId, LockedSource>,
     row_sources: FxHashMap<SourceId, Ty>,
     prepared_transactions: FxHashMap<Name, PreparedTransactionId>,
     prepared_statements: FxHashMap<Name, PreparedStatementId>,
@@ -20687,6 +20689,11 @@ impl Lowerer {
             alias_ptr,
             columns,
         });
+        if kind == SourceKind::Other
+            && let Some(locked) = from_item_locked_source(from_item)
+        {
+            self.other_locked_sources.insert(source, locked);
+        }
         match source_row {
             SourceRow::Scalar(ty) => {
                 self.scalar_sources.insert(source, ty);
@@ -30045,7 +30052,7 @@ impl Lowerer {
             let source = self.find_query_source(query, end, name);
             if let Some(source) = source
                 && let Some(strength) = strength
-                && let Some(locked) = locked_source(self.index.sources[source].kind).or_else(|| {
+                && let Some(locked) = self.locked_source(source).or_else(|| {
                     let position = self.index.queries[query]
                         .sources
                         .iter()
@@ -30073,6 +30080,11 @@ impl Lowerer {
             let resolution = source.map_or(Resolution::Unresolved, Resolution::Source);
             self.add_ref(name, ReferenceKind::Relation, name_ref.syntax(), resolution);
         }
+    }
+
+    fn locked_source(&self, source: SourceId) -> Option<LockedSource> {
+        locked_source(self.index.sources[source].kind)
+            .or_else(|| self.other_locked_sources.get(&source).copied())
     }
 
     fn source_locking_conflict(&self, source: SourceId) -> Option<LockingConflict> {
@@ -37759,6 +37771,20 @@ fn locked_source(kind: SourceKind) -> Option<LockedSource> {
         | SourceKind::RuleRelation(_)
         | SourceKind::ElementVariable
         | SourceKind::Other => None,
+    }
+}
+
+fn from_item_locked_source(from_item: &ast::FromItem) -> Option<LockedSource> {
+    match from_item {
+        ast::FromItem::ExprFromItem(_)
+        | ast::FromItem::FunctionFromItem(_)
+        | ast::FromItem::RowsFromItem(_) => Some(LockedSource::Function),
+        ast::FromItem::JsonTableFromItem(_) | ast::FromItem::XmlTableFromItem(_) => {
+            Some(LockedSource::TableFunction)
+        }
+        ast::FromItem::GraphTableFromItem(_)
+        | ast::FromItem::ParenFromItem(_)
+        | ast::FromItem::RelationFromItem(_) => None,
     }
 }
 

@@ -1644,6 +1644,7 @@ pub(crate) enum LockLocation {
 pub(crate) enum LockedSource {
     Join,
     Function,
+    TableFunction,
     Cte,
     Values,
     NullableSide,
@@ -1671,6 +1672,7 @@ impl LockedSource {
         match self {
             LockedSource::Join => "a join",
             LockedSource::Function => "a function",
+            LockedSource::TableFunction => "a table function",
             LockedSource::Cte => "a `with` query",
             LockedSource::Values => "`values`",
             LockedSource::NullableSide => "the nullable side of an outer join",

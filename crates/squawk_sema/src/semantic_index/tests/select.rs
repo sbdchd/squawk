@@ -1063,6 +1063,47 @@ select * from (c join d on true) as i, (select 1) s for update of c, s;
 }
 
 #[test]
+fn locking_clause_special_function_source() {
+    assert_snapshot!(check("
+create table t (a int);
+
+select * from t, current_date x for update of x;
+
+select * from t, current_user x for share of x;
+
+select * from t, rows from (generate_series(1, 2)) x for update of x;
+
+select *
+from t,
+  xmltable(
+    '/r' passing '<r/>'
+    columns
+      a int
+  ) x
+for update of x;
+
+select * from t, current_date x for update;
+"), @"
+    error: `for update` cannot be applied to a function
+      ╭▸ 
+    4 │ select * from t, current_date x for update of x;
+      ╰╴                                              ━
+    error: `for share` cannot be applied to a function
+      ╭▸ 
+    6 │ select * from t, current_user x for share of x;
+      ╰╴                                             ━
+    error: `for update` cannot be applied to a function
+      ╭▸ 
+    8 │ select * from t, rows from (generate_series(1, 2)) x for update of x;
+      ╰╴                                                                   ━
+    error: `for update` cannot be applied to a table function
+       ╭▸ 
+    17 │ for update of x;
+       ╰╴              ━
+    ");
+}
+
+#[test]
 fn locking_clause_nullable_side() {
     assert_snapshot!(check("
 create table t (a int);
