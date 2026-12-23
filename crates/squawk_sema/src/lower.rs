@@ -31949,10 +31949,7 @@ impl Lowerer {
     }
 
     fn check_caller_defined_row(&mut self, function: FunctionId, call: &ast::CallExpr) {
-        if !matches!(
-            self.builtin_function_name(function),
-            Some("json_to_record" | "jsonb_to_record" | "json_to_recordset" | "jsonb_to_recordset")
-        ) {
+        if !self.needs_caller_row_type(function) {
             return;
         }
         let name = self.index.functions[function].name;
@@ -32005,6 +32002,18 @@ impl Lowerer {
             found: self.index.ty_name(base),
         };
         self.push_error(expr.syntax(), error);
+    }
+
+    fn needs_caller_row_type(&self, function: FunctionId) -> bool {
+        let function = &self.index.functions[function];
+        let types = self.types();
+        function.native
+            && function.columns.is_none()
+            && function.ret.is_some_and(|ret| types.is_record(ret))
+            && function.params.iter().all(|param| {
+                let param = &self.index.params[param];
+                param.mode == ParamMode::Out || param.ty.is_some_and(|ty| !types.is_pseudo(ty))
+            })
     }
 
     fn check_variadic_any_arg(

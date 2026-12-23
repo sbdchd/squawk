@@ -342,3 +342,23 @@ create extension "uuid-ossp";
 create table t (id uuid primary key default uuid_generate_v4());
 "#), @"no diagnostics");
 }
+
+#[test]
+fn tablefunc_record_function_in_select_list() {
+    assert_snapshot!(check("
+create extension tablefunc;
+
+select crosstab('select 1::text, 2::text, 3::text');
+
+select * from crosstab('select 1::text, 2::text, 3::text') as t(a text, b text);
+
+select max(row(1)), record_larger(row(1), row(2));
+"), @"
+    error: cannot infer row type for result of `crosstab`
+      ╭▸ 
+    4 │ select crosstab('select 1::text, 2::text, 3::text');
+      │        ━━━━━━━━
+      │
+      ╰ help: call it in `from` with a column definition list, like `as t(a int)`
+    ");
+}
