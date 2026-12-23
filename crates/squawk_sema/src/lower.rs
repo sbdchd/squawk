@@ -37896,9 +37896,8 @@ fn from_item_locked_source(from_item: &ast::FromItem) -> Option<LockedSource> {
         ast::FromItem::JsonTableFromItem(_) | ast::FromItem::XmlTableFromItem(_) => {
             Some(LockedSource::TableFunction)
         }
-        ast::FromItem::GraphTableFromItem(_)
-        | ast::FromItem::ParenFromItem(_)
-        | ast::FromItem::RelationFromItem(_) => None,
+        ast::FromItem::GraphTableFromItem(_) => Some(LockedSource::GraphTable),
+        ast::FromItem::ParenFromItem(_) | ast::FromItem::RelationFromItem(_) => None,
     }
 }
 

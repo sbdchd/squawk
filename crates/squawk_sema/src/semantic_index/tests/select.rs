@@ -1108,6 +1108,29 @@ select * from t, current_date x for update;
 }
 
 #[test]
+fn locking_clause_graph_table() {
+    assert_snapshot!(check("
+create table person (id int primary key);
+create property graph g vertex tables (person);
+
+select *
+from person,
+  graph_table(g match (p is person) columns (p.id as pid)) x
+for update of x;
+
+select *
+from person,
+  graph_table(g match (p is person) columns (p.id as pid)) x
+for update;
+"), @"
+    error: `for update` cannot be applied to `graph_table`
+      ╭▸ 
+    8 │ for update of x;
+      ╰╴              ━
+    ");
+}
+
+#[test]
 fn locking_clause_nullable_side() {
     assert_snapshot!(check("
 create table t (a int);
