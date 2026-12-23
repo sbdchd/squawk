@@ -30172,6 +30172,13 @@ impl Lowerer {
                     };
                     if self.family_has_operator(family, strategy, input, input) {
                         if self.types().is_pseudo(input)
+                            && self.types().is_pseudo(ty)
+                            && !self.types().is_record(ty)
+                            && !self.in_polymorphic_body()
+                        {
+                            return OpSupport::Missing(MissingSupport { ty, field: None });
+                        }
+                        if self.types().is_pseudo(input)
                             && let Some(element) = self.index.element_type(ty)
                         {
                             return self.op_support_inner(element, need, visiting);

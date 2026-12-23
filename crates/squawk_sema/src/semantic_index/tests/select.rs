@@ -1317,3 +1317,25 @@ select point(1, 2) in ('(1,2)', '(3,4)');
        ╰ help: consider adding explicit type casts
     ");
 }
+
+#[test]
+fn anyarray_sort_and_group() {
+    assert_snapshot!(check("
+select most_common_vals from pg_stats order by most_common_vals;
+
+select most_common_vals from pg_stats group by most_common_vals;
+"), @"
+    error: cannot order by type `anyarray`
+      ╭▸ 
+    2 │ select most_common_vals from pg_stats order by most_common_vals;
+      │                                                ━━━━━━━━━━━━━━━━
+      │
+      ╰ note: type `anyarray` has no ordering operator
+    error: cannot group by type `anyarray`
+      ╭▸ 
+    4 │ select most_common_vals from pg_stats group by most_common_vals;
+      │                                                ━━━━━━━━━━━━━━━━
+      │
+      ╰ note: type `anyarray` has no equality operator
+    ");
+}
