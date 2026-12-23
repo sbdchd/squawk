@@ -2321,3 +2321,32 @@ create or replace function f6(a int, out b int, out c int)
        ╰ help: drop the existing function first, then create it again
     ");
 }
+
+#[test]
+fn variadic_any_requires_array() {
+    assert_snapshot!(check("
+select concat(variadic 1);
+select concat(variadic null);
+select concat(variadic array[1]);
+select format('%s', variadic 1);
+"), @"
+    error: argument labeled `variadic` must be an array
+      ╭▸ 
+    2 │ select concat(variadic 1);
+      │                        ━
+      │
+      ╰ note: expected an array, found `int4`
+    error: argument labeled `variadic` must be an array
+      ╭▸ 
+    3 │ select concat(variadic null);
+      │                        ━━━━
+      │
+      ╰ note: expected an array, found `unknown`
+    error: argument labeled `variadic` must be an array
+      ╭▸ 
+    5 │ select format('%s', variadic 1);
+      │                              ━
+      │
+      ╰ note: expected an array, found `int4`
+    ");
+}

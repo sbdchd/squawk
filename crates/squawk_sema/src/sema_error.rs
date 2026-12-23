@@ -964,6 +964,9 @@ pub(crate) enum SemaError {
         quantifier: Quantifier,
         found: TyName,
     },
+    VariadicNotArray {
+        found: TyName,
+    },
     NoDefaultOperatorClass {
         ty: TyName,
         access_method: Name,
@@ -2295,7 +2298,9 @@ impl SemaError {
             | SemaError::PolymorphicDefaultTypeMismatch { .. } => DiagnosticKind::TypeMismatch,
             SemaError::NoDefaultOperatorClass { .. } => DiagnosticKind::MissingDefaultOperatorClass,
             SemaError::KeywordArgTypeMismatch { .. } => DiagnosticKind::TypeMismatch,
-            SemaError::QuantifiedArgTypeMismatch { .. } => DiagnosticKind::TypeMismatch,
+            SemaError::QuantifiedArgTypeMismatch { .. } | SemaError::VariadicNotArray { .. } => {
+                DiagnosticKind::TypeMismatch
+            }
             SemaError::ComparisonTypeMismatch { .. } => DiagnosticKind::TypeMismatch,
             SemaError::TriggerFunctionArgs { .. } => DiagnosticKind::InvalidFunctionDefinition,
             SemaError::TriggerReturnType { .. } | SemaError::OutParamResultType { .. } => {
@@ -3253,7 +3258,8 @@ impl SemaError {
                 message.ty(expected),
                 message.ty(found)
             )),
-            SemaError::QuantifiedArgTypeMismatch { found, .. } => {
+            SemaError::QuantifiedArgTypeMismatch { found, .. }
+            | SemaError::VariadicNotArray { found } => {
                 Cow::Owned(format!("expected an array, found `{}`", message.ty(found)))
             }
             SemaError::NumericValueOutOfRange {
@@ -4854,6 +4860,9 @@ impl fmt::Display for ErrorMessage<'_> {
             }
             SemaError::QuantifiedArgTypeMismatch { quantifier, .. } => {
                 write!(f, "mismatched types for argument of `{quantifier}`")
+            }
+            SemaError::VariadicNotArray { .. } => {
+                f.write_str("argument labeled `variadic` must be an array")
             }
             SemaError::NoDefaultOperatorClass { ty, access_method } => write!(
                 f,

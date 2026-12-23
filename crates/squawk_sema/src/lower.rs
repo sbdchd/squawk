@@ -90,8 +90,8 @@ use crate::{
         NumericOverflow, ObjectKind, OpClause, OpNeed, OpReplacement, OperandName,
         OrdinalityColumnDefListFix, OutsideSearchPath, Quantifier, RowParens, SemaError,
         SetReturningConstruct, Similar, SimilarColumn, SimilarType, TriggerFunctionKind,
-        TruncateCascade, TypeDependentFailure, TypeDependentName, UniqueKind, ViewColumnRename,
-        ViewNotUpdatable, WindowClause,
+        TruncateCascade, TyName, TypeDependentFailure, TypeDependentName, UniqueKind,
+        ViewColumnRename, ViewNotUpdatable, WindowClause,
     },
     semantic_index::{ColumnsVersion, IndexData, NameVersion, ObjectName, ObjectNameVersion},
 };
@@ -31121,6 +31121,7 @@ impl Lowerer {
         };
         if let Some(function) = function {
             self.check_call_args(function, call, &args);
+            self.check_variadic_any_arg(function, call, &args);
             if let Some(callee) = &callee {
                 self.check_ordered_set_args(
                     call,
@@ -31358,6 +31359,51 @@ impl Lowerer {
                 self.check_row_cast(&tuple, param, expr.syntax(), CastContext::Implicit);
             }
         }
+    }
+
+    fn check_variadic_any_arg(
+        &mut self,
+        function: FunctionId,
+        call: &ast::CallExpr,
+        args: &[CallArg],
+    ) {
+        let Some(arg) = args.iter().rfind(|arg| arg.variadic) else {
+            return;
+        };
+        let takes_any = self.index.functions[function].params.iter().any(|param| {
+            let param = &self.index.params[param];
+            param.mode == ParamMode::Variadic && param.ty.is_some_and(|ty| self.types().is_any(ty))
+        });
+        if !takes_any {
+            return;
+        }
+        let found = match arg.ty {
+            ArgType::Known(ty) => {
+                let Some(base) = self.index.base_type(ty) else {
+                    return;
+                };
+                if self.types().is_pseudo(base) || self.index.element_type(base).is_some() {
+                    return;
+                }
+                self.index.ty_name(base)
+            }
+            ArgType::UnknownLiteral => TyName {
+                name: self.intern("unknown"),
+                array: false,
+            },
+            ArgType::Untyped => return,
+        };
+        let Some(expr) = call
+            .arg_list()
+            .and_then(|list| list.args().find(|arg| arg.variadic_token().is_some()))
+            .and_then(|arg| match arg.func_arg_expr()? {
+                ast::FuncArgExpr::Expr(expr) => Some(expr),
+                ast::FuncArgExpr::NamedArg(named_arg) => named_arg.expr(),
+            })
+        else {
+            return;
+        };
+        self.push_error(expr.syntax(), SemaError::VariadicNotArray { found });
     }
 
     fn check_set_returning_call(
