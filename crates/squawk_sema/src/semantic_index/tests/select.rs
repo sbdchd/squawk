@@ -1003,6 +1003,10 @@ select union select for no key update of f;
       ╭▸ 
     4 │ values (1) for update of t;
       ╰╴               ━━━━━━
+    error: `for no key update` cannot be used with `union`
+      ╭▸ 
+    5 │ select union select for no key update of f;
+      ╰╴                        ━━━━━━━━━━━━━
     error: table `f` is not in the `from` clause
       ╭▸ 
     5 │ select union select for no key update of f;
@@ -1141,6 +1145,48 @@ select * from t left join lateral (select * from u for update) s on true;
        ╭▸ 
     15 │ select * from t left join (select * from u) s on true for key share;
        ╰╴                                                          ━━━━━━━━━
+    ");
+}
+
+#[test]
+fn locking_clause_compound() {
+    assert_snapshot!(check("
+create table t (a int);
+
+select a from t union select 1 for update;
+
+select a from t intersect select 1 for share;
+
+(select a from t except select 1) for update;
+
+select * from (select a from t union all select 1) x for update;
+
+select a from t union (select a from t for update);
+
+select a from t union select 1 for read only;
+"), @"
+    error: `for update` cannot be used with `union`
+      ╭▸ 
+    4 │ select a from t union select 1 for update;
+      ╰╴                                   ━━━━━━
+    error: `for share` cannot be used with `intersect`
+      ╭▸ 
+    6 │ select a from t intersect select 1 for share;
+      ╰╴                                       ━━━━━
+    error: `for update` cannot be used with `except`
+      ╭▸ 
+    8 │ (select a from t except select 1) for update;
+      ╰╴                                      ━━━━━━
+    error: `for update` cannot be used with `union`
+       ╭▸ 
+    10 │ select * from (select a from t union all select 1) x for update;
+       │                                                          ━━━━━━
+       │
+       ╰ note: the lock also applies to subqueries in `from`
+    error: `for update` cannot be used with `union`
+       ╭▸ 
+    12 │ select a from t union (select a from t for update);
+       ╰╴                                           ━━━━━━
     ");
 }
 

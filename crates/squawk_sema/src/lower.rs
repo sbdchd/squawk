@@ -17631,11 +17631,6 @@ impl Lowerer {
             self.lower_condition(ConditionKind::Having, &expr);
         }
         for clause in parts.tail_clauses {
-            if let ast::SelectTailClause::LockingClause(locking) = &clause
-                && let Some(conflict) = locking_conflict
-            {
-                self.check_locking_conflict(locking, conflict);
-            }
             self.lower_tail_clause(clause, id, &columns);
         }
 
@@ -17733,6 +17728,13 @@ impl Lowerer {
             }
         }
         let id = self.alloc_query(QueryKind::Compound, compound.syntax());
+        if let Some(op) = compound.op() {
+            let conflict = LockingConflict::Compound(op.into());
+            self.locking_conflicts.insert(id, conflict);
+            for branch in [compound.lhs(), compound.rhs()].into_iter().flatten() {
+                self.check_compound_branch_locking(&branch, conflict);
+            }
+        }
         match columns {
             Some(columns) => self.index.queries[id].columns = columns,
             None => self.index.queries[id].columns.complete = false,
@@ -29930,6 +29932,9 @@ impl Lowerer {
                     self.push_error(node.syntax(), error);
                     return;
                 }
+                if let Some(&conflict) = self.locking_conflicts.get(&query) {
+                    self.check_locking_conflict(&locking, conflict);
+                }
                 let end = self.index.queries[query].next_position();
                 self.lower_locking_clause(&locking, query, end);
             }
@@ -29984,6 +29989,30 @@ impl Lowerer {
             });
         }
         false
+    }
+
+    fn check_compound_branch_locking(
+        &mut self,
+        branch: &ast::SelectVariant,
+        conflict: LockingConflict,
+    ) {
+        let tail_clauses = match branch {
+            ast::SelectVariant::ParenSelect(paren) => {
+                if let Some(inner) = paren.select() {
+                    self.check_compound_branch_locking(&inner, conflict);
+                }
+                paren.tail_clauses()
+            }
+            ast::SelectVariant::Select(select) => select.tail_clauses(),
+            ast::SelectVariant::SelectInto(select_into) => select_into.tail_clauses(),
+            ast::SelectVariant::Table(table) => table.tail_clauses(),
+            ast::SelectVariant::CompoundSelect(_) | ast::SelectVariant::Values(_) => return,
+        };
+        for clause in tail_clauses {
+            if let ast::SelectTailClause::LockingClause(locking) = clause {
+                self.check_locking_conflict(&locking, conflict);
+            }
+        }
     }
 
     fn check_locking_conflict(&mut self, locking: &ast::LockingClause, conflict: LockingConflict) {

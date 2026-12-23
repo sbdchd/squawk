@@ -1652,6 +1652,7 @@ pub(crate) enum LockedSource {
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub(crate) enum LockingConflict {
+    Compound(CompoundOp),
     Distinct,
     GroupBy,
     Having,
@@ -1660,6 +1661,9 @@ pub(crate) enum LockingConflict {
 impl LockingConflict {
     fn as_str(self) -> &'static str {
         match self {
+            LockingConflict::Compound(CompoundOp::Union) => "`union`",
+            LockingConflict::Compound(CompoundOp::Intersect) => "`intersect`",
+            LockingConflict::Compound(CompoundOp::Except) => "`except`",
             LockingConflict::Distinct => "`distinct`",
             LockingConflict::GroupBy => "`group by`",
             LockingConflict::Having => "`having`",
