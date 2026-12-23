@@ -3871,6 +3871,12 @@ impl Lowerer {
                         .types
                         .set_subscript(ty, subscript, results.result, results.slice);
                 }
+                Undo::TypeAcceptsModifier {
+                    ty,
+                    accepts_modifier,
+                } => {
+                    self.index.types.set_accepts_modifier(ty, accepts_modifier);
+                }
                 Undo::MoveType {
                     ty,
                     schema,
@@ -14043,6 +14049,7 @@ impl Lowerer {
         let mut preferred = false;
         let mut collatable = false;
         let mut delimiter = ',';
+        let mut accepts_modifier = false;
         let mut kind = TypeKind::Type;
         match create_type.kind() {
             Some(ast::CreateTypeKind::CompositeType(composite)) => {
@@ -14173,6 +14180,10 @@ impl Lowerer {
                 preferred = options.preferred;
                 collatable = options.collatable;
                 delimiter = options.delimiter;
+                accepts_modifier = match options.typmod_in {
+                    TypmodIn::Function => true,
+                    TypmodIn::Unset | TypmodIn::None => false,
+                };
             }
             Some(ast::CreateTypeKind::EnumType(_)) => kind = TypeKind::Enum,
             None => kind = TypeKind::Shell,
@@ -14223,6 +14234,7 @@ impl Lowerer {
         );
         types.set_category(range, category, preferred, collatable);
         types.set_delimiter(range, delimiter);
+        types.set_accepts_modifier(range, accepts_modifier);
         if let Some(multirange_name) = multirange_name {
             let multirange = self.alloc_multirange_type(range, multirange_name);
             if self.file_id != FileId::Builtins.into()
@@ -14386,6 +14398,7 @@ impl Lowerer {
                 preferred: false,
                 collatable: false,
                 delimiter: ',',
+                accepts_modifier: false,
                 array_name,
             },
             &self.index.columns,
@@ -15166,6 +15179,11 @@ impl Lowerer {
                         }
                         SubscriptOption::Unset => {}
                     }
+                    match options.typmod_in {
+                        TypmodIn::Unset => {}
+                        TypmodIn::None => self.set_type_accepts_modifier(ty, false),
+                        TypmodIn::Function => self.set_type_accepts_modifier(ty, true),
+                    }
                 }
                 if let Some(ty) = ty {
                     self.depend_on_refs(refs, IdxRange::single(ty), Object::Type);
@@ -15722,6 +15740,18 @@ impl Lowerer {
         self.txn.on_rollback(previous);
     }
 
+    fn set_type_accepts_modifier(&mut self, ty: TypeId, accepts_modifier: bool) {
+        if !self.index.types.is_local(ty) {
+            return;
+        }
+        let previous = Undo::TypeAcceptsModifier {
+            ty,
+            accepts_modifier: self.index.types[ty].accepts_modifier,
+        };
+        self.index.types.set_accepts_modifier(ty, accepts_modifier);
+        self.txn.on_rollback(previous);
+    }
+
     fn lower_base_type_options(
         &mut self,
         options: impl Iterator<Item = ast::AttributeOption>,
@@ -15732,6 +15762,7 @@ impl Lowerer {
         let mut preferred = false;
         let mut collatable = false;
         let mut delimiter = ',';
+        let mut typmod_in = TypmodIn::Unset;
         for option in options {
             let Some(name) = option.name() else {
                 continue;
@@ -15752,10 +15783,15 @@ impl Lowerer {
                 option @ ("input" | "output" | "receive" | "send" | "typmod_in" | "typmod_out"
                 | "analyze" | "subscript") => {
                     if value.as_ref().is_some_and(|v| v.none_token().is_some()) {
-                        if option == "subscript" {
-                            subscript = SubscriptOption::Untyped;
+                        match option {
+                            "subscript" => subscript = SubscriptOption::Untyped,
+                            "typmod_in" => typmod_in = TypmodIn::None,
+                            _ => {}
                         }
                         continue;
+                    }
+                    if option == "typmod_in" {
+                        typmod_in = TypmodIn::Function;
                     }
                     let Some(ast::FuncType::Type(ast::Type::PathType(path_type))) =
                         value.and_then(|value| value.func_type())
@@ -15824,6 +15860,7 @@ impl Lowerer {
             preferred,
             collatable,
             delimiter,
+            typmod_in,
         }
     }
 
@@ -16307,7 +16344,18 @@ impl Lowerer {
                     ),
                     None => {
                         let schema = self.lower_schema_qualifier_or(qualifier, if_missing);
-                        self.lookup_type_name(segment.syntax(), schema, &segment.text(), if_missing)
+                        let lookup = self.lookup_type_name(
+                            segment.syntax(),
+                            schema,
+                            &segment.text(),
+                            if_missing,
+                        );
+                        if let TypeLookup::Found(found) = lookup
+                            && let Some(arg_list) = path_type.arg_list()
+                        {
+                            self.check_type_modifier_allowed(found, &arg_list);
+                        }
+                        lookup
                     }
                 };
             }
@@ -16326,6 +16374,15 @@ impl Lowerer {
             }
         };
         self.lookup_type_name(&node, schema, name, if_missing)
+    }
+
+    fn check_type_modifier_allowed(&mut self, ty: Ty, arg_list: &ast::ArgList) {
+        if self.types().rejects_type_modifier(ty) {
+            let error = SemaError::TypeModifierNotAllowed {
+                ty: self.index.ty_name(ty),
+            };
+            self.push_error(arg_list.syntax(), error);
+        }
     }
 
     fn lower_column_type(&mut self, ty: &ast::Type) -> Option<Ty> {
@@ -34024,6 +34081,7 @@ impl Lowerer {
                 preferred: false,
                 collatable: false,
                 delimiter: ',',
+                accepts_modifier: false,
                 array_name,
             },
             &self.index.columns,
@@ -34097,6 +34155,7 @@ impl Lowerer {
                 preferred: false,
                 collatable: false,
                 delimiter: ',',
+                accepts_modifier: false,
                 array_name,
             },
             &self.index.columns,
@@ -35104,6 +35163,12 @@ impl SubscriptOption {
     }
 }
 
+enum TypmodIn {
+    Unset,
+    None,
+    Function,
+}
+
 struct BaseTypeOptions {
     element: Option<Ty>,
     subscript: SubscriptOption,
@@ -35111,6 +35176,7 @@ struct BaseTypeOptions {
     preferred: bool,
     collatable: bool,
     delimiter: char,
+    typmod_in: TypmodIn,
 }
 
 fn params_conflict(a: ParamMode, b: ParamMode) -> bool {

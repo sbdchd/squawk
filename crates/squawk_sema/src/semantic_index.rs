@@ -154,6 +154,7 @@ pub enum DiagnosticKind {
     DuplicateOperator,
     DuplicateTransform,
     MissingArrayType,
+    InvalidTypeModifier,
     MissingDefaultOperatorClass,
     IndeterminateType,
     MissingShellType,

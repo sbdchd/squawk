@@ -253,6 +253,10 @@ pub(crate) enum Undo {
         subscript: Option<Subscript>,
         results: SubscriptResults,
     },
+    TypeAcceptsModifier {
+        ty: TypeId,
+        accepts_modifier: bool,
+    },
     FinishShellType {
         ty: TypeId,
         shell: Box<Type>,

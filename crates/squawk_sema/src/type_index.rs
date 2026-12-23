@@ -202,6 +202,10 @@ impl TypeIndex {
         self.local_mut(id).delimiter = delimiter;
     }
 
+    pub(crate) fn set_accepts_modifier(&mut self, id: TypeId, accepts_modifier: bool) {
+        self.local_mut(id).accepts_modifier = accepts_modifier;
+    }
+
     pub(crate) fn set_subscript(
         &mut self,
         id: TypeId,

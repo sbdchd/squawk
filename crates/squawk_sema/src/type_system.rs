@@ -1942,6 +1942,17 @@ impl<'a> TypeSystem<'a> {
         }
     }
 
+    pub(crate) fn rejects_type_modifier(&self, ty: Ty) -> bool {
+        match ty {
+            Ty::Table(_) | Ty::Cte(_) => true,
+            Ty::Array(_) => false,
+            Ty::Type(id) => {
+                let def = &self.index.types[id];
+                def.kind != TypeKind::Shell && !def.accepts_modifier
+            }
+        }
+    }
+
     fn builtin_name(&self, ty: Ty) -> Option<&'a str> {
         let Ty::Type(id) = ty else {
             return None;

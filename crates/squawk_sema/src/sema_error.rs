@@ -924,6 +924,9 @@ pub(crate) enum SemaError {
     MissingArrayType {
         ty: TyName,
     },
+    TypeModifierNotAllowed {
+        ty: TyName,
+    },
     PolymorphicExpectedNonArray {
         pseudo: TyName,
         ty: TyName,
@@ -2281,6 +2284,7 @@ impl SemaError {
             }
             SemaError::MissingOp { .. } => DiagnosticKind::TypeMismatch,
             SemaError::MissingArrayType { .. } => DiagnosticKind::MissingArrayType,
+            SemaError::TypeModifierNotAllowed { .. } => DiagnosticKind::InvalidTypeModifier,
             SemaError::PolymorphicExpectedNonArray { .. }
             | SemaError::PolymorphicExpectedEnum { .. }
             | SemaError::UndeterminedPolymorphicType { .. }
@@ -4911,6 +4915,9 @@ impl fmt::Display for ErrorMessage<'_> {
             }
             SemaError::MissingArrayType { ty } => {
                 write!(f, "type `{}` has no array type", self.ty(ty))
+            }
+            SemaError::TypeModifierNotAllowed { ty } => {
+                write!(f, "type `{}` does not accept a type modifier", self.ty(ty))
             }
             SemaError::WindowOverride { name, clause, .. } => {
                 write!(f, "cannot override {clause} clause of window `{}`", n(name))

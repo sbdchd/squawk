@@ -828,6 +828,7 @@ pub struct Type {
     pub(crate) preferred: bool,
     pub(crate) collatable: bool,
     pub(crate) delimiter: char,
+    pub(crate) accepts_modifier: bool,
     pub(crate) array_name: Option<Name>,
 }
 
