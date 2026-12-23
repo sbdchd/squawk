@@ -1308,3 +1308,14 @@ update v set a = 1;
        ╰╴                      ━━━
     ");
 }
+
+#[test]
+fn view_row_type_after_replace() {
+    assert_snapshot!(check("
+create view v as select 1 as a;
+create table t (x v);
+create or replace view v as select 1 as a, 2 as b;
+insert into t values (row(1, 2));
+select (x).b + 1 from t;
+"), @"no diagnostics");
+}

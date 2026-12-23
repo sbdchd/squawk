@@ -34907,10 +34907,35 @@ impl Lowerer {
             self.drop_table(replaced);
             self.dependencies
                 .add_move(Object::Table(replaced), Object::Table(id));
+            self.retarget_row_type(replaced, id);
         }
         self.record_comment(node, Item::Table(id));
         self.add_item(name_node, Item::Table(id));
         id
+    }
+
+    fn retarget_row_type(&mut self, from: TableId, to: TableId) {
+        let tables: SmallVec<[TableId; 4]> = self
+            .index
+            .tables
+            .with_column_type(ColumnTypeRef::Table(from))
+            .collect();
+        let retarget = |ty: Ty| match ty {
+            Ty::Table(table) if table == from => Ty::Table(to),
+            Ty::Array(ElementTy::Table(table)) if table == from => Ty::Array(ElementTy::Table(to)),
+            Ty::Type(_) | Ty::Table(_) | Ty::Cte(_) | Ty::Array(_) => ty,
+        };
+        for table in tables {
+            let range = self.index.tables[table].columns.range;
+            let range = self
+                .index
+                .columns
+                .alloc_mapped_copies(range, |column| Column {
+                    ty: column.ty.map(retarget),
+                    ..column
+                });
+            self.set_table_columns(table, range);
+        }
     }
 
     fn alloc_multirange_type(
