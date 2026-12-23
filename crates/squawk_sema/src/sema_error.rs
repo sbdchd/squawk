@@ -453,6 +453,9 @@ pub(crate) enum SemaError {
     OrderedSetOver {
         name: Name,
     },
+    AggregateWindowModify {
+        name: Name,
+    },
     WindowWithinGroup {
         name: Name,
     },
@@ -2188,6 +2191,7 @@ impl SemaError {
             SemaError::TooManySubscripts { .. } => DiagnosticKind::ValueOutOfRange,
             SemaError::FixedLengthArraySlice { .. }
             | SemaError::OrderedSetOver { .. }
+            | SemaError::AggregateWindowModify { .. }
             | SemaError::WindowWithinGroup { .. }
             | SemaError::FullJoinCondition
             | SemaError::GroupByStrategy { .. }
@@ -3423,6 +3427,9 @@ impl SemaError {
                     Cow::Owned(types),
                 ];
             }
+            SemaError::AggregateWindowModify { .. } => Cow::Borrowed(
+                "its final function modifies the aggregate state (`finalfunc_modify = read_write`)",
+            ),
             SemaError::NullTreatmentNotAllowed {
                 aggregate: false, ..
             } => Cow::Borrowed("only window functions accept `respect nulls` and `ignore nulls`"),
@@ -4037,6 +4044,13 @@ impl fmt::Display for ErrorMessage<'_> {
                 "window function `{}` does not accept `within group`",
                 n(name)
             ),
+            SemaError::AggregateWindowModify { name } => {
+                write!(
+                    f,
+                    "aggregate `{}` cannot be used as a window function",
+                    n(name)
+                )
+            }
             SemaError::OrderedSetOver { name } => write!(
                 f,
                 "ordered-set aggregate `{}` cannot be used as a window function",

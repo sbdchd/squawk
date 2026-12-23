@@ -914,6 +914,7 @@ pub struct Function {
     pub(crate) returns: ReturnKind,
     pub columns: Option<Columns>,
     pub(crate) native: bool,
+    pub(crate) final_modifies_state: bool,
 }
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]

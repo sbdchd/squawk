@@ -162,6 +162,10 @@ impl QualifiedIndex<Function> {
     pub(crate) fn set_window(&mut self, id: FunctionId) {
         self.arena[id].window = true;
     }
+
+    pub(crate) fn set_final_modifies_state(&mut self, id: FunctionId) {
+        self.arena[id].final_modifies_state = true;
+    }
 }
 
 impl QualifiedIndex<Operator> {

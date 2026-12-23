@@ -3212,6 +3212,11 @@ impl Lowerer {
                     None,
                 )
             });
+        if let Some(function) = function
+            && attributes.as_ref().is_some_and(final_modifies_state)
+        {
+            self.index.functions.set_final_modifies_state(function);
+        }
         let FunctionParams {
             params,
             aggregate_kind,
@@ -12349,6 +12354,7 @@ impl Lowerer {
             returns,
             columns,
             native,
+            final_modifies_state,
             ..
         } = self.index.functions[function];
         if self
@@ -12378,6 +12384,7 @@ impl Lowerer {
             returns,
             columns,
             native,
+            final_modifies_state,
         });
         self.index.set_param_function(params, id);
         if let Some(columns) = columns {
@@ -14327,6 +14334,7 @@ impl Lowerer {
             returns: ReturnKind::Single,
             columns: None,
             native: false,
+            final_modifies_state: false,
         });
         self.index.set_param_function(params, function);
         self.dependencies
@@ -32012,6 +32020,16 @@ impl Lowerer {
             {
                 self.push_error(over.syntax(), SemaError::OrderedSetOver { name });
             }
+            if let Some(over) = call.over_clause()
+                && let Function {
+                    final_modifies_state: true,
+                    aggregate_kind: None,
+                    name,
+                    ..
+                } = self.index.functions[function]
+            {
+                self.push_error(over.syntax(), SemaError::AggregateWindowModify { name });
+            }
             if let Some(within) = call.within_clause()
                 && let Function {
                     kind: FunctionKind::Function,
@@ -35645,6 +35663,7 @@ impl Lowerer {
             native: ast::CreateFunction::cast(node.clone())
                 .and_then(|create_function| create_function.option_list())
                 .is_some_and(|options| is_native_language(&options)),
+            final_modifies_state: false,
         });
         self.index.set_param_function(params, id);
         if let Some(columns) = columns {
@@ -36912,6 +36931,26 @@ fn same_access_method(a: Option<AccessMethodId>, b: Option<AccessMethodId>) -> b
         (Some(a), Some(b)) => a == b,
         (None, _) | (_, None) => true,
     }
+}
+
+fn final_modifies_state(attributes: &ast::AttributeList) -> bool {
+    attributes.attribute_options().any(|option| {
+        option
+            .name()
+            .is_some_and(|name| name.text().eq_ignore_ascii_case("finalfunc_modify"))
+            && option
+                .attribute_value()
+                .is_some_and(|value| match value.func_type() {
+                    Some(ast::FuncType::Type(ty)) => ty
+                        .path_ref()
+                        .and_then(|path| path.segment())
+                        .is_some_and(|segment| segment.text().eq_ignore_ascii_case("read_write")),
+                    Some(ast::FuncType::PercentType(_)) | None => value
+                        .literal()
+                        .and_then(|literal| literal.string_value())
+                        .is_some_and(|word| word.eq_ignore_ascii_case("read_write")),
+                })
+    })
 }
 
 fn is_native_language(options: &ast::FuncOptionList) -> bool {

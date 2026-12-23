@@ -444,3 +444,24 @@ select lead(1) within group (order by 1) over ();
       ╰╴               ━━━━━━━━━━━━━━━━━━━━━━━━━
     ");
 }
+
+#[test]
+fn aggregate_window_modify() {
+    assert_snapshot!(check("
+create aggregate a(int) (
+  sfunc = int4pl,
+  stype = int,
+  finalfunc = int4abs,
+  finalfunc_modify = read_write
+);
+select a(1) over ();
+select a(1);
+"), @"
+    error: aggregate `a` cannot be used as a window function
+      ╭▸ 
+    8 │ select a(1) over ();
+      │             ━━━━━━━
+      │
+      ╰ note: its final function modifies the aggregate state (`finalfunc_modify = read_write`)
+    ");
+}
