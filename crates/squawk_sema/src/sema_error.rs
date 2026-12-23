@@ -421,6 +421,10 @@ pub(crate) enum SemaError {
     EmptyArrayType {
         cast: Option<TyName>,
     },
+    SubArrayLengthMismatch {
+        expected: usize,
+        found: usize,
+    },
     LockingUnsupportedSource {
         strength: LockStrength,
         source: LockedSource,
@@ -2096,6 +2100,7 @@ impl SemaError {
             SemaError::MisplacedColumnReference { .. } => DiagnosticKind::InvalidColumnReference,
             SemaError::AnonRecordLiteral => DiagnosticKind::FeatureNotSupported,
             SemaError::EmptyArrayType { .. } => DiagnosticKind::IndeterminateType,
+            SemaError::SubArrayLengthMismatch { .. } => DiagnosticKind::InvalidLiteral,
             SemaError::MisplacedSubquery { .. }
             | SemaError::CheckOptionNotUpdatable { .. }
             | SemaError::UnnestColumnDefList
@@ -3263,6 +3268,10 @@ impl SemaError {
                 message.ty(expected),
                 message.ty(found)
             )),
+            SemaError::SubArrayLengthMismatch { expected, found } => Cow::Owned(format!(
+                "expected {expected} element{}, found {found}",
+                if expected == 1 { "" } else { "s" }
+            )),
             SemaError::QuantifiedArgTypeMismatch { found, .. }
             | SemaError::VariadicNotArray { found } => {
                 Cow::Owned(format!("expected an array, found `{}`", message.ty(found)))
@@ -3812,6 +3821,9 @@ impl fmt::Display for ErrorMessage<'_> {
                 )
             }
             SemaError::EmptyArrayType { .. } => f.write_str("cannot infer type of empty array"),
+            SemaError::SubArrayLengthMismatch { .. } => {
+                f.write_str("sub-arrays of a multidimensional array must have matching dimensions")
+            }
             SemaError::MisplacedSubquery { context } => {
                 write!(f, "subqueries are not allowed in {}", context.label())
             }

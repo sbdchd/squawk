@@ -382,3 +382,26 @@ select '[1:2]={POINT(1 2):POINT(3 4)}'::geometry[], '{a,b:}'::geometry[];
        ╰╴                                                          ━
     "#);
 }
+
+#[test]
+fn sub_array_length_mismatch() {
+    assert_snapshot!(check("
+select array[[1, 2], [3]];
+select array[[[1], [2]], [[3]]];
+select array[array[1, 2], array[3, 4]];
+select array[[1, 2], [3, 4]];
+"), @"
+    error: sub-arrays of a multidimensional array must have matching dimensions
+      ╭▸ 
+    2 │ select array[[1, 2], [3]];
+      │                      ━━━
+      │
+      ╰ note: expected 2 elements, found 1
+    error: sub-arrays of a multidimensional array must have matching dimensions
+      ╭▸ 
+    3 │ select array[[[1], [2]], [[3]]];
+      │                          ━━━━━
+      │
+      ╰ note: expected 2 elements, found 1
+    ");
+}

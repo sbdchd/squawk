@@ -26043,6 +26043,30 @@ impl Lowerer {
         }
     }
 
+    fn check_sub_array_lengths(&mut self, array: &ast::ArrayExpr) {
+        let mut sub_arrays = array.exprs().map(|expr| expr.nested_array_lengths());
+        let Some(Some(expected)) = sub_arrays.next() else {
+            return;
+        };
+        for (expr, found) in array.exprs().skip(1).zip(sub_arrays) {
+            let Some(found) = found else {
+                return;
+            };
+            if let Some((expected, found)) = expected
+                .iter()
+                .zip(&found)
+                .find(|(expected, found)| expected != found)
+            {
+                let error = SemaError::SubArrayLengthMismatch {
+                    expected: *expected,
+                    found: *found,
+                };
+                self.push_error(expr.syntax(), error);
+                return;
+            }
+        }
+    }
+
     fn check_unknown_literal_args(&mut self, call: &ast::CallExpr, ty: Ty) {
         for expr in call
             .arg_list()
@@ -29460,6 +29484,7 @@ impl Lowerer {
                 return self.literal_type(literal);
             }
             ast::Expr::ArrayExpr(array) => {
+                self.check_sub_array_lengths(array);
                 let array_cast = std::mem::take(&mut self.array_cast);
                 if array_cast == ArrayCast::None
                     && array.select_variant().is_none()

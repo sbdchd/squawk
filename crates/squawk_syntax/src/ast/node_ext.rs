@@ -473,6 +473,23 @@ impl ast::Expr {
         )
     }
 
+    pub fn nested_array_lengths(&self) -> Option<SmallVec<[usize; 6]>> {
+        let mut lengths = SmallVec::new();
+        let mut expr = self.clone();
+        while let ast::Expr::ArrayExpr(array) = expr {
+            if array.select_variant().is_some() {
+                return None;
+            }
+            let len = array.exprs().count();
+            if len == 0 {
+                return None;
+            }
+            lengths.push(len);
+            expr = array.exprs().next()?;
+        }
+        (!lengths.is_empty()).then_some(lengths)
+    }
+
     pub fn row_width(&self) -> Option<usize> {
         match self {
             ast::Expr::TupleExpr(tuple) => Some(tuple.exprs().count()),
