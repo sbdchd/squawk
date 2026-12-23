@@ -31689,23 +31689,31 @@ impl Lowerer {
             return Some(LoweredCall::typed(self.builtin_ty(BuiltinTy::Xml)));
         }
         if let Some(xml_parse) = call.xml_parse_fn() {
+            let calls = self.calls.checkpoint();
             self.lower_exprs(xml_parse.expr());
+            self.check_contained_set_returning(calls, SetReturningConstruct::Xml("xmlparse"));
             return Some(LoweredCall::typed(self.builtin_ty(BuiltinTy::Xml)));
         }
         if let Some(xml_pi) = call.xml_pi_fn() {
+            let calls = self.calls.checkpoint();
             self.lower_exprs(xml_pi.expr());
+            self.check_contained_set_returning(calls, SetReturningConstruct::Xml("xmlpi"));
             return Some(LoweredCall::typed(self.builtin_ty(BuiltinTy::Xml)));
         }
         if let Some(xml_root) = call.xml_root_fn() {
+            let calls = self.calls.checkpoint();
             if let Some(expr) = xml_root.expr() {
                 self.lower_xml_arg(ArgKeyword::Xmlroot, &expr);
             }
+            self.check_contained_set_returning(calls, SetReturningConstruct::Xml("xmlroot"));
             return Some(LoweredCall::typed(self.builtin_ty(BuiltinTy::Xml)));
         }
         if let Some(xml_serialize) = call.xml_serialize_fn() {
+            let calls = self.calls.checkpoint();
             if let Some(expr) = xml_serialize.expr() {
                 self.lower_xml_arg(ArgKeyword::Xmlserialize, &expr);
             }
+            self.check_contained_set_returning(calls, SetReturningConstruct::Xml("xmlserialize"));
             let ty_node = xml_serialize.ty();
             let ty = ty_node.as_ref().and_then(|ty| self.lower_type(ty));
             if let Some(ty) = ty
@@ -32569,7 +32577,8 @@ impl Lowerer {
             | SetReturningConstruct::And
             | SetReturningConstruct::Or
             | SetReturningConstruct::In
-            | SetReturningConstruct::RowComparison => self.contained_set_returning(calls).next(),
+            | SetReturningConstruct::RowComparison
+            | SetReturningConstruct::Xml(_) => self.contained_set_returning(calls).next(),
             SetReturningConstruct::Window
             | SetReturningConstruct::Case
             | SetReturningConstruct::Coalesce => self.contained_set_returning(calls).last(),

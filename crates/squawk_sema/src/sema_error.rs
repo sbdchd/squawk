@@ -1669,6 +1669,7 @@ pub(crate) enum SetReturningConstruct {
     Or,
     In,
     RowComparison,
+    Xml(&'static str),
 }
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
@@ -3017,7 +3018,8 @@ impl SemaError {
                     | SetReturningConstruct::And
                     | SetReturningConstruct::Or
                     | SetReturningConstruct::In
-                    | SetReturningConstruct::RowComparison,
+                    | SetReturningConstruct::RowComparison
+                    | SetReturningConstruct::Xml(_),
             } => Some("move the set-returning function into a `lateral` `from` item"),
             SemaError::TriggerFunctionArgs {
                 kind: TriggerFunctionKind::Trigger,
@@ -4023,6 +4025,9 @@ impl fmt::Display for ErrorMessage<'_> {
                 }
                 SetReturningConstruct::RowComparison => {
                     f.write_str("set-returning functions are not allowed in row comparisons")
+                }
+                SetReturningConstruct::Xml(keyword) => {
+                    write!(f, "set-returning functions are not allowed in `{keyword}`")
                 }
             },
             SemaError::SetReturningFunctionNotTopLevel => {

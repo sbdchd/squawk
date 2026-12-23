@@ -392,13 +392,54 @@ select 1 @@@ 2;
 #[test]
 fn set_returning_equality_operator() {
     assert_snapshot!(check("
-create function f(json, json) returns setof bool language sql as 'select true';
-create operator = (leftarg = json, rightarg = json, function = f);
+create function f(json, json) returns setof bool
+  language sql
+  as 'select true';
+create operator = (
+  leftarg = json,
+  rightarg = json,
+  function = f
+);
 select nullif('1'::json, '1'::json);
 "), @"
     error: `nullif` cannot use a set-returning `=` operator
+       ╭▸ 
+    10 │ select nullif('1'::json, '1'::json);
+       ╰╴       ━━━━━━━━━━━━━━━━━━━━━━━━━━━━
+    ");
+}
+
+#[test]
+fn set_returning_xml_argument() {
+    assert_snapshot!(check("
+select xmlparse(content unnest(array['a']));
+select xmlserialize(content unnest(array['<a/>'::xml]) as text);
+select xmlpi(name x, unnest(array['a']));
+select xmlroot(unnest(array['<a/>'::xml]), version '1.0');
+"), @"
+    error: set-returning functions are not allowed in `xmlparse`
       ╭▸ 
-    4 │ select nullif('1'::json, '1'::json);
-      ╰╴       ━━━━━━━━━━━━━━━━━━━━━━━━━━━━
+    2 │ select xmlparse(content unnest(array['a']));
+      │                         ━━━━━━━━━━━━━━━━━━
+      │
+      ╰ help: move the set-returning function into a `lateral` `from` item
+    error: set-returning functions are not allowed in `xmlserialize`
+      ╭▸ 
+    3 │ select xmlserialize(content unnest(array['<a/>'::xml]) as text);
+      │                             ━━━━━━━━━━━━━━━━━━━━━━━━━━
+      │
+      ╰ help: move the set-returning function into a `lateral` `from` item
+    error: set-returning functions are not allowed in `xmlpi`
+      ╭▸ 
+    4 │ select xmlpi(name x, unnest(array['a']));
+      │                      ━━━━━━━━━━━━━━━━━━
+      │
+      ╰ help: move the set-returning function into a `lateral` `from` item
+    error: set-returning functions are not allowed in `xmlroot`
+      ╭▸ 
+    5 │ select xmlroot(unnest(array['<a/>'::xml]), version '1.0');
+      │                ━━━━━━━━━━━━━━━━━━━━━━━━━━
+      │
+      ╰ help: move the set-returning function into a `lateral` `from` item
     ");
 }
