@@ -439,6 +439,9 @@ pub(crate) enum SemaError {
     RowComparisonNotBool {
         found: TyName,
     },
+    RowComparisonInterpretation {
+        name: Name,
+    },
     RecordResultColumnCount {
         name: Name,
         returned: usize,
@@ -2144,6 +2147,7 @@ impl SemaError {
             SemaError::SubArrayLengthMismatch { .. } => DiagnosticKind::InvalidLiteral,
             SemaError::TooManySubscripts { .. } => DiagnosticKind::ValueOutOfRange,
             SemaError::FixedLengthArraySlice { .. }
+            | SemaError::RowComparisonInterpretation { .. }
             | SemaError::MisplacedRowExpansion
             | SemaError::UndeterminedRowType { .. } => DiagnosticKind::FeatureNotSupported,
             SemaError::NotSubscriptable { .. }
@@ -2940,6 +2944,9 @@ impl SemaError {
             SemaError::UndeterminedRowType { .. } => {
                 Some("call it in `from` with a column definition list, like `as t(a int)`")
             }
+            SemaError::RowComparisonInterpretation { .. } => Some(
+                "rows with more than one column can only be compared with btree operators like `=` or `<`",
+            ),
             SemaError::SetReturningFunctionIn {
                 construct:
                     SetReturningConstruct::Aggregate
@@ -3929,6 +3936,11 @@ impl fmt::Display for ErrorMessage<'_> {
             SemaError::RowComparisonNotBool { .. } => {
                 f.write_str("mismatched result type for row comparison operator")
             }
+            SemaError::RowComparisonInterpretation { name } => write!(
+                f,
+                "cannot determine interpretation of row comparison operator `{}`",
+                n(name)
+            ),
             SemaError::RecordResultColumnCount { name, .. }
             | SemaError::RecordResultColumnType { name, .. } => write!(
                 f,

@@ -55,6 +55,7 @@ use squawk_literal::value::Value;
 use squawk_syntax::comments::preceding_comment;
 
 use crate::{
+    btree::{BtreeStrategies, BtreeStrategy},
     ir::{
         AccessMethod, AccessMethodId, AccessMethodKind, AggregateKind, Body, Case, Cast,
         CastContext, CastId, CastMethod, CastTypes, Channel, ChannelId, Collation, CollationId,
@@ -66,18 +67,18 @@ use crate::{
         GraphElementKind, GraphLabel, GraphLabelId, GraphProperty, GraphPropertyId, IdentityKind,
         Index, IndexId, IndexKey, IntervalTypeModifier, Item, ItemRange, JsonPath, JsonPathId,
         Language, LanguageId, MemberKind, MemberOwner, Merge, Operand, Operands, Operator,
-        OperatorClass, OperatorClassId, OperatorFamily, OperatorFamilyId, OperatorFamilyMember,
-        OperatorFamilyMemberId, OperatorId, Param, ParamId, ParamMode, Policy, PolicyId,
-        PreparedStatement, PreparedStatementId, PreparedTransaction, PreparedTransactionId,
-        Publication, PublicationId, Query, QueryId, QueryKind, RefId, Reference, ReferenceKind,
-        Resolution, ReturnKind, Role, RoleId, RoutineKind, Rule, RuleBehavior, RuleEnabled,
-        RuleEvent, RuleId, RuleMode, Savepoint, Schema, SchemaId, Scope, SearchPathChange,
-        SequenceOwner, Server, ServerId, Source, SourceId, SourceKind, SourcePosition, SourceRange,
-        Star, Statistics, StatisticsId, Subscript, Subscription, SubscriptionId, Substitution,
-        SystemColumn, Table, TableId, TableKind, Tablespace, TablespaceId, TextSearch,
-        TextSearchId, TextSearchKind, Transaction, TransactionId, Transform, TransformId,
-        TransformKey, Trigger, TriggerId, Ty, Type, TypeCategory, TypeId, TypeKind, TypeModifier,
-        Window, WindowClauses, WindowId,
+        OperatorAttributes, OperatorClass, OperatorClassId, OperatorFamily, OperatorFamilyId,
+        OperatorFamilyMember, OperatorFamilyMemberId, OperatorId, Param, ParamId, ParamMode,
+        Policy, PolicyId, PreparedStatement, PreparedStatementId, PreparedTransaction,
+        PreparedTransactionId, Publication, PublicationId, Query, QueryId, QueryKind, RefId,
+        Reference, ReferenceKind, Resolution, ReturnKind, Role, RoleId, RoutineKind, Rule,
+        RuleBehavior, RuleEnabled, RuleEvent, RuleId, RuleMode, Savepoint, Schema, SchemaId, Scope,
+        SearchPathChange, SequenceOwner, Server, ServerId, Source, SourceId, SourceKind,
+        SourcePosition, SourceRange, Star, Statistics, StatisticsId, Subscript, Subscription,
+        SubscriptionId, Substitution, SystemColumn, Table, TableId, TableKind, Tablespace,
+        TablespaceId, TextSearch, TextSearchId, TextSearchKind, Transaction, TransactionId,
+        Transform, TransformId, TransformKey, Trigger, TriggerId, Ty, Type, TypeCategory, TypeId,
+        TypeKind, TypeModifier, Window, WindowClauses, WindowId,
     },
     sema_error::{
         AmbiguousCandidates, ArgKeyword, ArgLabel, AssignmentCast, AssignmentKind, CandidateReason,
@@ -7160,6 +7161,7 @@ impl Lowerer {
         for option in options.op_class_options() {
             let ptr = self.ptr(option.syntax());
             let refs = self.index.references.next_idx();
+            let mut member_operator = None;
             let (kind, literal, operands) = match option {
                 ast::OpClassOption::OpClassOptionOperator(operator) => {
                     let (left, right) = match operator.lhs() {
@@ -7170,7 +7172,8 @@ impl Lowerer {
                         None => (default_operand, default_operand),
                     };
                     if let Some(op) = operator.op() {
-                        self.lower_operator_ref(&op, left, right, IfMissing::Error);
+                        member_operator =
+                            self.lower_operator_ref(&op, left, right, IfMissing::Error);
                     }
                     match operator.op_class_purpose() {
                         Some(ast::OpClassPurpose::OpClassForOrderBy(order_by)) => {
@@ -7214,6 +7217,7 @@ impl Lowerer {
                     kind,
                     number: member_number(literal.as_ref()),
                     operands,
+                    operator: member_operator,
                     ptr,
                 });
             for reference in self.index.references.range_from(refs) {
@@ -11285,6 +11289,7 @@ impl Lowerer {
             left,
             right,
             function: None,
+            negator: None,
             ptr: self.ast_ptr(create_operator),
             name_range: InIrFile::new(self.file_id, range),
         });
@@ -11292,8 +11297,8 @@ impl Lowerer {
         self.add_item_range(InIrFile::new(self.file_id, range), Item::Operator(id));
         self.resolve_pending_operator_refs(id);
         if let Some(attributes) = create_operator.attribute_list() {
-            let function = self.lower_operator_attributes(&attributes, left, right);
-            self.index.operators.set_function(id, function);
+            let attributes = self.lower_operator_attributes(&attributes, left, right);
+            self.index.operators.set_attributes(id, attributes);
         }
         self.depend_on_refs(
             refs,
@@ -11339,6 +11344,7 @@ impl Lowerer {
             left,
             right,
             function,
+            negator,
             ptr,
             name_range,
             ..
@@ -11366,6 +11372,7 @@ impl Lowerer {
             left,
             right,
             function,
+            negator,
             ptr,
             name_range,
         });
@@ -11453,8 +11460,9 @@ impl Lowerer {
         attributes: &ast::AttributeList,
         left: Operand,
         right: Operand,
-    ) -> Option<FunctionId> {
+    ) -> OperatorAttributes {
         let mut function = None;
+        let mut negator = None;
         for option in attributes.attribute_options() {
             let (Some(name), Some(value)) = (option.name(), option.attribute_value()) else {
                 continue;
@@ -11485,12 +11493,14 @@ impl Lowerer {
                         self.lower_function_path_ref(&path, None);
                     }
                 }
-                "commutator" => self.lower_operator_attribute_ref(&value, right, left),
-                "negator" => self.lower_operator_attribute_ref(&value, left, right),
+                "commutator" => {
+                    self.lower_operator_attribute_ref(&value, right, left);
+                }
+                "negator" => negator = self.lower_operator_attribute_ref(&value, left, right),
                 _ => {}
             }
         }
-        function
+        OperatorAttributes { function, negator }
     }
 
     fn lower_operator_attribute_ref(
@@ -11498,20 +11508,20 @@ impl Lowerer {
         value: &ast::AttributeValue,
         left: Operand,
         right: Operand,
-    ) {
+    ) -> Option<OperatorId> {
         match value.operator_call().and_then(|call| call.op()) {
             Some(op) => {
                 let path = op.path_ref();
                 let schema =
                     self.lower_schema_qualifier(path.as_ref().and_then(|path| path.qualifier()));
                 let text = op.operator_text();
-                self.add_operator_attribute_ref(op.operator_range(), schema, &text, left, right);
+                self.add_operator_attribute_ref(op.operator_range(), schema, &text, left, right)
             }
             None => {
                 let schema = self.default_creation_schema();
                 let text = value.operator_text();
                 let range = value.syntax().text_range();
-                self.add_operator_attribute_ref(range, Some(schema), &text, left, right);
+                self.add_operator_attribute_ref(range, Some(schema), &text, left, right)
             }
         }
     }
@@ -11523,13 +11533,12 @@ impl Lowerer {
         text: &str,
         left: Operand,
         right: Operand,
-    ) {
+    ) -> Option<OperatorId> {
         let reference = self.index.references.next_idx();
-        if self
-            .add_operator_ref(range, schema, text, left, right, IfMissing::Ignore)
-            .is_some()
+        if let Some(operator) =
+            self.add_operator_ref(range, schema, text, left, right, IfMissing::Ignore)
         {
-            return;
+            return Some(operator);
         }
         let schema = schema.unwrap_or_else(|| self.default_creation_schema());
         let name = self.intern(text);
@@ -11540,6 +11549,7 @@ impl Lowerer {
             left,
             right,
         });
+        None
     }
 
     fn resolve_pending_operator_refs(&mut self, id: OperatorId) {
@@ -26151,16 +26161,17 @@ impl Lowerer {
             return;
         }
         let bool = self.builtin_ty(BuiltinTy::Bool);
+        let mut operators: SmallVec<[OperatorId; 4]> = SmallVec::new();
         for (left, right) in left.range.iter().zip(right.range.iter()) {
             let (Some(left), Some(right)) =
                 (self.index.columns[left].ty, self.index.columns[right].ty)
             else {
-                continue;
+                return;
             };
             let left = Some(ArgType::Known(left));
             let right = Some(ArgType::Known(right));
             let Resolution::Operator(operator) = self.find_operator(None, name, left, right) else {
-                continue;
+                return;
             };
             if let Some(found) = self.operator_result_type(operator, left, right)
                 && Some(found) != bool
@@ -26171,7 +26182,58 @@ impl Lowerer {
                 self.push_error(bin.syntax(), error);
                 return;
             }
+            operators.push(operator);
         }
+        if operators.len() < 2 {
+            return;
+        }
+        let common = operators
+            .iter()
+            .fold(BtreeStrategies::all(), |common, &operator| {
+                common.intersect(self.btree_strategies(operator))
+            });
+        if common.is_empty() {
+            self.push_error(
+                bin.syntax(),
+                SemaError::RowComparisonInterpretation { name },
+            );
+        }
+    }
+
+    fn btree_strategies(&self, operator: OperatorId) -> BtreeStrategies {
+        let Some(btree) = self.builtin_am(BuiltinAm::Btree) else {
+            return BtreeStrategies::all();
+        };
+        let negator = self.index.operators[operator].negator;
+        let mut strategies = BtreeStrategies::none();
+        for (id, member) in self.index.operator_family_members.iter() {
+            let Some(member_operator) = member.operator else {
+                continue;
+            };
+            if self.dropped.operator_family_members.contains(&id) {
+                continue;
+            }
+            let access_method = match member.owner {
+                MemberOwner::Family(family) => self.index.operator_families[family].access_method,
+                MemberOwner::Class(class) => self.index.operator_classes[class].access_method,
+            };
+            if access_method != Some(btree) {
+                continue;
+            }
+            match member.number.and_then(BtreeStrategy::from_number) {
+                Some(strategy) if member_operator == operator => {
+                    strategies.insert(strategy);
+                }
+                Some(BtreeStrategy::Equal)
+                    if negator == Some(member_operator)
+                        || self.index.operators[member_operator].negator == Some(operator) =>
+                {
+                    strategies.insert_not_equal();
+                }
+                Some(_) | None => {}
+            }
+        }
+        strategies
     }
 
     fn row_width(&self, tuple: &ast::TupleExpr) -> Option<usize> {

@@ -698,15 +698,64 @@ select nullif(1, 'a'::text);
 #[test]
 fn row_comparison_result_type() {
     assert_snapshot!(check("
-create function f(json, json) returns int language sql as 'select 1';
-create operator = (leftarg = json, rightarg = json, function = f);
+create function f(json, json) returns int
+  language sql
+  as 'select 1';
+create operator = (
+  leftarg = json,
+  rightarg = json,
+  function = f
+);
 select row('1'::json) = row('1'::json);
 "), @"
     error: mismatched result type for row comparison operator
+       ╭▸ 
+    10 │ select row('1'::json) = row('1'::json);
+       │        ━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━
+       │
+       ╰ note: expected `bool`, found `int4`
+    ");
+}
+
+#[test]
+fn row_comparison_interpretation() {
+    assert_snapshot!(check("
+select row(array[1], array[1]) && row(array[1], array[1]);
+
+select row(array[1]) && row(array[1]);
+
+select (1, 'a') < (2, 'b'), (1, 2) <> (3, 4), (1, 2) = (3, 4);
+"), @"
+    error: cannot determine interpretation of row comparison operator `&&`
       ╭▸ 
-    4 │ select row('1'::json) = row('1'::json);
-      │        ━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━
+    2 │ select row(array[1], array[1]) && row(array[1], array[1]);
+      │        ━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━
       │
-      ╰ note: expected `bool`, found `int4`
+      ╰ help: rows with more than one column can only be compared with btree operators like `=` or `<`
+    ");
+}
+
+#[test]
+fn row_comparison_not_equal_needs_btree_negator() {
+    assert_snapshot!(check("
+create function ne(json, json) returns bool
+  language sql
+  as 'select true';
+create operator <> (
+  leftarg = json,
+  rightarg = json,
+  function = ne
+);
+
+select (1, '1'::json) <> (2, '2'::json);
+
+select (1, 'a'::text) <> (2, 'b'::text);
+"), @"
+    error: cannot determine interpretation of row comparison operator `<>`
+       ╭▸ 
+    11 │ select (1, '1'::json) <> (2, '2'::json);
+       │        ━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━
+       │
+       ╰ help: rows with more than one column can only be compared with btree operators like `=` or `<`
     ");
 }

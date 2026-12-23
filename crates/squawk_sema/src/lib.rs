@@ -1,4 +1,5 @@
 pub mod arena;
+mod btree;
 mod builtin_am;
 mod builtin_fn;
 pub mod builtin_ty;

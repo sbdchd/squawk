@@ -352,6 +352,7 @@ pub struct OperatorFamilyMember {
     pub kind: MemberKind,
     pub(crate) number: Option<u16>,
     pub(crate) operands: Operands,
+    pub(crate) operator: Option<OperatorId>,
     pub ptr: InIrFile<SyntaxNodePtr>,
 }
 
@@ -526,8 +527,15 @@ pub struct Operator {
     pub left: Operand,
     pub right: Operand,
     pub function: Option<FunctionId>,
+    pub(crate) negator: Option<OperatorId>,
     pub(crate) ptr: InIrFile<AstPtr<ast::CreateOperator>>,
     pub name_range: IrFileRange,
+}
+
+#[derive(Debug, Clone, Copy)]
+pub(crate) struct OperatorAttributes {
+    pub(crate) function: Option<FunctionId>,
+    pub(crate) negator: Option<OperatorId>,
 }
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]

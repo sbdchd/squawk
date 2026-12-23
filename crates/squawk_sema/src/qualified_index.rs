@@ -7,8 +7,8 @@ use crate::arena::{IdxRange, LayeredArena, LayeredMultimap};
 use crate::file::IrFileId;
 use crate::interner::{Name, QualifiedName};
 use crate::ir::{
-    Collation, Conversion, Function, FunctionId, Operator, OperatorClass, OperatorFamily,
-    OperatorId, Statistics, Table, TextSearch, Ty, Type,
+    Collation, Conversion, Function, FunctionId, Operator, OperatorAttributes, OperatorClass,
+    OperatorFamily, OperatorId, Statistics, Table, TextSearch, Ty, Type,
 };
 
 pub trait Qualified {
@@ -165,8 +165,10 @@ impl QualifiedIndex<Function> {
 }
 
 impl QualifiedIndex<Operator> {
-    pub(crate) fn set_function(&mut self, id: OperatorId, function: Option<FunctionId>) {
-        self.arena[id].function = function;
+    pub(crate) fn set_attributes(&mut self, id: OperatorId, attributes: OperatorAttributes) {
+        let operator = &mut self.arena[id];
+        operator.function = attributes.function;
+        operator.negator = attributes.negator;
     }
 }
 
