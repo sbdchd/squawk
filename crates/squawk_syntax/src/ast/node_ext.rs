@@ -774,6 +774,49 @@ impl ast::BinOp {
         }
     }
 
+    pub fn operator_symbol(&self) -> Option<Cow<'_, str>> {
+        match self {
+            ast::BinOp::Caret(token)
+            | ast::BinOp::Eq(token)
+            | ast::BinOp::Gteq(token)
+            | ast::BinOp::LAngle(token)
+            | ast::BinOp::Lteq(token)
+            | ast::BinOp::Minus(token)
+            | ast::BinOp::Neq(token)
+            | ast::BinOp::Neqb(token)
+            | ast::BinOp::Percent(token)
+            | ast::BinOp::Plus(token)
+            | ast::BinOp::RAngle(token)
+            | ast::BinOp::Slash(token)
+            | ast::BinOp::Star(token) => Some(Cow::Borrowed(match token.text() {
+                "!=" => "<>",
+                text => text,
+            })),
+            ast::BinOp::CustomOp(custom_op) => Some(custom_op.operator_text()),
+            ast::BinOp::And(_)
+            | ast::BinOp::AtTimeZone(_)
+            | ast::BinOp::ColonColon(_)
+            | ast::BinOp::ColonEq(_)
+            | ast::BinOp::Escape(_)
+            | ast::BinOp::FatArrow(_)
+            | ast::BinOp::Ilike(_)
+            | ast::BinOp::In(_)
+            | ast::BinOp::Is(_)
+            | ast::BinOp::IsDistinctFrom(_)
+            | ast::BinOp::IsNot(_)
+            | ast::BinOp::IsNotDistinctFrom(_)
+            | ast::BinOp::Like(_)
+            | ast::BinOp::NotIlike(_)
+            | ast::BinOp::NotIn(_)
+            | ast::BinOp::NotLike(_)
+            | ast::BinOp::NotSimilarTo(_)
+            | ast::BinOp::OperatorCall(_)
+            | ast::BinOp::Or(_)
+            | ast::BinOp::Overlaps(_)
+            | ast::BinOp::SimilarTo(_) => None,
+        }
+    }
+
     pub fn is_comparison(&self) -> bool {
         match self {
             ast::BinOp::Eq(_)

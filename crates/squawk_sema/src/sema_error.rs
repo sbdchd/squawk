@@ -436,6 +436,9 @@ pub(crate) enum SemaError {
     },
     UndeterminedAnyarrayElement,
     MisplacedRowExpansion,
+    RowComparisonNotBool {
+        found: TyName,
+    },
     RecordResultColumnCount {
         name: Name,
         returned: usize,
@@ -2147,7 +2150,8 @@ impl SemaError {
             | SemaError::UndeterminedAnyarrayElement
             | SemaError::PopulateRecordNotRow { .. }
             | SemaError::RecordColumnTypeMismatch { .. }
-            | SemaError::RecordColumnCountMismatch { .. } => DiagnosticKind::TypeMismatch,
+            | SemaError::RecordColumnCountMismatch { .. }
+            | SemaError::RowComparisonNotBool { .. } => DiagnosticKind::TypeMismatch,
             SemaError::RecordResultColumnCount { .. }
             | SemaError::RecordResultColumnType { .. } => DiagnosticKind::WrongReturnType,
             SemaError::MisplacedSubquery { .. }
@@ -3338,6 +3342,9 @@ impl SemaError {
                 message.ty(returned),
                 message.ty(defined)
             )),
+            SemaError::RowComparisonNotBool { found } => {
+                Cow::Owned(format!("expected `bool`, found `{}`", message.ty(found)))
+            }
             SemaError::RecordColumnTypeMismatch { left, right, .. } => Cow::Owned(format!(
                 "left column is `{}`, right column is `{}`",
                 message.ty(left),
@@ -3918,6 +3925,9 @@ impl fmt::Display for ErrorMessage<'_> {
             }
             SemaError::MisplacedRowExpansion => {
                 f.write_str("row expansion with `.*` is not allowed here")
+            }
+            SemaError::RowComparisonNotBool { .. } => {
+                f.write_str("mismatched result type for row comparison operator")
             }
             SemaError::RecordResultColumnCount { name, .. }
             | SemaError::RecordResultColumnType { name, .. } => write!(

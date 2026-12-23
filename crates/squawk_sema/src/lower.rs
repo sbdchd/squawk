@@ -26130,6 +26130,50 @@ impl Lowerer {
         }
     }
 
+    fn check_row_comparison(
+        &mut self,
+        bin: &ast::BinExpr,
+        op: &ast::BinOp,
+        lhs: &ast::TupleExpr,
+        rhs: &ast::TupleExpr,
+    ) {
+        let Some(symbol) = op.operator_symbol() else {
+            return;
+        };
+        let name = self.intern(&symbol);
+        let (Some(RecordColumns::Known(left)), Some(RecordColumns::Known(right))) = (
+            self.record_columns.get(&self.ptr(lhs.syntax())).copied(),
+            self.record_columns.get(&self.ptr(rhs.syntax())).copied(),
+        ) else {
+            return;
+        };
+        if !left.complete || !right.complete || left.range.len() != right.range.len() {
+            return;
+        }
+        let bool = self.builtin_ty(BuiltinTy::Bool);
+        for (left, right) in left.range.iter().zip(right.range.iter()) {
+            let (Some(left), Some(right)) =
+                (self.index.columns[left].ty, self.index.columns[right].ty)
+            else {
+                continue;
+            };
+            let left = Some(ArgType::Known(left));
+            let right = Some(ArgType::Known(right));
+            let Resolution::Operator(operator) = self.find_operator(None, name, left, right) else {
+                continue;
+            };
+            if let Some(found) = self.operator_result_type(operator, left, right)
+                && Some(found) != bool
+            {
+                let error = SemaError::RowComparisonNotBool {
+                    found: self.index.ty_name(found),
+                };
+                self.push_error(bin.syntax(), error);
+                return;
+            }
+        }
+    }
+
     fn row_width(&self, tuple: &ast::TupleExpr) -> Option<usize> {
         match self.record_columns.get(&self.ptr(tuple.syntax())) {
             Some(RecordColumns::Known(columns)) => {
@@ -29905,6 +29949,12 @@ impl Lowerer {
                     && let Some(lhs) = &lhs
                 {
                     self.check_condition(condition, lhs, lhs_ty);
+                }
+                if let Some(op) = &op
+                    && let Some(ast::Expr::TupleExpr(lhs)) = lhs.as_ref().map(ast::Expr::unparen)
+                    && let Some(ast::Expr::TupleExpr(rhs)) = rhs.as_ref().map(ast::Expr::unparen)
+                {
+                    self.check_row_comparison(bin, op, &lhs, &rhs);
                 }
                 if is_row_constructor_comparison(op.as_ref(), lhs.as_ref(), rhs.as_ref())
                     || is_distinct_from_null(op.as_ref(), lhs.as_ref(), rhs.as_ref())

@@ -694,3 +694,19 @@ select nullif(1, 'a'::text);
       ╰ help: consider adding explicit type casts
     ");
 }
+
+#[test]
+fn row_comparison_result_type() {
+    assert_snapshot!(check("
+create function f(json, json) returns int language sql as 'select 1';
+create operator = (leftarg = json, rightarg = json, function = f);
+select row('1'::json) = row('1'::json);
+"), @"
+    error: mismatched result type for row comparison operator
+      ╭▸ 
+    4 │ select row('1'::json) = row('1'::json);
+      │        ━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━
+      │
+      ╰ note: expected `bool`, found `int4`
+    ");
+}
