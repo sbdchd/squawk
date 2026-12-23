@@ -810,6 +810,10 @@ select rank(1, 2, 3);
        │        ━━
        │
        ╰ help: move the aggregated arguments into `within group (order by ...)`
+    error: ordered-set aggregate `a2` cannot be used as a window function
+       ╭▸ 
+    15 │ select a2(1, 2, 3) over ();
+       ╰╴                   ━━━━━━━
     error: ordered-set aggregate `percentile_cont` requires a `within group` clause
        ╭▸ 
     16 │ select percentile_cont(0.5, 1.0);

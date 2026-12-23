@@ -31997,6 +31997,15 @@ impl Lowerer {
             self.check_variadic_any_arg(function, call, &args);
             self.check_populate_record_arg(function, call, &args);
             self.check_element_comparison(function, call, &args);
+            if let Some(over) = call.over_clause()
+                && let Function {
+                    aggregate_kind: Some(_),
+                    name,
+                    ..
+                } = self.index.functions[function]
+            {
+                self.push_error(over.syntax(), SemaError::OrderedSetOver { name });
+            }
             if let Some(null_treatment) = call.null_treatment() {
                 let Function {
                     kind, window, name, ..

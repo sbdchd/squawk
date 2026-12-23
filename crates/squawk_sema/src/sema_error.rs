@@ -446,6 +446,9 @@ pub(crate) enum SemaError {
     UndeterminedAnyarrayElement,
     MisplacedRowExpansion,
     FullJoinCondition,
+    OrderedSetOver {
+        name: Name,
+    },
     NullTreatmentNotAllowed {
         name: Name,
         aggregate: bool,
@@ -2175,6 +2178,7 @@ impl SemaError {
             SemaError::SubArrayLengthMismatch { .. } => DiagnosticKind::InvalidLiteral,
             SemaError::TooManySubscripts { .. } => DiagnosticKind::ValueOutOfRange,
             SemaError::FixedLengthArraySlice { .. }
+            | SemaError::OrderedSetOver { .. }
             | SemaError::FullJoinCondition
             | SemaError::GroupByStrategy { .. }
             | SemaError::RowComparisonInterpretation { .. }
@@ -4012,6 +4016,11 @@ impl fmt::Display for ErrorMessage<'_> {
             SemaError::FullJoinCondition => {
                 f.write_str("`full join` condition cannot be implemented")
             }
+            SemaError::OrderedSetOver { name } => write!(
+                f,
+                "ordered-set aggregate `{}` cannot be used as a window function",
+                n(name)
+            ),
             SemaError::NullTreatmentNotAllowed {
                 name,
                 aggregate,

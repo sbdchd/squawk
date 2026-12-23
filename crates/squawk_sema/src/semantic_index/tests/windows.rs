@@ -420,3 +420,15 @@ select lag(1) ignore nulls over ();
       ╰ note: only window functions accept `respect nulls` and `ignore nulls`
     ");
 }
+
+#[test]
+fn ordered_set_aggregate_over() {
+    assert_snapshot!(check("
+select percentile_cont(0.5) within group (order by 1) over ();
+"), @"
+    error: ordered-set aggregate `percentile_cont` cannot be used as a window function
+      ╭▸ 
+    2 │ select percentile_cont(0.5) within group (order by 1) over ();
+      ╰╴                                                      ━━━━━━━
+    ");
+}
