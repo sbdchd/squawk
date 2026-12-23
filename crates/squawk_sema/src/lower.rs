@@ -28517,7 +28517,11 @@ impl Lowerer {
                     let refs = this.index.references.next_idx();
                     this.lower_condition(ConditionKind::On, &expr);
                     if matches!(kind, JoinKind::Full) {
-                        this.check_full_join_condition(&expr, refs);
+                        let sides = JoinSides {
+                            left: SourceRange::new(start, mid),
+                            right: SourceRange::new(mid, visible.end),
+                        };
+                        this.check_full_join_condition(&expr, refs, sides);
                     }
                 }
             }
@@ -28527,7 +28531,7 @@ impl Lowerer {
         });
     }
 
-    fn check_full_join_condition(&mut self, expr: &ast::Expr, refs: RefId) {
+    fn check_full_join_condition(&mut self, expr: &ast::Expr, refs: RefId, sides: JoinSides) {
         let mut conjuncts: SmallVec<[ast::Expr; 4]> = smallvec![expr.unparen()];
         let mut i = 0;
         while i < conjuncts.len() {
@@ -28548,7 +28552,7 @@ impl Lowerer {
             if matches!(conjunct, ast::Expr::Literal(_)) {
                 continue;
             }
-            let operator = match self.equijoin_operator(conjunct, refs) {
+            let operator = match self.equijoin_operator(conjunct, refs, sides) {
                 JoinClause::Other => {
                     all_mergeable = false;
                     continue;
@@ -28569,24 +28573,13 @@ impl Lowerer {
         self.push_error(expr.syntax(), SemaError::FullJoinCondition);
     }
 
-    fn equijoin_operator(&self, expr: &ast::Expr, refs: RefId) -> JoinClause {
+    fn equijoin_operator(&self, expr: &ast::Expr, refs: RefId, sides: JoinSides) -> JoinClause {
         let ast::Expr::BinExpr(bin) = expr else {
             return JoinClause::Other;
         };
         let Some(ast::BinOp::Eq(token)) = bin.op() else {
             return JoinClause::Other;
         };
-        let references_column = |operand: Option<ast::Expr>| {
-            operand.is_some_and(|operand| {
-                operand
-                    .syntax()
-                    .descendants()
-                    .any(|node| node.kind() == SyntaxKind::NAME_REF)
-            })
-        };
-        if !references_column(bin.lhs()) || !references_column(bin.rhs()) {
-            return JoinClause::Other;
-        }
         let range = InIrFile::new(self.file_id, token.text_range());
         let operator = self
             .index
@@ -28602,7 +28595,101 @@ impl Lowerer {
                     None
                 }
             });
-        operator.map_or(JoinClause::Unresolved, JoinClause::Equality)
+        let Some(operator) = operator else {
+            return JoinClause::Unresolved;
+        };
+        let (Some(lhs), Some(rhs)) = (bin.lhs(), bin.rhs()) else {
+            return JoinClause::Unresolved;
+        };
+        match (
+            self.operand_side(&lhs, refs, sides),
+            self.operand_side(&rhs, refs, sides),
+        ) {
+            (OperandSide::Left, OperandSide::Right) | (OperandSide::Right, OperandSide::Left) => {}
+            (OperandSide::Unknown, _) | (_, OperandSide::Unknown) => return JoinClause::Unresolved,
+            (
+                OperandSide::Neither | OperandSide::Left | OperandSide::Right | OperandSide::Both,
+                OperandSide::Neither | OperandSide::Left | OperandSide::Right | OperandSide::Both,
+            ) => return JoinClause::Other,
+        }
+        JoinClause::Equality(operator)
+    }
+
+    fn operand_side(&self, operand: &ast::Expr, refs: RefId, sides: JoinSides) -> OperandSide {
+        let range = operand.syntax().text_range();
+        let query = &self.index.queries[self.scope().query];
+        let left = query.sources_in(sides.left);
+        let right = query.sources_in(sides.right);
+        let mut in_left = false;
+        let mut in_right = false;
+        for reference in self.index.references.range_from(refs) {
+            let reference = &self.index.references[reference];
+            if reference.range.file_id != self.file_id
+                || !range.contains_range(reference.range.value)
+            {
+                continue;
+            }
+            let source = match reference.resolution {
+                Resolution::Column {
+                    source: Some(source),
+                    ..
+                }
+                | Resolution::SystemColumn { source, .. }
+                | Resolution::Source(source) => source,
+                Resolution::Column { source: None, .. }
+                | Resolution::Unknown
+                | Resolution::Unresolved
+                | Resolution::Ambiguous => return OperandSide::Unknown,
+                Resolution::Cte(_)
+                | Resolution::Table(_)
+                | Resolution::Function(_)
+                | Resolution::Param(_)
+                | Resolution::Type(_)
+                | Resolution::Window(_)
+                | Resolution::JsonPath(_)
+                | Resolution::Savepoint(_)
+                | Resolution::Cursor(_)
+                | Resolution::PreparedTransaction(_)
+                | Resolution::PreparedStatement(_)
+                | Resolution::Channel(_)
+                | Resolution::Index(_)
+                | Resolution::Constraint(_)
+                | Resolution::Trigger(_)
+                | Resolution::Rule(_)
+                | Resolution::Role(_)
+                | Resolution::Policy(_)
+                | Resolution::AccessMethod(_)
+                | Resolution::EventTrigger(_)
+                | Resolution::Language(_)
+                | Resolution::ForeignDataWrapper(_)
+                | Resolution::Server(_)
+                | Resolution::Conversion(_)
+                | Resolution::OperatorFamily(_)
+                | Resolution::OperatorClass(_)
+                | Resolution::Statistics(_)
+                | Resolution::TextSearch(_)
+                | Resolution::Publication(_)
+                | Resolution::Subscription(_)
+                | Resolution::GraphElement(_)
+                | Resolution::GraphLabel(_)
+                | Resolution::EnumLabel(_)
+                | Resolution::GraphProperty(_)
+                | Resolution::Collation(_)
+                | Resolution::Schema(_)
+                | Resolution::Tablespace(_)
+                | Resolution::Database(_)
+                | Resolution::Extension(_)
+                | Resolution::Operator(_) => continue,
+            };
+            in_left |= left.contains(&source);
+            in_right |= right.contains(&source);
+        }
+        match (in_left, in_right) {
+            (true, true) => OperandSide::Both,
+            (true, false) => OperandSide::Left,
+            (false, true) => OperandSide::Right,
+            (false, false) => OperandSide::Neither,
+        }
     }
 
     fn in_operator_family(&self, operator: OperatorId, am: BuiltinAm, number: u16) -> bool {
@@ -36221,6 +36308,20 @@ fn operator_args(left: Option<ArgType>, right: Option<ArgType>) -> SmallVec<[Cal
             ..CallArg::default()
         })
         .collect()
+}
+
+#[derive(Clone, Copy)]
+struct JoinSides {
+    left: SourceRange,
+    right: SourceRange,
+}
+
+enum OperandSide {
+    Left,
+    Right,
+    Both,
+    Neither,
+    Unknown,
 }
 
 enum JoinClause {

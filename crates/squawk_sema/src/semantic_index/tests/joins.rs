@@ -590,7 +590,10 @@ select * from t join u using (b, c);
 #[test]
 fn full_join_condition() {
     assert_snapshot!(check("
-create table t (a int, b text);
+create table t (
+  a int,
+  b text
+);
 
 select * from t full join t u on t.a < u.a;
 
@@ -603,24 +606,44 @@ select * from t full join t u on t.a = u.a and t.b < u.b;
 select * from t full join t u on true;
 
 select * from t full join t u on (t.a + 1 = u.a);
+
+select * from t full join t u on t.a = t.a;
+
+select * from t full join t u on t.a = u.a + t.a;
+
+select * from t full join t u on u.a = t.a and t.a = t.a;
+
+select * from (t full join t u on t.a = u.a) full join t v on t.a + u.a = v.a;
 "), @"
     error: `full join` condition cannot be implemented
       ╭▸ 
-    4 │ select * from t full join t u on t.a < u.a;
+    7 │ select * from t full join t u on t.a < u.a;
       │                                  ━━━━━━━━━
       │
       ╰ help: join on an `=` between the two sides that can be hashed or merged, like `on t.a = u.a`
     error: `full join` condition cannot be implemented
       ╭▸ 
-    6 │ select * from t full join t u on t.a = 1;
+    9 │ select * from t full join t u on t.a = 1;
       │                                  ━━━━━━━
       │
       ╰ help: join on an `=` between the two sides that can be hashed or merged, like `on t.a = u.a`
     error: `full join` condition cannot be implemented
-      ╭▸ 
-    8 │ select * from t full join t u on t.a = u.a or t.b = u.b;
-      │                                  ━━━━━━━━━━━━━━━━━━━━━━
-      │
-      ╰ help: join on an `=` between the two sides that can be hashed or merged, like `on t.a = u.a`
+       ╭▸ 
+    11 │ select * from t full join t u on t.a = u.a or t.b = u.b;
+       │                                  ━━━━━━━━━━━━━━━━━━━━━━
+       │
+       ╰ help: join on an `=` between the two sides that can be hashed or merged, like `on t.a = u.a`
+    error: `full join` condition cannot be implemented
+       ╭▸ 
+    19 │ select * from t full join t u on t.a = t.a;
+       │                                  ━━━━━━━━━
+       │
+       ╰ help: join on an `=` between the two sides that can be hashed or merged, like `on t.a = u.a`
+    error: `full join` condition cannot be implemented
+       ╭▸ 
+    21 │ select * from t full join t u on t.a = u.a + t.a;
+       │                                  ━━━━━━━━━━━━━━━
+       │
+       ╰ help: join on an `=` between the two sides that can be hashed or merged, like `on t.a = u.a`
     ");
 }
