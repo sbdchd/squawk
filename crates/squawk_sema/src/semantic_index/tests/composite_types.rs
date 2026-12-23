@@ -848,3 +848,48 @@ select f((1, 'a'));
        ╰╴          ━━━
     ");
 }
+
+#[test]
+fn composite_comparison_fields() {
+    assert_snapshot!(check("
+create type c as (x int);
+create type c2 as (x text);
+create type c3 as (y int);
+create type c4 as (x int, y text);
+
+select row(1)::c = row('a')::c2;
+
+select row(1)::c = row(1)::c3;
+
+select row(1)::c = row(1, 'a')::c4;
+
+select row(1, 'a')::c4 < row(1)::c;
+
+select row('a')::c2 = row(1, 'a')::c4;
+"), @"
+    error: cannot compare records with mismatched types at column 1
+      ╭▸ 
+    7 │ select row(1)::c = row('a')::c2;
+      │        ━━━━━━━━━━━━━━━━━━━━━━━━
+      │
+      ╰ note: left column is `int4`, right column is `text`
+    error: cannot compare records with different numbers of columns
+       ╭▸ 
+    11 │ select row(1)::c = row(1, 'a')::c4;
+       │        ━━━━━━━━━━━━━━━━━━━━━━━━━━━
+       │
+       ╰ note: left record has 1 column, right record has 2 columns
+    error: cannot compare records with different numbers of columns
+       ╭▸ 
+    13 │ select row(1, 'a')::c4 < row(1)::c;
+       │        ━━━━━━━━━━━━━━━━━━━━━━━━━━━
+       │
+       ╰ note: left record has 2 columns, right record has 1 column
+    error: cannot compare records with mismatched types at column 1
+       ╭▸ 
+    15 │ select row('a')::c2 = row(1, 'a')::c4;
+       │        ━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━
+       │
+       ╰ note: left column is `text`, right column is `int4`
+    ");
+}

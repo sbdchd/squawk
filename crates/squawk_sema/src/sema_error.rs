@@ -436,6 +436,15 @@ pub(crate) enum SemaError {
     },
     UndeterminedAnyarrayElement,
     MisplacedRowExpansion,
+    RecordColumnTypeMismatch {
+        position: usize,
+        left: TyName,
+        right: TyName,
+    },
+    RecordColumnCountMismatch {
+        left: usize,
+        right: usize,
+    },
     PopulateRecordNotRow {
         name: Name,
         found: TyName,
@@ -2122,7 +2131,9 @@ impl SemaError {
             }
             SemaError::NotSubscriptable { .. }
             | SemaError::UndeterminedAnyarrayElement
-            | SemaError::PopulateRecordNotRow { .. } => DiagnosticKind::TypeMismatch,
+            | SemaError::PopulateRecordNotRow { .. }
+            | SemaError::RecordColumnTypeMismatch { .. }
+            | SemaError::RecordColumnCountMismatch { .. } => DiagnosticKind::TypeMismatch,
             SemaError::MisplacedSubquery { .. }
             | SemaError::CheckOptionNotUpdatable { .. }
             | SemaError::UnnestColumnDefList
@@ -3290,6 +3301,16 @@ impl SemaError {
                 message.ty(expected),
                 message.ty(found)
             )),
+            SemaError::RecordColumnTypeMismatch { left, right, .. } => Cow::Owned(format!(
+                "left column is `{}`, right column is `{}`",
+                message.ty(left),
+                message.ty(right)
+            )),
+            SemaError::RecordColumnCountMismatch { left, right } => Cow::Owned(format!(
+                "left record has {left} {}, right record has {right} {}",
+                plural_columns(left),
+                plural_columns(right)
+            )),
             SemaError::PopulateRecordNotRow { found, .. } => Cow::Owned(format!(
                 "expected a row type, found `{}`",
                 message.ty(found)
@@ -3860,6 +3881,15 @@ impl fmt::Display for ErrorMessage<'_> {
             }
             SemaError::MisplacedRowExpansion => {
                 f.write_str("row expansion with `.*` is not allowed here")
+            }
+            SemaError::RecordColumnTypeMismatch { position, .. } => {
+                write!(
+                    f,
+                    "cannot compare records with mismatched types at column {position}"
+                )
+            }
+            SemaError::RecordColumnCountMismatch { .. } => {
+                write!(f, "cannot compare records with different numbers of columns")
             }
             SemaError::PopulateRecordNotRow { name, .. } => {
                 write!(f, "first argument of `{}` must be a row type", n(name))

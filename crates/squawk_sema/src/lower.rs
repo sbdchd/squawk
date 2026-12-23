@@ -25920,6 +25920,66 @@ impl Lowerer {
         }
     }
 
+    fn check_record_comparison(
+        &mut self,
+        operator: OperatorId,
+        left: Ty,
+        right: Ty,
+        node: &SyntaxNode,
+    ) {
+        let Operator {
+            left: Operand::Ty(declared_left),
+            right: Operand::Ty(declared_right),
+            ..
+        } = self.index.operators[operator]
+        else {
+            return;
+        };
+        if !self.types().is_record(declared_left) || !self.types().is_record(declared_right) {
+            return;
+        }
+        let (Some(left_base), Some(right_base)) =
+            (self.index.base_type(left), self.index.base_type(right))
+        else {
+            return;
+        };
+        if left_base == right_base {
+            return;
+        }
+        let (Some(&left_columns), Some(&right_columns)) =
+            (self.ty_columns(left_base), self.ty_columns(right_base))
+        else {
+            return;
+        };
+        if !left_columns.complete || !right_columns.complete {
+            return;
+        }
+        let mismatch = left_columns
+            .range
+            .iter()
+            .zip(right_columns.range.iter())
+            .enumerate()
+            .find_map(|(i, (left, right))| {
+                let left = self.index.columns[left].ty?;
+                let right = self.index.columns[right].ty?;
+                (left != right).then_some((i + 1, left, right))
+            });
+        if let Some((position, left, right)) = mismatch {
+            let error = SemaError::RecordColumnTypeMismatch {
+                position,
+                left: self.index.ty_name(left),
+                right: self.index.ty_name(right),
+            };
+            self.push_error(node, error);
+            return;
+        }
+        let left = left_columns.range.len();
+        let right = right_columns.range.len();
+        if left != right {
+            self.push_error(node, SemaError::RecordColumnCountMismatch { left, right });
+        }
+    }
+
     fn row_width(&self, tuple: &ast::TupleExpr) -> Option<usize> {
         match self.record_columns.get(&self.ptr(tuple.syntax())) {
             Some(RecordColumns::Known(columns)) => {
@@ -29693,6 +29753,12 @@ impl Lowerer {
                     .map(|op| self.lower_bin_operator(op, left, right))
                     .unwrap_or_default();
                 let comparison = op.as_ref().is_some_and(|op| op.is_comparison());
+                if comparison
+                    && let Some(operator) = operator
+                    && let (Some(lhs_ty), Some(rhs_ty)) = (lhs_ty, rhs_ty)
+                {
+                    self.check_record_comparison(operator, lhs_ty, rhs_ty, bin.syntax());
+                }
                 let mut anonymous_left = false;
                 let mut anonymous_right = false;
                 if let Some(operator) = operator {
