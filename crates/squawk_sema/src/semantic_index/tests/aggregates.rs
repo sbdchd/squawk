@@ -1166,3 +1166,18 @@ select mode() within group (order by '{}'::json);
       ╰ note: type `json` has no ordering operator
     ");
 }
+
+#[test]
+fn distinct_aggregate_hash_only_input() {
+    assert_snapshot!(check("
+select count(distinct '1'::xid);
+select count(distinct 1);
+"), @"
+    error: cannot use `distinct` in an aggregate with type `xid`
+      ╭▸ 
+    2 │ select count(distinct '1'::xid);
+      │                       ━━━━━━━━
+      │
+      ╰ note: type `xid` has no ordering operator
+    ");
+}

@@ -31905,6 +31905,21 @@ impl Lowerer {
         if let Some(function) = function
             && self.index.functions[function].kind == FunctionKind::Aggregate
             && call.over_clause().is_none()
+            && let Some(arg_list) = call.arg_list()
+            && let Some(ast::AllOrDistinct::Distinct(_)) = arg_list.all_or_distinct()
+        {
+            for (arg, expr) in args
+                .iter()
+                .zip(arg_list.args().filter_map(|arg| arg.expr()))
+            {
+                if let ArgType::Known(ty) = arg.ty {
+                    self.check_op_support(ty, OpClause::DistinctAggregate, expr.syntax());
+                }
+            }
+        }
+        if let Some(function) = function
+            && self.index.functions[function].kind == FunctionKind::Aggregate
+            && call.over_clause().is_none()
             && let Some(named_arg) = call
                 .arg_list()
                 .into_iter()
