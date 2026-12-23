@@ -586,3 +586,41 @@ select * from t join u using (b, c);
        ╰ note: expected `text`, found `char`
     ");
 }
+
+#[test]
+fn full_join_condition() {
+    assert_snapshot!(check("
+create table t (a int, b text);
+
+select * from t full join t u on t.a < u.a;
+
+select * from t full join t u on t.a = 1;
+
+select * from t full join t u on t.a = u.a or t.b = u.b;
+
+select * from t full join t u on t.a = u.a and t.b < u.b;
+
+select * from t full join t u on true;
+
+select * from t full join t u on (t.a + 1 = u.a);
+"), @"
+    error: `full join` condition cannot be implemented
+      ╭▸ 
+    4 │ select * from t full join t u on t.a < u.a;
+      │                                  ━━━━━━━━━
+      │
+      ╰ help: join on an `=` between the two sides that can be hashed or merged, like `on t.a = u.a`
+    error: `full join` condition cannot be implemented
+      ╭▸ 
+    6 │ select * from t full join t u on t.a = 1;
+      │                                  ━━━━━━━
+      │
+      ╰ help: join on an `=` between the two sides that can be hashed or merged, like `on t.a = u.a`
+    error: `full join` condition cannot be implemented
+      ╭▸ 
+    8 │ select * from t full join t u on t.a = u.a or t.b = u.b;
+      │                                  ━━━━━━━━━━━━━━━━━━━━━━
+      │
+      ╰ help: join on an `=` between the two sides that can be hashed or merged, like `on t.a = u.a`
+    ");
+}

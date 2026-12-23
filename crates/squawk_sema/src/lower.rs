@@ -28478,13 +28478,117 @@ impl Lowerer {
         self.with_visible_sources(visible, |this| match condition {
             ast::JoinCondition::OnClause(on_clause) => {
                 if let Some(expr) = on_clause.expr() {
+                    let refs = this.index.references.next_idx();
                     this.lower_condition(ConditionKind::On, &expr);
+                    if matches!(kind, JoinKind::Full) {
+                        this.check_full_join_condition(&expr, refs);
+                    }
                 }
             }
             ast::JoinCondition::JoinUsingClause(using_clause) => {
                 this.lower_join_using(&using_clause, start, mid, kind);
             }
         });
+    }
+
+    fn check_full_join_condition(&mut self, expr: &ast::Expr, refs: RefId) {
+        let mut conjuncts: SmallVec<[ast::Expr; 4]> = smallvec![expr.unparen()];
+        let mut i = 0;
+        while i < conjuncts.len() {
+            if let ast::Expr::BinExpr(bin) = &conjuncts[i]
+                && let Some(ast::BinOp::And(_)) = bin.op()
+                && let (Some(lhs), Some(rhs)) = (bin.lhs(), bin.rhs())
+            {
+                conjuncts[i] = lhs.unparen();
+                conjuncts.push(rhs.unparen());
+            } else {
+                i += 1;
+            }
+        }
+        let mut hashable = false;
+        let mut all_mergeable = true;
+        let mut any_join_clause = false;
+        for conjunct in &conjuncts {
+            if matches!(conjunct, ast::Expr::Literal(_)) {
+                continue;
+            }
+            let operator = match self.equijoin_operator(conjunct, refs) {
+                JoinClause::Other => {
+                    all_mergeable = false;
+                    continue;
+                }
+                JoinClause::Unresolved => return,
+                JoinClause::Equality(operator) => operator,
+            };
+            any_join_clause = true;
+            hashable |= self.in_operator_family(operator, BuiltinAm::Hash, 1);
+            all_mergeable &= self.in_operator_family(operator, BuiltinAm::Btree, 3);
+        }
+        let constant = conjuncts
+            .iter()
+            .all(|conjunct| matches!(conjunct, ast::Expr::Literal(_)));
+        if constant || hashable || (any_join_clause && all_mergeable) {
+            return;
+        }
+        self.push_error(expr.syntax(), SemaError::FullJoinCondition);
+    }
+
+    fn equijoin_operator(&self, expr: &ast::Expr, refs: RefId) -> JoinClause {
+        let ast::Expr::BinExpr(bin) = expr else {
+            return JoinClause::Other;
+        };
+        let Some(ast::BinOp::Eq(token)) = bin.op() else {
+            return JoinClause::Other;
+        };
+        let references_column = |operand: Option<ast::Expr>| {
+            operand.is_some_and(|operand| {
+                operand
+                    .syntax()
+                    .descendants()
+                    .any(|node| node.kind() == SyntaxKind::NAME_REF)
+            })
+        };
+        if !references_column(bin.lhs()) || !references_column(bin.rhs()) {
+            return JoinClause::Other;
+        }
+        let range = InIrFile::new(self.file_id, token.text_range());
+        let operator = self
+            .index
+            .references
+            .range_from(refs)
+            .iter()
+            .map(|reference| &self.index.references[reference])
+            .find(|reference| reference.kind == ReferenceKind::Operator && reference.range == range)
+            .and_then(|reference| {
+                if let Resolution::Operator(operator) = reference.resolution {
+                    Some(operator)
+                } else {
+                    None
+                }
+            });
+        operator.map_or(JoinClause::Unresolved, JoinClause::Equality)
+    }
+
+    fn in_operator_family(&self, operator: OperatorId, am: BuiltinAm, number: u16) -> bool {
+        let Some(access_method) = self.builtin_am(am) else {
+            return true;
+        };
+        self.index
+            .operator_family_members
+            .iter()
+            .any(|(id, member)| {
+                member.operator == Some(operator)
+                    && member.number == Some(number)
+                    && !self.dropped.operator_family_members.contains(&id)
+                    && match member.owner {
+                        MemberOwner::Family(family) => {
+                            self.index.operator_families[family].access_method
+                        }
+                        MemberOwner::Class(class) => {
+                            self.index.operator_classes[class].access_method
+                        }
+                    } == Some(access_method)
+            })
     }
 
     fn lower_join_using(
@@ -35973,6 +36077,12 @@ fn operator_args(left: Option<ArgType>, right: Option<ArgType>) -> SmallVec<[Cal
             ..CallArg::default()
         })
         .collect()
+}
+
+enum JoinClause {
+    Equality(OperatorId),
+    Unresolved,
+    Other,
 }
 
 #[derive(Clone, Copy)]

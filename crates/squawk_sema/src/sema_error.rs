@@ -436,6 +436,7 @@ pub(crate) enum SemaError {
     },
     UndeterminedAnyarrayElement,
     MisplacedRowExpansion,
+    FullJoinCondition,
     RowComparisonNotBool {
         found: TyName,
     },
@@ -2150,6 +2151,7 @@ impl SemaError {
             SemaError::SubArrayLengthMismatch { .. } => DiagnosticKind::InvalidLiteral,
             SemaError::TooManySubscripts { .. } => DiagnosticKind::ValueOutOfRange,
             SemaError::FixedLengthArraySlice { .. }
+            | SemaError::FullJoinCondition
             | SemaError::RowComparisonInterpretation { .. }
             | SemaError::MisplacedRowExpansion
             | SemaError::UndeterminedRowType { .. } => DiagnosticKind::FeatureNotSupported,
@@ -2948,6 +2950,9 @@ impl SemaError {
             SemaError::UndeterminedRowType { .. } => {
                 Some("call it in `from` with a column definition list, like `as t(a int)`")
             }
+            SemaError::FullJoinCondition => Some(
+                "join on an `=` between the two sides that can be hashed or merged, like `on t.a = u.a`",
+            ),
             SemaError::RowComparisonInterpretation { .. } => Some(
                 "rows with more than one column can only be compared with btree operators like `=` or `<`",
             ),
@@ -3936,6 +3941,9 @@ impl fmt::Display for ErrorMessage<'_> {
             }
             SemaError::MisplacedRowExpansion => {
                 f.write_str("row expansion with `.*` is not allowed here")
+            }
+            SemaError::FullJoinCondition => {
+                f.write_str("`full join` condition cannot be implemented")
             }
             SemaError::RowComparisonNotBool { .. } => {
                 f.write_str("mismatched result type for row comparison operator")
