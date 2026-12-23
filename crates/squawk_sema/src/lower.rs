@@ -18753,6 +18753,10 @@ impl Lowerer {
         for (expr, source) in array.exprs().zip(types) {
             if is_unknown_expr(&expr) {
                 self.check_unknown_literal_as(&expr, element);
+            } else if let ast::Expr::TupleExpr(tuple) = expr.unparen()
+                && self.ty_columns(element).is_some()
+            {
+                self.check_row_cast(&tuple, element, expr.syntax(), CastContext::Explicit);
             } else if let Some(source) = source {
                 self.check_explicit_cast(source, element, expr.syntax());
             }

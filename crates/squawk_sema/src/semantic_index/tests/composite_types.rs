@@ -906,7 +906,9 @@ select row('a')::c2 = row(1, 'a')::c4;
 #[test]
 fn record_expression_cast() {
     assert_snapshot!(check("
-create type c as (x int);
+create type c as (
+  x int
+);
 
 select x::c from (select row(1) as x) s;
 
@@ -914,7 +916,29 @@ select s::c, row(1)::c from (select 1 as x) s;
 "), @"
     error: cannot cast type `record` to type `c`
       ╭▸ 
-    4 │ select x::c from (select row(1) as x) s;
+    6 │ select x::c from (select row(1) as x) s;
       ╰╴       ━━━━
+    ");
+}
+
+#[test]
+fn row_array_casts() {
+    assert_snapshot!(check("
+create type c as (x int, y text);
+
+select array[row(1)]::int[];
+
+select array[row(1)]::c[];
+
+select array[row(1, 'a')]::c[];
+"), @"
+    error: cannot cast type `record` to type `int4`
+      ╭▸ 
+    4 │ select array[row(1)]::int[];
+      ╰╴             ━━━━━━
+    error: row has 1 entry but 2 were expected
+      ╭▸ 
+    6 │ select array[row(1)]::c[];
+      ╰╴             ━━━━━━
     ");
 }
