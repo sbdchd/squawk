@@ -1499,6 +1499,12 @@ struct SelectParts {
     unknown_outputs: UnknownOutputs,
 }
 
+#[derive(Clone, Copy, PartialEq, Eq)]
+enum TargetListKind {
+    Select,
+    Returning,
+}
+
 #[derive(Clone, Copy)]
 enum UnknownOutputs {
     ResolveAsText,
@@ -17552,6 +17558,7 @@ impl Lowerer {
             parts
                 .select_clause
                 .and_then(|select_clause| select_clause.target_list()),
+            TargetListKind::Select,
             parts.unknown_outputs,
         );
         self.index.queries[id].columns = columns;
@@ -19907,6 +19914,7 @@ impl Lowerer {
             this.lower_target_list(
                 query,
                 returning_clause.target_list(),
+                TargetListKind::Returning,
                 UnknownOutputs::ResolveAsText,
             )
         })
@@ -29094,6 +29102,7 @@ impl Lowerer {
         &mut self,
         query: QueryId,
         list: Option<ast::TargetList>,
+        kind: TargetListKind,
         unknown_outputs: UnknownOutputs,
     ) -> Columns {
         let (text, unknown) = match unknown_outputs {
@@ -29108,6 +29117,11 @@ impl Lowerer {
         let mut complete = true;
         for target in list.into_iter().flat_map(|list| list.targets()) {
             if let Some(star) = target.star_token() {
+                if kind == TargetListKind::Select && self.index.queries[query].sources.is_empty() {
+                    self.push_error(target.syntax(), SemaError::StarWithoutFrom);
+                    complete = false;
+                    continue;
+                }
                 let start = self.index.star_columns.next_idx();
                 let join_merges = match self.scopes.current() {
                     Some(scope) if scope.query == query => &scope.merges[..],

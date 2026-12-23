@@ -454,6 +454,7 @@ pub(crate) enum SemaError {
         name: Name,
     },
     NullifSetReturning,
+    StarWithoutFrom,
     TooManyDottedNames {
         max: usize,
     },
@@ -2208,6 +2209,7 @@ impl SemaError {
             | SemaError::OrderedSetOver { .. }
             | SemaError::NullifSetReturning
             | SemaError::TooManyDottedNames { .. }
+            | SemaError::StarWithoutFrom
             | SemaError::CrossDatabaseReference { .. }
             | SemaError::JsonReturningSetof
             | SemaError::AggregateWindowModify { .. }
@@ -4106,6 +4108,7 @@ impl fmt::Display for ErrorMessage<'_> {
             SemaError::CrossDatabaseReference { .. } => {
                 f.write_str("cross-database references are not supported")
             }
+            SemaError::StarWithoutFrom => f.write_str("`select *` requires a `from` clause"),
             SemaError::NullifSetReturning => {
                 f.write_str("`nullif` cannot use a set-returning `=` operator")
             }

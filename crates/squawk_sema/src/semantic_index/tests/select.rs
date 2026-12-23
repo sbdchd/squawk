@@ -1416,3 +1416,16 @@ select t.current_date from t;
       ╰╴         ━━━━━━━━━━━━
     ");
 }
+
+#[test]
+fn star_without_from() {
+    assert_snapshot!(check("
+select *;
+select * from generate_series(1, 2);
+"), @"
+    error: `select *` requires a `from` clause
+      ╭▸ 
+    2 │ select *;
+      ╰╴       ━
+    ");
+}
