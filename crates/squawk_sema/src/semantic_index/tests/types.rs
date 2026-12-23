@@ -592,6 +592,23 @@ create table v (
 }
 
 #[test]
+fn shell_type_modifier() {
+    assert_snapshot!(check("
+create type s;
+create function f(cstring) returns s(3)
+  language internal
+  immutable
+  strict
+  as 'textin';
+"), @"
+    error: cannot specify a type modifier for shell type `s`
+      ╭▸ 
+    3 │ create function f(cstring) returns s(3)
+      ╰╴                                    ━━━
+    ");
+}
+
+#[test]
 fn type_modifier_typmod_in() {
     assert_snapshot!(check("
 create extension vector;

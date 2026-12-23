@@ -16377,12 +16377,20 @@ impl Lowerer {
     }
 
     fn check_type_modifier_allowed(&mut self, ty: Ty, arg_list: &ast::ArgList) {
-        if self.types().rejects_type_modifier(ty) {
-            let error = SemaError::TypeModifierNotAllowed {
+        let error = if let Ty::Type(id) = ty
+            && self.index.types[id].kind == TypeKind::Shell
+        {
+            SemaError::ShellTypeModifier {
                 ty: self.index.ty_name(ty),
-            };
-            self.push_error(arg_list.syntax(), error);
-        }
+            }
+        } else if self.types().rejects_type_modifier(ty) {
+            SemaError::TypeModifierNotAllowed {
+                ty: self.index.ty_name(ty),
+            }
+        } else {
+            return;
+        };
+        self.push_error(arg_list.syntax(), error);
     }
 
     fn lower_column_type(&mut self, ty: &ast::Type) -> Option<Ty> {

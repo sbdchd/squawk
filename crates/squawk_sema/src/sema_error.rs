@@ -927,6 +927,9 @@ pub(crate) enum SemaError {
     TypeModifierNotAllowed {
         ty: TyName,
     },
+    ShellTypeModifier {
+        ty: TyName,
+    },
     PolymorphicExpectedNonArray {
         pseudo: TyName,
         ty: TyName,
@@ -2284,7 +2287,9 @@ impl SemaError {
             }
             SemaError::MissingOp { .. } => DiagnosticKind::TypeMismatch,
             SemaError::MissingArrayType { .. } => DiagnosticKind::MissingArrayType,
-            SemaError::TypeModifierNotAllowed { .. } => DiagnosticKind::InvalidTypeModifier,
+            SemaError::TypeModifierNotAllowed { .. } | SemaError::ShellTypeModifier { .. } => {
+                DiagnosticKind::InvalidTypeModifier
+            }
             SemaError::PolymorphicExpectedNonArray { .. }
             | SemaError::PolymorphicExpectedEnum { .. }
             | SemaError::UndeterminedPolymorphicType { .. }
@@ -4918,6 +4923,13 @@ impl fmt::Display for ErrorMessage<'_> {
             }
             SemaError::TypeModifierNotAllowed { ty } => {
                 write!(f, "type `{}` does not accept a type modifier", self.ty(ty))
+            }
+            SemaError::ShellTypeModifier { ty } => {
+                write!(
+                    f,
+                    "cannot specify a type modifier for shell type `{}`",
+                    self.ty(ty)
+                )
             }
             SemaError::WindowOverride { name, clause, .. } => {
                 write!(f, "cannot override {clause} clause of window `{}`", n(name))
