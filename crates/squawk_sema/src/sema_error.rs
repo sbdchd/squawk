@@ -454,6 +454,7 @@ pub(crate) enum SemaError {
         name: Name,
     },
     NullifSetReturning,
+    JsonReturningSetof,
     AggregateWindowModify {
         name: Name,
     },
@@ -2198,6 +2199,7 @@ impl SemaError {
             SemaError::FixedLengthArraySlice { .. }
             | SemaError::OrderedSetOver { .. }
             | SemaError::NullifSetReturning
+            | SemaError::JsonReturningSetof
             | SemaError::AggregateWindowModify { .. }
             | SemaError::WindowWithinGroup { .. }
             | SemaError::FullJoinCondition
@@ -4077,6 +4079,9 @@ impl fmt::Display for ErrorMessage<'_> {
                     "aggregate `{}` cannot be used as a window function",
                     n(name)
                 )
+            }
+            SemaError::JsonReturningSetof => {
+                f.write_str("SQL/JSON functions cannot return `setof` types")
             }
             SemaError::NullifSetReturning => {
                 f.write_str("`nullif` cannot use a set-returning `=` operator")

@@ -253,7 +253,7 @@ fn record_function_in_select_list() {
     assert_snapshot!(check(r#"
 select json_to_record('{"a": 1}');
 
-select * from json_to_record('{"a": 1}') as x(a int);
+select * from json_to_record('{"a": 1}') as x (a int);
 
 select * from rows from (json_to_record('{"a": 1}') as (a int));
 
@@ -284,4 +284,21 @@ select (json_to_record('{"a": 1}')).a;
     10 │ select (json_to_record('{"a": 1}')).a;
        ╰╴                                    ━
     "#);
+}
+
+#[test]
+fn json_returning_setof() {
+    assert_snapshot!(check("
+select json_value('{}', '$' returning setof int);
+select json_array(1 returning setof text);
+"), @"
+    error: SQL/JSON functions cannot return `setof` types
+      ╭▸ 
+    2 │ select json_value('{}', '$' returning setof int);
+      ╰╴                                      ━━━━━━━━━
+    error: SQL/JSON functions cannot return `setof` types
+      ╭▸ 
+    3 │ select json_array(1 returning setof text);
+      ╰╴                              ━━━━━━━━━━
+    ");
 }

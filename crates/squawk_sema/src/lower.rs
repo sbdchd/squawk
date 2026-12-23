@@ -31738,7 +31738,11 @@ impl Lowerer {
     ) -> Option<Ty> {
         match returning {
             Some(returning) => {
-                let ty = self.lower_type(&returning.ty()?)?;
+                let ty_node = returning.ty()?;
+                if let ast::Type::SetofType(setof) = &ty_node {
+                    self.push_error(setof.syntax(), SemaError::JsonReturningSetof);
+                }
+                let ty = self.lower_type(&ty_node)?;
                 if let Some(format) = returning.json_format_clause() {
                     self.check_json_output_format(&format, ty);
                 }
