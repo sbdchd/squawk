@@ -19936,11 +19936,22 @@ impl Lowerer {
             if let Some(set) = cycle.set_column() {
                 let ty = match set.column_to() {
                     Some(column_to) => {
-                        let ty = column_to.expr().and_then(|expr| self.lower_expr(&expr));
-                        if let Some(expr) = column_to.default().and_then(|default| default.expr()) {
-                            self.lower_expr(&expr);
+                        let mut common = CommonType::empty();
+                        for expr in column_to
+                            .expr()
+                            .into_iter()
+                            .chain(column_to.default().and_then(|default| default.expr()))
+                        {
+                            let ty = self.lower_expr(&expr);
+                            self.push_common_type(
+                                &mut common,
+                                MismatchSource::Cycle,
+                                expr_arg_type(Some(&expr), ty),
+                                expr.syntax(),
+                            );
                         }
-                        ty
+                        self.verify_common_type(&common, MismatchSource::Cycle);
+                        common.resolve(&self.types())
                     }
                     None => self.builtin_ty(BuiltinTy::Bool),
                 };

@@ -1453,6 +1453,7 @@ pub(crate) enum MismatchSource {
     Least,
     Values,
     Array,
+    Cycle,
 }
 
 impl fmt::Display for MismatchSource {
@@ -1464,6 +1465,7 @@ impl fmt::Display for MismatchSource {
             MismatchSource::Least => "least",
             MismatchSource::Values => "values",
             MismatchSource::Array => "array",
+            MismatchSource::Cycle => "cycle",
         })
     }
 }

@@ -178,6 +178,30 @@ select n, ord, is_cycle, path, z from t;
 }
 
 #[test]
+fn cycle_mark_type_mismatch() {
+    assert_snapshot!(check("
+with recursive c as (
+  select 1 as x union all select x + 1 from c where x < 3
+)
+cycle x set y to true default 0 using p
+select y from c;
+
+with recursive c as (
+  select 1 as x union all select x + 1 from c where x < 3
+)
+cycle x set y to 1 default 0::bigint using p
+select y + 1 from c;
+"), @"
+    error: mismatched types in `cycle`
+      ╭▸ 
+    5 │ cycle x set y to true default 0 using p
+      │                               ━
+      │
+      ╰ note: expected `bool`, found `int4`
+    ");
+}
+
+#[test]
 fn duplicate_column_names_are_ambiguous() {
     assert_snapshot!(check("
 with t as (select 1 a, 2 a)
