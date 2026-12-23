@@ -451,8 +451,7 @@ update t set (a, b) = (select 1, 'x' union all select 2, 'y');
     10 │ update t set (a, c) = (select now(), 1);
        │                               ━━━━━
        │
-       ├ note: expected `int4`, found `timestamptz`
-       ╰ help: rewrite the expression to produce the column's type
+       ╰ note: expected `int4`, found `timestamptz`
     error: mismatched types for column `c`
        ╭▸ 
     10 │ update t set (a, c) = (select now(), 1);

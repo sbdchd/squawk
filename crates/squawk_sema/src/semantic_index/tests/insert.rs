@@ -298,6 +298,12 @@ insert into missing (a) values (1, 2);
     10 - insert into t (a, b) values ((1, 2));
     10 + insert into t (a, b) values (1, 2);
        ╰╴
+    error: mismatched types for column `a`
+       ╭▸ 
+    10 │ insert into t (a, b) values ((1, 2));
+       │                              ━━━━━━
+       │
+       ╰ note: expected `int4`, found `record`
     error: `insert` has 3 expressions but 2 target columns
        ╭▸ 
     11 │ insert into t select * from u;
@@ -1228,8 +1234,7 @@ alter table t alter column d set default 0;
     3 │ insert into t (a) values (now());
       │                           ━━━━━
       │
-      ├ note: expected `int4`, found `timestamptz`
-      ╰ help: rewrite the expression to produce the column's type
+      ╰ note: expected `int4`, found `timestamptz`
     error: mismatched types for column `a`
       ╭▸ 
     4 │ insert into t (a) values ('1'::text);
@@ -1245,15 +1250,13 @@ alter table t alter column d set default 0;
     7 │ insert into t (a, b) values (1, 'x'), (now() + interval '1 day', 'y');
       │                                        ━━━━━━━━━━━━━━━━━━━━━━━━
       │
-      ├ note: expected `int4`, found `timestamptz`
-      ╰ help: rewrite the expression to produce the column's type
+      ╰ note: expected `int4`, found `timestamptz`
     error: mismatched types for column `a`
       ╭▸ 
     8 │ insert into t select now();
       │                      ━━━━━
       │
-      ├ note: expected `int4`, found `timestamptz`
-      ╰ help: rewrite the expression to produce the column's type
+      ╰ note: expected `int4`, found `timestamptz`
     error: mismatched types for column `d`
       ╭▸ 
     9 │ insert into t (d) values (1);
@@ -1289,8 +1292,7 @@ alter table t alter column d set default 0;
     13 │ update t set (a, b) = (now(), 1);
        │                        ━━━━━
        │
-       ├ note: expected `int4`, found `timestamptz`
-       ╰ help: rewrite the expression to produce the column's type
+       ╰ note: expected `int4`, found `timestamptz`
     error: mismatched types for default of column `a`
        ╭▸ 
     14 │ create table u (a int default '1'::text);
@@ -1603,22 +1605,19 @@ insert into t (a) (values ('1'));
     9 │ insert into t (a) select true union all select false;
       │                          ━━━━
       │
-      ├ note: expected `int4`, found `bool`
-      ╰ help: rewrite the expression to produce the column's type
+      ╰ note: expected `int4`, found `bool`
     error: mismatched types for column `a`
        ╭▸ 
     10 │ insert into t (a) table u;
        │                   ━━━━━━━
        │
-       ├ note: expected `int4`, found `bool`
-       ╰ help: rewrite the expression to produce the column's type
+       ╰ note: expected `int4`, found `bool`
     error: mismatched types for column `a`
        ╭▸ 
     11 │ insert into t (a) select now() union all select now();
        │                          ━━━━━
        │
-       ├ note: expected `int4`, found `timestamptz`
-       ╰ help: rewrite the expression to produce the column's type
+       ╰ note: expected `int4`, found `timestamptz`
     error: mismatched types for column `a`
        ╭▸ 
     13 │ insert into t (a) select distinct '1';
@@ -1674,8 +1673,7 @@ insert into t (a) (values ('1'));
     18 │ insert into t (a) select '1' union select '2';
        │                          ━━━
        │
-       ├ note: expected `int4`, found `text`
-       ╰ help: rewrite the expression to produce the column's type
+       ╰ note: expected `int4`, found `text`
     error: mismatched types for column `a`
        ╭▸ 
     20 │ insert into t (a) values ('1') order by 1;
@@ -1740,5 +1738,41 @@ insert into t (a) (values ('1'));
        │                                                                     ━━━━━━━━━
        │
        ╰ note: the value has 7 characters
+    ");
+}
+
+#[test]
+fn record_into_scalar_column() {
+    assert_snapshot!(check("
+create table t (a int);
+insert into t values ((1, 2));
+insert into t values (row(1));
+update t set a = row(1, 2);
+insert into t select (1, 2);
+"), @"
+    error: mismatched types for column `a`
+      ╭▸ 
+    3 │ insert into t values ((1, 2));
+      │                       ━━━━━━
+      │
+      ╰ note: expected `int4`, found `record`
+    error: mismatched types for column `a`
+      ╭▸ 
+    4 │ insert into t values (row(1));
+      │                       ━━━━━━
+      │
+      ╰ note: expected `int4`, found `record`
+    error: mismatched types for column `a`
+      ╭▸ 
+    5 │ update t set a = row(1, 2);
+      │                  ━━━━━━━━━
+      │
+      ╰ note: expected `int4`, found `record`
+    error: mismatched types for column `a`
+      ╭▸ 
+    6 │ insert into t select (1, 2);
+      │                      ━━━━━━
+      │
+      ╰ note: expected `int4`, found `record`
     ");
 }

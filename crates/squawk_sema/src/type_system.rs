@@ -1361,19 +1361,43 @@ impl<'a> TypeSystem<'a> {
         }
     }
 
-    pub(crate) fn rejects_anyarray_value_cast(
+    pub(crate) fn rejects_pseudo_value_cast(
         &self,
         source: Ty,
         target: Ty,
         context: CastContext,
     ) -> bool {
-        if self.pseudo(source) != Some(Pseudo::AnyArray) || source == target {
+        let record = match self.pseudo(source) {
+            Some(Pseudo::AnyArray) => false,
+            Some(Pseudo::Record) => true,
+            Some(
+                Pseudo::Any
+                | Pseudo::AnyElement
+                | Pseudo::AnyNonArray
+                | Pseudo::AnyEnum
+                | Pseudo::AnyRange
+                | Pseudo::AnyMultirange
+                | Pseudo::AnyCompatible
+                | Pseudo::AnyCompatibleArray
+                | Pseudo::AnyCompatibleNonArray
+                | Pseudo::AnyCompatibleRange
+                | Pseudo::AnyCompatibleMultirange,
+            )
+            | None => return false,
+        };
+        if source == target {
             return false;
         }
         let Some(target) = self.index.base_type(target) else {
             return false;
         };
         if self.is_pseudo(target) {
+            return false;
+        }
+        if record
+            && (self.category(target) == Some(Category::Composite)
+                || matches!(target, Ty::Table(_) | Ty::Cte(_)))
+        {
             return false;
         }
         match context {

@@ -2970,9 +2970,6 @@ impl SemaError {
             SemaError::AlterColumnTypeWithoutUsing {
                 insert_at: None, ..
             } => Some("add a `using` clause that converts the existing values"),
-            SemaError::AssignmentTypeMismatch { cast: None, .. } => {
-                Some("rewrite the expression to produce the column's type")
-            }
             SemaError::RecursiveCteTypeMismatch { .. } => {
                 Some("cast the output of the non-recursive term to the overall type")
             }
