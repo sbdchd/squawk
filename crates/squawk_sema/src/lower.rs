@@ -26397,8 +26397,14 @@ impl Lowerer {
         let [left, right] = args else {
             return;
         };
-        let Some(operator) = self.nullif_operator(args) else {
-            return;
+        let name = self.intern("=");
+        let operator = match self.resolve_operator(name, Some(left.ty), Some(right.ty)) {
+            Ok(Resolution::Operator(operator)) => operator,
+            Ok(_) => return,
+            Err(error) => {
+                self.push_error(call.syntax(), error);
+                return;
+            }
         };
         let operand_ty = |arg: &CallArg, declared: Operand| match (arg.ty, declared) {
             (ArgType::Known(ty), _)

@@ -659,9 +659,38 @@ select nullif('1'::json, '1'::json);
 #[test]
 fn anycompatible_operand_literal() {
     assert_snapshot!(check("
-create type e as enum ('a');
-create function eq(e, anycompatible) returns bool language sql as 'select true';
-create operator = (leftarg = e, rightarg = anycompatible, function = eq);
+create type e as enum (
+  'a'
+);
+create function eq(e, anycompatible) returns bool
+  language sql
+  as 'select true';
+create operator = (
+  leftarg = e,
+  rightarg = anycompatible,
+  function = eq
+);
 select 'a'::e = 'zz';
 "), @"no diagnostics");
+}
+
+#[test]
+fn nullif_row_and_scalar() {
+    assert_snapshot!(check("
+select nullif(row(1, 2), 3);
+select nullif(1, 'a'::text);
+"), @"
+    error: cannot find operator `record = int4`
+      ╭▸ 
+    2 │ select nullif(row(1, 2), 3);
+      │        ━━━━━━━━━━━━━━━━━━━━
+      │
+      ╰ help: consider adding explicit type casts
+    error: cannot find operator `int4 = text`
+      ╭▸ 
+    3 │ select nullif(1, 'a'::text);
+      │        ━━━━━━━━━━━━━━━━━━━━
+      │
+      ╰ help: consider adding explicit type casts
+    ");
 }
