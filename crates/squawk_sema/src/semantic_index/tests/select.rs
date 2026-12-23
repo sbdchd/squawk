@@ -1343,7 +1343,10 @@ select most_common_vals from pg_stats group by most_common_vals;
 #[test]
 fn row_star_comparison_width() {
     assert_snapshot!(check("
-create table t (a int, b int);
+create table t (
+  a int,
+  b int
+);
 
 select * from t where row(t.*) = (1, 2);
 
@@ -1351,7 +1354,29 @@ select * from t where row(t.*) = (1, 2, 3);
 "), @"
     error: row has 3 entries but 2 were expected
       ╭▸ 
-    6 │ select * from t where row(t.*) = (1, 2, 3);
+    9 │ select * from t where row(t.*) = (1, 2, 3);
       ╰╴                                 ━━━━━━━━━
+    ");
+}
+
+#[test]
+fn misplaced_row_expansion() {
+    assert_snapshot!(check("
+create table t (a int, b text);
+
+select concat((t).*) from t;
+
+select concat(t.*), (t).*, ((t).*), row((t).*) from t;
+
+select row(((t).*)) from t;
+
+values (((row(1, 'x')::t).*));
+
+update t set (a, b) = row(((row(1, 'x')::t).*));
+"), @"
+    error: row expansion with `.*` is not allowed here
+      ╭▸ 
+    4 │ select concat((t).*) from t;
+      ╰╴              ━━━━━
     ");
 }

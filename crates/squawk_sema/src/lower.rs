@@ -18016,10 +18016,10 @@ impl Lowerer {
     }
 
     fn lower_values_item(&mut self, context: ExprContext, expr: &ast::Expr) -> Option<ValuesItem> {
-        if let ast::Expr::FieldExpr(field_expr) = expr
+        if let ast::Expr::FieldExpr(field_expr) = expr.unparen()
             && let Some(star) = field_expr.star_token()
         {
-            let columns = self.lower_field_star(field_expr, &star).columns?;
+            let columns = self.lower_field_star(&field_expr, &star).columns?;
             return Some(ValuesItem::Star(columns.range));
         }
         Some(ValuesItem::Expr(self.lower_expr_in(context, expr)))
@@ -19408,11 +19408,11 @@ impl Lowerer {
                             column_targets.next();
                             continue;
                         };
-                        if let ast::Expr::FieldExpr(field_expr) = &expr
+                        if let ast::Expr::FieldExpr(field_expr) = expr.unparen()
                             && let Some(star) = field_expr.star_token()
                         {
                             let columns = self.with_expr_context(ExprContext::Update, |this| {
-                                this.lower_field_star(field_expr, &star).columns
+                                this.lower_field_star(&field_expr, &star).columns
                             });
                             let Some(columns) = columns.filter(|columns| columns.complete) else {
                                 paired = false;
@@ -28503,10 +28503,10 @@ impl Lowerer {
                 continue;
             };
             let calls = self.calls.checkpoint();
-            if let ast::Expr::FieldExpr(field_expr) = &expr
+            if let ast::Expr::FieldExpr(field_expr) = expr.unparen()
                 && let Some(star) = field_expr.star_token()
             {
-                let Some(expanded) = self.lower_field_star(field_expr, &star).columns else {
+                let Some(expanded) = self.lower_field_star(&field_expr, &star).columns else {
                     complete = false;
                     continue;
                 };
@@ -29485,6 +29485,9 @@ impl Lowerer {
             }
             ast::Expr::FieldExpr(field_expr) => {
                 if let Some(star) = field_expr.star_token() {
+                    if is_misplaced_row_expansion(field_expr) {
+                        self.push_error(field_expr.syntax(), SemaError::MisplacedRowExpansion);
+                    }
                     return self.lower_field_star(field_expr, &star).ty;
                 }
                 if let Some(resolution) = self.lower_param_field(field_expr) {
@@ -33700,10 +33703,10 @@ impl Lowerer {
         let mut columns = Vec::with_capacity(tuple.exprs().count());
         let mut complete = true;
         for expr in tuple.exprs() {
-            if let ast::Expr::FieldExpr(field_expr) = &expr
+            if let ast::Expr::FieldExpr(field_expr) = expr.unparen()
                 && let Some(star) = field_expr.star_token()
             {
-                match self.lower_field_star(field_expr, &star).columns {
+                match self.lower_field_star(&field_expr, &star).columns {
                     Some(star_columns) => {
                         complete &= star_columns.complete;
                         for id in star_columns.range {
@@ -36332,6 +36335,13 @@ fn is_row_constructor(expr: &ast::Expr) -> bool {
 
 fn is_json_aggregate(call: &ast::CallExpr) -> bool {
     call.json_array_agg_fn().is_some() || call.json_object_agg_fn().is_some()
+}
+
+fn is_misplaced_row_expansion(field_expr: &ast::FieldExpr) -> bool {
+    !matches!(
+        field_expr.base(),
+        None | Some(ast::Expr::NameRef(_) | ast::Expr::FieldExpr(_))
+    )
 }
 
 fn is_whole_row_path(expr: &ast::Expr) -> bool {

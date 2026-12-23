@@ -435,6 +435,7 @@ pub(crate) enum SemaError {
         ty: TyName,
     },
     UndeterminedAnyarrayElement,
+    MisplacedRowExpansion,
     PopulateRecordNotRow {
         name: Name,
         found: TyName,
@@ -2116,7 +2117,9 @@ impl SemaError {
             SemaError::EmptyArrayType { .. } => DiagnosticKind::IndeterminateType,
             SemaError::SubArrayLengthMismatch { .. } => DiagnosticKind::InvalidLiteral,
             SemaError::TooManySubscripts { .. } => DiagnosticKind::ValueOutOfRange,
-            SemaError::FixedLengthArraySlice { .. } => DiagnosticKind::FeatureNotSupported,
+            SemaError::FixedLengthArraySlice { .. } | SemaError::MisplacedRowExpansion => {
+                DiagnosticKind::FeatureNotSupported
+            }
             SemaError::NotSubscriptable { .. }
             | SemaError::UndeterminedAnyarrayElement
             | SemaError::PopulateRecordNotRow { .. } => DiagnosticKind::TypeMismatch,
@@ -3854,6 +3857,9 @@ impl fmt::Display for ErrorMessage<'_> {
             SemaError::TooManySubscripts { .. } => f.write_str("too many array subscripts"),
             SemaError::UndeterminedAnyarrayElement => {
                 f.write_str("cannot infer element type of `anyarray` argument")
+            }
+            SemaError::MisplacedRowExpansion => {
+                f.write_str("row expansion with `.*` is not allowed here")
             }
             SemaError::PopulateRecordNotRow { name, .. } => {
                 write!(f, "first argument of `{}` must be a row type", n(name))
