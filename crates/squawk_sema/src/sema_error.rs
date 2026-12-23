@@ -425,6 +425,9 @@ pub(crate) enum SemaError {
         expected: usize,
         found: usize,
     },
+    TooManySubscripts {
+        found: usize,
+    },
     LockingUnsupportedSource {
         strength: LockStrength,
         source: LockedSource,
@@ -2101,6 +2104,7 @@ impl SemaError {
             SemaError::AnonRecordLiteral => DiagnosticKind::FeatureNotSupported,
             SemaError::EmptyArrayType { .. } => DiagnosticKind::IndeterminateType,
             SemaError::SubArrayLengthMismatch { .. } => DiagnosticKind::InvalidLiteral,
+            SemaError::TooManySubscripts { .. } => DiagnosticKind::ValueOutOfRange,
             SemaError::MisplacedSubquery { .. }
             | SemaError::CheckOptionNotUpdatable { .. }
             | SemaError::UnnestColumnDefList
@@ -3268,6 +3272,10 @@ impl SemaError {
                 message.ty(expected),
                 message.ty(found)
             )),
+            SemaError::TooManySubscripts { found } => Cow::Owned(format!(
+                "arrays have at most {} dimensions, found {found} subscripts",
+                squawk_literal::array::MAX_DIMENSIONS
+            )),
             SemaError::SubArrayLengthMismatch { expected, found } => Cow::Owned(format!(
                 "expected {expected} element{}, found {found}",
                 if expected == 1 { "" } else { "s" }
@@ -3824,6 +3832,7 @@ impl fmt::Display for ErrorMessage<'_> {
             SemaError::SubArrayLengthMismatch { .. } => {
                 f.write_str("sub-arrays of a multidimensional array must have matching dimensions")
             }
+            SemaError::TooManySubscripts { .. } => f.write_str("too many array subscripts"),
             SemaError::MisplacedSubquery { context } => {
                 write!(f, "subqueries are not allowed in {}", context.label())
             }

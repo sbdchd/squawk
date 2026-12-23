@@ -30005,6 +30005,12 @@ impl Lowerer {
             chain.extend(std::mem::replace(&mut base, next));
         }
         let ty = base.and_then(|base| self.lower_expr(&base));
+        if chain.len() > array::MAX_DIMENSIONS
+            && ty.is_some_and(|ty| matches!(self.index.base_type(ty), Some(Ty::Array(_))))
+        {
+            let error = SemaError::TooManySubscripts { found: chain.len() };
+            self.push_error(expr.syntax(), error);
+        }
         let mut slice = false;
         for subscript in chain.iter().rev() {
             if let ast::Expr::IndexExpr(index) = subscript {

@@ -2,6 +2,7 @@ use smallvec::SmallVec;
 
 use crate::array_build::build;
 use crate::array_grammar::array_literal;
+pub use crate::array_shape::MAX_DIMENSIONS;
 use crate::input_error::InputError;
 use crate::parser::{Parser, lex};
 use crate::token::{Dialect, delimiter_kind};

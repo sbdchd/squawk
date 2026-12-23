@@ -2,7 +2,7 @@ use text_size::TextRange;
 
 use crate::input_error::{InputError, InputErrorKind};
 
-pub(crate) const MAX_DIMENSIONS: usize = 6;
+pub const MAX_DIMENSIONS: usize = 6;
 
 pub(crate) struct Shape {
     pub(crate) checking: bool,

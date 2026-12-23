@@ -341,3 +341,21 @@ select g(v[1]) from x;
        ╰ help: consider adding explicit type casts
     ");
 }
+
+#[test]
+fn too_many_array_subscripts() {
+    assert_snapshot!(check("
+create table t (a int[]);
+
+select a[1][1][1][1][1][1][1] from t;
+
+select a[1][1][1][1][1][1] from t;
+"), @"
+    error: too many array subscripts
+      ╭▸ 
+    4 │ select a[1][1][1][1][1][1][1] from t;
+      │        ━━━━━━━━━━━━━━━━━━━━━━
+      │
+      ╰ note: arrays have at most 6 dimensions, found 7 subscripts
+    ");
+}
