@@ -435,6 +435,10 @@ pub(crate) enum SemaError {
         ty: TyName,
     },
     UndeterminedAnyarrayElement,
+    PopulateRecordNotRow {
+        name: Name,
+        found: TyName,
+    },
     LockingUnsupportedSource {
         strength: LockStrength,
         source: LockedSource,
@@ -2113,9 +2117,9 @@ impl SemaError {
             SemaError::SubArrayLengthMismatch { .. } => DiagnosticKind::InvalidLiteral,
             SemaError::TooManySubscripts { .. } => DiagnosticKind::ValueOutOfRange,
             SemaError::FixedLengthArraySlice { .. } => DiagnosticKind::FeatureNotSupported,
-            SemaError::NotSubscriptable { .. } | SemaError::UndeterminedAnyarrayElement => {
-                DiagnosticKind::TypeMismatch
-            }
+            SemaError::NotSubscriptable { .. }
+            | SemaError::UndeterminedAnyarrayElement
+            | SemaError::PopulateRecordNotRow { .. } => DiagnosticKind::TypeMismatch,
             SemaError::MisplacedSubquery { .. }
             | SemaError::CheckOptionNotUpdatable { .. }
             | SemaError::UnnestColumnDefList
@@ -3283,6 +3287,10 @@ impl SemaError {
                 message.ty(expected),
                 message.ty(found)
             )),
+            SemaError::PopulateRecordNotRow { found, .. } => Cow::Owned(format!(
+                "expected a row type, found `{}`",
+                message.ty(found)
+            )),
             SemaError::TooManySubscripts { found } => Cow::Owned(format!(
                 "arrays have at most {} dimensions, found {found} subscripts",
                 squawk_literal::array::MAX_DIMENSIONS
@@ -3846,6 +3854,9 @@ impl fmt::Display for ErrorMessage<'_> {
             SemaError::TooManySubscripts { .. } => f.write_str("too many array subscripts"),
             SemaError::UndeterminedAnyarrayElement => {
                 f.write_str("cannot infer element type of `anyarray` argument")
+            }
+            SemaError::PopulateRecordNotRow { name, .. } => {
+                write!(f, "first argument of `{}` must be a row type", n(name))
             }
             SemaError::NotSubscriptable { ty } => {
                 write!(f, "cannot subscript type `{}`", self.ty(ty))

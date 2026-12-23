@@ -31264,6 +31264,7 @@ impl Lowerer {
         if let Some(function) = function {
             self.check_call_args(function, call, &args);
             self.check_variadic_any_arg(function, call, &args);
+            self.check_populate_record_arg(function, call, &args);
             if let Some(callee) = &callee {
                 self.check_ordered_set_args(
                     call,
@@ -31515,6 +31516,51 @@ impl Lowerer {
                 self.check_row_cast(&tuple, param, expr.syntax(), CastContext::Implicit);
             }
         }
+    }
+
+    fn check_populate_record_arg(
+        &mut self,
+        function: FunctionId,
+        call: &ast::CallExpr,
+        args: &[CallArg],
+    ) {
+        if !matches!(
+            self.builtin_function_name(function),
+            Some(
+                "json_populate_record"
+                    | "jsonb_populate_record"
+                    | "jsonb_populate_record_valid"
+                    | "json_populate_recordset"
+                    | "jsonb_populate_recordset"
+            )
+        ) {
+            return;
+        }
+        let Some(CallArg {
+            ty: ArgType::Known(ty),
+            ..
+        }) = args.first()
+        else {
+            return;
+        };
+        let Some(base) = self.index.base_type(*ty) else {
+            return;
+        };
+        if self.types().is_pseudo(base) || self.ty_columns(base).is_some() {
+            return;
+        }
+        let Some(expr) = call
+            .arg_list()
+            .and_then(|list| list.args().next())
+            .and_then(|arg| arg.expr())
+        else {
+            return;
+        };
+        let error = SemaError::PopulateRecordNotRow {
+            name: self.index.functions[function].name,
+            found: self.index.ty_name(base),
+        };
+        self.push_error(expr.syntax(), error);
     }
 
     fn check_variadic_any_arg(

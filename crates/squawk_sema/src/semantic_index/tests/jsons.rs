@@ -230,3 +230,20 @@ select * from t, json_table(t.s, '$' columns (a int)) as jt;
        ╰ note: expected `jsonb`, found `int4`
     ");
 }
+
+#[test]
+fn populate_record_non_row_base() {
+    assert_snapshot!(check("
+select * from json_populate_record(1, '{}');
+
+create table t (a int);
+select * from jsonb_populate_record(null::t, '{}');
+"), @"
+    error: first argument of `json_populate_record` must be a row type
+      ╭▸ 
+    2 │ select * from json_populate_record(1, '{}');
+      │                                    ━
+      │
+      ╰ note: expected a row type, found `int4`
+    ");
+}
