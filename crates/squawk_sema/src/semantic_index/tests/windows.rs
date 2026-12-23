@@ -400,3 +400,23 @@ select row_number() over (partition by a) from t;
       ╰ note: type `xid` has no ordering operator
     ");
 }
+
+#[test]
+fn null_treatment_on_non_window_functions() {
+    assert_snapshot!(check("
+select sum(1) ignore nulls over ();
+select abs(1) ignore nulls;
+select lag(1) ignore nulls over ();
+"), @"
+    error: aggregate `sum` does not accept `ignore nulls`
+      ╭▸ 
+    2 │ select sum(1) ignore nulls over ();
+      ╰╴              ━━━━━━━━━━━━
+    error: `abs` does not accept `ignore nulls`
+      ╭▸ 
+    3 │ select abs(1) ignore nulls;
+      │               ━━━━━━━━━━━━
+      │
+      ╰ note: only window functions accept `respect nulls` and `ignore nulls`
+    ");
+}

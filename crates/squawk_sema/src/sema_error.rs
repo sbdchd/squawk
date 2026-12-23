@@ -446,6 +446,11 @@ pub(crate) enum SemaError {
     UndeterminedAnyarrayElement,
     MisplacedRowExpansion,
     FullJoinCondition,
+    NullTreatmentNotAllowed {
+        name: Name,
+        aggregate: bool,
+        ignore: bool,
+    },
     GroupByStrategy {
         unsortable: TyName,
         unhashable: TyName,
@@ -2176,6 +2181,7 @@ impl SemaError {
             | SemaError::MisplacedRowExpansion
             | SemaError::UndeterminedRowType { .. } => DiagnosticKind::FeatureNotSupported,
             SemaError::NotSubscriptable { .. }
+            | SemaError::NullTreatmentNotAllowed { .. }
             | SemaError::UndeterminedAnyarrayElement
             | SemaError::PopulateRecordNotRow { .. }
             | SemaError::RecordColumnTypeMismatch { .. }
@@ -3403,6 +3409,9 @@ impl SemaError {
                     Cow::Owned(types),
                 ];
             }
+            SemaError::NullTreatmentNotAllowed {
+                aggregate: false, ..
+            } => Cow::Borrowed("only window functions accept `respect nulls` and `ignore nulls`"),
             SemaError::RowComparisonNotBool { found } => {
                 Cow::Owned(format!("expected `bool`, found `{}`", message.ty(found)))
             }
@@ -4002,6 +4011,15 @@ impl fmt::Display for ErrorMessage<'_> {
             }
             SemaError::FullJoinCondition => {
                 f.write_str("`full join` condition cannot be implemented")
+            }
+            SemaError::NullTreatmentNotAllowed {
+                name,
+                aggregate,
+                ignore,
+            } => {
+                let clause = if ignore { "ignore" } else { "respect" };
+                let kind = if aggregate { "aggregate " } else { "" };
+                write!(f, "{kind}`{}` does not accept `{clause} nulls`", n(name))
             }
             SemaError::GroupByStrategy { .. } => {
                 f.write_str("`group by` cannot be implemented for these types")

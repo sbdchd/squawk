@@ -31997,6 +31997,19 @@ impl Lowerer {
             self.check_variadic_any_arg(function, call, &args);
             self.check_populate_record_arg(function, call, &args);
             self.check_element_comparison(function, call, &args);
+            if let Some(null_treatment) = call.null_treatment() {
+                let Function {
+                    kind, window, name, ..
+                } = self.index.functions[function];
+                if kind == FunctionKind::Aggregate || !window {
+                    let error = SemaError::NullTreatmentNotAllowed {
+                        name,
+                        aggregate: kind == FunctionKind::Aggregate,
+                        ignore: matches!(null_treatment, ast::NullTreatment::IgnoreNulls(_)),
+                    };
+                    self.push_error(null_treatment.syntax(), error);
+                }
+            }
             if let Some(callee) = &callee {
                 self.check_ordered_set_args(
                     call,
