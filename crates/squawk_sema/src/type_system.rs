@@ -43,7 +43,6 @@ pub(crate) enum CallMismatch {
     UnknownName { arg: usize },
     PositionalAndNamed { arg: usize },
     Missing(SmallVec<[MissingParam; 2]>),
-    NotVariadic { arg: usize },
     UnlabeledVariadic { arg: usize, fixable: bool },
     ArgType(ArgMismatch),
 }
@@ -700,9 +699,6 @@ impl<'a> TypeSystem<'a> {
                 }
             };
             let param = inputs[position];
-            if arg.variadic && param.mode != ParamMode::Variadic {
-                return Some(CallMismatch::NotVariadic { arg: i });
-            }
             if param.mode == ParamMode::Variadic && arg.name.is_some() && !arg.variadic {
                 let fixable = i + 1 == args.len()
                     && param.ty.is_some()
@@ -1251,7 +1247,7 @@ impl<'a> TypeSystem<'a> {
                 None => return None,
             };
             let param = inputs[position];
-            if arg.variadic && (param.mode != ParamMode::Variadic || assigned[position]) {
+            if arg.variadic && assigned[position] {
                 return None;
             }
             if param.mode == ParamMode::Variadic && arg.name.is_some() && !arg.variadic {

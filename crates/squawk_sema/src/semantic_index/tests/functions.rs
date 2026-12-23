@@ -1107,10 +1107,13 @@ call p('a'::text);
        ╭▸ 
     11 │ select foo(y => 1);
        ╰╴           ━
-    error: argument `$1` of `public.foo` is labeled `variadic` but its parameter is not variadic
+    error: mismatched types for argument `$1` of `public.foo`
        ╭▸ 
     12 │ select public.foo(variadic array[1]);
-       ╰╴                  ━━━━━━━━━━━━━━━━━
+       │                   ━━━━━━━━━━━━━━━━━
+       │
+       ├ note: expected `int4`, found `int4[]`
+       ╰ help: consider adding explicit type casts
     error: cannot find function `nope()`
        ╭▸ 
     13 │ select nope();
@@ -1551,24 +1554,39 @@ select v(1, 2, x) from t;
 #[test]
 fn variadic_on_non_variadic_param() {
     assert_snapshot!(check("
-create function foo(x int) returns int language sql return x;
-create function v(a int, variadic b int[]) returns int language sql return a;
+create function foo(x int) returns int
+  language sql
+  return x;
+create function v(a int, variadic b int[]) returns int
+  language sql
+  return a;
 select foo(variadic array[1]);
 select foo(variadic x => array[1]);
 select v(variadic a => 1);
+
+create function g(int[]) returns int
+  language sql
+  as 'select 1';
+select g(variadic array[1]);
 "), @"
-    error: argument `$1` of `foo` is labeled `variadic` but its parameter is not variadic
+    error: mismatched types for argument `$1` of `foo`
       ╭▸ 
-    4 │ select foo(variadic array[1]);
-      ╰╴           ━━━━━━━━━━━━━━━━━
-    error: argument `x` of `foo` is labeled `variadic` but its parameter is not variadic
+    8 │ select foo(variadic array[1]);
+      │            ━━━━━━━━━━━━━━━━━
+      │
+      ├ note: expected `int4`, found `int4[]`
+      ╰ help: consider adding explicit type casts
+    error: mismatched types for argument `x` of `foo`
       ╭▸ 
-    5 │ select foo(variadic x => array[1]);
-      ╰╴           ━━━━━━━━━━━━━━━━━━━━━━
-    error: argument `a` of `v` is labeled `variadic` but its parameter is not variadic
-      ╭▸ 
-    6 │ select v(variadic a => 1);
-      ╰╴         ━━━━━━━━━━━━━━━
+    9 │ select foo(variadic x => array[1]);
+      │            ━━━━━━━━━━━━━━━━━━━━━━
+      │
+      ├ note: expected `int4`, found `int4[]`
+      ╰ help: consider adding explicit type casts
+    error: function `v` is missing required argument `b`
+       ╭▸ 
+    10 │ select v(variadic a => 1);
+       ╰╴       ━
     ");
 }
 

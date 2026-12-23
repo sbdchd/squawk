@@ -32584,7 +32584,6 @@ impl Lowerer {
             CallMismatch::UnknownName { .. }
             | CallMismatch::PositionalAndNamed { .. }
             | CallMismatch::Missing(_)
-            | CallMismatch::NotVariadic { .. }
             | CallMismatch::UnlabeledVariadic { .. } => None,
         }
     }
@@ -32740,15 +32739,6 @@ impl Lowerer {
                     missing: self.alloc_error_params(missing),
                 },
                 target: None,
-            }),
-            CallMismatch::NotVariadic { arg } => Some(CallMismatchError {
-                error: SemaError::NotVariadic {
-                    kind,
-                    schema,
-                    name,
-                    arg: arg_label(args, arg),
-                },
-                target: call_arg(arg_list, args, arg).map(|arg| arg.syntax().clone()),
             }),
             CallMismatch::UnlabeledVariadic { arg, fixable } => {
                 let target = call_arg(arg_list, args, arg).map(|arg| arg.syntax().clone());

@@ -612,12 +612,6 @@ pub(crate) enum SemaError {
         name: Name,
         missing: IdxRange<ErrorParam>,
     },
-    NotVariadic {
-        kind: RoutineKind,
-        schema: Option<Name>,
-        name: Name,
-        arg: ArgLabel,
-    },
     UnlabeledVariadic {
         kind: RoutineKind,
         schema: Option<Name>,
@@ -2183,7 +2177,6 @@ impl SemaError {
             SemaError::PositionalAfterNamed
             | SemaError::DuplicateArgumentName { .. }
             | SemaError::ArgumentPositionalAndNamed { .. }
-            | SemaError::NotVariadic { .. }
             | SemaError::UnlabeledVariadic { .. }
             | SemaError::SetofOperatorArg => DiagnosticKind::InvalidArgument,
             SemaError::ProcedureCalledAsFunction { .. }
@@ -4208,17 +4201,6 @@ impl fmt::Display for ErrorMessage<'_> {
                 )?;
                 write!(f, "{}", self.params(missing))
             }
-            SemaError::NotVariadic {
-                kind: _,
-                schema,
-                name,
-                arg,
-            } => write!(
-                f,
-                "argument {} of `{}` is labeled `variadic` but its parameter is not variadic",
-                self.arg_label(arg),
-                self.qualified(schema, name)
-            ),
             SemaError::UnlabeledVariadic {
                 kind: _,
                 schema,
