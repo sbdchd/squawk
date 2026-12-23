@@ -433,3 +433,18 @@ select array_positions(array[1], 1);
       ╰ note: type `json` has no equality operator
     ");
 }
+
+#[test]
+fn width_bucket_threshold_comparison() {
+    assert_snapshot!(check("
+select width_bucket('1'::xid, array['1'::xid]);
+select width_bucket(1, array[1, 2]);
+"), @"
+    error: `width_bucket` cannot compare values of type `xid`
+      ╭▸ 
+    2 │ select width_bucket('1'::xid, array['1'::xid]);
+      │        ━━━━━━━━━━━━
+      │
+      ╰ note: type `xid` has no ordering operator
+    ");
+}
