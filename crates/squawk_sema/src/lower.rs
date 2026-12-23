@@ -32151,6 +32151,7 @@ impl Lowerer {
                 OpNeed::Equality
             }
             Some("width_bucket") if args.len() == 2 => OpNeed::Ordering,
+            Some("array_sort") => OpNeed::Ordering,
             _ => return,
         };
         let Some(ArgType::Known(ty)) = args.first().map(|arg| arg.ty) else {

@@ -469,3 +469,18 @@ select array_replace(array['1'::json], '1', '2');
       ╰ note: type `json` has no equality operator
     ");
 }
+
+#[test]
+fn array_sort_element_type() {
+    assert_snapshot!(check("
+select array_sort(array['1'::json, '2']);
+select array_sort(array[2, 1], true);
+"), @"
+    error: `array_sort` cannot compare values of type `json[]`
+      ╭▸ 
+    2 │ select array_sort(array['1'::json, '2']);
+      │        ━━━━━━━━━━
+      │
+      ╰ note: type `json` has no ordering operator
+    ");
+}
