@@ -214,6 +214,7 @@ impl Lowerer {
             cte_hash_errors: vec![],
             unexpanded_columns: FxHashMap::default(),
             locking_conflicts: FxHashMap::default(),
+            nullable_lock_queries: FxHashSet::default(),
             preparing: false,
             prepared_states: FxHashMap::default(),
             pending_set_config: smallvec![],
@@ -653,6 +654,7 @@ pub(crate) struct Lowerer {
     cte_hash_errors: Vec<CteHashError>,
     unexpanded_columns: FxHashMap<SourceId, usize>,
     locking_conflicts: FxHashMap<QueryId, LockingConflict>,
+    nullable_lock_queries: FxHashSet<QueryId>,
     preparing: bool,
     prepared_states: FxHashMap<Name, PreparedState>,
     pending_set_config: SmallVec<[ast::CallExpr; 1]>,
@@ -17638,6 +17640,13 @@ impl Lowerer {
             self.lower_tail_clause(clause, id, &columns);
         }
         self.record_call_locking_conflict(id, calls);
+        if self.index.queries[id]
+            .positions()
+            .iter()
+            .any(|position| self.is_nullable_lock_target(id, position))
+        {
+            self.nullable_lock_queries.insert(id);
+        }
 
         self.scopes.pop();
         self.ctes.truncate(mark);
@@ -29933,6 +29942,7 @@ impl Lowerer {
                     let error = SemaError::LockingUnsupportedSource {
                         strength,
                         source: LockedSource::Values,
+                        location: LockLocation::Query,
                     };
                     self.push_error(node.syntax(), error);
                     return;
@@ -30072,22 +30082,18 @@ impl Lowerer {
             let error = SemaError::LockingUnsupportedSource {
                 strength,
                 source: LockedSource::NullableSide,
+                location: LockLocation::Query,
             };
             self.push_error(node.syntax(), error);
         }
         if locking.locking_of().is_none()
             && let Some(node) = &strength_node
             && let Some(strength) = strength
-            && let Some(conflict) = self.index.queries[query]
-                .sources_in(SourceRange::up_to(end))
-                .iter()
-                .find_map(|&source| self.source_locking_conflict(source))
-        {
-            let error = SemaError::LockingConflict {
+            && let Some(error) = self.subquery_lock_error(
                 strength,
-                conflict,
-                location: LockLocation::Subquery,
-            };
+                self.index.queries[query].sources_in(SourceRange::up_to(end)),
+            )
+        {
             self.push_error(node.syntax(), error);
         }
         for expr in locking
@@ -30117,17 +30123,14 @@ impl Lowerer {
                 let error = SemaError::LockingUnsupportedSource {
                     strength,
                     source: locked,
+                    location: LockLocation::Query,
                 };
                 self.push_error(name_ref.syntax(), error);
             } else if let Some(source) = source
                 && let Some(strength) = strength
-                && let Some(conflict) = self.source_locking_conflict(source)
+                && let Some(error) =
+                    self.subquery_lock_error(strength, std::slice::from_ref(&source))
             {
-                let error = SemaError::LockingConflict {
-                    strength,
-                    conflict,
-                    location: LockLocation::Subquery,
-                };
                 self.push_error(name_ref.syntax(), error);
             }
             let resolution = source.map_or(Resolution::Unresolved, Resolution::Source);
@@ -30140,15 +30143,51 @@ impl Lowerer {
             .or_else(|| self.other_locked_sources.get(&source).copied())
     }
 
-    fn source_locking_conflict(&self, source: SourceId) -> Option<LockingConflict> {
+    fn subquery_lock_error(
+        &self,
+        strength: LockStrength,
+        sources: &[SourceId],
+    ) -> Option<SemaError> {
+        if let Some(conflict) = sources.iter().find_map(|&source| {
+            self.find_in_locked_subqueries(source, &|this, query| {
+                this.locking_conflicts.get(&query).copied()
+            })
+        }) {
+            return Some(SemaError::LockingConflict {
+                strength,
+                conflict,
+                location: LockLocation::Subquery,
+            });
+        }
+        let locks_nullable_side = sources.iter().any(|&source| {
+            self.find_in_locked_subqueries(source, &|this, query| {
+                this.nullable_lock_queries.contains(&query).then_some(())
+            })
+            .is_some()
+        });
+        if !locks_nullable_side {
+            return None;
+        }
+        Some(SemaError::LockingUnsupportedSource {
+            strength,
+            source: LockedSource::NullableSide,
+            location: LockLocation::Subquery,
+        })
+    }
+
+    fn find_in_locked_subqueries<T>(
+        &self,
+        source: SourceId,
+        f: &impl Fn(&Self, QueryId) -> Option<T>,
+    ) -> Option<T> {
         let SourceKind::Subquery(query) = self.index.sources[source].kind else {
             return None;
         };
-        self.locking_conflicts.get(&query).copied().or_else(|| {
+        f(self, query).or_else(|| {
             self.index.queries[query]
                 .sources
                 .iter()
-                .find_map(|&source| self.source_locking_conflict(source))
+                .find_map(|&source| self.find_in_locked_subqueries(source, f))
         })
     }
 

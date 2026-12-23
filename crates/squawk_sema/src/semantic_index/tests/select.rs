@@ -1149,6 +1149,51 @@ select * from t left join lateral (select * from u for update) s on true;
 }
 
 #[test]
+fn locking_clause_nullable_side_in_subquery() {
+    assert_snapshot!(check("
+create table t (a int);
+create table u (b int);
+
+select * from (select * from t left join u on true) s for update;
+
+select *
+from (select * from (select * from t left join u on true) s) x
+for share;
+
+select *
+from (select * from t left join u on true limit 1) s,
+t t3
+for update of s;
+
+select *
+from (select * from t left join u on true limit 1) s,
+t t3
+for update of t3;
+
+select * from (select * from t join u on true) s for update;
+"), @"
+    error: `for update` cannot be applied to the nullable side of an outer join
+      ╭▸ 
+    5 │ select * from (select * from t left join u on true) s for update;
+      │                                                           ━━━━━━
+      │
+      ╰ note: the lock also applies to subqueries in `from`
+    error: `for share` cannot be applied to the nullable side of an outer join
+      ╭▸ 
+    9 │ for share;
+      │     ━━━━━
+      │
+      ╰ note: the lock also applies to subqueries in `from`
+    error: `for update` cannot be applied to the nullable side of an outer join
+       ╭▸ 
+    14 │ for update of s;
+       │               ━
+       │
+       ╰ note: the lock also applies to subqueries in `from`
+    ");
+}
+
+#[test]
 fn locking_clause_compound() {
     assert_snapshot!(check("
 create table t (a int);

@@ -514,6 +514,7 @@ pub(crate) enum SemaError {
     LockingUnsupportedSource {
         strength: LockStrength,
         source: LockedSource,
+        location: LockLocation,
     },
     LockingConflict {
         strength: LockStrength,
@@ -3410,7 +3411,11 @@ impl SemaError {
             SemaError::InvalidBoolValue { similar: None, .. } => Cow::Borrowed(
                 "expected one of `true`, `false`, `yes`, `no`, `on`, `off`, `1`, or `0`",
             ),
-            SemaError::LockingConflict {
+            SemaError::LockingUnsupportedSource {
+                location: LockLocation::Subquery,
+                ..
+            }
+            | SemaError::LockingConflict {
                 location: LockLocation::Subquery,
                 ..
             } => Cow::Borrowed("the lock also applies to subqueries in `from`"),
@@ -4086,7 +4091,9 @@ impl fmt::Display for ErrorMessage<'_> {
             SemaError::SetReturningFunctionNotTopLevel => {
                 f.write_str("set-returning functions must appear at the top level of `from`")
             }
-            SemaError::LockingUnsupportedSource { strength, source } => write!(
+            SemaError::LockingUnsupportedSource {
+                strength, source, ..
+            } => write!(
                 f,
                 "`{}` cannot be applied to {}",
                 strength.as_str(),
