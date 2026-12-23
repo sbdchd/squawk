@@ -784,6 +784,9 @@ pub(crate) enum SemaError {
     NotComposite {
         name: Name,
     },
+    SequenceRowReference {
+        name: Name,
+    },
     StarOnAnonymousRecord,
     StarNotComposite {
         ty: TyName,
@@ -2286,6 +2289,7 @@ impl SemaError {
             | SemaError::NumericValueOutOfRange { .. } => DiagnosticKind::ValueOutOfRange,
             SemaError::NotEnum { .. }
             | SemaError::NotComposite { .. }
+            | SemaError::SequenceRowReference { .. }
             | SemaError::StarOnAnonymousRecord
             | SemaError::StarNotComposite { .. }
             | SemaError::UnresolvedField { .. }
@@ -4782,6 +4786,9 @@ impl fmt::Display for ErrorMessage<'_> {
             } => write!(f, "value `{}` is out of range for type `numeric`", n(value)),
             SemaError::NotEnum { name } => write!(f, "`{}` is not an enum", n(name)),
             SemaError::NotComposite { name } => write!(f, "`{}` is not a composite type", n(name)),
+            SemaError::SequenceRowReference { name } => {
+                write!(f, "sequence `{}` does not have a row type", n(name))
+            }
             SemaError::StarOnAnonymousRecord => {
                 f.write_str("cannot expand `.*` on a `record` with unknown columns")
             }

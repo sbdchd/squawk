@@ -767,3 +767,18 @@ create sequence q3 owned by m.a;
        ╰╴                            ━
     ");
 }
+
+#[test]
+fn sequence_whole_row() {
+    assert_snapshot!(check("
+create sequence s;
+select s from s;
+
+select s.last_value, s.* from s;
+"), @"
+    error: sequence `s` does not have a row type
+      ╭▸ 
+    3 │ select s from s;
+      ╰╴       ━
+    ");
+}

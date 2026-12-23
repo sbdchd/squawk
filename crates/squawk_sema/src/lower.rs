@@ -29812,6 +29812,13 @@ impl Lowerer {
                 let name = self.name_ref_name(name_ref)?;
                 let resolution = self.add_name_ref(name, name_ref.syntax());
                 self.check_default_column_ref(name_ref.syntax(), resolution);
+                if let Resolution::Source(source) = resolution
+                    && let SourceKind::Table(table) = self.index.sources[source].kind
+                    && self.index.tables[table].kind == TableKind::Sequence
+                {
+                    self.push_error(name_ref.syntax(), SemaError::SequenceRowReference { name });
+                    return None;
+                }
                 return self.resolution_type(resolution);
             }
             ast::Expr::FieldExpr(field_expr) => {
