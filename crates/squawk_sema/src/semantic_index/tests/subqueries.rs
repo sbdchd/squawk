@@ -278,7 +278,8 @@ fn subquery_whole_row_reference() {
     assert_snapshot!(check("
 select s + 1 from (select 1 as a) s;
 
-select (s).a + 1, row_to_json(s), s = s, s is null, s::text from (select 1 as a) s;
+select (s).a + 1, row_to_json(s), s = s, s is null, s::text
+from (select 1 as a) s;
 
 select count(s), array_agg(s) from (select 1 as a) s;
 
@@ -288,6 +289,27 @@ select s from (select 1 as a) s order by s;
       ╭▸ 
     2 │ select s + 1 from (select 1 as a) s;
       │          ━
+      │
+      ╰ help: consider adding explicit type casts
+    ");
+}
+
+#[test]
+fn row_subquery_field_types() {
+    assert_snapshot!(check("
+create table t (
+  a int,
+  b text
+);
+
+select * from t where (a, b) in (select a, a from t);
+
+select * from t where (a, b) in (select a, b from t);
+"), @"
+    error: cannot find operator `text = int4`
+      ╭▸ 
+    7 │ select * from t where (a, b) in (select a, a from t);
+      │                                 ━━━━━━━━━━━━━━━━━━━━
       │
       ╰ help: consider adding explicit type casts
     ");

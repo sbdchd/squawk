@@ -25972,6 +25972,11 @@ impl Lowerer {
             && let Some(width) = subquery_width(op, lhs)
         {
             let query = self.lower_compared_subquery(query, width);
+            if let Some(ast::BinOp::In(_) | ast::BinOp::NotIn(_)) = op
+                && let Some(ast::Expr::TupleExpr(lhs)) = lhs.map(ast::Expr::unparen)
+            {
+                self.check_row_subquery_operators(&lhs, query, rhs.syntax());
+            }
             let ty = self.single_column_type(query).filter(|_| width == 1);
             return expr_arg_type(Some(rhs), ty);
         }
@@ -31429,6 +31434,37 @@ impl Lowerer {
             );
         }
         query
+    }
+
+    fn check_row_subquery_operators(
+        &mut self,
+        lhs: &ast::TupleExpr,
+        query: QueryId,
+        node: &SyntaxNode,
+    ) {
+        let Some(RecordColumns::Known(left)) =
+            self.record_columns.get(&self.ptr(lhs.syntax())).copied()
+        else {
+            return;
+        };
+        let right = self.index.queries[query].columns;
+        if !left.complete || !right.complete || left.range.len() != right.range.len() {
+            return;
+        }
+        let name = self.intern("=");
+        for (left, right) in left.range.iter().zip(right.range.iter()) {
+            let (Some(left), Some(right)) =
+                (self.index.columns[left].ty, self.index.columns[right].ty)
+            else {
+                continue;
+            };
+            let left = Some(ArgType::Known(left));
+            let right = Some(ArgType::Known(right));
+            if let Err(error) = self.resolve_operator(name, left, right) {
+                self.push_error(node, error);
+                return;
+            }
+        }
     }
 
     fn lower_compared_subquery(&mut self, query: ast::SelectVariant, width: usize) -> QueryId {
