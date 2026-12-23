@@ -153,15 +153,17 @@ pub(crate) enum OpClause {
     OrderBy,
     RecursiveUnion,
     DistinctAggregate,
+    GinIndex,
 }
 
 impl OpClause {
     pub(crate) fn need(self) -> OpNeed {
         match self {
             OpClause::GroupBy | OpClause::Distinct | OpClause::SetOp(_) => OpNeed::Equality,
-            OpClause::OrderBy | OpClause::PartitionBy | OpClause::DistinctAggregate => {
-                OpNeed::Ordering
-            }
+            OpClause::OrderBy
+            | OpClause::PartitionBy
+            | OpClause::DistinctAggregate
+            | OpClause::GinIndex => OpNeed::Ordering,
             OpClause::RecursiveUnion => OpNeed::Hashing,
         }
     }
@@ -5086,6 +5088,9 @@ impl fmt::Display for ErrorMessage<'_> {
                     write!(f, "cannot use `{op}` with type `{}`", self.ty(ty))
                 }
                 OpClause::OrderBy => write!(f, "cannot order by type `{}`", self.ty(ty)),
+                OpClause::GinIndex => {
+                    write!(f, "cannot use type `{}` in a `gin` index", self.ty(ty))
+                }
                 OpClause::DistinctAggregate => write!(
                     f,
                     "cannot use `distinct` in an aggregate with type `{}`",

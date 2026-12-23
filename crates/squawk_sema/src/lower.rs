@@ -27662,7 +27662,16 @@ impl Lowerer {
                 };
                 self.push_error(node, error);
             }
-            DefaultClass::Found(_) | DefaultClass::Unknown => {}
+            DefaultClass::Found(class) => {
+                if self.builtin_am(BuiltinAm::Gin) == Some(access_method)
+                    && self.index.operator_classes[class]
+                        .ty
+                        .is_some_and(|input| self.types().is_any_array(input))
+                {
+                    self.check_op_support(ty, OpClause::GinIndex, node);
+                }
+            }
+            DefaultClass::Unknown => {}
         }
     }
 
