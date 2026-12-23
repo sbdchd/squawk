@@ -25907,9 +25907,14 @@ impl Lowerer {
             elements.push(arg);
         }
         let common = common.finish(&self.types());
-        let per_element = elements.len() <= 1 || common == ArgType::Untyped;
+        let per_element = elements.len() <= 1
+            || match common {
+                ArgType::Known(ty) => matches!(ty, Ty::Array(_)),
+                ArgType::UnknownLiteral => false,
+                ArgType::Untyped => true,
+            };
         match common {
-            ArgType::Known(ty) if elements.len() > 1 => self.lower_literal_comparison(ty, rhs),
+            ArgType::Known(ty) if !per_element => self.lower_literal_comparison(ty, rhs),
             ArgType::Known(_) | ArgType::UnknownLiteral | ArgType::Untyped => {
                 if let Some(lhs_ty) = lhs_ty
                     && !per_element
@@ -25925,7 +25930,7 @@ impl Lowerer {
                 self.record_unknown_literal(&expr, ty);
             }
         }
-        if elements.len() > 1 && common != ArgType::Untyped {
+        if !per_element {
             let found =
                 self.add_expr_operator_ref(op_range, None, operator, Some(left), Some(common));
             if let (ArgType::Known(left), ArgType::Known(right)) = (left, common) {

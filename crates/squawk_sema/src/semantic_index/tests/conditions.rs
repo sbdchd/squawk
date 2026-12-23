@@ -717,3 +717,24 @@ select case 1 when 1.5 then 1 end;
       ╰ help: consider adding explicit type casts
     ");
 }
+
+#[test]
+fn in_list_mixed_array_types() {
+    assert_snapshot!(check("
+create table t (
+  a varchar[],
+  b text[]
+);
+
+select * from t where a in (b, a);
+
+select * from t where a in (a, a);
+"), @"
+    error: cannot find operator `varchar[] = text[]`
+      ╭▸ 
+    7 │ select * from t where a in (b, a);
+      │                             ━
+      │
+      ╰ help: consider adding explicit type casts
+    ");
+}
