@@ -26327,6 +26327,7 @@ impl Lowerer {
         list: &ast::InList,
     ) -> Option<Ty> {
         let operator = comparison.operator();
+        let operand_calls = self.calls.checkpoint();
         let lhs_ty = self.lower_expr(lhs);
         let left = expr_arg_type(Some(lhs), lhs_ty);
         let mut common = CommonType::new(left);
@@ -26338,10 +26339,14 @@ impl Lowerer {
             elements.push(arg);
         }
         let common = common.finish(&self.types());
+        let array_elements = matches!(common, ArgType::Known(Ty::Array(_)));
+        if elements.len() <= 1 || array_elements {
+            self.check_contained_set_returning(operand_calls, SetReturningConstruct::In);
+        }
         let per_element = elements.len() <= 1
+            || array_elements
             || match common {
-                ArgType::Known(ty) => matches!(ty, Ty::Array(_)),
-                ArgType::UnknownLiteral => false,
+                ArgType::Known(_) | ArgType::UnknownLiteral => false,
                 ArgType::Untyped => true,
             };
         match common {
@@ -30276,6 +30281,13 @@ impl Lowerer {
                     self.check_contained_set_returning(operand_calls, SetReturningConstruct::And);
                 } else if let Some(ast::BinOp::Or(_)) = &op {
                     self.check_contained_set_returning(operand_calls, SetReturningConstruct::Or);
+                } else if let Some(ast::Expr::TupleExpr(_)) = lhs.as_ref().map(ast::Expr::unparen)
+                    && let Some(ast::Expr::TupleExpr(_)) = rhs.as_ref().map(ast::Expr::unparen)
+                {
+                    self.check_contained_set_returning(
+                        operand_calls,
+                        SetReturningConstruct::RowComparison,
+                    );
                 }
                 if let (Some(op), Some(ast::Expr::TupleExpr(lhs)), Some(rhs)) = (&op, &lhs, &rhs) {
                     self.check_row_lengths(op, lhs, rhs);
@@ -32542,7 +32554,9 @@ impl Lowerer {
             SetReturningConstruct::Aggregate
             | SetReturningConstruct::Tablesample
             | SetReturningConstruct::And
-            | SetReturningConstruct::Or => self.contained_set_returning(calls).next(),
+            | SetReturningConstruct::Or
+            | SetReturningConstruct::In
+            | SetReturningConstruct::RowComparison => self.contained_set_returning(calls).next(),
             SetReturningConstruct::Window
             | SetReturningConstruct::Case
             | SetReturningConstruct::Coalesce => self.contained_set_returning(calls).last(),

@@ -313,7 +313,7 @@ fn set_returning_boolean_operand() {
 select generate_series(1, 2) > 1 and true;
 select false or generate_series(1, 2) > 1;
 select generate_series(1, 2) > 1;
-select (select true and exists (select generate_series(1, 2)));
+select (select true and exists(select generate_series(1, 2)));
 "), @"
     error: set-returning functions are not allowed in `and` operands
       ╭▸ 
@@ -325,6 +325,44 @@ select (select true and exists (select generate_series(1, 2)));
       ╭▸ 
     3 │ select false or generate_series(1, 2) > 1;
       │                 ━━━━━━━━━━━━━━━━━━━━━
+      │
+      ╰ help: move the set-returning function into a `lateral` `from` item
+    ");
+}
+
+#[test]
+fn set_returning_in_list() {
+    assert_snapshot!(check("
+select 1 in (generate_series(1, 2));
+select generate_series(1, 2) in (1);
+select generate_series(1, 2) in (1, 2);
+select 1 in (generate_series(1, 2), 2);
+
+select row(generate_series(1, 2), 1) = row(1, 1);
+select (generate_series(1, 2), 1) in ((1, 1), (2, 2));
+"), @"
+    error: set-returning functions are not allowed in this `in` comparison
+      ╭▸ 
+    2 │ select 1 in (generate_series(1, 2));
+      │              ━━━━━━━━━━━━━━━━━━━━━
+      │
+      ╰ help: move the set-returning function into a `lateral` `from` item
+    error: set-returning functions are not allowed in this `in` comparison
+      ╭▸ 
+    3 │ select generate_series(1, 2) in (1);
+      │        ━━━━━━━━━━━━━━━━━━━━━
+      │
+      ╰ help: move the set-returning function into a `lateral` `from` item
+    error: set-returning functions are not allowed in row comparisons
+      ╭▸ 
+    7 │ select row(generate_series(1, 2), 1) = row(1, 1);
+      │            ━━━━━━━━━━━━━━━━━━━━━
+      │
+      ╰ help: move the set-returning function into a `lateral` `from` item
+    error: set-returning functions are not allowed in row comparisons
+      ╭▸ 
+    8 │ select (generate_series(1, 2), 1) in ((1, 1), (2, 2));
+      │         ━━━━━━━━━━━━━━━━━━━━━
       │
       ╰ help: move the set-returning function into a `lateral` `from` item
     ");

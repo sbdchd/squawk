@@ -1666,6 +1666,8 @@ pub(crate) enum SetReturningConstruct {
     Tablesample,
     And,
     Or,
+    In,
+    RowComparison,
 }
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
@@ -3011,7 +3013,9 @@ impl SemaError {
                     | SetReturningConstruct::Case
                     | SetReturningConstruct::Coalesce
                     | SetReturningConstruct::And
-                    | SetReturningConstruct::Or,
+                    | SetReturningConstruct::Or
+                    | SetReturningConstruct::In
+                    | SetReturningConstruct::RowComparison,
             } => Some("move the set-returning function into a `lateral` `from` item"),
             SemaError::TriggerFunctionArgs {
                 kind: TriggerFunctionKind::Trigger,
@@ -4011,6 +4015,12 @@ impl fmt::Display for ErrorMessage<'_> {
                 }
                 SetReturningConstruct::Or => {
                     f.write_str("set-returning functions are not allowed in `or` operands")
+                }
+                SetReturningConstruct::In => {
+                    f.write_str("set-returning functions are not allowed in this `in` comparison")
+                }
+                SetReturningConstruct::RowComparison => {
+                    f.write_str("set-returning functions are not allowed in row comparisons")
                 }
             },
             SemaError::SetReturningFunctionNotTopLevel => {
