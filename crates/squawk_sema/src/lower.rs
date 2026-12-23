@@ -26130,7 +26130,7 @@ impl Lowerer {
         else {
             return;
         };
-        if !self.types().is_any_array(declared) {
+        if !self.types().is_any_array(declared) && !self.types().is_record(declared) {
             return;
         }
         let need = match self.index.names.resolve(name) {
