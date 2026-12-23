@@ -17578,11 +17578,18 @@ impl Lowerer {
             .group_by_clause
             .and_then(|clause| clause.group_by_list())
         {
+            let mut grouped = SmallVec::new();
             self.with_expr_context(ExprContext::GroupBy, |this| {
                 for group_by in list.group_bys() {
-                    this.lower_group_by(&group_by, &columns);
+                    this.lower_group_by(&group_by, &columns, &mut grouped);
                 }
             });
+            if list
+                .group_bys()
+                .all(|group_by| matches!(group_by, ast::GroupBy::GroupingExpr(_)))
+            {
+                self.check_group_by_strategy(&grouped, list.syntax());
+            }
         }
         if let Some(expr) = parts.having_clause.and_then(|clause| clause.expr()) {
             self.lower_condition(ConditionKind::Having, &expr);
@@ -30809,17 +30816,50 @@ impl Lowerer {
         }
     }
 
-    fn lower_grouping_expr(&mut self, expr: &ast::Expr, outputs: &Columns) {
+    fn lower_grouping_expr(
+        &mut self,
+        expr: &ast::Expr,
+        outputs: &Columns,
+        grouped: &mut SmallVec<[Ty; 4]>,
+    ) {
         if let ast::Expr::TupleExpr(tuple) = expr.unparen()
             && tuple.row_token().is_none()
         {
             for expr in tuple.exprs() {
-                self.lower_grouping_expr(&expr, outputs);
+                self.lower_grouping_expr(&expr, outputs, grouped);
             }
             return;
         }
         if let Some(ty) = self.lower_expr_with_outputs(expr, outputs, OutputClause::GroupBy) {
             self.check_op_support(ty, OpClause::GroupBy, expr.syntax());
+            grouped.push(ty);
+        }
+    }
+
+    fn check_group_by_strategy(&mut self, grouped: &[Ty], node: &SyntaxNode) {
+        let mut unsortable = None;
+        let mut unhashable = None;
+        for &ty in grouped {
+            if !matches!(self.op_support(ty, OpNeed::Equality), OpSupport::Supported) {
+                return;
+            }
+            match self.op_support(ty, OpNeed::Ordering) {
+                OpSupport::Supported => {}
+                OpSupport::Missing(_) => unsortable = unsortable.or(Some(ty)),
+                OpSupport::Unknown => return,
+            }
+            match self.op_support(ty, OpNeed::Hashing) {
+                OpSupport::Supported => {}
+                OpSupport::Missing(_) => unhashable = unhashable.or(Some(ty)),
+                OpSupport::Unknown => return,
+            }
+        }
+        if let (Some(unsortable), Some(unhashable)) = (unsortable, unhashable) {
+            let error = SemaError::GroupByStrategy {
+                unsortable: self.index.ty_name(unsortable),
+                unhashable: self.index.ty_name(unhashable),
+            };
+            self.push_error(node, error);
         }
     }
 
@@ -30838,26 +30878,31 @@ impl Lowerer {
         }
     }
 
-    fn lower_group_by(&mut self, group_by: &ast::GroupBy, outputs: &Columns) {
+    fn lower_group_by(
+        &mut self,
+        group_by: &ast::GroupBy,
+        outputs: &Columns,
+        grouped: &mut SmallVec<[Ty; 4]>,
+    ) {
         match group_by {
             ast::GroupBy::GroupingExpr(grouping) => {
                 if let Some(expr) = grouping.expr() {
-                    self.lower_grouping_expr(&expr, outputs);
+                    self.lower_grouping_expr(&expr, outputs, grouped);
                 }
             }
             ast::GroupBy::GroupingRollup(rollup) => {
                 for expr in rollup.exprs() {
-                    self.lower_grouping_expr(&expr, outputs);
+                    self.lower_grouping_expr(&expr, outputs, grouped);
                 }
             }
             ast::GroupBy::GroupingCube(cube) => {
                 for expr in cube.exprs() {
-                    self.lower_grouping_expr(&expr, outputs);
+                    self.lower_grouping_expr(&expr, outputs, grouped);
                 }
             }
             ast::GroupBy::GroupingSets(sets) => {
                 for group_by in sets.group_bys() {
-                    self.lower_group_by(&group_by, outputs);
+                    self.lower_group_by(&group_by, outputs, grouped);
                 }
             }
         }

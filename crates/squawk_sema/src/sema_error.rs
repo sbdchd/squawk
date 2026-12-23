@@ -435,6 +435,10 @@ pub(crate) enum SemaError {
     UndeterminedAnyarrayElement,
     MisplacedRowExpansion,
     FullJoinCondition,
+    GroupByStrategy {
+        unsortable: TyName,
+        unhashable: TyName,
+    },
     RowComparisonNotBool {
         found: TyName,
     },
@@ -2150,6 +2154,7 @@ impl SemaError {
             SemaError::TooManySubscripts { .. } => DiagnosticKind::ValueOutOfRange,
             SemaError::FixedLengthArraySlice { .. }
             | SemaError::FullJoinCondition
+            | SemaError::GroupByStrategy { .. }
             | SemaError::RowComparisonInterpretation { .. }
             | SemaError::MisplacedRowExpansion
             | SemaError::UndeterminedRowType { .. } => DiagnosticKind::FeatureNotSupported,
@@ -3356,6 +3361,29 @@ impl SemaError {
                 message.ty(returned),
                 message.ty(defined)
             )),
+            SemaError::GroupByStrategy {
+                unsortable,
+                unhashable,
+            } => {
+                let types = if unsortable == unhashable {
+                    format!(
+                        "`{}` can neither be sorted nor hashed",
+                        message.ty(unsortable)
+                    )
+                } else {
+                    format!(
+                        "`{}` cannot be sorted and `{}` cannot be hashed",
+                        message.ty(unsortable),
+                        message.ty(unhashable)
+                    )
+                };
+                return vec![
+                    Cow::Borrowed(
+                        "grouping needs every key to be sortable or every key to be hashable",
+                    ),
+                    Cow::Owned(types),
+                ];
+            }
             SemaError::RowComparisonNotBool { found } => {
                 Cow::Owned(format!("expected `bool`, found `{}`", message.ty(found)))
             }
@@ -3942,6 +3970,9 @@ impl fmt::Display for ErrorMessage<'_> {
             }
             SemaError::FullJoinCondition => {
                 f.write_str("`full join` condition cannot be implemented")
+            }
+            SemaError::GroupByStrategy { .. } => {
+                f.write_str("`group by` cannot be implemented for these types")
             }
             SemaError::RowComparisonNotBool { .. } => {
                 f.write_str("mismatched result type for row comparison operator")
