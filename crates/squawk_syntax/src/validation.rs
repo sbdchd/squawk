@@ -329,7 +329,10 @@ pub(crate) fn validate_with(
                     validate_tail_clauses(it.tail_clauses(), errors);
                 },
                 ast::CompoundSelect(it) => validate_tail_clauses(it.tail_clauses(), errors),
-                ast::ParenSelect(it) => validate_tail_clauses(it.tail_clauses(), errors),
+                ast::ParenSelect(it) => {
+                    validate_tail_clauses(it.tail_clauses(), errors);
+                    validate_paren_select_options(&it, errors);
+                },
                 ast::PlpgsqlExpr(it) => validate_tail_clauses(it.tail_clauses(), errors),
                 ast::Table(it) => validate_tail_clauses(it.tail_clauses(), errors),
                 ast::Values(it) => validate_tail_clauses(it.tail_clauses(), errors),
@@ -2094,6 +2097,92 @@ fn validate_tail_clauses(
             acc.push(SyntaxError::new(message, clause.syntax().text_range()));
         }
         *seen = true;
+    }
+}
+
+#[derive(Default)]
+struct SelectOptions {
+    order_by: bool,
+    limit: bool,
+    offset: bool,
+}
+
+impl SelectOptions {
+    fn add_tail_clauses(&mut self, clauses: impl Iterator<Item = ast::SelectTailClause>) {
+        for clause in clauses {
+            match clause {
+                ast::SelectTailClause::OrderByClause(_) => self.order_by = true,
+                ast::SelectTailClause::LimitClause(_) | ast::SelectTailClause::FetchClause(_) => {
+                    self.limit = true;
+                }
+                ast::SelectTailClause::OffsetClause(_) => self.offset = true,
+                ast::SelectTailClause::LockingClause(_) => {}
+            }
+        }
+    }
+}
+
+fn select_options(select: &ast::SelectVariant) -> SelectOptions {
+    let mut options = SelectOptions::default();
+    match select {
+        ast::SelectVariant::Select(it) => options.add_tail_clauses(it.tail_clauses()),
+        ast::SelectVariant::SelectInto(it) => options.add_tail_clauses(it.tail_clauses()),
+        ast::SelectVariant::CompoundSelect(it) => options.add_tail_clauses(it.tail_clauses()),
+        ast::SelectVariant::Table(it) => options.add_tail_clauses(it.tail_clauses()),
+        ast::SelectVariant::Values(it) => options.add_tail_clauses(it.tail_clauses()),
+        ast::SelectVariant::ParenSelect(it) => {
+            if let Some(inner) = it.select() {
+                options = select_options(&inner);
+            }
+            options.add_tail_clauses(it.tail_clauses());
+        }
+    }
+    options
+}
+
+fn select_has_with(select: &ast::SelectVariant) -> bool {
+    match select {
+        ast::SelectVariant::Select(it) => it.with_clause().is_some(),
+        ast::SelectVariant::SelectInto(it) => it.with_clause().is_some(),
+        ast::SelectVariant::CompoundSelect(it) => it.with_clause().is_some(),
+        ast::SelectVariant::Table(it) => it.with_clause().is_some(),
+        ast::SelectVariant::Values(it) => it.with_clause().is_some(),
+        ast::SelectVariant::ParenSelect(it) => {
+            it.with_clause().is_some() || it.select().is_some_and(|inner| select_has_with(&inner))
+        }
+    }
+}
+
+fn validate_paren_select_options(it: &ast::ParenSelect, acc: &mut Vec<SyntaxError>) {
+    let Some(inner) = it.select() else {
+        return;
+    };
+    if select_has_with(&inner)
+        && let Some(with_clause) = it.with_clause()
+    {
+        acc.push(SyntaxError::new(
+            "multiple `with` clauses are not allowed",
+            with_clause.syntax().text_range(),
+        ));
+    }
+    let inner = select_options(&inner);
+    for clause in it.tail_clauses() {
+        let (repeated, message) = match &clause {
+            ast::SelectTailClause::OrderByClause(_) => (
+                inner.order_by,
+                "multiple `order by` clauses are not allowed",
+            ),
+            ast::SelectTailClause::LimitClause(_) | ast::SelectTailClause::FetchClause(_) => {
+                (inner.limit, "multiple `limit` clauses are not allowed")
+            }
+            ast::SelectTailClause::OffsetClause(_) => {
+                (inner.offset, "multiple `offset` clauses are not allowed")
+            }
+            ast::SelectTailClause::LockingClause(_) => continue,
+        };
+        if repeated {
+            acc.push(SyntaxError::new(message, clause.syntax().text_range()));
+        }
     }
 }
 
