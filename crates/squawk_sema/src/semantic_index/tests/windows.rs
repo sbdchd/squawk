@@ -385,3 +385,18 @@ select count(*) over (order by a range '1' preceding) from t;
        ╰╴                                           ━━━━━━━
     ");
 }
+
+#[test]
+fn partition_by_hash_only_type() {
+    assert_snapshot!(check("
+create table t (a xid);
+select row_number() over (partition by a) from t;
+"), @"
+    error: cannot partition by type `xid`
+      ╭▸ 
+    3 │ select row_number() over (partition by a) from t;
+      │                                        ━
+      │
+      ╰ note: type `xid` has no ordering operator
+    ");
+}

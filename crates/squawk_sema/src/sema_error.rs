@@ -157,10 +157,8 @@ pub(crate) enum OpClause {
 impl OpClause {
     pub(crate) fn need(self) -> OpNeed {
         match self {
-            OpClause::GroupBy | OpClause::Distinct | OpClause::PartitionBy | OpClause::SetOp(_) => {
-                OpNeed::Equality
-            }
-            OpClause::OrderBy => OpNeed::Ordering,
+            OpClause::GroupBy | OpClause::Distinct | OpClause::SetOp(_) => OpNeed::Equality,
+            OpClause::OrderBy | OpClause::PartitionBy => OpNeed::Ordering,
             OpClause::RecursiveUnion => OpNeed::Hashing,
         }
     }

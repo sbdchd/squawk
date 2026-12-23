@@ -470,7 +470,7 @@ select (b, b) from t order by 1;
     22 │ select count(*) over (partition by a) from t;
        │                                    ━
        │
-       ╰ note: type `json` has no equality operator
+       ╰ note: type `json` has no ordering operator
     error: cannot order by type `json`
        ╭▸ 
     23 │ select count(*) over (order by a) from t;
