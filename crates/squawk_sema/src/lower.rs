@@ -17557,6 +17557,7 @@ impl Lowerer {
             .as_ref()
             .and_then(|select_clause| select_clause.target_list())
             .map(|list| list.syntax().text_range());
+        let calls = self.calls.checkpoint();
         let columns = self.lower_target_list(
             id,
             parts
@@ -17631,8 +17632,12 @@ impl Lowerer {
             self.lower_condition(ConditionKind::Having, &expr);
         }
         for clause in parts.tail_clauses {
+            if let ast::SelectTailClause::LockingClause(_) = clause {
+                self.record_call_locking_conflict(id, calls);
+            }
             self.lower_tail_clause(clause, id, &columns);
         }
+        self.record_call_locking_conflict(id, calls);
 
         self.scopes.pop();
         self.ctes.truncate(mark);
@@ -29989,6 +29994,25 @@ impl Lowerer {
             });
         }
         false
+    }
+
+    fn record_call_locking_conflict(&mut self, query: QueryId, calls: CallsCheckpoint) {
+        if self.locking_conflicts.contains_key(&query) {
+            return;
+        }
+        let depth = self.scopes.depth();
+        let calls = self.calls.since(calls);
+        let conflict = if let Some(kind) = calls.output_aggregate(depth) {
+            match kind {
+                AggregateCallKind::Aggregate => LockingConflict::Aggregate,
+                AggregateCallKind::Window => LockingConflict::Window,
+            }
+        } else if calls.set_returning_at(depth).next().is_some() {
+            LockingConflict::SetReturning
+        } else {
+            return;
+        };
+        self.locking_conflicts.insert(query, conflict);
     }
 
     fn check_compound_branch_locking(

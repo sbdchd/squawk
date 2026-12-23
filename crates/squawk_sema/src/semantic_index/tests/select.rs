@@ -1191,6 +1191,62 @@ select a from t union select 1 for read only;
 }
 
 #[test]
+fn locking_clause_function_conflict() {
+    assert_snapshot!(check("
+create table t (a int);
+
+select count(*) from t for update;
+
+select row_number() over () from t for share;
+
+select generate_series(1, 2) from t for update;
+
+select a from t order by row_number() over () for update;
+
+select * from (select count(*) from t) x for update;
+
+select * from (select generate_series(1, 2) g from t) x for update;
+
+select a, (select count(*) from t) from t for update;
+
+select * from t, generate_series(1, 2) g for update of t;
+
+select a from t where a in (select generate_series(1, 2)) for update;
+
+select count(*) from t for read only;
+"), @"
+    error: `for update` cannot be used with aggregate functions
+      ╭▸ 
+    4 │ select count(*) from t for update;
+      ╰╴                           ━━━━━━
+    error: `for share` cannot be used with window functions
+      ╭▸ 
+    6 │ select row_number() over () from t for share;
+      ╰╴                                       ━━━━━
+    error: `for update` cannot be used with set-returning functions
+      ╭▸ 
+    8 │ select generate_series(1, 2) from t for update;
+      ╰╴                                        ━━━━━━
+    error: `for update` cannot be used with window functions
+       ╭▸ 
+    10 │ select a from t order by row_number() over () for update;
+       ╰╴                                                  ━━━━━━
+    error: `for update` cannot be used with aggregate functions
+       ╭▸ 
+    12 │ select * from (select count(*) from t) x for update;
+       │                                              ━━━━━━
+       │
+       ╰ note: the lock also applies to subqueries in `from`
+    error: `for update` cannot be used with set-returning functions
+       ╭▸ 
+    14 │ select * from (select generate_series(1, 2) g from t) x for update;
+       │                                                             ━━━━━━
+       │
+       ╰ note: the lock also applies to subqueries in `from`
+    ");
+}
+
+#[test]
 fn locking_clause_conflict_in_subquery() {
     assert_snapshot!(check("
 create table t (a int);

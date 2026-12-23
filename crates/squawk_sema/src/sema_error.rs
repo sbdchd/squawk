@@ -1656,6 +1656,9 @@ pub(crate) enum LockingConflict {
     Distinct,
     GroupBy,
     Having,
+    Aggregate,
+    Window,
+    SetReturning,
 }
 
 impl LockingConflict {
@@ -1667,6 +1670,9 @@ impl LockingConflict {
             LockingConflict::Distinct => "`distinct`",
             LockingConflict::GroupBy => "`group by`",
             LockingConflict::Having => "`having`",
+            LockingConflict::Aggregate => "aggregate functions",
+            LockingConflict::Window => "window functions",
+            LockingConflict::SetReturning => "set-returning functions",
         }
     }
 }
