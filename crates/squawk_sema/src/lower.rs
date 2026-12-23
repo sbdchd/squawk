@@ -18823,8 +18823,13 @@ impl Lowerer {
             && !self.types().is_pseudo(source)
             && self.ty_columns(source).is_none();
         let coercion = self.types().coercion(source, target, context);
+        let anyarray_value = !self.in_polymorphic_body()
+            && self
+                .types()
+                .rejects_anyarray_value_cast(source, target, context);
         if coercion == Coercion::No
             || scalar_to_record
+            || anyarray_value
             || self.types().rejects_polymorphic_cast(source, target)
         {
             let error = SemaError::CannotCast {

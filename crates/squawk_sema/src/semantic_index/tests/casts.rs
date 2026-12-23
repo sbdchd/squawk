@@ -916,3 +916,17 @@ select cast('1' as pg_catalog.unknown) + 1;
 select null::unknown + 1;
 "), @"no diagnostics");
 }
+
+#[test]
+fn anyarray_value_cast() {
+    assert_snapshot!(check("
+select most_common_vals::text[] from pg_stats;
+
+select most_common_vals::text from pg_stats;
+"), @"
+    error: cannot cast type `anyarray` to type `text[]`
+      ╭▸ 
+    2 │ select most_common_vals::text[] from pg_stats;
+      ╰╴       ━━━━━━━━━━━━━━━━━━━━━━━━
+    ");
+}

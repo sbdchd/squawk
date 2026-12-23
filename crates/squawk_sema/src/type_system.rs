@@ -1352,6 +1352,29 @@ impl<'a> TypeSystem<'a> {
         }
     }
 
+    pub(crate) fn rejects_anyarray_value_cast(
+        &self,
+        source: Ty,
+        target: Ty,
+        context: CastContext,
+    ) -> bool {
+        if self.pseudo(source) != Some(Pseudo::AnyArray) || source == target {
+            return false;
+        }
+        let Some(target) = self.index.base_type(target) else {
+            return false;
+        };
+        if self.is_pseudo(target) {
+            return false;
+        }
+        match context {
+            CastContext::Implicit => true,
+            CastContext::Assignment | CastContext::Explicit => {
+                self.category(target) != Some(Category::String)
+            }
+        }
+    }
+
     pub(crate) fn function_style_cast(&self, source: Ty, target: Ty) -> Coercion {
         if self.is_pseudo(source) || self.is_pseudo(target) {
             return Coercion::No;
