@@ -414,6 +414,7 @@ pub(crate) enum SemaError {
         name: Name,
         over_at: Option<TextSize>,
     },
+    OuterAggregateDirectArgs,
     MisplacedGrouping {
         context: ExprContext,
     },
@@ -2172,7 +2173,8 @@ impl SemaError {
             SemaError::NestedAggregate
             | SemaError::AggregateContainsWindow
             | SemaError::MisplacedAggregate { .. }
-            | SemaError::MisplacedGrouping { .. } => DiagnosticKind::GroupingError,
+            | SemaError::MisplacedGrouping { .. }
+            | SemaError::OuterAggregateDirectArgs => DiagnosticKind::GroupingError,
             SemaError::MisplacedSetReturningFunction { .. }
             | SemaError::SetReturningFunctionIn { .. }
             | SemaError::SetReturningFunctionNotTopLevel => DiagnosticKind::FeatureNotSupported,
@@ -3953,6 +3955,9 @@ impl fmt::Display for ErrorMessage<'_> {
             SemaError::MisplacedAggregate { context } => {
                 write!(f, "aggregates are not allowed in {}", context.label())
             }
+            SemaError::OuterAggregateDirectArgs => f.write_str(
+                "direct arguments of an outer-level aggregate cannot reference the inner query",
+            ),
             SemaError::MisplacedGrouping { context } => {
                 write!(f, "`grouping` is not allowed in {}", context.label())
             }

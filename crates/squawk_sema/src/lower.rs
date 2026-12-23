@@ -32570,7 +32570,11 @@ impl Lowerer {
         } else {
             return;
         };
-        self.check_aggregate(call.syntax(), kind, refs, calls);
+        let direct_args = call
+            .within_clause()
+            .and(call.arg_list())
+            .map(|list| list.syntax().text_range());
+        self.check_aggregate(call.syntax(), kind, refs, calls, direct_args);
     }
 
     fn check_window_without_over(
@@ -32611,7 +32615,7 @@ impl Lowerer {
             );
         }
         if aggregate {
-            self.check_aggregate(node, AggregateCallKind::Aggregate, refs, calls);
+            self.check_aggregate(node, AggregateCallKind::Aggregate, refs, calls, None);
         }
     }
 
@@ -32621,15 +32625,23 @@ impl Lowerer {
         kind: AggregateCallKind,
         refs: RefId,
         calls: CallsCheckpoint,
+        direct_args: Option<TextRange>,
     ) {
         let owner = match kind {
-            AggregateCallKind::Aggregate => self.aggregate_owner(refs),
+            AggregateCallKind::Aggregate => self.aggregate_owner(refs, direct_args),
             AggregateCallKind::Window => AggregateOwner {
                 depth: self.scopes.depth(),
                 certainty: Certainty::Certain,
             },
         };
         let depth = owner.depth;
+        if depth != self.scopes.depth()
+            && let Some(direct_args) = direct_args
+            && self.references_local_source(refs, direct_args)
+        {
+            self.push_error(node, SemaError::OuterAggregateDirectArgs);
+            return;
+        }
         if depth != self.scopes.depth() {
             self.calls.outer_aggregates.push(depth);
             if owner.certainty == Certainty::Uncertain {
@@ -32679,7 +32691,24 @@ impl Lowerer {
             .push(AggregateCall { kind, depth, ptr });
     }
 
-    fn aggregate_owner(&self, refs: RefId) -> AggregateOwner {
+    fn references_local_source(&self, refs: RefId, range: TextRange) -> bool {
+        let Some(scope) = self.scopes.current() else {
+            return false;
+        };
+        let sources = &self.index.queries[scope.query].sources;
+        self.index.references.range_from(refs).iter().any(|id| {
+            let reference = &self.index.references[id];
+            reference.scope == Some(scope.scope)
+                && reference.range.file_id == self.file_id
+                && range.contains_range(reference.range.value)
+                && reference
+                    .resolution
+                    .source()
+                    .is_some_and(|source| sources.contains(&source))
+        })
+    }
+
+    fn aggregate_owner(&self, refs: RefId, direct_args: Option<TextRange>) -> AggregateOwner {
         let depth = self.scopes.depth();
         let own = AggregateOwner {
             depth,
@@ -32694,6 +32723,12 @@ impl Lowerer {
         for id in self.index.references.range_from(refs) {
             let reference = &self.index.references[id];
             if reference.scope != Some(scope.scope) {
+                continue;
+            }
+            if direct_args.is_some_and(|range| {
+                reference.range.file_id == self.file_id
+                    && range.contains_range(reference.range.value)
+            }) {
                 continue;
             }
             let outer = match reference.resolution {

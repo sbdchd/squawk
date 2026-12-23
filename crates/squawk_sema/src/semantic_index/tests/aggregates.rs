@@ -1185,3 +1185,20 @@ select count(distinct 1);
       ╰ note: type `xid` has no ordering operator
     ");
 }
+
+#[test]
+fn outer_level_aggregate_direct_args() {
+    assert_snapshot!(check("
+create table t (a int);
+create table u (b int);
+
+select (select percentile_cont(u.b) within group (order by t.a) from u) from t;
+
+select (select percentile_cont(0.5) within group (order by t.a) from u) from t;
+"), @"
+    error: direct arguments of an outer-level aggregate cannot reference the inner query
+      ╭▸ 
+    5 │ select (select percentile_cont(u.b) within group (order by t.a) from u) from t;
+      ╰╴               ━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━
+    ");
+}
