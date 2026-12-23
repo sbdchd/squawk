@@ -28188,6 +28188,14 @@ impl Lowerer {
         };
         let found = self.operator_result_type(operator, left_arg, right_arg);
         self.check_comparison_at(Comparison::Using, range, left, right, found);
+        if self.types().resolve_common_type(left, right) == CommonTypeResult::Mismatch {
+            let error = SemaError::CommonTypeMismatch {
+                source: MismatchSource::Using,
+                left: self.index.ty_name(left),
+                right: self.index.ty_name(right),
+            };
+            self.push_error_at(range, error);
+        }
     }
 
     fn merge_inputs_column(&mut self, MergeInputs { left, right }: MergeInputs) -> ColumnId {

@@ -481,6 +481,12 @@ select 1 from t join p using (a);
        │
        ├ note: expected `bool`, found `int4`
        ╰ note: `using` compares the joined columns using `=`
+    error: mismatched types in `using`
+       ╭▸ 
+    12 │ select 1 from t join p using (a);
+       │                               ━
+       │
+       ╰ note: expected `int4`, found `text`
     ");
 }
 

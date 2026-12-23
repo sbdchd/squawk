@@ -552,3 +552,37 @@ select * from t natural join v;
        ╰ help: consider adding explicit type casts
     ");
 }
+
+#[test]
+fn join_using_common_type() {
+    assert_snapshot!(check(r#"
+create table t (
+  a text,
+  b int,
+  c varchar(3)
+);
+create table u (
+  a "char",
+  b bigint,
+  c text
+);
+
+select * from t join u using (a);
+select * from t natural join u;
+
+select * from t join u using (b, c);
+"#), @"
+    error: mismatched types in `using`
+       ╭▸ 
+    13 │ select * from t join u using (a);
+       │                               ━
+       │
+       ╰ note: expected `text`, found `char`
+    error: mismatched types in `using`
+       ╭▸ 
+    14 │ select * from t natural join u;
+       │                 ━━━━━━━
+       │
+       ╰ note: expected `text`, found `char`
+    ");
+}
