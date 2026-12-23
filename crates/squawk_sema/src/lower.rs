@@ -30076,7 +30076,21 @@ impl Lowerer {
                 .get(&source)
                 .or_else(|| self.row_sources.get(&source))
                 .copied()
-                .or_else(|| self.index.source_type(source)),
+                .or_else(|| self.index.source_type(source))
+                .or_else(|| match self.index.sources[source].kind {
+                    SourceKind::Subquery(_) => self.builtin_types.record(),
+                    SourceKind::Cte(_)
+                    | SourceKind::Table(_)
+                    | SourceKind::External
+                    | SourceKind::Function(_)
+                    | SourceKind::Join
+                    | SourceKind::UsingAlias
+                    | SourceKind::Returning(_)
+                    | SourceKind::Excluded(_)
+                    | SourceKind::RuleRelation(_)
+                    | SourceKind::ElementVariable
+                    | SourceKind::Other => None,
+                }),
             Resolution::Param(param) => self.index.params[param].ty,
             Resolution::Cte(_)
             | Resolution::Table(_)

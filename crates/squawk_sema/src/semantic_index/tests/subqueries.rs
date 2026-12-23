@@ -258,15 +258,37 @@ select * from t where a = any((select array[1]));
 #[test]
 fn quantified_anyarray_value() {
     assert_snapshot!(check("
-select * from pg_stats where 'x' = any (most_common_vals);
+select * from pg_stats where 'x' = any(most_common_vals);
 
-create function f(a anyelement, b anyarray) returns bool language sql as 'select a = any (b)';
+create function f(a anyelement, b anyarray) returns bool
+  language sql
+  as 'select a = any (b)';
 "), @"
     error: mismatched types for argument of `any`
       ╭▸ 
-    2 │ select * from pg_stats where 'x' = any (most_common_vals);
-      │                                         ━━━━━━━━━━━━━━━━
+    2 │ select * from pg_stats where 'x' = any(most_common_vals);
+      │                                        ━━━━━━━━━━━━━━━━
       │
       ╰ note: expected an array, found `anyarray`
+    ");
+}
+
+#[test]
+fn subquery_whole_row_reference() {
+    assert_snapshot!(check("
+select s + 1 from (select 1 as a) s;
+
+select (s).a + 1, row_to_json(s), s = s, s is null, s::text from (select 1 as a) s;
+
+select count(s), array_agg(s) from (select 1 as a) s;
+
+select s from (select 1 as a) s order by s;
+"), @"
+    error: cannot find operator `record + int4`
+      ╭▸ 
+    2 │ select s + 1 from (select 1 as a) s;
+      │          ━
+      │
+      ╰ help: consider adding explicit type casts
     ");
 }

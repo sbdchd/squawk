@@ -306,9 +306,14 @@ pub(crate) struct BuiltinTypes {
     anyelement: Option<TypeId>,
     anycompatible: Option<TypeId>,
     text: Option<TypeId>,
+    record: Option<TypeId>,
 }
 
 impl BuiltinTypes {
+    pub(crate) fn record(self) -> Option<Ty> {
+        self.record.map(Ty::Type)
+    }
+
     pub(crate) fn new(index: &mut IndexData, pg_catalog: Name) -> BuiltinTypes {
         let mut find = |name: &str| {
             let name = index.names.intern(name);
@@ -318,6 +323,7 @@ impl BuiltinTypes {
             anyelement: find("anyelement"),
             anycompatible: find("anycompatible"),
             text: find("text"),
+            record: find("record"),
         }
     }
 }
