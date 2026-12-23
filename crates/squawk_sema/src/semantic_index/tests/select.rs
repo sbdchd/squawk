@@ -999,14 +999,36 @@ table t for update of t;
 values (1) for update of t;
 select union select for no key update of f;
 "), @"
-    error: table `t` is not in the `from` clause
+    error: `for update` cannot be applied to `values`
       ╭▸ 
     4 │ values (1) for update of t;
-      ╰╴                         ━
+      ╰╴               ━━━━━━
     error: table `f` is not in the `from` clause
       ╭▸ 
     5 │ select union select for no key update of f;
       ╰╴                                         ━
+    ");
+}
+
+#[test]
+fn locking_clause_values() {
+    assert_snapshot!(check("
+values (1) for update;
+
+(values (1)) for share;
+
+values (1) for read only;
+
+select * from (values (1)) v for update;
+"), @"
+    error: `for update` cannot be applied to `values`
+      ╭▸ 
+    2 │ values (1) for update;
+      ╰╴               ━━━━━━
+    error: `for share` cannot be applied to `values`
+      ╭▸ 
+    4 │ (values (1)) for share;
+      ╰╴                 ━━━━━
     ");
 }
 

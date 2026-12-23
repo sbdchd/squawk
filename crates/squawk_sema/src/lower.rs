@@ -29912,6 +29912,17 @@ impl Lowerer {
                 }
             }
             ast::SelectTailClause::LockingClause(locking) => {
+                if self.index.queries[query].kind == QueryKind::Values
+                    && let Some(node) = locking.lock_strength()
+                    && let Some(strength) = lock_strength(&node)
+                {
+                    let error = SemaError::LockingUnsupportedSource {
+                        strength,
+                        source: LockedSource::Values,
+                    };
+                    self.push_error(node.syntax(), error);
+                    return;
+                }
                 let end = self.index.queries[query].next_position();
                 self.lower_locking_clause(&locking, query, end);
             }

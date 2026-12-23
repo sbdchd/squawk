@@ -1645,6 +1645,7 @@ pub(crate) enum LockedSource {
     Join,
     Function,
     Cte,
+    Values,
     NullableSide,
 }
 
@@ -1671,6 +1672,7 @@ impl LockedSource {
             LockedSource::Join => "a join",
             LockedSource::Function => "a function",
             LockedSource::Cte => "a `with` query",
+            LockedSource::Values => "`values`",
             LockedSource::NullableSide => "the nullable side of an outer join",
         }
     }
