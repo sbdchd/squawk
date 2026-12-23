@@ -23348,6 +23348,18 @@ impl Lowerer {
                             (None, _) => dependents.push(TypeDependentKind::expr(expr.clone())),
                         }
                     }
+                    if let ast::Expr::NameRef(name_ref) = &expr
+                        && let Some(name) = self.name_ref_name(name_ref)
+                        && matches!(self.resolve_name(name).resolution, Resolution::Source(_))
+                    {
+                        self.add_ref_from(
+                            name,
+                            name_ref.syntax(),
+                            Resolution::Unresolved,
+                            RefSource::Column,
+                        );
+                        continue;
+                    }
                     let ty = self.lower_expr_in(ExprContext::IndexExpression, &expr);
                     if is_key
                         && op_class.is_none()

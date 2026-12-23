@@ -750,15 +750,48 @@ drop index t_pkey;
 #[test]
 fn gin_array_element_type() {
     assert_snapshot!(check("
-create table t (a json[], b int[]);
+create table t (
+  a json[],
+  b int[]
+);
 create index on t using gin (a);
 create index on t using gin (b);
 "), @"
     error: cannot use type `json[]` in a `gin` index
       ╭▸ 
-    3 │ create index on t using gin (a);
+    6 │ create index on t using gin (a);
       │                              ━
       │
       ╰ note: type `json` has no ordering operator
+    ");
+}
+
+#[test]
+fn key_column_named_like_table() {
+    assert_snapshot!(check("
+create table t (a int);
+create index on t (t);
+create index on t (a) include (t);
+"), @"
+    error: cannot find column `t`
+      ╭▸ 
+    3 │ create index on t (t);
+      │                    ━
+      ╰╴
+    help: a column with a similar name exists
+      ╭╴
+    3 - create index on t (t);
+    3 + create index on t (a);
+      ╰╴
+    error: cannot find column `t`
+      ╭▸ 
+    4 │ create index on t (a) include (t);
+      │                                ━
+      ╰╴
+    help: a column with a similar name exists
+      ╭╴
+    4 - create index on t (a) include (t);
+    4 + create index on t (a) include (a);
+      ╰╴
     ");
 }
