@@ -20132,19 +20132,17 @@ impl Lowerer {
         ty
     }
 
-    fn check_tablesample_arg_type(
+    fn check_keyword_arg(
         &mut self,
         keyword: ArgKeyword,
         expr: &ast::Expr,
         found: Option<Ty>,
         expected: BuiltinTy,
+        context: CastContext,
     ) {
         if let ArgType::Known(found) = expr_arg_type(Some(expr), found)
             && let Some(expected) = self.builtin_ty(expected)
-            && self
-                .types()
-                .coercion(found, expected, CastContext::Assignment)
-                == Coercion::No
+            && self.types().coercion(found, expected, context) == Coercion::No
         {
             let error = SemaError::KeywordArgTypeMismatch {
                 keyword,
@@ -20170,7 +20168,13 @@ impl Lowerer {
             .and_then(|repeatable| repeatable.expr())
         {
             let ty = self.lower_tablesample_arg(&expr);
-            self.check_tablesample_arg_type(ArgKeyword::Repeatable, &expr, ty, BuiltinTy::Float8);
+            self.check_keyword_arg(
+                ArgKeyword::Repeatable,
+                &expr,
+                ty,
+                BuiltinTy::Float8,
+                CastContext::Assignment,
+            );
             self.check_unknown_literal_expr(LiteralTarget::Float(FloatType::Float8), &expr);
         }
         let (schema, name_ref) = match call.expr() {
@@ -20222,11 +20226,12 @@ impl Lowerer {
                 .filter_map(|arg| arg.func_arg_expr().and_then(|expr| expr.expr()))
                 .zip(arg_tys)
             {
-                self.check_tablesample_arg_type(
+                self.check_keyword_arg(
                     ArgKeyword::Tablesample,
                     &expr,
                     ty,
                     BuiltinTy::Float4,
+                    CastContext::Assignment,
                 );
                 self.check_unknown_literal_expr(LiteralTarget::Float(FloatType::Float4), &expr);
             }
@@ -26068,20 +26073,7 @@ impl Lowerer {
                 continue;
             };
             let ty = self.lower_expr(&expr);
-            if let ArgType::Known(found) = expr_arg_type(Some(&expr), ty)
-                && let Some(expected) = self.builtin_ty(target)
-                && self
-                    .types()
-                    .coercion(found, expected, CastContext::Explicit)
-                    == Coercion::No
-            {
-                let error = SemaError::KeywordArgTypeMismatch {
-                    keyword,
-                    expected: self.index.ty_name(expected),
-                    found: self.index.ty_name(found),
-                };
-                self.push_error(expr.syntax(), error);
-            }
+            self.check_keyword_arg(keyword, &expr, ty, target, CastContext::Explicit);
         }
     }
 
@@ -31743,17 +31735,13 @@ impl Lowerer {
             }
             return;
         }
-        if let Some(found) = found
-            && let Some(bool) = self.builtin_ty(BuiltinTy::Bool)
-            && self.types().coercion(found, bool, CastContext::Assignment) == Coercion::No
-        {
-            let error = SemaError::KeywordArgTypeMismatch {
-                keyword: ArgKeyword::Condition(condition),
-                expected: self.index.ty_name(bool),
-                found: self.index.ty_name(found),
-            };
-            self.push_error(expr.syntax(), error);
-        }
+        self.check_keyword_arg(
+            ArgKeyword::Condition(condition),
+            expr,
+            found,
+            BuiltinTy::Bool,
+            CastContext::Assignment,
+        );
     }
 
     fn lower_call_args(&mut self, arg_list: Option<ast::ArgList>) -> CallArgs {
