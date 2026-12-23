@@ -2350,3 +2350,11 @@ select format('%s', variadic 1);
       ╰ note: expected an array, found `int4`
     ");
 }
+
+#[test]
+fn drop_routine_with_out_arguments() {
+    assert_snapshot!(check("
+create function f(a int, out b text) language sql as 'select ''x''';
+drop routine f(int, text);
+"), @"no diagnostics");
+}

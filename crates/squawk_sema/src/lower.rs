@@ -12044,15 +12044,17 @@ impl Lowerer {
         param_list: &ast::ParamList,
         arg_types: &[Option<Ty>],
     ) -> Option<FunctionId> {
-        match kind {
-            RoutineKind::Procedure | RoutineKind::Routine => {}
+        let any_kind = match kind {
+            RoutineKind::Procedure => false,
+            RoutineKind::Routine => true,
             RoutineKind::Function | RoutineKind::Aggregate => return None,
-        }
+        };
         if param_list.params().any(|param| param.mode().is_some()) {
             return None;
         }
         self.find_function_by(schema, name, |function| {
-            function.kind == FunctionKind::Procedure && self.has_all_arg_types(function, arg_types)
+            (any_kind || function.kind == FunctionKind::Procedure)
+                && self.has_all_arg_types(function, arg_types)
         })
     }
 
