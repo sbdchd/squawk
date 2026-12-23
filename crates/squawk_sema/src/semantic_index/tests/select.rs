@@ -1387,7 +1387,10 @@ update t set (a, b) = row(((row(1, 'x')::t).*));
 #[test]
 fn misplaced_nested_row_expansion() {
     assert_snapshot!(check("
-create type c as (x int, y text);
+create type c as (
+  x int,
+  y text
+);
 create table t (a c);
 
 select concat((t).a.*) from t;
@@ -1396,7 +1399,20 @@ select (t).a.* from t;
 "), @"
     error: row expansion with `.*` is not allowed here
       ╭▸ 
-    5 │ select concat((t).a.*) from t;
+    8 │ select concat((t).a.*) from t;
       ╰╴              ━━━━━━━
+    ");
+}
+
+#[test]
+fn qualified_special_keyword() {
+    assert_snapshot!(check("
+create table t (a int);
+select t.current_date from t;
+"), @"
+    error: cannot find column `t.current_date`
+      ╭▸ 
+    3 │ select t.current_date from t;
+      ╰╴         ━━━━━━━━━━━━
     ");
 }

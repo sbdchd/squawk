@@ -34244,7 +34244,7 @@ impl Lowerer {
             return None;
         };
         let qualifier_name = self.name_ref_name(&qualifier)?;
-        let field_name = self.name_ref_name(&field)?;
+        let field_name = self.field_name(&field)?;
         if qualifier_name != self.index.functions[function].name
             || self.resolve_source(qualifier_name).is_some()
         {
@@ -34349,7 +34349,7 @@ impl Lowerer {
             FieldBase::Source(Some(source)) => source,
             FieldBase::Source(None) => {
                 let field = field_expr.field()?;
-                let name = self.name_ref_name(&field)?;
+                let name = self.field_name(&field)?;
                 self.add_ref(
                     name,
                     ReferenceKind::Column,
@@ -34360,7 +34360,7 @@ impl Lowerer {
             }
             FieldBase::Scalar(ty) => {
                 let field = field_expr.field()?;
-                let column = self.name_ref_name(&field)?;
+                let column = self.field_name(&field)?;
                 if let Some(function) = self.find_field_function(ty, column) {
                     return self.add_field_function_ref(column, &field, function);
                 }
@@ -34383,7 +34383,7 @@ impl Lowerer {
             }
             FieldBase::UnknownLiteral(ty) => {
                 let field = field_expr.field()?;
-                let column = self.name_ref_name(&field)?;
+                let column = self.field_name(&field)?;
                 let args = [CallArg::positional(ArgType::UnknownLiteral)];
                 if let Some(cast) = self.function_style_cast(None, column, &args) {
                     return Some(self.add_field_cast_ref(column, &field, cast));
@@ -34414,7 +34414,7 @@ impl Lowerer {
                     return self.add_record_field_ref(ty, None, &field);
                 }
                 if let Some(ty) = ty
-                    && let Some(name) = self.name_ref_name(&field)
+                    && let Some(name) = self.field_name(&field)
                     && self
                         .ty_columns(ty)
                         .is_some_and(|columns| self.find_column_in(columns.range, name).is_none())
@@ -34446,7 +34446,7 @@ impl Lowerer {
             }
         };
         let field = field_expr.field()?;
-        let name = self.name_ref_name(&field)?;
+        let name = self.field_name(&field)?;
         let (kind, resolution) = match self.find_source_column(source, name) {
             Some(_)
                 if self.has_duplicate_column(self.index.sources[source].columns.range, name) =>
@@ -35172,6 +35172,14 @@ impl Lowerer {
             }),
             None => ColumnLookup::Ambiguous,
         }
+    }
+
+    fn field_name(&mut self, name_ref: &ast::NameRef) -> Option<Name> {
+        let text = name_ref.text();
+        if text.is_empty() {
+            return None;
+        }
+        Some(self.intern(&text))
     }
 
     fn name_ref_name(&mut self, name_ref: &ast::NameRef) -> Option<Name> {
