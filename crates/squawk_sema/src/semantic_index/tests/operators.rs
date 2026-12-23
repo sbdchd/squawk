@@ -632,3 +632,20 @@ select a similar to a from t;
        ╰ note: expected `text`, found `int4`
     ");
 }
+
+#[test]
+fn nullif_equality_operator_result_type() {
+    assert_snapshot!(check("
+create function f(json, json) returns int language sql as 'select 1';
+create operator = (leftarg = json, rightarg = json, function = f);
+select nullif('1'::json, '1'::json);
+"), @"
+    error: mismatched types for result of operator `json = json`
+      ╭▸ 
+    4 │ select nullif('1'::json, '1'::json);
+      │        ━━━━━━━━━━━━━━━━━━━━━━━━━━━━
+      │
+      ├ note: expected `bool`, found `int4`
+      ╰ note: `nullif` compares its arguments using `=`
+    ");
+}

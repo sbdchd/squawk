@@ -1213,12 +1213,13 @@ pub(crate) enum Comparison {
     In,
     NotIn,
     Using,
+    Nullif,
 }
 
 impl Comparison {
     pub(crate) fn operator(self) -> &'static str {
         match self {
-            Comparison::In | Comparison::Using => "=",
+            Comparison::In | Comparison::Using | Comparison::Nullif => "=",
             Comparison::NotIn => "<>",
         }
     }
@@ -1228,6 +1229,7 @@ impl Comparison {
             Comparison::In => "`in` compares each element using `=`",
             Comparison::NotIn => "`not in` compares each element using `<>`",
             Comparison::Using => "`using` compares the joined columns using `=`",
+            Comparison::Nullif => "`nullif` compares its arguments using `=`",
         }
     }
 }

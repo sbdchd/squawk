@@ -26006,6 +26006,7 @@ impl Lowerer {
                 if let Some(ty) = ty {
                     self.check_nullif_literals(call, args, ty);
                 }
+                self.check_nullif_result(call, args);
                 ty
             }
             ast::FunctionLikeKeyword::Grouping => self.builtin_ty(BuiltinTy::Int4),
@@ -26101,6 +26102,33 @@ impl Lowerer {
             let target = self.comparison_literal_ty(declared, ty);
             self.check_unknown_literal_as(&expr, target);
         }
+    }
+
+    fn check_nullif_result(&mut self, call: &ast::CallExpr, args: &[CallArg]) {
+        let [left, right] = args else {
+            return;
+        };
+        let Some(operator) = self.nullif_operator(args) else {
+            return;
+        };
+        let operand_ty = |arg: &CallArg, declared: Operand| match (arg.ty, declared) {
+            (ArgType::Known(ty), _)
+            | (ArgType::UnknownLiteral | ArgType::Untyped, Operand::Ty(ty)) => Some(ty),
+            (ArgType::UnknownLiteral | ArgType::Untyped, Operand::None | Operand::Unknown) => None,
+        };
+        let Operator {
+            left: declared_left,
+            right: declared_right,
+            ..
+        } = self.index.operators[operator];
+        let (Some(left_ty), Some(right_ty)) = (
+            operand_ty(left, declared_left),
+            operand_ty(right, declared_right),
+        ) else {
+            return;
+        };
+        let found = self.operator_result_type(operator, Some(left.ty), Some(right.ty));
+        self.check_comparison(Comparison::Nullif, call.syntax(), left_ty, right_ty, found);
     }
 
     fn nullif_operator(&self, args: &[CallArg]) -> Option<OperatorId> {
