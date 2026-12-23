@@ -14631,10 +14631,8 @@ impl Lowerer {
         if self.file_id == FileId::Builtins.into() {
             return ColumnCollation::Unknown;
         }
-        if let Ty::Type(id) | Ty::Array(ElementTy::Type(id)) = ty
-            && self.index.types[id].kind == TypeKind::Domain
-        {
-            return self.index.types[id].collation;
+        if let Some(domain) = self.domain_of(ty) {
+            return self.index.types[domain].collation;
         }
         let name = self.builtin_ty(BuiltinTy::Name);
         let collation = if name == Some(ty) || name.map(Ty::array) == Some(ty) {
@@ -28936,15 +28934,7 @@ impl Lowerer {
             ColumnCollation::Unknown => ColumnCollation::Unknown,
             ColumnCollation::NotCollatable => target,
             ColumnCollation::Known(_) => {
-                let is_domain = match ty {
-                    Ty::Type(id) | Ty::Array(ElementTy::Type(id)) => {
-                        self.index.types[id].kind == TypeKind::Domain
-                    }
-                    Ty::Table(_)
-                    | Ty::Cte(_)
-                    | Ty::Array(ElementTy::Table(_) | ElementTy::Cte(_)) => false,
-                };
-                if is_domain && source != target {
+                if self.domain_of(ty).is_some() && source != target {
                     ColumnCollation::Unknown
                 } else {
                     source
@@ -32997,6 +32987,15 @@ impl Lowerer {
 
     fn is_set_config(&self, function: FunctionId) -> bool {
         self.builtin_function_name(function) == Some("set_config")
+    }
+
+    fn domain_of(&self, ty: Ty) -> Option<TypeId> {
+        match ty {
+            Ty::Type(id) | Ty::Array(ElementTy::Type(id)) => {
+                (self.index.types[id].kind == TypeKind::Domain).then_some(id)
+            }
+            Ty::Table(_) | Ty::Cte(_) | Ty::Array(ElementTy::Table(_) | ElementTy::Cte(_)) => None,
+        }
     }
 
     fn builtin_type_name(&self, ty: TypeId) -> Option<&str> {
