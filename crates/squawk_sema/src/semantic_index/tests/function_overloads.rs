@@ -486,8 +486,25 @@ select xmlroot(x, version '1.0') from t;
 #[test]
 fn anyenum_rejects_untyped_argument() {
     assert_snapshot!(check("
-create function f(anyenum) returns int language sql as 'select 1';
-create function f(date) returns text language sql as 'select null';
+create function f(anyenum) returns int
+  language sql
+  as 'select 1';
+create function f(date) returns text
+  language sql
+  as 'select null';
 select f('2020-01-01') || 'x';
+"), @"no diagnostics");
+}
+
+#[test]
+fn national_string_literal_is_bpchar() {
+    assert_snapshot!(check("
+create function f(bpchar) returns int
+  language sql
+  as 'select 1';
+create function f(text) returns text
+  language sql
+  as 'select $1';
+select f(n'a') + 1;
 "), @"no diagnostics");
 }

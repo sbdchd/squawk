@@ -7,6 +7,7 @@ pub enum BuiltinTy {
     Any,
     Bit,
     Bool,
+    Bpchar,
     Bytea,
     Cstring,
     Date,
@@ -46,8 +47,8 @@ impl BuiltinTy {
             ast::LitKind::String(_)
             | ast::LitKind::DollarQuotedString(_)
             | ast::LitKind::EscString(_)
-            | ast::LitKind::NationalString(_)
             | ast::LitKind::UnicodeEscString(_) => BuiltinTy::Text,
+            ast::LitKind::NationalString(_) => BuiltinTy::Bpchar,
             ast::LitKind::BitString(_) | ast::LitKind::HexString(_) => BuiltinTy::Bit,
             ast::LitKind::True(_) | ast::LitKind::False(_) => BuiltinTy::Bool,
             ast::LitKind::Default(_)
@@ -64,6 +65,7 @@ impl BuiltinTy {
             BuiltinTy::Any => "any",
             BuiltinTy::Bit => "bit",
             BuiltinTy::Bool => "bool",
+            BuiltinTy::Bpchar => "bpchar",
             BuiltinTy::Bytea => "bytea",
             BuiltinTy::Cstring => "cstring",
             BuiltinTy::Date => "date",
