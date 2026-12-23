@@ -101,3 +101,22 @@ insert into u values ('1000', '1000');
       ╰ note: a field with precision 3 and scale 0 must round to an absolute value less than `10^3`
     ");
 }
+
+#[test]
+fn create_table_as_typed_literal_without_length() {
+    assert_snapshot!(check("
+create table t as
+  select char 'abc' as x, bit '101' as y, 'ab'::char as z;
+insert into t values ('abcdef', '1', 'a');
+select char 'abcd', bit '1010';
+
+insert into t values ('a', '1', 'ab');
+"), @"
+    error: value is too long for type `bpchar(1)`
+      ╭▸ 
+    7 │ insert into t values ('a', '1', 'ab');
+      │                                 ━━━━
+      │
+      ╰ note: the value has 2 characters
+    ");
+}

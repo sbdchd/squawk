@@ -14580,6 +14580,19 @@ impl Lowerer {
         }
     }
 
+    fn cast_type_modifier(&self, ty: Ty, cast: &ast::CastExpr) -> TypeModifier {
+        let Some(cast_ty) = cast.ty() else {
+            return TypeModifier::Unknown;
+        };
+        if cast.kind() == Some(ast::CastKind::TypeLiteral)
+            && let ast::Type::BitType(_) | ast::Type::CharacterType(_) = cast_ty
+            && cast_ty.arg_list().is_none()
+        {
+            return TypeModifier::Unspecified;
+        }
+        self.lower_type_modifier(ty, &cast_ty)
+    }
+
     fn column_type(
         &mut self,
         ty: Option<Ty>,
@@ -28694,9 +28707,7 @@ impl Lowerer {
                 if let Some(qualifier) = cast.interval_qualifier() {
                     return interval_qualifier_type_modifier(&qualifier);
                 }
-                cast.ty().map_or(TypeModifier::Unknown, |cast_ty| {
-                    self.lower_type_modifier(ty, &cast_ty)
-                })
+                self.cast_type_modifier(ty, &cast)
             }
             ast::Expr::Collate(collate) => collate.expr().map_or(TypeModifier::Unknown, |expr| {
                 self.expr_type_modifier(ty, &expr, refs)
@@ -29789,9 +29800,7 @@ impl Lowerer {
                         && !self.check_pseudo_type_input(ty, &literal)
                         && !self.check_anon_record_literal(&ast::Expr::Literal(literal.clone()), ty)
                     {
-                        let modifier = cast.ty().map_or(TypeModifier::Unknown, |cast_ty| {
-                            self.lower_type_modifier(ty, &cast_ty)
-                        });
+                        let modifier = self.cast_type_modifier(ty, cast);
                         self.check_unknown_literal(ty, modifier, &literal);
                         self.lower_reg_literal(ty, &literal);
                     } else if let Some(ast::Expr::TupleExpr(tuple)) =
