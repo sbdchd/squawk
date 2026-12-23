@@ -18721,14 +18721,7 @@ impl Lowerer {
     fn is_subarray(&self, ty: Ty) -> bool {
         match ty {
             Ty::Array(_) => true,
-            Ty::Type(id) => {
-                self.index.element_type(ty).is_some()
-                    && !(self.index.types[id].schema == self.known.pg_catalog
-                        && matches!(
-                            self.index.names.resolve(self.index.types[id].name),
-                            "int2vector" | "oidvector"
-                        ))
-            }
+            Ty::Type(_) => self.index.element_type(ty).is_some() && !self.types().is_vector(ty),
             Ty::Table(_) | Ty::Cte(_) => false,
         }
     }

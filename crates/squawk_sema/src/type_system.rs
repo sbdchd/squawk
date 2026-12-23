@@ -1397,7 +1397,7 @@ impl<'a> TypeSystem<'a> {
         {
             return CoercionPath::Function;
         }
-        if !matches!(self.builtin_name(target), Some("int2vector" | "oidvector"))
+        if !self.is_vector(target)
             && let (Some(source_element), Some(target_element)) = (
                 self.index.element_type(source),
                 self.index.element_type(target),
@@ -1513,10 +1513,7 @@ impl<'a> TypeSystem<'a> {
             return (self.index.casts[cast].context == CastContext::Implicit)
                 .then_some(Match::Implicit);
         }
-        if matches!(
-            self.builtin_name(param_base),
-            Some("int2vector" | "oidvector")
-        ) {
+        if self.is_vector(param_base) {
             return None;
         }
         let arg_element = self.index.element_type(arg_base)?;
@@ -2045,6 +2042,10 @@ impl<'a> TypeSystem<'a> {
             }
             Pseudo::Any | Pseudo::AnyElement | Pseudo::AnyCompatible | Pseudo::Record => false,
         }
+    }
+
+    pub(crate) fn is_vector(&self, ty: Ty) -> bool {
+        matches!(self.builtin_name(ty), Some("int2vector" | "oidvector"))
     }
 
     fn is_internal(&self, ty: Ty) -> bool {
