@@ -18823,6 +18823,28 @@ impl Lowerer {
         true
     }
 
+    fn is_record_value_to_composite(&self, expr: &ast::Expr, source: Ty, target: Ty) -> bool {
+        if !self.types().is_record(source) || self.types().is_record(target) {
+            return false;
+        }
+        if self.ty_columns(target).is_none() {
+            return false;
+        }
+        match expr.unparen() {
+            ast::Expr::NameRef(name_ref) => {
+                !self
+                    .index
+                    .names
+                    .lookup(&name_ref.text())
+                    .is_some_and(|name| {
+                        matches!(self.resolve_name(name).resolution, Resolution::Source(_))
+                    })
+            }
+            ast::Expr::FieldExpr(field_expr) => field_expr.star_token().is_none(),
+            _ => true,
+        }
+    }
+
     fn check_explicit_cast(&mut self, source: Ty, target: Ty, node: &SyntaxNode) {
         self.check_cast(source, target, node, CastContext::Explicit);
     }
@@ -29943,7 +29965,15 @@ impl Lowerer {
                         && let Some(target) = ty
                         && !is_unknown_expr(&expr)
                     {
-                        self.check_explicit_cast(source, target, cast.syntax());
+                        if self.is_record_value_to_composite(&expr, source, target) {
+                            let error = SemaError::CannotCast {
+                                source: self.index.ty_name(source),
+                                target: self.index.ty_name(target),
+                            };
+                            self.push_error(cast.syntax(), error);
+                        } else {
+                            self.check_explicit_cast(source, target, cast.syntax());
+                        }
                     }
                     if source.is_none()
                         && let Some(target) = ty
