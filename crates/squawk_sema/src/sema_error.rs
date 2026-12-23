@@ -428,6 +428,9 @@ pub(crate) enum SemaError {
     TooManySubscripts {
         found: usize,
     },
+    FixedLengthArraySlice {
+        ty: TyName,
+    },
     LockingUnsupportedSource {
         strength: LockStrength,
         source: LockedSource,
@@ -2105,6 +2108,7 @@ impl SemaError {
             SemaError::EmptyArrayType { .. } => DiagnosticKind::IndeterminateType,
             SemaError::SubArrayLengthMismatch { .. } => DiagnosticKind::InvalidLiteral,
             SemaError::TooManySubscripts { .. } => DiagnosticKind::ValueOutOfRange,
+            SemaError::FixedLengthArraySlice { .. } => DiagnosticKind::FeatureNotSupported,
             SemaError::MisplacedSubquery { .. }
             | SemaError::CheckOptionNotUpdatable { .. }
             | SemaError::UnnestColumnDefList
@@ -3833,6 +3837,9 @@ impl fmt::Display for ErrorMessage<'_> {
                 f.write_str("sub-arrays of a multidimensional array must have matching dimensions")
             }
             SemaError::TooManySubscripts { .. } => f.write_str("too many array subscripts"),
+            SemaError::FixedLengthArraySlice { ty } => {
+                write!(f, "cannot slice fixed-length array type `{}`", self.ty(ty))
+            }
             SemaError::MisplacedSubquery { context } => {
                 write!(f, "subqueries are not allowed in {}", context.label())
             }

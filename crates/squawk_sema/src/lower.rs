@@ -30017,13 +30017,26 @@ impl Lowerer {
             self.push_error(expr.syntax(), error);
         }
         let mut slice = false;
+        let mut fixed_length_slice = false;
         for subscript in chain.iter().rev() {
             if let ast::Expr::IndexExpr(index) = subscript {
                 self.lower_exprs(index.index());
             } else if let ast::Expr::SliceExpr(subscript) = subscript {
+                if !slice
+                    && let Some(base) = ty.and_then(|ty| self.index.base_type(ty))
+                    && let Ty::Type(id) = base
+                    && self.index.types[id].subscript == Some(Subscript::RawArray)
+                {
+                    let ty = self.index.ty_name(base);
+                    self.push_error(subscript.syntax(), SemaError::FixedLengthArraySlice { ty });
+                    fixed_length_slice = true;
+                }
                 slice = true;
                 self.lower_exprs([subscript.start(), subscript.end()].into_iter().flatten());
             }
+        }
+        if fixed_length_slice {
+            return None;
         }
         ty.and_then(|ty| self.subscripted(ty, slice))
     }

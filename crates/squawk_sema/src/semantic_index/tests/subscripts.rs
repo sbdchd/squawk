@@ -146,13 +146,14 @@ create function g(x float8) returns int language sql return 1;
 create table t (p point);
 select f(p[0:1]), g(p[0:1]) from t;
 "), @"
-    error: mismatched types for argument `$1` of `g`
+    error: cannot slice fixed-length array type `point`
       ╭▸ 
     5 │ select f(p[0:1]), g(p[0:1]) from t;
-      │                     ━━━━━━
-      │
-      ├ note: expected `float8`, found `point`
-      ╰ help: consider adding explicit type casts
+      ╰╴         ━━━━━━
+    error: cannot slice fixed-length array type `point`
+      ╭▸ 
+    5 │ select f(p[0:1]), g(p[0:1]) from t;
+      ╰╴                    ━━━━━━
     ");
 }
 
