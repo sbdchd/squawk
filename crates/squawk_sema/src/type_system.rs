@@ -2248,6 +2248,10 @@ impl<'a> TypeSystem<'a> {
         matches!(self.pseudo(ty), Some(Pseudo::Any))
     }
 
+    pub(crate) fn is_any_array(&self, ty: Ty) -> bool {
+        matches!(self.pseudo(ty), Some(Pseudo::AnyArray))
+    }
+
     pub(crate) fn is_any_enum(&self, ty: Ty) -> bool {
         matches!(self.pseudo(ty), Some(Pseudo::AnyEnum))
     }

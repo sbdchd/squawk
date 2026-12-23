@@ -484,3 +484,18 @@ select array_sort(array[2, 1], true);
       ╰ note: type `json` has no ordering operator
     ");
 }
+
+#[test]
+fn array_equality_element_type() {
+    assert_snapshot!(check("
+select array['1'::json] = array['1'::json];
+select array[1] <> array[2];
+"), @"
+    error: operator `=` cannot compare values of type `json[]`
+      ╭▸ 
+    2 │ select array['1'::json] = array['1'::json];
+      │        ━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━
+      │
+      ╰ note: type `json` has no equality operator
+    ");
+}

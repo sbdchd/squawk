@@ -170,6 +170,7 @@ impl OpClause {
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub(crate) enum OpCallee {
     Function(Name),
+    Operator(Name),
 }
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
@@ -5063,6 +5064,12 @@ impl fmt::Display for ErrorMessage<'_> {
                 OpCallee::Function(name) => write!(
                     f,
                     "`{}` cannot compare values of type `{}`",
+                    n(name),
+                    self.ty(ty)
+                ),
+                OpCallee::Operator(name) => write!(
+                    f,
+                    "operator `{}` cannot compare values of type `{}`",
                     n(name),
                     self.ty(ty)
                 ),

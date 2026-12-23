@@ -26121,6 +26121,25 @@ impl Lowerer {
         }
     }
 
+    fn check_container_comparison(&mut self, operator: OperatorId, ty: Ty, node: &SyntaxNode) {
+        let Operator {
+            name,
+            left: Operand::Ty(declared),
+            ..
+        } = self.index.operators[operator]
+        else {
+            return;
+        };
+        if !self.types().is_any_array(declared) {
+            return;
+        }
+        let need = match self.index.names.resolve(name) {
+            "=" | "<>" => OpNeed::Equality,
+            _ => return,
+        };
+        self.check_call_op_support(OpCallee::Operator(name), ty, need, node);
+    }
+
     fn check_record_comparison(
         &mut self,
         operator: OperatorId,
@@ -30185,6 +30204,7 @@ impl Lowerer {
                     && let (Some(lhs_ty), Some(rhs_ty)) = (lhs_ty, rhs_ty)
                 {
                     self.check_record_comparison(operator, lhs_ty, rhs_ty, bin.syntax());
+                    self.check_container_comparison(operator, lhs_ty, bin.syntax());
                 }
                 let mut anonymous_left = false;
                 let mut anonymous_right = false;
