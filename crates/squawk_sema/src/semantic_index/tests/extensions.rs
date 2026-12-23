@@ -333,3 +333,12 @@ alter table t add column if not exists b nope4;
       ╰╴                                         ━━━━━
     ");
 }
+
+#[test]
+fn uuid_ossp_functions() {
+    assert_snapshot!(check(r#"
+create extension "uuid-ossp";
+
+create table t (id uuid primary key default uuid_generate_v4());
+"#), @"no diagnostics");
+}

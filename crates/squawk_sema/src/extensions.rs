@@ -23,6 +23,7 @@ pub enum BundledExtension {
     Postgis,
     PostgresFdw,
     Tablefunc,
+    UuidOssp,
     Vector,
 }
 
@@ -30,7 +31,7 @@ static PARSES: [OnceLock<Parse<SourceFile>>; BundledExtension::COUNT as usize] =
     [const { OnceLock::new() }; BundledExtension::COUNT as usize];
 
 impl BundledExtension {
-    pub(crate) const COUNT: u32 = 18;
+    pub(crate) const COUNT: u32 = 19;
 
     #[cfg(test)]
     pub(crate) const ALL: [BundledExtension; BundledExtension::COUNT as usize] = [
@@ -51,6 +52,7 @@ impl BundledExtension {
         BundledExtension::Postgis,
         BundledExtension::PostgresFdw,
         BundledExtension::Tablefunc,
+        BundledExtension::UuidOssp,
         BundledExtension::Vector,
     ];
 
@@ -73,6 +75,7 @@ impl BundledExtension {
             "postgis" => BundledExtension::Postgis,
             "postgres_fdw" => BundledExtension::PostgresFdw,
             "tablefunc" => BundledExtension::Tablefunc,
+            "uuid-ossp" => BundledExtension::UuidOssp,
             "vector" => BundledExtension::Vector,
             _ => return None,
         })
@@ -112,6 +115,7 @@ impl BundledExtension {
             BundledExtension::Postgis => "postgis",
             BundledExtension::PostgresFdw => "postgres_fdw",
             BundledExtension::Tablefunc => "tablefunc",
+            BundledExtension::UuidOssp => "uuid-ossp",
             BundledExtension::Vector => "vector",
         }
     }
@@ -135,6 +139,7 @@ impl BundledExtension {
             BundledExtension::Postgis => "postgis.sql",
             BundledExtension::PostgresFdw => "postgres_fdw.sql",
             BundledExtension::Tablefunc => "tablefunc.sql",
+            BundledExtension::UuidOssp => "uuid-ossp.sql",
             BundledExtension::Vector => "vector.sql",
         }
     }
@@ -162,6 +167,7 @@ impl BundledExtension {
             BundledExtension::Postgis => include_str!("generated/extensions/postgis.sql"),
             BundledExtension::PostgresFdw => include_str!("generated/extensions/postgres_fdw.sql"),
             BundledExtension::Tablefunc => include_str!("generated/extensions/tablefunc.sql"),
+            BundledExtension::UuidOssp => include_str!("generated/extensions/uuid-ossp.sql"),
             BundledExtension::Vector => include_str!("generated/extensions/vector.sql"),
         }
     }

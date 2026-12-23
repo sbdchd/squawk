@@ -1741,6 +1741,7 @@ begin
     'postgis',
     'postgres_fdw',
     'tablefunc',
+    'uuid-ossp',
     'vector'
   ] loop
     execute format('create extension if not exists %I', extension_name);
