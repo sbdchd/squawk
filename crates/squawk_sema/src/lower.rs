@@ -35501,9 +35501,17 @@ fn regclass_literal(expr: &ast::Expr) -> Option<ast::Literal> {
 
 fn unknown_literal(expr: &ast::Expr) -> Option<ast::Literal> {
     let mut expr = expr.unparen();
-    while let ast::Expr::Collate(collate) = &expr
-        && let Some(inner) = collate.expr()
-    {
+    loop {
+        let inner = match &expr {
+            ast::Expr::Collate(collate) => collate.expr(),
+            ast::Expr::CastExpr(cast) if cast.ty().as_ref().is_some_and(is_unknown_type) => cast
+                .expr()
+                .or_else(|| cast.literal().map(ast::Expr::Literal)),
+            _ => None,
+        };
+        let Some(inner) = inner else {
+            break;
+        };
         expr = inner.unparen();
     }
     if expr.is_unknown_literal() {
@@ -35511,6 +35519,31 @@ fn unknown_literal(expr: &ast::Expr) -> Option<ast::Literal> {
     } else {
         None
     }
+}
+
+fn is_unknown_type(ty: &ast::Type) -> bool {
+    let ast::Type::PathType(path_type) = ty else {
+        return false;
+    };
+    if path_type.arg_list().is_some() {
+        return false;
+    }
+    let Some(path) = path_type.path_ref() else {
+        return false;
+    };
+    let qualified_by_catalog = match path.qualifier() {
+        None => true,
+        Some(qualifier) => {
+            qualifier.qualifier().is_none()
+                && qualifier
+                    .segment()
+                    .is_some_and(|segment| segment.text() == "pg_catalog")
+        }
+    };
+    qualified_by_catalog
+        && path
+            .segment()
+            .is_some_and(|segment| segment.text() == "unknown")
 }
 
 fn is_unknown_expr(expr: &ast::Expr) -> bool {

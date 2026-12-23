@@ -907,3 +907,12 @@ select 1::anyelement;
        ╰╴       ━━━━━━━━━━━━━━━━━
     ");
 }
+
+#[test]
+fn cast_literal_to_unknown_stays_untyped() {
+    assert_snapshot!(check("
+select '1'::unknown + 1;
+select cast('1' as pg_catalog.unknown) + 1;
+select null::unknown + 1;
+"), @"no diagnostics");
+}
