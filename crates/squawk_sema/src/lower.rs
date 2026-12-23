@@ -21357,19 +21357,30 @@ impl Lowerer {
         defined: Columns,
         list: &ast::ColumnDefList,
     ) {
-        let (result, matching) = if let Some(&result) = self.sql_record_results.get(&function) {
-            (result, ResultMatching::Assignment)
-        } else if self.builtin_function_name(function) == Some(BuiltinFn::Unnest.name())
-            && let Some(result) = call.and_then(|call| self.unnest_row_columns(&call))
-        {
-            (result, ResultMatching::BinaryCoercible)
-        } else {
+        if let Some(&result) = self.sql_record_results.get(&function) {
+            self.check_record_result(function, result, ResultMatching::Assignment, defined, list);
+            return;
+        }
+        if self.builtin_function_name(function) != Some(BuiltinFn::Unnest.name()) {
+            return;
+        }
+        let Some(rows) = call.and_then(|call| self.unnest_rows(&call)) else {
             return;
         };
-        self.check_record_result(function, result, matching, defined, list);
+        for row in rows {
+            if self.check_record_result(
+                function,
+                row,
+                ResultMatching::BinaryCoercible,
+                defined,
+                list,
+            ) {
+                return;
+            }
+        }
     }
 
-    fn unnest_row_columns(&self, call: &ast::CallExpr) -> Option<Columns> {
+    fn unnest_rows(&self, call: &ast::CallExpr) -> Option<SmallVec<[Columns; 4]>> {
         let mut args = call.arg_list()?.args();
         let (Some(arg), None) = (args.next(), args.next()) else {
             return None;
@@ -21377,7 +21388,20 @@ impl Lowerer {
         let ast::Expr::ArrayExpr(array) = arg.expr()?.unparen() else {
             return None;
         };
-        let ast::Expr::TupleExpr(row) = array.exprs().next()?.unparen() else {
+        if let Some(query) = array.select_variant() {
+            let expr = query.leftmost_output_expr(0)?;
+            return Some(self.row_columns(&expr).into_iter().collect());
+        }
+        Some(
+            array
+                .exprs()
+                .filter_map(|expr| self.row_columns(&expr))
+                .collect(),
+        )
+    }
+
+    fn row_columns(&self, expr: &ast::Expr) -> Option<Columns> {
+        let ast::Expr::TupleExpr(row) = expr.unparen() else {
             return None;
         };
         match self.record_columns.get(&self.ptr(row.syntax()))? {
@@ -21393,9 +21417,9 @@ impl Lowerer {
         matching: ResultMatching,
         defined: Columns,
         list: &ast::ColumnDefList,
-    ) {
+    ) -> bool {
         if !result.complete || !defined.complete {
-            return;
+            return false;
         }
         let name = self.index.functions[function].name;
         let (returned, defined_count) = (result.range.len(), defined.range.len());
@@ -21406,7 +21430,7 @@ impl Lowerer {
                 defined: defined_count,
             };
             self.push_error(list.syntax(), error);
-            return;
+            return true;
         }
         let mismatch = result
             .range
@@ -21425,15 +21449,17 @@ impl Lowerer {
                 };
                 (!matches).then_some((i + 1, returned, defined))
             });
-        if let Some((position, returned, defined)) = mismatch {
-            let error = SemaError::RecordResultColumnType {
-                name,
-                position,
-                returned: self.index.ty_name(returned),
-                defined: self.index.ty_name(defined),
-            };
-            self.push_error(list.syntax(), error);
-        }
+        let Some((position, returned, defined)) = mismatch else {
+            return false;
+        };
+        let error = SemaError::RecordResultColumnType {
+            name,
+            position,
+            returned: self.index.ty_name(returned),
+            defined: self.index.ty_name(defined),
+        };
+        self.push_error(list.syntax(), error);
+        true
     }
 
     fn function_columns(

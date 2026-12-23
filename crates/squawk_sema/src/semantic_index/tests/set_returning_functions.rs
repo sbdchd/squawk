@@ -265,14 +265,40 @@ select * from f() as (a int, b text);
 #[test]
 fn unnest_record_column_types() {
     assert_snapshot!(check("
-select * from unnest(array[row(1, 'a'::text)]) as t(a int, b int);
+select * from unnest(array[row(1, 'a'::text)]) as t (a int, b int);
 
-select * from unnest(array[row(1, 'a'::text)]) as t(a int, b text);
+select * from unnest(array[row(1, 'a'::text)]) as t (a int, b text);
 "), @"
     error: column definition list does not match the result of `unnest`
       ╭▸ 
-    2 │ select * from unnest(array[row(1, 'a'::text)]) as t(a int, b int);
-      │                                                    ━━━━━━━━━━━━━━
+    2 │ select * from unnest(array[row(1, 'a'::text)]) as t (a int, b int);
+      │                                                     ━━━━━━━━━━━━━━
+      │
+      ╰ note: column 2 of `unnest` is `text`, but is defined as `int4`
+    ");
+}
+
+#[test]
+fn unnest_record_column_types_from_any_element() {
+    assert_snapshot!(check("
+create table u (a int, b text);
+
+select * from unnest(array[row(1, 'a'::text), row(2, 3)]) as t(a int, b text);
+
+select * from unnest(array(select row(a, b) from u)) as t(a int, b int);
+
+select * from unnest(array(select row(a, b) from u)) as t(a int, b text);
+"), @"
+    error: column definition list does not match the result of `unnest`
+      ╭▸ 
+    4 │ select * from unnest(array[row(1, 'a'::text), row(2, 3)]) as t(a int, b text);
+      │                                                               ━━━━━━━━━━━━━━━
+      │
+      ╰ note: column 2 of `unnest` is `int4`, but is defined as `text`
+    error: column definition list does not match the result of `unnest`
+      ╭▸ 
+    6 │ select * from unnest(array(select row(a, b) from u)) as t(a int, b int);
+      │                                                          ━━━━━━━━━━━━━━
       │
       ╰ note: column 2 of `unnest` is `text`, but is defined as `int4`
     ");
