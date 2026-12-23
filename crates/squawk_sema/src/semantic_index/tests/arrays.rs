@@ -410,11 +410,26 @@ select array[[1, 2], [3, 4]];
 fn quantified_untyped_literal_against_array() {
     assert_snapshot!(check("
 create table t (a int[]);
-select a = any ('{1}') from t;
+select a = any('{1}') from t;
 "), @"
     error: type `int4[]` has no array type
       ╭▸ 
-    3 │ select a = any ('{1}') from t;
-      ╰╴                ━━━━━
+    3 │ select a = any('{1}') from t;
+      ╰╴               ━━━━━
+    ");
+}
+
+#[test]
+fn array_search_element_equality() {
+    assert_snapshot!(check("
+select array_position(array['{}'::json], '{}'::json);
+select array_positions(array[1], 1);
+"), @"
+    error: `array_position` cannot compare values of type `json[]`
+      ╭▸ 
+    2 │ select array_position(array['{}'::json], '{}'::json);
+      │        ━━━━━━━━━━━━━━
+      │
+      ╰ note: type `json` has no equality operator
     ");
 }

@@ -168,6 +168,11 @@ impl OpClause {
 }
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub(crate) enum OpCallee {
+    Function(Name),
+}
+
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub(crate) struct ErrorParam {
     pub(crate) name: Option<Name>,
     pub(crate) position: usize,
@@ -970,6 +975,12 @@ pub(crate) enum SemaError {
     MissingOp {
         clause: OpClause,
         ty: TyName,
+        missing: MissingOpType,
+    },
+    CallMissingOp {
+        callee: OpCallee,
+        ty: TyName,
+        need: OpNeed,
         missing: MissingOpType,
     },
     MissingArrayType {
@@ -2361,7 +2372,9 @@ impl SemaError {
             SemaError::InvalidOrdinal { .. } | SemaError::NonIntegerConstant { .. } => {
                 DiagnosticKind::InvalidOrdinal
             }
-            SemaError::MissingOp { .. } => DiagnosticKind::TypeMismatch,
+            SemaError::MissingOp { .. } | SemaError::CallMissingOp { .. } => {
+                DiagnosticKind::TypeMismatch
+            }
             SemaError::MissingArrayType { .. } => DiagnosticKind::MissingArrayType,
             SemaError::TypeModifierNotAllowed { .. } | SemaError::ShellTypeModifier { .. } => {
                 DiagnosticKind::InvalidTypeModifier
@@ -3592,6 +3605,19 @@ impl SemaError {
                 "the select list has {available} {}",
                 plural_columns(available)
             )),
+            SemaError::CallMissingOp {
+                need,
+                missing: MissingOpType { ty, field },
+                ..
+            } => Cow::Owned(match field {
+                Some(MissingOpField { name, owner }) => format!(
+                    "field `{}` of type `{}` has type `{}`, which has no {need} operator",
+                    names.resolve(name),
+                    message.ty(owner),
+                    message.ty(ty),
+                ),
+                None => format!("type `{}` has no {need} operator", message.ty(ty)),
+            }),
             SemaError::MissingOp {
                 clause,
                 missing: MissingOpType { ty, field },
@@ -5033,6 +5059,14 @@ impl fmt::Display for ErrorMessage<'_> {
                 "access method `{}` does not support unique indexes",
                 n(access_method)
             ),
+            SemaError::CallMissingOp { callee, ty, .. } => match callee {
+                OpCallee::Function(name) => write!(
+                    f,
+                    "`{}` cannot compare values of type `{}`",
+                    n(name),
+                    self.ty(ty)
+                ),
+            },
             SemaError::MissingOp { clause, ty, .. } => match clause {
                 OpClause::GroupBy => write!(f, "cannot group by type `{}`", self.ty(ty)),
                 OpClause::Distinct => {

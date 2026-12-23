@@ -88,7 +88,7 @@ use crate::{
         ErrorArg, ErrorArgs, ErrorCandidate, ErrorCandidates, ErrorParam, ErrorReturnType,
         ForeignKeyPair, GeneratedKind, IndexOwner, LenError, LenUnit, LockStrength, LockedSource,
         LockingConflict, LookupKind, MismatchSource, MissingOpField, MissingOpType,
-        NumericOverflow, ObjectKind, OpClause, OpNeed, OpReplacement, OperandName,
+        NumericOverflow, ObjectKind, OpCallee, OpClause, OpNeed, OpReplacement, OperandName,
         OrdinalityColumnDefListFix, OutsideSearchPath, Quantifier, RowParens, SemaError,
         SetReturningConstruct, Similar, SimilarColumn, SimilarType, TriggerFunctionKind,
         TruncateCascade, TyName, TypeDependentFailure, TypeDependentName, UniqueKind,
@@ -31871,6 +31871,7 @@ impl Lowerer {
             self.check_call_args(function, call, &args);
             self.check_variadic_any_arg(function, call, &args);
             self.check_populate_record_arg(function, call, &args);
+            self.check_element_comparison(function, call, &args);
             if let Some(callee) = &callee {
                 self.check_ordered_set_args(
                     call,
@@ -32137,6 +32138,46 @@ impl Lowerer {
                 self.check_row_cast(&tuple, param, expr.syntax(), CastContext::Implicit);
             }
         }
+    }
+
+    fn check_element_comparison(
+        &mut self,
+        function: FunctionId,
+        call: &ast::CallExpr,
+        args: &[CallArg],
+    ) {
+        let need = match self.builtin_function_name(function) {
+            Some("array_position" | "array_positions") => OpNeed::Equality,
+            _ => return,
+        };
+        let Some(ArgType::Known(ty)) = args.first().map(|arg| arg.ty) else {
+            return;
+        };
+        let Some(node) = call.expr() else {
+            return;
+        };
+        let name = self.index.functions[function].name;
+        self.check_call_op_support(OpCallee::Function(name), ty, need, node.syntax());
+    }
+
+    fn check_call_op_support(&mut self, callee: OpCallee, ty: Ty, need: OpNeed, node: &SyntaxNode) {
+        let OpSupport::Missing(MissingSupport { ty: missing, field }) = self.op_support(ty, need)
+        else {
+            return;
+        };
+        let error = SemaError::CallMissingOp {
+            callee,
+            ty: self.index.ty_name(ty),
+            need,
+            missing: MissingOpType {
+                ty: self.index.ty_name(missing),
+                field: field.map(|MissingSupportField { name, owner }| MissingOpField {
+                    name,
+                    owner: self.index.ty_name(owner),
+                }),
+            },
+        };
+        self.push_error(node, error);
     }
 
     fn check_caller_defined_row(&mut self, function: FunctionId, call: &ast::CallExpr) {
