@@ -432,3 +432,15 @@ select percentile_cont(0.5) within group (order by 1) over ();
       ╰╴                                                      ━━━━━━━
     ");
 }
+
+#[test]
+fn window_function_within_group() {
+    assert_snapshot!(check("
+select lead(1) within group (order by 1) over ();
+"), @"
+    error: window function `lead` does not accept `within group`
+      ╭▸ 
+    2 │ select lead(1) within group (order by 1) over ();
+      ╰╴               ━━━━━━━━━━━━━━━━━━━━━━━━━
+    ");
+}

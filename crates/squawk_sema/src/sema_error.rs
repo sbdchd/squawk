@@ -449,6 +449,9 @@ pub(crate) enum SemaError {
     OrderedSetOver {
         name: Name,
     },
+    WindowWithinGroup {
+        name: Name,
+    },
     NullTreatmentNotAllowed {
         name: Name,
         aggregate: bool,
@@ -2179,6 +2182,7 @@ impl SemaError {
             SemaError::TooManySubscripts { .. } => DiagnosticKind::ValueOutOfRange,
             SemaError::FixedLengthArraySlice { .. }
             | SemaError::OrderedSetOver { .. }
+            | SemaError::WindowWithinGroup { .. }
             | SemaError::FullJoinCondition
             | SemaError::GroupByStrategy { .. }
             | SemaError::RowComparisonInterpretation { .. }
@@ -4016,6 +4020,11 @@ impl fmt::Display for ErrorMessage<'_> {
             SemaError::FullJoinCondition => {
                 f.write_str("`full join` condition cannot be implemented")
             }
+            SemaError::WindowWithinGroup { name } => write!(
+                f,
+                "window function `{}` does not accept `within group`",
+                n(name)
+            ),
             SemaError::OrderedSetOver { name } => write!(
                 f,
                 "ordered-set aggregate `{}` cannot be used as a window function",

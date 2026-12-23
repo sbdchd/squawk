@@ -32006,6 +32006,16 @@ impl Lowerer {
             {
                 self.push_error(over.syntax(), SemaError::OrderedSetOver { name });
             }
+            if let Some(within) = call.within_clause()
+                && let Function {
+                    kind: FunctionKind::Function,
+                    window: true,
+                    name,
+                    ..
+                } = self.index.functions[function]
+            {
+                self.push_error(within.syntax(), SemaError::WindowWithinGroup { name });
+            }
             if let Some(null_treatment) = call.null_treatment() {
                 let Function {
                     kind, window, name, ..
