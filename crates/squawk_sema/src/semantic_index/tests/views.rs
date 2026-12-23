@@ -787,6 +787,37 @@ create or replace view v8 as
 }
 
 #[test]
+fn create_or_replace_view_expression_collations() {
+    assert_snapshot!(check(r#"
+create table t (
+  c text collate "C",
+  d text,
+  n int
+);
+
+create view v1 as
+  select lower(c) as a from t;
+create or replace view v1 as
+  select lower('x') as a;
+
+create view v2 as
+  select c || 'x' as a, d || c as b, substr(c, 1, n) as f from t;
+create or replace view v2 as
+  select c as a, c as b, c as f from t;
+
+create view v3 as
+  select lower(d) as a, upper(d collate "C") as b from t;
+create or replace view v3 as
+  select d as a, c as b from t;
+"#), @"
+    error: cannot change collation of view column `a` from `C` to `default`
+       ╭▸ 
+    11 │   select lower('x') as a;
+       ╰╴                       ━
+    ");
+}
+
+#[test]
 fn create_or_replace_view_rename_qualified() {
     assert_snapshot!(check("
 create schema s;

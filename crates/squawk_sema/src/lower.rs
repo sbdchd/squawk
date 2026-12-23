@@ -28811,17 +28811,111 @@ impl Lowerer {
                     self.type_collation(ty)
                 }
             }
+            ast::Expr::CallExpr(call) => {
+                if call.function_like_keyword().is_none()
+                    && self.called_function(call, refs).is_none()
+                {
+                    return ColumnCollation::Unknown;
+                }
+                self.derived_collation(
+                    ty,
+                    call.arg_list()
+                        .into_iter()
+                        .flat_map(|list| list.args())
+                        .filter_map(|arg| arg.expr()),
+                    refs,
+                )
+            }
+            ast::Expr::BinExpr(bin) => {
+                self.derived_collation(ty, bin.lhs().into_iter().chain(bin.rhs()), refs)
+            }
+            ast::Expr::PrefixExpr(prefix) => self.derived_collation(ty, prefix.expr(), refs),
+            ast::Expr::PostfixExpr(postfix) => self.derived_collation(ty, postfix.expr(), refs),
+            ast::Expr::CaseExpr(case) => self.derived_collation(
+                ty,
+                case.when_clause_list()
+                    .into_iter()
+                    .flat_map(|list| list.when_clauses())
+                    .filter_map(|when| when.then())
+                    .chain(case.else_clause().and_then(|clause| clause.expr())),
+                refs,
+            ),
             ast::Expr::ArrayExpr(_)
             | ast::Expr::BetweenExpr(_)
-            | ast::Expr::BinExpr(_)
-            | ast::Expr::CallExpr(_)
-            | ast::Expr::CaseExpr(_)
             | ast::Expr::IndexExpr(_)
             | ast::Expr::ParenExpr(_)
-            | ast::Expr::PostfixExpr(_)
-            | ast::Expr::PrefixExpr(_)
             | ast::Expr::SliceExpr(_)
             | ast::Expr::TupleExpr(_) => ColumnCollation::Unknown,
+        }
+    }
+
+    fn derived_collation(
+        &mut self,
+        ty: Ty,
+        operands: impl IntoIterator<Item = ast::Expr>,
+        refs: RefId,
+    ) -> ColumnCollation {
+        let default = self.intern("default");
+        let default = self.find_collation_in(self.known.pg_catalog, default);
+        let mut explicit = None;
+        let mut implicit = None;
+        let mut conflict = false;
+        for operand in operands {
+            let operand = operand.unparen();
+            let collation = match &operand {
+                ast::Expr::Collate(_) => match self.operand_collation(&operand, refs) {
+                    ColumnCollation::Known(collation) => {
+                        if explicit.is_some_and(|explicit| explicit != collation) {
+                            return ColumnCollation::Unknown;
+                        }
+                        explicit = Some(collation);
+                        continue;
+                    }
+                    ColumnCollation::NotCollatable => continue,
+                    ColumnCollation::Unknown => return ColumnCollation::Unknown,
+                },
+                ast::Expr::NameRef(_) | ast::Expr::FieldExpr(_) => {
+                    match self.operand_collation(&operand, refs) {
+                        ColumnCollation::Known(collation) => collation,
+                        ColumnCollation::NotCollatable => continue,
+                        ColumnCollation::Unknown => return ColumnCollation::Unknown,
+                    }
+                }
+                ast::Expr::Literal(literal) => {
+                    if literal.positional_param_index().is_some() {
+                        return ColumnCollation::Unknown;
+                    }
+                    continue;
+                }
+                ast::Expr::ArrayExpr(_)
+                | ast::Expr::BetweenExpr(_)
+                | ast::Expr::BinExpr(_)
+                | ast::Expr::CallExpr(_)
+                | ast::Expr::CaseExpr(_)
+                | ast::Expr::CastExpr(_)
+                | ast::Expr::IndexExpr(_)
+                | ast::Expr::ParenExpr(_)
+                | ast::Expr::PostfixExpr(_)
+                | ast::Expr::PrefixExpr(_)
+                | ast::Expr::SliceExpr(_)
+                | ast::Expr::TupleExpr(_) => return ColumnCollation::Unknown,
+            };
+            match implicit {
+                None => implicit = Some(collation),
+                Some(current) if current == collation || Some(collation) == default => {}
+                Some(current) if Some(current) == default => implicit = Some(collation),
+                Some(_) => conflict = true,
+            }
+        }
+        if let Some(explicit) = explicit {
+            return ColumnCollation::Known(explicit);
+        }
+        if conflict {
+            return ColumnCollation::Unknown;
+        }
+        match implicit {
+            Some(collation) => ColumnCollation::Known(collation),
+            None => self.type_collation(ty),
         }
     }
 
@@ -28865,7 +28959,9 @@ impl Lowerer {
 
     fn operand_collation(&self, expr: &ast::Expr, refs: RefId) -> ColumnCollation {
         if let ast::Expr::Collate(_) = expr {
-            return if let Some(Resolution::Collation(collation)) = self.last_resolution(refs) {
+            return if let Some(Resolution::Collation(collation)) =
+                self.last_resolution_in(expr, refs)
+            {
                 ColumnCollation::Known(collation)
             } else {
                 ColumnCollation::Unknown
@@ -28878,9 +28974,15 @@ impl Lowerer {
     }
 
     fn expr_column(&self, expr: &ast::Expr, refs: RefId) -> Option<ColumnId> {
-        if !matches!(expr, ast::Expr::NameRef(_) | ast::Expr::FieldExpr(_)) {
-            return None;
+        if let ast::Expr::NameRef(_) | ast::Expr::FieldExpr(_) = expr
+            && let Some(Resolution::Column { column, .. }) = self.last_resolution_in(expr, refs)
+        {
+            return Some(column);
         }
+        None
+    }
+
+    fn last_resolution_in(&self, expr: &ast::Expr, refs: RefId) -> Option<Resolution> {
         let range = expr.syntax().text_range();
         let reference = self
             .index
@@ -28890,14 +28992,6 @@ impl Lowerer {
             .rfind(|&reference| {
                 range.contains_range(self.index.references[reference].range.value)
             })?;
-        if let Resolution::Column { column, .. } = self.index.references[reference].resolution {
-            return Some(column);
-        }
-        None
-    }
-
-    fn last_resolution(&self, refs: RefId) -> Option<Resolution> {
-        let reference = self.index.references.range_from(refs).iter().next_back()?;
         Some(self.index.references[reference].resolution)
     }
 
