@@ -182,6 +182,7 @@ impl Lowerer {
             pending_foreign_keys: vec![],
             generated_refs: vec![],
             function: None,
+            polymorphic_body: false,
             known,
             search_path: Setting::new(default_search_path),
             check_function_bodies: Setting::new(true),
@@ -617,6 +618,7 @@ pub(crate) struct Lowerer {
     pending_foreign_keys: Vec<PendingForeignKey>,
     generated_refs: Vec<GeneratedRefs>,
     function: Option<FunctionId>,
+    polymorphic_body: bool,
     known: WellKnownNames,
     search_path: Setting<SmallVec<[Name; 4]>>,
     check_function_bodies: Setting<bool>,
@@ -16883,6 +16885,12 @@ impl Lowerer {
             .and_then(|options| self.lower_func_options(&options))
             .unwrap_or_else(|| self.search_path.current.clone());
         let outer = self.function.replace(id);
+        let polymorphic = self.index.functions[id].params.iter().any(|param| {
+            self.index.params[param]
+                .ty
+                .is_some_and(|ty| self.types().is_polymorphic(ty))
+        });
+        let outer_polymorphic = std::mem::replace(&mut self.polymorphic_body, polymorphic);
         let has_body = body.is_some();
         if let Some(body) = body {
             let range = body.syntax().text_range();
@@ -16911,6 +16919,7 @@ impl Lowerer {
             }
         }
         self.function = outer;
+        self.polymorphic_body = outer_polymorphic;
     }
 
     fn with_search_path(
@@ -32988,6 +32997,7 @@ impl Lowerer {
             self.builtin_types,
             &self.dropped.casts,
             &self.inheritances,
+            self.polymorphic_body,
         )
     }
 
@@ -34468,13 +34478,7 @@ impl Lowerer {
     }
 
     fn in_polymorphic_body(&self) -> bool {
-        self.function.is_some_and(|function| {
-            self.index.functions[function].params.iter().any(|param| {
-                self.index.params[param]
-                    .ty
-                    .is_some_and(|ty| self.types().is_polymorphic(ty))
-            })
-        })
+        self.polymorphic_body
     }
 
     fn subscripted(&self, ty: Ty, slice: bool) -> Option<Ty> {

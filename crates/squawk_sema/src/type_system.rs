@@ -360,6 +360,7 @@ pub(crate) struct TypeSystem<'a> {
     builtin_types: BuiltinTypes,
     dropped_casts: &'a FxHashSet<CastId>,
     inheritances: &'a InheritanceGraph,
+    polymorphic_body: bool,
 }
 
 impl<'a> TypeSystem<'a> {
@@ -369,6 +370,7 @@ impl<'a> TypeSystem<'a> {
         builtin_types: BuiltinTypes,
         dropped_casts: &'a FxHashSet<CastId>,
         inheritances: &'a InheritanceGraph,
+        polymorphic_body: bool,
     ) -> TypeSystem<'a> {
         TypeSystem {
             index,
@@ -376,6 +378,7 @@ impl<'a> TypeSystem<'a> {
             builtin_types,
             dropped_casts,
             inheritances,
+            polymorphic_body,
         }
     }
 
@@ -1800,6 +1803,14 @@ impl<'a> TypeSystem<'a> {
             (true, _) | (_, true) | (false, false) => {}
         }
         if self.is_pseudo(left_base) || self.is_pseudo(right_base) {
+            let anyarray_value = |pseudo: Ty, other: Ty| {
+                self.pseudo(pseudo) == Some(Pseudo::AnyArray) && self.is_concrete(other)
+            };
+            if !self.polymorphic_body
+                && (anyarray_value(left_base, right_base) || anyarray_value(right_base, left_base))
+            {
+                return CommonTypeResult::Mismatch;
+            }
             return CommonTypeResult::Unknown;
         }
         if let (Some(left_category), Some(right_category)) =

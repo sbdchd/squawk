@@ -748,3 +748,21 @@ select array_length(most_common_vals, 1) from pg_stats;
       ╰╴       ━━━━━━
     ");
 }
+
+#[test]
+fn anyarray_value_common_type() {
+    assert_snapshot!(check("
+select coalesce(most_common_vals, array[1]) from pg_stats;
+
+select coalesce(most_common_vals, most_common_vals) from pg_stats;
+
+create function f(a anyarray) returns anyarray language sql as 'select coalesce(a, array[1])';
+"), @"
+    error: mismatched types in `coalesce`
+      ╭▸ 
+    2 │ select coalesce(most_common_vals, array[1]) from pg_stats;
+      │                                   ━━━━━━━━
+      │
+      ╰ note: expected `anyarray`, found `int4[]`
+    ");
+}
