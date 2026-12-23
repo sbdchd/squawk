@@ -785,3 +785,24 @@ select * from c;
       ╰ help: cast the output of the non-recursive term to the overall type
     ");
 }
+
+#[test]
+fn recursive_union_range_domain() {
+    assert_snapshot!(check("
+create domain d as int4range;
+create table t (a d);
+with recursive r as (
+  select a from t union select a from r
+)
+select * from r;
+
+select a from t group by a;
+"), @"
+    error: cannot use type `d` in a recursive `union`
+      ╭▸ 
+    5 │   select a from t union select a from r
+      │                   ━━━━━
+      │
+      ╰ note: type `d` has no hashable equality operator
+    ");
+}

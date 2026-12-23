@@ -30710,9 +30710,17 @@ impl Lowerer {
         need: OpNeed,
         visiting: &mut SmallVec<[Ty; 8]>,
     ) -> OpSupport {
-        let Some(ty) = self.index.base_type(ty) else {
+        let Some(base) = self.index.base_type(ty) else {
             return OpSupport::Unknown;
         };
+        if need == OpNeed::Hashing
+            && base != ty
+            && let Ty::Type(id) = base
+            && (self.index.types[id].subtype.is_some() || self.index.types[id].range.is_some())
+        {
+            return OpSupport::Missing(MissingSupport { ty, field: None });
+        }
+        let ty = base;
         if visiting.contains(&ty) {
             return OpSupport::Unknown;
         }
