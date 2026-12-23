@@ -15817,16 +15817,10 @@ impl Lowerer {
                     let function = self.lower_function_path_ref(&path, None);
                     if option == "subscript" {
                         subscript = function
-                            .and_then(|id| {
-                                let function = &self.index.functions[id];
-                                if function.schema != self.known.pg_catalog {
-                                    return None;
-                                }
-                                match self.index.names.resolve(function.name) {
-                                    "array_subscript_handler" => Some(Subscript::Array),
-                                    "raw_array_subscript_handler" => Some(Subscript::RawArray),
-                                    _ => None,
-                                }
+                            .and_then(|id| match self.builtin_function_name(id)? {
+                                "array_subscript_handler" => Some(Subscript::Array),
+                                "raw_array_subscript_handler" => Some(Subscript::RawArray),
+                                _ => None,
                             })
                             .map_or(SubscriptOption::Untyped, SubscriptOption::Handler);
                     }
@@ -20240,12 +20234,10 @@ impl Lowerer {
     }
 
     fn is_builtin_tablesample_method(&self, function: FunctionId) -> bool {
-        let function = &self.index.functions[function];
-        function.schema == self.known.pg_catalog
-            && matches!(
-                self.index.names.resolve(function.name),
-                "bernoulli" | "system"
-            )
+        matches!(
+            self.builtin_function_name(function),
+            Some("bernoulli" | "system")
+        )
     }
 
     fn lower_from_item(&mut self, from_item: &ast::FromItem) {
@@ -32911,12 +32903,10 @@ impl Lowerer {
     }
 
     fn is_sequence_fn(&self, function: FunctionId) -> bool {
-        let function = &self.index.functions[function];
-        function.schema == self.known.pg_catalog
-            && matches!(
-                self.index.names.resolve(function.name),
-                "nextval" | "currval" | "setval"
-            )
+        matches!(
+            self.builtin_function_name(function),
+            Some("nextval" | "currval" | "setval")
+        )
     }
 
     fn lower_sequence_arg(&mut self, arg: &ast::Expr) {
@@ -33018,9 +33008,12 @@ impl Lowerer {
     }
 
     fn is_set_config(&self, function: FunctionId) -> bool {
+        self.builtin_function_name(function) == Some("set_config")
+    }
+
+    fn builtin_function_name(&self, function: FunctionId) -> Option<&str> {
         let function = &self.index.functions[function];
-        function.schema == self.known.pg_catalog
-            && self.index.names.resolve(function.name) == "set_config"
+        (function.schema == self.known.pg_catalog).then(|| self.index.names.resolve(function.name))
     }
 
     fn find_source_column(&self, source: SourceId, name: Name) -> Option<ColumnId> {
