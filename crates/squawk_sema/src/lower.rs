@@ -24690,7 +24690,11 @@ impl Lowerer {
             }
             ast::CommentObject::ObjectColumn(object) => {
                 if let Some(path) = object.name().and_then(|name| name.path_ref()) {
-                    self.lower_qualified_column_ref(&path, TableLookup::Any, IfMissing::Error);
+                    if path.qualifier().is_none() {
+                        self.push_error(path.syntax(), SemaError::UnqualifiedColumnName);
+                    } else {
+                        self.lower_qualified_column_ref(&path, TableLookup::Any, IfMissing::Error);
+                    }
                 }
                 None
             }

@@ -455,6 +455,7 @@ pub(crate) enum SemaError {
     },
     NullifSetReturning,
     StarWithoutFrom,
+    UnqualifiedColumnName,
     TooManyDottedNames {
         max: usize,
     },
@@ -2210,6 +2211,7 @@ impl SemaError {
             | SemaError::NullifSetReturning
             | SemaError::TooManyDottedNames { .. }
             | SemaError::StarWithoutFrom
+            | SemaError::UnqualifiedColumnName
             | SemaError::CrossDatabaseReference { .. }
             | SemaError::JsonReturningSetof
             | SemaError::AggregateWindowModify { .. }
@@ -3016,6 +3018,9 @@ impl SemaError {
             SemaError::EmptyArrayType { cast: None } => Some("add a cast, like `array[]::int[]`"),
             SemaError::UndeterminedRowType { .. } => {
                 Some("call it in `from` with a column definition list, like `as t(a int)`")
+            }
+            SemaError::UnqualifiedColumnName => {
+                Some("include the table name, like `comment on column t.a is '...'`")
             }
             SemaError::FullJoinCondition => Some(
                 "join on an `=` between the two sides that can be hashed or merged, like `on t.a = u.a`",
@@ -4109,6 +4114,7 @@ impl fmt::Display for ErrorMessage<'_> {
                 f.write_str("cross-database references are not supported")
             }
             SemaError::StarWithoutFrom => f.write_str("`select *` requires a `from` clause"),
+            SemaError::UnqualifiedColumnName => f.write_str("column name must be qualified"),
             SemaError::NullifSetReturning => {
                 f.write_str("`nullif` cannot use a set-returning `=` operator")
             }
