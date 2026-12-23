@@ -17228,8 +17228,22 @@ impl Lowerer {
         qualifier: Option<ast::PathRef>,
         if_missing: IfMissing,
     ) -> Option<Name> {
-        let segment = qualifier?.segment()?;
+        let qualifier = qualifier?;
+        if let Some(database) = qualifier.qualifier() {
+            self.check_database_qualifier(&database);
+        }
+        let segment = qualifier.segment()?;
         Some(self.lower_schema_ref_or(segment.syntax(), &segment.text(), if_missing))
+    }
+
+    fn check_database_qualifier(&mut self, database: &ast::PathRef) {
+        let Some(segment) = database.segment() else {
+            return;
+        };
+        let name = self.intern(&segment.text());
+        if self.find_database(name).is_none() {
+            self.push_error(segment.syntax(), SemaError::CrossDatabaseReference { name });
+        }
     }
 
     fn lower_set_schema_ref(&mut self, schema_ref: &ast::SchemaRef) -> Option<Name> {

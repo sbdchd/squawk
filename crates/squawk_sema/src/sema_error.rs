@@ -457,6 +457,9 @@ pub(crate) enum SemaError {
     TooManyDottedNames {
         max: usize,
     },
+    CrossDatabaseReference {
+        name: Name,
+    },
     JsonReturningSetof,
     AggregateWindowModify {
         name: Name,
@@ -2205,6 +2208,7 @@ impl SemaError {
             | SemaError::OrderedSetOver { .. }
             | SemaError::NullifSetReturning
             | SemaError::TooManyDottedNames { .. }
+            | SemaError::CrossDatabaseReference { .. }
             | SemaError::JsonReturningSetof
             | SemaError::AggregateWindowModify { .. }
             | SemaError::WindowWithinGroup { .. }
@@ -3453,6 +3457,10 @@ impl SemaError {
             SemaError::NullTreatmentNotAllowed {
                 aggregate: false, ..
             } => Cow::Borrowed("only window functions accept `respect nulls` and `ignore nulls`"),
+            SemaError::CrossDatabaseReference { name } => Cow::Owned(format!(
+                "`{}` is not the current database",
+                names.resolve(name)
+            )),
             SemaError::TooManyDottedNames { max } => Cow::Owned(format!(
                 "names can have at most {max} dot-separated parts here"
             )),
@@ -4094,6 +4102,9 @@ impl fmt::Display for ErrorMessage<'_> {
             }
             SemaError::TooManyDottedNames { .. } => {
                 f.write_str("qualified name has too many parts")
+            }
+            SemaError::CrossDatabaseReference { .. } => {
+                f.write_str("cross-database references are not supported")
             }
             SemaError::NullifSetReturning => {
                 f.write_str("`nullif` cannot use a set-returning `=` operator")

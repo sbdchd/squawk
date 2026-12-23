@@ -111,3 +111,25 @@ drop database db3;
        ╰╴              ━━━
     ");
 }
+
+#[test]
+fn cross_database_name() {
+    assert_snapshot!(check("
+create table nope.public.t (a int);
+create table postgres.public.u (a int);
+select * from nope.public.u;
+"), @"
+    error: cross-database references are not supported
+      ╭▸ 
+    2 │ create table nope.public.t (a int);
+      │              ━━━━
+      │
+      ╰ note: `nope` is not the current database
+    error: cross-database references are not supported
+      ╭▸ 
+    4 │ select * from nope.public.u;
+      │               ━━━━
+      │
+      ╰ note: `nope` is not the current database
+    ");
+}
