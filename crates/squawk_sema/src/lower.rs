@@ -31495,7 +31495,7 @@ impl Lowerer {
         }
         if let Some(found) = found
             && let Some(bool) = self.builtin_ty(BuiltinTy::Bool)
-            && self.types().rejects_arg(ArgType::Known(found), bool)
+            && self.types().coercion(found, bool, CastContext::Assignment) == Coercion::No
         {
             let error = SemaError::KeywordArgTypeMismatch {
                 keyword: ArgKeyword::Condition(condition),

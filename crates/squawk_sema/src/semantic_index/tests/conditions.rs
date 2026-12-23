@@ -37,6 +37,40 @@ select a from t where null;
 }
 
 #[test]
+fn assignment_cast_to_bool() {
+    assert_snapshot!(check("
+create type sw as enum (
+  'on'
+);
+create function sb(sw) returns bool
+  language sql
+  immutable
+  return $1 = 'on';
+create cast (sw as bool) with function sb(sw) as assignment;
+create table t (a sw);
+select * from t where a;
+
+create type sx as enum (
+  'on'
+);
+create function sc(sx) returns bool
+  language sql
+  immutable
+  return true;
+create cast (sx as bool) with function sc(sx);
+create table u (a sx);
+select * from u where a;
+"), @"
+    error: mismatched types for argument of `where`
+       ╭▸ 
+    22 │ select * from u where a;
+       │                       ━
+       │
+       ╰ note: expected `bool`, found `sx`
+    ");
+}
+
+#[test]
 fn join() {
     assert_snapshot!(check("
 create table t (a int);
