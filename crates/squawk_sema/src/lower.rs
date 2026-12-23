@@ -30256,6 +30256,7 @@ impl Lowerer {
                 }
                 let lhs = bin.lhs();
                 let rhs = bin.rhs();
+                let operand_calls = self.calls.checkpoint();
                 let lhs_ty = lhs.as_ref().and_then(|lhs| self.lower_expr(lhs));
                 let left = expr_arg_type(lhs.as_ref(), lhs_ty);
                 let bool_test = op
@@ -30271,6 +30272,11 @@ impl Lowerer {
                     ArgType::Known(ty) => Some(ty),
                     ArgType::UnknownLiteral | ArgType::Untyped => None,
                 };
+                if let Some(ast::BinOp::And(_)) = &op {
+                    self.check_contained_set_returning(operand_calls, SetReturningConstruct::And);
+                } else if let Some(ast::BinOp::Or(_)) = &op {
+                    self.check_contained_set_returning(operand_calls, SetReturningConstruct::Or);
+                }
                 if let (Some(op), Some(ast::Expr::TupleExpr(lhs)), Some(rhs)) = (&op, &lhs, &rhs) {
                     self.check_row_lengths(op, lhs, rhs);
                 }
@@ -32533,9 +32539,10 @@ impl Lowerer {
         construct: SetReturningConstruct,
     ) {
         let inner = match construct {
-            SetReturningConstruct::Aggregate | SetReturningConstruct::Tablesample => {
-                self.contained_set_returning(calls).next()
-            }
+            SetReturningConstruct::Aggregate
+            | SetReturningConstruct::Tablesample
+            | SetReturningConstruct::And
+            | SetReturningConstruct::Or => self.contained_set_returning(calls).next(),
             SetReturningConstruct::Window
             | SetReturningConstruct::Case
             | SetReturningConstruct::Coalesce => self.contained_set_returning(calls).last(),

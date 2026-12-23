@@ -281,25 +281,51 @@ select * from unnest(array[row(1, 'a'::text)]) as t (a int, b text);
 #[test]
 fn unnest_record_column_types_from_any_element() {
     assert_snapshot!(check("
-create table u (a int, b text);
+create table u (
+  a int,
+  b text
+);
 
-select * from unnest(array[row(1, 'a'::text), row(2, 3)]) as t(a int, b text);
+select * from unnest(array[row(1, 'a'::text), row(2, 3)]) as t (a int, b text);
 
-select * from unnest(array(select row(a, b) from u)) as t(a int, b int);
+select * from unnest(array(select row(a, b) from u)) as t (a int, b int);
 
-select * from unnest(array(select row(a, b) from u)) as t(a int, b text);
+select * from unnest(array(select row(a, b) from u)) as t (a int, b text);
 "), @"
     error: column definition list does not match the result of `unnest`
       ╭▸ 
-    4 │ select * from unnest(array[row(1, 'a'::text), row(2, 3)]) as t(a int, b text);
-      │                                                               ━━━━━━━━━━━━━━━
+    7 │ select * from unnest(array[row(1, 'a'::text), row(2, 3)]) as t (a int, b text);
+      │                                                                ━━━━━━━━━━━━━━━
       │
       ╰ note: column 2 of `unnest` is `int4`, but is defined as `text`
     error: column definition list does not match the result of `unnest`
       ╭▸ 
-    6 │ select * from unnest(array(select row(a, b) from u)) as t(a int, b int);
-      │                                                          ━━━━━━━━━━━━━━
+    9 │ select * from unnest(array(select row(a, b) from u)) as t (a int, b int);
+      │                                                           ━━━━━━━━━━━━━━
       │
       ╰ note: column 2 of `unnest` is `text`, but is defined as `int4`
+    ");
+}
+
+#[test]
+fn set_returning_boolean_operand() {
+    assert_snapshot!(check("
+select generate_series(1, 2) > 1 and true;
+select false or generate_series(1, 2) > 1;
+select generate_series(1, 2) > 1;
+select (select true and exists (select generate_series(1, 2)));
+"), @"
+    error: set-returning functions are not allowed in `and` operands
+      ╭▸ 
+    2 │ select generate_series(1, 2) > 1 and true;
+      │        ━━━━━━━━━━━━━━━━━━━━━
+      │
+      ╰ help: move the set-returning function into a `lateral` `from` item
+    error: set-returning functions are not allowed in `or` operands
+      ╭▸ 
+    3 │ select false or generate_series(1, 2) > 1;
+      │                 ━━━━━━━━━━━━━━━━━━━━━
+      │
+      ╰ help: move the set-returning function into a `lateral` `from` item
     ");
 }

@@ -1664,6 +1664,8 @@ pub(crate) enum SetReturningConstruct {
     Case,
     Coalesce,
     Tablesample,
+    And,
+    Or,
 }
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
@@ -3007,7 +3009,9 @@ impl SemaError {
                     SetReturningConstruct::Aggregate
                     | SetReturningConstruct::Window
                     | SetReturningConstruct::Case
-                    | SetReturningConstruct::Coalesce,
+                    | SetReturningConstruct::Coalesce
+                    | SetReturningConstruct::And
+                    | SetReturningConstruct::Or,
             } => Some("move the set-returning function into a `lateral` `from` item"),
             SemaError::TriggerFunctionArgs {
                 kind: TriggerFunctionKind::Trigger,
@@ -4001,6 +4005,12 @@ impl fmt::Display for ErrorMessage<'_> {
                 }
                 SetReturningConstruct::Tablesample => {
                     f.write_str("set-returning functions are not allowed in `tablesample`")
+                }
+                SetReturningConstruct::And => {
+                    f.write_str("set-returning functions are not allowed in `and` operands")
+                }
+                SetReturningConstruct::Or => {
+                    f.write_str("set-returning functions are not allowed in `or` operands")
                 }
             },
             SemaError::SetReturningFunctionNotTopLevel => {
