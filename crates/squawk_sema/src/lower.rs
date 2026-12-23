@@ -14528,10 +14528,7 @@ impl Lowerer {
                 subtype: ty.range.and_then(|range| self.index.types[range].subtype),
             });
         }
-        if ty.schema != self.known.pg_catalog {
-            return None;
-        }
-        match self.index.names.resolve(ty.name) {
+        match self.builtin_type_name(id)? {
             "bool" => Some(LiteralTarget::Bool),
             "int2" => Some(LiteralTarget::Int(IntType::Int2)),
             "int4" => Some(LiteralTarget::Int(IntType::Int4)),
@@ -14571,8 +14568,8 @@ impl Lowerer {
         if ty.kind == TypeKind::Domain {
             return TypeModifier::Unspecified;
         }
-        if ty.schema == self.known.pg_catalog {
-            builtin_type_modifier(self.index.names.resolve(ty.name), &ast_ty)
+        if let Some(name) = self.builtin_type_name(id) {
+            builtin_type_modifier(name, &ast_ty)
         } else if ast_ty.arg_list().is_some() {
             TypeModifier::Unknown
         } else {
@@ -18884,14 +18881,17 @@ impl Lowerer {
         let Some(base @ Ty::Type(id)) = self.index.base_type(target) else {
             return;
         };
-        if self.index.types[id].schema != self.known.pg_catalog || !lit.is_string() {
+        if !lit.is_string() {
             return;
         }
+        let Some(name) = self.builtin_type_name(id) else {
+            return;
+        };
         let Some(value) = lit.decoded_value() else {
             return;
         };
         let text = value.text();
-        let error = match self.index.names.resolve(self.index.types[id].name) {
+        let error = match name {
             "varchar" | "bpchar" => {
                 if text.trim_end_matches(' ').chars().count() <= max {
                     return;
@@ -33009,6 +33009,11 @@ impl Lowerer {
 
     fn is_set_config(&self, function: FunctionId) -> bool {
         self.builtin_function_name(function) == Some("set_config")
+    }
+
+    fn builtin_type_name(&self, ty: TypeId) -> Option<&str> {
+        let ty = &self.index.types[ty];
+        (ty.schema == self.known.pg_catalog).then(|| self.index.names.resolve(ty.name))
     }
 
     fn builtin_function_name(&self, function: FunctionId) -> Option<&str> {
