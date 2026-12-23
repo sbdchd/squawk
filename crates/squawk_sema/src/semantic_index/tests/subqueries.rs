@@ -242,15 +242,31 @@ fn quantified_parenthesized_subquery() {
     assert_snapshot!(check("
 create table t (a int);
 
-select * from t where a = any ((select 1));
+select * from t where a = any((select 1));
 
-select * from t where a = any ((select array[1]));
+select * from t where a = any((select array[1]));
 "), @"
     error: cannot find operator `int4 = int4[]`
       ╭▸ 
-    6 │ select * from t where a = any ((select array[1]));
+    6 │ select * from t where a = any((select array[1]));
       │                         ━
       │
       ╰ help: consider adding explicit type casts
+    ");
+}
+
+#[test]
+fn quantified_anyarray_value() {
+    assert_snapshot!(check("
+select * from pg_stats where 'x' = any (most_common_vals);
+
+create function f(a anyelement, b anyarray) returns bool language sql as 'select a = any (b)';
+"), @"
+    error: mismatched types for argument of `any`
+      ╭▸ 
+    2 │ select * from pg_stats where 'x' = any (most_common_vals);
+      │                                         ━━━━━━━━━━━━━━━━
+      │
+      ╰ note: expected an array, found `anyarray`
     ");
 }

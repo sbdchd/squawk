@@ -26340,7 +26340,7 @@ impl Lowerer {
         if let Some(element) = self.index.element_type(base) {
             return Some(ArgType::Known(element));
         }
-        if !self.types().is_pseudo(base) {
+        if !self.types().is_pseudo(base) || !self.in_polymorphic_body() {
             let error = SemaError::QuantifiedArgTypeMismatch {
                 quantifier,
                 found: self.index.ty_name(base),
