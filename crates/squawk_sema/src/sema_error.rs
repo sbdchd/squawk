@@ -434,6 +434,7 @@ pub(crate) enum SemaError {
     NotSubscriptable {
         ty: TyName,
     },
+    UndeterminedAnyarrayElement,
     LockingUnsupportedSource {
         strength: LockStrength,
         source: LockedSource,
@@ -2112,7 +2113,9 @@ impl SemaError {
             SemaError::SubArrayLengthMismatch { .. } => DiagnosticKind::InvalidLiteral,
             SemaError::TooManySubscripts { .. } => DiagnosticKind::ValueOutOfRange,
             SemaError::FixedLengthArraySlice { .. } => DiagnosticKind::FeatureNotSupported,
-            SemaError::NotSubscriptable { .. } => DiagnosticKind::TypeMismatch,
+            SemaError::NotSubscriptable { .. } | SemaError::UndeterminedAnyarrayElement => {
+                DiagnosticKind::TypeMismatch
+            }
             SemaError::MisplacedSubquery { .. }
             | SemaError::CheckOptionNotUpdatable { .. }
             | SemaError::UnnestColumnDefList
@@ -3841,6 +3844,9 @@ impl fmt::Display for ErrorMessage<'_> {
                 f.write_str("sub-arrays of a multidimensional array must have matching dimensions")
             }
             SemaError::TooManySubscripts { .. } => f.write_str("too many array subscripts"),
+            SemaError::UndeterminedAnyarrayElement => {
+                f.write_str("cannot infer element type of `anyarray` argument")
+            }
             SemaError::NotSubscriptable { ty } => {
                 write!(f, "cannot subscript type `{}`", self.ty(ty))
             }

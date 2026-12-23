@@ -30017,7 +30017,7 @@ impl Lowerer {
             self.push_error(expr.syntax(), error);
         }
         if let Some(base) = ty.and_then(|ty| self.index.base_type(ty))
-            && self.function.is_none()
+            && !self.in_polymorphic_body()
             && self.types().is_pseudo(base)
         {
             let ty = self.index.ty_name(base);
@@ -32588,6 +32588,16 @@ impl Lowerer {
             };
             self.push_error_at(self.index.references[reference].range, error);
         }
+        if !self.in_polymorphic_body()
+            && self
+                .types()
+                .undetermined_anyarray(&self.index.functions[function], args)
+        {
+            self.push_error_at(
+                self.index.references[reference].range,
+                SemaError::UndeterminedAnyarrayElement,
+            );
+        }
         if let Some(element) = self
             .types()
             .missing_array_type(&self.index.functions[function], args)
@@ -34443,6 +34453,16 @@ impl Lowerer {
             },
             &self.index.columns,
         )
+    }
+
+    fn in_polymorphic_body(&self) -> bool {
+        self.function.is_some_and(|function| {
+            self.index.functions[function].params.iter().any(|param| {
+                self.index.params[param]
+                    .ty
+                    .is_some_and(|ty| self.types().is_polymorphic(ty))
+            })
+        })
     }
 
     fn subscripted(&self, ty: Ty, slice: bool) -> Option<Ty> {

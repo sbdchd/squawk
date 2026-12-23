@@ -804,6 +804,41 @@ impl<'a> TypeSystem<'a> {
         None
     }
 
+    pub(crate) fn undetermined_anyarray(&self, function: &Function, args: &[CallArg]) -> bool {
+        let Some(bound) = self.bind_with_defaults(function, args) else {
+            return false;
+        };
+        let is_element_family = |ty: Ty| {
+            matches!(
+                self.pseudo(ty),
+                Some(
+                    Pseudo::AnyElement
+                        | Pseudo::AnyArray
+                        | Pseudo::AnyNonArray
+                        | Pseudo::AnyEnum
+                        | Pseudo::AnyRange
+                        | Pseudo::AnyMultirange
+                )
+            )
+        };
+        let has_anyarray_arg = bound.params.iter().zip(&bound.args).any(|(param, arg)| {
+            param.is_some_and(|param| self.pseudo(param) == Some(Pseudo::AnyArray))
+                && matches!(arg.ty, ArgType::Known(ty) if self.pseudo(ty) == Some(Pseudo::AnyArray))
+        });
+        if !has_anyarray_arg {
+            return false;
+        }
+        let polymorphic_args = bound
+            .params
+            .iter()
+            .filter(|param| param.is_some_and(is_element_family))
+            .count();
+        let ret_needs_element = function.ret.is_some_and(|ret| {
+            is_element_family(ret) && self.pseudo(ret) != Some(Pseudo::AnyArray)
+        });
+        polymorphic_args != 1 || ret_needs_element
+    }
+
     pub(crate) fn polymorphic_constraint(
         &self,
         function: &Function,

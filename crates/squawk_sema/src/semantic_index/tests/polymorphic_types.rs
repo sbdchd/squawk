@@ -734,3 +734,17 @@ select ma4(array[1], null);
        ╰╴       ━━━
     ");
 }
+
+#[test]
+fn anyarray_value_as_anyarray_argument() {
+    assert_snapshot!(check("
+select unnest(most_common_vals) from pg_stats;
+
+select array_length(most_common_vals, 1) from pg_stats;
+"), @"
+    error: cannot infer element type of `anyarray` argument
+      ╭▸ 
+    2 │ select unnest(most_common_vals) from pg_stats;
+      ╰╴       ━━━━━━
+    ");
+}
