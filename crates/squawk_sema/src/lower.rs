@@ -20249,6 +20249,16 @@ impl Lowerer {
                 if hides_lhs {
                     self.pop_hidden();
                 }
+                let end = self.next_source_position();
+                let nullable = match kind {
+                    JoinKind::Inner => None,
+                    JoinKind::Left => Some(SourceRange::new(mid, end)),
+                    JoinKind::Right => Some(SourceRange::new(start, mid)),
+                    JoinKind::Full => Some(SourceRange::new(start, end)),
+                };
+                if let Some(nullable) = nullable {
+                    self.scope_mut().nullable.push(nullable);
+                }
                 if let Some(natural) = join.natural_token() {
                     self.lower_natural_join(&natural, start, mid, kind);
                 }
@@ -29970,7 +29980,21 @@ impl Lowerer {
         query: QueryId,
         end: SourcePosition,
     ) {
-        let strength = locking.lock_strength().as_ref().and_then(lock_strength);
+        let strength_node = locking.lock_strength();
+        let strength = strength_node.as_ref().and_then(lock_strength);
+        if locking.locking_of().is_none()
+            && let Some(node) = &strength_node
+            && let Some(strength) = strength
+            && SourceRange::up_to(end)
+                .iter()
+                .any(|position| self.is_nullable_lock_target(query, position))
+        {
+            let error = SemaError::LockingUnsupportedSource {
+                strength,
+                source: LockedSource::NullableSide,
+            };
+            self.push_error(node.syntax(), error);
+        }
         for expr in locking
             .locking_of()
             .into_iter()
@@ -29986,7 +30010,14 @@ impl Lowerer {
             let source = self.find_query_source(query, end, name);
             if let Some(source) = source
                 && let Some(strength) = strength
-                && let Some(locked) = locked_source(self.index.sources[source].kind)
+                && let Some(locked) = locked_source(self.index.sources[source].kind).or_else(|| {
+                    let position = self.index.queries[query]
+                        .sources
+                        .iter()
+                        .position(|&id| id == source)?;
+                    self.is_nullable_lock_target(query, SourcePosition::new(position))
+                        .then_some(LockedSource::NullableSide)
+                })
             {
                 let error = SemaError::LockingUnsupportedSource {
                     strength,
@@ -29997,6 +30028,29 @@ impl Lowerer {
             let resolution = source.map_or(Resolution::Unresolved, Resolution::Source);
             self.add_ref(name, ReferenceKind::Relation, name_ref.syntax(), resolution);
         }
+    }
+
+    fn is_nullable_lock_target(&self, query: QueryId, position: SourcePosition) -> bool {
+        let source = self.index.queries[query].source_at(position);
+        let lockable = match self.index.sources[source].kind {
+            SourceKind::Table(_) | SourceKind::Subquery(_) => true,
+            SourceKind::Cte(_)
+            | SourceKind::External
+            | SourceKind::Function(_)
+            | SourceKind::Join
+            | SourceKind::UsingAlias
+            | SourceKind::Returning(_)
+            | SourceKind::Excluded(_)
+            | SourceKind::RuleRelation(_)
+            | SourceKind::ElementVariable
+            | SourceKind::Other => false,
+        };
+        let Some(scope) = self.scopes.current() else {
+            return false;
+        };
+        lockable
+            && scope.query == query
+            && scope.nullable.iter().any(|range| range.contains(position))
     }
 
     fn lower_expr_with_outputs(

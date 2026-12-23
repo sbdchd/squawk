@@ -1041,6 +1041,47 @@ select * from (c join d on true) as i, (select 1) s for update of c, s;
 }
 
 #[test]
+fn locking_clause_nullable_side() {
+    assert_snapshot!(check("
+create table t (a int);
+create table u (b int);
+
+select * from t left join u on a = b for update;
+
+select * from t left join u on a = b for update of t;
+
+select * from t left join u on a = b for update of u;
+
+select * from t full join u on a = b for share of t;
+
+select * from t right join u on a = b for no key update of u;
+
+select * from t left join (select * from u) s on true for key share;
+
+select * from t left join u on a = b for read only;
+
+select * from t left join lateral (select * from u for update) s on true;
+"), @"
+    error: `for update` cannot be applied to the nullable side of an outer join
+      ╭▸ 
+    5 │ select * from t left join u on a = b for update;
+      ╰╴                                         ━━━━━━
+    error: `for update` cannot be applied to the nullable side of an outer join
+      ╭▸ 
+    9 │ select * from t left join u on a = b for update of u;
+      ╰╴                                                   ━
+    error: `for share` cannot be applied to the nullable side of an outer join
+       ╭▸ 
+    11 │ select * from t full join u on a = b for share of t;
+       ╰╴                                                  ━
+    error: `for key share` cannot be applied to the nullable side of an outer join
+       ╭▸ 
+    15 │ select * from t left join (select * from u) s on true for key share;
+       ╰╴                                                          ━━━━━━━━━
+    ");
+}
+
+#[test]
 fn locking_clause_conflict() {
     assert_snapshot!(check("
 create table t (
