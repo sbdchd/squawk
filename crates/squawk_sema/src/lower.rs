@@ -86,8 +86,8 @@ use crate::{
         ColumnTypeName, Comparison, CompoundOp, ConflictAction, ConflictRuleEvent,
         ConflictTargetKey, DefaultChange, DirectArgs, DocumentTest, DomainConstraint, DropRelation,
         ErrorArg, ErrorArgs, ErrorCandidate, ErrorCandidates, ErrorParam, ErrorReturnType,
-        ForeignKeyPair, GeneratedKind, IndexOwner, LenError, LenUnit, LockStrength, LockedSource,
-        LockingConflict, LookupKind, MismatchSource, MissingOpField, MissingOpType,
+        ForeignKeyPair, GeneratedKind, IndexOwner, LenError, LenUnit, LockLocation, LockStrength,
+        LockedSource, LockingConflict, LookupKind, MismatchSource, MissingOpField, MissingOpType,
         NumericOverflow, ObjectKind, OpCallee, OpClause, OpNeed, OpReplacement, OperandName,
         OrdinalityColumnDefListFix, OutsideSearchPath, Quantifier, RowParens, SemaError,
         SetReturningConstruct, Similar, SimilarColumn, SimilarType, TriggerFunctionKind,
@@ -212,6 +212,7 @@ impl Lowerer {
             cte_refs: FxHashMap::default(),
             cte_hash_errors: vec![],
             unexpanded_columns: FxHashMap::default(),
+            locking_conflicts: FxHashMap::default(),
             preparing: false,
             prepared_states: FxHashMap::default(),
             pending_set_config: smallvec![],
@@ -649,6 +650,7 @@ pub(crate) struct Lowerer {
     cte_refs: FxHashMap<CteId, u32>,
     cte_hash_errors: Vec<CteHashError>,
     unexpanded_columns: FxHashMap<SourceId, usize>,
+    locking_conflicts: FxHashMap<QueryId, LockingConflict>,
     preparing: bool,
     prepared_states: FxHashMap<Name, PreparedState>,
     pending_set_config: SmallVec<[ast::CallExpr; 1]>,
@@ -17603,6 +17605,9 @@ impl Lowerer {
         } else {
             None
         };
+        if let Some(conflict) = locking_conflict {
+            self.locking_conflicts.insert(id, conflict);
+        }
         if let Some(list) = parts
             .group_by_clause
             .and_then(|clause| clause.group_by_list())
@@ -29969,7 +29974,11 @@ impl Lowerer {
         {
             self.push_error(
                 node.syntax(),
-                SemaError::LockingConflict { strength, conflict },
+                SemaError::LockingConflict {
+                    strength,
+                    conflict,
+                    location: LockLocation::Query,
+                },
             );
         }
     }
@@ -29992,6 +30001,21 @@ impl Lowerer {
             let error = SemaError::LockingUnsupportedSource {
                 strength,
                 source: LockedSource::NullableSide,
+            };
+            self.push_error(node.syntax(), error);
+        }
+        if locking.locking_of().is_none()
+            && let Some(node) = &strength_node
+            && let Some(strength) = strength
+            && let Some(conflict) = self.index.queries[query]
+                .sources_in(SourceRange::up_to(end))
+                .iter()
+                .find_map(|&source| self.source_locking_conflict(source))
+        {
+            let error = SemaError::LockingConflict {
+                strength,
+                conflict,
+                location: LockLocation::Subquery,
             };
             self.push_error(node.syntax(), error);
         }
@@ -30024,10 +30048,32 @@ impl Lowerer {
                     source: locked,
                 };
                 self.push_error(name_ref.syntax(), error);
+            } else if let Some(source) = source
+                && let Some(strength) = strength
+                && let Some(conflict) = self.source_locking_conflict(source)
+            {
+                let error = SemaError::LockingConflict {
+                    strength,
+                    conflict,
+                    location: LockLocation::Subquery,
+                };
+                self.push_error(name_ref.syntax(), error);
             }
             let resolution = source.map_or(Resolution::Unresolved, Resolution::Source);
             self.add_ref(name, ReferenceKind::Relation, name_ref.syntax(), resolution);
         }
+    }
+
+    fn source_locking_conflict(&self, source: SourceId) -> Option<LockingConflict> {
+        let SourceKind::Subquery(query) = self.index.sources[source].kind else {
+            return None;
+        };
+        self.locking_conflicts.get(&query).copied().or_else(|| {
+            self.index.queries[query]
+                .sources
+                .iter()
+                .find_map(|&source| self.source_locking_conflict(source))
+        })
     }
 
     fn is_nullable_lock_target(&self, query: QueryId, position: SourcePosition) -> bool {

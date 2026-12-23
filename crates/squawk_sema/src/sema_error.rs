@@ -518,6 +518,7 @@ pub(crate) enum SemaError {
     LockingConflict {
         strength: LockStrength,
         conflict: LockingConflict,
+        location: LockLocation,
     },
     MisplacedColumnReference {
         context: ExprContext,
@@ -1631,6 +1632,12 @@ impl LockStrength {
             LockStrength::KeyShare => "for key share",
         }
     }
+}
+
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub(crate) enum LockLocation {
+    Query,
+    Subquery,
 }
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
@@ -3389,6 +3396,10 @@ impl SemaError {
             SemaError::InvalidBoolValue { similar: None, .. } => Cow::Borrowed(
                 "expected one of `true`, `false`, `yes`, `no`, `on`, `off`, `1`, or `0`",
             ),
+            SemaError::LockingConflict {
+                location: LockLocation::Subquery,
+                ..
+            } => Cow::Borrowed("the lock also applies to subqueries in `from`"),
             SemaError::ConflictConstraintWithoutIndex => Cow::Borrowed(
                 "only primary key, unique, and exclusion constraints can be used with `on conflict on constraint`",
             ),
@@ -4067,7 +4078,9 @@ impl fmt::Display for ErrorMessage<'_> {
                 strength.as_str(),
                 source.as_str()
             ),
-            SemaError::LockingConflict { strength, conflict } => write!(
+            SemaError::LockingConflict {
+                strength, conflict, ..
+            } => write!(
                 f,
                 "`{}` cannot be used with {}",
                 strength.as_str(),

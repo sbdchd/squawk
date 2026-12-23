@@ -1082,6 +1082,49 @@ select * from t left join lateral (select * from u for update) s on true;
 }
 
 #[test]
+fn locking_clause_conflict_in_subquery() {
+    assert_snapshot!(check("
+create table t (a int);
+create table u (b int);
+
+select * from (select distinct a from t) x for update;
+
+select * from (select distinct a from t) x for update of x;
+
+select * from (select * from (select a from t group by a) y) x for share;
+
+select * from (select distinct a from t) x, u for update of u;
+
+select * from (select a from t limit 1) x for update;
+
+select * from (values (1)) v for update;
+
+select * from (select distinct a from t) x for read only;
+
+with w as (select distinct a from t) select * from w for update;
+"), @"
+    error: `for update` cannot be used with `distinct`
+      ╭▸ 
+    5 │ select * from (select distinct a from t) x for update;
+      │                                                ━━━━━━
+      │
+      ╰ note: the lock also applies to subqueries in `from`
+    error: `for update` cannot be used with `distinct`
+      ╭▸ 
+    7 │ select * from (select distinct a from t) x for update of x;
+      │                                                          ━
+      │
+      ╰ note: the lock also applies to subqueries in `from`
+    error: `for share` cannot be used with `group by`
+      ╭▸ 
+    9 │ select * from (select * from (select a from t group by a) y) x for share;
+      │                                                                    ━━━━━
+      │
+      ╰ note: the lock also applies to subqueries in `from`
+    ");
+}
+
+#[test]
 fn locking_clause_conflict() {
     assert_snapshot!(check("
 create table t (
