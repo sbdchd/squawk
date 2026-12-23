@@ -36827,10 +36827,7 @@ fn is_json_aggregate(call: &ast::CallExpr) -> bool {
 }
 
 fn is_misplaced_row_expansion(field_expr: &ast::FieldExpr) -> bool {
-    !matches!(
-        field_expr.base(),
-        None | Some(ast::Expr::NameRef(_) | ast::Expr::FieldExpr(_))
-    )
+    field_expr.base().is_some_and(|base| !base.is_name_path())
 }
 
 fn is_whole_row_path(expr: &ast::Expr) -> bool {

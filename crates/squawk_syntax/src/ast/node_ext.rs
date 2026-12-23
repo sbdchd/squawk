@@ -500,11 +500,23 @@ impl ast::Expr {
     pub fn is_name_path(&self) -> bool {
         match self {
             ast::Expr::NameRef(_) => true,
-            ast::Expr::FieldExpr(field_expr) => {
-                field_expr.field().is_some()
-                    && field_expr.base().is_some_and(|base| base.is_name_path())
+            ast::Expr::FieldExpr(field) => {
+                field.star_token().is_none() && field.base().is_some_and(|base| base.is_name_path())
             }
-            _ => false,
+            ast::Expr::ArrayExpr(_)
+            | ast::Expr::BetweenExpr(_)
+            | ast::Expr::BinExpr(_)
+            | ast::Expr::CallExpr(_)
+            | ast::Expr::CaseExpr(_)
+            | ast::Expr::CastExpr(_)
+            | ast::Expr::Collate(_)
+            | ast::Expr::IndexExpr(_)
+            | ast::Expr::Literal(_)
+            | ast::Expr::ParenExpr(_)
+            | ast::Expr::PostfixExpr(_)
+            | ast::Expr::PrefixExpr(_)
+            | ast::Expr::SliceExpr(_)
+            | ast::Expr::TupleExpr(_) => false,
         }
     }
 }

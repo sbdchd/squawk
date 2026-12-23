@@ -1362,7 +1362,10 @@ select * from t where row(t.*) = (1, 2, 3);
 #[test]
 fn misplaced_row_expansion() {
     assert_snapshot!(check("
-create table t (a int, b text);
+create table t (
+  a int,
+  b text
+);
 
 select concat((t).*) from t;
 
@@ -1376,7 +1379,24 @@ update t set (a, b) = row(((row(1, 'x')::t).*));
 "), @"
     error: row expansion with `.*` is not allowed here
       ╭▸ 
-    4 │ select concat((t).*) from t;
+    7 │ select concat((t).*) from t;
       ╰╴              ━━━━━
+    ");
+}
+
+#[test]
+fn misplaced_nested_row_expansion() {
+    assert_snapshot!(check("
+create type c as (x int, y text);
+create table t (a c);
+
+select concat((t).a.*) from t;
+
+select (t).a.* from t;
+"), @"
+    error: row expansion with `.*` is not allowed here
+      ╭▸ 
+    5 │ select concat((t).a.*) from t;
+      ╰╴              ━━━━━━━
     ");
 }
