@@ -298,6 +298,26 @@ create function f(anyelement) returns anyelement
 }
 
 #[test]
+fn collation_for_not_collatable() {
+    assert_snapshot!(check("
+select collation for (1);
+select collation for (array[1]);
+
+select collation for ('x');
+select collation for (array['a'::text]);
+"), @"
+    error: type `int4` does not support collations
+      ╭▸ 
+    2 │ select collation for (1);
+      ╰╴                      ━
+    error: type `int4[]` does not support collations
+      ╭▸ 
+    3 │ select collation for (array[1]);
+      ╰╴                      ━━━━━━━━
+    ");
+}
+
+#[test]
 fn collate_on_non_collatable_column_type() {
     assert_snapshot!(check(r#"
 create table t (b int, c int collate "C");

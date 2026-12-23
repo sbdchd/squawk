@@ -30504,6 +30504,13 @@ impl Lowerer {
         }
         if let Some(collation_for_fn) = call.collation_for_fn() {
             let arg = self.lower_positional_arg(collation_for_fn.expr());
+            if let ArgType::Known(ty) = arg.ty
+                && self.rejects_collation(ty)
+                && let Some(expr) = collation_for_fn.expr()
+            {
+                let ty = self.index.ty_name(ty);
+                self.push_error(expr.syntax(), SemaError::CollationNotSupported { ty });
+            }
             let (Some(collation), Some(for_token)) = (
                 collation_for_fn.collation_token(),
                 collation_for_fn.for_token(),
