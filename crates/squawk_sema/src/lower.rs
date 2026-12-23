@@ -26320,6 +26320,11 @@ impl Lowerer {
                 && let ArgType::Known(left) = left
                 && let Some(base) = self.index.base_type(left)
             {
+                if matches!(base, Ty::Array(_)) {
+                    let ty = self.index.ty_name(base);
+                    self.push_error(expr.syntax(), SemaError::MissingArrayType { ty });
+                    return Some(ArgType::Untyped);
+                }
                 self.record_unknown_literal(&expr, base.array());
             }
             return Some(ArgType::UnknownLiteral);

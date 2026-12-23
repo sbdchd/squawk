@@ -405,3 +405,16 @@ select array[[1, 2], [3, 4]];
       ╰ note: expected 2 elements, found 1
     ");
 }
+
+#[test]
+fn quantified_untyped_literal_against_array() {
+    assert_snapshot!(check("
+create table t (a int[]);
+select a = any ('{1}') from t;
+"), @"
+    error: type `int4[]` has no array type
+      ╭▸ 
+    3 │ select a = any ('{1}') from t;
+      ╰╴                ━━━━━
+    ");
+}
