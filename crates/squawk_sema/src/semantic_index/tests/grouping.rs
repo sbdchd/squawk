@@ -534,7 +534,11 @@ select (b, b) from t order by 1;
 #[test]
 fn group_by_mixed_sort_and_hash_types() {
     assert_snapshot!(check("
-create table t (a money, b xid, c int);
+create table t (
+  a money,
+  b xid,
+  c int
+);
 
 select count(*) from t group by a, b;
 
@@ -544,10 +548,24 @@ select count(*) from t group by b, c;
 "), @"
     error: `group by` cannot be implemented for these types
       ╭▸ 
-    4 │ select count(*) from t group by a, b;
+    8 │ select count(*) from t group by a, b;
       │                                 ━━━━
       │
       ├ note: grouping needs every key to be sortable or every key to be hashable
       ╰ note: `xid` cannot be sorted and `money` cannot be hashed
+    ");
+}
+
+#[test]
+fn grouping_placement() {
+    assert_snapshot!(check("
+create table t (a int);
+select a from t where grouping(a) = 0;
+select grouping(a) from t group by a having grouping(a) = 0;
+"), @"
+    error: `grouping` is not allowed in `where`
+      ╭▸ 
+    3 │ select a from t where grouping(a) = 0;
+      ╰╴                      ━━━━━━━━━━━
     ");
 }

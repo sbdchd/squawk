@@ -414,6 +414,9 @@ pub(crate) enum SemaError {
         name: Name,
         over_at: Option<TextSize>,
     },
+    MisplacedGrouping {
+        context: ExprContext,
+    },
     MisplacedAggregate {
         context: ExprContext,
     },
@@ -2168,7 +2171,8 @@ impl SemaError {
             SemaError::RenameSelectRule => DiagnosticKind::RenameSelectRule,
             SemaError::NestedAggregate
             | SemaError::AggregateContainsWindow
-            | SemaError::MisplacedAggregate { .. } => DiagnosticKind::GroupingError,
+            | SemaError::MisplacedAggregate { .. }
+            | SemaError::MisplacedGrouping { .. } => DiagnosticKind::GroupingError,
             SemaError::MisplacedSetReturningFunction { .. }
             | SemaError::SetReturningFunctionIn { .. }
             | SemaError::SetReturningFunctionNotTopLevel => DiagnosticKind::FeatureNotSupported,
@@ -3948,6 +3952,9 @@ impl fmt::Display for ErrorMessage<'_> {
             }
             SemaError::MisplacedAggregate { context } => {
                 write!(f, "aggregates are not allowed in {}", context.label())
+            }
+            SemaError::MisplacedGrouping { context } => {
+                write!(f, "`grouping` is not allowed in {}", context.label())
             }
             SemaError::MisplacedWindow { context } => {
                 let label = match context {

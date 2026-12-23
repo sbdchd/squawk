@@ -26446,7 +26446,13 @@ impl Lowerer {
                 self.check_nullif_result(call, args);
                 ty
             }
-            ast::FunctionLikeKeyword::Grouping => self.builtin_ty(BuiltinTy::Int4),
+            ast::FunctionLikeKeyword::Grouping => {
+                let context = self.expr_context;
+                if !context.allows_aggregates() {
+                    self.push_error(call.syntax(), SemaError::MisplacedGrouping { context });
+                }
+                self.builtin_ty(BuiltinTy::Int4)
+            }
             ast::FunctionLikeKeyword::MergeAction => self.builtin_ty(BuiltinTy::Text),
             ast::FunctionLikeKeyword::XmlConcat => self.xmlconcat_type(call, args),
         }
