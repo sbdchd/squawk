@@ -215,6 +215,7 @@ impl Lowerer {
             unexpanded_columns: FxHashMap::default(),
             locking_conflicts: FxHashMap::default(),
             nullable_lock_queries: FxHashSet::default(),
+            view_queries: FxHashMap::default(),
             preparing: false,
             prepared_states: FxHashMap::default(),
             pending_set_config: smallvec![],
@@ -655,6 +656,7 @@ pub(crate) struct Lowerer {
     unexpanded_columns: FxHashMap<SourceId, usize>,
     locking_conflicts: FxHashMap<QueryId, LockingConflict>,
     nullable_lock_queries: FxHashSet<QueryId>,
+    view_queries: FxHashMap<TableId, QueryId>,
     preparing: bool,
     prepared_states: FxHashMap<Name, PreparedState>,
     pending_set_config: SmallVec<[ast::CallExpr; 1]>,
@@ -13492,6 +13494,9 @@ impl Lowerer {
             columns,
         );
         self.alloc_return_rule(table);
+        if let Some(query) = query {
+            self.view_queries.insert(table, query);
+        }
         self.record_view_star_deps(table, stars);
         for column in join_columns.into_iter().flatten() {
             self.record_column_dep(Object::Table(table), column);
@@ -30149,8 +30154,13 @@ impl Lowerer {
         sources: &[SourceId],
     ) -> Option<SemaError> {
         if let Some(conflict) = sources.iter().find_map(|&source| {
-            self.find_in_locked_subqueries(source, &|this, query| {
-                this.locking_conflicts.get(&query).copied()
+            self.find_in_locked_subqueries(source, false, &|this, query, in_view| {
+                this.locking_conflicts
+                    .get(&query)
+                    .copied()
+                    .filter(|conflict| {
+                        !(in_view && matches!(conflict, LockingConflict::Compound(_)))
+                    })
             })
         }) {
             return Some(SemaError::LockingConflict {
@@ -30160,7 +30170,7 @@ impl Lowerer {
             });
         }
         let locks_nullable_side = sources.iter().any(|&source| {
-            self.find_in_locked_subqueries(source, &|this, query| {
+            self.find_in_locked_subqueries(source, false, &|this, query, _| {
                 this.nullable_lock_queries.contains(&query).then_some(())
             })
             .is_some()
@@ -30178,16 +30188,28 @@ impl Lowerer {
     fn find_in_locked_subqueries<T>(
         &self,
         source: SourceId,
-        f: &impl Fn(&Self, QueryId) -> Option<T>,
+        in_view: bool,
+        f: &impl Fn(&Self, QueryId, bool) -> Option<T>,
     ) -> Option<T> {
-        let SourceKind::Subquery(query) = self.index.sources[source].kind else {
-            return None;
+        let (query, in_view) = match self.index.sources[source].kind {
+            SourceKind::Subquery(query) => (query, in_view),
+            SourceKind::Table(table) => (*self.view_queries.get(&table)?, true),
+            SourceKind::Cte(_)
+            | SourceKind::External
+            | SourceKind::Function(_)
+            | SourceKind::Join
+            | SourceKind::UsingAlias
+            | SourceKind::Returning(_)
+            | SourceKind::Excluded(_)
+            | SourceKind::RuleRelation(_)
+            | SourceKind::ElementVariable
+            | SourceKind::Other => return None,
         };
-        f(self, query).or_else(|| {
+        f(self, query, in_view).or_else(|| {
             self.index.queries[query]
                 .sources
                 .iter()
-                .find_map(|&source| self.find_in_locked_subqueries(source, f))
+                .find_map(|&source| self.find_in_locked_subqueries(source, in_view, f))
         })
     }
 

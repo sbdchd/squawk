@@ -1177,19 +1177,85 @@ select * from (select * from t join u on true) s for update;
     5 │ select * from (select * from t left join u on true) s for update;
       │                                                           ━━━━━━
       │
-      ╰ note: the lock also applies to subqueries in `from`
+      ╰ note: the lock also applies to subqueries and views in `from`
     error: `for share` cannot be applied to the nullable side of an outer join
       ╭▸ 
     9 │ for share;
       │     ━━━━━
       │
-      ╰ note: the lock also applies to subqueries in `from`
+      ╰ note: the lock also applies to subqueries and views in `from`
     error: `for update` cannot be applied to the nullable side of an outer join
        ╭▸ 
     14 │ for update of s;
        │               ━
        │
-       ╰ note: the lock also applies to subqueries in `from`
+       ╰ note: the lock also applies to subqueries and views in `from`
+    ");
+}
+
+#[test]
+fn locking_clause_view() {
+    assert_snapshot!(check("
+create table t (a int);
+create view vd as
+  select distinct a from t;
+create view vc as
+  select count(*) from t;
+create view vv as
+  select * from vd;
+create view vu as
+  select a from t union select 1;
+create view vp as
+  select a from t;
+create view vj as
+  select * from t left join t t2 using (a);
+
+select * from vd for update;
+
+select * from vd x for update of x;
+
+select * from vv for share;
+
+select * from (select * from vc) s for update;
+
+select * from vj for update;
+
+select * from vu for update;
+
+select * from vp for update;
+
+select * from vd, t for update of t;
+"), @"
+    error: `for update` cannot be used with `distinct`
+       ╭▸ 
+    16 │ select * from vd for update;
+       │                      ━━━━━━
+       │
+       ╰ note: the lock also applies to subqueries and views in `from`
+    error: `for update` cannot be used with `distinct`
+       ╭▸ 
+    18 │ select * from vd x for update of x;
+       │                                  ━
+       │
+       ╰ note: the lock also applies to subqueries and views in `from`
+    error: `for share` cannot be used with `distinct`
+       ╭▸ 
+    20 │ select * from vv for share;
+       │                      ━━━━━
+       │
+       ╰ note: the lock also applies to subqueries and views in `from`
+    error: `for update` cannot be used with aggregate functions
+       ╭▸ 
+    22 │ select * from (select * from vc) s for update;
+       │                                        ━━━━━━
+       │
+       ╰ note: the lock also applies to subqueries and views in `from`
+    error: `for update` cannot be applied to the nullable side of an outer join
+       ╭▸ 
+    24 │ select * from vj for update;
+       │                      ━━━━━━
+       │
+       ╰ note: the lock also applies to subqueries and views in `from`
     ");
 }
 
@@ -1198,9 +1264,15 @@ fn locking_clause_compound() {
     assert_snapshot!(check("
 create table t (a int);
 
-select a from t union select 1 for update;
+select a from t
+union
+select 1
+for update;
 
-select a from t intersect select 1 for share;
+select a from t
+intersect
+select 1
+for share;
 
 (select a from t except select 1) for update;
 
@@ -1208,29 +1280,32 @@ select * from (select a from t union all select 1) x for update;
 
 select a from t union (select a from t for update);
 
-select a from t union select 1 for read only;
+select a from t
+union
+select 1
+for read only;
 "), @"
     error: `for update` cannot be used with `union`
       ╭▸ 
-    4 │ select a from t union select 1 for update;
-      ╰╴                                   ━━━━━━
+    7 │ for update;
+      ╰╴    ━━━━━━
     error: `for share` cannot be used with `intersect`
-      ╭▸ 
-    6 │ select a from t intersect select 1 for share;
-      ╰╴                                       ━━━━━
+       ╭▸ 
+    12 │ for share;
+       ╰╴    ━━━━━
     error: `for update` cannot be used with `except`
-      ╭▸ 
-    8 │ (select a from t except select 1) for update;
-      ╰╴                                      ━━━━━━
+       ╭▸ 
+    14 │ (select a from t except select 1) for update;
+       ╰╴                                      ━━━━━━
     error: `for update` cannot be used with `union`
        ╭▸ 
-    10 │ select * from (select a from t union all select 1) x for update;
+    16 │ select * from (select a from t union all select 1) x for update;
        │                                                          ━━━━━━
        │
-       ╰ note: the lock also applies to subqueries in `from`
+       ╰ note: the lock also applies to subqueries and views in `from`
     error: `for update` cannot be used with `union`
        ╭▸ 
-    12 │ select a from t union (select a from t for update);
+    18 │ select a from t union (select a from t for update);
        ╰╴                                           ━━━━━━
     ");
 }
@@ -1281,13 +1356,13 @@ select count(*) from t for read only;
     12 │ select * from (select count(*) from t) x for update;
        │                                              ━━━━━━
        │
-       ╰ note: the lock also applies to subqueries in `from`
+       ╰ note: the lock also applies to subqueries and views in `from`
     error: `for update` cannot be used with set-returning functions
        ╭▸ 
     14 │ select * from (select generate_series(1, 2) g from t) x for update;
        │                                                             ━━━━━━
        │
-       ╰ note: the lock also applies to subqueries in `from`
+       ╰ note: the lock also applies to subqueries and views in `from`
     ");
 }
 
@@ -1311,26 +1386,29 @@ select * from (values (1)) v for update;
 
 select * from (select distinct a from t) x for read only;
 
-with w as (select distinct a from t) select * from w for update;
+with w as (
+  select distinct a from t
+)
+select * from w for update;
 "), @"
     error: `for update` cannot be used with `distinct`
       ╭▸ 
     5 │ select * from (select distinct a from t) x for update;
       │                                                ━━━━━━
       │
-      ╰ note: the lock also applies to subqueries in `from`
+      ╰ note: the lock also applies to subqueries and views in `from`
     error: `for update` cannot be used with `distinct`
       ╭▸ 
     7 │ select * from (select distinct a from t) x for update of x;
       │                                                          ━
       │
-      ╰ note: the lock also applies to subqueries in `from`
+      ╰ note: the lock also applies to subqueries and views in `from`
     error: `for share` cannot be used with `group by`
       ╭▸ 
     9 │ select * from (select * from (select a from t group by a) y) x for share;
       │                                                                    ━━━━━
       │
-      ╰ note: the lock also applies to subqueries in `from`
+      ╰ note: the lock also applies to subqueries and views in `from`
     ");
 }
 

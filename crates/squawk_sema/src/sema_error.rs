@@ -3418,7 +3418,7 @@ impl SemaError {
             | SemaError::LockingConflict {
                 location: LockLocation::Subquery,
                 ..
-            } => Cow::Borrowed("the lock also applies to subqueries in `from`"),
+            } => Cow::Borrowed("the lock also applies to subqueries and views in `from`"),
             SemaError::ConflictConstraintWithoutIndex => Cow::Borrowed(
                 "only primary key, unique, and exclusion constraints can be used with `on conflict on constraint`",
             ),
