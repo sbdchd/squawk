@@ -235,25 +235,45 @@ select * from generate_series(1, (select max(x) from generate_series(1, 2) x));
 #[test]
 fn record_function_column_types() {
     assert_snapshot!(check("
-create function f() returns record language sql as 'select 1, 2';
+create function f() returns record
+  language sql
+  as 'select 1, 2';
 select * from f() as (a int);
 
-create function g() returns record language sql as 'select 1, now()';
+create function g() returns record
+  language sql
+  as 'select 1, now()';
 select * from g() as (a int, b int);
 
 select * from f() as (a int, b text);
 "), @"
     error: column definition list does not match the result of `f`
       ╭▸ 
-    3 │ select * from f() as (a int);
+    5 │ select * from f() as (a int);
       │                      ━━━━━━━
       │
       ╰ note: `f` returns 2 columns, but 1 column is defined
     error: column definition list does not match the result of `g`
+       ╭▸ 
+    10 │ select * from g() as (a int, b int);
+       │                      ━━━━━━━━━━━━━━
+       │
+       ╰ note: column 2 of `g` is `timestamptz`, but is defined as `int4`
+    ");
+}
+
+#[test]
+fn unnest_record_column_types() {
+    assert_snapshot!(check("
+select * from unnest(array[row(1, 'a'::text)]) as t(a int, b int);
+
+select * from unnest(array[row(1, 'a'::text)]) as t(a int, b text);
+"), @"
+    error: column definition list does not match the result of `unnest`
       ╭▸ 
-    6 │ select * from g() as (a int, b int);
-      │                      ━━━━━━━━━━━━━━
+    2 │ select * from unnest(array[row(1, 'a'::text)]) as t(a int, b int);
+      │                                                    ━━━━━━━━━━━━━━
       │
-      ╰ note: column 2 of `g` is `timestamptz`, but is defined as `int4`
+      ╰ note: column 2 of `unnest` is `text`, but is defined as `int4`
     ");
 }

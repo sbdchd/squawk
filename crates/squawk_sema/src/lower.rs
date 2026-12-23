@@ -20597,7 +20597,11 @@ impl Lowerer {
                 Some(ast::FromAliasColumns::ColumnDefList(list)) => {
                     columns = self.column_def_list_columns(&list);
                     if let SourceKind::Function(function) = kind {
-                        self.check_sql_record_result(function, columns, &list);
+                        let call = match from_item {
+                            ast::FromItem::FunctionFromItem(item) => item.call_expr(),
+                            _ => None,
+                        };
+                        self.check_function_record_result(function, call, columns, &list);
                     }
                 }
                 None => {}
@@ -21327,15 +21331,50 @@ impl Lowerer {
         }
     }
 
-    fn check_sql_record_result(
+    fn check_function_record_result(
         &mut self,
         function: FunctionId,
+        call: Option<ast::CallExpr>,
         defined: Columns,
         list: &ast::ColumnDefList,
     ) {
-        let Some(&result) = self.sql_record_results.get(&function) else {
+        let (result, matching) = if let Some(&result) = self.sql_record_results.get(&function) {
+            (result, ResultMatching::Assignment)
+        } else if self.builtin_function_name(function) == Some(BuiltinFn::Unnest.name())
+            && let Some(result) = call.and_then(|call| self.unnest_row_columns(&call))
+        {
+            (result, ResultMatching::BinaryCoercible)
+        } else {
             return;
         };
+        self.check_record_result(function, result, matching, defined, list);
+    }
+
+    fn unnest_row_columns(&self, call: &ast::CallExpr) -> Option<Columns> {
+        let mut args = call.arg_list()?.args();
+        let (Some(arg), None) = (args.next(), args.next()) else {
+            return None;
+        };
+        let ast::Expr::ArrayExpr(array) = arg.expr()?.unparen() else {
+            return None;
+        };
+        let ast::Expr::TupleExpr(row) = array.exprs().next()?.unparen() else {
+            return None;
+        };
+        match self.record_columns.get(&self.ptr(row.syntax()))? {
+            RecordColumns::Known(columns) => Some(*columns),
+            RecordColumns::Opaque => None,
+        }
+    }
+
+    fn check_record_result(
+        &mut self,
+        function: FunctionId,
+        result: Columns,
+        matching: ResultMatching,
+        defined: Columns,
+        list: &ast::ColumnDefList,
+    ) {
         if !result.complete || !defined.complete {
             return;
         }
@@ -21358,11 +21397,14 @@ impl Lowerer {
             .find_map(|(i, (returned, defined))| {
                 let returned = self.index.columns[returned].ty?;
                 let defined = self.index.columns[defined].ty?;
-                (self
-                    .types()
-                    .coercion(returned, defined, CastContext::Assignment)
-                    == Coercion::No)
-                    .then_some((i + 1, returned, defined))
+                let types = self.types();
+                let matches = match matching {
+                    ResultMatching::Assignment => {
+                        types.coercion(returned, defined, CastContext::Assignment) != Coercion::No
+                    }
+                    ResultMatching::BinaryCoercible => types.is_binary_coercible(returned, defined),
+                };
+                (!matches).then_some((i + 1, returned, defined))
             });
         if let Some((position, returned, defined)) = mismatch {
             let error = SemaError::RecordResultColumnType {
@@ -35698,6 +35740,12 @@ fn operator_args(left: Option<ArgType>, right: Option<ArgType>) -> SmallVec<[Cal
             ..CallArg::default()
         })
         .collect()
+}
+
+#[derive(Clone, Copy)]
+enum ResultMatching {
+    Assignment,
+    BinaryCoercible,
 }
 
 #[derive(Default)]
