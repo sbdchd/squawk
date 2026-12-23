@@ -349,3 +349,17 @@ insert into t values (1) returning merge_action();
        ╰╴                                   ━━━━━━━━━━━━━━
     ");
 }
+
+#[test]
+fn merge_insert_set_returning() {
+    assert_snapshot!(check("
+create table t (a int);
+merge into t using (select 1 as x) s on false
+  when not matched then insert values (generate_series(1, 2));
+"), @"
+    error: set-returning functions are not allowed in `merge insert` values
+      ╭▸ 
+    4 │   when not matched then insert values (generate_series(1, 2));
+      ╰╴                                       ━━━━━━━━━━━━━━━━━━━━━
+    ");
+}

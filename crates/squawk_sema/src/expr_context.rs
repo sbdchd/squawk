@@ -20,6 +20,7 @@ pub(crate) enum ExprContext {
     FromFunction,
     FromSubquery,
     MergeWhen,
+    MergeInsert,
     CheckConstraint,
     Default,
     GeneratedColumn,
@@ -70,6 +71,7 @@ impl ExprContext {
             | ExprContext::Returning
             | ExprContext::Update
             | ExprContext::MergeWhen
+            | ExprContext::MergeInsert
             | ExprContext::CheckConstraint
             | ExprContext::Default
             | ExprContext::GeneratedColumn

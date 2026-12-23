@@ -18404,7 +18404,7 @@ impl Lowerer {
                     .flat_map(|list| list.rows())
                 {
                     for (position, expr) in row.exprs().enumerate() {
-                        let ty = self.lower_expr_in(ExprContext::ValuesSingle, &expr);
+                        let ty = self.lower_expr_in(ExprContext::MergeInsert, &expr);
                         if let Some((table, targets)) = &targets {
                             let column = targets.get(position).copied().flatten();
                             self.check_merge_insert_value(*table, column, &expr, ty);

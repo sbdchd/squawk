@@ -1937,6 +1937,7 @@ impl ExprContext {
             ExprContext::FromFunction => "functions in `from`",
             ExprContext::FromSubquery => "`from`",
             ExprContext::MergeWhen => "`merge when` conditions",
+            ExprContext::MergeInsert => "`merge insert` values",
             ExprContext::CheckConstraint => "check constraints",
             ExprContext::Default => "`default` expressions",
             ExprContext::GeneratedColumn => "column generation expressions",
@@ -1989,6 +1990,7 @@ impl ExprContext {
             | ExprContext::FromSubquery
             | ExprContext::FromFunction
             | ExprContext::MergeWhen
+            | ExprContext::MergeInsert
             | ExprContext::Policy => false,
         }
     }

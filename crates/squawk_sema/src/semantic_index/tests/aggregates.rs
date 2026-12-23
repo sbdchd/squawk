@@ -375,7 +375,7 @@ execute pp(count(*));
        ╭▸ 
     18 │ merge into t using t u on t.a = u.a when matched then update set a = count(*);
        ╰╴                                                                     ━━━━━━━━
-    error: aggregates are not allowed in `values`
+    error: aggregates are not allowed in `merge insert` values
        ╭▸ 
     19 │ merge into t using t u on t.a = u.a when not matched then insert values (count(*));
        ╰╴                                                                         ━━━━━━━━
