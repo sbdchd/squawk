@@ -367,3 +367,18 @@ select (generate_series(1, 2), 1) in ((1, 1), (2, 2));
       ╰ help: move the set-returning function into a `lateral` `from` item
     ");
 }
+
+#[test]
+fn set_returning_operator_placement() {
+    assert_snapshot!(check("
+create function f(int, int) returns setof bool language sql as 'select true';
+create operator @@@ (leftarg = int, rightarg = int, function = f);
+select 1 where 1 @@@ 2;
+select 1 @@@ 2;
+"), @"
+    error: set-returning functions are not allowed in `where`
+      ╭▸ 
+    4 │ select 1 where 1 @@@ 2;
+      ╰╴               ━━━━━━━
+    ");
+}

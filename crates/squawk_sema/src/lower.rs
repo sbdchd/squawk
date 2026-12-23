@@ -30327,6 +30327,11 @@ impl Lowerer {
                     .as_ref()
                     .map(|op| self.lower_bin_operator(op, left, right))
                     .unwrap_or_default();
+                if let Some(function) =
+                    operator.and_then(|operator| self.index.operators[operator].function)
+                {
+                    self.check_set_returning_function(bin.syntax(), function);
+                }
                 let comparison = op.as_ref().is_some_and(|op| op.is_comparison());
                 if comparison
                     && let Some(operator) = operator
