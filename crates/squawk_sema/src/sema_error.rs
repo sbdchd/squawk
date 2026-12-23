@@ -992,6 +992,7 @@ pub(crate) enum SemaError {
     },
     WindowAggregateOrderBy,
     WindowDistinct,
+    AggregateNamedArg,
     AnonRecordLiteral,
     JsonSerializeReturningType {
         ty: TyName,
@@ -2181,6 +2182,7 @@ impl SemaError {
             | SemaError::DuplicateArgumentName { .. }
             | SemaError::ArgumentPositionalAndNamed { .. }
             | SemaError::UnlabeledVariadic { .. }
+            | SemaError::AggregateNamedArg
             | SemaError::SetofOperatorArg => DiagnosticKind::InvalidArgument,
             SemaError::ProcedureCalledAsFunction { .. }
             | SemaError::FunctionCalledAsProcedure { .. }
@@ -3094,6 +3096,7 @@ impl SemaError {
                 Some("aggregate `order by` is not supported for window functions")
             }
             SemaError::WindowDistinct => Some("`distinct` is not supported for window functions"),
+            SemaError::AggregateNamedArg => Some("aggregates cannot use named arguments"),
             SemaError::AnonRecordLiteral => {
                 Some("cannot use an untyped literal as an anonymous `record`")
             }
@@ -3720,6 +3723,7 @@ impl fmt::Display for ErrorMessage<'_> {
             | SemaError::MissingShellType
             | SemaError::WindowAggregateOrderBy
             | SemaError::WindowDistinct
+            | SemaError::AggregateNamedArg
             | SemaError::AnonRecordLiteral
             | SemaError::MisplacedMergeAction
             | SemaError::UnnestColumnDefList

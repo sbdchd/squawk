@@ -1139,3 +1139,16 @@ create aggregate a4(variadic "any") (
        ╰╴          ━━
     ");
 }
+
+#[test]
+fn aggregate_named_arguments() {
+    assert_snapshot!(check("
+select string_agg('a'::text, delimiter => ',');
+select string_agg('a'::text, delimiter => ',') over ();
+"), @"
+    error: aggregates cannot use named arguments
+      ╭▸ 
+    2 │ select string_agg('a'::text, delimiter => ',');
+      ╰╴                             ━━━━━━━━━━━━━━━━
+    ");
+}

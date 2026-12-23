@@ -31153,6 +31153,20 @@ impl Lowerer {
                 SemaError::ParameterlessAggregate { name, star_at },
             );
         }
+        if let Some(function) = function
+            && self.index.functions[function].kind == FunctionKind::Aggregate
+            && call.over_clause().is_none()
+            && let Some(named_arg) = call
+                .arg_list()
+                .into_iter()
+                .flat_map(|list| list.args())
+                .find_map(|arg| match arg.func_arg_expr()? {
+                    ast::FuncArgExpr::NamedArg(named_arg) => Some(named_arg),
+                    ast::FuncArgExpr::Expr(_) => None,
+                })
+        {
+            self.push_error(named_arg.syntax(), SemaError::AggregateNamedArg);
+        }
         if self.function.is_none()
             && let Some(function) = function
             && self.is_set_config(function)
