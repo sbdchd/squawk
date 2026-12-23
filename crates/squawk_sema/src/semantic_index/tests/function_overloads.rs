@@ -482,3 +482,12 @@ select xmlroot(x, version '1.0') from t;
        ╰ note: expected `xml`, found `int4`
     ");
 }
+
+#[test]
+fn anyenum_rejects_untyped_argument() {
+    assert_snapshot!(check("
+create function f(anyenum) returns int language sql as 'select 1';
+create function f(date) returns text language sql as 'select null';
+select f('2020-01-01') || 'x';
+"), @"no diagnostics");
+}

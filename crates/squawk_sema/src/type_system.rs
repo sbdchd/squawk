@@ -1652,10 +1652,14 @@ impl<'a> TypeSystem<'a> {
                 None => solution.uncertain = true,
             }
         }
-        if let Some(element) = solution.element
-            && ((nonarray && self.is_array(element)) || (is_enum && !self.is_enum(element)))
-        {
-            return None;
+        match solution.element {
+            Some(element)
+                if (nonarray && self.is_array(element)) || (is_enum && !self.is_enum(element)) =>
+            {
+                return None;
+            }
+            None if is_enum && !solution.uncertain => return None,
+            Some(_) | None => {}
         }
         if let Some(multirange) = solution.compatible_multirange {
             match self.range_of(multirange) {
