@@ -499,3 +499,18 @@ select array[1] <> array[2];
       ╰ note: type `json` has no equality operator
     ");
 }
+
+#[test]
+fn array_ordering_element_type() {
+    assert_snapshot!(check("
+select array['1'::json] < array['2'::json];
+select array[1] >= array[2];
+"), @"
+    error: operator `<` cannot compare values of type `json[]`
+      ╭▸ 
+    2 │ select array['1'::json] < array['2'::json];
+      │        ━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━
+      │
+      ╰ note: type `json` has no ordering operator
+    ");
+}

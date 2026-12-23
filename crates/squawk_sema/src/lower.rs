@@ -26135,6 +26135,7 @@ impl Lowerer {
         }
         let need = match self.index.names.resolve(name) {
             "=" | "<>" => OpNeed::Equality,
+            "<" | "<=" | ">" | ">=" => OpNeed::Ordering,
             _ => return,
         };
         self.check_call_op_support(OpCallee::Operator(name), ty, need, node);
