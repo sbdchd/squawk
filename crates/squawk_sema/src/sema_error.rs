@@ -436,6 +436,17 @@ pub(crate) enum SemaError {
     },
     UndeterminedAnyarrayElement,
     MisplacedRowExpansion,
+    RecordResultColumnCount {
+        name: Name,
+        returned: usize,
+        defined: usize,
+    },
+    RecordResultColumnType {
+        name: Name,
+        position: usize,
+        returned: TyName,
+        defined: TyName,
+    },
     UndeterminedRowType {
         name: Name,
     },
@@ -2137,6 +2148,8 @@ impl SemaError {
             | SemaError::PopulateRecordNotRow { .. }
             | SemaError::RecordColumnTypeMismatch { .. }
             | SemaError::RecordColumnCountMismatch { .. } => DiagnosticKind::TypeMismatch,
+            SemaError::RecordResultColumnCount { .. }
+            | SemaError::RecordResultColumnType { .. } => DiagnosticKind::WrongReturnType,
             SemaError::MisplacedSubquery { .. }
             | SemaError::CheckOptionNotUpdatable { .. }
             | SemaError::UnnestColumnDefList
@@ -3307,6 +3320,27 @@ impl SemaError {
                 message.ty(expected),
                 message.ty(found)
             )),
+            SemaError::RecordResultColumnCount {
+                name,
+                returned,
+                defined,
+            } => Cow::Owned(format!(
+                "`{}` returns {returned} column{}, but {defined} column{} defined",
+                names.resolve(name),
+                if returned == 1 { "" } else { "s" },
+                if defined == 1 { " is" } else { "s are" }
+            )),
+            SemaError::RecordResultColumnType {
+                name,
+                position,
+                returned,
+                defined,
+            } => Cow::Owned(format!(
+                "column {position} of `{}` is `{}`, but is defined as `{}`",
+                names.resolve(name),
+                message.ty(returned),
+                message.ty(defined)
+            )),
             SemaError::RecordColumnTypeMismatch { left, right, .. } => Cow::Owned(format!(
                 "left column is `{}`, right column is `{}`",
                 message.ty(left),
@@ -3888,6 +3922,12 @@ impl fmt::Display for ErrorMessage<'_> {
             SemaError::MisplacedRowExpansion => {
                 f.write_str("row expansion with `.*` is not allowed here")
             }
+            SemaError::RecordResultColumnCount { name, .. }
+            | SemaError::RecordResultColumnType { name, .. } => write!(
+                f,
+                "column definition list does not match the result of `{}`",
+                n(name)
+            ),
             SemaError::UndeterminedRowType { name } => {
                 write!(f, "cannot infer row type for result of `{}`", n(name))
             }

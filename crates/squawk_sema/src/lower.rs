@@ -223,6 +223,7 @@ impl Lowerer {
             merge_action_fn: MergeActionFn::Disallowed,
             query_contexts: QueryContexts::default(),
             record_columns: FxHashMap::default(),
+            sql_record_results: FxHashMap::default(),
             view_bases: FxHashMap::default(),
             insert_values: vec![],
             partition_bounds: FxHashMap::default(),
@@ -659,6 +660,7 @@ pub(crate) struct Lowerer {
     merge_action_fn: MergeActionFn,
     query_contexts: QueryContexts,
     record_columns: FxHashMap<InIrFile<SyntaxNodePtr>, RecordColumns>,
+    sql_record_results: FxHashMap<FunctionId, Columns>,
     view_bases: FxHashMap<TableId, TableId>,
     insert_values: Vec<InsertValue>,
     partition_bounds: FxHashMap<TableId, PartitionBound>,
@@ -1522,9 +1524,13 @@ fn named_type_path(ty: &ast::Type) -> Option<ast::PathRef> {
 }
 
 impl Lowerer {
-    fn lower_stmt(&mut self, stmt: &ast::Stmt) {
+    fn begin_stmt(&mut self, stmt: &ast::Stmt) {
         self.record_search_path(stmt.syntax().text_range().start());
         self.calls.clear();
+    }
+
+    fn lower_stmt(&mut self, stmt: &ast::Stmt) {
+        self.begin_stmt(stmt);
         match stmt {
             ast::Stmt::CreateTable(create_table) => {
                 let start = self.index.tables.next_idx();
@@ -16913,9 +16919,20 @@ impl Lowerer {
         if !has_body && let Some(sql_body) = sql_body {
             let range = sql_body.source_range(TextRange::up_to(TextSize::of(sql_body.text())));
             let errors = self.index.errors.checkpoint();
-            self.with_search_path(&search_path, range, |this| this.lower_sql_body(sql_body));
+            let mut result = None;
+            self.with_search_path(&search_path, range, |this| {
+                result = this.lower_sql_body(sql_body);
+            });
             if !self.check_function_bodies.current {
                 self.index.errors.rollback(errors);
+            }
+            let function = &self.index.functions[id];
+            if let Some(result) = result
+                && function.columns.is_none()
+                && function.returns == ReturnKind::Single
+                && self.is_record(function.ret)
+            {
+                self.sql_record_results.insert(id, result);
             }
         }
         self.function = outer;
@@ -16935,7 +16952,7 @@ impl Lowerer {
         self.record_search_path(range.end());
     }
 
-    fn lower_sql_body(&mut self, sql: SqlBody) {
+    fn lower_sql_body(&mut self, sql: SqlBody) -> Option<Columns> {
         let tree = sql.tree();
         let body = self.index.bodies.alloc(Body {
             parent: self.file_id,
@@ -16943,11 +16960,23 @@ impl Lowerer {
         });
         let outer = std::mem::replace(&mut self.file_id, IrFileId::Body(body));
         let outer_txn = std::mem::take(&mut self.txn);
+        let mut result = None;
         for stmt in tree.stmts() {
-            self.lower_stmt(&stmt);
+            result = match &stmt {
+                ast::Stmt::Select(select) => {
+                    self.begin_stmt(&stmt);
+                    let query = self.lower_simple_select(select);
+                    Some(self.index.queries[query].columns)
+                }
+                _ => {
+                    self.lower_stmt(&stmt);
+                    None
+                }
+            };
         }
         self.file_id = outer;
         self.txn = outer_txn;
+        result
     }
 
     fn lower_set_config_param(
@@ -20567,6 +20596,9 @@ impl Lowerer {
                 }
                 Some(ast::FromAliasColumns::ColumnDefList(list)) => {
                     columns = self.column_def_list_columns(&list);
+                    if let SourceKind::Function(function) = kind {
+                        self.check_sql_record_result(function, columns, &list);
+                    }
                 }
                 None => {}
             }
@@ -21292,6 +21324,54 @@ impl Lowerer {
             function: Some(function),
             columns,
             row,
+        }
+    }
+
+    fn check_sql_record_result(
+        &mut self,
+        function: FunctionId,
+        defined: Columns,
+        list: &ast::ColumnDefList,
+    ) {
+        let Some(&result) = self.sql_record_results.get(&function) else {
+            return;
+        };
+        if !result.complete || !defined.complete {
+            return;
+        }
+        let name = self.index.functions[function].name;
+        let (returned, defined_count) = (result.range.len(), defined.range.len());
+        if returned != defined_count {
+            let error = SemaError::RecordResultColumnCount {
+                name,
+                returned,
+                defined: defined_count,
+            };
+            self.push_error(list.syntax(), error);
+            return;
+        }
+        let mismatch = result
+            .range
+            .iter()
+            .zip(defined.range.iter())
+            .enumerate()
+            .find_map(|(i, (returned, defined))| {
+                let returned = self.index.columns[returned].ty?;
+                let defined = self.index.columns[defined].ty?;
+                (self
+                    .types()
+                    .coercion(returned, defined, CastContext::Assignment)
+                    == Coercion::No)
+                    .then_some((i + 1, returned, defined))
+            });
+        if let Some((position, returned, defined)) = mismatch {
+            let error = SemaError::RecordResultColumnType {
+                name,
+                position,
+                returned: self.index.ty_name(returned),
+                defined: self.index.ty_name(defined),
+            };
+            self.push_error(list.syntax(), error);
         }
     }
 
