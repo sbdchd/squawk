@@ -148,6 +148,31 @@ select x.a from t as x tablesample system (1 + 2) repeatable (nope2);
 }
 
 #[test]
+fn tablesample_argument_types() {
+    assert_snapshot!(check("
+create table t (a int);
+
+select * from t tablesample bernoulli (true);
+select * from t tablesample system (10) repeatable ('x'::text);
+
+select * from t tablesample bernoulli (1.5::numeric) repeatable (1::bigint);
+"), @"
+    error: mismatched types for argument of `tablesample`
+      ╭▸ 
+    4 │ select * from t tablesample bernoulli (true);
+      │                                        ━━━━
+      │
+      ╰ note: expected `float4`, found `bool`
+    error: mismatched types for argument of `repeatable`
+      ╭▸ 
+    5 │ select * from t tablesample system (10) repeatable ('x'::text);
+      │                                                     ━━━━━━━━━
+      │
+      ╰ note: expected `float8`, found `text`
+    ");
+}
+
+#[test]
 fn tablesample_string_literals() {
     assert_snapshot!(check("
 create table t (a int);

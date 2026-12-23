@@ -20059,27 +20059,53 @@ impl Lowerer {
         }
     }
 
-    fn lower_tablesample_arg(&mut self, expr: &ast::Expr) {
+    fn lower_tablesample_arg(&mut self, expr: &ast::Expr) -> Option<Ty> {
         let calls = self.calls.checkpoint();
-        self.lower_expr_in(ExprContext::FromFunction, expr);
+        let ty = self.lower_expr_in(ExprContext::FromFunction, expr);
         self.check_contained_set_returning(calls, SetReturningConstruct::Tablesample);
         self.calls.discard_set_returning(calls);
+        ty
+    }
+
+    fn check_tablesample_arg_type(
+        &mut self,
+        keyword: ArgKeyword,
+        expr: &ast::Expr,
+        found: Option<Ty>,
+        expected: BuiltinTy,
+    ) {
+        if let ArgType::Known(found) = expr_arg_type(Some(expr), found)
+            && let Some(expected) = self.builtin_ty(expected)
+            && self
+                .types()
+                .coercion(found, expected, CastContext::Assignment)
+                == Coercion::No
+        {
+            let error = SemaError::KeywordArgTypeMismatch {
+                keyword,
+                expected: self.index.ty_name(expected),
+                found: self.index.ty_name(found),
+            };
+            self.push_error(expr.syntax(), error);
+        }
     }
 
     fn lower_tablesample(&mut self, tablesample: &ast::TablesampleClause) {
         let Some(call) = tablesample.call_expr() else {
             return;
         };
+        let mut arg_tys: SmallVec<[Option<Ty>; 2]> = SmallVec::new();
         for arg in call.arg_list().iter().flat_map(|list| list.args()) {
             if let Some(expr) = arg.func_arg_expr().and_then(|expr| expr.expr()) {
-                self.lower_tablesample_arg(&expr);
+                arg_tys.push(self.lower_tablesample_arg(&expr));
             }
         }
         if let Some(expr) = tablesample
             .repeatable_clause()
             .and_then(|repeatable| repeatable.expr())
         {
-            self.lower_tablesample_arg(&expr);
+            let ty = self.lower_tablesample_arg(&expr);
+            self.check_tablesample_arg_type(ArgKeyword::Repeatable, &expr, ty, BuiltinTy::Float8);
             self.check_unknown_literal_expr(LiteralTarget::Float(FloatType::Float8), &expr);
         }
         let (schema, name_ref) = match call.expr() {
@@ -20124,10 +20150,20 @@ impl Lowerer {
             resolution,
         );
         if function.is_some_and(|function| self.is_builtin_tablesample_method(function)) {
-            for arg in call.arg_list().iter().flat_map(|list| list.args()) {
-                if let Some(expr) = arg.func_arg_expr().and_then(|expr| expr.expr()) {
-                    self.check_unknown_literal_expr(LiteralTarget::Float(FloatType::Float4), &expr);
-                }
+            for (expr, ty) in call
+                .arg_list()
+                .iter()
+                .flat_map(|list| list.args())
+                .filter_map(|arg| arg.func_arg_expr().and_then(|expr| expr.expr()))
+                .zip(arg_tys)
+            {
+                self.check_tablesample_arg_type(
+                    ArgKeyword::Tablesample,
+                    &expr,
+                    ty,
+                    BuiltinTy::Float4,
+                );
+                self.check_unknown_literal_expr(LiteralTarget::Float(FloatType::Float4), &expr);
             }
         }
     }

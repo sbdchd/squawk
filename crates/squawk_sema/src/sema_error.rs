@@ -1422,6 +1422,8 @@ pub(crate) enum ArgKeyword {
     JsonQuery,
     JsonExists,
     JsonTable,
+    Tablesample,
+    Repeatable,
     Document(DocumentTest),
     Condition(ConditionKind),
 }
@@ -1438,6 +1440,8 @@ impl fmt::Display for ArgKeyword {
             ArgKeyword::JsonQuery => "json_query",
             ArgKeyword::JsonExists => "json_exists",
             ArgKeyword::JsonTable => "json_table",
+            ArgKeyword::Tablesample => "tablesample",
+            ArgKeyword::Repeatable => "repeatable",
             ArgKeyword::Document(DocumentTest::Is) => "is document",
             ArgKeyword::Document(DocumentTest::IsNot) => "is not document",
             ArgKeyword::Condition(condition) => condition.keyword(),
