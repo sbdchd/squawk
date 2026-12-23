@@ -30016,6 +30016,13 @@ impl Lowerer {
             let error = SemaError::TooManySubscripts { found: chain.len() };
             self.push_error(expr.syntax(), error);
         }
+        if let Some(base) = ty.and_then(|ty| self.index.base_type(ty))
+            && self.function.is_none()
+            && self.types().is_pseudo(base)
+        {
+            let ty = self.index.ty_name(base);
+            self.push_error(expr.syntax(), SemaError::NotSubscriptable { ty });
+        }
         let mut slice = false;
         let mut fixed_length_slice = false;
         for subscript in chain.iter().rev() {

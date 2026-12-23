@@ -431,6 +431,9 @@ pub(crate) enum SemaError {
     FixedLengthArraySlice {
         ty: TyName,
     },
+    NotSubscriptable {
+        ty: TyName,
+    },
     LockingUnsupportedSource {
         strength: LockStrength,
         source: LockedSource,
@@ -2109,6 +2112,7 @@ impl SemaError {
             SemaError::SubArrayLengthMismatch { .. } => DiagnosticKind::InvalidLiteral,
             SemaError::TooManySubscripts { .. } => DiagnosticKind::ValueOutOfRange,
             SemaError::FixedLengthArraySlice { .. } => DiagnosticKind::FeatureNotSupported,
+            SemaError::NotSubscriptable { .. } => DiagnosticKind::TypeMismatch,
             SemaError::MisplacedSubquery { .. }
             | SemaError::CheckOptionNotUpdatable { .. }
             | SemaError::UnnestColumnDefList
@@ -3837,6 +3841,9 @@ impl fmt::Display for ErrorMessage<'_> {
                 f.write_str("sub-arrays of a multidimensional array must have matching dimensions")
             }
             SemaError::TooManySubscripts { .. } => f.write_str("too many array subscripts"),
+            SemaError::NotSubscriptable { ty } => {
+                write!(f, "cannot subscript type `{}`", self.ty(ty))
+            }
             SemaError::FixedLengthArraySlice { ty } => {
                 write!(f, "cannot slice fixed-length array type `{}`", self.ty(ty))
             }

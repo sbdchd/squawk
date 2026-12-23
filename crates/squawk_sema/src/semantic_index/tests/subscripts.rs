@@ -360,3 +360,19 @@ select a[1][1][1][1][1][1] from t;
       ╰ note: arrays have at most 6 dimensions, found 7 subscripts
     ");
 }
+
+#[test]
+fn anyarray_subscript() {
+    assert_snapshot!(check("
+select most_common_vals[1] from pg_stats;
+
+create function f(a anyarray) returns anyelement
+  language sql
+  as 'select a[1]';
+"), @"
+    error: cannot subscript type `anyarray`
+      ╭▸ 
+    2 │ select most_common_vals[1] from pg_stats;
+      ╰╴       ━━━━━━━━━━━━━━━━━━━
+    ");
+}
