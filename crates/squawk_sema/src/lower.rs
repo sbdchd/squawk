@@ -25905,13 +25905,27 @@ impl Lowerer {
     }
 
     fn check_row_length(&mut self, lhs: &ast::TupleExpr, rhs: &ast::TupleExpr) {
-        let expected = lhs.exprs().count();
-        let found = rhs.exprs().count();
+        let (Some(expected), Some(found)) = (self.row_width(lhs), self.row_width(rhs)) else {
+            return;
+        };
         if expected != found {
             self.push_error(
                 rhs.syntax(),
                 SemaError::RowLengthMismatch { expected, found },
             );
+        }
+    }
+
+    fn row_width(&self, tuple: &ast::TupleExpr) -> Option<usize> {
+        match self.record_columns.get(&self.ptr(tuple.syntax())) {
+            Some(RecordColumns::Known(columns)) => {
+                columns.complete.then(|| columns.range.len())
+            }
+            Some(RecordColumns::Opaque) => None,
+            None => tuple
+                .exprs()
+                .all(|expr| !matches!(&expr, ast::Expr::FieldExpr(field) if field.star_token().is_some()))
+                .then(|| tuple.exprs().count()),
         }
     }
 

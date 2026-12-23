@@ -1339,3 +1339,19 @@ select most_common_vals from pg_stats group by most_common_vals;
       ╰ note: type `anyarray` has no equality operator
     ");
 }
+
+#[test]
+fn row_star_comparison_width() {
+    assert_snapshot!(check("
+create table t (a int, b int);
+
+select * from t where row(t.*) = (1, 2);
+
+select * from t where row(t.*) = (1, 2, 3);
+"), @"
+    error: row has 3 entries but 2 were expected
+      ╭▸ 
+    6 │ select * from t where row(t.*) = (1, 2, 3);
+      ╰╴                                 ━━━━━━━━━
+    ");
+}
