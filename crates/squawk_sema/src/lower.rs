@@ -31800,6 +31800,7 @@ impl Lowerer {
             let ty = match sort_by.expr() {
                 Some(expr) => {
                     let ty = self.lower_expr(&expr);
+                    self.check_sort_by(&sort_by, &expr, ty);
                     match ty {
                         _ if is_unknown_expr(&expr) => ArgType::UnknownLiteral,
                         Some(ty) => ArgType::Known(ty),

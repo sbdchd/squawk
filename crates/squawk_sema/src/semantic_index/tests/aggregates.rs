@@ -1152,3 +1152,17 @@ select string_agg('a'::text, delimiter => ',') over ();
       ╰╴                             ━━━━━━━━━━━━━━━━
     ");
 }
+
+#[test]
+fn within_group_unsortable_key() {
+    assert_snapshot!(check("
+select mode() within group (order by '{}'::json);
+"), @"
+    error: cannot order by type `json`
+      ╭▸ 
+    2 │ select mode() within group (order by '{}'::json);
+      │                                      ━━━━━━━━━━
+      │
+      ╰ note: type `json` has no ordering operator
+    ");
+}
