@@ -28696,7 +28696,12 @@ impl Lowerer {
             expr @ (ast::Expr::NameRef(_) | ast::Expr::FieldExpr(_)) => self
                 .expr_column(&expr, refs)
                 .map_or(TypeModifier::Unknown, |column| {
-                    self.index.columns[column].modifier
+                    let column = &self.index.columns[column];
+                    if column.ty.is_some_and(|column_ty| column_ty != ty) {
+                        TypeModifier::Unspecified
+                    } else {
+                        column.modifier
+                    }
                 }),
             ast::Expr::Literal(literal) => {
                 if literal.positional_param_index().is_some() {
@@ -28705,21 +28710,88 @@ impl Lowerer {
                     TypeModifier::Unspecified
                 }
             }
-            ast::Expr::CallExpr(call) => match self.called_function(&call, refs) {
-                Some(_) => TypeModifier::Unspecified,
-                None => TypeModifier::Unknown,
+            ast::Expr::CallExpr(call) => match call.function_like_keyword() {
+                Some(
+                    ast::FunctionLikeKeyword::Coalesce
+                    | ast::FunctionLikeKeyword::Greatest
+                    | ast::FunctionLikeKeyword::Least,
+                ) => self.common_type_modifier(
+                    ty,
+                    call.arg_list()
+                        .into_iter()
+                        .flat_map(|list| list.args())
+                        .filter_map(|arg| arg.expr()),
+                    refs,
+                ),
+                Some(ast::FunctionLikeKeyword::Nullif) => call
+                    .arg_list()
+                    .and_then(|list| list.args().next())
+                    .and_then(|arg| arg.expr())
+                    .map_or(TypeModifier::Unknown, |expr| {
+                        self.expr_type_modifier(ty, &expr, refs)
+                    }),
+                Some(
+                    ast::FunctionLikeKeyword::Grouping
+                    | ast::FunctionLikeKeyword::MergeAction
+                    | ast::FunctionLikeKeyword::XmlConcat,
+                ) => TypeModifier::Unspecified,
+                None => match self.called_function(&call, refs) {
+                    Some(_) => TypeModifier::Unspecified,
+                    None => TypeModifier::Unknown,
+                },
             },
+            ast::Expr::CaseExpr(case) => {
+                let Some(else_expr) = case.else_clause().and_then(|clause| clause.expr()) else {
+                    return TypeModifier::Unspecified;
+                };
+                self.common_type_modifier(
+                    ty,
+                    case.when_clause_list()
+                        .into_iter()
+                        .flat_map(|list| list.when_clauses())
+                        .filter_map(|when| when.then())
+                        .chain(std::iter::once(else_expr)),
+                    refs,
+                )
+            }
             ast::Expr::BinExpr(_) | ast::Expr::PrefixExpr(_) | ast::Expr::PostfixExpr(_) => {
                 TypeModifier::Unspecified
             }
             ast::Expr::ArrayExpr(_)
             | ast::Expr::BetweenExpr(_)
-            | ast::Expr::CaseExpr(_)
             | ast::Expr::IndexExpr(_)
             | ast::Expr::ParenExpr(_)
             | ast::Expr::SliceExpr(_)
             | ast::Expr::TupleExpr(_) => TypeModifier::Unknown,
         }
+    }
+
+    fn common_type_modifier(
+        &self,
+        ty: Ty,
+        exprs: impl Iterator<Item = ast::Expr>,
+        refs: RefId,
+    ) -> TypeModifier {
+        let mut common = None;
+        let mut unknown = false;
+        for expr in exprs {
+            match self.expr_type_modifier(ty, &expr, refs) {
+                TypeModifier::Unspecified => return TypeModifier::Unspecified,
+                TypeModifier::Unknown => unknown = true,
+                modifier @ (TypeModifier::Numeric(_)
+                | TypeModifier::Length(_)
+                | TypeModifier::Precision(_)
+                | TypeModifier::Interval(_)) => match common {
+                    None => common = Some(modifier),
+                    Some(common) if common == modifier => {}
+                    Some(_) => return TypeModifier::Unspecified,
+                },
+            }
+        }
+        if unknown {
+            return TypeModifier::Unknown;
+        }
+        common.unwrap_or(TypeModifier::Unknown)
     }
 
     fn expr_collation(&mut self, ty: Ty, expr: &ast::Expr, refs: RefId) -> ColumnCollation {
@@ -28806,9 +28878,19 @@ impl Lowerer {
     }
 
     fn expr_column(&self, expr: &ast::Expr, refs: RefId) -> Option<ColumnId> {
-        if let ast::Expr::NameRef(_) | ast::Expr::FieldExpr(_) = expr
-            && let Some(Resolution::Column { column, .. }) = self.last_resolution(refs)
-        {
+        if !matches!(expr, ast::Expr::NameRef(_) | ast::Expr::FieldExpr(_)) {
+            return None;
+        }
+        let range = expr.syntax().text_range();
+        let reference = self
+            .index
+            .references
+            .range_from(refs)
+            .iter()
+            .rfind(|&reference| {
+                range.contains_range(self.index.references[reference].range.value)
+            })?;
+        if let Resolution::Column { column, .. } = self.index.references[reference].resolution {
             return Some(column);
         }
         None

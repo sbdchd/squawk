@@ -660,6 +660,54 @@ create or replace view v4 as
        ╭▸ 
     21 │   select a from t;
        ╰╴         ━
+    error: cannot change type of view column `a` from `varchar` to `varchar(10)`
+       ╭▸ 
+    25 │   select a from t;
+       ╰╴         ━
+    ");
+}
+
+#[test]
+fn create_or_replace_view_expression_typmods() {
+    assert_snapshot!(check("
+create table t (
+  v varchar(3),
+  w varchar(3),
+  x varchar(4)
+);
+
+create view v1 as
+  select coalesce(v, w) as a, greatest(v, w) as b from t;
+create or replace view v1 as
+  select v as a, v as b from t;
+
+create view v2 as
+  select coalesce(v, x) as a from t;
+create or replace view v2 as
+  select v as a from t;
+
+create view v3 as
+  select case when true then v else 'x' end as a from t;
+create or replace view v3 as
+  select v as a from t;
+
+create view v4 as
+  select case when true then v end as a from t;
+create or replace view v4 as
+  select v as a from t;
+"), @"
+    error: cannot change type of view column `a` from `varchar` to `varchar(3)`
+       ╭▸ 
+    16 │   select v as a from t;
+       ╰╴              ━
+    error: cannot change type of view column `a` from `varchar` to `varchar(3)`
+       ╭▸ 
+    21 │   select v as a from t;
+       ╰╴              ━
+    error: cannot change type of view column `a` from `varchar` to `varchar(3)`
+       ╭▸ 
+    26 │   select v as a from t;
+       ╰╴              ━
     ");
 }
 
