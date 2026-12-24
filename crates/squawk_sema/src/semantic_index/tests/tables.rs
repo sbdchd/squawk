@@ -1706,7 +1706,10 @@ alter table t reset (fillfactor);
 #[test]
 fn replica_identity_column_nullable() {
     assert_snapshot!(check("
-create table t (a int not null, b int not null);
+create table t (
+  a int not null,
+  b int not null
+);
 create unique index i on t (a);
 alter table t replica identity using index i;
 alter table t alter a drop not null;
@@ -1717,7 +1720,37 @@ alter table t alter a drop not null;
 "), @"
     error: cannot drop `not null` from column `a` because replica identity index `i` uses it
       ╭▸ 
-    5 │ alter table t alter a drop not null;
+    8 │ alter table t alter a drop not null;
       ╰╴                      ━━━━━━━━━━━━━
+    ");
+}
+
+#[test]
+fn replica_identity_rollback() {
+    assert_snapshot!(check("
+create table t (a int not null, b int not null);
+create unique index i on t (a);
+create unique index j on t (b);
+alter table t replica identity using index i;
+begin;
+alter table t replica identity using index j;
+rollback;
+alter table t alter a drop not null;
+
+begin;
+alter table t replica identity default;
+rollback;
+alter table t alter a drop not null;
+
+alter table t alter b drop not null;
+"), @"
+    error: cannot drop `not null` from column `a` because replica identity index `i` uses it
+      ╭▸ 
+    9 │ alter table t alter a drop not null;
+      ╰╴                      ━━━━━━━━━━━━━
+    error: cannot drop `not null` from column `a` because replica identity index `i` uses it
+       ╭▸ 
+    14 │ alter table t alter a drop not null;
+       ╰╴                      ━━━━━━━━━━━━━
     ");
 }

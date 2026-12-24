@@ -224,6 +224,10 @@ pub(crate) enum Undo {
         table: TableId,
         key: PartitionKey,
     },
+    ReplicaIdentityIndex {
+        table: TableId,
+        index: Option<IndexId>,
+    },
     ColumnDep {
         dep: usize,
         column: Name,

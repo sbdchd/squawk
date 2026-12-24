@@ -3910,6 +3910,14 @@ impl Lowerer {
                 Undo::PartitionKey { table, key } => {
                     self.partition_keys.insert(table, key);
                 }
+                Undo::ReplicaIdentityIndex { table, index } => match index {
+                    Some(index) => {
+                        self.replica_identity_indexes.insert(table, index);
+                    }
+                    None => {
+                        self.replica_identity_indexes.remove(&table);
+                    }
+                },
                 Undo::ColumnDep { dep, column } => {
                     self.column_deps[dep].column = column;
                 }
@@ -22524,7 +22532,11 @@ impl Lowerer {
                                 && let Some(index) = self.lower_index_ref(&path, IfMissing::Error)
                                 && let Some(table) = table
                             {
-                                self.replica_identity_indexes.insert(table, index);
+                                let previous = self.set_replica_identity_index(table, Some(index));
+                                self.txn.on_rollback(Undo::ReplicaIdentityIndex {
+                                    table,
+                                    index: previous,
+                                });
                             }
                         }
                         Some(
@@ -22533,7 +22545,11 @@ impl Lowerer {
                             | ast::ReplicaIdentityOption::ReplicaIdentityNothing(_),
                         ) => {
                             if let Some(table) = table {
-                                self.replica_identity_indexes.remove(&table);
+                                let previous = self.set_replica_identity_index(table, None);
+                                self.txn.on_rollback(Undo::ReplicaIdentityIndex {
+                                    table,
+                                    index: previous,
+                                });
                             }
                         }
                         None => {}
@@ -23042,6 +23058,17 @@ impl Lowerer {
                 }
             }
             None => self.unknown_columns(),
+        }
+    }
+
+    fn set_replica_identity_index(
+        &mut self,
+        table: TableId,
+        index: Option<IndexId>,
+    ) -> Option<IndexId> {
+        match index {
+            Some(index) => self.replica_identity_indexes.insert(table, index),
+            None => self.replica_identity_indexes.remove(&table),
         }
     }
 
