@@ -397,6 +397,10 @@ pub(crate) enum NumericOverflow {
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub(crate) enum SemaError {
+    RuleNewMultipleAssignment {
+        column: Name,
+        rule: Name,
+    },
     RuleWithNameConflict {
         name: Name,
         rule: Name,
@@ -2384,6 +2388,7 @@ impl SemaError {
 
     pub(crate) fn kind(&self) -> DiagnosticKind {
         match *self {
+            SemaError::RuleNewMultipleAssignment { .. } => DiagnosticKind::FeatureNotSupported,
             SemaError::RuleWithNameConflict { .. } => DiagnosticKind::FeatureNotSupported,
             SemaError::WithRewrittenIntoMultipleQueries { .. } => {
                 DiagnosticKind::FeatureNotSupported
@@ -3221,6 +3226,7 @@ impl SemaError {
 
     pub(crate) fn help(&self) -> Option<&'static str> {
         match *self {
+            SemaError::RuleNewMultipleAssignment { .. } => Some("assign the column separately"),
             SemaError::RuleWithNameConflict { .. } => Some("rename the `with` query"),
             SemaError::RuleReturningUnsupported { .. } => {
                 Some("add a `returning` clause to the `do instead` rule")
@@ -3565,6 +3571,9 @@ impl SemaError {
             errors,
         };
         let note = match *self {
+            SemaError::RuleNewMultipleAssignment { .. } => Cow::Borrowed(
+                "`new` in `on update` rules cannot reference columns assigned from a multi-column subquery",
+            ),
             SemaError::RuleInWithDml { kind, .. } => Cow::Owned(format!(
                 "{} are not supported for data-modifying statements in `with`",
                 kind.label()
@@ -4309,6 +4318,7 @@ impl fmt::Display for ErrorMessage<'_> {
     fn fmt(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {
         let n = |name| self.names.resolve(name);
         match *self.error {
+            SemaError::RuleNewMultipleAssignment { column, rule } => write!(f, "rule `{}` reads `new.{}`, which this multiple assignment sets", n(rule), n(column)),
             SemaError::RuleWithNameConflict { name, rule } => write!(f, "`with` query `{}` is also defined in an action of rule `{}`", n(name), n(rule)),
             SemaError::WithRewrittenIntoMultipleQueries { table } => write!(f, "cannot use `with` here because rules on `{}` rewrite this statement into multiple statements", n(table)),
             SemaError::RuleInWithDml { rule, .. } => write!(f, "cannot use this statement in `with` because rule `{}` rewrites it", n(rule)),

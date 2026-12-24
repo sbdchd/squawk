@@ -655,18 +655,53 @@ select a from w;
 #[test]
 fn rule_with_name_conflict() {
     assert_snapshot!(check("
-create table t (a int, b int);
+create table t (
+  a int,
+  b int
+);
 create table u (a int);
-create rule r as on update to t do also with w as (select 1) insert into u values (1);
-with w as (select 1) update t set a = 1;
+create rule r as on update
+  to t
+  do also with w as (
+    select 1
+  )
+  insert into u
+  values (1);
+with w as (
+  select 1
+)
+update t
+set a = 1;
 
 update t set a = 1;
 "), @"
     error: `with` query `w` is also defined in an action of rule `r`
+       ╭▸ 
+    14 │ with w as (
+       │      ━
+       │
+       ╰ help: rename the `with` query
+    ");
+}
+
+#[test]
+fn rule_new_multiple_assignment() {
+    assert_snapshot!(check("
+create table t (a int, b int);
+create table u (a int);
+create rule r as on update to t do also insert into u values (new.a);
+update t set (a, b) = (select 1, 2);
+
+update t set (a, b) = (1, 2);
+update t set a = 1, b = 2;
+update t set (b) = (select 2);
+"), @"
+    error: rule `r` reads `new.a`, which this multiple assignment sets
       ╭▸ 
-    5 │ with w as (select 1) update t set a = 1;
-      │      ━
+    5 │ update t set (a, b) = (select 1, 2);
+      │               ━
       │
-      ╰ help: rename the `with` query
+      ├ note: `new` in `on update` rules cannot reference columns assigned from a multi-column subquery
+      ╰ help: assign the column separately
     ");
 }

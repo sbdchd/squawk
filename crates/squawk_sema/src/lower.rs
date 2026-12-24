@@ -1060,6 +1060,7 @@ struct RuleDetails {
     has_returning: bool,
     actions: usize,
     cte_names: SmallVec<[Name; 2]>,
+    new_columns: SmallVec<[Name; 2]>,
 }
 
 #[derive(Clone, Copy, PartialEq, Eq)]
@@ -18690,6 +18691,13 @@ impl Lowerer {
         self.ctes.truncate(mark);
         if let Some(target) = target
             && let SourceKind::Table(table) = self.index.sources[target].kind
+            && let Some(set_clause) = update.set_clause()
+            && !self.in_rule_action
+        {
+            self.check_rule_new_multiple_assignment(table, &set_clause);
+        }
+        if let Some(target) = target
+            && let SourceKind::Table(table) = self.index.sources[target].kind
             && let Some(relation_name) = update.relation_name()
         {
             self.check_rule_rewrite(&RewrittenDml {
@@ -18714,6 +18722,39 @@ impl Lowerer {
                     RuleEnabled::Replica | RuleEnabled::Disabled => false,
                 }
         })
+    }
+
+    fn check_rule_new_multiple_assignment(&mut self, table: TableId, set_clause: &ast::SetClause) {
+        for target in set_clause
+            .set_column_list()
+            .into_iter()
+            .flat_map(|list| list.set_columns())
+            .filter_map(|column| match column {
+                ast::SetColumn::SetMultipleColumns(multiple) => {
+                    multiple.paren_select().and(multiple.column_target_list())
+                }
+                ast::SetColumn::SetSingleColumn(_) => None,
+            })
+            .flat_map(|list| list.column_targets())
+        {
+            let Some(name) = target.name() else {
+                continue;
+            };
+            let column = self.intern(&name.text());
+            let rule = self.active_rules(table, RuleEvent::Update).find(|id| {
+                self.rule_details
+                    .get(id)
+                    .is_some_and(|details| details.new_columns.contains(&column))
+            });
+            if let Some(rule) = rule {
+                let rule = self.index.rules[rule].name;
+                self.push_error(
+                    target.syntax(),
+                    SemaError::RuleNewMultipleAssignment { column, rule },
+                );
+                return;
+            }
+        }
     }
 
     fn rule_with_name_conflict(
@@ -24939,6 +24980,19 @@ impl Lowerer {
                 },
                 RuleEnabled::Origin,
             );
+        }
+        let new = self.intern("new");
+        for id in self.index.references.range_from(refs) {
+            if let Resolution::Column {
+                source: Some(source),
+                column,
+            } = self.index.references[id].resolution
+                && self.index.sources[source].name == Some(new)
+                && let Some(name) = self.index.columns[column].name
+                && !details.new_columns.contains(&name)
+            {
+                details.new_columns.push(name);
+            }
         }
         if let Some(rule) = self.index.rules.range_from(start).into_iter().next_back() {
             self.rule_details.insert(rule, details);
