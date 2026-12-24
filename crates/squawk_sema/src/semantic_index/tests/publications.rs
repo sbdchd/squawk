@@ -272,3 +272,38 @@ alter publication r add tables in schema public;
       ╰╴                  ━
     ");
 }
+
+#[test]
+fn set_unlogged_published_table() {
+    assert_snapshot!(check("
+create table t (a int);
+create publication p for table t;
+alter table t set unlogged;
+create table u (a int);
+create publication q;
+alter publication q add table u;
+alter publication q rename to r;
+alter table u set unlogged;
+
+create table v (a int);
+create publication s for table v;
+alter publication s drop table v;
+alter table v set unlogged;
+create table w (a int);
+create publication x for table w;
+drop publication x;
+alter table w set unlogged;
+create publication y for all tables;
+create table z (a int);
+alter table z set unlogged;
+"), @"
+    error: cannot make table `t` unlogged because publication `p` includes it
+      ╭▸ 
+    4 │ alter table t set unlogged;
+      ╰╴              ━━━━━━━━━━━━
+    error: cannot make table `u` unlogged because publication `r` includes it
+      ╭▸ 
+    9 │ alter table u set unlogged;
+      ╰╴              ━━━━━━━━━━━━
+    ");
+}

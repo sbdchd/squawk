@@ -239,6 +239,7 @@ impl Lowerer {
             polymorphic_body_results: vec![],
             row_type_deps: vec![],
             publication_states: FxHashMap::default(),
+            publication_tables: vec![],
             view_bases: FxHashMap::default(),
             view_base_columns: FxHashMap::default(),
             insert_values: vec![],
@@ -705,6 +706,7 @@ pub(crate) struct Lowerer {
     polymorphic_body_results: Vec<PolymorphicBodyResult>,
     row_type_deps: Vec<RowTypeDep>,
     publication_states: FxHashMap<PublicationId, PublicationState>,
+    publication_tables: Vec<PublicationTable>,
     view_bases: FxHashMap<TableId, TableId>,
     view_base_columns: FxHashMap<TableId, SmallVec<[Option<Name>; 4]>>,
     insert_values: Vec<InsertValue>,
@@ -816,6 +818,15 @@ struct PolymorphicBodyOperator {
     name: Name,
     left: Option<ArgType>,
     right: Option<ArgType>,
+}
+
+struct PublicationMember {
+    table: TableId,
+}
+
+struct PublicationTable {
+    publication: PublicationId,
+    table: TableId,
 }
 
 #[derive(Clone, Copy)]
@@ -9392,9 +9403,10 @@ impl Lowerer {
 
     fn lower_create_publication(&mut self, create_publication: &ast::CreatePublication) {
         let refs = self.index.references.next_idx();
+        let mut members = smallvec![];
         match create_publication.publication_for_clause() {
             Some(ast::PublicationForClause::ForPublicationObjects(objects)) => {
-                self.lower_publication_objects(objects.publication_objects());
+                members = self.lower_publication_objects(objects.publication_objects());
             }
             Some(ast::PublicationForClause::ForAllPublicationObjects(all)) => {
                 self.lower_all_publication_objects(all.all_publication_objects());
@@ -9413,6 +9425,7 @@ impl Lowerer {
             };
             self.publication_states
                 .insert(id, PublicationState { all_tables });
+            self.add_publication_tables(id, members);
             for reference in self.index.references.range_from(refs) {
                 if let Resolution::Column { column, .. } =
                     self.index.references[reference].resolution
@@ -9451,7 +9464,10 @@ impl Lowerer {
         }
         match alter_publication.action() {
             Some(ast::AlterPublicationAction::AddPublicationObjects(add)) => {
-                self.lower_publication_objects(add.publication_objects());
+                let members = self.lower_publication_objects(add.publication_objects());
+                if let Some(publication) = publication {
+                    self.add_publication_tables(publication, members);
+                }
             }
             Some(ast::AlterPublicationAction::DropPublicationObjects(drop)) => {
                 for object in drop.publication_objects() {
@@ -9464,10 +9480,21 @@ impl Lowerer {
                         }
                     }
                 }
-                self.lower_publication_objects(drop.publication_objects());
+                let members = self.lower_publication_objects(drop.publication_objects());
+                if let Some(publication) = publication {
+                    self.publication_tables.retain(|member| {
+                        member.publication != publication
+                            || !members.iter().any(|dropped| dropped.table == member.table)
+                    });
+                }
             }
             Some(ast::AlterPublicationAction::SetPublicationObjects(set)) => {
-                self.lower_publication_objects(set.publication_objects());
+                let members = self.lower_publication_objects(set.publication_objects());
+                if let Some(publication) = publication {
+                    self.publication_tables
+                        .retain(|member| member.publication != publication);
+                    self.add_publication_tables(publication, members);
+                }
             }
             Some(ast::AlterPublicationAction::SetAllPublicationObjectList(set_all)) => {
                 self.lower_all_publication_objects(set_all.all_publication_objects());
@@ -9497,6 +9524,11 @@ impl Lowerer {
                     if let Some(&state) = self.publication_states.get(&publication) {
                         self.publication_states.insert(id, state);
                     }
+                    for member in &mut self.publication_tables {
+                        if member.publication == publication {
+                            member.publication = id;
+                        }
+                    }
                     self.copy_comment(Item::Publication(publication), Item::Publication(id));
                 }
             }
@@ -9514,7 +9546,32 @@ impl Lowerer {
         }
     }
 
-    fn lower_publication_objects(&mut self, objects: impl Iterator<Item = ast::PublicationObject>) {
+    fn add_publication_tables(
+        &mut self,
+        publication: PublicationId,
+        members: SmallVec<[PublicationMember; 2]>,
+    ) {
+        self.publication_tables
+            .extend(members.into_iter().map(|member| PublicationTable {
+                publication,
+                table: member.table,
+            }));
+    }
+
+    fn published_by(&self, table: TableId) -> Option<PublicationId> {
+        self.publication_tables
+            .iter()
+            .find(|member| {
+                member.table == table && !self.is_dropped(Object::Publication(member.publication))
+            })
+            .map(|member| member.publication)
+    }
+
+    fn lower_publication_objects(
+        &mut self,
+        objects: impl Iterator<Item = ast::PublicationObject>,
+    ) -> SmallVec<[PublicationMember; 2]> {
+        let mut members = smallvec![];
         let mut in_schema = false;
         for object in objects {
             if let ast::PublicationObject::PublicationObjectTable(table_object) = &object
@@ -9536,11 +9593,17 @@ impl Lowerer {
                 ast::PublicationObject::PublicationObjectTablesInSchema(_)
                 | ast::PublicationObject::PublicationObjectCurrentSchema(_) => true,
             };
-            self.lower_publication_object(&object);
+            if let Some(member) = self.lower_publication_object(&object) {
+                members.push(member);
+            }
         }
+        members
     }
 
-    fn lower_publication_object(&mut self, object: &ast::PublicationObject) {
+    fn lower_publication_object(
+        &mut self,
+        object: &ast::PublicationObject,
+    ) -> Option<PublicationMember> {
         match object {
             ast::PublicationObject::PublicationObjectTable(table_object) => {
                 let table = table_object
@@ -9571,6 +9634,7 @@ impl Lowerer {
                         },
                     );
                 }
+                return table.map(|table| PublicationMember { table });
             }
             ast::PublicationObject::PublicationObjectTablesInSchema(schema_object) => {
                 if let Some(schema) = schema_object.schema_ref() {
@@ -9592,6 +9656,7 @@ impl Lowerer {
             }
             ast::PublicationObject::PublicationObjectCurrentSchema(_) => {}
         }
+        None
     }
 
     fn lower_all_publication_objects(
@@ -24535,6 +24600,16 @@ impl Lowerer {
                     {
                         let error = SemaError::TemporaryTableLogged {
                             table: self.index.tables[table].name,
+                        };
+                        self.push_error(action.syntax(), error);
+                    }
+                    if let ast::AlterTableAction::SetUnlogged(_) = action
+                        && let Some(table) = table
+                        && let Some(publication) = self.published_by(table)
+                    {
+                        let error = SemaError::UnloggedPublishedTable {
+                            table: self.index.tables[table].name,
+                            publication: self.index.publications[publication].name,
                         };
                         self.push_error(action.syntax(), error);
                     }

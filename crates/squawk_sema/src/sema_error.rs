@@ -1268,6 +1268,10 @@ pub(crate) enum SemaError {
     AllTablesPublicationMembers {
         publication: Name,
     },
+    UnloggedPublishedTable {
+        table: Name,
+        publication: Name,
+    },
     MissingLanguage {
         kind: RoutineKind,
     },
@@ -2590,7 +2594,8 @@ impl SemaError {
             SemaError::PublicationDropColumnList | SemaError::PublicationDropWhere => {
                 DiagnosticKind::InvalidArgument
             }
-            SemaError::AllTablesPublicationMembers { .. } => DiagnosticKind::FeatureNotSupported,
+            SemaError::AllTablesPublicationMembers { .. }
+            | SemaError::UnloggedPublishedTable { .. } => DiagnosticKind::FeatureNotSupported,
             SemaError::BuiltinObjectDrop { .. } => DiagnosticKind::RequiredBySystem,
             SemaError::PolicyRecursion { .. } => DiagnosticKind::InvalidTableDefinition,
             SemaError::RuleRecursion { .. } => DiagnosticKind::InvalidTableDefinition,
@@ -4637,6 +4642,12 @@ impl fmt::Display for ErrorMessage<'_> {
             ),
             SemaError::ArrayTypeDrop { element } => write!(f, "cannot drop array type `{}[]`", n(element)),
             SemaError::ArrayTypeAlter { element } => write!(f, "cannot alter array type `{}[]`", n(element)),
+            SemaError::UnloggedPublishedTable { table, publication } => write!(
+                f,
+                "cannot make table `{}` unlogged because publication `{}` includes it",
+                n(table),
+                n(publication)
+            ),
             SemaError::AllTablesPublicationMembers { publication } => write!(
                 f,
                 "cannot change the tables of publication `{}` because it is defined `for all tables`",
