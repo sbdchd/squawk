@@ -124,3 +124,32 @@ copy t from stdin csv force not null nope;
        ╰╴                                     ━━━━
     ");
 }
+
+#[test]
+fn copy_where_column_kind() {
+    assert_snapshot!(check("
+create table t (a int, b int generated always as (a) stored, c int generated always as (a) virtual);
+copy t (a) from stdin where b > 1;
+copy t (a) from stdin where c > 1;
+copy t (a) from stdin where xmin = '1';
+
+copy t (a) from stdin where a > 1;
+"), @"
+    error: cannot use generated column `b` in a `copy from` `where` condition
+      ╭▸ 
+    3 │ copy t (a) from stdin where b > 1;
+      │                             ━
+      │
+      ╰ note: generated columns are not computed yet when `copy from` filters rows
+    error: cannot use generated column `c` in a `copy from` `where` condition
+      ╭▸ 
+    4 │ copy t (a) from stdin where c > 1;
+      │                             ━
+      │
+      ╰ note: generated columns are not computed yet when `copy from` filters rows
+    error: cannot use system column `xmin` in a `copy from` `where` condition
+      ╭▸ 
+    5 │ copy t (a) from stdin where xmin = '1';
+      ╰╴                            ━━━━
+    ");
+}

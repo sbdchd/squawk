@@ -397,6 +397,12 @@ pub(crate) enum NumericOverflow {
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub(crate) enum SemaError {
+    CopyWhereSystemColumn {
+        column: Name,
+    },
+    CopyWhereGeneratedColumn {
+        column: Name,
+    },
     PartitionedReturningSystemColumn {
         column: Name,
     },
@@ -2316,6 +2322,8 @@ impl SemaError {
 
     pub(crate) fn kind(&self) -> DiagnosticKind {
         match *self {
+            SemaError::CopyWhereSystemColumn { .. } => DiagnosticKind::InvalidColumnReference,
+            SemaError::CopyWhereGeneratedColumn { .. } => DiagnosticKind::InvalidColumnReference,
             SemaError::PartitionedReturningSystemColumn { .. } => {
                 DiagnosticKind::FeatureNotSupported
             }
@@ -3468,6 +3476,9 @@ impl SemaError {
             errors,
         };
         let note = match *self {
+            SemaError::CopyWhereGeneratedColumn { .. } => Cow::Borrowed(
+                "generated columns are not computed yet when `copy from` filters rows",
+            ),
             SemaError::PartitionedReturningSystemColumn { .. } => Cow::Borrowed(
                 "inserts into a partitioned table can only return the system columns `ctid` and `tableoid`",
             ),
@@ -4188,6 +4199,16 @@ impl fmt::Display for ErrorMessage<'_> {
     fn fmt(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {
         let n = |name| self.names.resolve(name);
         match *self.error {
+            SemaError::CopyWhereSystemColumn { column } => write!(
+                f,
+                "cannot use system column `{}` in a `copy from` `where` condition",
+                n(column)
+            ),
+            SemaError::CopyWhereGeneratedColumn { column } => write!(
+                f,
+                "cannot use generated column `{}` in a `copy from` `where` condition",
+                n(column)
+            ),
             SemaError::PartitionedReturningSystemColumn { column } => write!(
                 f,
                 "cannot return system column `{}` from an insert into a partitioned table",

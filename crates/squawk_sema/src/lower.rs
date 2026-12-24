@@ -25636,9 +25636,38 @@ impl Lowerer {
             }
         }
         if let Some(expr) = copy.where_clause().and_then(|clause| clause.expr()) {
+            let refs = self.index.references.next_idx();
             self.with_table_scope(QueryKind::Copy, table, copy.syntax(), |this| {
                 this.lower_condition(ConditionKind::CopyWhere, &expr);
             });
+            if let Some(table) = table {
+                self.check_copy_where_columns(table, refs);
+            }
+        }
+    }
+
+    fn check_copy_where_columns(&mut self, table: TableId, refs: RefId) {
+        let error = self
+            .index
+            .references
+            .range_from(refs)
+            .into_iter()
+            .map(|id| &self.index.references[id])
+            .find_map(|reference| {
+                let column = reference.name;
+                let error = if matches!(reference.resolution, Resolution::SystemColumn { .. }) {
+                    SemaError::CopyWhereSystemColumn { column }
+                } else if matches!(reference.resolution, Resolution::Column { .. })
+                    && self.generated_column_kind(table, column).is_some()
+                {
+                    SemaError::CopyWhereGeneratedColumn { column }
+                } else {
+                    return None;
+                };
+                Some((reference.range, error))
+            });
+        if let Some((range, error)) = error {
+            self.push_error_at(range, error);
         }
     }
 
