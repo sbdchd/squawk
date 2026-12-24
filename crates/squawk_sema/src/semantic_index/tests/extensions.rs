@@ -350,7 +350,8 @@ create extension tablefunc;
 
 select crosstab('select 1::text, 2::text, 3::text');
 
-select * from crosstab('select 1::text, 2::text, 3::text') as t(a text, b text);
+select *
+from crosstab('select 1::text, 2::text, 3::text') as t (a text, b text);
 
 select max(row(1)), record_larger(row(1), row(2));
 "), @"
@@ -360,5 +361,29 @@ select max(row(1)), record_larger(row(1), row(2));
       │        ━━━━━━━━
       │
       ╰ help: call it in `from` with a column definition list, like `as t(a int)`
+    ");
+}
+
+#[test]
+fn drop_extension_member() {
+    assert_snapshot!(check("
+create extension hstore;
+drop function akeys(hstore);
+drop function akeys(hstore) cascade;
+
+drop extension hstore;
+"), @"
+    error: cannot drop function `akeys` because extension `hstore` requires it
+      ╭▸ 
+    3 │ drop function akeys(hstore);
+      │               ━━━━━
+      │
+      ╰ help: drop the extension instead
+    error: cannot drop function `akeys` because extension `hstore` requires it
+      ╭▸ 
+    4 │ drop function akeys(hstore) cascade;
+      │               ━━━━━
+      │
+      ╰ help: drop the extension instead
     ");
 }

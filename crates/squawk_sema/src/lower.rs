@@ -245,7 +245,7 @@ impl Lowerer {
             inherited_keys_known: FxHashSet::default(),
             unpopulated_views: FxHashSet::default(),
             rule_details: FxHashMap::default(),
-            in_rule_action: false,
+            nesting: Nesting::TopLevel,
             replica_identity_indexes: FxHashMap::default(),
             next_column_expr: 0,
             dropped: Dropped::default(),
@@ -704,7 +704,7 @@ pub(crate) struct Lowerer {
     inherited_keys_known: FxHashSet<TableId>,
     unpopulated_views: FxHashSet<TableId>,
     rule_details: FxHashMap<RuleId, RuleDetails>,
-    in_rule_action: bool,
+    nesting: Nesting,
     replica_identity_indexes: FxHashMap<TableId, IndexId>,
     next_column_expr: u32,
     dropped: Dropped,
@@ -1057,6 +1057,12 @@ struct ForeignKey {
     columns: Option<SmallVec<[Name; 4]>>,
     ptr: InIrFile<SyntaxNodePtr>,
     referencing: Referencing,
+}
+
+#[derive(Clone, Copy, PartialEq, Eq)]
+enum Nesting {
+    TopLevel,
+    RuleAction,
 }
 
 #[derive(Default)]
@@ -5534,6 +5540,39 @@ impl Lowerer {
                 });
             }
         }
+    }
+
+    fn member_extension(&self, object: Object) -> Option<ExtensionId> {
+        self.dependencies
+            .referenced_by(object)
+            .find_map(|referenced| {
+                if let Object::Extension(extension) = referenced
+                    && !self.dropped.extensions.contains(&extension)
+                {
+                    Some(extension)
+                } else {
+                    None
+                }
+            })
+    }
+
+    fn report_extension_member_drop(
+        &mut self,
+        object: Object,
+        kind: ObjectKind,
+        name: Name,
+        node: &SyntaxNode,
+    ) -> bool {
+        let Some(extension) = self.member_extension(object) else {
+            return false;
+        };
+        let error = SemaError::ExtensionMemberDrop {
+            object: kind,
+            name,
+            extension: self.index.extensions[extension].name,
+        };
+        self.push_error(node, error);
+        true
     }
 
     fn drop_extension_with_dependents(&mut self, extension: ExtensionId) {
@@ -12577,6 +12616,14 @@ impl Lowerer {
         else {
             return;
         };
+        if self.report_extension_member_drop(
+            Object::Function(function),
+            ObjectKind::Function,
+            self.index.functions[function].name,
+            path.syntax(),
+        ) {
+            return;
+        }
         match drop_behavior {
             Some(ast::DropBehavior::Cascade(_)) => self.drop_function_with_dependents(function),
             Some(ast::DropBehavior::Restrict(_)) | None => {
@@ -18924,7 +18971,7 @@ impl Lowerer {
         if let Some(target) = target
             && let SourceKind::Table(table) = self.index.sources[target].kind
             && let Some(set_clause) = update.set_clause()
-            && !self.in_rule_action
+            && self.nesting != Nesting::RuleAction
         {
             self.check_rule_new_multiple_assignment(table, &set_clause);
         }
@@ -19087,7 +19134,7 @@ impl Lowerer {
     }
 
     fn check_rule_rewrite(&mut self, dml: &RewrittenDml) {
-        if self.in_rule_action || self.function.is_some() {
+        if self.nesting == Nesting::RuleAction || self.function.is_some() {
             return;
         }
         if let Some(table) = self.recursive_rule_table(RuleTarget {
@@ -25205,7 +25252,7 @@ impl Lowerer {
             .rule_on()
             .is_some_and(|rule_on| rule_on.where_clause().is_some());
         let mut details = RuleDetails::default();
-        let outer_rule_action = std::mem::replace(&mut self.in_rule_action, true);
+        let outer_nesting = std::mem::replace(&mut self.nesting, Nesting::RuleAction);
         match create_rule
             .rule_do()
             .and_then(|rule_do| rule_do.rule_action())
@@ -25220,7 +25267,7 @@ impl Lowerer {
             }
             Some(ast::RuleAction::Nothing(_)) | None => {}
         }
-        self.in_rule_action = outer_rule_action;
+        self.nesting = outer_nesting;
         self.scopes.pop();
 
         if let (Some(table), Some(name), Some(event)) = (table, create_rule.rule(), event) {

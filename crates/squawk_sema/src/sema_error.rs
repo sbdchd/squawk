@@ -399,6 +399,11 @@ pub(crate) enum NumericOverflow {
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub(crate) enum SemaError {
+    ExtensionMemberDrop {
+        object: ObjectKind,
+        name: Name,
+        extension: Name,
+    },
     ArrayTypeDrop {
         element: Name,
     },
@@ -2403,6 +2408,7 @@ impl SemaError {
 
     pub(crate) fn kind(&self) -> DiagnosticKind {
         match *self {
+            SemaError::ExtensionMemberDrop { .. } => DiagnosticKind::DependentObjectsStillExist,
             SemaError::ArrayTypeDrop { .. } => DiagnosticKind::DependentObjectsStillExist,
             SemaError::BuiltinObjectDrop { .. } => DiagnosticKind::RequiredBySystem,
             SemaError::PolicyRecursion { .. } => DiagnosticKind::InvalidTableDefinition,
@@ -3245,6 +3251,7 @@ impl SemaError {
 
     pub(crate) fn help(&self) -> Option<&'static str> {
         match *self {
+            SemaError::ExtensionMemberDrop { .. } => Some("drop the extension instead"),
             SemaError::PolicyRecursion { .. } => {
                 Some("read the data through a `security definer` function instead")
             }
@@ -4347,6 +4354,16 @@ impl fmt::Display for ErrorMessage<'_> {
     fn fmt(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {
         let n = |name| self.names.resolve(name);
         match *self.error {
+            SemaError::ExtensionMemberDrop {
+                object,
+                name,
+                extension,
+            } => write!(
+                f,
+                "cannot drop {object} `{}` because extension `{}` requires it",
+                n(name),
+                n(extension)
+            ),
             SemaError::ArrayTypeDrop { element } => write!(f, "cannot drop array type `{}[]`", n(element)),
             SemaError::BuiltinObjectDrop { object, name } => write!(f, "cannot drop built-in {object} `{}`", n(name)),
             SemaError::PolicyRecursion { table } => write!(f, "infinite recursion in policies on `{}`", n(table)),
