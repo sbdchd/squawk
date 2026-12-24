@@ -2197,3 +2197,26 @@ drop server s;
       ╰╴              +++++++
     ");
 }
+
+#[test]
+fn drop_text_search_dependents() {
+    assert_snapshot!(check("
+create text search dictionary d (template = simple);
+create text search configuration c (copy = simple);
+alter text search configuration c alter mapping for word with d;
+drop text search dictionary d;
+
+drop text search configuration c;
+drop text search dictionary d;
+"), @"
+    error: cannot drop text search dictionary `d` because other objects depend on it
+      ╭▸ 
+    5 │ drop text search dictionary d;
+      │                             ━
+      ╰╴
+    help: use `cascade` to drop the dependent objects too
+      ╭╴
+    5 │ drop text search dictionary d cascade;
+      ╰╴                              +++++++
+    ");
+}

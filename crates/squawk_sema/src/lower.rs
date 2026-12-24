@@ -8708,16 +8708,19 @@ impl Lowerer {
         match alter_configuration.action() {
             Some(ast::AlterTextSearchConfigurationAction::AddMapping(add_mapping)) => {
                 for dictionary in add_mapping.text_search_dictionary_refs() {
-                    self.lower_text_search_dictionary_ref(&dictionary);
+                    self.lower_mapped_dictionary(configuration, &dictionary);
                 }
             }
             Some(ast::AlterTextSearchConfigurationAction::AlterMapping(alter_mapping)) => {
                 for dictionary in alter_mapping.text_search_dictionary_refs() {
-                    self.lower_text_search_dictionary_ref(&dictionary);
+                    self.lower_mapped_dictionary(configuration, &dictionary);
                 }
                 if let Some(replace) = alter_mapping.replace_dictionary() {
-                    for dictionary in [replace.before(), replace.after()].into_iter().flatten() {
-                        self.lower_text_search_dictionary_ref(&dictionary);
+                    if let Some(before) = replace.before() {
+                        self.lower_text_search_dictionary_ref(&before);
+                    }
+                    if let Some(after) = replace.after() {
+                        self.lower_mapped_dictionary(configuration, &after);
                     }
                 }
             }
@@ -8746,9 +8749,27 @@ impl Lowerer {
         }
     }
 
-    fn lower_text_search_dictionary_ref(&mut self, dictionary: &ast::TextSearchDictionaryRef) {
-        if let Some(path) = dictionary.path_ref() {
-            self.lower_text_search_ref(TextSearchKind::Dictionary, &path, IfMissing::Error);
+    fn lower_text_search_dictionary_ref(
+        &mut self,
+        dictionary: &ast::TextSearchDictionaryRef,
+    ) -> Option<TextSearchId> {
+        let path = dictionary.path_ref()?;
+        self.lower_text_search_ref(TextSearchKind::Dictionary, &path, IfMissing::Error)
+    }
+
+    fn lower_mapped_dictionary(
+        &mut self,
+        configuration: Option<TextSearchId>,
+        dictionary: &ast::TextSearchDictionaryRef,
+    ) {
+        if let Some(dictionary) = self.lower_text_search_dictionary_ref(dictionary)
+            && let Some(configuration) = configuration
+            && self.index.text_search.is_local(dictionary)
+        {
+            self.dependencies.add_dependency(
+                Object::TextSearch(configuration),
+                Object::TextSearch(dictionary),
+            );
         }
     }
 
@@ -8806,11 +8827,33 @@ impl Lowerer {
         paths: impl Iterator<Item = ast::PathRef>,
         drop_behavior: Option<&ast::DropBehavior>,
     ) {
-        let text_searches: SmallVec<[TextSearchId; 4]> = paths
-            .filter_map(|path| self.lower_text_search_ref(kind, &path, if_missing))
+        let text_searches: SmallVec<[(ast::PathRef, TextSearchId); 4]> = paths
+            .filter_map(|path| {
+                let text_search = self.lower_text_search_ref(kind, &path, if_missing)?;
+                Some((path, text_search))
+            })
             .collect();
         let cascade = matches!(drop_behavior, Some(ast::DropBehavior::Cascade(_)));
-        for text_search in text_searches {
+        if !cascade
+            && let Some((path, text_search)) = text_searches.iter().find(|(_, text_search)| {
+                self.dependents(Object::TextSearch(*text_search))
+                    .iter()
+                    .any(|dependent| {
+                        !text_searches
+                            .iter()
+                            .any(|(_, target)| *dependent == Object::TextSearch(*target))
+                    })
+            })
+        {
+            let error = SemaError::DependentObjects {
+                object: ObjectKind::TextSearch(kind),
+                name: self.index.text_search[*text_search].name,
+                cascade: self.cascade_edit(path.syntax(), drop_behavior),
+            };
+            self.push_error(path.syntax(), error);
+            return;
+        }
+        for (_, text_search) in text_searches {
             if cascade {
                 self.drop_object(Object::TextSearch(text_search));
             } else {
