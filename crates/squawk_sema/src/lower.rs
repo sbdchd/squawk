@@ -27944,6 +27944,9 @@ impl Lowerer {
         if ty == referenced_ty {
             return !types.is_any_enum(input);
         }
+        if types.is_record(input) {
+            return self.ty_columns(ty).is_some() && self.ty_columns(referenced_ty).is_some();
+        }
         if types.is_pseudo(input) {
             return false;
         }

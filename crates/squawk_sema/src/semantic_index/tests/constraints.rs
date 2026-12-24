@@ -1331,3 +1331,13 @@ create table t (
 alter table t drop constraint c;
 "), @"no diagnostics");
 }
+
+#[test]
+fn foreign_key_between_composites() {
+    assert_snapshot!(check("
+create type c as (x int);
+create type c2 as (x int);
+create table t (a c primary key);
+create table u (a c2 references t);
+"), @"no diagnostics");
+}
