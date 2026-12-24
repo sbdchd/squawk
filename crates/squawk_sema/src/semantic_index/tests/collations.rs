@@ -180,6 +180,15 @@ drop collation s.c2;
        ╭▸ 
     20 │ drop collation s.c3;
        ╰╴                 ━━
+    error: cannot drop collation `c2` because other objects depend on it
+       ╭▸ 
+    21 │ drop collation s.c2;
+       │                ━━━━
+       ╰╴
+    help: use `cascade` to drop the dependent objects too
+       ╭╴
+    21 │ drop collation s.c2 cascade;
+       ╰╴                    +++++++
     ");
 }
 

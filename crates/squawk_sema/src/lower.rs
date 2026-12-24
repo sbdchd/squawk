@@ -26878,26 +26878,47 @@ impl Lowerer {
 
     fn lower_drop_collation(&mut self, drop_collation: &ast::DropCollation) {
         let if_missing = IfMissing::from_if_exists(drop_collation.if_exists().as_ref());
-        let mut collations: SmallVec<[CollationId; 4]> = SmallVec::new();
+        let mut collations: SmallVec<[(ast::PathRef, CollationId); 4]> = SmallVec::new();
         for path in drop_collation
             .collation_refs()
             .filter_map(|collation| collation.path_ref())
         {
             if let Some(collation) = self.lower_collation_ref(&path, if_missing) {
-                collations.push(collation);
+                collations.push((path, collation));
             }
         }
-        let cascade = matches!(
-            drop_collation.drop_behavior(),
-            Some(ast::DropBehavior::Cascade(_))
-        );
-        for collation in collations {
+        let drop_behavior = drop_collation.drop_behavior();
+        let cascade = matches!(drop_behavior, Some(ast::DropBehavior::Cascade(_)));
+        if !cascade
+            && let Some((path, collation)) = collations
+                .iter()
+                .find(|(_, collation)| self.collation_in_use(*collation))
+        {
+            let error = SemaError::DependentObjects {
+                object: ObjectKind::Collation,
+                name: self.index.collations[*collation].name,
+                cascade: self.cascade_edit(path.syntax(), drop_behavior.as_ref()),
+            };
+            self.push_error(path.syntax(), error);
+            return;
+        }
+        for (_, collation) in collations {
             if cascade {
                 self.drop_object(Object::Collation(collation));
             } else {
                 self.drop_collation(collation);
             }
         }
+    }
+
+    fn collation_in_use(&self, collation: CollationId) -> bool {
+        !self.dependents(Object::Collation(collation)).is_empty()
+            || self.index.tables.local_ids().any(|table| {
+                !self.dropped.tables.contains(&table)
+                    && self.index.tables[table].columns.range.iter().any(|column| {
+                        self.index.columns[column].collation == ColumnCollation::Known(collation)
+                    })
+            })
     }
 
     fn rejects_collation(&self, ty: Ty) -> bool {

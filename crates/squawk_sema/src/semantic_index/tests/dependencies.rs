@@ -2081,10 +2081,16 @@ insert into t default values;
 #[test]
 fn drop_function_stored_expression_dependents() {
     assert_snapshot!(check("
-create function f(int) returns int language sql immutable return $1;
+create function f(int) returns int
+  language sql
+  immutable
+  return $1;
 create domain y as int default f(1);
 drop function f(int);
-create function g(int) returns int language sql immutable return $1;
+create function g(int) returns int
+  language sql
+  immutable
+  return $1;
 create domain z as int;
 alter domain z set default g(1);
 drop function g(int);
@@ -2096,21 +2102,44 @@ create table t (a y);
 "), @"
     error: cannot drop function `f` because other objects depend on it
       ╭▸ 
-    4 │ drop function f(int);
+    7 │ drop function f(int);
       │               ━
       ╰╴
     help: use `cascade` to drop the dependent objects too
       ╭╴
-    4 │ drop function f(int) cascade;
+    7 │ drop function f(int) cascade;
       ╰╴                     +++++++
     error: cannot drop function `g` because other objects depend on it
+       ╭▸ 
+    14 │ drop function g(int);
+       │               ━
+       ╰╴
+    help: use `cascade` to drop the dependent objects too
+       ╭╴
+    14 │ drop function g(int) cascade;
+       ╰╴                     +++++++
+    ");
+}
+
+#[test]
+fn drop_collation_dependents() {
+    assert_snapshot!(check(r#"
+create collation co from "C";
+create table t (a text collate co);
+drop collation co;
+
+create collation unused from "C";
+drop collation unused;
+drop collation co cascade;
+"#), @"
+    error: cannot drop collation `co` because other objects depend on it
       ╭▸ 
-    8 │ drop function g(int);
-      │               ━
+    4 │ drop collation co;
+      │                ━━
       ╰╴
     help: use `cascade` to drop the dependent objects too
       ╭╴
-    8 │ drop function g(int) cascade;
-      ╰╴                     +++++++
+    4 │ drop collation co cascade;
+      ╰╴                  +++++++
     ");
 }
