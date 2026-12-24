@@ -244,6 +244,8 @@ impl Lowerer {
             polymorphic_body_results: vec![],
             row_type_deps: vec![],
             publications: Publications::default(),
+            wrapper_handlers: FxHashMap::default(),
+            stmt_kind: StmtKind::Utility,
             view_bases: FxHashMap::default(),
             view_base_columns: FxHashMap::default(),
             insert_values: vec![],
@@ -710,6 +712,8 @@ pub(crate) struct Lowerer {
     polymorphic_body_results: Vec<PolymorphicBodyResult>,
     row_type_deps: Vec<RowTypeDep>,
     publications: Publications,
+    wrapper_handlers: FxHashMap<ForeignDataWrapperId, bool>,
+    stmt_kind: StmtKind,
     view_bases: FxHashMap<TableId, TableId>,
     view_base_columns: FxHashMap<TableId, SmallVec<[Option<Name>; 4]>>,
     insert_values: Vec<InsertValue>,
@@ -731,6 +735,12 @@ pub(crate) struct Lowerer {
     builtin_types: BuiltinTypes,
     transforms: FxHashMap<TransformKey, TransformId>,
     substituted_columns: FxHashMap<SubstitutedColumnsKey, IdxRange<Column>>,
+}
+
+#[derive(Clone, Copy, PartialEq, Eq)]
+enum StmtKind {
+    Query,
+    Utility,
 }
 
 #[derive(Default)]
@@ -1797,6 +1807,12 @@ impl Lowerer {
     }
 
     fn lower_stmt(&mut self, stmt: &ast::Stmt) {
+        let outer = std::mem::replace(&mut self.stmt_kind, stmt_kind(stmt));
+        self.lower_stmt_inner(stmt);
+        self.stmt_kind = outer;
+    }
+
+    fn lower_stmt_inner(&mut self, stmt: &ast::Stmt) {
         self.begin_stmt(stmt);
         match stmt {
             ast::Stmt::CreateTable(create_table) => {
@@ -4238,6 +4254,14 @@ impl Lowerer {
                     }
                 }
                 Undo::Publications(publications) => self.publications = *publications,
+                Undo::WrapperHandler { wrapper, previous } => match previous {
+                    Some(previous) => {
+                        self.wrapper_handlers.insert(wrapper, previous);
+                    }
+                    None => {
+                        self.wrapper_handlers.remove(&wrapper);
+                    }
+                },
                 Undo::ReplicaIdentity { table, identity } => match identity {
                     Some(identity) => {
                         self.replica_identities.insert(table, identity);
@@ -7236,7 +7260,13 @@ impl Lowerer {
             self.lower_fdw_options(&options);
         }
         if let Some(wrapper) = create_wrapper.foreign_data_wrapper() {
+            let id = self.index.foreign_data_wrappers.next_idx();
             self.alloc_foreign_data_wrapper(create_wrapper.syntax(), &wrapper);
+            let handler = create_wrapper
+                .fdw_option_list()
+                .and_then(|options| options.handler())
+                .unwrap_or(false);
+            self.set_wrapper_handler(id, handler);
         }
         self.depend_on_refs(
             refs,
@@ -7254,6 +7284,11 @@ impl Lowerer {
         match alter_wrapper.action() {
             Some(ast::AlterForeignDataWrapperAction::FdwOptionList(options)) => {
                 self.lower_fdw_options(&options);
+                if let Some(wrapper) = wrapper
+                    && let Some(handler) = options.handler()
+                {
+                    self.set_wrapper_handler(wrapper, handler);
+                }
             }
             Some(ast::AlterForeignDataWrapperAction::ForeignDataWrapperRenameTo(rename)) => {
                 if let Some(wrapper) = wrapper
@@ -7336,6 +7371,79 @@ impl Lowerer {
                 | ast::FdwOption::OptionNoValidator(_) => {}
             }
         }
+    }
+
+    fn set_wrapper_handler(&mut self, wrapper: ForeignDataWrapperId, handler: bool) {
+        let previous = self.wrapper_handlers.insert(wrapper, handler);
+        self.txn
+            .on_rollback(Undo::WrapperHandler { wrapper, previous });
+    }
+
+    fn latest_object(&self, object: Object) -> Object {
+        let mut current = object;
+        while let Some(&next) = self.dependencies.moved_to(current).last() {
+            current = next;
+        }
+        current
+    }
+
+    fn wrapper_has_handler(&self, wrapper: ForeignDataWrapperId) -> bool {
+        let mut current = self.latest_object(Object::ForeignDataWrapper(wrapper));
+        loop {
+            let Object::ForeignDataWrapper(id) = current else {
+                return true;
+            };
+            if let Some(&handler) = self.wrapper_handlers.get(&id) {
+                return handler;
+            }
+            let Some(&previous) = self.dependencies.moved_from(current).first() else {
+                return true;
+            };
+            current = previous;
+        }
+    }
+
+    fn check_foreign_table_handler(&mut self, table: TableId, node: &SyntaxNode) {
+        if self.index.tables[table].kind != TableKind::ForeignTable
+            || self.function.is_some()
+            || self.nesting != Nesting::TopLevel
+            || self.stmt_kind != StmtKind::Query
+        {
+            return;
+        }
+        let Some(server) = self
+            .dependencies
+            .referenced_by(Object::Table(table))
+            .find_map(|object| match object {
+                Object::Server(server) => Some(server),
+                _ => None,
+            })
+        else {
+            return;
+        };
+        let Some(wrapper) = self
+            .dependencies
+            .referenced_by(Object::Server(server))
+            .find_map(|object| match object {
+                Object::ForeignDataWrapper(wrapper) => Some(wrapper),
+                _ => None,
+            })
+        else {
+            return;
+        };
+        if self.wrapper_has_handler(wrapper) {
+            return;
+        }
+        let Object::ForeignDataWrapper(latest) =
+            self.latest_object(Object::ForeignDataWrapper(wrapper))
+        else {
+            return;
+        };
+        let error = SemaError::ForeignTableWithoutHandler {
+            table: self.index.tables[table].name,
+            wrapper: self.index.foreign_data_wrappers[latest].name,
+        };
+        self.push_error(node, error);
     }
 
     fn alloc_foreign_data_wrapper(&mut self, node: &SyntaxNode, name_node: &impl NameLike) {
@@ -22233,7 +22341,13 @@ impl Lowerer {
             kind,
             columns,
         } = match path {
-            Some(path) => self.lower_relation_path(&path, RelationLookup::OnlyTable),
+            Some(path) => {
+                let source = self.lower_relation_path(&path, RelationLookup::OnlyTable);
+                if let SourceKind::Table(table) = source.kind {
+                    self.check_foreign_table_handler(table, path.syntax());
+                }
+                source
+            }
             None => self.other_relation_source(),
         };
         if let Some(table_alias) = &table_alias {
@@ -22786,7 +22900,13 @@ impl Lowerer {
                     .relation_name_ref()
                     .and_then(|name| name.path_ref())
                 {
-                    Some(path) => self.lower_relation_ref(&path),
+                    Some(path) => {
+                        let source = self.lower_relation_ref(&path);
+                        if let SourceKind::Table(table) = source.kind {
+                            self.check_foreign_table_handler(table, path.syntax());
+                        }
+                        source
+                    }
                     None => self.other_relation_source(),
                 }
             }
@@ -41061,6 +41181,199 @@ fn adds_stored_value(add_column: &ast::AddColumn) -> bool {
             | ast::Constraint::ReferencesConstraint(_)
             | ast::Constraint::UniqueConstraint(_) => false,
         })
+}
+
+fn stmt_kind(stmt: &ast::Stmt) -> StmtKind {
+    match stmt {
+        ast::Stmt::Select(_)
+        | ast::Stmt::SelectInto(_)
+        | ast::Stmt::CompoundSelect(_)
+        | ast::Stmt::ParenSelect(_)
+        | ast::Stmt::Table(_)
+        | ast::Stmt::Insert(_)
+        | ast::Stmt::Update(_)
+        | ast::Stmt::Delete(_)
+        | ast::Stmt::Merge(_)
+        | ast::Stmt::Explain(_)
+        | ast::Stmt::CreateTableAs(_)
+        | ast::Stmt::CreateMaterializedView(_)
+        | ast::Stmt::Declare(_)
+        | ast::Stmt::Copy(_) => StmtKind::Query,
+        ast::Stmt::AlterAggregate(_)
+        | ast::Stmt::AlterCollation(_)
+        | ast::Stmt::AlterConversion(_)
+        | ast::Stmt::AlterDatabase(_)
+        | ast::Stmt::AlterDefaultPrivileges(_)
+        | ast::Stmt::AlterDomain(_)
+        | ast::Stmt::AlterEventTrigger(_)
+        | ast::Stmt::AlterExtension(_)
+        | ast::Stmt::AlterForeignDataWrapper(_)
+        | ast::Stmt::AlterForeignTable(_)
+        | ast::Stmt::AlterFunction(_)
+        | ast::Stmt::AlterGroup(_)
+        | ast::Stmt::AlterIndex(_)
+        | ast::Stmt::AlterLanguage(_)
+        | ast::Stmt::AlterLargeObject(_)
+        | ast::Stmt::AlterMaterializedView(_)
+        | ast::Stmt::AlterOperator(_)
+        | ast::Stmt::AlterOperatorClass(_)
+        | ast::Stmt::AlterOperatorFamily(_)
+        | ast::Stmt::AlterPolicy(_)
+        | ast::Stmt::AlterProcedure(_)
+        | ast::Stmt::AlterPropertyGraph(_)
+        | ast::Stmt::AlterPublication(_)
+        | ast::Stmt::AlterRole(_)
+        | ast::Stmt::AlterRoutine(_)
+        | ast::Stmt::AlterRule(_)
+        | ast::Stmt::AlterSchema(_)
+        | ast::Stmt::AlterSequence(_)
+        | ast::Stmt::AlterServer(_)
+        | ast::Stmt::AlterStatistics(_)
+        | ast::Stmt::AlterSubscription(_)
+        | ast::Stmt::AlterSystem(_)
+        | ast::Stmt::AlterTable(_)
+        | ast::Stmt::AlterTablespace(_)
+        | ast::Stmt::AlterTextSearchConfiguration(_)
+        | ast::Stmt::AlterTextSearchDictionary(_)
+        | ast::Stmt::AlterTextSearchParser(_)
+        | ast::Stmt::AlterTextSearchTemplate(_)
+        | ast::Stmt::AlterTrigger(_)
+        | ast::Stmt::AlterType(_)
+        | ast::Stmt::AlterUser(_)
+        | ast::Stmt::AlterUserMapping(_)
+        | ast::Stmt::AlterView(_)
+        | ast::Stmt::Analyze(_)
+        | ast::Stmt::Begin(_)
+        | ast::Stmt::Call(_)
+        | ast::Stmt::Checkpoint(_)
+        | ast::Stmt::Close(_)
+        | ast::Stmt::Cluster(_)
+        | ast::Stmt::CommentOn(_)
+        | ast::Stmt::CreateAccessMethod(_)
+        | ast::Stmt::CreateAggregate(_)
+        | ast::Stmt::CreateCast(_)
+        | ast::Stmt::CreateCollation(_)
+        | ast::Stmt::CreateConversion(_)
+        | ast::Stmt::CreateDatabase(_)
+        | ast::Stmt::CreateDomain(_)
+        | ast::Stmt::CreateEventTrigger(_)
+        | ast::Stmt::CreateExtension(_)
+        | ast::Stmt::CreateForeignDataWrapper(_)
+        | ast::Stmt::CreateForeignTable(_)
+        | ast::Stmt::CreateFunction(_)
+        | ast::Stmt::CreateGroup(_)
+        | ast::Stmt::CreateIndex(_)
+        | ast::Stmt::CreateLanguage(_)
+        | ast::Stmt::CreateOperator(_)
+        | ast::Stmt::CreateOperatorClass(_)
+        | ast::Stmt::CreateOperatorFamily(_)
+        | ast::Stmt::CreatePolicy(_)
+        | ast::Stmt::CreateProcedure(_)
+        | ast::Stmt::CreatePropertyGraph(_)
+        | ast::Stmt::CreatePublication(_)
+        | ast::Stmt::CreateRole(_)
+        | ast::Stmt::CreateRule(_)
+        | ast::Stmt::CreateSchema(_)
+        | ast::Stmt::CreateSequence(_)
+        | ast::Stmt::CreateServer(_)
+        | ast::Stmt::CreateStatistics(_)
+        | ast::Stmt::CreateSubscription(_)
+        | ast::Stmt::CreateTable(_)
+        | ast::Stmt::CreateTablespace(_)
+        | ast::Stmt::CreateTextSearchConfiguration(_)
+        | ast::Stmt::CreateTextSearchDictionary(_)
+        | ast::Stmt::CreateTextSearchParser(_)
+        | ast::Stmt::CreateTextSearchTemplate(_)
+        | ast::Stmt::CreateTransform(_)
+        | ast::Stmt::CreateTrigger(_)
+        | ast::Stmt::CreateType(_)
+        | ast::Stmt::CreateUser(_)
+        | ast::Stmt::CreateUserMapping(_)
+        | ast::Stmt::CreateView(_)
+        | ast::Stmt::Deallocate(_)
+        | ast::Stmt::Discard(_)
+        | ast::Stmt::Do(_)
+        | ast::Stmt::DropAccessMethod(_)
+        | ast::Stmt::DropAggregate(_)
+        | ast::Stmt::DropCast(_)
+        | ast::Stmt::DropCollation(_)
+        | ast::Stmt::DropConversion(_)
+        | ast::Stmt::DropDatabase(_)
+        | ast::Stmt::DropDomain(_)
+        | ast::Stmt::DropEventTrigger(_)
+        | ast::Stmt::DropExtension(_)
+        | ast::Stmt::DropForeignDataWrapper(_)
+        | ast::Stmt::DropForeignTable(_)
+        | ast::Stmt::DropFunction(_)
+        | ast::Stmt::DropGroup(_)
+        | ast::Stmt::DropIndex(_)
+        | ast::Stmt::DropLanguage(_)
+        | ast::Stmt::DropMaterializedView(_)
+        | ast::Stmt::DropOperator(_)
+        | ast::Stmt::DropOperatorClass(_)
+        | ast::Stmt::DropOperatorFamily(_)
+        | ast::Stmt::DropOwned(_)
+        | ast::Stmt::DropPolicy(_)
+        | ast::Stmt::DropProcedure(_)
+        | ast::Stmt::DropPropertyGraph(_)
+        | ast::Stmt::DropPublication(_)
+        | ast::Stmt::DropRole(_)
+        | ast::Stmt::DropRoutine(_)
+        | ast::Stmt::DropRule(_)
+        | ast::Stmt::DropSchema(_)
+        | ast::Stmt::DropSequence(_)
+        | ast::Stmt::DropServer(_)
+        | ast::Stmt::DropStatistics(_)
+        | ast::Stmt::DropSubscription(_)
+        | ast::Stmt::DropTable(_)
+        | ast::Stmt::DropTablespace(_)
+        | ast::Stmt::DropTextSearchConfig(_)
+        | ast::Stmt::DropTextSearchDict(_)
+        | ast::Stmt::DropTextSearchParser(_)
+        | ast::Stmt::DropTextSearchTemplate(_)
+        | ast::Stmt::DropTransform(_)
+        | ast::Stmt::DropTrigger(_)
+        | ast::Stmt::DropType(_)
+        | ast::Stmt::DropUser(_)
+        | ast::Stmt::DropUserMapping(_)
+        | ast::Stmt::DropView(_)
+        | ast::Stmt::EmptyStmt(_)
+        | ast::Stmt::Execute(_)
+        | ast::Stmt::Fetch(_)
+        | ast::Stmt::Grant(_)
+        | ast::Stmt::ImportForeignSchema(_)
+        | ast::Stmt::Listen(_)
+        | ast::Stmt::Load(_)
+        | ast::Stmt::Lock(_)
+        | ast::Stmt::Move(_)
+        | ast::Stmt::Notify(_)
+        | ast::Stmt::Prepare(_)
+        | ast::Stmt::PrepareTransaction(_)
+        | ast::Stmt::Reassign(_)
+        | ast::Stmt::Refresh(_)
+        | ast::Stmt::Reindex(_)
+        | ast::Stmt::ReleaseSavepoint(_)
+        | ast::Stmt::Repack(_)
+        | ast::Stmt::Reset(_)
+        | ast::Stmt::ResetRole(_)
+        | ast::Stmt::ResetSessionAuth(_)
+        | ast::Stmt::Revoke(_)
+        | ast::Stmt::SavepointCreate(_)
+        | ast::Stmt::SecurityLabel(_)
+        | ast::Stmt::Set(_)
+        | ast::Stmt::SetConstraints(_)
+        | ast::Stmt::SetRole(_)
+        | ast::Stmt::SetSessionAuth(_)
+        | ast::Stmt::SetTransaction(_)
+        | ast::Stmt::Show(_)
+        | ast::Stmt::Truncate(_)
+        | ast::Stmt::Unlisten(_)
+        | ast::Stmt::Vacuum(_)
+        | ast::Stmt::Values(_)
+        | ast::Stmt::Wait(_)
+        | ast::Stmt::Commit(_)
+        | ast::Stmt::Rollback(_) => StmtKind::Utility,
+    }
 }
 
 fn transaction_statement(stmt: &ast::Stmt) -> Option<TransactionStatement> {

@@ -400,6 +400,10 @@ pub(crate) enum NumericOverflow {
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub(crate) enum SemaError {
     MissingTextSearchTemplate,
+    ForeignTableWithoutHandler {
+        table: Name,
+        wrapper: Name,
+    },
     DependentPrivileges {
         role: Name,
         grantee: Name,
@@ -2638,6 +2642,7 @@ impl SemaError {
 
     pub(crate) fn kind(&self) -> DiagnosticKind {
         match *self {
+            SemaError::ForeignTableWithoutHandler { .. } => DiagnosticKind::FeatureNotSupported,
             SemaError::MissingTextSearchTemplate => DiagnosticKind::InvalidArgument,
             SemaError::DependentPrivileges { .. } => DiagnosticKind::DependentObjectsStillExist,
             SemaError::SqlBodyMissingColumn { .. } => DiagnosticKind::UnresolvedColumn,
@@ -3520,6 +3525,9 @@ impl SemaError {
 
     pub(crate) fn help(&self) -> Option<&'static str> {
         match *self {
+            SemaError::ForeignTableWithoutHandler { .. } => {
+                Some("add one with `alter foreign data wrapper ... handler`")
+            }
             SemaError::DependentPrivileges { .. } => {
                 Some("use `cascade` to revoke the dependent privileges too")
             }
@@ -4796,6 +4804,12 @@ impl fmt::Display for ErrorMessage<'_> {
                 "cannot make table `{}` unlogged because publication `{}` includes it",
                 n(table),
                 n(publication)
+            ),
+            SemaError::ForeignTableWithoutHandler { table, wrapper } => write!(
+                f,
+                "cannot use foreign table `{}` because foreign-data wrapper `{}` has no handler",
+                n(table),
+                n(wrapper)
             ),
             SemaError::UnknownTextSearchParameter { kind, name } => {
                 write!(f, "unknown {kind} parameter `{}`", n(name))

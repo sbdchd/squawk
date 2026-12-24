@@ -1961,6 +1961,21 @@ fn language_name(
     })
 }
 
+impl ast::FdwOptionList {
+    pub fn handler(&self) -> Option<bool> {
+        self.fdw_options()
+            .fold(None, |handler, option| match option {
+                ast::FdwOption::OptionHandler(_) => Some(true),
+                ast::FdwOption::OptionNoHandler(_) => Some(false),
+                ast::FdwOption::OptionValidator(_)
+                | ast::FdwOption::OptionNoValidator(_)
+                | ast::FdwOption::OptionConnection(_)
+                | ast::FdwOption::OptionNoConnection(_)
+                | ast::FdwOption::OptionAlterOptionList(_) => handler,
+            })
+    }
+}
+
 impl ast::FuncOptionList {
     pub fn volatility(&self) -> Option<ast::VolatilityFuncOption> {
         self.options().find_map(|option| match option {

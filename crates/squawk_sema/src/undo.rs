@@ -231,6 +231,10 @@ pub(crate) enum Undo {
         identity: Option<ReplicaIdentity>,
     },
     Publications(Box<Publications>),
+    WrapperHandler {
+        wrapper: ForeignDataWrapperId,
+        previous: Option<bool>,
+    },
     MaterializedViewPopulated {
         view: TableId,
         populated: bool,

@@ -752,9 +752,16 @@ insert into pg_catalog.mine values (1) on conflict do nothing;
 #[test]
 fn on_conflict_foreign_table() {
     assert_snapshot!(check("
-create foreign data wrapper w;
+create function h() returns fdw_handler
+  language c
+  as 'h';
+create foreign data wrapper w handler h;
 create server s foreign data wrapper w;
-create foreign table ft (a int not null, b int) server s;
+create foreign table ft (
+  a int not null,
+  b int
+)
+  server s;
 
 insert into ft values (1) on conflict (a) do update set a = 1;
 
@@ -763,17 +770,17 @@ insert into ft values (1) on conflict ((a + 1)) do nothing;
 insert into ft values (1) on conflict do nothing;
 "), @"
     error: no unique or exclusion constraint matches the `on conflict` target
-      ╭▸ 
-    6 │ insert into ft values (1) on conflict (a) do update set a = 1;
-      │                                       ━━━
-      │
-      ╰ note: foreign tables cannot have unique or exclusion constraints
+       ╭▸ 
+    13 │ insert into ft values (1) on conflict (a) do update set a = 1;
+       │                                       ━━━
+       │
+       ╰ note: foreign tables cannot have unique or exclusion constraints
     error: no unique or exclusion constraint matches the `on conflict` target
-      ╭▸ 
-    8 │ insert into ft values (1) on conflict ((a + 1)) do nothing;
-      │                                       ━━━━━━━━━
-      │
-      ╰ note: foreign tables cannot have unique or exclusion constraints
+       ╭▸ 
+    15 │ insert into ft values (1) on conflict ((a + 1)) do nothing;
+       │                                       ━━━━━━━━━
+       │
+       ╰ note: foreign tables cannot have unique or exclusion constraints
     ");
 }
 

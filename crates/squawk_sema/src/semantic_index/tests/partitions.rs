@@ -5,39 +5,56 @@ use super::check;
 #[test]
 fn partition_of() {
     assert_snapshot!(check("
-create foreign data wrapper w;
+create function h() returns fdw_handler
+  language c
+  as 'h';
+create foreign data wrapper w handler h;
 create server s foreign data wrapper w;
-create table p (a int, b text) partition by range (a);
-create table c partition of p for values from (minvalue) to (10);
+create table p (
+  a int,
+  b text
+)
+  partition by range (a);
+create table c
+  partition of p
+  for values from (minvalue) to (10);
 select a, b, nope from c;
-create table d partition of p (b) for values from (10) to (20);
+create table d
+  partition of p (b)
+  for values from (10) to (20);
 select a, b, nope2 from d;
-create table e partition of nope3 default;
+create table e
+  partition of nope3 default;
 select x from e;
 create table l (a int) partition by list (a);
-create table l1 partition of l for values in (1, 2, nope4);
-create foreign table f partition of p for values from (20) to (30) server s;
+create table l1
+  partition of l
+  for values in (1, 2, nope4);
+create foreign table f
+  partition of p
+  for values from (20) to (30)
+  server s;
 select a, b, nope5 from f;
 "), @"
     error: cannot find column `nope`
-      ╭▸ 
-    6 │ select a, b, nope from c;
-      ╰╴             ━━━━
+       ╭▸ 
+    15 │ select a, b, nope from c;
+       ╰╴             ━━━━
     error: cannot find column `nope2`
-      ╭▸ 
-    8 │ select a, b, nope2 from d;
-      ╰╴             ━━━━━
+       ╭▸ 
+    19 │ select a, b, nope2 from d;
+       ╰╴             ━━━━━
     error: cannot find relation `nope3`
-      ╭▸ 
-    9 │ create table e partition of nope3 default;
-      ╰╴                            ━━━━━
+       ╭▸ 
+    21 │   partition of nope3 default;
+       ╰╴               ━━━━━
     error: cannot find column `nope4`
        ╭▸ 
-    12 │ create table l1 partition of l for values in (1, 2, nope4);
-       ╰╴                                                    ━━━━━
+    26 │   for values in (1, 2, nope4);
+       ╰╴                       ━━━━━
     error: cannot find column `nope5`
        ╭▸ 
-    14 │ select a, b, nope5 from f;
+    31 │ select a, b, nope5 from f;
        ╰╴             ━━━━━
     ");
 }
