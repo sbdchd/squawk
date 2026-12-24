@@ -486,3 +486,28 @@ create table pc
        ╰╴               ━━
     ");
 }
+
+#[test]
+fn add_identity_column_with_children() {
+    assert_snapshot!(check("
+create table t (a int);
+create table u () inherits (t);
+alter table t add b int generated always as identity;
+
+alter table u add c int generated always as identity;
+create table p (a int) partition by list (a);
+create table p1
+  partition of p
+  for values in (1);
+alter table p add b int generated always as identity;
+create table v (a int);
+create table w () inherits (v);
+drop table w;
+alter table v add b int generated always as identity;
+"), @"
+    error: cannot add an identity column to table `t` because it has inheritance children
+      ╭▸ 
+    4 │ alter table t add b int generated always as identity;
+      ╰╴                        ━━━━━━━━━━━━━━━━━━━━━━━━━━━━
+    ");
+}

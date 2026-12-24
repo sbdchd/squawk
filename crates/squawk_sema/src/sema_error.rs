@@ -1200,6 +1200,9 @@ pub(crate) enum SemaError {
         trigger: Name,
         table: Name,
     },
+    IdentityColumnWithChildren {
+        table: Name,
+    },
     CheckOptionNotUpdatable {
         reason: ViewNotUpdatable,
     },
@@ -2449,7 +2452,10 @@ impl SemaError {
             SemaError::CompoundTypeMismatch { .. }
             | SemaError::CommonTypeMismatch { .. }
             | SemaError::RecursiveCteTypeMismatch { .. } => DiagnosticKind::TypeMismatch,
-            SemaError::OverlappingPartition { .. } => DiagnosticKind::InvalidTableDefinition,
+            SemaError::OverlappingPartition { .. }
+            | SemaError::IdentityColumnWithChildren { .. } => {
+                DiagnosticKind::InvalidTableDefinition
+            }
             SemaError::BoundAfterInfinite { .. } => DiagnosticKind::TypeMismatch,
             SemaError::AlterColumnTypeWithoutUsing { .. }
             | SemaError::CannotCast { .. }
@@ -4921,6 +4927,11 @@ impl fmt::Display for ErrorMessage<'_> {
                 "cannot attach table `{}` because its primary key differs from the primary key of `{}`",
                 n(table),
                 n(parent)
+            ),
+            SemaError::IdentityColumnWithChildren { table } => write!(
+                f,
+                "cannot add an identity column to table `{}` because it has inheritance children",
+                n(table)
             ),
             SemaError::AttachTransitionTrigger { trigger, table } => write!(
                 f,

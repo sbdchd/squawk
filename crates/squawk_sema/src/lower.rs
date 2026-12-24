@@ -22813,6 +22813,9 @@ impl Lowerer {
         let indexes = self.index.indexes.next_idx();
         for action in actions.clone() {
             if let ast::AlterTableAction::AddColumn(add_column) = action {
+                if recurse && let Some(table) = table {
+                    self.check_identity_with_children(table, &add_column);
+                }
                 self.lower_add_column(table, &add_column, node);
             }
         }
@@ -23292,6 +23295,32 @@ impl Lowerer {
                 this.lower_constraint(table, name, &constraint);
             }
         });
+    }
+
+    fn check_identity_with_children(&mut self, table: TableId, add_column: &ast::AddColumn) {
+        if self.partition_keys.contains_key(&table)
+            || !self.inheritances.children(table).iter().any(|inheritance| {
+                inheritance.kind == InheritanceKind::Inherits
+                    && self.is_live_child(inheritance.child)
+            })
+        {
+            return;
+        }
+        let identity = add_column.constraints().find_map(|constraint| {
+            if let ast::Constraint::GeneratedConstraint(generated) = constraint
+                && let Some(ast::GeneratedAs::GeneratedIdentity(_)) = generated.generated_as()
+            {
+                Some(generated)
+            } else {
+                None
+            }
+        });
+        if let Some(identity) = identity {
+            let error = SemaError::IdentityColumnWithChildren {
+                table: self.index.tables[table].name,
+            };
+            self.push_error(identity.syntax(), error);
+        }
     }
 
     fn is_live_child(&self, child: TableId) -> bool {
