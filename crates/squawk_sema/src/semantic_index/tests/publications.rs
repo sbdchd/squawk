@@ -407,3 +407,45 @@ update e set a = 1;
       ╰ help: add a primary key, or set one with `alter table ... replica identity`
     ");
 }
+
+#[test]
+fn publication_filter_outside_replica_identity() {
+    assert_snapshot!(check("
+create table t (
+  a int primary key,
+  b int
+);
+create publication p for table t where (b > 1);
+update t set a = 2;
+delete from t;
+
+create table u (
+  a int primary key,
+  b int
+);
+create publication q for table u where (a > 1);
+update u set b = 2;
+create table v (
+  a int,
+  b int
+);
+alter table v replica identity full;
+create publication r for table v where (b > 1);
+update v set a = 2;
+create table w (
+  a int primary key,
+  b int
+);
+create publication s for table w where (b > 1) with (publish = 'insert');
+update w set a = 2;
+"), @"
+    error: cannot update table `t` because the `where` clause of publication `p` uses column `b`, which is not part of the replica identity
+      ╭▸ 
+    7 │ update t set a = 2;
+      ╰╴       ━
+    error: cannot delete from table `t` because the `where` clause of publication `p` uses column `b`, which is not part of the replica identity
+      ╭▸ 
+    8 │ delete from t;
+      ╰╴            ━
+    ");
+}

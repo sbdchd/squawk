@@ -1277,6 +1277,12 @@ pub(crate) enum SemaError {
         action: PublishedAction,
         publication: Name,
     },
+    PublicationFilterOutsideReplicaIdentity {
+        table: Name,
+        action: PublishedAction,
+        publication: Name,
+        column: Name,
+    },
     MissingLanguage {
         kind: RoutineKind,
     },
@@ -2059,6 +2065,15 @@ pub(crate) enum PublishedAction {
     Delete,
 }
 
+impl PublishedAction {
+    fn verb(self) -> &'static str {
+        match self {
+            PublishedAction::Update => "update",
+            PublishedAction::Delete => "delete from",
+        }
+    }
+}
+
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub(crate) enum AlteredType {
     Type(Name),
@@ -2608,6 +2623,9 @@ impl SemaError {
             SemaError::AllTablesPublicationMembers { .. }
             | SemaError::UnloggedPublishedTable { .. }
             | SemaError::MissingReplicaIdentity { .. } => DiagnosticKind::FeatureNotSupported,
+            SemaError::PublicationFilterOutsideReplicaIdentity { .. } => {
+                DiagnosticKind::InvalidColumnReference
+            }
             SemaError::BuiltinObjectDrop { .. } => DiagnosticKind::RequiredBySystem,
             SemaError::PolicyRecursion { .. } => DiagnosticKind::InvalidTableDefinition,
             SemaError::RuleRecursion { .. } => DiagnosticKind::InvalidTableDefinition,
@@ -4657,18 +4675,32 @@ impl fmt::Display for ErrorMessage<'_> {
             ),
             SemaError::ArrayTypeDrop { element } => write!(f, "cannot drop array type `{}[]`", n(element)),
             SemaError::ArrayTypeAlter { element } => write!(f, "cannot alter array type `{}[]`", n(element)),
+            SemaError::PublicationFilterOutsideReplicaIdentity {
+                table,
+                action,
+                publication,
+                column,
+            } => write!(
+                f,
+                "cannot {} table `{}` because the `where` clause of publication `{}` uses column `{}`, which is not part of the replica identity",
+                action.verb(),
+                n(table),
+                n(publication),
+                n(column)
+            ),
             SemaError::MissingReplicaIdentity {
                 table,
                 action,
                 publication,
             } => {
-                let (verb, published) = match action {
-                    PublishedAction::Update => ("update", "updates"),
-                    PublishedAction::Delete => ("delete from", "deletes"),
+                let published = match action {
+                    PublishedAction::Update => "updates",
+                    PublishedAction::Delete => "deletes",
                 };
                 write!(
                     f,
-                    "cannot {verb} table `{}` because it has no replica identity and publication `{}` publishes {published}",
+                    "cannot {} table `{}` because it has no replica identity and publication `{}` publishes {published}",
+                    action.verb(),
                     n(table),
                     n(publication)
                 )
