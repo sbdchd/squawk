@@ -1265,6 +1265,9 @@ pub(crate) enum SemaError {
     MissingReturnType,
     PublicationDropColumnList,
     PublicationDropWhere,
+    AllTablesPublicationMembers {
+        publication: Name,
+    },
     MissingLanguage {
         kind: RoutineKind,
     },
@@ -2587,6 +2590,7 @@ impl SemaError {
             SemaError::PublicationDropColumnList | SemaError::PublicationDropWhere => {
                 DiagnosticKind::InvalidArgument
             }
+            SemaError::AllTablesPublicationMembers { .. } => DiagnosticKind::FeatureNotSupported,
             SemaError::BuiltinObjectDrop { .. } => DiagnosticKind::RequiredBySystem,
             SemaError::PolicyRecursion { .. } => DiagnosticKind::InvalidTableDefinition,
             SemaError::RuleRecursion { .. } => DiagnosticKind::InvalidTableDefinition,
@@ -4633,6 +4637,11 @@ impl fmt::Display for ErrorMessage<'_> {
             ),
             SemaError::ArrayTypeDrop { element } => write!(f, "cannot drop array type `{}[]`", n(element)),
             SemaError::ArrayTypeAlter { element } => write!(f, "cannot alter array type `{}[]`", n(element)),
+            SemaError::AllTablesPublicationMembers { publication } => write!(
+                f,
+                "cannot change the tables of publication `{}` because it is defined `for all tables`",
+                n(publication)
+            ),
             SemaError::TypeInUse { altered, user, .. } => {
                 match altered {
                     AlteredType::Type(ty) => write!(f, "cannot alter type `{}` because ", n(ty))?,

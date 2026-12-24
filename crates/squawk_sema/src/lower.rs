@@ -238,6 +238,7 @@ impl Lowerer {
             polymorphic_body_operators: vec![],
             polymorphic_body_results: vec![],
             row_type_deps: vec![],
+            publication_states: FxHashMap::default(),
             view_bases: FxHashMap::default(),
             view_base_columns: FxHashMap::default(),
             insert_values: vec![],
@@ -703,6 +704,7 @@ pub(crate) struct Lowerer {
     polymorphic_body_operators: Vec<PolymorphicBodyOperator>,
     polymorphic_body_results: Vec<PolymorphicBodyResult>,
     row_type_deps: Vec<RowTypeDep>,
+    publication_states: FxHashMap<PublicationId, PublicationState>,
     view_bases: FxHashMap<TableId, TableId>,
     view_base_columns: FxHashMap<TableId, SmallVec<[Option<Name>; 4]>>,
     insert_values: Vec<InsertValue>,
@@ -814,6 +816,11 @@ struct PolymorphicBodyOperator {
     name: Name,
     left: Option<ArgType>,
     right: Option<ArgType>,
+}
+
+#[derive(Clone, Copy)]
+struct PublicationState {
+    all_tables: bool,
 }
 
 struct RowTypeDep {
@@ -9396,6 +9403,16 @@ impl Lowerer {
         }
         if let Some(publication) = create_publication.publication() {
             let id = self.alloc_publication(create_publication.syntax(), &publication);
+            let all_tables = match create_publication.publication_for_clause() {
+                Some(ast::PublicationForClause::ForAllPublicationObjects(all)) => {
+                    all.all_publication_objects().any(|object| {
+                        matches!(object, ast::AllPublicationObject::AllPublicationTables(_))
+                    })
+                }
+                Some(ast::PublicationForClause::ForPublicationObjects(_)) | None => false,
+            };
+            self.publication_states
+                .insert(id, PublicationState { all_tables });
             for reference in self.index.references.range_from(refs) {
                 if let Resolution::Column { column, .. } =
                     self.index.references[reference].resolution
@@ -9410,6 +9427,28 @@ impl Lowerer {
         let publication = alter_publication
             .publication_ref()
             .and_then(|publication| self.lower_publication_ref(&publication, IfMissing::Error));
+        let changes_objects = matches!(
+            alter_publication.action(),
+            Some(
+                ast::AlterPublicationAction::AddPublicationObjects(_)
+                    | ast::AlterPublicationAction::DropPublicationObjects(_)
+                    | ast::AlterPublicationAction::SetPublicationObjects(_)
+            )
+        );
+        if changes_objects
+            && let Some(publication) = publication
+            && self
+                .publication_states
+                .get(&publication)
+                .is_some_and(|state| state.all_tables)
+            && let Some(publication_ref) = alter_publication.publication_ref()
+        {
+            let error = SemaError::AllTablesPublicationMembers {
+                publication: self.index.publications[publication].name,
+            };
+            self.push_error(publication_ref.syntax(), error);
+            return;
+        }
         match alter_publication.action() {
             Some(ast::AlterPublicationAction::AddPublicationObjects(add)) => {
                 self.lower_publication_objects(add.publication_objects());
@@ -9432,6 +9471,13 @@ impl Lowerer {
             }
             Some(ast::AlterPublicationAction::SetAllPublicationObjectList(set_all)) => {
                 self.lower_all_publication_objects(set_all.all_publication_objects());
+                if let Some(publication) = publication {
+                    let all_tables = set_all.all_publication_objects().any(|object| {
+                        matches!(object, ast::AllPublicationObject::AllPublicationTables(_))
+                    });
+                    self.publication_states
+                        .insert(publication, PublicationState { all_tables });
+                }
             }
             Some(ast::AlterPublicationAction::PublicationRenameTo(rename)) => {
                 if let Some(publication) = publication
@@ -9448,6 +9494,9 @@ impl Lowerer {
                     }
                     self.drop_publication(publication);
                     let id = self.alloc_publication(alter_publication.syntax(), &new_publication);
+                    if let Some(&state) = self.publication_states.get(&publication) {
+                        self.publication_states.insert(id, state);
+                    }
                     self.copy_comment(Item::Publication(publication), Item::Publication(id));
                 }
             }

@@ -244,3 +244,31 @@ alter publication p drop table t;
       ╰╴                                 ━━━━━━━━━━━━━
     ");
 }
+
+#[test]
+fn all_tables_publication_members() {
+    assert_snapshot!(check("
+create table t (a int);
+create publication p for all tables;
+alter publication p add table t;
+alter publication p drop table t;
+alter publication p rename to q;
+alter publication q set table t;
+
+create publication r for table t;
+alter publication r add tables in schema public;
+"), @"
+    error: cannot change the tables of publication `p` because it is defined `for all tables`
+      ╭▸ 
+    4 │ alter publication p add table t;
+      ╰╴                  ━
+    error: cannot change the tables of publication `p` because it is defined `for all tables`
+      ╭▸ 
+    5 │ alter publication p drop table t;
+      ╰╴                  ━
+    error: cannot change the tables of publication `q` because it is defined `for all tables`
+      ╭▸ 
+    7 │ alter publication q set table t;
+      ╰╴                  ━
+    ");
+}
