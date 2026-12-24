@@ -9017,6 +9017,7 @@ impl Lowerer {
     }
 
     fn lower_create_publication(&mut self, create_publication: &ast::CreatePublication) {
+        let refs = self.index.references.next_idx();
         match create_publication.publication_for_clause() {
             Some(ast::PublicationForClause::ForPublicationObjects(objects)) => {
                 self.lower_publication_objects(objects.publication_objects());
@@ -9027,7 +9028,14 @@ impl Lowerer {
             None => {}
         }
         if let Some(publication) = create_publication.publication() {
-            self.alloc_publication(create_publication.syntax(), &publication);
+            let id = self.alloc_publication(create_publication.syntax(), &publication);
+            for reference in self.index.references.range_from(refs) {
+                if let Resolution::Column { column, .. } =
+                    self.index.references[reference].resolution
+                {
+                    self.record_column_dep(Object::Publication(id), column);
+                }
+            }
         }
     }
 
@@ -14298,6 +14306,10 @@ impl Lowerer {
                 ColumnDependentKind::Statistics,
                 self.index.statistics[statistics].name,
             ),
+            Object::Publication(publication) => (
+                ColumnDependentKind::Publication,
+                self.index.publications[publication].name,
+            ),
             Object::ColumnExpr(_)
             | Object::DomainDefault(_)
             | Object::OperatorFamilyMember(_)
@@ -14316,8 +14328,7 @@ impl Lowerer {
             | Object::OperatorClass(_)
             | Object::Extension(_)
             | Object::Schema(_)
-            | Object::Server(_)
-            | Object::Publication(_) => return None,
+            | Object::Server(_) => return None,
         };
         Some(ColumnDependent { kind, name })
     }

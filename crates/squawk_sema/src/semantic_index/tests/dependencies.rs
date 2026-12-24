@@ -2201,8 +2201,12 @@ drop server s;
 #[test]
 fn drop_text_search_dependents() {
     assert_snapshot!(check("
-create text search dictionary d (template = simple);
-create text search configuration c (copy = simple);
+create text search dictionary d (
+  template = simple
+);
+create text search configuration c (
+  copy = simple
+);
 alter text search configuration c alter mapping for word with d;
 drop text search dictionary d;
 
@@ -2211,12 +2215,31 @@ drop text search dictionary d;
 "), @"
     error: cannot drop text search dictionary `d` because other objects depend on it
       ╭▸ 
-    5 │ drop text search dictionary d;
+    9 │ drop text search dictionary d;
       │                             ━
       ╰╴
     help: use `cascade` to drop the dependent objects too
       ╭╴
-    5 │ drop text search dictionary d cascade;
+    9 │ drop text search dictionary d cascade;
       ╰╴                              +++++++
+    ");
+}
+
+#[test]
+fn drop_column_publication() {
+    assert_snapshot!(check("
+create table t (a int, b int);
+create publication p for table t (a);
+alter table t drop a;
+
+alter table t drop b;
+"), @"
+    error: cannot drop column `t.a` because other objects depend on it
+      ╭▸ 
+    4 │ alter table t drop a;
+      │                    ━
+      │
+      ├ note: publication `p` depends on column `a`
+      ╰ help: use `drop column ... cascade` to drop the dependent objects too
     ");
 }
