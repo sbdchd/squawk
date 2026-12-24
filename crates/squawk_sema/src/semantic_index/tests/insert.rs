@@ -1776,3 +1776,32 @@ insert into t select (1, 2);
       ╰ note: expected `int4`, found `record`
     ");
 }
+
+#[test]
+fn view_duplicate_base_column() {
+    assert_snapshot!(check("
+create table t (a int, b int);
+create view v as select a, a as c, b from t;
+insert into v values (1, 2);
+insert into v (b, c, a) values (1, 2, 3);
+
+insert into v values (1);
+insert into v (a, b) values (1, 2);
+create view w as select a, a as c from t;
+create rule r as on insert to w do instead insert into t values (new.a);
+insert into w values (1, 2);
+"), @"
+    error: base column `a` assigned more than once
+      ╭▸ 
+    4 │ insert into v values (1, 2);
+      │             ━
+      │
+      ╰ note: view columns `a` and `c` both refer to it
+    error: base column `a` assigned more than once
+      ╭▸ 
+    5 │ insert into v (b, c, a) values (1, 2, 3);
+      │               ━━━━━━━━━
+      │
+      ╰ note: view columns `c` and `a` both refer to it
+    ");
+}

@@ -422,6 +422,30 @@ impl ast::Expr {
         Some(name_ref)
     }
 
+    pub fn column_name_ref(&self) -> Option<ast::NameRef> {
+        match self.unparen() {
+            ast::Expr::NameRef(name_ref) => Some(name_ref),
+            ast::Expr::FieldExpr(field) if matches!(field.base(), Some(ast::Expr::NameRef(_))) => {
+                field.field()
+            }
+            ast::Expr::ArrayExpr(_)
+            | ast::Expr::BetweenExpr(_)
+            | ast::Expr::BinExpr(_)
+            | ast::Expr::CallExpr(_)
+            | ast::Expr::CaseExpr(_)
+            | ast::Expr::CastExpr(_)
+            | ast::Expr::Collate(_)
+            | ast::Expr::FieldExpr(_)
+            | ast::Expr::IndexExpr(_)
+            | ast::Expr::Literal(_)
+            | ast::Expr::ParenExpr(_)
+            | ast::Expr::PostfixExpr(_)
+            | ast::Expr::PrefixExpr(_)
+            | ast::Expr::SliceExpr(_)
+            | ast::Expr::TupleExpr(_) => None,
+        }
+    }
+
     pub fn as_field_expr(&self) -> Option<ast::FieldExpr> {
         match self {
             ast::Expr::FieldExpr(field_expr) => Some(field_expr.clone()),

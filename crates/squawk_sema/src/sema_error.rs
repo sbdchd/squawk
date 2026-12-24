@@ -397,6 +397,11 @@ pub(crate) enum NumericOverflow {
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub(crate) enum SemaError {
+    ViewBaseColumnAssignedTwice {
+        column: Name,
+        first: Name,
+        second: Name,
+    },
     LikeWholeRowIndex {
         index: Name,
         table: Name,
@@ -2302,6 +2307,7 @@ impl SemaError {
 
     pub(crate) fn kind(&self) -> DiagnosticKind {
         match *self {
+            SemaError::ViewBaseColumnAssignedTwice { .. } => DiagnosticKind::DuplicateAssignment,
             SemaError::LikeWholeRowIndex { .. } => DiagnosticKind::FeatureNotSupported,
             SemaError::TemporarySchemaMove => DiagnosticKind::FeatureNotSupported,
             SemaError::ReplicaIdentityNotNull { .. } => DiagnosticKind::InvalidTableDefinition,
@@ -3445,6 +3451,11 @@ impl SemaError {
             errors,
         };
         let note = match *self {
+            SemaError::ViewBaseColumnAssignedTwice { first, second, .. } => Cow::Owned(format!(
+                "view columns `{}` and `{}` both refer to it",
+                names.resolve(first),
+                names.resolve(second)
+            )),
             SemaError::AmbiguousReference {
                 name,
                 candidates: Some(AmbiguousCandidates::Columns(sources)),
@@ -4154,6 +4165,9 @@ impl fmt::Display for ErrorMessage<'_> {
     fn fmt(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {
         let n = |name| self.names.resolve(name);
         match *self.error {
+            SemaError::ViewBaseColumnAssignedTwice { column, .. } => {
+                write!(f, "base column `{}` assigned more than once", n(column))
+            }
             SemaError::LikeWholeRowIndex { index, table } => write!(
                 f,
                 "cannot copy index `{}` because it references the whole row of `{}`",

@@ -232,6 +232,7 @@ impl Lowerer {
             record_columns: FxHashMap::default(),
             sql_record_results: FxHashMap::default(),
             view_bases: FxHashMap::default(),
+            view_base_columns: FxHashMap::default(),
             insert_values: vec![],
             partition_bounds: FxHashMap::default(),
             partition_key_types: FxHashMap::default(),
@@ -679,6 +680,7 @@ pub(crate) struct Lowerer {
     record_columns: FxHashMap<InIrFile<SyntaxNodePtr>, RecordColumns>,
     sql_record_results: FxHashMap<FunctionId, Columns>,
     view_bases: FxHashMap<TableId, TableId>,
+    view_base_columns: FxHashMap<TableId, SmallVec<[Option<Name>; 4]>>,
     insert_values: Vec<InsertValue>,
     partition_bounds: FxHashMap<TableId, PartitionBound>,
     partition_key_types: FxHashMap<TableId, SmallVec<[BoundKeyType; 2]>>,
@@ -1031,6 +1033,12 @@ struct ForeignKey {
     columns: Option<SmallVec<[Name; 4]>>,
     ptr: InIrFile<SyntaxNodePtr>,
     referencing: Referencing,
+}
+
+#[derive(Clone, Copy)]
+struct ViewBaseAssignment {
+    base: Name,
+    view: Name,
 }
 
 #[derive(Clone, Copy)]
@@ -13630,6 +13638,9 @@ impl Lowerer {
             match self.view_update(query, &query_node, refs, calls) {
                 ViewUpdate::Updatable(base) => {
                     self.view_bases.insert(table, base);
+                    if let Some(columns) = self.view_base_column_names(&query_node) {
+                        self.view_base_columns.insert(table, columns);
+                    }
                 }
                 ViewUpdate::NotUpdatable(reason) => {
                     if let Some(check_option) = create_view.with_check_option() {
@@ -13657,6 +13668,27 @@ impl Lowerer {
                     false
                 }
             })
+    }
+
+    fn view_base_column_names(
+        &mut self,
+        node: &ast::SelectVariant,
+    ) -> Option<SmallVec<[Option<Name>; 4]>> {
+        let ast::SelectVariant::Select(select) = node else {
+            return None;
+        };
+        let mut columns = SmallVec::new();
+        for target in select.select_clause()?.target_list()?.targets() {
+            if target.star_token().is_some() {
+                return None;
+            }
+            let name = target
+                .expr()?
+                .column_name_ref()
+                .and_then(|name_ref| self.name_ref_name(&name_ref));
+            columns.push(name);
+        }
+        Some(columns)
     }
 
     fn view_update(
@@ -18651,6 +18683,7 @@ impl Lowerer {
                 && let SourceKind::Table(table) = self.index.sources[target].kind
             {
                 self.check_insert_generated_columns(insert, table, *query, source);
+                self.check_view_insert_base_columns(insert, table, *query);
                 self.check_insert_assignments(insert, table, *query, source, &values);
             }
         }
@@ -18670,6 +18703,61 @@ impl Lowerer {
         self.scopes.pop();
         self.ctes.truncate(mark);
         id
+    }
+
+    fn check_view_insert_base_columns(
+        &mut self,
+        insert: &ast::Insert,
+        table: TableId,
+        query: QueryId,
+    ) {
+        if !self.view_base_columns.contains_key(&table) || self.view_redirects_insert(table) {
+            return;
+        }
+        let Some(targets) = self.insert_targets(insert.column_target_list(), table) else {
+            return;
+        };
+        let width = self.index.queries[query].columns.range.len();
+        let view_columns = self.index.tables[table].columns.range;
+        let Some(base_columns) = self.view_base_columns.get(&table) else {
+            return;
+        };
+        let mut seen: SmallVec<[ViewBaseAssignment; 4]> = SmallVec::new();
+        let mut duplicate = None;
+        for target in targets.iter().take(width).flatten().copied() {
+            let Some(base) = view_columns
+                .iter()
+                .position(|id| self.index.columns[id].name == Some(target))
+                .and_then(|position| *base_columns.get(position)?)
+            else {
+                continue;
+            };
+            if let Some(first) = seen.iter().find(|assignment| assignment.base == base) {
+                duplicate = Some(SemaError::ViewBaseColumnAssignedTwice {
+                    column: base,
+                    first: first.view,
+                    second: target,
+                });
+                break;
+            }
+            seen.push(ViewBaseAssignment { base, view: target });
+        }
+        if let Some(error) = duplicate {
+            let node = insert
+                .column_target_list()
+                .map(|list| list.syntax().clone())
+                .or_else(|| insert.relation_name_ref().map(|name| name.syntax().clone()));
+            if let Some(node) = node {
+                self.push_error(&node, error);
+            }
+        }
+    }
+
+    fn view_redirects_insert(&self, table: TableId) -> bool {
+        self.conflict_rules(table).instead_insert
+            || self.index.triggers.get(table).any(|id| {
+                !self.dropped.triggers.contains(&id) && self.index.triggers[id].instead_of_insert
+            })
     }
 
     fn check_insert_generated_columns(
