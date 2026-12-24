@@ -23112,8 +23112,15 @@ impl Lowerer {
                     self.set_column_expr(table, column, None);
                 }
             }
-            Some(ast::AlterColumnOption::DropExpression(_)) => {
+            Some(ast::AlterColumnOption::DropExpression(drop_expression)) => {
                 if let Some(table) = table {
+                    if self.generated_column_kind(table, column) == Some(GeneratedKind::Virtual) {
+                        self.push_error(
+                            drop_expression.syntax(),
+                            SemaError::DropExpressionVirtual { column },
+                        );
+                        return;
+                    }
                     self.set_column_expr(table, column, None);
                 }
             }
