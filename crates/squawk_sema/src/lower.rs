@@ -5240,6 +5240,39 @@ impl Lowerer {
             })
     }
 
+    fn referenced_through_partition_parent(
+        &self,
+        table: TableId,
+        is_target: &dyn Fn(TableId) -> bool,
+    ) -> bool {
+        let mut current = table;
+        while let Some(parent) = self
+            .inheritances
+            .parents(current)
+            .iter()
+            .find(|inheritance| inheritance.kind == InheritanceKind::Partition)
+            .map(|inheritance| inheritance.parent)
+            .filter(|parent| !self.dropped.tables.contains(parent))
+        {
+            if is_target(parent) {
+                return false;
+            }
+            if self.foreign_keys.iter().any(|foreign_key| {
+                foreign_key.table == parent
+                    && !is_target(foreign_key.referencing.table)
+                    && !self.dropped.tables.contains(&foreign_key.referencing.table)
+                    && !self
+                        .dropped
+                        .constraints
+                        .contains(&foreign_key.referencing.constraint)
+            }) {
+                return true;
+            }
+            current = parent;
+        }
+        false
+    }
+
     fn drop_blocked(&self, table: TableId, is_target: &dyn Fn(TableId) -> bool) -> bool {
         self.dependents(Object::Table(table))
             .into_iter()
@@ -5254,6 +5287,7 @@ impl Lowerer {
                     TypedColumnOwner::Table(owner) => !is_target(owner),
                     TypedColumnOwner::Type(_) => true,
                 })
+            || self.referenced_through_partition_parent(table, is_target)
             || self.inheritances.children(table).iter().any(|inheritance| {
                 let child = inheritance.child;
                 if !self.is_live_child(child) || is_target(child) {

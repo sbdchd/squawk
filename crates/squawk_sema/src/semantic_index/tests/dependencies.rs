@@ -2272,7 +2272,9 @@ drop type t;
 #[test]
 fn drop_array_type() {
     assert_snapshot!(check("
-create type e as enum ('a');
+create type e as enum (
+  'a'
+);
 drop type _e;
 drop type _e cascade;
 create table t (a int);
@@ -2282,21 +2284,44 @@ drop type e;
 "), @"
     error: cannot drop array type `e[]`
       ╭▸ 
-    3 │ drop type _e;
+    5 │ drop type _e;
       │           ━━
       │
       ╰ note: it is dropped together with type `e`
     error: cannot drop array type `e[]`
       ╭▸ 
-    4 │ drop type _e cascade;
+    6 │ drop type _e cascade;
       │           ━━
       │
       ╰ note: it is dropped together with type `e`
     error: cannot drop array type `t[]`
       ╭▸ 
-    6 │ drop type _t;
+    8 │ drop type _t;
       │           ━━
       │
       ╰ note: it is dropped together with type `t`
+    ");
+}
+
+#[test]
+fn drop_referenced_partition() {
+    assert_snapshot!(check("
+create table t (a int primary key) partition by list (a);
+create table t1 partition of t default;
+create table u (b int references t);
+drop table t1;
+
+alter table t detach partition t1;
+drop table t1;
+"), @"
+    error: cannot drop table `t1` because other objects depend on it
+      ╭▸ 
+    5 │ drop table t1;
+      │            ━━
+      ╰╴
+    help: use `cascade` to drop the dependent objects too
+      ╭╴
+    5 │ drop table t1 cascade;
+      ╰╴              +++++++
     ");
 }
