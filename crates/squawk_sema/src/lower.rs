@@ -247,6 +247,7 @@ impl Lowerer {
             publications: Publications::default(),
             wrapper_handlers: FxHashMap::default(),
             user_mappings: vec![],
+            default_read_only: false,
             stmt_kind: StmtKind::Utility,
             view_bases: FxHashMap::default(),
             view_base_columns: FxHashMap::default(),
@@ -716,6 +717,7 @@ pub(crate) struct Lowerer {
     publications: Publications,
     wrapper_handlers: FxHashMap<ForeignDataWrapperId, bool>,
     user_mappings: Vec<UserMapping>,
+    default_read_only: bool,
     stmt_kind: StmtKind,
     view_bases: FxHashMap<TableId, TableId>,
     view_base_columns: FxHashMap<TableId, SmallVec<[Option<Name>; 4]>>,
@@ -1788,6 +1790,56 @@ fn named_type_path(ty: &ast::Type) -> Option<ast::PathRef> {
 }
 
 impl Lowerer {
+    fn check_transaction_mode(&mut self, stmt: &ast::Stmt) {
+        if let ast::Stmt::SetTransaction(set) = stmt {
+            if let Some(list) = set
+                .session_characteristics()
+                .and_then(|characteristics| characteristics.transaction_mode_list())
+                && let Some(read_only) = list.read_only()
+            {
+                self.default_read_only = read_only;
+            }
+            if let Some(list) = set
+                .transaction_modes()
+                .and_then(|modes| modes.transaction_mode_list())
+                && let Some(read_only) = list.read_only()
+                && let Some(open) = &mut self.txn.open
+            {
+                open.read_only = read_only;
+            }
+            return;
+        }
+        let read_only = match &self.txn.open {
+            Some(open) => open.read_only,
+            None => self.default_read_only,
+        };
+        if !read_only {
+            return;
+        }
+        if stmt.is_dml() {
+            let Some(target) = stmt.dml_target() else {
+                return;
+            };
+            let schema = target
+                .qualifier()
+                .and_then(|qualifier| qualifier.segment())
+                .map(|segment| self.intern_schema(&segment.text()));
+            let Some(segment) = target.segment() else {
+                return;
+            };
+            let name = self.intern(&segment.text());
+            if self
+                .find_table(schema, name)
+                .is_some_and(|table| self.index.tables[table].schema == self.known.pg_temp)
+            {
+                return;
+            }
+        } else if !modifies_database(stmt) {
+            return;
+        }
+        self.push_error(stmt.syntax(), SemaError::ReadOnlyTransactionWrite);
+    }
+
     fn check_transaction_block(&mut self, stmt: &ast::Stmt) -> TransactionBlockCheck {
         if self.txn.open.is_some()
             && let Some(statement) = outside_transaction_statement(stmt)
@@ -1846,11 +1898,11 @@ impl Lowerer {
 
     fn lower_stmt_inner(&mut self, stmt: &ast::Stmt) {
         self.begin_stmt(stmt);
-        if self.function.is_none()
-            && self.nesting == Nesting::TopLevel
-            && self.check_transaction_block(stmt) == TransactionBlockCheck::SkipStatement
-        {
-            return;
+        if self.function.is_none() && self.nesting == Nesting::TopLevel {
+            if self.check_transaction_block(stmt) == TransactionBlockCheck::SkipStatement {
+                return;
+            }
+            self.check_transaction_mode(stmt);
         }
         match stmt {
             ast::Stmt::CreateTable(create_table) => {
@@ -3867,6 +3919,13 @@ impl Lowerer {
             end: None,
         });
         self.start_transaction(Some(id));
+        if let Some(read_only) = begin
+            .transaction_mode_list()
+            .and_then(|list| list.read_only())
+            && let Some(open) = &mut self.txn.open
+        {
+            open.read_only = read_only;
+        }
         if let Some(token) = begin.begin_token().or_else(|| begin.start_token()) {
             self.add_token_item(&token, Item::TransactionBegin(id));
         }
@@ -3876,6 +3935,7 @@ impl Lowerer {
         self.txn.open = Some(OpenTransaction {
             id,
             snapshot: self.snapshot(),
+            read_only: self.default_read_only,
         });
     }
 
@@ -41651,6 +41711,199 @@ fn stmt_kind(stmt: &ast::Stmt) -> StmtKind {
         | ast::Stmt::Wait(_)
         | ast::Stmt::Commit(_)
         | ast::Stmt::Rollback(_) => StmtKind::Utility,
+    }
+}
+
+fn modifies_database(stmt: &ast::Stmt) -> bool {
+    match stmt {
+        ast::Stmt::AlterAggregate(_)
+        | ast::Stmt::AlterCollation(_)
+        | ast::Stmt::AlterConversion(_)
+        | ast::Stmt::AlterDatabase(_)
+        | ast::Stmt::AlterDefaultPrivileges(_)
+        | ast::Stmt::AlterDomain(_)
+        | ast::Stmt::AlterEventTrigger(_)
+        | ast::Stmt::AlterExtension(_)
+        | ast::Stmt::AlterForeignDataWrapper(_)
+        | ast::Stmt::AlterForeignTable(_)
+        | ast::Stmt::AlterFunction(_)
+        | ast::Stmt::AlterGroup(_)
+        | ast::Stmt::AlterIndex(_)
+        | ast::Stmt::AlterLanguage(_)
+        | ast::Stmt::AlterLargeObject(_)
+        | ast::Stmt::AlterMaterializedView(_)
+        | ast::Stmt::AlterOperator(_)
+        | ast::Stmt::AlterOperatorClass(_)
+        | ast::Stmt::AlterOperatorFamily(_)
+        | ast::Stmt::AlterPolicy(_)
+        | ast::Stmt::AlterProcedure(_)
+        | ast::Stmt::AlterPropertyGraph(_)
+        | ast::Stmt::AlterPublication(_)
+        | ast::Stmt::AlterRole(_)
+        | ast::Stmt::AlterRoutine(_)
+        | ast::Stmt::AlterRule(_)
+        | ast::Stmt::AlterSchema(_)
+        | ast::Stmt::AlterSequence(_)
+        | ast::Stmt::AlterServer(_)
+        | ast::Stmt::AlterStatistics(_)
+        | ast::Stmt::AlterSubscription(_)
+        | ast::Stmt::AlterSystem(_)
+        | ast::Stmt::AlterTable(_)
+        | ast::Stmt::AlterTablespace(_)
+        | ast::Stmt::AlterTextSearchConfiguration(_)
+        | ast::Stmt::AlterTextSearchDictionary(_)
+        | ast::Stmt::AlterTextSearchParser(_)
+        | ast::Stmt::AlterTextSearchTemplate(_)
+        | ast::Stmt::AlterTrigger(_)
+        | ast::Stmt::AlterType(_)
+        | ast::Stmt::AlterUser(_)
+        | ast::Stmt::AlterUserMapping(_)
+        | ast::Stmt::AlterView(_)
+        | ast::Stmt::Cluster(_)
+        | ast::Stmt::CommentOn(_)
+        | ast::Stmt::CreateAccessMethod(_)
+        | ast::Stmt::CreateAggregate(_)
+        | ast::Stmt::CreateCast(_)
+        | ast::Stmt::CreateCollation(_)
+        | ast::Stmt::CreateConversion(_)
+        | ast::Stmt::CreateDatabase(_)
+        | ast::Stmt::CreateDomain(_)
+        | ast::Stmt::CreateEventTrigger(_)
+        | ast::Stmt::CreateExtension(_)
+        | ast::Stmt::CreateForeignDataWrapper(_)
+        | ast::Stmt::CreateForeignTable(_)
+        | ast::Stmt::CreateFunction(_)
+        | ast::Stmt::CreateGroup(_)
+        | ast::Stmt::CreateIndex(_)
+        | ast::Stmt::CreateLanguage(_)
+        | ast::Stmt::CreateMaterializedView(_)
+        | ast::Stmt::CreateOperator(_)
+        | ast::Stmt::CreateOperatorClass(_)
+        | ast::Stmt::CreateOperatorFamily(_)
+        | ast::Stmt::CreatePolicy(_)
+        | ast::Stmt::CreateProcedure(_)
+        | ast::Stmt::CreatePropertyGraph(_)
+        | ast::Stmt::CreatePublication(_)
+        | ast::Stmt::CreateRole(_)
+        | ast::Stmt::CreateRule(_)
+        | ast::Stmt::CreateSchema(_)
+        | ast::Stmt::CreateSequence(_)
+        | ast::Stmt::CreateServer(_)
+        | ast::Stmt::CreateStatistics(_)
+        | ast::Stmt::CreateSubscription(_)
+        | ast::Stmt::CreateTable(_)
+        | ast::Stmt::CreateTableAs(_)
+        | ast::Stmt::CreateTablespace(_)
+        | ast::Stmt::CreateTextSearchConfiguration(_)
+        | ast::Stmt::CreateTextSearchDictionary(_)
+        | ast::Stmt::CreateTextSearchParser(_)
+        | ast::Stmt::CreateTextSearchTemplate(_)
+        | ast::Stmt::CreateTransform(_)
+        | ast::Stmt::CreateTrigger(_)
+        | ast::Stmt::CreateType(_)
+        | ast::Stmt::CreateUser(_)
+        | ast::Stmt::CreateUserMapping(_)
+        | ast::Stmt::CreateView(_)
+        | ast::Stmt::DropAccessMethod(_)
+        | ast::Stmt::DropAggregate(_)
+        | ast::Stmt::DropCast(_)
+        | ast::Stmt::DropCollation(_)
+        | ast::Stmt::DropConversion(_)
+        | ast::Stmt::DropDatabase(_)
+        | ast::Stmt::DropDomain(_)
+        | ast::Stmt::DropEventTrigger(_)
+        | ast::Stmt::DropExtension(_)
+        | ast::Stmt::DropForeignDataWrapper(_)
+        | ast::Stmt::DropForeignTable(_)
+        | ast::Stmt::DropFunction(_)
+        | ast::Stmt::DropGroup(_)
+        | ast::Stmt::DropIndex(_)
+        | ast::Stmt::DropLanguage(_)
+        | ast::Stmt::DropMaterializedView(_)
+        | ast::Stmt::DropOperator(_)
+        | ast::Stmt::DropOperatorClass(_)
+        | ast::Stmt::DropOperatorFamily(_)
+        | ast::Stmt::DropOwned(_)
+        | ast::Stmt::DropPolicy(_)
+        | ast::Stmt::DropProcedure(_)
+        | ast::Stmt::DropPropertyGraph(_)
+        | ast::Stmt::DropPublication(_)
+        | ast::Stmt::DropRole(_)
+        | ast::Stmt::DropRoutine(_)
+        | ast::Stmt::DropRule(_)
+        | ast::Stmt::DropSchema(_)
+        | ast::Stmt::DropSequence(_)
+        | ast::Stmt::DropServer(_)
+        | ast::Stmt::DropStatistics(_)
+        | ast::Stmt::DropSubscription(_)
+        | ast::Stmt::DropTable(_)
+        | ast::Stmt::DropTablespace(_)
+        | ast::Stmt::DropTextSearchConfig(_)
+        | ast::Stmt::DropTextSearchDict(_)
+        | ast::Stmt::DropTextSearchParser(_)
+        | ast::Stmt::DropTextSearchTemplate(_)
+        | ast::Stmt::DropTransform(_)
+        | ast::Stmt::DropTrigger(_)
+        | ast::Stmt::DropType(_)
+        | ast::Stmt::DropUser(_)
+        | ast::Stmt::DropUserMapping(_)
+        | ast::Stmt::DropView(_)
+        | ast::Stmt::Grant(_)
+        | ast::Stmt::ImportForeignSchema(_)
+        | ast::Stmt::Reassign(_)
+        | ast::Stmt::Refresh(_)
+        | ast::Stmt::Reindex(_)
+        | ast::Stmt::Revoke(_)
+        | ast::Stmt::SecurityLabel(_)
+        | ast::Stmt::Truncate(_) => true,
+        ast::Stmt::Analyze(_)
+        | ast::Stmt::Begin(_)
+        | ast::Stmt::Call(_)
+        | ast::Stmt::Checkpoint(_)
+        | ast::Stmt::Close(_)
+        | ast::Stmt::CompoundSelect(_)
+        | ast::Stmt::Copy(_)
+        | ast::Stmt::Deallocate(_)
+        | ast::Stmt::Declare(_)
+        | ast::Stmt::Delete(_)
+        | ast::Stmt::Discard(_)
+        | ast::Stmt::Do(_)
+        | ast::Stmt::EmptyStmt(_)
+        | ast::Stmt::Execute(_)
+        | ast::Stmt::Explain(_)
+        | ast::Stmt::Fetch(_)
+        | ast::Stmt::Insert(_)
+        | ast::Stmt::Listen(_)
+        | ast::Stmt::Load(_)
+        | ast::Stmt::Lock(_)
+        | ast::Stmt::Merge(_)
+        | ast::Stmt::Move(_)
+        | ast::Stmt::Notify(_)
+        | ast::Stmt::ParenSelect(_)
+        | ast::Stmt::Prepare(_)
+        | ast::Stmt::PrepareTransaction(_)
+        | ast::Stmt::ReleaseSavepoint(_)
+        | ast::Stmt::Repack(_)
+        | ast::Stmt::Reset(_)
+        | ast::Stmt::ResetRole(_)
+        | ast::Stmt::ResetSessionAuth(_)
+        | ast::Stmt::SavepointCreate(_)
+        | ast::Stmt::Select(_)
+        | ast::Stmt::SelectInto(_)
+        | ast::Stmt::Set(_)
+        | ast::Stmt::SetConstraints(_)
+        | ast::Stmt::SetRole(_)
+        | ast::Stmt::SetSessionAuth(_)
+        | ast::Stmt::SetTransaction(_)
+        | ast::Stmt::Show(_)
+        | ast::Stmt::Table(_)
+        | ast::Stmt::Unlisten(_)
+        | ast::Stmt::Update(_)
+        | ast::Stmt::Vacuum(_)
+        | ast::Stmt::Values(_)
+        | ast::Stmt::Wait(_)
+        | ast::Stmt::Commit(_)
+        | ast::Stmt::Rollback(_) => false,
     }
 }
 

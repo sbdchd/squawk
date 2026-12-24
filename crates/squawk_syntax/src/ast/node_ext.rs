@@ -1961,6 +1961,57 @@ fn language_name(
     })
 }
 
+impl ast::TransactionModeList {
+    pub fn read_only(&self) -> Option<bool> {
+        self.transaction_modes()
+            .fold(None, |read_only, mode| match mode {
+                ast::TransactionMode::ReadOnly(_) => Some(true),
+                ast::TransactionMode::ReadWrite(_) => Some(false),
+                ast::TransactionMode::Deferrable(_)
+                | ast::TransactionMode::NotDeferrable(_)
+                | ast::TransactionMode::ReadCommitted(_)
+                | ast::TransactionMode::ReadUncommitted(_)
+                | ast::TransactionMode::RepeatableRead(_)
+                | ast::TransactionMode::Serializable(_) => read_only,
+            })
+    }
+}
+
+impl ast::Stmt {
+    pub fn is_dml(&self) -> bool {
+        matches!(
+            self,
+            ast::Stmt::Insert(_)
+                | ast::Stmt::Update(_)
+                | ast::Stmt::Delete(_)
+                | ast::Stmt::Merge(_)
+        )
+    }
+
+    pub fn dml_target(&self) -> Option<ast::PathRef> {
+        if let ast::Stmt::Insert(insert) = self {
+            insert.relation_name_ref().and_then(|name| name.path_ref())
+        } else if let ast::Stmt::Update(update) = self {
+            update
+                .relation_name()
+                .and_then(|name| name.relation_name_ref())
+                .and_then(|name| name.path_ref())
+        } else if let ast::Stmt::Delete(delete) = self {
+            delete
+                .relation_name()
+                .and_then(|name| name.relation_name_ref())
+                .and_then(|name| name.path_ref())
+        } else if let ast::Stmt::Merge(merge) = self {
+            merge
+                .table_relation_name()
+                .and_then(|name| name.table_name_ref())
+                .and_then(|name| name.path_ref())
+        } else {
+            None
+        }
+    }
+}
+
 impl ast::FdwOptionList {
     pub fn handler(&self) -> Option<bool> {
         self.fdw_options()

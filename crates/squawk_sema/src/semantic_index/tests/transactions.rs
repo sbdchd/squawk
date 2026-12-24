@@ -310,3 +310,60 @@ commit;
       ╰╴━━━━━━━━━━━━━━━━━━━━
     ");
 }
+
+#[test]
+fn read_only_transaction() {
+    assert_snapshot!(check("
+create table t (a int);
+begin read only;
+insert into t values (1);
+update t set a = 2;
+create table u (a int);
+create temp table v (a int);
+commit;
+begin;
+set transaction read only;
+delete from t;
+commit;
+set session characteristics as transaction read only;
+insert into t values (1);
+set session characteristics as transaction read write;
+
+begin read only;
+select * from t;
+commit;
+create temp table w (a int);
+begin read only;
+insert into w values (1);
+commit;
+begin read only read write;
+insert into t values (1);
+commit;
+insert into t values (1);
+"), @"
+    error: cannot run this statement in a read-only transaction
+      ╭▸ 
+    4 │ insert into t values (1);
+      ╰╴━━━━━━━━━━━━━━━━━━━━━━━━━
+    error: cannot run this statement in a read-only transaction
+      ╭▸ 
+    5 │ update t set a = 2;
+      ╰╴━━━━━━━━━━━━━━━━━━━
+    error: cannot run this statement in a read-only transaction
+      ╭▸ 
+    6 │ create table u (a int);
+      ╰╴━━━━━━━━━━━━━━━━━━━━━━━
+    error: cannot run this statement in a read-only transaction
+      ╭▸ 
+    7 │ create temp table v (a int);
+      ╰╴━━━━━━━━━━━━━━━━━━━━━━━━━━━━
+    error: cannot run this statement in a read-only transaction
+       ╭▸ 
+    11 │ delete from t;
+       ╰╴━━━━━━━━━━━━━━
+    error: cannot run this statement in a read-only transaction
+       ╭▸ 
+    14 │ insert into t values (1);
+       ╰╴━━━━━━━━━━━━━━━━━━━━━━━━━
+    ");
+}

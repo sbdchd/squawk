@@ -403,6 +403,8 @@ pub(crate) enum SemaError {
     StatementInTransactionBlock {
         statement: TransactionBlockStatement,
     },
+    ReadOnlyTransactionWrite,
+
     StatementOutsideTransactionBlock {
         statement: TransactionBlockStatement,
     },
@@ -2717,6 +2719,7 @@ impl SemaError {
 
     pub(crate) fn kind(&self) -> DiagnosticKind {
         match *self {
+            SemaError::ReadOnlyTransactionWrite => DiagnosticKind::FeatureNotSupported,
             SemaError::StatementInTransactionBlock { .. }
             | SemaError::StatementOutsideTransactionBlock { .. } => {
                 DiagnosticKind::FeatureNotSupported
@@ -4953,6 +4956,9 @@ impl fmt::Display for ErrorMessage<'_> {
             }
             SemaError::InvalidBuiltinLocale { locale } => {
                 write!(f, "invalid locale `{}` for the `builtin` provider", n(locale))
+            }
+            SemaError::ReadOnlyTransactionWrite => {
+                f.write_str("cannot run this statement in a read-only transaction")
             }
             SemaError::StatementInTransactionBlock { statement } => {
                 write!(f, "cannot run `{statement}` inside a transaction block")
