@@ -1192,6 +1192,10 @@ pub(crate) enum SemaError {
         table: Name,
         constraint: Name,
     },
+    AttachPrimaryKeyMismatch {
+        table: Name,
+        parent: Name,
+    },
     CheckOptionNotUpdatable {
         reason: ViewNotUpdatable,
     },
@@ -2463,7 +2467,9 @@ impl SemaError {
             }
             SemaError::ReplaceConstraintTrigger { .. } => DiagnosticKind::ReplaceConstraintTrigger,
             SemaError::DropReturnRule { .. } => DiagnosticKind::DropReturnRule,
-            SemaError::MultiplePrimaryKeys { .. } => DiagnosticKind::MultiplePrimaryKeys,
+            SemaError::MultiplePrimaryKeys { .. } | SemaError::AttachPrimaryKeyMismatch { .. } => {
+                DiagnosticKind::MultiplePrimaryKeys
+            }
             SemaError::NoPrimaryKeyForReferencedTable { .. }
             | SemaError::NoUniqueConstraintForReferencedTable { .. }
             | SemaError::DeferrablePrimaryKeyForReferencedTable { .. }
@@ -4900,6 +4906,12 @@ impl fmt::Display for ErrorMessage<'_> {
                 f,
                 "cannot drop index `{}` because partitioned index `{}` requires it",
                 n(index),
+                n(parent)
+            ),
+            SemaError::AttachPrimaryKeyMismatch { table, parent } => write!(
+                f,
+                "cannot attach table `{}` because its primary key differs from the primary key of `{}`",
+                n(table),
                 n(parent)
             ),
             SemaError::AttachReferencedPartition { table, constraint } => write!(

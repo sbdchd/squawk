@@ -25297,15 +25297,30 @@ impl Lowerer {
                 && !self.dropped.constraints.contains(&constraint))
             .then_some(constraint)
         });
-        let Some(constraint) = referencing else {
-            return false;
-        };
-        let error = SemaError::AttachReferencedPartition {
-            table: self.index.tables[partition].name,
-            constraint: self.index.constraints[constraint].name,
-        };
-        self.push_error(node, error);
-        true
+        if let Some(constraint) = referencing {
+            let error = SemaError::AttachReferencedPartition {
+                table: self.index.tables[partition].name,
+                constraint: self.index.constraints[constraint].name,
+            };
+            self.push_error(node, error);
+            return true;
+        }
+        if let Some(parent_key) = self.primary_key_index(table)
+            && let Some(partition_key) = self.primary_key_index(partition)
+            && !self.partition_index_matches(parent_key, partition_key)
+        {
+            let error = SemaError::AttachPrimaryKeyMismatch {
+                table: self.index.tables[partition].name,
+                parent: self.index.tables[table].name,
+            };
+            self.push_error(node, error);
+            return true;
+        }
+        false
+    }
+
+    fn primary_key_index(&self, table: TableId) -> Option<IndexId> {
+        self.index.constraints[self.find_primary_key(table)?].index
     }
 
     fn has_triggers(&self, table: TableId) -> bool {
