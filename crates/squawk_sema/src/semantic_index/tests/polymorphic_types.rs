@@ -792,3 +792,27 @@ select g(array[1]);
       ╰ note: the body of function `f` refers to it
     ");
 }
+
+#[test]
+fn polymorphic_sql_body_result() {
+    assert_snapshot!(check("
+create function f(anyelement) returns anyelement
+  language sql
+  as 'select 1';
+select f('2020-01-01'::date);
+
+select f(1);
+select f(1::bigint);
+create function g(anyelement) returns anyelement
+  language sql
+  as 'select $1';
+select g('2020-01-01'::date);
+"), @"
+    error: mismatched return type for this call to `f`
+      ╭▸ 
+    5 │ select f('2020-01-01'::date);
+      │        ━━━━━━━━━━━━━━━━━━━━━
+      │
+      ╰ note: expected `date`, found `int4`
+    ");
+}

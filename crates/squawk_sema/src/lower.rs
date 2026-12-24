@@ -236,6 +236,7 @@ impl Lowerer {
             sql_record_results: FxHashMap::default(),
             sql_body_columns: vec![],
             polymorphic_body_operators: vec![],
+            polymorphic_body_results: vec![],
             view_bases: FxHashMap::default(),
             view_base_columns: FxHashMap::default(),
             insert_values: vec![],
@@ -699,6 +700,7 @@ pub(crate) struct Lowerer {
     sql_record_results: FxHashMap<FunctionId, Columns>,
     sql_body_columns: Vec<SqlBodyColumn>,
     polymorphic_body_operators: Vec<PolymorphicBodyOperator>,
+    polymorphic_body_results: Vec<PolymorphicBodyResult>,
     view_bases: FxHashMap<TableId, TableId>,
     view_base_columns: FxHashMap<TableId, SmallVec<[Option<Name>; 4]>>,
     insert_values: Vec<InsertValue>,
@@ -796,6 +798,11 @@ struct CalledFunction {
 struct SubstitutedColumnsKey {
     function: FunctionId,
     substitutions: SmallVec<[Substitution; 2]>,
+}
+
+struct PolymorphicBodyResult {
+    function: FunctionId,
+    ty: Ty,
 }
 
 #[derive(Clone, Copy)]
@@ -17983,6 +17990,9 @@ impl Lowerer {
             {
                 self.sql_record_results.insert(id, result);
             }
+            if let Some(result) = result {
+                self.record_polymorphic_body_result(id, result);
+            }
         }
         self.function = outer;
         self.polymorphic_body = outer_polymorphic;
@@ -29193,6 +29203,62 @@ impl Lowerer {
         }
     }
 
+    fn record_polymorphic_body_result(&mut self, function: FunctionId, result: Columns) {
+        let Function { ret, columns, .. } = self.index.functions[function];
+        if columns.is_some() || result.range.len() != 1 {
+            return;
+        }
+        let Some(ret) = ret else {
+            return;
+        };
+        let types = self.types();
+        if !types.is_polymorphic(ret) {
+            return;
+        }
+        if let Some(ty) = self.index.columns[result.range.start()].ty
+            && !types.is_pseudo(ty)
+        {
+            self.polymorphic_body_results
+                .push(PolymorphicBodyResult { function, ty });
+        }
+    }
+
+    fn check_polymorphic_body_result(
+        &mut self,
+        function: FunctionId,
+        args: &[CallArg],
+        call: &ast::CallExpr,
+    ) {
+        let Some(&PolymorphicBodyResult { ty, .. }) = self
+            .polymorphic_body_results
+            .iter()
+            .find(|result| result.function == function)
+        else {
+            return;
+        };
+        let Some(ret) = self.index.functions[function].ret else {
+            return;
+        };
+        let types = self.types();
+        let Some(expected) = types
+            .substitutions(&self.index.functions[function], args)
+            .into_iter()
+            .find(|substitution| substitution.param == ret)
+            .map(|substitution| substitution.ty)
+        else {
+            return;
+        };
+        if types.coercion(ty, expected, CastContext::Assignment) != Coercion::No {
+            return;
+        }
+        let error = SemaError::PolymorphicBodyResult {
+            function: self.index.functions[function].name,
+            expected: self.index.ty_name(expected),
+            found: self.index.ty_name(ty),
+        };
+        self.push_error(call.syntax(), error);
+    }
+
     fn check_polymorphic_body_operators(
         &mut self,
         function: FunctionId,
@@ -35082,6 +35148,7 @@ impl Lowerer {
         {
             self.check_sql_body_columns(function, call);
             self.check_polymorphic_body_operators(function, &args, call);
+            self.check_polymorphic_body_result(function, &args, call);
         }
         if let Some(function) = function
             && self.is_sequence_fn(function)
