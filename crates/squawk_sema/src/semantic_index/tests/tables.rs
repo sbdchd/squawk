@@ -1642,7 +1642,10 @@ alter table t alter c drop expression;
 #[test]
 fn alter_column_type_twice() {
     assert_snapshot!(check("
-create table t (a int, b int);
+create table t (
+  a int,
+  b int
+);
 alter table t alter a type bigint, alter a type text;
 alter table t alter b type bigint, alter b type bigint;
 
@@ -1650,11 +1653,51 @@ alter table t alter a type int, alter b type int;
 "), @"
     error: cannot change the type of column `a` twice
       ╭▸ 
-    3 │ alter table t alter a type bigint, alter a type text;
+    6 │ alter table t alter a type bigint, alter a type text;
       ╰╴                                         ━
     error: cannot change the type of column `b` twice
       ╭▸ 
-    4 │ alter table t alter b type bigint, alter b type bigint;
+    7 │ alter table t alter b type bigint, alter b type bigint;
       ╰╴                                         ━
+    ");
+}
+
+#[test]
+fn reset_option_value() {
+    assert_snapshot!(check("
+create table t (a int);
+create index i on t (a);
+create view v as select 1;
+alter table t reset (fillfactor = 12);
+alter table t alter a reset (n_distinct = 1);
+alter index i reset (fillfactor = 12);
+alter view v reset (security_barrier = true);
+
+alter table t reset (fillfactor);
+"), @"
+    error: `reset` options cannot have values
+      ╭▸ 
+    5 │ alter table t reset (fillfactor = 12);
+      │                      ━━━━━━━━━━━━━━━
+      │
+      ╰ help: remove the value
+    error: `reset` options cannot have values
+      ╭▸ 
+    6 │ alter table t alter a reset (n_distinct = 1);
+      │                              ━━━━━━━━━━━━━━
+      │
+      ╰ help: remove the value
+    error: `reset` options cannot have values
+      ╭▸ 
+    7 │ alter index i reset (fillfactor = 12);
+      │                      ━━━━━━━━━━━━━━━
+      │
+      ╰ help: remove the value
+    error: `reset` options cannot have values
+      ╭▸ 
+    8 │ alter view v reset (security_barrier = true);
+      │                     ━━━━━━━━━━━━━━━━━━━━━━━
+      │
+      ╰ help: remove the value
     ");
 }

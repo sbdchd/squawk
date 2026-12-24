@@ -397,6 +397,7 @@ pub(crate) enum NumericOverflow {
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub(crate) enum SemaError {
+    ResetOptionValue,
     AlterColumnTypeTwice {
         column: Name,
     },
@@ -2292,6 +2293,7 @@ impl SemaError {
 
     pub(crate) fn kind(&self) -> DiagnosticKind {
         match *self {
+            SemaError::ResetOptionValue => DiagnosticKind::InvalidArgument,
             SemaError::AlterColumnTypeTwice { .. } => DiagnosticKind::FeatureNotSupported,
             SemaError::DropExpressionVirtual { .. } => DiagnosticKind::FeatureNotSupported,
             SemaError::GeneratedColumnTypeUsing { .. } => DiagnosticKind::InvalidTableDefinition,
@@ -3101,6 +3103,7 @@ impl SemaError {
 
     pub(crate) fn help(&self) -> Option<&'static str> {
         match *self {
+            SemaError::ResetOptionValue => Some("remove the value"),
             SemaError::DropExpressionVirtual { .. } => {
                 Some("use `set expression` to change it, or drop the column")
             }
@@ -4139,6 +4142,7 @@ impl fmt::Display for ErrorMessage<'_> {
     fn fmt(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {
         let n = |name| self.names.resolve(name);
         match *self.error {
+            SemaError::ResetOptionValue => f.write_str("`reset` options cannot have values"),
             SemaError::AlterColumnTypeTwice { column } => {
                 write!(f, "cannot change the type of column `{}` twice", n(column))
             }

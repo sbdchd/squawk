@@ -2279,7 +2279,8 @@ impl Lowerer {
                 ast::AlterViewAction::OwnerTo(owner_to) => {
                     self.lower_table_owner_to(view, &owner_to);
                 }
-                ast::AlterViewAction::SetOptions(_) | ast::AlterViewAction::ResetOptions(_) => {}
+                ast::AlterViewAction::SetOptions(_) => {}
+                ast::AlterViewAction::ResetOptions(reset) => self.check_reset_options(&reset),
             }
         }
     }
@@ -10727,11 +10728,10 @@ impl Lowerer {
                     self.rename_tablespace(tablespace, &new_name);
                 }
             }
-            Some(
-                ast::AlterTablespaceAction::ResetOptions(_)
-                | ast::AlterTablespaceAction::SetOptions(_),
-            )
-            | None => {}
+            Some(ast::AlterTablespaceAction::ResetOptions(reset)) => {
+                self.check_reset_options(&reset);
+            }
+            Some(ast::AlterTablespaceAction::SetOptions(_)) | None => {}
         }
     }
 
@@ -22750,10 +22750,13 @@ impl Lowerer {
                 | ast::AlterTableAction::ForceRls(_)
                 | ast::AlterTableAction::NoForceRls(_)
                 | ast::AlterTableAction::OptionItemList(_)
-                | ast::AlterTableAction::ResetOptions(_)
                 | ast::AlterTableAction::SetOptions(_)
                 | ast::AlterTableAction::SetWithoutCluster(_)
                 | ast::AlterTableAction::SetWithoutOids(_) => continue,
+                ast::AlterTableAction::ResetOptions(reset) => {
+                    self.check_reset_options(&reset);
+                    continue;
+                }
                 ast::AlterTableAction::SetLogged(_) | ast::AlterTableAction::SetUnlogged(_) => {
                     if let Some(table) = table
                         && self.index.tables[table].schema == self.known.pg_temp
@@ -23004,6 +23007,18 @@ impl Lowerer {
         }
     }
 
+    fn check_reset_options(&mut self, reset: &ast::ResetOptions) {
+        for option in reset
+            .attribute_list()
+            .into_iter()
+            .flat_map(|list| list.attribute_options())
+        {
+            if option.attribute_value().is_some() {
+                self.push_error(option.syntax(), SemaError::ResetOptionValue);
+            }
+        }
+    }
+
     fn generated_column_kind(&self, table: TableId, column: Name) -> Option<GeneratedKind> {
         match self.column_exprs.get(ColumnKey { table, column })?.kind {
             ColumnExprKind::Generated { kind } => Some(kind),
@@ -23220,10 +23235,10 @@ impl Lowerer {
                     None => {}
                 }
             }
+            Some(ast::AlterColumnOption::ResetOptions(reset)) => self.check_reset_options(&reset),
             Some(
                 ast::AlterColumnOption::Inherit(_)
                 | ast::AlterColumnOption::NoInherit(_)
-                | ast::AlterColumnOption::ResetOptions(_)
                 | ast::AlterColumnOption::Restart(_)
                 | ast::AlterColumnOption::SetCompression(_)
                 | ast::AlterColumnOption::SetOptions(_)
@@ -24579,9 +24594,8 @@ impl Lowerer {
                         self.check_index_column_statistics(index, &set_statistics);
                     }
                 }
-                ast::AlterIndexAction::OwnerTo(_)
-                | ast::AlterIndexAction::ResetOptions(_)
-                | ast::AlterIndexAction::SetOptions(_) => {}
+                ast::AlterIndexAction::OwnerTo(_) | ast::AlterIndexAction::SetOptions(_) => {}
+                ast::AlterIndexAction::ResetOptions(reset) => self.check_reset_options(&reset),
             }
         }
     }
