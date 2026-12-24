@@ -10748,11 +10748,26 @@ impl Lowerer {
                     }
                 }
                 ast::FuncOption::TransformFuncOption(transform) => {
+                    let language = self.func_options_language(options);
                     for ty in transform
                         .transform_for_types()
                         .filter_map(|transform| transform.ty())
                     {
-                        self.lower_type(&ty);
+                        if let Some(ty_id) = self.lower_type(&ty)
+                            && let Some(language) = language
+                        {
+                            let key = TransformKey {
+                                ty: ty_id,
+                                language,
+                            };
+                            if !self.transforms.contains_key(&key) {
+                                let error = SemaError::UnresolvedTransform {
+                                    ty: self.index.ty_name(ty_id),
+                                    language: self.index.languages[language].name,
+                                };
+                                self.push_error(ty.syntax(), error);
+                            }
+                        }
                     }
                 }
                 ast::FuncOption::AsFuncOption(_)
@@ -10779,6 +10794,31 @@ impl Lowerer {
             }
         }
         search_path
+    }
+
+    fn func_options_language(&mut self, options: &ast::FuncOptionList) -> Option<LanguageId> {
+        let language = options.options().find_map(|option| match option {
+            ast::FuncOption::LanguageFuncOption(language) => language.language_name(),
+            ast::FuncOption::AsFuncOption(_)
+            | ast::FuncOption::CalledOnNullInputFuncOption(_)
+            | ast::FuncOption::CostFuncOption(_)
+            | ast::FuncOption::LeakproofFuncOption(_)
+            | ast::FuncOption::NotLeakproofFuncOption(_)
+            | ast::FuncOption::ParallelFuncOption(_)
+            | ast::FuncOption::ResetFuncOption(_)
+            | ast::FuncOption::ReturnsNullOnNullInputFuncOption(_)
+            | ast::FuncOption::RowsFuncOption(_)
+            | ast::FuncOption::SecurityDefinerFuncOption(_)
+            | ast::FuncOption::SecurityInvokerFuncOption(_)
+            | ast::FuncOption::SetFuncOption(_)
+            | ast::FuncOption::StrictFuncOption(_)
+            | ast::FuncOption::SupportFuncOption(_)
+            | ast::FuncOption::TransformFuncOption(_)
+            | ast::FuncOption::VolatilityFuncOption(_)
+            | ast::FuncOption::WindowFuncOption(_) => None,
+        })?;
+        let name = self.intern(&language.name);
+        self.find_language(name)
     }
 
     fn alloc_language(
