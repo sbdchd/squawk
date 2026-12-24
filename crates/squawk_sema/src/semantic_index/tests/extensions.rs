@@ -387,3 +387,47 @@ drop extension hstore;
       ╰ help: drop the extension instead
     ");
 }
+
+#[test]
+fn drop_extension_dependents() {
+    assert_snapshot!(check("
+create extension hstore;
+create table t (h hstore);
+drop extension hstore;
+
+drop extension hstore cascade;
+create extension hstore;
+drop extension hstore;
+"), @"
+    error: cannot drop extension `hstore` because other objects depend on it
+      ╭▸ 
+    4 │ drop extension hstore;
+      │                ━━━━━━
+      ╰╴
+    help: use `cascade` to drop the dependent objects too
+      ╭╴
+    4 │ drop extension hstore cascade;
+      ╰╴                      +++++++
+    ");
+}
+
+#[test]
+fn drop_extension_without_dependents() {
+    assert_snapshot!(check("
+create extension hstore;
+drop extension hstore;
+create extension hstore;
+create view v as select akeys('a=>1'::hstore);
+drop extension hstore;
+"), @"
+    error: cannot drop extension `hstore` because other objects depend on it
+      ╭▸ 
+    6 │ drop extension hstore;
+      │                ━━━━━━
+      ╰╴
+    help: use `cascade` to drop the dependent objects too
+      ╭╴
+    6 │ drop extension hstore cascade;
+      ╰╴                      +++++++
+    ");
+}

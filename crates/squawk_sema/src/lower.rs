@@ -5575,6 +5575,82 @@ impl Lowerer {
         true
     }
 
+    fn extension_used_outside(&self, extension: ExtensionId) -> bool {
+        let members = self.dependents(Object::Extension(extension));
+        let mut files: SmallVec<[IrFileId; 1]> = smallvec![];
+        for &member in &members {
+            if let Some(file) = self.object_file(member)
+                && !files.contains(&file)
+            {
+                files.push(file);
+            }
+        }
+        let outside = |object: Object| {
+            !members.contains(&object)
+                && self
+                    .object_file(object)
+                    .is_some_and(|file| !files.contains(&file))
+        };
+        for &member in &members {
+            for &dependent in &self.dependents(member) {
+                if outside(dependent) {
+                    return true;
+                }
+            }
+            let Object::Type(ty) = member else {
+                continue;
+            };
+            for column in self.type_typed_columns(ty) {
+                let owner = match column.owner {
+                    TypedColumnOwner::Table(table) => Object::Table(table),
+                    TypedColumnOwner::Type(owner) => Object::Type(owner),
+                };
+                if outside(owner) {
+                    return true;
+                }
+            }
+        }
+        false
+    }
+
+    fn object_file(&self, object: Object) -> Option<IrFileId> {
+        let index = &self.index;
+        let ptr = match object {
+            Object::Table(table) => index.tables[table].ptr,
+            Object::Type(ty) => index.types[ty].ptr,
+            Object::Function(function) => index.functions[function].ptr,
+            Object::Index(id) => index.indexes[id].ptr,
+            Object::Constraint(constraint) => index.constraints[constraint].ptr,
+            Object::Trigger(trigger) => index.triggers[trigger].name_ptr,
+            Object::Rule(rule) => index.rules[rule].name_ptr,
+            Object::Policy(policy) => index.policies[policy].name_ptr,
+            Object::Operator(operator) => return Some(index.operators[operator].ptr.file_id),
+            Object::OperatorClass(class) => index.operator_classes[class].name_ptr,
+            Object::OperatorFamily(family) => index.operator_families[family].name_ptr,
+            Object::OperatorFamilyMember(member) => index.operator_family_members[member].ptr,
+            Object::Statistics(statistics) => index.statistics[statistics].name_ptr,
+            Object::ColumnExpr(id) => {
+                let table = self.column_exprs.column_of(id)?.table;
+                index.tables[table].ptr
+            }
+            Object::DomainDefault(domain) => index.types[domain].ptr,
+            Object::EventTrigger(_)
+            | Object::Cast(_)
+            | Object::Transform(_)
+            | Object::AccessMethod(_)
+            | Object::Language(_)
+            | Object::ForeignDataWrapper(_)
+            | Object::Conversion(_)
+            | Object::TextSearch(_)
+            | Object::Collation(_)
+            | Object::Extension(_)
+            | Object::Schema(_)
+            | Object::Server(_)
+            | Object::Publication(_) => return None,
+        };
+        Some(ptr.file_id)
+    }
+
     fn drop_extension_with_dependents(&mut self, extension: ExtensionId) {
         let dependents = self.dependents(Object::Extension(extension));
         self.drop_extension(extension);
@@ -11614,8 +11690,19 @@ impl Lowerer {
 
     fn lower_drop_extension(&mut self, drop_extension: &ast::DropExtension) {
         let if_missing = IfMissing::from_if_exists(drop_extension.if_exists().as_ref());
+        let drop_behavior = drop_extension.drop_behavior();
+        let cascade = matches!(drop_behavior, Some(ast::DropBehavior::Cascade(_)));
         for extension in drop_extension.extension_refs() {
             if let Some(id) = self.lower_extension_ref(&extension, if_missing) {
+                if !cascade && self.extension_used_outside(id) {
+                    let error = SemaError::DependentObjects {
+                        object: ObjectKind::Extension,
+                        name: self.index.extensions[id].name,
+                        cascade: self.cascade_edit(extension.syntax(), drop_behavior.as_ref()),
+                    };
+                    self.push_error(extension.syntax(), error);
+                    continue;
+                }
                 self.drop_extension_with_dependents(id);
             }
         }
