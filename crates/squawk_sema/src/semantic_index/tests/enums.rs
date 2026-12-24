@@ -329,3 +329,33 @@ select xs <> '{zzz}' from t;
        ╰╴               ━━━
     ");
 }
+
+#[test]
+fn uncommitted_enum_value() {
+    assert_snapshot!(check("
+create type e as enum (
+  'a'
+);
+begin;
+alter type e add value 'b';
+select 'b'::e;
+commit;
+
+select 'b'::e;
+begin;
+select 'a'::e;
+create type f as enum (
+  'a'
+);
+alter type f add value 'b';
+select 'b'::f;
+commit;
+"), @"
+    error: cannot use new value `b` of enum `e` before it is committed
+      ╭▸ 
+    7 │ select 'b'::e;
+      │        ━━━
+      │
+      ╰ help: commit the transaction that adds the value first
+    ");
+}

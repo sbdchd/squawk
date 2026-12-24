@@ -401,6 +401,10 @@ pub(crate) enum NumericOverflow {
 pub(crate) enum SemaError {
     PrepareTemporaryObjects,
     MissingTextSearchTemplate,
+    UncommittedEnumValue {
+        ty: Name,
+        value: Name,
+    },
     StatementInTransactionBlock {
         statement: TransactionBlockStatement,
     },
@@ -2749,6 +2753,7 @@ impl SemaError {
 
     pub(crate) fn kind(&self) -> DiagnosticKind {
         match *self {
+            SemaError::UncommittedEnumValue { .. } => DiagnosticKind::FeatureNotSupported,
             SemaError::PrepareTemporaryObjects => DiagnosticKind::FeatureNotSupported,
             SemaError::ResetTransactionParameter { .. } => DiagnosticKind::FeatureNotSupported,
             SemaError::ReadOnlyTransactionWrite | SemaError::TransactionModeAfterQuery { .. } => {
@@ -3657,6 +3662,9 @@ impl SemaError {
 
     pub(crate) fn help(&self) -> Option<&'static str> {
         match *self {
+            SemaError::UncommittedEnumValue { .. } => {
+                Some("commit the transaction that adds the value first")
+            }
             SemaError::ResetTransactionParameter { .. } => {
                 Some("set it with `set transaction` instead")
             }
@@ -5017,6 +5025,12 @@ impl fmt::Display for ErrorMessage<'_> {
             SemaError::StatementOutsideTransactionBlock { statement } => {
                 write!(f, "`{statement}` can only be used in a transaction block")
             }
+            SemaError::UncommittedEnumValue { ty, value } => write!(
+                f,
+                "cannot use new value `{}` of enum `{}` before it is committed",
+                n(value),
+                n(ty)
+            ),
             SemaError::UnknownTextSearchParameter { kind, name } => {
                 write!(f, "unknown {kind} parameter `{}`", n(name))
             }

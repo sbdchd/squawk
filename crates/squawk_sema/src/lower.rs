@@ -17097,6 +17097,18 @@ impl Lowerer {
         let label = self.find_enum_label(ty, name);
         let resolution = label.map_or(Resolution::Unknown, Resolution::EnumLabel);
         self.add_ref(name, ReferenceKind::EnumLabel, literal.syntax(), resolution);
+        if let Some(label) = label
+            && let Some(open) = &self.txn.open
+            && label >= open.snapshot.enum_labels
+            && ty < open.snapshot.types
+        {
+            let error = SemaError::UncommittedEnumValue {
+                ty: self.index.types[ty].name,
+                value: name,
+            };
+            self.push_error(literal.syntax(), error);
+            return;
+        }
         if label.is_none() {
             let error = SemaError::InvalidEnumValue {
                 ty: self.index.types[ty].name,
