@@ -402,6 +402,9 @@ pub(crate) enum SemaError {
     NoCreationSchema,
     PrepareTemporaryObjects,
     MissingTextSearchTemplate,
+    CursorNotPositioned {
+        cursor: Name,
+    },
     UncommittedEnumValue {
         ty: Name,
         value: Name,
@@ -2754,6 +2757,7 @@ impl SemaError {
 
     pub(crate) fn kind(&self) -> DiagnosticKind {
         match *self {
+            SemaError::CursorNotPositioned { .. } => DiagnosticKind::InvalidArgument,
             SemaError::NoCreationSchema => DiagnosticKind::UnresolvedSchema,
             SemaError::UncommittedEnumValue { .. } => DiagnosticKind::FeatureNotSupported,
             SemaError::PrepareTemporaryObjects => DiagnosticKind::FeatureNotSupported,
@@ -3664,6 +3668,7 @@ impl SemaError {
 
     pub(crate) fn help(&self) -> Option<&'static str> {
         match *self {
+            SemaError::CursorNotPositioned { .. } => Some("`fetch` a row from the cursor first"),
             SemaError::NoCreationSchema => {
                 Some("set `search_path` or qualify the name with a schema")
             }
@@ -5037,6 +5042,9 @@ impl fmt::Display for ErrorMessage<'_> {
                 n(value),
                 n(ty)
             ),
+            SemaError::CursorNotPositioned { cursor } => {
+                write!(f, "cursor `{}` is not positioned on a row", n(cursor))
+            }
             SemaError::UnknownTextSearchParameter { kind, name } => {
                 write!(f, "unknown {kind} parameter `{}`", n(name))
             }

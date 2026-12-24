@@ -71,3 +71,25 @@ fetch all from nope;
       ╰╴               ━━━━
     ");
 }
+
+#[test]
+fn where_current_of_unpositioned_cursor() {
+    assert_snapshot!(check("
+create table t (a int);
+begin;
+declare c cursor
+for select * from t;
+delete from t where current of c;
+
+fetch c;
+update t set a = 1 where current of c;
+commit;
+"), @"
+    error: cursor `c` is not positioned on a row
+      ╭▸ 
+    6 │ delete from t where current of c;
+      │                                ━
+      │
+      ╰ help: `fetch` a row from the cursor first
+    ");
+}

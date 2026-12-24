@@ -249,6 +249,7 @@ impl Lowerer {
             user_mappings: vec![],
             default_read_only: false,
             function_cursors: FxHashSet::default(),
+            positioned_cursors: FxHashSet::default(),
             stmt_kind: StmtKind::Utility,
             view_bases: FxHashMap::default(),
             view_base_columns: FxHashMap::default(),
@@ -720,6 +721,7 @@ pub(crate) struct Lowerer {
     user_mappings: Vec<UserMapping>,
     default_read_only: bool,
     function_cursors: FxHashSet<Name>,
+    positioned_cursors: FxHashSet<CursorId>,
     stmt_kind: StmtKind,
     view_bases: FxHashMap<TableId, TableId>,
     view_base_columns: FxHashMap<TableId, SmallVec<[Option<Name>; 4]>>,
@@ -6264,14 +6266,18 @@ impl Lowerer {
     }
 
     fn lower_fetch(&mut self, fetch: &ast::Fetch) {
-        if let Some(cursor_ref) = fetch.cursor_ref() {
-            self.lower_cursor_ref(&cursor_ref);
+        if let Some(cursor_ref) = fetch.cursor_ref()
+            && let Some(cursor) = self.lower_cursor_ref(&cursor_ref)
+        {
+            self.positioned_cursors.insert(cursor);
         }
     }
 
     fn lower_move(&mut self, move_: &ast::Move) {
-        if let Some(cursor_ref) = move_.cursor_ref() {
-            self.lower_cursor_ref(&cursor_ref);
+        if let Some(cursor_ref) = move_.cursor_ref()
+            && let Some(cursor) = self.lower_cursor_ref(&cursor_ref)
+        {
+            self.positioned_cursors.insert(cursor);
         }
     }
 
@@ -20714,8 +20720,13 @@ impl Lowerer {
                             .copied()
                             .map_or(Resolution::Unknown, Resolution::Cursor);
                         self.add_ref(name, ReferenceKind::Cursor, cursor_ref.syntax(), resolution);
-                    } else {
-                        self.lower_cursor_ref(&cursor_ref);
+                    } else if let Some(cursor) = self.lower_cursor_ref(&cursor_ref)
+                        && !self.positioned_cursors.contains(&cursor)
+                    {
+                        let error = SemaError::CursorNotPositioned {
+                            cursor: self.index.cursors[cursor].name,
+                        };
+                        self.push_error(cursor_ref.syntax(), error);
                     }
                 }
             }
