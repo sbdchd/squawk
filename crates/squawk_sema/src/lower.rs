@@ -16134,6 +16134,13 @@ impl Lowerer {
             Some(_) => None,
             None => self.lower_type_path_ref(&path, IfMissing::Error, None),
         };
+        if row_table.is_none()
+            && ty.is_none()
+            && let Some(element) = self.array_type_owner_name(&path)
+        {
+            self.push_error(path.syntax(), SemaError::ArrayTypeAlter { element });
+            return;
+        }
         match alter_type.action() {
             Some(ast::AlterTypeAction::RenameAttribute(rename)) if let Some(table) = row_table => {
                 if let Some(field_ref) = rename.composite_field_ref() {

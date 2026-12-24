@@ -420,6 +420,9 @@ pub(crate) enum SemaError {
     ArrayTypeDrop {
         element: Name,
     },
+    ArrayTypeAlter {
+        element: Name,
+    },
     BuiltinObjectDrop {
         object: ObjectKind,
         name: Name,
@@ -2556,6 +2559,7 @@ impl SemaError {
             }
             SemaError::ExtensionMemberDrop { .. } => DiagnosticKind::DependentObjectsStillExist,
             SemaError::ArrayTypeDrop { .. } => DiagnosticKind::DependentObjectsStillExist,
+            SemaError::ArrayTypeAlter { .. } => DiagnosticKind::WrongTypeKind,
             SemaError::BuiltinObjectDrop { .. } => DiagnosticKind::RequiredBySystem,
             SemaError::PolicyRecursion { .. } => DiagnosticKind::InvalidTableDefinition,
             SemaError::RuleRecursion { .. } => DiagnosticKind::InvalidTableDefinition,
@@ -3820,6 +3824,10 @@ impl SemaError {
                 "it is dropped together with type `{}`",
                 names.resolve(element)
             )),
+            SemaError::ArrayTypeAlter { element } => Cow::Owned(format!(
+                "altering type `{}` alters its array type too",
+                names.resolve(element)
+            )),
             SemaError::PolicyRecursion { .. } => {
                 Cow::Borrowed("reading the table applies its policies again")
             }
@@ -4586,6 +4594,7 @@ impl fmt::Display for ErrorMessage<'_> {
                 n(extension)
             ),
             SemaError::ArrayTypeDrop { element } => write!(f, "cannot drop array type `{}[]`", n(element)),
+            SemaError::ArrayTypeAlter { element } => write!(f, "cannot alter array type `{}[]`", n(element)),
             SemaError::BuiltinObjectDrop { object, name } => write!(f, "cannot drop built-in {object} `{}`", n(name)),
             SemaError::PolicyRecursion { table } => write!(f, "infinite recursion in policies on `{}`", n(table)),
             SemaError::RuleRecursion { table } => write!(f, "infinite recursion in rules on `{}`", n(table)),

@@ -665,14 +665,43 @@ create type x;
 create table x (a int);
 select (row(1)::x).a;
 create type y;
-create view y as select 1 as a;
+create view y as
+  select 1 as a;
 
-create type z as (a int);
+create type z as (
+  a int
+);
 create table z (a int);
 "), @"
     error: type `z` already exists
+       ╭▸ 
+    12 │ create table z (a int);
+       ╰╴             ━
+    ");
+}
+
+#[test]
+fn alter_array_type() {
+    assert_snapshot!(check("
+create type c as (
+  x int
+);
+alter type _c rename to d;
+alter type _c owner to current_user;
+
+alter type c rename to e;
+"), @"
+    error: cannot alter array type `c[]`
       ╭▸ 
-    9 │ create table z (a int);
-      ╰╴             ━
+    5 │ alter type _c rename to d;
+      │            ━━
+      │
+      ╰ note: altering type `c` alters its array type too
+    error: cannot alter array type `c[]`
+      ╭▸ 
+    6 │ alter type _c owner to current_user;
+      │            ━━
+      │
+      ╰ note: altering type `c` alters its array type too
     ");
 }
