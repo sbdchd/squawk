@@ -450,36 +450,76 @@ create rule w as on update
 #[test]
 fn rule_returning_list_types() {
     assert_snapshot!(check("
-create table t (a int, b text);
-create view v as select * from t;
-create rule r as on insert to v do instead
-  insert into t values (new.a, new.b) returning b, a;
-create rule r2 as on update to v do instead
-  update t set a = new.a returning a;
-create rule r3 as on delete to v do instead
-  delete from t where a = old.a returning a, b, a;
+create table t (
+  a int,
+  b text
+);
+create view v as
+  select * from t;
+create rule r as on insert
+  to v
+  do instead insert into t values (new.a, new.b) returning b, a;
+create rule r2 as on update
+  to v
+  do instead update t set a = new.a returning a;
+create rule r3 as on delete
+  to v
+  do instead delete from t where a = old.a returning a, b, a;
 
-create view w as select * from t;
-create rule r4 as on insert to w do instead
-  insert into t values (new.a, new.b) returning a, b;
+create view w as
+  select * from t;
+create rule r4 as on insert
+  to w
+  do instead insert into t values (new.a, new.b) returning a, b;
 "), @"
     error: `returning` entry 1 does not match the type of column `a`
-      ╭▸ 
-    5 │   insert into t values (new.a, new.b) returning b, a;
-      │                                       ━━━━━━━━━━━━━━
-      │
-      ╰ note: expected `int4`, found `text`
+       ╭▸ 
+    10 │   do instead insert into t values (new.a, new.b) returning b, a;
+       │                                                  ━━━━━━━━━━━━━━
+       │
+       ╰ note: expected `int4`, found `text`
     error: rule `returning` list has too few entries
-      ╭▸ 
-    7 │   update t set a = new.a returning a;
-      │                          ━━━━━━━━━━━
-      │
-      ╰ note: the relation has 2 columns, but `returning` lists 1
+       ╭▸ 
+    13 │   do instead update t set a = new.a returning a;
+       │                                     ━━━━━━━━━━━
+       │
+       ╰ note: the relation has 2 columns, but `returning` lists 1
     error: rule `returning` list has too many entries
+       ╭▸ 
+    16 │   do instead delete from t where a = old.a returning a, b, a;
+       │                                            ━━━━━━━━━━━━━━━━━
+       │
+       ╰ note: the relation has 2 columns, but `returning` lists 3
+    ");
+}
+
+#[test]
+fn rule_returning_support() {
+    assert_snapshot!(check("
+create table t (a int, b int);
+create table u (a int, b int);
+create rule r as on update to t do instead nothing;
+update t set a = 1 returning a;
+create rule s as on delete to t do instead delete from u where a = old.a;
+delete from t returning a;
+
+update t set a = 1;
+create rule q as on insert to t do instead insert into u values (new.a, new.b) returning *;
+insert into t values (1, 2) returning a;
+create rule w as on insert to u do also notify x;
+insert into u values (1, 2) returning a;
+"), @"
+    error: cannot use `update returning` on `t` because a `do instead` rule rewrites it without `returning`
       ╭▸ 
-    9 │   delete from t where a = old.a returning a, b, a;
-      │                                 ━━━━━━━━━━━━━━━━━
+    5 │ update t set a = 1 returning a;
+      │        ━
       │
-      ╰ note: the relation has 2 columns, but `returning` lists 3
+      ╰ help: add a `returning` clause to the `do instead` rule
+    error: cannot use `delete returning` on `t` because a `do instead` rule rewrites it without `returning`
+      ╭▸ 
+    7 │ delete from t returning a;
+      │             ━
+      │
+      ╰ help: add a `returning` clause to the `do instead` rule
     ");
 }

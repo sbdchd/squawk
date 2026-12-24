@@ -6,7 +6,7 @@ use crate::builtin_ty::BuiltinTy;
 use crate::interner::{Interner, Name};
 use crate::ir::{
     AccessMethodKind, IntervalTypeModifier, ParamMode, ReferenceKind, Resolution, ReturnKind,
-    RoutineKind, TableKind, TextSearchKind, TypeKind, TypeModifier,
+    RoutineKind, RuleEvent, TableKind, TextSearchKind, TypeKind, TypeModifier,
 };
 use squawk_diagnostics::{Edit, Fix};
 use squawk_rowan::{TextRange, TextSize};
@@ -397,6 +397,10 @@ pub(crate) enum NumericOverflow {
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub(crate) enum SemaError {
+    RuleReturningUnsupported {
+        event: RuleEvent,
+        table: Name,
+    },
     RuleReturningCount {
         expected: usize,
         found: usize,
@@ -2350,6 +2354,7 @@ impl SemaError {
 
     pub(crate) fn kind(&self) -> DiagnosticKind {
         match *self {
+            SemaError::RuleReturningUnsupported { .. } => DiagnosticKind::FeatureNotSupported,
             SemaError::RuleReturningCount { .. } => DiagnosticKind::ColumnCountMismatch,
             SemaError::RuleReturningType { .. } => DiagnosticKind::TypeMismatch,
             SemaError::RuleRelationInSetOperation { .. } => DiagnosticKind::InvalidColumnReference,
@@ -3181,6 +3186,9 @@ impl SemaError {
 
     pub(crate) fn help(&self) -> Option<&'static str> {
         match *self {
+            SemaError::RuleReturningUnsupported { .. } => {
+                Some("add a `returning` clause to the `do instead` rule")
+            }
             SemaError::RecursiveView { .. } => {
                 Some("use `with recursive` or `create recursive view` for a recursive query")
             }
@@ -4261,6 +4269,7 @@ impl fmt::Display for ErrorMessage<'_> {
     fn fmt(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {
         let n = |name| self.names.resolve(name);
         match *self.error {
+            SemaError::RuleReturningUnsupported { event, table } => write!(f, "cannot use `{event} returning` on `{}` because a `do instead` rule rewrites it without `returning`", n(table)),
             SemaError::RuleReturningCount { expected, found } => f.write_str(if found < expected { "rule `returning` list has too few entries" } else { "rule `returning` list has too many entries" }),
             SemaError::RuleReturningType { position, column, .. } => write!(f, "`returning` entry {position} does not match the type of column `{}`", n(column)),
             SemaError::RuleRelationInSetOperation { relation } => write!(f, "set operation members in rule actions cannot refer to `{}`", n(relation)),

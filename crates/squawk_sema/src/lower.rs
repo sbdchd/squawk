@@ -242,6 +242,8 @@ impl Lowerer {
             whole_row_indexes: FxHashSet::default(),
             inherited_keys_known: FxHashSet::default(),
             unpopulated_views: FxHashSet::default(),
+            rule_details: FxHashMap::default(),
+            in_rule_action: false,
             replica_identity_indexes: FxHashMap::default(),
             next_column_expr: 0,
             dropped: Dropped::default(),
@@ -697,6 +699,8 @@ pub(crate) struct Lowerer {
     whole_row_indexes: FxHashSet<IndexId>,
     inherited_keys_known: FxHashSet<TableId>,
     unpopulated_views: FxHashSet<TableId>,
+    rule_details: FxHashMap<RuleId, RuleDetails>,
+    in_rule_action: bool,
     replica_identity_indexes: FxHashMap<TableId, IndexId>,
     next_column_expr: u32,
     dropped: Dropped,
@@ -1049,6 +1053,18 @@ struct ForeignKey {
     columns: Option<SmallVec<[Name; 4]>>,
     ptr: InIrFile<SyntaxNodePtr>,
     referencing: Referencing,
+}
+
+#[derive(Default)]
+struct RuleDetails {
+    has_returning: bool,
+}
+
+struct RewrittenDml {
+    node: SyntaxNode,
+    table: TableId,
+    event: RuleEvent,
+    returning: bool,
 }
 
 struct RuleRelationRef {
@@ -18604,6 +18620,17 @@ impl Lowerer {
 
         self.scopes.pop();
         self.ctes.truncate(mark);
+        if let Some(target) = target
+            && let SourceKind::Table(table) = self.index.sources[target].kind
+            && let Some(relation_name) = delete.relation_name()
+        {
+            self.check_rule_rewrite(&RewrittenDml {
+                node: relation_name.syntax().clone(),
+                table,
+                event: RuleEvent::Delete,
+                returning: delete.returning_clause().is_some(),
+            });
+        }
         id
     }
 
@@ -18643,7 +18670,56 @@ impl Lowerer {
 
         self.scopes.pop();
         self.ctes.truncate(mark);
+        if let Some(target) = target
+            && let SourceKind::Table(table) = self.index.sources[target].kind
+            && let Some(relation_name) = update.relation_name()
+        {
+            self.check_rule_rewrite(&RewrittenDml {
+                node: relation_name.syntax().clone(),
+                table,
+                event: RuleEvent::Update,
+                returning: update.returning_clause().is_some(),
+            });
+        }
         id
+    }
+
+    fn active_rules(&self, table: TableId, event: RuleEvent) -> impl Iterator<Item = RuleId> + '_ {
+        self.index.rules.get(table).filter(move |id| {
+            let rule = &self.index.rules[*id];
+            !self.dropped.rules.contains(id)
+                && rule.behavior.event == event
+                && match rule.enabled {
+                    RuleEnabled::Origin | RuleEnabled::Always => true,
+                    RuleEnabled::Replica | RuleEnabled::Disabled => false,
+                }
+        })
+    }
+
+    fn instead_rules_drop_returning(&self, table: TableId, event: RuleEvent) -> bool {
+        let mut instead = self
+            .active_rules(table, event)
+            .filter(|id| self.index.rules[*id].behavior.mode == RuleMode::Instead)
+            .peekable();
+        instead.peek().is_some()
+            && !instead.any(|id| {
+                self.rule_details
+                    .get(&id)
+                    .is_some_and(|details| details.has_returning)
+            })
+    }
+
+    fn check_rule_rewrite(&mut self, dml: &RewrittenDml) {
+        if self.in_rule_action || self.function.is_some() {
+            return;
+        }
+        if dml.returning && self.instead_rules_drop_returning(dml.table, dml.event) {
+            let error = SemaError::RuleReturningUnsupported {
+                event: dml.event,
+                table: self.index.tables[dml.table].name,
+            };
+            self.push_error(&dml.node, error);
+        }
     }
 
     fn check_merge_view_triggers(&mut self, merge: &ast::Merge, table: TableId, node: &SyntaxNode) {
@@ -18894,6 +18970,17 @@ impl Lowerer {
             if insert.returning_clause().is_none() {
                 self.check_do_select_returning(&on_conflict);
             }
+        }
+        if let Some(target) = target
+            && let SourceKind::Table(table) = self.index.sources[target].kind
+            && let Some(relation_name_ref) = insert.relation_name_ref()
+        {
+            self.check_rule_rewrite(&RewrittenDml {
+                node: relation_name_ref.syntax().clone(),
+                table,
+                event: RuleEvent::Insert,
+                returning: insert.returning_clause().is_some(),
+            });
         }
         if let Some(returning_clause) = insert.returning_clause() {
             let refs = self.index.references.next_idx();
@@ -24701,20 +24788,23 @@ impl Lowerer {
         let conditional = create_rule
             .rule_on()
             .is_some_and(|rule_on| rule_on.where_clause().is_some());
+        let mut details = RuleDetails::default();
+        let outer_rule_action = std::mem::replace(&mut self.in_rule_action, true);
         match create_rule
             .rule_do()
             .and_then(|rule_do| rule_do.rule_action())
         {
             Some(ast::RuleAction::RuleStmt(stmt)) => {
-                self.lower_rule_action(&stmt, table, conditional);
+                self.lower_rule_action(&stmt, table, conditional, &mut details);
             }
             Some(ast::RuleAction::RuleStmtList(list)) => {
                 for stmt in list.rule_stmts() {
-                    self.lower_rule_action(&stmt, table, conditional);
+                    self.lower_rule_action(&stmt, table, conditional, &mut details);
                 }
             }
             Some(ast::RuleAction::Nothing(_)) | None => {}
         }
+        self.in_rule_action = outer_rule_action;
         self.scopes.pop();
 
         if let (Some(table), Some(name), Some(event)) = (table, create_rule.rule(), event) {
@@ -24745,6 +24835,9 @@ impl Lowerer {
                 RuleEnabled::Origin,
             );
         }
+        if let Some(rule) = self.index.rules.range_from(start).into_iter().next_back() {
+            self.rule_details.insert(rule, details);
+        }
         self.depend_on_refs(refs, self.index.rules.range_from(start), Object::Rule);
     }
 
@@ -24753,7 +24846,16 @@ impl Lowerer {
         stmt: &ast::RuleStmt,
         table: Option<TableId>,
         conditional: bool,
+        details: &mut RuleDetails,
     ) {
+        details.has_returning |= match stmt {
+            ast::RuleStmt::Delete(delete) => delete.returning_clause().is_some(),
+            ast::RuleStmt::Insert(insert) => insert.returning_clause().is_some(),
+            ast::RuleStmt::Update(update) => update.returning_clause().is_some(),
+            ast::RuleStmt::EmptyStmt(_)
+            | ast::RuleStmt::Notify(_)
+            | ast::RuleStmt::SelectVariant(_) => false,
+        };
         if conditional && let ast::RuleStmt::Notify(notify) = stmt {
             self.push_error(notify.syntax(), SemaError::ConditionalRuleAction);
         }

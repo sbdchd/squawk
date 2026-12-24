@@ -230,6 +230,17 @@ pub(crate) enum RuleEvent {
     Delete,
 }
 
+impl std::fmt::Display for RuleEvent {
+    fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
+        f.write_str(match self {
+            RuleEvent::Select => "select",
+            RuleEvent::Insert => "insert",
+            RuleEvent::Update => "update",
+            RuleEvent::Delete => "delete",
+        })
+    }
+}
+
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub(crate) enum RuleMode {
     Also,
