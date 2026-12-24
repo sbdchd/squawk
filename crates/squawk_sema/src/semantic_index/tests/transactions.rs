@@ -165,6 +165,14 @@ create table t (a int);
 rollback;
 select a from t;
 "), @"
+    error: cannot use `begin` in an SQL function
+      ╭▸ 
+    5 │ begin;
+      ╰╴━━━━━━
+    error: cannot use `commit` in an SQL function
+      ╭▸ 
+    6 │ commit;
+      ╰╴━━━━━━━
     error: cannot find relation `t`
        ╭▸ 
     10 │ select a from t;

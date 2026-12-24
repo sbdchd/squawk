@@ -2549,3 +2549,32 @@ create function i() returns int
        ╰ help: mark the function `volatile`
     ");
 }
+
+#[test]
+fn sql_function_transaction_statements() {
+    assert_snapshot!(check("
+create procedure p()
+  language sql
+  as 'commit';
+create procedure q()
+  language sql
+  as 'savepoint a; release savepoint a';
+
+create procedure s()
+  language plpgsql
+  as 'begin commit; end';
+"), @"
+    error: cannot use `commit` in an SQL function
+      ╭▸ 
+    4 │   as 'commit';
+      ╰╴      ━━━━━━
+    error: cannot use `savepoint` in an SQL function
+      ╭▸ 
+    7 │   as 'savepoint a; release savepoint a';
+      ╰╴      ━━━━━━━━━━━━
+    error: cannot use `release savepoint` in an SQL function
+      ╭▸ 
+    7 │   as 'savepoint a; release savepoint a';
+      ╰╴                   ━━━━━━━━━━━━━━━━━━━
+    ");
+}

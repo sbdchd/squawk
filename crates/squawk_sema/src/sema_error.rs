@@ -1383,6 +1383,9 @@ pub(crate) enum SemaError {
         statement: WriteStatement,
         volatility: ReadOnlyVolatility,
     },
+    SqlFunctionTransaction {
+        statement: TransactionStatement,
+    },
     UniqueMissingPartitionColumn {
         kind: UniqueKind,
         table: Name,
@@ -2021,6 +2024,29 @@ impl fmt::Display for WriteStatement {
             WriteStatement::Update => "update",
             WriteStatement::Delete => "delete",
             WriteStatement::Merge => "merge",
+        })
+    }
+}
+
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub(crate) enum TransactionStatement {
+    Begin,
+    Commit,
+    Rollback,
+    Savepoint,
+    ReleaseSavepoint,
+    PrepareTransaction,
+}
+
+impl fmt::Display for TransactionStatement {
+    fn fmt(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {
+        f.write_str(match self {
+            TransactionStatement::Begin => "begin",
+            TransactionStatement::Commit => "commit",
+            TransactionStatement::Rollback => "rollback",
+            TransactionStatement::Savepoint => "savepoint",
+            TransactionStatement::ReleaseSavepoint => "release savepoint",
+            TransactionStatement::PrepareTransaction => "prepare transaction",
         })
     }
 }
@@ -2800,9 +2826,9 @@ impl SemaError {
             | SemaError::MissingReturnType
             | SemaError::MissingLanguage { .. }
             | SemaError::InlineBodyLanguage => DiagnosticKind::InvalidFunctionDefinition,
-            SemaError::DoLanguage { .. } | SemaError::ReadOnlyFunctionWrite { .. } => {
-                DiagnosticKind::FeatureNotSupported
-            }
+            SemaError::DoLanguage { .. }
+            | SemaError::ReadOnlyFunctionWrite { .. }
+            | SemaError::SqlFunctionTransaction { .. } => DiagnosticKind::FeatureNotSupported,
             SemaError::TriggerReturnType { .. } | SemaError::OutParamResultType { .. } => {
                 DiagnosticKind::WrongReturnType
             }
@@ -5274,6 +5300,9 @@ impl fmt::Display for ErrorMessage<'_> {
                 self.ty(from),
                 self.ty(to)
             ),
+            SemaError::SqlFunctionTransaction { statement } => {
+                write!(f, "cannot use `{statement}` in an SQL function")
+            }
             SemaError::ReadOnlyFunctionWrite {
                 statement,
                 volatility,

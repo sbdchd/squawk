@@ -91,9 +91,10 @@ use crate::{
         MismatchSource, MissingOpField, MissingOpType, NumericOverflow, ObjectKind, OpCallee,
         OpClause, OpNeed, OpReplacement, OperandName, OrdinalityColumnDefListFix,
         OutsideSearchPath, Quantifier, ReadOnlyVolatility, RowParens, SemaError,
-        SetReturningConstruct, Similar, SimilarColumn, SimilarType, TriggerFunctionKind,
-        TruncateCascade, TyName, TypeDependentFailure, TypeDependentName, UniqueKind,
-        UnsupportedRuleKind, ViewColumnRename, ViewNotUpdatable, WindowClause, WriteStatement,
+        SetReturningConstruct, Similar, SimilarColumn, SimilarType, TransactionStatement,
+        TriggerFunctionKind, TruncateCascade, TyName, TypeDependentFailure, TypeDependentName,
+        UniqueKind, UnsupportedRuleKind, ViewColumnRename, ViewNotUpdatable, WindowClause,
+        WriteStatement,
     },
     semantic_index::{ColumnsVersion, IndexData, NameVersion, ObjectName, ObjectNameVersion},
 };
@@ -17986,6 +17987,13 @@ impl Lowerer {
     }
 
     fn check_body_stmt(&mut self, stmt: &ast::Stmt, volatility: Option<ReadOnlyVolatility>) {
+        if let Some(statement) = transaction_statement(stmt) {
+            self.push_error(
+                stmt.syntax(),
+                SemaError::SqlFunctionTransaction { statement },
+            );
+            return;
+        }
         let Some(volatility) = volatility else {
             return;
         };
@@ -39833,6 +39841,25 @@ fn final_modifies_state(attributes: &ast::AttributeList) -> bool {
                         .is_some_and(|word| word.eq_ignore_ascii_case("read_write")),
                 })
     })
+}
+
+fn transaction_statement(stmt: &ast::Stmt) -> Option<TransactionStatement> {
+    let statement = if matches!(stmt, ast::Stmt::Begin(_)) {
+        TransactionStatement::Begin
+    } else if matches!(stmt, ast::Stmt::Commit(_)) {
+        TransactionStatement::Commit
+    } else if matches!(stmt, ast::Stmt::Rollback(_)) {
+        TransactionStatement::Rollback
+    } else if matches!(stmt, ast::Stmt::SavepointCreate(_)) {
+        TransactionStatement::Savepoint
+    } else if matches!(stmt, ast::Stmt::ReleaseSavepoint(_)) {
+        TransactionStatement::ReleaseSavepoint
+    } else if matches!(stmt, ast::Stmt::PrepareTransaction(_)) {
+        TransactionStatement::PrepareTransaction
+    } else {
+        return None;
+    };
+    Some(statement)
 }
 
 fn read_only_volatility(options: &ast::FuncOptionList) -> Option<ReadOnlyVolatility> {
