@@ -26040,7 +26040,12 @@ impl Lowerer {
             );
         }
         if index.is_none() {
-            self.check_key_operator_classes(table, &columns[..key_len], primary_key.syntax());
+            self.check_key_operator_classes(
+                table,
+                &columns[..key_len],
+                primary_key.index_parameters().as_ref(),
+                primary_key.syntax(),
+            );
             self.check_partitioned_unique(
                 table,
                 &columns[..key_len],
@@ -26125,7 +26130,12 @@ impl Lowerer {
             return;
         }
         if index.is_none() {
-            self.check_key_operator_classes(table, &columns[..key_len], unique.syntax());
+            self.check_key_operator_classes(
+                table,
+                &columns[..key_len],
+                unique.index_parameters().as_ref(),
+                unique.syntax(),
+            );
             self.check_partitioned_unique(
                 table,
                 &columns[..key_len],
@@ -28140,8 +28150,21 @@ impl Lowerer {
         }
     }
 
-    fn check_key_operator_classes(&mut self, table: TableId, columns: &[Name], node: &SyntaxNode) {
-        let Some(btree) = self.builtin_am(BuiltinAm::Btree) else {
+    fn check_key_operator_classes(
+        &mut self,
+        table: TableId,
+        columns: &[Name],
+        params: Option<&ast::IndexParameters>,
+        node: &SyntaxNode,
+    ) {
+        let without_overlaps = params
+            .and_then(|params| params.column_list())
+            .is_some_and(|list| list.without_overlaps().is_some());
+        let Some(access_method) = self.builtin_am(if without_overlaps {
+            BuiltinAm::Gist
+        } else {
+            BuiltinAm::Btree
+        }) else {
             return;
         };
         let range = self.index.tables[table].columns.range;
@@ -28150,7 +28173,7 @@ impl Lowerer {
                 .find_column_in(range, *column)
                 .and_then(|id| self.index.columns[id].ty)
             {
-                self.check_default_operator_class(btree, ty, node);
+                self.check_default_operator_class(access_method, ty, node);
             }
         }
     }

@@ -1414,3 +1414,28 @@ create table w (a int2[] references v (k));
        ╰ note: column `a` has type `int2[]` but referenced column `k` has type `int4[]`
     ");
 }
+
+#[test]
+fn without_overlaps_scalar_column() {
+    assert_snapshot!(check("
+create table t (a int4range, b int, primary key (b, a without overlaps));
+create table u (a int4range, b int, unique (b, a without overlaps));
+
+create table v (a int4range, b int4range, primary key (b, a without overlaps));
+create extension btree_gist;
+create table w (a int4range, b int, primary key (b, a without overlaps));
+"), @"
+    error: type `int4` has no default operator class for access method `gist`
+      ╭▸ 
+    2 │ create table t (a int4range, b int, primary key (b, a without overlaps));
+      │                                     ━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━
+      │
+      ╰ help: specify an operator class
+    error: type `int4` has no default operator class for access method `gist`
+      ╭▸ 
+    3 │ create table u (a int4range, b int, unique (b, a without overlaps));
+      │                                     ━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━
+      │
+      ╰ help: specify an operator class
+    ");
+}
