@@ -3,6 +3,19 @@ use std::sync::OnceLock;
 use squawk_syntax::{Parse, SourceFile};
 
 use crate::file::FileId;
+use crate::generated::extension_requirements::EXTENSION_REQUIREMENTS;
+
+pub(crate) struct ExtensionRequirement {
+    pub(crate) name: &'static str,
+    pub(crate) requires: &'static [&'static str],
+}
+
+pub(crate) fn required_extensions(name: &str) -> &'static [&'static str] {
+    EXTENSION_REQUIREMENTS
+        .iter()
+        .find(|requirement| requirement.name == name)
+        .map_or(&[], |requirement| requirement.requires)
+}
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq, PartialOrd, Ord, Hash)]
 pub enum BundledExtension {

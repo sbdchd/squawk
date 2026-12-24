@@ -400,6 +400,10 @@ pub(crate) enum NumericOverflow {
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub(crate) enum SemaError {
     MissingTextSearchTemplate,
+    RequiredExtensionMissing {
+        extension: Name,
+        required: Name,
+    },
     UserMappingState {
         role: Name,
         server: Name,
@@ -2653,6 +2657,7 @@ impl SemaError {
 
     pub(crate) fn kind(&self) -> DiagnosticKind {
         match *self {
+            SemaError::RequiredExtensionMissing { .. } => DiagnosticKind::UnresolvedExtension,
             SemaError::UserMappingState {
                 state: UserMappingState::Exists,
                 ..
@@ -3544,6 +3549,9 @@ impl SemaError {
 
     pub(crate) fn help(&self) -> Option<&'static str> {
         match *self {
+            SemaError::RequiredExtensionMissing { .. } => {
+                Some("install it first, or add `cascade` to install it too")
+            }
             SemaError::ForeignTableWithoutHandler { .. } => {
                 Some("add one with `alter foreign data wrapper ... handler`")
             }
@@ -4846,6 +4854,12 @@ impl fmt::Display for ErrorMessage<'_> {
                     n(server)
                 )
             }
+            SemaError::RequiredExtensionMissing { extension, required } => write!(
+                f,
+                "extension `{}` requires extension `{}`, which is not installed",
+                n(extension),
+                n(required)
+            ),
             SemaError::UnknownTextSearchParameter { kind, name } => {
                 write!(f, "unknown {kind} parameter `{}`", n(name))
             }

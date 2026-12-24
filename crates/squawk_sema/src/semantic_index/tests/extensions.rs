@@ -417,17 +417,48 @@ fn drop_extension_without_dependents() {
 create extension hstore;
 drop extension hstore;
 create extension hstore;
-create view v as select akeys('a=>1'::hstore);
+create view v as
+  select akeys('a=>1'::hstore);
 drop extension hstore;
 "), @"
     error: cannot drop extension `hstore` because other objects depend on it
       ╭▸ 
-    6 │ drop extension hstore;
+    7 │ drop extension hstore;
       │                ━━━━━━
       ╰╴
     help: use `cascade` to drop the dependent objects too
       ╭╴
-    6 │ drop extension hstore cascade;
+    7 │ drop extension hstore cascade;
       ╰╴                      +++++++
+    ");
+}
+
+#[test]
+fn extension_missing_requirement() {
+    assert_snapshot!(check("
+create extension earthdistance;
+create extension postgis_topology;
+
+create extension earthdistance cascade;
+select cube(1);
+create extension hstore;
+create extension cube;
+"), @"
+    error: extension `earthdistance` requires extension `cube`, which is not installed
+      ╭▸ 
+    2 │ create extension earthdistance;
+      │                  ━━━━━━━━━━━━━
+      │
+      ╰ help: install it first, or add `cascade` to install it too
+    error: extension `postgis_topology` requires extension `postgis`, which is not installed
+      ╭▸ 
+    3 │ create extension postgis_topology;
+      │                  ━━━━━━━━━━━━━━━━
+      │
+      ╰ help: install it first, or add `cascade` to install it too
+    error: extension `cube` already exists
+      ╭▸ 
+    8 │ create extension cube;
+      ╰╴                 ━━━━
     ");
 }

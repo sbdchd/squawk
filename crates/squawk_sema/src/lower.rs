@@ -25,7 +25,7 @@ use crate::dependency_graph::{
 };
 use crate::edit_distance::{find_best_match_for_name, find_best_match_for_name_with_substrings};
 use crate::expr_context::{ConditionKind, ExprContext};
-use crate::extensions::BundledExtension;
+use crate::extensions::{BundledExtension, required_extensions};
 use crate::file::{FileId, InFile, InIrFile, IrFileId, IrFileRange};
 use crate::generated::non_unique_index_access_methods::NON_UNIQUE_INDEX_ACCESS_METHODS;
 use crate::inheritance_graph::{Inheritance, InheritanceGraph, InheritanceKind};
@@ -12353,6 +12353,20 @@ impl Lowerer {
             Some(schema) if !skipped => self.lower_schema_ref(schema.syntax(), &schema.text()),
             Some(_) | None => self.default_creation_schema(),
         };
+        if !duplicate {
+            let cascade = create_extension
+                .options()
+                .any(|option| matches!(option, ast::CreateExtensionOption::ExtensionCascade(_)));
+            if !self.install_required_extensions(
+                name,
+                create_extension,
+                &extension,
+                schema,
+                cascade,
+            ) {
+                return;
+            }
+        }
         let Some(id) = self.alloc_extension(
             IfExists::from_if_not_exists(create_extension.if_not_exists().as_ref()),
             create_extension,
@@ -12367,6 +12381,50 @@ impl Lowerer {
         if let Some(bundled) = BundledExtension::from_name(self.index.names.resolve(name)) {
             self.lower_extension_script(id, bundled, schema);
         }
+    }
+
+    fn install_required_extensions(
+        &mut self,
+        name: Name,
+        create_extension: &ast::CreateExtension,
+        extension: &ast::Extension,
+        schema: Name,
+        cascade: bool,
+    ) -> bool {
+        let requires = required_extensions(self.index.names.resolve(name));
+        for required in requires {
+            let required = self.intern(required);
+            if self.find_extension(required).is_some() {
+                continue;
+            }
+            if !cascade {
+                let error = SemaError::RequiredExtensionMissing {
+                    extension: name,
+                    required,
+                };
+                self.push_error(extension.syntax(), error);
+                return false;
+            }
+            if !self.install_required_extensions(
+                required,
+                create_extension,
+                extension,
+                schema,
+                cascade,
+            ) {
+                return false;
+            }
+            let id = self.index.extensions.alloc(Extension {
+                schema,
+                name: required,
+                ptr: self.ast_ptr(create_extension),
+                name_ptr: self.ast_ptr(extension),
+            });
+            if let Some(bundled) = BundledExtension::from_name(self.index.names.resolve(required)) {
+                self.lower_extension_script(id, bundled, schema);
+            }
+        }
+        true
     }
 
     fn lower_extension_script(
