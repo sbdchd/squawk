@@ -820,3 +820,27 @@ create index on t (a) where a = 1;
       ╰╴                   ━━━━
     ");
 }
+
+#[test]
+fn index_untyped_constant() {
+    assert_snapshot!(check("
+create table t (a int);
+create index on t (('x'));
+create index on t ((null));
+
+create index on t (('x'::text));
+"), @"
+    error: type `unknown` has no default operator class for access method `btree`
+      ╭▸ 
+    3 │ create index on t (('x'));
+      │                    ━━━━━
+      │
+      ╰ help: specify an operator class
+    error: type `unknown` has no default operator class for access method `btree`
+      ╭▸ 
+    4 │ create index on t ((null));
+      │                    ━━━━━━
+      │
+      ╰ help: specify an operator class
+    ");
+}

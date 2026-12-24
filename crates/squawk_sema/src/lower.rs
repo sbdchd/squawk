@@ -23566,6 +23566,11 @@ impl Lowerer {
                         continue;
                     }
                     let ty = self.lower_expr_in(ExprContext::IndexExpression, &expr);
+                    let ty = if is_unknown_expr(&expr) {
+                        self.builtin_ty(BuiltinTy::Unknown)
+                    } else {
+                        ty
+                    };
                     if is_key
                         && op_class.is_none()
                         && let Some(ty) = ty
