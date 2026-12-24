@@ -27897,7 +27897,11 @@ impl Lowerer {
             }
             ast::PrivilegeObjects::PrivilegeType(objects) => {
                 for path in objects.type_name_refs().filter_map(|name| name.path_ref()) {
-                    self.lower_type_path_ref(&path, if_missing, None);
+                    if self.lower_type_path_ref(&path, if_missing, None).is_none()
+                        && let Some(element) = self.array_type_owner_name(&path)
+                    {
+                        self.push_error(path.syntax(), SemaError::ArrayTypePrivileges { element });
+                    }
                 }
             }
             ast::PrivilegeObjects::PrivilegeForeignDataWrapper(objects) => {

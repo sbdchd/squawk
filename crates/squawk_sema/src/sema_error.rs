@@ -443,6 +443,9 @@ pub(crate) enum SemaError {
     ArrayTypeAlter {
         element: Name,
     },
+    ArrayTypePrivileges {
+        element: Name,
+    },
     TypeInUse {
         altered: AlteredType,
         user: TypeUserName,
@@ -2692,7 +2695,9 @@ impl SemaError {
             }
             SemaError::ExtensionMemberDrop { .. } => DiagnosticKind::DependentObjectsStillExist,
             SemaError::ArrayTypeDrop { .. } => DiagnosticKind::DependentObjectsStillExist,
-            SemaError::ArrayTypeAlter { .. } => DiagnosticKind::WrongTypeKind,
+            SemaError::ArrayTypeAlter { .. } | SemaError::ArrayTypePrivileges { .. } => {
+                DiagnosticKind::WrongTypeKind
+            }
             SemaError::TypeInUse { .. } => DiagnosticKind::FeatureNotSupported,
             SemaError::PublicationDropColumnList
             | SemaError::PublicationDropWhere
@@ -4009,6 +4014,10 @@ impl SemaError {
                 domain_container: true,
                 ..
             } => Cow::Borrowed("values of the domain stored inside another type cannot be checked"),
+            SemaError::ArrayTypePrivileges { element } => Cow::Owned(format!(
+                "set the privileges of type `{}` instead",
+                names.resolve(element)
+            )),
             SemaError::ArrayTypeAlter { element } => Cow::Owned(format!(
                 "altering type `{}` alters its array type too",
                 names.resolve(element)
@@ -4781,6 +4790,7 @@ impl fmt::Display for ErrorMessage<'_> {
             ),
             SemaError::ArrayTypeDrop { element } => write!(f, "cannot drop array type `{}[]`", n(element)),
             SemaError::ArrayTypeAlter { element } => write!(f, "cannot alter array type `{}[]`", n(element)),
+            SemaError::ArrayTypePrivileges { element } => write!(f, "cannot set privileges of array type `{}[]`", n(element)),
             SemaError::PartitionedPublicationOption { table, option } => {
                 write!(f, "cannot use {} for partitioned table `{}`", option.label(), n(table))
             }

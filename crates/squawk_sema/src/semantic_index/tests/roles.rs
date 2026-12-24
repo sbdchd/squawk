@@ -570,3 +570,29 @@ revoke select on t from a;
       ╰ help: use `cascade` to revoke the dependent privileges too
     ");
 }
+
+#[test]
+fn array_type_privileges() {
+    assert_snapshot!(check("
+create type c as (
+  x int
+);
+grant usage on type _c to public;
+revoke usage on type _c from public;
+
+grant usage on type c to public;
+"), @"
+    error: cannot set privileges of array type `c[]`
+      ╭▸ 
+    5 │ grant usage on type _c to public;
+      │                     ━━
+      │
+      ╰ note: set the privileges of type `c` instead
+    error: cannot set privileges of array type `c[]`
+      ╭▸ 
+    6 │ revoke usage on type _c from public;
+      │                      ━━
+      │
+      ╰ note: set the privileges of type `c` instead
+    ");
+}
