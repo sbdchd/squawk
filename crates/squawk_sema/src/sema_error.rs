@@ -1407,6 +1407,9 @@ pub(crate) enum SemaError {
         expected: TyName,
         found: TyName,
     },
+    VariadicAnySupportFunction {
+        function: Name,
+    },
     UniqueMissingPartitionColumn {
         kind: UniqueKind,
         table: Name,
@@ -2526,7 +2529,8 @@ impl SemaError {
             SemaError::SqlBodyMissingColumn { .. } => DiagnosticKind::UnresolvedColumn,
             SemaError::PolymorphicBodyOperator { .. } => DiagnosticKind::UnresolvedOperator,
             SemaError::PolymorphicBodyResult { .. } => DiagnosticKind::WrongReturnType,
-            SemaError::CombineFunctionReturnType { .. } => DiagnosticKind::TypeMismatch,
+            SemaError::CombineFunctionReturnType { .. }
+            | SemaError::VariadicAnySupportFunction { .. } => DiagnosticKind::TypeMismatch,
             SemaError::CastDependents { .. } => DiagnosticKind::DependentObjectsStillExist,
             SemaError::DropAttributeWithDependents { .. } => {
                 DiagnosticKind::DependentObjectsStillExist
@@ -5339,6 +5343,11 @@ impl fmt::Display for ErrorMessage<'_> {
                 n(function),
                 self.ty(from),
                 self.ty(to)
+            ),
+            SemaError::VariadicAnySupportFunction { function } => write!(
+                f,
+                r#"function `{}` must accept `variadic "any"` to be used in this aggregate"#,
+                n(function)
             ),
             SemaError::CombineFunctionReturnType { function, .. } => write!(
                 f,

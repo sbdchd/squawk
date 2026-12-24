@@ -3491,12 +3491,19 @@ impl Lowerer {
             .filter(|param| param.mode != ParamMode::Out)
             .map(|param| param.ty)
             .collect();
+        let any = self.builtin_ty(BuiltinTy::Any);
+        let variadic_any = any.is_some()
+            && params.iter().any(|param| {
+                let param = &self.index.params[param];
+                param.mode == ParamMode::Variadic && param.ty == any
+            });
         if let Some(attributes) = attributes {
             let ret = self.lower_aggregate_attributes(
                 &attributes,
                 &inputs,
                 aggregate_kind.map(AggregateKind::direct),
                 !old_style,
+                variadic_any,
             );
             if let Some(function) = function {
                 self.index.functions.set_ret(function, ret);
@@ -3515,6 +3522,7 @@ impl Lowerer {
         all_inputs: &[Option<Ty>],
         direct_args: Option<usize>,
         lower_basetype: bool,
+        variadic_any: bool,
     ) -> Option<Ty> {
         let (direct, aggregated) = match direct_args {
             Some(direct_args) => {
@@ -3584,6 +3592,22 @@ impl Lowerer {
                     &path,
                     std::iter::once(state).chain(rest.iter().copied()),
                 );
+                let takes_inputs = match name.as_ref() {
+                    "sfunc" | "msfunc" | "minvfunc" => true,
+                    "finalfunc" => finalfunc_extra,
+                    "mfinalfunc" => mfinalfunc_extra,
+                    _ => false,
+                };
+                if variadic_any
+                    && takes_inputs
+                    && let Resolution::Function(function) = resolution
+                    && !self.accepts_variadic_any(function)
+                {
+                    let error = SemaError::VariadicAnySupportFunction {
+                        function: self.index.functions[function].name,
+                    };
+                    self.push_error(path.syntax(), error);
+                }
                 if name == "combinefunc"
                     && let Resolution::Function(function) = resolution
                     && let Some(expected) = stype
@@ -3643,6 +3667,14 @@ impl Lowerer {
             resolution,
         );
         resolution
+    }
+
+    fn accepts_variadic_any(&mut self, function: FunctionId) -> bool {
+        let any = self.builtin_ty(BuiltinTy::Any);
+        self.index.functions[function].params.iter().any(|param| {
+            let param = &self.index.params[param];
+            param.mode == ParamMode::Variadic && param.ty == any
+        })
     }
 
     fn accepts_polymorphic_args(&mut self, function: FunctionId, args: &[CallArg]) -> bool {

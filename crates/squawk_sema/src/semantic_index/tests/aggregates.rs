@@ -1253,3 +1253,33 @@ create aggregate c(int) (
       ╰╴          ━━━━━━━━━━━━
     ");
 }
+
+#[test]
+fn variadic_any_support_function() {
+    assert_snapshot!(check(r#"
+create aggregate a(variadic "any") (
+  sfunc = int8inc_any,
+  stype = int8,
+  initcond = '0'
+);
+
+create function s(int8, variadic "any") returns int8
+  language internal
+  as 'int8inc_any';
+create aggregate b(variadic "any") (
+  sfunc = s,
+  stype = int8,
+  initcond = '0'
+);
+create aggregate c("any") (
+  sfunc = int8inc_any,
+  stype = int8,
+  initcond = '0'
+);
+"#), @r#"
+    error: function `int8inc_any` must accept `variadic "any"` to be used in this aggregate
+      ╭▸ 
+    3 │   sfunc = int8inc_any,
+      ╰╴          ━━━━━━━━━━━
+    "#);
+}
