@@ -9415,6 +9415,16 @@ impl Lowerer {
                 self.lower_publication_objects(add.publication_objects());
             }
             Some(ast::AlterPublicationAction::DropPublicationObjects(drop)) => {
+                for object in drop.publication_objects() {
+                    if let ast::PublicationObject::PublicationObjectTable(table) = object {
+                        if let Some(list) = table.column_ref_list() {
+                            self.push_error(list.syntax(), SemaError::PublicationDropColumnList);
+                        }
+                        if let Some(clause) = table.where_condition_clause() {
+                            self.push_error(clause.syntax(), SemaError::PublicationDropWhere);
+                        }
+                    }
+                }
                 self.lower_publication_objects(drop.publication_objects());
             }
             Some(ast::AlterPublicationAction::SetPublicationObjects(set)) => {

@@ -223,3 +223,24 @@ create publication p3 for tables in schema a, nosuch;
       ╰╴                                              ━━━━━━
     ");
 }
+
+#[test]
+fn drop_table_from_publication_with_options() {
+    assert_snapshot!(check("
+create table t (a int);
+create publication p for table t;
+alter publication p drop table t (a);
+alter publication p drop table t where (a > 1);
+
+alter publication p drop table t;
+"), @"
+    error: cannot specify a column list when dropping a table from a publication
+      ╭▸ 
+    4 │ alter publication p drop table t (a);
+      ╰╴                                 ━━━
+    error: cannot specify a `where` clause when dropping a table from a publication
+      ╭▸ 
+    5 │ alter publication p drop table t where (a > 1);
+      ╰╴                                 ━━━━━━━━━━━━━
+    ");
+}

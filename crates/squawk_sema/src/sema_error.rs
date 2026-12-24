@@ -1263,6 +1263,8 @@ pub(crate) enum SemaError {
         kind: TriggerFunctionKind,
     },
     MissingReturnType,
+    PublicationDropColumnList,
+    PublicationDropWhere,
     MissingLanguage {
         kind: RoutineKind,
     },
@@ -2582,6 +2584,9 @@ impl SemaError {
             SemaError::ArrayTypeDrop { .. } => DiagnosticKind::DependentObjectsStillExist,
             SemaError::ArrayTypeAlter { .. } => DiagnosticKind::WrongTypeKind,
             SemaError::TypeInUse { .. } => DiagnosticKind::FeatureNotSupported,
+            SemaError::PublicationDropColumnList | SemaError::PublicationDropWhere => {
+                DiagnosticKind::InvalidArgument
+            }
             SemaError::BuiltinObjectDrop { .. } => DiagnosticKind::RequiredBySystem,
             SemaError::PolicyRecursion { .. } => DiagnosticKind::InvalidTableDefinition,
             SemaError::RuleRecursion { .. } => DiagnosticKind::InvalidTableDefinition,
@@ -3726,6 +3731,12 @@ impl SemaError {
         match *self {
             SemaError::CannotChangeDatabase => Some("cannot change the current database"),
             SemaError::MissingReturnType => Some("function is missing a return type"),
+            SemaError::PublicationDropColumnList => {
+                Some("cannot specify a column list when dropping a table from a publication")
+            }
+            SemaError::PublicationDropWhere => {
+                Some("cannot specify a `where` clause when dropping a table from a publication")
+            }
             SemaError::InlineBodyLanguage => {
                 Some("inline SQL bodies are only valid for `language sql`")
             }
@@ -4721,6 +4732,8 @@ impl fmt::Display for ErrorMessage<'_> {
             ),
             SemaError::CannotChangeDatabase
             | SemaError::MissingReturnType
+            | SemaError::PublicationDropColumnList
+            | SemaError::PublicationDropWhere
             | SemaError::InlineBodyLanguage
             | SemaError::TriggerFunctionArgs { .. }
             | SemaError::PositionalAfterNamed
