@@ -1255,6 +1255,9 @@ pub(crate) enum SemaError {
         kind: TriggerFunctionKind,
     },
     MissingReturnType,
+    MissingLanguage {
+        kind: RoutineKind,
+    },
     OutParamResultType {
         name: Name,
         expected: TyName,
@@ -2741,9 +2744,9 @@ impl SemaError {
                 DiagnosticKind::TypeMismatch
             }
             SemaError::ComparisonTypeMismatch { .. } => DiagnosticKind::TypeMismatch,
-            SemaError::TriggerFunctionArgs { .. } | SemaError::MissingReturnType => {
-                DiagnosticKind::InvalidFunctionDefinition
-            }
+            SemaError::TriggerFunctionArgs { .. }
+            | SemaError::MissingReturnType
+            | SemaError::MissingLanguage { .. } => DiagnosticKind::InvalidFunctionDefinition,
             SemaError::TriggerReturnType { .. } | SemaError::OutParamResultType { .. } => {
                 DiagnosticKind::WrongReturnType
             }
@@ -3382,6 +3385,9 @@ impl SemaError {
                 kind: TriggerFunctionKind::Trigger,
             } => Some("use `tg_nargs` and `tg_argv` to access the trigger's arguments"),
             SemaError::MissingReturnType => Some("add a `returns` clause, like `returns int`"),
+            SemaError::MissingLanguage { .. } => {
+                Some("add a `language` clause, like `language sql`")
+            }
             SemaError::WholeRowConflictTarget => Some("list the columns of a unique index instead"),
             SemaError::MissingConflictTarget { key: None, .. } => {
                 Some("specify a conflict target, like `on conflict (column_name)`")
@@ -4401,6 +4407,7 @@ impl fmt::Display for ErrorMessage<'_> {
     fn fmt(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {
         let n = |name| self.names.resolve(name);
         match *self.error {
+            SemaError::MissingLanguage { kind } => write!(f, "{kind} is missing a language"),
             SemaError::DependentPrivileges { role, .. } => write!(f, "cannot revoke the privilege from `{}` because it was passed on", n(role)),
             SemaError::CastDependents { source, target } => write!(f, "cannot drop cast from `{}` to `{}` because other objects depend on it", self.ty(source), self.ty(target)),
             SemaError::DropAttributeWithDependents { attribute, ty, .. } => write!(f, "cannot drop attribute `{}.{}` because other objects depend on it", n(ty), n(attribute)),

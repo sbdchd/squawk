@@ -17705,6 +17705,12 @@ impl Lowerer {
         {
             self.check_trigger_function_args(id, &param_list);
         }
+        self.check_routine_language(
+            RoutineKind::Function,
+            &path,
+            create_function.option_list().as_ref(),
+            create_function.body().as_ref(),
+        );
         self.lower_routine_body(
             id,
             refs,
@@ -17712,6 +17718,23 @@ impl Lowerer {
             create_function.body(),
             create_function.sql_body(),
         );
+    }
+
+    fn check_routine_language(
+        &mut self,
+        kind: RoutineKind,
+        path: &ast::Path,
+        options: Option<&ast::FuncOptionList>,
+        body: Option<&ast::RoutineBody>,
+    ) {
+        let has_language = options.is_some_and(|options| {
+            options
+                .options()
+                .any(|option| matches!(option, ast::FuncOption::LanguageFuncOption(_)))
+        });
+        if !has_language && body.is_none() {
+            self.push_error(path.syntax(), SemaError::MissingLanguage { kind });
+        }
     }
 
     fn check_trigger_function_args(&mut self, id: FunctionId, param_list: &ast::ParamList) {
@@ -17770,6 +17793,12 @@ impl Lowerer {
         ) else {
             return;
         };
+        self.check_routine_language(
+            RoutineKind::Procedure,
+            &path,
+            create_procedure.option_list().as_ref(),
+            create_procedure.body().as_ref(),
+        );
         self.lower_routine_body(
             id,
             refs,

@@ -2383,3 +2383,33 @@ create procedure p()
       ╰ help: add a `returns` clause, like `returns int`
     ");
 }
+
+#[test]
+fn create_routine_missing_language() {
+    assert_snapshot!(check("
+create function f() returns int
+  as 'select 1';
+create procedure p()
+  as 'select 1';
+
+create function g() returns int
+  return 1;
+create procedure q()
+  begin atomic
+    select 1;
+  end;
+"), @"
+    error: function is missing a language
+      ╭▸ 
+    2 │ create function f() returns int
+      │                 ━
+      │
+      ╰ help: add a `language` clause, like `language sql`
+    error: procedure is missing a language
+      ╭▸ 
+    4 │ create procedure p()
+      │                  ━
+      │
+      ╰ help: add a `language` clause, like `language sql`
+    ");
+}
