@@ -1376,6 +1376,9 @@ pub(crate) enum SemaError {
         from: TyName,
         to: TyName,
     },
+    ReplaceProcedureOutputParams {
+        procedure: Name,
+    },
     UniqueMissingPartitionColumn {
         kind: UniqueKind,
         table: Name,
@@ -2543,7 +2546,8 @@ impl SemaError {
             | SemaError::ReplaceFunctionRowType { .. }
             | SemaError::ReplaceFunctionParamName { .. }
             | SemaError::ReplaceFunctionRemovesDefaults { .. }
-            | SemaError::ReplaceFunctionDefaultType { .. } => {
+            | SemaError::ReplaceFunctionDefaultType { .. }
+            | SemaError::ReplaceProcedureOutputParams { .. } => {
                 DiagnosticKind::IncompatibleReplacement
             }
             SemaError::UniqueMissingPartitionColumn { .. }
@@ -3527,6 +3531,9 @@ impl SemaError {
             | SemaError::ReplaceFunctionRemovesDefaults { .. }
             | SemaError::ReplaceFunctionDefaultType { .. } => {
                 Some("drop the existing function first, then create it again")
+            }
+            SemaError::ReplaceProcedureOutputParams { .. } => {
+                Some("drop the existing procedure first, then create it again")
             }
             SemaError::ViewColumnRenamed { rename: None, .. } => {
                 Some("rename the view column with `alter view ... rename column` first")
@@ -5225,6 +5232,11 @@ impl fmt::Display for ErrorMessage<'_> {
                 n(function),
                 self.ty(from),
                 self.ty(to)
+            ),
+            SemaError::ReplaceProcedureOutputParams { procedure } => write!(
+                f,
+                "cannot change whether procedure `{}` has output parameters",
+                n(procedure)
             ),
             SemaError::ReplaceFunctionRemovesDefaults { function } => write!(
                 f,

@@ -2479,3 +2479,35 @@ create or replace function h(x numeric default 1.5) returns int
       ╰ help: drop the existing function first, then create it again
     ");
 }
+
+#[test]
+fn replace_procedure_output_params() {
+    assert_snapshot!(check("
+create procedure p(x int)
+  language sql
+  as 'select 1';
+create or replace procedure p(inout x int)
+  language sql
+  as 'select 1';
+
+create procedure q(inout x int)
+  language sql
+  as 'select 1';
+create or replace procedure q(x int)
+  language sql
+  as 'select 1';
+"), @"
+    error: cannot change whether procedure `p` has output parameters
+      ╭▸ 
+    5 │ create or replace procedure p(inout x int)
+      │                             ━
+      │
+      ╰ help: drop the existing procedure first, then create it again
+    error: cannot change whether procedure `q` has output parameters
+       ╭▸ 
+    12 │ create or replace procedure q(x int)
+       │                             ━
+       │
+       ╰ help: drop the existing procedure first, then create it again
+    ");
+}

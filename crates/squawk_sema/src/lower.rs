@@ -38412,9 +38412,12 @@ impl Lowerer {
                 ret_clause,
                 segment: &segment,
             };
-            if kind == FunctionKind::Function
-                && !self.check_function_replacement(existing, &replacement)
-            {
+            let accepted = match kind {
+                FunctionKind::Function => self.check_function_replacement(existing, &replacement),
+                FunctionKind::Procedure => self.check_procedure_replacement(existing, &replacement),
+                FunctionKind::Aggregate => true,
+            };
+            if !accepted {
                 rejected = true;
                 replaced = None;
             } else {
@@ -38523,6 +38526,31 @@ impl Lowerer {
             return false;
         }
         true
+    }
+
+    fn check_procedure_replacement(&mut self, existing: FunctionId, new: &Replacement) -> bool {
+        let Function {
+            name: procedure,
+            params: old_params,
+            ..
+        } = self.index.functions[existing];
+        if self.has_output_params(old_params) == self.has_output_params(new.params) {
+            return true;
+        }
+        self.push_error(
+            new.segment.syntax(),
+            SemaError::ReplaceProcedureOutputParams { procedure },
+        );
+        false
+    }
+
+    fn has_output_params(&self, params: IdxRange<Param>) -> bool {
+        params
+            .iter()
+            .any(|param| match self.index.params[param].mode {
+                ParamMode::Out | ParamMode::InOut => true,
+                ParamMode::In | ParamMode::Variadic => false,
+            })
     }
 
     fn changed_default_type(
