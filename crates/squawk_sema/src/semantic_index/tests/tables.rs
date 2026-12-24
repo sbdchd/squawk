@@ -1667,7 +1667,8 @@ fn reset_option_value() {
     assert_snapshot!(check("
 create table t (a int);
 create index i on t (a);
-create view v as select 1;
+create view v as
+  select 1;
 alter table t reset (fillfactor = 12);
 alter table t alter a reset (n_distinct = 1);
 alter index i reset (fillfactor = 12);
@@ -1677,27 +1678,46 @@ alter table t reset (fillfactor);
 "), @"
     error: `reset` options cannot have values
       ╭▸ 
-    5 │ alter table t reset (fillfactor = 12);
+    6 │ alter table t reset (fillfactor = 12);
       │                      ━━━━━━━━━━━━━━━
       │
       ╰ help: remove the value
     error: `reset` options cannot have values
       ╭▸ 
-    6 │ alter table t alter a reset (n_distinct = 1);
+    7 │ alter table t alter a reset (n_distinct = 1);
       │                              ━━━━━━━━━━━━━━
       │
       ╰ help: remove the value
     error: `reset` options cannot have values
       ╭▸ 
-    7 │ alter index i reset (fillfactor = 12);
+    8 │ alter index i reset (fillfactor = 12);
       │                      ━━━━━━━━━━━━━━━
       │
       ╰ help: remove the value
     error: `reset` options cannot have values
       ╭▸ 
-    8 │ alter view v reset (security_barrier = true);
+    9 │ alter view v reset (security_barrier = true);
       │                     ━━━━━━━━━━━━━━━━━━━━━━━
       │
       ╰ help: remove the value
+    ");
+}
+
+#[test]
+fn replica_identity_column_nullable() {
+    assert_snapshot!(check("
+create table t (a int not null, b int not null);
+create unique index i on t (a);
+alter table t replica identity using index i;
+alter table t alter a drop not null;
+
+alter table t alter b drop not null;
+alter table t replica identity default;
+alter table t alter a drop not null;
+"), @"
+    error: cannot drop `not null` from column `a` because replica identity index `i` uses it
+      ╭▸ 
+    5 │ alter table t alter a drop not null;
+      ╰╴                      ━━━━━━━━━━━━━
     ");
 }

@@ -237,6 +237,7 @@ impl Lowerer {
             partition_key_types: FxHashMap::default(),
             index_column_classes: FxHashMap::default(),
             whole_row_checks: FxHashSet::default(),
+            replica_identity_indexes: FxHashMap::default(),
             next_column_expr: 0,
             dropped: Dropped::default(),
             builtin_types,
@@ -682,6 +683,7 @@ pub(crate) struct Lowerer {
     partition_key_types: FxHashMap<TableId, SmallVec<[BoundKeyType; 2]>>,
     index_column_classes: FxHashMap<IndexId, SmallVec<[IndexColumnClass; 2]>>,
     whole_row_checks: FxHashSet<ConstraintId>,
+    replica_identity_indexes: FxHashMap<TableId, IndexId>,
     next_column_expr: u32,
     dropped: Dropped,
     builtin_types: BuiltinTypes,
@@ -22489,16 +22491,22 @@ impl Lowerer {
                     match replica_identity.replica_identity_option() {
                         Some(ast::ReplicaIdentityOption::UsingIndexName(using)) => {
                             if let Some(path) = using.index_ref().and_then(|index| index.path_ref())
+                                && let Some(index) = self.lower_index_ref(&path, IfMissing::Error)
+                                && let Some(table) = table
                             {
-                                self.lower_index_ref(&path, IfMissing::Error);
+                                self.replica_identity_indexes.insert(table, index);
                             }
                         }
                         Some(
                             ast::ReplicaIdentityOption::ReplicaIdentityDefault(_)
                             | ast::ReplicaIdentityOption::ReplicaIdentityFull(_)
                             | ast::ReplicaIdentityOption::ReplicaIdentityNothing(_),
-                        )
-                        | None => {}
+                        ) => {
+                            if let Some(table) = table {
+                                self.replica_identity_indexes.remove(&table);
+                            }
+                        }
+                        None => {}
                     }
                     continue;
                 }
@@ -23156,10 +23164,21 @@ impl Lowerer {
                     self.add_not_null_constraint(table, column, set_not_null.syntax(), None);
                 }
             }
-            Some(ast::AlterColumnOption::DropNotNull(_)) => {
+            Some(ast::AlterColumnOption::DropNotNull(drop_not_null)) => {
                 let Some(table) = table else {
                     return;
                 };
+                if let Some(&index) = self.replica_identity_indexes.get(&table)
+                    && !self.dropped.indexes.contains(&index)
+                    && self.index_key_contains(index, column)
+                {
+                    let error = SemaError::ReplicaIdentityNotNull {
+                        column,
+                        index: self.index.indexes[index].name,
+                    };
+                    self.push_error(drop_not_null.syntax(), error);
+                    return;
+                }
                 let kind = ConstraintKind::NotNull { column };
                 let constraint = self
                     .index

@@ -397,6 +397,10 @@ pub(crate) enum NumericOverflow {
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub(crate) enum SemaError {
+    ReplicaIdentityNotNull {
+        column: Name,
+        index: Name,
+    },
     ResetOptionValue,
     AlterColumnTypeTwice {
         column: Name,
@@ -2293,6 +2297,7 @@ impl SemaError {
 
     pub(crate) fn kind(&self) -> DiagnosticKind {
         match *self {
+            SemaError::ReplicaIdentityNotNull { .. } => DiagnosticKind::InvalidTableDefinition,
             SemaError::ResetOptionValue => DiagnosticKind::InvalidArgument,
             SemaError::AlterColumnTypeTwice { .. } => DiagnosticKind::FeatureNotSupported,
             SemaError::DropExpressionVirtual { .. } => DiagnosticKind::FeatureNotSupported,
@@ -4142,6 +4147,12 @@ impl fmt::Display for ErrorMessage<'_> {
     fn fmt(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {
         let n = |name| self.names.resolve(name);
         match *self.error {
+            SemaError::ReplicaIdentityNotNull { column, index } => write!(
+                f,
+                "cannot drop `not null` from column `{}` because replica identity index `{}` uses it",
+                n(column),
+                n(index)
+            ),
             SemaError::ResetOptionValue => f.write_str("`reset` options cannot have values"),
             SemaError::AlterColumnTypeTwice { column } => {
                 write!(f, "cannot change the type of column `{}` twice", n(column))
