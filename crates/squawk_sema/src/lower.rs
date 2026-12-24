@@ -787,6 +787,7 @@ enum ConstraintPass {
 struct ReservedConstraintName {
     name: Name,
     pass: ConstraintPass,
+    ptr: InIrFile<SyntaxNodePtr>,
 }
 
 #[derive(Clone, Copy, Default, PartialEq, Eq)]
@@ -13090,9 +13091,10 @@ impl Lowerer {
             | ast::Constraint::GeneratedConstraint(_)
             | ast::Constraint::NullConstraint(_) => return,
         };
+        let ptr = self.ptr(name.syntax());
         let name = self.intern(&name.text());
         self.reserved_constraint_names
-            .push(ReservedConstraintName { name, pass });
+            .push(ReservedConstraintName { name, pass, ptr });
     }
 
     fn constraint_name_reserved(&self, name: &str, pass: ConstraintPass) -> bool {
@@ -28768,10 +28770,34 @@ impl Lowerer {
             label,
             |name| {
                 self.constraint_name_reserved(name, pass)
-                    || self.constraint_name_exists(schema, name)
+                    || (self.constraint_name_exists(schema, name)
+                        && self.later_reserved_constraint(name, pass).is_none())
             },
         );
+        if let Some(ptr) = self.later_reserved_constraint(&name, pass)
+            && self.constraint_name_exists(schema, &name)
+        {
+            let error = SemaError::DuplicateConstraint {
+                name: self.intern(&name),
+                owner: self.constraint_owner_name(owner),
+                domain: matches!(owner, ConstraintOwner::Domain(_)),
+            };
+            self.push_error_ptr(ptr, error);
+        }
         self.intern(&name)
+    }
+
+    fn later_reserved_constraint(
+        &self,
+        name: &str,
+        pass: ConstraintPass,
+    ) -> Option<InIrFile<SyntaxNodePtr>> {
+        self.reserved_constraint_names
+            .iter()
+            .find(|reserved| {
+                reserved.pass > pass && self.index.names.resolve(reserved.name) == name
+            })
+            .map(|reserved| reserved.ptr)
     }
 
     fn relation_name_exists(&self, schema: Name, name: &str) -> bool {

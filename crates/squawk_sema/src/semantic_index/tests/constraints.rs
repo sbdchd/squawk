@@ -1418,24 +1418,70 @@ create table w (a int2[] references v (k));
 #[test]
 fn without_overlaps_scalar_column() {
     assert_snapshot!(check("
-create table t (a int4range, b int, primary key (b, a without overlaps));
-create table u (a int4range, b int, unique (b, a without overlaps));
+create table t (
+  a int4range,
+  b int,
+  primary key (b, a without overlaps)
+);
+create table u (
+  a int4range,
+  b int,
+  unique (b, a without overlaps)
+);
 
-create table v (a int4range, b int4range, primary key (b, a without overlaps));
+create table v (
+  a int4range,
+  b int4range,
+  primary key (b, a without overlaps)
+);
 create extension btree_gist;
-create table w (a int4range, b int, primary key (b, a without overlaps));
+create table w (
+  a int4range,
+  b int,
+  primary key (b, a without overlaps)
+);
 "), @"
     error: type `int4` has no default operator class for access method `gist`
       ╭▸ 
-    2 │ create table t (a int4range, b int, primary key (b, a without overlaps));
-      │                                     ━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━
+    5 │   primary key (b, a without overlaps)
+      │   ━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━
       │
       ╰ help: specify an operator class
     error: type `int4` has no default operator class for access method `gist`
+       ╭▸ 
+    10 │   unique (b, a without overlaps)
+       │   ━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━
+       │
+       ╰ help: specify an operator class
+    ");
+}
+
+#[test]
+fn generated_check_name_conflict() {
+    assert_snapshot!(check("
+create table t (a int, constraint t_a_check unique (a), check (a > 0));
+create table u (a int, check (a > 0), constraint u_a_check unique (a));
+create table v (a int not null, constraint v_a_not_null unique (a));
+create table w (a int, constraint w_a_check check (a > 0), constraint w_a_check unique (a));
+
+create table x (a int, constraint x_a_not_null unique (a), b int not null);
+create table y (a int, constraint y_a_check check (a > 1), check (a > 0));
+"), @"
+    error: constraint `t_a_check` on `t` already exists
       ╭▸ 
-    3 │ create table u (a int4range, b int, unique (b, a without overlaps));
-      │                                     ━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━
-      │
-      ╰ help: specify an operator class
+    2 │ create table t (a int, constraint t_a_check unique (a), check (a > 0));
+      ╰╴                                  ━━━━━━━━━
+    error: constraint `u_a_check` on `u` already exists
+      ╭▸ 
+    3 │ create table u (a int, check (a > 0), constraint u_a_check unique (a));
+      ╰╴                                                 ━━━━━━━━━
+    error: constraint `v_a_not_null` on `v` already exists
+      ╭▸ 
+    4 │ create table v (a int not null, constraint v_a_not_null unique (a));
+      ╰╴                                           ━━━━━━━━━━━━
+    error: constraint `w_a_check` on `w` already exists
+      ╭▸ 
+    5 │ create table w (a int, constraint w_a_check check (a > 0), constraint w_a_check unique (a));
+      ╰╴                                                                      ━━━━━━━━━
     ");
 }
