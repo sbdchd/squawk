@@ -304,3 +304,37 @@ create index j on u ((1));
 create view v as select 1;
 "), @"no diagnostics");
 }
+
+#[test]
+fn alter_domain_used_inside_container() {
+    assert_snapshot!(check("
+create domain d as int;
+create table t (a d[]);
+alter domain d add check (value > 0);
+alter domain d set not null;
+create type c as (
+  x d
+);
+create table u (a c);
+create domain e as d;
+alter domain e add check (value > 0);
+
+alter domain d add check (value > 0) not valid;
+create domain f as int;
+create table v (a f);
+alter domain f add check (value > 0);
+"), @"
+    error: cannot alter type `d` because column `t.a` uses it
+      ╭▸ 
+    4 │ alter domain d add check (value > 0);
+      │                    ━━━━━━━━━━━━━━━━━
+      │
+      ╰ note: values of the domain stored inside another type cannot be checked
+    error: cannot alter type `d` because column `t.a` uses it
+      ╭▸ 
+    5 │ alter domain d set not null;
+      │ ━━━━━━━━━━━━━━━━━━━━━━━━━━━━
+      │
+      ╰ note: values of the domain stored inside another type cannot be checked
+    ");
+}

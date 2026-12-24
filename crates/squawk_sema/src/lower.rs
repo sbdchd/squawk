@@ -814,6 +814,11 @@ struct PolymorphicBodyOperator {
     right: Option<ArgType>,
 }
 
+struct TypeUser {
+    table: TableId,
+    column: Name,
+}
+
 #[derive(Clone, Copy)]
 struct SqlBodyColumn {
     function: FunctionId,
@@ -16967,6 +16972,12 @@ impl Lowerer {
         match alter_domain.action() {
             Some(ast::AlterDomainAction::AddConstraint(add_constraint)) => {
                 if let Some(constraint) = add_constraint.constraint() {
+                    if let Some(domain) = domain
+                        && !constraint.is_not_valid()
+                        && self.report_domain_in_container(domain, constraint.syntax())
+                    {
+                        return;
+                    }
                     self.lower_domain_constraint(domain, &constraint);
                 }
             }
@@ -17001,7 +17012,9 @@ impl Lowerer {
                 }
             }
             Some(ast::AlterDomainAction::SetNotNull(_)) => {
-                if let Some(domain) = domain {
+                if let Some(domain) = domain
+                    && !self.report_domain_in_container(domain, node)
+                {
                     self.add_domain_not_null_constraint(domain, node, None);
                 }
             }
@@ -17029,6 +17042,80 @@ impl Lowerer {
                 }
             }
             None => {}
+        }
+    }
+
+    fn report_domain_in_container(&mut self, domain: TypeId, node: &SyntaxNode) -> bool {
+        let Some(user) = self.stored_column_using(Ty::Type(domain), true) else {
+            return false;
+        };
+        let error = SemaError::TypeInContainerColumn {
+            ty: self.index.types[domain].name,
+            table: self.index.tables[user.table].name,
+            column: user.column,
+        };
+        self.push_error(node, error);
+        true
+    }
+
+    fn stored_column_using(&self, target: Ty, only_in_container: bool) -> Option<TypeUser> {
+        self.index.tables.local_ids().find_map(|table| {
+            let Table { kind, columns, .. } = self.index.tables[table];
+            if !matches!(kind, TableKind::Table | TableKind::MaterializedView)
+                || self.is_dropped(Object::Table(table))
+            {
+                return None;
+            }
+            columns.range.iter().find_map(|column| {
+                let column = &self.index.columns[column];
+                let ty = column.ty?;
+                self.type_uses(ty, target, !only_in_container, 0)
+                    .then_some(TypeUser {
+                        table,
+                        column: column.name?,
+                    })
+            })
+        })
+    }
+
+    fn type_uses(&self, ty: Ty, target: Ty, in_container: bool, depth: usize) -> bool {
+        if depth > 32 {
+            return false;
+        }
+        if in_container && ty == target {
+            return true;
+        }
+        let inner =
+            |ty: Ty, in_container: bool| self.type_uses(ty, target, in_container, depth + 1);
+        let columns_use = |columns: Option<Columns>| {
+            columns.is_some_and(|columns| {
+                columns
+                    .range
+                    .iter()
+                    .filter_map(|column| self.index.columns[column].ty)
+                    .any(|ty| inner(ty, true))
+            })
+        };
+        match ty {
+            Ty::Array(ElementTy::Type(element)) => inner(Ty::Type(element), true),
+            Ty::Array(ElementTy::Table(element)) => inner(Ty::Table(element), true),
+            Ty::Array(ElementTy::Cte(_)) | Ty::Cte(_) => false,
+            Ty::Table(table) => columns_use(Some(self.index.tables[table].columns)),
+            Ty::Type(id) => {
+                let Type {
+                    kind,
+                    base,
+                    columns,
+                    subtype,
+                    ..
+                } = self.index.types[id];
+                match kind {
+                    TypeKind::Domain => base.is_some_and(|base| inner(base, in_container)),
+                    TypeKind::Range => subtype.is_some_and(|subtype| inner(subtype, true)),
+                    TypeKind::Type => columns_use(columns),
+                    TypeKind::Shell | TypeKind::Enum | TypeKind::Multirange => false,
+                }
+            }
         }
     }
 

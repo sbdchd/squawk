@@ -423,6 +423,11 @@ pub(crate) enum SemaError {
     ArrayTypeAlter {
         element: Name,
     },
+    TypeInContainerColumn {
+        ty: Name,
+        table: Name,
+        column: Name,
+    },
     BuiltinObjectDrop {
         object: ObjectKind,
         name: Name,
@@ -2564,6 +2569,7 @@ impl SemaError {
             SemaError::ExtensionMemberDrop { .. } => DiagnosticKind::DependentObjectsStillExist,
             SemaError::ArrayTypeDrop { .. } => DiagnosticKind::DependentObjectsStillExist,
             SemaError::ArrayTypeAlter { .. } => DiagnosticKind::WrongTypeKind,
+            SemaError::TypeInContainerColumn { .. } => DiagnosticKind::FeatureNotSupported,
             SemaError::BuiltinObjectDrop { .. } => DiagnosticKind::RequiredBySystem,
             SemaError::PolicyRecursion { .. } => DiagnosticKind::InvalidTableDefinition,
             SemaError::RuleRecursion { .. } => DiagnosticKind::InvalidTableDefinition,
@@ -3828,6 +3834,9 @@ impl SemaError {
                 "it is dropped together with type `{}`",
                 names.resolve(element)
             )),
+            SemaError::TypeInContainerColumn { .. } => {
+                Cow::Borrowed("values of the domain stored inside another type cannot be checked")
+            }
             SemaError::ArrayTypeAlter { element } => Cow::Owned(format!(
                 "altering type `{}` alters its array type too",
                 names.resolve(element)
@@ -4600,6 +4609,7 @@ impl fmt::Display for ErrorMessage<'_> {
             ),
             SemaError::ArrayTypeDrop { element } => write!(f, "cannot drop array type `{}[]`", n(element)),
             SemaError::ArrayTypeAlter { element } => write!(f, "cannot alter array type `{}[]`", n(element)),
+            SemaError::TypeInContainerColumn { ty, table, column } => write!(f, "cannot alter type `{}` because column `{}.{}` uses it", n(ty), n(table), n(column)),
             SemaError::BuiltinObjectDrop { object, name } => write!(f, "cannot drop built-in {object} `{}`", n(name)),
             SemaError::PolicyRecursion { table } => write!(f, "infinite recursion in policies on `{}`", n(table)),
             SemaError::RuleRecursion { table } => write!(f, "infinite recursion in rules on `{}`", n(table)),
