@@ -431,6 +431,12 @@ impl std::fmt::Display for TextSearchKind {
     }
 }
 
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub(crate) struct UserMapping {
+    pub(crate) server: ServerId,
+    pub(crate) role: Name,
+}
+
 #[derive(Debug)]
 pub struct TextSearch {
     pub kind: TextSearchKind,

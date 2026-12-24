@@ -82,7 +82,8 @@ use crate::{
         Subscript, Subscription, SubscriptionId, Substitution, SystemColumn, Table, TableId,
         TableKind, Tablespace, TablespaceId, TextSearch, TextSearchId, TextSearchKind, Transaction,
         TransactionId, Transform, TransformId, TransformKey, Trigger, TriggerId, TriggerLevel, Ty,
-        Type, TypeCategory, TypeId, TypeKind, TypeModifier, Window, WindowClauses, WindowId,
+        Type, TypeCategory, TypeId, TypeKind, TypeModifier, UserMapping, Window, WindowClauses,
+        WindowId,
     },
     sema_error::{
         AlteredType, AmbiguousCandidates, ArgKeyword, ArgLabel, AssignmentCast, AssignmentKind,
@@ -98,8 +99,8 @@ use crate::{
         ReadOnlyVolatility, RowParens, SemaError, SetReturningConstruct, Similar, SimilarColumn,
         SimilarType, TransactionStatement, TriggerFunctionKind, TruncateCascade,
         TsvectorTriggerColumn, TyName, TypeDependentFailure, TypeDependentName, TypeUserName,
-        UniqueKind, UnsupportedRuleKind, ViewColumnRename, ViewNotUpdatable, WindowClause,
-        WriteStatement,
+        UniqueKind, UnsupportedRuleKind, UserMappingState, ViewColumnRename, ViewNotUpdatable,
+        WindowClause, WriteStatement,
     },
     semantic_index::{ColumnsVersion, IndexData, NameVersion, ObjectName, ObjectNameVersion},
 };
@@ -245,6 +246,7 @@ impl Lowerer {
             row_type_deps: vec![],
             publications: Publications::default(),
             wrapper_handlers: FxHashMap::default(),
+            user_mappings: vec![],
             stmt_kind: StmtKind::Utility,
             view_bases: FxHashMap::default(),
             view_base_columns: FxHashMap::default(),
@@ -713,6 +715,7 @@ pub(crate) struct Lowerer {
     row_type_deps: Vec<RowTypeDep>,
     publications: Publications,
     wrapper_handlers: FxHashMap<ForeignDataWrapperId, bool>,
+    user_mappings: Vec<UserMapping>,
     stmt_kind: StmtKind,
     view_bases: FxHashMap<TableId, TableId>,
     view_base_columns: FxHashMap<TableId, SmallVec<[Option<Name>; 4]>>,
@@ -4254,6 +4257,7 @@ impl Lowerer {
                     }
                 }
                 Undo::Publications(publications) => self.publications = *publications,
+                Undo::UserMappings(user_mappings) => self.user_mappings = user_mappings,
                 Undo::WrapperHandler { wrapper, previous } => match previous {
                     Some(previous) => {
                         self.wrapper_handlers.insert(wrapper, previous);
@@ -7604,11 +7608,22 @@ impl Lowerer {
         {
             self.lower_grantee_role_ref(&role_ref);
         }
-        if let Some(server_ref) = create_user_mapping
+        let server = create_user_mapping
             .server_clause()
             .and_then(|clause| clause.server_ref())
+            .and_then(|server_ref| self.lower_server_ref(&server_ref, IfMissing::Error));
+        let Some(mapping) = self.user_mapping(server, create_user_mapping.user_mapping_role())
+        else {
+            return;
+        };
+        if !self.user_mappings.contains(&mapping) {
+            self.txn
+                .on_rollback(Undo::UserMappings(self.user_mappings.clone()));
+            self.user_mappings.push(mapping);
+        } else if create_user_mapping.if_not_exists().is_none()
+            && let Some(role) = create_user_mapping.user_mapping_role()
         {
-            self.lower_server_ref(&server_ref, IfMissing::Error);
+            self.report_user_mapping(role.syntax(), mapping, UserMappingState::Exists);
         }
     }
 
@@ -7619,11 +7634,15 @@ impl Lowerer {
         {
             self.lower_grantee_role_ref(&role_ref);
         }
-        if let Some(server_ref) = alter_user_mapping
+        let server = alter_user_mapping
             .server_clause()
             .and_then(|clause| clause.server_ref())
+            .and_then(|server_ref| self.lower_server_ref(&server_ref, IfMissing::Error));
+        if let Some(mapping) = self.user_mapping(server, alter_user_mapping.user_mapping_role())
+            && !self.user_mappings.contains(&mapping)
+            && let Some(role) = alter_user_mapping.user_mapping_role()
         {
-            self.lower_server_ref(&server_ref, IfMissing::Error);
+            self.report_user_mapping(role.syntax(), mapping, UserMappingState::Missing);
         }
     }
 
@@ -7635,12 +7654,67 @@ impl Lowerer {
         {
             self.lower_grantee_role_ref_or(&role_ref, if_missing);
         }
-        if let Some(server_ref) = drop_user_mapping
+        let server = drop_user_mapping
             .server_clause()
             .and_then(|clause| clause.server_ref())
+            .and_then(|server_ref| self.lower_server_ref(&server_ref, if_missing));
+        let Some(mapping) = self.user_mapping(server, drop_user_mapping.user_mapping_role()) else {
+            return;
+        };
+        if self.user_mappings.contains(&mapping) {
+            self.txn
+                .on_rollback(Undo::UserMappings(self.user_mappings.clone()));
+            self.user_mappings.retain(|existing| *existing != mapping);
+        } else if drop_user_mapping.if_exists().is_none()
+            && let Some(role) = drop_user_mapping.user_mapping_role()
         {
-            self.lower_server_ref(&server_ref, if_missing);
+            self.report_user_mapping(role.syntax(), mapping, UserMappingState::Missing);
         }
+    }
+
+    fn user_mapping(
+        &mut self,
+        server: Option<ServerId>,
+        role: Option<ast::UserMappingRole>,
+    ) -> Option<UserMapping> {
+        let mut server = Object::Server(server?);
+        while let Some(&previous) = self.dependencies.moved_from(server).first() {
+            server = previous;
+        }
+        let Object::Server(server) = server else {
+            return None;
+        };
+        let role = role?;
+        let role = match role
+            .role_ref()
+            .and_then(|role_ref| role_ref.role_ref_value())
+        {
+            Some(ast::RoleRefValue::RoleNameRef(name_ref)) => self.intern(&name_ref.text()),
+            Some(
+                ast::RoleRefValue::RoleRefCurrentRole(_) | ast::RoleRefValue::RoleRefCurrentUser(_),
+            ) => self.current_user()?,
+            Some(ast::RoleRefValue::RoleRefSessionUser(_)) => self.identity.current.session_user?,
+            None if role.user_token().is_some() => self.current_user()?,
+            None => return None,
+        };
+        Some(UserMapping { server, role })
+    }
+
+    fn report_user_mapping(
+        &mut self,
+        node: &SyntaxNode,
+        mapping: UserMapping,
+        state: UserMappingState,
+    ) {
+        let Object::Server(server) = self.latest_object(Object::Server(mapping.server)) else {
+            return;
+        };
+        let error = SemaError::UserMappingState {
+            role: mapping.role,
+            server: self.index.servers[server].name,
+            state,
+        };
+        self.push_error(node, error);
     }
 
     fn lower_create_operator_family(&mut self, create_family: &ast::CreateOperatorFamily) {

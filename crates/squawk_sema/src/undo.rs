@@ -15,7 +15,7 @@ use crate::ir::{
     OperatorId, PolicyId, PublicationId, ReplicaIdentity, RoleId, RuleEnabled, RuleId, SavepointId,
     SchemaId, SequenceOwner, ServerId, StatisticsId, Subscript, SubscriptResults, SubscriptionId,
     TableId, TablespaceId, TextSearchId, TransactionId, TransformId, TransformKey, TriggerId, Type,
-    TypeId,
+    TypeId, UserMapping,
 };
 use crate::partition_bound::PartitionKey;
 use crate::publications::Publications;
@@ -231,6 +231,7 @@ pub(crate) enum Undo {
         identity: Option<ReplicaIdentity>,
     },
     Publications(Box<Publications>),
+    UserMappings(Vec<UserMapping>),
     WrapperHandler {
         wrapper: ForeignDataWrapperId,
         previous: Option<bool>,

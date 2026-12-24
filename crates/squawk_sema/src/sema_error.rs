@@ -400,6 +400,11 @@ pub(crate) enum NumericOverflow {
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub(crate) enum SemaError {
     MissingTextSearchTemplate,
+    UserMappingState {
+        role: Name,
+        server: Name,
+        state: UserMappingState,
+    },
     ForeignTableWithoutHandler {
         table: Name,
         wrapper: Name,
@@ -2094,6 +2099,12 @@ pub(crate) enum PublishedAction {
 }
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub(crate) enum UserMappingState {
+    Exists,
+    Missing,
+}
+
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub(crate) enum PartitionedPublicationOption {
     ColumnList,
     Where,
@@ -2642,6 +2653,14 @@ impl SemaError {
 
     pub(crate) fn kind(&self) -> DiagnosticKind {
         match *self {
+            SemaError::UserMappingState {
+                state: UserMappingState::Exists,
+                ..
+            } => DiagnosticKind::DuplicateServer,
+            SemaError::UserMappingState {
+                state: UserMappingState::Missing,
+                ..
+            } => DiagnosticKind::UnresolvedServer,
             SemaError::ForeignTableWithoutHandler { .. } => DiagnosticKind::FeatureNotSupported,
             SemaError::MissingTextSearchTemplate => DiagnosticKind::InvalidArgument,
             SemaError::DependentPrivileges { .. } => DiagnosticKind::DependentObjectsStillExist,
@@ -4811,6 +4830,22 @@ impl fmt::Display for ErrorMessage<'_> {
                 n(table),
                 n(wrapper)
             ),
+            SemaError::UserMappingState {
+                role,
+                server,
+                state,
+            } => {
+                let state = match state {
+                    UserMappingState::Exists => "already exists",
+                    UserMappingState::Missing => "does not exist",
+                };
+                write!(
+                    f,
+                    "user mapping for `{}` {state} for server `{}`",
+                    n(role),
+                    n(server)
+                )
+            }
             SemaError::UnknownTextSearchParameter { kind, name } => {
                 write!(f, "unknown {kind} parameter `{}`", n(name))
             }

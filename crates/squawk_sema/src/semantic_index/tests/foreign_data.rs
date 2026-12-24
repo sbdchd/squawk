@@ -523,3 +523,45 @@ select * from t;
        ╰╴                  ━
     ");
 }
+
+#[test]
+fn user_mapping_state() {
+    assert_snapshot!(check("
+create foreign data wrapper w;
+create server s foreign data wrapper w;
+drop user mapping for public server s;
+create user mapping for public server s;
+create user mapping for public server s;
+alter user mapping for current_user
+  server s
+  options (
+    add a '1'
+  );
+alter server s rename to t;
+create role r;
+alter user mapping for r
+  server t
+  options (
+    add a '1'
+  );
+
+create user mapping if not exists for public server t;
+drop user mapping if exists for current_user server t;
+create user mapping for current_user server t;
+drop user mapping for user server t;
+drop user mapping for public server t;
+"), @"
+    error: user mapping for `public` does not exist for server `s`
+      ╭▸ 
+    4 │ drop user mapping for public server s;
+      ╰╴                      ━━━━━━
+    error: user mapping for `public` already exists for server `s`
+      ╭▸ 
+    6 │ create user mapping for public server s;
+      ╰╴                        ━━━━━━
+    error: user mapping for `r` does not exist for server `t`
+       ╭▸ 
+    14 │ alter user mapping for r
+       ╰╴                       ━
+    ");
+}
