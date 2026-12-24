@@ -23571,6 +23571,18 @@ impl Lowerer {
                     } else {
                         ty
                     };
+                    if let Some(ty) = ty
+                        && let Ty::Type(id) = ty
+                        && self.index.types[id].category == Some(TypeCategory::Pseudo)
+                    {
+                        let name = self.intern(&index_expr_column_name(Some(expr.clone())).text());
+                        let error = SemaError::PseudoTypeColumn {
+                            name,
+                            ty: self.index.ty_name(ty),
+                        };
+                        self.push_error(expr.syntax(), error);
+                        continue;
+                    }
                     if is_key
                         && op_class.is_none()
                         && let Some(ty) = ty

@@ -844,3 +844,20 @@ create index on t (('x'::text));
       ╰ help: specify an operator class
     ");
 }
+
+#[test]
+fn index_pseudo_type_expression() {
+    assert_snapshot!(check("
+create table t (a int, b int);
+create index on t ((row(a, b)));
+
+create index on t ((row(a, b)::text));
+"), @"
+    error: column `row` cannot have pseudo-type `record`
+      ╭▸ 
+    3 │ create index on t ((row(a, b)));
+      │                    ━━━━━━━━━━━
+      │
+      ╰ note: pseudo-types can only be used for function arguments and return types
+    ");
+}
