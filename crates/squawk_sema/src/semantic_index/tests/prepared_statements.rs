@@ -210,3 +210,44 @@ prepare p12 as
        ╰ note: `$1` is used as both `text` and `int4`
     ");
 }
+
+#[test]
+fn create_table_as_execute_non_select() {
+    assert_snapshot!(check("
+create table t (a int);
+prepare p as
+  delete from t;
+create table x as
+  execute p;
+prepare q as
+  insert into t values (1) returning a;
+create table y as
+  execute q;
+prepare r as
+  select 1 as a into z;
+create table w as
+  execute r;
+
+prepare s as
+  values (1);
+create table v as
+  execute s;
+prepare u as
+  table t;
+create table u2 as
+  execute u;
+"), @"
+    error: prepared statement `p` is not a `select`
+      ╭▸ 
+    6 │   execute p;
+      ╰╴  ━━━━━━━━━
+    error: prepared statement `q` is not a `select`
+       ╭▸ 
+    10 │   execute q;
+       ╰╴  ━━━━━━━━━
+    error: prepared statement `r` is not a `select`
+       ╭▸ 
+    14 │   execute r;
+       ╰╴  ━━━━━━━━━
+    ");
+}

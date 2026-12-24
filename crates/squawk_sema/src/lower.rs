@@ -221,6 +221,7 @@ impl Lowerer {
             prepared_states: FxHashMap::default(),
             pending_set_config: smallvec![],
             prepared_select_into: FxHashMap::default(),
+            prepared_non_select: FxHashSet::default(),
             object_owners: FxHashMap::default(),
             policy_roles: FxHashMap::default(),
             generated_column_deps: vec![],
@@ -665,6 +666,7 @@ pub(crate) struct Lowerer {
     prepared_states: FxHashMap<Name, PreparedState>,
     pending_set_config: SmallVec<[ast::CallExpr; 1]>,
     prepared_select_into: FxHashMap<PreparedStatementId, ast::SelectInto>,
+    prepared_non_select: FxHashSet<PreparedStatementId>,
     object_owners: FxHashMap<Object, Name>,
     policy_roles: FxHashMap<PolicyId, SmallVec<[Name; 2]>>,
     generated_column_deps: Vec<GeneratedColumnDep>,
@@ -5602,6 +5604,15 @@ impl Lowerer {
         };
         if let Some(select) = select_into {
             self.prepared_select_into.insert(id, select);
+        }
+        if let Some(
+            ast::PreparableStmt::Delete(_)
+            | ast::PreparableStmt::Insert(_)
+            | ast::PreparableStmt::Merge(_)
+            | ast::PreparableStmt::Update(_),
+        ) = prepare.stmt()
+        {
+            self.prepared_non_select.insert(id);
         }
         self.index
             .set_column_owner(columns.range, ColumnOwner::PreparedStatement(id));
@@ -14151,7 +14162,17 @@ impl Lowerer {
                 self.index.queries[query].columns
             }
             ast::CreateTableAsQuery::Execute(execute) => match self.lower_execute(&execute) {
-                Some(prepared) => self.index.prepared_statements[prepared].columns,
+                Some(prepared) => {
+                    if self.prepared_non_select.contains(&prepared)
+                        || self.prepared_select_into.contains_key(&prepared)
+                    {
+                        let error = SemaError::PreparedStatementNotSelect {
+                            name: self.index.prepared_statements[prepared].name,
+                        };
+                        self.push_error(execute.syntax(), error);
+                    }
+                    self.index.prepared_statements[prepared].columns
+                }
                 None => self.unknown_columns(),
             },
         }

@@ -1211,6 +1211,9 @@ pub(crate) enum SemaError {
         table: Name,
     },
     IndexOnSystemColumn,
+    PreparedStatementNotSelect {
+        name: Name,
+    },
     TooManyStatisticsColumns {
         found: usize,
     },
@@ -2488,6 +2491,7 @@ impl SemaError {
             | SemaError::SubqueryColumnCount { .. } => DiagnosticKind::ColumnCountMismatch,
             SemaError::MissingShellType => DiagnosticKind::MissingShellType,
             SemaError::WrongRelationKind { .. }
+            | SemaError::PreparedStatementNotSelect { .. }
             | SemaError::CompositeTypeAlteredAsTable { .. }
             | SemaError::CannotCopy { .. }
             | SemaError::TruncateOnlyPartitioned { .. }
@@ -4967,6 +4971,9 @@ impl fmt::Display for ErrorMessage<'_> {
                 n(parent)
             ),
             SemaError::IndexOnSystemColumn => f.write_str("cannot index system columns"),
+            SemaError::PreparedStatementNotSelect { name } => {
+                write!(f, "prepared statement `{}` is not a `select`", n(name))
+            }
             SemaError::TooManyStatisticsColumns { .. } => {
                 f.write_str("too many columns in statistics")
             }
