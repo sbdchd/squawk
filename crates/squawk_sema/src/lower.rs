@@ -22871,10 +22871,22 @@ impl Lowerer {
             }
         }
 
+        let mut retyped: SmallVec<[Name; 2]> = SmallVec::new();
         for action in actions.clone() {
             if let ast::AlterTableAction::AlterColumn(alter_column) = action
                 && alter_column.is_set_type()
             {
+                if let Some(column_ref) = alter_column.column_name_ref() {
+                    let column = self.intern(&column_ref.text());
+                    if retyped.contains(&column) {
+                        self.push_error(
+                            column_ref.syntax(),
+                            SemaError::AlterColumnTypeTwice { column },
+                        );
+                        continue;
+                    }
+                    retyped.push(column);
+                }
                 self.lower_alter_column(table, original, &alter_column, node);
             }
         }

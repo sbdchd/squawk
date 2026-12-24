@@ -397,6 +397,9 @@ pub(crate) enum NumericOverflow {
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub(crate) enum SemaError {
+    AlterColumnTypeTwice {
+        column: Name,
+    },
     DropExpressionVirtual {
         column: Name,
     },
@@ -2289,6 +2292,7 @@ impl SemaError {
 
     pub(crate) fn kind(&self) -> DiagnosticKind {
         match *self {
+            SemaError::AlterColumnTypeTwice { .. } => DiagnosticKind::FeatureNotSupported,
             SemaError::DropExpressionVirtual { .. } => DiagnosticKind::FeatureNotSupported,
             SemaError::GeneratedColumnTypeUsing { .. } => DiagnosticKind::InvalidTableDefinition,
             SemaError::CannotChangeDatabase => DiagnosticKind::CannotChangeDatabase,
@@ -4135,6 +4139,9 @@ impl fmt::Display for ErrorMessage<'_> {
     fn fmt(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {
         let n = |name| self.names.resolve(name);
         match *self.error {
+            SemaError::AlterColumnTypeTwice { column } => {
+                write!(f, "cannot change the type of column `{}` twice", n(column))
+            }
             SemaError::DropExpressionVirtual { column } => write!(
                 f,
                 "cannot drop the expression of virtual generated column `{}`",

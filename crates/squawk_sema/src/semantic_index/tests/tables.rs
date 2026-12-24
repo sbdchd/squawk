@@ -1621,16 +1621,40 @@ alter table u alter a type bigint using a;
 #[test]
 fn drop_expression_virtual_column() {
     assert_snapshot!(check("
-create table t (a int, b int generated always as (a) virtual, c int generated always as (a) stored);
+create table t (
+  a int,
+  b int generated always as (a) virtual,
+  c int generated always as (a) stored
+);
 alter table t alter b drop expression;
 
 alter table t alter c drop expression;
 "), @"
     error: cannot drop the expression of virtual generated column `b`
       ╭▸ 
-    3 │ alter table t alter b drop expression;
+    7 │ alter table t alter b drop expression;
       │                       ━━━━━━━━━━━━━━━
       │
       ╰ help: use `set expression` to change it, or drop the column
+    ");
+}
+
+#[test]
+fn alter_column_type_twice() {
+    assert_snapshot!(check("
+create table t (a int, b int);
+alter table t alter a type bigint, alter a type text;
+alter table t alter b type bigint, alter b type bigint;
+
+alter table t alter a type int, alter b type int;
+"), @"
+    error: cannot change the type of column `a` twice
+      ╭▸ 
+    3 │ alter table t alter a type bigint, alter a type text;
+      ╰╴                                         ━
+    error: cannot change the type of column `b` twice
+      ╭▸ 
+    4 │ alter table t alter b type bigint, alter b type bigint;
+      ╰╴                                         ━
     ");
 }
