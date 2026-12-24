@@ -90,10 +90,10 @@ use crate::{
         LockStrength, LockedSource, LockingConflict, LookupKind, MAX_STATISTICS_COLUMNS,
         MismatchSource, MissingOpField, MissingOpType, NumericOverflow, ObjectKind, OpCallee,
         OpClause, OpNeed, OpReplacement, OperandName, OrdinalityColumnDefListFix,
-        OutsideSearchPath, Quantifier, RowParens, SemaError, SetReturningConstruct, Similar,
-        SimilarColumn, SimilarType, TriggerFunctionKind, TruncateCascade, TyName,
-        TypeDependentFailure, TypeDependentName, UniqueKind, UnsupportedRuleKind, ViewColumnRename,
-        ViewNotUpdatable, WindowClause,
+        OutsideSearchPath, Quantifier, ReadOnlyVolatility, RowParens, SemaError,
+        SetReturningConstruct, Similar, SimilarColumn, SimilarType, TriggerFunctionKind,
+        TruncateCascade, TyName, TypeDependentFailure, TypeDependentName, UniqueKind,
+        UnsupportedRuleKind, ViewColumnRename, ViewNotUpdatable, WindowClause, WriteStatement,
     },
     semantic_index::{ColumnsVersion, IndexData, NameVersion, ObjectName, ObjectNameVersion},
 };
@@ -17905,6 +17905,7 @@ impl Lowerer {
         body: Option<ast::RoutineBody>,
         sql_body: Option<SqlBody>,
     ) {
+        let volatility = options.as_ref().and_then(read_only_volatility);
         let search_path = options
             .and_then(|options| self.lower_func_options(&options))
             .unwrap_or_else(|| self.search_path.current.clone());
@@ -17930,7 +17931,10 @@ impl Lowerer {
                                 ast::RoutineBodyStmt::ReturnStmt(return_stmt) => {
                                     this.lower_return_stmt(&return_stmt);
                                 }
-                                ast::RoutineBodyStmt::Stmt(stmt) => this.lower_stmt(&stmt),
+                                ast::RoutineBodyStmt::Stmt(stmt) => {
+                                    this.check_body_stmt(&stmt, volatility);
+                                    this.lower_stmt(&stmt);
+                                }
                             }
                         }
                     }
@@ -17943,7 +17947,7 @@ impl Lowerer {
             let errors = self.index.errors.checkpoint();
             let mut result = None;
             self.with_search_path(&search_path, range, |this| {
-                result = this.lower_sql_body(sql_body);
+                result = this.lower_sql_body(sql_body, volatility);
             });
             if !self.check_function_bodies.current {
                 self.index.errors.rollback(errors);
@@ -17981,7 +17985,35 @@ impl Lowerer {
         self.record_search_path(range.end());
     }
 
-    fn lower_sql_body(&mut self, sql: SqlBody) -> Option<Columns> {
+    fn check_body_stmt(&mut self, stmt: &ast::Stmt, volatility: Option<ReadOnlyVolatility>) {
+        let Some(volatility) = volatility else {
+            return;
+        };
+        let statement = if matches!(stmt, ast::Stmt::Insert(_)) {
+            WriteStatement::Insert
+        } else if matches!(stmt, ast::Stmt::Update(_)) {
+            WriteStatement::Update
+        } else if matches!(stmt, ast::Stmt::Delete(_)) {
+            WriteStatement::Delete
+        } else if matches!(stmt, ast::Stmt::Merge(_)) {
+            WriteStatement::Merge
+        } else {
+            return;
+        };
+        self.push_error(
+            stmt.syntax(),
+            SemaError::ReadOnlyFunctionWrite {
+                statement,
+                volatility,
+            },
+        );
+    }
+
+    fn lower_sql_body(
+        &mut self,
+        sql: SqlBody,
+        volatility: Option<ReadOnlyVolatility>,
+    ) -> Option<Columns> {
         let tree = sql.tree();
         let body = self.index.bodies.alloc(Body {
             parent: self.file_id,
@@ -17991,6 +18023,7 @@ impl Lowerer {
         let outer_txn = std::mem::take(&mut self.txn);
         let mut result = None;
         for stmt in tree.stmts() {
+            self.check_body_stmt(&stmt, volatility);
             result = match &stmt {
                 ast::Stmt::Select(select) => {
                     self.begin_stmt(&stmt);
@@ -39800,6 +39833,14 @@ fn final_modifies_state(attributes: &ast::AttributeList) -> bool {
                         .is_some_and(|word| word.eq_ignore_ascii_case("read_write")),
                 })
     })
+}
+
+fn read_only_volatility(options: &ast::FuncOptionList) -> Option<ReadOnlyVolatility> {
+    match options.volatility()? {
+        ast::VolatilityFuncOption::Immutable(_) => Some(ReadOnlyVolatility::Immutable),
+        ast::VolatilityFuncOption::Stable(_) => Some(ReadOnlyVolatility::Stable),
+        ast::VolatilityFuncOption::Volatile(_) => None,
+    }
 }
 
 fn is_native_language(options: &ast::FuncOptionList) -> bool {

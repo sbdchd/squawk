@@ -2511,3 +2511,41 @@ create or replace procedure q(x int)
        ╰ help: drop the existing procedure first, then create it again
     ");
 }
+
+#[test]
+fn read_only_function_writes() {
+    assert_snapshot!(check("
+create table t (a int);
+create function f() returns void
+  language sql
+  stable
+  as 'insert into t values (1)';
+create function g() returns void
+  language sql
+  immutable
+  begin atomic
+    update t set a = 2;
+  end;
+
+create function h() returns void
+  language sql
+  as 'insert into t values (1)';
+create function i() returns int
+  language sql
+  stable
+  as 'select a from t';
+"), @"
+    error: cannot use `insert` in a function marked `stable`
+      ╭▸ 
+    6 │   as 'insert into t values (1)';
+      │       ━━━━━━━━━━━━━━━━━━━━━━━━
+      │
+      ╰ help: mark the function `volatile`
+    error: cannot use `update` in a function marked `immutable`
+       ╭▸ 
+    11 │     update t set a = 2;
+       │     ━━━━━━━━━━━━━━━━━━━
+       │
+       ╰ help: mark the function `volatile`
+    ");
+}

@@ -1961,6 +1961,31 @@ fn language_name(
     })
 }
 
+impl ast::FuncOptionList {
+    pub fn volatility(&self) -> Option<ast::VolatilityFuncOption> {
+        self.options().find_map(|option| match option {
+            ast::FuncOption::VolatilityFuncOption(volatility) => Some(volatility),
+            ast::FuncOption::AsFuncOption(_)
+            | ast::FuncOption::CalledOnNullInputFuncOption(_)
+            | ast::FuncOption::CostFuncOption(_)
+            | ast::FuncOption::LanguageFuncOption(_)
+            | ast::FuncOption::LeakproofFuncOption(_)
+            | ast::FuncOption::NotLeakproofFuncOption(_)
+            | ast::FuncOption::ParallelFuncOption(_)
+            | ast::FuncOption::ResetFuncOption(_)
+            | ast::FuncOption::ReturnsNullOnNullInputFuncOption(_)
+            | ast::FuncOption::RowsFuncOption(_)
+            | ast::FuncOption::SecurityDefinerFuncOption(_)
+            | ast::FuncOption::SecurityInvokerFuncOption(_)
+            | ast::FuncOption::SetFuncOption(_)
+            | ast::FuncOption::StrictFuncOption(_)
+            | ast::FuncOption::SupportFuncOption(_)
+            | ast::FuncOption::TransformFuncOption(_)
+            | ast::FuncOption::WindowFuncOption(_) => None,
+        })
+    }
+}
+
 impl ast::LanguageFuncOption {
     pub fn language_name(&self) -> Option<LanguageName> {
         language_name(self.language_ref(), self.literal())

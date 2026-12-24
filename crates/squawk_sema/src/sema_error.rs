@@ -1379,6 +1379,10 @@ pub(crate) enum SemaError {
     ReplaceProcedureOutputParams {
         procedure: Name,
     },
+    ReadOnlyFunctionWrite {
+        statement: WriteStatement,
+        volatility: ReadOnlyVolatility,
+    },
     UniqueMissingPartitionColumn {
         kind: UniqueKind,
         table: Name,
@@ -1985,6 +1989,40 @@ pub(crate) enum ColumnDefListReason {
     RowConstructor,
     NamedComposite,
     NotRecord,
+}
+
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub(crate) enum ReadOnlyVolatility {
+    Immutable,
+    Stable,
+}
+
+impl fmt::Display for ReadOnlyVolatility {
+    fn fmt(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {
+        f.write_str(match self {
+            ReadOnlyVolatility::Immutable => "immutable",
+            ReadOnlyVolatility::Stable => "stable",
+        })
+    }
+}
+
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub(crate) enum WriteStatement {
+    Insert,
+    Update,
+    Delete,
+    Merge,
+}
+
+impl fmt::Display for WriteStatement {
+    fn fmt(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {
+        f.write_str(match self {
+            WriteStatement::Insert => "insert",
+            WriteStatement::Update => "update",
+            WriteStatement::Delete => "delete",
+            WriteStatement::Merge => "merge",
+        })
+    }
 }
 
 impl ColumnDefListReason {
@@ -2762,7 +2800,9 @@ impl SemaError {
             | SemaError::MissingReturnType
             | SemaError::MissingLanguage { .. }
             | SemaError::InlineBodyLanguage => DiagnosticKind::InvalidFunctionDefinition,
-            SemaError::DoLanguage { .. } => DiagnosticKind::FeatureNotSupported,
+            SemaError::DoLanguage { .. } | SemaError::ReadOnlyFunctionWrite { .. } => {
+                DiagnosticKind::FeatureNotSupported
+            }
             SemaError::TriggerReturnType { .. } | SemaError::OutParamResultType { .. } => {
                 DiagnosticKind::WrongReturnType
             }
@@ -3532,6 +3572,7 @@ impl SemaError {
             | SemaError::ReplaceFunctionDefaultType { .. } => {
                 Some("drop the existing function first, then create it again")
             }
+            SemaError::ReadOnlyFunctionWrite { .. } => Some("mark the function `volatile`"),
             SemaError::ReplaceProcedureOutputParams { .. } => {
                 Some("drop the existing procedure first, then create it again")
             }
@@ -5233,6 +5274,10 @@ impl fmt::Display for ErrorMessage<'_> {
                 self.ty(from),
                 self.ty(to)
             ),
+            SemaError::ReadOnlyFunctionWrite {
+                statement,
+                volatility,
+            } => write!(f, "cannot use `{statement}` in a function marked `{volatility}`"),
             SemaError::ReplaceProcedureOutputParams { procedure } => write!(
                 f,
                 "cannot change whether procedure `{}` has output parameters",
