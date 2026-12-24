@@ -1183,6 +1183,11 @@ pub(crate) enum SemaError {
         index: Name,
         owner: IndexOwner,
     },
+    TriggerRequiredBy {
+        trigger: Name,
+        table: Name,
+        parent: Name,
+    },
     CheckOptionNotUpdatable {
         reason: ViewNotUpdatable,
     },
@@ -2351,6 +2356,7 @@ impl SemaError {
             SemaError::DuplicateParam { .. } => DiagnosticKind::DuplicateParam,
             SemaError::DependentObjects { .. }
             | SemaError::IndexRequiredBy { .. }
+            | SemaError::TriggerRequiredBy { .. }
             | SemaError::DropColumnWithDependents { .. }
             | SemaError::AlterColumnTypeWithDependents { .. } => {
                 DiagnosticKind::DependentObjectsStillExist
@@ -3076,6 +3082,9 @@ impl SemaError {
                 owner: IndexOwner::Index(_),
                 ..
             } => Some("drop the partitioned index instead"),
+            SemaError::TriggerRequiredBy { .. } => {
+                Some("drop the trigger on the partitioned table instead")
+            }
             SemaError::EmptyArrayType { cast: None } => Some("add a cast, like `array[]::int[]`"),
             SemaError::UndeterminedRowType { .. } => {
                 Some("call it in `from` with a column definition list, like `as t(a int)`")
@@ -4886,6 +4895,18 @@ impl fmt::Display for ErrorMessage<'_> {
                 f,
                 "cannot drop index `{}` because partitioned index `{}` requires it",
                 n(index),
+                n(parent)
+            ),
+            SemaError::TriggerRequiredBy {
+                trigger,
+                table,
+                parent,
+            } => write!(
+                f,
+                "cannot drop trigger `{}` on table `{}` because trigger `{}` on table `{}` requires it",
+                n(trigger),
+                n(table),
+                n(trigger),
                 n(parent)
             ),
             SemaError::CheckOptionNotUpdatable { .. } => f.write_str(

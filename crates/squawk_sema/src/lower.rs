@@ -23949,9 +23949,23 @@ impl Lowerer {
             .and_then(|on_relation| self.lower_on_relation(&on_relation, if_missing));
         if let Some(trigger_ref) = drop_trigger.trigger_ref()
             && let Some(trigger) = self.lower_trigger_ref(table, &trigger_ref, if_missing)
-            && Some(self.index.triggers[trigger].table) == table
+            && let Some(table) = table
         {
-            self.drop_trigger(trigger);
+            let Trigger {
+                name,
+                table: parent,
+                ..
+            } = self.index.triggers[trigger];
+            if parent == table {
+                self.drop_trigger(trigger);
+            } else {
+                let error = SemaError::TriggerRequiredBy {
+                    trigger: name,
+                    table: self.index.tables[table].name,
+                    parent: self.index.tables[parent].name,
+                };
+                self.push_error(trigger_ref.syntax(), error);
+            }
         }
     }
 
