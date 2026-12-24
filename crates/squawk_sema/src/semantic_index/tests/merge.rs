@@ -354,12 +354,35 @@ insert into t values (1) returning merge_action();
 fn merge_insert_set_returning() {
     assert_snapshot!(check("
 create table t (a int);
-merge into t using (select 1 as x) s on false
-  when not matched then insert values (generate_series(1, 2));
+merge into t
+using (select 1 as x) s on false
+when not matched then
+  insert values (generate_series(1, 2));
 "), @"
     error: set-returning functions are not allowed in `merge insert` values
       ╭▸ 
-    4 │   when not matched then insert values (generate_series(1, 2));
-      ╰╴                                       ━━━━━━━━━━━━━━━━━━━━━
+    6 │   insert values (generate_series(1, 2));
+      ╰╴                 ━━━━━━━━━━━━━━━━━━━━━
+    ");
+}
+
+#[test]
+fn merge_when_system_column() {
+    assert_snapshot!(check("
+create table t (a int);
+merge into t using (select 1 as b) s on true when matched and t.ctid = '(0,1)' then delete;
+merge into t using (select 1 as b) s on true when matched and xmin = '1' then delete;
+
+merge into t using (select 1 as b) s on true when matched and t.tableoid = 1 then delete;
+merge into t using (select 1 as b) s on t.ctid = '(0,1)' when matched then delete;
+"), @"
+    error: cannot use system column `ctid` in a `merge` `when` condition
+      ╭▸ 
+    3 │ merge into t using (select 1 as b) s on true when matched and t.ctid = '(0,1)' then delete;
+      ╰╴                                                                ━━━━
+    error: cannot use system column `xmin` in a `merge` `when` condition
+      ╭▸ 
+    4 │ merge into t using (select 1 as b) s on true when matched and xmin = '1' then delete;
+      ╰╴                                                              ━━━━
     ");
 }

@@ -397,6 +397,9 @@ pub(crate) enum NumericOverflow {
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub(crate) enum SemaError {
+    MergeWhenSystemColumn {
+        column: Name,
+    },
     ViewBaseColumnAssignedTwice {
         column: Name,
         first: Name,
@@ -2307,6 +2310,7 @@ impl SemaError {
 
     pub(crate) fn kind(&self) -> DiagnosticKind {
         match *self {
+            SemaError::MergeWhenSystemColumn { .. } => DiagnosticKind::InvalidColumnReference,
             SemaError::ViewBaseColumnAssignedTwice { .. } => DiagnosticKind::DuplicateAssignment,
             SemaError::LikeWholeRowIndex { .. } => DiagnosticKind::FeatureNotSupported,
             SemaError::TemporarySchemaMove => DiagnosticKind::FeatureNotSupported,
@@ -4165,6 +4169,11 @@ impl fmt::Display for ErrorMessage<'_> {
     fn fmt(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {
         let n = |name| self.names.resolve(name);
         match *self.error {
+            SemaError::MergeWhenSystemColumn { column } => write!(
+                f,
+                "cannot use system column `{}` in a `merge` `when` condition",
+                n(column)
+            ),
             SemaError::ViewBaseColumnAssignedTwice { column, .. } => {
                 write!(f, "base column `{}` assigned more than once", n(column))
             }

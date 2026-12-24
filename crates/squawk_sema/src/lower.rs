@@ -18574,7 +18574,24 @@ impl Lowerer {
                 self.push_hidden(hidden);
             }
             if let Some(expr) = condition.and_then(|condition| condition.expr()) {
+                let refs = self.index.references.next_idx();
                 self.lower_condition(ConditionKind::MergeWhen, &expr);
+                let system_column = self
+                    .index
+                    .references
+                    .range_from(refs)
+                    .into_iter()
+                    .map(|id| &self.index.references[id])
+                    .find(|reference| {
+                        matches!(
+                            reference.resolution,
+                            Resolution::SystemColumn { column, .. } if column != SystemColumn::TableOid
+                        )
+                    })
+                    .map(|reference| (reference.name, reference.range));
+                if let Some((column, range)) = system_column {
+                    self.push_error_at(range, SemaError::MergeWhenSystemColumn { column });
+                }
             }
             if let Some(action) = action {
                 self.lower_merge_action(target, &action);
@@ -36132,11 +36149,12 @@ impl Lowerer {
         let query = &self.index.queries[scope.query];
         let mut sources = self.index.scopes[scope.scope]
             .visible_sources(query)
-            .filter(|source| !self.index.sources[*source].kind.is_qualified_only());
-        let source = sources
-            .clone()
-            .find(|source| self.has_system_columns(*source))?;
-        if sources.nth(1).is_some() {
+            .filter(|source| {
+                !self.index.sources[*source].kind.is_qualified_only()
+                    && self.has_system_columns(*source)
+            });
+        let source = sources.next()?;
+        if sources.next().is_some() {
             return Some(Resolution::Unknown);
         }
         Some(Resolution::SystemColumn { source, column })
