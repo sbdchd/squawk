@@ -1051,6 +1051,11 @@ struct ForeignKey {
     referencing: Referencing,
 }
 
+struct RuleRelationRef {
+    relation: Name,
+    range: IrFileRange,
+}
+
 #[derive(Clone, Copy)]
 struct ViewBaseAssignment {
     base: Name,
@@ -24700,10 +24705,10 @@ impl Lowerer {
             .rule_do()
             .and_then(|rule_do| rule_do.rule_action())
         {
-            Some(ast::RuleAction::RuleStmt(stmt)) => self.lower_rule_action(stmt, conditional),
+            Some(ast::RuleAction::RuleStmt(stmt)) => self.lower_rule_action(&stmt, conditional),
             Some(ast::RuleAction::RuleStmtList(list)) => {
                 for stmt in list.rule_stmts() {
-                    self.lower_rule_action(stmt, conditional);
+                    self.lower_rule_action(&stmt, conditional);
                 }
             }
             Some(ast::RuleAction::Nothing(_)) | None => {}
@@ -24741,14 +24746,14 @@ impl Lowerer {
         self.depend_on_refs(refs, self.index.rules.range_from(start), Object::Rule);
     }
 
-    fn lower_rule_action(&mut self, stmt: ast::RuleStmt, conditional: bool) {
-        if conditional && let ast::RuleStmt::Notify(notify) = &stmt {
+    fn lower_rule_action(&mut self, stmt: &ast::RuleStmt, conditional: bool) {
+        if conditional && let ast::RuleStmt::Notify(notify) = stmt {
             self.push_error(notify.syntax(), SemaError::ConditionalRuleAction);
         }
         let refs = self.index.references.next_idx();
-        let node = stmt.syntax().clone();
         self.lower_rule_stmt(stmt);
-        self.check_rule_relations_in_with(&node, refs);
+        self.check_rule_relations_in_with(stmt.syntax(), refs);
+        self.check_rule_relations_in_set_operation(stmt, refs);
     }
 
     fn check_rule_relations_in_with(&mut self, node: &SyntaxNode, refs: RefId) {
@@ -24758,8 +24763,44 @@ impl Lowerer {
             .flat_map(|with| with.with_tables())
             .map(|cte| cte.syntax().text_range())
             .collect();
-        if cte_ranges.is_empty() {
+        if let Some(RuleRelationRef { relation, range }) =
+            self.rule_relation_ref_in(refs, &cte_ranges)
+        {
+            self.push_error_at(range, SemaError::RuleRelationInWith { relation });
+        }
+    }
+
+    fn check_rule_relations_in_set_operation(&mut self, stmt: &ast::RuleStmt, refs: RefId) {
+        let compound = match stmt {
+            ast::RuleStmt::SelectVariant(ast::SelectVariant::CompoundSelect(compound)) => {
+                Some(compound.syntax().text_range())
+            }
+            ast::RuleStmt::Insert(insert) => match insert.insert_source() {
+                Some(ast::InsertSource::SelectVariant(ast::SelectVariant::CompoundSelect(
+                    compound,
+                ))) => Some(compound.syntax().text_range()),
+                Some(ast::InsertSource::SelectVariant(_) | ast::InsertSource::DefaultValues(_))
+                | None => None,
+            },
+            ast::RuleStmt::SelectVariant(_)
+            | ast::RuleStmt::Delete(_)
+            | ast::RuleStmt::EmptyStmt(_)
+            | ast::RuleStmt::Notify(_)
+            | ast::RuleStmt::Update(_) => None,
+        };
+        let Some(compound) = compound else {
             return;
+        };
+        if let Some(RuleRelationRef { relation, range }) =
+            self.rule_relation_ref_in(refs, &[compound])
+        {
+            self.push_error_at(range, SemaError::RuleRelationInSetOperation { relation });
+        }
+    }
+
+    fn rule_relation_ref_in(&self, refs: RefId, ranges: &[TextRange]) -> Option<RuleRelationRef> {
+        if ranges.is_empty() {
+            return None;
         }
         for id in self.index.references.range_from(refs) {
             let reference = &self.index.references[id];
@@ -24778,31 +24819,34 @@ impl Lowerer {
             let Some(relation) = source.name else {
                 continue;
             };
-            let in_with = cte_ranges
+            let in_range = ranges
                 .iter()
                 .any(|range| range.contains_range(reference.range.value));
-            if in_with {
-                self.push_error_at(reference.range, SemaError::RuleRelationInWith { relation });
-                return;
+            if in_range {
+                return Some(RuleRelationRef {
+                    relation,
+                    range: reference.range,
+                });
             }
         }
+        None
     }
 
-    fn lower_rule_stmt(&mut self, stmt: ast::RuleStmt) {
+    fn lower_rule_stmt(&mut self, stmt: &ast::RuleStmt) {
         match stmt {
             ast::RuleStmt::Delete(delete) => {
-                self.lower_delete(&delete);
+                self.lower_delete(delete);
             }
             ast::RuleStmt::Insert(insert) => {
-                self.lower_insert(&insert);
+                self.lower_insert(insert);
             }
             ast::RuleStmt::Update(update) => {
-                self.lower_update(&update);
+                self.lower_update(update);
             }
             ast::RuleStmt::SelectVariant(query) => {
-                self.lower_query(query);
+                self.lower_query(query.clone());
             }
-            ast::RuleStmt::Notify(notify) => self.lower_notify(&notify),
+            ast::RuleStmt::Notify(notify) => self.lower_notify(notify),
             ast::RuleStmt::EmptyStmt(_) => {}
         }
     }

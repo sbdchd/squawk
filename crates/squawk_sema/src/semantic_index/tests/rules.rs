@@ -375,20 +375,63 @@ create rule w as on update
 #[test]
 fn rule_old_new_in_with() {
     assert_snapshot!(check("
-create table t (a int, b int);
+create table t (
+  a int,
+  b int
+);
 create table u (a int);
-create rule r as on update to t do instead with x as (select old.a) insert into u select a from x;
-create rule s as on insert to t do also with x as (select new.a) insert into u select a from x;
+create rule r as on update
+  to t
+  do instead with x as (
+    select old.a
+  )
+  insert into u
+  select a from x;
+create rule s as on insert
+  to t
+  do also with x as (
+    select new.a
+  )
+  insert into u
+  select a from x;
 
-create rule q as on update to t do instead with x as (select 1 as a) insert into u select old.a from x;
+create rule q as on update
+  to t
+  do instead with x as (
+    select 1 as a
+  )
+  insert into u
+  select old.a from x;
 "), @"
     error: cannot refer to `old` within a `with` query
-      ╭▸ 
-    4 │ create rule r as on update to t do instead with x as (select old.a) insert into u select a from x;
-      ╰╴                                                             ━━━
+       ╭▸ 
+    10 │     select old.a
+       ╰╴           ━━━
     error: cannot refer to `new` within a `with` query
+       ╭▸ 
+    17 │     select new.a
+       ╰╴           ━━━
+    ");
+}
+
+#[test]
+fn rule_old_new_in_set_operation() {
+    assert_snapshot!(check("
+create table t (a int, b int);
+create table u (a int);
+create rule r as on update to t do instead select new.a union select 1;
+create rule s as on update to t do instead insert into u select new.a union select 1;
+
+create rule q as on update to t do instead select 1 union select 2;
+create rule w as on update to t do instead select new.a;
+"), @"
+    error: set operation members in rule actions cannot refer to `new`
       ╭▸ 
-    5 │ create rule s as on insert to t do also with x as (select new.a) insert into u select a from x;
-      ╰╴                                                          ━━━
+    4 │ create rule r as on update to t do instead select new.a union select 1;
+      ╰╴                                                  ━━━
+    error: set operation members in rule actions cannot refer to `new`
+      ╭▸ 
+    5 │ create rule s as on update to t do instead insert into u select new.a union select 1;
+      ╰╴                                                                ━━━
     ");
 }
