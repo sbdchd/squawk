@@ -25562,6 +25562,7 @@ impl Lowerer {
 
     fn lower_drop_index(&mut self, drop_index: &ast::DropIndex) {
         let if_missing = IfMissing::from_if_exists(drop_index.if_exists().as_ref());
+        let mut targets: SmallVec<[IndexId; 4]> = SmallVec::new();
         for path in drop_index.index_refs().filter_map(|index| index.path_ref()) {
             let Some(index) = self.lower_index_ref(&path, if_missing) else {
                 continue;
@@ -25571,6 +25572,11 @@ impl Lowerer {
                 self.push_error(path.syntax(), SemaError::IndexRequiredBy { index, owner });
                 continue;
             }
+            if !targets.contains(&index) {
+                targets.push(index);
+            }
+        }
+        for index in targets {
             self.drop_index(index);
         }
     }

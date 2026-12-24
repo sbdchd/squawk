@@ -905,9 +905,20 @@ reindex table m;
 #[test]
 fn cluster_materialized_view() {
     assert_snapshot!(check("
-create materialized view m as select 1 as a;
+create materialized view m as
+  select 1 as a;
 create index i on m (a);
 cluster m using i;
 cluster i on m;
+"), @"no diagnostics");
+}
+
+#[test]
+fn drop_repeated_index() {
+    assert_snapshot!(check("
+create table t (a int);
+create index i on t (a);
+drop index i, i;
+create index j on t (a);
 "), @"no diagnostics");
 }
