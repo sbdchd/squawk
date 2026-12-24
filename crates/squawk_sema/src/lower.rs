@@ -8964,16 +8964,21 @@ impl Lowerer {
         &mut self,
         create_dictionary: &ast::CreateTextSearchDictionary,
     ) {
+        let mut has_template = false;
         for option in create_dictionary
             .attribute_list()
             .iter()
             .flat_map(|list| list.attribute_options())
         {
-            if option.name().is_some_and(|name| name.text() == "template")
-                && let Some(path) = attribute_path(&option)
-            {
-                self.lower_text_search_ref(TextSearchKind::Template, &path, IfMissing::Error);
+            if option.name().is_some_and(|name| name.text() == "template") {
+                has_template = true;
+                if let Some(path) = attribute_path(&option) {
+                    self.lower_text_search_ref(TextSearchKind::Template, &path, IfMissing::Error);
+                }
             }
+        }
+        if !has_template && let Some(dictionary) = create_dictionary.text_search_dictionary() {
+            self.push_error(dictionary.syntax(), SemaError::MissingTextSearchTemplate);
         }
         if let Some(path) = create_dictionary
             .text_search_dictionary()

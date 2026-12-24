@@ -227,3 +227,21 @@ create text search configuration f (
       ╰╴  ━━━━
     ");
 }
+
+#[test]
+fn text_search_dictionary_without_template() {
+    assert_snapshot!(check("
+create text search dictionary d (
+  nope = 1
+);
+
+create text search dictionary e (
+  template = simple
+);
+"), @"
+    error: text search dictionary is missing a `template`
+      ╭▸ 
+    2 │ create text search dictionary d (
+      ╰╴                              ━
+    ");
+}

@@ -399,6 +399,7 @@ pub(crate) enum NumericOverflow {
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub(crate) enum SemaError {
+    MissingTextSearchTemplate,
     DependentPrivileges {
         role: Name,
         grantee: Name,
@@ -2637,6 +2638,7 @@ impl SemaError {
 
     pub(crate) fn kind(&self) -> DiagnosticKind {
         match *self {
+            SemaError::MissingTextSearchTemplate => DiagnosticKind::InvalidArgument,
             SemaError::DependentPrivileges { .. } => DiagnosticKind::DependentObjectsStillExist,
             SemaError::SqlBodyMissingColumn { .. } => DiagnosticKind::UnresolvedColumn,
             SemaError::PolymorphicBodyOperator { .. } => DiagnosticKind::UnresolvedOperator,
@@ -3820,6 +3822,9 @@ impl SemaError {
 
     fn static_message(&self) -> Option<&'static str> {
         match *self {
+            SemaError::MissingTextSearchTemplate => {
+                Some("text search dictionary is missing a `template`")
+            }
             SemaError::CannotChangeDatabase => Some("cannot change the current database"),
             SemaError::MissingReturnType => Some("function is missing a return type"),
             SemaError::PublicationDropColumnList => {
@@ -4898,6 +4903,7 @@ impl fmt::Display for ErrorMessage<'_> {
                 n(column)
             ),
             SemaError::CannotChangeDatabase
+            | SemaError::MissingTextSearchTemplate
             | SemaError::MissingReturnType
             | SemaError::PublicationDropColumnList
             | SemaError::PublicationDropWhere
