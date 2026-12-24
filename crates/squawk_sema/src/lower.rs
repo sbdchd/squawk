@@ -20970,12 +20970,28 @@ impl Lowerer {
         for column in list.json_table_columns() {
             match column {
                 ast::JsonTableColumn::JsonTableExistsColumn(column) => {
-                    let ty = column.ty().and_then(|ty| self.lower_type(&ty));
-                    self.lower_json_behavior(
-                        column
-                            .json_on_error_clause()
-                            .and_then(|clause| clause.json_behavior()),
-                    );
+                    let ty_node = column.ty();
+                    let ty = ty_node.as_ref().and_then(|ty| self.lower_type(ty));
+                    let on_error = column
+                        .json_on_error_clause()
+                        .and_then(|clause| clause.json_behavior());
+                    if let Some(ty_node) = ty_node
+                        && let Some(ty) = ty
+                        && !matches!(
+                            on_error,
+                            Some(
+                                ast::JsonBehavior::JsonBehaviorUnknown(_)
+                                    | ast::JsonBehavior::JsonBehaviorNull(_)
+                            )
+                        )
+                        && self.rejects_bool_text(ty)
+                    {
+                        let error = SemaError::JsonExistsColumnType {
+                            ty: self.index.ty_name(ty),
+                        };
+                        self.push_error(ty_node.syntax(), error);
+                    }
+                    self.lower_json_behavior(on_error);
                     if let Some(column_name) = column.column_name() {
                         columns.push(Column {
                             ty,
@@ -21019,6 +21035,44 @@ impl Lowerer {
                     }
                 }
             }
+        }
+    }
+
+    fn rejects_bool_text(&self, ty: Ty) -> bool {
+        let id = match self.index.base_type(ty) {
+            Some(Ty::Type(id)) => id,
+            Some(Ty::Array(_) | Ty::Table(_) | Ty::Cte(_)) => return true,
+            None => return false,
+        };
+        if self.index.types[id].columns.is_some() {
+            return true;
+        }
+        match self.index.types[id].category {
+            Some(
+                TypeCategory::Array
+                | TypeCategory::Composite
+                | TypeCategory::DateTime
+                | TypeCategory::Geometric
+                | TypeCategory::Network
+                | TypeCategory::Range
+                | TypeCategory::Timespan
+                | TypeCategory::BitString,
+            ) => true,
+            Some(TypeCategory::Numeric) => matches!(
+                self.builtin_type_name(id),
+                Some("int2" | "int8" | "float4" | "float8" | "numeric" | "money" | "oid")
+            ),
+            Some(
+                TypeCategory::Bool
+                | TypeCategory::Enum
+                | TypeCategory::Pseudo
+                | TypeCategory::String
+                | TypeCategory::User
+                | TypeCategory::Unknown
+                | TypeCategory::Internal
+                | TypeCategory::Other(_),
+            )
+            | None => false,
         }
     }
 

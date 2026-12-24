@@ -302,3 +302,60 @@ select json_array(1 returning setof text);
       ╰╴                              ━━━━━━━━━━
     ");
 }
+
+#[test]
+fn json_table_exists_column_type() {
+    assert_snapshot!(check("
+create type pair as (a int);
+create domain small as int2;
+
+select * from json_table('{}'::jsonb, '$' columns (a date exists)) t;
+select * from json_table('{}'::jsonb, '$' columns (a numeric exists true on error)) t;
+select * from json_table('{}'::jsonb, '$' columns (a bool[] exists error on error)) t;
+select * from json_table('{}'::jsonb, '$' columns (a pair exists)) t;
+select * from json_table('{}'::jsonb, '$' columns (a small exists)) t;
+
+select * from json_table('{}'::jsonb, '$' columns (a date exists unknown on error)) t;
+select * from json_table(
+  '{}'::jsonb,
+  '$'
+  columns (a bool exists, b int exists, c text exists, d jsonb exists, e bytea exists)
+) t;
+"), @"
+    error: cannot use type `date` for an `exists` column
+      ╭▸ 
+    5 │ select * from json_table('{}'::jsonb, '$' columns (a date exists)) t;
+      │                                                      ━━━━
+      │
+      ├ note: `true` and `false` cannot be converted to `date`
+      ╰ help: use `bool`, `int4`, or a string type, or add `unknown on error`
+    error: cannot use type `numeric` for an `exists` column
+      ╭▸ 
+    6 │ select * from json_table('{}'::jsonb, '$' columns (a numeric exists true on error)) t;
+      │                                                      ━━━━━━━
+      │
+      ├ note: `true` and `false` cannot be converted to `numeric`
+      ╰ help: use `bool`, `int4`, or a string type, or add `unknown on error`
+    error: cannot use type `bool[]` for an `exists` column
+      ╭▸ 
+    7 │ select * from json_table('{}'::jsonb, '$' columns (a bool[] exists error on error)) t;
+      │                                                      ━━━━━━
+      │
+      ├ note: `true` and `false` cannot be converted to `bool[]`
+      ╰ help: use `bool`, `int4`, or a string type, or add `unknown on error`
+    error: cannot use type `pair` for an `exists` column
+      ╭▸ 
+    8 │ select * from json_table('{}'::jsonb, '$' columns (a pair exists)) t;
+      │                                                      ━━━━
+      │
+      ├ note: `true` and `false` cannot be converted to `pair`
+      ╰ help: use `bool`, `int4`, or a string type, or add `unknown on error`
+    error: cannot use type `small` for an `exists` column
+      ╭▸ 
+    9 │ select * from json_table('{}'::jsonb, '$' columns (a small exists)) t;
+      │                                                      ━━━━━
+      │
+      ├ note: `true` and `false` cannot be converted to `small`
+      ╰ help: use `bool`, `int4`, or a string type, or add `unknown on error`
+    ");
+}
