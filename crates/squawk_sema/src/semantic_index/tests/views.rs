@@ -1400,14 +1400,54 @@ select 'pg_monitor'::regrole;
 fn materialized_view_temporary_objects() {
     assert_snapshot!(check("
 create temp table t (a int);
-create materialized view m as select * from t;
+create materialized view m as
+  select * from t;
 
 create table u (a int);
-create materialized view n as select * from u;
+create materialized view n as
+  select * from u;
 "), @"
     error: materialized views cannot use temporary tables
       ╭▸ 
-    3 │ create materialized view m as select * from t;
-      ╰╴                              ━━━━━━━━━━━━━━━
+    4 │   select * from t;
+      ╰╴  ━━━━━━━━━━━━━━━
+    ");
+}
+
+#[test]
+fn unpopulated_materialized_view_read() {
+    assert_snapshot!(check("
+create materialized view m as
+  select 1 as a
+  with no data;
+select * from m;
+begin;
+refresh materialized view m;
+rollback;
+select * from m;
+
+create view v as
+  select * from m;
+explain
+  select * from m;
+refresh materialized view m;
+select * from m;
+refresh materialized view m with no data;
+create materialized view n as
+  select 1 as a;
+select * from n;
+"), @"
+    error: materialized view `m` has not been populated
+      ╭▸ 
+    5 │ select * from m;
+      │               ━
+      │
+      ╰ help: run `refresh materialized view` first
+    error: materialized view `m` has not been populated
+      ╭▸ 
+    9 │ select * from m;
+      │               ━
+      │
+      ╰ help: run `refresh materialized view` first
     ");
 }

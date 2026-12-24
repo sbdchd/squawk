@@ -241,6 +241,7 @@ impl Lowerer {
             whole_row_checks: FxHashSet::default(),
             whole_row_indexes: FxHashSet::default(),
             inherited_keys_known: FxHashSet::default(),
+            unpopulated_views: FxHashSet::default(),
             replica_identity_indexes: FxHashMap::default(),
             next_column_expr: 0,
             dropped: Dropped::default(),
@@ -259,7 +260,11 @@ impl Lowerer {
         self.prepared_statements.clear();
         self.channels.clear();
         for stmt in file.value.stmts() {
+            let refs = self.index.references.next_idx();
             self.lower_stmt(&stmt);
+            if reads_rows(&stmt) {
+                self.check_unpopulated_reads(refs);
+            }
             self.report_cte_hash_errors();
             self.check_foreign_keys();
             self.stmt.clear();
@@ -691,6 +696,7 @@ pub(crate) struct Lowerer {
     whole_row_checks: FxHashSet<ConstraintId>,
     whole_row_indexes: FxHashSet<IndexId>,
     inherited_keys_known: FxHashSet<TableId>,
+    unpopulated_views: FxHashSet<TableId>,
     replica_identity_indexes: FxHashMap<TableId, IndexId>,
     next_column_expr: u32,
     dropped: Dropped,
@@ -1582,6 +1588,28 @@ impl Lowerer {
     fn begin_stmt(&mut self, stmt: &ast::Stmt) {
         self.record_search_path(stmt.syntax().text_range().start());
         self.calls.clear();
+    }
+
+    fn check_unpopulated_reads(&mut self, refs: RefId) {
+        let read = self
+            .index
+            .references
+            .range_from(refs)
+            .into_iter()
+            .map(|id| &self.index.references[id])
+            .find_map(|reference| {
+                if let Resolution::Table(table) = reference.resolution
+                    && self.unpopulated_views.contains(&table)
+                {
+                    Some((table, reference.range))
+                } else {
+                    None
+                }
+            });
+        if let Some((view, range)) = read {
+            let view = self.index.tables[view].name;
+            self.push_error_at(range, SemaError::UnpopulatedMaterializedView { view });
+        }
     }
 
     fn lower_stmt(&mut self, stmt: &ast::Stmt) {
@@ -2808,6 +2836,18 @@ impl Lowerer {
             return;
         };
         let view = self.lower_table_ref(&path, IfMissing::Error, TableLookup::MaterializedView);
+        if let Some(view) = view {
+            let populated = !matches!(refresh.data_option(), Some(ast::DataOption::WithNoData(_)));
+            let was_populated = if populated {
+                !self.unpopulated_views.remove(&view)
+            } else {
+                !self.unpopulated_views.insert(view)
+            };
+            self.txn.on_rollback(Undo::MaterializedViewPopulated {
+                view,
+                populated: was_populated,
+            });
+        }
         if refresh.concurrently_token().is_some()
             && let Some(view) = view
             && self.index.tables[view].kind == TableKind::MaterializedView
@@ -3927,6 +3967,13 @@ impl Lowerer {
                 }
                 Undo::PartitionKey { table, key } => {
                     self.partition_keys.insert(table, key);
+                }
+                Undo::MaterializedViewPopulated { view, populated } => {
+                    if populated {
+                        self.unpopulated_views.remove(&view);
+                    } else {
+                        self.unpopulated_views.insert(view);
+                    }
                 }
                 Undo::ReplicaIdentityIndex { table, index } => match index {
                     Some(index) => {
@@ -14193,6 +14240,9 @@ impl Lowerer {
             &path,
             columns,
         ) {
+            if let Some(ast::DataOption::WithNoData(_)) = create_view.data_option() {
+                self.unpopulated_views.insert(table);
+            }
             self.alloc_return_rule(table);
             self.record_view_star_deps(table, stars);
             for column in join_columns.into_iter().flatten() {
@@ -38087,6 +38137,22 @@ fn is_unknown_type(ty: &ast::Type) -> bool {
         && path
             .segment()
             .is_some_and(|segment| segment.text() == "unknown")
+}
+
+fn reads_rows(stmt: &ast::Stmt) -> bool {
+    matches!(
+        stmt,
+        ast::Stmt::Select(_)
+            | ast::Stmt::SelectInto(_)
+            | ast::Stmt::CompoundSelect(_)
+            | ast::Stmt::ParenSelect(_)
+            | ast::Stmt::Table(_)
+            | ast::Stmt::Insert(_)
+            | ast::Stmt::Update(_)
+            | ast::Stmt::Delete(_)
+            | ast::Stmt::Merge(_)
+            | ast::Stmt::Copy(_)
+    )
 }
 
 fn is_unknown_expr(expr: &ast::Expr) -> bool {

@@ -228,6 +228,10 @@ pub(crate) enum Undo {
         table: TableId,
         index: Option<IndexId>,
     },
+    MaterializedViewPopulated {
+        view: TableId,
+        populated: bool,
+    },
     ColumnDep {
         dep: usize,
         column: Name,

@@ -397,6 +397,9 @@ pub(crate) enum NumericOverflow {
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub(crate) enum SemaError {
+    UnpopulatedMaterializedView {
+        view: Name,
+    },
     MaterializedViewTemporaryObject,
     StoredRegroleConstant,
     CopyQueryRule {
@@ -2327,6 +2330,7 @@ impl SemaError {
 
     pub(crate) fn kind(&self) -> DiagnosticKind {
         match *self {
+            SemaError::UnpopulatedMaterializedView { .. } => DiagnosticKind::FeatureNotSupported,
             SemaError::MaterializedViewTemporaryObject => DiagnosticKind::FeatureNotSupported,
             SemaError::StoredRegroleConstant => DiagnosticKind::FeatureNotSupported,
             SemaError::CopyQueryRule { .. } => DiagnosticKind::FeatureNotSupported,
@@ -3151,6 +3155,9 @@ impl SemaError {
 
     pub(crate) fn help(&self) -> Option<&'static str> {
         match *self {
+            SemaError::UnpopulatedMaterializedView { .. } => {
+                Some("run `refresh materialized view` first")
+            }
             SemaError::StoredRegroleConstant => Some("cast a `text` value to `regrole` instead"),
             SemaError::MergeViewPartialTriggers { .. } => {
                 Some("add `instead of` triggers for every action, or for none")
@@ -4214,6 +4221,9 @@ impl fmt::Display for ErrorMessage<'_> {
     fn fmt(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {
         let n = |name| self.names.resolve(name);
         match *self.error {
+            SemaError::UnpopulatedMaterializedView { view } => {
+                write!(f, "materialized view `{}` has not been populated", n(view))
+            }
             SemaError::MaterializedViewTemporaryObject => {
                 f.write_str("materialized views cannot use temporary tables")
             }
