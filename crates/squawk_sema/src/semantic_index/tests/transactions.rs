@@ -431,3 +431,30 @@ reset all;
       ╰ help: set it with `set transaction` instead
     ");
 }
+
+#[test]
+fn prepare_transaction_temporary_objects() {
+    assert_snapshot!(check("
+create temp table t (a int);
+begin;
+select * from t;
+prepare transaction 'x';
+begin;
+create temp table u (a int);
+prepare transaction 'y';
+
+create table v (a int);
+begin;
+select * from v;
+prepare transaction 'z';
+"), @"
+    error: cannot prepare a transaction that has used temporary objects
+      ╭▸ 
+    5 │ prepare transaction 'x';
+      ╰╴━━━━━━━━━━━━━━━━━━━━━━━━
+    error: cannot prepare a transaction that has used temporary objects
+      ╭▸ 
+    8 │ prepare transaction 'y';
+      ╰╴━━━━━━━━━━━━━━━━━━━━━━━━
+    ");
+}

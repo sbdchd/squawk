@@ -1944,6 +1944,8 @@ impl Lowerer {
                 open.queried = true;
             }
         }
+        let stmt_refs = self.index.references.next_idx();
+        let stmt_tables = self.index.tables.next_idx();
         match stmt {
             ast::Stmt::CreateTable(create_table) => {
                 let start = self.index.tables.next_idx();
@@ -2336,6 +2338,12 @@ impl Lowerer {
             | ast::Stmt::SetTransaction(_)
             | ast::Stmt::Show(_)
             | ast::Stmt::Wait(_) => {}
+        }
+        if self.txn.open.is_some()
+            && self.uses_temp_objects(stmt_refs, stmt_tables)
+            && let Some(open) = &mut self.txn.open
+        {
+            open.temp_access = true;
         }
         self.check_generated_refs();
         for call in std::mem::take(&mut self.pending_set_config) {
@@ -3977,6 +3985,7 @@ impl Lowerer {
             snapshot: self.snapshot(),
             read_only: self.default_read_only,
             queried: false,
+            temp_access: false,
         });
     }
 
@@ -4061,7 +4070,30 @@ impl Lowerer {
         }
     }
 
+    fn uses_temp_objects(&self, refs: RefId, tables: TableId) -> bool {
+        let pg_temp = self.known.pg_temp;
+        self.index
+            .tables
+            .range_from(tables)
+            .iter()
+            .any(|table| self.index.tables[table].schema == pg_temp)
+            || self
+                .index
+                .references
+                .range_from(refs)
+                .iter()
+                .any(|reference| {
+                    matches!(
+                        self.index.references[reference].resolution,
+                        Resolution::Table(table) if self.index.tables[table].schema == pg_temp
+                    )
+                })
+    }
+
     fn lower_prepare_transaction(&mut self, prepare: &ast::PrepareTransaction) {
+        if self.txn.open.as_ref().is_some_and(|open| open.temp_access) {
+            self.push_error(prepare.syntax(), SemaError::PrepareTemporaryObjects);
+        }
         let start = self
             .txn
             .open

@@ -399,6 +399,7 @@ pub(crate) enum NumericOverflow {
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub(crate) enum SemaError {
+    PrepareTemporaryObjects,
     MissingTextSearchTemplate,
     StatementInTransactionBlock {
         statement: TransactionBlockStatement,
@@ -2748,6 +2749,7 @@ impl SemaError {
 
     pub(crate) fn kind(&self) -> DiagnosticKind {
         match *self {
+            SemaError::PrepareTemporaryObjects => DiagnosticKind::FeatureNotSupported,
             SemaError::ResetTransactionParameter { .. } => DiagnosticKind::FeatureNotSupported,
             SemaError::ReadOnlyTransactionWrite | SemaError::TransactionModeAfterQuery { .. } => {
                 DiagnosticKind::FeatureNotSupported
@@ -3972,6 +3974,9 @@ impl SemaError {
 
     fn static_message(&self) -> Option<&'static str> {
         match *self {
+            SemaError::PrepareTemporaryObjects => {
+                Some("cannot prepare a transaction that has used temporary objects")
+            }
             SemaError::MissingCollationLocale => {
                 Some("collations using the `builtin` provider require a `locale`")
             }
@@ -5118,6 +5123,7 @@ impl fmt::Display for ErrorMessage<'_> {
                 n(column)
             ),
             SemaError::CannotChangeDatabase
+            | SemaError::PrepareTemporaryObjects
             | SemaError::MissingCollationLocale
             | SemaError::MissingTextSearchTemplate
             | SemaError::MissingReturnType

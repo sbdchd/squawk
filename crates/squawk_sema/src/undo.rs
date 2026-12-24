@@ -25,6 +25,7 @@ pub(crate) struct OpenTransaction {
     pub(crate) snapshot: Snapshot,
     pub(crate) read_only: bool,
     pub(crate) queried: bool,
+    pub(crate) temp_access: bool,
 }
 
 pub(crate) struct OpenSavepoint {
