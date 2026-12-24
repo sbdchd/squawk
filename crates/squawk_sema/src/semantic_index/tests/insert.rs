@@ -1780,28 +1780,53 @@ insert into t select (1, 2);
 #[test]
 fn view_duplicate_base_column() {
     assert_snapshot!(check("
-create table t (a int, b int);
-create view v as select a, a as c, b from t;
+create table t (
+  a int,
+  b int
+);
+create view v as
+  select a, a as c, b from t;
 insert into v values (1, 2);
 insert into v (b, c, a) values (1, 2, 3);
 
 insert into v values (1);
 insert into v (a, b) values (1, 2);
-create view w as select a, a as c from t;
-create rule r as on insert to w do instead insert into t values (new.a);
+create view w as
+  select a, a as c from t;
+create rule r as on insert
+  to w
+  do instead insert into t values (new.a);
 insert into w values (1, 2);
 "), @"
     error: base column `a` assigned more than once
       ╭▸ 
-    4 │ insert into v values (1, 2);
+    8 │ insert into v values (1, 2);
       │             ━
       │
       ╰ note: view columns `a` and `c` both refer to it
     error: base column `a` assigned more than once
       ╭▸ 
-    5 │ insert into v (b, c, a) values (1, 2, 3);
+    9 │ insert into v (b, c, a) values (1, 2, 3);
       │               ━━━━━━━━━
       │
       ╰ note: view columns `c` and `a` both refer to it
+    ");
+}
+
+#[test]
+fn on_conflict_do_nothing_deferrable_arbiter() {
+    assert_snapshot!(check("
+create table t (a int unique deferrable, b int unique);
+insert into t values (1, 1) on conflict do nothing;
+
+insert into t values (1, 1) on conflict (b) do nothing;
+create table u (a int unique deferrable initially immediate);
+alter table u drop constraint u_a_key;
+insert into u values (1) on conflict do nothing;
+"), @"
+    error: deferrable constraints cannot be used as conflict targets
+      ╭▸ 
+    3 │ insert into t values (1, 1) on conflict do nothing;
+      ╰╴                            ━━━━━━━━━━━
     ");
 }

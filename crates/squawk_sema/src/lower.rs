@@ -28906,14 +28906,26 @@ impl Lowerer {
         table: Option<TableId>,
         on_conflict: &ast::OnConflictClause,
     ) {
-        let action = match on_conflict.conflict_action() {
-            Some(ast::ConflictAction::ConflictDoUpdateSet(_)) => ConflictAction::DoUpdate,
-            Some(ast::ConflictAction::ConflictDoSelect(_)) => ConflictAction::DoSelect,
-            Some(ast::ConflictAction::ConflictDoNothing(_)) | None => return,
-        };
         let (Some(on), Some(conflict)) = (on_conflict.on_token(), on_conflict.conflict_token())
         else {
             return;
+        };
+        let range = TextRange::new(on.text_range().start(), conflict.text_range().end());
+        let action = match on_conflict.conflict_action() {
+            Some(ast::ConflictAction::ConflictDoUpdateSet(_)) => ConflictAction::DoUpdate,
+            Some(ast::ConflictAction::ConflictDoSelect(_)) => ConflictAction::DoSelect,
+            Some(ast::ConflictAction::ConflictDoNothing(_)) => {
+                if let Some(table) = table
+                    && self.has_deferrable_arbiter(table)
+                {
+                    self.push_error_at(
+                        InIrFile::new(self.file_id, range),
+                        SemaError::DeferrableConflictArbiter,
+                    );
+                }
+                return;
+            }
+            None => return,
         };
         let key = table
             .and_then(|table| self.conflict_target_key(table))
@@ -28921,11 +28933,22 @@ impl Lowerer {
                 columns,
                 insert_at: self.token_range(&conflict).end(),
             });
-        let range = TextRange::new(on.text_range().start(), conflict.text_range().end());
         self.push_error_at(
             InIrFile::new(self.file_id, range),
             SemaError::MissingConflictTarget { action, key },
         );
+    }
+
+    fn has_deferrable_arbiter(&self, table: TableId) -> bool {
+        self.index.indexes.on_table(table).into_iter().any(|id| {
+            let index = &self.index.indexes[id];
+            index.deferrable
+                && !self.dropped.indexes.contains(&id)
+                && (index.unique
+                    || self.index_constraint(id).is_some_and(|constraint| {
+                        self.index.constraints[constraint].kind == ConstraintKind::Exclude
+                    }))
+        })
     }
 
     fn conflict_target_key(&mut self, table: TableId) -> Option<IdxRange<Name>> {
