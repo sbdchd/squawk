@@ -18,6 +18,7 @@ use crate::ir::{
     TypeId,
 };
 use crate::partition_bound::PartitionKey;
+use crate::publications::Publications;
 
 pub(crate) struct OpenTransaction {
     pub(crate) id: Option<TransactionId>,
@@ -229,6 +230,7 @@ pub(crate) enum Undo {
         table: TableId,
         identity: Option<ReplicaIdentity>,
     },
+    Publications(Box<Publications>),
     MaterializedViewPopulated {
         view: TableId,
         populated: bool,

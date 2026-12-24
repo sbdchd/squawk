@@ -656,3 +656,32 @@ update e set b = 1;
        ╰╴       ━
     ");
 }
+
+#[test]
+fn publication_changes_roll_back() {
+    assert_snapshot!(check("
+begin;
+create table t (a int);
+savepoint s;
+create publication p for table t;
+rollback to s;
+update t set a = 1;
+create publication q;
+savepoint s2;
+alter publication q add table t;
+rollback to s2;
+update t set a = 1;
+alter publication q set (publish = 'insert');
+commit;
+
+create publication r for table t;
+update t set a = 1;
+"), @"
+    error: cannot update table `t` because it has no replica identity and publication `r` publishes updates
+       ╭▸ 
+    17 │ update t set a = 1;
+       │        ━
+       │
+       ╰ help: add a primary key, or set one with `alter table ... replica identity`
+    ");
+}

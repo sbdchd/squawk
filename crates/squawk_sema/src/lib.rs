@@ -23,6 +23,7 @@ mod lookup;
 pub mod lower;
 mod partition_bound;
 pub mod pg_names;
+mod publications;
 pub mod qualified_index;
 mod query_scopes;
 pub mod sema_error;

@@ -37,6 +37,10 @@ use crate::partition_bound::{
     BoundKeyType, ListValue, PartitionBound, PartitionKey, RangeValue, date_value,
     partition_bounds_overlap, range_value, range_values,
 };
+use crate::publications::{
+    PublicationEntry, PublicationOptions, PublicationState, PublicationTarget, Publications,
+    PublishedActions,
+};
 use crate::qualified_index::{Qualified, QualifiedIndex};
 use crate::query_scopes::{QueryContexts, QueryDepth, QueryScope, QueryScopes, ScopeMerge};
 use crate::undo::{Identity, OpenSavepoint, OpenTransaction, SetScope, Setting, Snapshot, Undo};
@@ -239,8 +243,7 @@ impl Lowerer {
             polymorphic_body_operators: vec![],
             polymorphic_body_results: vec![],
             row_type_deps: vec![],
-            publication_states: FxHashMap::default(),
-            publication_tables: vec![],
+            publications: Publications::default(),
             view_bases: FxHashMap::default(),
             view_base_columns: FxHashMap::default(),
             insert_values: vec![],
@@ -706,8 +709,7 @@ pub(crate) struct Lowerer {
     polymorphic_body_operators: Vec<PolymorphicBodyOperator>,
     polymorphic_body_results: Vec<PolymorphicBodyResult>,
     row_type_deps: Vec<RowTypeDep>,
-    publication_states: FxHashMap<PublicationId, PublicationState>,
-    publication_tables: Vec<PublicationEntry>,
+    publications: Publications,
     view_bases: FxHashMap<TableId, TableId>,
     view_base_columns: FxHashMap<TableId, SmallVec<[Option<Name>; 4]>>,
     insert_values: Vec<InsertValue>,
@@ -821,21 +823,7 @@ struct PolymorphicBodyOperator {
     right: Option<ArgType>,
 }
 
-#[derive(Clone, Copy, PartialEq, Eq)]
-enum PublicationTarget {
-    Table(TableId),
-    Schema(Name),
-}
-
 struct PublicationMember {
-    target: PublicationTarget,
-    filter_columns: SmallVec<[Name; 2]>,
-    filtered: bool,
-    columns: Option<SmallVec<[Name; 4]>>,
-}
-
-struct PublicationEntry {
-    publication: PublicationId,
     target: PublicationTarget,
     filter_columns: SmallVec<[Name; 2]>,
     filtered: bool,
@@ -855,86 +843,6 @@ struct FilterOutsideReplicaIdentity {
 struct AllPublicationObjects {
     tables: bool,
     except: SmallVec<[TableId; 2]>,
-}
-
-#[derive(Clone)]
-struct PublicationState {
-    all_tables: bool,
-    except: SmallVec<[TableId; 2]>,
-    publishes: PublishedActions,
-    via_root: bool,
-}
-
-#[derive(Clone, Copy)]
-struct PublicationOptions {
-    publishes: Option<PublishedActions>,
-    via_root: Option<bool>,
-}
-
-#[derive(Clone, Copy)]
-struct PublishedActions {
-    update: bool,
-    delete: bool,
-}
-
-impl PublicationState {
-    fn publishes(&self, action: PublishedAction) -> bool {
-        match action {
-            PublishedAction::Update => self.publishes.update,
-            PublishedAction::Delete => self.publishes.delete,
-        }
-    }
-
-    fn set_options(&mut self, options: PublicationOptions) {
-        if let Some(publishes) = options.publishes {
-            self.publishes = publishes;
-        }
-        if let Some(via_root) = options.via_root {
-            self.via_root = via_root;
-        }
-    }
-}
-
-impl PublicationOptions {
-    fn parse(list: &ast::AttributeList) -> PublicationOptions {
-        let mut options = PublicationOptions {
-            publishes: None,
-            via_root: None,
-        };
-        for option in list.attribute_options() {
-            let Some(name) = option.name() else {
-                continue;
-            };
-            if name.text() == "publish_via_partition_root" {
-                options.via_root = Some(attribute_bool(&option));
-                continue;
-            }
-            if name.text() != "publish" {
-                continue;
-            }
-            let Some(value) = option
-                .attribute_value()
-                .and_then(|value| value.literal())
-                .and_then(|literal| literal.string_value())
-            else {
-                continue;
-            };
-            let mut publishes = PublishedActions {
-                update: false,
-                delete: false,
-            };
-            for action in value.split(',') {
-                let action = action.trim();
-                if publish_value_is(action, "update") {
-                    publishes.update = true;
-                } else if publish_value_is(action, "delete") {
-                    publishes.delete = true;
-                }
-            }
-            options.publishes = Some(publishes);
-        }
-        options
-    }
 }
 
 struct RowTypeDep {
@@ -4329,6 +4237,7 @@ impl Lowerer {
                         self.unpopulated_views.insert(view);
                     }
                 }
+                Undo::Publications(publications) => self.publications = *publications,
                 Undo::ReplicaIdentity { table, identity } => match identity {
                     Some(identity) => {
                         self.replica_identities.insert(table, identity);
@@ -9509,7 +9418,15 @@ impl Lowerer {
         .find(|id| self.index.text_search[*id].kind == kind)
     }
 
+    fn save_publications(&mut self) {
+        if self.txn.is_open() {
+            let publications = Box::new(self.publications.clone());
+            self.txn.on_rollback(Undo::Publications(publications));
+        }
+    }
+
     fn lower_create_publication(&mut self, create_publication: &ast::CreatePublication) {
+        self.save_publications();
         let refs = self.index.references.next_idx();
         let mut state = PublicationState {
             all_tables: false,
@@ -9541,7 +9458,7 @@ impl Lowerer {
         }
         if let Some(publication) = create_publication.publication() {
             let id = self.alloc_publication(create_publication.syntax(), &publication);
-            self.publication_states.insert(id, state);
+            self.publications.states.insert(id, state);
             self.add_publication_tables(id, members);
             for reference in self.index.references.range_from(refs) {
                 if let Resolution::Column { column, .. } =
@@ -9554,6 +9471,7 @@ impl Lowerer {
     }
 
     fn lower_alter_publication(&mut self, alter_publication: &ast::AlterPublication) {
+        self.save_publications();
         let publication = alter_publication
             .publication_ref()
             .and_then(|publication| self.lower_publication_ref(&publication, IfMissing::Error));
@@ -9568,7 +9486,8 @@ impl Lowerer {
         if changes_objects
             && let Some(publication) = publication
             && self
-                .publication_states
+                .publications
+                .states
                 .get(&publication)
                 .is_some_and(|state| state.all_tables)
             && let Some(publication_ref) = alter_publication.publication_ref()
@@ -9600,7 +9519,7 @@ impl Lowerer {
                 }
                 let members = self.lower_publication_objects(drop.publication_objects(), true);
                 if let Some(publication) = publication {
-                    self.publication_tables.retain(|entry| {
+                    self.publications.tables.retain(|entry| {
                         entry.publication != publication
                             || !members.iter().any(|member| member.target == entry.target)
                     });
@@ -9610,7 +9529,8 @@ impl Lowerer {
                 let via_root = self.publication_via_root(publication);
                 let members = self.lower_publication_objects(set.publication_objects(), via_root);
                 if let Some(publication) = publication {
-                    self.publication_tables
+                    self.publications
+                        .tables
                         .retain(|member| member.publication != publication);
                     self.add_publication_tables(publication, members);
                 }
@@ -9618,11 +9538,13 @@ impl Lowerer {
             Some(ast::AlterPublicationAction::SetAllPublicationObjectList(set_all)) => {
                 if let Some(publication) = publication
                     && !self
-                        .publication_states
+                        .publications
+                        .states
                         .get(&publication)
                         .is_some_and(|state| state.all_tables)
                     && self
-                        .publication_tables
+                        .publications
+                        .tables
                         .iter()
                         .any(|entry| entry.publication == publication)
                 {
@@ -9634,7 +9556,7 @@ impl Lowerer {
                 }
                 let all = self.lower_all_publication_objects(set_all.all_publication_objects());
                 if let Some(publication) = publication
-                    && let Some(state) = self.publication_states.get_mut(&publication)
+                    && let Some(state) = self.publications.states.get_mut(&publication)
                 {
                     state.all_tables = all.tables;
                     state.except = all.except;
@@ -9655,10 +9577,10 @@ impl Lowerer {
                     }
                     self.drop_publication(publication);
                     let id = self.alloc_publication(alter_publication.syntax(), &new_publication);
-                    if let Some(state) = self.publication_states.get(&publication).cloned() {
-                        self.publication_states.insert(id, state);
+                    if let Some(state) = self.publications.states.get(&publication).cloned() {
+                        self.publications.states.insert(id, state);
                     }
-                    for member in &mut self.publication_tables {
+                    for member in &mut self.publications.tables {
                         if member.publication == publication {
                             member.publication = id;
                         }
@@ -9670,7 +9592,7 @@ impl Lowerer {
             Some(ast::AlterPublicationAction::SetOptions(set_options)) => {
                 if let Some(publication) = publication
                     && let Some(list) = set_options.attribute_list()
-                    && let Some(state) = self.publication_states.get(&publication)
+                    && let Some(state) = self.publications.states.get(&publication)
                 {
                     let options = PublicationOptions::parse(&list);
                     if !options.via_root.unwrap_or(state.via_root)
@@ -9685,7 +9607,7 @@ impl Lowerer {
                         self.push_error(list.syntax(), error);
                         return;
                     }
-                    if let Some(state) = self.publication_states.get_mut(&publication) {
+                    if let Some(state) = self.publications.states.get_mut(&publication) {
                         state.set_options(options);
                     }
                 }
@@ -9708,7 +9630,8 @@ impl Lowerer {
         publication: PublicationId,
         members: SmallVec<[PublicationMember; 2]>,
     ) {
-        self.publication_tables
+        self.publications
+            .tables
             .extend(members.into_iter().map(|member| PublicationEntry {
                 publication,
                 target: member.target,
@@ -9792,7 +9715,7 @@ impl Lowerer {
 
     fn publication_lists(&self, publication: PublicationId, table: TableId) -> bool {
         let schema = self.index.tables[table].schema;
-        self.publication_tables.iter().any(|entry| {
+        self.publications.tables.iter().any(|entry| {
             entry.publication == publication
                 && match entry.target {
                     PublicationTarget::Table(member) => member == table,
@@ -9810,7 +9733,8 @@ impl Lowerer {
             .inheritances
             .partition_ancestors(table, |parent| self.is_live_child(parent));
         let mut publications: SmallVec<[PublicationId; 2]> = self
-            .publication_states
+            .publications
+            .states
             .iter()
             .filter(|(id, state)| {
                 !self.is_dropped(Object::Publication(**id))
@@ -9832,7 +9756,8 @@ impl Lowerer {
         table: TableId,
     ) -> Option<&PublicationEntry> {
         let via_root = self
-            .publication_states
+            .publications
+            .states
             .get(&publication)
             .is_some_and(|state| state.via_root);
         let published_as = if via_root {
@@ -9844,14 +9769,15 @@ impl Lowerer {
         } else {
             table
         };
-        self.publication_tables.iter().find(|entry| {
+        self.publications.tables.iter().find(|entry| {
             entry.publication == publication
                 && entry.target == PublicationTarget::Table(published_as)
         })
     }
 
     fn published_by(&self, table: TableId) -> Option<PublicationId> {
-        self.publication_tables
+        self.publications
+            .tables
             .iter()
             .find(|member| {
                 member.target == PublicationTarget::Table(table)
@@ -9950,7 +9876,7 @@ impl Lowerer {
         &self,
         publication: PublicationId,
     ) -> Option<PartitionedPublicationTable> {
-        for entry in &self.publication_tables {
+        for entry in &self.publications.tables {
             if entry.publication != publication {
                 continue;
             }
@@ -9977,7 +9903,7 @@ impl Lowerer {
 
     fn publication_via_root(&self, publication: Option<PublicationId>) -> bool {
         publication
-            .and_then(|publication| self.publication_states.get(&publication))
+            .and_then(|publication| self.publications.states.get(&publication))
             .is_some_and(|state| state.via_root)
     }
 
@@ -41253,7 +41179,7 @@ fn config_bool(assignment: &ast::ConfigAssignment) -> Option<bool> {
     }
 }
 
-fn attribute_bool(option: &ast::AttributeOption) -> bool {
+pub(crate) fn attribute_bool(option: &ast::AttributeOption) -> bool {
     let Some(value) = option.attribute_value() else {
         return true;
     };
@@ -41920,15 +41846,5 @@ fn int_type_max(ty: IntType) -> i64 {
         IntType::Int2 => i64::from(i16::MAX),
         IntType::Int4 => i64::from(i32::MAX),
         IntType::Int8 => i64::MAX,
-    }
-}
-
-fn publish_value_is(value: &str, name: &str) -> bool {
-    match value
-        .strip_prefix('"')
-        .and_then(|value| value.strip_suffix('"'))
-    {
-        Some(quoted) => quoted == name,
-        None => value.eq_ignore_ascii_case(name),
     }
 }
