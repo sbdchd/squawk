@@ -225,6 +225,7 @@ impl Lowerer {
             prepared_non_select: FxHashSet::default(),
             object_owners: FxHashMap::default(),
             policy_roles: FxHashMap::default(),
+            policy_reads: FxHashMap::default(),
             generated_column_deps: vec![],
             reserved_constraint_names: SmallVec::new(),
             index_constraint_merges: IndexConstraintMerges::default(),
@@ -682,6 +683,7 @@ pub(crate) struct Lowerer {
     prepared_non_select: FxHashSet<PreparedStatementId>,
     object_owners: FxHashMap<Object, Name>,
     policy_roles: FxHashMap<PolicyId, SmallVec<[Name; 2]>>,
+    policy_reads: FxHashMap<PolicyId, SmallVec<[TableId; 2]>>,
     generated_column_deps: Vec<GeneratedColumnDep>,
     reserved_constraint_names: SmallVec<[ReservedConstraintName; 2]>,
     index_constraint_merges: IndexConstraintMerges,
@@ -6418,6 +6420,7 @@ impl Lowerer {
             .policy_roles()
             .map(|roles| self.lower_policy_roles(&roles))
             .unwrap_or_default();
+        let expr_refs = self.index.references.next_idx();
         self.lower_policy_exprs(
             table,
             create_policy.syntax(),
@@ -6432,8 +6435,55 @@ impl Lowerer {
             }
             let policy = self.alloc_policy(create_policy.syntax(), name_node, policy_name, table);
             self.policy_roles.insert(policy, roles);
+            self.record_policy_reads(policy, table, expr_refs);
         }
         self.depend_on_refs(refs, self.index.policies.range_from(start), Object::Policy);
+    }
+
+    fn record_policy_reads(&mut self, policy: PolicyId, table: TableId, refs: RefId) {
+        let mut reads: SmallVec<[TableId; 2]> = SmallVec::new();
+        let mut recursion = None;
+        for id in self.index.references.range_from(refs) {
+            let reference = &self.index.references[id];
+            if let Resolution::Table(read) = reference.resolution
+                && !reads.contains(&read)
+            {
+                if recursion.is_none() && self.policies_read(read, table) {
+                    recursion = Some(reference.range);
+                }
+                reads.push(read);
+            }
+        }
+        self.policy_reads.insert(policy, reads);
+        if let Some(range) = recursion {
+            let error = SemaError::PolicyRecursion {
+                table: self.index.tables[table].name,
+            };
+            self.push_error_at(range, error);
+        }
+    }
+
+    fn policies_read(&self, from: TableId, target: TableId) -> bool {
+        let mut pending: SmallVec<[TableId; 8]> = smallvec![from];
+        let mut visited: SmallVec<[TableId; 8]> = SmallVec::new();
+        while let Some(table) = pending.pop() {
+            if table == target {
+                return true;
+            }
+            if visited.contains(&table) {
+                continue;
+            }
+            visited.push(table);
+            for policy in self.index.policies.get(table) {
+                if self.dropped.policies.contains(&policy) {
+                    continue;
+                }
+                if let Some(reads) = self.policy_reads.get(&policy) {
+                    pending.extend(reads.iter().copied());
+                }
+            }
+        }
+        false
     }
 
     fn lower_alter_policy(&mut self, alter_policy: &ast::AlterPolicy) {

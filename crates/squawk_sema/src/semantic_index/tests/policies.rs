@@ -162,3 +162,35 @@ drop view rec2v cascade;
 create policy r1 on rec1 using (true);
 "), @"no diagnostics");
 }
+
+#[test]
+fn policy_infinite_recursion() {
+    assert_snapshot!(check("
+create table t (a int);
+create policy p on t using (exists(select from t u where u.a = t.a));
+create table x (a int);
+create table y (a int);
+create policy px on x using (exists(select from y where y.a = x.a));
+create policy py on y using (exists(select from x where x.a = y.a));
+
+create table z (a int);
+create table w (a int);
+create policy pz on z using (exists(select from w where w.a = z.a));
+create policy pw on w using (a > 0);
+"), @"
+    error: infinite recursion in policies on `t`
+      ╭▸ 
+    3 │ create policy p on t using (exists(select from t u where u.a = t.a));
+      │                                                ━
+      │
+      ├ note: reading the table applies its policies again
+      ╰ help: read the data through a `security definer` function instead
+    error: infinite recursion in policies on `y`
+      ╭▸ 
+    7 │ create policy py on y using (exists(select from x where x.a = y.a));
+      │                                                 ━
+      │
+      ├ note: reading the table applies its policies again
+      ╰ help: read the data through a `security definer` function instead
+    ");
+}

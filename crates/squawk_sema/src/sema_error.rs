@@ -397,6 +397,9 @@ pub(crate) enum NumericOverflow {
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub(crate) enum SemaError {
+    PolicyRecursion {
+        table: Name,
+    },
     RuleRecursion {
         table: Name,
     },
@@ -2391,6 +2394,7 @@ impl SemaError {
 
     pub(crate) fn kind(&self) -> DiagnosticKind {
         match *self {
+            SemaError::PolicyRecursion { .. } => DiagnosticKind::InvalidTableDefinition,
             SemaError::RuleRecursion { .. } => DiagnosticKind::InvalidTableDefinition,
             SemaError::RuleNewMultipleAssignment { .. } => DiagnosticKind::FeatureNotSupported,
             SemaError::RuleWithNameConflict { .. } => DiagnosticKind::FeatureNotSupported,
@@ -3230,6 +3234,9 @@ impl SemaError {
 
     pub(crate) fn help(&self) -> Option<&'static str> {
         match *self {
+            SemaError::PolicyRecursion { .. } => {
+                Some("read the data through a `security definer` function instead")
+            }
             SemaError::RuleNewMultipleAssignment { .. } => Some("assign the column separately"),
             SemaError::RuleWithNameConflict { .. } => Some("rename the `with` query"),
             SemaError::RuleReturningUnsupported { .. } => {
@@ -3575,6 +3582,9 @@ impl SemaError {
             errors,
         };
         let note = match *self {
+            SemaError::PolicyRecursion { .. } => {
+                Cow::Borrowed("reading the table applies its policies again")
+            }
             SemaError::RuleNewMultipleAssignment { .. } => Cow::Borrowed(
                 "`new` in `on update` rules cannot reference columns assigned from a multi-column subquery",
             ),
@@ -4322,6 +4332,7 @@ impl fmt::Display for ErrorMessage<'_> {
     fn fmt(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {
         let n = |name| self.names.resolve(name);
         match *self.error {
+            SemaError::PolicyRecursion { table } => write!(f, "infinite recursion in policies on `{}`", n(table)),
             SemaError::RuleRecursion { table } => write!(f, "infinite recursion in rules on `{}`", n(table)),
             SemaError::RuleNewMultipleAssignment { column, rule } => write!(f, "rule `{}` reads `new.{}`, which this multiple assignment sets", n(rule), n(column)),
             SemaError::RuleWithNameConflict { name, rule } => write!(f, "`with` query `{}` is also defined in an action of rule `{}`", n(name), n(rule)),
