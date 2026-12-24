@@ -8512,9 +8512,19 @@ impl Lowerer {
     ) -> Option<TypeDependentName> {
         match object {
             TypeDependentObject::Constraint(id) => {
-                let name = self.index.constraints[id].name;
-                (self.find_constraint(ConstraintOwner::Table(table), name) == Some(id))
-                    .then_some(TypeDependentName::Constraint(name))
+                let Constraint { name, kind, .. } = self.index.constraints[id];
+                if self.find_constraint(ConstraintOwner::Table(table), name) != Some(id) {
+                    return None;
+                }
+                Some(match kind {
+                    ConstraintKind::Exclude => TypeDependentName::ExclusionConstraint(name),
+                    ConstraintKind::Check
+                    | ConstraintKind::NotNull { .. }
+                    | ConstraintKind::PrimaryKey
+                    | ConstraintKind::Unique
+                    | ConstraintKind::ForeignKey
+                    | ConstraintKind::DomainNotNull => TypeDependentName::Constraint(name),
+                })
             }
             TypeDependentObject::Index(id) => {
                 let Index { schema, name, .. } = self.index.indexes[id];
@@ -29853,6 +29863,7 @@ impl Lowerer {
             self.lower_tablespace_ref(&tablespace, IfMissing::Error);
         }
         let mut names: SmallVec<[String; 4]> = smallvec![];
+        let mut keys: SmallVec<[TypeDependentKind; 2]> = smallvec![];
         for exclusion in exclude
             .constraint_exclusion_list()
             .into_iter()
@@ -29862,12 +29873,25 @@ impl Lowerer {
                 continue;
             };
             let op_class = item.op_class_ref();
-            if let Some(path) = op_class.as_ref().and_then(|op_class| op_class.path_ref()) {
-                self.lower_operator_class_ref(&path, access_method, IfMissing::Error);
-            }
+            let operator_class = op_class
+                .as_ref()
+                .and_then(|op_class| op_class.path_ref())
+                .and_then(|path| {
+                    self.lower_operator_class_ref(&path, access_method, IfMissing::Error)
+                });
             let Some(expr) = item.expr() else {
                 continue;
             };
+            if let Some(name_ref) = expr.as_name_ref()
+                && let Some(column) = self.name_ref_name(&name_ref)
+                && let Some(access_method) = access_method
+            {
+                keys.push(TypeDependentKind::Key {
+                    column,
+                    access_method,
+                    operator_class,
+                });
+            }
             let ty = self.lower_expr_in(ExprContext::IndexExpression, &expr);
             if op_class.is_none()
                 && let Some(ty) = ty
@@ -29926,6 +29950,13 @@ impl Lowerer {
             Some(&addition),
             "excl",
         );
+        for kind in keys {
+            self.dependencies.add_type_dependent(
+                table,
+                TypeDependentObject::Constraint(constraint),
+                kind,
+            );
+        }
         self.depend_on_refs(refs, IdxRange::single(constraint), Object::Constraint);
     }
 

@@ -1717,6 +1717,7 @@ pub(crate) enum DocumentTest {
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub(crate) enum TypeDependentName {
     Constraint(Name),
+    ExclusionConstraint(Name),
     Index(Name),
     Statistics(Name),
 }
@@ -1726,6 +1727,9 @@ impl TypeDependentName {
         match self {
             TypeDependentName::Constraint(name) => {
                 format!("check constraint `{}`", names.resolve(name))
+            }
+            TypeDependentName::ExclusionConstraint(name) => {
+                format!("exclusion constraint `{}`", names.resolve(name))
             }
             TypeDependentName::Index(name) => format!("index `{}`", names.resolve(name)),
             TypeDependentName::Statistics(name) => {

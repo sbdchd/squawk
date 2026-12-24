@@ -1824,3 +1824,27 @@ alter table u alter a type bigint;
        ╰ note: function `g` depends on column `a`
     ");
 }
+
+#[test]
+fn alter_column_type_rebuilds_exclusion_constraint() {
+    assert_snapshot!(check("
+create table t (
+  a int4range,
+  exclude using gist (a with &&)
+);
+alter table t alter a type int using lower(a);
+
+create table u (
+  a int4range,
+  exclude using gist (a with &&)
+);
+alter table u alter a type int8range using int8range(lower(a), upper(a));
+"), @"
+    error: cannot change type of column `a` to `int4`
+      ╭▸ 
+    6 │ alter table t alter a type int using lower(a);
+      │                            ━━━
+      │
+      ╰ note: exclusion constraint `t_a_excl` needs a default `gist` operator class, but type `int4` has none
+    ");
+}
