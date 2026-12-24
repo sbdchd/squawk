@@ -404,6 +404,9 @@ pub(crate) enum SemaError {
         statement: TransactionBlockStatement,
     },
     ReadOnlyTransactionWrite,
+    ResetTransactionParameter {
+        parameter: TransactionParameter,
+    },
     TransactionModeAfterQuery {
         mode: TransactionModeAfterQuery,
     },
@@ -2169,6 +2172,23 @@ impl fmt::Display for TransactionStatement {
 }
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub(crate) enum TransactionParameter {
+    Isolation,
+    ReadOnly,
+    Deferrable,
+}
+
+impl fmt::Display for TransactionParameter {
+    fn fmt(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {
+        f.write_str(match self {
+            TransactionParameter::Isolation => "transaction_isolation",
+            TransactionParameter::ReadOnly => "transaction_read_only",
+            TransactionParameter::Deferrable => "transaction_deferrable",
+        })
+    }
+}
+
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub(crate) enum TransactionModeAfterQuery {
     IsolationLevel,
     ReadWrite,
@@ -2728,6 +2748,7 @@ impl SemaError {
 
     pub(crate) fn kind(&self) -> DiagnosticKind {
         match *self {
+            SemaError::ResetTransactionParameter { .. } => DiagnosticKind::FeatureNotSupported,
             SemaError::ReadOnlyTransactionWrite | SemaError::TransactionModeAfterQuery { .. } => {
                 DiagnosticKind::FeatureNotSupported
             }
@@ -3634,6 +3655,9 @@ impl SemaError {
 
     pub(crate) fn help(&self) -> Option<&'static str> {
         match *self {
+            SemaError::ResetTransactionParameter { .. } => {
+                Some("set it with `set transaction` instead")
+            }
             SemaError::InvalidBuiltinLocale { .. } => {
                 Some("use `C`, `C.UTF-8`, or `PG_UNICODE_FAST`")
             }
@@ -4970,6 +4994,9 @@ impl fmt::Display for ErrorMessage<'_> {
             }
             SemaError::ReadOnlyTransactionWrite => {
                 f.write_str("cannot run this statement in a read-only transaction")
+            }
+            SemaError::ResetTransactionParameter { parameter } => {
+                write!(f, "parameter `{parameter}` cannot be reset")
             }
             SemaError::TransactionModeAfterQuery { mode } => match mode {
                 TransactionModeAfterQuery::IsolationLevel => {

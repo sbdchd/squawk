@@ -97,10 +97,10 @@ use crate::{
         OpClause, OpNeed, OpReplacement, OperandName, OrdinalityColumnDefListFix,
         OutsideSearchPath, PartitionedPublicationOption, PublishedAction, Quantifier,
         ReadOnlyVolatility, RowParens, SemaError, SetReturningConstruct, Similar, SimilarColumn,
-        SimilarType, TransactionBlockStatement, TransactionModeAfterQuery, TransactionStatement,
-        TriggerFunctionKind, TruncateCascade, TsvectorTriggerColumn, TyName, TypeDependentFailure,
-        TypeDependentName, TypeUserName, UniqueKind, UnsupportedRuleKind, UserMappingState,
-        ViewColumnRename, ViewNotUpdatable, WindowClause, WriteStatement,
+        SimilarType, TransactionBlockStatement, TransactionModeAfterQuery, TransactionParameter,
+        TransactionStatement, TriggerFunctionKind, TruncateCascade, TsvectorTriggerColumn, TyName,
+        TypeDependentFailure, TypeDependentName, TypeUserName, UniqueKind, UnsupportedRuleKind,
+        UserMappingState, ViewColumnRename, ViewNotUpdatable, WindowClause, WriteStatement,
     },
     semantic_index::{ColumnsVersion, IndexData, NameVersion, ObjectName, ObjectNameVersion},
 };
@@ -19426,6 +19426,23 @@ impl Lowerer {
     }
 
     fn lower_reset(&mut self, reset: &ast::Reset) {
+        if let Some(ast::ResetTarget::ConfigParameterRef(param)) = reset.reset_target()
+            && let Some(segment) = param.path_ref().and_then(|path| path.unqualified_segment())
+        {
+            let parameter = match segment.text().to_ascii_lowercase().as_str() {
+                "transaction_isolation" => Some(TransactionParameter::Isolation),
+                "transaction_read_only" => Some(TransactionParameter::ReadOnly),
+                "transaction_deferrable" => Some(TransactionParameter::Deferrable),
+                _ => None,
+            };
+            if let Some(parameter) = parameter {
+                self.push_error(
+                    param.syntax(),
+                    SemaError::ResetTransactionParameter { parameter },
+                );
+                return;
+            }
+        }
         let reset_check_function_bodies = match reset.reset_target() {
             Some(ast::ResetTarget::All(_)) => true,
             Some(ast::ResetTarget::ConfigParameterRef(param)) => {

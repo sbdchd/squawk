@@ -400,3 +400,34 @@ commit;
       ╰╴                ━━━━━━━━━━
     ");
 }
+
+#[test]
+fn reset_transaction_parameter() {
+    assert_snapshot!(check("
+reset transaction_isolation;
+reset transaction_read_only;
+reset transaction_deferrable;
+
+reset search_path;
+reset all;
+"), @"
+    error: parameter `transaction_isolation` cannot be reset
+      ╭▸ 
+    2 │ reset transaction_isolation;
+      │       ━━━━━━━━━━━━━━━━━━━━━
+      │
+      ╰ help: set it with `set transaction` instead
+    error: parameter `transaction_read_only` cannot be reset
+      ╭▸ 
+    3 │ reset transaction_read_only;
+      │       ━━━━━━━━━━━━━━━━━━━━━
+      │
+      ╰ help: set it with `set transaction` instead
+    error: parameter `transaction_deferrable` cannot be reset
+      ╭▸ 
+    4 │ reset transaction_deferrable;
+      │       ━━━━━━━━━━━━━━━━━━━━━━
+      │
+      ╰ help: set it with `set transaction` instead
+    ");
+}
