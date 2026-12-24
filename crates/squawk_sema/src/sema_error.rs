@@ -1415,6 +1415,10 @@ pub(crate) enum SemaError {
         ty: TyName,
         existing: Name,
     },
+    TsvectorTriggerColumnType {
+        column: Name,
+        expected: TsvectorTriggerColumn,
+    },
     UniqueMissingPartitionColumn {
         kind: UniqueKind,
         table: Name,
@@ -2024,6 +2028,12 @@ pub(crate) enum ColumnDefListReason {
 }
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub(crate) enum TsvectorTriggerColumn {
+    Tsvector,
+    Character,
+}
+
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub(crate) enum ReadOnlyVolatility {
     Immutable,
     Stable,
@@ -2539,6 +2549,7 @@ impl SemaError {
             SemaError::DefaultOperatorClassConflict { .. } => {
                 DiagnosticKind::DuplicateOperatorClass
             }
+            SemaError::TsvectorTriggerColumnType { .. } => DiagnosticKind::TypeMismatch,
             SemaError::CastDependents { .. } => DiagnosticKind::DependentObjectsStillExist,
             SemaError::DropAttributeWithDependents { .. } => {
                 DiagnosticKind::DependentObjectsStillExist
@@ -5356,6 +5367,14 @@ impl fmt::Display for ErrorMessage<'_> {
                 self.ty(from),
                 self.ty(to)
             ),
+            SemaError::TsvectorTriggerColumnType { column, expected } => match expected {
+                TsvectorTriggerColumn::Tsvector => {
+                    write!(f, "column `{}` is not of type `tsvector`", n(column))
+                }
+                TsvectorTriggerColumn::Character => {
+                    write!(f, "column `{}` is not of a character type", n(column))
+                }
+            },
             SemaError::DefaultOperatorClassConflict { class, ty, .. } => write!(
                 f,
                 "operator class `{}` cannot be the default for type `{}`",

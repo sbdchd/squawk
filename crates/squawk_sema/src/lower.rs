@@ -92,9 +92,9 @@ use crate::{
         OpClause, OpNeed, OpReplacement, OperandName, OrdinalityColumnDefListFix,
         OutsideSearchPath, Quantifier, ReadOnlyVolatility, RowParens, SemaError,
         SetReturningConstruct, Similar, SimilarColumn, SimilarType, TransactionStatement,
-        TriggerFunctionKind, TruncateCascade, TyName, TypeDependentFailure, TypeDependentName,
-        UniqueKind, UnsupportedRuleKind, ViewColumnRename, ViewNotUpdatable, WindowClause,
-        WriteStatement,
+        TriggerFunctionKind, TruncateCascade, TsvectorTriggerColumn, TyName, TypeDependentFailure,
+        TypeDependentName, UniqueKind, UnsupportedRuleKind, ViewColumnRename, ViewNotUpdatable,
+        WindowClause, WriteStatement,
     },
     semantic_index::{ColumnsVersion, IndexData, NameVersion, ObjectName, ObjectNameVersion},
 };
@@ -25450,22 +25450,91 @@ impl Lowerer {
         }
     }
 
-    fn lower_trigger_function(&mut self, callee: &ast::Expr, kind: TriggerFunctionKind) {
-        let Some(CalleeName { schema, name, node }) = self.lower_callee_name(callee) else {
-            return;
-        };
+    fn lower_trigger_function(
+        &mut self,
+        callee: &ast::Expr,
+        kind: TriggerFunctionKind,
+    ) -> Option<FunctionId> {
+        let CalleeName { schema, name, node } = self.lower_callee_name(callee)?;
         let Callee {
             resolution: Resolution::Function(function),
             ..
         } = self.lower_function_name(schema, name, &[], &node)
         else {
-            return;
+            return None;
         };
         if let Some(ret) = self.index.functions[function].ret
             && let Some(expected) = self.builtin_ty(kind.return_type())
             && ret != expected
         {
             self.push_error(callee.syntax(), SemaError::TriggerReturnType { name, kind });
+        }
+        Some(function)
+    }
+
+    fn check_tsvector_trigger_args(
+        &mut self,
+        function: FunctionId,
+        table: TableId,
+        args: &ast::ArgList,
+    ) {
+        if !matches!(
+            self.builtin_function_name(function),
+            Some("tsvector_update_trigger" | "tsvector_update_trigger_column")
+        ) {
+            return;
+        }
+        let Some(tsvector) = self.builtin_ty(BuiltinTy::Tsvector) else {
+            return;
+        };
+        let Some(text) = self.builtin_ty(BuiltinTy::Text) else {
+            return;
+        };
+        for (i, expr) in args.args().filter_map(|arg| arg.expr()).enumerate() {
+            let expected = match i {
+                0 => TsvectorTriggerColumn::Tsvector,
+                1 => continue,
+                _ => TsvectorTriggerColumn::Character,
+            };
+            let column_name = match &expr {
+                ast::Expr::NameRef(name_ref) => Some(name_ref.text().to_string()),
+                ast::Expr::Literal(literal) => literal.string_value(),
+                ast::Expr::ArrayExpr(_)
+                | ast::Expr::BetweenExpr(_)
+                | ast::Expr::BinExpr(_)
+                | ast::Expr::CallExpr(_)
+                | ast::Expr::CaseExpr(_)
+                | ast::Expr::CastExpr(_)
+                | ast::Expr::Collate(_)
+                | ast::Expr::FieldExpr(_)
+                | ast::Expr::IndexExpr(_)
+                | ast::Expr::ParenExpr(_)
+                | ast::Expr::PostfixExpr(_)
+                | ast::Expr::PrefixExpr(_)
+                | ast::Expr::SliceExpr(_)
+                | ast::Expr::TupleExpr(_) => None,
+            };
+            let Some(column_name) = column_name else {
+                continue;
+            };
+            let column_name = self.intern(&column_name);
+            let Some(ty) = self
+                .find_table_column(table, column_name)
+                .and_then(|column| self.index.columns[column].ty)
+            else {
+                continue;
+            };
+            let matches = match expected {
+                TsvectorTriggerColumn::Tsvector => ty == tsvector,
+                TsvectorTriggerColumn::Character => self.types().is_binary_coercible(ty, text),
+            };
+            if !matches {
+                let error = SemaError::TsvectorTriggerColumnType {
+                    column: column_name,
+                    expected,
+                };
+                self.push_error(expr.syntax(), error);
+            }
         }
     }
 
@@ -25532,8 +25601,14 @@ impl Lowerer {
         {
             self.lower_relation_path(&path, RelationLookup::OnlyTable);
         }
-        if let Some(callee) = create_trigger.call_expr().and_then(|call| call.expr()) {
-            self.lower_trigger_function(&callee, TriggerFunctionKind::Trigger);
+        if let Some(call) = create_trigger.call_expr()
+            && let Some(callee) = call.expr()
+            && let Some(function) =
+                self.lower_trigger_function(&callee, TriggerFunctionKind::Trigger)
+            && let Some(table) = table
+            && let Some(args) = call.arg_list()
+        {
+            self.check_tsvector_trigger_args(function, table, &args);
         }
 
         let constraint = create_trigger.constraint_token().is_some();

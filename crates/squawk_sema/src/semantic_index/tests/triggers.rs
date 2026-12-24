@@ -480,22 +480,69 @@ create trigger g
 fn drop_cloned_partition_trigger() {
     assert_snapshot!(check("
 create table t (a int) partition by list (a);
-create table p partition of t for values in (1);
-create trigger tr after insert on t for each row execute function suppress_redundant_updates_trigger();
+create table p
+  partition of t
+  for values in (1);
+create trigger tr
+  after insert
+  on t
+  for each row
+  execute function suppress_redundant_updates_trigger();
 drop trigger tr on p;
 
 drop trigger tr on t;
 drop trigger tr on p;
 "), @"
     error: cannot drop trigger `tr` on table `p` because trigger `tr` on table `t` requires it
-      ╭▸ 
-    5 │ drop trigger tr on p;
-      │              ━━
-      │
-      ╰ help: drop the trigger on the partitioned table instead
+       ╭▸ 
+    11 │ drop trigger tr on p;
+       │              ━━
+       │
+       ╰ help: drop the trigger on the partitioned table instead
     error: cannot find trigger `tr`
-      ╭▸ 
-    8 │ drop trigger tr on p;
-      ╰╴             ━━
+       ╭▸ 
+    14 │ drop trigger tr on p;
+       ╰╴             ━━
+    ");
+}
+
+#[test]
+fn tsvector_update_trigger_columns() {
+    assert_snapshot!(check("
+create table t (
+  d tsvector,
+  a int,
+  b text
+);
+create trigger g
+  before insert
+  on t
+  for each row
+  execute function tsvector_update_trigger(d, 'pg_catalog.english', a);
+create trigger h
+  before insert
+  on t
+  for each row
+  execute function tsvector_update_trigger(a, 'pg_catalog.english', b);
+
+create trigger i
+  before insert
+  on t
+  for each row
+  execute function tsvector_update_trigger(d, 'pg_catalog.english', b);
+create trigger j
+  before insert
+  on t
+  for each row
+  execute function tsvector_update_trigger('d', 'pg_catalog.english', 'b');
+"), @"
+    error: column `a` is not of a character type
+       ╭▸ 
+    11 │   execute function tsvector_update_trigger(d, 'pg_catalog.english', a);
+       ╰╴                                                                    ━
+    error: column `a` is not of type `tsvector`
+       ╭▸ 
+    16 │   execute function tsvector_update_trigger(a, 'pg_catalog.english', b);
+       ╰╴                                           ━
     ");
 }
