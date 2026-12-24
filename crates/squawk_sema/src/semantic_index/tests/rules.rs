@@ -417,21 +417,69 @@ create rule q as on update
 #[test]
 fn rule_old_new_in_set_operation() {
     assert_snapshot!(check("
-create table t (a int, b int);
+create table t (
+  a int,
+  b int
+);
 create table u (a int);
-create rule r as on update to t do instead select new.a union select 1;
-create rule s as on update to t do instead insert into u select new.a union select 1;
+create rule r as on update
+  to t
+  do instead select new.a union select 1;
+create rule s as on update
+  to t
+  do instead insert into u select new.a union select 1;
 
-create rule q as on update to t do instead select 1 union select 2;
-create rule w as on update to t do instead select new.a;
+create rule q as on update
+  to t
+  do instead select 1 union select 2;
+create rule w as on update
+  to t
+  do instead select new.a;
 "), @"
     error: set operation members in rule actions cannot refer to `new`
       ╭▸ 
-    4 │ create rule r as on update to t do instead select new.a union select 1;
-      ╰╴                                                  ━━━
+    9 │   do instead select new.a union select 1;
+      ╰╴                    ━━━
     error: set operation members in rule actions cannot refer to `new`
+       ╭▸ 
+    12 │   do instead insert into u select new.a union select 1;
+       ╰╴                                  ━━━
+    ");
+}
+
+#[test]
+fn rule_returning_list_types() {
+    assert_snapshot!(check("
+create table t (a int, b text);
+create view v as select * from t;
+create rule r as on insert to v do instead
+  insert into t values (new.a, new.b) returning b, a;
+create rule r2 as on update to v do instead
+  update t set a = new.a returning a;
+create rule r3 as on delete to v do instead
+  delete from t where a = old.a returning a, b, a;
+
+create view w as select * from t;
+create rule r4 as on insert to w do instead
+  insert into t values (new.a, new.b) returning a, b;
+"), @"
+    error: `returning` entry 1 does not match the type of column `a`
       ╭▸ 
-    5 │ create rule s as on update to t do instead insert into u select new.a union select 1;
-      ╰╴                                                                ━━━
+    5 │   insert into t values (new.a, new.b) returning b, a;
+      │                                       ━━━━━━━━━━━━━━
+      │
+      ╰ note: expected `int4`, found `text`
+    error: rule `returning` list has too few entries
+      ╭▸ 
+    7 │   update t set a = new.a returning a;
+      │                          ━━━━━━━━━━━
+      │
+      ╰ note: the relation has 2 columns, but `returning` lists 1
+    error: rule `returning` list has too many entries
+      ╭▸ 
+    9 │   delete from t where a = old.a returning a, b, a;
+      │                                 ━━━━━━━━━━━━━━━━━
+      │
+      ╰ note: the relation has 2 columns, but `returning` lists 3
     ");
 }

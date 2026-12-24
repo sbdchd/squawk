@@ -24705,10 +24705,12 @@ impl Lowerer {
             .rule_do()
             .and_then(|rule_do| rule_do.rule_action())
         {
-            Some(ast::RuleAction::RuleStmt(stmt)) => self.lower_rule_action(&stmt, conditional),
+            Some(ast::RuleAction::RuleStmt(stmt)) => {
+                self.lower_rule_action(&stmt, table, conditional);
+            }
             Some(ast::RuleAction::RuleStmtList(list)) => {
                 for stmt in list.rule_stmts() {
-                    self.lower_rule_action(&stmt, conditional);
+                    self.lower_rule_action(&stmt, table, conditional);
                 }
             }
             Some(ast::RuleAction::Nothing(_)) | None => {}
@@ -24746,12 +24748,22 @@ impl Lowerer {
         self.depend_on_refs(refs, self.index.rules.range_from(start), Object::Rule);
     }
 
-    fn lower_rule_action(&mut self, stmt: &ast::RuleStmt, conditional: bool) {
+    fn lower_rule_action(
+        &mut self,
+        stmt: &ast::RuleStmt,
+        table: Option<TableId>,
+        conditional: bool,
+    ) {
         if conditional && let ast::RuleStmt::Notify(notify) = stmt {
             self.push_error(notify.syntax(), SemaError::ConditionalRuleAction);
         }
         let refs = self.index.references.next_idx();
-        self.lower_rule_stmt(stmt);
+        let query = self.lower_rule_stmt(stmt);
+        if let Some(table) = table
+            && let Some(query) = query
+        {
+            self.check_rule_returning(stmt, table, query);
+        }
         self.check_rule_relations_in_with(stmt.syntax(), refs);
         self.check_rule_relations_in_set_operation(stmt, refs);
     }
@@ -24832,22 +24844,67 @@ impl Lowerer {
         None
     }
 
-    fn lower_rule_stmt(&mut self, stmt: &ast::RuleStmt) {
+    fn lower_rule_stmt(&mut self, stmt: &ast::RuleStmt) -> Option<QueryId> {
         match stmt {
-            ast::RuleStmt::Delete(delete) => {
-                self.lower_delete(delete);
+            ast::RuleStmt::Delete(delete) => Some(self.lower_delete(delete)),
+            ast::RuleStmt::Insert(insert) => Some(self.lower_insert(insert)),
+            ast::RuleStmt::Update(update) => Some(self.lower_update(update)),
+            ast::RuleStmt::SelectVariant(query) => Some(self.lower_query(query.clone())),
+            ast::RuleStmt::Notify(notify) => {
+                self.lower_notify(notify);
+                None
             }
-            ast::RuleStmt::Insert(insert) => {
-                self.lower_insert(insert);
+            ast::RuleStmt::EmptyStmt(_) => None,
+        }
+    }
+
+    fn check_rule_returning(&mut self, stmt: &ast::RuleStmt, table: TableId, query: QueryId) {
+        let returning = match stmt {
+            ast::RuleStmt::Delete(delete) => delete.returning_clause(),
+            ast::RuleStmt::Insert(insert) => insert.returning_clause(),
+            ast::RuleStmt::Update(update) => update.returning_clause(),
+            ast::RuleStmt::EmptyStmt(_)
+            | ast::RuleStmt::Notify(_)
+            | ast::RuleStmt::SelectVariant(_) => None,
+        };
+        let Some(returning) = returning else {
+            return;
+        };
+        let expected = self.index.tables[table].columns;
+        let found = self.index.queries[query].columns;
+        if !expected.complete || !found.complete {
+            return;
+        }
+        if expected.range.len() != found.range.len() {
+            let error = SemaError::RuleReturningCount {
+                expected: expected.range.len(),
+                found: found.range.len(),
+            };
+            self.push_error(returning.syntax(), error);
+            return;
+        }
+        for (i, (expected, found)) in expected.range.iter().zip(found.range.iter()).enumerate() {
+            let expected = self.index.columns[expected];
+            let Some(expected_ty) = expected.ty else {
+                continue;
+            };
+            let Some(found_ty) = self.index.columns[found].ty else {
+                continue;
+            };
+            if expected_ty == found_ty {
+                continue;
             }
-            ast::RuleStmt::Update(update) => {
-                self.lower_update(update);
-            }
-            ast::RuleStmt::SelectVariant(query) => {
-                self.lower_query(query.clone());
-            }
-            ast::RuleStmt::Notify(notify) => self.lower_notify(notify),
-            ast::RuleStmt::EmptyStmt(_) => {}
+            let Some(column) = expected.name else {
+                return;
+            };
+            let error = SemaError::RuleReturningType {
+                position: i + 1,
+                column,
+                expected: self.index.ty_name(expected_ty),
+                found: self.index.ty_name(found_ty),
+            };
+            self.push_error(returning.syntax(), error);
+            return;
         }
     }
 

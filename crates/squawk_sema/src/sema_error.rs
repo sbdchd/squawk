@@ -397,6 +397,16 @@ pub(crate) enum NumericOverflow {
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub(crate) enum SemaError {
+    RuleReturningCount {
+        expected: usize,
+        found: usize,
+    },
+    RuleReturningType {
+        position: usize,
+        column: Name,
+        expected: TyName,
+        found: TyName,
+    },
     RuleRelationInSetOperation {
         relation: Name,
     },
@@ -2340,6 +2350,8 @@ impl SemaError {
 
     pub(crate) fn kind(&self) -> DiagnosticKind {
         match *self {
+            SemaError::RuleReturningCount { .. } => DiagnosticKind::ColumnCountMismatch,
+            SemaError::RuleReturningType { .. } => DiagnosticKind::TypeMismatch,
             SemaError::RuleRelationInSetOperation { .. } => DiagnosticKind::InvalidColumnReference,
             SemaError::RuleRelationInWith { .. } => DiagnosticKind::FeatureNotSupported,
             SemaError::ConditionalRuleAction => DiagnosticKind::InvalidTableDefinition,
@@ -3509,6 +3521,17 @@ impl SemaError {
             errors,
         };
         let note = match *self {
+            SemaError::RuleReturningCount { expected, found } => Cow::Owned(format!(
+                "the relation has {expected} column{}, but `returning` lists {found}",
+                if expected == 1 { "" } else { "s" }
+            )),
+            SemaError::RuleReturningType {
+                expected, found, ..
+            } => Cow::Owned(format!(
+                "expected `{}`, found `{}`",
+                message.ty(expected),
+                message.ty(found)
+            )),
             SemaError::StoredRegroleConstant => Cow::Borrowed(
                 "roles are shared between databases, so stored expressions cannot depend on them",
             ),
@@ -4238,6 +4261,8 @@ impl fmt::Display for ErrorMessage<'_> {
     fn fmt(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {
         let n = |name| self.names.resolve(name);
         match *self.error {
+            SemaError::RuleReturningCount { expected, found } => f.write_str(if found < expected { "rule `returning` list has too few entries" } else { "rule `returning` list has too many entries" }),
+            SemaError::RuleReturningType { position, column, .. } => write!(f, "`returning` entry {position} does not match the type of column `{}`", n(column)),
             SemaError::RuleRelationInSetOperation { relation } => write!(f, "set operation members in rule actions cannot refer to `{}`", n(relation)),
             SemaError::RuleRelationInWith { relation } => write!(f, "cannot refer to `{}` within a `with` query", n(relation)),
             SemaError::ConditionalRuleAction => f.write_str("rules with `where` conditions can only have `select`, `insert`, `update`, or `delete` actions"),
