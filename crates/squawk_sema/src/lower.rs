@@ -239,6 +239,7 @@ impl Lowerer {
             index_key_classes: FxHashMap::default(),
             whole_row_checks: FxHashSet::default(),
             whole_row_indexes: FxHashSet::default(),
+            inherited_keys_known: FxHashSet::default(),
             replica_identity_indexes: FxHashMap::default(),
             next_column_expr: 0,
             dropped: Dropped::default(),
@@ -687,6 +688,7 @@ pub(crate) struct Lowerer {
     index_key_classes: FxHashMap<IndexId, SmallVec<[Option<OperatorClassId>; 2]>>,
     whole_row_checks: FxHashSet<ConstraintId>,
     whole_row_indexes: FxHashSet<IndexId>,
+    inherited_keys_known: FxHashSet<TableId>,
     replica_identity_indexes: FxHashMap<TableId, IndexId>,
     next_column_expr: u32,
     dropped: Dropped,
@@ -12654,6 +12656,7 @@ impl Lowerer {
         let start = self.index.columns.next_idx();
         let mut complete = true;
         let mut constraints_complete = true;
+        let mut has_like = false;
         let mut parents: SmallVec<[TableId; 2]> = SmallVec::new();
         let inheritance_kind = if partition_of.is_some() {
             InheritanceKind::Partition
@@ -12740,6 +12743,7 @@ impl Lowerer {
                 }
                 ast::TableArg::LikeClause(like) => {
                     constraints_complete = false;
+                    has_like = true;
                     let Some(path) = like.relation_name_ref().and_then(|name| name.path_ref())
                     else {
                         complete = false;
@@ -12878,6 +12882,9 @@ impl Lowerer {
         self.index
             .tables
             .set_constraints_complete(table, constraints_complete);
+        if !constraints_complete && !has_like && inheritance_kind == InheritanceKind::Inherits {
+            self.inherited_keys_known.insert(table);
+        }
         self.index.tables.set_of_type(table, typed_table_of);
         if let Some(partition_by) = partition_by {
             self.index.tables.set_partitioned(table);
@@ -28992,7 +28999,9 @@ impl Lowerer {
             | TableKind::Sequence
             | TableKind::PropertyGraph => false,
         };
-        is_table && constraints_complete && !self.dropped.tables.contains(&table)
+        is_table
+            && (constraints_complete || self.inherited_keys_known.contains(&table))
+            && !self.dropped.tables.contains(&table)
     }
 
     fn find_unique_index(

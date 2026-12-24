@@ -1816,7 +1816,10 @@ insert into w values (1, 2);
 #[test]
 fn on_conflict_do_nothing_deferrable_arbiter() {
     assert_snapshot!(check("
-create table t (a int unique deferrable, b int unique);
+create table t (
+  a int unique deferrable,
+  b int unique
+);
 insert into t values (1, 1) on conflict do nothing;
 
 insert into t values (1, 1) on conflict (b) do nothing;
@@ -1826,7 +1829,25 @@ insert into u values (1) on conflict do nothing;
 "), @"
     error: deferrable constraints cannot be used as conflict targets
       ╭▸ 
-    3 │ insert into t values (1, 1) on conflict do nothing;
+    6 │ insert into t values (1, 1) on conflict do nothing;
       ╰╴                            ━━━━━━━━━━━
+    ");
+}
+
+#[test]
+fn on_conflict_inherited_target() {
+    assert_snapshot!(check("
+create table t (a int unique);
+create table u (b int) inherits (t);
+insert into u values (1) on conflict (a) do nothing;
+
+create table w (b int unique) inherits (t);
+insert into w values (1, 1) on conflict (b) do nothing;
+insert into t values (1) on conflict (a) do nothing;
+"), @"
+    error: no unique or exclusion constraint matches the `on conflict` target
+      ╭▸ 
+    4 │ insert into u values (1) on conflict (a) do nothing;
+      ╰╴                                     ━━━
     ");
 }
