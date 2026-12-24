@@ -2330,8 +2330,12 @@ drop table t1;
 #[test]
 fn drop_attribute_dependents() {
     assert_snapshot!(check("
-create type c as (x int, y int);
-create view v as select (null::c).x as a;
+create type c as (
+  x int,
+  y int
+);
+create view v as
+  select (null::c).x as a;
 alter type c drop attribute x;
 
 alter type c drop attribute y;
@@ -2340,14 +2344,54 @@ select * from v;
 "), @"
     error: cannot drop attribute `c.x` because other objects depend on it
       ╭▸ 
-    4 │ alter type c drop attribute x;
+    8 │ alter type c drop attribute x;
       │                             ━
       │
       ├ note: view `v` depends on attribute `x`
       ╰ help: use `drop attribute ... cascade` to drop the dependent objects too
     error: cannot find relation `v`
-      ╭▸ 
-    8 │ select * from v;
-      ╰╴              ━
+       ╭▸ 
+    12 │ select * from v;
+       ╰╴              ━
+    ");
+}
+
+#[test]
+fn drop_cast_function_cascade() {
+    assert_snapshot!(check("
+create type e as enum (
+  'a'
+);
+create function h(e) returns int
+  language sql
+  immutable
+  return 1;
+create cast (e as int) with function h(e) as assignment;
+create view v as
+  select 'a'::e::int as a;
+drop function h(e);
+drop cast (e as int);
+drop function h(e) cascade;
+select a from v;
+"), @"
+    error: cannot drop function `h` because other objects depend on it
+       ╭▸ 
+    12 │ drop function h(e);
+       │               ━
+       ╰╴
+    help: use `cascade` to drop the dependent objects too
+       ╭╴
+    12 │ drop function h(e) cascade;
+       ╰╴                   +++++++
+    error: cannot drop cast from `e` to `int4` because other objects depend on it
+       ╭▸ 
+    13 │ drop cast (e as int);
+       │           ━━━━━━━━━━
+       │
+       ╰ help: use `cascade` to drop the dependent objects too
+    error: cannot find relation `v`
+       ╭▸ 
+    15 │ select a from v;
+       ╰╴              ━
     ");
 }

@@ -399,6 +399,10 @@ pub(crate) enum NumericOverflow {
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub(crate) enum SemaError {
+    CastDependents {
+        source: TyName,
+        target: TyName,
+    },
     DropAttributeWithDependents {
         attribute: Name,
         ty: Name,
@@ -2413,6 +2417,7 @@ impl SemaError {
 
     pub(crate) fn kind(&self) -> DiagnosticKind {
         match *self {
+            SemaError::CastDependents { .. } => DiagnosticKind::DependentObjectsStillExist,
             SemaError::DropAttributeWithDependents { .. } => {
                 DiagnosticKind::DependentObjectsStillExist
             }
@@ -3259,6 +3264,9 @@ impl SemaError {
 
     pub(crate) fn help(&self) -> Option<&'static str> {
         match *self {
+            SemaError::CastDependents { .. } => {
+                Some("use `cascade` to drop the dependent objects too")
+            }
             SemaError::DropAttributeWithDependents { .. } => {
                 Some("use `drop attribute ... cascade` to drop the dependent objects too")
             }
@@ -4375,6 +4383,7 @@ impl fmt::Display for ErrorMessage<'_> {
     fn fmt(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {
         let n = |name| self.names.resolve(name);
         match *self.error {
+            SemaError::CastDependents { source, target } => write!(f, "cannot drop cast from `{}` to `{}` because other objects depend on it", self.ty(source), self.ty(target)),
             SemaError::DropAttributeWithDependents { attribute, ty, .. } => write!(f, "cannot drop attribute `{}.{}` because other objects depend on it", n(ty), n(attribute)),
             SemaError::ExtensionMemberDrop {
                 object,

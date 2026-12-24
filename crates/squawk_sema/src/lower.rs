@@ -722,6 +722,7 @@ struct StmtScratch {
     output_aggregates: FxHashMap<ColumnId, AggregateCallKind>,
     whole_row_refs: FxHashSet<RefId>,
     keyed_outputs: FxHashSet<ColumnId>,
+    used_casts: Vec<CastId>,
 }
 
 impl StmtScratch {
@@ -731,6 +732,7 @@ impl StmtScratch {
         self.output_aggregates.clear();
         self.whole_row_refs.clear();
         self.keyed_outputs.clear();
+        self.used_casts.clear();
     }
 }
 
@@ -4354,7 +4356,11 @@ impl Lowerer {
             Object::Constraint(constraint) => self.drop_constraint(constraint),
             Object::Policy(policy) => self.drop_policy(policy),
             Object::Rule(rule) => self.drop_rule(rule),
-            Object::Cast(cast) => self.drop_cast(cast),
+            Object::Cast(cast) => {
+                if !self.dropped.casts.contains(&cast) {
+                    self.drop_with_dependents(object);
+                }
+            }
             Object::Transform(transform) => self.drop_transform(transform),
             Object::Operator(operator) => {
                 if !self.dropped.operators.contains(&operator) {
@@ -4445,6 +4451,7 @@ impl Lowerer {
                 }
             }
             Object::OperatorClass(class) => self.drop_operator_class(class),
+            Object::Cast(cast) => self.drop_cast(cast),
             Object::Server(server) => self.drop_server(server),
             Object::TextSearch(text_search) => self.drop_text_search_id(text_search),
             Object::Language(language) => self.drop_language(language),
@@ -4460,7 +4467,6 @@ impl Lowerer {
             | Object::Constraint(_)
             | Object::Policy(_)
             | Object::Rule(_)
-            | Object::Cast(_)
             | Object::Transform(_)
             | Object::Operator(_)
             | Object::Conversion(_)
@@ -12306,7 +12312,20 @@ impl Lowerer {
             return;
         };
         match self.find_cast(types) {
-            Some(cast) => self.drop_cast(cast),
+            Some(cast) => {
+                let drop_behavior = drop_cast.drop_behavior();
+                if matches!(drop_behavior, Some(ast::DropBehavior::Cascade(_))) {
+                    self.drop_object(Object::Cast(cast));
+                } else if self.dependents(Object::Cast(cast)).is_empty() {
+                    self.drop_cast(cast);
+                } else {
+                    let error = SemaError::CastDependents {
+                        source: self.index.ty_name(types.source),
+                        target: self.index.ty_name(types.target),
+                    };
+                    self.push_error(cast_sig.syntax(), error);
+                }
+            }
             None if matches!(if_missing, IfMissing::Error) => {
                 let error = SemaError::UnresolvedCast {
                     source: self.index.ty_name(types.source),
@@ -14126,6 +14145,16 @@ impl Lowerer {
             }
         }
         self.depend_on_refs(refs, self.index.tables.range_from(start), Object::Table);
+        self.depend_on_used_casts(start);
+    }
+
+    fn depend_on_used_casts(&mut self, start: TableId) {
+        for table in self.index.tables.range_from(start) {
+            for &cast in &self.stmt.used_casts {
+                self.dependencies
+                    .add_dependency(Object::Table(table), Object::Cast(cast));
+            }
+        }
     }
 
     fn view_depends_on(&self, table: TableId, view: TableId) -> bool {
@@ -14700,6 +14729,7 @@ impl Lowerer {
             }
         }
         self.depend_on_refs(refs, self.index.tables.range_from(start), Object::Table);
+        self.depend_on_used_casts(start);
     }
 
     fn lower_create_table_as(&mut self, create_table_as: &ast::CreateTableAs) {
@@ -32876,6 +32906,11 @@ impl Lowerer {
                             self.push_error(cast.syntax(), error);
                         } else {
                             self.check_explicit_cast(source, target, cast.syntax());
+                        }
+                        if let Some(id) = self.find_cast(CastTypes { source, target })
+                            && self.index.casts.is_local(id)
+                        {
+                            self.stmt.used_casts.push(id);
                         }
                     }
                     if source.is_none()
