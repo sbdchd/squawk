@@ -233,6 +233,7 @@ impl Lowerer {
             insert_values: vec![],
             partition_bounds: FxHashMap::default(),
             partition_key_types: FxHashMap::default(),
+            index_column_classes: FxHashMap::default(),
             next_column_expr: 0,
             dropped: Dropped::default(),
             builtin_types,
@@ -675,6 +676,7 @@ pub(crate) struct Lowerer {
     insert_values: Vec<InsertValue>,
     partition_bounds: FxHashMap<TableId, PartitionBound>,
     partition_key_types: FxHashMap<TableId, SmallVec<[BoundKeyType; 2]>>,
+    index_column_classes: FxHashMap<IndexId, SmallVec<[IndexColumnClass; 2]>>,
     next_column_expr: u32,
     dropped: Dropped,
     builtin_types: BuiltinTypes,
@@ -1017,6 +1019,12 @@ struct ForeignKey {
     columns: Option<SmallVec<[Name; 4]>>,
     ptr: InIrFile<SyntaxNodePtr>,
     referencing: Referencing,
+}
+
+#[derive(Clone, Copy)]
+struct IndexColumnClass {
+    column: Name,
+    class: OperatorClassId,
 }
 
 struct TruncateTarget {
@@ -23661,6 +23669,26 @@ impl Lowerer {
             }
         }
         let created = self.index.indexes.range_from(start);
+        if !created.is_empty() {
+            let classes: SmallVec<[IndexColumnClass; 2]> = dependents
+                .iter()
+                .filter_map(|kind| match *kind {
+                    TypeDependentKind::Key {
+                        column,
+                        operator_class: Some(class),
+                        ..
+                    } => Some(IndexColumnClass { column, class }),
+                    TypeDependentKind::Key {
+                        operator_class: None,
+                        ..
+                    }
+                    | TypeDependentKind::Expr { .. } => None,
+                })
+                .collect();
+            if !classes.is_empty() {
+                self.index_column_classes.insert(created.start(), classes);
+            }
+        }
         if let Some(table) = table
             && !created.is_empty()
         {
@@ -27765,7 +27793,13 @@ impl Lowerer {
         } = foreign_key;
         let mismatch = match columns {
             Some(columns) => {
-                self.foreign_key_type_mismatch(referencing, table, columns.iter().copied())
+                let classes = self.unique_index_classes(table, columns);
+                self.foreign_key_type_mismatch(
+                    referencing,
+                    table,
+                    columns.iter().copied(),
+                    &classes,
+                )
             }
             None => {
                 let Some(key) = self
@@ -27775,7 +27809,7 @@ impl Lowerer {
                 else {
                     return;
                 };
-                self.foreign_key_type_mismatch(referencing, table, key)
+                self.foreign_key_type_mismatch(referencing, table, key, &[])
             }
         };
         if let Some(mismatch) = mismatch {
@@ -27825,6 +27859,7 @@ impl Lowerer {
                             referencing,
                             table,
                             self.index.indexes.key_names(key),
+                            &[],
                         );
                         match mismatch {
                             Some(mismatch) => {
@@ -27858,10 +27893,12 @@ impl Lowerer {
                 });
                 match found {
                     Some(UniqueIndexMatch::Immediate) => {
+                        let classes = self.unique_index_classes(table, columns);
                         let mismatch = self.foreign_key_type_mismatch(
                             referencing,
                             table,
                             columns.iter().copied(),
+                            &classes,
                         );
                         match mismatch {
                             Some(mismatch) => {
@@ -27950,11 +27987,35 @@ impl Lowerer {
         }
     }
 
+    fn unique_index_classes(
+        &self,
+        table: TableId,
+        columns: &[Name],
+    ) -> SmallVec<[IndexColumnClass; 2]> {
+        self.index
+            .indexes
+            .on_table(table)
+            .into_iter()
+            .find_map(|id| {
+                let index = &self.index.indexes[id];
+                (index.unique
+                    && !index.partial
+                    && !index.deferrable
+                    && !self.dropped.indexes.contains(&id)
+                    && self.index_key_matches(id, columns, KeyMatch::Exact))
+                .then(|| self.index_column_classes.get(&id))
+                .flatten()
+            })
+            .cloned()
+            .unwrap_or_default()
+    }
+
     fn foreign_key_type_mismatch(
         &self,
         referencing: &Referencing,
         table: TableId,
         referenced_columns: impl Iterator<Item = Name>,
+        classes: &[IndexColumnClass],
     ) -> Option<ForeignKeyMismatch> {
         let Referencing {
             table: referencing_table,
@@ -27976,7 +28037,11 @@ impl Lowerer {
             ) else {
                 continue;
             };
-            if !self.foreign_key_types_compatible(ty, referenced_ty) {
+            let class = classes
+                .iter()
+                .find(|class| class.column == referenced_column)
+                .map(|class| class.class);
+            if !self.foreign_key_types_compatible(ty, referenced_ty, class) {
                 pairs.push(ForeignKeyPair {
                     column,
                     referenced_column,
@@ -27991,7 +28056,12 @@ impl Lowerer {
         })
     }
 
-    fn foreign_key_types_compatible(&self, declared_ty: Ty, declared_referenced_ty: Ty) -> bool {
+    fn foreign_key_types_compatible(
+        &self,
+        declared_ty: Ty,
+        declared_referenced_ty: Ty,
+        class: Option<OperatorClassId>,
+    ) -> bool {
         let (Some(ty), Some(referenced_ty)) = (
             self.index.base_type(declared_ty),
             self.index.base_type(declared_referenced_ty),
@@ -28005,9 +28075,12 @@ impl Lowerer {
         let Some(btree) = self.builtin_am(BuiltinAm::Btree) else {
             return true;
         };
-        let class = match self.default_operator_class(btree, referenced_ty) {
-            DefaultClass::Found(class) => class,
-            DefaultClass::Missing | DefaultClass::Unknown => return true,
+        let class = match class {
+            Some(class) => class,
+            None => match self.default_operator_class(btree, referenced_ty) {
+                DefaultClass::Found(class) => class,
+                DefaultClass::Missing | DefaultClass::Unknown => return true,
+            },
         };
         let OperatorClass {
             ty: Some(input),

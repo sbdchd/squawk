@@ -1349,28 +1349,68 @@ create table u (a c2 references t);
 #[test]
 fn foreign_key_nondeterministic_collation() {
     assert_snapshot!(check("
-create collation c1 (provider = icu, locale = 'und', deterministic = false);
+create collation c1 (
+  provider = icu,
+  locale = 'und',
+  deterministic = false
+);
 create collation c2 from c1;
 create table t (a text collate c1 primary key);
 create table u (b text references t);
 create table v (b text collate c2 references t);
 
 create table w (b text collate c1 references t);
-create collation c3 (provider = icu, locale = 'und');
+create collation c3 (
+  provider = icu,
+  locale = 'und'
+);
 create table x (a text collate c3 primary key);
 create table y (b text references x);
 "), @"
     error: mismatched collations in foreign key constraint `u_b_fkey`
       ╭▸ 
-    5 │ create table u (b text references t);
+    9 │ create table u (b text references t);
       │                        ━━━━━━━━━━━━
       │
       ╰ note: column `b` uses collation `default` but referenced column `a` uses collation `c1`, and nondeterministic collations must match
     error: mismatched collations in foreign key constraint `v_b_fkey`
-      ╭▸ 
-    6 │ create table v (b text collate c2 references t);
-      │                                   ━━━━━━━━━━━━
-      │
-      ╰ note: column `b` uses collation `c2` but referenced column `a` uses collation `c1`, and nondeterministic collations must match
+       ╭▸ 
+    10 │ create table v (b text collate c2 references t);
+       │                                   ━━━━━━━━━━━━
+       │
+       ╰ note: column `b` uses collation `c2` but referenced column `a` uses collation `c1`, and nondeterministic collations must match
+    ");
+}
+
+#[test]
+fn foreign_key_index_operator_class() {
+    assert_snapshot!(check("
+create function flt(int4[], int4[]) returns bool language internal immutable strict as 'array_lt';
+create function fle(int4[], int4[]) returns bool language internal immutable strict as 'array_le';
+create function feq(int4[], int4[]) returns bool language internal immutable strict as 'array_eq';
+create function fge(int4[], int4[]) returns bool language internal immutable strict as 'array_ge';
+create function fgt(int4[], int4[]) returns bool language internal immutable strict as 'array_gt';
+create function fcmp(int4[], int4[]) returns int language internal immutable strict as 'btarraycmp';
+create operator <<< (leftarg = int4[], rightarg = int4[], function = flt);
+create operator <<= (leftarg = int4[], rightarg = int4[], function = fle);
+create operator === (leftarg = int4[], rightarg = int4[], function = feq);
+create operator >>= (leftarg = int4[], rightarg = int4[], function = fge);
+create operator >>> (leftarg = int4[], rightarg = int4[], function = fgt);
+create operator class o for type int4[] using btree as
+  operator 1 <<<, operator 2 <<=, operator 3 ===, operator 4 >>=, operator 5 >>>,
+  function 1 fcmp(int4[], int4[]);
+create table t (k int4[]);
+create unique index on t (k o);
+create table u (a int2[] references t (k));
+
+create table v (k int4[] unique);
+create table w (a int2[] references v (k));
+"), @"
+    error: mismatched types in foreign key constraint `w_a_fkey`
+       ╭▸ 
+    21 │ create table w (a int2[] references v (k));
+       │                          ━━━━━━━━━━━━━━━━
+       │
+       ╰ note: column `a` has type `int2[]` but referenced column `k` has type `int4[]`
     ");
 }
