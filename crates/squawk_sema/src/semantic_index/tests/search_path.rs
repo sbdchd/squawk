@@ -743,3 +743,32 @@ create function h() returns int
   return g() + 1;
 "), @"no diagnostics");
 }
+
+#[test]
+fn no_creation_schema() {
+    assert_snapshot!(check("
+set search_path = '';
+create table t (a int);
+create function f() returns int
+  language sql
+  return 1;
+
+create table public.u (a int);
+create temp table v (a int);
+reset search_path;
+create table w (a int);
+"), @"
+    error: no schema has been selected to create in
+      ╭▸ 
+    3 │ create table t (a int);
+      │              ━
+      │
+      ╰ help: set `search_path` or qualify the name with a schema
+    error: no schema has been selected to create in
+      ╭▸ 
+    4 │ create function f() returns int
+      │                 ━
+      │
+      ╰ help: set `search_path` or qualify the name with a schema
+    ");
+}

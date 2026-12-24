@@ -399,6 +399,7 @@ pub(crate) enum NumericOverflow {
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub(crate) enum SemaError {
+    NoCreationSchema,
     PrepareTemporaryObjects,
     MissingTextSearchTemplate,
     UncommittedEnumValue {
@@ -2753,6 +2754,7 @@ impl SemaError {
 
     pub(crate) fn kind(&self) -> DiagnosticKind {
         match *self {
+            SemaError::NoCreationSchema => DiagnosticKind::UnresolvedSchema,
             SemaError::UncommittedEnumValue { .. } => DiagnosticKind::FeatureNotSupported,
             SemaError::PrepareTemporaryObjects => DiagnosticKind::FeatureNotSupported,
             SemaError::ResetTransactionParameter { .. } => DiagnosticKind::FeatureNotSupported,
@@ -3662,6 +3664,9 @@ impl SemaError {
 
     pub(crate) fn help(&self) -> Option<&'static str> {
         match *self {
+            SemaError::NoCreationSchema => {
+                Some("set `search_path` or qualify the name with a schema")
+            }
             SemaError::UncommittedEnumValue { .. } => {
                 Some("commit the transaction that adds the value first")
             }
@@ -3982,6 +3987,7 @@ impl SemaError {
 
     fn static_message(&self) -> Option<&'static str> {
         match *self {
+            SemaError::NoCreationSchema => Some("no schema has been selected to create in"),
             SemaError::PrepareTemporaryObjects => {
                 Some("cannot prepare a transaction that has used temporary objects")
             }
@@ -5137,6 +5143,7 @@ impl fmt::Display for ErrorMessage<'_> {
                 n(column)
             ),
             SemaError::CannotChangeDatabase
+            | SemaError::NoCreationSchema
             | SemaError::PrepareTemporaryObjects
             | SemaError::MissingCollationLocale
             | SemaError::MissingTextSearchTemplate

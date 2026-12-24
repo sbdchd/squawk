@@ -19642,8 +19642,13 @@ impl Lowerer {
     }
 
     fn creation_schema(&mut self, path: &ast::Path) -> Name {
-        self.lower_schema_qualifier(path.qualifier())
-            .unwrap_or_else(|| self.default_creation_schema())
+        if let Some(schema) = self.lower_schema_qualifier(path.qualifier()) {
+            return schema;
+        }
+        if path.qualifier().is_none() && self.selected_creation_schema().is_none() {
+            self.push_error(path.syntax(), SemaError::NoCreationSchema);
+        }
+        self.default_creation_schema()
     }
 
     fn lower_schema_qualifier(&mut self, qualifier: Option<ast::PathRef>) -> Option<Name> {
@@ -19755,18 +19760,17 @@ impl Lowerer {
     }
 
     fn default_creation_schema(&self) -> Name {
-        self.search_path
-            .current
-            .iter()
-            .copied()
-            .find_map(|schema| {
-                if schema == self.known.dollar_user {
-                    self.current_user_schema()
-                } else {
-                    (schema != self.known.pg_temp).then_some(schema)
-                }
-            })
-            .unwrap_or(self.known.public)
+        self.selected_creation_schema().unwrap_or(self.known.public)
+    }
+
+    fn selected_creation_schema(&self) -> Option<Name> {
+        self.search_path.current.iter().copied().find_map(|schema| {
+            if schema == self.known.dollar_user {
+                self.current_user_schema()
+            } else {
+                (schema != self.known.pg_temp).then_some(schema)
+            }
+        })
     }
 
     fn current_user_schema(&self) -> Option<Name> {
