@@ -2,12 +2,8 @@
 source: crates/squawk/src/github.rs
 expression: body
 ---
-# Squawk Report
-
-### **✅ 0** violations across **0** file(s)
----
+✅ **No migration issues found** in 0 files
 
 
-[📚 More info on rules](https://github.com/sbdchd/squawk#rules)
 
-⚡️ Powered by [`Squawk`](https://github.com/sbdchd/squawk) (0.2.3), a linter for PostgreSQL, focused on migrations
+<sub>⚡️ Powered by [`Squawk`](https://github.com/sbdchd/squawk) (0.2.3), a linter for PostgreSQL, focused on migrations</sub>

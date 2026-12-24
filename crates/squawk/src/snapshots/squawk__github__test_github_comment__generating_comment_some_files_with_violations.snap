@@ -1,0 +1,43 @@
+---
+source: crates/squawk/src/github.rs
+expression: body
+---
+# Squawk Report
+
+### **🚒 1** violations across **2** file(s)
+---
+
+<details>
+<summary>✅ <code>alpha.sql</code></summary>
+
+```sql
+SELECT 1;
+```
+
+</details>
+
+
+<h3><code>bravo.sql</code></h3>
+
+```sql
+ALTER TABLE "core_recipe" ADD COLUMN "foo" integer NOT NULL;
+```
+
+<h4>🚒 Rule Violations (1)</h4>
+
+```
+warning[adding-required-field]: adding a new column that is `not null` and has no default value to an existing table effectively makes it required
+  ╭▸ bravo.sql:1:27
+  │
+1 │ ALTER TABLE "core_recipe" ADD COLUMN "foo" integer NOT NULL;
+  │                           ━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━
+  │
+  ╰ help: make the field nullable or add a non-volatile default
+```
+
+---
+
+
+[📚 More info on rules](https://github.com/sbdchd/squawk#rules)
+
+<sub>⚡️ Powered by [`Squawk`](https://github.com/sbdchd/squawk) (0.2.3), a linter for PostgreSQL, focused on migrations</sub>

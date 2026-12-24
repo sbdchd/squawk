@@ -79,7 +79,10 @@ fn create_gh_app(
     )
 }
 
-const COMMENT_HEADER: &str = "# Squawk Report";
+/// Included in every comment, with or without violations, so we can find and
+/// update our previous one. Changing it means leaving a second comment on PRs
+/// that already have one.
+const COMMENT_MARKER: &str = "Powered by [`Squawk`](https://github.com/sbdchd/squawk)";
 
 pub(crate) fn check_and_comment_on_pr(cfg: Config) -> Result<()> {
     let args = cfg
@@ -142,7 +145,7 @@ pub(crate) fn check_and_comment_on_pr(cfg: Config) -> Result<()> {
         &github_repo_name,
         github_pr_number,
         &comment_body,
-        COMMENT_HEADER,
+        COMMENT_MARKER,
     )?;
 
     if cfg.github_annotations {
@@ -263,9 +266,28 @@ fn format_comment(
         String::new()
     };
 
+    let footer = format!(
+        "<sub>⚡️ {COMMENT_MARKER} ({version}), a linter for PostgreSQL, focused on migrations</sub>"
+    );
+
+    if violation_count == 0 {
+        let files = if file_count == 1 { "file" } else { "files" };
+        return format!(
+            r"
+{violations_emoji} **No migration issues found** in {file_count} {files}
+{notice_section}
+{content}
+
+{footer}
+"
+        )
+        .trim_matches('\n')
+        .into();
+    }
+
     format!(
         r"
-{COMMENT_HEADER}
+# Squawk Report
 
 ### **{violations_emoji} {violation_count}** violations across **{file_count}** file(s){notice_section}
 ---
@@ -273,7 +295,7 @@ fn format_comment(
 
 [📚 More info on rules](https://github.com/sbdchd/squawk#rules)
 
-⚡️ Powered by [`Squawk`](https://github.com/sbdchd/squawk) ({version}), a linter for PostgreSQL, focused on migrations
+{footer}
 "
     )
     .trim_matches('\n')
@@ -303,25 +325,7 @@ fn truncate_sql_if_needed(sql: &str) -> (String, bool) {
 
 fn get_sql_file_content(violation: &CheckReport) -> Result<String> {
     let sql = &violation.sql;
-    let mut buff = Vec::new();
     let violation_count = violation.violations.len();
-    for v in &violation.violations {
-        fmt_tty_violation(&mut buff, v, &violation.path, sql, false)?;
-    }
-    let violations_text = String::from_utf8_lossy(&buff);
-
-    let violation_content = if violation_count > 0 {
-        format!(
-            r"
-```
-{}
-```",
-            violations_text.trim_matches('\n')
-        )
-    } else {
-        "No violations found.".to_string()
-    };
-
     let violations_emoji = get_violations_emoji(violation_count);
     let (display_sql, was_truncated) = truncate_sql_if_needed(sql);
 
@@ -331,26 +335,46 @@ fn get_sql_file_content(violation: &CheckReport) -> Result<String> {
         ""
     };
 
+    if violation_count == 0 {
+        return Ok(format!(
+            r"
+<details>
+<summary>{violations_emoji} <code>{path}</code></summary>
+
+```sql
+{display_sql}
+```{truncation_notice}
+
+</details>
+",
+            path = violation.path,
+        ));
+    }
+
+    let mut buff = Vec::new();
+    for v in &violation.violations {
+        fmt_tty_violation(&mut buff, v, &violation.path, sql, false)?;
+    }
+    let violations_text = String::from_utf8_lossy(&buff);
+
     Ok(format!(
         r"
 <h3><code>{path}</code></h3>
 
 ```sql
-{sql}
+{display_sql}
 ```{truncation_notice}
 
 <h4>{violations_emoji} Rule Violations ({violation_count})</h4>
 
-{violation_content}
-    
+```
+{violations_text}
+```
+
 ---
-    ",
-        violations_emoji = violations_emoji,
+",
         path = violation.path,
-        sql = display_sql,
-        truncation_notice = truncation_notice,
-        violation_count = violation_count,
-        violation_content = violation_content
+        violations_text = violations_text.trim_matches('\n'),
     ))
 }
 
@@ -393,8 +417,45 @@ mod test_github_comment {
         assert_snapshot!(body);
     }
 
-    /// Even when we don't have violations we still want to output the SQL for
-    /// easy human reading.
+    /// Files without violations shouldn't distract from the ones with them.
+    #[test]
+    fn generating_comment_some_files_with_violations() {
+        let reports = vec![
+            CheckReport {
+                path: "alpha.sql".into(),
+                sql: "SELECT 1;".into(),
+                violations: vec![],
+            },
+            CheckReport {
+                path: "bravo.sql".into(),
+                sql: r#"ALTER TABLE "core_recipe" ADD COLUMN "foo" integer NOT NULL;"#.into(),
+                violations: vec![ReportViolation {
+                    file: "bravo.sql".into(),
+                    line: 0,
+                    column: 26,
+                    level: ViolationLevel::Warning,
+                    rule_name: "adding-required-field".to_string(),
+                    range: TextRange::new(TextSize::new(26), TextSize::new(59)),
+                    message: "adding a new column that is `not null` and has no default value to an existing table effectively makes it required"
+                        .into(),
+                    note: None,
+                    help: Some(
+                        "make the field nullable or add a non-volatile default".into(),
+                    ),
+                    column_end: 59,
+                    line_end: 0,
+                    fix: None,
+                }],
+            },
+        ];
+
+        let body = get_comment_body(&reports, "0.2.3");
+
+        assert_snapshot!(body);
+    }
+
+    /// Even when we don't have violations we still want to include the SQL for
+    /// easy human reading, but collapsed.
     #[test]
     fn generating_comment_no_violations() {
         let violations = vec![

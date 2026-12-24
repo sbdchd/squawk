@@ -15,7 +15,6 @@ SELECT 1;
 
 <h4>🚒 Rule Violations (1)</h4>
 
-
 ```
 warning[adding-not-nullable-field]: adding a `not null` field requires exclusive locks and table rewrites
   ╭▸ alpha.sql:1:8
@@ -25,10 +24,10 @@ warning[adding-not-nullable-field]: adding a `not null` field requires exclusive
   │
   ╰ help: make the field nullable
 ```
-    
+
 ---
-    
+
 
 [📚 More info on rules](https://github.com/sbdchd/squawk#rules)
 
-⚡️ Powered by [`Squawk`](https://github.com/sbdchd/squawk) (0.2.3), a linter for PostgreSQL, focused on migrations
+<sub>⚡️ Powered by [`Squawk`](https://github.com/sbdchd/squawk) (0.2.3), a linter for PostgreSQL, focused on migrations</sub>

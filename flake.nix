@@ -18,7 +18,7 @@
           {
             squawk = final.rustPlatform.buildRustPackage {
               pname = "squawk";
-              version = "2.76.0";
+              version = "2.77.0";
 
               cargoLock = {
                 lockFile = ./Cargo.lock;
