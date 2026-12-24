@@ -399,6 +399,10 @@ pub(crate) enum NumericOverflow {
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub(crate) enum SemaError {
+    BuiltinObjectDrop {
+        object: ObjectKind,
+        name: Name,
+    },
     PolicyRecursion {
         table: Name,
     },
@@ -2396,6 +2400,7 @@ impl SemaError {
 
     pub(crate) fn kind(&self) -> DiagnosticKind {
         match *self {
+            SemaError::BuiltinObjectDrop { .. } => DiagnosticKind::RequiredBySystem,
             SemaError::PolicyRecursion { .. } => DiagnosticKind::InvalidTableDefinition,
             SemaError::RuleRecursion { .. } => DiagnosticKind::InvalidTableDefinition,
             SemaError::RuleNewMultipleAssignment { .. } => DiagnosticKind::FeatureNotSupported,
@@ -4334,6 +4339,7 @@ impl fmt::Display for ErrorMessage<'_> {
     fn fmt(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {
         let n = |name| self.names.resolve(name);
         match *self.error {
+            SemaError::BuiltinObjectDrop { object, name } => write!(f, "cannot drop built-in {object} `{}`", n(name)),
             SemaError::PolicyRecursion { table } => write!(f, "infinite recursion in policies on `{}`", n(table)),
             SemaError::RuleRecursion { table } => write!(f, "infinite recursion in rules on `{}`", n(table)),
             SemaError::RuleNewMultipleAssignment { column, rule } => write!(f, "rule `{}` reads `new.{}`, which this multiple assignment sets", n(rule), n(column)),

@@ -2228,7 +2228,10 @@ drop text search dictionary d;
 #[test]
 fn drop_column_publication() {
     assert_snapshot!(check("
-create table t (a int, b int);
+create table t (
+  a int,
+  b int
+);
 create publication p for table t (a);
 alter table t drop a;
 
@@ -2236,10 +2239,30 @@ alter table t drop b;
 "), @"
     error: cannot drop column `t.a` because other objects depend on it
       ╭▸ 
-    4 │ alter table t drop a;
+    7 │ alter table t drop a;
       │                    ━
       │
       ├ note: publication `p` depends on column `a`
       ╰ help: use `drop column ... cascade` to drop the dependent objects too
+    ");
+}
+
+#[test]
+fn drop_builtin_type() {
+    assert_snapshot!(check("
+drop type box;
+drop type pg_catalog.int4 cascade;
+
+create type t as (a int);
+drop type t;
+"), @"
+    error: cannot drop built-in type `box`
+      ╭▸ 
+    2 │ drop type box;
+      ╰╴          ━━━
+    error: cannot drop built-in type `int4`
+      ╭▸ 
+    3 │ drop type pg_catalog.int4 cascade;
+      ╰╴          ━━━━━━━━━━━━━━━
     ");
 }

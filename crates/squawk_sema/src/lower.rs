@@ -2124,6 +2124,16 @@ impl Lowerer {
                 targets.push((path, ty));
             }
         }
+        for (path, ty) in &targets {
+            if self.index.types[*ty].ptr.file_id == FileId::Builtins.into() {
+                let error = SemaError::BuiltinObjectDrop {
+                    object: ObjectKind::Type,
+                    name: self.index.types[*ty].name,
+                };
+                self.push_error(path.syntax(), error);
+                return;
+            }
+        }
         if !matches!(drop_behavior, Some(ast::DropBehavior::Cascade(_))) {
             for (path, ty) in &targets {
                 let is_target = |ty: TypeId| {
