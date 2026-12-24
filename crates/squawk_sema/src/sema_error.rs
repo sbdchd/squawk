@@ -1410,6 +1410,11 @@ pub(crate) enum SemaError {
     VariadicAnySupportFunction {
         function: Name,
     },
+    DefaultOperatorClassConflict {
+        class: Name,
+        ty: TyName,
+        existing: Name,
+    },
     UniqueMissingPartitionColumn {
         kind: UniqueKind,
         table: Name,
@@ -2531,6 +2536,9 @@ impl SemaError {
             SemaError::PolymorphicBodyResult { .. } => DiagnosticKind::WrongReturnType,
             SemaError::CombineFunctionReturnType { .. }
             | SemaError::VariadicAnySupportFunction { .. } => DiagnosticKind::TypeMismatch,
+            SemaError::DefaultOperatorClassConflict { .. } => {
+                DiagnosticKind::DuplicateOperatorClass
+            }
             SemaError::CastDependents { .. } => DiagnosticKind::DependentObjectsStillExist,
             SemaError::DropAttributeWithDependents { .. } => {
                 DiagnosticKind::DependentObjectsStillExist
@@ -3772,6 +3780,10 @@ impl SemaError {
                 "expected `{}`, found `{}`",
                 message.ty(expected),
                 message.ty(found)
+            )),
+            SemaError::DefaultOperatorClassConflict { existing, .. } => Cow::Owned(format!(
+                "`{}` is already the default",
+                names.resolve(existing)
             )),
             SemaError::SqlBodyMissingColumn { function, .. }
             | SemaError::PolymorphicBodyOperator { function, .. } => Cow::Owned(format!(
@@ -5343,6 +5355,12 @@ impl fmt::Display for ErrorMessage<'_> {
                 n(function),
                 self.ty(from),
                 self.ty(to)
+            ),
+            SemaError::DefaultOperatorClassConflict { class, ty, .. } => write!(
+                f,
+                "operator class `{}` cannot be the default for type `{}`",
+                n(class),
+                self.ty(ty)
             ),
             SemaError::VariadicAnySupportFunction { function } => write!(
                 f,

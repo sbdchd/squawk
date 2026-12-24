@@ -7732,6 +7732,17 @@ impl Lowerer {
                 access_method,
             );
         }
+        if input.default
+            && let Some(ty) = input.ty
+            && let Some(existing) = self.existing_default_class(access_method, ty)
+        {
+            let error = SemaError::DefaultOperatorClassConflict {
+                class: name,
+                ty: self.index.ty_name(ty),
+                existing,
+            };
+            self.push_error(segment.syntax(), error);
+        }
         Some(self.alloc_operator_class(
             create_class.syntax(),
             segment.syntax(),
@@ -7740,6 +7751,23 @@ impl Lowerer {
             access_method,
             input,
         ))
+    }
+
+    fn existing_default_class(
+        &self,
+        access_method: Option<AccessMethodId>,
+        ty: Ty,
+    ) -> Option<Name> {
+        self.index
+            .operator_classes
+            .iter()
+            .find(|(id, class)| {
+                class.default
+                    && class.access_method == access_method
+                    && class.ty == Some(ty)
+                    && !self.dropped.operator_classes.contains(id)
+            })
+            .map(|(_, class)| class.name)
     }
 
     fn lower_operator_class_options(

@@ -331,3 +331,35 @@ drop operator family zf using btree cascade;
 create index j on t (a);
 "), @"no diagnostics");
 }
+
+#[test]
+fn default_operator_class_conflict() {
+    assert_snapshot!(check("
+create operator class c
+  default for type int4
+  using btree as
+    operator 1 <,
+    operator 2 <=,
+    operator 3 =,
+    operator 4 >=,
+    operator 5 >,
+    function 1 btint4cmp(int4, int4);
+
+create operator class d
+  for type int4
+  using btree as
+    operator 1 <,
+    operator 2 <=,
+    operator 3 =,
+    operator 4 >=,
+    operator 5 >,
+    function 1 btint4cmp(int4, int4);
+"), @"
+    error: operator class `c` cannot be the default for type `int4`
+      ╭▸ 
+    2 │ create operator class c
+      │                       ━
+      │
+      ╰ note: `int4_ops` is already the default
+    ");
+}
