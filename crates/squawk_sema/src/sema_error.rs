@@ -1272,6 +1272,9 @@ pub(crate) enum SemaError {
         table: Name,
         publication: Name,
     },
+    SetAllTablesOnNonEmptyPublication {
+        publication: Name,
+    },
     MissingReplicaIdentity {
         table: Name,
         action: PublishedAction,
@@ -2638,6 +2641,7 @@ impl SemaError {
             }
             SemaError::AllTablesPublicationMembers { .. }
             | SemaError::UnloggedPublishedTable { .. }
+            | SemaError::SetAllTablesOnNonEmptyPublication { .. }
             | SemaError::MissingReplicaIdentity { .. } => DiagnosticKind::FeatureNotSupported,
             SemaError::PublicationFilterOutsideReplicaIdentity { .. }
             | SemaError::PublicationColumnsOutsideReplicaIdentity { .. } => {
@@ -3608,6 +3612,9 @@ impl SemaError {
             }
             SemaError::PartitionedPublicationOption { .. } => {
                 Some("set `publish_via_partition_root = true` on the publication")
+            }
+            SemaError::SetAllTablesOnNonEmptyPublication { .. } => {
+                Some("drop its tables and schemas first")
             }
             SemaError::MissingLanguage { .. } => {
                 Some("add a `language` clause, like `language sql`")
@@ -4746,6 +4753,11 @@ impl fmt::Display for ErrorMessage<'_> {
                     n(publication)
                 )
             }
+            SemaError::SetAllTablesOnNonEmptyPublication { publication } => write!(
+                f,
+                "cannot set publication `{}` to all tables because it already includes tables or schemas",
+                n(publication)
+            ),
             SemaError::UnloggedPublishedTable { table, publication } => write!(
                 f,
                 "cannot make table `{}` unlogged because publication `{}` includes it",

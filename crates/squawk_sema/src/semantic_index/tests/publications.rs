@@ -533,3 +533,27 @@ create publication w for table v (a);
        ╰ help: set `publish_via_partition_root = true` on the publication
     ");
 }
+
+#[test]
+fn set_all_tables_on_publication_with_tables() {
+    assert_snapshot!(check("
+create table t (a int);
+create publication p for table t;
+alter publication p set all tables;
+
+create publication q;
+alter publication q set all tables;
+create publication r for all tables;
+alter publication r set all tables;
+create publication s for table t;
+alter publication s drop table t;
+alter publication s set all tables;
+"), @"
+    error: cannot set publication `p` to all tables because it already includes tables or schemas
+      ╭▸ 
+    4 │ alter publication p set all tables;
+      │                     ━━━━━━━━━━━━━━
+      │
+      ╰ help: drop its tables and schemas first
+    ");
+}

@@ -9586,6 +9586,22 @@ impl Lowerer {
                 }
             }
             Some(ast::AlterPublicationAction::SetAllPublicationObjectList(set_all)) => {
+                if let Some(publication) = publication
+                    && !self
+                        .publication_states
+                        .get(&publication)
+                        .is_some_and(|state| state.all_tables)
+                    && self
+                        .publication_tables
+                        .iter()
+                        .any(|entry| entry.publication == publication)
+                {
+                    let error = SemaError::SetAllTablesOnNonEmptyPublication {
+                        publication: self.index.publications[publication].name,
+                    };
+                    self.push_error(set_all.syntax(), error);
+                    return;
+                }
                 let all = self.lower_all_publication_objects(set_all.all_publication_objects());
                 if let Some(publication) = publication
                     && let Some(state) = self.publication_states.get_mut(&publication)
