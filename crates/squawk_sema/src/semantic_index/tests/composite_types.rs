@@ -924,7 +924,10 @@ select s::c, row(1)::c from (select 1 as x) s;
 #[test]
 fn row_array_casts() {
     assert_snapshot!(check("
-create type c as (x int, y text);
+create type c as (
+  x int,
+  y text
+);
 
 select array[row(1)]::int[];
 
@@ -934,11 +937,65 @@ select array[row(1, 'a')]::c[];
 "), @"
     error: cannot cast type `record` to type `int4`
       ╭▸ 
-    4 │ select array[row(1)]::int[];
+    7 │ select array[row(1)]::int[];
       ╰╴             ━━━━━━
     error: row has 1 entry but 2 were expected
       ╭▸ 
-    6 │ select array[row(1)]::c[];
+    9 │ select array[row(1)]::c[];
       ╰╴             ━━━━━━
+    ");
+}
+
+#[test]
+fn alter_attribute_type_in_use() {
+    assert_snapshot!(check("
+create type c as (
+  x int,
+  y int
+);
+create view v as
+  select null::c as a;
+alter type c alter attribute x type text;
+create type d as (
+  x int
+);
+create function f() returns d
+  language sql
+  begin atomic
+    select null::d;
+  end;
+alter type d alter attribute x type text;
+create type e as (
+  x int
+);
+create table t (a e[]);
+alter type e alter attribute x type text;
+
+create type g as (
+  x int
+);
+create table u
+  of g;
+alter type g alter attribute x type bigint cascade;
+create type h as (
+  x int
+);
+create type i as (
+  y h
+);
+alter type h alter attribute x type text;
+"), @"
+    error: cannot alter type `c` because view `v` uses it
+      ╭▸ 
+    8 │ alter type c alter attribute x type text;
+      ╰╴             ━━━━━━━━━━━━━━━━━━━━━━━━━━━
+    error: cannot alter type `d` because function `f` uses it
+       ╭▸ 
+    17 │ alter type d alter attribute x type text;
+       ╰╴             ━━━━━━━━━━━━━━━━━━━━━━━━━━━
+    error: cannot alter type `e` because column `t.a` uses it
+       ╭▸ 
+    22 │ alter type e alter attribute x type text;
+       ╰╴             ━━━━━━━━━━━━━━━━━━━━━━━━━━━
     ");
 }

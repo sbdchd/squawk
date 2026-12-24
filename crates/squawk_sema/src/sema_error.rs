@@ -423,10 +423,10 @@ pub(crate) enum SemaError {
     ArrayTypeAlter {
         element: Name,
     },
-    TypeInContainerColumn {
-        ty: Name,
-        table: Name,
-        column: Name,
+    TypeInUse {
+        altered: AlteredType,
+        user: TypeUserName,
+        domain_container: bool,
     },
     BuiltinObjectDrop {
         object: ObjectKind,
@@ -2040,6 +2040,17 @@ pub(crate) enum ColumnDefListReason {
 }
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub(crate) enum AlteredType {
+    Type(Name),
+}
+
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub(crate) enum TypeUserName {
+    Column { table: Name, column: Name },
+    Object(ColumnDependent),
+}
+
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub(crate) enum TsvectorTriggerColumn {
     Tsvector,
     Character,
@@ -2569,7 +2580,7 @@ impl SemaError {
             SemaError::ExtensionMemberDrop { .. } => DiagnosticKind::DependentObjectsStillExist,
             SemaError::ArrayTypeDrop { .. } => DiagnosticKind::DependentObjectsStillExist,
             SemaError::ArrayTypeAlter { .. } => DiagnosticKind::WrongTypeKind,
-            SemaError::TypeInContainerColumn { .. } => DiagnosticKind::FeatureNotSupported,
+            SemaError::TypeInUse { .. } => DiagnosticKind::FeatureNotSupported,
             SemaError::BuiltinObjectDrop { .. } => DiagnosticKind::RequiredBySystem,
             SemaError::PolicyRecursion { .. } => DiagnosticKind::InvalidTableDefinition,
             SemaError::RuleRecursion { .. } => DiagnosticKind::InvalidTableDefinition,
@@ -3834,9 +3845,10 @@ impl SemaError {
                 "it is dropped together with type `{}`",
                 names.resolve(element)
             )),
-            SemaError::TypeInContainerColumn { .. } => {
-                Cow::Borrowed("values of the domain stored inside another type cannot be checked")
-            }
+            SemaError::TypeInUse {
+                domain_container: true,
+                ..
+            } => Cow::Borrowed("values of the domain stored inside another type cannot be checked"),
             SemaError::ArrayTypeAlter { element } => Cow::Owned(format!(
                 "altering type `{}` alters its array type too",
                 names.resolve(element)
@@ -4609,7 +4621,18 @@ impl fmt::Display for ErrorMessage<'_> {
             ),
             SemaError::ArrayTypeDrop { element } => write!(f, "cannot drop array type `{}[]`", n(element)),
             SemaError::ArrayTypeAlter { element } => write!(f, "cannot alter array type `{}[]`", n(element)),
-            SemaError::TypeInContainerColumn { ty, table, column } => write!(f, "cannot alter type `{}` because column `{}.{}` uses it", n(ty), n(table), n(column)),
+            SemaError::TypeInUse { altered, user, .. } => {
+                match altered {
+                    AlteredType::Type(ty) => write!(f, "cannot alter type `{}` because ", n(ty))?,
+                }
+                match user {
+                    TypeUserName::Column { table, column } => write!(f, "column `{}.{}`", n(table), n(column))?,
+                    TypeUserName::Object(dependent) => write!(f, "{} `{}`", dependent.kind, n(dependent.name))?,
+                }
+                match altered {
+                    AlteredType::Type(_) => f.write_str(" uses it"),
+                }
+            }
             SemaError::BuiltinObjectDrop { object, name } => write!(f, "cannot drop built-in {object} `{}`", n(name)),
             SemaError::PolicyRecursion { table } => write!(f, "infinite recursion in policies on `{}`", n(table)),
             SemaError::RuleRecursion { table } => write!(f, "infinite recursion in rules on `{}`", n(table)),

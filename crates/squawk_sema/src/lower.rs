@@ -81,9 +81,9 @@ use crate::{
         TypeCategory, TypeId, TypeKind, TypeModifier, Window, WindowClauses, WindowId,
     },
     sema_error::{
-        AmbiguousCandidates, ArgKeyword, ArgLabel, AssignmentCast, AssignmentKind, CandidateReason,
-        CascadeEdit, ColumnDefListReason, ColumnDependent, ColumnDependentKind, ColumnListKind,
-        ColumnTypeName, Comparison, CompoundOp, ConflictAction, ConflictRuleEvent,
+        AlteredType, AmbiguousCandidates, ArgKeyword, ArgLabel, AssignmentCast, AssignmentKind,
+        CandidateReason, CascadeEdit, ColumnDefListReason, ColumnDependent, ColumnDependentKind,
+        ColumnListKind, ColumnTypeName, Comparison, CompoundOp, ConflictAction, ConflictRuleEvent,
         ConflictTargetKey, DefaultChange, DirectArgs, DocumentTest, DomainConstraint, DropRelation,
         ErrorArg, ErrorArgs, ErrorCandidate, ErrorCandidates, ErrorParam, ErrorReturnType,
         ForeignKeyPair, GeneratedKind, IndexOwner, InfiniteBound, LenError, LenUnit, LockLocation,
@@ -93,8 +93,8 @@ use crate::{
         OutsideSearchPath, Quantifier, ReadOnlyVolatility, RowParens, SemaError,
         SetReturningConstruct, Similar, SimilarColumn, SimilarType, TransactionStatement,
         TriggerFunctionKind, TruncateCascade, TsvectorTriggerColumn, TyName, TypeDependentFailure,
-        TypeDependentName, UniqueKind, UnsupportedRuleKind, ViewColumnRename, ViewNotUpdatable,
-        WindowClause, WriteStatement,
+        TypeDependentName, TypeUserName, UniqueKind, UnsupportedRuleKind, ViewColumnRename,
+        ViewNotUpdatable, WindowClause, WriteStatement,
     },
     semantic_index::{ColumnsVersion, IndexData, NameVersion, ObjectName, ObjectNameVersion},
 };
@@ -16460,6 +16460,7 @@ impl Lowerer {
                 if let (Some(ty), Some(column)) = (ty, column)
                     && let Some(name) = self.index.columns[column].name
                     && !self.report_type_member_of_itself(alter.ty(), column_ty, ty)
+                    && !self.report_type_in_use(ty, alter.syntax())
                     && let Some(tables) = self.typed_tables_to_alter(
                         ty,
                         path,
@@ -17049,10 +17050,55 @@ impl Lowerer {
         let Some(user) = self.stored_column_using(Ty::Type(domain), true) else {
             return false;
         };
-        let error = SemaError::TypeInContainerColumn {
-            ty: self.index.types[domain].name,
-            table: self.index.tables[user.table].name,
-            column: user.column,
+        let error = SemaError::TypeInUse {
+            altered: AlteredType::Type(self.index.types[domain].name),
+            user: TypeUserName::Column {
+                table: self.index.tables[user.table].name,
+                column: user.column,
+            },
+            domain_container: true,
+        };
+        self.push_error(node, error);
+        true
+    }
+
+    fn type_user(&self, ty: Ty) -> Option<TypeUserName> {
+        if let Some(user) = self.stored_column_using(ty, false) {
+            return Some(TypeUserName::Column {
+                table: self.index.tables[user.table].name,
+                column: user.column,
+            });
+        }
+        let object = match ty {
+            Ty::Type(id) => Object::Type(id),
+            Ty::Table(id) => Object::Table(id),
+            Ty::Array(_) | Ty::Cte(_) => return None,
+        };
+        self.dependencies
+            .dependents_of(object)
+            .iter()
+            .filter(|dependent| !self.is_dropped(**dependent))
+            .filter(|dependent| {
+                !matches!(
+                    dependent,
+                    Object::Table(table) if !matches!(
+                        self.index.tables[*table].kind,
+                        TableKind::View | TableKind::MaterializedView
+                    )
+                )
+            })
+            .find_map(|dependent| self.column_dependent(*dependent))
+            .map(TypeUserName::Object)
+    }
+
+    fn report_type_in_use(&mut self, ty: TypeId, node: &SyntaxNode) -> bool {
+        let Some(user) = self.type_user(Ty::Type(ty)) else {
+            return false;
+        };
+        let error = SemaError::TypeInUse {
+            altered: AlteredType::Type(self.index.types[ty].name),
+            user,
+            domain_container: false,
         };
         self.push_error(node, error);
         true
