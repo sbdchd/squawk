@@ -24958,7 +24958,11 @@ impl Lowerer {
             }
             Some(ast::ReindexTarget::ReindexTargetTable(target)) => {
                 if let Some(path) = target.table_name_ref().and_then(|table| table.path_ref()) {
-                    self.lower_table_ref(&path, IfMissing::Error, TableLookup::Table);
+                    self.lower_table_ref(
+                        &path,
+                        IfMissing::Error,
+                        TableLookup::TableOrMaterializedView,
+                    );
                 }
             }
             Some(ast::ReindexTarget::ReindexTargetDatabase(target)) => {

@@ -883,3 +883,19 @@ create table x (like w including indexes);
       ╰╴                ━━━━━━━━━━━━━━━━━━━━━━━━
     ");
 }
+
+#[test]
+fn reindex_table_materialized_view() {
+    assert_snapshot!(check("
+create view v as select 1 as a;
+reindex table v;
+
+create materialized view m as select 1 as a;
+reindex table m;
+"), @"
+    error: `v` is not a table or materialized view
+      ╭▸ 
+    3 │ reindex table v;
+      ╰╴              ━
+    ");
+}
