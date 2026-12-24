@@ -1059,6 +1059,7 @@ struct ForeignKey {
 struct RuleDetails {
     has_returning: bool,
     actions: usize,
+    cte_names: SmallVec<[Name; 2]>,
 }
 
 #[derive(Clone, Copy, PartialEq, Eq)]
@@ -1074,6 +1075,12 @@ struct RewrittenDml {
     returning: bool,
     context: DmlContext,
     with_clause: Option<ast::WithClause>,
+}
+
+struct RuleWithNameConflict {
+    cte: ast::CteName,
+    name: Name,
+    rule: Name,
 }
 
 struct RuleRelationRef {
@@ -18709,6 +18716,27 @@ impl Lowerer {
         })
     }
 
+    fn rule_with_name_conflict(
+        &mut self,
+        with_clause: &ast::WithClause,
+        table: TableId,
+        event: RuleEvent,
+    ) -> Option<RuleWithNameConflict> {
+        for cte in with_clause.with_tables().filter_map(|cte| cte.name()) {
+            let name = self.intern(&cte.text());
+            let rule = self.active_rules(table, event).find(|id| {
+                self.rule_details
+                    .get(id)
+                    .is_some_and(|details| details.cte_names.contains(&name))
+            });
+            if let Some(rule) = rule {
+                let rule = self.index.rules[rule].name;
+                return Some(RuleWithNameConflict { cte, name, rule });
+            }
+        }
+        None
+    }
+
     fn rewrites_into_multiple_queries(&self, table: TableId, event: RuleEvent) -> bool {
         let mut kept = true;
         let mut actions = 0;
@@ -18765,6 +18793,13 @@ impl Lowerer {
             && let Some(error) = self.unsupported_rule_in_with(dml.table, dml.event)
         {
             self.push_error(&dml.node, error);
+            return;
+        }
+        if let Some(with_clause) = &dml.with_clause
+            && let Some(RuleWithNameConflict { cte, name, rule }) =
+                self.rule_with_name_conflict(with_clause, dml.table, dml.event)
+        {
+            self.push_error(cte.syntax(), SemaError::RuleWithNameConflict { name, rule });
             return;
         }
         if let Some(with_clause) = &dml.with_clause
@@ -24920,6 +24955,25 @@ impl Lowerer {
     ) {
         if !matches!(stmt, ast::RuleStmt::EmptyStmt(_)) {
             details.actions += 1;
+        }
+        let with_clause = match stmt {
+            ast::RuleStmt::Delete(delete) => delete.with_clause(),
+            ast::RuleStmt::Insert(insert) => insert.with_clause(),
+            ast::RuleStmt::Update(update) => update.with_clause(),
+            ast::RuleStmt::SelectVariant(ast::SelectVariant::Select(select)) => {
+                select.with_clause()
+            }
+            ast::RuleStmt::SelectVariant(_)
+            | ast::RuleStmt::EmptyStmt(_)
+            | ast::RuleStmt::Notify(_) => None,
+        };
+        for name in with_clause
+            .iter()
+            .flat_map(|with| with.with_tables())
+            .filter_map(|cte| cte.name())
+        {
+            let name = self.intern(&name.text());
+            details.cte_names.push(name);
         }
         details.has_returning |= match stmt {
             ast::RuleStmt::Delete(delete) => delete.returning_clause().is_some(),

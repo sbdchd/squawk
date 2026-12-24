@@ -619,18 +619,54 @@ select 1;
 fn rule_with_multiple_queries() {
     assert_snapshot!(check("
 create table log (a int);
-create table t (a int, b int);
-create rule r as on insert to t do also insert into log values (new.a);
-with w as (select 1 as a) insert into t select a, a from w;
+create table t (
+  a int,
+  b int
+);
+create rule r as on insert
+  to t
+  do also insert into log values (new.a);
+with w as (
+  select 1 as a
+)
+insert into t
+select a, a from w;
 
 insert into t values (1, 1);
 create table u (a int);
-create rule s as on insert to u do instead insert into log values (new.a);
-with w as (select 1 as a) insert into u select a from w;
+create rule s as on insert
+  to u
+  do instead insert into log values (new.a);
+with w as (
+  select 1 as a
+)
+insert into u
+select a from w;
 "), @"
     error: cannot use `with` here because rules on `t` rewrite this statement into multiple statements
+       ╭▸ 
+    10 │ ┏ with w as (
+    11 │ ┃   select 1 as a
+    12 │ ┃ )
+       ╰╴┗━┛
+    ");
+}
+
+#[test]
+fn rule_with_name_conflict() {
+    assert_snapshot!(check("
+create table t (a int, b int);
+create table u (a int);
+create rule r as on update to t do also with w as (select 1) insert into u values (1);
+with w as (select 1) update t set a = 1;
+
+update t set a = 1;
+"), @"
+    error: `with` query `w` is also defined in an action of rule `r`
       ╭▸ 
-    5 │ with w as (select 1 as a) insert into t select a, a from w;
-      ╰╴━━━━━━━━━━━━━━━━━━━━━━━━━
+    5 │ with w as (select 1) update t set a = 1;
+      │      ━
+      │
+      ╰ help: rename the `with` query
     ");
 }
