@@ -397,6 +397,10 @@ pub(crate) enum NumericOverflow {
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub(crate) enum SemaError {
+    RuleInWithDml {
+        rule: Name,
+        kind: UnsupportedRuleKind,
+    },
     RuleReturningUnsupported {
         event: RuleEvent,
         table: Name,
@@ -1765,6 +1769,25 @@ impl LockStrength {
 pub(crate) const MAX_STATISTICS_COLUMNS: usize = 8;
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub(crate) enum UnsupportedRuleKind {
+    Also,
+    ConditionalInstead,
+    InsteadNothing,
+    MultiStatementInstead,
+}
+
+impl UnsupportedRuleKind {
+    fn label(self) -> &'static str {
+        match self {
+            UnsupportedRuleKind::Also => "`do also` rules",
+            UnsupportedRuleKind::ConditionalInstead => "conditional `do instead` rules",
+            UnsupportedRuleKind::InsteadNothing => "`do instead nothing` rules",
+            UnsupportedRuleKind::MultiStatementInstead => "multi-statement `do instead` rules",
+        }
+    }
+}
+
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub(crate) enum InfiniteBound {
     MinValue,
     MaxValue,
@@ -2354,6 +2377,7 @@ impl SemaError {
 
     pub(crate) fn kind(&self) -> DiagnosticKind {
         match *self {
+            SemaError::RuleInWithDml { .. } => DiagnosticKind::FeatureNotSupported,
             SemaError::RuleReturningUnsupported { .. } => DiagnosticKind::FeatureNotSupported,
             SemaError::RuleReturningCount { .. } => DiagnosticKind::ColumnCountMismatch,
             SemaError::RuleReturningType { .. } => DiagnosticKind::TypeMismatch,
@@ -3529,6 +3553,10 @@ impl SemaError {
             errors,
         };
         let note = match *self {
+            SemaError::RuleInWithDml { kind, .. } => Cow::Owned(format!(
+                "{} are not supported for data-modifying statements in `with`",
+                kind.label()
+            )),
             SemaError::RuleReturningCount { expected, found } => Cow::Owned(format!(
                 "the relation has {expected} column{}, but `returning` lists {found}",
                 if expected == 1 { "" } else { "s" }
@@ -4269,6 +4297,7 @@ impl fmt::Display for ErrorMessage<'_> {
     fn fmt(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {
         let n = |name| self.names.resolve(name);
         match *self.error {
+            SemaError::RuleInWithDml { rule, .. } => write!(f, "cannot use this statement in `with` because rule `{}` rewrites it", n(rule)),
             SemaError::RuleReturningUnsupported { event, table } => write!(f, "cannot use `{event} returning` on `{}` because a `do instead` rule rewrites it without `returning`", n(table)),
             SemaError::RuleReturningCount { expected, found } => f.write_str(if found < expected { "rule `returning` list has too few entries" } else { "rule `returning` list has too many entries" }),
             SemaError::RuleReturningType { position, column, .. } => write!(f, "`returning` entry {position} does not match the type of column `{}`", n(column)),

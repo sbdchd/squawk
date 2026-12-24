@@ -92,8 +92,8 @@ use crate::{
         OpClause, OpNeed, OpReplacement, OperandName, OrdinalityColumnDefListFix,
         OutsideSearchPath, Quantifier, RowParens, SemaError, SetReturningConstruct, Similar,
         SimilarColumn, SimilarType, TriggerFunctionKind, TruncateCascade, TyName,
-        TypeDependentFailure, TypeDependentName, UniqueKind, ViewColumnRename, ViewNotUpdatable,
-        WindowClause,
+        TypeDependentFailure, TypeDependentName, UniqueKind, UnsupportedRuleKind, ViewColumnRename,
+        ViewNotUpdatable, WindowClause,
     },
     semantic_index::{ColumnsVersion, IndexData, NameVersion, ObjectName, ObjectNameVersion},
 };
@@ -1058,6 +1058,13 @@ struct ForeignKey {
 #[derive(Default)]
 struct RuleDetails {
     has_returning: bool,
+    actions: usize,
+}
+
+#[derive(Clone, Copy, PartialEq, Eq)]
+enum DmlContext {
+    Statement,
+    WithQuery,
 }
 
 struct RewrittenDml {
@@ -1065,6 +1072,7 @@ struct RewrittenDml {
     table: TableId,
     event: RuleEvent,
     returning: bool,
+    context: DmlContext,
 }
 
 struct RuleRelationRef {
@@ -1897,13 +1905,13 @@ impl Lowerer {
             ast::Stmt::SavepointCreate(savepoint) => self.lower_savepoint(savepoint),
             ast::Stmt::ReleaseSavepoint(release) => self.lower_release_savepoint(release),
             ast::Stmt::Delete(delete) => {
-                self.lower_delete(delete);
+                self.lower_delete(delete, DmlContext::Statement);
             }
             ast::Stmt::Insert(insert) => {
-                self.lower_insert(insert);
+                self.lower_insert(insert, DmlContext::Statement);
             }
             ast::Stmt::Update(update) => {
-                self.lower_update(update);
+                self.lower_update(update, DmlContext::Statement);
             }
             ast::Stmt::Merge(merge) => {
                 self.lower_merge(merge);
@@ -5798,9 +5806,9 @@ impl Lowerer {
             ast::PreparableStmt::SelectInto(select) => self.lower_select_into(select),
             ast::PreparableStmt::Table(table) => self.lower_table_query(table),
             ast::PreparableStmt::Values(values) => self.lower_values(values),
-            ast::PreparableStmt::Delete(delete) => self.lower_delete(delete),
-            ast::PreparableStmt::Insert(insert) => self.lower_insert(insert),
-            ast::PreparableStmt::Update(update) => self.lower_update(update),
+            ast::PreparableStmt::Delete(delete) => self.lower_delete(delete, DmlContext::Statement),
+            ast::PreparableStmt::Insert(insert) => self.lower_insert(insert, DmlContext::Statement),
+            ast::PreparableStmt::Update(update) => self.lower_update(update, DmlContext::Statement),
             ast::PreparableStmt::Merge(merge) => self.lower_merge(merge),
         }
     }
@@ -5915,13 +5923,13 @@ impl Lowerer {
                 self.lower_values(&values);
             }
             ast::ExplainStmt::Delete(delete) => {
-                self.lower_delete(&delete);
+                self.lower_delete(&delete, DmlContext::Statement);
             }
             ast::ExplainStmt::Insert(insert) => {
-                self.lower_insert(&insert);
+                self.lower_insert(&insert, DmlContext::Statement);
             }
             ast::ExplainStmt::Update(update) => {
-                self.lower_update(&update);
+                self.lower_update(&update, DmlContext::Statement);
             }
             ast::ExplainStmt::Merge(merge) => {
                 self.lower_merge(&merge);
@@ -18587,7 +18595,7 @@ impl Lowerer {
         }
     }
 
-    fn lower_delete(&mut self, delete: &ast::Delete) -> QueryId {
+    fn lower_delete(&mut self, delete: &ast::Delete, ctx: DmlContext) -> QueryId {
         let mark = self.ctes.mark();
         if let Some(with_clause) = delete.with_clause() {
             self.lower_with(&with_clause, self.scopes.depth().child());
@@ -18629,12 +18637,13 @@ impl Lowerer {
                 table,
                 event: RuleEvent::Delete,
                 returning: delete.returning_clause().is_some(),
+                context: ctx,
             });
         }
         id
     }
 
-    fn lower_update(&mut self, update: &ast::Update) -> QueryId {
+    fn lower_update(&mut self, update: &ast::Update, ctx: DmlContext) -> QueryId {
         let mark = self.ctes.mark();
         if let Some(with_clause) = update.with_clause() {
             self.lower_with(&with_clause, self.scopes.depth().child());
@@ -18679,6 +18688,7 @@ impl Lowerer {
                 table,
                 event: RuleEvent::Update,
                 returning: update.returning_clause().is_some(),
+                context: ctx,
             });
         }
         id
@@ -18693,6 +18703,24 @@ impl Lowerer {
                     RuleEnabled::Origin | RuleEnabled::Always => true,
                     RuleEnabled::Replica | RuleEnabled::Disabled => false,
                 }
+        })
+    }
+
+    fn unsupported_rule_in_with(&self, table: TableId, event: RuleEvent) -> Option<SemaError> {
+        self.active_rules(table, event).find_map(|id| {
+            let Rule { name, behavior, .. } = self.index.rules[id];
+            let actions = self.rule_details.get(&id).map(|details| details.actions);
+            let kind = match behavior.mode {
+                RuleMode::Also if behavior.has_actions => UnsupportedRuleKind::Also,
+                RuleMode::Also => return None,
+                RuleMode::ConditionalInstead => UnsupportedRuleKind::ConditionalInstead,
+                RuleMode::Instead if !behavior.has_actions => UnsupportedRuleKind::InsteadNothing,
+                RuleMode::Instead if actions.is_some_and(|actions| actions > 1) => {
+                    UnsupportedRuleKind::MultiStatementInstead
+                }
+                RuleMode::Instead => return None,
+            };
+            Some(SemaError::RuleInWithDml { rule: name, kind })
         })
     }
 
@@ -18711,6 +18739,12 @@ impl Lowerer {
 
     fn check_rule_rewrite(&mut self, dml: &RewrittenDml) {
         if self.in_rule_action || self.function.is_some() {
+            return;
+        }
+        if dml.context == DmlContext::WithQuery
+            && let Some(error) = self.unsupported_rule_in_with(dml.table, dml.event)
+        {
+            self.push_error(&dml.node, error);
             return;
         }
         if dml.returning && self.instead_rules_drop_returning(dml.table, dml.event) {
@@ -18913,7 +18947,7 @@ impl Lowerer {
         }
     }
 
-    fn lower_insert(&mut self, insert: &ast::Insert) -> QueryId {
+    fn lower_insert(&mut self, insert: &ast::Insert, ctx: DmlContext) -> QueryId {
         let mark = self.ctes.mark();
         if let Some(with_clause) = insert.with_clause() {
             self.lower_with(&with_clause, self.scopes.depth().child());
@@ -18980,6 +19014,7 @@ impl Lowerer {
                 table,
                 event: RuleEvent::Insert,
                 returning: insert.returning_clause().is_some(),
+                context: ctx,
             });
         }
         if let Some(returning_clause) = insert.returning_clause() {
@@ -20756,7 +20791,9 @@ impl Lowerer {
         recursive_cte: Option<RecursiveCte>,
     ) -> QueryId {
         let select = match query.clone() {
-            ast::WithQuery::Delete(delete) => return self.lower_delete(&delete),
+            ast::WithQuery::Delete(delete) => {
+                return self.lower_delete(&delete, DmlContext::WithQuery);
+            }
             ast::WithQuery::Select(select) => ast::SelectVariant::Select(select),
             ast::WithQuery::CompoundSelect(compound) => {
                 ast::SelectVariant::CompoundSelect(compound)
@@ -20764,8 +20801,12 @@ impl Lowerer {
             ast::WithQuery::ParenSelect(paren) => ast::SelectVariant::ParenSelect(paren),
             ast::WithQuery::Table(table) => ast::SelectVariant::Table(table),
             ast::WithQuery::Values(values) => ast::SelectVariant::Values(values),
-            ast::WithQuery::Insert(insert) => return self.lower_insert(&insert),
-            ast::WithQuery::Update(update) => return self.lower_update(&update),
+            ast::WithQuery::Insert(insert) => {
+                return self.lower_insert(&insert, DmlContext::WithQuery);
+            }
+            ast::WithQuery::Update(update) => {
+                return self.lower_update(&update, DmlContext::WithQuery);
+            }
             ast::WithQuery::Merge(merge) => return self.lower_merge(&merge),
         };
         self.lower_cte_query(select, recursive_cte)
@@ -24848,6 +24889,9 @@ impl Lowerer {
         conditional: bool,
         details: &mut RuleDetails,
     ) {
+        if !matches!(stmt, ast::RuleStmt::EmptyStmt(_)) {
+            details.actions += 1;
+        }
         details.has_returning |= match stmt {
             ast::RuleStmt::Delete(delete) => delete.returning_clause().is_some(),
             ast::RuleStmt::Insert(insert) => insert.returning_clause().is_some(),
@@ -24948,9 +24992,9 @@ impl Lowerer {
 
     fn lower_rule_stmt(&mut self, stmt: &ast::RuleStmt) -> Option<QueryId> {
         match stmt {
-            ast::RuleStmt::Delete(delete) => Some(self.lower_delete(delete)),
-            ast::RuleStmt::Insert(insert) => Some(self.lower_insert(insert)),
-            ast::RuleStmt::Update(update) => Some(self.lower_update(update)),
+            ast::RuleStmt::Delete(delete) => Some(self.lower_delete(delete, DmlContext::Statement)),
+            ast::RuleStmt::Insert(insert) => Some(self.lower_insert(insert, DmlContext::Statement)),
+            ast::RuleStmt::Update(update) => Some(self.lower_update(update, DmlContext::Statement)),
             ast::RuleStmt::SelectVariant(query) => Some(self.lower_query(query.clone())),
             ast::RuleStmt::Notify(notify) => {
                 self.lower_notify(notify);
