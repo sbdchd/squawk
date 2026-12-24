@@ -1210,6 +1210,9 @@ pub(crate) enum SemaError {
     IdentityColumnWithChildren {
         table: Name,
     },
+    TemporaryTableLogged {
+        table: Name,
+    },
     IndexOnSystemColumn,
     PreparedStatementNotSelect {
         name: Name,
@@ -2477,9 +2480,8 @@ impl SemaError {
             | SemaError::CommonTypeMismatch { .. }
             | SemaError::RecursiveCteTypeMismatch { .. } => DiagnosticKind::TypeMismatch,
             SemaError::OverlappingPartition { .. }
-            | SemaError::IdentityColumnWithChildren { .. } => {
-                DiagnosticKind::InvalidTableDefinition
-            }
+            | SemaError::IdentityColumnWithChildren { .. }
+            | SemaError::TemporaryTableLogged { .. } => DiagnosticKind::InvalidTableDefinition,
             SemaError::BoundAfterInfinite { .. } => DiagnosticKind::TypeMismatch,
             SemaError::AlterColumnTypeWithoutUsing { .. }
             | SemaError::CannotCast { .. }
@@ -4981,6 +4983,11 @@ impl fmt::Display for ErrorMessage<'_> {
                 f,
                 "cannot copy constraint `{}` because it references the whole row of `{}`",
                 n(constraint),
+                n(table)
+            ),
+            SemaError::TemporaryTableLogged { table } => write!(
+                f,
+                "cannot change the logged status of temporary table `{}`",
                 n(table)
             ),
             SemaError::IdentityColumnWithChildren { table } => write!(

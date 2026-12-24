@@ -1570,3 +1570,24 @@ alter table ok5 alter a type text;
        ╰ note: check constraint `r_a_check` would need operator `text > int4`, which does not exist
     ");
 }
+
+#[test]
+fn temporary_table_logged_status() {
+    assert_snapshot!(check("
+create temp table t (a int);
+alter table t set unlogged;
+alter table t set logged;
+
+create table u (a int);
+alter table u set unlogged;
+"), @"
+    error: cannot change the logged status of temporary table `t`
+      ╭▸ 
+    3 │ alter table t set unlogged;
+      ╰╴              ━━━━━━━━━━━━
+    error: cannot change the logged status of temporary table `t`
+      ╭▸ 
+    4 │ alter table t set logged;
+      ╰╴              ━━━━━━━━━━
+    ");
+}

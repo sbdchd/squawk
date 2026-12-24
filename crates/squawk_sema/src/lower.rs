@@ -22751,11 +22751,20 @@ impl Lowerer {
                 | ast::AlterTableAction::NoForceRls(_)
                 | ast::AlterTableAction::OptionItemList(_)
                 | ast::AlterTableAction::ResetOptions(_)
-                | ast::AlterTableAction::SetLogged(_)
                 | ast::AlterTableAction::SetOptions(_)
-                | ast::AlterTableAction::SetUnlogged(_)
                 | ast::AlterTableAction::SetWithoutCluster(_)
                 | ast::AlterTableAction::SetWithoutOids(_) => continue,
+                ast::AlterTableAction::SetLogged(_) | ast::AlterTableAction::SetUnlogged(_) => {
+                    if let Some(table) = table
+                        && self.index.tables[table].schema == self.known.pg_temp
+                    {
+                        let error = SemaError::TemporaryTableLogged {
+                            table: self.index.tables[table].name,
+                        };
+                        self.push_error(action.syntax(), error);
+                    }
+                    continue;
+                }
             };
             let Some(column_ref) = drop_column.column_name_ref() else {
                 continue;
