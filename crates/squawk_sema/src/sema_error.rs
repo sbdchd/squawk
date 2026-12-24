@@ -1254,6 +1254,7 @@ pub(crate) enum SemaError {
     TriggerFunctionArgs {
         kind: TriggerFunctionKind,
     },
+    MissingReturnType,
     OutParamResultType {
         name: Name,
         expected: TyName,
@@ -2740,7 +2741,9 @@ impl SemaError {
                 DiagnosticKind::TypeMismatch
             }
             SemaError::ComparisonTypeMismatch { .. } => DiagnosticKind::TypeMismatch,
-            SemaError::TriggerFunctionArgs { .. } => DiagnosticKind::InvalidFunctionDefinition,
+            SemaError::TriggerFunctionArgs { .. } | SemaError::MissingReturnType => {
+                DiagnosticKind::InvalidFunctionDefinition
+            }
             SemaError::TriggerReturnType { .. } | SemaError::OutParamResultType { .. } => {
                 DiagnosticKind::WrongReturnType
             }
@@ -3378,6 +3381,7 @@ impl SemaError {
             SemaError::TriggerFunctionArgs {
                 kind: TriggerFunctionKind::Trigger,
             } => Some("use `tg_nargs` and `tg_argv` to access the trigger's arguments"),
+            SemaError::MissingReturnType => Some("add a `returns` clause, like `returns int`"),
             SemaError::WholeRowConflictTarget => Some("list the columns of a unique index instead"),
             SemaError::MissingConflictTarget { key: None, .. } => {
                 Some("specify a conflict target, like `on conflict (column_name)`")
@@ -3548,6 +3552,7 @@ impl SemaError {
     fn static_message(&self) -> Option<&'static str> {
         match *self {
             SemaError::CannotChangeDatabase => Some("cannot change the current database"),
+            SemaError::MissingReturnType => Some("function is missing a return type"),
             SemaError::TriggerFunctionArgs {
                 kind: TriggerFunctionKind::Trigger,
             } => Some("trigger functions cannot have declared arguments"),
@@ -4494,6 +4499,7 @@ impl fmt::Display for ErrorMessage<'_> {
                 n(column)
             ),
             SemaError::CannotChangeDatabase
+            | SemaError::MissingReturnType
             | SemaError::TriggerFunctionArgs { .. }
             | SemaError::PositionalAfterNamed
             | SemaError::RenameSelectRule

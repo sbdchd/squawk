@@ -17680,6 +17680,17 @@ impl Lowerer {
         ) else {
             return;
         };
+        if create_function.ret_type().is_none()
+            && self.index.functions[id].params.iter().all(|param| {
+                match self.index.params[param].mode {
+                    ParamMode::In | ParamMode::Variadic => true,
+                    ParamMode::Out | ParamMode::InOut => false,
+                }
+            })
+            && let Some(name) = create_function.name()
+        {
+            self.push_error(name.syntax(), SemaError::MissingReturnType);
+        }
         if create_function.option_list().is_some_and(|options| {
             options
                 .options()

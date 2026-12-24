@@ -2354,7 +2354,32 @@ select format('%s', variadic 1);
 #[test]
 fn drop_routine_with_out_arguments() {
     assert_snapshot!(check("
-create function f(a int, out b text) language sql as 'select ''x''';
+create function f(a int, out b text)
+  language sql
+  as 'select ''x''';
 drop routine f(int, text);
 "), @"no diagnostics");
+}
+
+#[test]
+fn create_function_missing_return_type() {
+    assert_snapshot!(check("
+create function f()
+  language sql
+  as 'select 1';
+
+create function g(out x int)
+  language sql
+  as 'select 1';
+create procedure p()
+  language sql
+  as 'select 1';
+"), @"
+    error: function is missing a return type
+      ╭▸ 
+    2 │ create function f()
+      │                 ━
+      │
+      ╰ help: add a `returns` clause, like `returns int`
+    ");
 }
