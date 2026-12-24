@@ -458,3 +458,29 @@ prepare transaction 'z';
       ╰╴━━━━━━━━━━━━━━━━━━━━━━━━
     ");
 }
+
+#[test]
+fn checkpoint_options() {
+    assert_snapshot!(check("
+checkpoint (wrong);
+checkpoint (mode wrong);
+
+checkpoint (flush_unlogged);
+checkpoint (mode fast);
+checkpoint (mode 'spread');
+checkpoint;
+"), @"
+    error: unknown `checkpoint` option `wrong`
+      ╭▸ 
+    2 │ checkpoint (wrong);
+      │             ━━━━━
+      │
+      ╰ help: valid options are `flush_unlogged` and `mode`
+    error: invalid `checkpoint` mode `wrong`
+      ╭▸ 
+    3 │ checkpoint (mode wrong);
+      │                  ━━━━━
+      │
+      ╰ help: use `fast` or `spread`
+    ");
+}

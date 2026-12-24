@@ -402,6 +402,12 @@ pub(crate) enum SemaError {
     NoCreationSchema,
     PrepareTemporaryObjects,
     MissingTextSearchTemplate,
+    UnknownCheckpointOption {
+        name: Name,
+    },
+    InvalidCheckpointMode {
+        value: Name,
+    },
     CurrvalBeforeNextval {
         sequence: Name,
     },
@@ -2760,6 +2766,9 @@ impl SemaError {
 
     pub(crate) fn kind(&self) -> DiagnosticKind {
         match *self {
+            SemaError::UnknownCheckpointOption { .. } | SemaError::InvalidCheckpointMode { .. } => {
+                DiagnosticKind::InvalidArgument
+            }
             SemaError::CurrvalBeforeNextval { .. } => DiagnosticKind::InvalidArgument,
             SemaError::CursorNotPositioned { .. } => DiagnosticKind::InvalidArgument,
             SemaError::NoCreationSchema => DiagnosticKind::UnresolvedSchema,
@@ -3672,6 +3681,10 @@ impl SemaError {
 
     pub(crate) fn help(&self) -> Option<&'static str> {
         match *self {
+            SemaError::UnknownCheckpointOption { .. } => {
+                Some("valid options are `flush_unlogged` and `mode`")
+            }
+            SemaError::InvalidCheckpointMode { .. } => Some("use `fast` or `spread`"),
             SemaError::CurrvalBeforeNextval { .. } => Some("call `nextval` on the sequence first"),
             SemaError::CursorNotPositioned { .. } => Some("`fetch` a row from the cursor first"),
             SemaError::NoCreationSchema => {
@@ -5055,6 +5068,12 @@ impl fmt::Display for ErrorMessage<'_> {
                 "`currval` of sequence `{}` is not yet defined in this session",
                 n(sequence)
             ),
+            SemaError::UnknownCheckpointOption { name } => {
+                write!(f, "unknown `checkpoint` option `{}`", n(name))
+            }
+            SemaError::InvalidCheckpointMode { value } => {
+                write!(f, "invalid `checkpoint` mode `{}`", n(value))
+            }
             SemaError::UnknownTextSearchParameter { kind, name } => {
                 write!(f, "unknown {kind} parameter `{}`", n(name))
             }

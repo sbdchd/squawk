@@ -2342,8 +2342,8 @@ impl Lowerer {
                 self.lower_create_transform(create_transform);
             }
             ast::Stmt::DropTransform(drop_transform) => self.lower_drop_transform(drop_transform),
+            ast::Stmt::Checkpoint(checkpoint) => self.lower_checkpoint(checkpoint),
             ast::Stmt::AlterSystem(_)
-            | ast::Stmt::Checkpoint(_)
             | ast::Stmt::EmptyStmt(_)
             | ast::Stmt::Load(_)
             | ast::Stmt::SetTransaction(_)
@@ -6269,6 +6269,60 @@ impl Lowerer {
         {
             let name = self.index.cursors[cursor].name;
             self.cursors.remove(&name);
+        }
+    }
+
+    fn lower_checkpoint(&mut self, checkpoint: &ast::Checkpoint) {
+        for option in checkpoint
+            .checkpoint_option_list()
+            .into_iter()
+            .flat_map(|list| list.checkpoint_options())
+        {
+            let Some(name) = option.checkpoint_option_name() else {
+                continue;
+            };
+            let text = name.syntax().text().to_string().to_ascii_lowercase();
+            match text.as_str() {
+                "flush_unlogged" => {}
+                "mode" => {
+                    let Some(expr) = option.expr() else {
+                        continue;
+                    };
+                    let value = match &expr {
+                        ast::Expr::Literal(literal) => literal.string_value(),
+                        ast::Expr::NameRef(name_ref) => Some(name_ref.text().to_string()),
+                        ast::Expr::ArrayExpr(_)
+                        | ast::Expr::BetweenExpr(_)
+                        | ast::Expr::BinExpr(_)
+                        | ast::Expr::CallExpr(_)
+                        | ast::Expr::CaseExpr(_)
+                        | ast::Expr::CastExpr(_)
+                        | ast::Expr::Collate(_)
+                        | ast::Expr::FieldExpr(_)
+                        | ast::Expr::IndexExpr(_)
+                        | ast::Expr::ParenExpr(_)
+                        | ast::Expr::PostfixExpr(_)
+                        | ast::Expr::PrefixExpr(_)
+                        | ast::Expr::SliceExpr(_)
+                        | ast::Expr::TupleExpr(_) => None,
+                    };
+                    if let Some(value) = value
+                        && !value.eq_ignore_ascii_case("fast")
+                        && !value.eq_ignore_ascii_case("spread")
+                    {
+                        let error = SemaError::InvalidCheckpointMode {
+                            value: self.intern(&value),
+                        };
+                        self.push_error(expr.syntax(), error);
+                    }
+                }
+                _ => {
+                    let error = SemaError::UnknownCheckpointOption {
+                        name: self.intern(&text),
+                    };
+                    self.push_error(name.syntax(), error);
+                }
+            }
         }
     }
 
