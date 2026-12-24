@@ -1226,3 +1226,30 @@ create aggregate b(int) (
       ╰ note: expected `int4`, found `bool`
     ");
 }
+
+#[test]
+fn support_function_polymorphic_lookup() {
+    assert_snapshot!(check("
+create aggregate a(anyelement) (
+  sfunc = array_append,
+  stype = anyarray,
+  initcond = '{}'
+);
+
+create aggregate b(anycompatible) (
+  sfunc = array_append,
+  stype = anycompatiblearray,
+  initcond = '{}'
+);
+create aggregate c(int) (
+  sfunc = array_append,
+  stype = int[],
+  initcond = '{}'
+);
+"), @"
+    error: cannot find function `array_append`
+      ╭▸ 
+    3 │   sfunc = array_append,
+      ╰╴          ━━━━━━━━━━━━
+    ");
+}

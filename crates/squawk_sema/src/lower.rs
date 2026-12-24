@@ -3630,7 +3630,12 @@ impl Lowerer {
                 variadic: false,
             })
             .collect();
-        let resolution = self.find_routine(schema, name, &args, FunctionKind::Function);
+        let resolution = match self.find_routine(schema, name, &args, FunctionKind::Function) {
+            Resolution::Function(function) if !self.accepts_polymorphic_args(function, &args) => {
+                Resolution::Unresolved
+            }
+            resolution => resolution,
+        };
         self.add_ref(
             name,
             ReferenceKind::Function(RoutineKind::Function),
@@ -3638,6 +3643,20 @@ impl Lowerer {
             resolution,
         );
         resolution
+    }
+
+    fn accepts_polymorphic_args(&mut self, function: FunctionId, args: &[CallArg]) -> bool {
+        let any = self.builtin_ty(BuiltinTy::Any);
+        let types = self.types();
+        self.input_params(self.index.functions[function].params)
+            .zip(args)
+            .all(|(param, arg)| match arg.ty {
+                ArgType::Known(ty) if types.is_polymorphic(ty) => {
+                    let param = self.index.params[param].ty;
+                    param == Some(ty) || (param.is_some() && param == any)
+                }
+                ArgType::Known(_) | ArgType::UnknownLiteral | ArgType::Untyped => true,
+            })
     }
 
     fn lower_alter_aggregate(&mut self, alter_aggregate: &ast::AlterAggregate) {
