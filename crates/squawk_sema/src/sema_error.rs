@@ -397,6 +397,9 @@ pub(crate) enum NumericOverflow {
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub(crate) enum SemaError {
+    PartitionedReturningSystemColumn {
+        column: Name,
+    },
     MergeViewPartialTriggers {
         view: Name,
     },
@@ -2313,6 +2316,9 @@ impl SemaError {
 
     pub(crate) fn kind(&self) -> DiagnosticKind {
         match *self {
+            SemaError::PartitionedReturningSystemColumn { .. } => {
+                DiagnosticKind::FeatureNotSupported
+            }
             SemaError::MergeViewPartialTriggers { .. } => DiagnosticKind::FeatureNotSupported,
             SemaError::MergeWhenSystemColumn { .. } => DiagnosticKind::InvalidColumnReference,
             SemaError::ViewBaseColumnAssignedTwice { .. } => DiagnosticKind::DuplicateAssignment,
@@ -3462,6 +3468,9 @@ impl SemaError {
             errors,
         };
         let note = match *self {
+            SemaError::PartitionedReturningSystemColumn { .. } => Cow::Borrowed(
+                "inserts into a partitioned table can only return the system columns `ctid` and `tableoid`",
+            ),
             SemaError::MergeViewPartialTriggers { .. } => Cow::Borrowed(
                 "the view has `instead of` triggers for some of the `merge` actions but not all",
             ),
@@ -4179,6 +4188,11 @@ impl fmt::Display for ErrorMessage<'_> {
     fn fmt(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {
         let n = |name| self.names.resolve(name);
         match *self.error {
+            SemaError::PartitionedReturningSystemColumn { column } => write!(
+                f,
+                "cannot return system column `{}` from an insert into a partitioned table",
+                n(column)
+            ),
             SemaError::MergeViewPartialTriggers { view } => {
                 write!(f, "cannot merge into view `{}`", n(view))
             }

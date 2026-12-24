@@ -1851,3 +1851,30 @@ insert into t values (1) on conflict (a) do nothing;
       ╰╴                                     ━━━
     ");
 }
+
+#[test]
+fn returning_partitioned_system_column() {
+    assert_snapshot!(check("
+create table t (a int) partition by list (a);
+create table t1
+  partition of t default;
+insert into t values (1) returning xmin;
+insert into t values (1) returning t.cmax;
+
+insert into t values (1) returning ctid, tableoid;
+insert into t1 values (1) returning xmin;
+"), @"
+    error: cannot return system column `xmin` from an insert into a partitioned table
+      ╭▸ 
+    5 │ insert into t values (1) returning xmin;
+      │                                    ━━━━
+      │
+      ╰ note: inserts into a partitioned table can only return the system columns `ctid` and `tableoid`
+    error: cannot return system column `cmax` from an insert into a partitioned table
+      ╭▸ 
+    6 │ insert into t values (1) returning t.cmax;
+      │                                      ━━━━
+      │
+      ╰ note: inserts into a partitioned table can only return the system columns `ctid` and `tableoid`
+    ");
+}

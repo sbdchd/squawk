@@ -18773,8 +18773,15 @@ impl Lowerer {
             }
         }
         if let Some(returning_clause) = insert.returning_clause() {
+            let refs = self.index.references.next_idx();
             let columns = self.lower_returning(id, target, &returning_clause);
             self.index.queries[id].columns = columns;
+            if let Some(target) = target
+                && let SourceKind::Table(table) = self.index.sources[target].kind
+                && self.index.tables[table].partitioned
+            {
+                self.check_partitioned_returning(refs);
+            }
         }
 
         self.scopes.pop();
@@ -18835,6 +18842,34 @@ impl Lowerer {
             || self.index.triggers.get(table).any(|id| {
                 !self.dropped.triggers.contains(&id) && self.index.triggers[id].instead_of.insert
             })
+    }
+
+    fn check_partitioned_returning(&mut self, refs: RefId) {
+        let system_column = self
+            .index
+            .references
+            .range_from(refs)
+            .into_iter()
+            .map(|id| &self.index.references[id])
+            .find(|reference| {
+                matches!(
+                    reference.resolution,
+                    Resolution::SystemColumn {
+                        column: SystemColumn::Xmin
+                            | SystemColumn::Xmax
+                            | SystemColumn::Cmin
+                            | SystemColumn::Cmax,
+                        ..
+                    }
+                )
+            })
+            .map(|reference| (reference.name, reference.range));
+        if let Some((column, range)) = system_column {
+            self.push_error_at(
+                range,
+                SemaError::PartitionedReturningSystemColumn { column },
+            );
+        }
     }
 
     fn check_insert_generated_columns(
