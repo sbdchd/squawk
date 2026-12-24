@@ -956,6 +956,10 @@ impl ast::LikeClause {
         self.includes(|property| matches!(property, ast::TableProperty::PropertyGenerated(_)))
     }
 
+    pub fn includes_constraints(&self) -> bool {
+        self.includes(|property| matches!(property, ast::TableProperty::PropertyConstraints(_)))
+    }
+
     pub fn includes_identity(&self) -> bool {
         self.includes(|property| matches!(property, ast::TableProperty::PropertyIdentity(_)))
     }

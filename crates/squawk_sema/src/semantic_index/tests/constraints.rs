@@ -1459,29 +1459,87 @@ create table w (
 #[test]
 fn generated_check_name_conflict() {
     assert_snapshot!(check("
-create table t (a int, constraint t_a_check unique (a), check (a > 0));
-create table u (a int, check (a > 0), constraint u_a_check unique (a));
-create table v (a int not null, constraint v_a_not_null unique (a));
-create table w (a int, constraint w_a_check check (a > 0), constraint w_a_check unique (a));
+create table t (
+  a int,
+  constraint t_a_check unique (a),
+  check (a > 0)
+);
+create table u (
+  a int,
+  check (a > 0),
+  constraint u_a_check unique (a)
+);
+create table v (
+  a int not null,
+  constraint v_a_not_null unique (a)
+);
+create table w (
+  a int,
+  constraint w_a_check check (a > 0),
+  constraint w_a_check unique (a)
+);
 
-create table x (a int, constraint x_a_not_null unique (a), b int not null);
-create table y (a int, constraint y_a_check check (a > 1), check (a > 0));
+create table x (
+  a int,
+  constraint x_a_not_null unique (a),
+  b int not null
+);
+create table y (
+  a int,
+  constraint y_a_check check (a > 1),
+  check (a > 0)
+);
 "), @"
     error: constraint `t_a_check` on `t` already exists
       ╭▸ 
-    2 │ create table t (a int, constraint t_a_check unique (a), check (a > 0));
-      ╰╴                                  ━━━━━━━━━
+    4 │   constraint t_a_check unique (a),
+      ╰╴             ━━━━━━━━━
     error: constraint `u_a_check` on `u` already exists
-      ╭▸ 
-    3 │ create table u (a int, check (a > 0), constraint u_a_check unique (a));
-      ╰╴                                                 ━━━━━━━━━
+       ╭▸ 
+    10 │   constraint u_a_check unique (a)
+       ╰╴             ━━━━━━━━━
     error: constraint `v_a_not_null` on `v` already exists
-      ╭▸ 
-    4 │ create table v (a int not null, constraint v_a_not_null unique (a));
-      ╰╴                                           ━━━━━━━━━━━━
+       ╭▸ 
+    14 │   constraint v_a_not_null unique (a)
+       ╰╴             ━━━━━━━━━━━━
     error: constraint `w_a_check` on `w` already exists
+       ╭▸ 
+    19 │   constraint w_a_check unique (a)
+       ╰╴             ━━━━━━━━━
+    ");
+}
+
+#[test]
+fn like_copies_whole_row_check() {
+    assert_snapshot!(check("
+create table t (
+  a int,
+  check (t is not null)
+);
+create table u (like t including constraints);
+create table v (like t including all);
+
+create table w (like t);
+create table x (like t including all excluding constraints);
+create table y (
+  a int,
+  check (y.a > 0)
+);
+create table z (like y including constraints);
+
+create table p (
+  a int,
+  check ((p).a > 0)
+);
+create table q (like p including constraints);
+"), @"
+    error: cannot copy constraint `t_check` because it references the whole row of `t`
       ╭▸ 
-    5 │ create table w (a int, constraint w_a_check check (a > 0), constraint w_a_check unique (a));
-      ╰╴                                                                      ━━━━━━━━━
+    6 │ create table u (like t including constraints);
+      ╰╴                ━━━━━━━━━━━━━━━━━━━━━━━━━━━━
+    error: cannot copy constraint `t_check` because it references the whole row of `t`
+      ╭▸ 
+    7 │ create table v (like t including all);
+      ╰╴                ━━━━━━━━━━━━━━━━━━━━
     ");
 }

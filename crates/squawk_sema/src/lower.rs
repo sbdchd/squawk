@@ -234,6 +234,7 @@ impl Lowerer {
             partition_bounds: FxHashMap::default(),
             partition_key_types: FxHashMap::default(),
             index_column_classes: FxHashMap::default(),
+            whole_row_checks: FxHashSet::default(),
             next_column_expr: 0,
             dropped: Dropped::default(),
             builtin_types,
@@ -677,6 +678,7 @@ pub(crate) struct Lowerer {
     partition_bounds: FxHashMap<TableId, PartitionBound>,
     partition_key_types: FxHashMap<TableId, SmallVec<[BoundKeyType; 2]>>,
     index_column_classes: FxHashMap<IndexId, SmallVec<[IndexColumnClass; 2]>>,
+    whole_row_checks: FxHashSet<ConstraintId>,
     next_column_expr: u32,
     dropped: Dropped,
     builtin_types: BuiltinTypes,
@@ -689,6 +691,7 @@ struct StmtScratch {
     column_origins: FxHashMap<ColumnId, ColumnId>,
     percent_type_refs: FxHashSet<RefId>,
     output_aggregates: FxHashMap<ColumnId, AggregateCallKind>,
+    whole_row_refs: FxHashSet<RefId>,
     keyed_outputs: FxHashSet<ColumnId>,
 }
 
@@ -697,6 +700,7 @@ impl StmtScratch {
         self.column_origins.clear();
         self.percent_type_refs.clear();
         self.output_aggregates.clear();
+        self.whole_row_refs.clear();
         self.keyed_outputs.clear();
     }
 }
@@ -4375,6 +4379,13 @@ impl Lowerer {
                 self.drop_object(dependent);
             }
         }
+    }
+
+    fn whole_row_check(&self, table: TableId) -> Option<ConstraintId> {
+        self.index
+            .constraints
+            .owned_by(ConstraintOwner::Table(table))
+            .find(|id| self.whole_row_checks.contains(id) && !self.dropped.constraints.contains(id))
     }
 
     fn copy_generated_columns(&mut self, parent: TableId, child: TableId) {
@@ -12743,6 +12754,15 @@ impl Lowerer {
             }
             if like.includes_statistics() {
                 self.copy_statistics(source, table, like.syntax());
+            }
+            if like.includes_constraints()
+                && let Some(constraint) = self.whole_row_check(source)
+            {
+                let error = SemaError::LikeWholeRowConstraint {
+                    constraint: self.index.constraints[constraint].name,
+                    table: self.index.tables[source].name,
+                };
+                self.push_error(like.syntax(), error);
             }
             if !like.includes_indexes() {
                 continue;
@@ -25874,8 +25894,10 @@ impl Lowerer {
         };
         let mut column = None;
         let mut single = true;
+        let mut whole_row = false;
         for id in self.index.references.range_from(start) {
             let reference = &self.index.references[id];
+            whole_row |= self.stmt.whole_row_refs.contains(&id);
             if let Resolution::Column {
                 source: Some(_), ..
             } = reference.resolution
@@ -25909,6 +25931,9 @@ impl Lowerer {
             None,
         );
         self.depend_on_refs(start, IdxRange::single(constraint), Object::Constraint);
+        if whole_row {
+            self.whole_row_checks.insert(constraint);
+        }
         if let Some(expr) = check.expr() {
             self.dependencies.add_type_dependent(
                 table,
@@ -30780,7 +30805,11 @@ impl Lowerer {
                     return self.lower_sql_value_function(function, name_ref.syntax());
                 }
                 let name = self.name_ref_name(name_ref)?;
+                let reference = self.index.references.next_idx();
                 let resolution = self.add_name_ref(name, name_ref.syntax());
+                if let Resolution::Source(_) = resolution {
+                    self.stmt.whole_row_refs.insert(reference);
+                }
                 self.check_default_column_ref(name_ref.syntax(), resolution);
                 if let Resolution::Source(source) = resolution
                     && let SourceKind::Table(table) = self.index.sources[source].kind

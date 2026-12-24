@@ -1210,6 +1210,10 @@ pub(crate) enum SemaError {
     IdentityColumnWithChildren {
         table: Name,
     },
+    LikeWholeRowConstraint {
+        constraint: Name,
+        table: Name,
+    },
     CheckOptionNotUpdatable {
         reason: ViewNotUpdatable,
     },
@@ -2355,6 +2359,7 @@ impl SemaError {
             SemaError::JsonEncodingNonBytea { .. }
             | SemaError::AttachReferencedPartition { .. }
             | SemaError::AttachTransitionTrigger { .. }
+            | SemaError::LikeWholeRowConstraint { .. }
             | SemaError::JsonTablePathNotLiteral
             | SemaError::UnsupportedJsonEncoding
             | SemaError::OrderedSetVariadicNotAny
@@ -4948,6 +4953,12 @@ impl fmt::Display for ErrorMessage<'_> {
                 "cannot attach table `{}` because its primary key differs from the primary key of `{}`",
                 n(table),
                 n(parent)
+            ),
+            SemaError::LikeWholeRowConstraint { constraint, table } => write!(
+                f,
+                "cannot copy constraint `{}` because it references the whole row of `{}`",
+                n(constraint),
+                n(table)
             ),
             SemaError::IdentityColumnWithChildren { table } => write!(
                 f,
