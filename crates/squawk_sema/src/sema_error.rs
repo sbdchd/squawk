@@ -397,6 +397,9 @@ pub(crate) enum NumericOverflow {
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub(crate) enum SemaError {
+    WithRewrittenIntoMultipleQueries {
+        table: Name,
+    },
     RuleInWithDml {
         rule: Name,
         kind: UnsupportedRuleKind,
@@ -2377,6 +2380,9 @@ impl SemaError {
 
     pub(crate) fn kind(&self) -> DiagnosticKind {
         match *self {
+            SemaError::WithRewrittenIntoMultipleQueries { .. } => {
+                DiagnosticKind::FeatureNotSupported
+            }
             SemaError::RuleInWithDml { .. } => DiagnosticKind::FeatureNotSupported,
             SemaError::RuleReturningUnsupported { .. } => DiagnosticKind::FeatureNotSupported,
             SemaError::RuleReturningCount { .. } => DiagnosticKind::ColumnCountMismatch,
@@ -4297,6 +4303,7 @@ impl fmt::Display for ErrorMessage<'_> {
     fn fmt(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {
         let n = |name| self.names.resolve(name);
         match *self.error {
+            SemaError::WithRewrittenIntoMultipleQueries { table } => write!(f, "cannot use `with` here because rules on `{}` rewrite this statement into multiple statements", n(table)),
             SemaError::RuleInWithDml { rule, .. } => write!(f, "cannot use this statement in `with` because rule `{}` rewrites it", n(rule)),
             SemaError::RuleReturningUnsupported { event, table } => write!(f, "cannot use `{event} returning` on `{}` because a `do instead` rule rewrites it without `returning`", n(table)),
             SemaError::RuleReturningCount { expected, found } => f.write_str(if found < expected { "rule `returning` list has too few entries" } else { "rule `returning` list has too many entries" }),

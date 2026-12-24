@@ -543,45 +543,94 @@ fn rule_data_modifying_with() {
     assert_snapshot!(check("
 create table log (a int);
 create table t1 (a int);
-create rule r as on insert to t1 do instead nothing;
-with q as (insert into t1 values (1)) select 1;
+create rule r as on insert
+  to t1
+  do instead nothing;
+with q as (
+  insert into t1 values (1)
+)
+select 1;
 create table t2 (a int);
-create rule s as on delete to t2 do also delete from log;
-with q as (delete from t2) select 1;
+create rule s as on delete
+  to t2
+  do also delete from log;
+with q as (
+  delete from t2
+)
+select 1;
 create table t3 (a int);
-create rule c as on update to t3 where old.a > 0 do instead update log set a = 1;
-with q as (update t3 set a = 1) select 1;
+create rule c as on update
+  to t3
+    where old.a > 0
+  do instead update log set a = 1;
+with q as (
+  update t3 set a = 1
+)
+select 1;
 create table t4 (a int);
-create rule m as on insert to t4 do instead (insert into log values (1); insert into log values (2));
-with q as (insert into t4 values (1)) select 1;
+create rule m as on insert
+  to t4
+  do instead (
+    insert into log values (1);
+    insert into log values (2)
+  );
+with q as (
+  insert into t4 values (1)
+)
+select 1;
 
 create table t5 (a int);
-create rule i as on insert to t5 do instead insert into log values (new.a);
-with q as (insert into t5 values (1)) select 1;
+create rule i as on insert
+  to t5
+  do instead insert into log values (new.a);
+with q as (
+  insert into t5 values (1)
+)
+select 1;
 "), @"
     error: cannot use this statement in `with` because rule `r` rewrites it
       ╭▸ 
-    5 │ with q as (insert into t1 values (1)) select 1;
-      │                        ━━
+    8 │   insert into t1 values (1)
+      │               ━━
       │
       ╰ note: `do instead nothing` rules are not supported for data-modifying statements in `with`
     error: cannot use this statement in `with` because rule `s` rewrites it
-      ╭▸ 
-    8 │ with q as (delete from t2) select 1;
-      │                        ━━
-      │
-      ╰ note: `do also` rules are not supported for data-modifying statements in `with`
+       ╭▸ 
+    16 │   delete from t2
+       │               ━━
+       │
+       ╰ note: `do also` rules are not supported for data-modifying statements in `with`
     error: cannot use this statement in `with` because rule `c` rewrites it
        ╭▸ 
-    11 │ with q as (update t3 set a = 1) select 1;
-       │                   ━━
+    25 │   update t3 set a = 1
+       │          ━━
        │
        ╰ note: conditional `do instead` rules are not supported for data-modifying statements in `with`
     error: cannot use this statement in `with` because rule `m` rewrites it
        ╭▸ 
-    14 │ with q as (insert into t4 values (1)) select 1;
-       │                        ━━
+    36 │   insert into t4 values (1)
+       │               ━━
        │
        ╰ note: multi-statement `do instead` rules are not supported for data-modifying statements in `with`
+    ");
+}
+
+#[test]
+fn rule_with_multiple_queries() {
+    assert_snapshot!(check("
+create table log (a int);
+create table t (a int, b int);
+create rule r as on insert to t do also insert into log values (new.a);
+with w as (select 1 as a) insert into t select a, a from w;
+
+insert into t values (1, 1);
+create table u (a int);
+create rule s as on insert to u do instead insert into log values (new.a);
+with w as (select 1 as a) insert into u select a from w;
+"), @"
+    error: cannot use `with` here because rules on `t` rewrite this statement into multiple statements
+      ╭▸ 
+    5 │ with w as (select 1 as a) insert into t select a, a from w;
+      ╰╴━━━━━━━━━━━━━━━━━━━━━━━━━
     ");
 }

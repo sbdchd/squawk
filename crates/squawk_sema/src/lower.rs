@@ -1073,6 +1073,7 @@ struct RewrittenDml {
     event: RuleEvent,
     returning: bool,
     context: DmlContext,
+    with_clause: Option<ast::WithClause>,
 }
 
 struct RuleRelationRef {
@@ -18638,6 +18639,7 @@ impl Lowerer {
                 event: RuleEvent::Delete,
                 returning: delete.returning_clause().is_some(),
                 context: ctx,
+                with_clause: delete.with_clause(),
             });
         }
         id
@@ -18689,6 +18691,7 @@ impl Lowerer {
                 event: RuleEvent::Update,
                 returning: update.returning_clause().is_some(),
                 context: ctx,
+                with_clause: update.with_clause(),
             });
         }
         id
@@ -18704,6 +18707,23 @@ impl Lowerer {
                     RuleEnabled::Replica | RuleEnabled::Disabled => false,
                 }
         })
+    }
+
+    fn rewrites_into_multiple_queries(&self, table: TableId, event: RuleEvent) -> bool {
+        let mut kept = true;
+        let mut actions = 0;
+        for id in self.active_rules(table, event) {
+            if self.index.rules[id].behavior.mode == RuleMode::Instead {
+                kept = false;
+            }
+            if let Some(details) = self.rule_details.get(&id) {
+                actions += details.actions;
+            }
+            if actions > 1 {
+                return true;
+            }
+        }
+        actions + usize::from(kept) > 1
     }
 
     fn unsupported_rule_in_with(&self, table: TableId, event: RuleEvent) -> Option<SemaError> {
@@ -18746,6 +18766,14 @@ impl Lowerer {
         {
             self.push_error(&dml.node, error);
             return;
+        }
+        if let Some(with_clause) = &dml.with_clause
+            && self.rewrites_into_multiple_queries(dml.table, dml.event)
+        {
+            let error = SemaError::WithRewrittenIntoMultipleQueries {
+                table: self.index.tables[dml.table].name,
+            };
+            self.push_error(with_clause.syntax(), error);
         }
         if dml.returning && self.instead_rules_drop_returning(dml.table, dml.event) {
             let error = SemaError::RuleReturningUnsupported {
@@ -19015,6 +19043,7 @@ impl Lowerer {
                 event: RuleEvent::Insert,
                 returning: insert.returning_clause().is_some(),
                 context: ctx,
+                with_clause: insert.with_clause(),
             });
         }
         if let Some(returning_clause) = insert.returning_clause() {
