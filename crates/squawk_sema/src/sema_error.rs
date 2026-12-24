@@ -400,6 +400,9 @@ pub(crate) enum NumericOverflow {
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub(crate) enum SemaError {
     MissingTextSearchTemplate,
+    SystemCatalogModification {
+        table: Name,
+    },
     RequiredExtensionMissing {
         extension: Name,
         required: Name,
@@ -2657,6 +2660,7 @@ impl SemaError {
 
     pub(crate) fn kind(&self) -> DiagnosticKind {
         match *self {
+            SemaError::SystemCatalogModification { .. } => DiagnosticKind::RequiredBySystem,
             SemaError::RequiredExtensionMissing { .. } => DiagnosticKind::UnresolvedExtension,
             SemaError::UserMappingState {
                 state: UserMappingState::Exists,
@@ -4860,6 +4864,9 @@ impl fmt::Display for ErrorMessage<'_> {
                 n(extension),
                 n(required)
             ),
+            SemaError::SystemCatalogModification { table } => {
+                write!(f, "cannot modify system catalog `{}`", n(table))
+            }
             SemaError::UnknownTextSearchParameter { kind, name } => {
                 write!(f, "unknown {kind} parameter `{}`", n(name))
             }

@@ -5437,6 +5437,9 @@ impl Lowerer {
         for path in paths {
             if let Some(table) = self.lower_drop_table_ref(&path, if_missing, lookup, keyword_range)
             {
+                if self.report_system_catalog(table, path.syntax()) {
+                    return;
+                }
                 targets.push((path, table));
             }
         }
@@ -6830,6 +6833,11 @@ impl Lowerer {
         let table = create_policy
             .on_table()
             .and_then(|on_table| self.lower_policy_table(&on_table, IfMissing::Error));
+        if let Some(table) = table
+            && let Some(on_table) = create_policy.on_table()
+        {
+            self.report_system_catalog(table, on_table.syntax());
+        }
         let roles = create_policy
             .policy_roles()
             .map(|roles| self.lower_policy_roles(&roles))
@@ -8501,7 +8509,10 @@ impl Lowerer {
             .and_then(|from| from.table_name_ref())
             .and_then(|name| name.path_ref())
             .and_then(|path| {
-                self.lower_table_ref(&path, IfMissing::Error, TableLookup::Statistics)
+                let table =
+                    self.lower_table_ref(&path, IfMissing::Error, TableLookup::Statistics)?;
+                self.report_system_catalog(table, path.syntax());
+                Some(table)
             });
         let refs = self.index.references.next_idx();
         let on_clause = create_statistics.statistics_on_clause();
@@ -24770,8 +24781,27 @@ impl Lowerer {
                 table
             }
         };
+        if let Some(table) = table
+            && self.report_system_catalog(table, path.syntax())
+        {
+            return;
+        }
         let recurse = relation_name.is_some_and(|name| name.only_token().is_none());
         self.lower_alter_table_actions(table, recurse, alter_table.actions(), alter_table.syntax());
+    }
+
+    fn report_system_catalog(&mut self, table: TableId, node: &SyntaxNode) -> bool {
+        let Table {
+            kind, schema, name, ..
+        } = self.index.tables[table];
+        if kind != TableKind::Table
+            || schema != self.known.pg_catalog
+            || self.index.tables.is_local(table)
+        {
+            return false;
+        }
+        self.push_error(node, SemaError::SystemCatalogModification { table: name });
+        true
     }
 
     fn lower_alter_table_on_index(
@@ -26165,6 +26195,11 @@ impl Lowerer {
             }
         });
         let table = table.flatten();
+        if let Some(table) = table
+            && let Some(path) = &path
+        {
+            self.report_system_catalog(table, path.syntax());
+        }
         self.set_visible(self.scope_positions());
         let include = create_index
             .index_include_clause()
@@ -26583,6 +26618,7 @@ impl Lowerer {
             };
             if let SourceKind::Table(id) = kind {
                 table = Some(id);
+                self.report_system_catalog(id, on_relation.syntax());
             }
             for name in ["old", "new"] {
                 let name = self.intern(name);
@@ -26896,13 +26932,16 @@ impl Lowerer {
             });
         let mut table = None;
         if let Some(rule_on) = create_rule.rule_on() {
-            let RelationSource { kind, columns, .. } =
-                match rule_on.relation_name_ref().and_then(|name| name.path_ref()) {
-                    Some(path) => self.lower_relation_path(&path, RelationLookup::OnlyTable),
-                    None => self.other_relation_source(),
-                };
+            let path = rule_on.relation_name_ref().and_then(|name| name.path_ref());
+            let RelationSource { kind, columns, .. } = match &path {
+                Some(path) => self.lower_relation_path(path, RelationLookup::OnlyTable),
+                None => self.other_relation_source(),
+            };
             if let SourceKind::Table(id) = kind {
                 table = Some(id);
+                if let Some(path) = &path {
+                    self.report_system_catalog(id, path.syntax());
+                }
             }
             let names = [self.intern("old"), self.intern("new")];
             for name in names {
@@ -28405,6 +28444,9 @@ impl Lowerer {
             else {
                 continue;
             };
+            if self.report_system_catalog(table, path.syntax()) {
+                return;
+            }
             if targets.iter().any(|target| target.table == table) {
                 continue;
             }

@@ -216,8 +216,8 @@ select t.a from t;
 #[test]
 fn drop_column_from_builtin_table() {
     assert_snapshot!(check("
-alter table pg_class drop column relname;
-select relname from pg_class;
+alter table information_schema.sql_features drop column feature_name;
+select feature_name from information_schema.sql_features;
 "), @"no diagnostics");
 }
 
@@ -1920,5 +1920,63 @@ alter table p add z int default 1;
        ╭▸ 
     11 │ alter table v add z int default 1;
        ╰╴              ━━━━━━━━━━━━━━━━━━━
+    ");
+}
+
+#[test]
+fn system_catalog_modification() {
+    assert_snapshot!(check("
+create index on pg_class (oid);
+alter table pg_class add column z int;
+create trigger t
+  before insert
+  on pg_class
+  for each row
+  execute function suppress_redundant_updates_trigger();
+create rule r as on insert
+  to pg_class
+  do nothing;
+create policy p on pg_class using (true);
+create statistics s on relname, relnamespace from pg_class;
+truncate pg_class;
+drop table pg_class;
+
+select relname from pg_class;
+comment on table pg_class is 'x';
+create index on information_schema.sql_features (feature_id);
+lock pg_class;
+"), @"
+    error: cannot modify system catalog `pg_class`
+      ╭▸ 
+    2 │ create index on pg_class (oid);
+      ╰╴                ━━━━━━━━
+    error: cannot modify system catalog `pg_class`
+      ╭▸ 
+    3 │ alter table pg_class add column z int;
+      ╰╴            ━━━━━━━━
+    error: cannot modify system catalog `pg_class`
+      ╭▸ 
+    6 │   on pg_class
+      ╰╴  ━━━━━━━━━━━
+    error: cannot modify system catalog `pg_class`
+       ╭▸ 
+    10 │   to pg_class
+       ╰╴     ━━━━━━━━
+    error: cannot modify system catalog `pg_class`
+       ╭▸ 
+    12 │ create policy p on pg_class using (true);
+       ╰╴                ━━━━━━━━━━━
+    error: cannot modify system catalog `pg_class`
+       ╭▸ 
+    13 │ create statistics s on relname, relnamespace from pg_class;
+       ╰╴                                                  ━━━━━━━━
+    error: cannot modify system catalog `pg_class`
+       ╭▸ 
+    14 │ truncate pg_class;
+       ╰╴         ━━━━━━━━
+    error: cannot modify system catalog `pg_class`
+       ╭▸ 
+    15 │ drop table pg_class;
+       ╰╴           ━━━━━━━━
     ");
 }

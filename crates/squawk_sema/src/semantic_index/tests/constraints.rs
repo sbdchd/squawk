@@ -501,8 +501,8 @@ alter index b_x_excl rename to b2;
 #[test]
 fn rename_builtin_table_column() {
     assert_snapshot!(check("
-create index on pg_class (relname);
-alter table pg_class rename column relname to x;
+create index on information_schema.sql_features (feature_id);
+alter table information_schema.sql_features rename column feature_id to x;
 "), @"no diagnostics");
 }
 
