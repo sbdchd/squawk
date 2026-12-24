@@ -397,6 +397,9 @@ pub(crate) enum NumericOverflow {
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub(crate) enum SemaError {
+    CopyQueryRule {
+        rule: Name,
+    },
     CopyWhereSystemColumn {
         column: Name,
     },
@@ -2322,6 +2325,7 @@ impl SemaError {
 
     pub(crate) fn kind(&self) -> DiagnosticKind {
         match *self {
+            SemaError::CopyQueryRule { .. } => DiagnosticKind::FeatureNotSupported,
             SemaError::CopyWhereSystemColumn { .. } => DiagnosticKind::InvalidColumnReference,
             SemaError::CopyWhereGeneratedColumn { .. } => DiagnosticKind::InvalidColumnReference,
             SemaError::PartitionedReturningSystemColumn { .. } => {
@@ -3476,6 +3480,9 @@ impl SemaError {
             errors,
         };
         let note = match *self {
+            SemaError::CopyQueryRule { .. } => {
+                Cow::Borrowed("`do also` rules are not supported for `copy`")
+            }
             SemaError::CopyWhereGeneratedColumn { .. } => Cow::Borrowed(
                 "generated columns are not computed yet when `copy from` filters rows",
             ),
@@ -4199,6 +4206,11 @@ impl fmt::Display for ErrorMessage<'_> {
     fn fmt(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {
         let n = |name| self.names.resolve(name);
         match *self.error {
+            SemaError::CopyQueryRule { rule } => write!(
+                f,
+                "cannot `copy` a statement that rule `{}` rewrites",
+                n(rule)
+            ),
             SemaError::CopyWhereSystemColumn { column } => write!(
                 f,
                 "cannot use system column `{}` in a `copy from` `where` condition",

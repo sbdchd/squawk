@@ -25584,8 +25584,9 @@ impl Lowerer {
     }
 
     fn lower_copy(&mut self, copy: &ast::Copy) {
-        if let Some(query) = copy.copy_query().and_then(|query| query.preparable_stmt()) {
-            self.lower_preparable_stmt(&query);
+        if let Some(stmt) = copy.copy_query().and_then(|query| query.preparable_stmt()) {
+            let query = self.lower_preparable_stmt(&stmt);
+            self.check_copy_query_rules(&stmt, query);
         }
         let Some(copy_table) = copy.copy_table() else {
             return;
@@ -25643,6 +25644,49 @@ impl Lowerer {
             if let Some(table) = table {
                 self.check_copy_where_columns(table, refs);
             }
+        }
+    }
+
+    fn check_copy_query_rules(&mut self, stmt: &ast::PreparableStmt, query: QueryId) {
+        let event = match stmt {
+            ast::PreparableStmt::Insert(_) => RuleEvent::Insert,
+            ast::PreparableStmt::Update(_) => RuleEvent::Update,
+            ast::PreparableStmt::Delete(_) => RuleEvent::Delete,
+            ast::PreparableStmt::CompoundSelect(_)
+            | ast::PreparableStmt::Merge(_)
+            | ast::PreparableStmt::ParenSelect(_)
+            | ast::PreparableStmt::Select(_)
+            | ast::PreparableStmt::SelectInto(_)
+            | ast::PreparableStmt::Table(_)
+            | ast::PreparableStmt::Values(_) => return,
+        };
+        let Some(&source) = self.index.queries[query].sources.first() else {
+            return;
+        };
+        let SourceKind::Table(table) = self.index.sources[source].kind else {
+            return;
+        };
+        let found = self.index.rules.get(table).find_map(|id| {
+            if self.dropped.rules.contains(&id) {
+                return None;
+            }
+            let Rule {
+                name,
+                behavior,
+                enabled,
+                ..
+            } = self.index.rules[id];
+            match enabled {
+                RuleEnabled::Origin | RuleEnabled::Always => {}
+                RuleEnabled::Replica | RuleEnabled::Disabled => return None,
+            }
+            if behavior.event != event {
+                return None;
+            }
+            (behavior.mode == RuleMode::Also).then_some(SemaError::CopyQueryRule { rule: name })
+        });
+        if let Some(error) = found {
+            self.push_error(stmt.syntax(), error);
         }
     }
 

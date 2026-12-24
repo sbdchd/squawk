@@ -128,7 +128,11 @@ copy t from stdin csv force not null nope;
 #[test]
 fn copy_where_column_kind() {
     assert_snapshot!(check("
-create table t (a int, b int generated always as (a) stored, c int generated always as (a) virtual);
+create table t (
+  a int,
+  b int generated always as (a) stored,
+  c int generated always as (a) virtual
+);
 copy t (a) from stdin where b > 1;
 copy t (a) from stdin where c > 1;
 copy t (a) from stdin where xmin = '1';
@@ -137,19 +141,52 @@ copy t (a) from stdin where a > 1;
 "), @"
     error: cannot use generated column `b` in a `copy from` `where` condition
       ╭▸ 
-    3 │ copy t (a) from stdin where b > 1;
+    7 │ copy t (a) from stdin where b > 1;
       │                             ━
       │
       ╰ note: generated columns are not computed yet when `copy from` filters rows
     error: cannot use generated column `c` in a `copy from` `where` condition
       ╭▸ 
-    4 │ copy t (a) from stdin where c > 1;
+    8 │ copy t (a) from stdin where c > 1;
       │                             ━
       │
       ╰ note: generated columns are not computed yet when `copy from` filters rows
     error: cannot use system column `xmin` in a `copy from` `where` condition
       ╭▸ 
-    5 │ copy t (a) from stdin where xmin = '1';
+    9 │ copy t (a) from stdin where xmin = '1';
       ╰╴                            ━━━━
+    ");
+}
+
+#[test]
+fn copy_query_rules() {
+    assert_snapshot!(check("
+create table t (a int);
+create rule r as on insert
+  to t
+  do also notify x;
+copy (insert into t values (1) returning a) to stdout;
+create table u (a int);
+create rule s as on delete
+  to u
+  do also notify x;
+copy (delete from u returning a) to stdout;
+
+copy (update t set a = 1 returning a) to stdout;
+alter table t disable rule r;
+copy (insert into t values (1) returning a) to stdout;
+"), @"
+    error: cannot `copy` a statement that rule `r` rewrites
+      ╭▸ 
+    6 │ copy (insert into t values (1) returning a) to stdout;
+      │       ━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━
+      │
+      ╰ note: `do also` rules are not supported for `copy`
+    error: cannot `copy` a statement that rule `s` rewrites
+       ╭▸ 
+    11 │ copy (delete from u returning a) to stdout;
+       │       ━━━━━━━━━━━━━━━━━━━━━━━━━
+       │
+       ╰ note: `do also` rules are not supported for `copy`
     ");
 }
