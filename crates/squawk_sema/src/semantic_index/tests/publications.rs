@@ -449,3 +449,44 @@ update w set a = 2;
       ╰╴            ━
     ");
 }
+
+#[test]
+fn publication_columns_outside_replica_identity() {
+    assert_snapshot!(check("
+create table t (
+  a int primary key,
+  b int
+);
+create publication p for table t (b);
+update t set b = 1;
+create table u (
+  a int,
+  b int
+);
+alter table u replica identity full;
+create publication q for table u (a);
+delete from u;
+
+create table v (
+  a int primary key,
+  b int
+);
+create publication r for table v (a);
+update v set b = 1;
+create table w (
+  a int primary key,
+  b int
+);
+create publication s for table w (b) with (publish = 'insert');
+update w set b = 1;
+"), @"
+    error: cannot update table `t` because the column list of publication `p` does not include replica identity column `a`
+      ╭▸ 
+    7 │ update t set b = 1;
+      ╰╴       ━
+    error: cannot delete from table `u` because the column list of publication `q` does not include replica identity column `b`
+       ╭▸ 
+    14 │ delete from u;
+       ╰╴            ━
+    ");
+}

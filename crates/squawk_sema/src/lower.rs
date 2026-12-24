@@ -829,12 +829,19 @@ enum PublicationTarget {
 struct PublicationMember {
     target: PublicationTarget,
     filter_columns: SmallVec<[Name; 2]>,
+    columns: Option<SmallVec<[Name; 4]>>,
 }
 
 struct PublicationEntry {
     publication: PublicationId,
     target: PublicationTarget,
     filter_columns: SmallVec<[Name; 2]>,
+    columns: Option<SmallVec<[Name; 4]>>,
+}
+
+struct ColumnsOutsideReplicaIdentity {
+    publication: PublicationId,
+    column: Name,
 }
 
 struct FilterOutsideReplicaIdentity {
@@ -9626,7 +9633,55 @@ impl Lowerer {
                 publication,
                 target: member.target,
                 filter_columns: member.filter_columns,
+                columns: member.columns,
             }));
+    }
+
+    fn uncovered_replica_identity_column(&self, table: TableId, columns: &[Name]) -> Option<Name> {
+        let index = match self.replica_identities.get(&table) {
+            Some(ReplicaIdentity::Full) => {
+                return self.index.tables[table]
+                    .columns
+                    .range
+                    .iter()
+                    .filter_map(|column| self.index.columns[column].name)
+                    .find(|name| !columns.contains(name));
+            }
+            Some(ReplicaIdentity::Nothing) => return None,
+            Some(&ReplicaIdentity::Index(index)) => {
+                (!self.dropped.indexes.contains(&index)).then_some(index)?
+            }
+            None => self.primary_key_index(table)?,
+        };
+        self.index
+            .indexes
+            .key(index)?
+            .find(|name| !columns.contains(name))
+    }
+
+    fn columns_outside_replica_identity(
+        &self,
+        table: TableId,
+        action: PublishedAction,
+    ) -> Option<ColumnsOutsideReplicaIdentity> {
+        self.publication_tables
+            .iter()
+            .filter(|entry| {
+                entry.target == PublicationTarget::Table(table)
+                    && !self.is_dropped(Object::Publication(entry.publication))
+                    && self
+                        .publication_states
+                        .get(&entry.publication)
+                        .is_some_and(|state| state.publishes(action))
+            })
+            .find_map(|entry| {
+                let column =
+                    self.uncovered_replica_identity_column(table, entry.columns.as_ref()?)?;
+                Some(ColumnsOutsideReplicaIdentity {
+                    publication: entry.publication,
+                    column,
+                })
+            })
     }
 
     fn in_replica_identity(&self, table: TableId, column: Name) -> bool {
@@ -9720,6 +9775,20 @@ impl Lowerer {
             self.push_error(node, error);
             return;
         }
+        if let Some(ColumnsOutsideReplicaIdentity {
+            publication,
+            column,
+        }) = self.columns_outside_replica_identity(table, action)
+        {
+            let error = SemaError::PublicationColumnsOutsideReplicaIdentity {
+                table: name,
+                action,
+                publication: self.index.publications[publication].name,
+                column,
+            };
+            self.push_error(node, error);
+            return;
+        }
         if self.has_replica_identity(table) {
             return;
         }
@@ -9783,6 +9852,7 @@ impl Lowerer {
                 members.push(PublicationMember {
                     target: PublicationTarget::Schema(schema),
                     filter_columns: smallvec![],
+                    columns: None,
                 });
                 continue;
             }
@@ -9810,14 +9880,18 @@ impl Lowerer {
                     .and_then(|path| {
                         self.lower_table_ref(&path, IfMissing::Error, TableLookup::Table)
                     });
+                let mut published_columns = None;
                 if let Some(list) = table_object.column_ref_list() {
                     let columns = match table {
                         Some(table) => self.index.tables[table].columns,
                         None => self.unknown_columns(),
                     };
+                    let mut names = smallvec![];
                     for column_ref in list.column_name_refs() {
                         self.lower_column_ref_in(&columns, &column_ref);
+                        names.push(self.intern(&column_ref.text()));
                     }
+                    published_columns = Some(names);
                 }
                 let mut filter_columns = smallvec![];
                 if let Some(expr) = table_object
@@ -9846,6 +9920,7 @@ impl Lowerer {
                 return table.map(|table| PublicationMember {
                     target: PublicationTarget::Table(table),
                     filter_columns,
+                    columns: published_columns,
                 });
             }
             ast::PublicationObject::PublicationObjectTablesInSchema(schema_object) => {
@@ -9868,11 +9943,13 @@ impl Lowerer {
                 schema.map(|schema| PublicationMember {
                     target: PublicationTarget::Schema(schema),
                     filter_columns: smallvec![],
+                    columns: None,
                 })
             }
             ast::PublicationObject::PublicationObjectCurrentSchema(_) => Some(PublicationMember {
                 target: PublicationTarget::Schema(self.default_creation_schema()),
                 filter_columns: smallvec![],
+                columns: None,
             }),
         }
     }

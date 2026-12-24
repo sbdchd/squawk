@@ -1283,6 +1283,12 @@ pub(crate) enum SemaError {
         publication: Name,
         column: Name,
     },
+    PublicationColumnsOutsideReplicaIdentity {
+        table: Name,
+        action: PublishedAction,
+        publication: Name,
+        column: Name,
+    },
     MissingLanguage {
         kind: RoutineKind,
     },
@@ -2623,7 +2629,8 @@ impl SemaError {
             SemaError::AllTablesPublicationMembers { .. }
             | SemaError::UnloggedPublishedTable { .. }
             | SemaError::MissingReplicaIdentity { .. } => DiagnosticKind::FeatureNotSupported,
-            SemaError::PublicationFilterOutsideReplicaIdentity { .. } => {
+            SemaError::PublicationFilterOutsideReplicaIdentity { .. }
+            | SemaError::PublicationColumnsOutsideReplicaIdentity { .. } => {
                 DiagnosticKind::InvalidColumnReference
             }
             SemaError::BuiltinObjectDrop { .. } => DiagnosticKind::RequiredBySystem,
@@ -4675,6 +4682,19 @@ impl fmt::Display for ErrorMessage<'_> {
             ),
             SemaError::ArrayTypeDrop { element } => write!(f, "cannot drop array type `{}[]`", n(element)),
             SemaError::ArrayTypeAlter { element } => write!(f, "cannot alter array type `{}[]`", n(element)),
+            SemaError::PublicationColumnsOutsideReplicaIdentity {
+                table,
+                action,
+                publication,
+                column,
+            } => write!(
+                f,
+                "cannot {} table `{}` because the column list of publication `{}` does not include replica identity column `{}`",
+                action.verb(),
+                n(table),
+                n(publication),
+                n(column)
+            ),
             SemaError::PublicationFilterOutsideReplicaIdentity {
                 table,
                 action,
