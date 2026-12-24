@@ -399,6 +399,10 @@ pub(crate) enum NumericOverflow {
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub(crate) enum SemaError {
+    DependentPrivileges {
+        role: Name,
+        grantee: Name,
+    },
     CastDependents {
         source: TyName,
         target: TyName,
@@ -2417,6 +2421,7 @@ impl SemaError {
 
     pub(crate) fn kind(&self) -> DiagnosticKind {
         match *self {
+            SemaError::DependentPrivileges { .. } => DiagnosticKind::DependentObjectsStillExist,
             SemaError::CastDependents { .. } => DiagnosticKind::DependentObjectsStillExist,
             SemaError::DropAttributeWithDependents { .. } => {
                 DiagnosticKind::DependentObjectsStillExist
@@ -3264,6 +3269,9 @@ impl SemaError {
 
     pub(crate) fn help(&self) -> Option<&'static str> {
         match *self {
+            SemaError::DependentPrivileges { .. } => {
+                Some("use `cascade` to revoke the dependent privileges too")
+            }
             SemaError::CastDependents { .. } => {
                 Some("use `cascade` to drop the dependent objects too")
             }
@@ -3619,6 +3627,11 @@ impl SemaError {
             errors,
         };
         let note = match *self {
+            SemaError::DependentPrivileges { role, grantee } => Cow::Owned(format!(
+                "`{}` granted the privilege to `{}`",
+                names.resolve(role),
+                names.resolve(grantee)
+            )),
             SemaError::DropAttributeWithDependents {
                 attribute,
                 dependent,
@@ -4383,6 +4396,7 @@ impl fmt::Display for ErrorMessage<'_> {
     fn fmt(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {
         let n = |name| self.names.resolve(name);
         match *self.error {
+            SemaError::DependentPrivileges { role, .. } => write!(f, "cannot revoke the privilege from `{}` because it was passed on", n(role)),
             SemaError::CastDependents { source, target } => write!(f, "cannot drop cast from `{}` to `{}` because other objects depend on it", self.ty(source), self.ty(target)),
             SemaError::DropAttributeWithDependents { attribute, ty, .. } => write!(f, "cannot drop attribute `{}.{}` because other objects depend on it", n(ty), n(attribute)),
             SemaError::ExtensionMemberDrop {

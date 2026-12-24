@@ -243,6 +243,7 @@ impl Lowerer {
             whole_row_indexes: FxHashSet::default(),
             domain_defaults: FxHashSet::default(),
             attribute_deps: vec![],
+            table_grants: vec![],
             inherited_keys_known: FxHashSet::default(),
             unpopulated_views: FxHashSet::default(),
             rule_details: FxHashMap::default(),
@@ -703,6 +704,7 @@ pub(crate) struct Lowerer {
     whole_row_indexes: FxHashSet<IndexId>,
     domain_defaults: FxHashSet<TypeId>,
     attribute_deps: Vec<AttributeDep>,
+    table_grants: Vec<TableGrant>,
     inherited_keys_known: FxHashSet<TableId>,
     unpopulated_views: FxHashSet<TableId>,
     rule_details: FxHashMap<RuleId, RuleDetails>,
@@ -792,6 +794,43 @@ struct SubstitutedColumnsKey {
 }
 
 #[derive(Clone, Copy)]
+struct TableGrant {
+    table: TableId,
+    privilege: Name,
+    grantee: Name,
+    grantor: Option<Name>,
+    grant_option: bool,
+}
+
+struct RevokedPrivileges {
+    table: TableId,
+    privileges: SmallVec<[Name; 2]>,
+    roles: SmallVec<[Name; 2]>,
+    all: Name,
+}
+
+impl RevokedPrivileges {
+    fn covers(&self, privilege: Name) -> bool {
+        self.privileges
+            .iter()
+            .any(|&revoked| privilege == revoked || privilege == self.all || revoked == self.all)
+    }
+
+    fn held_by_role(&self, grant: &TableGrant) -> bool {
+        grant.table == self.table
+            && self.roles.contains(&grant.grantee)
+            && self.covers(grant.privilege)
+    }
+
+    fn granted_by_role(&self, grant: &TableGrant) -> bool {
+        grant.table == self.table
+            && grant
+                .grantor
+                .is_some_and(|grantor| self.roles.contains(&grantor))
+            && self.covers(grant.privilege)
+    }
+}
+
 struct AttributeDep {
     dependent: Object,
     ty: TypeId,
@@ -26128,21 +26167,115 @@ impl Lowerer {
     }
 
     fn lower_grant(&mut self, grant: &ast::Grant) {
-        self.lower_privileges(
+        let table = self.lower_privileges(
             grant.privileges(),
             grant.on_privilege_objects_clause(),
             grant.role_ref_list(),
             grant.granted_by_clause(),
         );
+        let Some(table) = table else {
+            return;
+        };
+        let grant_option = grant
+            .grant_with_clause()
+            .is_some_and(|clause| clause.grant_option().is_some());
+        let grantor = self.current_user();
+        for privilege in self.privilege_names(grant.privileges().as_ref()) {
+            for grantee in self.grantee_names(grant.role_ref_list().as_ref()) {
+                self.table_grants.push(TableGrant {
+                    table,
+                    privilege,
+                    grantee,
+                    grantor,
+                    grant_option,
+                });
+            }
+        }
     }
 
     fn lower_revoke(&mut self, revoke: &ast::Revoke) {
-        self.lower_privileges(
+        let table = self.lower_privileges(
             revoke.privileges(),
             revoke.on_privilege_objects_clause(),
             revoke.role_ref_list(),
             revoke.granted_by_clause(),
         );
+        let Some(table) = table else {
+            return;
+        };
+        let revoked = RevokedPrivileges {
+            table,
+            privileges: self.privilege_names(revoke.privileges().as_ref()),
+            roles: self.grantee_names(revoke.role_ref_list().as_ref()),
+            all: self.intern("all"),
+        };
+        let cascade = matches!(revoke.drop_behavior(), Some(ast::DropBehavior::Cascade(_)));
+        if !cascade && self.check_dependent_privileges(revoke, &revoked) {
+            return;
+        }
+        if revoke.revoke_option_for().is_some() {
+            self.revoke_grant_option(&revoked);
+            return;
+        }
+        self.table_grants
+            .retain(|grant| !revoked.held_by_role(grant) && !revoked.granted_by_role(grant));
+    }
+
+    fn check_dependent_privileges(
+        &mut self,
+        revoke: &ast::Revoke,
+        revoked: &RevokedPrivileges,
+    ) -> bool {
+        let Some(dependent) = self
+            .table_grants
+            .iter()
+            .find(|grant| revoked.granted_by_role(grant))
+        else {
+            return false;
+        };
+        let (Some(role), Some(node)) = (dependent.grantor, revoke.role_ref_list()) else {
+            return false;
+        };
+        let error = SemaError::DependentPrivileges {
+            role,
+            grantee: dependent.grantee,
+        };
+        self.push_error(node.syntax(), error);
+        true
+    }
+
+    fn revoke_grant_option(&mut self, revoked: &RevokedPrivileges) {
+        for grant in &mut self.table_grants {
+            if revoked.held_by_role(grant) {
+                grant.grant_option = false;
+            }
+        }
+    }
+
+    fn privilege_names(&mut self, privileges: Option<&ast::Privileges>) -> SmallVec<[Name; 2]> {
+        match privileges {
+            Some(ast::Privileges::AllPrivileges(_)) => smallvec![self.intern("all")],
+            Some(ast::Privileges::RevokeCommandList(commands)) => commands
+                .revoke_commands()
+                .filter(|command| command.role_ref().is_none())
+                .filter_map(|command| command.syntax().first_token())
+                .map(|token| self.intern(&token.text().to_ascii_lowercase()))
+                .collect(),
+            None => SmallVec::new(),
+        }
+    }
+
+    fn grantee_names(&mut self, roles: Option<&ast::RoleRefList>) -> SmallVec<[Name; 2]> {
+        roles
+            .into_iter()
+            .flat_map(|list| list.role_refs())
+            .filter_map(|role| match role.role_ref_value()? {
+                ast::RoleRefValue::RoleNameRef(name_ref) => Some(self.intern(&name_ref.text())),
+                ast::RoleRefValue::RoleRefCurrentRole(_)
+                | ast::RoleRefValue::RoleRefCurrentUser(_) => self.current_user(),
+                ast::RoleRefValue::RoleRefSessionUser(_) => self.identity.current.session_user,
+            })
+            .collect()
     }
 
     fn lower_privileges(
@@ -26151,10 +26284,12 @@ impl Lowerer {
         on_clause: Option<ast::OnPrivilegeObjectsClause>,
         grantees: Option<ast::RoleRefList>,
         granted_by: Option<ast::GrantedByClause>,
-    ) {
+    ) -> Option<TableId> {
+        let mut granted_table = None;
         match on_clause.and_then(|clause| clause.privilege_objects()) {
             Some(objects) => {
                 let table = self.lower_privilege_objects(&objects);
+                granted_table = table;
                 match privileges {
                     Some(ast::Privileges::AllPrivileges(all)) => {
                         if let Some(list) = all.column_ref_list() {
@@ -26189,6 +26324,7 @@ impl Lowerer {
         if let Some(role_ref) = granted_by.and_then(|clause| clause.role_ref()) {
             self.lower_role_ref(&role_ref, IfMissing::Error);
         }
+        granted_table
     }
 
     fn lower_privilege_columns(&mut self, table: Option<TableId>, list: &ast::ColumnRefList) {
