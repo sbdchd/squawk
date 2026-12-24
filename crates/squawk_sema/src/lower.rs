@@ -87,12 +87,13 @@ use crate::{
         ConflictTargetKey, DefaultChange, DirectArgs, DocumentTest, DomainConstraint, DropRelation,
         ErrorArg, ErrorArgs, ErrorCandidate, ErrorCandidates, ErrorParam, ErrorReturnType,
         ForeignKeyPair, GeneratedKind, IndexOwner, InfiniteBound, LenError, LenUnit, LockLocation,
-        LockStrength, LockedSource, LockingConflict, LookupKind, MismatchSource, MissingOpField,
-        MissingOpType, NumericOverflow, ObjectKind, OpCallee, OpClause, OpNeed, OpReplacement,
-        OperandName, OrdinalityColumnDefListFix, OutsideSearchPath, Quantifier, RowParens,
-        SemaError, SetReturningConstruct, Similar, SimilarColumn, SimilarType, TriggerFunctionKind,
-        TruncateCascade, TyName, TypeDependentFailure, TypeDependentName, UniqueKind,
-        ViewColumnRename, ViewNotUpdatable, WindowClause,
+        LockStrength, LockedSource, LockingConflict, LookupKind, MAX_STATISTICS_COLUMNS,
+        MismatchSource, MissingOpField, MissingOpType, NumericOverflow, ObjectKind, OpCallee,
+        OpClause, OpNeed, OpReplacement, OperandName, OrdinalityColumnDefListFix,
+        OutsideSearchPath, Quantifier, RowParens, SemaError, SetReturningConstruct, Similar,
+        SimilarColumn, SimilarType, TriggerFunctionKind, TruncateCascade, TyName,
+        TypeDependentFailure, TypeDependentName, UniqueKind, ViewColumnRename, ViewNotUpdatable,
+        WindowClause,
     },
     semantic_index::{ColumnsVersion, IndexData, NameVersion, ObjectName, ObjectNameVersion},
 };
@@ -7678,6 +7679,14 @@ impl Lowerer {
             });
         let refs = self.index.references.next_idx();
         let on_clause = create_statistics.statistics_on_clause();
+        if let Some(on_clause) = &on_clause
+            && let Some(extra) = on_clause.exprs().nth(MAX_STATISTICS_COLUMNS)
+        {
+            let error = SemaError::TooManyStatisticsColumns {
+                found: on_clause.exprs().count(),
+            };
+            self.push_error(extra.syntax(), error);
+        }
         if let Some(on_clause) = &on_clause {
             self.with_table_scope(
                 QueryKind::Statistics,

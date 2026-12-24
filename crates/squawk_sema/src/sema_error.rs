@@ -1211,6 +1211,9 @@ pub(crate) enum SemaError {
         table: Name,
     },
     IndexOnSystemColumn,
+    TooManyStatisticsColumns {
+        found: usize,
+    },
     LikeWholeRowConstraint {
         constraint: Name,
         table: Name,
@@ -1681,6 +1684,8 @@ impl LockStrength {
         }
     }
 }
+
+pub(crate) const MAX_STATISTICS_COLUMNS: usize = 8;
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub(crate) enum InfiniteBound {
@@ -2293,7 +2298,9 @@ impl SemaError {
             SemaError::AnonRecordLiteral => DiagnosticKind::FeatureNotSupported,
             SemaError::EmptyArrayType { .. } => DiagnosticKind::IndeterminateType,
             SemaError::SubArrayLengthMismatch { .. } => DiagnosticKind::InvalidLiteral,
-            SemaError::TooManySubscripts { .. } => DiagnosticKind::ValueOutOfRange,
+            SemaError::TooManySubscripts { .. } | SemaError::TooManyStatisticsColumns { .. } => {
+                DiagnosticKind::ValueOutOfRange
+            }
             SemaError::FixedLengthArraySlice { .. }
             | SemaError::OrderedSetOver { .. }
             | SemaError::NullifSetReturning
@@ -3610,6 +3617,9 @@ impl SemaError {
             SemaError::PopulateRecordNotRow { found, .. } => Cow::Owned(format!(
                 "expected a row type, found `{}`",
                 message.ty(found)
+            )),
+            SemaError::TooManyStatisticsColumns { found } => Cow::Owned(format!(
+                "statistics can have at most {MAX_STATISTICS_COLUMNS} columns and expressions, found {found}"
             )),
             SemaError::TooManySubscripts { found } => Cow::Owned(format!(
                 "arrays have at most {} dimensions, found {found} subscripts",
@@ -4957,6 +4967,9 @@ impl fmt::Display for ErrorMessage<'_> {
                 n(parent)
             ),
             SemaError::IndexOnSystemColumn => f.write_str("cannot index system columns"),
+            SemaError::TooManyStatisticsColumns { .. } => {
+                f.write_str("too many columns in statistics")
+            }
             SemaError::LikeWholeRowConstraint { constraint, table } => write!(
                 f,
                 "cannot copy constraint `{}` because it references the whole row of `{}`",
