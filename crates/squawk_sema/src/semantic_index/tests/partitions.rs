@@ -799,16 +799,63 @@ alter table t attach partition u for values in (1);
 #[test]
 fn attach_partition_other_primary_key() {
     assert_snapshot!(check("
-create table t (a int primary key, b int not null) partition by list (a);
-create table t1 (a int not null, b int primary key);
+create table t (
+  a int primary key,
+  b int not null
+)
+  partition by list (a);
+create table t1 (
+  a int not null,
+  b int primary key
+);
 alter table t attach partition t1 default;
 
-create table t2 (a int primary key, b int not null);
+create table t2 (
+  a int primary key,
+  b int not null
+);
 alter table t attach partition t2 for values in (1);
 "), @"
     error: cannot attach table `t1` because its primary key differs from the primary key of `t`
-      ╭▸ 
-    4 │ alter table t attach partition t1 default;
-      ╰╴                               ━━
+       ╭▸ 
+    11 │ alter table t attach partition t1 default;
+       ╰╴                               ━━
+    ");
+}
+
+#[test]
+fn attach_partition_transition_trigger() {
+    assert_snapshot!(check("
+create table t (a int) partition by list (a);
+create table t1 (a int);
+create function g() returns trigger
+  language plpgsql
+  as 'begin return new; end';
+create trigger g
+  after insert
+  on t1
+  referencing new table as n
+  for each row
+  execute function g();
+alter table t attach partition t1 default;
+
+create table t2 (a int);
+create trigger g
+  after insert
+  on t2
+  referencing new table as n
+  for each statement
+  execute function g();
+alter table t attach partition t2 for values in (1);
+
+drop trigger g on t1;
+alter table t attach partition t1 for values in (2);
+"), @"
+    error: cannot attach table `t1` as a partition because trigger `g` uses transition tables
+       ╭▸ 
+    13 │ alter table t attach partition t1 default;
+       │                                ━━
+       │
+       ╰ help: drop the trigger or remove its `referencing` clause
     ");
 }

@@ -1196,6 +1196,10 @@ pub(crate) enum SemaError {
         table: Name,
         parent: Name,
     },
+    AttachTransitionTrigger {
+        trigger: Name,
+        table: Name,
+    },
     CheckOptionNotUpdatable {
         reason: ViewNotUpdatable,
     },
@@ -2340,6 +2344,7 @@ impl SemaError {
             | SemaError::JsonObjectKeyType { .. } => DiagnosticKind::TypeMismatch,
             SemaError::JsonEncodingNonBytea { .. }
             | SemaError::AttachReferencedPartition { .. }
+            | SemaError::AttachTransitionTrigger { .. }
             | SemaError::JsonTablePathNotLiteral
             | SemaError::UnsupportedJsonEncoding
             | SemaError::OrderedSetVariadicNotAny
@@ -3095,6 +3100,9 @@ impl SemaError {
             } => Some("drop the partitioned index instead"),
             SemaError::TriggerRequiredBy { .. } => {
                 Some("drop the trigger on the partitioned table instead")
+            }
+            SemaError::AttachTransitionTrigger { .. } => {
+                Some("drop the trigger or remove its `referencing` clause")
             }
             SemaError::EmptyArrayType { cast: None } => Some("add a cast, like `array[]::int[]`"),
             SemaError::UndeterminedRowType { .. } => {
@@ -4913,6 +4921,12 @@ impl fmt::Display for ErrorMessage<'_> {
                 "cannot attach table `{}` because its primary key differs from the primary key of `{}`",
                 n(table),
                 n(parent)
+            ),
+            SemaError::AttachTransitionTrigger { trigger, table } => write!(
+                f,
+                "cannot attach table `{}` as a partition because trigger `{}` uses transition tables",
+                n(table),
+                n(trigger)
             ),
             SemaError::AttachReferencedPartition { table, constraint } => write!(
                 f,

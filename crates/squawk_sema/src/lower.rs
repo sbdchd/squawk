@@ -77,8 +77,8 @@ use crate::{
         SourcePosition, SourceRange, Star, Statistics, StatisticsId, Subscript, Subscription,
         SubscriptionId, Substitution, SystemColumn, Table, TableId, TableKind, Tablespace,
         TablespaceId, TextSearch, TextSearchId, TextSearchKind, Transaction, TransactionId,
-        Transform, TransformId, TransformKey, Trigger, TriggerId, Ty, Type, TypeCategory, TypeId,
-        TypeKind, TypeModifier, Window, WindowClauses, WindowId,
+        Transform, TransformId, TransformKey, Trigger, TriggerId, TriggerLevel, Ty, Type,
+        TypeCategory, TypeId, TypeKind, TypeModifier, Window, WindowClauses, WindowId,
     },
     sema_error::{
         AmbiguousCandidates, ArgKeyword, ArgLabel, AssignmentCast, AssignmentKind, CandidateReason,
@@ -856,7 +856,7 @@ struct TableConflictRule {
 struct TriggerFlags {
     constraint: bool,
     instead_of_insert: bool,
-    for_each_row: bool,
+    level: TriggerLevel,
 }
 
 #[derive(Default)]
@@ -23826,10 +23826,13 @@ impl Lowerer {
             .into_iter()
             .flat_map(|list| list.trigger_events())
             .any(|event| matches!(event, ast::TriggerEvent::TriggerEventInsert(_)));
-        let for_each_row = matches!(
-            create_trigger.trigger_level(),
-            Some(ast::TriggerLevel::ForEachRow(_))
-        );
+        let level = match create_trigger.trigger_level() {
+            Some(ast::TriggerLevel::ForEachRow(_)) if create_trigger.referencing().is_some() => {
+                TriggerLevel::RowWithTransitionTables
+            }
+            Some(ast::TriggerLevel::ForEachRow(_)) => TriggerLevel::Row,
+            Some(ast::TriggerLevel::ForEachStatement(_)) | None => TriggerLevel::Statement,
+        };
         if let (Some(table), Some(name)) = (table, create_trigger.trigger()) {
             self.alloc_trigger(
                 IfExists::from_or_replace(create_trigger.or_replace().as_ref()),
@@ -23839,7 +23842,7 @@ impl Lowerer {
                 TriggerFlags {
                     constraint,
                     instead_of_insert,
-                    for_each_row,
+                    level,
                 },
             );
         }
@@ -23857,7 +23860,7 @@ impl Lowerer {
         let TriggerFlags {
             constraint,
             instead_of_insert,
-            for_each_row,
+            level,
         } = flags;
         let name = self.intern(&name_node.text());
         if let Some(existing) = self.find_trigger(table, name) {
@@ -23883,7 +23886,7 @@ impl Lowerer {
             table,
             constraint,
             instead_of_insert,
-            for_each_row,
+            level,
             ptr: self.ptr(node),
             name_ptr: self.ptr(name_node.syntax()),
         });
@@ -23987,7 +23990,7 @@ impl Lowerer {
                         table,
                         constraint,
                         instead_of_insert,
-                        for_each_row,
+                        level,
                         ..
                     } = self.index.triggers[trigger];
                     let new_name = self.intern(&name.text());
@@ -24005,7 +24008,7 @@ impl Lowerer {
                         TriggerFlags {
                             constraint,
                             instead_of_insert,
-                            for_each_row,
+                            level,
                         },
                     );
                     self.record_moves(
@@ -24043,7 +24046,10 @@ impl Lowerer {
             .iter()
             .filter(|inheritance| inheritance.kind == InheritanceKind::Partition)
             .find_map(|inheritance| self.find_trigger(inheritance.parent, name))
-            .filter(|&trigger| self.index.triggers[trigger].for_each_row)
+            .filter(|&trigger| match self.index.triggers[trigger].level {
+                TriggerLevel::Row | TriggerLevel::RowWithTransitionTables => true,
+                TriggerLevel::Statement => false,
+            })
     }
 
     fn lower_create_rule(&mut self, create_rule: &ast::CreateRule) {
@@ -25301,6 +25307,19 @@ impl Lowerer {
             let error = SemaError::AttachReferencedPartition {
                 table: self.index.tables[partition].name,
                 constraint: self.index.constraints[constraint].name,
+            };
+            self.push_error(node, error);
+            return true;
+        }
+        let transition_trigger = self.index.triggers.get(partition).find(|id| {
+            let trigger = &self.index.triggers[*id];
+            trigger.level == TriggerLevel::RowWithTransitionTables
+                && !self.dropped.triggers.contains(id)
+        });
+        if let Some(trigger) = transition_trigger {
+            let error = SemaError::AttachTransitionTrigger {
+                trigger: self.index.triggers[trigger].name,
+                table: self.index.tables[partition].name,
             };
             self.push_error(node, error);
             return true;
