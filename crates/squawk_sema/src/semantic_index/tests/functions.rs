@@ -2578,3 +2578,30 @@ create procedure s()
       ╰╴                   ━━━━━━━━━━━━━━━━━━━
     ");
 }
+
+#[test]
+fn sql_body_column_renamed() {
+    assert_snapshot!(check("
+create table t (a int);
+create function f() returns int
+  language sql
+  as 'select a from t';
+alter table t rename a to b;
+select f();
+
+create table u (a int);
+create function g() returns int
+  language sql
+  as 'select a from u';
+alter table u rename a to b;
+alter table u rename b to a;
+select g();
+"), @"
+    error: cannot find column `a` in table `t`
+      ╭▸ 
+    7 │ select f();
+      │        ━━━
+      │
+      ╰ note: the body of function `f` refers to it
+    ");
+}

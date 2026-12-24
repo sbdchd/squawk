@@ -234,6 +234,7 @@ impl Lowerer {
             query_contexts: QueryContexts::default(),
             record_columns: FxHashMap::default(),
             sql_record_results: FxHashMap::default(),
+            sql_body_columns: vec![],
             view_bases: FxHashMap::default(),
             view_base_columns: FxHashMap::default(),
             insert_values: vec![],
@@ -695,6 +696,7 @@ pub(crate) struct Lowerer {
     query_contexts: QueryContexts,
     record_columns: FxHashMap<InIrFile<SyntaxNodePtr>, RecordColumns>,
     sql_record_results: FxHashMap<FunctionId, Columns>,
+    sql_body_columns: Vec<SqlBodyColumn>,
     view_bases: FxHashMap<TableId, TableId>,
     view_base_columns: FxHashMap<TableId, SmallVec<[Option<Name>; 4]>>,
     insert_values: Vec<InsertValue>,
@@ -792,6 +794,13 @@ struct CalledFunction {
 struct SubstitutedColumnsKey {
     function: FunctionId,
     substitutions: SmallVec<[Substitution; 2]>,
+}
+
+#[derive(Clone, Copy)]
+struct SqlBodyColumn {
+    function: FunctionId,
+    table: TableId,
+    column: Name,
 }
 
 struct ChangedDefaultType {
@@ -17946,10 +17955,12 @@ impl Lowerer {
         if !has_body && let Some(sql_body) = sql_body {
             let range = sql_body.source_range(TextRange::up_to(TextSize::of(sql_body.text())));
             let errors = self.index.errors.checkpoint();
+            let body_refs = self.index.references.next_idx();
             let mut result = None;
             self.with_search_path(&search_path, range, |this| {
                 result = this.lower_sql_body(sql_body, volatility);
             });
+            self.record_sql_body_columns(id, body_refs);
             if !self.check_function_bodies.current {
                 self.index.errors.rollback(errors);
             }
@@ -17984,6 +17995,43 @@ impl Lowerer {
         f(self);
         self.search_path = outer;
         self.record_search_path(range.end());
+    }
+
+    fn record_sql_body_columns(&mut self, function: FunctionId, refs: RefId) {
+        for reference in self.index.references.range_from(refs) {
+            let Resolution::Column { column, .. } = self.index.references[reference].resolution
+            else {
+                continue;
+            };
+            if let ColumnOwner::Table(table) = self.index.column_owner(column)
+                && self.index.tables.is_local(table)
+                && let Some(name) = self.index.columns[column].name
+            {
+                self.sql_body_columns.push(SqlBodyColumn {
+                    function,
+                    table,
+                    column: name,
+                });
+            }
+        }
+    }
+
+    fn check_sql_body_columns(&mut self, function: FunctionId, call: &ast::CallExpr) {
+        let missing = self.sql_body_columns.iter().find(|body_column| {
+            body_column.function == function
+                && !self.is_dropped(Object::Table(body_column.table))
+                && self
+                    .find_table_column(body_column.table, body_column.column)
+                    .is_none()
+        });
+        if let Some(&SqlBodyColumn { table, column, .. }) = missing {
+            let error = SemaError::SqlBodyMissingColumn {
+                function: self.index.functions[function].name,
+                table: self.index.tables[table].name,
+                column,
+            };
+            self.push_error(call.syntax(), error);
+        }
     }
 
     fn check_body_stmt(&mut self, stmt: &ast::Stmt, volatility: Option<ReadOnlyVolatility>) {
@@ -34911,6 +34959,11 @@ impl Lowerer {
             && is_executed_select_target(call)
         {
             self.pending_set_config.push(call.clone());
+        }
+        if let Some(function) = function
+            && is_executed_select_target(call)
+        {
+            self.check_sql_body_columns(function, call);
         }
         if let Some(function) = function
             && self.is_sequence_fn(function)

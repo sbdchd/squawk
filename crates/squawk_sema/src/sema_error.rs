@@ -1386,6 +1386,11 @@ pub(crate) enum SemaError {
     SqlFunctionTransaction {
         statement: TransactionStatement,
     },
+    SqlBodyMissingColumn {
+        function: Name,
+        table: Name,
+        column: Name,
+    },
     UniqueMissingPartitionColumn {
         kind: UniqueKind,
         table: Name,
@@ -2502,6 +2507,7 @@ impl SemaError {
     pub(crate) fn kind(&self) -> DiagnosticKind {
         match *self {
             SemaError::DependentPrivileges { .. } => DiagnosticKind::DependentObjectsStillExist,
+            SemaError::SqlBodyMissingColumn { .. } => DiagnosticKind::UnresolvedColumn,
             SemaError::CastDependents { .. } => DiagnosticKind::DependentObjectsStillExist,
             SemaError::DropAttributeWithDependents { .. } => {
                 DiagnosticKind::DependentObjectsStillExist
@@ -3734,6 +3740,10 @@ impl SemaError {
             errors,
         };
         let note = match *self {
+            SemaError::SqlBodyMissingColumn { function, .. } => Cow::Owned(format!(
+                "the body of function `{}` refers to it",
+                names.resolve(function)
+            )),
             SemaError::DependentPrivileges { role, grantee } => Cow::Owned(format!(
                 "`{}` granted the privilege to `{}`",
                 names.resolve(role),
@@ -5299,6 +5309,12 @@ impl fmt::Display for ErrorMessage<'_> {
                 n(function),
                 self.ty(from),
                 self.ty(to)
+            ),
+            SemaError::SqlBodyMissingColumn { table, column, .. } => write!(
+                f,
+                "cannot find column `{}` in table `{}`",
+                n(column),
+                n(table)
             ),
             SemaError::SqlFunctionTransaction { statement } => {
                 write!(f, "cannot use `{statement}` in an SQL function")
