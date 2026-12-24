@@ -7706,20 +7706,36 @@ impl Lowerer {
         let access_method = drop_class.using_method().and_then(|using_method| {
             self.lower_using_method(&using_method, AccessMethodKind::Index)
         });
-        if let Some(class) = drop_class
-            .op_class_ref()
-            .and_then(|class| class.path_ref())
-            .and_then(|path| self.lower_operator_class_ref(&path, access_method, if_missing))
-        {
-            if matches!(
-                drop_class.drop_behavior(),
-                Some(ast::DropBehavior::Cascade(_))
-            ) {
-                self.drop_object(Object::OperatorClass(class));
-            } else {
-                self.drop_operator_class(class);
-            }
+        let Some(path) = drop_class.op_class_ref().and_then(|class| class.path_ref()) else {
+            return;
+        };
+        let Some(class) = self.lower_operator_class_ref(&path, access_method, if_missing) else {
+            return;
+        };
+        let drop_behavior = drop_class.drop_behavior();
+        if matches!(drop_behavior, Some(ast::DropBehavior::Cascade(_))) {
+            self.drop_object(Object::OperatorClass(class));
+            return;
         }
+        let blocked = self
+            .dependents(Object::OperatorClass(class))
+            .iter()
+            .any(|dependent| {
+                let Object::OperatorFamilyMember(member) = *dependent else {
+                    return true;
+                };
+                self.index.operator_family_members[member].owner != MemberOwner::Class(class)
+            });
+        if blocked {
+            let error = SemaError::DependentObjects {
+                object: ObjectKind::OperatorClass,
+                name: self.index.operator_classes[class].name,
+                cascade: self.cascade_edit(path.syntax(), drop_behavior.as_ref()),
+            };
+            self.push_error(path.syntax(), error);
+            return;
+        }
+        self.drop_operator_class(class);
     }
 
     fn alloc_operator_family(

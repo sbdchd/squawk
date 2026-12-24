@@ -2143,3 +2143,28 @@ drop collation co cascade;
       ╰╴                  +++++++
     ");
 }
+
+#[test]
+fn drop_operator_class_dependents() {
+    assert_snapshot!(check("
+create operator class oc for type int using btree as
+  operator 1 <, operator 2 <=, operator 3 =, operator 4 >=, operator 5 >,
+  function 1 btint4cmp(int, int);
+create table t (a int);
+create index i on t (a oc);
+drop operator class oc using btree;
+
+drop index i;
+drop operator class oc using btree;
+"), @"
+    error: cannot drop operator class `oc` because other objects depend on it
+      ╭▸ 
+    7 │ drop operator class oc using btree;
+      │                     ━━
+      ╰╴
+    help: use `cascade` to drop the dependent objects too
+      ╭╴
+    7 │ drop operator class oc using btree cascade;
+      ╰╴                                   +++++++
+    ");
+}
