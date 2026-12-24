@@ -1107,6 +1107,7 @@ pub(crate) enum SemaError {
     JsonObjectKeyType {
         ty: TyName,
     },
+    JsonTablePathNotLiteral,
     JsonEncodingNonBytea {
         ty: TyName,
     },
@@ -2305,6 +2306,7 @@ impl SemaError {
             | SemaError::JsonSerializeInputType { .. }
             | SemaError::JsonObjectKeyType { .. } => DiagnosticKind::TypeMismatch,
             SemaError::JsonEncodingNonBytea { .. }
+            | SemaError::JsonTablePathNotLiteral
             | SemaError::UnsupportedJsonEncoding
             | SemaError::OrderedSetVariadicNotAny
             | SemaError::IndexColumnStatistics { .. } => DiagnosticKind::FeatureNotSupported,
@@ -4767,6 +4769,9 @@ impl fmt::Display for ErrorMessage<'_> {
             ),
             SemaError::JsonSerializeInputType { .. } => {
                 write!(f, "mismatched types for argument of `json_serialize`")
+            }
+            SemaError::JsonTablePathNotLiteral => {
+                write!(f, "`json_table` path must be a string literal")
             }
             SemaError::JsonObjectKeyType { ty } => {
                 write!(f, "cannot use type `{}` as a JSON object key", self.ty(ty))

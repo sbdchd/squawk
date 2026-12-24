@@ -20536,6 +20536,11 @@ impl Lowerer {
             ast::FromItem::JsonTableFromItem(json_table_item) => {
                 let mut columns = vec![];
                 if let Some(json_table) = json_table_item.json_table() {
+                    if let Some(path) = json_table.path_expr()
+                        && !matches!(path.unparen(), ast::Expr::Literal(literal) if literal.is_string())
+                    {
+                        self.push_error(path.syntax(), SemaError::JsonTablePathNotLiteral);
+                    }
                     self.with_from_function(|this| {
                         this.lower_json_query_input(
                             ArgKeyword::JsonTable,

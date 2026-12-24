@@ -519,3 +519,24 @@ select json_object();
       ╰╴       ━━━━━━━━━━━
     ");
 }
+
+#[test]
+fn json_table_path_literal() {
+    assert_snapshot!(check("
+select * from json_table('{}'::jsonb, '$' || '.a' columns (a int));
+select * from json_table('{}'::jsonb, '$'::jsonpath columns (a int));
+
+select * from json_table('{}'::jsonb, '$' columns (a int));
+select * from json_table('{}'::jsonb, ('$') columns (a int));
+select * from json_table('{}'::jsonb, e'$' columns (a int));
+"), @"
+    error: `json_table` path must be a string literal
+      ╭▸ 
+    2 │ select * from json_table('{}'::jsonb, '$' || '.a' columns (a int));
+      ╰╴                                      ━━━━━━━━━━━
+    error: `json_table` path must be a string literal
+      ╭▸ 
+    3 │ select * from json_table('{}'::jsonb, '$'::jsonpath columns (a int));
+      ╰╴                                      ━━━━━━━━━━━━━
+    ");
+}
