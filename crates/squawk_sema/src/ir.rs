@@ -260,6 +260,7 @@ pub struct Rule {
 pub struct Collation {
     pub schema: Name,
     pub name: Name,
+    pub(crate) deterministic: bool,
     pub(crate) ptr: InIrFile<SyntaxNodePtr>,
     pub name_ptr: InIrFile<AstPtr<ast::PathSegment>>,
 }

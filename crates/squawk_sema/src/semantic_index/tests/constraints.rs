@@ -1335,9 +1335,42 @@ alter table t drop constraint c;
 #[test]
 fn foreign_key_between_composites() {
     assert_snapshot!(check("
-create type c as (x int);
-create type c2 as (x int);
+create type c as (
+  x int
+);
+create type c2 as (
+  x int
+);
 create table t (a c primary key);
 create table u (a c2 references t);
 "), @"no diagnostics");
+}
+
+#[test]
+fn foreign_key_nondeterministic_collation() {
+    assert_snapshot!(check("
+create collation c1 (provider = icu, locale = 'und', deterministic = false);
+create collation c2 from c1;
+create table t (a text collate c1 primary key);
+create table u (b text references t);
+create table v (b text collate c2 references t);
+
+create table w (b text collate c1 references t);
+create collation c3 (provider = icu, locale = 'und');
+create table x (a text collate c3 primary key);
+create table y (b text references x);
+"), @"
+    error: mismatched collations in foreign key constraint `u_b_fkey`
+      ╭▸ 
+    5 │ create table u (b text references t);
+      │                        ━━━━━━━━━━━━
+      │
+      ╰ note: column `b` uses collation `default` but referenced column `a` uses collation `c1`, and nondeterministic collations must match
+    error: mismatched collations in foreign key constraint `v_b_fkey`
+      ╭▸ 
+    6 │ create table v (b text collate c2 references t);
+      │                                   ━━━━━━━━━━━━
+      │
+      ╰ note: column `b` uses collation `c2` but referenced column `a` uses collation `c1`, and nondeterministic collations must match
+    ");
 }

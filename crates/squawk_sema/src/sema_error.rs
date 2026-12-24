@@ -1076,6 +1076,13 @@ pub(crate) enum SemaError {
         constraint: Name,
         pairs: IdxRange<ForeignKeyPair>,
     },
+    ForeignKeyCollationMismatch {
+        constraint: Name,
+        column: Name,
+        referenced_column: Name,
+        collation: Name,
+        referenced_collation: Name,
+    },
     ComparisonTypeMismatch {
         comparison: Comparison,
         left: TyName,
@@ -2486,6 +2493,7 @@ impl SemaError {
             | SemaError::DeferrablePrimaryKeyForReferencedTable { .. }
             | SemaError::DeferrableUniqueConstraintForReferencedTable { .. }
             | SemaError::ForeignKeyTypeMismatch { .. } => DiagnosticKind::InvalidForeignKey,
+            SemaError::ForeignKeyCollationMismatch { .. } => DiagnosticKind::InvalidForeignKey,
             SemaError::NoConflictArbiter { .. }
             | SemaError::DeferrableConflictArbiter
             | SemaError::ConflictConstraintWithoutIndex
@@ -3718,6 +3726,19 @@ impl SemaError {
                 names.resolve(param),
                 message.ty(first),
                 message.ty(second)
+            )),
+            SemaError::ForeignKeyCollationMismatch {
+                column,
+                referenced_column,
+                collation,
+                referenced_collation,
+                ..
+            } => Cow::Owned(format!(
+                "column `{}` uses collation `{}` but referenced column `{}` uses collation `{}`, and nondeterministic collations must match",
+                names.resolve(column),
+                names.resolve(collation),
+                names.resolve(referenced_column),
+                names.resolve(referenced_collation)
             )),
             SemaError::ForeignKeyTypeMismatch { pairs, .. } => {
                 return pairs
@@ -5436,6 +5457,11 @@ impl fmt::Display for ErrorMessage<'_> {
                 "type `{}` has no default operator class for access method `{}`",
                 self.ty(ty),
                 n(access_method)
+            ),
+            SemaError::ForeignKeyCollationMismatch { constraint, .. } => write!(
+                f,
+                "mismatched collations in foreign key constraint `{}`",
+                n(constraint)
             ),
             SemaError::ForeignKeyTypeMismatch { constraint, .. } => write!(
                 f,

@@ -25511,17 +25511,22 @@ impl Lowerer {
     }
 
     fn lower_create_collation(&mut self, create_collation: &ast::CreateCollation) {
-        match create_collation.definition() {
-            Some(ast::CreateCollationDefinition::CollationFrom(from)) => {
-                if let Some(path) = from
-                    .collation_ref()
-                    .and_then(|collation| collation.path_ref())
-                {
-                    self.lower_collation_ref(&path, IfMissing::Error);
-                }
-            }
-            Some(ast::CreateCollationDefinition::AttributeList(_)) | None => {}
-        }
+        let deterministic = match create_collation.definition() {
+            Some(ast::CreateCollationDefinition::CollationFrom(from)) => from
+                .collation_ref()
+                .and_then(|collation| collation.path_ref())
+                .and_then(|path| self.lower_collation_ref(&path, IfMissing::Error))
+                .is_none_or(|collation| self.index.collations[collation].deterministic),
+            Some(ast::CreateCollationDefinition::AttributeList(list)) => list
+                .attribute_options()
+                .find(|option| {
+                    option
+                        .name()
+                        .is_some_and(|name| name.text().eq_ignore_ascii_case("deterministic"))
+                })
+                .is_none_or(|option| attribute_bool(&option)),
+            None => true,
+        };
         if let Some(path) = create_collation
             .collation()
             .and_then(|collation| collation.path())
@@ -25530,6 +25535,7 @@ impl Lowerer {
                 IfExists::from_if_not_exists(create_collation.if_not_exists().as_ref()),
                 create_collation.syntax(),
                 &path,
+                deterministic,
             );
         }
     }
@@ -25543,10 +25549,12 @@ impl Lowerer {
         name_ptr: InIrFile<AstPtr<ast::PathSegment>>,
     ) -> CollationId {
         let moved = self.index.collations.next_idx();
+        let deterministic = self.index.collations[collation].deterministic;
         self.drop_collation(collation);
         let id = self.index.collations.alloc(Collation {
             schema,
             name,
+            deterministic,
             ptr: self.ptr(node),
             name_ptr,
         });
@@ -27813,10 +27821,25 @@ impl Lowerer {
                                 ColumnDepKind::Reference,
                             );
                         }
-                        let key = self.index.indexes.key_names(key);
-                        let mismatch = self.foreign_key_type_mismatch(referencing, table, key);
-                        if let Some(mismatch) = mismatch {
-                            self.report_foreign_key_type_mismatch(referencing, mismatch);
+                        let mismatch = self.foreign_key_type_mismatch(
+                            referencing,
+                            table,
+                            self.index.indexes.key_names(key),
+                        );
+                        match mismatch {
+                            Some(mismatch) => {
+                                self.report_foreign_key_type_mismatch(referencing, mismatch);
+                            }
+                            None => {
+                                if let Some(error) = self.foreign_key_collation_mismatch(
+                                    referencing,
+                                    table,
+                                    self.index.indexes.key_names(key),
+                                ) {
+                                    let ptr = self.index.constraints[referencing.constraint].ptr;
+                                    self.push_error_ptr(ptr, error);
+                                }
+                            }
                         }
                         return;
                     }
@@ -27840,8 +27863,20 @@ impl Lowerer {
                             table,
                             columns.iter().copied(),
                         );
-                        if let Some(mismatch) = mismatch {
-                            self.report_foreign_key_type_mismatch(referencing, mismatch);
+                        match mismatch {
+                            Some(mismatch) => {
+                                self.report_foreign_key_type_mismatch(referencing, mismatch);
+                            }
+                            None => {
+                                if let Some(error) = self.foreign_key_collation_mismatch(
+                                    referencing,
+                                    table,
+                                    columns.iter().copied(),
+                                ) {
+                                    let ptr = self.index.constraints[referencing.constraint].ptr;
+                                    self.push_error_ptr(ptr, error);
+                                }
+                            }
                         }
                         return;
                     }
@@ -27853,6 +27888,48 @@ impl Lowerer {
             }
         };
         self.push_error_ptr(ptr, error);
+    }
+
+    fn foreign_key_collation_mismatch(
+        &self,
+        referencing: &Referencing,
+        table: TableId,
+        referenced_columns: impl Iterator<Item = Name>,
+    ) -> Option<SemaError> {
+        let referencing_range = self.index.tables[referencing.table].columns.range;
+        let referenced_range = self.index.tables[table].columns.range;
+        let collations = &self.index.collations;
+        for (&column, referenced_column) in referencing.columns.iter().zip(referenced_columns) {
+            let (Some(collation), Some(referenced_collation)) = (
+                self.known_collation(referencing_range, column),
+                self.known_collation(referenced_range, referenced_column),
+            ) else {
+                continue;
+            };
+            if collation == referenced_collation {
+                continue;
+            }
+            if collations[collation].deterministic && collations[referenced_collation].deterministic
+            {
+                continue;
+            }
+            return Some(SemaError::ForeignKeyCollationMismatch {
+                constraint: self.index.constraints[referencing.constraint].name,
+                column,
+                referenced_column,
+                collation: collations[collation].name,
+                referenced_collation: collations[referenced_collation].name,
+            });
+        }
+        None
+    }
+
+    fn known_collation(&self, columns: IdxRange<Column>, name: Name) -> Option<CollationId> {
+        let column = self.find_column_in(columns, name)?;
+        match self.index.columns[column].collation {
+            ColumnCollation::Known(collation) => Some(collation),
+            ColumnCollation::Unknown | ColumnCollation::NotCollatable => None,
+        }
     }
 
     fn report_foreign_key_type_mismatch(
@@ -35876,6 +35953,7 @@ impl Lowerer {
         if_exists: IfExists,
         node: &SyntaxNode,
         path: &ast::Path,
+        deterministic: bool,
     ) -> Option<CollationId> {
         let segment = path.segment()?;
         let name = self.intern(&segment.text());
@@ -35889,6 +35967,7 @@ impl Lowerer {
         let id = self.index.collations.alloc(Collation {
             schema,
             name,
+            deterministic,
             ptr: self.ptr(node),
             name_ptr: self.ast_ptr(&segment),
         });
