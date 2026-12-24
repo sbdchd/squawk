@@ -400,6 +400,9 @@ pub(crate) enum NumericOverflow {
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub(crate) enum SemaError {
     MissingTextSearchTemplate,
+    StatementInTransactionBlock {
+        statement: TransactionBlockStatement,
+    },
     MissingCollationLocale,
     InvalidBuiltinLocale {
         locale: Name,
@@ -2116,6 +2119,39 @@ pub(crate) enum PublishedAction {
 }
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub(crate) enum TransactionBlockStatement {
+    Vacuum,
+    CreateDatabase,
+    DropDatabase,
+    CreateTablespace,
+    DropTablespace,
+    AlterSystem,
+    CommitPrepared,
+    RollbackPrepared,
+    CreateIndexConcurrently,
+    DropIndexConcurrently,
+    DiscardAll,
+}
+
+impl fmt::Display for TransactionBlockStatement {
+    fn fmt(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {
+        f.write_str(match self {
+            TransactionBlockStatement::Vacuum => "vacuum",
+            TransactionBlockStatement::CreateDatabase => "create database",
+            TransactionBlockStatement::DropDatabase => "drop database",
+            TransactionBlockStatement::CreateTablespace => "create tablespace",
+            TransactionBlockStatement::DropTablespace => "drop tablespace",
+            TransactionBlockStatement::AlterSystem => "alter system",
+            TransactionBlockStatement::CommitPrepared => "commit prepared",
+            TransactionBlockStatement::RollbackPrepared => "rollback prepared",
+            TransactionBlockStatement::CreateIndexConcurrently => "create index concurrently",
+            TransactionBlockStatement::DropIndexConcurrently => "drop index concurrently",
+            TransactionBlockStatement::DiscardAll => "discard all",
+        })
+    }
+}
+
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub(crate) enum UserMappingState {
     Exists,
     Missing,
@@ -2670,6 +2706,7 @@ impl SemaError {
 
     pub(crate) fn kind(&self) -> DiagnosticKind {
         match *self {
+            SemaError::StatementInTransactionBlock { .. } => DiagnosticKind::FeatureNotSupported,
             SemaError::MissingCollationLocale | SemaError::InvalidBuiltinLocale { .. } => {
                 DiagnosticKind::InvalidArgument
             }
@@ -4902,6 +4939,9 @@ impl fmt::Display for ErrorMessage<'_> {
             }
             SemaError::InvalidBuiltinLocale { locale } => {
                 write!(f, "invalid locale `{}` for the `builtin` provider", n(locale))
+            }
+            SemaError::StatementInTransactionBlock { statement } => {
+                write!(f, "cannot run `{statement}` inside a transaction block")
             }
             SemaError::UnknownTextSearchParameter { kind, name } => {
                 write!(f, "unknown {kind} parameter `{}`", n(name))

@@ -97,10 +97,10 @@ use crate::{
         OpClause, OpNeed, OpReplacement, OperandName, OrdinalityColumnDefListFix,
         OutsideSearchPath, PartitionedPublicationOption, PublishedAction, Quantifier,
         ReadOnlyVolatility, RowParens, SemaError, SetReturningConstruct, Similar, SimilarColumn,
-        SimilarType, TransactionStatement, TriggerFunctionKind, TruncateCascade,
-        TsvectorTriggerColumn, TyName, TypeDependentFailure, TypeDependentName, TypeUserName,
-        UniqueKind, UnsupportedRuleKind, UserMappingState, ViewColumnRename, ViewNotUpdatable,
-        WindowClause, WriteStatement,
+        SimilarType, TransactionBlockStatement, TransactionStatement, TriggerFunctionKind,
+        TruncateCascade, TsvectorTriggerColumn, TyName, TypeDependentFailure, TypeDependentName,
+        TypeUserName, UniqueKind, UnsupportedRuleKind, UserMappingState, ViewColumnRename,
+        ViewNotUpdatable, WindowClause, WriteStatement,
     },
     semantic_index::{ColumnsVersion, IndexData, NameVersion, ObjectName, ObjectNameVersion},
 };
@@ -1782,6 +1782,17 @@ fn named_type_path(ty: &ast::Type) -> Option<ast::PathRef> {
 }
 
 impl Lowerer {
+    fn check_transaction_block(&mut self, stmt: &ast::Stmt) {
+        if self.txn.open.is_some()
+            && let Some(statement) = outside_transaction_statement(stmt)
+        {
+            self.push_error(
+                stmt.syntax(),
+                SemaError::StatementInTransactionBlock { statement },
+            );
+        }
+    }
+
     fn begin_stmt(&mut self, stmt: &ast::Stmt) {
         self.record_search_path(stmt.syntax().text_range().start());
         self.calls.clear();
@@ -1817,6 +1828,9 @@ impl Lowerer {
 
     fn lower_stmt_inner(&mut self, stmt: &ast::Stmt) {
         self.begin_stmt(stmt);
+        if self.function.is_none() && self.nesting == Nesting::TopLevel {
+            self.check_transaction_block(stmt);
+        }
         match stmt {
             ast::Stmt::CreateTable(create_table) => {
                 let start = self.index.tables.next_idx();
@@ -41617,6 +41631,44 @@ fn stmt_kind(stmt: &ast::Stmt) -> StmtKind {
         | ast::Stmt::Commit(_)
         | ast::Stmt::Rollback(_) => StmtKind::Utility,
     }
+}
+
+fn outside_transaction_statement(stmt: &ast::Stmt) -> Option<TransactionBlockStatement> {
+    let statement = if matches!(stmt, ast::Stmt::Vacuum(_)) {
+        TransactionBlockStatement::Vacuum
+    } else if matches!(stmt, ast::Stmt::CreateDatabase(_)) {
+        TransactionBlockStatement::CreateDatabase
+    } else if matches!(stmt, ast::Stmt::DropDatabase(_)) {
+        TransactionBlockStatement::DropDatabase
+    } else if matches!(stmt, ast::Stmt::CreateTablespace(_)) {
+        TransactionBlockStatement::CreateTablespace
+    } else if matches!(stmt, ast::Stmt::DropTablespace(_)) {
+        TransactionBlockStatement::DropTablespace
+    } else if matches!(stmt, ast::Stmt::AlterSystem(_)) {
+        TransactionBlockStatement::AlterSystem
+    } else if matches!(stmt, ast::Stmt::Commit(ast::Commit::CommitPrepared(_))) {
+        TransactionBlockStatement::CommitPrepared
+    } else if matches!(
+        stmt,
+        ast::Stmt::Rollback(ast::Rollback::RollbackPrepared(_))
+    ) {
+        TransactionBlockStatement::RollbackPrepared
+    } else if let ast::Stmt::CreateIndex(create_index) = stmt
+        && create_index.concurrently_token().is_some()
+    {
+        TransactionBlockStatement::CreateIndexConcurrently
+    } else if let ast::Stmt::DropIndex(drop_index) = stmt
+        && drop_index.concurrently_token().is_some()
+    {
+        TransactionBlockStatement::DropIndexConcurrently
+    } else if let ast::Stmt::Discard(discard) = stmt
+        && let Some(ast::DiscardTarget::DiscardAll(_)) = discard.discard_target()
+    {
+        TransactionBlockStatement::DiscardAll
+    } else {
+        return None;
+    };
+    Some(statement)
 }
 
 fn transaction_statement(stmt: &ast::Stmt) -> Option<TransactionStatement> {

@@ -240,3 +240,44 @@ rollback prepared 'g3';
 alter table w add column b int;
 "), @"no diagnostics");
 }
+
+#[test]
+fn statement_in_transaction_block() {
+    assert_snapshot!(check("
+create table t (a int);
+begin;
+vacuum t;
+create index concurrently i on t (a);
+drop index concurrently i;
+create database d;
+discard all;
+commit;
+
+vacuum t;
+discard all;
+begin;
+discard plans;
+commit;
+"), @"
+    error: cannot run `vacuum` inside a transaction block
+      ╭▸ 
+    4 │ vacuum t;
+      ╰╴━━━━━━━━━
+    error: cannot run `create index concurrently` inside a transaction block
+      ╭▸ 
+    5 │ create index concurrently i on t (a);
+      ╰╴━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━
+    error: cannot run `drop index concurrently` inside a transaction block
+      ╭▸ 
+    6 │ drop index concurrently i;
+      ╰╴━━━━━━━━━━━━━━━━━━━━━━━━━━
+    error: cannot run `create database` inside a transaction block
+      ╭▸ 
+    7 │ create database d;
+      ╰╴━━━━━━━━━━━━━━━━━━
+    error: cannot run `discard all` inside a transaction block
+      ╭▸ 
+    8 │ discard all;
+      ╰╴━━━━━━━━━━━━
+    ");
+}
