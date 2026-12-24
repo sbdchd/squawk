@@ -1272,6 +1272,11 @@ pub(crate) enum SemaError {
         table: Name,
         publication: Name,
     },
+    MissingReplicaIdentity {
+        table: Name,
+        action: PublishedAction,
+        publication: Name,
+    },
     MissingLanguage {
         kind: RoutineKind,
     },
@@ -2049,6 +2054,12 @@ pub(crate) enum ColumnDefListReason {
 }
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub(crate) enum PublishedAction {
+    Update,
+    Delete,
+}
+
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub(crate) enum AlteredType {
     Type(Name),
     Table(Name),
@@ -2595,7 +2606,8 @@ impl SemaError {
                 DiagnosticKind::InvalidArgument
             }
             SemaError::AllTablesPublicationMembers { .. }
-            | SemaError::UnloggedPublishedTable { .. } => DiagnosticKind::FeatureNotSupported,
+            | SemaError::UnloggedPublishedTable { .. }
+            | SemaError::MissingReplicaIdentity { .. } => DiagnosticKind::FeatureNotSupported,
             SemaError::BuiltinObjectDrop { .. } => DiagnosticKind::RequiredBySystem,
             SemaError::PolicyRecursion { .. } => DiagnosticKind::InvalidTableDefinition,
             SemaError::RuleRecursion { .. } => DiagnosticKind::InvalidTableDefinition,
@@ -3555,6 +3567,9 @@ impl SemaError {
                 kind: TriggerFunctionKind::Trigger,
             } => Some("use `tg_nargs` and `tg_argv` to access the trigger's arguments"),
             SemaError::MissingReturnType => Some("add a `returns` clause, like `returns int`"),
+            SemaError::MissingReplicaIdentity { .. } => {
+                Some("add a primary key, or set one with `alter table ... replica identity`")
+            }
             SemaError::MissingLanguage { .. } => {
                 Some("add a `language` clause, like `language sql`")
             }
@@ -4642,6 +4657,22 @@ impl fmt::Display for ErrorMessage<'_> {
             ),
             SemaError::ArrayTypeDrop { element } => write!(f, "cannot drop array type `{}[]`", n(element)),
             SemaError::ArrayTypeAlter { element } => write!(f, "cannot alter array type `{}[]`", n(element)),
+            SemaError::MissingReplicaIdentity {
+                table,
+                action,
+                publication,
+            } => {
+                let (verb, published) = match action {
+                    PublishedAction::Update => ("update", "updates"),
+                    PublishedAction::Delete => ("delete from", "deletes"),
+                };
+                write!(
+                    f,
+                    "cannot {verb} table `{}` because it has no replica identity and publication `{}` publishes {published}",
+                    n(table),
+                    n(publication)
+                )
+            }
             SemaError::UnloggedPublishedTable { table, publication } => write!(
                 f,
                 "cannot make table `{}` unlogged because publication `{}` includes it",

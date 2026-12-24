@@ -307,3 +307,103 @@ alter table z set unlogged;
       ╰╴              ━━━━━━━━━━━━
     ");
 }
+
+#[test]
+fn update_published_table_without_replica_identity() {
+    assert_snapshot!(check("
+create table t (
+  a int,
+  b int
+);
+create publication p for table t;
+update t set b = 1;
+delete from t;
+create schema s;
+create table s.v (a int);
+create publication r for tables in schema s;
+delete from s.v;
+create table w (a int primary key);
+create publication q for table w;
+alter table w replica identity nothing;
+update w set a = 1;
+
+create table x (a int);
+create publication y for table x with (publish = 'insert');
+update x set a = 1;
+create table z (a int);
+create publication g for table z;
+alter table z replica identity full;
+update z set a = 1;
+create table pk (a int primary key);
+create publication h for table pk;
+update pk set a = 1;
+create table i (a int not null);
+create unique index i_a on i (a);
+create publication j for table i;
+alter table i replica identity using index i_a;
+update i set a = 1;
+create table k (a int);
+update k set a = 1;
+"), @"
+    error: cannot update table `t` because it has no replica identity and publication `p` publishes updates
+      ╭▸ 
+    7 │ update t set b = 1;
+      │        ━
+      │
+      ╰ help: add a primary key, or set one with `alter table ... replica identity`
+    error: cannot delete from table `t` because it has no replica identity and publication `p` publishes deletes
+      ╭▸ 
+    8 │ delete from t;
+      │             ━
+      │
+      ╰ help: add a primary key, or set one with `alter table ... replica identity`
+    error: cannot delete from table `v` because it has no replica identity and publication `r` publishes deletes
+       ╭▸ 
+    12 │ delete from s.v;
+       │             ━━━
+       │
+       ╰ help: add a primary key, or set one with `alter table ... replica identity`
+    error: cannot update table `w` because it has no replica identity and publication `q` publishes updates
+       ╭▸ 
+    16 │ update w set a = 1;
+       │        ━
+       │
+       ╰ help: add a primary key, or set one with `alter table ... replica identity`
+    ");
+}
+
+#[test]
+fn publish_option_case_and_quotes() {
+    assert_snapshot!(check(r#"
+create table t (a int);
+create publication p for table t with (publish = 'INSERT, "update"');
+update t set a = 1;
+delete from t;
+"#), @"
+    error: cannot update table `t` because it has no replica identity and publication `p` publishes updates
+      ╭▸ 
+    4 │ update t set a = 1;
+      │        ━
+      │
+      ╰ help: add a primary key, or set one with `alter table ... replica identity`
+    ");
+}
+
+#[test]
+fn update_table_in_all_tables_publication() {
+    assert_snapshot!(check("
+create table u (a int);
+create table e (a int);
+create publication q for all tables except (table e);
+update u set a = 1;
+
+update e set a = 1;
+"), @"
+    error: cannot update table `u` because it has no replica identity and publication `q` publishes updates
+      ╭▸ 
+    5 │ update u set a = 1;
+      │        ━
+      │
+      ╰ help: add a primary key, or set one with `alter table ... replica identity`
+    ");
+}
