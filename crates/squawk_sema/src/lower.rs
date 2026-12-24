@@ -26647,14 +26647,22 @@ impl Lowerer {
     }
 
     fn lower_xml_arg(&mut self, keyword: ArgKeyword, expr: &ast::Expr) {
+        match self.builtin_ty(BuiltinTy::Xml) {
+            Some(xml) => self.lower_implicit_arg(keyword, expr, xml),
+            None => {
+                self.lower_expr(expr);
+            }
+        }
+    }
+
+    fn lower_implicit_arg(&mut self, keyword: ArgKeyword, expr: &ast::Expr, expected: Ty) {
         let arg = expr_arg_type(Some(expr), self.lower_expr(expr));
         if let ArgType::Known(found) = arg
-            && let Some(xml) = self.builtin_ty(BuiltinTy::Xml)
-            && self.types().rejects_arg(arg, xml)
+            && self.types().rejects_arg(arg, expected)
         {
             let error = SemaError::KeywordArgTypeMismatch {
                 keyword,
-                expected: self.index.ty_name(xml),
+                expected: self.index.ty_name(expected),
                 found: self.index.ty_name(found),
             };
             self.push_error(expr.syntax(), error);
@@ -32307,14 +32315,6 @@ impl Lowerer {
         }
     }
 
-    fn lower_xml_row_passing(&mut self, passing: Option<ast::XmlRowPassingClause>) {
-        let Some(passing) = passing else {
-            return;
-        };
-        self.lower_exprs(passing.row());
-        self.lower_exprs(passing.xml_passing_doc().and_then(|doc| doc.expr()));
-    }
-
     fn lower_xml_table(&mut self, xml_table: &ast::XmlTable) -> Columns {
         for namespace in xml_table
             .xml_namespace_list()
@@ -32323,41 +32323,56 @@ impl Lowerer {
         {
             self.lower_exprs(namespace.expr());
         }
-        self.lower_xml_row_passing(xml_table.xml_row_passing_clause());
-        let xml_columns = xml_table
-            .xml_table_column_list()
-            .into_iter()
-            .flat_map(|list| list.xml_table_columns());
-        for option in xml_columns
-            .clone()
-            .filter_map(|column| column.xml_column_option_list())
-            .flat_map(|list| list.xml_column_options())
-        {
-            match option {
-                ast::XmlColumnOption::OptionDefault(default) => self.lower_exprs(default.expr()),
-                ast::XmlColumnOption::OptionPath(path) => self.lower_exprs(path.expr()),
-                ast::XmlColumnOption::OptionIdent(_)
-                | ast::XmlColumnOption::OptionNotNull(_)
-                | ast::XmlColumnOption::OptionNull(_) => {}
+        if let Some(passing) = xml_table.xml_row_passing_clause() {
+            self.lower_exprs(passing.row());
+            if let Some(expr) = passing.xml_passing_doc().and_then(|doc| doc.expr()) {
+                self.lower_xml_arg(ArgKeyword::Xmltable, &expr);
             }
         }
-        let start = self.index.columns.next_idx();
-        for column in xml_columns {
+        let mut columns = vec![];
+        for column in xml_table
+            .xml_table_column_list()
+            .into_iter()
+            .flat_map(|list| list.xml_table_columns())
+        {
             let ty = match (column.ty(), column.ordinality_token()) {
                 (Some(ty), _) => self.lower_type(&ty),
                 (None, Some(_)) => self.builtin_ty(BuiltinTy::Int4),
                 (None, None) => None,
             };
+            for option in column
+                .xml_column_option_list()
+                .into_iter()
+                .flat_map(|list| list.xml_column_options())
+            {
+                match option {
+                    ast::XmlColumnOption::OptionDefault(default) => {
+                        if let Some(expr) = default.expr() {
+                            match ty {
+                                Some(ty) => {
+                                    self.lower_implicit_arg(ArgKeyword::Xmltable, &expr, ty);
+                                }
+                                None => {
+                                    self.lower_expr(&expr);
+                                }
+                            }
+                        }
+                    }
+                    ast::XmlColumnOption::OptionPath(path) => self.lower_exprs(path.expr()),
+                    ast::XmlColumnOption::OptionIdent(_)
+                    | ast::XmlColumnOption::OptionNotNull(_)
+                    | ast::XmlColumnOption::OptionNull(_) => {}
+                }
+            }
             if let Some(column_name) = column.column_name() {
-                let column = Column {
+                columns.push(Column {
                     ty,
                     ..self.column_def(&column_name)
-                };
-                self.alloc_column_def(column);
+                });
             }
         }
         Columns {
-            range: self.index.columns.range_from(start),
+            range: self.alloc_column_defs(columns),
             complete: true,
         }
     }

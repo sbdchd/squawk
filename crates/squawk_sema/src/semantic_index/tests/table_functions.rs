@@ -722,3 +722,67 @@ select * from (select array[(1, 'x')::pair] as a) s, unnest(a::record[]) as u;
        ╰╴                   ━━━━━━━━━━━━━━━━━━━━━
     ");
 }
+
+#[test]
+fn xmltable_argument_types() {
+    assert_snapshot!(check("
+select *
+from xmltable(
+  '/a' passing (1)
+  columns
+    x int
+);
+select *
+from xmltable(
+  '/a' passing ('<a/>'::xml)
+  columns
+    x int default true
+);
+select *
+from xmltable(
+  '/a' passing ('<a/>')
+  columns
+    x date default 1,
+    y text
+);
+
+select *
+from xmltable(
+  '/a' passing ('<a/>')
+  columns
+    x int default '1'
+);
+select *
+from xmltable(
+  '/a' passing ('<a/>'::xml)
+  columns
+    x int8 default 1,
+    n for ordinality
+);
+select *
+from xmltable(
+  '/a' passing by ref ('<a/>'::xml) by value
+  columns
+    x text default 'a'
+);
+"), @"
+    error: mismatched types for argument of `xmltable`
+      ╭▸ 
+    4 │   '/a' passing (1)
+      │                ━━━
+      │
+      ╰ note: expected `xml`, found `int4`
+    error: mismatched types for argument of `xmltable`
+       ╭▸ 
+    12 │     x int default true
+       │                   ━━━━
+       │
+       ╰ note: expected `int4`, found `bool`
+    error: mismatched types for argument of `xmltable`
+       ╭▸ 
+    18 │     x date default 1,
+       │                    ━
+       │
+       ╰ note: expected `date`, found `int4`
+    ");
+}
