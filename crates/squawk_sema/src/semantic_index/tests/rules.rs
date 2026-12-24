@@ -31,6 +31,10 @@ create rule r3 as on delete to t do instead delete from log where a = old.a;
       ╭▸ 
     7 │     insert into log values (new.a, old.zz);
       ╰╴                                       ━━
+    error: rules with `where` conditions can only have `select`, `insert`, `update`, or `delete` actions
+       ╭▸ 
+    11 │     notify c;
+       ╰╴    ━━━━━━━━━
     ");
 }
 
@@ -327,5 +331,26 @@ create rule r2 as on update to v do also insert into log values (old.*, 1);
       ╭▸ 
     6 │ create rule r2 as on update to v do also insert into log values (old.*, 1);
       ╰╴                                                                        ━
+    ");
+}
+
+#[test]
+fn conditional_rule_action() {
+    assert_snapshot!(check("
+create table t (a int, b int);
+create rule r as on update to t where new.a > 1 do instead notify x;
+create rule s as on update to t where new.a > 1 do also (select 1; notify y);
+
+create rule q as on update to t do instead notify x;
+create rule w as on update to t where new.a > 1 do also select 1;
+"), @"
+    error: rules with `where` conditions can only have `select`, `insert`, `update`, or `delete` actions
+      ╭▸ 
+    3 │ create rule r as on update to t where new.a > 1 do instead notify x;
+      ╰╴                                                           ━━━━━━━━━
+    error: rules with `where` conditions can only have `select`, `insert`, `update`, or `delete` actions
+      ╭▸ 
+    4 │ create rule s as on update to t where new.a > 1 do also (select 1; notify y);
+      ╰╴                                                                   ━━━━━━━━
     ");
 }

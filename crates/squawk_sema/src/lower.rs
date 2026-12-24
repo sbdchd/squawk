@@ -24693,14 +24693,17 @@ impl Lowerer {
                 SourcePosition::new(4),
             ));
         }
+        let conditional = create_rule
+            .rule_on()
+            .is_some_and(|rule_on| rule_on.where_clause().is_some());
         match create_rule
             .rule_do()
             .and_then(|rule_do| rule_do.rule_action())
         {
-            Some(ast::RuleAction::RuleStmt(stmt)) => self.lower_rule_stmt(stmt),
+            Some(ast::RuleAction::RuleStmt(stmt)) => self.lower_rule_action(stmt, conditional),
             Some(ast::RuleAction::RuleStmtList(list)) => {
                 for stmt in list.rule_stmts() {
-                    self.lower_rule_stmt(stmt);
+                    self.lower_rule_action(stmt, conditional);
                 }
             }
             Some(ast::RuleAction::Nothing(_)) | None => {}
@@ -24712,9 +24715,6 @@ impl Lowerer {
             let instead = rule_do
                 .as_ref()
                 .is_some_and(|rule_do| rule_do.instead_token().is_some());
-            let conditional = create_rule
-                .rule_on()
-                .is_some_and(|rule_on| rule_on.where_clause().is_some());
             let mode = match (instead, conditional) {
                 (false, _) => RuleMode::Also,
                 (true, false) => RuleMode::Instead,
@@ -24739,6 +24739,13 @@ impl Lowerer {
             );
         }
         self.depend_on_refs(refs, self.index.rules.range_from(start), Object::Rule);
+    }
+
+    fn lower_rule_action(&mut self, stmt: ast::RuleStmt, conditional: bool) {
+        if conditional && let ast::RuleStmt::Notify(notify) = &stmt {
+            self.push_error(notify.syntax(), SemaError::ConditionalRuleAction);
+        }
+        self.lower_rule_stmt(stmt);
     }
 
     fn lower_rule_stmt(&mut self, stmt: ast::RuleStmt) {
