@@ -185,6 +185,7 @@ impl Lowerer {
             generated_refs: vec![],
             function: None,
             polymorphic_body: false,
+            expr_lifetime: ExprLifetime::Statement,
             known,
             search_path: Setting::new(default_search_path),
             check_function_bodies: Setting::new(true),
@@ -634,6 +635,7 @@ pub(crate) struct Lowerer {
     generated_refs: Vec<GeneratedRefs>,
     function: Option<FunctionId>,
     polymorphic_body: bool,
+    expr_lifetime: ExprLifetime,
     known: WellKnownNames,
     search_path: Setting<SmallVec<[Name; 4]>>,
     check_function_bodies: Setting<bool>,
@@ -868,6 +870,12 @@ struct ConflictRule {
 struct TableConflictRule {
     table: TableId,
     rule: ConflictRule,
+}
+
+#[derive(Clone, Copy, PartialEq, Eq)]
+enum ExprLifetime {
+    Statement,
+    Catalog,
 }
 
 #[derive(Clone, Copy)]
@@ -4599,7 +4607,7 @@ impl Lowerer {
             ColumnExprKind::Generated { .. } => ExprContext::GeneratedColumn,
         };
         let errors = self.index.errors.checkpoint();
-        let ty = self.lower_expr_in(context, expr);
+        let ty = self.lower_in_catalog(|this| this.lower_expr_in(context, expr));
         let (Some(table), Some(column)) = (table, column) else {
             return;
         };
@@ -13571,20 +13579,22 @@ impl Lowerer {
         let calls = self.calls.checkpoint();
         let outer_join_columns = self.join_columns.replace(vec![]);
         let recursive = self.alloc_recursive_view_cte(create_view);
-        let query = create_view.query().map(|query| match recursive {
-            Some(cte) => {
-                self.ctes.push(cte);
-                let query = self.lower_cte_query(
-                    query,
-                    Some(RecursiveCte {
-                        id: cte,
-                        column_list: true,
-                    }),
-                );
-                self.ctes.pop();
-                query
-            }
-            None => self.lower_query(query),
+        let query = create_view.query().map(|query| {
+            self.lower_in_catalog(|this| match recursive {
+                Some(cte) => {
+                    this.ctes.push(cte);
+                    let query = this.lower_cte_query(
+                        query,
+                        Some(RecursiveCte {
+                            id: cte,
+                            column_list: true,
+                        }),
+                    );
+                    this.ctes.pop();
+                    query
+                }
+                None => this.lower_query(query),
+            })
         });
         let join_columns = std::mem::replace(&mut self.join_columns, outer_join_columns);
         let Some(path) = create_view.view().and_then(|view| view.path()) else {
@@ -14139,7 +14149,9 @@ impl Lowerer {
         let stars = self.index.star_columns.next_idx();
         let start = self.index.tables.next_idx();
         let outer_join_columns = self.join_columns.replace(vec![]);
-        let query = create_view.query().map(|query| self.lower_query(query));
+        let query = create_view
+            .query()
+            .map(|query| self.lower_in_catalog(|this| this.lower_query(query)));
         let join_columns = std::mem::replace(&mut self.join_columns, outer_join_columns);
         if let Some(using_method) = create_view.using_method() {
             self.lower_using_method(&using_method, AccessMethodKind::Table);
@@ -17113,18 +17125,22 @@ impl Lowerer {
         if let Some(body) = body {
             let range = body.syntax().text_range();
             let session_path = self.search_path.current.clone();
-            self.with_search_path(&session_path, range, |this| match body {
-                ast::RoutineBody::ReturnStmt(return_stmt) => this.lower_return_stmt(&return_stmt),
-                ast::RoutineBody::AtomicBody(body) => {
-                    for stmt in body.routine_body_stmts() {
-                        match stmt {
-                            ast::RoutineBodyStmt::ReturnStmt(return_stmt) => {
-                                this.lower_return_stmt(&return_stmt);
+            self.lower_in_catalog(|this| {
+                this.with_search_path(&session_path, range, |this| match body {
+                    ast::RoutineBody::ReturnStmt(return_stmt) => {
+                        this.lower_return_stmt(&return_stmt);
+                    }
+                    ast::RoutineBody::AtomicBody(body) => {
+                        for stmt in body.routine_body_stmts() {
+                            match stmt {
+                                ast::RoutineBodyStmt::ReturnStmt(return_stmt) => {
+                                    this.lower_return_stmt(&return_stmt);
+                                }
+                                ast::RoutineBodyStmt::Stmt(stmt) => this.lower_stmt(&stmt),
                             }
-                            ast::RoutineBodyStmt::Stmt(stmt) => this.lower_stmt(&stmt),
                         }
                     }
-                }
+                });
             });
         }
         self.depend_on_refs(refs, IdxRange::single(id), Object::Function);
@@ -17149,6 +17165,13 @@ impl Lowerer {
         }
         self.function = outer;
         self.polymorphic_body = outer_polymorphic;
+    }
+
+    fn lower_in_catalog<T>(&mut self, f: impl FnOnce(&mut Self) -> T) -> T {
+        let outer = std::mem::replace(&mut self.expr_lifetime, ExprLifetime::Catalog);
+        let result = f(self);
+        self.expr_lifetime = outer;
+        result
     }
 
     fn with_search_path(
@@ -26369,7 +26392,7 @@ impl Lowerer {
     fn lower_check_constraint(&mut self, table: Option<TableId>, check: &ast::CheckConstraint) {
         let start = self.index.references.next_idx();
         if let Some(expr) = check.expr() {
-            self.lower_condition(ConditionKind::Check, &expr);
+            self.lower_in_catalog(|this| this.lower_condition(ConditionKind::Check, &expr));
         }
         let Some(table) = table else {
             return;
@@ -31807,6 +31830,12 @@ impl Lowerer {
                         let modifier = self.cast_type_modifier(ty, cast);
                         self.check_unknown_literal(ty, modifier, &literal);
                         self.lower_reg_literal(ty, &literal);
+                        if self.expr_lifetime == ExprLifetime::Catalog
+                            && let Some(base) = self.index.base_type(ty)
+                            && self.builtin_ty(BuiltinTy::Regrole) == Some(base)
+                        {
+                            self.push_error(cast.syntax(), SemaError::StoredRegroleConstant);
+                        }
                     } else if let Some(ast::Expr::TupleExpr(tuple)) =
                         cast.expr().map(|expr| expr.unparen())
                     {

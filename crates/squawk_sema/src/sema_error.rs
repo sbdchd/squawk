@@ -397,6 +397,7 @@ pub(crate) enum NumericOverflow {
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub(crate) enum SemaError {
+    StoredRegroleConstant,
     CopyQueryRule {
         rule: Name,
     },
@@ -2325,6 +2326,7 @@ impl SemaError {
 
     pub(crate) fn kind(&self) -> DiagnosticKind {
         match *self {
+            SemaError::StoredRegroleConstant => DiagnosticKind::FeatureNotSupported,
             SemaError::CopyQueryRule { .. } => DiagnosticKind::FeatureNotSupported,
             SemaError::CopyWhereSystemColumn { .. } => DiagnosticKind::InvalidColumnReference,
             SemaError::CopyWhereGeneratedColumn { .. } => DiagnosticKind::InvalidColumnReference,
@@ -3147,6 +3149,7 @@ impl SemaError {
 
     pub(crate) fn help(&self) -> Option<&'static str> {
         match *self {
+            SemaError::StoredRegroleConstant => Some("cast a `text` value to `regrole` instead"),
             SemaError::MergeViewPartialTriggers { .. } => {
                 Some("add `instead of` triggers for every action, or for none")
             }
@@ -3480,6 +3483,9 @@ impl SemaError {
             errors,
         };
         let note = match *self {
+            SemaError::StoredRegroleConstant => Cow::Borrowed(
+                "roles are shared between databases, so stored expressions cannot depend on them",
+            ),
             SemaError::CopyQueryRule { .. } => {
                 Cow::Borrowed("`do also` rules are not supported for `copy`")
             }
@@ -4206,6 +4212,7 @@ impl fmt::Display for ErrorMessage<'_> {
     fn fmt(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {
         let n = |name| self.names.resolve(name);
         match *self.error {
+            SemaError::StoredRegroleConstant => f.write_str("`regrole` constants cannot be stored"),
             SemaError::CopyQueryRule { rule } => write!(
                 f,
                 "cannot `copy` a statement that rule `{}` rewrites",

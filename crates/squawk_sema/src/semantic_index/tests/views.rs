@@ -1312,10 +1312,79 @@ update v set a = 1;
 #[test]
 fn view_row_type_after_replace() {
     assert_snapshot!(check("
-create view v as select 1 as a;
+create view v as
+  select 1 as a;
 create table t (x v);
-create or replace view v as select 1 as a, 2 as b;
+create or replace view v as
+  select 1 as a, 2 as b;
 insert into t values (row(1, 2));
 select (x).b + 1 from t;
 "), @"no diagnostics");
+}
+
+#[test]
+fn stored_regrole_constant() {
+    assert_snapshot!(check("
+create view v as select 'pg_monitor'::regrole as r;
+create view w as select regrole 'pg_monitor' as r;
+create materialized view m as select 'pg_monitor'::pg_catalog.regrole as r;
+create table x (r regrole default 'pg_monitor'::regrole);
+create table y (r regrole check (r <> 'pg_monitor'::regrole));
+create function f() returns regrole language sql return 'pg_monitor'::regrole;
+create domain d as regrole;
+create view u as select 'pg_monitor'::d as r;
+
+create view z as select 'pg_monitor'::text::regrole as r;
+select 'pg_monitor'::regrole;
+"), @"
+    error: `regrole` constants cannot be stored
+      ╭▸ 
+    2 │ create view v as select 'pg_monitor'::regrole as r;
+      │                         ━━━━━━━━━━━━━━━━━━━━━
+      │
+      ├ note: roles are shared between databases, so stored expressions cannot depend on them
+      ╰ help: cast a `text` value to `regrole` instead
+    error: `regrole` constants cannot be stored
+      ╭▸ 
+    3 │ create view w as select regrole 'pg_monitor' as r;
+      │                         ━━━━━━━━━━━━━━━━━━━━
+      │
+      ├ note: roles are shared between databases, so stored expressions cannot depend on them
+      ╰ help: cast a `text` value to `regrole` instead
+    error: `regrole` constants cannot be stored
+      ╭▸ 
+    4 │ create materialized view m as select 'pg_monitor'::pg_catalog.regrole as r;
+      │                                      ━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━
+      │
+      ├ note: roles are shared between databases, so stored expressions cannot depend on them
+      ╰ help: cast a `text` value to `regrole` instead
+    error: `regrole` constants cannot be stored
+      ╭▸ 
+    5 │ create table x (r regrole default 'pg_monitor'::regrole);
+      │                                   ━━━━━━━━━━━━━━━━━━━━━
+      │
+      ├ note: roles are shared between databases, so stored expressions cannot depend on them
+      ╰ help: cast a `text` value to `regrole` instead
+    error: `regrole` constants cannot be stored
+      ╭▸ 
+    6 │ create table y (r regrole check (r <> 'pg_monitor'::regrole));
+      │                                       ━━━━━━━━━━━━━━━━━━━━━
+      │
+      ├ note: roles are shared between databases, so stored expressions cannot depend on them
+      ╰ help: cast a `text` value to `regrole` instead
+    error: `regrole` constants cannot be stored
+      ╭▸ 
+    7 │ create function f() returns regrole language sql return 'pg_monitor'::regrole;
+      │                                                         ━━━━━━━━━━━━━━━━━━━━━
+      │
+      ├ note: roles are shared between databases, so stored expressions cannot depend on them
+      ╰ help: cast a `text` value to `regrole` instead
+    error: `regrole` constants cannot be stored
+      ╭▸ 
+    9 │ create view u as select 'pg_monitor'::d as r;
+      │                         ━━━━━━━━━━━━━━━
+      │
+      ├ note: roles are shared between databases, so stored expressions cannot depend on them
+      ╰ help: cast a `text` value to `regrole` instead
+    ");
 }
