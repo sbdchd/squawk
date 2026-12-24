@@ -795,3 +795,28 @@ create index on t (a) include (t);
       ╰╴
     ");
 }
+
+#[test]
+fn index_system_column() {
+    assert_snapshot!(check("
+create table t (a int);
+create index on t (a) where tableoid = 1;
+create index on t ((xmin::text));
+create index on t (ctid);
+
+create index on t (a) where a = 1;
+"), @"
+    error: cannot index system columns
+      ╭▸ 
+    3 │ create index on t (a) where tableoid = 1;
+      ╰╴                            ━━━━━━━━
+    error: cannot index system columns
+      ╭▸ 
+    4 │ create index on t ((xmin::text));
+      ╰╴                    ━━━━
+    error: cannot index system columns
+      ╭▸ 
+    5 │ create index on t (ctid);
+      ╰╴                   ━━━━
+    ");
+}

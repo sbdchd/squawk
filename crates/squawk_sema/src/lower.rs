@@ -23581,6 +23581,17 @@ impl Lowerer {
             dependents.push(TypeDependentKind::expr(expr));
         }
         self.scopes.pop();
+        let system_column = self
+            .index
+            .references
+            .range_from(refs)
+            .into_iter()
+            .map(|id| &self.index.references[id])
+            .find(|reference| matches!(reference.resolution, Resolution::SystemColumn { .. }))
+            .map(|reference| reference.range);
+        if let Some(range) = system_column {
+            self.push_error_at(range, SemaError::IndexOnSystemColumn);
+        }
         let columns = self.alloc_referenced_columns(refs);
 
         if let Some(table) = table

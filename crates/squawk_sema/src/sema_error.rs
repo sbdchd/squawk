@@ -1210,6 +1210,7 @@ pub(crate) enum SemaError {
     IdentityColumnWithChildren {
         table: Name,
     },
+    IndexOnSystemColumn,
     LikeWholeRowConstraint {
         constraint: Name,
         table: Name,
@@ -2360,6 +2361,7 @@ impl SemaError {
             | SemaError::AttachReferencedPartition { .. }
             | SemaError::AttachTransitionTrigger { .. }
             | SemaError::LikeWholeRowConstraint { .. }
+            | SemaError::IndexOnSystemColumn
             | SemaError::JsonTablePathNotLiteral
             | SemaError::UnsupportedJsonEncoding
             | SemaError::OrderedSetVariadicNotAny
@@ -4954,6 +4956,7 @@ impl fmt::Display for ErrorMessage<'_> {
                 n(table),
                 n(parent)
             ),
+            SemaError::IndexOnSystemColumn => f.write_str("cannot index system columns"),
             SemaError::LikeWholeRowConstraint { constraint, table } => write!(
                 f,
                 "cannot copy constraint `{}` because it references the whole row of `{}`",
