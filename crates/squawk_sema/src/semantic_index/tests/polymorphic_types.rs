@@ -756,7 +756,9 @@ select coalesce(most_common_vals, array[1]) from pg_stats;
 
 select coalesce(most_common_vals, most_common_vals) from pg_stats;
 
-create function f(a anyarray) returns anyarray language sql as 'select coalesce(a, array[1])';
+create function f(a anyarray) returns anyarray
+  language sql
+  as 'select coalesce(a, array[1])';
 "), @"
     error: mismatched types in `coalesce`
       ╭▸ 
@@ -764,5 +766,29 @@ create function f(a anyarray) returns anyarray language sql as 'select coalesce(
       │                                   ━━━━━━━━
       │
       ╰ note: expected `anyarray`, found `int4[]`
+    ");
+}
+
+#[test]
+fn polymorphic_sql_body_operator() {
+    assert_snapshot!(check("
+create function f(anyelement) returns int
+  language sql
+  as 'select $1 + 1';
+select f('a'::text);
+
+select f(1);
+select f(1.5);
+create function g(anyarray) returns int
+  language sql
+  as 'select array_length($1 || 1, 1)';
+select g(array[1]);
+"), @"
+    error: cannot find operator `text + int4`
+      ╭▸ 
+    5 │ select f('a'::text);
+      │        ━━━━━━━━━━━━
+      │
+      ╰ note: the body of function `f` refers to it
     ");
 }

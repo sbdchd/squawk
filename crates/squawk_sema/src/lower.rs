@@ -235,6 +235,7 @@ impl Lowerer {
             record_columns: FxHashMap::default(),
             sql_record_results: FxHashMap::default(),
             sql_body_columns: vec![],
+            polymorphic_body_operators: vec![],
             view_bases: FxHashMap::default(),
             view_base_columns: FxHashMap::default(),
             insert_values: vec![],
@@ -697,6 +698,7 @@ pub(crate) struct Lowerer {
     record_columns: FxHashMap<InIrFile<SyntaxNodePtr>, RecordColumns>,
     sql_record_results: FxHashMap<FunctionId, Columns>,
     sql_body_columns: Vec<SqlBodyColumn>,
+    polymorphic_body_operators: Vec<PolymorphicBodyOperator>,
     view_bases: FxHashMap<TableId, TableId>,
     view_base_columns: FxHashMap<TableId, SmallVec<[Option<Name>; 4]>>,
     insert_values: Vec<InsertValue>,
@@ -794,6 +796,15 @@ struct CalledFunction {
 struct SubstitutedColumnsKey {
     function: FunctionId,
     substitutions: SmallVec<[Substitution; 2]>,
+}
+
+#[derive(Clone, Copy)]
+struct PolymorphicBodyOperator {
+    function: FunctionId,
+    schema: Option<Name>,
+    name: Name,
+    left: Option<ArgType>,
+    right: Option<ArgType>,
 }
 
 #[derive(Clone, Copy)]
@@ -29152,6 +29163,111 @@ impl Lowerer {
         self.add_expr_operator_ref(range, schema, &text, left, right)
     }
 
+    fn defer_polymorphic_operator(
+        &mut self,
+        schema: Option<Name>,
+        name: Name,
+        left: Option<ArgType>,
+        right: Option<ArgType>,
+    ) {
+        if !self.polymorphic_body {
+            return;
+        }
+        let Some(function) = self.function else {
+            return;
+        };
+        let types = self.types();
+        let polymorphic = [left, right]
+            .into_iter()
+            .flatten()
+            .any(|operand| matches!(operand, ArgType::Known(ty) if types.is_polymorphic(ty)));
+        if polymorphic {
+            self.polymorphic_body_operators
+                .push(PolymorphicBodyOperator {
+                    function,
+                    schema,
+                    name,
+                    left,
+                    right,
+                });
+        }
+    }
+
+    fn check_polymorphic_body_operators(
+        &mut self,
+        function: FunctionId,
+        args: &[CallArg],
+        call: &ast::CallExpr,
+    ) {
+        if !self
+            .polymorphic_body_operators
+            .iter()
+            .any(|operator| operator.function == function)
+        {
+            return;
+        }
+        let substitutions = self
+            .types()
+            .substitutions(&self.index.functions[function], args);
+        if substitutions.is_empty() {
+            return;
+        }
+        let substitute = |operand: Option<ArgType>| match operand {
+            Some(ArgType::Known(ty)) => {
+                let ty = substitutions
+                    .iter()
+                    .find(|substitution| substitution.param == ty)
+                    .map_or(ty, |substitution| substitution.ty);
+                Some(ArgType::Known(ty))
+            }
+            operand => operand,
+        };
+        let missing = self
+            .polymorphic_body_operators
+            .iter()
+            .filter(|operator| operator.function == function)
+            .map(|operator| PolymorphicBodyOperator {
+                left: substitute(operator.left),
+                right: substitute(operator.right),
+                ..*operator
+            })
+            .find(|operator| {
+                [operator.left, operator.right]
+                    .into_iter()
+                    .flatten()
+                    .all(|operand| match operand {
+                        ArgType::Known(ty) => !self.types().is_pseudo(ty),
+                        ArgType::UnknownLiteral | ArgType::Untyped => true,
+                    })
+                    && self.find_operator(
+                        operator.schema,
+                        operator.name,
+                        operator.left,
+                        operator.right,
+                    ) == Resolution::Unresolved
+            });
+        let Some(operator) = missing else {
+            return;
+        };
+        let Some(right) = operator.right.and_then(|right| self.operand_name(right)) else {
+            return;
+        };
+        let left = match operator.left {
+            Some(left) => match self.operand_name(left) {
+                Some(left) => Some(left),
+                None => return,
+            },
+            None => None,
+        };
+        let error = SemaError::PolymorphicBodyOperator {
+            function: self.index.functions[function].name,
+            name: operator.name,
+            left,
+            right,
+        };
+        self.push_error(call.syntax(), error);
+    }
+
     fn add_expr_operator_ref(
         &mut self,
         range: TextRange,
@@ -29161,6 +29277,7 @@ impl Lowerer {
         right: Option<ArgType>,
     ) -> LoweredOperator {
         let name = self.intern(text);
+        self.defer_polymorphic_operator(schema, name, left, right);
         let resolution = match self.resolve_operator_with_schema(schema, name, left, right) {
             Ok(resolution) => resolution,
             Err(error) => {
@@ -34964,6 +35081,7 @@ impl Lowerer {
             && is_executed_select_target(call)
         {
             self.check_sql_body_columns(function, call);
+            self.check_polymorphic_body_operators(function, &args, call);
         }
         if let Some(function) = function
             && self.is_sequence_fn(function)

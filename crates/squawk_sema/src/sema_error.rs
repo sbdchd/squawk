@@ -1391,6 +1391,12 @@ pub(crate) enum SemaError {
         table: Name,
         column: Name,
     },
+    PolymorphicBodyOperator {
+        function: Name,
+        name: Name,
+        left: Option<OperandName>,
+        right: OperandName,
+    },
     UniqueMissingPartitionColumn {
         kind: UniqueKind,
         table: Name,
@@ -2508,6 +2514,7 @@ impl SemaError {
         match *self {
             SemaError::DependentPrivileges { .. } => DiagnosticKind::DependentObjectsStillExist,
             SemaError::SqlBodyMissingColumn { .. } => DiagnosticKind::UnresolvedColumn,
+            SemaError::PolymorphicBodyOperator { .. } => DiagnosticKind::UnresolvedOperator,
             SemaError::CastDependents { .. } => DiagnosticKind::DependentObjectsStillExist,
             SemaError::DropAttributeWithDependents { .. } => {
                 DiagnosticKind::DependentObjectsStillExist
@@ -3740,7 +3747,8 @@ impl SemaError {
             errors,
         };
         let note = match *self {
-            SemaError::SqlBodyMissingColumn { function, .. } => Cow::Owned(format!(
+            SemaError::SqlBodyMissingColumn { function, .. }
+            | SemaError::PolymorphicBodyOperator { function, .. } => Cow::Owned(format!(
                 "the body of function `{}` refers to it",
                 names.resolve(function)
             )),
@@ -5310,6 +5318,15 @@ impl fmt::Display for ErrorMessage<'_> {
                 self.ty(from),
                 self.ty(to)
             ),
+            SemaError::PolymorphicBodyOperator {
+                name, left, right, ..
+            } => {
+                f.write_str("cannot find operator `")?;
+                if let Some(left) = left {
+                    write!(f, "{} ", self.operand(left))?;
+                }
+                write!(f, "{} {}`", n(name), self.operand(right))
+            }
             SemaError::SqlBodyMissingColumn { table, column, .. } => write!(
                 f,
                 "cannot find column `{}` in table `{}`",
