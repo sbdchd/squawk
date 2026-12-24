@@ -17727,13 +17727,40 @@ impl Lowerer {
         options: Option<&ast::FuncOptionList>,
         body: Option<&ast::RoutineBody>,
     ) {
-        let has_language = options.is_some_and(|options| {
-            options
-                .options()
-                .any(|option| matches!(option, ast::FuncOption::LanguageFuncOption(_)))
+        let language = options.and_then(|options| {
+            options.options().find_map(|option| match option {
+                ast::FuncOption::LanguageFuncOption(language) => Some(language),
+                ast::FuncOption::AsFuncOption(_)
+                | ast::FuncOption::CalledOnNullInputFuncOption(_)
+                | ast::FuncOption::CostFuncOption(_)
+                | ast::FuncOption::LeakproofFuncOption(_)
+                | ast::FuncOption::NotLeakproofFuncOption(_)
+                | ast::FuncOption::ParallelFuncOption(_)
+                | ast::FuncOption::ResetFuncOption(_)
+                | ast::FuncOption::ReturnsNullOnNullInputFuncOption(_)
+                | ast::FuncOption::RowsFuncOption(_)
+                | ast::FuncOption::SecurityDefinerFuncOption(_)
+                | ast::FuncOption::SecurityInvokerFuncOption(_)
+                | ast::FuncOption::SetFuncOption(_)
+                | ast::FuncOption::StrictFuncOption(_)
+                | ast::FuncOption::SupportFuncOption(_)
+                | ast::FuncOption::TransformFuncOption(_)
+                | ast::FuncOption::VolatilityFuncOption(_)
+                | ast::FuncOption::WindowFuncOption(_) => None,
+            })
         });
-        if !has_language && body.is_none() {
-            self.push_error(path.syntax(), SemaError::MissingLanguage { kind });
+        match (language, body) {
+            (None, None) => {
+                self.push_error(path.syntax(), SemaError::MissingLanguage { kind });
+            }
+            (Some(language), Some(_))
+                if language
+                    .language_name()
+                    .is_some_and(|name| !name.name.eq_ignore_ascii_case("sql")) =>
+            {
+                self.push_error(language.syntax(), SemaError::InlineBodyLanguage);
+            }
+            (Some(_), _) | (None, Some(_)) => {}
         }
     }
 

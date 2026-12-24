@@ -1258,6 +1258,7 @@ pub(crate) enum SemaError {
     MissingLanguage {
         kind: RoutineKind,
     },
+    InlineBodyLanguage,
     OutParamResultType {
         name: Name,
         expected: TyName,
@@ -2746,7 +2747,8 @@ impl SemaError {
             SemaError::ComparisonTypeMismatch { .. } => DiagnosticKind::TypeMismatch,
             SemaError::TriggerFunctionArgs { .. }
             | SemaError::MissingReturnType
-            | SemaError::MissingLanguage { .. } => DiagnosticKind::InvalidFunctionDefinition,
+            | SemaError::MissingLanguage { .. }
+            | SemaError::InlineBodyLanguage => DiagnosticKind::InvalidFunctionDefinition,
             SemaError::TriggerReturnType { .. } | SemaError::OutParamResultType { .. } => {
                 DiagnosticKind::WrongReturnType
             }
@@ -3388,6 +3390,9 @@ impl SemaError {
             SemaError::MissingLanguage { .. } => {
                 Some("add a `language` clause, like `language sql`")
             }
+            SemaError::InlineBodyLanguage => {
+                Some("use `language sql`, or write the body as a string with `as`")
+            }
             SemaError::WholeRowConflictTarget => Some("list the columns of a unique index instead"),
             SemaError::MissingConflictTarget { key: None, .. } => {
                 Some("specify a conflict target, like `on conflict (column_name)`")
@@ -3559,6 +3564,9 @@ impl SemaError {
         match *self {
             SemaError::CannotChangeDatabase => Some("cannot change the current database"),
             SemaError::MissingReturnType => Some("function is missing a return type"),
+            SemaError::InlineBodyLanguage => {
+                Some("inline SQL bodies are only valid for `language sql`")
+            }
             SemaError::TriggerFunctionArgs {
                 kind: TriggerFunctionKind::Trigger,
             } => Some("trigger functions cannot have declared arguments"),
@@ -4507,6 +4515,7 @@ impl fmt::Display for ErrorMessage<'_> {
             ),
             SemaError::CannotChangeDatabase
             | SemaError::MissingReturnType
+            | SemaError::InlineBodyLanguage
             | SemaError::TriggerFunctionArgs { .. }
             | SemaError::PositionalAfterNamed
             | SemaError::RenameSelectRule

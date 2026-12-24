@@ -2413,3 +2413,37 @@ create procedure q()
       ╰ help: add a `language` clause, like `language sql`
     ");
 }
+
+#[test]
+fn inline_body_language() {
+    assert_snapshot!(check("
+create function f() returns int
+  language plpgsql
+  return 1;
+create procedure p()
+  language plpgsql
+  begin atomic
+    select 1;
+  end;
+
+create function g() returns int
+  language sql
+  return 1;
+create function h() returns int
+  language plpgsql
+  as 'begin return 1; end';
+"), @"
+    error: inline SQL bodies are only valid for `language sql`
+      ╭▸ 
+    3 │   language plpgsql
+      │   ━━━━━━━━━━━━━━━━
+      │
+      ╰ help: use `language sql`, or write the body as a string with `as`
+    error: inline SQL bodies are only valid for `language sql`
+      ╭▸ 
+    6 │   language plpgsql
+      │   ━━━━━━━━━━━━━━━━
+      │
+      ╰ help: use `language sql`, or write the body as a string with `as`
+    ");
+}
