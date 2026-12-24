@@ -2048,7 +2048,10 @@ create domain d as int;
 create table t (a text default (1::d)::text);
 drop domain d;
 create domain e as int;
-create table u (a int, b int generated always as ((a::e)::int) stored);
+create table u (
+  a int,
+  b int generated always as ((a::e)::int) stored
+);
 drop domain e;
 
 drop domain d cascade;
@@ -2064,13 +2067,50 @@ insert into t default values;
     4 │ drop domain d cascade;
       ╰╴              +++++++
     error: cannot drop type `e` because other objects depend on it
+       ╭▸ 
+    10 │ drop domain e;
+       │             ━
+       ╰╴
+    help: use `cascade` to drop the dependent objects too
+       ╭╴
+    10 │ drop domain e cascade;
+       ╰╴              +++++++
+    ");
+}
+
+#[test]
+fn drop_function_stored_expression_dependents() {
+    assert_snapshot!(check("
+create function f(int) returns int language sql immutable return $1;
+create domain y as int default f(1);
+drop function f(int);
+create function g(int) returns int language sql immutable return $1;
+create domain z as int;
+alter domain z set default g(1);
+drop function g(int);
+
+alter domain z drop default;
+drop function g(int);
+drop function f(int) cascade;
+create table t (a y);
+"), @"
+    error: cannot drop function `f` because other objects depend on it
       ╭▸ 
-    7 │ drop domain e;
-      │             ━
+    4 │ drop function f(int);
+      │               ━
       ╰╴
     help: use `cascade` to drop the dependent objects too
       ╭╴
-    7 │ drop domain e cascade;
-      ╰╴              +++++++
+    4 │ drop function f(int) cascade;
+      ╰╴                     +++++++
+    error: cannot drop function `g` because other objects depend on it
+      ╭▸ 
+    8 │ drop function g(int);
+      │               ━
+      ╰╴
+    help: use `cascade` to drop the dependent objects too
+      ╭╴
+    8 │ drop function g(int) cascade;
+      ╰╴                     +++++++
     ");
 }

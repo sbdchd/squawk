@@ -241,6 +241,7 @@ impl Lowerer {
             index_key_classes: FxHashMap::default(),
             whole_row_checks: FxHashSet::default(),
             whole_row_indexes: FxHashSet::default(),
+            domain_defaults: FxHashSet::default(),
             inherited_keys_known: FxHashSet::default(),
             unpopulated_views: FxHashSet::default(),
             rule_details: FxHashMap::default(),
@@ -699,6 +700,7 @@ pub(crate) struct Lowerer {
     index_key_classes: FxHashMap<IndexId, SmallVec<[Option<OperatorClassId>; 2]>>,
     whole_row_checks: FxHashSet<ConstraintId>,
     whole_row_indexes: FxHashSet<IndexId>,
+    domain_defaults: FxHashSet<TypeId>,
     inherited_keys_known: FxHashSet<TableId>,
     unpopulated_views: FxHashSet<TableId>,
     rule_details: FxHashMap<RuleId, RuleDetails>,
@@ -2148,6 +2150,7 @@ impl Lowerer {
                                     || !self.dependents(Object::Function(function)).is_empty()
                             }
                             Object::ColumnExpr(_)
+                            | Object::DomainDefault(_)
                             | Object::OperatorFamilyMember(_)
                             | Object::Table(_)
                             | Object::Trigger(_)
@@ -4385,6 +4388,9 @@ impl Lowerer {
             }
             Object::Publication(publication) => self.drop_publication(publication),
             Object::ColumnExpr(id) => self.drop_column_expr(id),
+            Object::DomainDefault(domain) => {
+                self.domain_defaults.remove(&domain);
+            }
             Object::OperatorFamilyMember(member) => self.drop_operator_family_member(member),
         }
     }
@@ -4417,6 +4423,7 @@ impl Lowerer {
             Object::Language(language) => self.drop_language(language),
             Object::Function(_)
             | Object::ColumnExpr(_)
+            | Object::DomainDefault(_)
             | Object::OperatorFamilyMember(_)
             | Object::Table(_)
             | Object::Type(_)
@@ -4786,6 +4793,9 @@ impl Lowerer {
                 .column_exprs
                 .column_of(id)
                 .is_none_or(|key| self.dropped.tables.contains(&key.table)),
+            Object::DomainDefault(domain) => {
+                self.dropped.types.contains(&domain) || !self.domain_defaults.contains(&domain)
+            }
             Object::OperatorFamilyMember(member) => {
                 self.dropped.operator_family_members.contains(&member)
                     || match self.index.operator_family_members[member].owner {
@@ -4957,7 +4967,8 @@ impl Lowerer {
                 ConstraintOwner::Domain(_) => None,
             },
             Object::ColumnExpr(id) => self.column_exprs.column_of(id).map(|key| key.table),
-            Object::Function(_)
+            Object::DomainDefault(_)
+            | Object::Function(_)
             | Object::OperatorFamilyMember(_)
             | Object::Type(_)
             | Object::EventTrigger(_)
@@ -10885,6 +10896,7 @@ impl Lowerer {
             | Object::Language(_)
             | Object::ForeignDataWrapper(_)
             | Object::ColumnExpr(_)
+            | Object::DomainDefault(_)
             | Object::OperatorFamilyMember(_)
             | Object::Schema(_)
             | Object::Server(_)
@@ -14166,6 +14178,7 @@ impl Lowerer {
             Object::Statistics(_) => true,
             Object::Function(_)
             | Object::ColumnExpr(_)
+            | Object::DomainDefault(_)
             | Object::OperatorFamilyMember(_)
             | Object::Table(_)
             | Object::Type(_)
@@ -14217,6 +14230,7 @@ impl Lowerer {
                 self.index.statistics[statistics].name,
             ),
             Object::ColumnExpr(_)
+            | Object::DomainDefault(_)
             | Object::OperatorFamilyMember(_)
             | Object::Type(_)
             | Object::EventTrigger(_)
@@ -16386,7 +16400,7 @@ impl Lowerer {
             }
             Some(ast::AlterDomainAction::SetDefault(set_default)) => {
                 if let Some(expr) = set_default.expr() {
-                    self.lower_expr_in(ExprContext::Default, &expr);
+                    self.lower_domain_default(domain, &expr);
                 }
             }
             Some(ast::AlterDomainAction::SetNotNull(_)) => {
@@ -16412,7 +16426,40 @@ impl Lowerer {
                 self.set_type_schema(domain, &set_schema);
             }
             Some(ast::AlterDomainAction::OwnerTo(owner_to)) => self.lower_owner_to(&owner_to),
-            Some(ast::AlterDomainAction::DropDefault(_)) | None => {}
+            Some(ast::AlterDomainAction::DropDefault(_)) => {
+                if let Some(domain) = domain {
+                    self.clear_domain_default(domain);
+                }
+            }
+            None => {}
+        }
+    }
+
+    fn lower_domain_default(&mut self, domain: Option<TypeId>, expr: &ast::Expr) {
+        let refs = self.index.references.next_idx();
+        self.lower_in_catalog(|this| this.lower_expr_in(ExprContext::Default, expr));
+        let Some(domain) = domain else {
+            return;
+        };
+        self.clear_domain_default(domain);
+        self.domain_defaults.insert(domain);
+        for reference in self.index.references.range_from(refs) {
+            if let Some(referenced) = self.referenced_object(reference) {
+                self.dependencies
+                    .add_dependency(Object::DomainDefault(domain), referenced);
+            }
+        }
+    }
+
+    fn clear_domain_default(&mut self, domain: TypeId) {
+        self.domain_defaults.remove(&domain);
+        let referenced: SmallVec<[Object; 4]> = self
+            .dependencies
+            .referenced_by(Object::DomainDefault(domain))
+            .collect();
+        for object in referenced {
+            self.dependencies
+                .remove_dependency(Object::DomainDefault(domain), object);
         }
     }
 
@@ -16432,7 +16479,9 @@ impl Lowerer {
                 return;
             }
             ast::Constraint::DefaultConstraint(default) => {
-                self.lower_default_constraint(None, None, default);
+                if let Some(expr) = default.expr() {
+                    self.lower_domain_default(domain, &expr);
+                }
                 return;
             }
             ast::Constraint::NullConstraint(_) => return,

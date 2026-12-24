@@ -18,6 +18,7 @@ use crate::semantic_index::IndexData;
 pub(crate) enum Object {
     Function(FunctionId),
     ColumnExpr(ColumnExprId),
+    DomainDefault(TypeId),
     OperatorFamilyMember(OperatorFamilyMemberId),
     Table(TableId),
     Type(TypeId),
@@ -238,6 +239,7 @@ impl Object {
             Object::Server(id) => Some(Item::Server(id)),
             Object::Publication(id) => Some(Item::Publication(id)),
             Object::ColumnExpr(_)
+            | Object::DomainDefault(_)
             | Object::OperatorFamilyMember(_)
             | Object::Cast(_)
             | Object::Transform(_) => None,
@@ -270,6 +272,7 @@ pub(crate) fn set_object_schema(index: &mut IndexData, object: Object, schema: N
         | Object::Language(_)
         | Object::ForeignDataWrapper(_)
         | Object::ColumnExpr(_)
+        | Object::DomainDefault(_)
         | Object::OperatorFamilyMember(_)
         | Object::Schema(_)
         | Object::Server(_)
