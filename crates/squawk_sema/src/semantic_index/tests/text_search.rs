@@ -196,3 +196,34 @@ drop text search configuration c;
       ╰╴                               ━
     ");
 }
+
+#[test]
+fn text_search_configuration_options() {
+    assert_snapshot!(check(r#"
+create text search configuration c (
+  parser = "default",
+  copy = simple
+);
+create text search configuration d (
+  nope = 1,
+  copy = simple
+);
+
+create text search configuration e (
+  parser = "default"
+);
+create text search configuration f (
+  copy = simple,
+  copy = english
+);
+"#), @"
+    error: cannot specify both `parser` and `copy`
+      ╭▸ 
+    4 │   copy = simple
+      ╰╴  ━━━━━━━━━━━━━
+    error: unknown text search configuration parameter `nope`
+      ╭▸ 
+    7 │   nope = 1,
+      ╰╴  ━━━━
+    ");
+}

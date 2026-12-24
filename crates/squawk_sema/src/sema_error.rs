@@ -1265,6 +1265,11 @@ pub(crate) enum SemaError {
     MissingReturnType,
     PublicationDropColumnList,
     PublicationDropWhere,
+    TextSearchParserAndCopy,
+    UnknownTextSearchParameter {
+        kind: TextSearchKind,
+        name: Name,
+    },
     AllTablesPublicationMembers {
         publication: Name,
     },
@@ -2650,9 +2655,10 @@ impl SemaError {
             SemaError::ArrayTypeDrop { .. } => DiagnosticKind::DependentObjectsStillExist,
             SemaError::ArrayTypeAlter { .. } => DiagnosticKind::WrongTypeKind,
             SemaError::TypeInUse { .. } => DiagnosticKind::FeatureNotSupported,
-            SemaError::PublicationDropColumnList | SemaError::PublicationDropWhere => {
-                DiagnosticKind::InvalidArgument
-            }
+            SemaError::PublicationDropColumnList
+            | SemaError::PublicationDropWhere
+            | SemaError::TextSearchParserAndCopy
+            | SemaError::UnknownTextSearchParameter { .. } => DiagnosticKind::InvalidArgument,
             SemaError::AllTablesPublicationMembers { .. }
             | SemaError::UnloggedPublishedTable { .. }
             | SemaError::SetAllTablesOnNonEmptyPublication { .. }
@@ -3822,6 +3828,7 @@ impl SemaError {
             SemaError::PublicationDropWhere => {
                 Some("cannot specify a `where` clause when dropping a table from a publication")
             }
+            SemaError::TextSearchParserAndCopy => Some("cannot specify both `parser` and `copy`"),
             SemaError::InlineBodyLanguage => {
                 Some("inline SQL bodies are only valid for `language sql`")
             }
@@ -4785,6 +4792,9 @@ impl fmt::Display for ErrorMessage<'_> {
                 n(table),
                 n(publication)
             ),
+            SemaError::UnknownTextSearchParameter { kind, name } => {
+                write!(f, "unknown {kind} parameter `{}`", n(name))
+            }
             SemaError::AllTablesPublicationMembers { publication } => write!(
                 f,
                 "cannot change the tables of publication `{}` because it is defined `for all tables`",
@@ -4891,6 +4901,7 @@ impl fmt::Display for ErrorMessage<'_> {
             | SemaError::MissingReturnType
             | SemaError::PublicationDropColumnList
             | SemaError::PublicationDropWhere
+            | SemaError::TextSearchParserAndCopy
             | SemaError::InlineBodyLanguage
             | SemaError::TriggerFunctionArgs { .. }
             | SemaError::PositionalAfterNamed

@@ -8991,6 +8991,8 @@ impl Lowerer {
         &mut self,
         create_configuration: &ast::CreateTextSearchConfiguration,
     ) {
+        let mut has_parser = false;
+        let mut copy = None;
         for option in create_configuration
             .attribute_list()
             .iter()
@@ -8999,15 +9001,31 @@ impl Lowerer {
             let Some(name) = option.name() else {
                 continue;
             };
-            let name = name.text();
-            let kind = match name.as_ref() {
-                "parser" => TextSearchKind::Parser,
-                "copy" => TextSearchKind::Configuration,
-                _ => continue,
+            let text = name.text();
+            let kind = match text.as_ref() {
+                "parser" => {
+                    has_parser = true;
+                    TextSearchKind::Parser
+                }
+                "copy" => {
+                    copy = Some(option.clone());
+                    TextSearchKind::Configuration
+                }
+                _ => {
+                    let error = SemaError::UnknownTextSearchParameter {
+                        kind: TextSearchKind::Configuration,
+                        name: self.intern(&text),
+                    };
+                    self.push_error(name.syntax(), error);
+                    continue;
+                }
             };
             if let Some(path) = attribute_path(&option) {
                 self.lower_text_search_ref(kind, &path, IfMissing::Error);
             }
+        }
+        if has_parser && let Some(copy) = copy {
+            self.push_error(copy.syntax(), SemaError::TextSearchParserAndCopy);
         }
         if let Some(path) = create_configuration
             .text_search_configuration()
