@@ -5577,6 +5577,16 @@ impl Lowerer {
         }
     }
 
+    fn is_loose_family_member(&self, object: Object) -> bool {
+        let Object::OperatorFamilyMember(member) = object else {
+            return false;
+        };
+        matches!(
+            self.index.operator_family_members[member].owner,
+            MemberOwner::Family(_)
+        )
+    }
+
     fn drop_operator(&mut self, operator: OperatorId) {
         if self.dropped.operators.insert(operator) {
             self.txn.on_rollback(Undo::DropOperator(operator));
@@ -11657,9 +11667,16 @@ impl Lowerer {
             if left == Operand::Unknown || right == Operand::Unknown {
                 continue;
             }
+            let dependents = self.dependents(Object::Operator(id));
             if cascade {
                 self.drop_operator_with_dependents(id);
-            } else if self.dependents(Object::Operator(id)).is_empty() {
+            } else if dependents
+                .iter()
+                .all(|dependent| self.is_loose_family_member(*dependent))
+            {
+                for dependent in dependents {
+                    self.drop_object(dependent);
+                }
                 self.drop_operator(id);
             } else {
                 self.push_error(

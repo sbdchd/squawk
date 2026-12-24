@@ -1996,3 +1996,29 @@ drop table u;
        ╰╴             +++++++
     ");
 }
+
+#[test]
+fn drop_operator_added_to_family() {
+    assert_snapshot!(check("
+create function lt(int, int) returns bool language sql immutable return true;
+create operator <<< (leftarg = int, rightarg = int, function = lt);
+create operator family fam using btree;
+alter operator family fam using btree add operator 1 <<< (int, int);
+drop operator <<< (int, int);
+create operator <<< (leftarg = int, rightarg = int, function = lt);
+create operator class oc for type int using btree as
+  operator 1 <<<, operator 2 <=, operator 3 =, operator 4 >=, operator 5 >,
+  function 1 btint4cmp(int, int);
+drop operator <<< (int, int);
+"), @"
+    error: cannot drop operator `<<<` because other objects depend on it
+       ╭▸ 
+    11 │ drop operator <<< (int, int);
+       │               ━━━
+       ╰╴
+    help: use `cascade` to drop the dependent objects too
+       ╭╴
+    11 │ drop operator <<< (int, int) cascade;
+       ╰╴                             +++++++
+    ");
+}
