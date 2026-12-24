@@ -793,6 +793,12 @@ struct SubstitutedColumnsKey {
     substitutions: SmallVec<[Substitution; 2]>,
 }
 
+struct ChangedDefaultType {
+    param: ParamId,
+    from: Ty,
+    to: Ty,
+}
+
 #[derive(Clone, Copy)]
 struct TableGrant {
     table: TableId,
@@ -38507,7 +38513,39 @@ impl Lowerer {
             );
             return false;
         }
+        if let Some(changed) = self.changed_default_type(old_params, new.params) {
+            let error = SemaError::ReplaceFunctionDefaultType {
+                function,
+                from: self.index.ty_name(changed.from),
+                to: self.index.ty_name(changed.to),
+            };
+            self.push_error_ptr(self.index.params[changed.param].ptr, error);
+            return false;
+        }
         true
+    }
+
+    fn changed_default_type(
+        &self,
+        old_params: IdxRange<Param>,
+        new_params: IdxRange<Param>,
+    ) -> Option<ChangedDefaultType> {
+        self.input_params(old_params)
+            .zip(self.input_params(new_params))
+            .find_map(|(old, param)| {
+                let old = &self.index.params[old];
+                let new = &self.index.params[param];
+                if old.has_default
+                    && let Some(param_ty) = new.ty
+                    && self.types().is_polymorphic(param_ty)
+                    && let Some(from) = old.default_ty
+                    && let Some(to) = new.default_ty
+                    && from != to
+                {
+                    return Some(ChangedDefaultType { param, from, to });
+                }
+                None
+            })
     }
 
     fn same_row_type(&self, old: Option<Columns>, new: Option<Columns>) -> bool {

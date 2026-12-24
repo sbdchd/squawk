@@ -2447,3 +2447,35 @@ create function h() returns int
       ╰ help: use `language sql`, or write the body as a string with `as`
     ");
 }
+
+#[test]
+fn replace_function_default_type() {
+    assert_snapshot!(check("
+create function f(x anyelement default 1) returns int
+  language sql
+  as 'select 1';
+create or replace function f(x anyelement default 1.5) returns int
+  language sql
+  as 'select 1';
+
+create function g(x anyelement default 1) returns int
+  language sql
+  as 'select 1';
+create or replace function g(x anyelement default 2) returns int
+  language sql
+  as 'select 1';
+create function h(x numeric default 1) returns int
+  language sql
+  as 'select 1';
+create or replace function h(x numeric default 1.5) returns int
+  language sql
+  as 'select 1';
+"), @"
+    error: cannot change the type of a parameter default of function `f` from `int4` to `numeric`
+      ╭▸ 
+    5 │ create or replace function f(x anyelement default 1.5) returns int
+      │                              ━━━━━━━━━━━━━━━━━━━━━━━━
+      │
+      ╰ help: drop the existing function first, then create it again
+    ");
+}

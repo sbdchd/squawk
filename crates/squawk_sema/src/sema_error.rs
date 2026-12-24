@@ -1371,6 +1371,11 @@ pub(crate) enum SemaError {
     ReplaceFunctionRemovesDefaults {
         function: Name,
     },
+    ReplaceFunctionDefaultType {
+        function: Name,
+        from: TyName,
+        to: TyName,
+    },
     UniqueMissingPartitionColumn {
         kind: UniqueKind,
         table: Name,
@@ -2537,7 +2542,8 @@ impl SemaError {
             SemaError::ReplaceFunctionReturnType { .. }
             | SemaError::ReplaceFunctionRowType { .. }
             | SemaError::ReplaceFunctionParamName { .. }
-            | SemaError::ReplaceFunctionRemovesDefaults { .. } => {
+            | SemaError::ReplaceFunctionRemovesDefaults { .. }
+            | SemaError::ReplaceFunctionDefaultType { .. } => {
                 DiagnosticKind::IncompatibleReplacement
             }
             SemaError::UniqueMissingPartitionColumn { .. }
@@ -3518,7 +3524,8 @@ impl SemaError {
             SemaError::ReplaceFunctionReturnType { .. }
             | SemaError::ReplaceFunctionRowType { .. }
             | SemaError::ReplaceFunctionParamName { .. }
-            | SemaError::ReplaceFunctionRemovesDefaults { .. } => {
+            | SemaError::ReplaceFunctionRemovesDefaults { .. }
+            | SemaError::ReplaceFunctionDefaultType { .. } => {
                 Some("drop the existing function first, then create it again")
             }
             SemaError::ViewColumnRenamed { rename: None, .. } => {
@@ -5211,6 +5218,13 @@ impl fmt::Display for ErrorMessage<'_> {
                 "cannot rename input parameter `{}` of function `{}`",
                 n(name),
                 n(function)
+            ),
+            SemaError::ReplaceFunctionDefaultType { function, from, to } => write!(
+                f,
+                "cannot change the type of a parameter default of function `{}` from `{}` to `{}`",
+                n(function),
+                self.ty(from),
+                self.ty(to)
             ),
             SemaError::ReplaceFunctionRemovesDefaults { function } => write!(
                 f,
