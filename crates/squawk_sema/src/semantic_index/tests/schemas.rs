@@ -420,3 +420,21 @@ alter table t set schema s;
       ╰╴                         ━━━━━━
     ");
 }
+
+#[test]
+fn set_schema_index_name_conflict() {
+    assert_snapshot!(check("
+create table t (a int primary key);
+create schema s;
+create table s.t_pkey (a int);
+alter table t set schema s;
+
+create table u (a int primary key);
+alter table u set schema s;
+"), @"
+    error: relation `t_pkey` already exists in schema `s`
+      ╭▸ 
+    5 │ alter table t set schema s;
+      ╰╴                         ━
+    ");
+}

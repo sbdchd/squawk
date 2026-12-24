@@ -2668,6 +2668,19 @@ impl Lowerer {
             self.push_error(schema_ref.syntax(), error);
             return;
         }
+        for index in self.index.indexes.on_table(table) {
+            let name = self.index.indexes[index].name;
+            if self.dropped.indexes.contains(&index) || !self.relation_exists(schema, name) {
+                continue;
+            }
+            let error = SemaError::DuplicateInSchema {
+                object: ObjectKind::Relation,
+                name,
+                schema,
+            };
+            self.push_error(schema_ref.syntax(), error);
+            return;
+        }
         for sequence in self.index.tables.owned_sequences(table) {
             if !self.dropped.tables.contains(&sequence)
                 && self.report_relation_name_taken(
