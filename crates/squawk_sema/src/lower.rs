@@ -248,6 +248,7 @@ impl Lowerer {
             wrapper_handlers: FxHashMap::default(),
             user_mappings: vec![],
             default_read_only: false,
+            function_cursors: FxHashSet::default(),
             stmt_kind: StmtKind::Utility,
             view_bases: FxHashMap::default(),
             view_base_columns: FxHashMap::default(),
@@ -718,6 +719,7 @@ pub(crate) struct Lowerer {
     wrapper_handlers: FxHashMap<ForeignDataWrapperId, bool>,
     user_mappings: Vec<UserMapping>,
     default_read_only: bool,
+    function_cursors: FxHashSet<Name>,
     stmt_kind: StmtKind,
     view_bases: FxHashMap<TableId, TableId>,
     view_base_columns: FxHashMap<TableId, SmallVec<[Option<Name>; 4]>>,
@@ -6577,11 +6579,16 @@ impl Lowerer {
     fn lower_cursor_ref(&mut self, cursor_ref: &ast::CursorRef) -> Option<CursorId> {
         let name = self.intern(&cursor_ref.text());
         let cursor = self.cursors.get(&name).copied();
+        let missing = if self.function_cursors.contains(&name) {
+            Resolution::Unknown
+        } else {
+            Resolution::Unresolved
+        };
         self.add_ref(
             name,
             ReferenceKind::Cursor,
             cursor_ref.syntax(),
-            cursor.map_or(Resolution::Unresolved, Resolution::Cursor),
+            cursor.map_or(missing, Resolution::Cursor),
         );
         cursor
     }
@@ -19325,6 +19332,33 @@ impl Lowerer {
                     table,
                     column: name,
                 });
+            }
+        }
+    }
+
+    fn record_function_cursors(&mut self, function: FunctionId, call: &ast::CallExpr) {
+        let Some(refcursor) = self.builtin_ty(BuiltinTy::Refcursor) else {
+            return;
+        };
+        let params = self.index.functions[function].params;
+        for (position, arg) in call
+            .arg_list()
+            .into_iter()
+            .flat_map(|list| list.args())
+            .enumerate()
+        {
+            let is_refcursor = self
+                .input_params(params)
+                .nth(position)
+                .is_some_and(|param| self.index.params[param].ty == Some(refcursor));
+            if is_refcursor
+                && let Some(name) = arg
+                    .expr()
+                    .and_then(|expr| expr.as_literal())
+                    .and_then(|literal| literal.string_value())
+            {
+                let name = self.intern(&name);
+                self.function_cursors.insert(name);
             }
         }
     }
@@ -36665,6 +36699,11 @@ impl Lowerer {
             && is_executed_select_target(call)
         {
             self.pending_set_config.push(call.clone());
+        }
+        if self.function.is_none()
+            && let Some(function) = function
+        {
+            self.record_function_cursors(function, call);
         }
         if let Some(function) = function
             && is_executed_select_target(call)

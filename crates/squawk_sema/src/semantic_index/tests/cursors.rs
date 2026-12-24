@@ -52,3 +52,22 @@ fetch f;
        ╰╴      ━
     ");
 }
+
+#[test]
+fn cursor_opened_by_function() {
+    assert_snapshot!(check("
+create function f(refcursor) returns refcursor
+  language plpgsql
+  as $$ begin open $1 for select 1; return $1; end $$;
+select f('cx');
+fetch all from cx;
+close cx;
+
+fetch all from nope;
+"), @"
+    error: cannot find cursor `nope`
+      ╭▸ 
+    9 │ fetch all from nope;
+      ╰╴               ━━━━
+    ");
+}
