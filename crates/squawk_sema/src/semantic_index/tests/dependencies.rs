@@ -2307,7 +2307,8 @@ drop type e;
 fn drop_referenced_partition() {
     assert_snapshot!(check("
 create table t (a int primary key) partition by list (a);
-create table t1 partition of t default;
+create table t1
+  partition of t default;
 create table u (b int references t);
 drop table t1;
 
@@ -2316,12 +2317,37 @@ drop table t1;
 "), @"
     error: cannot drop table `t1` because other objects depend on it
       ╭▸ 
-    5 │ drop table t1;
+    6 │ drop table t1;
       │            ━━
       ╰╴
     help: use `cascade` to drop the dependent objects too
       ╭╴
-    5 │ drop table t1 cascade;
+    6 │ drop table t1 cascade;
       ╰╴              +++++++
+    ");
+}
+
+#[test]
+fn drop_attribute_dependents() {
+    assert_snapshot!(check("
+create type c as (x int, y int);
+create view v as select (null::c).x as a;
+alter type c drop attribute x;
+
+alter type c drop attribute y;
+alter type c drop attribute x cascade;
+select * from v;
+"), @"
+    error: cannot drop attribute `c.x` because other objects depend on it
+      ╭▸ 
+    4 │ alter type c drop attribute x;
+      │                             ━
+      │
+      ├ note: view `v` depends on attribute `x`
+      ╰ help: use `drop attribute ... cascade` to drop the dependent objects too
+    error: cannot find relation `v`
+      ╭▸ 
+    8 │ select * from v;
+      ╰╴              ━
     ");
 }

@@ -399,6 +399,11 @@ pub(crate) enum NumericOverflow {
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub(crate) enum SemaError {
+    DropAttributeWithDependents {
+        attribute: Name,
+        ty: Name,
+        dependent: ColumnDependent,
+    },
     ExtensionMemberDrop {
         object: ObjectKind,
         name: Name,
@@ -2408,6 +2413,9 @@ impl SemaError {
 
     pub(crate) fn kind(&self) -> DiagnosticKind {
         match *self {
+            SemaError::DropAttributeWithDependents { .. } => {
+                DiagnosticKind::DependentObjectsStillExist
+            }
             SemaError::ExtensionMemberDrop { .. } => DiagnosticKind::DependentObjectsStillExist,
             SemaError::ArrayTypeDrop { .. } => DiagnosticKind::DependentObjectsStillExist,
             SemaError::BuiltinObjectDrop { .. } => DiagnosticKind::RequiredBySystem,
@@ -3251,6 +3259,9 @@ impl SemaError {
 
     pub(crate) fn help(&self) -> Option<&'static str> {
         match *self {
+            SemaError::DropAttributeWithDependents { .. } => {
+                Some("use `drop attribute ... cascade` to drop the dependent objects too")
+            }
             SemaError::ExtensionMemberDrop { .. } => Some("drop the extension instead"),
             SemaError::PolicyRecursion { .. } => {
                 Some("read the data through a `security definer` function instead")
@@ -3600,6 +3611,16 @@ impl SemaError {
             errors,
         };
         let note = match *self {
+            SemaError::DropAttributeWithDependents {
+                attribute,
+                dependent,
+                ..
+            } => Cow::Owned(format!(
+                "{} `{}` depends on attribute `{}`",
+                dependent.kind,
+                names.resolve(dependent.name),
+                names.resolve(attribute)
+            )),
             SemaError::ArrayTypeDrop { element } => Cow::Owned(format!(
                 "it is dropped together with type `{}`",
                 names.resolve(element)
@@ -4354,6 +4375,7 @@ impl fmt::Display for ErrorMessage<'_> {
     fn fmt(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {
         let n = |name| self.names.resolve(name);
         match *self.error {
+            SemaError::DropAttributeWithDependents { attribute, ty, .. } => write!(f, "cannot drop attribute `{}.{}` because other objects depend on it", n(ty), n(attribute)),
             SemaError::ExtensionMemberDrop {
                 object,
                 name,

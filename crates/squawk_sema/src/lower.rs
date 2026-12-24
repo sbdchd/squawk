@@ -242,6 +242,7 @@ impl Lowerer {
             whole_row_checks: FxHashSet::default(),
             whole_row_indexes: FxHashSet::default(),
             domain_defaults: FxHashSet::default(),
+            attribute_deps: vec![],
             inherited_keys_known: FxHashSet::default(),
             unpopulated_views: FxHashSet::default(),
             rule_details: FxHashMap::default(),
@@ -701,6 +702,7 @@ pub(crate) struct Lowerer {
     whole_row_checks: FxHashSet<ConstraintId>,
     whole_row_indexes: FxHashSet<IndexId>,
     domain_defaults: FxHashSet<TypeId>,
+    attribute_deps: Vec<AttributeDep>,
     inherited_keys_known: FxHashSet<TableId>,
     unpopulated_views: FxHashSet<TableId>,
     rule_details: FxHashMap<RuleId, RuleDetails>,
@@ -788,6 +790,12 @@ struct SubstitutedColumnsKey {
 }
 
 #[derive(Clone, Copy)]
+struct AttributeDep {
+    dependent: Object,
+    ty: TypeId,
+    attribute: Name,
+}
+
 struct ColumnDep {
     dependent: Object,
     table: TableId,
@@ -14375,13 +14383,27 @@ impl Lowerer {
     }
 
     fn record_origin_column_dep(&mut self, dependent: Object, column: ColumnId) {
-        let ColumnOwner::Table(table) = self.index.column_owner(column) else {
-            return;
-        };
         let Some(name) = self.index.columns[column].name else {
             return;
         };
-        self.record_column_name_dep(dependent, table, name, ColumnDepKind::Reference);
+        match self.index.column_owner(column) {
+            ColumnOwner::Table(table) => {
+                self.record_column_name_dep(dependent, table, name, ColumnDepKind::Reference);
+            }
+            ColumnOwner::Type(ty) => {
+                if self.index.types.is_local(ty) && dependent != Object::Type(ty) {
+                    self.attribute_deps.push(AttributeDep {
+                        dependent,
+                        ty,
+                        attribute: name,
+                    });
+                }
+            }
+            ColumnOwner::Cte(_)
+            | ColumnOwner::Function(_)
+            | ColumnOwner::PreparedStatement(_)
+            | ColumnOwner::Anonymous => {}
+        }
     }
 
     fn record_column_name_dep(
@@ -16063,6 +16085,37 @@ impl Lowerer {
         }
     }
 
+    fn report_attribute_dependents(
+        &mut self,
+        ty: TypeId,
+        attribute: Name,
+        drop: &ast::DropAttribute,
+    ) -> bool {
+        if matches!(drop.drop_behavior(), Some(ast::DropBehavior::Cascade(_))) {
+            return false;
+        }
+        let dependent = self
+            .attribute_deps
+            .iter()
+            .filter(|dep| {
+                dep.ty == ty && dep.attribute == attribute && !self.is_dropped(dep.dependent)
+            })
+            .find_map(|dep| self.column_dependent(dep.dependent));
+        let Some(dependent) = dependent else {
+            return false;
+        };
+        let error = SemaError::DropAttributeWithDependents {
+            attribute,
+            ty: self.index.types[ty].name,
+            dependent,
+        };
+        let node = drop
+            .composite_field_ref()
+            .map_or_else(|| drop.syntax().clone(), |field| field.syntax().clone());
+        self.push_error(&node, error);
+        true
+    }
+
     fn lower_alter_type_attribute_action(
         &mut self,
         ty: Option<TypeId>,
@@ -16095,6 +16148,7 @@ impl Lowerer {
                     .and_then(|field| self.lower_type_attribute_ref(ty, &field, if_missing))
                     && let Some(ty) = ty
                     && let Some(name) = self.index.columns[column].name
+                    && !self.report_attribute_dependents(ty, name, drop)
                     && let Some(tables) = self.typed_tables_to_alter(
                         ty,
                         path,
@@ -16104,6 +16158,15 @@ impl Lowerer {
                 {
                     for table in tables {
                         self.drop_table_column(table, name);
+                    }
+                    let dependents: SmallVec<[Object; 2]> = self
+                        .attribute_deps
+                        .iter()
+                        .filter(|dep| dep.ty == ty && dep.attribute == name)
+                        .map(|dep| dep.dependent)
+                        .collect();
+                    for dependent in dependents {
+                        self.drop_object(dependent);
                     }
                     self.replace_type_attributes(ty, |columns, id| {
                         (id != column).then_some(columns[id])
