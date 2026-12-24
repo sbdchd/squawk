@@ -2590,6 +2590,13 @@ impl ast::CustomOp {
 }
 
 impl ast::AttributeValue {
+    pub fn text(&self) -> String {
+        match self.literal().and_then(|literal| literal.string_value()) {
+            Some(text) => text,
+            None => self.syntax().text().to_string(),
+        }
+    }
+
     pub fn operator_text(&self) -> Cow<'_, str> {
         operator_text(
             self.syntax(),

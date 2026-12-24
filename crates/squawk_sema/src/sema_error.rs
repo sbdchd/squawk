@@ -400,6 +400,10 @@ pub(crate) enum NumericOverflow {
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub(crate) enum SemaError {
     MissingTextSearchTemplate,
+    MissingCollationLocale,
+    InvalidBuiltinLocale {
+        locale: Name,
+    },
     CatalogCreation {
         name: Name,
     },
@@ -2666,6 +2670,9 @@ impl SemaError {
 
     pub(crate) fn kind(&self) -> DiagnosticKind {
         match *self {
+            SemaError::MissingCollationLocale | SemaError::InvalidBuiltinLocale { .. } => {
+                DiagnosticKind::InvalidArgument
+            }
             SemaError::CatalogCreation { .. } => DiagnosticKind::RequiredBySystem,
             SemaError::SystemCatalogModification { .. } => DiagnosticKind::RequiredBySystem,
             SemaError::RequiredExtensionMissing { .. } => DiagnosticKind::UnresolvedExtension,
@@ -3562,6 +3569,9 @@ impl SemaError {
 
     pub(crate) fn help(&self) -> Option<&'static str> {
         match *self {
+            SemaError::InvalidBuiltinLocale { .. } => {
+                Some("use `C`, `C.UTF-8`, or `PG_UNICODE_FAST`")
+            }
             SemaError::CatalogCreation { .. } => {
                 Some("relations cannot be created in the `pg_catalog` schema")
             }
@@ -3873,6 +3883,9 @@ impl SemaError {
 
     fn static_message(&self) -> Option<&'static str> {
         match *self {
+            SemaError::MissingCollationLocale => {
+                Some("collations using the `builtin` provider require a `locale`")
+            }
             SemaError::MissingTextSearchTemplate => {
                 Some("text search dictionary is missing a `template`")
             }
@@ -4887,6 +4900,9 @@ impl fmt::Display for ErrorMessage<'_> {
             SemaError::CatalogCreation { name } => {
                 write!(f, "cannot create `pg_catalog.{}`", n(name))
             }
+            SemaError::InvalidBuiltinLocale { locale } => {
+                write!(f, "invalid locale `{}` for the `builtin` provider", n(locale))
+            }
             SemaError::UnknownTextSearchParameter { kind, name } => {
                 write!(f, "unknown {kind} parameter `{}`", n(name))
             }
@@ -4993,6 +5009,7 @@ impl fmt::Display for ErrorMessage<'_> {
                 n(column)
             ),
             SemaError::CannotChangeDatabase
+            | SemaError::MissingCollationLocale
             | SemaError::MissingTextSearchTemplate
             | SemaError::MissingReturnType
             | SemaError::PublicationDropColumnList

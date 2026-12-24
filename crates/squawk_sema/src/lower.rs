@@ -28788,6 +28788,12 @@ impl Lowerer {
                 .is_none_or(|option| attribute_bool(&option)),
             None => true,
         };
+        if let Some(ast::CreateCollationDefinition::AttributeList(list)) =
+            create_collation.definition()
+            && self.report_builtin_collation_locale(&list)
+        {
+            return;
+        }
         if let Some(path) = create_collation
             .collation()
             .and_then(|collation| collation.path())
@@ -28799,6 +28805,40 @@ impl Lowerer {
                 deterministic,
             );
         }
+    }
+
+    fn report_builtin_collation_locale(&mut self, list: &ast::AttributeList) -> bool {
+        let option_value = |name: &str| {
+            list.attribute_options()
+                .find(|option| {
+                    option
+                        .name()
+                        .is_some_and(|option| option.text().eq_ignore_ascii_case(name))
+                })
+                .and_then(|option| option.attribute_value())
+        };
+        let Some(provider) = option_value("provider") else {
+            return false;
+        };
+        if !provider.text().eq_ignore_ascii_case("builtin") {
+            return false;
+        }
+        let Some(locale) = option_value("locale") else {
+            self.push_error(provider.syntax(), SemaError::MissingCollationLocale);
+            return true;
+        };
+        let text = locale.text();
+        if matches!(
+            text.as_str(),
+            "C" | "C.UTF-8" | "C.UTF8" | "PG_UNICODE_FAST"
+        ) {
+            return false;
+        }
+        let error = SemaError::InvalidBuiltinLocale {
+            locale: self.intern(&text),
+        };
+        self.push_error(locale.syntax(), error);
+        true
     }
 
     fn move_collation(
@@ -41722,11 +41762,7 @@ pub(crate) fn attribute_bool(option: &ast::AttributeOption) -> bool {
     let Some(value) = option.attribute_value() else {
         return true;
     };
-    let value = match value.literal().and_then(|literal| literal.string_value()) {
-        Some(text) => bool::parse_bool(&text),
-        None => bool::parse_bool(&value.syntax().text().to_string()),
-    };
-    value.unwrap_or(true)
+    bool::parse_bool(&value.text()).unwrap_or(true)
 }
 
 fn is_temp_schema_alias(schema: &str) -> bool {

@@ -375,3 +375,50 @@ create table ok (s text collate "C");
        ╰╴                       ━━━━━━━━━━━
     "#);
 }
+
+#[test]
+fn builtin_collation_locale() {
+    assert_snapshot!(check("
+create collation c (
+  provider = builtin,
+  locale = 'en_US'
+);
+create collation d (
+  provider = builtin,
+  locale = 'c'
+);
+create collation e (
+  provider = builtin
+);
+
+create collation f (
+  provider = builtin,
+  locale = 'C.UTF-8'
+);
+create collation g (
+  provider = builtin,
+  locale = 'PG_UNICODE_FAST'
+);
+create collation h (
+  provider = icu,
+  locale = 'en_US'
+);
+"), @"
+    error: invalid locale `en_US` for the `builtin` provider
+      ╭▸ 
+    4 │   locale = 'en_US'
+      │            ━━━━━━━
+      │
+      ╰ help: use `C`, `C.UTF-8`, or `PG_UNICODE_FAST`
+    error: invalid locale `c` for the `builtin` provider
+      ╭▸ 
+    8 │   locale = 'c'
+      │            ━━━
+      │
+      ╰ help: use `C`, `C.UTF-8`, or `PG_UNICODE_FAST`
+    error: collations using the `builtin` provider require a `locale`
+       ╭▸ 
+    11 │   provider = builtin
+       ╰╴             ━━━━━━━
+    ");
+}
