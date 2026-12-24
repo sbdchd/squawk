@@ -22580,6 +22580,7 @@ impl Lowerer {
                         )
                         && let Some(table) = table
                         && !self.report_circular_inheritance(path.syntax(), table, partition)
+                        && !self.report_attach_partition_error(path.syntax(), table, partition)
                     {
                         self.add_inheritance(table, partition, InheritanceKind::Partition);
                         self.add_partition_indexes(table, partition);
@@ -25281,6 +25282,30 @@ impl Lowerer {
                 created_triggers: previous,
             });
         }
+    }
+
+    fn report_attach_partition_error(
+        &mut self,
+        node: &SyntaxNode,
+        table: TableId,
+        partition: TableId,
+    ) -> bool {
+        let referencing = self.foreign_keys.iter().find_map(|foreign_key| {
+            let constraint = foreign_key.referencing.constraint;
+            (foreign_key.table == partition
+                && foreign_key.referencing.table == table
+                && !self.dropped.constraints.contains(&constraint))
+            .then_some(constraint)
+        });
+        let Some(constraint) = referencing else {
+            return false;
+        };
+        let error = SemaError::AttachReferencedPartition {
+            table: self.index.tables[partition].name,
+            constraint: self.index.constraints[constraint].name,
+        };
+        self.push_error(node, error);
+        true
     }
 
     fn has_triggers(&self, table: TableId) -> bool {

@@ -736,30 +736,62 @@ create table t3
 #[test]
 fn partition_bound_after_infinite() {
     assert_snapshot!(check("
-create table t (a int, b int, c int) partition by range (a, b, c);
-create table t1 partition of t for values from (minvalue, 1, 2) to (1, 1, 1);
-create table t2 partition of t for values from (2, 2, 2) to (maxvalue, maxvalue, 3);
-create table t3 partition of t for values from (3, minvalue, maxvalue) to (4, 0, 0);
+create table t (
+  a int,
+  b int,
+  c int
+)
+  partition by range (a, b, c);
+create table t1
+  partition of t
+  for values from (minvalue, 1, 2) to (1, 1, 1);
+create table t2
+  partition of t
+  for values from (2, 2, 2) to (maxvalue, maxvalue, 3);
+create table t3
+  partition of t
+  for values from (3, minvalue, maxvalue) to (4, 0, 0);
 
-create table t4 partition of t for values from (10, minvalue, minvalue) to (11, maxvalue, maxvalue);
+create table t4
+  partition of t
+  for values from (10, minvalue, minvalue) to (11, maxvalue, maxvalue);
 
-create table t5 partition of t for values from ((minvalue), 1, 2) to (20, 1, 1);
+create table t5
+  partition of t
+  for values from ((minvalue), 1, 2) to (20, 1, 1);
 "), @"
     error: every bound after `minvalue` must also be `minvalue`
-      ╭▸ 
-    3 │ create table t1 partition of t for values from (minvalue, 1, 2) to (1, 1, 1);
-      ╰╴                                                          ━
+       ╭▸ 
+    10 │   for values from (minvalue, 1, 2) to (1, 1, 1);
+       ╰╴                             ━
     error: every bound after `maxvalue` must also be `maxvalue`
-      ╭▸ 
-    4 │ create table t2 partition of t for values from (2, 2, 2) to (maxvalue, maxvalue, 3);
-      ╰╴                                                                                 ━
+       ╭▸ 
+    13 │   for values from (2, 2, 2) to (maxvalue, maxvalue, 3);
+       ╰╴                                                    ━
     error: every bound after `minvalue` must also be `minvalue`
-      ╭▸ 
-    5 │ create table t3 partition of t for values from (3, minvalue, maxvalue) to (4, 0, 0);
-      ╰╴                                                             ━━━━━━━━
+       ╭▸ 
+    16 │   for values from (3, minvalue, maxvalue) to (4, 0, 0);
+       ╰╴                                ━━━━━━━━
     error: every bound after `minvalue` must also be `minvalue`
+       ╭▸ 
+    24 │   for values from ((minvalue), 1, 2) to (20, 1, 1);
+       ╰╴                               ━
+    ");
+}
+
+#[test]
+fn attach_partition_referenced_by_parent() {
+    assert_snapshot!(check("
+create table u (a int primary key);
+create table t (a int primary key references u) partition by list (a);
+alter table t attach partition u for values in (1);
+
+alter table t drop constraint t_a_fkey;
+alter table t attach partition u for values in (1);
+"), @"
+    error: cannot attach table `u` as a partition because foreign key `t_a_fkey` references it
       ╭▸ 
-    9 │ create table t5 partition of t for values from ((minvalue), 1, 2) to (20, 1, 1);
-      ╰╴                                                            ━
+    4 │ alter table t attach partition u for values in (1);
+      ╰╴                               ━
     ");
 }

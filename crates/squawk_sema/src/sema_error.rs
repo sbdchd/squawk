@@ -1188,6 +1188,10 @@ pub(crate) enum SemaError {
         table: Name,
         parent: Name,
     },
+    AttachReferencedPartition {
+        table: Name,
+        constraint: Name,
+    },
     CheckOptionNotUpdatable {
         reason: ViewNotUpdatable,
     },
@@ -2331,6 +2335,7 @@ impl SemaError {
             | SemaError::JsonSerializeInputType { .. }
             | SemaError::JsonObjectKeyType { .. } => DiagnosticKind::TypeMismatch,
             SemaError::JsonEncodingNonBytea { .. }
+            | SemaError::AttachReferencedPartition { .. }
             | SemaError::JsonTablePathNotLiteral
             | SemaError::UnsupportedJsonEncoding
             | SemaError::OrderedSetVariadicNotAny
@@ -4896,6 +4901,12 @@ impl fmt::Display for ErrorMessage<'_> {
                 "cannot drop index `{}` because partitioned index `{}` requires it",
                 n(index),
                 n(parent)
+            ),
+            SemaError::AttachReferencedPartition { table, constraint } => write!(
+                f,
+                "cannot attach table `{}` as a partition because foreign key `{}` references it",
+                n(table),
+                n(constraint)
             ),
             SemaError::TriggerRequiredBy {
                 trigger,
