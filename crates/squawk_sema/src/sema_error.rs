@@ -397,6 +397,10 @@ pub(crate) enum NumericOverflow {
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub(crate) enum SemaError {
+    LikeWholeRowIndex {
+        index: Name,
+        table: Name,
+    },
     TemporarySchemaMove,
     ReplicaIdentityNotNull {
         column: Name,
@@ -2298,6 +2302,7 @@ impl SemaError {
 
     pub(crate) fn kind(&self) -> DiagnosticKind {
         match *self {
+            SemaError::LikeWholeRowIndex { .. } => DiagnosticKind::FeatureNotSupported,
             SemaError::TemporarySchemaMove => DiagnosticKind::FeatureNotSupported,
             SemaError::ReplicaIdentityNotNull { .. } => DiagnosticKind::InvalidTableDefinition,
             SemaError::ResetOptionValue => DiagnosticKind::InvalidArgument,
@@ -4149,6 +4154,12 @@ impl fmt::Display for ErrorMessage<'_> {
     fn fmt(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {
         let n = |name| self.names.resolve(name);
         match *self.error {
+            SemaError::LikeWholeRowIndex { index, table } => write!(
+                f,
+                "cannot copy index `{}` because it references the whole row of `{}`",
+                n(index),
+                n(table)
+            ),
             SemaError::TemporarySchemaMove => {
                 f.write_str("cannot move objects into or out of temporary schemas")
             }

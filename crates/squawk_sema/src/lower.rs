@@ -237,6 +237,7 @@ impl Lowerer {
             partition_key_types: FxHashMap::default(),
             index_key_classes: FxHashMap::default(),
             whole_row_checks: FxHashSet::default(),
+            whole_row_indexes: FxHashSet::default(),
             replica_identity_indexes: FxHashMap::default(),
             next_column_expr: 0,
             dropped: Dropped::default(),
@@ -683,6 +684,7 @@ pub(crate) struct Lowerer {
     partition_key_types: FxHashMap<TableId, SmallVec<[BoundKeyType; 2]>>,
     index_key_classes: FxHashMap<IndexId, SmallVec<[Option<OperatorClassId>; 2]>>,
     whole_row_checks: FxHashSet<ConstraintId>,
+    whole_row_indexes: FxHashSet<IndexId>,
     replica_identity_indexes: FxHashMap<TableId, IndexId>,
     next_column_expr: u32,
     dropped: Dropped,
@@ -12813,6 +12815,14 @@ impl Lowerer {
                 if self.dropped.indexes.contains(&index) {
                     continue;
                 }
+                if self.whole_row_indexes.contains(&index) {
+                    let error = SemaError::LikeWholeRowIndex {
+                        index: self.index.indexes[index].name,
+                        table: self.index.tables[source].name,
+                    };
+                    self.push_error(like.syntax(), error);
+                    continue;
+                }
                 let kind = self
                     .index_constraint(index)
                     .map(|constraint| self.index.constraints[constraint].kind);
@@ -23851,6 +23861,9 @@ impl Lowerer {
             }
         }
         let created = self.index.indexes.range_from(start);
+        if !created.is_empty() && self.refs_use_whole_row(refs) {
+            self.whole_row_indexes.insert(created.start());
+        }
         if !created.is_empty() && key_classes.iter().any(Option::is_some) {
             self.index_key_classes.insert(created.start(), key_classes);
         }
@@ -26026,6 +26039,14 @@ impl Lowerer {
         }
     }
 
+    fn refs_use_whole_row(&self, start: RefId) -> bool {
+        self.index
+            .references
+            .range_from(start)
+            .iter()
+            .any(|id| self.stmt.whole_row_refs.contains(&id))
+    }
+
     fn lower_check_constraint(&mut self, table: Option<TableId>, check: &ast::CheckConstraint) {
         let start = self.index.references.next_idx();
         if let Some(expr) = check.expr() {
@@ -26034,12 +26055,11 @@ impl Lowerer {
         let Some(table) = table else {
             return;
         };
+        let whole_row = self.refs_use_whole_row(start);
         let mut column = None;
         let mut single = true;
-        let mut whole_row = false;
         for id in self.index.references.range_from(start) {
             let reference = &self.index.references[id];
-            whole_row |= self.stmt.whole_row_refs.contains(&id);
             if let Resolution::Column {
                 source: Some(_), ..
             } = reference.resolution

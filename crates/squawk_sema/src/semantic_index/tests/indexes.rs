@@ -848,16 +848,38 @@ create index on t (('x'::text));
 #[test]
 fn index_pseudo_type_expression() {
     assert_snapshot!(check("
-create table t (a int, b int);
+create table t (
+  a int,
+  b int
+);
 create index on t ((row(a, b)));
 
 create index on t ((row(a, b)::text));
 "), @"
     error: column `row` cannot have pseudo-type `record`
       ╭▸ 
-    3 │ create index on t ((row(a, b)));
+    6 │ create index on t ((row(a, b)));
       │                    ━━━━━━━━━━━
       │
       ╰ note: pseudo-types can only be used for function arguments and return types
+    ");
+}
+
+#[test]
+fn like_copies_whole_row_index() {
+    assert_snapshot!(check("
+create table t (a int);
+create index i on t (a) where t is not null;
+create table u (like t including indexes);
+
+create table v (like t);
+create table w (a int);
+create index j on w (a) where w.a > 0;
+create table x (like w including indexes);
+"), @"
+    error: cannot copy index `i` because it references the whole row of `t`
+      ╭▸ 
+    4 │ create table u (like t including indexes);
+      ╰╴                ━━━━━━━━━━━━━━━━━━━━━━━━
     ");
 }
