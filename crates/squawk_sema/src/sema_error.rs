@@ -399,6 +399,9 @@ pub(crate) enum NumericOverflow {
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub(crate) enum SemaError {
+    ArrayTypeDrop {
+        element: Name,
+    },
     BuiltinObjectDrop {
         object: ObjectKind,
         name: Name,
@@ -2400,6 +2403,7 @@ impl SemaError {
 
     pub(crate) fn kind(&self) -> DiagnosticKind {
         match *self {
+            SemaError::ArrayTypeDrop { .. } => DiagnosticKind::DependentObjectsStillExist,
             SemaError::BuiltinObjectDrop { .. } => DiagnosticKind::RequiredBySystem,
             SemaError::PolicyRecursion { .. } => DiagnosticKind::InvalidTableDefinition,
             SemaError::RuleRecursion { .. } => DiagnosticKind::InvalidTableDefinition,
@@ -3589,6 +3593,10 @@ impl SemaError {
             errors,
         };
         let note = match *self {
+            SemaError::ArrayTypeDrop { element } => Cow::Owned(format!(
+                "it is dropped together with type `{}`",
+                names.resolve(element)
+            )),
             SemaError::PolicyRecursion { .. } => {
                 Cow::Borrowed("reading the table applies its policies again")
             }
@@ -4339,6 +4347,7 @@ impl fmt::Display for ErrorMessage<'_> {
     fn fmt(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {
         let n = |name| self.names.resolve(name);
         match *self.error {
+            SemaError::ArrayTypeDrop { element } => write!(f, "cannot drop array type `{}[]`", n(element)),
             SemaError::BuiltinObjectDrop { object, name } => write!(f, "cannot drop built-in {object} `{}`", n(name)),
             SemaError::PolicyRecursion { table } => write!(f, "infinite recursion in policies on `{}`", n(table)),
             SemaError::RuleRecursion { table } => write!(f, "infinite recursion in rules on `{}`", n(table)),

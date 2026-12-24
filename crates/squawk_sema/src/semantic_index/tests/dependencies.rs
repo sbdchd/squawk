@@ -2253,7 +2253,9 @@ fn drop_builtin_type() {
 drop type box;
 drop type pg_catalog.int4 cascade;
 
-create type t as (a int);
+create type t as (
+  a int
+);
 drop type t;
 "), @"
     error: cannot drop built-in type `box`
@@ -2264,5 +2266,37 @@ drop type t;
       ╭▸ 
     3 │ drop type pg_catalog.int4 cascade;
       ╰╴          ━━━━━━━━━━━━━━━
+    ");
+}
+
+#[test]
+fn drop_array_type() {
+    assert_snapshot!(check("
+create type e as enum ('a');
+drop type _e;
+drop type _e cascade;
+create table t (a int);
+drop type _t;
+
+drop type e;
+"), @"
+    error: cannot drop array type `e[]`
+      ╭▸ 
+    3 │ drop type _e;
+      │           ━━
+      │
+      ╰ note: it is dropped together with type `e`
+    error: cannot drop array type `e[]`
+      ╭▸ 
+    4 │ drop type _e cascade;
+      │           ━━
+      │
+      ╰ note: it is dropped together with type `e`
+    error: cannot drop array type `t[]`
+      ╭▸ 
+    6 │ drop type _t;
+      │           ━━
+      │
+      ╰ note: it is dropped together with type `t`
     ");
 }

@@ -2122,6 +2122,9 @@ impl Lowerer {
             };
             if let Some(ty) = self.lower_type_path_ref(&path, if_missing, kind) {
                 targets.push((path, ty));
+            } else if let Some(element) = self.array_type_owner_name(&path) {
+                self.push_error(path.syntax(), SemaError::ArrayTypeDrop { element });
+                return;
             }
         }
         for (path, ty) in &targets {
@@ -17216,6 +17219,21 @@ impl Lowerer {
             self.find_type_in_schema(schema, name)
                 .map(TypeMatch::Named)
                 .or_else(|| self.find_array_owner(schema, name).map(TypeMatch::Array))
+        })
+    }
+
+    fn array_type_owner_name(&mut self, path: &ast::PathRef) -> Option<Name> {
+        let name = self.intern(&path.segment()?.text());
+        let schema = path
+            .qualifier()
+            .and_then(|qualifier| qualifier.segment())
+            .map(|segment| self.intern(&segment.text()));
+        let owner = self
+            .search_path(schema, Lookup::Type)
+            .find_map(|schema| self.find_array_owner(schema, name))?;
+        Some(match owner {
+            ArrayOwner::Type(ty) => self.index.types[ty].name,
+            ArrayOwner::Table(table) => self.index.tables[table].name,
         })
     }
 
