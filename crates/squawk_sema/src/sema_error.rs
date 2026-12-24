@@ -400,6 +400,9 @@ pub(crate) enum NumericOverflow {
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub(crate) enum SemaError {
     MissingTextSearchTemplate,
+    CatalogCreation {
+        name: Name,
+    },
     SystemCatalogModification {
         table: Name,
     },
@@ -2660,6 +2663,7 @@ impl SemaError {
 
     pub(crate) fn kind(&self) -> DiagnosticKind {
         match *self {
+            SemaError::CatalogCreation { .. } => DiagnosticKind::RequiredBySystem,
             SemaError::SystemCatalogModification { .. } => DiagnosticKind::RequiredBySystem,
             SemaError::RequiredExtensionMissing { .. } => DiagnosticKind::UnresolvedExtension,
             SemaError::UserMappingState {
@@ -3553,6 +3557,9 @@ impl SemaError {
 
     pub(crate) fn help(&self) -> Option<&'static str> {
         match *self {
+            SemaError::CatalogCreation { .. } => {
+                Some("relations cannot be created in the `pg_catalog` schema")
+            }
             SemaError::RequiredExtensionMissing { .. } => {
                 Some("install it first, or add `cascade` to install it too")
             }
@@ -4866,6 +4873,9 @@ impl fmt::Display for ErrorMessage<'_> {
             ),
             SemaError::SystemCatalogModification { table } => {
                 write!(f, "cannot modify system catalog `{}`", n(table))
+            }
+            SemaError::CatalogCreation { name } => {
+                write!(f, "cannot create `pg_catalog.{}`", n(name))
             }
             SemaError::UnknownTextSearchParameter { kind, name } => {
                 write!(f, "unknown {kind} parameter `{}`", n(name))

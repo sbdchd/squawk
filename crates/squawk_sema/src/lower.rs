@@ -15161,6 +15161,9 @@ impl Lowerer {
                 self.push_error_at(range, SemaError::RecursiveView { view: name });
             }
         }
+        if self.report_catalog_creation(schema, name, segment.syntax()) {
+            return;
+        }
         let table = self.alloc_table_in(
             TableKind::View,
             if_exists,
@@ -16016,6 +16019,15 @@ impl Lowerer {
         let Some(path) = create_type.type_name().and_then(|name| name.path()) else {
             return;
         };
+        if let Some(ast::CreateTypeKind::CompositeType(_)) = create_type.kind()
+            && let Some(segment) = path.segment()
+        {
+            let schema = self.creation_schema(&path);
+            let name = self.intern(&segment.text());
+            if self.report_catalog_creation(schema, name, segment.syntax()) {
+                return;
+            }
+        }
         let range = match self
             .find_shell_type(&path)
             .filter(|_| kind != TypeKind::Shell)
@@ -24788,6 +24800,16 @@ impl Lowerer {
         }
         let recurse = relation_name.is_some_and(|name| name.only_token().is_none());
         self.lower_alter_table_actions(table, recurse, alter_table.actions(), alter_table.syntax());
+    }
+
+    fn report_catalog_creation(&mut self, schema: Name, name: Name, node: &SyntaxNode) -> bool {
+        if schema != self.known.pg_catalog
+            || !matches!(self.file_id, IrFileId::File(FileId::File(_)))
+        {
+            return false;
+        }
+        self.push_error(node, SemaError::CatalogCreation { name });
+        true
     }
 
     fn report_system_catalog(&mut self, table: TableId, node: &SyntaxNode) -> bool {
@@ -39617,6 +39639,9 @@ impl Lowerer {
             _ => self.creation_schema(path),
         };
         if if_exists == IfExists::Ignore && self.relation_exists(schema, name) {
+            return None;
+        }
+        if self.report_catalog_creation(schema, name, segment.syntax()) {
             return None;
         }
         Some(self.alloc_table_in(

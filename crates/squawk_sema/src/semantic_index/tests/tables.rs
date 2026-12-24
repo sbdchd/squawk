@@ -1980,3 +1980,75 @@ lock pg_class;
        ╰╴           ━━━━━━━━
     ");
 }
+
+#[test]
+fn create_relation_in_pg_catalog() {
+    assert_snapshot!(check("
+create table pg_catalog.t (a int);
+create view pg_catalog.v as
+  select 1;
+create sequence pg_catalog.s;
+create materialized view pg_catalog.m as
+  select 1;
+create type pg_catalog.c as (
+  a int
+);
+create table pg_catalog.u as
+  select 1;
+set search_path = pg_catalog;
+create table w (a int);
+reset search_path;
+
+create function pg_catalog.f() returns int
+  language sql
+  return 1;
+create domain pg_catalog.d as int;
+create type pg_catalog.e as enum (
+  'a'
+);
+create temp table x (a int);
+"), @"
+    error: cannot create `pg_catalog.t`
+      ╭▸ 
+    2 │ create table pg_catalog.t (a int);
+      │                         ━
+      │
+      ╰ help: relations cannot be created in the `pg_catalog` schema
+    error: cannot create `pg_catalog.v`
+      ╭▸ 
+    3 │ create view pg_catalog.v as
+      │                        ━
+      │
+      ╰ help: relations cannot be created in the `pg_catalog` schema
+    error: cannot create `pg_catalog.s`
+      ╭▸ 
+    5 │ create sequence pg_catalog.s;
+      │                            ━
+      │
+      ╰ help: relations cannot be created in the `pg_catalog` schema
+    error: cannot create `pg_catalog.m`
+      ╭▸ 
+    6 │ create materialized view pg_catalog.m as
+      │                                     ━
+      │
+      ╰ help: relations cannot be created in the `pg_catalog` schema
+    error: cannot create `pg_catalog.c`
+      ╭▸ 
+    8 │ create type pg_catalog.c as (
+      │                        ━
+      │
+      ╰ help: relations cannot be created in the `pg_catalog` schema
+    error: cannot create `pg_catalog.u`
+       ╭▸ 
+    11 │ create table pg_catalog.u as
+       │                         ━
+       │
+       ╰ help: relations cannot be created in the `pg_catalog` schema
+    error: cannot create `pg_catalog.w`
+       ╭▸ 
+    14 │ create table w (a int);
+       │              ━
+       │
+       ╰ help: relations cannot be created in the `pg_catalog` schema
+    ");
+}
