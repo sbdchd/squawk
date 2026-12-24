@@ -397,6 +397,9 @@ pub(crate) enum NumericOverflow {
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub(crate) enum SemaError {
+    RuleRelationInWith {
+        relation: Name,
+    },
     ConditionalRuleAction,
     RecursiveView {
         view: Name,
@@ -2334,6 +2337,7 @@ impl SemaError {
 
     pub(crate) fn kind(&self) -> DiagnosticKind {
         match *self {
+            SemaError::RuleRelationInWith { .. } => DiagnosticKind::FeatureNotSupported,
             SemaError::ConditionalRuleAction => DiagnosticKind::InvalidTableDefinition,
             SemaError::RecursiveView { .. } => DiagnosticKind::InvalidTableDefinition,
             SemaError::UnpopulatedMaterializedView { .. } => DiagnosticKind::FeatureNotSupported,
@@ -4230,6 +4234,7 @@ impl fmt::Display for ErrorMessage<'_> {
     fn fmt(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {
         let n = |name| self.names.resolve(name);
         match *self.error {
+            SemaError::RuleRelationInWith { relation } => write!(f, "cannot refer to `{}` within a `with` query", n(relation)),
             SemaError::ConditionalRuleAction => f.write_str("rules with `where` conditions can only have `select`, `insert`, `update`, or `delete` actions"),
             SemaError::RecursiveView { view } => {
                 write!(f, "view `{}` cannot read from itself", n(view))

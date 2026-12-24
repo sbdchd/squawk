@@ -337,20 +337,58 @@ create rule r2 as on update to v do also insert into log values (old.*, 1);
 #[test]
 fn conditional_rule_action() {
     assert_snapshot!(check("
-create table t (a int, b int);
-create rule r as on update to t where new.a > 1 do instead notify x;
-create rule s as on update to t where new.a > 1 do also (select 1; notify y);
+create table t (
+  a int,
+  b int
+);
+create rule r as on update
+  to t
+    where new.a > 1
+  do instead notify x;
+create rule s as on update
+  to t
+    where new.a > 1
+  do also (
+    select 1;
+    notify y
+  );
 
-create rule q as on update to t do instead notify x;
-create rule w as on update to t where new.a > 1 do also select 1;
+create rule q as on update
+  to t
+  do instead notify x;
+create rule w as on update
+  to t
+    where new.a > 1
+  do also select 1;
 "), @"
     error: rules with `where` conditions can only have `select`, `insert`, `update`, or `delete` actions
       ╭▸ 
-    3 │ create rule r as on update to t where new.a > 1 do instead notify x;
-      ╰╴                                                           ━━━━━━━━━
+    9 │   do instead notify x;
+      ╰╴             ━━━━━━━━━
     error: rules with `where` conditions can only have `select`, `insert`, `update`, or `delete` actions
+       ╭▸ 
+    15 │     notify y
+       ╰╴    ━━━━━━━━
+    ");
+}
+
+#[test]
+fn rule_old_new_in_with() {
+    assert_snapshot!(check("
+create table t (a int, b int);
+create table u (a int);
+create rule r as on update to t do instead with x as (select old.a) insert into u select a from x;
+create rule s as on insert to t do also with x as (select new.a) insert into u select a from x;
+
+create rule q as on update to t do instead with x as (select 1 as a) insert into u select old.a from x;
+"), @"
+    error: cannot refer to `old` within a `with` query
       ╭▸ 
-    4 │ create rule s as on update to t where new.a > 1 do also (select 1; notify y);
-      ╰╴                                                                   ━━━━━━━━
+    4 │ create rule r as on update to t do instead with x as (select old.a) insert into u select a from x;
+      ╰╴                                                             ━━━
+    error: cannot refer to `new` within a `with` query
+      ╭▸ 
+    5 │ create rule s as on insert to t do also with x as (select new.a) insert into u select a from x;
+      ╰╴                                                          ━━━
     ");
 }

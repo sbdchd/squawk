@@ -24745,7 +24745,47 @@ impl Lowerer {
         if conditional && let ast::RuleStmt::Notify(notify) = &stmt {
             self.push_error(notify.syntax(), SemaError::ConditionalRuleAction);
         }
+        let refs = self.index.references.next_idx();
+        let node = stmt.syntax().clone();
         self.lower_rule_stmt(stmt);
+        self.check_rule_relations_in_with(&node, refs);
+    }
+
+    fn check_rule_relations_in_with(&mut self, node: &SyntaxNode, refs: RefId) {
+        let cte_ranges: SmallVec<[TextRange; 2]> = node
+            .descendants()
+            .filter_map(ast::WithClause::cast)
+            .flat_map(|with| with.with_tables())
+            .map(|cte| cte.syntax().text_range())
+            .collect();
+        if cte_ranges.is_empty() {
+            return;
+        }
+        for id in self.index.references.range_from(refs) {
+            let reference = &self.index.references[id];
+            let (Resolution::Source(source)
+            | Resolution::Column {
+                source: Some(source),
+                ..
+            }) = reference.resolution
+            else {
+                continue;
+            };
+            let source = &self.index.sources[source];
+            let SourceKind::RuleRelation(_) = source.kind else {
+                continue;
+            };
+            let Some(relation) = source.name else {
+                continue;
+            };
+            let in_with = cte_ranges
+                .iter()
+                .any(|range| range.contains_range(reference.range.value));
+            if in_with {
+                self.push_error_at(reference.range, SemaError::RuleRelationInWith { relation });
+                return;
+            }
+        }
     }
 
     fn lower_rule_stmt(&mut self, stmt: ast::RuleStmt) {
