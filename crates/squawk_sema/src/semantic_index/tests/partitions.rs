@@ -682,6 +682,36 @@ create table t5
 }
 
 #[test]
+fn overlapping_enum_list_partitions() {
+    assert_snapshot!(check("
+create type e as enum (
+  'a',
+  'b',
+  'c'
+);
+create table t (a e) partition by list (a);
+create table t1
+  partition of t
+  for values in ('a');
+create table t2
+  partition of t
+  for values in ('a', 'b');
+
+create table t3
+  partition of t
+  for values in ('b');
+create table t4
+  partition of t
+  for values in ('c');
+"), @"
+    error: partition `t2` would overlap partition `t1`
+       ╭▸ 
+    13 │   for values in ('a', 'b');
+       ╰╴  ━━━━━━━━━━━━━━━━━━━━━━━━
+    ");
+}
+
+#[test]
 fn overlapping_expression_key_partitions() {
     assert_snapshot!(check("
 create table t (a int) partition by range ((a + 1));

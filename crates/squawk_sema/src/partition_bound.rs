@@ -46,6 +46,7 @@ pub(crate) enum BoundKeyType {
     Bool,
     Text,
     Date,
+    Enum,
 }
 
 pub(crate) fn range_values(
@@ -58,7 +59,7 @@ pub(crate) fn range_values(
         let value = match key_types.next()? {
             BoundKeyType::Int => range_value(&expr)?,
             BoundKeyType::Date => date_range_value(&expr)?,
-            BoundKeyType::Bool | BoundKeyType::Text => return None,
+            BoundKeyType::Bool | BoundKeyType::Text | BoundKeyType::Enum => return None,
         };
         values.push(value);
     }

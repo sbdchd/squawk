@@ -13230,6 +13230,9 @@ impl Lowerer {
         let Ty::Type(id) = self.index.base_type(ty)? else {
             return None;
         };
+        if self.index.types[id].kind == TypeKind::Enum {
+            return Some(BoundKeyType::Enum);
+        }
         if self.index.types.is_local(id) {
             return None;
         }
@@ -13255,7 +13258,7 @@ impl Lowerer {
                     return Some(ListValue::Int(days));
                 }
             }
-            BoundKeyType::Bool | BoundKeyType::Text => {}
+            BoundKeyType::Bool | BoundKeyType::Text | BoundKeyType::Enum => {}
         }
         let ast::Expr::Literal(literal) = expr else {
             return None;
@@ -13266,7 +13269,9 @@ impl Lowerer {
             ast::LitKind::False(_) if key_type == BoundKeyType::Bool => {
                 Some(ListValue::Bool(false))
             }
-            kind if key_type == BoundKeyType::Text && kind.is_string() => {
+            kind if matches!(key_type, BoundKeyType::Text | BoundKeyType::Enum)
+                && kind.is_string() =>
+            {
                 let value = literal.string_value()?;
                 Some(ListValue::Text(self.intern(&value)))
             }
