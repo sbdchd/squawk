@@ -24,6 +24,7 @@ pub(crate) struct OpenTransaction {
     pub(crate) id: Option<TransactionId>,
     pub(crate) snapshot: Snapshot,
     pub(crate) read_only: bool,
+    pub(crate) queried: bool,
 }
 
 pub(crate) struct OpenSavepoint {

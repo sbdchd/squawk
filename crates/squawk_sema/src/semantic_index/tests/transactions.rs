@@ -367,3 +367,36 @@ insert into t values (1);
        ╰╴━━━━━━━━━━━━━━━━━━━━━━━━━
     ");
 }
+
+#[test]
+fn transaction_mode_after_query() {
+    assert_snapshot!(check("
+begin;
+select 1;
+set transaction isolation level serializable;
+commit;
+begin read only;
+select 1;
+set transaction read write;
+commit;
+
+begin;
+set transaction isolation level serializable;
+select 1;
+set transaction read only;
+commit;
+begin isolation level repeatable read;
+set local search_path = public;
+set transaction isolation level serializable;
+commit;
+"), @"
+    error: cannot set the isolation level after the transaction has run a query
+      ╭▸ 
+    4 │ set transaction isolation level serializable;
+      ╰╴                ━━━━━━━━━━━━━━━━━━━━━━━━━━━━
+    error: cannot make the transaction read-write after it has run a query
+      ╭▸ 
+    8 │ set transaction read write;
+      ╰╴                ━━━━━━━━━━
+    ");
+}

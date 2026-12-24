@@ -97,10 +97,10 @@ use crate::{
         OpClause, OpNeed, OpReplacement, OperandName, OrdinalityColumnDefListFix,
         OutsideSearchPath, PartitionedPublicationOption, PublishedAction, Quantifier,
         ReadOnlyVolatility, RowParens, SemaError, SetReturningConstruct, Similar, SimilarColumn,
-        SimilarType, TransactionBlockStatement, TransactionStatement, TriggerFunctionKind,
-        TruncateCascade, TsvectorTriggerColumn, TyName, TypeDependentFailure, TypeDependentName,
-        TypeUserName, UniqueKind, UnsupportedRuleKind, UserMappingState, ViewColumnRename,
-        ViewNotUpdatable, WindowClause, WriteStatement,
+        SimilarType, TransactionBlockStatement, TransactionModeAfterQuery, TransactionStatement,
+        TriggerFunctionKind, TruncateCascade, TsvectorTriggerColumn, TyName, TypeDependentFailure,
+        TypeDependentName, TypeUserName, UniqueKind, UnsupportedRuleKind, UserMappingState,
+        ViewColumnRename, ViewNotUpdatable, WindowClause, WriteStatement,
     },
     semantic_index::{ColumnsVersion, IndexData, NameVersion, ObjectName, ObjectNameVersion},
 };
@@ -1802,10 +1802,45 @@ impl Lowerer {
             if let Some(list) = set
                 .transaction_modes()
                 .and_then(|modes| modes.transaction_mode_list())
-                && let Some(read_only) = list.read_only()
-                && let Some(open) = &mut self.txn.open
+                && let Some(&OpenTransaction {
+                    read_only, queried, ..
+                }) = self.txn.open.as_ref()
             {
-                open.read_only = read_only;
+                for mode in list.transaction_modes() {
+                    let error = match mode {
+                        ast::TransactionMode::ReadCommitted(_)
+                        | ast::TransactionMode::ReadUncommitted(_)
+                        | ast::TransactionMode::RepeatableRead(_)
+                        | ast::TransactionMode::Serializable(_)
+                            if queried =>
+                        {
+                            Some(TransactionModeAfterQuery::IsolationLevel)
+                        }
+                        ast::TransactionMode::ReadWrite(_) if queried && read_only => {
+                            Some(TransactionModeAfterQuery::ReadWrite)
+                        }
+                        ast::TransactionMode::Deferrable(_)
+                        | ast::TransactionMode::NotDeferrable(_)
+                        | ast::TransactionMode::ReadCommitted(_)
+                        | ast::TransactionMode::ReadOnly(_)
+                        | ast::TransactionMode::ReadUncommitted(_)
+                        | ast::TransactionMode::ReadWrite(_)
+                        | ast::TransactionMode::RepeatableRead(_)
+                        | ast::TransactionMode::Serializable(_) => None,
+                    };
+                    if let Some(mode_error) = error {
+                        self.push_error(
+                            mode.syntax(),
+                            SemaError::TransactionModeAfterQuery { mode: mode_error },
+                        );
+                        return;
+                    }
+                }
+                if let Some(read_only) = list.read_only()
+                    && let Some(open) = &mut self.txn.open
+                {
+                    open.read_only = read_only;
+                }
             }
             return;
         }
@@ -1903,6 +1938,11 @@ impl Lowerer {
                 return;
             }
             self.check_transaction_mode(stmt);
+            if let Some(open) = &mut self.txn.open
+                && takes_snapshot(stmt)
+            {
+                open.queried = true;
+            }
         }
         match stmt {
             ast::Stmt::CreateTable(create_table) => {
@@ -3936,6 +3976,7 @@ impl Lowerer {
             id,
             snapshot: self.snapshot(),
             read_only: self.default_read_only,
+            queried: false,
         });
     }
 
@@ -41712,6 +41753,25 @@ fn stmt_kind(stmt: &ast::Stmt) -> StmtKind {
         | ast::Stmt::Commit(_)
         | ast::Stmt::Rollback(_) => StmtKind::Utility,
     }
+}
+
+fn takes_snapshot(stmt: &ast::Stmt) -> bool {
+    !matches!(
+        stmt,
+        ast::Stmt::Begin(_)
+            | ast::Stmt::Commit(_)
+            | ast::Stmt::Rollback(_)
+            | ast::Stmt::SavepointCreate(_)
+            | ast::Stmt::ReleaseSavepoint(_)
+            | ast::Stmt::PrepareTransaction(_)
+            | ast::Stmt::SetTransaction(_)
+            | ast::Stmt::Set(_)
+            | ast::Stmt::Reset(_)
+            | ast::Stmt::Show(_)
+            | ast::Stmt::Lock(_)
+            | ast::Stmt::SetConstraints(_)
+            | ast::Stmt::EmptyStmt(_)
+    )
 }
 
 fn modifies_database(stmt: &ast::Stmt) -> bool {

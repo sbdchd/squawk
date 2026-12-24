@@ -404,6 +404,9 @@ pub(crate) enum SemaError {
         statement: TransactionBlockStatement,
     },
     ReadOnlyTransactionWrite,
+    TransactionModeAfterQuery {
+        mode: TransactionModeAfterQuery,
+    },
 
     StatementOutsideTransactionBlock {
         statement: TransactionBlockStatement,
@@ -2124,6 +2127,54 @@ pub(crate) enum PublishedAction {
 }
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub(crate) enum WriteStatement {
+    Insert,
+    Update,
+    Delete,
+    Merge,
+}
+
+impl fmt::Display for WriteStatement {
+    fn fmt(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {
+        f.write_str(match self {
+            WriteStatement::Insert => "insert",
+            WriteStatement::Update => "update",
+            WriteStatement::Delete => "delete",
+            WriteStatement::Merge => "merge",
+        })
+    }
+}
+
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub(crate) enum TransactionStatement {
+    Begin,
+    Commit,
+    Rollback,
+    Savepoint,
+    ReleaseSavepoint,
+    PrepareTransaction,
+}
+
+impl fmt::Display for TransactionStatement {
+    fn fmt(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {
+        f.write_str(match self {
+            TransactionStatement::Begin => "begin",
+            TransactionStatement::Commit => "commit",
+            TransactionStatement::Rollback => "rollback",
+            TransactionStatement::Savepoint => "savepoint",
+            TransactionStatement::ReleaseSavepoint => "release savepoint",
+            TransactionStatement::PrepareTransaction => "prepare transaction",
+        })
+    }
+}
+
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub(crate) enum TransactionModeAfterQuery {
+    IsolationLevel,
+    ReadWrite,
+}
+
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub(crate) enum TransactionBlockStatement {
     Vacuum,
     CreateDatabase,
@@ -2223,48 +2274,6 @@ impl fmt::Display for ReadOnlyVolatility {
         f.write_str(match self {
             ReadOnlyVolatility::Immutable => "immutable",
             ReadOnlyVolatility::Stable => "stable",
-        })
-    }
-}
-
-#[derive(Debug, Clone, Copy, PartialEq, Eq)]
-pub(crate) enum WriteStatement {
-    Insert,
-    Update,
-    Delete,
-    Merge,
-}
-
-impl fmt::Display for WriteStatement {
-    fn fmt(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {
-        f.write_str(match self {
-            WriteStatement::Insert => "insert",
-            WriteStatement::Update => "update",
-            WriteStatement::Delete => "delete",
-            WriteStatement::Merge => "merge",
-        })
-    }
-}
-
-#[derive(Debug, Clone, Copy, PartialEq, Eq)]
-pub(crate) enum TransactionStatement {
-    Begin,
-    Commit,
-    Rollback,
-    Savepoint,
-    ReleaseSavepoint,
-    PrepareTransaction,
-}
-
-impl fmt::Display for TransactionStatement {
-    fn fmt(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {
-        f.write_str(match self {
-            TransactionStatement::Begin => "begin",
-            TransactionStatement::Commit => "commit",
-            TransactionStatement::Rollback => "rollback",
-            TransactionStatement::Savepoint => "savepoint",
-            TransactionStatement::ReleaseSavepoint => "release savepoint",
-            TransactionStatement::PrepareTransaction => "prepare transaction",
         })
     }
 }
@@ -2719,7 +2728,9 @@ impl SemaError {
 
     pub(crate) fn kind(&self) -> DiagnosticKind {
         match *self {
-            SemaError::ReadOnlyTransactionWrite => DiagnosticKind::FeatureNotSupported,
+            SemaError::ReadOnlyTransactionWrite | SemaError::TransactionModeAfterQuery { .. } => {
+                DiagnosticKind::FeatureNotSupported
+            }
             SemaError::StatementInTransactionBlock { .. }
             | SemaError::StatementOutsideTransactionBlock { .. } => {
                 DiagnosticKind::FeatureNotSupported
@@ -4960,6 +4971,14 @@ impl fmt::Display for ErrorMessage<'_> {
             SemaError::ReadOnlyTransactionWrite => {
                 f.write_str("cannot run this statement in a read-only transaction")
             }
+            SemaError::TransactionModeAfterQuery { mode } => match mode {
+                TransactionModeAfterQuery::IsolationLevel => {
+                    f.write_str("cannot set the isolation level after the transaction has run a query")
+                }
+                TransactionModeAfterQuery::ReadWrite => {
+                    f.write_str("cannot make the transaction read-write after it has run a query")
+                }
+            },
             SemaError::StatementInTransactionBlock { statement } => {
                 write!(f, "cannot run `{statement}` inside a transaction block")
             }
