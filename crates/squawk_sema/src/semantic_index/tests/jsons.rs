@@ -306,56 +306,116 @@ select json_array(1 returning setof text);
 #[test]
 fn json_table_exists_column_type() {
     assert_snapshot!(check("
-create type pair as (a int);
+create type pair as (
+  a int
+);
 create domain small as int2;
 
 select * from json_table('{}'::jsonb, '$' columns (a date exists)) t;
-select * from json_table('{}'::jsonb, '$' columns (a numeric exists true on error)) t;
-select * from json_table('{}'::jsonb, '$' columns (a bool[] exists error on error)) t;
+select *
+from json_table('{}'::jsonb, '$' columns (a numeric exists true on error)) t;
+select *
+from json_table('{}'::jsonb, '$' columns (a bool[] exists error on error)) t;
 select * from json_table('{}'::jsonb, '$' columns (a pair exists)) t;
 select * from json_table('{}'::jsonb, '$' columns (a small exists)) t;
 
-select * from json_table('{}'::jsonb, '$' columns (a date exists unknown on error)) t;
-select * from json_table(
+select *
+from json_table('{}'::jsonb, '$' columns (a date exists unknown on error)) t;
+select *
+from json_table(
   '{}'::jsonb,
   '$'
-  columns (a bool exists, b int exists, c text exists, d jsonb exists, e bytea exists)
+  columns (
+    a bool exists,
+    b int exists,
+    c text exists,
+    d jsonb exists,
+    e bytea exists
+  )
 ) t;
 "), @"
     error: cannot use type `date` for an `exists` column
       ╭▸ 
-    5 │ select * from json_table('{}'::jsonb, '$' columns (a date exists)) t;
+    7 │ select * from json_table('{}'::jsonb, '$' columns (a date exists)) t;
       │                                                      ━━━━
       │
       ├ note: `true` and `false` cannot be converted to `date`
       ╰ help: use `bool`, `int4`, or a string type, or add `unknown on error`
     error: cannot use type `numeric` for an `exists` column
       ╭▸ 
-    6 │ select * from json_table('{}'::jsonb, '$' columns (a numeric exists true on error)) t;
-      │                                                      ━━━━━━━
+    9 │ from json_table('{}'::jsonb, '$' columns (a numeric exists true on error)) t;
+      │                                             ━━━━━━━
       │
       ├ note: `true` and `false` cannot be converted to `numeric`
       ╰ help: use `bool`, `int4`, or a string type, or add `unknown on error`
     error: cannot use type `bool[]` for an `exists` column
-      ╭▸ 
-    7 │ select * from json_table('{}'::jsonb, '$' columns (a bool[] exists error on error)) t;
-      │                                                      ━━━━━━
-      │
-      ├ note: `true` and `false` cannot be converted to `bool[]`
-      ╰ help: use `bool`, `int4`, or a string type, or add `unknown on error`
+       ╭▸ 
+    11 │ from json_table('{}'::jsonb, '$' columns (a bool[] exists error on error)) t;
+       │                                             ━━━━━━
+       │
+       ├ note: `true` and `false` cannot be converted to `bool[]`
+       ╰ help: use `bool`, `int4`, or a string type, or add `unknown on error`
     error: cannot use type `pair` for an `exists` column
-      ╭▸ 
-    8 │ select * from json_table('{}'::jsonb, '$' columns (a pair exists)) t;
-      │                                                      ━━━━
-      │
-      ├ note: `true` and `false` cannot be converted to `pair`
-      ╰ help: use `bool`, `int4`, or a string type, or add `unknown on error`
+       ╭▸ 
+    12 │ select * from json_table('{}'::jsonb, '$' columns (a pair exists)) t;
+       │                                                      ━━━━
+       │
+       ├ note: `true` and `false` cannot be converted to `pair`
+       ╰ help: use `bool`, `int4`, or a string type, or add `unknown on error`
     error: cannot use type `small` for an `exists` column
+       ╭▸ 
+    13 │ select * from json_table('{}'::jsonb, '$' columns (a small exists)) t;
+       │                                                      ━━━━━
+       │
+       ├ note: `true` and `false` cannot be converted to `small`
+       ╰ help: use `bool`, `int4`, or a string type, or add `unknown on error`
+    ");
+}
+
+#[test]
+fn json_serialize_input_type() {
+    assert_snapshot!(check("
+create table t (i int, d date, a text[], v varchar, b bytea, j json, jb jsonb);
+
+select json_serialize(1);
+select json_serialize(d) from t;
+select json_serialize(a) from t;
+select json_serialize(i format json) from t;
+
+select json_serialize('{}');
+select json_serialize(v) from t;
+select json_serialize(b) from t;
+select json_serialize(j) from t;
+select json_serialize(jb) from t;
+select json_serialize(to_json(1));
+"), @"
+    error: mismatched types for argument of `json_serialize`
       ╭▸ 
-    9 │ select * from json_table('{}'::jsonb, '$' columns (a small exists)) t;
-      │                                                      ━━━━━
+    4 │ select json_serialize(1);
+      │                       ━
       │
-      ├ note: `true` and `false` cannot be converted to `small`
-      ╰ help: use `bool`, `int4`, or a string type, or add `unknown on error`
+      ├ note: expected a string type, `bytea`, `json`, or `jsonb`, found `int4`
+      ╰ help: convert it with `to_json` first
+    error: mismatched types for argument of `json_serialize`
+      ╭▸ 
+    5 │ select json_serialize(d) from t;
+      │                       ━
+      │
+      ├ note: expected a string type, `bytea`, `json`, or `jsonb`, found `date`
+      ╰ help: convert it with `to_json` first
+    error: mismatched types for argument of `json_serialize`
+      ╭▸ 
+    6 │ select json_serialize(a) from t;
+      │                       ━
+      │
+      ├ note: expected a string type, `bytea`, `json`, or `jsonb`, found `text[]`
+      ╰ help: convert it with `to_json` first
+    error: mismatched types for argument of `json_serialize`
+      ╭▸ 
+    7 │ select json_serialize(i format json) from t;
+      │                       ━
+      │
+      ├ note: expected a string type, `bytea`, `json`, or `jsonb`, found `int4`
+      ╰ help: convert it with `to_json` first
     ");
 }

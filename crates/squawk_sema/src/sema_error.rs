@@ -1101,6 +1101,9 @@ pub(crate) enum SemaError {
     JsonExistsColumnType {
         ty: TyName,
     },
+    JsonSerializeInputType {
+        found: TyName,
+    },
     JsonEncodingNonBytea {
         ty: TyName,
     },
@@ -2295,7 +2298,8 @@ impl SemaError {
             | SemaError::WindowAggregateOrderBy
             | SemaError::WindowDistinct => DiagnosticKind::WindowingError,
             SemaError::JsonSerializeReturningType { .. }
-            | SemaError::JsonExistsColumnType { .. } => DiagnosticKind::TypeMismatch,
+            | SemaError::JsonExistsColumnType { .. }
+            | SemaError::JsonSerializeInputType { .. } => DiagnosticKind::TypeMismatch,
             SemaError::JsonEncodingNonBytea { .. }
             | SemaError::UnsupportedJsonEncoding
             | SemaError::OrderedSetVariadicNotAny
@@ -3117,6 +3121,7 @@ impl SemaError {
                 ..
             } => Some("use `drop expression` instead"),
             SemaError::JsonSerializeReturningType { .. } => Some("return a string type or `bytea`"),
+            SemaError::JsonSerializeInputType { .. } => Some("convert it with `to_json` first"),
             SemaError::JsonExistsColumnType { .. } => {
                 Some("use `bool`, `int4`, or a string type, or add `unknown on error`")
             }
@@ -3748,6 +3753,10 @@ impl SemaError {
                     clause.need()
                 ),
             }),
+            SemaError::JsonSerializeInputType { found } => Cow::Owned(format!(
+                "expected a string type, `bytea`, `json`, or `jsonb`, found `{}`",
+                message.ty(found)
+            )),
             SemaError::JsonExistsColumnType { ty } => Cow::Owned(format!(
                 "`true` and `false` cannot be converted to `{}`",
                 message.ty(ty)
@@ -4748,6 +4757,9 @@ impl fmt::Display for ErrorMessage<'_> {
                 "cannot return type `{}` from `json_serialize`",
                 self.ty(ty)
             ),
+            SemaError::JsonSerializeInputType { .. } => {
+                write!(f, "mismatched types for argument of `json_serialize`")
+            }
             SemaError::JsonExistsColumnType { ty } => write!(
                 f,
                 "cannot use type `{}` for an `exists` column",

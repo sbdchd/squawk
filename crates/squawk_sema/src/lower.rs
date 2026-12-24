@@ -31985,7 +31985,10 @@ impl Lowerer {
             return Some(LoweredCall::typed(self.builtin_ty(BuiltinTy::Json)));
         }
         if let Some(json_serialize) = call.json_serialize_fn() {
-            self.lower_exprs(json_serialize.expr());
+            if let Some(expr) = json_serialize.expr() {
+                let ty = self.lower_expr(&expr);
+                self.check_json_serialize_input(&expr, ty);
+            }
             let returning = json_serialize.json_returning_clause();
             let ty = self.lower_json_returning(returning.clone(), BuiltinTy::Text);
             if let Some(returning) = returning
@@ -32111,6 +32114,31 @@ impl Lowerer {
         {
             self.push_error(encoding.syntax(), SemaError::UnsupportedJsonEncoding);
         }
+    }
+
+    fn check_json_serialize_input(&mut self, expr: &ast::Expr, ty: Option<Ty>) {
+        let ArgType::Known(found) = expr_arg_type(Some(expr), ty) else {
+            return;
+        };
+        if [BuiltinTy::Bytea, BuiltinTy::Json, BuiltinTy::Jsonb]
+            .into_iter()
+            .any(|builtin| self.builtin_ty(builtin) == Some(found))
+        {
+            return;
+        }
+        let category = match self.index.base_type(found) {
+            Some(Ty::Type(id)) => self.index.types[id].category,
+            Some(Ty::Array(_)) => Some(TypeCategory::Array),
+            Some(Ty::Table(_) | Ty::Cte(_)) => Some(TypeCategory::Composite),
+            None => None,
+        };
+        if matches!(category, Some(TypeCategory::String) | None) {
+            return;
+        }
+        let error = SemaError::JsonSerializeInputType {
+            found: self.index.ty_name(found),
+        };
+        self.push_error(expr.syntax(), error);
     }
 
     fn check_json_serialize_returning(&mut self, returning: &ast::JsonReturningClause, ty: Ty) {
