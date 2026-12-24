@@ -1848,3 +1848,47 @@ alter table u alter a type int8range using int8range(lower(a), upper(a));
       ╰ note: exclusion constraint `t_a_excl` needs a default `gist` operator class, but type `int4` has none
     ");
 }
+
+#[test]
+fn alter_table_row_type_used_by_column() {
+    assert_snapshot!(check("
+create table t (x int);
+create table u (a t);
+alter table t add z int default 1;
+alter table t add z serial;
+alter table t add z int generated always as identity;
+alter table t alter x type bigint;
+create table v (x int);
+create table w (a v[]);
+alter table v alter x type bigint;
+
+alter table t add y int;
+alter table t add y2 int default null;
+alter table t add y3 int default (null);
+
+create table p (x int) partition by list (x);
+create table q (a p);
+alter table p add z int default 1;
+"), @"
+    error: cannot alter table `t` because column `u.a` uses its row type
+      ╭▸ 
+    4 │ alter table t add z int default 1;
+      ╰╴              ━━━━━━━━━━━━━━━━━━━
+    error: cannot alter table `t` because column `u.a` uses its row type
+      ╭▸ 
+    5 │ alter table t add z serial;
+      ╰╴              ━━━━━━━━━━━━
+    error: cannot alter table `t` because column `u.a` uses its row type
+      ╭▸ 
+    6 │ alter table t add z int generated always as identity;
+      ╰╴              ━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━
+    error: cannot alter table `t` because column `u.a` uses its row type
+      ╭▸ 
+    7 │ alter table t alter x type bigint;
+      ╰╴              ━━━━━━━━━━━━━━━━━━━
+    error: cannot alter table `v` because column `w.a` uses its row type
+       ╭▸ 
+    10 │ alter table v alter x type bigint;
+       ╰╴              ━━━━━━━━━━━━━━━━━━━
+    ");
+}

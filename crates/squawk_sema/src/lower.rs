@@ -17091,6 +17091,32 @@ impl Lowerer {
             .map(TypeUserName::Object)
     }
 
+    fn report_row_type_in_use(&mut self, table: TableId, node: &SyntaxNode) -> bool {
+        let Table {
+            kind,
+            partitioned,
+            name,
+            ..
+        } = self.index.tables[table];
+        if !matches!(kind, TableKind::Table | TableKind::MaterializedView) || partitioned {
+            return false;
+        }
+        let Some(user) = self.stored_column_using(Ty::Table(table), false) else {
+            return false;
+        };
+        let user = TypeUserName::Column {
+            table: self.index.tables[user.table].name,
+            column: user.column,
+        };
+        let error = SemaError::TypeInUse {
+            altered: AlteredType::Table(name),
+            user,
+            domain_container: false,
+        };
+        self.push_error(node, error);
+        true
+    }
+
     fn report_type_in_use(&mut self, ty: TypeId, node: &SyntaxNode) -> bool {
         let Some(user) = self.type_user(Ty::Type(ty)) else {
             return false;
@@ -24757,6 +24783,9 @@ impl Lowerer {
                     {
                         return;
                     }
+                    if self.report_row_type_in_use(table, alter_column.syntax()) {
+                        return;
+                    }
                     self.set_table_column_type(table, column, column_type);
                     self.revalidate_foreign_keys(table, column, alter_column.syntax());
                     self.set_inherited_column_type(
@@ -25053,6 +25082,12 @@ impl Lowerer {
             if self.columns_contain(self.index.tables[table].columns.range, name) {
                 return;
             }
+        }
+        if let Some(table) = table
+            && adds_stored_value(add_column)
+            && self.report_row_type_in_use(table, add_column.syntax())
+        {
+            return;
         }
         let ty = add_column.ty().and_then(|ty| self.lower_column_type(&ty));
         let column_type = self.column_type(ty, add_column.ty(), add_column.collate());
@@ -40419,6 +40454,26 @@ fn final_modifies_state(attributes: &ast::AttributeList) -> bool {
                         .is_some_and(|word| word.eq_ignore_ascii_case("read_write")),
                 })
     })
+}
+
+fn adds_stored_value(add_column: &ast::AddColumn) -> bool {
+    add_column
+        .ty()
+        .is_some_and(|ty| ty.serial_type_name().is_some())
+        || add_column.constraints().any(|constraint| match constraint {
+            ast::Constraint::DefaultConstraint(default) => {
+                default.expr().is_none_or(|expr| !expr.is_null())
+            }
+            ast::Constraint::GeneratedConstraint(_) => true,
+            ast::Constraint::CheckConstraint(_)
+            | ast::Constraint::ExcludeConstraint(_)
+            | ast::Constraint::ForeignKeyConstraint(_)
+            | ast::Constraint::NotNullConstraint(_)
+            | ast::Constraint::NullConstraint(_)
+            | ast::Constraint::PrimaryKeyConstraint(_)
+            | ast::Constraint::ReferencesConstraint(_)
+            | ast::Constraint::UniqueConstraint(_) => false,
+        })
 }
 
 fn transaction_statement(stmt: &ast::Stmt) -> Option<TransactionStatement> {

@@ -2042,6 +2042,7 @@ pub(crate) enum ColumnDefListReason {
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub(crate) enum AlteredType {
     Type(Name),
+    Table(Name),
 }
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
@@ -4624,6 +4625,7 @@ impl fmt::Display for ErrorMessage<'_> {
             SemaError::TypeInUse { altered, user, .. } => {
                 match altered {
                     AlteredType::Type(ty) => write!(f, "cannot alter type `{}` because ", n(ty))?,
+                    AlteredType::Table(table) => write!(f, "cannot alter table `{}` because ", n(table))?,
                 }
                 match user {
                     TypeUserName::Column { table, column } => write!(f, "column `{}.{}`", n(table), n(column))?,
@@ -4631,6 +4633,7 @@ impl fmt::Display for ErrorMessage<'_> {
                 }
                 match altered {
                     AlteredType::Type(_) => f.write_str(" uses it"),
+                    AlteredType::Table(_) => f.write_str(" uses its row type"),
                 }
             }
             SemaError::BuiltinObjectDrop { object, name } => write!(f, "cannot drop built-in {object} `{}`", n(name)),
