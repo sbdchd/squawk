@@ -657,3 +657,22 @@ create table w (a b(3));
        ╰╴                   ━━━
     ");
 }
+
+#[test]
+fn shell_type_replaced_by_relation() {
+    assert_snapshot!(check("
+create type x;
+create table x (a int);
+select (row(1)::x).a;
+create type y;
+create view y as select 1 as a;
+
+create type z as (a int);
+create table z (a int);
+"), @"
+    error: type `z` already exists
+      ╭▸ 
+    9 │ create table z (a int);
+      ╰╴             ━
+    ");
+}

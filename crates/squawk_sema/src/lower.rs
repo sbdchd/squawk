@@ -36251,8 +36251,15 @@ impl Lowerer {
         if if_exists != IfExists::Ignore && replaced.is_none() {
             if self.relation_exists(schema, name) {
                 self.report_duplicate(ObjectKind::Relation, name_node, name);
-            } else if self.find_type_in(schema, name).is_some() {
-                self.report_duplicate(ObjectKind::Type, name_node, name);
+            } else if let Some(ty) = self.find_type_in(schema, name) {
+                if self.index.types.is_local(ty)
+                    && self.index.types[ty].kind == TypeKind::Shell
+                    && kind.row_type() == RowType::Present
+                {
+                    self.drop_type(ty);
+                } else {
+                    self.report_duplicate(ObjectKind::Type, name_node, name);
+                }
             }
         }
         let array_name = match replaced {
