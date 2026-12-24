@@ -490,3 +490,46 @@ update w set b = 1;
        ╰╴            ━
     ");
 }
+
+#[test]
+fn partitioned_table_publication_options() {
+    assert_snapshot!(check("
+create table t (
+  a int,
+  b int
+)
+  partition by list (a);
+create publication p for table t (a);
+create publication q for table t where (a > 1);
+create publication r;
+alter publication r add table t (a);
+
+create publication s for table t (a) with (publish_via_partition_root = true);
+create publication u with (publish_via_partition_root);
+alter publication u add table t where (a > 1);
+create table v (
+  a int,
+  b int
+);
+create publication w for table v (a);
+"), @"
+    error: cannot use a column list for partitioned table `t`
+      ╭▸ 
+    7 │ create publication p for table t (a);
+      │                                  ━━━
+      │
+      ╰ help: set `publish_via_partition_root = true` on the publication
+    error: cannot use a `where` clause for partitioned table `t`
+      ╭▸ 
+    8 │ create publication q for table t where (a > 1);
+      │                                  ━━━━━━━━━━━━━
+      │
+      ╰ help: set `publish_via_partition_root = true` on the publication
+    error: cannot use a column list for partitioned table `t`
+       ╭▸ 
+    10 │ alter publication r add table t (a);
+       │                                 ━━━
+       │
+       ╰ help: set `publish_via_partition_root = true` on the publication
+    ");
+}

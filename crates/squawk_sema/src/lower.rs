@@ -90,11 +90,12 @@ use crate::{
         LockStrength, LockedSource, LockingConflict, LookupKind, MAX_STATISTICS_COLUMNS,
         MismatchSource, MissingOpField, MissingOpType, NumericOverflow, ObjectKind, OpCallee,
         OpClause, OpNeed, OpReplacement, OperandName, OrdinalityColumnDefListFix,
-        OutsideSearchPath, PublishedAction, Quantifier, ReadOnlyVolatility, RowParens, SemaError,
-        SetReturningConstruct, Similar, SimilarColumn, SimilarType, TransactionStatement,
-        TriggerFunctionKind, TruncateCascade, TsvectorTriggerColumn, TyName, TypeDependentFailure,
-        TypeDependentName, TypeUserName, UniqueKind, UnsupportedRuleKind, ViewColumnRename,
-        ViewNotUpdatable, WindowClause, WriteStatement,
+        OutsideSearchPath, PartitionedPublicationOption, PublishedAction, Quantifier,
+        ReadOnlyVolatility, RowParens, SemaError, SetReturningConstruct, Similar, SimilarColumn,
+        SimilarType, TransactionStatement, TriggerFunctionKind, TruncateCascade,
+        TsvectorTriggerColumn, TyName, TypeDependentFailure, TypeDependentName, TypeUserName,
+        UniqueKind, UnsupportedRuleKind, ViewColumnRename, ViewNotUpdatable, WindowClause,
+        WriteStatement,
     },
     semantic_index::{ColumnsVersion, IndexData, NameVersion, ObjectName, ObjectNameVersion},
 };
@@ -858,15 +859,21 @@ struct AllPublicationObjects {
 struct PublicationState {
     all_tables: bool,
     except: SmallVec<[TableId; 2]>,
-    publishes_update: bool,
-    publishes_delete: bool,
+    publishes: PublishedActions,
+    via_root: bool,
+}
+
+#[derive(Clone, Copy)]
+struct PublishedActions {
+    update: bool,
+    delete: bool,
 }
 
 impl PublicationState {
     fn publishes(&self, action: PublishedAction) -> bool {
         match action {
-            PublishedAction::Update => self.publishes_update,
-            PublishedAction::Delete => self.publishes_delete,
+            PublishedAction::Update => self.publishes.update,
+            PublishedAction::Delete => self.publishes.delete,
         }
     }
 
@@ -875,6 +882,10 @@ impl PublicationState {
             let Some(name) = option.name() else {
                 continue;
             };
+            if name.text() == "publish_via_partition_root" {
+                self.via_root = attribute_bool(&option);
+                continue;
+            }
             if name.text() != "publish" {
                 continue;
             }
@@ -885,14 +896,16 @@ impl PublicationState {
             else {
                 continue;
             };
-            self.publishes_update = false;
-            self.publishes_delete = false;
+            self.publishes = PublishedActions {
+                update: false,
+                delete: false,
+            };
             for action in value.split(',') {
                 let action = action.trim();
                 if publish_value_is(action, "update") {
-                    self.publishes_update = true;
+                    self.publishes.update = true;
                 } else if publish_value_is(action, "delete") {
-                    self.publishes_delete = true;
+                    self.publishes.delete = true;
                 }
             }
         }
@@ -9468,32 +9481,36 @@ impl Lowerer {
 
     fn lower_create_publication(&mut self, create_publication: &ast::CreatePublication) {
         let refs = self.index.references.next_idx();
+        let mut state = PublicationState {
+            all_tables: false,
+            except: smallvec![],
+            publishes: PublishedActions {
+                update: true,
+                delete: true,
+            },
+            via_root: false,
+        };
+        if let Some(list) = create_publication
+            .with_params()
+            .and_then(|params| params.attribute_list())
+        {
+            state.set_options(&list);
+        }
         let mut members = smallvec![];
-        let mut all_objects = None;
         match create_publication.publication_for_clause() {
             Some(ast::PublicationForClause::ForPublicationObjects(objects)) => {
-                members = self.lower_publication_objects(objects.publication_objects());
+                members =
+                    self.lower_publication_objects(objects.publication_objects(), state.via_root);
             }
             Some(ast::PublicationForClause::ForAllPublicationObjects(all)) => {
-                all_objects =
-                    Some(self.lower_all_publication_objects(all.all_publication_objects()));
+                let all = self.lower_all_publication_objects(all.all_publication_objects());
+                state.all_tables = all.tables;
+                state.except = all.except;
             }
             None => {}
         }
         if let Some(publication) = create_publication.publication() {
             let id = self.alloc_publication(create_publication.syntax(), &publication);
-            let mut state = PublicationState {
-                all_tables: all_objects.as_ref().is_some_and(|all| all.tables),
-                except: all_objects.map(|all| all.except).unwrap_or_default(),
-                publishes_update: true,
-                publishes_delete: true,
-            };
-            if let Some(list) = create_publication
-                .with_params()
-                .and_then(|params| params.attribute_list())
-            {
-                state.set_options(&list);
-            }
             self.publication_states.insert(id, state);
             self.add_publication_tables(id, members);
             for reference in self.index.references.range_from(refs) {
@@ -9534,7 +9551,8 @@ impl Lowerer {
         }
         match alter_publication.action() {
             Some(ast::AlterPublicationAction::AddPublicationObjects(add)) => {
-                let members = self.lower_publication_objects(add.publication_objects());
+                let via_root = self.publication_via_root(publication);
+                let members = self.lower_publication_objects(add.publication_objects(), via_root);
                 if let Some(publication) = publication {
                     self.add_publication_tables(publication, members);
                 }
@@ -9550,7 +9568,7 @@ impl Lowerer {
                         }
                     }
                 }
-                let members = self.lower_publication_objects(drop.publication_objects());
+                let members = self.lower_publication_objects(drop.publication_objects(), true);
                 if let Some(publication) = publication {
                     self.publication_tables.retain(|entry| {
                         entry.publication != publication
@@ -9559,7 +9577,8 @@ impl Lowerer {
                 }
             }
             Some(ast::AlterPublicationAction::SetPublicationObjects(set)) => {
-                let members = self.lower_publication_objects(set.publication_objects());
+                let via_root = self.publication_via_root(publication);
+                let members = self.lower_publication_objects(set.publication_objects(), via_root);
                 if let Some(publication) = publication {
                     self.publication_tables
                         .retain(|member| member.publication != publication);
@@ -9828,9 +9847,16 @@ impl Lowerer {
             .min()
     }
 
+    fn publication_via_root(&self, publication: Option<PublicationId>) -> bool {
+        publication
+            .and_then(|publication| self.publication_states.get(&publication))
+            .is_some_and(|state| state.via_root)
+    }
+
     fn lower_publication_objects(
         &mut self,
         objects: impl Iterator<Item = ast::PublicationObject>,
+        via_root: bool,
     ) -> SmallVec<[PublicationMember; 2]> {
         let mut members = smallvec![];
         let mut in_schema = false;
@@ -9861,7 +9887,7 @@ impl Lowerer {
                 ast::PublicationObject::PublicationObjectTablesInSchema(_)
                 | ast::PublicationObject::PublicationObjectCurrentSchema(_) => true,
             };
-            if let Some(member) = self.lower_publication_object(&object) {
+            if let Some(member) = self.lower_publication_object(&object, via_root) {
                 members.push(member);
             }
         }
@@ -9871,6 +9897,7 @@ impl Lowerer {
     fn lower_publication_object(
         &mut self,
         object: &ast::PublicationObject,
+        via_root: bool,
     ) -> Option<PublicationMember> {
         match object {
             ast::PublicationObject::PublicationObjectTable(table_object) => {
@@ -9880,6 +9907,25 @@ impl Lowerer {
                     .and_then(|path| {
                         self.lower_table_ref(&path, IfMissing::Error, TableLookup::Table)
                     });
+                if !via_root
+                    && let Some(table) = table
+                    && self.index.tables[table].partitioned
+                {
+                    if let Some(list) = table_object.column_ref_list() {
+                        let error = SemaError::PartitionedPublicationOption {
+                            table: self.index.tables[table].name,
+                            option: PartitionedPublicationOption::ColumnList,
+                        };
+                        self.push_error(list.syntax(), error);
+                    }
+                    if let Some(clause) = table_object.where_condition_clause() {
+                        let error = SemaError::PartitionedPublicationOption {
+                            table: self.index.tables[table].name,
+                            option: PartitionedPublicationOption::Where,
+                        };
+                        self.push_error(clause.syntax(), error);
+                    }
+                }
                 let mut published_columns = None;
                 if let Some(list) = table_object.column_ref_list() {
                     let columns = match table {

@@ -1289,6 +1289,10 @@ pub(crate) enum SemaError {
         publication: Name,
         column: Name,
     },
+    PartitionedPublicationOption {
+        table: Name,
+        option: PartitionedPublicationOption,
+    },
     MissingLanguage {
         kind: RoutineKind,
     },
@@ -2071,6 +2075,12 @@ pub(crate) enum PublishedAction {
     Delete,
 }
 
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub(crate) enum PartitionedPublicationOption {
+    ColumnList,
+    Where,
+}
+
 impl PublishedAction {
     fn verb(self) -> &'static str {
         match self {
@@ -2633,6 +2643,7 @@ impl SemaError {
             | SemaError::PublicationColumnsOutsideReplicaIdentity { .. } => {
                 DiagnosticKind::InvalidColumnReference
             }
+            SemaError::PartitionedPublicationOption { .. } => DiagnosticKind::InvalidArgument,
             SemaError::BuiltinObjectDrop { .. } => DiagnosticKind::RequiredBySystem,
             SemaError::PolicyRecursion { .. } => DiagnosticKind::InvalidTableDefinition,
             SemaError::RuleRecursion { .. } => DiagnosticKind::InvalidTableDefinition,
@@ -3594,6 +3605,9 @@ impl SemaError {
             SemaError::MissingReturnType => Some("add a `returns` clause, like `returns int`"),
             SemaError::MissingReplicaIdentity { .. } => {
                 Some("add a primary key, or set one with `alter table ... replica identity`")
+            }
+            SemaError::PartitionedPublicationOption { .. } => {
+                Some("set `publish_via_partition_root = true` on the publication")
             }
             SemaError::MissingLanguage { .. } => {
                 Some("add a `language` clause, like `language sql`")
@@ -4682,6 +4696,13 @@ impl fmt::Display for ErrorMessage<'_> {
             ),
             SemaError::ArrayTypeDrop { element } => write!(f, "cannot drop array type `{}[]`", n(element)),
             SemaError::ArrayTypeAlter { element } => write!(f, "cannot alter array type `{}[]`", n(element)),
+            SemaError::PartitionedPublicationOption { table, option } => {
+                let option = match option {
+                    PartitionedPublicationOption::ColumnList => "a column list",
+                    PartitionedPublicationOption::Where => "a `where` clause",
+                };
+                write!(f, "cannot use {option} for partitioned table `{}`", n(table))
+            }
             SemaError::PublicationColumnsOutsideReplicaIdentity {
                 table,
                 action,
