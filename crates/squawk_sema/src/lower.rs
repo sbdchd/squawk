@@ -29005,6 +29005,24 @@ impl Lowerer {
     fn lower_repack(&mut self, repack: &ast::Repack) {
         if let Some(list) = repack.table_and_columns_list() {
             self.lower_table_and_columns_list(&list, TableLookup::TableOrMaterializedView);
+            let analyze = repack.option_item_list().is_some_and(|options| {
+                options.option_items().any(|item| {
+                    item.option_item_key().is_some_and(|key| {
+                        let key = key.syntax().text().to_string();
+                        key.eq_ignore_ascii_case("analyze") || key.eq_ignore_ascii_case("analyse")
+                    }) && item.option_item_value().is_none_or(|value| {
+                        let value = value.syntax().text().to_string();
+                        bool::parse_bool(value.trim_matches('\'')).unwrap_or(true)
+                    })
+                })
+            });
+            if !analyze
+                && let Some(columns) = list
+                    .table_and_columnss()
+                    .find_map(|table| table.column_ref_list())
+            {
+                self.push_error(columns.syntax(), SemaError::RepackColumnsWithoutAnalyze);
+            }
         }
         if let Some(path) = repack
             .using_index()

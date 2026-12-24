@@ -399,6 +399,7 @@ pub(crate) enum NumericOverflow {
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub(crate) enum SemaError {
+    RepackColumnsWithoutAnalyze,
     NoCreationSchema,
     PrepareTemporaryObjects,
     MissingTextSearchTemplate,
@@ -2766,6 +2767,7 @@ impl SemaError {
 
     pub(crate) fn kind(&self) -> DiagnosticKind {
         match *self {
+            SemaError::RepackColumnsWithoutAnalyze => DiagnosticKind::FeatureNotSupported,
             SemaError::UnknownCheckpointOption { .. } | SemaError::InvalidCheckpointMode { .. } => {
                 DiagnosticKind::InvalidArgument
             }
@@ -3681,6 +3683,9 @@ impl SemaError {
 
     pub(crate) fn help(&self) -> Option<&'static str> {
         match *self {
+            SemaError::RepackColumnsWithoutAnalyze => {
+                Some("add `analyze` to the options, like `repack (analyze) t (a)`")
+            }
             SemaError::UnknownCheckpointOption { .. } => {
                 Some("valid options are `flush_unlogged` and `mode`")
             }
@@ -4010,6 +4015,9 @@ impl SemaError {
 
     fn static_message(&self) -> Option<&'static str> {
         match *self {
+            SemaError::RepackColumnsWithoutAnalyze => {
+                Some("a column list requires the `analyze` option")
+            }
             SemaError::NoCreationSchema => Some("no schema has been selected to create in"),
             SemaError::PrepareTemporaryObjects => {
                 Some("cannot prepare a transaction that has used temporary objects")
@@ -5180,6 +5188,7 @@ impl fmt::Display for ErrorMessage<'_> {
                 n(column)
             ),
             SemaError::CannotChangeDatabase
+            | SemaError::RepackColumnsWithoutAnalyze
             | SemaError::NoCreationSchema
             | SemaError::PrepareTemporaryObjects
             | SemaError::MissingCollationLocale

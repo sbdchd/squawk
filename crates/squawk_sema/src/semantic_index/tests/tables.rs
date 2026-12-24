@@ -2054,3 +2054,39 @@ create temp table x (a int);
        ╰ help: relations cannot be created in the `pg_catalog` schema
     ");
 }
+
+#[test]
+fn repack_column_list_without_analyze() {
+    assert_snapshot!(check("
+create table t (
+  a int,
+  b int
+);
+repack (verbose) t (a);
+repack t (a);
+repack (analyze false) t (a);
+
+repack (analyze) t (a);
+repack (analyze true, verbose) t (a);
+repack t;
+"), @"
+    error: a column list requires the `analyze` option
+      ╭▸ 
+    6 │ repack (verbose) t (a);
+      │                    ━━━
+      │
+      ╰ help: add `analyze` to the options, like `repack (analyze) t (a)`
+    error: a column list requires the `analyze` option
+      ╭▸ 
+    7 │ repack t (a);
+      │          ━━━
+      │
+      ╰ help: add `analyze` to the options, like `repack (analyze) t (a)`
+    error: a column list requires the `analyze` option
+      ╭▸ 
+    8 │ repack (analyze false) t (a);
+      │                          ━━━
+      │
+      ╰ help: add `analyze` to the options, like `repack (analyze) t (a)`
+    ");
+}
