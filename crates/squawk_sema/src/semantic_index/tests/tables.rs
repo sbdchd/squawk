@@ -1892,3 +1892,33 @@ alter table p add z int default 1;
        ╰╴              ━━━━━━━━━━━━━━━━━━━
     ");
 }
+
+#[test]
+fn alter_table_row_type_used_by_expression() {
+    assert_snapshot!(check("
+create table t (a int);
+create table u (
+  x int,
+  check ((null::t).a is null)
+);
+alter table t alter a type int8;
+create table v (a int);
+create view w as
+  select null::v as r;
+alter table v add z int default 1;
+
+create table p (a int);
+create view q as
+  select a from p;
+alter table p add z int default 1;
+"), @"
+    error: cannot alter table `t` because constraint `u_check` uses its row type
+      ╭▸ 
+    7 │ alter table t alter a type int8;
+      ╰╴              ━━━━━━━━━━━━━━━━━
+    error: cannot alter table `v` because view `w` uses its row type
+       ╭▸ 
+    11 │ alter table v add z int default 1;
+       ╰╴              ━━━━━━━━━━━━━━━━━━━
+    ");
+}

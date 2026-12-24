@@ -237,6 +237,7 @@ impl Lowerer {
             sql_body_columns: vec![],
             polymorphic_body_operators: vec![],
             polymorphic_body_results: vec![],
+            row_type_deps: vec![],
             view_bases: FxHashMap::default(),
             view_base_columns: FxHashMap::default(),
             insert_values: vec![],
@@ -701,6 +702,7 @@ pub(crate) struct Lowerer {
     sql_body_columns: Vec<SqlBodyColumn>,
     polymorphic_body_operators: Vec<PolymorphicBodyOperator>,
     polymorphic_body_results: Vec<PolymorphicBodyResult>,
+    row_type_deps: Vec<RowTypeDep>,
     view_bases: FxHashMap<TableId, TableId>,
     view_base_columns: FxHashMap<TableId, SmallVec<[Option<Name>; 4]>>,
     insert_values: Vec<InsertValue>,
@@ -812,6 +814,11 @@ struct PolymorphicBodyOperator {
     name: Name,
     left: Option<ArgType>,
     right: Option<ArgType>,
+}
+
+struct RowTypeDep {
+    dependent: Object,
+    table: TableId,
 }
 
 struct TypeUser {
@@ -5048,12 +5055,16 @@ impl Lowerer {
             let Some(referenced) = self.referenced_object(reference) else {
                 continue;
             };
+            let row_type = self.index.references[reference].kind == ReferenceKind::Type;
             for dependent in dependents {
                 let dependent = object(dependent);
                 if dependent == referenced
                     || matches!(referenced, Object::Table(table) if self.owner_table(dependent) == Some(table))
                 {
                     continue;
+                }
+                if row_type && let Object::Table(table) = referenced {
+                    self.row_type_deps.push(RowTypeDep { dependent, table });
                 }
                 self.dependencies.add_dependency(dependent, referenced);
             }
@@ -17101,12 +17112,22 @@ impl Lowerer {
         if !matches!(kind, TableKind::Table | TableKind::MaterializedView) || partitioned {
             return false;
         }
-        let Some(user) = self.stored_column_using(Ty::Table(table), false) else {
-            return false;
-        };
-        let user = TypeUserName::Column {
-            table: self.index.tables[user.table].name,
-            column: user.column,
+        let user = match self.stored_column_using(Ty::Table(table), false) {
+            Some(user) => TypeUserName::Column {
+                table: self.index.tables[user.table].name,
+                column: user.column,
+            },
+            None => {
+                let Some(dependent) = self
+                    .row_type_deps
+                    .iter()
+                    .filter(|dep| dep.table == table && !self.is_dropped(dep.dependent))
+                    .find_map(|dep| self.column_dependent(dep.dependent))
+                else {
+                    return false;
+                };
+                TypeUserName::Object(dependent)
+            }
         };
         let error = SemaError::TypeInUse {
             altered: AlteredType::Table(name),
