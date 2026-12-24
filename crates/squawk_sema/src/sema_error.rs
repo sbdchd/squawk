@@ -397,6 +397,7 @@ pub(crate) enum NumericOverflow {
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub(crate) enum SemaError {
+    MaterializedViewTemporaryObject,
     StoredRegroleConstant,
     CopyQueryRule {
         rule: Name,
@@ -2326,6 +2327,7 @@ impl SemaError {
 
     pub(crate) fn kind(&self) -> DiagnosticKind {
         match *self {
+            SemaError::MaterializedViewTemporaryObject => DiagnosticKind::FeatureNotSupported,
             SemaError::StoredRegroleConstant => DiagnosticKind::FeatureNotSupported,
             SemaError::CopyQueryRule { .. } => DiagnosticKind::FeatureNotSupported,
             SemaError::CopyWhereSystemColumn { .. } => DiagnosticKind::InvalidColumnReference,
@@ -4212,6 +4214,9 @@ impl fmt::Display for ErrorMessage<'_> {
     fn fmt(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {
         let n = |name| self.names.resolve(name);
         match *self.error {
+            SemaError::MaterializedViewTemporaryObject => {
+                f.write_str("materialized views cannot use temporary tables")
+            }
             SemaError::StoredRegroleConstant => f.write_str("`regrole` constants cannot be stored"),
             SemaError::CopyQueryRule { rule } => write!(
                 f,

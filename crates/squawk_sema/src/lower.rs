@@ -14152,6 +14152,11 @@ impl Lowerer {
         let query = create_view
             .query()
             .map(|query| self.lower_in_catalog(|this| this.lower_query(query)));
+        if self.refs_use_temp_relation(refs)
+            && let Some(query) = create_view.query()
+        {
+            self.push_error(query.syntax(), SemaError::MaterializedViewTemporaryObject);
+        }
         let join_columns = std::mem::replace(&mut self.join_columns, outer_join_columns);
         if let Some(using_method) = create_view.using_method() {
             self.lower_using_method(&using_method, AccessMethodKind::Table);
