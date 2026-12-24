@@ -557,3 +557,37 @@ alter publication s set all tables;
       ╰ help: drop its tables and schemas first
     ");
 }
+
+#[test]
+fn disable_publish_via_partition_root() {
+    assert_snapshot!(check("
+create table t (
+  a int,
+  b int
+)
+  partition by list (a);
+create publication p for table t (a) with (publish_via_partition_root = true);
+alter publication p set (publish_via_partition_root = false);
+create publication q for table t where (true) with (publish_via_partition_root);
+alter publication q set (publish_via_partition_root = false);
+
+create publication r for table t with (publish_via_partition_root);
+alter publication r set (publish_via_partition_root = false);
+create table u (a int);
+create publication s for table u (a) with (publish_via_partition_root);
+alter publication s set (publish_via_partition_root = false);
+"), @"
+    error: cannot set `publish_via_partition_root` to false for publication `p`
+      ╭▸ 
+    8 │ alter publication p set (publish_via_partition_root = false);
+      │                         ━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━
+      │
+      ╰ note: it has a column list for partitioned table `t`
+    error: cannot set `publish_via_partition_root` to false for publication `q`
+       ╭▸ 
+    10 │ alter publication q set (publish_via_partition_root = false);
+       │                         ━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━
+       │
+       ╰ note: it has a `where` clause for partitioned table `t`
+    ");
+}

@@ -1296,6 +1296,11 @@ pub(crate) enum SemaError {
         table: Name,
         option: PartitionedPublicationOption,
     },
+    PublicationViaRootRequired {
+        publication: Name,
+        table: Name,
+        option: PartitionedPublicationOption,
+    },
     MissingLanguage {
         kind: RoutineKind,
     },
@@ -2084,6 +2089,15 @@ pub(crate) enum PartitionedPublicationOption {
     Where,
 }
 
+impl PartitionedPublicationOption {
+    fn label(self) -> &'static str {
+        match self {
+            PartitionedPublicationOption::ColumnList => "a column list",
+            PartitionedPublicationOption::Where => "a `where` clause",
+        }
+    }
+}
+
 impl PublishedAction {
     fn verb(self) -> &'static str {
         match self {
@@ -2647,7 +2661,8 @@ impl SemaError {
             | SemaError::PublicationColumnsOutsideReplicaIdentity { .. } => {
                 DiagnosticKind::InvalidColumnReference
             }
-            SemaError::PartitionedPublicationOption { .. } => DiagnosticKind::InvalidArgument,
+            SemaError::PartitionedPublicationOption { .. }
+            | SemaError::PublicationViaRootRequired { .. } => DiagnosticKind::InvalidArgument,
             SemaError::BuiltinObjectDrop { .. } => DiagnosticKind::RequiredBySystem,
             SemaError::PolicyRecursion { .. } => DiagnosticKind::InvalidTableDefinition,
             SemaError::RuleRecursion { .. } => DiagnosticKind::InvalidTableDefinition,
@@ -3927,6 +3942,11 @@ impl SemaError {
                 "it is dropped together with type `{}`",
                 names.resolve(element)
             )),
+            SemaError::PublicationViaRootRequired { table, option, .. } => Cow::Owned(format!(
+                "it has {} for partitioned table `{}`",
+                option.label(),
+                names.resolve(table)
+            )),
             SemaError::TypeInUse {
                 domain_container: true,
                 ..
@@ -4704,12 +4724,13 @@ impl fmt::Display for ErrorMessage<'_> {
             SemaError::ArrayTypeDrop { element } => write!(f, "cannot drop array type `{}[]`", n(element)),
             SemaError::ArrayTypeAlter { element } => write!(f, "cannot alter array type `{}[]`", n(element)),
             SemaError::PartitionedPublicationOption { table, option } => {
-                let option = match option {
-                    PartitionedPublicationOption::ColumnList => "a column list",
-                    PartitionedPublicationOption::Where => "a `where` clause",
-                };
-                write!(f, "cannot use {option} for partitioned table `{}`", n(table))
+                write!(f, "cannot use {} for partitioned table `{}`", option.label(), n(table))
             }
+            SemaError::PublicationViaRootRequired { publication, .. } => write!(
+                f,
+                "cannot set `publish_via_partition_root` to false for publication `{}`",
+                n(publication)
+            ),
             SemaError::PublicationColumnsOutsideReplicaIdentity {
                 table,
                 action,

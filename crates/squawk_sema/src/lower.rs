@@ -830,6 +830,7 @@ enum PublicationTarget {
 struct PublicationMember {
     target: PublicationTarget,
     filter_columns: SmallVec<[Name; 2]>,
+    filtered: bool,
     columns: Option<SmallVec<[Name; 4]>>,
 }
 
@@ -837,6 +838,7 @@ struct PublicationEntry {
     publication: PublicationId,
     target: PublicationTarget,
     filter_columns: SmallVec<[Name; 2]>,
+    filtered: bool,
     columns: Option<SmallVec<[Name; 4]>>,
 }
 
@@ -864,6 +866,12 @@ struct PublicationState {
 }
 
 #[derive(Clone, Copy)]
+struct PublicationOptions {
+    publishes: Option<PublishedActions>,
+    via_root: Option<bool>,
+}
+
+#[derive(Clone, Copy)]
 struct PublishedActions {
     update: bool,
     delete: bool,
@@ -877,13 +885,28 @@ impl PublicationState {
         }
     }
 
-    fn set_options(&mut self, list: &ast::AttributeList) {
+    fn set_options(&mut self, options: PublicationOptions) {
+        if let Some(publishes) = options.publishes {
+            self.publishes = publishes;
+        }
+        if let Some(via_root) = options.via_root {
+            self.via_root = via_root;
+        }
+    }
+}
+
+impl PublicationOptions {
+    fn parse(list: &ast::AttributeList) -> PublicationOptions {
+        let mut options = PublicationOptions {
+            publishes: None,
+            via_root: None,
+        };
         for option in list.attribute_options() {
             let Some(name) = option.name() else {
                 continue;
             };
             if name.text() == "publish_via_partition_root" {
-                self.via_root = attribute_bool(&option);
+                options.via_root = Some(attribute_bool(&option));
                 continue;
             }
             if name.text() != "publish" {
@@ -896,19 +919,21 @@ impl PublicationState {
             else {
                 continue;
             };
-            self.publishes = PublishedActions {
+            let mut publishes = PublishedActions {
                 update: false,
                 delete: false,
             };
             for action in value.split(',') {
                 let action = action.trim();
                 if publish_value_is(action, "update") {
-                    self.publishes.update = true;
+                    publishes.update = true;
                 } else if publish_value_is(action, "delete") {
-                    self.publishes.delete = true;
+                    publishes.delete = true;
                 }
             }
+            options.publishes = Some(publishes);
         }
+        options
     }
 }
 
@@ -1284,6 +1309,11 @@ struct RewrittenDml {
     returning: bool,
     context: DmlContext,
     with_clause: Option<ast::WithClause>,
+}
+
+struct PartitionedPublicationTable {
+    table: Name,
+    option: PartitionedPublicationOption,
 }
 
 struct RuleWithNameConflict {
@@ -9494,7 +9524,7 @@ impl Lowerer {
             .with_params()
             .and_then(|params| params.attribute_list())
         {
-            state.set_options(&list);
+            state.set_options(PublicationOptions::parse(&list));
         }
         let mut members = smallvec![];
         match create_publication.publication_for_clause() {
@@ -9640,9 +9670,24 @@ impl Lowerer {
             Some(ast::AlterPublicationAction::SetOptions(set_options)) => {
                 if let Some(publication) = publication
                     && let Some(list) = set_options.attribute_list()
-                    && let Some(state) = self.publication_states.get_mut(&publication)
+                    && let Some(state) = self.publication_states.get(&publication)
                 {
-                    state.set_options(&list);
+                    let options = PublicationOptions::parse(&list);
+                    if !options.via_root.unwrap_or(state.via_root)
+                        && let Some(PartitionedPublicationTable { table, option }) =
+                            self.partitioned_publication_option(publication)
+                    {
+                        let error = SemaError::PublicationViaRootRequired {
+                            publication: self.index.publications[publication].name,
+                            table,
+                            option,
+                        };
+                        self.push_error(list.syntax(), error);
+                        return;
+                    }
+                    if let Some(state) = self.publication_states.get_mut(&publication) {
+                        state.set_options(options);
+                    }
                 }
             }
             None => {}
@@ -9668,6 +9713,7 @@ impl Lowerer {
                 publication,
                 target: member.target,
                 filter_columns: member.filter_columns,
+                filtered: member.filtered,
                 columns: member.columns,
             }));
     }
@@ -9863,6 +9909,35 @@ impl Lowerer {
             .min()
     }
 
+    fn partitioned_publication_option(
+        &self,
+        publication: PublicationId,
+    ) -> Option<PartitionedPublicationTable> {
+        for entry in &self.publication_tables {
+            if entry.publication != publication {
+                continue;
+            }
+            let PublicationTarget::Table(table) = entry.target else {
+                continue;
+            };
+            if !self.index.tables[table].partitioned || self.is_dropped(Object::Table(table)) {
+                continue;
+            }
+            let option = if entry.columns.is_some() {
+                PartitionedPublicationOption::ColumnList
+            } else if entry.filtered {
+                PartitionedPublicationOption::Where
+            } else {
+                continue;
+            };
+            return Some(PartitionedPublicationTable {
+                table: self.index.tables[table].name,
+                option,
+            });
+        }
+        None
+    }
+
     fn publication_via_root(&self, publication: Option<PublicationId>) -> bool {
         publication
             .and_then(|publication| self.publication_states.get(&publication))
@@ -9894,6 +9969,7 @@ impl Lowerer {
                 members.push(PublicationMember {
                     target: PublicationTarget::Schema(schema),
                     filter_columns: smallvec![],
+                    filtered: false,
                     columns: None,
                 });
                 continue;
@@ -9956,6 +10032,7 @@ impl Lowerer {
                     published_columns = Some(names);
                 }
                 let mut filter_columns = smallvec![];
+                let filtered = table_object.where_condition_clause().is_some();
                 if let Some(expr) = table_object
                     .where_condition_clause()
                     .and_then(|clause| clause.expr())
@@ -9982,6 +10059,7 @@ impl Lowerer {
                 return table.map(|table| PublicationMember {
                     target: PublicationTarget::Table(table),
                     filter_columns,
+                    filtered,
                     columns: published_columns,
                 });
             }
@@ -10005,12 +10083,14 @@ impl Lowerer {
                 schema.map(|schema| PublicationMember {
                     target: PublicationTarget::Schema(schema),
                     filter_columns: smallvec![],
+                    filtered: false,
                     columns: None,
                 })
             }
             ast::PublicationObject::PublicationObjectCurrentSchema(_) => Some(PublicationMember {
                 target: PublicationTarget::Schema(self.default_creation_schema()),
                 filter_columns: smallvec![],
+                filtered: false,
                 columns: None,
             }),
         }
