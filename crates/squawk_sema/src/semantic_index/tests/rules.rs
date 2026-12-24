@@ -291,7 +291,16 @@ create view v as
 create rule rr as on update
   to v
   do instead update v set a = new.a;
-update v set a = 2;"), @"no diagnostics");
+update v set a = 2;"), @"
+    error: infinite recursion in rules on `t`
+      ╭▸ 
+    6 │ insert into t values (1);
+      ╰╴            ━
+    error: infinite recursion in rules on `v`
+       ╭▸ 
+    12 │ update v set a = 2;
+       ╰╴       ━
+    ");
 }
 
 #[test]
@@ -687,9 +696,14 @@ update t set a = 1;
 #[test]
 fn rule_new_multiple_assignment() {
     assert_snapshot!(check("
-create table t (a int, b int);
+create table t (
+  a int,
+  b int
+);
 create table u (a int);
-create rule r as on update to t do also insert into u values (new.a);
+create rule r as on update
+  to t
+  do also insert into u values (new.a);
 update t set (a, b) = (select 1, 2);
 
 update t set (a, b) = (1, 2);
@@ -697,11 +711,50 @@ update t set a = 1, b = 2;
 update t set (b) = (select 2);
 "), @"
     error: rule `r` reads `new.a`, which this multiple assignment sets
+       ╭▸ 
+    10 │ update t set (a, b) = (select 1, 2);
+       │               ━
+       │
+       ├ note: `new` in `on update` rules cannot reference columns assigned from a multi-column subquery
+       ╰ help: assign the column separately
+    ");
+}
+
+#[test]
+fn rule_infinite_recursion() {
+    assert_snapshot!(check("
+create table t (
+  a int,
+  b int
+);
+create rule r as on insert
+  to t
+  do also insert into t values (1);
+insert into t values (1);
+create table x (a int);
+create table y (a int);
+create rule rx as on delete
+  to x
+  do also delete from y;
+create rule ry as on delete
+  to y
+  do also delete from x;
+delete from x;
+
+create table u (a int);
+create table log (a int);
+create rule ru as on insert
+  to u
+  do also insert into log values (new.a);
+insert into u values (1);
+"), @"
+    error: infinite recursion in rules on `t`
       ╭▸ 
-    5 │ update t set (a, b) = (select 1, 2);
-      │               ━
-      │
-      ├ note: `new` in `on update` rules cannot reference columns assigned from a multi-column subquery
-      ╰ help: assign the column separately
+    9 │ insert into t values (1);
+      ╰╴            ━
+    error: infinite recursion in rules on `x`
+       ╭▸ 
+    18 │ delete from x;
+       ╰╴            ━
     ");
 }

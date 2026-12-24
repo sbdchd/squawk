@@ -1061,6 +1061,13 @@ struct RuleDetails {
     actions: usize,
     cte_names: SmallVec<[Name; 2]>,
     new_columns: SmallVec<[Name; 2]>,
+    targets: SmallVec<[RuleTarget; 1]>,
+}
+
+#[derive(Clone, Copy, PartialEq, Eq)]
+struct RuleTarget {
+    table: TableId,
+    event: RuleEvent,
 }
 
 #[derive(Clone, Copy, PartialEq, Eq)]
@@ -18757,6 +18764,34 @@ impl Lowerer {
         }
     }
 
+    fn recursive_rule_table(&self, start: RuleTarget) -> Option<TableId> {
+        let mut path: SmallVec<[RuleTarget; 4]> = SmallVec::new();
+        let mut pending: SmallVec<[(RuleTarget, usize); 8]> = smallvec![(start, 0)];
+        let mut visited: SmallVec<[RuleTarget; 8]> = SmallVec::new();
+        while let Some((target, depth)) = pending.pop() {
+            path.truncate(depth);
+            if path.contains(&target) {
+                return Some(target.table);
+            }
+            path.push(target);
+            if visited.contains(&target) {
+                continue;
+            }
+            visited.push(target);
+            for id in self.active_rules(target.table, target.event) {
+                for &next in self
+                    .rule_details
+                    .get(&id)
+                    .into_iter()
+                    .flat_map(|details| &details.targets)
+                {
+                    pending.push((next, path.len()));
+                }
+            }
+        }
+        None
+    }
+
     fn rule_with_name_conflict(
         &mut self,
         with_clause: &ast::WithClause,
@@ -18828,6 +18863,16 @@ impl Lowerer {
 
     fn check_rule_rewrite(&mut self, dml: &RewrittenDml) {
         if self.in_rule_action || self.function.is_some() {
+            return;
+        }
+        if let Some(table) = self.recursive_rule_table(RuleTarget {
+            table: dml.table,
+            event: dml.event,
+        }) {
+            let error = SemaError::RuleRecursion {
+                table: self.index.tables[table].name,
+            };
+            self.push_error(&dml.node, error);
             return;
         }
         if dml.context == DmlContext::WithQuery
@@ -25046,6 +25091,21 @@ impl Lowerer {
             && let Some(query) = query
         {
             self.check_rule_returning(stmt, table, query);
+        }
+        let event = match stmt {
+            ast::RuleStmt::Delete(_) => Some(RuleEvent::Delete),
+            ast::RuleStmt::Insert(_) => Some(RuleEvent::Insert),
+            ast::RuleStmt::Update(_) => Some(RuleEvent::Update),
+            ast::RuleStmt::EmptyStmt(_)
+            | ast::RuleStmt::Notify(_)
+            | ast::RuleStmt::SelectVariant(_) => None,
+        };
+        if let Some(event) = event
+            && let Some(query) = query
+            && let Some(&source) = self.index.queries[query].sources.first()
+            && let SourceKind::Table(table) = self.index.sources[source].kind
+        {
+            details.targets.push(RuleTarget { table, event });
         }
         self.check_rule_relations_in_with(stmt.syntax(), refs);
         self.check_rule_relations_in_set_operation(stmt, refs);

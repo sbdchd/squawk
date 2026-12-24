@@ -397,6 +397,9 @@ pub(crate) enum NumericOverflow {
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub(crate) enum SemaError {
+    RuleRecursion {
+        table: Name,
+    },
     RuleNewMultipleAssignment {
         column: Name,
         rule: Name,
@@ -2388,6 +2391,7 @@ impl SemaError {
 
     pub(crate) fn kind(&self) -> DiagnosticKind {
         match *self {
+            SemaError::RuleRecursion { .. } => DiagnosticKind::InvalidTableDefinition,
             SemaError::RuleNewMultipleAssignment { .. } => DiagnosticKind::FeatureNotSupported,
             SemaError::RuleWithNameConflict { .. } => DiagnosticKind::FeatureNotSupported,
             SemaError::WithRewrittenIntoMultipleQueries { .. } => {
@@ -4318,6 +4322,7 @@ impl fmt::Display for ErrorMessage<'_> {
     fn fmt(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {
         let n = |name| self.names.resolve(name);
         match *self.error {
+            SemaError::RuleRecursion { table } => write!(f, "infinite recursion in rules on `{}`", n(table)),
             SemaError::RuleNewMultipleAssignment { column, rule } => write!(f, "rule `{}` reads `new.{}`, which this multiple assignment sets", n(rule), n(column)),
             SemaError::RuleWithNameConflict { name, rule } => write!(f, "`with` query `{}` is also defined in an action of rule `{}`", n(name), n(rule)),
             SemaError::WithRewrittenIntoMultipleQueries { table } => write!(f, "cannot use `with` here because rules on `{}` rewrite this statement into multiple statements", n(table)),
