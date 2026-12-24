@@ -1104,6 +1104,9 @@ pub(crate) enum SemaError {
     JsonSerializeInputType {
         found: TyName,
     },
+    JsonObjectKeyType {
+        ty: TyName,
+    },
     JsonEncodingNonBytea {
         ty: TyName,
     },
@@ -2299,7 +2302,8 @@ impl SemaError {
             | SemaError::WindowDistinct => DiagnosticKind::WindowingError,
             SemaError::JsonSerializeReturningType { .. }
             | SemaError::JsonExistsColumnType { .. }
-            | SemaError::JsonSerializeInputType { .. } => DiagnosticKind::TypeMismatch,
+            | SemaError::JsonSerializeInputType { .. }
+            | SemaError::JsonObjectKeyType { .. } => DiagnosticKind::TypeMismatch,
             SemaError::JsonEncodingNonBytea { .. }
             | SemaError::UnsupportedJsonEncoding
             | SemaError::OrderedSetVariadicNotAny
@@ -3122,6 +3126,7 @@ impl SemaError {
             } => Some("use `drop expression` instead"),
             SemaError::JsonSerializeReturningType { .. } => Some("return a string type or `bytea`"),
             SemaError::JsonSerializeInputType { .. } => Some("convert it with `to_json` first"),
+            SemaError::JsonObjectKeyType { .. } => Some("cast the key to `text`"),
             SemaError::JsonExistsColumnType { .. } => {
                 Some("use `bool`, `int4`, or a string type, or add `unknown on error`")
             }
@@ -3753,6 +3758,9 @@ impl SemaError {
                     clause.need()
                 ),
             }),
+            SemaError::JsonObjectKeyType { .. } => {
+                Cow::Borrowed("keys must be scalar, not arrays, composites, or JSON")
+            }
             SemaError::JsonSerializeInputType { found } => Cow::Owned(format!(
                 "expected a string type, `bytea`, `json`, or `jsonb`, found `{}`",
                 message.ty(found)
@@ -4759,6 +4767,9 @@ impl fmt::Display for ErrorMessage<'_> {
             ),
             SemaError::JsonSerializeInputType { .. } => {
                 write!(f, "mismatched types for argument of `json_serialize`")
+            }
+            SemaError::JsonObjectKeyType { ty } => {
+                write!(f, "cannot use type `{}` as a JSON object key", self.ty(ty))
             }
             SemaError::JsonExistsColumnType { ty } => write!(
                 f,

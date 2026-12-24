@@ -32231,12 +32231,37 @@ impl Lowerer {
     }
 
     fn lower_json_key_value(&mut self, key_value: &ast::JsonKeyValue) -> bool {
-        let key = key_value.expr().and_then(|expr| self.lower_expr(&expr));
+        let key_expr = key_value.expr();
+        let key = key_expr.as_ref().and_then(|expr| self.lower_expr(expr));
+        if let Some(expr) = &key_expr
+            && let Some(ty) = key
+            && self.is_non_scalar_json_key(ty)
+        {
+            let error = SemaError::JsonObjectKeyType {
+                ty: self.index.ty_name(ty),
+            };
+            self.push_error(expr.syntax(), error);
+        }
         let value = key_value
             .json_value_expr()
             .and_then(|value| value.expr())
             .and_then(|expr| self.lower_expr(&expr));
         key.is_some_and(|ty| self.is_jsonb(ty)) || value.is_some_and(|ty| self.is_jsonb(ty))
+    }
+
+    fn is_non_scalar_json_key(&mut self, ty: Ty) -> bool {
+        let Some(base) = self.index.base_type(ty) else {
+            return false;
+        };
+        match base {
+            Ty::Array(_) | Ty::Table(_) | Ty::Cte(_) => true,
+            Ty::Type(id) => {
+                self.index.types[id].columns.is_some()
+                    || [BuiltinTy::Json, BuiltinTy::Jsonb, BuiltinTy::Record]
+                        .into_iter()
+                        .any(|builtin| self.builtin_ty(builtin) == Some(base))
+            }
+        }
     }
 
     fn is_jsonb(&mut self, ty: Ty) -> bool {

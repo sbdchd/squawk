@@ -375,7 +375,15 @@ from json_table(
 #[test]
 fn json_serialize_input_type() {
     assert_snapshot!(check("
-create table t (i int, d date, a text[], v varchar, b bytea, j json, jb jsonb);
+create table t (
+  i int,
+  d date,
+  a text[],
+  v varchar,
+  b bytea,
+  j json,
+  jb jsonb
+);
 
 select json_serialize(1);
 select json_serialize(d) from t;
@@ -390,32 +398,93 @@ select json_serialize(jb) from t;
 select json_serialize(to_json(1));
 "), @"
     error: mismatched types for argument of `json_serialize`
-      ╭▸ 
-    4 │ select json_serialize(1);
-      │                       ━
-      │
-      ├ note: expected a string type, `bytea`, `json`, or `jsonb`, found `int4`
-      ╰ help: convert it with `to_json` first
+       ╭▸ 
+    12 │ select json_serialize(1);
+       │                       ━
+       │
+       ├ note: expected a string type, `bytea`, `json`, or `jsonb`, found `int4`
+       ╰ help: convert it with `to_json` first
     error: mismatched types for argument of `json_serialize`
-      ╭▸ 
-    5 │ select json_serialize(d) from t;
-      │                       ━
-      │
-      ├ note: expected a string type, `bytea`, `json`, or `jsonb`, found `date`
-      ╰ help: convert it with `to_json` first
+       ╭▸ 
+    13 │ select json_serialize(d) from t;
+       │                       ━
+       │
+       ├ note: expected a string type, `bytea`, `json`, or `jsonb`, found `date`
+       ╰ help: convert it with `to_json` first
     error: mismatched types for argument of `json_serialize`
-      ╭▸ 
-    6 │ select json_serialize(a) from t;
-      │                       ━
-      │
-      ├ note: expected a string type, `bytea`, `json`, or `jsonb`, found `text[]`
-      ╰ help: convert it with `to_json` first
+       ╭▸ 
+    14 │ select json_serialize(a) from t;
+       │                       ━
+       │
+       ├ note: expected a string type, `bytea`, `json`, or `jsonb`, found `text[]`
+       ╰ help: convert it with `to_json` first
     error: mismatched types for argument of `json_serialize`
+       ╭▸ 
+    15 │ select json_serialize(i format json) from t;
+       │                       ━
+       │
+       ├ note: expected a string type, `bytea`, `json`, or `jsonb`, found `int4`
+       ╰ help: convert it with `to_json` first
+    ");
+}
+
+#[test]
+fn json_object_key_type() {
+    assert_snapshot!(check("
+create type pair as (a int);
+create table t (a int[], p pair, j json, jb jsonb, r int4range, d date);
+
+select json_object(array[1]: 1);
+select json_object(row(1): 1);
+select json_object(p: 1) from t;
+select json_object(j: 1, jb: 2) from t;
+select json_objectagg(a: 1) from t;
+
+select json_object(1: 1);
+select json_object(r: 1, d: 2) from t;
+select json_object(a::text: 1) from t;
+"), @"
+    error: cannot use type `int4[]` as a JSON object key
       ╭▸ 
-    7 │ select json_serialize(i format json) from t;
+    5 │ select json_object(array[1]: 1);
+      │                    ━━━━━━━━
+      │
+      ├ note: keys must be scalar, not arrays, composites, or JSON
+      ╰ help: cast the key to `text`
+    error: cannot use type `record` as a JSON object key
+      ╭▸ 
+    6 │ select json_object(row(1): 1);
+      │                    ━━━━━━
+      │
+      ├ note: keys must be scalar, not arrays, composites, or JSON
+      ╰ help: cast the key to `text`
+    error: cannot use type `pair` as a JSON object key
+      ╭▸ 
+    7 │ select json_object(p: 1) from t;
+      │                    ━
+      │
+      ├ note: keys must be scalar, not arrays, composites, or JSON
+      ╰ help: cast the key to `text`
+    error: cannot use type `json` as a JSON object key
+      ╭▸ 
+    8 │ select json_object(j: 1, jb: 2) from t;
+      │                    ━
+      │
+      ├ note: keys must be scalar, not arrays, composites, or JSON
+      ╰ help: cast the key to `text`
+    error: cannot use type `jsonb` as a JSON object key
+      ╭▸ 
+    8 │ select json_object(j: 1, jb: 2) from t;
+      │                          ━━
+      │
+      ├ note: keys must be scalar, not arrays, composites, or JSON
+      ╰ help: cast the key to `text`
+    error: cannot use type `int4[]` as a JSON object key
+      ╭▸ 
+    9 │ select json_objectagg(a: 1) from t;
       │                       ━
       │
-      ├ note: expected a string type, `bytea`, `json`, or `jsonb`, found `int4`
-      ╰ help: convert it with `to_json` first
+      ├ note: keys must be scalar, not arrays, composites, or JSON
+      ╰ help: cast the key to `text`
     ");
 }
