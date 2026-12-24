@@ -1728,7 +1728,10 @@ alter table t alter a drop not null;
 #[test]
 fn replica_identity_rollback() {
     assert_snapshot!(check("
-create table t (a int not null, b int not null);
+create table t (
+  a int not null,
+  b int not null
+);
 create unique index i on t (a);
 create unique index j on t (b);
 alter table t replica identity using index i;
@@ -1745,12 +1748,79 @@ alter table t alter a drop not null;
 alter table t alter b drop not null;
 "), @"
     error: cannot drop `not null` from column `a` because replica identity index `i` uses it
-      ╭▸ 
-    9 │ alter table t alter a drop not null;
-      ╰╴                      ━━━━━━━━━━━━━
+       ╭▸ 
+    12 │ alter table t alter a drop not null;
+       ╰╴                      ━━━━━━━━━━━━━
     error: cannot drop `not null` from column `a` because replica identity index `i` uses it
        ╭▸ 
-    14 │ alter table t alter a drop not null;
+    17 │ alter table t alter a drop not null;
        ╰╴                      ━━━━━━━━━━━━━
+    ");
+}
+
+#[test]
+fn alter_column_type_used_by_trigger() {
+    assert_snapshot!(check("
+create table t (
+  a int,
+  b int
+);
+create trigger tr
+  before update of a
+  on t
+  for each row
+  execute function suppress_redundant_updates_trigger();
+alter table t alter a type bigint;
+create trigger tw
+  before update
+  on t
+  for each row
+  when (new.b > 0)
+  execute function suppress_redundant_updates_trigger();
+alter table t alter b type bigint;
+
+create table p (a int);
+create policy pp on p using (a > 0);
+alter table p alter a type bigint;
+create table f (a int);
+create function g() returns int
+  language sql
+  begin atomic
+    select a from f;
+  end;
+alter table f alter a type bigint;
+
+create table u (a int);
+create trigger tu
+  before update
+  on u
+  for each row
+  execute function suppress_redundant_updates_trigger();
+alter table u alter a type bigint;
+"), @"
+    error: cannot alter type of column `a` because other objects depend on it
+       ╭▸ 
+    11 │ alter table t alter a type bigint;
+       │                     ━
+       │
+       ╰ note: trigger `tr` depends on column `a`
+    error: cannot alter type of column `b` because other objects depend on it
+       ╭▸ 
+    18 │ alter table t alter b type bigint;
+       │                     ━
+       │
+       ╰ note: trigger `tw` depends on column `b`
+    error: cannot alter type of column `a` because other objects depend on it
+       ╭▸ 
+    22 │ alter table p alter a type bigint;
+       │                     ━
+       │
+       ╰ note: policy `pp` depends on column `a`
+    error: cannot alter type of column `a` because other objects depend on it
+       ╭▸ 
+    29 │ alter table f alter a type bigint;
+       │                     ━
+       │
+       ╰ note: function `g` depends on column `a`
     ");
 }

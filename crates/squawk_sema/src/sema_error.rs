@@ -1467,7 +1467,7 @@ pub(crate) enum SemaError {
     },
     AlterColumnTypeWithDependents {
         column: Name,
-        view: Name,
+        dependent: ColumnDependent,
     },
     AlterColumnTypeBreaksDependent {
         column: Name,
@@ -4147,9 +4147,10 @@ impl SemaError {
                     ),
                 })
             }
-            SemaError::AlterColumnTypeWithDependents { column, view } => Cow::Owned(format!(
-                "view `{}` depends on column `{}`",
-                names.resolve(view),
+            SemaError::AlterColumnTypeWithDependents { column, dependent } => Cow::Owned(format!(
+                "{} `{}` depends on column `{}`",
+                dependent.kind,
+                names.resolve(dependent.name),
                 names.resolve(column)
             )),
             SemaError::GeneratedColumnInsert {

@@ -14786,14 +14786,19 @@ impl Lowerer {
         Some(ColumnDependent { kind, name })
     }
 
-    fn view_depending_on_column(&self, table: TableId, column: Name) -> Option<TableId> {
-        self.column_dependents(table, column).find_map(|dependent| {
-            if let Object::Table(view) = dependent {
-                Some(view)
-            } else {
-                None
-            }
-        })
+    fn column_type_blocker(&self, table: TableId, column: Name) -> Option<ColumnDependent> {
+        self.column_dependents(table, column)
+            .find(|dependent| {
+                matches!(
+                    dependent,
+                    Object::Table(_)
+                        | Object::Trigger(_)
+                        | Object::Rule(_)
+                        | Object::Policy(_)
+                        | Object::Function(_)
+                )
+            })
+            .and_then(|dependent| self.column_dependent(dependent))
     }
 
     fn view_replace_rejected(
@@ -24598,11 +24603,8 @@ impl Lowerer {
                             && self.report_alter_column_type_cast(table, column, ty, &set_type)
                     })
                 {
-                    if let Some(view) = self.view_depending_on_column(table, column) {
-                        let error = SemaError::AlterColumnTypeWithDependents {
-                            column,
-                            view: self.index.tables[view].name,
-                        };
+                    if let Some(dependent) = self.column_type_blocker(table, column) {
+                        let error = SemaError::AlterColumnTypeWithDependents { column, dependent };
                         self.push_error(column_ref.syntax(), error);
                         return;
                     }
