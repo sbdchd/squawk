@@ -14,7 +14,7 @@ anyhow.workspace = true
 csv.workspace = true
 clap.workspace = true
 enum-iterator.workspace = true
-jiff.workspace = true
+jiff = { workspace = true, features = ["default"] }
 toml.workspace = true
 serde.workspace = true
 serde_json.workspace = true

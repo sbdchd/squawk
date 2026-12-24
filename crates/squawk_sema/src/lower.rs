@@ -34,8 +34,8 @@ use crate::ir::{ArrayOwner, RowType, SubscriptResults};
 use crate::keyed_index::{GraphElementIndex, Keyed, KeyedIndex};
 use crate::lookup::{Lookup, RefSource, RelationLookup, TableLookup, TypeCandidates};
 use crate::partition_bound::{
-    BoundKeyType, ListValue, PartitionBound, PartitionKey, RangeValue, partition_bounds_overlap,
-    range_value, range_values,
+    BoundKeyType, ListValue, PartitionBound, PartitionKey, RangeValue, date_value,
+    partition_bounds_overlap, range_value, range_values,
 };
 use crate::qualified_index::{Qualified, QualifiedIndex};
 use crate::query_scopes::{QueryContexts, QueryDepth, QueryScope, QueryScopes, ScopeMerge};
@@ -13237,6 +13237,7 @@ impl Lowerer {
             "int2" | "int4" | "int8" => Some(BoundKeyType::Int),
             "bool" => Some(BoundKeyType::Bool),
             "text" | "varchar" => Some(BoundKeyType::Text),
+            "date" => Some(BoundKeyType::Date),
             _ => None,
         }
     }
@@ -13248,6 +13249,11 @@ impl Lowerer {
                     RangeValue::Int(value) => Some(ListValue::Int(value)),
                     RangeValue::MinValue | RangeValue::MaxValue => None,
                 };
+            }
+            BoundKeyType::Date => {
+                if let Some(days) = date_value(expr) {
+                    return Some(ListValue::Int(days));
+                }
             }
             BoundKeyType::Bool | BoundKeyType::Text => {}
         }

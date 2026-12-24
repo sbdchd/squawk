@@ -654,6 +654,34 @@ create table t (c int);
 }
 
 #[test]
+fn overlapping_date_range_partitions() {
+    assert_snapshot!(check("
+create table t (a date) partition by range (a);
+create table t1
+  partition of t
+  for values from ('2020-01-01') to ('2020-02-01');
+create table t2
+  partition of t
+  for values from ('2020-01-15') to ('2020-03-01');
+
+create table t3
+  partition of t
+  for values from ('2020-02-01') to ('2020-03-01');
+create table t4
+  partition of t
+  for values from (minvalue) to ('2019-12-31');
+create table t5
+  partition of t
+  for values from ('2019-12-31') to ('2020-01-01');
+"), @"
+    error: partition `t2` would overlap partition `t1`
+      ╭▸ 
+    8 │   for values from ('2020-01-15') to ('2020-03-01');
+      ╰╴  ━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━
+    ");
+}
+
+#[test]
 fn overlapping_expression_key_partitions() {
     assert_snapshot!(check("
 create table t (a int) partition by range ((a + 1));

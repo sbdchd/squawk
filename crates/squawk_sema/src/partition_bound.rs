@@ -1,3 +1,4 @@
+use jiff::civil::Date;
 use smallvec::SmallVec;
 use squawk_syntax::ast;
 
@@ -44,6 +45,7 @@ pub(crate) enum BoundKeyType {
     Int,
     Bool,
     Text,
+    Date,
 }
 
 pub(crate) fn range_values(
@@ -55,6 +57,7 @@ pub(crate) fn range_values(
     for expr in exprs {
         let value = match key_types.next()? {
             BoundKeyType::Int => range_value(&expr)?,
+            BoundKeyType::Date => date_range_value(&expr)?,
             BoundKeyType::Bool | BoundKeyType::Text => return None,
         };
         values.push(value);
@@ -63,6 +66,28 @@ pub(crate) fn range_values(
         return None;
     }
     Some(values)
+}
+
+fn date_range_value(expr: &ast::Expr) -> Option<RangeValue> {
+    if let Some(name_ref) = expr.as_name_ref() {
+        return match name_ref.range_bound_keyword()? {
+            ast::RangeBoundKeyword::MinValue => Some(RangeValue::MinValue),
+            ast::RangeBoundKeyword::MaxValue => Some(RangeValue::MaxValue),
+        };
+    }
+    date_value(expr).map(RangeValue::Int)
+}
+
+pub(crate) fn date_value(expr: &ast::Expr) -> Option<i128> {
+    let ast::Expr::Literal(literal) = expr else {
+        return None;
+    };
+    if !literal.is_string() {
+        return None;
+    }
+    let date: Date = literal.decoded_value()?.text().trim().parse().ok()?;
+    let days = date.since(Date::constant(1970, 1, 1)).ok()?.get_days();
+    Some(i128::from(days))
 }
 
 pub(crate) fn range_value(expr: &ast::Expr) -> Option<RangeValue> {
