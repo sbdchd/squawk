@@ -86,11 +86,11 @@ use crate::{
         ColumnTypeName, Comparison, CompoundOp, ConflictAction, ConflictRuleEvent,
         ConflictTargetKey, DefaultChange, DirectArgs, DocumentTest, DomainConstraint, DropRelation,
         ErrorArg, ErrorArgs, ErrorCandidate, ErrorCandidates, ErrorParam, ErrorReturnType,
-        ForeignKeyPair, GeneratedKind, IndexOwner, LenError, LenUnit, LockLocation, LockStrength,
-        LockedSource, LockingConflict, LookupKind, MismatchSource, MissingOpField, MissingOpType,
-        NumericOverflow, ObjectKind, OpCallee, OpClause, OpNeed, OpReplacement, OperandName,
-        OrdinalityColumnDefListFix, OutsideSearchPath, Quantifier, RowParens, SemaError,
-        SetReturningConstruct, Similar, SimilarColumn, SimilarType, TriggerFunctionKind,
+        ForeignKeyPair, GeneratedKind, IndexOwner, InfiniteBound, LenError, LenUnit, LockLocation,
+        LockStrength, LockedSource, LockingConflict, LookupKind, MismatchSource, MissingOpField,
+        MissingOpType, NumericOverflow, ObjectKind, OpCallee, OpClause, OpNeed, OpReplacement,
+        OperandName, OrdinalityColumnDefListFix, OutsideSearchPath, Quantifier, RowParens,
+        SemaError, SetReturningConstruct, Similar, SimilarColumn, SimilarType, TriggerFunctionKind,
         TruncateCascade, TyName, TypeDependentFailure, TypeDependentName, UniqueKind,
         ViewColumnRename, ViewNotUpdatable, WindowClause,
     },
@@ -13288,18 +13288,14 @@ impl Lowerer {
     fn lower_partition_bound(&mut self, partition_type: &ast::PartitionType) {
         match partition_type {
             ast::PartitionType::PartitionForValuesFrom(from_to) => {
-                for expr in from_to
-                    .from()
-                    .into_iter()
-                    .flat_map(|from| from.exprs())
-                    .chain(from_to.to().into_iter().flat_map(|to| to.exprs()))
+                for exprs in [
+                    from_to.from().map(|from| from.exprs()),
+                    from_to.to().map(|to| to.exprs()),
+                ]
+                .into_iter()
+                .flatten()
                 {
-                    if let ast::Expr::NameRef(name_ref) = &expr
-                        && name_ref.range_bound_keyword().is_some()
-                    {
-                        continue;
-                    }
-                    self.lower_expr(&expr);
+                    self.lower_range_bound_exprs(exprs);
                 }
             }
             ast::PartitionType::PartitionForValuesIn(values_in) => {
@@ -13307,6 +13303,36 @@ impl Lowerer {
             }
             ast::PartitionType::PartitionForValuesWith(_)
             | ast::PartitionType::PartitionDefault(_) => {}
+        }
+    }
+
+    fn lower_range_bound_exprs(&mut self, exprs: ast::AstChildren<ast::Expr>) {
+        let mut infinite = None;
+        let mut reported = false;
+        for expr in exprs {
+            let keyword = expr
+                .as_name_ref()
+                .and_then(|name_ref| name_ref.range_bound_keyword());
+            let kind = keyword.map(|keyword| match keyword {
+                ast::RangeBoundKeyword::MinValue => InfiniteBound::MinValue,
+                ast::RangeBoundKeyword::MaxValue => InfiniteBound::MaxValue,
+            });
+            if let Some(previous) = infinite
+                && kind != Some(previous)
+                && !reported
+            {
+                reported = true;
+                self.push_error(
+                    expr.syntax(),
+                    SemaError::BoundAfterInfinite { infinite: previous },
+                );
+            }
+            if infinite.is_none() {
+                infinite = kind;
+            }
+            if keyword.is_none() {
+                self.lower_expr(&expr);
+            }
         }
     }
 

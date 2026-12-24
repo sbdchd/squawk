@@ -715,14 +715,51 @@ create table t4
 fn overlapping_expression_key_partitions() {
     assert_snapshot!(check("
 create table t (a int) partition by range ((a + 1));
-create table t1 partition of t for values from (1) to (3);
-create table t2 partition of t for values from (2) to (4);
+create table t1
+  partition of t
+  for values from (1) to (3);
+create table t2
+  partition of t
+  for values from (2) to (4);
 
-create table t3 partition of t for values from (3) to (5);
+create table t3
+  partition of t
+  for values from (3) to (5);
 "), @"
     error: partition `t2` would overlap partition `t1`
       ╭▸ 
-    4 │ create table t2 partition of t for values from (2) to (4);
-      ╰╴                               ━━━━━━━━━━━━━━━━━━━━━━━━━━
+    8 │   for values from (2) to (4);
+      ╰╴  ━━━━━━━━━━━━━━━━━━━━━━━━━━
+    ");
+}
+
+#[test]
+fn partition_bound_after_infinite() {
+    assert_snapshot!(check("
+create table t (a int, b int, c int) partition by range (a, b, c);
+create table t1 partition of t for values from (minvalue, 1, 2) to (1, 1, 1);
+create table t2 partition of t for values from (2, 2, 2) to (maxvalue, maxvalue, 3);
+create table t3 partition of t for values from (3, minvalue, maxvalue) to (4, 0, 0);
+
+create table t4 partition of t for values from (10, minvalue, minvalue) to (11, maxvalue, maxvalue);
+
+create table t5 partition of t for values from ((minvalue), 1, 2) to (20, 1, 1);
+"), @"
+    error: every bound after `minvalue` must also be `minvalue`
+      ╭▸ 
+    3 │ create table t1 partition of t for values from (minvalue, 1, 2) to (1, 1, 1);
+      ╰╴                                                          ━
+    error: every bound after `maxvalue` must also be `maxvalue`
+      ╭▸ 
+    4 │ create table t2 partition of t for values from (2, 2, 2) to (maxvalue, maxvalue, 3);
+      ╰╴                                                                                 ━
+    error: every bound after `minvalue` must also be `minvalue`
+      ╭▸ 
+    5 │ create table t3 partition of t for values from (3, minvalue, maxvalue) to (4, 0, 0);
+      ╰╴                                                             ━━━━━━━━
+    error: every bound after `minvalue` must also be `minvalue`
+      ╭▸ 
+    9 │ create table t5 partition of t for values from ((minvalue), 1, 2) to (20, 1, 1);
+      ╰╴                                                            ━
     ");
 }

@@ -66,6 +66,14 @@ pub(crate) fn range_values(
     if key_types.next().is_some() {
         return None;
     }
+    let mut unbounded = values
+        .iter()
+        .skip_while(|value| matches!(value, RangeValue::Int(_)));
+    if let Some(first) = unbounded.next()
+        && unbounded.any(|value| value != first)
+    {
+        return None;
+    }
     Some(values)
 }
 

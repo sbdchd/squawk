@@ -1226,6 +1226,9 @@ pub(crate) enum SemaError {
         existing: Name,
         default: bool,
     },
+    BoundAfterInfinite {
+        infinite: InfiniteBound,
+    },
     AssignmentTypeMismatch {
         column: Name,
         column_ty: TyName,
@@ -1644,6 +1647,21 @@ impl LockStrength {
             LockStrength::Share => "for share",
             LockStrength::KeyShare => "for key share",
         }
+    }
+}
+
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub(crate) enum InfiniteBound {
+    MinValue,
+    MaxValue,
+}
+
+impl fmt::Display for InfiniteBound {
+    fn fmt(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {
+        f.write_str(match self {
+            InfiniteBound::MinValue => "minvalue",
+            InfiniteBound::MaxValue => "maxvalue",
+        })
     }
 }
 
@@ -2412,6 +2430,7 @@ impl SemaError {
             | SemaError::CommonTypeMismatch { .. }
             | SemaError::RecursiveCteTypeMismatch { .. } => DiagnosticKind::TypeMismatch,
             SemaError::OverlappingPartition { .. } => DiagnosticKind::InvalidTableDefinition,
+            SemaError::BoundAfterInfinite { .. } => DiagnosticKind::TypeMismatch,
             SemaError::AlterColumnTypeWithoutUsing { .. }
             | SemaError::CannotCast { .. }
             | SemaError::AssignmentTypeMismatch { .. } => DiagnosticKind::TypeMismatch,
@@ -4744,6 +4763,12 @@ impl fmt::Display for ErrorMessage<'_> {
                 },
                 n(column)
             ),
+            SemaError::BoundAfterInfinite { infinite } => {
+                write!(
+                    f,
+                    "every bound after `{infinite}` must also be `{infinite}`"
+                )
+            }
             SemaError::OverlappingPartition {
                 partition,
                 existing,
