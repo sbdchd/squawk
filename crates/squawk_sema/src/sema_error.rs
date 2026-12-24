@@ -403,6 +403,9 @@ pub(crate) enum SemaError {
     StatementInTransactionBlock {
         statement: TransactionBlockStatement,
     },
+    StatementOutsideTransactionBlock {
+        statement: TransactionBlockStatement,
+    },
     MissingCollationLocale,
     InvalidBuiltinLocale {
         locale: Name,
@@ -2131,6 +2134,10 @@ pub(crate) enum TransactionBlockStatement {
     CreateIndexConcurrently,
     DropIndexConcurrently,
     DiscardAll,
+    LockTable,
+    Savepoint,
+    ReleaseSavepoint,
+    RollbackToSavepoint,
 }
 
 impl fmt::Display for TransactionBlockStatement {
@@ -2147,6 +2154,10 @@ impl fmt::Display for TransactionBlockStatement {
             TransactionBlockStatement::CreateIndexConcurrently => "create index concurrently",
             TransactionBlockStatement::DropIndexConcurrently => "drop index concurrently",
             TransactionBlockStatement::DiscardAll => "discard all",
+            TransactionBlockStatement::LockTable => "lock table",
+            TransactionBlockStatement::Savepoint => "savepoint",
+            TransactionBlockStatement::ReleaseSavepoint => "release savepoint",
+            TransactionBlockStatement::RollbackToSavepoint => "rollback to savepoint",
         })
     }
 }
@@ -2706,7 +2717,10 @@ impl SemaError {
 
     pub(crate) fn kind(&self) -> DiagnosticKind {
         match *self {
-            SemaError::StatementInTransactionBlock { .. } => DiagnosticKind::FeatureNotSupported,
+            SemaError::StatementInTransactionBlock { .. }
+            | SemaError::StatementOutsideTransactionBlock { .. } => {
+                DiagnosticKind::FeatureNotSupported
+            }
             SemaError::MissingCollationLocale | SemaError::InvalidBuiltinLocale { .. } => {
                 DiagnosticKind::InvalidArgument
             }
@@ -4942,6 +4956,9 @@ impl fmt::Display for ErrorMessage<'_> {
             }
             SemaError::StatementInTransactionBlock { statement } => {
                 write!(f, "cannot run `{statement}` inside a transaction block")
+            }
+            SemaError::StatementOutsideTransactionBlock { statement } => {
+                write!(f, "`{statement}` can only be used in a transaction block")
             }
             SemaError::UnknownTextSearchParameter { kind, name } => {
                 write!(f, "unknown {kind} parameter `{}`", n(name))

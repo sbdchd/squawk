@@ -17,10 +17,10 @@ rollback to a;
       ╭▸ 
     6 │ rollback to b;
       ╰╴            ━
-    error: cannot find savepoint `a`
+    error: `rollback to savepoint` can only be used in a transaction block
       ╭▸ 
     8 │ rollback to a;
-      ╰╴            ━
+      ╰╴━━━━━━━━━━━━━━
     ");
 }
 
@@ -279,5 +279,34 @@ commit;
       ╭▸ 
     8 │ discard all;
       ╰╴━━━━━━━━━━━━
+    ");
+}
+
+#[test]
+fn statement_outside_transaction_block() {
+    assert_snapshot!(check("
+create table t (a int);
+lock table t;
+savepoint s;
+release savepoint s;
+
+begin;
+lock table t;
+savepoint s;
+release savepoint s;
+commit;
+"), @"
+    error: `lock table` can only be used in a transaction block
+      ╭▸ 
+    3 │ lock table t;
+      ╰╴━━━━━━━━━━━━━
+    error: `savepoint` can only be used in a transaction block
+      ╭▸ 
+    4 │ savepoint s;
+      ╰╴━━━━━━━━━━━━
+    error: `release savepoint` can only be used in a transaction block
+      ╭▸ 
+    5 │ release savepoint s;
+      ╰╴━━━━━━━━━━━━━━━━━━━━
     ");
 }

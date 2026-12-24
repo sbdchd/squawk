@@ -545,21 +545,24 @@ truncate p;
 fn lock() {
     assert_snapshot!(check("
 create table t (a int);
-create view v as select 1 a;
+create view v as
+  select 1 a;
 create sequence s;
+begin;
 lock t;
 lock table only t, v in access exclusive mode nowait;
 lock nope;
 lock s;
+commit;
 "), @"
     error: cannot find relation `nope`
       ╭▸ 
-    7 │ lock nope;
+    9 │ lock nope;
       ╰╴     ━━━━
     error: `s` is not a table or view
-      ╭▸ 
-    8 │ lock s;
-      ╰╴     ━
+       ╭▸ 
+    10 │ lock s;
+       ╰╴     ━
     ");
 }
 
@@ -1944,7 +1947,6 @@ drop table pg_class;
 select relname from pg_class;
 comment on table pg_class is 'x';
 create index on information_schema.sql_features (feature_id);
-lock pg_class;
 "), @"
     error: cannot modify system catalog `pg_class`
       ╭▸ 

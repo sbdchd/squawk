@@ -836,6 +836,12 @@ struct PolymorphicBodyOperator {
     right: Option<ArgType>,
 }
 
+#[derive(Clone, Copy, PartialEq, Eq)]
+enum TransactionBlockCheck {
+    Continue,
+    SkipStatement,
+}
+
 struct PublicationMember {
     target: PublicationTarget,
     filter_columns: SmallVec<[Name; 2]>,
@@ -1782,7 +1788,7 @@ fn named_type_path(ty: &ast::Type) -> Option<ast::PathRef> {
 }
 
 impl Lowerer {
-    fn check_transaction_block(&mut self, stmt: &ast::Stmt) {
+    fn check_transaction_block(&mut self, stmt: &ast::Stmt) -> TransactionBlockCheck {
         if self.txn.open.is_some()
             && let Some(statement) = outside_transaction_statement(stmt)
         {
@@ -1791,6 +1797,18 @@ impl Lowerer {
                 SemaError::StatementInTransactionBlock { statement },
             );
         }
+        if !self.txn.is_open()
+            && let Some(statement) = inside_transaction_statement(stmt)
+        {
+            self.push_error(
+                stmt.syntax(),
+                SemaError::StatementOutsideTransactionBlock { statement },
+            );
+            if statement != TransactionBlockStatement::LockTable {
+                return TransactionBlockCheck::SkipStatement;
+            }
+        }
+        TransactionBlockCheck::Continue
     }
 
     fn begin_stmt(&mut self, stmt: &ast::Stmt) {
@@ -1828,8 +1846,11 @@ impl Lowerer {
 
     fn lower_stmt_inner(&mut self, stmt: &ast::Stmt) {
         self.begin_stmt(stmt);
-        if self.function.is_none() && self.nesting == Nesting::TopLevel {
-            self.check_transaction_block(stmt);
+        if self.function.is_none()
+            && self.nesting == Nesting::TopLevel
+            && self.check_transaction_block(stmt) == TransactionBlockCheck::SkipStatement
+        {
+            return;
         }
         match stmt {
             ast::Stmt::CreateTable(create_table) => {
@@ -41631,6 +41652,24 @@ fn stmt_kind(stmt: &ast::Stmt) -> StmtKind {
         | ast::Stmt::Commit(_)
         | ast::Stmt::Rollback(_) => StmtKind::Utility,
     }
+}
+
+fn inside_transaction_statement(stmt: &ast::Stmt) -> Option<TransactionBlockStatement> {
+    let statement = if matches!(stmt, ast::Stmt::Lock(_)) {
+        TransactionBlockStatement::LockTable
+    } else if matches!(stmt, ast::Stmt::SavepointCreate(_)) {
+        TransactionBlockStatement::Savepoint
+    } else if matches!(stmt, ast::Stmt::ReleaseSavepoint(_)) {
+        TransactionBlockStatement::ReleaseSavepoint
+    } else if matches!(
+        stmt,
+        ast::Stmt::Rollback(ast::Rollback::RollbackToSavepoint(_))
+    ) {
+        TransactionBlockStatement::RollbackToSavepoint
+    } else {
+        return None;
+    };
+    Some(statement)
 }
 
 fn outside_transaction_statement(stmt: &ast::Stmt) -> Option<TransactionBlockStatement> {
