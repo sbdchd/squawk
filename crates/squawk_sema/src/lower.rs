@@ -250,6 +250,7 @@ impl Lowerer {
             default_read_only: false,
             function_cursors: FxHashSet::default(),
             positioned_cursors: FxHashSet::default(),
+            used_sequences: FxHashSet::default(),
             stmt_kind: StmtKind::Utility,
             view_bases: FxHashMap::default(),
             view_base_columns: FxHashMap::default(),
@@ -722,6 +723,7 @@ pub(crate) struct Lowerer {
     default_read_only: bool,
     function_cursors: FxHashSet<Name>,
     positioned_cursors: FxHashSet<CursorId>,
+    used_sequences: FxHashSet<TableId>,
     stmt_kind: StmtKind,
     view_bases: FxHashMap<TableId, TableId>,
     view_base_columns: FxHashMap<TableId, SmallVec<[Option<Name>; 4]>>,
@@ -1856,19 +1858,8 @@ impl Lowerer {
             return;
         }
         if stmt.is_dml() {
-            let Some(target) = stmt.dml_target() else {
-                return;
-            };
-            let schema = target
-                .qualifier()
-                .and_then(|qualifier| qualifier.segment())
-                .map(|segment| self.intern_schema(&segment.text()));
-            let Some(segment) = target.segment() else {
-                return;
-            };
-            let name = self.intern(&segment.text());
             if self
-                .find_table(schema, name)
+                .dml_target_table(stmt)
                 .is_some_and(|table| self.index.tables[table].schema == self.known.pg_temp)
             {
                 return;
@@ -1877,6 +1868,16 @@ impl Lowerer {
             return;
         }
         self.push_error(stmt.syntax(), SemaError::ReadOnlyTransactionWrite);
+    }
+
+    fn dml_target_table(&mut self, stmt: &ast::Stmt) -> Option<TableId> {
+        let target = stmt.dml_target()?;
+        let schema = target
+            .qualifier()
+            .and_then(|qualifier| qualifier.segment())
+            .map(|segment| self.intern_schema(&segment.text()));
+        let name = self.intern(&target.segment()?.text());
+        self.find_table(schema, name)
     }
 
     fn check_transaction_block(&mut self, stmt: &ast::Stmt) -> TransactionBlockCheck {
@@ -1942,6 +1943,12 @@ impl Lowerer {
                 return;
             }
             self.check_transaction_mode(stmt);
+            if matches!(stmt, ast::Stmt::Insert(_) | ast::Stmt::Merge(_))
+                && let Some(table) = self.dml_target_table(stmt)
+            {
+                self.used_sequences
+                    .extend(self.index.tables.owned_sequences(table));
+            }
             if let Some(open) = &mut self.txn.open
                 && takes_snapshot(stmt)
             {
@@ -36729,8 +36736,9 @@ impl Lowerer {
                 .arg_list()
                 .and_then(|list| list.args().next())
                 .and_then(|arg| arg.expr())
+            && let Some(sequence) = self.lower_sequence_arg(&arg)
         {
-            self.lower_sequence_arg(&arg);
+            self.check_sequence_state(function, sequence, call);
         }
         self.lower_named_args(function, named_args);
         if call.function_like_keyword() == Some(ast::FunctionLikeKeyword::MergeAction)
@@ -38648,20 +38656,14 @@ impl Lowerer {
         )
     }
 
-    fn lower_sequence_arg(&mut self, arg: &ast::Expr) {
-        let Some(literal) = regclass_literal(arg) else {
-            return;
-        };
-        let Some(decoded) = literal.decoded_value() else {
-            return;
-        };
-        let Some(parts) = split_identifier_string(decoded.text(), '.') else {
-            return;
-        };
+    fn lower_sequence_arg(&mut self, arg: &ast::Expr) -> Option<TableId> {
+        let literal = regclass_literal(arg)?;
+        let decoded = literal.decoded_value()?;
+        let parts = split_identifier_string(decoded.text(), '.')?;
         let (schema, name) = match parts.as_slice() {
             [name] => (None, name),
             [schema, name] | [_, schema, name] => (Some(schema), name),
-            _ => return,
+            _ => return None,
         };
         let schema = schema.map(|schema_part| {
             let schema = self.intern_schema(&schema_part.name);
@@ -38678,16 +38680,43 @@ impl Lowerer {
         });
         let name_range = name.range;
         let name = self.intern(&name.name);
-        let resolution = self
+        let sequence = self
             .find_table(schema, name)
-            .filter(|table| self.index.tables[*table].kind == TableKind::Sequence)
-            .map_or(Resolution::Unresolved, Resolution::Table);
+            .filter(|table| self.index.tables[*table].kind == TableKind::Sequence);
+        let resolution = sequence.map_or(Resolution::Unresolved, Resolution::Table);
         self.add_ref_at(
             name,
             ReferenceKind::Table,
             decoded.source_range(name_range),
             resolution,
         );
+        sequence
+    }
+
+    fn check_sequence_state(
+        &mut self,
+        function: FunctionId,
+        sequence: TableId,
+        call: &ast::CallExpr,
+    ) {
+        if self.function.is_some()
+            || self.nesting != Nesting::TopLevel
+            || self.stmt_kind != StmtKind::Query
+        {
+            return;
+        }
+        match self.builtin_function_name(function) {
+            Some("nextval" | "setval") => {
+                self.used_sequences.insert(sequence);
+            }
+            Some("currval") if !self.used_sequences.contains(&sequence) => {
+                let error = SemaError::CurrvalBeforeNextval {
+                    sequence: self.index.tables[sequence].name,
+                };
+                self.push_error(call.syntax(), error);
+            }
+            Some(_) | None => {}
+        }
     }
 
     fn lower_reg_literal(&mut self, ty: Ty, literal: &ast::Literal) {

@@ -402,6 +402,9 @@ pub(crate) enum SemaError {
     NoCreationSchema,
     PrepareTemporaryObjects,
     MissingTextSearchTemplate,
+    CurrvalBeforeNextval {
+        sequence: Name,
+    },
     CursorNotPositioned {
         cursor: Name,
     },
@@ -2757,6 +2760,7 @@ impl SemaError {
 
     pub(crate) fn kind(&self) -> DiagnosticKind {
         match *self {
+            SemaError::CurrvalBeforeNextval { .. } => DiagnosticKind::InvalidArgument,
             SemaError::CursorNotPositioned { .. } => DiagnosticKind::InvalidArgument,
             SemaError::NoCreationSchema => DiagnosticKind::UnresolvedSchema,
             SemaError::UncommittedEnumValue { .. } => DiagnosticKind::FeatureNotSupported,
@@ -3668,6 +3672,7 @@ impl SemaError {
 
     pub(crate) fn help(&self) -> Option<&'static str> {
         match *self {
+            SemaError::CurrvalBeforeNextval { .. } => Some("call `nextval` on the sequence first"),
             SemaError::CursorNotPositioned { .. } => Some("`fetch` a row from the cursor first"),
             SemaError::NoCreationSchema => {
                 Some("set `search_path` or qualify the name with a schema")
@@ -5045,6 +5050,11 @@ impl fmt::Display for ErrorMessage<'_> {
             SemaError::CursorNotPositioned { cursor } => {
                 write!(f, "cursor `{}` is not positioned on a row", n(cursor))
             }
+            SemaError::CurrvalBeforeNextval { sequence } => write!(
+                f,
+                "`currval` of sequence `{}` is not yet defined in this session",
+                n(sequence)
+            ),
             SemaError::UnknownTextSearchParameter { kind, name } => {
                 write!(f, "unknown {kind} parameter `{}`", n(name))
             }
