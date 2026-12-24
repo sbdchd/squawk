@@ -9745,21 +9745,14 @@ impl Lowerer {
         table: TableId,
         action: PublishedAction,
     ) -> Option<ColumnsOutsideReplicaIdentity> {
-        self.publication_tables
-            .iter()
-            .filter(|entry| {
-                entry.target == PublicationTarget::Table(table)
-                    && !self.is_dropped(Object::Publication(entry.publication))
-                    && self
-                        .publication_states
-                        .get(&entry.publication)
-                        .is_some_and(|state| state.publishes(action))
-            })
-            .find_map(|entry| {
+        self.publications_including(table, action)
+            .into_iter()
+            .find_map(|publication| {
+                let entry = self.publication_entry_for(publication, table)?;
                 let column =
                     self.uncovered_replica_identity_column(table, entry.columns.as_ref()?)?;
                 Some(ColumnsOutsideReplicaIdentity {
-                    publication: entry.publication,
+                    publication,
                     column,
                 })
             })
@@ -9782,26 +9775,79 @@ impl Lowerer {
         table: TableId,
         action: PublishedAction,
     ) -> Option<FilterOutsideReplicaIdentity> {
-        self.publication_tables
-            .iter()
-            .filter(|entry| {
-                entry.target == PublicationTarget::Table(table)
-                    && !self.is_dropped(Object::Publication(entry.publication))
-                    && self
-                        .publication_states
-                        .get(&entry.publication)
-                        .is_some_and(|state| state.publishes(action))
-            })
-            .find_map(|entry| {
+        self.publications_including(table, action)
+            .into_iter()
+            .find_map(|publication| {
+                let entry = self.publication_entry_for(publication, table)?;
                 let column = *entry
                     .filter_columns
                     .iter()
                     .find(|column| !self.in_replica_identity(table, **column))?;
                 Some(FilterOutsideReplicaIdentity {
-                    publication: entry.publication,
+                    publication,
                     column,
                 })
             })
+    }
+
+    fn publication_lists(&self, publication: PublicationId, table: TableId) -> bool {
+        let schema = self.index.tables[table].schema;
+        self.publication_tables.iter().any(|entry| {
+            entry.publication == publication
+                && match entry.target {
+                    PublicationTarget::Table(member) => member == table,
+                    PublicationTarget::Schema(member) => member == schema,
+                }
+        })
+    }
+
+    fn publications_including(
+        &self,
+        table: TableId,
+        action: PublishedAction,
+    ) -> SmallVec<[PublicationId; 2]> {
+        let ancestors = self
+            .inheritances
+            .partition_ancestors(table, |parent| self.is_live_child(parent));
+        let mut publications: SmallVec<[PublicationId; 2]> = self
+            .publication_states
+            .iter()
+            .filter(|(id, state)| {
+                !self.is_dropped(Object::Publication(**id))
+                    && state.publishes(action)
+                    && ((state.all_tables && !state.except.contains(&table))
+                        || std::iter::once(table)
+                            .chain(ancestors.iter().copied())
+                            .any(|member| self.publication_lists(**id, member)))
+            })
+            .map(|(id, _)| *id)
+            .collect();
+        publications.sort_unstable();
+        publications
+    }
+
+    fn publication_entry_for(
+        &self,
+        publication: PublicationId,
+        table: TableId,
+    ) -> Option<&PublicationEntry> {
+        let via_root = self
+            .publication_states
+            .get(&publication)
+            .is_some_and(|state| state.via_root);
+        let published_as = if via_root {
+            self.inheritances
+                .partition_ancestors(table, |parent| self.is_live_child(parent))
+                .into_iter()
+                .rfind(|ancestor| self.publication_lists(publication, *ancestor))
+                .unwrap_or(table)
+        } else {
+            table
+        };
+        self.publication_tables.iter().find(|entry| {
+            entry.publication == publication
+                && entry.target == PublicationTarget::Table(published_as)
+        })
     }
 
     fn published_by(&self, table: TableId) -> Option<PublicationId> {
@@ -9829,19 +9875,34 @@ impl Lowerer {
         action: PublishedAction,
         node: &SyntaxNode,
     ) {
-        let Table {
-            kind,
-            partitioned,
-            name,
-            ..
-        } = self.index.tables[table];
         if self.function.is_some()
             || self.nesting != Nesting::TopLevel
-            || kind != TableKind::Table
-            || partitioned
+            || self.index.tables[table].kind != TableKind::Table
         {
             return;
         }
+        if !self.index.tables[table].partitioned {
+            self.check_leaf_replica_identity(table, action, node);
+            return;
+        }
+        for leaf in self.inheritances.leaf_partitions(
+            table,
+            |child| self.is_live_child(child),
+            |child| self.index.tables[child].partitioned,
+        ) {
+            if self.check_leaf_replica_identity(leaf, action, node) {
+                return;
+            }
+        }
+    }
+
+    fn check_leaf_replica_identity(
+        &mut self,
+        table: TableId,
+        action: PublishedAction,
+        node: &SyntaxNode,
+    ) -> bool {
+        let name = self.index.tables[table].name;
         if let Some(FilterOutsideReplicaIdentity {
             publication,
             column,
@@ -9854,7 +9915,7 @@ impl Lowerer {
                 column,
             };
             self.push_error(node, error);
-            return;
+            return true;
         }
         if let Some(ColumnsOutsideReplicaIdentity {
             publication,
@@ -9868,14 +9929,13 @@ impl Lowerer {
                 column,
             };
             self.push_error(node, error);
-            return;
+            return true;
         }
         if self.has_replica_identity(table) {
-            return;
+            return false;
         }
-        let Some(publication) = self.publication_covering(table, |state| state.publishes(action))
-        else {
-            return;
+        let Some(&publication) = self.publications_including(table, action).first() else {
+            return false;
         };
         let error = SemaError::MissingReplicaIdentity {
             table: name,
@@ -9883,30 +9943,7 @@ impl Lowerer {
             publication: self.index.publications[publication].name,
         };
         self.push_error(node, error);
-    }
-
-    fn publication_covering(
-        &self,
-        table: TableId,
-        publishes: impl Fn(&PublicationState) -> bool,
-    ) -> Option<PublicationId> {
-        let schema = self.index.tables[table].schema;
-        self.publication_states
-            .iter()
-            .filter(|(id, state)| {
-                !self.is_dropped(Object::Publication(**id))
-                    && publishes(state)
-                    && ((state.all_tables && !state.except.contains(&table))
-                        || self.publication_tables.iter().any(|member| {
-                            member.publication == **id
-                                && match member.target {
-                                    PublicationTarget::Table(member) => member == table,
-                                    PublicationTarget::Schema(member) => member == schema,
-                                }
-                        }))
-            })
-            .map(|(id, _)| *id)
-            .min()
+        true
     }
 
     fn partitioned_publication_option(

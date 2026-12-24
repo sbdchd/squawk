@@ -591,3 +591,68 @@ alter publication s set (publish_via_partition_root = false);
        ╰ note: it has a `where` clause for partitioned table `t`
     ");
 }
+
+#[test]
+fn update_partitions_of_published_table() {
+    assert_snapshot!(check("
+create table t (
+  a int,
+  b int
+)
+  partition by list (a);
+create table t1
+  partition of t
+  for values in (1);
+create publication p for table t;
+update t set b = 1;
+update t1 set b = 1;
+create table c (
+  a int,
+  b int
+)
+  partition by list (a);
+create table c1
+  partition of c
+  for values in (1);
+alter table c1 add primary key (a);
+create publication r
+  for table c where (b > 1)
+  with (publish_via_partition_root = true);
+update c set b = 1;
+
+create table d (
+  a int,
+  b int
+)
+  partition by list (a);
+create table d1
+  partition of d
+  for values in (1);
+alter table d1 add primary key (a);
+create publication s for table d;
+update d set b = 1;
+create table e (
+  a int,
+  b int
+)
+  partition by list (a);
+update e set b = 1;
+"), @"
+    error: cannot update table `t1` because it has no replica identity and publication `p` publishes updates
+       ╭▸ 
+    11 │ update t set b = 1;
+       │        ━
+       │
+       ╰ help: add a primary key, or set one with `alter table ... replica identity`
+    error: cannot update table `t1` because it has no replica identity and publication `p` publishes updates
+       ╭▸ 
+    12 │ update t1 set b = 1;
+       │        ━━
+       │
+       ╰ help: add a primary key, or set one with `alter table ... replica identity`
+    error: cannot update table `c1` because the `where` clause of publication `r` uses column `b`, which is not part of the replica identity
+       ╭▸ 
+    25 │ update c set b = 1;
+       ╰╴       ━
+    ");
+}
