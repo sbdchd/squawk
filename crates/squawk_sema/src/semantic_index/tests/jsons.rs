@@ -431,8 +431,17 @@ select json_serialize(to_json(1));
 #[test]
 fn json_object_key_type() {
     assert_snapshot!(check("
-create type pair as (a int);
-create table t (a int[], p pair, j json, jb jsonb, r int4range, d date);
+create type pair as (
+  a int
+);
+create table t (
+  a int[],
+  p pair,
+  j json,
+  jb jsonb,
+  r int4range,
+  d date
+);
 
 select json_object(array[1]: 1);
 select json_object(row(1): 1);
@@ -445,46 +454,68 @@ select json_object(r: 1, d: 2) from t;
 select json_object(a::text: 1) from t;
 "), @"
     error: cannot use type `int4[]` as a JSON object key
-      ╭▸ 
-    5 │ select json_object(array[1]: 1);
-      │                    ━━━━━━━━
-      │
-      ├ note: keys must be scalar, not arrays, composites, or JSON
-      ╰ help: cast the key to `text`
+       ╭▸ 
+    14 │ select json_object(array[1]: 1);
+       │                    ━━━━━━━━
+       │
+       ├ note: keys must be scalar, not arrays, composites, or JSON
+       ╰ help: cast the key to `text`
     error: cannot use type `record` as a JSON object key
-      ╭▸ 
-    6 │ select json_object(row(1): 1);
-      │                    ━━━━━━
-      │
-      ├ note: keys must be scalar, not arrays, composites, or JSON
-      ╰ help: cast the key to `text`
+       ╭▸ 
+    15 │ select json_object(row(1): 1);
+       │                    ━━━━━━
+       │
+       ├ note: keys must be scalar, not arrays, composites, or JSON
+       ╰ help: cast the key to `text`
     error: cannot use type `pair` as a JSON object key
-      ╭▸ 
-    7 │ select json_object(p: 1) from t;
-      │                    ━
-      │
-      ├ note: keys must be scalar, not arrays, composites, or JSON
-      ╰ help: cast the key to `text`
+       ╭▸ 
+    16 │ select json_object(p: 1) from t;
+       │                    ━
+       │
+       ├ note: keys must be scalar, not arrays, composites, or JSON
+       ╰ help: cast the key to `text`
     error: cannot use type `json` as a JSON object key
-      ╭▸ 
-    8 │ select json_object(j: 1, jb: 2) from t;
-      │                    ━
-      │
-      ├ note: keys must be scalar, not arrays, composites, or JSON
-      ╰ help: cast the key to `text`
+       ╭▸ 
+    17 │ select json_object(j: 1, jb: 2) from t;
+       │                    ━
+       │
+       ├ note: keys must be scalar, not arrays, composites, or JSON
+       ╰ help: cast the key to `text`
     error: cannot use type `jsonb` as a JSON object key
-      ╭▸ 
-    8 │ select json_object(j: 1, jb: 2) from t;
-      │                          ━━
-      │
-      ├ note: keys must be scalar, not arrays, composites, or JSON
-      ╰ help: cast the key to `text`
+       ╭▸ 
+    17 │ select json_object(j: 1, jb: 2) from t;
+       │                          ━━
+       │
+       ├ note: keys must be scalar, not arrays, composites, or JSON
+       ╰ help: cast the key to `text`
     error: cannot use type `int4[]` as a JSON object key
+       ╭▸ 
+    18 │ select json_objectagg(a: 1) from t;
+       │                       ━
+       │
+       ├ note: keys must be scalar, not arrays, composites, or JSON
+       ╰ help: cast the key to `text`
+    ");
+}
+
+#[test]
+fn json_object_function_arguments() {
+    assert_snapshot!(check("
+select json_object(1);
+select json_object(1, 2);
+
+select json_object('{a,b}');
+select json_object('{a,b}'::text[]);
+select json_object('{a,b}'::text[], '{c,d}'::text[]);
+select json_object();
+"), @"
+    error: cannot find function `json_object`
       ╭▸ 
-    9 │ select json_objectagg(a: 1) from t;
-      │                       ━
-      │
-      ├ note: keys must be scalar, not arrays, composites, or JSON
-      ╰ help: cast the key to `text`
+    2 │ select json_object(1);
+      ╰╴       ━━━━━━━━━━━
+    error: cannot find function `json_object`
+      ╭▸ 
+    3 │ select json_object(1, 2);
+      ╰╴       ━━━━━━━━━━━
     ");
 }

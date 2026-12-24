@@ -31928,8 +31928,14 @@ impl Lowerer {
             return Some(LoweredCall::typed(ty));
         }
         if let Some(json_object) = call.json_object_fn() {
-            for arg in json_object.func_arg_exprs() {
-                self.lower_func_arg_expr(&arg);
+            if json_object.func_arg_exprs().next().is_some() {
+                let args = self.lower_func_arg_exprs(json_object.func_arg_exprs());
+                let token = json_object.json_object_token()?;
+                return Some(self.lower_special_call(
+                    BuiltinFn::JsonObject,
+                    args,
+                    token.text_range(),
+                ));
             }
             let mut has_jsonb = false;
             for key_value in json_object.json_key_values() {
