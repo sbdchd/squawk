@@ -65,11 +65,11 @@ use crate::{
         EventTrigger, EventTriggerId, Extension, ExtensionId, ForeignDataWrapper,
         ForeignDataWrapperId, Function, FunctionId, FunctionKind, GraphElement, GraphElementId,
         GraphElementKind, GraphLabel, GraphLabelId, GraphProperty, GraphPropertyId, IdentityKind,
-        Index, IndexId, IndexKey, IntervalTypeModifier, Item, ItemRange, JsonPath, JsonPathId,
-        Language, LanguageId, MemberKind, MemberOwner, Merge, Operand, Operands, Operator,
-        OperatorAttributes, OperatorClass, OperatorClassId, OperatorFamily, OperatorFamilyId,
-        OperatorFamilyMember, OperatorFamilyMemberId, OperatorId, Param, ParamId, ParamMode,
-        Policy, PolicyId, PreparedStatement, PreparedStatementId, PreparedTransaction,
+        Index, IndexId, IndexKey, InsteadOfEvents, IntervalTypeModifier, Item, ItemRange, JsonPath,
+        JsonPathId, Language, LanguageId, MemberKind, MemberOwner, Merge, Operand, Operands,
+        Operator, OperatorAttributes, OperatorClass, OperatorClassId, OperatorFamily,
+        OperatorFamilyId, OperatorFamilyMember, OperatorFamilyMemberId, OperatorId, Param, ParamId,
+        ParamMode, Policy, PolicyId, PreparedStatement, PreparedStatementId, PreparedTransaction,
         PreparedTransactionId, Publication, PublicationId, Query, QueryId, QueryKind, RefId,
         Reference, ReferenceKind, Resolution, ReturnKind, Role, RoleId, RoutineKind, Rule,
         RuleBehavior, RuleEnabled, RuleEvent, RuleId, RuleMode, Savepoint, Schema, SchemaId, Scope,
@@ -871,7 +871,7 @@ struct TableConflictRule {
 #[derive(Clone, Copy)]
 struct TriggerFlags {
     constraint: bool,
-    instead_of_insert: bool,
+    instead_of: InsteadOfEvents,
     level: TriggerLevel,
 }
 
@@ -18516,6 +18516,53 @@ impl Lowerer {
         id
     }
 
+    fn check_merge_view_triggers(&mut self, merge: &ast::Merge, table: TableId, node: &SyntaxNode) {
+        if self.index.tables[table].kind != TableKind::View {
+            return;
+        }
+        let mut needed = InsteadOfEvents::default();
+        for when_clause in merge.merge_when_clauses() {
+            let action = match when_clause {
+                ast::MergeWhenClause::MergeWhenMatched(matched) => matched.merge_action(),
+                ast::MergeWhenClause::MergeWhenNotMatchedSource(not_matched) => {
+                    not_matched.merge_action()
+                }
+                ast::MergeWhenClause::MergeWhenNotMatchedTarget(not_matched) => {
+                    not_matched.merge_action()
+                }
+            };
+            match action {
+                Some(ast::MergeAction::MergeInsert(_)) => needed.insert = true,
+                Some(ast::MergeAction::MergeUpdate(_)) => needed.update = true,
+                Some(ast::MergeAction::MergeDelete(_)) => needed.delete = true,
+                Some(ast::MergeAction::MergeDoNothing(_)) | None => {}
+            }
+        }
+        let mut covered = InsteadOfEvents::default();
+        for id in self.index.triggers.get(table) {
+            if self.dropped.triggers.contains(&id) {
+                continue;
+            }
+            let events = self.index.triggers[id].instead_of;
+            covered.insert |= events.insert;
+            covered.update |= events.update;
+            covered.delete |= events.delete;
+        }
+        let pairs = [
+            (needed.insert, covered.insert),
+            (needed.update, covered.update),
+            (needed.delete, covered.delete),
+        ];
+        let some = pairs.iter().any(|&(needed, covered)| needed && covered);
+        let all = pairs.iter().all(|&(needed, covered)| !needed || covered);
+        if some && !all {
+            let error = SemaError::MergeViewPartialTriggers {
+                view: self.index.tables[table].name,
+            };
+            self.push_error(node, error);
+        }
+    }
+
     fn lower_merge(&mut self, merge: &ast::Merge) -> QueryId {
         let mark = self.ctes.mark();
         if let Some(with_clause) = merge.with_clause() {
@@ -18546,6 +18593,12 @@ impl Lowerer {
         }
         let source_sources = SourceRange::new(target_sources.end, self.next_source_position());
         self.set_visible(self.scope_positions());
+        if let Some(target) = target
+            && let SourceKind::Table(table) = self.index.sources[target].kind
+            && let Some(relation_name) = merge.table_relation_name()
+        {
+            self.check_merge_view_triggers(merge, table, relation_name.syntax());
+        }
 
         if let Some(expr) = using_on
             .and_then(|using_on| using_on.on_clause())
@@ -18773,7 +18826,7 @@ impl Lowerer {
     fn view_redirects_insert(&self, table: TableId) -> bool {
         self.conflict_rules(table).instead_insert
             || self.index.triggers.get(table).any(|id| {
-                !self.dropped.triggers.contains(&id) && self.index.triggers[id].instead_of_insert
+                !self.dropped.triggers.contains(&id) && self.index.triggers[id].instead_of.insert
             })
     }
 
@@ -24185,14 +24238,21 @@ impl Lowerer {
         }
 
         let constraint = create_trigger.constraint_token().is_some();
-        let instead_of_insert = matches!(
-            create_trigger.timing(),
-            Some(ast::Timing::TimingInsteadOf(_))
-        ) && create_trigger
-            .trigger_event_list()
-            .into_iter()
-            .flat_map(|list| list.trigger_events())
-            .any(|event| matches!(event, ast::TriggerEvent::TriggerEventInsert(_)));
+        let mut instead_of = InsteadOfEvents::default();
+        if let Some(ast::Timing::TimingInsteadOf(_)) = create_trigger.timing() {
+            for event in create_trigger
+                .trigger_event_list()
+                .into_iter()
+                .flat_map(|list| list.trigger_events())
+            {
+                match event {
+                    ast::TriggerEvent::TriggerEventInsert(_) => instead_of.insert = true,
+                    ast::TriggerEvent::TriggerEventUpdate(_) => instead_of.update = true,
+                    ast::TriggerEvent::TriggerEventDelete(_) => instead_of.delete = true,
+                    ast::TriggerEvent::TriggerEventTruncate(_) => {}
+                }
+            }
+        }
         let level = match create_trigger.trigger_level() {
             Some(ast::TriggerLevel::ForEachRow(_)) if create_trigger.referencing().is_some() => {
                 TriggerLevel::RowWithTransitionTables
@@ -24208,7 +24268,7 @@ impl Lowerer {
                 table,
                 TriggerFlags {
                     constraint,
-                    instead_of_insert,
+                    instead_of,
                     level,
                 },
             );
@@ -24226,7 +24286,7 @@ impl Lowerer {
     ) {
         let TriggerFlags {
             constraint,
-            instead_of_insert,
+            instead_of,
             level,
         } = flags;
         let name = self.intern(&name_node.text());
@@ -24252,7 +24312,7 @@ impl Lowerer {
             name,
             table,
             constraint,
-            instead_of_insert,
+            instead_of,
             level,
             ptr: self.ptr(node),
             name_ptr: self.ptr(name_node.syntax()),
@@ -24356,7 +24416,7 @@ impl Lowerer {
                     let Trigger {
                         table,
                         constraint,
-                        instead_of_insert,
+                        instead_of,
                         level,
                         ..
                     } = self.index.triggers[trigger];
@@ -24374,7 +24434,7 @@ impl Lowerer {
                         table,
                         TriggerFlags {
                             constraint,
-                            instead_of_insert,
+                            instead_of,
                             level,
                         },
                     );
@@ -28775,7 +28835,7 @@ impl Lowerer {
                 && !instead_insert
                 && !self.index.triggers.get(table).any(|id| {
                     !self.dropped.triggers.contains(&id)
-                        && self.index.triggers[id].instead_of_insert
+                        && self.index.triggers[id].instead_of.insert
                 });
             if !auto_updatable {
                 return found.map(|rule| TableConflictRule { table, rule });

@@ -397,6 +397,9 @@ pub(crate) enum NumericOverflow {
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub(crate) enum SemaError {
+    MergeViewPartialTriggers {
+        view: Name,
+    },
     MergeWhenSystemColumn {
         column: Name,
     },
@@ -2310,6 +2313,7 @@ impl SemaError {
 
     pub(crate) fn kind(&self) -> DiagnosticKind {
         match *self {
+            SemaError::MergeViewPartialTriggers { .. } => DiagnosticKind::FeatureNotSupported,
             SemaError::MergeWhenSystemColumn { .. } => DiagnosticKind::InvalidColumnReference,
             SemaError::ViewBaseColumnAssignedTwice { .. } => DiagnosticKind::DuplicateAssignment,
             SemaError::LikeWholeRowIndex { .. } => DiagnosticKind::FeatureNotSupported,
@@ -3125,6 +3129,9 @@ impl SemaError {
 
     pub(crate) fn help(&self) -> Option<&'static str> {
         match *self {
+            SemaError::MergeViewPartialTriggers { .. } => {
+                Some("add `instead of` triggers for every action, or for none")
+            }
             SemaError::ResetOptionValue => Some("remove the value"),
             SemaError::DropExpressionVirtual { .. } => {
                 Some("use `set expression` to change it, or drop the column")
@@ -3455,6 +3462,9 @@ impl SemaError {
             errors,
         };
         let note = match *self {
+            SemaError::MergeViewPartialTriggers { .. } => Cow::Borrowed(
+                "the view has `instead of` triggers for some of the `merge` actions but not all",
+            ),
             SemaError::ViewBaseColumnAssignedTwice { first, second, .. } => Cow::Owned(format!(
                 "view columns `{}` and `{}` both refer to it",
                 names.resolve(first),
@@ -4169,6 +4179,9 @@ impl fmt::Display for ErrorMessage<'_> {
     fn fmt(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {
         let n = |name| self.names.resolve(name);
         match *self.error {
+            SemaError::MergeViewPartialTriggers { view } => {
+                write!(f, "cannot merge into view `{}`", n(view))
+            }
             SemaError::MergeWhenSystemColumn { column } => write!(
                 f,
                 "cannot use system column `{}` in a `merge` `when` condition",

@@ -201,11 +201,18 @@ pub struct Trigger {
     pub name: Name,
     pub table: TableId,
     pub constraint: bool,
-    pub(crate) instead_of_insert: bool,
+    pub(crate) instead_of: InsteadOfEvents,
     pub(crate) level: TriggerLevel,
     #[expect(dead_code)]
     pub(crate) ptr: InIrFile<SyntaxNodePtr>,
     pub name_ptr: InIrFile<SyntaxNodePtr>,
+}
+
+#[derive(Debug, Clone, Copy, Default, PartialEq, Eq)]
+pub(crate) struct InsteadOfEvents {
+    pub(crate) insert: bool,
+    pub(crate) update: bool,
+    pub(crate) delete: bool,
 }
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
