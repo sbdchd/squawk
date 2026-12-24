@@ -1202,3 +1202,27 @@ select (select percentile_cont(0.5) within group (order by t.a) from u) from t;
       ╰╴               ━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━
     ");
 }
+
+#[test]
+fn combine_function_return_type() {
+    assert_snapshot!(check("
+create aggregate a(int) (
+  sfunc = int4pl,
+  stype = int,
+  combinefunc = int4eq
+);
+
+create aggregate b(int) (
+  sfunc = int4pl,
+  stype = int,
+  combinefunc = int4pl
+);
+"), @"
+    error: mismatched return type for combine function `int4eq`
+      ╭▸ 
+    5 │   combinefunc = int4eq
+      │                 ━━━━━━
+      │
+      ╰ note: expected `int4`, found `bool`
+    ");
+}

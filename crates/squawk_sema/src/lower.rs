@@ -3584,6 +3584,19 @@ impl Lowerer {
                     &path,
                     std::iter::once(state).chain(rest.iter().copied()),
                 );
+                if name == "combinefunc"
+                    && let Resolution::Function(function) = resolution
+                    && let Some(expected) = stype
+                    && let Some(found) = self.index.functions[function].ret
+                    && found != expected
+                {
+                    let error = SemaError::CombineFunctionReturnType {
+                        function: self.index.functions[function].name,
+                        expected: self.index.ty_name(expected),
+                        found: self.index.ty_name(found),
+                    };
+                    self.push_error(path.syntax(), error);
+                }
                 if name == "finalfunc"
                     && let Resolution::Function(function) = resolution
                 {

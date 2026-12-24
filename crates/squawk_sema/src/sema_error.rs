@@ -1402,6 +1402,11 @@ pub(crate) enum SemaError {
         expected: TyName,
         found: TyName,
     },
+    CombineFunctionReturnType {
+        function: Name,
+        expected: TyName,
+        found: TyName,
+    },
     UniqueMissingPartitionColumn {
         kind: UniqueKind,
         table: Name,
@@ -2521,6 +2526,7 @@ impl SemaError {
             SemaError::SqlBodyMissingColumn { .. } => DiagnosticKind::UnresolvedColumn,
             SemaError::PolymorphicBodyOperator { .. } => DiagnosticKind::UnresolvedOperator,
             SemaError::PolymorphicBodyResult { .. } => DiagnosticKind::WrongReturnType,
+            SemaError::CombineFunctionReturnType { .. } => DiagnosticKind::TypeMismatch,
             SemaError::CastDependents { .. } => DiagnosticKind::DependentObjectsStillExist,
             SemaError::DropAttributeWithDependents { .. } => {
                 DiagnosticKind::DependentObjectsStillExist
@@ -3754,6 +3760,9 @@ impl SemaError {
         };
         let note = match *self {
             SemaError::PolymorphicBodyResult {
+                expected, found, ..
+            }
+            | SemaError::CombineFunctionReturnType {
                 expected, found, ..
             } => Cow::Owned(format!(
                 "expected `{}`, found `{}`",
@@ -5330,6 +5339,11 @@ impl fmt::Display for ErrorMessage<'_> {
                 n(function),
                 self.ty(from),
                 self.ty(to)
+            ),
+            SemaError::CombineFunctionReturnType { function, .. } => write!(
+                f,
+                "mismatched return type for combine function `{}`",
+                n(function)
             ),
             SemaError::PolymorphicBodyResult { function, .. } => {
                 write!(f, "mismatched return type for this call to `{}`", n(function))
