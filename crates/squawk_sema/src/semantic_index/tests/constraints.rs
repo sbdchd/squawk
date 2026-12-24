@@ -1385,30 +1385,89 @@ create table y (b text references x);
 #[test]
 fn foreign_key_index_operator_class() {
     assert_snapshot!(check("
-create function flt(int4[], int4[]) returns bool language internal immutable strict as 'array_lt';
-create function fle(int4[], int4[]) returns bool language internal immutable strict as 'array_le';
-create function feq(int4[], int4[]) returns bool language internal immutable strict as 'array_eq';
-create function fge(int4[], int4[]) returns bool language internal immutable strict as 'array_ge';
-create function fgt(int4[], int4[]) returns bool language internal immutable strict as 'array_gt';
-create function fcmp(int4[], int4[]) returns int language internal immutable strict as 'btarraycmp';
-create operator <<< (leftarg = int4[], rightarg = int4[], function = flt);
-create operator <<= (leftarg = int4[], rightarg = int4[], function = fle);
-create operator === (leftarg = int4[], rightarg = int4[], function = feq);
-create operator >>= (leftarg = int4[], rightarg = int4[], function = fge);
-create operator >>> (leftarg = int4[], rightarg = int4[], function = fgt);
-create operator class o for type int4[] using btree as
-  operator 1 <<<, operator 2 <<=, operator 3 ===, operator 4 >>=, operator 5 >>>,
-  function 1 fcmp(int4[], int4[]);
+create function flt(int4[], int4[]) returns bool
+  language internal
+  immutable
+  strict
+  as 'array_lt';
+create function fle(int4[], int4[]) returns bool
+  language internal
+  immutable
+  strict
+  as 'array_le';
+create function feq(int4[], int4[]) returns bool
+  language internal
+  immutable
+  strict
+  as 'array_eq';
+create function fge(int4[], int4[]) returns bool
+  language internal
+  immutable
+  strict
+  as 'array_ge';
+create function fgt(int4[], int4[]) returns bool
+  language internal
+  immutable
+  strict
+  as 'array_gt';
+create function fcmp(int4[], int4[]) returns int
+  language internal
+  immutable
+  strict
+  as 'btarraycmp';
+create operator <<< (
+  leftarg = int4[],
+  rightarg = int4[],
+  function = flt
+);
+create operator <<= (
+  leftarg = int4[],
+  rightarg = int4[],
+  function = fle
+);
+create operator === (
+  leftarg = int4[],
+  rightarg = int4[],
+  function = feq
+);
+create operator >>= (
+  leftarg = int4[],
+  rightarg = int4[],
+  function = fge
+);
+create operator >>> (
+  leftarg = int4[],
+  rightarg = int4[],
+  function = fgt
+);
+create operator class o
+  for type int4[]
+  using btree as
+    operator 1 <<<,
+    operator 2 <<=,
+    operator 3 ===,
+    operator 4 >>=,
+    operator 5 >>>,
+    function 1 fcmp(int4[], int4[]);
 create table t (k int4[]);
 create unique index on t (k o);
 create table u (a int2[] references t (k));
+alter table t rename k to k2;
+create table u2 (a int2[] references t (k2));
+create table p (k int4[]) partition by list (k o);
+create unique index on p (k o);
+create table p1
+  partition of p default;
+create table u3 (a int2[] references p1 (k));
+create table l (like t including indexes);
+create table u4 (a int2[] references l (k2));
 
 create table v (k int4[] unique);
 create table w (a int2[] references v (k));
 "), @"
     error: mismatched types in foreign key constraint `w_a_fkey`
        ╭▸ 
-    21 │ create table w (a int2[] references v (k));
+    80 │ create table w (a int2[] references v (k));
        │                          ━━━━━━━━━━━━━━━━
        │
        ╰ note: column `a` has type `int2[]` but referenced column `k` has type `int4[]`

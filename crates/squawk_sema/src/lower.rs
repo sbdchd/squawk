@@ -235,7 +235,7 @@ impl Lowerer {
             insert_values: vec![],
             partition_bounds: FxHashMap::default(),
             partition_key_types: FxHashMap::default(),
-            index_column_classes: FxHashMap::default(),
+            index_key_classes: FxHashMap::default(),
             whole_row_checks: FxHashSet::default(),
             replica_identity_indexes: FxHashMap::default(),
             next_column_expr: 0,
@@ -681,7 +681,7 @@ pub(crate) struct Lowerer {
     insert_values: Vec<InsertValue>,
     partition_bounds: FxHashMap<TableId, PartitionBound>,
     partition_key_types: FxHashMap<TableId, SmallVec<[BoundKeyType; 2]>>,
-    index_column_classes: FxHashMap<IndexId, SmallVec<[IndexColumnClass; 2]>>,
+    index_key_classes: FxHashMap<IndexId, SmallVec<[Option<OperatorClassId>; 2]>>,
     whole_row_checks: FxHashSet<ConstraintId>,
     replica_identity_indexes: FxHashMap<TableId, IndexId>,
     next_column_expr: u32,
@@ -5342,6 +5342,9 @@ impl Lowerer {
             ptr,
             name_ptr,
         });
+        if let Some(classes) = self.index_key_classes.get(&source).cloned() {
+            self.index_key_classes.insert(index, classes);
+        }
         if let Some(kind) = kind {
             self.index.constraints.alloc(Constraint {
                 kind,
@@ -23647,6 +23650,7 @@ impl Lowerer {
             .index_include_clause()
             .and_then(|include| include.partition_item_list());
         let mut dependents: SmallVec<[TypeDependentKind; 4]> = smallvec![];
+        let mut key_classes: SmallVec<[Option<OperatorClassId>; 2]> = smallvec![];
         for (list, is_key) in create_index
             .partition_item_list()
             .map(|list| (list, true))
@@ -23661,6 +23665,9 @@ impl Lowerer {
                     .and_then(|path| {
                         self.lower_operator_class_ref(&path, access_method, IfMissing::Error)
                     });
+                if is_key {
+                    key_classes.push(operator_class);
+                }
                 if let Some(expr) = item.expr() {
                     if is_key {
                         let column = expr
@@ -23844,25 +23851,8 @@ impl Lowerer {
             }
         }
         let created = self.index.indexes.range_from(start);
-        if !created.is_empty() {
-            let classes: SmallVec<[IndexColumnClass; 2]> = dependents
-                .iter()
-                .filter_map(|kind| match *kind {
-                    TypeDependentKind::Key {
-                        column,
-                        operator_class: Some(class),
-                        ..
-                    } => Some(IndexColumnClass { column, class }),
-                    TypeDependentKind::Key {
-                        operator_class: None,
-                        ..
-                    }
-                    | TypeDependentKind::Expr { .. } => None,
-                })
-                .collect();
-            if !classes.is_empty() {
-                self.index_column_classes.insert(created.start(), classes);
-            }
+        if !created.is_empty() && key_classes.iter().any(Option::is_some) {
+            self.index_key_classes.insert(created.start(), key_classes);
         }
         if let Some(table) = table
             && !created.is_empty()
@@ -28181,22 +28171,35 @@ impl Lowerer {
         table: TableId,
         columns: &[Name],
     ) -> SmallVec<[IndexColumnClass; 2]> {
-        self.index
-            .indexes
-            .on_table(table)
-            .into_iter()
-            .find_map(|id| {
-                let index = &self.index.indexes[id];
-                (index.unique
-                    && !index.partial
-                    && !index.deferrable
-                    && !self.dropped.indexes.contains(&id)
-                    && self.index_key_matches(id, columns, KeyMatch::Exact))
-                .then(|| self.index_column_classes.get(&id))
-                .flatten()
+        let Some((index, classes)) =
+            self.index
+                .indexes
+                .on_table(table)
+                .into_iter()
+                .find_map(|id| {
+                    let index = &self.index.indexes[id];
+                    (index.unique
+                        && !index.partial
+                        && !index.deferrable
+                        && !self.dropped.indexes.contains(&id)
+                        && self.index_key_matches(id, columns, KeyMatch::Exact))
+                    .then(|| self.index_key_classes.get(&id).map(|classes| (id, classes)))
+                    .flatten()
+                })
+        else {
+            return SmallVec::new();
+        };
+        let Some(key) = self.index.indexes.key(index) else {
+            return SmallVec::new();
+        };
+        key.zip(classes)
+            .filter_map(|(column, class)| {
+                Some(IndexColumnClass {
+                    column,
+                    class: (*class)?,
+                })
             })
-            .cloned()
-            .unwrap_or_default()
+            .collect()
     }
 
     fn foreign_key_type_mismatch(
