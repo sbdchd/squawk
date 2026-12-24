@@ -4739,9 +4739,9 @@ impl Lowerer {
             }
         }
         for reference in self.index.references.range_from(refs) {
-            if let Resolution::Function(function) = self.index.references[reference].resolution {
+            if let Some(referenced) = self.referenced_object(reference) {
                 self.dependencies
-                    .add_dependency(Object::ColumnExpr(id), Object::Function(function));
+                    .add_dependency(Object::ColumnExpr(id), referenced);
             }
         }
     }
@@ -4860,76 +4860,8 @@ impl Lowerer {
             if self.stmt.percent_type_refs.contains(&reference) {
                 continue;
             }
-            let referenced = match self.index.references[reference].resolution {
-                Resolution::Function(function) => Object::Function(function),
-                Resolution::Table(table) if self.index.tables.is_local(table) => {
-                    Object::Table(table)
-                }
-                Resolution::Type(ty) if self.index.types.is_local(ty) => Object::Type(ty),
-                Resolution::Language(language) => Object::Language(language),
-                Resolution::TextSearch(text_search)
-                    if self.index.text_search.is_local(text_search) =>
-                {
-                    Object::TextSearch(text_search)
-                }
-                Resolution::Collation(collation) if self.index.collations.is_local(collation) => {
-                    Object::Collation(collation)
-                }
-                Resolution::Operator(operator) if self.index.operators.is_local(operator) => {
-                    Object::Operator(operator)
-                }
-                Resolution::OperatorClass(class) if self.index.operator_classes.is_local(class) => {
-                    Object::OperatorClass(class)
-                }
-                Resolution::OperatorFamily(family)
-                    if self.index.operator_families.is_local(family) =>
-                {
-                    Object::OperatorFamily(family)
-                }
-                Resolution::Table(_)
-                | Resolution::Column { .. }
-                | Resolution::SystemColumn { .. }
-                | Resolution::Source(_)
-                | Resolution::Cte(_)
-                | Resolution::Param(_)
-                | Resolution::Type(_)
-                | Resolution::Window(_)
-                | Resolution::JsonPath(_)
-                | Resolution::Index(_)
-                | Resolution::Constraint(_)
-                | Resolution::Trigger(_)
-                | Resolution::Rule(_)
-                | Resolution::Role(_)
-                | Resolution::Policy(_)
-                | Resolution::AccessMethod(_)
-                | Resolution::EventTrigger(_)
-                | Resolution::ForeignDataWrapper(_)
-                | Resolution::Server(_)
-                | Resolution::Conversion(_)
-                | Resolution::OperatorFamily(_)
-                | Resolution::OperatorClass(_)
-                | Resolution::Statistics(_)
-                | Resolution::TextSearch(_)
-                | Resolution::Publication(_)
-                | Resolution::Subscription(_)
-                | Resolution::GraphElement(_)
-                | Resolution::GraphLabel(_)
-                | Resolution::EnumLabel(_)
-                | Resolution::GraphProperty(_)
-                | Resolution::Collation(_)
-                | Resolution::Schema(_)
-                | Resolution::Tablespace(_)
-                | Resolution::Database(_)
-                | Resolution::Extension(_)
-                | Resolution::Operator(_)
-                | Resolution::Savepoint(_)
-                | Resolution::Cursor(_)
-                | Resolution::PreparedTransaction(_)
-                | Resolution::PreparedStatement(_)
-                | Resolution::Channel(_)
-                | Resolution::Unknown
-                | Resolution::Unresolved
-                | Resolution::Ambiguous => continue,
+            let Some(referenced) = self.referenced_object(reference) else {
+                continue;
             };
             for dependent in dependents {
                 let dependent = object(dependent);
@@ -4941,6 +4873,75 @@ impl Lowerer {
                 self.dependencies.add_dependency(dependent, referenced);
             }
         }
+    }
+
+    fn referenced_object(&self, reference: RefId) -> Option<Object> {
+        let object = match self.index.references[reference].resolution {
+            Resolution::Function(function) => Object::Function(function),
+            Resolution::Table(table) if self.index.tables.is_local(table) => Object::Table(table),
+            Resolution::Type(ty) if self.index.types.is_local(ty) => Object::Type(ty),
+            Resolution::Language(language) => Object::Language(language),
+            Resolution::TextSearch(text_search) if self.index.text_search.is_local(text_search) => {
+                Object::TextSearch(text_search)
+            }
+            Resolution::Collation(collation) if self.index.collations.is_local(collation) => {
+                Object::Collation(collation)
+            }
+            Resolution::Operator(operator) if self.index.operators.is_local(operator) => {
+                Object::Operator(operator)
+            }
+            Resolution::OperatorClass(class) if self.index.operator_classes.is_local(class) => {
+                Object::OperatorClass(class)
+            }
+            Resolution::OperatorFamily(family) if self.index.operator_families.is_local(family) => {
+                Object::OperatorFamily(family)
+            }
+            Resolution::Table(_)
+            | Resolution::Column { .. }
+            | Resolution::SystemColumn { .. }
+            | Resolution::Source(_)
+            | Resolution::Cte(_)
+            | Resolution::Param(_)
+            | Resolution::Type(_)
+            | Resolution::Window(_)
+            | Resolution::JsonPath(_)
+            | Resolution::Index(_)
+            | Resolution::Constraint(_)
+            | Resolution::Trigger(_)
+            | Resolution::Rule(_)
+            | Resolution::Role(_)
+            | Resolution::Policy(_)
+            | Resolution::AccessMethod(_)
+            | Resolution::EventTrigger(_)
+            | Resolution::ForeignDataWrapper(_)
+            | Resolution::Server(_)
+            | Resolution::Conversion(_)
+            | Resolution::OperatorFamily(_)
+            | Resolution::OperatorClass(_)
+            | Resolution::Statistics(_)
+            | Resolution::TextSearch(_)
+            | Resolution::Publication(_)
+            | Resolution::Subscription(_)
+            | Resolution::GraphElement(_)
+            | Resolution::GraphLabel(_)
+            | Resolution::EnumLabel(_)
+            | Resolution::GraphProperty(_)
+            | Resolution::Collation(_)
+            | Resolution::Schema(_)
+            | Resolution::Tablespace(_)
+            | Resolution::Database(_)
+            | Resolution::Extension(_)
+            | Resolution::Operator(_)
+            | Resolution::Savepoint(_)
+            | Resolution::Cursor(_)
+            | Resolution::PreparedTransaction(_)
+            | Resolution::PreparedStatement(_)
+            | Resolution::Channel(_)
+            | Resolution::Unknown
+            | Resolution::Unresolved
+            | Resolution::Ambiguous => return None,
+        };
+        Some(object)
     }
 
     fn owner_table(&self, object: Object) -> Option<TableId> {

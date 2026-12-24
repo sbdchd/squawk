@@ -2000,25 +2000,77 @@ drop table u;
 #[test]
 fn drop_operator_added_to_family() {
     assert_snapshot!(check("
-create function lt(int, int) returns bool language sql immutable return true;
-create operator <<< (leftarg = int, rightarg = int, function = lt);
-create operator family fam using btree;
+create function lt(int, int) returns bool
+  language sql
+  immutable
+  return true;
+create operator <<< (
+  leftarg = int,
+  rightarg = int,
+  function = lt
+);
+create operator family fam
+  using btree;
 alter operator family fam using btree add operator 1 <<< (int, int);
 drop operator <<< (int, int);
-create operator <<< (leftarg = int, rightarg = int, function = lt);
-create operator class oc for type int using btree as
-  operator 1 <<<, operator 2 <=, operator 3 =, operator 4 >=, operator 5 >,
-  function 1 btint4cmp(int, int);
+create operator <<< (
+  leftarg = int,
+  rightarg = int,
+  function = lt
+);
+create operator class oc
+  for type int
+  using btree as
+    operator 1 <<<,
+    operator 2 <=,
+    operator 3 =,
+    operator 4 >=,
+    operator 5 >,
+    function 1 btint4cmp(int, int);
 drop operator <<< (int, int);
 "), @"
     error: cannot drop operator `<<<` because other objects depend on it
        ╭▸ 
-    11 │ drop operator <<< (int, int);
+    29 │ drop operator <<< (int, int);
        │               ━━━
        ╰╴
     help: use `cascade` to drop the dependent objects too
        ╭╴
-    11 │ drop operator <<< (int, int) cascade;
+    29 │ drop operator <<< (int, int) cascade;
        ╰╴                             +++++++
+    ");
+}
+
+#[test]
+fn drop_type_stored_expression_dependents() {
+    assert_snapshot!(check("
+create domain d as int;
+create table t (a text default (1::d)::text);
+drop domain d;
+create domain e as int;
+create table u (a int, b int generated always as ((a::e)::int) stored);
+drop domain e;
+
+drop domain d cascade;
+insert into t default values;
+"), @"
+    error: cannot drop type `d` because other objects depend on it
+      ╭▸ 
+    4 │ drop domain d;
+      │             ━
+      ╰╴
+    help: use `cascade` to drop the dependent objects too
+      ╭╴
+    4 │ drop domain d cascade;
+      ╰╴              +++++++
+    error: cannot drop type `e` because other objects depend on it
+      ╭▸ 
+    7 │ drop domain e;
+      │             ━
+      ╰╴
+    help: use `cascade` to drop the dependent objects too
+      ╭╴
+    7 │ drop domain e cascade;
+      ╰╴              +++++++
     ");
 }
