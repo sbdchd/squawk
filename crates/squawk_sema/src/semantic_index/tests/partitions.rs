@@ -652,3 +652,19 @@ drop domain d cascade;
 create table t (c int);
 "), @"no diagnostics");
 }
+
+#[test]
+fn overlapping_expression_key_partitions() {
+    assert_snapshot!(check("
+create table t (a int) partition by range ((a + 1));
+create table t1 partition of t for values from (1) to (3);
+create table t2 partition of t for values from (2) to (4);
+
+create table t3 partition of t for values from (3) to (5);
+"), @"
+    error: partition `t2` would overlap partition `t1`
+      ╭▸ 
+    4 │ create table t2 partition of t for values from (2) to (4);
+      ╰╴                               ━━━━━━━━━━━━━━━━━━━━━━━━━━
+    ");
+}

@@ -232,6 +232,7 @@ impl Lowerer {
             view_bases: FxHashMap::default(),
             insert_values: vec![],
             partition_bounds: FxHashMap::default(),
+            partition_key_types: FxHashMap::default(),
             next_column_expr: 0,
             dropped: Dropped::default(),
             builtin_types,
@@ -673,6 +674,7 @@ pub(crate) struct Lowerer {
     view_bases: FxHashMap<TableId, TableId>,
     insert_values: Vec<InsertValue>,
     partition_bounds: FxHashMap<TableId, PartitionBound>,
+    partition_key_types: FxHashMap<TableId, SmallVec<[BoundKeyType; 2]>>,
     next_column_expr: u32,
     dropped: Dropped,
     builtin_types: BuiltinTypes,
@@ -13117,20 +13119,32 @@ impl Lowerer {
             None => PartitionKey::Expressions,
         };
         self.partition_keys.insert(table, key);
+        let mut key_types = Some(SmallVec::new());
         self.with_table_scope(QueryKind::Constraint, Some(table), node, |this| {
             for item in partition_by
                 .partition_item_list()
                 .into_iter()
                 .flat_map(|list| list.partition_items())
             {
-                if let Some(expr) = item.expr() {
-                    this.lower_expr_in(ExprContext::PartitionKey, &expr);
-                }
+                let key_type = item
+                    .expr()
+                    .and_then(|expr| this.lower_expr_in(ExprContext::PartitionKey, &expr))
+                    .and_then(|ty| this.bound_key_type(ty));
                 if let Some(path) = item.op_class_ref().and_then(|op_class| op_class.path_ref()) {
                     this.lower_operator_class_ref(&path, access_method, IfMissing::Error);
                 }
+                key_types = key_types
+                    .take()
+                    .zip(key_type)
+                    .map(|(mut key_types, key_type)| {
+                        key_types.push(key_type);
+                        key_types
+                    });
             }
         });
+        if let Some(key_types) = key_types {
+            self.partition_key_types.insert(table, key_types);
+        }
     }
 
     fn check_partition_bound(
@@ -13175,23 +13189,7 @@ impl Lowerer {
         if let ast::PartitionType::PartitionDefault(_) = partition_type {
             return Some(PartitionBound::Default);
         }
-        let PartitionKey::Columns(key) = *self.partition_keys.get(&parent)? else {
-            return None;
-        };
-        let range = self.index.tables[parent].columns.range;
-        let key_types: Option<SmallVec<[BoundKeyType; 2]>> = self
-            .index
-            .indexes
-            .key_names(key)
-            .map(|column| {
-                let ty = self
-                    .find_column_in(range, column)
-                    .and_then(|id| self.index.columns[id].ty)
-                    .and_then(|ty| self.index.base_type(ty))?;
-                self.bound_key_type(ty)
-            })
-            .collect();
-        let key_types = key_types?;
+        let key_types = self.partition_key_types.get(&parent)?.clone();
         match partition_type {
             ast::PartitionType::PartitionDefault(_) => Some(PartitionBound::Default),
             ast::PartitionType::PartitionForValuesIn(values_in) => {
@@ -13205,11 +13203,8 @@ impl Lowerer {
                 Some(PartitionBound::List(values?))
             }
             ast::PartitionType::PartitionForValuesFrom(from_to) => {
-                if key_types.iter().any(|ty| *ty != BoundKeyType::Int) {
-                    return None;
-                }
-                let from = range_values(from_to.from()?.exprs(), key_types.len())?;
-                let to = range_values(from_to.to()?.exprs(), key_types.len())?;
+                let from = range_values(from_to.from()?.exprs(), &key_types)?;
+                let to = range_values(from_to.to()?.exprs(), &key_types)?;
                 Some(PartitionBound::Range { from, to })
             }
             ast::PartitionType::PartitionForValuesWith(with) => {
@@ -13232,7 +13227,7 @@ impl Lowerer {
     }
 
     fn bound_key_type(&self, ty: Ty) -> Option<BoundKeyType> {
-        let Ty::Type(id) = ty else {
+        let Ty::Type(id) = self.index.base_type(ty)? else {
             return None;
         };
         if self.index.types.is_local(id) {
@@ -13247,11 +13242,14 @@ impl Lowerer {
     }
 
     fn list_value(&mut self, expr: &ast::Expr, key_type: BoundKeyType) -> Option<ListValue> {
-        if key_type == BoundKeyType::Int {
-            return match range_value(expr)? {
-                RangeValue::Int(value) => Some(ListValue::Int(value)),
-                RangeValue::MinValue | RangeValue::MaxValue => None,
-            };
+        match key_type {
+            BoundKeyType::Int => {
+                return match range_value(expr)? {
+                    RangeValue::Int(value) => Some(ListValue::Int(value)),
+                    RangeValue::MinValue | RangeValue::MaxValue => None,
+                };
+            }
+            BoundKeyType::Bool | BoundKeyType::Text => {}
         }
         let ast::Expr::Literal(literal) = expr else {
             return None;

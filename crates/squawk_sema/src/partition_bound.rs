@@ -48,13 +48,18 @@ pub(crate) enum BoundKeyType {
 
 pub(crate) fn range_values(
     exprs: ast::AstChildren<ast::Expr>,
-    key_count: usize,
+    key_types: &[BoundKeyType],
 ) -> Option<SmallVec<[RangeValue; 2]>> {
-    let mut values = SmallVec::with_capacity(key_count);
+    let mut values = SmallVec::with_capacity(key_types.len());
+    let mut key_types = key_types.iter();
     for expr in exprs {
-        values.push(range_value(&expr)?);
+        let value = match key_types.next()? {
+            BoundKeyType::Int => range_value(&expr)?,
+            BoundKeyType::Bool | BoundKeyType::Text => return None,
+        };
+        values.push(value);
     }
-    if values.len() != key_count {
+    if key_types.next().is_some() {
         return None;
     }
     Some(values)
