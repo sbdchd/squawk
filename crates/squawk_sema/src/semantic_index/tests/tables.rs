@@ -1591,3 +1591,25 @@ alter table u set unlogged;
       ╰╴              ━━━━━━━━━━
     ");
 }
+
+#[test]
+fn generated_column_type_using() {
+    assert_snapshot!(check("
+create table t (a int, b int generated always as (a) stored, c int generated always as (a) virtual);
+alter table t alter b type bigint using a;
+alter table t alter c type bigint using a;
+
+alter table t alter b type bigint;
+create table u (a int);
+alter table u alter a type bigint using a;
+"), @"
+    error: cannot use `using` when changing the type of generated column `b`
+      ╭▸ 
+    3 │ alter table t alter b type bigint using a;
+      ╰╴                                  ━━━━━━━
+    error: cannot use `using` when changing the type of generated column `c`
+      ╭▸ 
+    4 │ alter table t alter c type bigint using a;
+      ╰╴                                  ━━━━━━━
+    ");
+}

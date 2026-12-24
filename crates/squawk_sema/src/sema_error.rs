@@ -397,6 +397,9 @@ pub(crate) enum NumericOverflow {
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub(crate) enum SemaError {
+    GeneratedColumnTypeUsing {
+        column: Name,
+    },
     CannotChangeDatabase,
     ValuesLengthMismatch {
         expected: usize,
@@ -2283,6 +2286,7 @@ impl SemaError {
 
     pub(crate) fn kind(&self) -> DiagnosticKind {
         match *self {
+            SemaError::GeneratedColumnTypeUsing { .. } => DiagnosticKind::InvalidTableDefinition,
             SemaError::CannotChangeDatabase => DiagnosticKind::CannotChangeDatabase,
             SemaError::ValuesLengthMismatch { .. }
             | SemaError::InsertMoreExpressionsThanTargets { .. } => {
@@ -4124,6 +4128,11 @@ impl fmt::Display for ErrorMessage<'_> {
     fn fmt(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {
         let n = |name| self.names.resolve(name);
         match *self.error {
+            SemaError::GeneratedColumnTypeUsing { column } => write!(
+                f,
+                "cannot use `using` when changing the type of generated column `{}`",
+                n(column)
+            ),
             SemaError::CannotChangeDatabase
             | SemaError::TriggerFunctionArgs { .. }
             | SemaError::PositionalAfterNamed

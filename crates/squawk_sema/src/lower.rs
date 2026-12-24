@@ -22992,6 +22992,13 @@ impl Lowerer {
         }
     }
 
+    fn generated_column_kind(&self, table: TableId, column: Name) -> Option<GeneratedKind> {
+        match self.column_exprs.get(ColumnKey { table, column })?.kind {
+            ColumnExprKind::Generated { kind } => Some(kind),
+            ColumnExprKind::Default => None,
+        }
+    }
+
     fn lower_alter_column(
         &mut self,
         table: Option<TableId>,
@@ -23005,6 +23012,15 @@ impl Lowerer {
         let column = self.lower_constraint_column_ref(table, &column_ref);
         match alter_column.option() {
             Some(ast::AlterColumnOption::SetType(set_type)) => {
+                if let Some(table) = table
+                    && let Some(using) = set_type.using_expr()
+                    && self.generated_column_kind(table, column).is_some()
+                {
+                    self.push_error(
+                        using.syntax(),
+                        SemaError::GeneratedColumnTypeUsing { column },
+                    );
+                }
                 let ty = set_type.ty().and_then(|ty| self.lower_type(&ty));
                 let column_type = self.column_type(ty, set_type.ty(), set_type.collate());
                 if let Some(expr) = set_type.using_expr().and_then(|using| using.expr()) {
