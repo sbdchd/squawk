@@ -7079,8 +7079,18 @@ impl Lowerer {
             if let Some(server) = self.lower_server_ref(&server_ref, if_missing) {
                 if cascade {
                     self.drop_object(Object::Server(server));
-                } else {
+                } else if self.dependents(Object::Server(server)).is_empty() {
                     self.drop_server(server);
+                } else {
+                    let error = SemaError::DependentObjects {
+                        object: ObjectKind::Server,
+                        name: self.index.servers[server].name,
+                        cascade: self.cascade_edit(
+                            server_ref.syntax(),
+                            drop_server.drop_behavior().as_ref(),
+                        ),
+                    };
+                    self.push_error(server_ref.syntax(), error);
                 }
             }
         }

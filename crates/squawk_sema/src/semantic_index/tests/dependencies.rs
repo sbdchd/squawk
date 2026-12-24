@@ -2147,9 +2147,15 @@ drop collation co cascade;
 #[test]
 fn drop_operator_class_dependents() {
     assert_snapshot!(check("
-create operator class oc for type int using btree as
-  operator 1 <, operator 2 <=, operator 3 =, operator 4 >=, operator 5 >,
-  function 1 btint4cmp(int, int);
+create operator class oc
+  for type int
+  using btree as
+    operator 1 <,
+    operator 2 <=,
+    operator 3 =,
+    operator 4 >=,
+    operator 5 >,
+    function 1 btint4cmp(int, int);
 create table t (a int);
 create index i on t (a oc);
 drop operator class oc using btree;
@@ -2158,13 +2164,36 @@ drop index i;
 drop operator class oc using btree;
 "), @"
     error: cannot drop operator class `oc` because other objects depend on it
+       ╭▸ 
+    13 │ drop operator class oc using btree;
+       │                     ━━
+       ╰╴
+    help: use `cascade` to drop the dependent objects too
+       ╭╴
+    13 │ drop operator class oc using btree cascade;
+       ╰╴                                   +++++++
+    ");
+}
+
+#[test]
+fn drop_server_dependents() {
+    assert_snapshot!(check("
+create foreign data wrapper w;
+create server s foreign data wrapper w;
+create foreign table t (a int) server s;
+drop server s;
+
+drop foreign table t;
+drop server s;
+"), @"
+    error: cannot drop server `s` because other objects depend on it
       ╭▸ 
-    7 │ drop operator class oc using btree;
-      │                     ━━
+    5 │ drop server s;
+      │             ━
       ╰╴
     help: use `cascade` to drop the dependent objects too
       ╭╴
-    7 │ drop operator class oc using btree cascade;
-      ╰╴                                   +++++++
+    5 │ drop server s cascade;
+      ╰╴              +++++++
     ");
 }
