@@ -397,6 +397,9 @@ pub(crate) enum NumericOverflow {
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub(crate) enum SemaError {
+    RecursiveView {
+        view: Name,
+    },
     UnpopulatedMaterializedView {
         view: Name,
     },
@@ -2330,6 +2333,7 @@ impl SemaError {
 
     pub(crate) fn kind(&self) -> DiagnosticKind {
         match *self {
+            SemaError::RecursiveView { .. } => DiagnosticKind::InvalidTableDefinition,
             SemaError::UnpopulatedMaterializedView { .. } => DiagnosticKind::FeatureNotSupported,
             SemaError::MaterializedViewTemporaryObject => DiagnosticKind::FeatureNotSupported,
             SemaError::StoredRegroleConstant => DiagnosticKind::FeatureNotSupported,
@@ -3155,6 +3159,9 @@ impl SemaError {
 
     pub(crate) fn help(&self) -> Option<&'static str> {
         match *self {
+            SemaError::RecursiveView { .. } => {
+                Some("use `with recursive` or `create recursive view` for a recursive query")
+            }
             SemaError::UnpopulatedMaterializedView { .. } => {
                 Some("run `refresh materialized view` first")
             }
@@ -4221,6 +4228,9 @@ impl fmt::Display for ErrorMessage<'_> {
     fn fmt(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {
         let n = |name| self.names.resolve(name);
         match *self.error {
+            SemaError::RecursiveView { view } => {
+                write!(f, "view `{}` cannot read from itself", n(view))
+            }
             SemaError::UnpopulatedMaterializedView { view } => {
                 write!(f, "materialized view `{}` has not been populated", n(view))
             }

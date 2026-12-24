@@ -854,6 +854,18 @@ create or replace view v1 as
 select a from v1;
 drop view v1 cascade;
 select a from v2;"), @"
+    error: view `v` cannot read from itself
+      ╭▸ 
+    5 │   select a from v;
+      │                 ━
+      │
+      ╰ help: use `with recursive` or `create recursive view` for a recursive query
+    error: view `v1` cannot read from itself
+       ╭▸ 
+    12 │   select a from v2;
+       │                 ━━
+       │
+       ╰ help: use `with recursive` or `create recursive view` for a recursive query
     error: cannot find relation `v2`
        ╭▸ 
     15 │ select a from v2;

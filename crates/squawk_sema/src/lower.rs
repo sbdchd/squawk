@@ -13673,13 +13673,30 @@ impl Lowerer {
             _ => self.creation_schema(&path),
         };
         let if_exists = IfExists::from_or_replace(create_view.or_replace().as_ref());
-        if if_exists == IfExists::Replace
-            && let Some(old) = self
-                .find_table(Some(schema), name)
-                .filter(|table| self.index.tables[*table].kind == TableKind::View)
-            && self.view_replace_rejected(old, &columns, create_view)
-        {
-            return;
+        let replaced = self
+            .find_table(Some(schema), name)
+            .filter(|table| self.index.tables[*table].kind == TableKind::View)
+            .filter(|_| if_exists == IfExists::Replace);
+        if let Some(old) = replaced {
+            if self.view_replace_rejected(old, &columns, create_view) {
+                return;
+            }
+            let self_read = self
+                .index
+                .references
+                .range_from(refs)
+                .into_iter()
+                .map(|id| &self.index.references[id])
+                .find(|reference| {
+                    matches!(
+                        reference.resolution,
+                        Resolution::Table(table) if self.view_depends_on(table, old)
+                    )
+                })
+                .map(|reference| reference.range);
+            if let Some(range) = self_read {
+                self.push_error_at(range, SemaError::RecursiveView { view: name });
+            }
         }
         let table = self.alloc_table_in(
             TableKind::View,
@@ -13718,6 +13735,29 @@ impl Lowerer {
             }
         }
         self.depend_on_refs(refs, self.index.tables.range_from(start), Object::Table);
+    }
+
+    fn view_depends_on(&self, table: TableId, view: TableId) -> bool {
+        let mut stack: SmallVec<[TableId; 8]> = smallvec![view];
+        let mut seen: SmallVec<[TableId; 8]> = SmallVec::new();
+        while let Some(current) = stack.pop() {
+            if current == table {
+                return true;
+            }
+            if seen.contains(&current) {
+                continue;
+            }
+            seen.push(current);
+            for dependent in self.dependencies.dependents_of(Object::Table(current)) {
+                if let Object::Table(dependent) = *dependent
+                    && self.index.tables[dependent].kind == TableKind::View
+                    && !self.dropped.tables.contains(&dependent)
+                {
+                    stack.push(dependent);
+                }
+            }
+        }
+        false
     }
 
     fn refs_use_temp_relation(&self, refs: RefId) -> bool {
