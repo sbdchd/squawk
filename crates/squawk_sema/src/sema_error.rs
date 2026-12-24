@@ -1259,6 +1259,9 @@ pub(crate) enum SemaError {
         kind: RoutineKind,
     },
     InlineBodyLanguage,
+    DoLanguage {
+        language: Name,
+    },
     OutParamResultType {
         name: Name,
         expected: TyName,
@@ -2749,6 +2752,7 @@ impl SemaError {
             | SemaError::MissingReturnType
             | SemaError::MissingLanguage { .. }
             | SemaError::InlineBodyLanguage => DiagnosticKind::InvalidFunctionDefinition,
+            SemaError::DoLanguage { .. } => DiagnosticKind::FeatureNotSupported,
             SemaError::TriggerReturnType { .. } | SemaError::OutParamResultType { .. } => {
                 DiagnosticKind::WrongReturnType
             }
@@ -3392,6 +3396,9 @@ impl SemaError {
             }
             SemaError::InlineBodyLanguage => {
                 Some("use `language sql`, or write the body as a string with `as`")
+            }
+            SemaError::DoLanguage { .. } => {
+                Some("use a language with an inline handler, like `plpgsql`")
             }
             SemaError::WholeRowConflictTarget => Some("list the columns of a unique index instead"),
             SemaError::MissingConflictTarget { key: None, .. } => {
@@ -4416,6 +4423,7 @@ impl fmt::Display for ErrorMessage<'_> {
         let n = |name| self.names.resolve(name);
         match *self.error {
             SemaError::MissingLanguage { kind } => write!(f, "{kind} is missing a language"),
+            SemaError::DoLanguage { language } => write!(f, "language `{}` does not support `do` blocks", n(language)),
             SemaError::DependentPrivileges { role, .. } => write!(f, "cannot revoke the privilege from `{}` because it was passed on", n(role)),
             SemaError::CastDependents { source, target } => write!(f, "cannot drop cast from `{}` to `{}` because other objects depend on it", self.ty(source), self.ty(target)),
             SemaError::DropAttributeWithDependents { attribute, ty, .. } => write!(f, "cannot drop attribute `{}.{}` because other objects depend on it", n(ty), n(attribute)),

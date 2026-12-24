@@ -10649,6 +10649,7 @@ impl Lowerer {
                 IfExists::from_or_replace(create_language.or_replace().as_ref()),
                 create_language.syntax(),
                 &language,
+                create_language.inline_clause().is_some(),
             );
         }
         self.depend_on_refs(
@@ -10677,8 +10678,14 @@ impl Lowerer {
                         return;
                     }
                     let moved = self.index.languages.next_idx();
+                    let inline = self.index.languages[language].inline;
                     self.drop_language(language);
-                    self.alloc_language(IfExists::Error, alter_language.syntax(), &new_language);
+                    self.alloc_language(
+                        IfExists::Error,
+                        alter_language.syntax(),
+                        &new_language,
+                        inline,
+                    );
                     self.record_moves(
                         Object::Language(language),
                         self.index.languages.range_from(moved),
@@ -10701,13 +10708,21 @@ impl Lowerer {
     }
 
     fn lower_do(&mut self, do_: &ast::Do) {
-        if let Some(do_language) = do_.do_language() {
-            if let Some(language_ref) = do_language.language_ref() {
-                self.lower_language_ref(&language_ref, IfMissing::Error);
-            }
-            if let Some(literal) = do_language.literal() {
-                self.lower_language_literal(&literal);
-            }
+        let Some(do_language) = do_.do_language() else {
+            return;
+        };
+        let language = if let Some(language_ref) = do_language.language_ref() {
+            self.lower_language_ref(&language_ref, IfMissing::Error)
+        } else if let Some(literal) = do_language.literal() {
+            self.lower_language_literal(&literal)
+        } else {
+            None
+        };
+        if let Some(language) = language
+            && !self.index.languages[language].inline
+        {
+            let language = self.index.languages[language].name;
+            self.push_error(do_language.syntax(), SemaError::DoLanguage { language });
         }
     }
 
@@ -10771,6 +10786,7 @@ impl Lowerer {
         if_exists: IfExists,
         node: &SyntaxNode,
         name_node: &impl NameLike,
+        inline: bool,
     ) {
         let name = self.intern(&name_node.text());
         if let Some(existing) = self.find_language(name) {
@@ -10783,6 +10799,7 @@ impl Lowerer {
         }
         let id = self.index.languages.alloc(Language {
             name,
+            inline,
             ptr: self.ptr(node),
             name_ptr: self.ptr(name_node.syntax()),
         });
@@ -10799,11 +10816,10 @@ impl Lowerer {
         self.add_language_ref(name, language_ref.syntax(), if_missing)
     }
 
-    fn lower_language_literal(&mut self, literal: &ast::Literal) {
-        if let Some(name) = literal.string_value() {
-            let name = self.intern(&name);
-            self.add_language_ref(name, literal.syntax(), IfMissing::Error);
-        }
+    fn lower_language_literal(&mut self, literal: &ast::Literal) -> Option<LanguageId> {
+        let name = literal.string_value()?;
+        let name = self.intern(&name);
+        self.add_language_ref(name, literal.syntax(), IfMissing::Error)
     }
 
     fn add_language_ref(

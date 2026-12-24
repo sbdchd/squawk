@@ -139,3 +139,35 @@ create function g() returns int language l as '';
        ╰╴                                         ━
     ");
 }
+
+#[test]
+fn do_language_without_inline_handler() {
+    assert_snapshot!(check("
+do language c 'x';
+do language 'internal' 'x';
+
+do language plpgsql 'begin end';
+do 'begin end';
+create function h() returns language_handler
+  language c
+  as 'h';
+create function i(internal) returns void
+  language c
+  as 'i';
+create language l handler h inline i;
+do language l 'x';
+"), @"
+    error: language `c` does not support `do` blocks
+      ╭▸ 
+    2 │ do language c 'x';
+      │    ━━━━━━━━━━
+      │
+      ╰ help: use a language with an inline handler, like `plpgsql`
+    error: language `internal` does not support `do` blocks
+      ╭▸ 
+    3 │ do language 'internal' 'x';
+      │    ━━━━━━━━━━━━━━━━━━━
+      │
+      ╰ help: use a language with an inline handler, like `plpgsql`
+    ");
+}
