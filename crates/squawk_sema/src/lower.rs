@@ -2650,6 +2650,10 @@ impl Lowerer {
         if self.index.tables[table].schema == schema {
             return;
         }
+        if schema == self.known.pg_temp || self.index.tables[table].schema == self.known.pg_temp {
+            self.push_error(schema_ref.syntax(), SemaError::TemporarySchemaMove);
+            return;
+        }
         if self.report_relation_name_taken(schema, name, schema_ref.syntax(), kind.row_type()) {
             return;
         }
