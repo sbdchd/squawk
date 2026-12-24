@@ -26001,11 +26001,19 @@ impl Lowerer {
                 .and_then(|on_path| on_path.table_name_ref())
                 .and_then(|table| table.path_ref())
             {
-                self.lower_table_ref(&path, IfMissing::Error, TableLookup::Table);
+                self.lower_table_ref(
+                    &path,
+                    IfMissing::Error,
+                    TableLookup::TableOrMaterializedView,
+                );
             }
         }
         if let Some(path) = cluster.table_name_ref().and_then(|table| table.path_ref()) {
-            self.lower_table_ref(&path, IfMissing::Error, TableLookup::Table);
+            self.lower_table_ref(
+                &path,
+                IfMissing::Error,
+                TableLookup::TableOrMaterializedView,
+            );
         }
         if let Some(path) = cluster
             .cluster_using_index()
