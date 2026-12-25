@@ -2,6 +2,7 @@ use std::sync::LazyLock;
 
 use rustc_hash::FxHashSet;
 
+use squawk_syntax::SyntaxKind;
 use squawk_syntax::ast;
 use squawk_syntax::ast::AstNode;
 
@@ -46,6 +47,15 @@ fn is_non_volatile_or_const(expr: &ast::Expr) -> bool {
             };
 
             let non_volatile_name = name_ref.sql_value_function().is_some()
+                || matches!(
+                    name_ref.syntax().first_token().map(|token| token.kind()),
+                    Some(
+                        SyntaxKind::COALESCE_KW
+                            | SyntaxKind::GREATEST_KW
+                            | SyntaxKind::LEAST_KW
+                            | SyntaxKind::NULLIF_KW
+                    )
+                )
                 || NON_VOLATILE_FUNCS.contains(name_ref.text().as_ref());
 
             non_volatile_name
@@ -356,6 +366,21 @@ alter table t add column e timestamptz default current_timestamp(2);
     fn default_non_volatile_func_with_args_ok() {
         let sql = r#"
 alter table t add column a text default lower('A');
+        "#;
+
+        lint_ok(sql, Rule::AddingFieldWithDefault);
+    }
+
+    #[test]
+    fn default_conditional_exprs_ok() {
+        let sql = r#"
+alter table t add column a int default coalesce(null, 1);
+
+alter table t add column b int default greatest(1, 2);
+
+alter table t add column c int default least(1, 2);
+
+alter table t add column d int default nullif(1, 2);
         "#;
 
         lint_ok(sql, Rule::AddingFieldWithDefault);
