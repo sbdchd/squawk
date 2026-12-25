@@ -2567,3 +2567,33 @@ alter table y drop constraint y_b_excl;
        ╰╴                              ━━━━━━━━
     ");
 }
+
+#[test]
+fn drop_column_drops_not_null_constraint() {
+    assert_snapshot!(check("
+create table t (
+  a int,
+  b int,
+  constraint nn not null a
+);
+alter table t drop column a;
+alter table t drop constraint nn;
+
+create table u (
+  a int not null,
+  b int
+);
+alter table u drop column a;
+alter table u add column a int;
+alter table u drop constraint u_a_not_null;
+"), @"
+    error: cannot find constraint `nn`
+      ╭▸ 
+    8 │ alter table t drop constraint nn;
+      ╰╴                              ━━
+    error: cannot find constraint `u_a_not_null`
+       ╭▸ 
+    16 │ alter table u drop constraint u_a_not_null;
+       ╰╴                              ━━━━━━━━━━━━
+    ");
+}

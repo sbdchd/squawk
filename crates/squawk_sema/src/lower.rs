@@ -5112,6 +5112,20 @@ impl Lowerer {
         }
     }
 
+    fn drop_column_not_null(&mut self, table: TableId, column: Name) {
+        let kind = ConstraintKind::NotNull { column };
+        let constraint = self
+            .index
+            .constraints
+            .owned_by(ConstraintOwner::Table(table))
+            .find(|id| {
+                self.index.constraints[*id].kind == kind && !self.dropped.constraints.contains(id)
+            });
+        if let Some(constraint) = constraint {
+            self.drop_object(Object::Constraint(constraint));
+        }
+    }
+
     fn drop_column_sequences(&mut self, table: TableId, column: Name) {
         for id in self.index.tables.owned_sequences(table) {
             if self.index.tables[id]
@@ -25773,6 +25787,7 @@ impl Lowerer {
                 self.set_column_expr(table, name, None);
                 self.drop_column_sequences(table, name);
                 self.drop_column_indexes(table, name);
+                self.drop_column_not_null(table, name);
                 if matches!(
                     drop_column.drop_behavior(),
                     Some(ast::DropBehavior::Cascade(_))
