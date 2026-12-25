@@ -455,6 +455,12 @@ const rules = [
     description:
       "Prevent blocking the referenced table when dropping a foreign key constraint.",
   },
+  {
+    name: "ban-concurrent-index-creation-if-not-exists",
+    tags: ["schema"],
+    description:
+      "Prevent reruns of a failed concurrent index build from keeping an invalid index (opt-in).",
+  },
   // xtask:new-rule:rule-doc-meta
 ]
 

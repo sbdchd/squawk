@@ -92,6 +92,7 @@ module.exports = {
       "ban-alter-system-options",
       "ban-alter-extension",
       "dropping-foreign-key-constraint",
+      "ban-concurrent-index-creation-if-not-exists",
       // xtask:new-rule:error-name
     ],
   },

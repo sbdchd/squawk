@@ -37,6 +37,7 @@ use rules::adding_primary_key_constraint;
 use rules::adding_required_field;
 use rules::ban_alter_domain_with_add_constraint;
 use rules::ban_char_field;
+use rules::ban_concurrent_index_creation_if_not_exists;
 use rules::ban_concurrent_index_creation_in_transaction;
 use rules::ban_create_domain_with_constraint;
 use rules::ban_drop_column;
@@ -163,6 +164,7 @@ pub enum Rule {
     BanAlterSystemOptions,
     BanAlterExtension,
     DroppingForeignKeyConstraint,
+    BanConcurrentIndexCreationIfNotExists,
     // xtask:new-rule:error-name
 }
 
@@ -200,6 +202,7 @@ impl Rule {
                 | Rule::BanAlterSequenceValues
                 | Rule::BanAlterSystemOptions
                 | Rule::BanAlterExtension
+                | Rule::BanConcurrentIndexCreationIfNotExists
         )
     }
 
@@ -301,6 +304,9 @@ impl TryFrom<&str> for Rule {
             "ban-alter-system-options" => Ok(Rule::BanAlterSystemOptions),
             "ban-alter-extension" => Ok(Rule::BanAlterExtension),
             "dropping-foreign-key-constraint" => Ok(Rule::DroppingForeignKeyConstraint),
+            "ban-concurrent-index-creation-if-not-exists" => {
+                Ok(Rule::BanConcurrentIndexCreationIfNotExists)
+            }
             // xtask:new-rule:str-name
             _ => Err(format!("Unknown violation name: {s}")),
         }
@@ -357,6 +363,9 @@ impl fmt::Display for Rule {
             Rule::AddingRequiredField => "adding-required-field",
             Rule::BanConcurrentIndexCreationInTransaction => {
                 "ban-concurrent-index-creation-in-transaction"
+            }
+            Rule::BanConcurrentIndexCreationIfNotExists => {
+                "ban-concurrent-index-creation-if-not-exists"
             }
             Rule::BanCreateDomainWithConstraint => "ban-create-domain-with-constraint",
             Rule::UnusedIgnore => "unused-ignore",
@@ -729,6 +738,12 @@ impl Linter {
         }
         if self.rules.contains(&Rule::DroppingForeignKeyConstraint) {
             dropping_foreign_key_constraint(self, file);
+        }
+        if self
+            .rules
+            .contains(&Rule::BanConcurrentIndexCreationIfNotExists)
+        {
+            ban_concurrent_index_creation_if_not_exists(self, file);
         }
         // xtask:new-rule:rule-call
 
