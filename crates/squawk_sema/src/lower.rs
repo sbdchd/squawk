@@ -5088,6 +5088,17 @@ impl Lowerer {
         }
     }
 
+    fn generated_dependent(&self, table: TableId, column: Name) -> Option<ColumnDependent> {
+        self.generated_column_deps
+            .iter()
+            .filter(|dep| dep.table == table && dep.column == column)
+            .find_map(|dep| self.column_exprs.column_of(dep.expr))
+            .map(|key| ColumnDependent {
+                kind: ColumnDependentKind::GeneratedColumn,
+                name: key.column,
+            })
+    }
+
     fn drop_column_indexes(&mut self, table: TableId, column: Name) {
         for index in self.index.indexes.on_table(table) {
             if self.dropped.indexes.contains(&index) || !self.index_columns_contain(index, column) {
@@ -25715,7 +25726,8 @@ impl Lowerer {
                 let blocking = self
                     .column_deps_on(table, name)
                     .find(|dep| !self.column_drop_cascades_to(table, dep))
-                    .and_then(|dep| self.column_dependent(dep.dependent));
+                    .and_then(|dep| self.column_dependent(dep.dependent))
+                    .or_else(|| self.generated_dependent(table, name));
                 if let Some(dependent) = blocking
                     && !cascade
                 {

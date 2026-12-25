@@ -2447,3 +2447,41 @@ alter table d drop column id;
        ╰ help: use `drop column ... cascade` to drop the dependent objects too
     ");
 }
+
+#[test]
+fn drop_column_referenced_by_generated_column() {
+    assert_snapshot!(check("
+create table t (
+  a int,
+  b int generated always as (a * 2) stored
+);
+alter table t drop column a;
+
+create table u (
+  a int,
+  b int generated always as (a * 2) virtual
+);
+alter table u drop column a;
+
+create table w (
+  a int,
+  b int generated always as (a * 2) stored
+);
+alter table w drop column b, drop column a;
+"), @"
+    error: cannot drop column `t.a` because other objects depend on it
+      ╭▸ 
+    6 │ alter table t drop column a;
+      │                           ━
+      │
+      ├ note: generated column `b` depends on column `a`
+      ╰ help: use `drop column ... cascade` to drop the dependent objects too
+    error: cannot drop column `u.a` because other objects depend on it
+       ╭▸ 
+    12 │ alter table u drop column a;
+       │                           ━
+       │
+       ├ note: generated column `b` depends on column `a`
+       ╰ help: use `drop column ... cascade` to drop the dependent objects too
+    ");
+}

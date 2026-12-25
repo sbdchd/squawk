@@ -270,6 +270,7 @@ pub(crate) enum ColumnDependentKind {
     Index,
     Statistics,
     Publication,
+    GeneratedColumn,
 }
 
 impl fmt::Display for ColumnDependentKind {
@@ -284,6 +285,7 @@ impl fmt::Display for ColumnDependentKind {
             ColumnDependentKind::Index => "index",
             ColumnDependentKind::Statistics => "statistics object",
             ColumnDependentKind::Publication => "publication",
+            ColumnDependentKind::GeneratedColumn => "generated column",
         })
     }
 }
