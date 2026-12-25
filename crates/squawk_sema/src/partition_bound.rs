@@ -8,7 +8,22 @@ use crate::interner::Name;
 #[derive(Clone, Copy)]
 pub(crate) enum PartitionKey {
     Columns(IdxRange<Name>),
-    Expressions,
+    Expressions(IdxRange<Name>),
+}
+
+impl PartitionKey {
+    pub(crate) fn columns(self) -> IdxRange<Name> {
+        match self {
+            PartitionKey::Columns(columns) | PartitionKey::Expressions(columns) => columns,
+        }
+    }
+
+    pub(crate) fn with_columns(self, columns: IdxRange<Name>) -> PartitionKey {
+        match self {
+            PartitionKey::Columns(_) => PartitionKey::Columns(columns),
+            PartitionKey::Expressions(_) => PartitionKey::Expressions(columns),
+        }
+    }
 }
 
 #[derive(Clone)]

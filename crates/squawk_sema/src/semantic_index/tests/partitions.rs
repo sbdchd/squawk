@@ -876,3 +876,45 @@ alter table t attach partition t1 for values in (2);
        ╰ help: drop the trigger or remove its `referencing` clause
     ");
 }
+
+#[test]
+fn drop_partition_key_column() {
+    assert_snapshot!(check("
+create table t (
+  a int,
+  b int,
+  c int
+)
+  partition by range (a);
+alter table t drop column a;
+alter table t drop column b;
+
+create table u (
+  a int,
+  b int
+)
+  partition by range ((a + b));
+alter table u drop column a cascade;
+
+create table v (
+  a int,
+  b int
+)
+  partition by range (a);
+alter table v rename column a to x;
+alter table v drop column x;
+"), @"
+    error: cannot drop column `t.a` because it is part of the partition key
+      ╭▸ 
+    8 │ alter table t drop column a;
+      ╰╴                          ━
+    error: cannot drop column `u.a` because it is part of the partition key
+       ╭▸ 
+    16 │ alter table u drop column a cascade;
+       ╰╴                          ━
+    error: cannot drop column `v.x` because it is part of the partition key
+       ╭▸ 
+    24 │ alter table v drop column x;
+       ╰╴                          ━
+    ");
+}

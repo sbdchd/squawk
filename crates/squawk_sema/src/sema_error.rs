@@ -1575,6 +1575,10 @@ pub(crate) enum SemaError {
         table: Name,
         dependent: ColumnDependent,
     },
+    DropPartitionKeyColumn {
+        column: Name,
+        table: Name,
+    },
     AlterColumnTypeWithDependents {
         column: Name,
         dependent: ColumnDependent,
@@ -2943,9 +2947,8 @@ impl SemaError {
                 DiagnosticKind::IncompatibleReplacement
             }
             SemaError::UniqueMissingPartitionColumn { .. }
-            | SemaError::UniqueOnExpressionPartitionKey { .. } => {
-                DiagnosticKind::InvalidTableDefinition
-            }
+            | SemaError::UniqueOnExpressionPartitionKey { .. }
+            | SemaError::DropPartitionKeyColumn { .. } => DiagnosticKind::InvalidTableDefinition,
             SemaError::GeneratedColumnInsert { .. } | SemaError::GeneratedColumnUpdate { .. } => {
                 DiagnosticKind::GeneratedColumnWrite
             }
@@ -6053,6 +6056,12 @@ impl fmt::Display for ErrorMessage<'_> {
             SemaError::DropColumnWithDependents { column, table, .. } => write!(
                 f,
                 "cannot drop column `{}.{}` because other objects depend on it",
+                n(table),
+                n(column)
+            ),
+            SemaError::DropPartitionKeyColumn { column, table } => write!(
+                f,
+                "cannot drop column `{}.{}` because it is part of the partition key",
                 n(table),
                 n(column)
             ),

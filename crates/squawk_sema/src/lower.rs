@@ -2966,16 +2966,19 @@ impl Lowerer {
                 });
             }
         }
-        if let Some(&previous @ PartitionKey::Columns(key)) = self.partition_keys.get(&table)
+        if let Some(&previous) = self.partition_keys.get(&table)
             && self
                 .index
                 .indexes
-                .key_names(key)
+                .key_names(previous.columns())
                 .any(|column| column == from)
         {
-            let key = self.index.indexes.alloc_renamed_key(key, from, to);
+            let key = self
+                .index
+                .indexes
+                .alloc_renamed_key(previous.columns(), from, to);
             self.partition_keys
-                .insert(table, PartitionKey::Columns(key));
+                .insert(table, previous.with_columns(key));
             self.txn.on_rollback(Undo::PartitionKey {
                 table,
                 key: previous,
@@ -14991,11 +14994,7 @@ impl Lowerer {
             .flat_map(|list| list.partition_items())
             .map(|item| self.name_ref_name(&item.expr()?.as_name_ref()?))
             .collect();
-        let key = match columns {
-            Some(columns) => PartitionKey::Columns(self.index.indexes.alloc_key(columns)),
-            None => PartitionKey::Expressions,
-        };
-        self.partition_keys.insert(table, key);
+        let refs = self.index.references.next_idx();
         let mut key_types = Some(SmallVec::new());
         self.with_table_scope(QueryKind::Constraint, Some(table), node, |this| {
             for item in partition_by
@@ -15022,6 +15021,15 @@ impl Lowerer {
         if let Some(key_types) = key_types {
             self.partition_key_types.insert(table, key_types);
         }
+        let key = match columns {
+            Some(columns) => PartitionKey::Columns(self.index.indexes.alloc_key(columns)),
+            None => {
+                let mut columns = smallvec![];
+                self.push_column_names(refs, &mut columns);
+                PartitionKey::Expressions(self.index.indexes.alloc_key(columns))
+            }
+        };
+        self.partition_keys.insert(table, key);
     }
 
     fn check_partition_bound(
@@ -25720,6 +25728,22 @@ impl Lowerer {
             self.add_ref(name, ReferenceKind::Column, column_ref.syntax(), resolution);
             if let Some(table) = table
                 && column.is_some()
+                && let Some(&key) = self.partition_keys.get(&table)
+                && self
+                    .index
+                    .indexes
+                    .key_names(key.columns())
+                    .any(|column| column == name)
+            {
+                let error = SemaError::DropPartitionKeyColumn {
+                    column: name,
+                    table: self.index.tables[table].name,
+                };
+                self.push_error(column_ref.syntax(), error);
+                continue;
+            }
+            if let Some(table) = table
+                && column.is_some()
             {
                 let cascade = matches!(
                     drop_column.drop_behavior(),
@@ -26786,7 +26810,7 @@ impl Lowerer {
         }
         let table_name = self.index.tables[table].name;
         let error = match key {
-            PartitionKey::Expressions => SemaError::UniqueOnExpressionPartitionKey {
+            PartitionKey::Expressions(_) => SemaError::UniqueOnExpressionPartitionKey {
                 kind,
                 table: table_name,
             },
