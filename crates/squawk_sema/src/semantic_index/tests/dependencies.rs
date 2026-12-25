@@ -2485,3 +2485,85 @@ alter table w drop column b, drop column a;
        ╰ help: use `drop column ... cascade` to drop the dependent objects too
     ");
 }
+
+#[test]
+fn drop_column_referenced_by_exclusion_expression() {
+    assert_snapshot!(check("
+create table t (
+  a int,
+  b int,
+  exclude using btree (b with =) where (a > 0)
+);
+alter table t drop column a;
+
+create table u (
+  a int,
+  b int,
+  exclude using btree ((a + b) with =)
+);
+alter table u drop column a;
+
+create table v (
+  a int,
+  b int,
+  exclude using btree (b with =) where (a > 0)
+);
+alter table v drop column b;
+alter table v drop constraint v_b_excl;
+
+create table w (
+  a int,
+  b int,
+  exclude using btree (b with =) where (b > 0)
+);
+alter table w drop column b;
+alter table w drop constraint w_b_excl;
+
+create table x (
+  a int,
+  b int,
+  exclude using btree (b with =) include (a)
+);
+alter table x drop column a;
+alter table x drop constraint x_b_excl;
+
+create table y (
+  a int,
+  b int,
+  exclude using btree (b with =) where (a > 0)
+);
+alter table y drop column a cascade;
+alter table y drop constraint y_b_excl;
+"), @"
+    error: cannot drop column `t.a` because other objects depend on it
+      ╭▸ 
+    7 │ alter table t drop column a;
+      │                           ━
+      │
+      ├ note: constraint `t_b_excl` depends on column `a`
+      ╰ help: use `drop column ... cascade` to drop the dependent objects too
+    error: cannot drop column `u.a` because other objects depend on it
+       ╭▸ 
+    14 │ alter table u drop column a;
+       │                           ━
+       │
+       ├ note: constraint `u_expr_excl` depends on column `a`
+       ╰ help: use `drop column ... cascade` to drop the dependent objects too
+    error: cannot find constraint `v_b_excl`
+       ╭▸ 
+    22 │ alter table v drop constraint v_b_excl;
+       ╰╴                              ━━━━━━━━
+    error: cannot find constraint `w_b_excl`
+       ╭▸ 
+    30 │ alter table w drop constraint w_b_excl;
+       ╰╴                              ━━━━━━━━
+    error: cannot find constraint `x_b_excl`
+       ╭▸ 
+    38 │ alter table x drop constraint x_b_excl;
+       ╰╴                              ━━━━━━━━
+    error: cannot find constraint `y_b_excl`
+       ╭▸ 
+    46 │ alter table y drop constraint y_b_excl;
+       ╰╴                              ━━━━━━━━
+    ");
+}

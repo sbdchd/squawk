@@ -382,10 +382,13 @@ drop index r_expr;
        ╭▸ 
     22 │ alter table u drop constraint u_a_key;
        ╰╴                              ━━━━━━━
-    error: cannot find constraint `e_expr_excl`
+    error: cannot drop column `e.b` because other objects depend on it
        ╭▸ 
-    30 │ alter table e drop constraint e_expr_excl;
-       ╰╴                              ━━━━━━━━━━━
+    29 │ alter table e drop column b;
+       │                           ━
+       │
+       ├ note: constraint `e_expr_excl` depends on column `b`
+       ╰ help: use `drop column ... cascade` to drop the dependent objects too
     error: cannot find index `r_expr`
        ╭▸ 
     39 │ drop index r_expr;

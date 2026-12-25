@@ -950,6 +950,7 @@ struct ColumnDep {
 enum ColumnDepKind {
     Reference,
     ForeignKeyColumn,
+    ExclusionExpression,
 }
 
 struct GeneratedColumnDep {
@@ -15790,6 +15791,7 @@ impl Lowerer {
                     && match dep.kind {
                         ColumnDepKind::ForeignKeyColumn => true,
                         ColumnDepKind::Reference => constraint.kind != ConstraintKind::ForeignKey,
+                        ColumnDepKind::ExclusionExpression => false,
                     }
             }
             Object::Index(index) => self.index.indexes[index].table == Some(table),
@@ -31316,6 +31318,8 @@ impl Lowerer {
         }
         let mut names: SmallVec<[String; 4]> = smallvec![];
         let mut keys: SmallVec<[TypeDependentKind; 2]> = smallvec![];
+        let mut key_columns: SmallVec<[Name; 4]> = smallvec![];
+        let mut expr_columns: SmallVec<[Name; 4]> = smallvec![];
         for exclusion in exclude
             .constraint_exclusion_list()
             .into_iter()
@@ -31334,8 +31338,10 @@ impl Lowerer {
             let Some(expr) = item.expr() else {
                 continue;
             };
-            if let Some(name_ref) = expr.as_name_ref()
-                && let Some(column) = self.name_ref_name(&name_ref)
+            let key_column = expr
+                .as_name_ref()
+                .and_then(|name_ref| self.name_ref_name(&name_ref));
+            if let Some(column) = key_column
                 && let Some(access_method) = access_method
             {
                 keys.push(TypeDependentKind::Key {
@@ -31344,7 +31350,12 @@ impl Lowerer {
                     operator_class,
                 });
             }
+            let expr_refs = self.index.references.next_idx();
             let ty = self.lower_expr_in(ExprContext::IndexExpression, &expr);
+            match key_column {
+                Some(column) => key_columns.push(column),
+                None => self.push_column_names(expr_refs, &mut expr_columns),
+            }
             if op_class.is_none()
                 && let Some(ty) = ty
                 && let Some(access_method) = access_method
@@ -31379,7 +31390,9 @@ impl Lowerer {
             .where_condition_clause()
             .and_then(|clause| clause.expr())
         {
+            let where_refs = self.index.references.next_idx();
             self.lower_condition(ConditionKind::IndexPredicate, &expr);
+            self.push_column_names(where_refs, &mut expr_columns);
         }
         let Some(table) = table else {
             return;
@@ -31410,6 +31423,29 @@ impl Lowerer {
             );
         }
         self.depend_on_refs(refs, IdxRange::single(constraint), Object::Constraint);
+        for column in expr_columns {
+            if !key_columns.contains(&column) {
+                self.record_column_name_dep(
+                    Object::Constraint(constraint),
+                    table,
+                    column,
+                    ColumnDepKind::ExclusionExpression,
+                );
+            }
+        }
+    }
+
+    fn push_column_names(&self, start: RefId, names: &mut SmallVec<[Name; 4]>) {
+        for id in self.index.references.range_from(start) {
+            let reference = &self.index.references[id];
+            if let Resolution::Column {
+                source: Some(_), ..
+            } = reference.resolution
+                && !names.contains(&reference.name)
+            {
+                names.push(reference.name);
+            }
+        }
     }
 
     fn lower_foreign_key_constraint(
