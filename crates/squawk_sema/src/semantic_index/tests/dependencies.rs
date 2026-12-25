@@ -2395,3 +2395,55 @@ select a from v;
        ╰╴              ━
     ");
 }
+
+#[test]
+fn drop_foreign_key_referencing_column() {
+    assert_snapshot!(check("
+create table b (
+  id int,
+  k int,
+  primary key (id, k)
+);
+
+create table a (
+  id int primary key,
+  x int,
+  y int
+);
+alter table a
+  add constraint a_x_fkey
+    foreign key (x, y) references b (id, k) on delete set null (y);
+alter table a drop column y;
+alter table a drop constraint a_x_fkey;
+
+create table c (
+  id int primary key,
+  x int,
+  constraint c_x_fkey foreign key (x) references c (id)
+);
+alter table c drop column x;
+alter table c drop constraint c_x_fkey;
+
+create table d (
+  id int primary key,
+  x int references d (id) on delete set null
+);
+alter table d drop column id;
+"), @"
+    error: cannot find constraint `a_x_fkey`
+       ╭▸ 
+    17 │ alter table a drop constraint a_x_fkey;
+       ╰╴                              ━━━━━━━━
+    error: cannot find constraint `c_x_fkey`
+       ╭▸ 
+    25 │ alter table c drop constraint c_x_fkey;
+       ╰╴                              ━━━━━━━━
+    error: cannot drop column `d.id` because other objects depend on it
+       ╭▸ 
+    31 │ alter table d drop column id;
+       │                           ━━
+       │
+       ├ note: constraint `d_x_fkey` depends on column `id`
+       ╰ help: use `drop column ... cascade` to drop the dependent objects too
+    ");
+}

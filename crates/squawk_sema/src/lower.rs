@@ -31405,8 +31405,9 @@ impl Lowerer {
         table: Option<TableId>,
         foreign_key: &ast::ForeignKeyConstraint,
     ) {
-        let refs = self.index.references.next_idx();
         let columns = self.lower_foreign_key_columns(table, foreign_key.from_columns());
+        self.lower_referential_actions(table, foreign_key.referential_actions());
+        let refs = self.index.references.next_idx();
         let table_name_ref = foreign_key.table_name_ref();
         let referenced = table_name_ref
             .as_ref()
@@ -31414,7 +31415,6 @@ impl Lowerer {
             .and_then(|path| self.lower_table_ref(&path, IfMissing::Error, TableLookup::Table));
         let to_columns = foreign_key.to_columns();
         let referenced_columns = self.lower_foreign_key_columns(referenced, to_columns.clone());
-        self.lower_referential_actions(table, foreign_key.referential_actions());
         let Some(table) = table else {
             return;
         };
@@ -31477,6 +31477,7 @@ impl Lowerer {
         column: Option<Name>,
         references: &ast::ReferencesConstraint,
     ) {
+        self.lower_referential_actions(table, references.referential_actions());
         let refs = self.index.references.next_idx();
         let table_name_ref = references.table();
         let referenced = table_name_ref
@@ -31487,7 +31488,6 @@ impl Lowerer {
         let referenced_column = column_ref
             .as_ref()
             .map(|column_ref| self.lower_constraint_column_ref(referenced, column_ref));
-        self.lower_referential_actions(table, references.referential_actions());
         let Some(table) = table else {
             return;
         };
