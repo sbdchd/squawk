@@ -4948,10 +4948,26 @@ impl fmt::Display for ErrorMessage<'_> {
         let n = |name| self.names.resolve(name);
         match *self.error {
             SemaError::MissingLanguage { kind } => write!(f, "{kind} is missing a language"),
-            SemaError::DoLanguage { language } => write!(f, "language `{}` does not support `do` blocks", n(language)),
-            SemaError::DependentPrivileges { role, .. } => write!(f, "cannot revoke the privilege from `{}` because it was passed on", n(role)),
-            SemaError::CastDependents { source, target } => write!(f, "cannot drop cast from `{}` to `{}` because other objects depend on it", self.ty(source), self.ty(target)),
-            SemaError::DropAttributeWithDependents { attribute, ty, .. } => write!(f, "cannot drop attribute `{}.{}` because other objects depend on it", n(ty), n(attribute)),
+            SemaError::DoLanguage { language } => {
+                write!(f, "language `{}` does not support `do` blocks", n(language))
+            }
+            SemaError::DependentPrivileges { role, .. } => write!(
+                f,
+                "cannot revoke the privilege from `{}` because it was passed on",
+                n(role)
+            ),
+            SemaError::CastDependents { source, target } => write!(
+                f,
+                "cannot drop cast from `{}` to `{}` because other objects depend on it",
+                self.ty(source),
+                self.ty(target)
+            ),
+            SemaError::DropAttributeWithDependents { attribute, ty, .. } => write!(
+                f,
+                "cannot drop attribute `{}.{}` because other objects depend on it",
+                n(ty),
+                n(attribute)
+            ),
             SemaError::ExtensionMemberDrop {
                 object,
                 name,
@@ -4962,11 +4978,22 @@ impl fmt::Display for ErrorMessage<'_> {
                 n(name),
                 n(extension)
             ),
-            SemaError::ArrayTypeDrop { element } => write!(f, "cannot drop array type `{}[]`", n(element)),
-            SemaError::ArrayTypeAlter { element } => write!(f, "cannot alter array type `{}[]`", n(element)),
-            SemaError::ArrayTypePrivileges { element } => write!(f, "cannot set privileges of array type `{}[]`", n(element)),
+            SemaError::ArrayTypeDrop { element } => {
+                write!(f, "cannot drop array type `{}[]`", n(element))
+            }
+            SemaError::ArrayTypeAlter { element } => {
+                write!(f, "cannot alter array type `{}[]`", n(element))
+            }
+            SemaError::ArrayTypePrivileges { element } => {
+                write!(f, "cannot set privileges of array type `{}[]`", n(element))
+            }
             SemaError::PartitionedPublicationOption { table, option } => {
-                write!(f, "cannot use {} for partitioned table `{}`", option.label(), n(table))
+                write!(
+                    f,
+                    "cannot use {} for partitioned table `{}`",
+                    option.label(),
+                    n(table)
+                )
             }
             SemaError::PublicationViaRootRequired { publication, .. } => write!(
                 f,
@@ -5049,7 +5076,10 @@ impl fmt::Display for ErrorMessage<'_> {
                     n(server)
                 )
             }
-            SemaError::RequiredExtensionMissing { extension, required } => write!(
+            SemaError::RequiredExtensionMissing {
+                extension,
+                required,
+            } => write!(
                 f,
                 "extension `{}` requires extension `{}`, which is not installed",
                 n(extension),
@@ -5062,7 +5092,11 @@ impl fmt::Display for ErrorMessage<'_> {
                 write!(f, "cannot create `pg_catalog.{}`", n(name))
             }
             SemaError::InvalidBuiltinLocale { locale } => {
-                write!(f, "invalid locale `{}` for the `builtin` provider", n(locale))
+                write!(
+                    f,
+                    "invalid locale `{}` for the `builtin` provider",
+                    n(locale)
+                )
             }
             SemaError::ReadOnlyTransactionWrite => {
                 f.write_str("cannot run this statement in a read-only transaction")
@@ -5071,9 +5105,9 @@ impl fmt::Display for ErrorMessage<'_> {
                 write!(f, "parameter `{parameter}` cannot be reset")
             }
             SemaError::TransactionModeAfterQuery { mode } => match mode {
-                TransactionModeAfterQuery::IsolationLevel => {
-                    f.write_str("cannot set the isolation level after the transaction has run a query")
-                }
+                TransactionModeAfterQuery::IsolationLevel => f.write_str(
+                    "cannot set the isolation level after the transaction has run a query",
+                ),
                 TransactionModeAfterQuery::ReadWrite => {
                     f.write_str("cannot make the transaction read-write after it has run a query")
                 }
@@ -5115,30 +5149,83 @@ impl fmt::Display for ErrorMessage<'_> {
             SemaError::TypeInUse { altered, user, .. } => {
                 match altered {
                     AlteredType::Type(ty) => write!(f, "cannot alter type `{}` because ", n(ty))?,
-                    AlteredType::Table(table) => write!(f, "cannot alter table `{}` because ", n(table))?,
+                    AlteredType::Table(table) => {
+                        write!(f, "cannot alter table `{}` because ", n(table))?;
+                    }
                 }
                 match user {
-                    TypeUserName::Column { table, column } => write!(f, "column `{}.{}`", n(table), n(column))?,
-                    TypeUserName::Object(dependent) => write!(f, "{} `{}`", dependent.kind, n(dependent.name))?,
+                    TypeUserName::Column { table, column } => {
+                        write!(f, "column `{}.{}`", n(table), n(column))?;
+                    }
+                    TypeUserName::Object(dependent) => {
+                        write!(f, "{} `{}`", dependent.kind, n(dependent.name))?;
+                    }
                 }
                 match altered {
                     AlteredType::Type(_) => f.write_str(" uses it"),
                     AlteredType::Table(_) => f.write_str(" uses its row type"),
                 }
             }
-            SemaError::BuiltinObjectDrop { object, name } => write!(f, "cannot drop built-in {object} `{}`", n(name)),
-            SemaError::PolicyRecursion { table } => write!(f, "infinite recursion in policies on `{}`", n(table)),
-            SemaError::RuleRecursion { table } => write!(f, "infinite recursion in rules on `{}`", n(table)),
-            SemaError::RuleNewMultipleAssignment { column, rule } => write!(f, "rule `{}` reads `new.{}`, which this multiple assignment sets", n(rule), n(column)),
-            SemaError::RuleWithNameConflict { name, rule } => write!(f, "`with` query `{}` is also defined in an action of rule `{}`", n(name), n(rule)),
-            SemaError::WithRewrittenIntoMultipleQueries { table } => write!(f, "cannot use `with` here because rules on `{}` rewrite this statement into multiple statements", n(table)),
-            SemaError::RuleInWithDml { rule, .. } => write!(f, "cannot use this statement in `with` because rule `{}` rewrites it", n(rule)),
-            SemaError::RuleReturningUnsupported { event, table } => write!(f, "cannot use `{event} returning` on `{}` because a `do instead` rule rewrites it without `returning`", n(table)),
-            SemaError::RuleReturningCount { expected, found } => f.write_str(if found < expected { "rule `returning` list has too few entries" } else { "rule `returning` list has too many entries" }),
-            SemaError::RuleReturningType { position, column, .. } => write!(f, "`returning` entry {position} does not match the type of column `{}`", n(column)),
-            SemaError::RuleRelationInSetOperation { relation } => write!(f, "set operation members in rule actions cannot refer to `{}`", n(relation)),
-            SemaError::RuleRelationInWith { relation } => write!(f, "cannot refer to `{}` within a `with` query", n(relation)),
-            SemaError::ConditionalRuleAction => f.write_str("rules with `where` conditions can only have `select`, `insert`, `update`, or `delete` actions"),
+            SemaError::BuiltinObjectDrop { object, name } => {
+                write!(f, "cannot drop built-in {object} `{}`", n(name))
+            }
+            SemaError::PolicyRecursion { table } => {
+                write!(f, "infinite recursion in policies on `{}`", n(table))
+            }
+            SemaError::RuleRecursion { table } => {
+                write!(f, "infinite recursion in rules on `{}`", n(table))
+            }
+            SemaError::RuleNewMultipleAssignment { column, rule } => write!(
+                f,
+                "rule `{}` reads `new.{}`, which this multiple assignment sets",
+                n(rule),
+                n(column)
+            ),
+            SemaError::RuleWithNameConflict { name, rule } => write!(
+                f,
+                "`with` query `{}` is also defined in an action of rule `{}`",
+                n(name),
+                n(rule)
+            ),
+            SemaError::WithRewrittenIntoMultipleQueries { table } => write!(
+                f,
+                "cannot use `with` here because rules on `{}` rewrite this statement into multiple statements",
+                n(table)
+            ),
+            SemaError::RuleInWithDml { rule, .. } => write!(
+                f,
+                "cannot use this statement in `with` because rule `{}` rewrites it",
+                n(rule)
+            ),
+            SemaError::RuleReturningUnsupported { event, table } => write!(
+                f,
+                "cannot use `{event} returning` on `{}` because a `do instead` rule rewrites it without `returning`",
+                n(table)
+            ),
+            SemaError::RuleReturningCount { expected, found } => f.write_str(if found < expected {
+                "rule `returning` list has too few entries"
+            } else {
+                "rule `returning` list has too many entries"
+            }),
+            SemaError::RuleReturningType {
+                position, column, ..
+            } => write!(
+                f,
+                "`returning` entry {position} does not match the type of column `{}`",
+                n(column)
+            ),
+            SemaError::RuleRelationInSetOperation { relation } => write!(
+                f,
+                "set operation members in rule actions cannot refer to `{}`",
+                n(relation)
+            ),
+            SemaError::RuleRelationInWith { relation } => {
+                write!(f, "cannot refer to `{}` within a `with` query", n(relation))
+            }
+            SemaError::ConditionalRuleAction => write!(
+                f,
+                "rules with `where` conditions can only have `select`, `insert`, `update`, or `delete` actions",
+            ),
             SemaError::RecursiveView { view } => {
                 write!(f, "view `{}` cannot read from itself", n(view))
             }
@@ -5423,7 +5510,10 @@ impl fmt::Display for ErrorMessage<'_> {
                 )
             }
             SemaError::RecordColumnCountMismatch { .. } => {
-                write!(f, "cannot compare records with different numbers of columns")
+                write!(
+                    f,
+                    "cannot compare records with different numbers of columns"
+                )
             }
             SemaError::PopulateRecordNotRow { name, .. } => {
                 write!(f, "first argument of `{}` must be a row type", n(name))
@@ -5942,7 +6032,11 @@ impl fmt::Display for ErrorMessage<'_> {
                 n(function)
             ),
             SemaError::PolymorphicBodyResult { function, .. } => {
-                write!(f, "mismatched return type for this call to `{}`", n(function))
+                write!(
+                    f,
+                    "mismatched return type for this call to `{}`",
+                    n(function)
+                )
             }
             SemaError::PolymorphicBodyOperator {
                 name, left, right, ..
@@ -5965,7 +6059,10 @@ impl fmt::Display for ErrorMessage<'_> {
             SemaError::ReadOnlyFunctionWrite {
                 statement,
                 volatility,
-            } => write!(f, "cannot use `{statement}` in a function marked `{volatility}`"),
+            } => write!(
+                f,
+                "cannot use `{statement}` in a function marked `{volatility}`"
+            ),
             SemaError::ReplaceProcedureOutputParams { procedure } => write!(
                 f,
                 "cannot change whether procedure `{}` has output parameters",

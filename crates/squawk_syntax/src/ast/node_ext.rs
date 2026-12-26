@@ -1964,7 +1964,7 @@ fn language_name(
 impl ast::TransactionModeList {
     pub fn read_only(&self) -> Option<bool> {
         self.transaction_modes()
-            .fold(None, |read_only, mode| match mode {
+            .filter_map(|mode| match mode {
                 ast::TransactionMode::ReadOnly(_) => Some(true),
                 ast::TransactionMode::ReadWrite(_) => Some(false),
                 ast::TransactionMode::Deferrable(_)
@@ -1972,8 +1972,9 @@ impl ast::TransactionModeList {
                 | ast::TransactionMode::ReadCommitted(_)
                 | ast::TransactionMode::ReadUncommitted(_)
                 | ast::TransactionMode::RepeatableRead(_)
-                | ast::TransactionMode::Serializable(_) => read_only,
+                | ast::TransactionMode::Serializable(_) => None,
             })
+            .last()
     }
 }
 
@@ -2015,15 +2016,16 @@ impl ast::Stmt {
 impl ast::FdwOptionList {
     pub fn handler(&self) -> Option<bool> {
         self.fdw_options()
-            .fold(None, |handler, option| match option {
+            .filter_map(|option| match option {
                 ast::FdwOption::OptionHandler(_) => Some(true),
                 ast::FdwOption::OptionNoHandler(_) => Some(false),
                 ast::FdwOption::OptionValidator(_)
                 | ast::FdwOption::OptionNoValidator(_)
                 | ast::FdwOption::OptionConnection(_)
                 | ast::FdwOption::OptionNoConnection(_)
-                | ast::FdwOption::OptionAlterOptionList(_) => handler,
+                | ast::FdwOption::OptionAlterOptionList(_) => None,
             })
+            .last()
     }
 }
 

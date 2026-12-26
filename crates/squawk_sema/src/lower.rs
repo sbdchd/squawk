@@ -10140,9 +10140,10 @@ impl Lowerer {
                     .find(|name| !columns.contains(name));
             }
             Some(ReplicaIdentity::Nothing) => return None,
-            Some(&ReplicaIdentity::Index(index)) => {
-                (!self.dropped.indexes.contains(&index)).then_some(index)?
+            Some(&ReplicaIdentity::Index(index)) if self.dropped.indexes.contains(&index) => {
+                return None;
             }
+            Some(&ReplicaIdentity::Index(index)) => index,
             None => self.primary_key_index(table)?,
         };
         self.index
@@ -10173,9 +10174,10 @@ impl Lowerer {
         let index = match self.replica_identities.get(&table) {
             Some(ReplicaIdentity::Full) => return true,
             Some(ReplicaIdentity::Nothing) => return false,
-            Some(&ReplicaIdentity::Index(index)) => {
-                (!self.dropped.indexes.contains(&index)).then_some(index)
+            Some(&ReplicaIdentity::Index(index)) if self.dropped.indexes.contains(&index) => {
+                return false;
             }
+            Some(&ReplicaIdentity::Index(index)) => Some(index),
             None => self.primary_key_index(table),
         };
         index.is_some_and(|index| self.index_key_contains(index, column))
@@ -24551,34 +24553,33 @@ impl Lowerer {
             self.push_error(list.syntax(), error);
             return true;
         }
-        let mismatch = result
-            .range
-            .iter()
-            .zip(defined.range.iter())
-            .enumerate()
-            .find_map(|(i, (returned, defined))| {
-                let returned = self.index.columns[returned].ty?;
-                let defined = self.index.columns[defined].ty?;
-                let types = self.types();
-                let matches = match matching {
-                    ResultMatching::Assignment => {
-                        types.coercion(returned, defined, CastContext::Assignment) != Coercion::No
-                    }
-                    ResultMatching::BinaryCoercible => types.is_binary_coercible(returned, defined),
-                };
-                (!matches).then_some((i + 1, returned, defined))
-            });
-        let Some((position, returned, defined)) = mismatch else {
-            return false;
-        };
-        let error = SemaError::RecordResultColumnType {
-            name,
-            position,
-            returned: self.index.ty_name(returned),
-            defined: self.index.ty_name(defined),
-        };
-        self.push_error(list.syntax(), error);
-        true
+        for (i, (returned, defined)) in result.range.iter().zip(defined.range.iter()).enumerate() {
+            let (Some(returned), Some(defined)) = (
+                self.index.columns[returned].ty,
+                self.index.columns[defined].ty,
+            ) else {
+                continue;
+            };
+            let types = self.types();
+            let matches = match matching {
+                ResultMatching::Assignment => {
+                    types.coercion(returned, defined, CastContext::Assignment) != Coercion::No
+                }
+                ResultMatching::BinaryCoercible => types.is_binary_coercible(returned, defined),
+            };
+            if matches {
+                continue;
+            }
+            let error = SemaError::RecordResultColumnType {
+                name,
+                position: i + 1,
+                returned: self.index.ty_name(returned),
+                defined: self.index.ty_name(defined),
+            };
+            self.push_error(list.syntax(), error);
+            return true;
+        }
+        false
     }
 
     fn function_columns(
@@ -29070,17 +29071,9 @@ impl Lowerer {
     fn lower_repack(&mut self, repack: &ast::Repack) {
         if let Some(list) = repack.table_and_columns_list() {
             self.lower_table_and_columns_list(&list, TableLookup::TableOrMaterializedView);
-            let analyze = repack.option_item_list().is_some_and(|options| {
-                options.option_items().any(|item| {
-                    item.option_item_key().is_some_and(|key| {
-                        let key = key.syntax().text().to_string();
-                        key.eq_ignore_ascii_case("analyze") || key.eq_ignore_ascii_case("analyse")
-                    }) && item.option_item_value().is_none_or(|value| {
-                        let value = value.syntax().text().to_string();
-                        bool::parse_bool(value.trim_matches('\'')).unwrap_or(true)
-                    })
-                })
-            });
+            let analyze = repack
+                .option_item_list()
+                .is_some_and(|options| has_analyze_option(&options));
             if !analyze
                 && let Some(columns) = list
                     .table_and_columnss()
@@ -30202,19 +30195,22 @@ impl Lowerer {
         if !left_columns.complete || !right_columns.complete {
             return;
         }
-        let mismatch = left_columns
+        for (i, (left, right)) in left_columns
             .range
             .iter()
             .zip(right_columns.range.iter())
             .enumerate()
-            .find_map(|(i, (left, right))| {
-                let left = self.index.columns[left].ty?;
-                let right = self.index.columns[right].ty?;
-                (left != right).then_some((i + 1, left, right))
-            });
-        if let Some((position, left, right)) = mismatch {
+        {
+            let (Some(left), Some(right)) =
+                (self.index.columns[left].ty, self.index.columns[right].ty)
+            else {
+                continue;
+            };
+            if left == right {
+                continue;
+            }
             let error = SemaError::RecordColumnTypeMismatch {
-                position,
+                position: i + 1,
                 left: self.index.ty_name(left),
                 right: self.index.ty_name(right),
             };
@@ -30326,14 +30322,20 @@ impl Lowerer {
 
     fn row_width(&self, tuple: &ast::TupleExpr) -> Option<usize> {
         match self.record_columns.get(&self.ptr(tuple.syntax())) {
-            Some(RecordColumns::Known(columns)) => {
-                columns.complete.then(|| columns.range.len())
-            }
+            Some(RecordColumns::Known(columns)) => columns.complete.then(|| columns.range.len()),
             Some(RecordColumns::Opaque) => None,
-            None => tuple
-                .exprs()
-                .all(|expr| !matches!(&expr, ast::Expr::FieldExpr(field) if field.star_token().is_some()))
-                .then(|| tuple.exprs().count()),
+            None => {
+                let mut width = 0;
+                for expr in tuple.exprs() {
+                    if let ast::Expr::FieldExpr(field) = expr
+                        && field.star_token().is_some()
+                    {
+                        return None;
+                    }
+                    width += 1;
+                }
+                Some(width)
+            }
         }
     }
 
@@ -31927,13 +31929,16 @@ impl Lowerer {
                 .into_iter()
                 .find_map(|id| {
                     let index = &self.index.indexes[id];
-                    (index.unique
-                        && !index.partial
-                        && !index.deferrable
-                        && !self.dropped.indexes.contains(&id)
-                        && self.index_key_matches(id, columns, KeyMatch::Exact))
-                    .then(|| self.index_key_classes.get(&id).map(|classes| (id, classes)))
-                    .flatten()
+                    if !index.unique
+                        || index.partial
+                        || index.deferrable
+                        || self.dropped.indexes.contains(&id)
+                        || !self.index_key_matches(id, columns, KeyMatch::Exact)
+                    {
+                        return None;
+                    }
+                    let classes = self.index_key_classes.get(&id)?;
+                    Some((id, classes))
                 })
         else {
             return SmallVec::new();
@@ -34531,7 +34536,7 @@ impl Lowerer {
         }
         let locks_nullable_side = sources.iter().any(|&source| {
             self.find_in_locked_subqueries(source, false, &|this, query, _| {
-                this.nullable_lock_queries.contains(&query).then_some(())
+                this.nullable_lock_queries.contains(&query).then_some(query)
             })
             .is_some()
         });
@@ -42379,6 +42384,26 @@ fn read_only_volatility(options: &ast::FuncOptionList) -> Option<ReadOnlyVolatil
         ast::VolatilityFuncOption::Stable(_) => Some(ReadOnlyVolatility::Stable),
         ast::VolatilityFuncOption::Volatile(_) => None,
     }
+}
+
+fn has_analyze_option(options: &ast::OptionItemList) -> bool {
+    for item in options.option_items() {
+        let Some(key) = item.option_item_key() else {
+            continue;
+        };
+        let key = key.syntax().text().to_string();
+        if !key.eq_ignore_ascii_case("analyze") && !key.eq_ignore_ascii_case("analyse") {
+            continue;
+        }
+        let Some(value) = item.option_item_value() else {
+            return true;
+        };
+        let value = value.syntax().text().to_string();
+        if bool::parse_bool(value.trim_matches('\'')).unwrap_or(true) {
+            return true;
+        }
+    }
+    false
 }
 
 fn is_native_language(options: &ast::FuncOptionList) -> bool {
