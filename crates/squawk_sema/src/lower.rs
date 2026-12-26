@@ -7897,8 +7897,7 @@ impl Lowerer {
             return;
         };
         if !self.user_mappings.contains(&mapping) {
-            self.txn
-                .on_rollback(Undo::UserMappings(self.user_mappings.clone()));
+            self.save_user_mappings();
             self.user_mappings.push(mapping);
         } else if create_user_mapping.if_not_exists().is_none()
             && let Some(role) = create_user_mapping.user_mapping_role()
@@ -7942,8 +7941,7 @@ impl Lowerer {
             return;
         };
         if self.user_mappings.contains(&mapping) {
-            self.txn
-                .on_rollback(Undo::UserMappings(self.user_mappings.clone()));
+            self.save_user_mappings();
             self.user_mappings.retain(|existing| *existing != mapping);
         } else if drop_user_mapping.if_exists().is_none()
             && let Some(role) = drop_user_mapping.user_mapping_role()
@@ -9904,6 +9902,13 @@ impl Lowerer {
             name,
         )
         .find(|id| self.index.text_search[*id].kind == kind)
+    }
+
+    fn save_user_mappings(&mut self) {
+        if self.txn.is_open() {
+            self.txn
+                .on_rollback(Undo::UserMappings(self.user_mappings.clone()));
+        }
     }
 
     fn save_publications(&mut self) {
@@ -15027,13 +15032,14 @@ impl Lowerer {
                 if let Some(path) = item.op_class_ref().and_then(|op_class| op_class.path_ref()) {
                     this.lower_operator_class_ref(&path, access_method, IfMissing::Error);
                 }
-                key_types = key_types
-                    .take()
-                    .zip(key_type)
-                    .map(|(mut key_types, key_type)| {
-                        key_types.push(key_type);
-                        key_types
-                    });
+                match key_type {
+                    Some(key_type) => {
+                        if let Some(key_types) = &mut key_types {
+                            key_types.push(key_type);
+                        }
+                    }
+                    None => key_types = None,
+                }
             }
         });
         if let Some(key_types) = key_types {
@@ -15092,7 +15098,7 @@ impl Lowerer {
         if let ast::PartitionType::PartitionDefault(_) = partition_type {
             return Some(PartitionBound::Default);
         }
-        let key_types = self.partition_key_types.get(&parent)?.clone();
+        let key_types = self.partition_key_types.get(&parent)?;
         match partition_type {
             ast::PartitionType::PartitionDefault(_) => Some(PartitionBound::Default),
             ast::PartitionType::PartitionForValuesIn(values_in) => {
@@ -15106,8 +15112,8 @@ impl Lowerer {
                 Some(PartitionBound::List(values?))
             }
             ast::PartitionType::PartitionForValuesFrom(from_to) => {
-                let from = range_values(from_to.from()?.exprs(), &key_types)?;
-                let to = range_values(from_to.to()?.exprs(), &key_types)?;
+                let from = range_values(from_to.from()?.exprs(), key_types)?;
+                let to = range_values(from_to.to()?.exprs(), key_types)?;
                 Some(PartitionBound::Range { from, to })
             }
             ast::PartitionType::PartitionForValuesWith(with) => {
@@ -18272,12 +18278,16 @@ impl Lowerer {
             }
             columns.range.iter().find_map(|column| {
                 let column = &self.index.columns[column];
-                let ty = column.ty?;
-                self.type_uses(ty, target, !only_in_container, 0)
-                    .then_some(TypeUser {
-                        table,
-                        column: column.name?,
-                    })
+                let (Some(ty), Some(name)) = (column.ty, column.name) else {
+                    return None;
+                };
+                if !self.type_uses(ty, target, !only_in_container, 0) {
+                    return None;
+                }
+                Some(TypeUser {
+                    table,
+                    column: name,
+                })
             })
         })
     }
@@ -31947,12 +31957,7 @@ impl Lowerer {
             return SmallVec::new();
         };
         key.zip(classes)
-            .filter_map(|(column, class)| {
-                Some(IndexColumnClass {
-                    column,
-                    class: (*class)?,
-                })
-            })
+            .filter_map(|(column, &class)| class.map(|class| IndexColumnClass { column, class }))
             .collect()
     }
 
@@ -34481,14 +34486,7 @@ impl Lowerer {
             let source = self.find_query_source(query, end, name);
             if let Some(source) = source
                 && let Some(strength) = strength
-                && let Some(locked) = self.locked_source(source).or_else(|| {
-                    let position = self.index.queries[query]
-                        .sources
-                        .iter()
-                        .position(|&id| id == source)?;
-                    self.is_nullable_lock_target(query, SourcePosition::new(position))
-                        .then_some(LockedSource::NullableSide)
-                })
+                && let Some(locked) = self.locked_source_in(query, source)
             {
                 let error = SemaError::LockingUnsupportedSource {
                     strength,
@@ -34513,34 +34511,40 @@ impl Lowerer {
             .or_else(|| self.other_locked_sources.get(&source).copied())
     }
 
+    fn locked_source_in(&self, query: QueryId, source: SourceId) -> Option<LockedSource> {
+        if let Some(locked) = self.locked_source(source) {
+            return Some(locked);
+        }
+        let position = self.index.queries[query]
+            .sources
+            .iter()
+            .position(|&id| id == source)?;
+        if self.is_nullable_lock_target(query, SourcePosition::new(position)) {
+            Some(LockedSource::NullableSide)
+        } else {
+            None
+        }
+    }
+
     fn subquery_lock_error(
         &self,
         strength: LockStrength,
         sources: &[SourceId],
     ) -> Option<SemaError> {
-        if let Some(conflict) = sources.iter().find_map(|&source| {
-            self.find_in_locked_subqueries(source, false, &|this, query, in_view| {
-                this.locking_conflicts
-                    .get(&query)
-                    .copied()
-                    .filter(|conflict| {
-                        !(in_view && matches!(conflict, LockingConflict::Compound(_)))
-                    })
-            })
-        }) {
+        if let Some(conflict) = sources
+            .iter()
+            .find_map(|&source| self.subquery_locking_conflict(source, false))
+        {
             return Some(SemaError::LockingConflict {
                 strength,
                 conflict,
                 location: LockLocation::Subquery,
             });
         }
-        let locks_nullable_side = sources.iter().any(|&source| {
-            self.find_in_locked_subqueries(source, false, &|this, query, _| {
-                this.nullable_lock_queries.contains(&query).then_some(query)
-            })
-            .is_some()
-        });
-        if !locks_nullable_side {
+        if !sources
+            .iter()
+            .any(|&source| self.subquery_locks_nullable_side(source))
+        {
             return None;
         }
         Some(SemaError::LockingUnsupportedSource {
@@ -34550,15 +34554,41 @@ impl Lowerer {
         })
     }
 
-    fn find_in_locked_subqueries<T>(
+    fn subquery_locking_conflict(
         &self,
         source: SourceId,
         in_view: bool,
-        f: &impl Fn(&Self, QueryId, bool) -> Option<T>,
-    ) -> Option<T> {
-        let (query, in_view) = match self.index.sources[source].kind {
-            SourceKind::Subquery(query) => (query, in_view),
-            SourceKind::Table(table) => (*self.view_queries.get(&table)?, true),
+    ) -> Option<LockingConflict> {
+        let LockedSubquery { query, in_view } = self.locked_subquery(source, in_view)?;
+        if let Some(&conflict) = self.locking_conflicts.get(&query)
+            && !(in_view && matches!(conflict, LockingConflict::Compound(_)))
+        {
+            return Some(conflict);
+        }
+        self.index.queries[query]
+            .sources
+            .iter()
+            .find_map(|&source| self.subquery_locking_conflict(source, in_view))
+    }
+
+    fn subquery_locks_nullable_side(&self, source: SourceId) -> bool {
+        let Some(LockedSubquery { query, .. }) = self.locked_subquery(source, false) else {
+            return false;
+        };
+        self.nullable_lock_queries.contains(&query)
+            || self.index.queries[query]
+                .sources
+                .iter()
+                .any(|&source| self.subquery_locks_nullable_side(source))
+    }
+
+    fn locked_subquery(&self, source: SourceId, in_view: bool) -> Option<LockedSubquery> {
+        match self.index.sources[source].kind {
+            SourceKind::Subquery(query) => Some(LockedSubquery { query, in_view }),
+            SourceKind::Table(table) => Some(LockedSubquery {
+                query: *self.view_queries.get(&table)?,
+                in_view: true,
+            }),
             SourceKind::Cte(_)
             | SourceKind::External
             | SourceKind::Function(_)
@@ -34568,14 +34598,8 @@ impl Lowerer {
             | SourceKind::Excluded(_)
             | SourceKind::RuleRelation(_)
             | SourceKind::ElementVariable
-            | SourceKind::Other => return None,
-        };
-        f(self, query, in_view).or_else(|| {
-            self.index.queries[query]
-                .sources
-                .iter()
-                .find_map(|&source| self.find_in_locked_subqueries(source, in_view, f))
-        })
+            | SourceKind::Other => None,
+        }
     }
 
     fn is_nullable_lock_target(&self, query: QueryId, position: SourcePosition) -> bool {
@@ -42974,6 +42998,11 @@ fn lock_strength(strength: &ast::LockStrength) -> Option<LockStrength> {
         ast::LockStrength::ForKeyShare(_) => Some(LockStrength::KeyShare),
         ast::LockStrength::ReadOnly(_) => None,
     }
+}
+
+struct LockedSubquery {
+    query: QueryId,
+    in_view: bool,
 }
 
 fn locked_source(kind: SourceKind) -> Option<LockedSource> {
