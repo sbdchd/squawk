@@ -528,7 +528,11 @@ impl ast::Expr {
             len += 1;
             expr = field.base()?;
         }
-        matches!(expr, ast::Expr::NameRef(_)).then_some(len)
+        if let ast::Expr::NameRef(_) = expr {
+            Some(len)
+        } else {
+            None
+        }
     }
 
     pub fn is_name_path(&self) -> bool {
