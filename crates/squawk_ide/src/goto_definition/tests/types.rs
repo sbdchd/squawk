@@ -125,12 +125,12 @@ select treat(1 as text$0);
         2 │ select treat(1 as text);
           │                   ──── 1. source
           │
-          ⸬  builtins.sql:344:24
+          ⸬  builtins.sql:355:24
           │
-      344 │ create type pg_catalog.text;
+      355 │ create type pg_catalog.text;
           │                        ──── 2. destination
           ‡
-    32396 │ create type pg_catalog.text (
+    32614 │ create type pg_catalog.text (
           ╰╴                       ──── 3. destination
     ");
 }
@@ -169,12 +169,12 @@ select '1'::int4$0;
         2 │ select '1'::int4;
           │             ──── 1. source
           │
-          ⸬  builtins.sql:192:24
+          ⸬  builtins.sql:195:24
           │
-      192 │ create type pg_catalog.int4;
+      195 │ create type pg_catalog.int4;
           │                        ──── 2. destination
           ‡
-    32162 │ create type pg_catalog.int4 (
+    32368 │ create type pg_catalog.int4 (
           ╰╴                       ──── 3. destination
     ");
 }
@@ -190,12 +190,12 @@ select '1'::integer$0;
         2 │ select '1'::integer;
           │             ─────── 1. source
           │
-          ⸬  builtins.sql:192:24
+          ⸬  builtins.sql:195:24
           │
-      192 │ create type pg_catalog.int4;
+      195 │ create type pg_catalog.int4;
           │                        ──── 2. destination
           ‡
-    32162 │ create type pg_catalog.int4 (
+    32368 │ create type pg_catalog.int4 (
           ╰╴                       ──── 3. destination
     ");
 }
@@ -211,12 +211,12 @@ select now()::timestamp with time zone$0;
         2 │ select now()::timestamp with time zone;
           │               ──────────────────────── 1. source
           │
-          ⸬  builtins.sql:360:24
+          ⸬  builtins.sql:371:24
           │
-      360 │ create type pg_catalog.timestamptz;
+      371 │ create type pg_catalog.timestamptz;
           │                        ─────────── 2. destination
           ‡
-    32425 │ create type pg_catalog.timestamptz (
+    32643 │ create type pg_catalog.timestamptz (
           ╰╴                       ─────────── 3. destination
     ");
 }
@@ -235,12 +235,12 @@ select '1'::int$0;
         5 │ select '1'::int;
           │             ─── 1. source
           │
-          ⸬  builtins.sql:192:24
+          ⸬  builtins.sql:195:24
           │
-      192 │ create type pg_catalog.int4;
+      195 │ create type pg_catalog.int4;
           │                        ──── 2. destination
           ‡
-    32162 │ create type pg_catalog.int4 (
+    32368 │ create type pg_catalog.int4 (
           ╰╴                       ──── 3. destination
     ");
 }
@@ -520,9 +520,9 @@ create type t (
         3 │   input = int4in,
           │           ────── 1. source
           │
-          ⸬  builtins.sql:14640:28
+          ⸬  builtins.sql:14854:28
           │
-    14640 │ create function pg_catalog.int4in(cstring) returns integer
+    14854 │ create function pg_catalog.int4in(cstring) returns integer
           ╰╴                           ────── 2. destination
     ");
 }
@@ -616,12 +616,12 @@ create type t (
         5 │   like = int4
           │          ──── 1. source
           │
-          ⸬  builtins.sql:192:24
+          ⸬  builtins.sql:195:24
           │
-      192 │ create type pg_catalog.int4;
+      195 │ create type pg_catalog.int4;
           │                        ──── 2. destination
           ‡
-    32162 │ create type pg_catalog.int4 (
+    32368 │ create type pg_catalog.int4 (
           ╰╴                       ──── 3. destination
     ");
 }

@@ -130,9 +130,9 @@ select 1 +$0 2;
         2 │ select 1 + 2;
           │          ─ 1. source
           │
-          ⸬  builtins.sql:33610:28
+          ⸬  builtins.sql:33828:28
           │
-    33610 │ create operator pg_catalog.+ (
+    33828 │ create operator pg_catalog.+ (
           ╰╴                           ─ 2. destination
     ");
 }
@@ -148,9 +148,9 @@ select 1 !$0= 2;
         2 │ select 1 != 2;
           │          ── 1. source
           │
-          ⸬  builtins.sql:35972:28
+          ⸬  builtins.sql:36208:28
           │
-    35972 │ create operator pg_catalog.<> (
+    36208 │ create operator pg_catalog.<> (
           ╰╴                           ── 2. destination
     ");
 }
@@ -189,9 +189,9 @@ select s like$0 'a%' from t;
         3 │ select s like 'a%' from t;
           │          ──── 1. source
           │
-          ⸬  builtins.sql:39146:28
+          ⸬  builtins.sql:39420:28
           │
-    39146 │ create operator pg_catalog.~~ (
+    39420 │ create operator pg_catalog.~~ (
           ╰╴                           ── 2. destination
     ");
 }
@@ -208,9 +208,9 @@ select s not il$0ike 'a%' from t;
         3 │ select s not ilike 'a%' from t;
           │          ───────── 1. source
           │
-          ⸬  builtins.sql:32694:28
+          ⸬  builtins.sql:32912:28
           │
-    32694 │ create operator pg_catalog.!~~* (
+    32912 │ create operator pg_catalog.!~~* (
           ╰╴                           ──── 2. destination
     ");
 }
@@ -227,9 +227,9 @@ select s like 'a!%' esc$0ape '!' from t;
         3 │ select s like 'a!%' escape '!' from t;
           │                     ────── 1. source
           │
-          ⸬  builtins.sql:17324:28
+          ⸬  builtins.sql:17454:28
           │
-    17324 │ create function pg_catalog.like_escape(text, text) returns text
+    17454 │ create function pg_catalog.like_escape(text, text) returns text
           ╰╴                           ─────────── 2. destination
     ");
 }
@@ -246,9 +246,9 @@ select s simi$0lar to 'a%' from t;
         3 │ select s similar to 'a%' from t;
           │          ────────── 1. source
           │
-          ⸬  builtins.sql:38985:28
+          ⸬  builtins.sql:39259:28
           │
-    38985 │ create operator pg_catalog.~ (
+    39259 │ create operator pg_catalog.~ (
           ╰╴                           ─ 2. destination
     ");
 }
@@ -265,9 +265,9 @@ select s not similar to 'a!%' esc$0ape '!' from t;
         3 │ select s not similar to 'a!%' escape '!' from t;
           │                               ────── 1. source
           │
-          ⸬  builtins.sql:26747:28
+          ⸬  builtins.sql:26979:28
           │
-    26747 │ create function pg_catalog.similar_to_escape(text, text) returns text
+    26979 │ create function pg_catalog.similar_to_escape(text, text) returns text
           ╰╴                           ───────────────── 2. destination
     ");
 }
@@ -284,9 +284,9 @@ select i i$0n (1, 2) from t;
         3 │ select i in (1, 2) from t;
           │          ── 1. source
           │
-          ⸬  builtins.sql:36734:28
+          ⸬  builtins.sql:36979:28
           │
-    36734 │ create operator pg_catalog.= (
+    36979 │ create operator pg_catalog.= (
           ╰╴                           ─ 2. destination
     ");
 }
@@ -306,9 +306,9 @@ select i not i$0n (select b from t) from t;
         6 │ select i not in (select b from t) from t;
           │          ────── 1. source
           │
-          ⸬  builtins.sql:35963:28
+          ⸬  builtins.sql:36199:28
           │
-    35963 │ create operator pg_catalog.<> (
+    36199 │ create operator pg_catalog.<> (
           ╰╴                           ── 2. destination
     ");
 }
@@ -325,9 +325,9 @@ select s is dis$0tinct from 'a' from t;
         3 │ select s is distinct from 'a' from t;
           │          ──────────────── 1. source
           │
-          ⸬  builtins.sql:36978:28
+          ⸬  builtins.sql:37234:28
           │
-    36978 │ create operator pg_catalog.= (
+    37234 │ create operator pg_catalog.= (
           ╰╴                           ─ 2. destination
     ");
 }
@@ -347,9 +347,9 @@ select i =$0 any(a) from t;
         6 │ select i = any(a) from t;
           │          ─ 1. source
           │
-          ⸬  builtins.sql:36723:28
+          ⸬  builtins.sql:36968:28
           │
-    36723 │ create operator pg_catalog.= (
+    36968 │ create operator pg_catalog.= (
           ╰╴                           ─ 2. destination
     ");
 }
@@ -369,9 +369,9 @@ select i >$0 all(select n from t) from t;
         6 │ select i > all(select n from t) from t;
           │          ─ 1. source
           │
-          ⸬  builtins.sql:37432:28
+          ⸬  builtins.sql:37688:28
           │
-    37432 │ create operator pg_catalog.> (
+    37688 │ create operator pg_catalog.> (
           ╰╴                           ─ 2. destination
     ");
 }
@@ -391,9 +391,9 @@ select s =$0 (select s from t limit 1) from t;
         6 │ select s = (select s from t limit 1) from t;
           │          ─ 1. source
           │
-          ⸬  builtins.sql:36978:28
+          ⸬  builtins.sql:37234:28
           │
-    36978 │ create operator pg_catalog.= (
+    37234 │ create operator pg_catalog.= (
           ╰╴                           ─ 2. destination
     ");
 }
@@ -409,9 +409,9 @@ select -$01.5;
         2 │ select -1.5;
           │        ─ 1. source
           │
-          ⸬  builtins.sql:33841:28
+          ⸬  builtins.sql:34059:28
           │
-    33841 │ create operator pg_catalog.- (
+    34059 │ create operator pg_catalog.- (
           ╰╴                           ─ 2. destination
     ");
 }
@@ -574,9 +574,9 @@ drop operator pg_catalog.=$0 (int, int);
         2 │ drop operator pg_catalog.= (int, int);
           │                          ─ 1. source
           │
-          ⸬  builtins.sql:36734:28
+          ⸬  builtins.sql:36979:28
           │
-    36734 │ create operator pg_catalog.= (
+    36979 │ create operator pg_catalog.= (
           ╰╴                           ─ 2. destination
     ");
 }

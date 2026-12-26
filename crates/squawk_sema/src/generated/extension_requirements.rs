@@ -3,7 +3,6 @@
 //   cargo xtask sync-builtins
 
 use crate::extensions::ExtensionRequirement;
-
 pub(crate) const EXTENSION_REQUIREMENTS: &[ExtensionRequirement] = &[
     ExtensionRequirement {
         name: "bool_plperl",

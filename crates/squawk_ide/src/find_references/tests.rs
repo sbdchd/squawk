@@ -1083,9 +1083,9 @@ select now();
         3 │ select now();
           │        ─── 3. reference
           │
-          ⸬  builtins.sql:19278:28
+          ⸬  builtins.sql:19209:28
           │
-    19278 │ create function pg_catalog.now() returns timestamp with time zone
+    19209 │ create function pg_catalog.now() returns timestamp with time zone
           ╰╴                           ─── 4. reference
     ");
 }

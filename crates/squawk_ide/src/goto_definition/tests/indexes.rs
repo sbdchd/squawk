@@ -102,9 +102,9 @@ create index on articles (lower$0(title));
         3 │ create index on articles (lower(title));
           │                           ───── 1. source
           │
-          ⸬  builtins.sql:17607:28
+          ⸬  builtins.sql:17737:28
           │
-    17607 │ create function pg_catalog.lower(text) returns text
+    17737 │ create function pg_catalog.lower(text) returns text
           ╰╴                           ───── 2. destination
     ");
 }

@@ -127,9 +127,9 @@ select pg_catalog$0.now();
      2 │ select pg_catalog.now();
        │        ────────── 1. source
        │
-       ⸬  builtins.sql:58:15
+       ⸬  builtins.sql:61:15
        │
-    58 │ create schema pg_catalog;
+    61 │ create schema pg_catalog;
        ╰╴              ────────── 2. destination
     ");
 }

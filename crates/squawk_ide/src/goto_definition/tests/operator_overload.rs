@@ -237,9 +237,9 @@ select b like$0 'a%' from t;
         3 │ select b like 'a%' from t;
           │          ──── 1. source
           │
-          ⸬  builtins.sql:39122:28
+          ⸬  builtins.sql:39396:28
           │
-    39122 │ create operator pg_catalog.~~ (
+    39396 │ create operator pg_catalog.~~ (
           ╰╴                           ── 2. destination
     ");
 }
@@ -256,9 +256,9 @@ select i i$0n (1, 2.5) from t;
         3 │ select i in (1, 2.5) from t;
           │          ── 1. source
           │
-          ⸬  builtins.sql:36849:28
+          ⸬  builtins.sql:37094:28
           │
-    36849 │ create operator pg_catalog.= (
+    37094 │ create operator pg_catalog.= (
           ╰╴                           ─ 2. destination
     ");
 }
@@ -275,9 +275,9 @@ select s like$0 any('{a,b}') from t;
         3 │ select s like any('{a,b}') from t;
           │          ──── 1. source
           │
-          ⸬  builtins.sql:39146:28
+          ⸬  builtins.sql:39420:28
           │
-    39146 │ create operator pg_catalog.~~ (
+    39420 │ create operator pg_catalog.~~ (
           ╰╴                           ── 2. destination
     ");
 }
@@ -321,9 +321,9 @@ create table t (
         4 │   exclude using gist (r with &&)
           │                              ── 1. source
           │
-          ⸬  builtins.sql:32959:28
+          ⸬  builtins.sql:33177:28
           │
-    32959 │ create operator pg_catalog.&& (
+    33177 │ create operator pg_catalog.&& (
           ╰╴                           ── 2. destination
     ");
 }

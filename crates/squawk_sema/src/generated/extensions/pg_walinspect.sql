@@ -1,5 +1,5 @@
 -- squawk-ignore-file
--- pg version: 18.3
+-- pg version: 19.0
 -- update via:
 --   cargo xtask sync-builtins
 

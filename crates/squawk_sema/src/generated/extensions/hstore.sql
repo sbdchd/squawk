@@ -1,5 +1,5 @@
 -- squawk-ignore-file
--- pg version: 18.3
+-- pg version: 19.0
 -- update via:
 --   cargo xtask sync-builtins
 
@@ -625,8 +625,7 @@ alter operator family gist_hstore_ops
 
 alter operator family hash_hstore_ops
   using hash
-  add
-    function 2 (hstore, hstore) hstore_hash_extended(hstore, bigint);
+  add function 2 (hstore, hstore) hstore_hash_extended(hstore, bigint);
 
 create cast (hstore as json) with function hstore_to_json(hstore);
 

@@ -1,17 +1,21 @@
 -- squawk-ignore-file
--- pg version: 18.3
+-- pg version: 19.0
 -- update via:
 --   cargo xtask sync-builtins
 
+-- half-precision vector
 -- size: -1, align: 4
 create type halfvec;
 
+-- single-precision sparse vector
 -- size: -1, align: 4
 create type sparsevec;
 
+-- single-precision vector
 -- size: -1, align: 4
 create type vector;
 
+-- convert float8 array to halfvec
 create function array_to_halfvec(
   double precision[],
   integer,
@@ -22,24 +26,28 @@ create function array_to_halfvec(
   strict
   parallel safe;
 
+-- convert int4 array to halfvec
 create function array_to_halfvec(integer[], integer, boolean) returns halfvec
   language c
   immutable
   strict
   parallel safe;
 
+-- convert numeric array to halfvec
 create function array_to_halfvec(numeric[], integer, boolean) returns halfvec
   language c
   immutable
   strict
   parallel safe;
 
+-- convert float4 array to halfvec
 create function array_to_halfvec(real[], integer, boolean) returns halfvec
   language c
   immutable
   strict
   parallel safe;
 
+-- convert float8 array to sparsevec
 create function array_to_sparsevec(
   double precision[],
   integer,
@@ -50,6 +58,7 @@ create function array_to_sparsevec(
   strict
   parallel safe;
 
+-- convert int4 array to sparsevec
 create function array_to_sparsevec(
   integer[],
   integer,
@@ -60,6 +69,7 @@ create function array_to_sparsevec(
   strict
   parallel safe;
 
+-- convert numeric array to sparsevec
 create function array_to_sparsevec(
   numeric[],
   integer,
@@ -70,12 +80,14 @@ create function array_to_sparsevec(
   strict
   parallel safe;
 
+-- convert float4 array to sparsevec
 create function array_to_sparsevec(real[], integer, boolean) returns sparsevec
   language c
   immutable
   strict
   parallel safe;
 
+-- convert float8 array to vector
 create function array_to_vector(
   double precision[],
   integer,
@@ -86,60 +98,70 @@ create function array_to_vector(
   strict
   parallel safe;
 
+-- convert int4 array to vector
 create function array_to_vector(integer[], integer, boolean) returns vector
   language c
   immutable
   strict
   parallel safe;
 
+-- convert numeric array to vector
 create function array_to_vector(numeric[], integer, boolean) returns vector
   language c
   immutable
   strict
   parallel safe;
 
+-- convert float4 array to vector
 create function array_to_vector(real[], integer, boolean) returns vector
   language c
   immutable
   strict
   parallel safe;
 
+-- binary quantize
 create function binary_quantize(halfvec) returns bit
   language c
   immutable
   strict
   parallel safe;
 
+-- binary quantize
 create function binary_quantize(vector) returns bit
   language c
   immutable
   strict
   parallel safe;
 
+-- cosine distance
 create function cosine_distance(halfvec, halfvec) returns double precision
   language c
   immutable
   strict
   parallel safe;
 
+-- cosine distance
 create function cosine_distance(sparsevec, sparsevec) returns double precision
   language c
   immutable
   strict
   parallel safe;
 
+-- cosine distance
 create function cosine_distance(vector, vector) returns double precision
   language c
   immutable
   strict
   parallel safe;
 
+-- adjust halfvec to typmod
 create function halfvec(halfvec, integer, boolean) returns halfvec
   language c
   immutable
   strict
   parallel safe;
 
+-- aggregate transition function
 create function halfvec_accum(
   double precision[],
   halfvec
@@ -149,24 +171,28 @@ create function halfvec_accum(
   strict
   parallel safe;
 
+-- implementation of + operator
 create function halfvec_add(halfvec, halfvec) returns halfvec
   language c
   immutable
   strict
   parallel safe;
 
+-- aggregate final function
 create function halfvec_avg(double precision[]) returns halfvec
   language c
   immutable
   strict
   parallel safe;
 
+-- less-equal-greater
 create function halfvec_cmp(halfvec, halfvec) returns integer
   language c
   immutable
   strict
   parallel safe;
 
+-- aggregate combine function
 create function halfvec_combine(
   double precision[],
   double precision[]
@@ -176,36 +202,42 @@ create function halfvec_combine(
   strict
   parallel safe;
 
+-- implementation of || operator
 create function halfvec_concat(halfvec, halfvec) returns halfvec
   language c
   immutable
   strict
   parallel safe;
 
+-- implementation of = operator
 create function halfvec_eq(halfvec, halfvec) returns boolean
   language c
   immutable
   strict
   parallel safe;
 
+-- implementation of >= operator
 create function halfvec_ge(halfvec, halfvec) returns boolean
   language c
   immutable
   strict
   parallel safe;
 
+-- implementation of > operator
 create function halfvec_gt(halfvec, halfvec) returns boolean
   language c
   immutable
   strict
   parallel safe;
 
+-- I/O
 create function halfvec_in(cstring, oid, integer) returns halfvec
   language c
   immutable
   strict
   parallel safe;
 
+-- squared Euclidean distance
 create function halfvec_l2_squared_distance(
   halfvec,
   halfvec
@@ -215,30 +247,35 @@ create function halfvec_l2_squared_distance(
   strict
   parallel safe;
 
+-- implementation of <= operator
 create function halfvec_le(halfvec, halfvec) returns boolean
   language c
   immutable
   strict
   parallel safe;
 
+-- implementation of < operator
 create function halfvec_lt(halfvec, halfvec) returns boolean
   language c
   immutable
   strict
   parallel safe;
 
+-- implementation of * operator
 create function halfvec_mul(halfvec, halfvec) returns halfvec
   language c
   immutable
   strict
   parallel safe;
 
+-- implementation of <> operator
 create function halfvec_ne(halfvec, halfvec) returns boolean
   language c
   immutable
   strict
   parallel safe;
 
+-- negative inner product
 create function halfvec_negative_inner_product(
   halfvec,
   halfvec
@@ -248,24 +285,28 @@ create function halfvec_negative_inner_product(
   strict
   parallel safe;
 
+-- I/O
 create function halfvec_out(halfvec) returns cstring
   language c
   immutable
   strict
   parallel safe;
 
+-- I/O
 create function halfvec_recv(internal, oid, integer) returns halfvec
   language c
   immutable
   strict
   parallel safe;
 
+-- I/O
 create function halfvec_send(halfvec) returns bytea
   language c
   immutable
   strict
   parallel safe;
 
+-- spherical distance
 create function halfvec_spherical_distance(
   halfvec,
   halfvec
@@ -275,18 +316,21 @@ create function halfvec_spherical_distance(
   strict
   parallel safe;
 
+-- implementation of - operator
 create function halfvec_sub(halfvec, halfvec) returns halfvec
   language c
   immutable
   strict
   parallel safe;
 
+-- convert halfvec to float4 array
 create function halfvec_to_float4(halfvec, integer, boolean) returns real[]
   language c
   immutable
   strict
   parallel safe;
 
+-- convert halfvec to sparsevec
 create function halfvec_to_sparsevec(
   halfvec,
   integer,
@@ -297,171 +341,203 @@ create function halfvec_to_sparsevec(
   strict
   parallel safe;
 
+-- convert halfvec to vector
 create function halfvec_to_vector(halfvec, integer, boolean) returns vector
   language c
   immutable
   strict
   parallel safe;
 
+-- I/O typmod
 create function halfvec_typmod_in(cstring[]) returns integer
   language c
   immutable
   strict
   parallel safe;
 
+-- Hamming distance
 create function hamming_distance(bit, bit) returns double precision
   language c
   immutable
   strict
   parallel safe;
 
+-- hnsw bit support
 create function hnsw_bit_support(internal) returns internal
   language c;
 
+-- hnsw halfvec support
 create function hnsw_halfvec_support(internal) returns internal
   language c;
 
+-- hnsw sparsevec support
 create function hnsw_sparsevec_support(internal) returns internal
   language c;
 
+-- hnsw index access method handler
 create function hnswhandler(internal) returns index_am_handler
   language c;
 
+-- inner product
 create function inner_product(halfvec, halfvec) returns double precision
   language c
   immutable
   strict
   parallel safe;
 
+-- inner product
 create function inner_product(sparsevec, sparsevec) returns double precision
   language c
   immutable
   strict
   parallel safe;
 
+-- inner product
 create function inner_product(vector, vector) returns double precision
   language c
   immutable
   strict
   parallel safe;
 
+-- ivfflat bit support
 create function ivfflat_bit_support(internal) returns internal
   language c;
 
+-- ivfflat halfvec support
 create function ivfflat_halfvec_support(internal) returns internal
   language c;
 
+-- ivfflat index access method handler
 create function ivfflathandler(internal) returns index_am_handler
   language c;
 
+-- Jaccard distance
 create function jaccard_distance(bit, bit) returns double precision
   language c
   immutable
   strict
   parallel safe;
 
+-- taxicab distance
 create function l1_distance(halfvec, halfvec) returns double precision
   language c
   immutable
   strict
   parallel safe;
 
+-- taxicab distance
 create function l1_distance(sparsevec, sparsevec) returns double precision
   language c
   immutable
   strict
   parallel safe;
 
+-- taxicab distance
 create function l1_distance(vector, vector) returns double precision
   language c
   immutable
   strict
   parallel safe;
 
+-- Euclidean distance
 create function l2_distance(halfvec, halfvec) returns double precision
   language c
   immutable
   strict
   parallel safe;
 
+-- Euclidean distance
 create function l2_distance(sparsevec, sparsevec) returns double precision
   language c
   immutable
   strict
   parallel safe;
 
+-- Euclidean distance
 create function l2_distance(vector, vector) returns double precision
   language c
   immutable
   strict
   parallel safe;
 
+-- Euclidean norm
 create function l2_norm(halfvec) returns double precision
   language c
   immutable
   strict
   parallel safe;
 
+-- Euclidean norm
 create function l2_norm(sparsevec) returns double precision
   language c
   immutable
   strict
   parallel safe;
 
+-- normalize with Euclidean norm
 create function l2_normalize(halfvec) returns halfvec
   language c
   immutable
   strict
   parallel safe;
 
+-- normalize with Euclidean norm
 create function l2_normalize(sparsevec) returns sparsevec
   language c
   immutable
   strict
   parallel safe;
 
+-- normalize with Euclidean norm
 create function l2_normalize(vector) returns vector
   language c
   immutable
   strict
   parallel safe;
 
+-- adjust sparsevec to typmod
 create function sparsevec(sparsevec, integer, boolean) returns sparsevec
   language c
   immutable
   strict
   parallel safe;
 
+-- less-equal-greater
 create function sparsevec_cmp(sparsevec, sparsevec) returns integer
   language c
   immutable
   strict
   parallel safe;
 
+-- implementation of = operator
 create function sparsevec_eq(sparsevec, sparsevec) returns boolean
   language c
   immutable
   strict
   parallel safe;
 
+-- implementation of >= operator
 create function sparsevec_ge(sparsevec, sparsevec) returns boolean
   language c
   immutable
   strict
   parallel safe;
 
+-- implementation of > operator
 create function sparsevec_gt(sparsevec, sparsevec) returns boolean
   language c
   immutable
   strict
   parallel safe;
 
+-- I/O
 create function sparsevec_in(cstring, oid, integer) returns sparsevec
   language c
   immutable
   strict
   parallel safe;
 
+-- squared Euclidean distance
 create function sparsevec_l2_squared_distance(
   sparsevec,
   sparsevec
@@ -471,24 +547,28 @@ create function sparsevec_l2_squared_distance(
   strict
   parallel safe;
 
+-- implementation of <= operator
 create function sparsevec_le(sparsevec, sparsevec) returns boolean
   language c
   immutable
   strict
   parallel safe;
 
+-- implementation of < operator
 create function sparsevec_lt(sparsevec, sparsevec) returns boolean
   language c
   immutable
   strict
   parallel safe;
 
+-- implementation of <> operator
 create function sparsevec_ne(sparsevec, sparsevec) returns boolean
   language c
   immutable
   strict
   parallel safe;
 
+-- negative inner product
 create function sparsevec_negative_inner_product(
   sparsevec,
   sparsevec
@@ -498,24 +578,28 @@ create function sparsevec_negative_inner_product(
   strict
   parallel safe;
 
+-- I/O
 create function sparsevec_out(sparsevec) returns cstring
   language c
   immutable
   strict
   parallel safe;
 
+-- I/O
 create function sparsevec_recv(internal, oid, integer) returns sparsevec
   language c
   immutable
   strict
   parallel safe;
 
+-- I/O
 create function sparsevec_send(sparsevec) returns bytea
   language c
   immutable
   strict
   parallel safe;
 
+-- convert sparsevec to halfvec
 create function sparsevec_to_halfvec(
   sparsevec,
   integer,
@@ -526,36 +610,42 @@ create function sparsevec_to_halfvec(
   strict
   parallel safe;
 
+-- convert sparsevec to vector
 create function sparsevec_to_vector(sparsevec, integer, boolean) returns vector
   language c
   immutable
   strict
   parallel safe;
 
+-- I/O typmod
 create function sparsevec_typmod_in(cstring[]) returns integer
   language c
   immutable
   strict
   parallel safe;
 
+-- subvector
 create function subvector(halfvec, integer, integer) returns halfvec
   language c
   immutable
   strict
   parallel safe;
 
+-- subvector
 create function subvector(vector, integer, integer) returns vector
   language c
   immutable
   strict
   parallel safe;
 
+-- adjust vector to typmod
 create function vector(vector, integer, boolean) returns vector
   language c
   immutable
   strict
   parallel safe;
 
+-- aggregate transition function
 create function vector_accum(
   double precision[],
   vector
@@ -565,24 +655,28 @@ create function vector_accum(
   strict
   parallel safe;
 
+-- implementation of + operator
 create function vector_add(vector, vector) returns vector
   language c
   immutable
   strict
   parallel safe;
 
+-- aggregate final function
 create function vector_avg(double precision[]) returns vector
   language c
   immutable
   strict
   parallel safe;
 
+-- less-equal-greater
 create function vector_cmp(vector, vector) returns integer
   language c
   immutable
   strict
   parallel safe;
 
+-- aggregate combine function
 create function vector_combine(
   double precision[],
   double precision[]
@@ -592,48 +686,56 @@ create function vector_combine(
   strict
   parallel safe;
 
+-- implementation of || operator
 create function vector_concat(vector, vector) returns vector
   language c
   immutable
   strict
   parallel safe;
 
+-- number of dimensions
 create function vector_dims(halfvec) returns integer
   language c
   immutable
   strict
   parallel safe;
 
+-- number of dimensions
 create function vector_dims(vector) returns integer
   language c
   immutable
   strict
   parallel safe;
 
+-- implementation of = operator
 create function vector_eq(vector, vector) returns boolean
   language c
   immutable
   strict
   parallel safe;
 
+-- implementation of >= operator
 create function vector_ge(vector, vector) returns boolean
   language c
   immutable
   strict
   parallel safe;
 
+-- implementation of > operator
 create function vector_gt(vector, vector) returns boolean
   language c
   immutable
   strict
   parallel safe;
 
+-- I/O
 create function vector_in(cstring, oid, integer) returns vector
   language c
   immutable
   strict
   parallel safe;
 
+-- squared Euclidean distance
 create function vector_l2_squared_distance(
   vector,
   vector
@@ -643,30 +745,35 @@ create function vector_l2_squared_distance(
   strict
   parallel safe;
 
+-- implementation of <= operator
 create function vector_le(vector, vector) returns boolean
   language c
   immutable
   strict
   parallel safe;
 
+-- implementation of < operator
 create function vector_lt(vector, vector) returns boolean
   language c
   immutable
   strict
   parallel safe;
 
+-- implementation of * operator
 create function vector_mul(vector, vector) returns vector
   language c
   immutable
   strict
   parallel safe;
 
+-- implementation of <> operator
 create function vector_ne(vector, vector) returns boolean
   language c
   immutable
   strict
   parallel safe;
 
+-- negative inner product
 create function vector_negative_inner_product(
   vector,
   vector
@@ -676,30 +783,35 @@ create function vector_negative_inner_product(
   strict
   parallel safe;
 
+-- Euclidean norm
 create function vector_norm(vector) returns double precision
   language c
   immutable
   strict
   parallel safe;
 
+-- I/O
 create function vector_out(vector) returns cstring
   language c
   immutable
   strict
   parallel safe;
 
+-- I/O
 create function vector_recv(internal, oid, integer) returns vector
   language c
   immutable
   strict
   parallel safe;
 
+-- I/O
 create function vector_send(vector) returns bytea
   language c
   immutable
   strict
   parallel safe;
 
+-- spherical distance
 create function vector_spherical_distance(
   vector,
   vector
@@ -709,30 +821,35 @@ create function vector_spherical_distance(
   strict
   parallel safe;
 
+-- implementation of - operator
 create function vector_sub(vector, vector) returns vector
   language c
   immutable
   strict
   parallel safe;
 
+-- convert vector to float4 array
 create function vector_to_float4(vector, integer, boolean) returns real[]
   language c
   immutable
   strict
   parallel safe;
 
+-- convert vector to halfvec
 create function vector_to_halfvec(vector, integer, boolean) returns halfvec
   language c
   immutable
   strict
   parallel safe;
 
+-- convert vector to sparsevec
 create function vector_to_sparsevec(vector, integer, boolean) returns sparsevec
   language c
   immutable
   strict
   parallel safe;
 
+-- I/O typmod
 create function vector_typmod_in(cstring[]) returns integer
   language c
   immutable
@@ -757,6 +874,7 @@ create type vector (
   typmod_in = vector_typmod_in
 );
 
+-- multiply
 create operator * (
   leftarg = halfvec,
   rightarg = halfvec,
@@ -764,6 +882,7 @@ create operator * (
   commutator = *
 );
 
+-- multiply
 create operator * (
   leftarg = vector,
   rightarg = vector,
@@ -771,6 +890,7 @@ create operator * (
   commutator = *
 );
 
+-- add
 create operator + (
   leftarg = halfvec,
   rightarg = halfvec,
@@ -778,6 +898,7 @@ create operator + (
   commutator = +
 );
 
+-- add
 create operator + (
   leftarg = vector,
   rightarg = vector,
@@ -785,18 +906,21 @@ create operator + (
   commutator = +
 );
 
+-- subtract
 create operator - (
   leftarg = halfvec,
   rightarg = halfvec,
   function = halfvec_sub
 );
 
+-- subtract
 create operator - (
   leftarg = vector,
   rightarg = vector,
   function = vector_sub
 );
 
+-- less than
 create operator < (
   leftarg = halfvec,
   rightarg = halfvec,
@@ -805,6 +929,7 @@ create operator < (
   negator = >=
 );
 
+-- less than
 create operator < (
   leftarg = sparsevec,
   rightarg = sparsevec,
@@ -813,6 +938,7 @@ create operator < (
   negator = >=
 );
 
+-- less than
 create operator < (
   leftarg = vector,
   rightarg = vector,
@@ -891,6 +1017,7 @@ create operator <-> (
   commutator = <->
 );
 
+-- less than or equal
 create operator <= (
   leftarg = halfvec,
   rightarg = halfvec,
@@ -899,6 +1026,7 @@ create operator <= (
   negator = >
 );
 
+-- less than or equal
 create operator <= (
   leftarg = sparsevec,
   rightarg = sparsevec,
@@ -907,6 +1035,7 @@ create operator <= (
   negator = >
 );
 
+-- less than or equal
 create operator <= (
   leftarg = vector,
   rightarg = vector,
@@ -936,6 +1065,7 @@ create operator <=> (
   commutator = <=>
 );
 
+-- not equal
 create operator <> (
   leftarg = halfvec,
   rightarg = halfvec,
@@ -944,6 +1074,7 @@ create operator <> (
   negator = =
 );
 
+-- not equal
 create operator <> (
   leftarg = sparsevec,
   rightarg = sparsevec,
@@ -952,6 +1083,7 @@ create operator <> (
   negator = =
 );
 
+-- not equal
 create operator <> (
   leftarg = vector,
   rightarg = vector,
@@ -967,6 +1099,7 @@ create operator <~> (
   commutator = <~>
 );
 
+-- equal
 create operator = (
   leftarg = halfvec,
   rightarg = halfvec,
@@ -975,6 +1108,7 @@ create operator = (
   negator = <>
 );
 
+-- equal
 create operator = (
   leftarg = sparsevec,
   rightarg = sparsevec,
@@ -983,6 +1117,7 @@ create operator = (
   negator = <>
 );
 
+-- equal
 create operator = (
   leftarg = vector,
   rightarg = vector,
@@ -991,6 +1126,7 @@ create operator = (
   negator = <>
 );
 
+-- greater than
 create operator > (
   leftarg = halfvec,
   rightarg = halfvec,
@@ -999,6 +1135,7 @@ create operator > (
   negator = <=
 );
 
+-- greater than
 create operator > (
   leftarg = sparsevec,
   rightarg = sparsevec,
@@ -1007,6 +1144,7 @@ create operator > (
   negator = <=
 );
 
+-- greater than
 create operator > (
   leftarg = vector,
   rightarg = vector,
@@ -1015,6 +1153,7 @@ create operator > (
   negator = <=
 );
 
+-- greater than or equal
 create operator >= (
   leftarg = halfvec,
   rightarg = halfvec,
@@ -1023,6 +1162,7 @@ create operator >= (
   negator = <
 );
 
+-- greater than or equal
 create operator >= (
   leftarg = sparsevec,
   rightarg = sparsevec,
@@ -1031,6 +1171,7 @@ create operator >= (
   negator = <
 );
 
+-- greater than or equal
 create operator >= (
   leftarg = vector,
   rightarg = vector,
@@ -1039,12 +1180,14 @@ create operator >= (
   negator = <
 );
 
+-- concatenate
 create operator || (
   leftarg = halfvec,
   rightarg = halfvec,
   function = halfvec_concat
 );
 
+-- concatenate
 create operator || (
   leftarg = vector,
   rightarg = vector,
@@ -1388,6 +1531,7 @@ create operator class vector_ops
     function 1 (vector, vector) vector_cmp(vector, vector),
     storage vector;
 
+-- the average (arithmetic mean) as halfvec of all halfvec values
 create aggregate avg(halfvec) (
   sfunc = halfvec_accum,
   stype = double precision[],
@@ -1397,6 +1541,7 @@ create aggregate avg(halfvec) (
   parallel = safe
 );
 
+-- the average (arithmetic mean) as vector of all vector values
 create aggregate avg(vector) (
   sfunc = vector_accum,
   stype = double precision[],
@@ -1406,6 +1551,7 @@ create aggregate avg(vector) (
   parallel = safe
 );
 
+-- sum as halfvec across all halfvec input values
 create aggregate sum(halfvec) (
   sfunc = halfvec_add,
   stype = halfvec,
@@ -1413,6 +1559,7 @@ create aggregate sum(halfvec) (
   parallel = safe
 );
 
+-- sum as vector across all vector input values
 create aggregate sum(vector) (
   sfunc = vector_add,
   stype = vector,

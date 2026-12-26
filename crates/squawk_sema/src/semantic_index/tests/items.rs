@@ -23,10 +23,10 @@ fn item_at_range() {
         .join("\n");
     assert_snapshot!(items, @r#"
     5..6 "t" Cte(Idx::<Cte>(0))
-    20..21 "a" Column(Idx::<Column>(5727))
-    30..31 "a" Reference(Idx::<Reference>(38754))
-    33..34 "b" Reference(Idx::<Reference>(38755))
-    40..41 "t" Reference(Idx::<Reference>(38753))
+    20..21 "a" Column(Idx::<Column>(6043))
+    30..31 "a" Reference(Idx::<Reference>(38949))
+    33..34 "b" Reference(Idx::<Reference>(38950))
+    40..41 "t" Reference(Idx::<Reference>(38948))
     "#);
 
     let token = InFile::new(file, squawk_rowan::TextRange::new(33.into(), 34.into()));

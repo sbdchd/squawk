@@ -1,5 +1,5 @@
 -- squawk-ignore-file
--- pg version: 18.3
+-- pg version: 19.0
 -- update via:
 --   cargo xtask sync-builtins
 
@@ -103,7 +103,8 @@ create function gbt_bit_union(internal, internal) returns gbtreekey_var
 create function gbt_bool_compress(internal) returns internal
   language c
   immutable
-  strict;
+  strict
+  parallel safe;
 
 create function gbt_bool_consistent(
   internal,
@@ -114,27 +115,32 @@ create function gbt_bool_consistent(
 ) returns boolean
   language c
   immutable
-  strict;
+  strict
+  parallel safe;
 
 create function gbt_bool_fetch(internal) returns internal
   language c
   immutable
-  strict;
+  strict
+  parallel safe;
 
 create function gbt_bool_penalty(internal, internal, internal) returns internal
   language c
   immutable
-  strict;
+  strict
+  parallel safe;
 
 create function gbt_bool_picksplit(internal, internal) returns internal
   language c
   immutable
-  strict;
+  strict
+  parallel safe;
 
 create function gbt_bool_same(gbtreekey2, gbtreekey2, internal) returns internal
   language c
   immutable
-  strict;
+  strict
+  parallel safe;
 
 create function gbt_bool_sortsupport(internal) returns void
   language c
@@ -145,7 +151,8 @@ create function gbt_bool_sortsupport(internal) returns void
 create function gbt_bool_union(internal, internal) returns gbtreekey2
   language c
   immutable
-  strict;
+  strict
+  parallel safe;
 
 create function gbt_bpchar_compress(internal) returns internal
   language c
@@ -1884,7 +1891,7 @@ create operator class gist_cash_ops
     storage gbtreekey16;
 
 create operator class gist_cidr_ops
-  default for type cidr
+  for type cidr
   using gist
   family gist_cidr_ops as
     function 1 (cidr, cidr) gbt_inet_consistent(
@@ -1991,7 +1998,7 @@ create operator class gist_float8_ops
     storage gbtreekey16;
 
 create operator class gist_inet_ops
-  default for type inet
+  for type inet
   using gist
   family gist_inet_ops as
     function 1 (inet, inet) gbt_inet_consistent(

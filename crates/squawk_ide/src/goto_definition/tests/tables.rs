@@ -106,9 +106,9 @@ select relname$0 from pg_class;
       2 │ select relname from pg_class;
         │        ─────── 1. source
         │
-        ⸬  builtins.sql:666:3
+        ⸬  builtins.sql:677:3
         │
-    666 │   relname name not null,
+    677 │   relname name not null,
         ╰╴  ─────── 2. destination
     ");
 }

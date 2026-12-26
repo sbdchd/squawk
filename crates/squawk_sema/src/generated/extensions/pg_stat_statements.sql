@@ -1,5 +1,5 @@
 -- squawk-ignore-file
--- pg version: 18.3
+-- pg version: 19.0
 -- update via:
 --   cargo xtask sync-builtins
 
@@ -54,6 +54,8 @@ create view pg_stat_statements (
   jit_deform_time,
   parallel_workers_to_launch,
   parallel_workers_launched,
+  generic_plan_calls,
+  custom_plan_calls,
   stats_since,
   minmax_stats_since
 ) as
@@ -106,6 +108,8 @@ create view pg_stat_statements (
     null::double precision,
     null::bigint,
     null::double precision,
+    null::bigint,
+    null::bigint,
     null::bigint,
     null::bigint,
     null::timestamp with time zone,
@@ -166,6 +170,8 @@ create function pg_stat_statements(
   out jit_deform_time double precision,
   out parallel_workers_to_launch bigint,
   out parallel_workers_launched bigint,
+  out generic_plan_calls bigint,
+  out custom_plan_calls bigint,
   out stats_since timestamp with time zone,
   out minmax_stats_since timestamp with time zone
 ) returns setof record

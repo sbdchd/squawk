@@ -394,9 +394,9 @@ select round$0('1.5');
         2 │ select round('1.5');
           │        ───── 1. source
           │
-          ⸬  builtins.sql:26321:28
+          ⸬  builtins.sql:26553:28
           │
-    26321 │ create function pg_catalog.round(double precision) returns double precision
+    26553 │ create function pg_catalog.round(double precision) returns double precision
           ╰╴                           ───── 2. destination
     ");
 }
@@ -522,9 +522,9 @@ select abs$0(1::bigint);
        2 │ select abs(1::bigint);
          │        ─── 1. source
          │
-         ⸬  builtins.sql:5117:28
+         ⸬  builtins.sql:5339:28
          │
-    5117 │ create function pg_catalog.abs(bigint) returns bigint
+    5339 │ create function pg_catalog.abs(bigint) returns bigint
          ╰╴                           ─── 2. destination
     ");
 }
@@ -540,9 +540,9 @@ select round$0(1);
         2 │ select round(1);
           │        ───── 1. source
           │
-          ⸬  builtins.sql:26321:28
+          ⸬  builtins.sql:26553:28
           │
-    26321 │ create function pg_catalog.round(double precision) returns double precision
+    26553 │ create function pg_catalog.round(double precision) returns double precision
           ╰╴                           ───── 2. destination
     ");
 }
@@ -558,9 +558,9 @@ select length$0('abc');
         2 │ select length('abc');
           │        ────── 1. source
           │
-          ⸬  builtins.sql:17296:28
+          ⸬  builtins.sql:17426:28
           │
-    17296 │ create function pg_catalog.length(text) returns integer
+    17426 │ create function pg_catalog.length(text) returns integer
           ╰╴                           ────── 2. destination
     ");
 }

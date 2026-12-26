@@ -400,9 +400,9 @@ select now$0();
         2 │ select now();
           │        ─── 1. source
           │
-          ⸬  builtins.sql:19278:28
+          ⸬  builtins.sql:19209:28
           │
-    19278 │ create function pg_catalog.now() returns timestamp with time zone
+    19209 │ create function pg_catalog.now() returns timestamp with time zone
           ╰╴                           ─── 2. destination
     ");
 }
@@ -418,9 +418,9 @@ select make_interval(days$0 => 1);
         2 │ select make_interval(days => 1);
           │                      ──── 1. source
           │
-          ⸬  builtins.sql:18090:3
+          ⸬  builtins.sql:18220:3
           │
-    18090 │   days integer default 0,
+    18220 │   days integer default 0,
           ╰╴  ──── 2. destination
     ");
 }

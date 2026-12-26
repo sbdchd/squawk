@@ -23,9 +23,9 @@ fn integer_literal() {
         1 │ select 1000;
           │        ──── 1. source
           │
-          ⸬  builtins.sql:32162:24
+          ⸬  builtins.sql:32368:24
           │
-    32162 │ create type pg_catalog.int4 (
+    32368 │ create type pg_catalog.int4 (
           ╰╴                       ──── 2. destination
     ");
 }
@@ -39,9 +39,9 @@ fn string_literal() {
         1 │ select 'hello';
           │        ─────── 1. source
           │
-          ⸬  builtins.sql:32396:24
+          ⸬  builtins.sql:32614:24
           │
-    32396 │ create type pg_catalog.text (
+    32614 │ create type pg_catalog.text (
           ╰╴                       ──── 2. destination
     ");
 }
@@ -55,9 +55,9 @@ fn coerced_string_literal() {
         1 │ select 1 + '1';
           │            ─── 1. source
           │
-          ⸬  builtins.sql:32162:24
+          ⸬  builtins.sql:32368:24
           │
-    32162 │ create type pg_catalog.int4 (
+    32368 │ create type pg_catalog.int4 (
           ╰╴                       ──── 2. destination
     ");
 }
@@ -71,9 +71,9 @@ fn coerced_left_string_literal() {
         1 │ select '1' + 1;
           │        ─── 1. source
           │
-          ⸬  builtins.sql:32162:24
+          ⸬  builtins.sql:32368:24
           │
-    32162 │ create type pg_catalog.int4 (
+    32368 │ create type pg_catalog.int4 (
           ╰╴                       ──── 2. destination
     ");
 }
@@ -87,9 +87,9 @@ fn comparison_literal() {
         1 │ select 1 = '1';
           │            ─── 1. source
           │
-          ⸬  builtins.sql:32162:24
+          ⸬  builtins.sql:32368:24
           │
-    32162 │ create type pg_catalog.int4 (
+    32368 │ create type pg_catalog.int4 (
           ╰╴                       ──── 2. destination
     ");
 }
@@ -114,9 +114,9 @@ fn abs_string_literal() {
         1 │ select abs('1');
           │            ─── 1. source
           │
-          ⸬  builtins.sql:32131:24
+          ⸬  builtins.sql:32337:24
           │
-    32131 │ create type pg_catalog.float8 (
+    32337 │ create type pg_catalog.float8 (
           ╰╴                       ────── 2. destination
     ");
 }
@@ -132,9 +132,9 @@ fn function_argument_literal() {
         3 │   return 1; select f('-1');
           │                      ──── 1. source
           │
-          ⸬  builtins.sql:32162:24
+          ⸬  builtins.sql:32368:24
           │
-    32162 │ create type pg_catalog.int4 (
+    32368 │ create type pg_catalog.int4 (
           ╰╴                       ──── 2. destination
     ");
 }
@@ -150,9 +150,9 @@ fn sql_body_literal() {
         3 │   as $$ select 1000; $$;
           │                ──── 1. source
           │
-          ⸬  builtins.sql:32162:24
+          ⸬  builtins.sql:32368:24
           │
-    32162 │ create type pg_catalog.int4 (
+    32368 │ create type pg_catalog.int4 (
           ╰╴                       ──── 2. destination
     ");
 }
@@ -166,9 +166,9 @@ fn null_literal() {
         1 │ select null;
           │        ──── 1. source
           │
-          ⸬  builtins.sql:32396:24
+          ⸬  builtins.sql:32614:24
           │
-    32396 │ create type pg_catalog.text (
+    32614 │ create type pg_catalog.text (
           ╰╴                       ──── 2. destination
     ");
 }
@@ -199,9 +199,9 @@ fn case_literal() {
         1 │ select case when true then '1' else 1 end;
           │                            ─── 1. source
           │
-          ⸬  builtins.sql:32162:24
+          ⸬  builtins.sql:32368:24
           │
-    32162 │ create type pg_catalog.int4 (
+    32368 │ create type pg_catalog.int4 (
           ╰╴                       ──── 2. destination
     ");
 }
@@ -215,9 +215,9 @@ fn coalesce_literal() {
         1 │ select coalesce('1', 1);
           │                 ─── 1. source
           │
-          ⸬  builtins.sql:32162:24
+          ⸬  builtins.sql:32368:24
           │
-    32162 │ create type pg_catalog.int4 (
+    32368 │ create type pg_catalog.int4 (
           ╰╴                       ──── 2. destination
     ");
 }
@@ -231,9 +231,9 @@ fn greatest_literal() {
         1 │ select greatest(1, '2');
           │                    ─── 1. source
           │
-          ⸬  builtins.sql:32162:24
+          ⸬  builtins.sql:32368:24
           │
-    32162 │ create type pg_catalog.int4 (
+    32368 │ create type pg_catalog.int4 (
           ╰╴                       ──── 2. destination
     ");
 }
@@ -247,9 +247,9 @@ fn nullif_literal() {
         1 │ select nullif(1, '1');
           │                  ─── 1. source
           │
-          ⸬  builtins.sql:32162:24
+          ⸬  builtins.sql:32368:24
           │
-    32162 │ create type pg_catalog.int4 (
+    32368 │ create type pg_catalog.int4 (
           ╰╴                       ──── 2. destination
     ");
 }
@@ -263,9 +263,9 @@ fn in_list_literal() {
         1 │ select 1 in ('1', 2);
           │              ─── 1. source
           │
-          ⸬  builtins.sql:32162:24
+          ⸬  builtins.sql:32368:24
           │
-    32162 │ create type pg_catalog.int4 (
+    32368 │ create type pg_catalog.int4 (
           ╰╴                       ──── 2. destination
     ");
 }
@@ -279,9 +279,9 @@ fn between_literal() {
         1 │ select 1 between '0' and 2;
           │                  ─── 1. source
           │
-          ⸬  builtins.sql:32162:24
+          ⸬  builtins.sql:32368:24
           │
-    32162 │ create type pg_catalog.int4 (
+    32368 │ create type pg_catalog.int4 (
           ╰╴                       ──── 2. destination
     ");
 }
@@ -295,9 +295,9 @@ fn any_literal() {
         1 │ select 1 = any('{1}');
           │                ───── 1. source
           │
-          ⸬  builtins.sql:32162:24
+          ⸬  builtins.sql:32368:24
           │
-    32162 │ create type pg_catalog.int4 (
+    32368 │ create type pg_catalog.int4 (
           ╰╴                       ──── 2. destination
     ");
 }
@@ -311,9 +311,9 @@ fn array_literal() {
         1 │ select array['1', 2];
           │              ─── 1. source
           │
-          ⸬  builtins.sql:32162:24
+          ⸬  builtins.sql:32368:24
           │
-    32162 │ create type pg_catalog.int4 (
+    32368 │ create type pg_catalog.int4 (
           ╰╴                       ──── 2. destination
     ");
 }
@@ -327,9 +327,9 @@ fn union_left_literal() {
         1 │ select '1' union select 1;
           │        ─── 1. source
           │
-          ⸬  builtins.sql:32162:24
+          ⸬  builtins.sql:32368:24
           │
-    32162 │ create type pg_catalog.int4 (
+    32368 │ create type pg_catalog.int4 (
           ╰╴                       ──── 2. destination
     ");
 }
@@ -343,9 +343,9 @@ fn union_right_literal() {
         1 │ select 1 union select '2';
           │                       ─── 1. source
           │
-          ⸬  builtins.sql:32162:24
+          ⸬  builtins.sql:32368:24
           │
-    32162 │ create type pg_catalog.int4 (
+    32368 │ create type pg_catalog.int4 (
           ╰╴                       ──── 2. destination
     ");
 }
@@ -359,9 +359,9 @@ fn values_literal() {
         1 │ select * from (values (1), ('2')) v (a);
           │                             ─── 1. source
           │
-          ⸬  builtins.sql:32162:24
+          ⸬  builtins.sql:32368:24
           │
-    32162 │ create type pg_catalog.int4 (
+    32368 │ create type pg_catalog.int4 (
           ╰╴                       ──── 2. destination
     ");
 }
@@ -375,9 +375,9 @@ fn limit_literal() {
         1 │ create table t (a int); select * from t limit '1';
           │                                               ─── 1. source
           │
-          ⸬  builtins.sql:32168:24
+          ⸬  builtins.sql:32374:24
           │
-    32168 │ create type pg_catalog.int8 (
+    32374 │ create type pg_catalog.int8 (
           ╰╴                       ──── 2. destination
     ");
 }
@@ -465,9 +465,9 @@ select a$0 from t;
         3 │ select a from t;
           │        ─ 1. source
           │
-          ⸬  builtins.sql:32162:24
+          ⸬  builtins.sql:32368:24
           │
-    32162 │ create type pg_catalog.int4 (
+    32368 │ create type pg_catalog.int4 (
           ╰╴                       ──── 2. destination
     ");
 }
@@ -664,9 +664,9 @@ select a$0 from t;
         3 │ select a from t;
           │        ─ 1. source
           │
-          ⸬  builtins.sql:32396:24
+          ⸬  builtins.sql:32614:24
           │
-    32396 │ create type pg_catalog.text (
+    32614 │ create type pg_catalog.text (
           ╰╴                       ──── 2. destination
     ");
 }
@@ -910,9 +910,9 @@ create function f(x$0 int) returns int language sql return x;
         2 │ create function f(x int) returns int language sql return x;
           │                   ─ 1. source
           │
-          ⸬  builtins.sql:32162:24
+          ⸬  builtins.sql:32368:24
           │
-    32162 │ create type pg_catalog.int4 (
+    32368 │ create type pg_catalog.int4 (
           ╰╴                       ──── 2. destination
     ");
 }
@@ -1124,9 +1124,9 @@ select is_cycle$0 from t;
         4 │ select is_cycle from t;
           │        ──────── 1. source
           │
-          ⸬  builtins.sql:32057:24
+          ⸬  builtins.sql:32263:24
           │
-    32057 │ create type pg_catalog.bool (
+    32263 │ create type pg_catalog.bool (
           ╰╴                       ──── 2. destination
     ");
 }
@@ -1144,9 +1144,9 @@ select ord$0 from t;
         4 │ select ord from t;
           │        ─── 1. source
           │
-          ⸬  builtins.sql:32313:24
+          ⸬  builtins.sql:32525:24
           │
-    32313 │ create type pg_catalog.record (
+    32525 │ create type pg_catalog.record (
           ╰╴                       ────── 2. destination
     ");
 }
@@ -1213,9 +1213,9 @@ select ordinality$0 from unnest(array[1, 2]) with ordinality;
         2 │ select ordinality from unnest(array[1, 2]) with ordinality;
           │        ────────── 1. source
           │
-          ⸬  builtins.sql:32168:24
+          ⸬  builtins.sql:32374:24
           │
-    32168 │ create type pg_catalog.int8 (
+    32374 │ create type pg_catalog.int8 (
           ╰╴                       ──── 2. destination
     ");
 }
@@ -1249,9 +1249,9 @@ select x$0 from unnest(array[1, 2]) with ordinality as u(x, o);
         2 │ select x from unnest(array[1, 2]) with ordinality as u(x, o);
           │        ─ 1. source
           │
-          ⸬  builtins.sql:32162:24
+          ⸬  builtins.sql:32368:24
           │
-    32162 │ create type pg_catalog.int4 (
+    32368 │ create type pg_catalog.int4 (
           ╰╴                       ──── 2. destination
     ");
 }
@@ -1286,9 +1286,9 @@ select ts$0 from t;
         3 │ select ts from t;
           │        ── 1. source
           │
-          ⸬  builtins.sql:32425:24
+          ⸬  builtins.sql:32643:24
           │
-    32425 │ create type pg_catalog.timestamptz (
+    32643 │ create type pg_catalog.timestamptz (
           ╰╴                       ─────────── 2. destination
     ");
 }
@@ -1305,9 +1305,9 @@ select ts$0 from t;
         3 │ select ts from t;
           │        ── 1. source
           │
-          ⸬  builtins.sql:32425:24
+          ⸬  builtins.sql:32643:24
           │
-    32425 │ create type pg_catalog.timestamptz (
+    32643 │ create type pg_catalog.timestamptz (
           ╰╴                       ─────────── 2. destination
     ");
 }
@@ -1324,9 +1324,9 @@ select c$0 from t;
         3 │ select c from t;
           │        ─ 1. source
           │
-          ⸬  builtins.sql:32396:24
+          ⸬  builtins.sql:32614:24
           │
-    32396 │ create type pg_catalog.text (
+    32614 │ create type pg_catalog.text (
           ╰╴                       ──── 2. destination
     ");
 }
@@ -1343,9 +1343,9 @@ select y$0 from t;
         3 │ select y from t;
           │        ─ 1. source
           │
-          ⸬  builtins.sql:32228:24
+          ⸬  builtins.sql:32434:24
           │
-    32228 │ create type pg_catalog.numeric (
+    32434 │ create type pg_catalog.numeric (
           ╰╴                       ─────── 2. destination
     ");
 }
@@ -1362,9 +1362,9 @@ select n$0 from t;
         3 │ select n from t;
           │        ─ 1. source
           │
-          ⸬  builtins.sql:32057:24
+          ⸬  builtins.sql:32263:24
           │
-    32057 │ create type pg_catalog.bool (
+    32263 │ create type pg_catalog.bool (
           ╰╴                       ──── 2. destination
     ");
 }
@@ -1381,9 +1381,9 @@ select o$0 from t;
         3 │ select o from t;
           │        ─ 1. source
           │
-          ⸬  builtins.sql:32057:24
+          ⸬  builtins.sql:32263:24
           │
-    32057 │ create type pg_catalog.bool (
+    32263 │ create type pg_catalog.bool (
           ╰╴                       ──── 2. destination
     ");
 }
@@ -1400,9 +1400,9 @@ select p$0 from t;
         3 │ select p from t;
           │        ─ 1. source
           │
-          ⸬  builtins.sql:32162:24
+          ⸬  builtins.sql:32368:24
           │
-    32162 │ create type pg_catalog.int4 (
+    32368 │ create type pg_catalog.int4 (
           ╰╴                       ──── 2. destination
     ");
 }
@@ -1419,9 +1419,9 @@ select e$0 from t;
         3 │ select e from t;
           │        ─ 1. source
           │
-          ⸬  builtins.sql:32057:24
+          ⸬  builtins.sql:32263:24
           │
-    32057 │ create type pg_catalog.bool (
+    32263 │ create type pg_catalog.bool (
           ╰╴                       ──── 2. destination
     ");
 }
@@ -1459,9 +1459,9 @@ select * from graph_table(g match (a) columns (a.n$0));
         4 │ select * from graph_table(g match (a) columns (a.n));
           │                                                  ─ 1. source
           │
-          ⸬  builtins.sql:32396:24
+          ⸬  builtins.sql:32614:24
           │
-    32396 │ create type pg_catalog.text (
+    32614 │ create type pg_catalog.text (
           ╰╴                       ──── 2. destination
     ");
 }
@@ -1480,9 +1480,9 @@ select f$0();
         5 │ select f();
           │        ─ 1. source
           │
-          ⸬  builtins.sql:32162:24
+          ⸬  builtins.sql:32368:24
           │
-    32162 │ create type pg_catalog.int4 (
+    32368 │ create type pg_catalog.int4 (
           ╰╴                       ──── 2. destination
     ");
 }
@@ -1496,9 +1496,9 @@ fn builtin_function_call() {
         1 │ select now();
           │        ─── 1. source
           │
-          ⸬  builtins.sql:32425:24
+          ⸬  builtins.sql:32643:24
           │
-    32425 │ create type pg_catalog.timestamptz (
+    32643 │ create type pg_catalog.timestamptz (
           ╰╴                       ─────────── 2. destination
     ");
 }
@@ -1512,9 +1512,9 @@ fn polymorphic_function_call() {
         1 │ select array_append(array[1], 2);
           │        ──────────── 1. source
           │
-          ⸬  builtins.sql:32162:24
+          ⸬  builtins.sql:32368:24
           │
-    32162 │ create type pg_catalog.int4 (
+    32368 │ create type pg_catalog.int4 (
           ╰╴                       ──── 2. destination
     ");
 }
@@ -1528,9 +1528,9 @@ fn operator() {
         1 │ select 1 + 2;
           │          ─ 1. source
           │
-          ⸬  builtins.sql:32162:24
+          ⸬  builtins.sql:32368:24
           │
-    32162 │ create type pg_catalog.int4 (
+    32368 │ create type pg_catalog.int4 (
           ╰╴                       ──── 2. destination
     ");
 }
@@ -1550,9 +1550,9 @@ select 1 ===$0 2;
         6 │ select 1 === 2;
           │          ─── 1. source
           │
-          ⸬  builtins.sql:32396:24
+          ⸬  builtins.sql:32614:24
           │
-    32396 │ create type pg_catalog.text (
+    32614 │ create type pg_catalog.text (
           ╰╴                       ──── 2. destination
     ");
 }
@@ -1566,9 +1566,9 @@ fn polymorphic_operator() {
         1 │ select array[1] || 2;
           │                 ── 1. source
           │
-          ⸬  builtins.sql:32162:24
+          ⸬  builtins.sql:32368:24
           │
-    32162 │ create type pg_catalog.int4 (
+    32368 │ create type pg_catalog.int4 (
           ╰╴                       ──── 2. destination
     ");
 }
@@ -1602,9 +1602,9 @@ fn polymorphic_from_function() {
         1 │ select * from unnest(array[1, 2]);
           │               ────── 1. source
           │
-          ⸬  builtins.sql:32162:24
+          ⸬  builtins.sql:32368:24
           │
-    32162 │ create type pg_catalog.int4 (
+    32368 │ create type pg_catalog.int4 (
           ╰╴                       ──── 2. destination
     ");
 }

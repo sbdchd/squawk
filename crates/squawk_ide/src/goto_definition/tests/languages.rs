@@ -15,9 +15,9 @@ create function f() returns int
        3 │   language sql
          │            ─── 1. source
          │
-         ⸬  builtins.sql:4939:17
+         ⸬  builtins.sql:5161:17
          │
-    4939 │ create language sql;
+    5161 │ create language sql;
          ╰╴                ─── 2. destination
     ");
 }
@@ -35,9 +35,9 @@ create function f() returns int
         3 │   language plpgsql
           │            ─────── 1. source
           │
-          ⸬  builtins.sql:31967:3
+          ⸬  builtins.sql:32173:3
           │
-    31967 │   plpgsql
+    32173 │   plpgsql
           ╰╴  ─────── 2. destination
     ");
 }
