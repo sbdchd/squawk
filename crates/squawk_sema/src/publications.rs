@@ -1,5 +1,5 @@
 use rustc_hash::FxHashMap;
-use smallvec::SmallVec;
+use smallvec::{SmallVec, smallvec};
 use squawk_syntax::ast::{self, NameLike};
 
 use crate::interner::Name;
@@ -7,10 +7,125 @@ use crate::ir::{PublicationId, TableId};
 use crate::lower::attribute_bool;
 use crate::sema_error::PublishedAction;
 
-#[derive(Clone, Default)]
+#[derive(Default)]
 pub(crate) struct Publications {
     pub(crate) states: FxHashMap<PublicationId, PublicationState>,
     pub(crate) tables: Vec<PublicationEntry>,
+}
+
+pub(crate) enum PublicationUndo {
+    State {
+        publication: PublicationId,
+        previous: Option<PublicationState>,
+    },
+    TablesAdded {
+        len: usize,
+    },
+    TablesRemoved {
+        indices: SmallVec<[usize; 4]>,
+        entries: Vec<PublicationEntry>,
+    },
+    Renamed {
+        from: PublicationId,
+        to: PublicationId,
+    },
+}
+
+impl Publications {
+    pub(crate) fn insert_state(
+        &mut self,
+        publication: PublicationId,
+        state: PublicationState,
+    ) -> PublicationUndo {
+        let previous = self.states.insert(publication, state);
+        PublicationUndo::State {
+            publication,
+            previous,
+        }
+    }
+
+    pub(crate) fn update_state(
+        &mut self,
+        publication: PublicationId,
+        update: impl FnOnce(&mut PublicationState),
+    ) -> Option<PublicationUndo> {
+        let state = self.states.get_mut(&publication)?;
+        let previous = state.clone();
+        update(state);
+        Some(PublicationUndo::State {
+            publication,
+            previous: Some(previous),
+        })
+    }
+
+    pub(crate) fn add_tables(
+        &mut self,
+        entries: impl IntoIterator<Item = PublicationEntry>,
+    ) -> PublicationUndo {
+        let len = self.tables.len();
+        self.tables.extend(entries);
+        PublicationUndo::TablesAdded { len }
+    }
+
+    pub(crate) fn remove_tables(
+        &mut self,
+        mut remove: impl FnMut(&PublicationEntry) -> bool,
+    ) -> PublicationUndo {
+        let mut index = 0;
+        let mut indices = smallvec![];
+        let entries = self
+            .tables
+            .extract_if(.., |entry| {
+                let removed = remove(entry);
+                if removed {
+                    indices.push(index);
+                }
+                index += 1;
+                removed
+            })
+            .collect();
+        PublicationUndo::TablesRemoved { indices, entries }
+    }
+
+    pub(crate) fn rename(&mut self, from: PublicationId, to: PublicationId) -> PublicationUndo {
+        self.move_publication(from, to);
+        PublicationUndo::Renamed { from, to }
+    }
+
+    pub(crate) fn undo(&mut self, undo: PublicationUndo) {
+        match undo {
+            PublicationUndo::State {
+                publication,
+                previous: Some(previous),
+            } => {
+                self.states.insert(publication, previous);
+            }
+            PublicationUndo::State {
+                publication,
+                previous: None,
+            } => {
+                self.states.remove(&publication);
+            }
+            PublicationUndo::TablesAdded { len } => self.tables.truncate(len),
+            PublicationUndo::TablesRemoved { indices, entries } => {
+                for (index, entry) in indices.into_iter().zip(entries) {
+                    self.tables.insert(index, entry);
+                }
+            }
+            PublicationUndo::Renamed { from, to } => self.move_publication(to, from),
+        }
+    }
+
+    fn move_publication(&mut self, from: PublicationId, to: PublicationId) {
+        if let Some(state) = self.states.remove(&from) {
+            self.states.insert(to, state);
+        }
+        for entry in &mut self.tables {
+            if entry.publication == from {
+                entry.publication = to;
+            }
+        }
+    }
 }
 
 #[derive(Clone, Copy, PartialEq, Eq)]

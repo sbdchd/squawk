@@ -685,3 +685,40 @@ update t set a = 1;
        ╰ help: add a primary key, or set one with `alter table ... replica identity`
     ");
 }
+
+#[test]
+fn publication_alter_rolls_back() {
+    assert_snapshot!(check("
+create table t (a int);
+create table u (a int);
+create publication p for table t;
+create publication q for table u with (publish = 'insert');
+
+begin;
+alter publication p drop table t;
+alter publication q set (publish = 'update');
+alter publication q rename to q2;
+rollback;
+update t set a = 1;
+update u set a = 1;
+
+begin;
+alter publication p set table u;
+rollback;
+update t set a = 1;
+drop publication q;
+"), @"
+    error: cannot update table `t` because it has no replica identity and publication `p` publishes updates
+       ╭▸ 
+    12 │ update t set a = 1;
+       │        ━
+       │
+       ╰ help: add a primary key, or set one with `alter table ... replica identity`
+    error: cannot update table `t` because it has no replica identity and publication `p` publishes updates
+       ╭▸ 
+    18 │ update t set a = 1;
+       │        ━
+       │
+       ╰ help: add a primary key, or set one with `alter table ... replica identity`
+    ");
+}

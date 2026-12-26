@@ -565,3 +565,38 @@ drop user mapping for public server t;
        ╰╴                       ━
     ");
 }
+
+#[test]
+fn user_mapping_rollback() {
+    assert_snapshot!(check("
+create role r;
+create role r2;
+create foreign data wrapper w;
+create server s foreign data wrapper w;
+create user mapping for r server s;
+
+begin;
+drop user mapping for r server s;
+rollback;
+
+begin;
+create user mapping for r2 server s;
+rollback;
+
+alter user mapping for r
+  server s
+  options (
+    add user 'x'
+  );
+alter user mapping for r2
+  server s
+  options (
+    add user 'x'
+  );
+"), @"
+    error: user mapping for `r2` does not exist for server `s`
+       ╭▸ 
+    21 │ alter user mapping for r2
+       ╰╴                       ━━
+    ");
+}

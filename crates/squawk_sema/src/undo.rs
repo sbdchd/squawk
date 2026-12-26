@@ -18,7 +18,7 @@ use crate::ir::{
     TypeId, UserMapping,
 };
 use crate::partition_bound::PartitionKey;
-use crate::publications::Publications;
+use crate::publications::PublicationUndo;
 
 pub(crate) struct OpenTransaction {
     pub(crate) id: Option<TransactionId>,
@@ -233,8 +233,9 @@ pub(crate) enum Undo {
         table: TableId,
         identity: Option<ReplicaIdentity>,
     },
-    Publications(Box<Publications>),
-    UserMappings(Vec<UserMapping>),
+    Publication(PublicationUndo),
+    AddUserMapping(UserMapping),
+    RemoveUserMapping(UserMapping),
     WrapperHandler {
         wrapper: ForeignDataWrapperId,
         previous: Option<bool>,

@@ -176,6 +176,22 @@ impl DependencyGraph {
         true
     }
 
+    pub(crate) fn remove_dependencies_of(&mut self, dependent: Object) {
+        let by_referenced = &mut self.by_referenced;
+        self.edges.retain(|edge| {
+            if edge.dependent != dependent {
+                return true;
+            }
+            if let Entry::Occupied(mut entry) = by_referenced.entry(edge.referenced) {
+                entry.get_mut().retain(|existing| *existing != dependent);
+                if entry.get().is_empty() {
+                    entry.remove();
+                }
+            }
+            false
+        });
+    }
+
     pub(crate) fn add_move(&mut self, from: Object, to: Object) {
         debug_assert!(from < to);
         self.moved_from.entry(to).or_default().push(from);

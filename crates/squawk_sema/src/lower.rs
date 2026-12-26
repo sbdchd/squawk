@@ -28,6 +28,7 @@ use crate::expr_context::{ConditionKind, ExprContext};
 use crate::extensions::{BundledExtension, required_extensions};
 use crate::file::{FileId, InFile, InIrFile, IrFileId, IrFileRange};
 use crate::generated::non_unique_index_access_methods::NON_UNIQUE_INDEX_ACCESS_METHODS;
+use crate::index_key_classes::IndexKeyClasses;
 use crate::inheritance_graph::{Inheritance, InheritanceGraph, InheritanceKind};
 use crate::interner::Name;
 use crate::ir::{ArrayOwner, RowType, SubscriptResults};
@@ -38,8 +39,8 @@ use crate::partition_bound::{
     partition_bounds_overlap, range_value, range_values,
 };
 use crate::publications::{
-    PublicationEntry, PublicationOptions, PublicationState, PublicationTarget, Publications,
-    PublishedActions,
+    PublicationEntry, PublicationOptions, PublicationState, PublicationTarget, PublicationUndo,
+    Publications, PublishedActions,
 };
 use crate::qualified_index::{Qualified, QualifiedIndex};
 use crate::query_scopes::{QueryContexts, QueryDepth, QueryScope, QueryScopes, ScopeMerge};
@@ -258,7 +259,7 @@ impl Lowerer {
             insert_values: vec![],
             partition_bounds: FxHashMap::default(),
             partition_key_types: FxHashMap::default(),
-            index_key_classes: FxHashMap::default(),
+            index_key_classes: IndexKeyClasses::default(),
             whole_row_checks: FxHashSet::default(),
             whole_row_indexes: FxHashSet::default(),
             domain_defaults: FxHashSet::default(),
@@ -731,7 +732,7 @@ pub(crate) struct Lowerer {
     insert_values: Vec<InsertValue>,
     partition_bounds: FxHashMap<TableId, PartitionBound>,
     partition_key_types: FxHashMap<TableId, SmallVec<[BoundKeyType; 2]>>,
-    index_key_classes: FxHashMap<IndexId, SmallVec<[Option<OperatorClassId>; 2]>>,
+    index_key_classes: IndexKeyClasses,
     whole_row_checks: FxHashSet<ConstraintId>,
     whole_row_indexes: FxHashSet<IndexId>,
     domain_defaults: FxHashSet<TypeId>,
@@ -4440,8 +4441,11 @@ impl Lowerer {
                         self.unpopulated_views.insert(view);
                     }
                 }
-                Undo::Publications(publications) => self.publications = *publications,
-                Undo::UserMappings(user_mappings) => self.user_mappings = user_mappings,
+                Undo::Publication(undo) => self.publications.undo(undo),
+                Undo::AddUserMapping(mapping) => {
+                    self.user_mappings.retain(|existing| *existing != mapping);
+                }
+                Undo::RemoveUserMapping(mapping) => self.user_mappings.push(mapping),
                 Undo::WrapperHandler { wrapper, previous } => match previous {
                     Some(previous) => {
                         self.wrapper_handlers.insert(wrapper, previous);
@@ -5971,9 +5975,7 @@ impl Lowerer {
             ptr,
             name_ptr,
         });
-        if let Some(classes) = self.index_key_classes.get(&source).cloned() {
-            self.index_key_classes.insert(index, classes);
-        }
+        self.index_key_classes.share(source, index);
         if let Some(kind) = kind {
             self.index.constraints.alloc(Constraint {
                 kind,
@@ -7897,8 +7899,8 @@ impl Lowerer {
             return;
         };
         if !self.user_mappings.contains(&mapping) {
-            self.save_user_mappings();
             self.user_mappings.push(mapping);
+            self.txn.on_rollback(Undo::AddUserMapping(mapping));
         } else if create_user_mapping.if_not_exists().is_none()
             && let Some(role) = create_user_mapping.user_mapping_role()
         {
@@ -7941,8 +7943,8 @@ impl Lowerer {
             return;
         };
         if self.user_mappings.contains(&mapping) {
-            self.save_user_mappings();
             self.user_mappings.retain(|existing| *existing != mapping);
+            self.txn.on_rollback(Undo::RemoveUserMapping(mapping));
         } else if drop_user_mapping.if_exists().is_none()
             && let Some(role) = drop_user_mapping.user_mapping_role()
         {
@@ -9904,22 +9906,11 @@ impl Lowerer {
         .find(|id| self.index.text_search[*id].kind == kind)
     }
 
-    fn save_user_mappings(&mut self) {
-        if self.txn.is_open() {
-            self.txn
-                .on_rollback(Undo::UserMappings(self.user_mappings.clone()));
-        }
-    }
-
-    fn save_publications(&mut self) {
-        if self.txn.is_open() {
-            let publications = Box::new(self.publications.clone());
-            self.txn.on_rollback(Undo::Publications(publications));
-        }
+    fn on_publication_rollback(&mut self, undo: PublicationUndo) {
+        self.txn.on_rollback(Undo::Publication(undo));
     }
 
     fn lower_create_publication(&mut self, create_publication: &ast::CreatePublication) {
-        self.save_publications();
         let refs = self.index.references.next_idx();
         let mut state = PublicationState {
             all_tables: false,
@@ -9951,7 +9942,8 @@ impl Lowerer {
         }
         if let Some(publication) = create_publication.publication() {
             let id = self.alloc_publication(create_publication.syntax(), &publication);
-            self.publications.states.insert(id, state);
+            let undo = self.publications.insert_state(id, state);
+            self.on_publication_rollback(undo);
             self.add_publication_tables(id, members);
             for reference in self.index.references.range_from(refs) {
                 if let Resolution::Column { column, .. } =
@@ -9964,7 +9956,6 @@ impl Lowerer {
     }
 
     fn lower_alter_publication(&mut self, alter_publication: &ast::AlterPublication) {
-        self.save_publications();
         let publication = alter_publication
             .publication_ref()
             .and_then(|publication| self.lower_publication_ref(&publication, IfMissing::Error));
@@ -10012,19 +10003,21 @@ impl Lowerer {
                 }
                 let members = self.lower_publication_objects(drop.publication_objects(), true);
                 if let Some(publication) = publication {
-                    self.publications.tables.retain(|entry| {
-                        entry.publication != publication
-                            || !members.iter().any(|member| member.target == entry.target)
+                    let undo = self.publications.remove_tables(|entry| {
+                        entry.publication == publication
+                            && members.iter().any(|member| member.target == entry.target)
                     });
+                    self.on_publication_rollback(undo);
                 }
             }
             Some(ast::AlterPublicationAction::SetPublicationObjects(set)) => {
                 let via_root = self.publication_via_root(publication);
                 let members = self.lower_publication_objects(set.publication_objects(), via_root);
                 if let Some(publication) = publication {
-                    self.publications
-                        .tables
-                        .retain(|member| member.publication != publication);
+                    let undo = self
+                        .publications
+                        .remove_tables(|member| member.publication == publication);
+                    self.on_publication_rollback(undo);
                     self.add_publication_tables(publication, members);
                 }
             }
@@ -10049,10 +10042,12 @@ impl Lowerer {
                 }
                 let all = self.lower_all_publication_objects(set_all.all_publication_objects());
                 if let Some(publication) = publication
-                    && let Some(state) = self.publications.states.get_mut(&publication)
+                    && let Some(undo) = self.publications.update_state(publication, |state| {
+                        state.all_tables = all.tables;
+                        state.except = all.except;
+                    })
                 {
-                    state.all_tables = all.tables;
-                    state.except = all.except;
+                    self.on_publication_rollback(undo);
                 }
             }
             Some(ast::AlterPublicationAction::PublicationRenameTo(rename)) => {
@@ -10070,14 +10065,8 @@ impl Lowerer {
                     }
                     self.drop_publication(publication);
                     let id = self.alloc_publication(alter_publication.syntax(), &new_publication);
-                    if let Some(state) = self.publications.states.get(&publication).cloned() {
-                        self.publications.states.insert(id, state);
-                    }
-                    for member in &mut self.publications.tables {
-                        if member.publication == publication {
-                            member.publication = id;
-                        }
-                    }
+                    let undo = self.publications.rename(publication, id);
+                    self.on_publication_rollback(undo);
                     self.copy_comment(Item::Publication(publication), Item::Publication(id));
                 }
             }
@@ -10100,8 +10089,11 @@ impl Lowerer {
                         self.push_error(list.syntax(), error);
                         return;
                     }
-                    if let Some(state) = self.publications.states.get_mut(&publication) {
-                        state.set_options(options);
+                    if let Some(undo) = self
+                        .publications
+                        .update_state(publication, |state| state.set_options(options))
+                    {
+                        self.on_publication_rollback(undo);
                     }
                 }
             }
@@ -10123,15 +10115,16 @@ impl Lowerer {
         publication: PublicationId,
         members: SmallVec<[PublicationMember; 2]>,
     ) {
-        self.publications
-            .tables
-            .extend(members.into_iter().map(|member| PublicationEntry {
+        let undo = self
+            .publications
+            .add_tables(members.into_iter().map(|member| PublicationEntry {
                 publication,
                 target: member.target,
                 filter_columns: member.filter_columns,
                 filtered: member.filtered,
                 columns: member.columns,
             }));
+        self.on_publication_rollback(undo);
     }
 
     fn uncovered_replica_identity_column(&self, table: TableId, columns: &[Name]) -> Option<Name> {
@@ -18351,14 +18344,8 @@ impl Lowerer {
 
     fn clear_domain_default(&mut self, domain: TypeId) {
         self.domain_defaults.remove(&domain);
-        let referenced: SmallVec<[Object; 4]> = self
-            .dependencies
-            .referenced_by(Object::DomainDefault(domain))
-            .collect();
-        for object in referenced {
-            self.dependencies
-                .remove_dependency(Object::DomainDefault(domain), object);
-        }
+        self.dependencies
+            .remove_dependencies_of(Object::DomainDefault(domain));
     }
 
     fn lower_domain_constraint(&mut self, domain: Option<TypeId>, constraint: &ast::Constraint) {
@@ -31947,7 +31934,7 @@ impl Lowerer {
                     {
                         return None;
                     }
-                    let classes = self.index_key_classes.get(&id)?;
+                    let classes = self.index_key_classes.get(id)?;
                     Some((id, classes))
                 })
         else {
