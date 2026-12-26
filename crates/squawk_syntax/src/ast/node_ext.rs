@@ -511,7 +511,11 @@ impl ast::Expr {
             lengths.push(len);
             expr = array.exprs().next()?;
         }
-        (!lengths.is_empty()).then_some(lengths)
+        if lengths.is_empty() {
+            None
+        } else {
+            Some(lengths)
+        }
     }
 
     pub fn row_width(&self) -> Option<usize> {

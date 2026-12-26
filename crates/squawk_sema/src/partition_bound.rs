@@ -70,23 +70,23 @@ pub(crate) fn range_values(
 ) -> Option<SmallVec<[RangeValue; 2]>> {
     let mut values = SmallVec::with_capacity(key_types.len());
     let mut key_types = key_types.iter();
+    let mut unbounded = None;
     for expr in exprs {
         let value = match key_types.next()? {
             BoundKeyType::Int => range_value(&expr)?,
             BoundKeyType::Date => date_range_value(&expr)?,
             BoundKeyType::Bool | BoundKeyType::Text | BoundKeyType::Enum => return None,
         };
+        if let Some(unbounded) = unbounded {
+            if value != unbounded {
+                return None;
+            }
+        } else if !matches!(value, RangeValue::Int(_)) {
+            unbounded = Some(value);
+        }
         values.push(value);
     }
     if key_types.next().is_some() {
-        return None;
-    }
-    let mut unbounded = values
-        .iter()
-        .skip_while(|value| matches!(value, RangeValue::Int(_)));
-    if let Some(first) = unbounded.next()
-        && unbounded.any(|value| value != first)
-    {
         return None;
     }
     Some(values)

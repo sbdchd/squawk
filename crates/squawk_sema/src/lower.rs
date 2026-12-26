@@ -18311,20 +18311,18 @@ impl Lowerer {
         }
         let inner =
             |ty: Ty, in_container: bool| self.type_uses(ty, target, in_container, depth + 1);
-        let columns_use = |columns: Option<Columns>| {
-            columns.is_some_and(|columns| {
-                columns
-                    .range
-                    .iter()
-                    .filter_map(|column| self.index.columns[column].ty)
-                    .any(|ty| inner(ty, true))
-            })
+        let columns_use = |columns: Columns| {
+            columns
+                .range
+                .iter()
+                .filter_map(|column| self.index.columns[column].ty)
+                .any(|ty| inner(ty, true))
         };
         match ty {
             Ty::Array(ElementTy::Type(element)) => inner(Ty::Type(element), true),
             Ty::Array(ElementTy::Table(element)) => inner(Ty::Table(element), true),
             Ty::Array(ElementTy::Cte(_)) | Ty::Cte(_) => false,
-            Ty::Table(table) => columns_use(Some(self.index.tables[table].columns)),
+            Ty::Table(table) => columns_use(self.index.tables[table].columns),
             Ty::Type(id) => {
                 let Type {
                     kind,
@@ -18336,7 +18334,7 @@ impl Lowerer {
                 match kind {
                     TypeKind::Domain => base.is_some_and(|base| inner(base, in_container)),
                     TypeKind::Range => subtype.is_some_and(|subtype| inner(subtype, true)),
-                    TypeKind::Type => columns_use(columns),
+                    TypeKind::Type => columns.is_some_and(columns_use),
                     TypeKind::Shell | TypeKind::Enum | TypeKind::Multirange => false,
                 }
             }
@@ -19268,18 +19266,14 @@ impl Lowerer {
                 | ast::FuncOption::WindowFuncOption(_) => None,
             })
         });
-        match (language, body) {
-            (None, None) => {
-                self.push_error(path.syntax(), SemaError::MissingLanguage { kind });
-            }
-            (Some(language), Some(_))
-                if language
-                    .language_name()
-                    .is_some_and(|name| !name.name.eq_ignore_ascii_case("sql")) =>
-            {
-                self.push_error(language.syntax(), SemaError::InlineBodyLanguage);
-            }
-            (Some(_), _) | (None, Some(_)) => {}
+        if language.is_none() && body.is_none() {
+            self.push_error(path.syntax(), SemaError::MissingLanguage { kind });
+        } else if let Some(language) = language
+            && body.is_some()
+            && let Some(name) = language.language_name()
+            && !name.name.eq_ignore_ascii_case("sql")
+        {
+            self.push_error(language.syntax(), SemaError::InlineBodyLanguage);
         }
     }
 
@@ -21062,20 +21056,20 @@ impl Lowerer {
     }
 
     fn rewrites_into_multiple_queries(&self, table: TableId, event: RuleEvent) -> bool {
-        let mut kept = true;
-        let mut actions = 0;
+        let mut original_kept = true;
+        let mut queries = 0;
         for id in self.active_rules(table, event) {
             if self.index.rules[id].behavior.mode == RuleMode::Instead {
-                kept = false;
+                original_kept = false;
             }
             if let Some(details) = self.rule_details.get(&id) {
-                actions += details.actions;
-            }
-            if actions > 1 {
-                return true;
+                queries += details.actions;
             }
         }
-        actions + usize::from(kept) > 1
+        if original_kept {
+            queries += 1;
+        }
+        queries > 1
     }
 
     fn unsupported_rule_in_with(&self, table: TableId, event: RuleEvent) -> Option<SemaError> {
@@ -21097,16 +21091,21 @@ impl Lowerer {
     }
 
     fn instead_rules_drop_returning(&self, table: TableId, event: RuleEvent) -> bool {
-        let mut instead = self
-            .active_rules(table, event)
-            .filter(|id| self.index.rules[*id].behavior.mode == RuleMode::Instead)
-            .peekable();
-        instead.peek().is_some()
-            && !instead.any(|id| {
-                self.rule_details
-                    .get(&id)
-                    .is_some_and(|details| details.has_returning)
-            })
+        let mut has_instead = false;
+        for id in self.active_rules(table, event) {
+            if self.index.rules[id].behavior.mode != RuleMode::Instead {
+                continue;
+            }
+            if self
+                .rule_details
+                .get(&id)
+                .is_some_and(|details| details.has_returning)
+            {
+                return false;
+            }
+            has_instead = true;
+        }
+        has_instead
     }
 
     fn check_rule_rewrite(&mut self, dml: &RewrittenDml) {
@@ -21862,18 +21861,23 @@ impl Lowerer {
             );
             return;
         }
-        let paired = tuple.exprs().count() == found;
-        let mut exprs = tuple.exprs();
-        for (column, target_column) in columns.range.iter().zip(source_columns.range.iter()) {
-            let expr = if paired { exprs.next() } else { None };
+        let column_pairs = columns.range.iter().zip(source_columns.range.iter());
+        if tuple.exprs().count() != found {
+            for (column, target_column) in column_pairs {
+                if let (Some(source), Some(target)) = (
+                    self.index.columns[column].ty,
+                    self.index.columns[target_column].ty,
+                ) {
+                    self.check_cast(source, target, tuple.syntax(), context);
+                }
+            }
+            return;
+        }
+        for ((column, target_column), expr) in column_pairs.zip(tuple.exprs()) {
             let (Some(source), Some(target)) = (
                 self.index.columns[column].ty,
                 self.index.columns[target_column].ty,
             ) else {
-                continue;
-            };
-            let Some(expr) = expr else {
-                self.check_cast(source, target, tuple.syntax(), context);
                 continue;
             };
             match expr.unparen() {
@@ -26415,12 +26419,13 @@ impl Lowerer {
     }
 
     fn check_identity_with_children(&mut self, table: TableId, add_column: &ast::AddColumn) {
-        if self.partition_keys.contains_key(&table)
-            || !self.inheritances.children(table).iter().any(|inheritance| {
-                inheritance.kind == InheritanceKind::Inherits
-                    && self.is_live_child(inheritance.child)
-            })
-        {
+        if self.partition_keys.contains_key(&table) {
+            return;
+        }
+        let has_inheriting_child = self.inheritances.children(table).iter().any(|inheritance| {
+            inheritance.kind == InheritanceKind::Inherits && self.is_live_child(inheritance.child)
+        });
+        if !has_inheriting_child {
             return;
         }
         let identity = add_column.constraints().find_map(|constraint| {
@@ -26637,16 +26642,16 @@ impl Lowerer {
                         let column = expr
                             .as_name_ref()
                             .and_then(|name_ref| self.name_ref_name(&name_ref));
-                        match (column, access_method) {
-                            (Some(column), Some(access_method)) => {
+                        if let Some(column) = column {
+                            if let Some(access_method) = access_method {
                                 dependents.push(TypeDependentKind::Key {
                                     column,
                                     access_method,
                                     operator_class,
                                 });
                             }
-                            (Some(_), None) => {}
-                            (None, _) => dependents.push(TypeDependentKind::expr(expr.clone())),
+                        } else {
+                            dependents.push(TypeDependentKind::expr(expr.clone()));
                         }
                     }
                     if let ast::Expr::NameRef(name_ref) = &expr
@@ -29356,13 +29361,20 @@ impl Lowerer {
     }
 
     fn collation_in_use(&self, collation: CollationId) -> bool {
-        !self.dependents(Object::Collation(collation)).is_empty()
-            || self.index.tables.local_ids().any(|table| {
-                !self.dropped.tables.contains(&table)
-                    && self.index.tables[table].columns.range.iter().any(|column| {
-                        self.index.columns[column].collation == ColumnCollation::Known(collation)
-                    })
-            })
+        if !self.dependents(Object::Collation(collation)).is_empty() {
+            return true;
+        }
+        for table in self.index.tables.local_ids() {
+            if self.dropped.tables.contains(&table) {
+                continue;
+            }
+            for column in self.index.tables[table].columns.range {
+                if self.index.columns[column].collation == ColumnCollation::Known(collation) {
+                    return true;
+                }
+            }
+        }
+        false
     }
 
     fn rejects_collation(&self, ty: Ty) -> bool {
@@ -30994,40 +31006,42 @@ impl Lowerer {
         if substitutions.is_empty() {
             return;
         }
-        let substitute = |operand: Option<ArgType>| match operand {
-            Some(ArgType::Known(ty)) => {
+        let substitute = |operand: ArgType| match operand {
+            ArgType::Known(ty) => {
                 let ty = substitutions
                     .iter()
                     .find(|substitution| substitution.param == ty)
                     .map_or(ty, |substitution| substitution.ty);
-                Some(ArgType::Known(ty))
+                ArgType::Known(ty)
             }
-            operand => operand,
+            ArgType::UnknownLiteral | ArgType::Untyped => operand,
         };
-        let missing = self
-            .polymorphic_body_operators
-            .iter()
-            .filter(|operator| operator.function == function)
-            .map(|operator| PolymorphicBodyOperator {
-                left: substitute(operator.left),
-                right: substitute(operator.right),
+        let is_pseudo = |operand: Option<ArgType>| match operand {
+            Some(ArgType::Known(ty)) => self.types().is_pseudo(ty),
+            Some(ArgType::UnknownLiteral | ArgType::Untyped) | None => false,
+        };
+        let mut missing = None;
+        for operator in &self.polymorphic_body_operators {
+            if operator.function != function {
+                continue;
+            }
+            let left = operator.left.map(substitute);
+            let right = operator.right.map(substitute);
+            if is_pseudo(left) || is_pseudo(right) {
+                continue;
+            }
+            if self.find_operator(operator.schema, operator.name, left, right)
+                != Resolution::Unresolved
+            {
+                continue;
+            }
+            missing = Some(PolymorphicBodyOperator {
+                left,
+                right,
                 ..*operator
-            })
-            .find(|operator| {
-                [operator.left, operator.right]
-                    .into_iter()
-                    .flatten()
-                    .all(|operand| match operand {
-                        ArgType::Known(ty) => !self.types().is_pseudo(ty),
-                        ArgType::UnknownLiteral | ArgType::Untyped => true,
-                    })
-                    && self.find_operator(
-                        operator.schema,
-                        operator.name,
-                        operator.left,
-                        operator.right,
-                    ) == Resolution::Unresolved
             });
+            break;
+        }
         let Some(operator) = missing else {
             return;
         };
@@ -39033,12 +39047,18 @@ impl Lowerer {
 
     fn builtin_type_name(&self, ty: TypeId) -> Option<&str> {
         let ty = &self.index.types[ty];
-        (ty.schema == self.known.pg_catalog).then(|| self.index.names.resolve(ty.name))
+        if ty.schema != self.known.pg_catalog {
+            return None;
+        }
+        Some(self.index.names.resolve(ty.name))
     }
 
     fn builtin_function_name(&self, function: FunctionId) -> Option<&str> {
         let function = &self.index.functions[function];
-        (function.schema == self.known.pg_catalog).then(|| self.index.names.resolve(function.name))
+        if function.schema != self.known.pg_catalog {
+            return None;
+        }
+        Some(self.index.names.resolve(function.name))
     }
 
     fn find_source_column(&self, source: SourceId, name: Name) -> Option<ColumnId> {
@@ -41911,43 +41931,56 @@ fn same_access_method(a: Option<AccessMethodId>, b: Option<AccessMethodId>) -> b
 }
 
 fn final_modifies_state(attributes: &ast::AttributeList) -> bool {
-    attributes.attribute_options().any(|option| {
-        option
-            .name()
-            .is_some_and(|name| name.text().eq_ignore_ascii_case("finalfunc_modify"))
-            && option
-                .attribute_value()
-                .is_some_and(|value| match value.func_type() {
-                    Some(ast::FuncType::Type(ty)) => ty
-                        .path_ref()
-                        .and_then(|path| path.segment())
-                        .is_some_and(|segment| segment.text().eq_ignore_ascii_case("read_write")),
-                    Some(ast::FuncType::PercentType(_)) | None => value
-                        .literal()
-                        .and_then(|literal| literal.string_value())
-                        .is_some_and(|word| word.eq_ignore_ascii_case("read_write")),
-                })
-    })
+    for option in attributes.attribute_options() {
+        let Some(name) = option.name() else {
+            continue;
+        };
+        if !name.text().eq_ignore_ascii_case("finalfunc_modify") {
+            continue;
+        }
+        if let Some(value) = option.attribute_value()
+            && is_read_write(&value)
+        {
+            return true;
+        }
+    }
+    false
+}
+
+fn is_read_write(value: &ast::AttributeValue) -> bool {
+    match value.func_type() {
+        Some(ast::FuncType::Type(ty)) => ty
+            .path_ref()
+            .and_then(|path| path.segment())
+            .is_some_and(|segment| segment.text().eq_ignore_ascii_case("read_write")),
+        Some(ast::FuncType::PercentType(_)) | None => value
+            .literal()
+            .and_then(|literal| literal.string_value())
+            .is_some_and(|word| word.eq_ignore_ascii_case("read_write")),
+    }
 }
 
 fn adds_stored_value(add_column: &ast::AddColumn) -> bool {
-    add_column
+    if add_column
         .ty()
         .is_some_and(|ty| ty.serial_type_name().is_some())
-        || add_column.constraints().any(|constraint| match constraint {
-            ast::Constraint::DefaultConstraint(default) => {
-                default.expr().is_none_or(|expr| !expr.is_null())
-            }
-            ast::Constraint::GeneratedConstraint(_) => true,
-            ast::Constraint::CheckConstraint(_)
-            | ast::Constraint::ExcludeConstraint(_)
-            | ast::Constraint::ForeignKeyConstraint(_)
-            | ast::Constraint::NotNullConstraint(_)
-            | ast::Constraint::NullConstraint(_)
-            | ast::Constraint::PrimaryKeyConstraint(_)
-            | ast::Constraint::ReferencesConstraint(_)
-            | ast::Constraint::UniqueConstraint(_) => false,
-        })
+    {
+        return true;
+    }
+    add_column.constraints().any(|constraint| match constraint {
+        ast::Constraint::DefaultConstraint(default) => {
+            default.expr().is_none_or(|expr| !expr.is_null())
+        }
+        ast::Constraint::GeneratedConstraint(_) => true,
+        ast::Constraint::CheckConstraint(_)
+        | ast::Constraint::ExcludeConstraint(_)
+        | ast::Constraint::ForeignKeyConstraint(_)
+        | ast::Constraint::NotNullConstraint(_)
+        | ast::Constraint::NullConstraint(_)
+        | ast::Constraint::PrimaryKeyConstraint(_)
+        | ast::Constraint::ReferencesConstraint(_)
+        | ast::Constraint::UniqueConstraint(_) => false,
+    })
 }
 
 fn stmt_kind(stmt: &ast::Stmt) -> StmtKind {
