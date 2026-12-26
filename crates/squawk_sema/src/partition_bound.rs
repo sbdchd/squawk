@@ -115,11 +115,13 @@ pub(crate) fn date_value(expr: &ast::Expr) -> Option<i128> {
 }
 
 pub(crate) fn range_value(expr: &ast::Expr) -> Option<RangeValue> {
-    match expr {
-        ast::Expr::NameRef(name_ref) => match name_ref.range_bound_keyword()? {
+    if let Some(name_ref) = expr.as_name_ref() {
+        return match name_ref.range_bound_keyword()? {
             ast::RangeBoundKeyword::MinValue => Some(RangeValue::MinValue),
             ast::RangeBoundKeyword::MaxValue => Some(RangeValue::MaxValue),
-        },
+        };
+    }
+    match expr {
         ast::Expr::PrefixExpr(prefix) => {
             let Some(ast::PrefixOp::Minus(_)) = prefix.op() else {
                 return None;
