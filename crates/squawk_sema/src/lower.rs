@@ -71,14 +71,14 @@ use crate::{
         OperatorFamilyId, OperatorFamilyMember, OperatorFamilyMemberId, OperatorId, Param, ParamId,
         ParamMode, Policy, PolicyId, PreparedStatement, PreparedStatementId, PreparedTransaction,
         PreparedTransactionId, Publication, PublicationId, Query, QueryId, QueryKind, RefId,
-        Reference, ReferenceKind, Resolution, ReturnKind, Role, RoleId, RoutineKind, Rule,
-        RuleBehavior, RuleEnabled, RuleEvent, RuleId, RuleMode, Savepoint, Schema, SchemaId, Scope,
-        SearchPathChange, SequenceOwner, Server, ServerId, Source, SourceId, SourceKind,
-        SourcePosition, SourceRange, Star, Statistics, StatisticsId, Subscript, Subscription,
-        SubscriptionId, Substitution, SystemColumn, Table, TableId, TableKind, Tablespace,
-        TablespaceId, TextSearch, TextSearchId, TextSearchKind, Transaction, TransactionId,
-        Transform, TransformId, TransformKey, Trigger, TriggerId, TriggerLevel, Ty, Type,
-        TypeCategory, TypeId, TypeKind, TypeModifier, Window, WindowClauses, WindowId,
+        Reference, ReferenceKind, ReplicaIdentity, Resolution, ReturnKind, Role, RoleId,
+        RoutineKind, Rule, RuleBehavior, RuleEnabled, RuleEvent, RuleId, RuleMode, Savepoint,
+        Schema, SchemaId, Scope, SearchPathChange, SequenceOwner, Server, ServerId, Source,
+        SourceId, SourceKind, SourcePosition, SourceRange, Star, Statistics, StatisticsId,
+        Subscript, Subscription, SubscriptionId, Substitution, SystemColumn, Table, TableId,
+        TableKind, Tablespace, TablespaceId, TextSearch, TextSearchId, TextSearchKind, Transaction,
+        TransactionId, Transform, TransformId, TransformKey, Trigger, TriggerId, TriggerLevel, Ty,
+        Type, TypeCategory, TypeId, TypeKind, TypeModifier, Window, WindowClauses, WindowId,
     },
     sema_error::{
         AlteredType, AmbiguousCandidates, ArgKeyword, ArgLabel, AssignmentCast, AssignmentKind,
@@ -255,7 +255,7 @@ impl Lowerer {
             unpopulated_views: FxHashSet::default(),
             rule_details: FxHashMap::default(),
             nesting: Nesting::TopLevel,
-            replica_identity_indexes: FxHashMap::default(),
+            replica_identities: FxHashMap::default(),
             next_column_expr: 0,
             dropped: Dropped::default(),
             builtin_types,
@@ -722,7 +722,7 @@ pub(crate) struct Lowerer {
     unpopulated_views: FxHashSet<TableId>,
     rule_details: FxHashMap<RuleId, RuleDetails>,
     nesting: Nesting,
-    replica_identity_indexes: FxHashMap<TableId, IndexId>,
+    replica_identities: FxHashMap<TableId, ReplicaIdentity>,
     next_column_expr: u32,
     dropped: Dropped,
     builtin_types: BuiltinTypes,
@@ -4221,12 +4221,12 @@ impl Lowerer {
                         self.unpopulated_views.insert(view);
                     }
                 }
-                Undo::ReplicaIdentityIndex { table, index } => match index {
-                    Some(index) => {
-                        self.replica_identity_indexes.insert(table, index);
+                Undo::ReplicaIdentity { table, identity } => match identity {
+                    Some(identity) => {
+                        self.replica_identities.insert(table, identity);
                     }
                     None => {
-                        self.replica_identity_indexes.remove(&table);
+                        self.replica_identities.remove(&table);
                     }
                 },
                 Undo::ColumnDep { dep, column } => {
@@ -24309,33 +24309,32 @@ impl Lowerer {
                     continue;
                 }
                 ast::AlterTableAction::ReplicaIdentity(replica_identity) => {
-                    match replica_identity.replica_identity_option() {
+                    let identity = match replica_identity.replica_identity_option() {
                         Some(ast::ReplicaIdentityOption::UsingIndexName(using)) => {
-                            if let Some(path) = using.index_ref().and_then(|index| index.path_ref())
-                                && let Some(index) = self.lower_index_ref(&path, IfMissing::Error)
-                                && let Some(table) = table
-                            {
-                                let previous = self.set_replica_identity_index(table, Some(index));
-                                self.txn.on_rollback(Undo::ReplicaIdentityIndex {
-                                    table,
-                                    index: previous,
-                                });
-                            }
+                            let Some(index) = using
+                                .index_ref()
+                                .and_then(|index| index.path_ref())
+                                .and_then(|path| self.lower_index_ref(&path, IfMissing::Error))
+                            else {
+                                continue;
+                            };
+                            Some(ReplicaIdentity::Index(index))
                         }
-                        Some(
-                            ast::ReplicaIdentityOption::ReplicaIdentityDefault(_)
-                            | ast::ReplicaIdentityOption::ReplicaIdentityFull(_)
-                            | ast::ReplicaIdentityOption::ReplicaIdentityNothing(_),
-                        ) => {
-                            if let Some(table) = table {
-                                let previous = self.set_replica_identity_index(table, None);
-                                self.txn.on_rollback(Undo::ReplicaIdentityIndex {
-                                    table,
-                                    index: previous,
-                                });
-                            }
+                        Some(ast::ReplicaIdentityOption::ReplicaIdentityDefault(_)) => None,
+                        Some(ast::ReplicaIdentityOption::ReplicaIdentityFull(_)) => {
+                            Some(ReplicaIdentity::Full)
                         }
-                        None => {}
+                        Some(ast::ReplicaIdentityOption::ReplicaIdentityNothing(_)) => {
+                            Some(ReplicaIdentity::Nothing)
+                        }
+                        None => continue,
+                    };
+                    if let Some(table) = table {
+                        let previous = self.set_replica_identity(table, identity);
+                        self.txn.on_rollback(Undo::ReplicaIdentity {
+                            table,
+                            identity: previous,
+                        });
                     }
                     continue;
                 }
@@ -24854,14 +24853,14 @@ impl Lowerer {
         }
     }
 
-    fn set_replica_identity_index(
+    fn set_replica_identity(
         &mut self,
         table: TableId,
-        index: Option<IndexId>,
-    ) -> Option<IndexId> {
-        match index {
-            Some(index) => self.replica_identity_indexes.insert(table, index),
-            None => self.replica_identity_indexes.remove(&table),
+        identity: Option<ReplicaIdentity>,
+    ) -> Option<ReplicaIdentity> {
+        match identity {
+            Some(identity) => self.replica_identities.insert(table, identity),
+            None => self.replica_identities.remove(&table),
         }
     }
 
@@ -25018,7 +25017,7 @@ impl Lowerer {
                 let Some(table) = table else {
                     return;
                 };
-                if let Some(&index) = self.replica_identity_indexes.get(&table)
+                if let Some(&ReplicaIdentity::Index(index)) = self.replica_identities.get(&table)
                     && !self.dropped.indexes.contains(&index)
                     && self.index_key_contains(index, column)
                 {

@@ -256,6 +256,13 @@ pub(crate) struct RuleBehavior {
 }
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub(crate) enum ReplicaIdentity {
+    Index(IndexId),
+    Full,
+    Nothing,
+}
+
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub(crate) enum RuleEnabled {
     Origin,
     Always,

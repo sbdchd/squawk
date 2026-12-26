@@ -12,9 +12,10 @@ use crate::ir::{
     ConversionId, CursorId, DatabaseId, EnumLabelId, EventTriggerId, ExtensionId,
     ForeignDataWrapperId, FunctionId, GraphElementId, GraphLabelId, GraphPropertyId, IndexId,
     IndexKey, LanguageId, MemberOwner, OperatorClassId, OperatorFamilyId, OperatorFamilyMemberId,
-    OperatorId, PolicyId, PublicationId, RoleId, RuleEnabled, RuleId, SavepointId, SchemaId,
-    SequenceOwner, ServerId, StatisticsId, Subscript, SubscriptResults, SubscriptionId, TableId,
-    TablespaceId, TextSearchId, TransactionId, TransformId, TransformKey, TriggerId, Type, TypeId,
+    OperatorId, PolicyId, PublicationId, ReplicaIdentity, RoleId, RuleEnabled, RuleId, SavepointId,
+    SchemaId, SequenceOwner, ServerId, StatisticsId, Subscript, SubscriptResults, SubscriptionId,
+    TableId, TablespaceId, TextSearchId, TransactionId, TransformId, TransformKey, TriggerId, Type,
+    TypeId,
 };
 use crate::partition_bound::PartitionKey;
 
@@ -224,9 +225,9 @@ pub(crate) enum Undo {
         table: TableId,
         key: PartitionKey,
     },
-    ReplicaIdentityIndex {
+    ReplicaIdentity {
         table: TableId,
-        index: Option<IndexId>,
+        identity: Option<ReplicaIdentity>,
     },
     MaterializedViewPopulated {
         view: TableId,
