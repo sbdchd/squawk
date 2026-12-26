@@ -393,6 +393,21 @@ impl ObjectKind {
 }
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub(crate) enum SharedObjectType {
+    Role,
+    Database,
+}
+
+impl SharedObjectType {
+    fn type_name(self) -> &'static str {
+        match self {
+            SharedObjectType::Role => "regrole",
+            SharedObjectType::Database => "regdatabase",
+        }
+    }
+}
+
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub(crate) enum NumericOverflow {
     Format,
     TypeModifier(NumericTypeModifier),
@@ -543,7 +558,9 @@ pub(crate) enum SemaError {
         view: Name,
     },
     MaterializedViewTemporaryObject,
-    StoredRegroleConstant,
+    StoredSharedObjectConstant {
+        ty: SharedObjectType,
+    },
     CopyQueryRule {
         rule: Name,
     },
@@ -2859,7 +2876,7 @@ impl SemaError {
             SemaError::RecursiveView { .. } => DiagnosticKind::InvalidTableDefinition,
             SemaError::UnpopulatedMaterializedView { .. } => DiagnosticKind::FeatureNotSupported,
             SemaError::MaterializedViewTemporaryObject => DiagnosticKind::FeatureNotSupported,
-            SemaError::StoredRegroleConstant => DiagnosticKind::FeatureNotSupported,
+            SemaError::StoredSharedObjectConstant { .. } => DiagnosticKind::FeatureNotSupported,
             SemaError::CopyQueryRule { .. } => DiagnosticKind::FeatureNotSupported,
             SemaError::CopyWhereSystemColumn { .. } => DiagnosticKind::InvalidColumnReference,
             SemaError::CopyWhereGeneratedColumn { .. } => DiagnosticKind::InvalidColumnReference,
@@ -3740,7 +3757,10 @@ impl SemaError {
             SemaError::UnpopulatedMaterializedView { .. } => {
                 Some("run `refresh materialized view` first")
             }
-            SemaError::StoredRegroleConstant => Some("cast a `text` value to `regrole` instead"),
+            SemaError::StoredSharedObjectConstant { ty } => match ty {
+                SharedObjectType::Role => Some("cast a `text` value to `regrole` instead"),
+                SharedObjectType::Database => Some("cast a `text` value to `regdatabase` instead"),
+            },
             SemaError::MergeViewPartialTriggers { .. } => {
                 Some("add `instead of` triggers for every action, or for none")
             }
@@ -4192,9 +4212,14 @@ impl SemaError {
                 message.ty(expected),
                 message.ty(found)
             )),
-            SemaError::StoredRegroleConstant => Cow::Borrowed(
-                "roles are shared between databases, so stored expressions cannot depend on them",
-            ),
+            SemaError::StoredSharedObjectConstant { ty } => Cow::Borrowed(match ty {
+                SharedObjectType::Role => {
+                    "roles are shared between databases, so stored expressions cannot depend on them"
+                }
+                SharedObjectType::Database => {
+                    "databases are shared across the cluster, so stored expressions cannot depend on them"
+                }
+            }),
             SemaError::CopyQueryRule { .. } => {
                 Cow::Borrowed("`do also` rules are not supported for `copy`")
             }
@@ -5123,7 +5148,9 @@ impl fmt::Display for ErrorMessage<'_> {
             SemaError::MaterializedViewTemporaryObject => {
                 f.write_str("materialized views cannot use temporary tables")
             }
-            SemaError::StoredRegroleConstant => f.write_str("`regrole` constants cannot be stored"),
+            SemaError::StoredSharedObjectConstant { ty } => {
+                write!(f, "`{}` constants cannot be stored", ty.type_name())
+            }
             SemaError::CopyQueryRule { rule } => write!(
                 f,
                 "cannot `copy` a statement that rule `{}` rewrites",

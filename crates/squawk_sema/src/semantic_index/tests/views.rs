@@ -1409,6 +1409,44 @@ select 'pg_monitor'::regrole;
 }
 
 #[test]
+fn stored_regdatabase_constant() {
+    assert_snapshot!(check("
+create view v as
+  select 'postgres'::regdatabase as d;
+create table x (d regdatabase default 'postgres'::regdatabase);
+create domain dd as regdatabase;
+create view w as
+  select 'postgres'::dd as d;
+
+create view z as
+  select 'postgres'::text::regdatabase as d;
+select 'postgres'::regdatabase;
+"), @"
+    error: `regdatabase` constants cannot be stored
+      ╭▸ 
+    3 │   select 'postgres'::regdatabase as d;
+      │          ━━━━━━━━━━━━━━━━━━━━━━━
+      │
+      ├ note: databases are shared across the cluster, so stored expressions cannot depend on them
+      ╰ help: cast a `text` value to `regdatabase` instead
+    error: `regdatabase` constants cannot be stored
+      ╭▸ 
+    4 │ create table x (d regdatabase default 'postgres'::regdatabase);
+      │                                       ━━━━━━━━━━━━━━━━━━━━━━━
+      │
+      ├ note: databases are shared across the cluster, so stored expressions cannot depend on them
+      ╰ help: cast a `text` value to `regdatabase` instead
+    error: `regdatabase` constants cannot be stored
+      ╭▸ 
+    7 │   select 'postgres'::dd as d;
+      │          ━━━━━━━━━━━━━━
+      │
+      ├ note: databases are shared across the cluster, so stored expressions cannot depend on them
+      ╰ help: cast a `text` value to `regdatabase` instead
+    ");
+}
+
+#[test]
 fn materialized_view_temporary_objects() {
     assert_snapshot!(check("
 create temp table t (a int);

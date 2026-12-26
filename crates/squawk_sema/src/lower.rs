@@ -96,11 +96,12 @@ use crate::{
         MismatchSource, MissingOpField, MissingOpType, NumericOverflow, ObjectKind, OpCallee,
         OpClause, OpNeed, OpReplacement, OperandName, OrdinalityColumnDefListFix,
         OutsideSearchPath, PartitionedPublicationOption, PublishedAction, Quantifier,
-        ReadOnlyVolatility, RowParens, SemaError, SetReturningConstruct, Similar, SimilarColumn,
-        SimilarType, TransactionBlockStatement, TransactionModeAfterQuery, TransactionParameter,
-        TransactionStatement, TriggerFunctionKind, TruncateCascade, TsvectorTriggerColumn, TyName,
-        TypeDependentFailure, TypeDependentName, TypeUserName, UniqueKind, UnsupportedRuleKind,
-        UserMappingState, ViewColumnRename, ViewNotUpdatable, WindowClause, WriteStatement,
+        ReadOnlyVolatility, RowParens, SemaError, SetReturningConstruct, SharedObjectType, Similar,
+        SimilarColumn, SimilarType, TransactionBlockStatement, TransactionModeAfterQuery,
+        TransactionParameter, TransactionStatement, TriggerFunctionKind, TruncateCascade,
+        TsvectorTriggerColumn, TyName, TypeDependentFailure, TypeDependentName, TypeUserName,
+        UniqueKind, UnsupportedRuleKind, UserMappingState, ViewColumnRename, ViewNotUpdatable,
+        WindowClause, WriteStatement,
     },
     semantic_index::{ColumnsVersion, IndexData, NameVersion, ObjectName, ObjectNameVersion},
 };
@@ -18885,6 +18886,16 @@ impl Lowerer {
         self.find_type_in(self.known.pg_catalog, name).map(Ty::Type)
     }
 
+    fn shared_object_type(&self, ty: Ty) -> Option<SharedObjectType> {
+        if self.builtin_ty(BuiltinTy::Regrole) == Some(ty) {
+            Some(SharedObjectType::Role)
+        } else if self.builtin_ty(BuiltinTy::Regdatabase) == Some(ty) {
+            Some(SharedObjectType::Database)
+        } else {
+            None
+        }
+    }
+
     fn literal_type(&mut self, literal: &ast::Literal) -> Option<Ty> {
         let ty = self.builtin_ty(BuiltinTy::from(literal)?)?;
         self.record_literal_type(literal, ty);
@@ -35214,9 +35225,10 @@ impl Lowerer {
                         self.lower_reg_literal(ty, &literal);
                         if self.expr_lifetime == ExprLifetime::Catalog
                             && let Some(base) = self.index.base_type(ty)
-                            && self.builtin_ty(BuiltinTy::Regrole) == Some(base)
+                            && let Some(shared) = self.shared_object_type(base)
                         {
-                            self.push_error(cast.syntax(), SemaError::StoredRegroleConstant);
+                            let error = SemaError::StoredSharedObjectConstant { ty: shared };
+                            self.push_error(cast.syntax(), error);
                         }
                     } else if let Some(ast::Expr::TupleExpr(tuple)) =
                         cast.expr().map(|expr| expr.unparen())
