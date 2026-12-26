@@ -13483,6 +13483,7 @@ impl Lowerer {
                                 right: OperandName::Ty(self.index.ty_name(right)),
                                 lookup: LookupKind::Signature,
                                 ambiguous: false,
+                                castable: false,
                                 candidates: None,
                                 replacement: None,
                             };
@@ -31072,6 +31073,10 @@ impl Lowerer {
             } else {
                 None
             };
+            let castable = ambiguous
+                || self
+                    .operator_candidates(schema, name)
+                    .any(|(_, operator)| (operator.left == Operand::None) == left.is_none());
             let error = SemaError::UnresolvedOperator {
                 schema,
                 name,
@@ -31079,6 +31084,7 @@ impl Lowerer {
                 right: right_name,
                 lookup: LookupKind::Call,
                 ambiguous,
+                castable,
                 candidates,
                 replacement: self.op_replacement(schema, name, left, right),
             };

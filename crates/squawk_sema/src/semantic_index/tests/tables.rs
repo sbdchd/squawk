@@ -880,8 +880,7 @@ select f(a) from t;
     4 │ select f(a) from t;
       │          ━
       │
-      ├ note: expected `text`, found `int4`
-      ╰ help: consider adding explicit type casts
+      ╰ note: expected `text`, found `int4`
     ");
 }
 
@@ -1230,8 +1229,7 @@ select othlen(persons) from persons;
     17 │ select othlen(persons) from persons;
        │               ━━━━━━━
        │
-       ├ note: expected `other_type`, found `persons`
-       ╰ help: consider adding explicit type casts
+       ╰ note: expected `other_type`, found `persons`
     ");
 }
 
@@ -2013,45 +2011,31 @@ create temp table x (a int);
     error: cannot create `pg_catalog.t`
       ╭▸ 
     2 │ create table pg_catalog.t (a int);
-      │                         ━
-      │
-      ╰ help: relations cannot be created in the `pg_catalog` schema
+      ╰╴                        ━
     error: cannot create `pg_catalog.v`
       ╭▸ 
     3 │ create view pg_catalog.v as
-      │                        ━
-      │
-      ╰ help: relations cannot be created in the `pg_catalog` schema
+      ╰╴                       ━
     error: cannot create `pg_catalog.s`
       ╭▸ 
     5 │ create sequence pg_catalog.s;
-      │                            ━
-      │
-      ╰ help: relations cannot be created in the `pg_catalog` schema
+      ╰╴                           ━
     error: cannot create `pg_catalog.m`
       ╭▸ 
     6 │ create materialized view pg_catalog.m as
-      │                                     ━
-      │
-      ╰ help: relations cannot be created in the `pg_catalog` schema
+      ╰╴                                    ━
     error: cannot create `pg_catalog.c`
       ╭▸ 
     8 │ create type pg_catalog.c as (
-      │                        ━
-      │
-      ╰ help: relations cannot be created in the `pg_catalog` schema
+      ╰╴                       ━
     error: cannot create `pg_catalog.u`
        ╭▸ 
     11 │ create table pg_catalog.u as
-       │                         ━
-       │
-       ╰ help: relations cannot be created in the `pg_catalog` schema
+       ╰╴                        ━
     error: cannot create `pg_catalog.w`
        ╭▸ 
     14 │ create table w (a int);
-       │              ━
-       │
-       ╰ help: relations cannot be created in the `pg_catalog` schema
+       ╰╴             ━
     ");
 }
 

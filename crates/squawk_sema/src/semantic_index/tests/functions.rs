@@ -134,15 +134,11 @@ select foo(1), x from bar(2);
     error: cannot find function `foo(int4)`
       ╭▸ 
     2 │ select foo(1), x from bar(2);
-      │        ━━━
-      │
-      ╰ help: consider adding explicit type casts
+      ╰╴       ━━━
     error: cannot find function `bar(int4)`
       ╭▸ 
     2 │ select foo(1), x from bar(2);
-      │                       ━━━
-      │
-      ╰ help: consider adding explicit type casts
+      ╰╴                      ━━━
     ");
 }
 
@@ -203,9 +199,7 @@ select myschema.f(1), pg_catalog.nope();
     error: cannot find function `myschema.f(int4)`
       ╭▸ 
     2 │ select myschema.f(1), pg_catalog.nope();
-      │                 ━
-      │
-      ╰ help: consider adding explicit type casts
+      ╰╴                ━
     error: cannot find function `pg_catalog.nope()`
       ╭▸ 
     2 │ select myschema.f(1), pg_catalog.nope();
@@ -641,9 +635,7 @@ drop function nope;
     error: cannot find function `f(int4)`
       ╭▸ 
     6 │ select f(1), g();
-      │        ━
-      │
-      ╰ help: consider adding explicit type casts
+      ╰╴       ━
     error: cannot find function `g()`
       ╭▸ 
     6 │ select f(1), g();
@@ -696,9 +688,7 @@ select f(1);
     error: cannot find function `f(int4)`
       ╭▸ 
     7 │ select f(1);
-      │        ━
-      │
-      ╰ help: consider adding explicit type casts
+      ╰╴       ━
     ");
 }
 
@@ -728,9 +718,7 @@ drop procedure if exists p;
     error: cannot find procedure `p(int4)`
       ╭▸ 
     6 │ call p(1);
-      │      ━
-      │
-      ╰ help: consider adding explicit type casts
+      ╰╴     ━
     error: cannot find function `f()`
       ╭▸ 
     8 │ select f();
@@ -1074,8 +1062,7 @@ call p('a'::text);
     5 │ select foo(1.5::float8);
       │            ━━━━━━━━━━━
       │
-      ├ note: expected `int4`, found `float8`
-      ╰ help: consider adding explicit type casts
+      ╰ note: expected `int4`, found `float8`
     error: function `foo` takes 1 argument but 2 arguments were supplied
       ╭▸ 
     6 │ select foo(1, 'a');
@@ -1101,8 +1088,7 @@ call p('a'::text);
     10 │ select bar(1, 'a'::text);
        │               ━━━━━━━━━
        │
-       ├ note: expected `int4`, found `text`
-       ╰ help: consider adding explicit type casts
+       ╰ note: expected `int4`, found `text`
     error: function `foo` has no parameter named `y`
        ╭▸ 
     11 │ select foo(y => 1);
@@ -1112,8 +1098,7 @@ call p('a'::text);
     12 │ select public.foo(variadic array[1]);
        │                   ━━━━━━━━━━━━━━━━━
        │
-       ├ note: expected `int4`, found `int4[]`
-       ╰ help: consider adding explicit type casts
+       ╰ note: expected `int4`, found `int4[]`
     error: cannot find function `nope()`
        ╭▸ 
     13 │ select nope();
@@ -1132,8 +1117,7 @@ call p('a'::text);
     15 │ call p('a'::text);
        │        ━━━━━━━━━
        │
-       ├ note: expected `int4`, found `text`
-       ╰ help: consider adding explicit type casts
+       ╰ note: expected `int4`, found `text`
     ");
 }
 
@@ -1449,50 +1433,43 @@ select foo(1, y => b) from t;
     4 │ select foo(y => 'a'::text, x => 1);
       │            ━━━━━━━━━━━━━━
       │
-      ├ note: expected `int4`, found `text`
-      ╰ help: consider adding explicit type casts
+      ╰ note: expected `int4`, found `text`
     error: mismatched types for argument `y` of `foo`
       ╭▸ 
     5 │ select foo(1, y => 'a'::text);
       │               ━━━━━━━━━━━━━━
       │
-      ├ note: expected `int4`, found `text`
-      ╰ help: consider adding explicit type casts
+      ╰ note: expected `int4`, found `text`
     error: mismatched types for argument `x` of `foo`
       ╭▸ 
     6 │ select foo(x => true);
       │            ━━━━━━━━━
       │
-      ├ note: expected `int4`, found `bool`
-      ╰ help: consider adding explicit type casts
+      ╰ note: expected `int4`, found `bool`
     error: mismatched types for argument `x` of `foo`
       ╭▸ 
     7 │ select foo(x => now());
       │            ━━━━━━━━━━
       │
-      ├ note: expected `int4`, found `timestamptz`
-      ╰ help: consider adding explicit type casts
+      ╰ note: expected `int4`, found `timestamptz`
     error: mismatched types for argument `x` of `foo`
       ╭▸ 
     8 │ select foo(x => array[1]);
       │            ━━━━━━━━━━━━━
       │
-      ├ note: expected `int4`, found `int4[]`
-      ╰ help: consider adding explicit type casts
+      ╰ note: expected `int4`, found `int4[]`
     error: mismatched types for argument `x` of `foo`
       ╭▸ 
     9 │ select foo(x => a) from t;
       │            ━━━━━━
       │
-      ├ note: expected `int4`, found `text`
-      ╰ help: consider adding explicit type casts
+      ╰ note: expected `int4`, found `text`
     error: mismatched types for argument `y` of `foo`
        ╭▸ 
     10 │ select foo(1, y => b) from t;
        │               ━━━━━━
        │
-       ├ note: expected `int4`, found `bool`
-       ╰ help: consider adding explicit type casts
+       ╰ note: expected `int4`, found `bool`
     ");
 }
 
@@ -1525,29 +1502,25 @@ select v(1, 2, x) from t;
     6 │ select v(1, 2, 'a'::text);
       │                ━━━━━━━━━
       │
-      ├ note: expected `int4`, found `text`
-      ╰ help: consider adding explicit type casts
+      ╰ note: expected `int4`, found `text`
     error: mismatched types for argument `$2` of `v`
       ╭▸ 
     7 │ select v(1, variadic array['a']);
       │             ━━━━━━━━━━━━━━━━━━━
       │
-      ├ note: expected `int4[]`, found `text[]`
-      ╰ help: consider adding explicit type casts
+      ╰ note: expected `int4[]`, found `text[]`
     error: mismatched types for argument `b` of `v`
       ╭▸ 
     8 │ select v(a => 1, variadic b => array['a']);
       │                  ━━━━━━━━━━━━━━━━━━━━━━━━
       │
-      ├ note: expected `int4[]`, found `text[]`
-      ╰ help: consider adding explicit type casts
+      ╰ note: expected `int4[]`, found `text[]`
     error: mismatched types for argument `$3` of `v`
       ╭▸ 
     9 │ select v(1, 2, x) from t;
       │                ━
       │
-      ├ note: expected `int4`, found `text`
-      ╰ help: consider adding explicit type casts
+      ╰ note: expected `int4`, found `text`
     ");
 }
 
@@ -1574,15 +1547,13 @@ select g(variadic array[1]);
     8 │ select foo(variadic array[1]);
       │            ━━━━━━━━━━━━━━━━━
       │
-      ├ note: expected `int4`, found `int4[]`
-      ╰ help: consider adding explicit type casts
+      ╰ note: expected `int4`, found `int4[]`
     error: mismatched types for argument `x` of `foo`
       ╭▸ 
     9 │ select foo(variadic x => array[1]);
       │            ━━━━━━━━━━━━━━━━━━━━━━
       │
-      ├ note: expected `int4`, found `int4[]`
-      ╰ help: consider adding explicit type casts
+      ╰ note: expected `int4`, found `int4[]`
     error: function `v` is missing required argument `b`
        ╭▸ 
     10 │ select v(variadic a => 1);

@@ -199,8 +199,7 @@ select g(a) from x;
     7 │ select g(a) from x;
       │          ━
       │
-      ├ note: expected `int4`, found `text`
-      ╰ help: consider adding explicit type casts
+      ╰ note: expected `int4`, found `text`
     ");
 }
 
@@ -254,8 +253,7 @@ select g((null::t).a);
     4 │ select g((null::t).a);
       │          ━━━━━━━━━━━
       │
-      ├ note: expected `text`, found `int4`
-      ╰ help: consider adding explicit type casts
+      ╰ note: expected `text`, found `int4`
     ");
 }
 
@@ -784,8 +782,7 @@ select takes_comps(array[row(1)]);
     13 │ select takes_comps(array[row(1)]);
        │                    ━━━━━━━━━━━━━
        │
-       ├ note: expected `comp[]`, found `record[]`
-       ╰ help: consider adding explicit type casts
+       ╰ note: expected `comp[]`, found `record[]`
     ");
 }
 

@@ -20,15 +20,13 @@ select f(a), f(b), g(a), g(b), h(a), h(c), h(d) from t;
     10 │ select f(a), f(b), g(a), g(b), h(a), h(c), h(d) from t;
        │                      ━
        │
-       ├ note: expected `text`, found `posint`
-       ╰ help: consider adding explicit type casts
+       ╰ note: expected `text`, found `posint`
     error: mismatched types for argument `$1` of `g`
        ╭▸ 
     10 │ select f(a), f(b), g(a), g(b), h(a), h(c), h(d) from t;
        │                            ━
        │
-       ├ note: expected `text`, found `small`
-       ╰ help: consider adding explicit type casts
+       ╰ note: expected `text`, found `small`
     error: cannot find function `h(text)`
        ╭▸ 
     10 │ select f(a), f(b), g(a), g(b), h(a), h(c), h(d) from t;
@@ -55,8 +53,7 @@ select f('x'), g(a), g(b), g(c) from t;
     7 │ select f('x'), g(a), g(b), g(c) from t;
       │                  ━
       │
-      ├ note: expected `dtext`, found `int4`
-      ╰ help: consider adding explicit type casts
+      ╰ note: expected `dtext`, found `int4`
     ");
 }
 

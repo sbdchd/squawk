@@ -670,7 +670,7 @@ impl IndexData {
                 kind: entry.error.kind(),
                 range: entry.range,
                 message: entry.error.message(&self.names, &self.errors),
-                help: entry.error.help().map(Cow::Borrowed),
+                help: entry.error.help(&self.errors).map(Cow::Borrowed),
                 notes: entry.error.notes(&self.names, &self.errors),
                 suggestion: entry
                     .error

@@ -17,15 +17,13 @@ select f(a), f(b), g(a), g(b) from t;
     7 │ select f(a), f(b), g(a), g(b) from t;
       │                ━
       │
-      ├ note: expected `anyarray`, found `posint`
-      ╰ help: consider adding explicit type casts
+      ╰ note: expected `anyarray`, found `posint`
     error: mismatched types for argument `$1` of `g`
       ╭▸ 
     7 │ select f(a), f(b), g(a), g(b) from t;
       │                      ━
       │
-      ├ note: expected `anynonarray`, found `ints`
-      ╰ help: consider adding explicit type casts
+      ╰ note: expected `anynonarray`, found `ints`
     ");
 }
 
@@ -50,15 +48,11 @@ select f(a, a), f(a, b), f(a, '1'), f(a, c) from t;
     error: cannot find function `f(int4, text)`
       ╭▸ 
     5 │ select f(a, a), f(a, b), f(a, '1'), f(a, c) from t;
-      │                 ━
-      │
-      ╰ help: consider adding explicit type casts
+      ╰╴                ━
     error: cannot find function `f(int4, posint)`
       ╭▸ 
     5 │ select f(a, a), f(a, b), f(a, '1'), f(a, c) from t;
-      │                                     ━
-      │
-      ╰ help: consider adding explicit type casts
+      ╰╴                                    ━
     ");
 }
 
@@ -72,15 +66,11 @@ select f(a, b), f(a, c), f(d, e), f(d, b) from t;
     error: cannot find function `f(int4[], text)`
       ╭▸ 
     4 │ select f(a, b), f(a, c), f(d, e), f(d, b) from t;
-      │                 ━
-      │
-      ╰ help: consider adding explicit type casts
+      ╰╴                ━
     error: cannot find function `f(int2vector, int4)`
       ╭▸ 
     4 │ select f(a, b), f(a, c), f(d, e), f(d, b) from t;
-      │                                   ━
-      │
-      ╰ help: consider adding explicit type casts
+      ╰╴                                  ━
     ");
 }
 
@@ -96,9 +86,7 @@ select f(a, b), g(m, m), g(m, a) from t;
     error: cannot find function `g(mood, int4)`
       ╭▸ 
     6 │ select f(a, b), g(m, m), g(m, a) from t;
-      │                          ━
-      │
-      ╰ help: consider adding explicit type casts
+      ╰╴                         ━
     ");
 }
 
@@ -113,15 +101,11 @@ select f(r, a), f(r, b), g(m, r), g(n, r) from t;
     error: cannot find function `f(int4range, text)`
       ╭▸ 
     5 │ select f(r, a), f(r, b), g(m, r), g(n, r) from t;
-      │                 ━
-      │
-      ╰ help: consider adding explicit type casts
+      ╰╴                ━
     error: cannot find function `g(nummultirange, int4range)`
       ╭▸ 
     5 │ select f(r, a), f(r, b), g(m, r), g(n, r) from t;
-      │                                   ━
-      │
-      ╰ help: consider adding explicit type casts
+      ╰╴                                  ━
     ");
 }
 
@@ -135,9 +119,7 @@ select f(a, a), f(a, b), f(a, '1') from t;
     error: cannot find function `f(int4, text)`
       ╭▸ 
     4 │ select f(a, a), f(a, b), f(a, '1') from t;
-      │                 ━
-      │
-      ╰ help: consider adding explicit type casts
+      ╰╴                ━
     ");
 }
 
@@ -153,22 +135,17 @@ select f(a, b), f(a, c), f(a, '1'), g(d, b), g(d, c), h(a, b), h(d, e) from t;
     error: cannot find function `f(int4, text)`
       ╭▸ 
     6 │ select f(a, b), f(a, c), f(a, '1'), g(d, b), g(d, c), h(a, b), h(d, e) from t;
-      │                 ━
-      │
-      ╰ help: consider adding explicit type casts
+      ╰╴                ━
     error: cannot find function `g(int4[], text)`
       ╭▸ 
     6 │ select f(a, b), f(a, c), f(a, '1'), g(d, b), g(d, c), h(a, b), h(d, e) from t;
-      │                                              ━
-      │
-      ╰ help: consider adding explicit type casts
+      ╰╴                                             ━
     error: mismatched types for argument `$1` of `h`
       ╭▸ 
     6 │ select f(a, b), f(a, c), f(a, '1'), g(d, b), g(d, c), h(a, b), h(d, e) from t;
       │                                                                  ━
       │
-      ├ note: expected `anycompatiblenonarray`, found `int4[]`
-      ╰ help: consider adding explicit type casts
+      ╰ note: expected `anycompatiblenonarray`, found `int4[]`
     ");
 }
 
@@ -183,15 +160,11 @@ select f(r, a), f(r, b), g(m, r), g(n, r) from t;
     error: cannot find function `f(int4range, int8)`
       ╭▸ 
     5 │ select f(r, a), f(r, b), g(m, r), g(n, r) from t;
-      │                 ━
-      │
-      ╰ help: consider adding explicit type casts
+      ╰╴                ━
     error: cannot find function `g(nummultirange, int4range)`
       ╭▸ 
     5 │ select f(r, a), f(r, b), g(m, r), g(n, r) from t;
-      │                                   ━
-      │
-      ╰ help: consider adding explicit type casts
+      ╰╴                                  ━
     ");
 }
 
@@ -205,9 +178,7 @@ select f(a, b), f(a, c) from t;
     error: cannot find function `f(int4, text)`
       ╭▸ 
     4 │ select f(a, b), f(a, c) from t;
-      │                 ━
-      │
-      ╰ help: consider adding explicit type casts
+      ╰╴                ━
     ");
 }
 
@@ -231,22 +202,19 @@ select is_int(id(a)), is_ints(wrap(a)), is_int(first(d)), is_bigint(pick(a, b)),
     12 │   is_text(id(a)), is_text(first(d)), is_int(pick(a, b)) from t;
        │           ━━━━━
        │
-       ├ note: expected `text`, found `int4`
-       ╰ help: consider adding explicit type casts
+       ╰ note: expected `text`, found `int4`
     error: mismatched types for argument `$1` of `is_text`
        ╭▸ 
     12 │   is_text(id(a)), is_text(first(d)), is_int(pick(a, b)) from t;
        │                           ━━━━━━━━
        │
-       ├ note: expected `text`, found `int4`
-       ╰ help: consider adding explicit type casts
+       ╰ note: expected `text`, found `int4`
     error: mismatched types for argument `$1` of `is_int`
        ╭▸ 
     12 │   is_text(id(a)), is_text(first(d)), is_int(pick(a, b)) from t;
        │                                             ━━━━━━━━━━
        │
-       ├ note: expected `int4`, found `int8`
-       ╰ help: consider adding explicit type casts
+       ╰ note: expected `int4`, found `int8`
     ");
 }
 
@@ -264,8 +232,7 @@ select is_int(lower(r)), is_mr(multirange(r)), is_text(lower(r)) from t;
     6 │ select is_int(lower(r)), is_mr(multirange(r)), is_text(lower(r)) from t;
       │                                                        ━━━━━━━━
       │
-      ├ note: expected `text`, found `int4`
-      ╰ help: consider adding explicit type casts
+      ╰ note: expected `text`, found `int4`
     ");
 }
 
@@ -282,8 +249,7 @@ select is_text(pick('a', 'b')), is_int(pick('a', 'b'));
     5 │ select is_text(pick('a', 'b')), is_int(pick('a', 'b'));
       │                                        ━━━━━━━━━━━━━━
       │
-      ├ note: expected `int4`, found `text`
-      ╰ help: consider adding explicit type casts
+      ╰ note: expected `int4`, found `text`
     ");
 }
 
@@ -301,8 +267,7 @@ select is_ints(f(a, a)), is_int(f(a, a)) from t;
     6 │ select is_ints(f(a, a)), is_int(f(a, a)) from t;
       │                                 ━━━━━━━
       │
-      ├ note: expected `int4`, found `int4[]`
-      ╰ help: consider adding explicit type casts
+      ╰ note: expected `int4`, found `int4[]`
     ");
 }
 
@@ -571,26 +536,19 @@ select r_compat_nonarray(array[1]);
     7 │ select enum_first(null::my_mood);
       │                   ━━━━━━━━━━━━━
       │
-      ├ note: expected `anyenum`, found `my_mood`
-      ╰ help: consider adding explicit type casts
+      ╰ note: expected `anyenum`, found `my_mood`
     error: cannot find function `fc(varchar, textrange)`
        ╭▸ 
     19 │ select fc('a'::varchar, textrange('a', 'z'));
-       │        ━━
-       │
-       ╰ help: consider adding explicit type casts
+       ╰╴       ━━
     error: cannot find function `fc(text, bpcharrange)`
        ╭▸ 
     20 │ select fc('a'::text, bpcharrange('a', 'z'));
-       │        ━━
-       │
-       ╰ help: consider adding explicit type casts
+       ╰╴       ━━
     error: cannot find function `fc2(myintrange, int4)`
        ╭▸ 
     21 │ select fc2(myintrange(1::myint, 5::myint), 2::int);
-       │        ━━━
-       │
-       ╰ help: consider adding explicit type casts
+       ╰╴       ━━━
     error: cannot infer type for `anycompatiblerange`
        ╭▸ 
     22 │ select fc2(null, 'a');

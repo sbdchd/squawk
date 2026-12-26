@@ -16,8 +16,7 @@ select lower('A'), lower(1, 2), lower(1, 2, 3);
       ├ note: `lower(anymultirange)` takes 1 argument but 3 arguments were supplied
       ├ note: `lower(anyrange)` takes 1 argument but 3 arguments were supplied
       ├ note: `lower(text)` takes 1 argument but 3 arguments were supplied
-      ├ note: `lower(int4, int4)` takes 2 arguments but 3 arguments were supplied
-      ╰ help: consider adding explicit type casts
+      ╰ note: `lower(int4, int4)` takes 2 arguments but 3 arguments were supplied
     ");
 }
 
@@ -411,16 +410,13 @@ select iv('1 2'::int2vector);
     error: cannot find function `v3(a => int4)`
        ╭▸ 
     43 │ select v3(a => 1);
-       │        ━━
-       │
-       ╰ help: consider adding explicit type casts
+       ╰╴       ━━
     error: mismatched types for argument `$1` of `iv`
        ╭▸ 
     49 │ select iv('1 2'::int2vector);
        │           ━━━━━━━━━━━━━━━━━
        │
-       ├ note: expected `int2`, found `int2vector`
-       ╰ help: consider adding explicit type casts
+       ╰ note: expected `int2`, found `int2vector`
     ");
 }
 

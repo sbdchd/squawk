@@ -397,8 +397,7 @@ select f('a'::e);
     14 │ select f('a'::e);
        │          ━━━━━━
        │
-       ├ note: expected `e[]`, found `e`
-       ╰ help: consider adding explicit type casts
+       ╰ note: expected `e[]`, found `e`
     ");
 }
 
@@ -462,8 +461,7 @@ select '{a}'::_z;
     13 │ select fx(null::_x);
        │           ━━━━━━━━
        │
-       ├ note: expected `x[]`, found `_x`
-       ╰ help: consider adding explicit type casts
+       ╰ note: expected `x[]`, found `_x`
     error: cannot find type `_y_1`
        ╭▸ 
     26 │ select '{b}'::_y_1;

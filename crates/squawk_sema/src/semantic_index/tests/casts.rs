@@ -104,8 +104,7 @@ select f(1), f(1.5);
     3 │ select f(1), f(1.5);
       │                ━━━
       │
-      ├ note: expected `int8`, found `numeric`
-      ╰ help: consider adding explicit type casts
+      ╰ note: expected `int8`, found `numeric`
     ");
 }
 
@@ -131,22 +130,19 @@ select f(x) from t;
     7 │ select f(x) from t;
       │          ━
       │
-      ├ note: expected `b`, found `a`
-      ╰ help: consider adding explicit type casts
+      ╰ note: expected `b`, found `a`
     error: mismatched types for argument `$1` of `f`
       ╭▸ 
     9 │ select f(x) from t;
       │          ━
       │
-      ├ note: expected `b`, found `a`
-      ╰ help: consider adding explicit type casts
+      ╰ note: expected `b`, found `a`
     error: mismatched types for argument `$1` of `f`
        ╭▸ 
     14 │ select f(x) from t;
        │          ━
        │
-       ├ note: expected `b`, found `a`
-       ╰ help: consider adding explicit type casts
+       ╰ note: expected `b`, found `a`
     ");
 }
 
@@ -175,15 +171,13 @@ select f(x) from t;
     11 │ select f(x) from t;
        │          ━
        │
-       ├ note: expected `b`, found `a`
-       ╰ help: consider adding explicit type casts
+       ╰ note: expected `b`, found `a`
     error: mismatched types for argument `$1` of `f`
        ╭▸ 
     15 │ select f(x) from t;
        │          ━
        │
-       ├ note: expected `b`, found `a`
-       ╰ help: consider adding explicit type casts
+       ╰ note: expected `b`, found `a`
     ");
 }
 
@@ -520,8 +514,7 @@ select array_length(treat(1 as int4[]), 1);
     6 │ select array_length(treat(1 as int4[]), 1);
       │                     ━━━━━━━━━━━━━━━━━━
       │
-      ├ note: expected `anyarray`, found `int4`
-      ╰ help: consider adding explicit type casts
+      ╰ note: expected `anyarray`, found `int4`
     ");
 }
 
@@ -610,8 +603,7 @@ create function h(x internal) returns int
     18 │   return g(x);
        │            ━
        │
-       ├ note: expected `anyelement`, found `internal`
-       ╰ help: consider adding explicit type casts
+       ╰ note: expected `anyelement`, found `internal`
     ");
 }
 
@@ -673,21 +665,15 @@ select ('abc').upper, ('1').int4, ('abc').nope;
     error: cannot find function `record(unknown)`
        ╭▸ 
     11 │ select record('1');
-       │        ━━━━━━
-       │
-       ╰ help: consider adding explicit type casts
+       ╰╴       ━━━━━━
     error: cannot find function `t(unknown)`
        ╭▸ 
     13 │ select t('(1)'), pair('(1, a)');
-       │        ━
-       │
-       ╰ help: consider adding explicit type casts
+       ╰╴       ━
     error: cannot find function `pair(unknown)`
        ╭▸ 
     13 │ select t('(1)'), pair('(1, a)');
-       │                  ━━━━
-       │
-       ╰ help: consider adding explicit type casts
+       ╰╴                 ━━━━
     error: no field `t` on type `text`
        ╭▸ 
     14 │ select ('(1)'::text).t, ('(1, a)'::text).pair;

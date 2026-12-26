@@ -376,9 +376,7 @@ drop operator === (int, int);
     error: cannot find function `f(int4)`
       ╭▸ 
     2 │ create table t (a int check (f(a) > 0));
-      │                              ━
-      │
-      ╰ help: consider adding explicit type casts
+      ╰╴                             ━
     error: cannot drop function `to_text` because other objects depend on it
        ╭▸ 
     12 │ drop function to_text;
@@ -965,9 +963,7 @@ select to_text(null);
     error: cannot find function `f(unknown)`
        ╭▸ 
     11 │ select f(null);
-       │        ━
-       │
-       ╰ help: consider adding explicit type casts
+       ╰╴       ━
     error: cannot find column `a`
        ╭▸ 
     12 │ select a from t;
@@ -1187,9 +1183,7 @@ select t_out(null);
     error: cannot find function `t_out(unknown)`
        ╭▸ 
     13 │ select t_out(null);
-       │        ━━━━━
-       │
-       ╰ help: consider adding explicit type casts
+       ╰╴       ━━━━━
     ");
 }
 
@@ -1281,9 +1275,7 @@ select s(1);
     error: cannot find function `s(int4)`
       ╭▸ 
     6 │ select s(1);
-      │        ━
-      │
-      ╰ help: consider adding explicit type casts
+      ╰╴       ━
     ");
 }
 

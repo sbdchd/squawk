@@ -231,9 +231,7 @@ drop aggregate add(int, int);
     error: cannot find function `s(int4)`
       ╭▸ 
     7 │ select s(1), c();
-      │        ━
-      │
-      ╰ help: consider adding explicit type casts
+      ╰╴       ━
     error: cannot find function `c()`
       ╭▸ 
     7 │ select s(1), c();
@@ -897,8 +895,7 @@ select
        │        ━━━━━━━━━━━━━━━
        │
        ├ note: `percentile_disc(float8, anyelement)` takes 2 arguments but 3 arguments were supplied
-       ├ note: `percentile_disc(float8[], anyelement)` takes 2 arguments but 3 arguments were supplied
-       ╰ help: consider adding explicit type casts
+       ╰ note: `percentile_disc(float8[], anyelement)` takes 2 arguments but 3 arguments were supplied
     ");
 }
 

@@ -142,9 +142,7 @@ select t.nope, nope(t), t from t;
     error: cannot find function `nope(t)`
       ╭▸ 
     5 │ select t.nope, nope(t), t from t;
-      │                ━━━━
-      │
-      ╰ help: consider adding explicit type casts
+      ╰╴               ━━━━
     ");
 }
 

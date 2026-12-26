@@ -945,6 +945,7 @@ pub(crate) enum SemaError {
         right: OperandName,
         lookup: LookupKind,
         ambiguous: bool,
+        castable: bool,
         candidates: Option<ErrorCandidates>,
         replacement: Option<OpReplacement>,
     },
@@ -3686,7 +3687,7 @@ impl SemaError {
         Some(suggestion)
     }
 
-    pub(crate) fn help(&self) -> Option<&'static str> {
+    pub(crate) fn help(&self, errors: &Errors) -> Option<&'static str> {
         match *self {
             SemaError::RepackColumnsWithoutAnalyze => {
                 Some("add `analyze` to the options, like `repack (analyze) t (a)`")
@@ -3708,9 +3709,6 @@ impl SemaError {
             }
             SemaError::InvalidBuiltinLocale { .. } => {
                 Some("use `C`, `C.UTF-8`, or `PG_UNICODE_FAST`")
-            }
-            SemaError::CatalogCreation { .. } => {
-                Some("relations cannot be created in the `pg_catalog` schema")
             }
             SemaError::RequiredExtensionMissing { .. } => {
                 Some("install it first, or add `cascade` to install it too")
@@ -3925,21 +3923,20 @@ impl SemaError {
                 ..
             } => None,
             SemaError::UnresolvedRoutine {
-                args,
-                lookup,
+                lookup: LookupKind::Call,
                 similar: None,
                 misplaced_order_by: false,
+                candidates: Some(ErrorCandidates { shown, .. }),
                 ..
-            } => match (lookup, args) {
-                (LookupKind::Call, ErrorArgs::List(args)) if !args.is_empty() => {
-                    Some("consider adding explicit type casts")
-                }
-                (
-                    LookupKind::Call | LookupKind::Signature,
-                    ErrorArgs::List(_) | ErrorArgs::Star,
-                ) => None,
-            },
-            SemaError::ArgumentTypeMismatch { .. } => Some("consider adding explicit type casts"),
+            } if shown.iter().any(|candidate| {
+                !matches!(
+                    errors.candidates[candidate].reason,
+                    Some(CandidateReason::ArgCount { .. })
+                )
+            }) =>
+            {
+                Some("consider adding explicit type casts")
+            }
             SemaError::UnlabeledVariadic {
                 insert_at: None, ..
             } => Some("pass an array labeled `variadic` as the last argument"),
@@ -3983,16 +3980,11 @@ impl SemaError {
                 Some("put the column definition list inside `rows from`")
             }
             SemaError::UnresolvedOperator {
-                replacement: Some(_),
+                lookup: LookupKind::Call,
+                castable: true,
+                replacement: None,
                 ..
-            } => None,
-            SemaError::UnresolvedOperator {
-                ambiguous: true, ..
             } => Some("consider adding explicit type casts"),
-            SemaError::UnresolvedOperator { lookup, .. } => match lookup {
-                LookupKind::Call => Some("consider adding explicit type casts"),
-                LookupKind::Signature => None,
-            },
             _ => None,
         }
     }
@@ -6196,6 +6188,7 @@ impl fmt::Display for ErrorMessage<'_> {
                 right,
                 lookup: _,
                 ambiguous,
+                castable: _,
                 candidates: _,
                 replacement: _,
             } => {

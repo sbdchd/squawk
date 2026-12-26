@@ -242,9 +242,7 @@ select 1 operator(nope.+) 2, nope.f(1);
     error: cannot find operator `int4 nope.+ int4`
       ╭▸ 
     2 │ select 1 operator(nope.+) 2, nope.f(1);
-      │                        ━
-      │
-      ╰ help: consider adding explicit type casts
+      ╰╴                       ━
     error: cannot find schema `nope`
       ╭▸ 
     2 │ select 1 operator(nope.+) 2, nope.f(1);
@@ -252,9 +250,7 @@ select 1 operator(nope.+) 2, nope.f(1);
     error: cannot find function `nope.f(int4)`
       ╭▸ 
     2 │ select 1 operator(nope.+) 2, nope.f(1);
-      │                                   ━
-      │
-      ╰ help: consider adding explicit type casts
+      ╰╴                                  ━
     ");
 }
 
@@ -380,9 +376,7 @@ select a === 1 from t;
     error: cannot find operator `int4 === int4`
       ╭▸ 
     6 │ select a === 1 from t;
-      │          ━━━
-      │
-      ╰ help: consider adding explicit type casts
+      ╰╴         ━━━
     ");
 }
 
@@ -478,9 +472,7 @@ select 1 == 2, s == 'a', i == s from t;
     error: cannot find operator `int4 == text`
       ╭▸ 
     3 │ select 1 == 2, s == 'a', i == s from t;
-      │                            ━━
-      │
-      ╰ help: consider adding explicit type casts
+      ╰╴                           ━━
     ");
 }
 

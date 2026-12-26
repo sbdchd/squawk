@@ -115,8 +115,7 @@ select unnest(array[1], array[2]);
       │
       ├ note: `unnest(anymultirange)` takes 1 argument but 2 arguments were supplied
       ├ note: `unnest(tsvector)` takes 1 argument but 2 arguments were supplied
-      ├ note: `unnest(anyarray)` takes 1 argument but 2 arguments were supplied
-      ╰ help: consider adding explicit type casts
+      ╰ note: `unnest(anyarray)` takes 1 argument but 2 arguments were supplied
     ");
 }
 
