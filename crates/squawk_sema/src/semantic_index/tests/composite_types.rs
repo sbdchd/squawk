@@ -996,3 +996,56 @@ alter type h alter attribute x type text;
        ╰╴             ━━━━━━━━━━━━━━━━━━━━━━━━━━━
     ");
 }
+
+#[test]
+fn record_support_functions_field_type() {
+    assert_snapshot!(check("
+create type c as (
+  a json
+);
+select record_eq(row('1'::json)::c, row('1'::json)::c);
+select record_lt(row('1'::json)::c, row('1'::json)::c);
+select btrecordcmp(row('1'::json)::c, row('1'::json)::c);
+select record_larger(row('1'::json)::c, row('1'::json)::c);
+select hash_record(row('1'::json)::c);
+select hash_record_extended(row('1'::json)::c, 0);
+select record_eq(row(1), row(1)), hash_record(row(1));
+"), @"
+    error: `record_eq` cannot compare values of type `c`
+      ╭▸ 
+    5 │ select record_eq(row('1'::json)::c, row('1'::json)::c);
+      │        ━━━━━━━━━
+      │
+      ╰ note: field `a` of type `c` has type `json`, which has no equality operator
+    error: `record_lt` cannot compare values of type `c`
+      ╭▸ 
+    6 │ select record_lt(row('1'::json)::c, row('1'::json)::c);
+      │        ━━━━━━━━━
+      │
+      ╰ note: field `a` of type `c` has type `json`, which has no ordering operator
+    error: `btrecordcmp` cannot compare values of type `c`
+      ╭▸ 
+    7 │ select btrecordcmp(row('1'::json)::c, row('1'::json)::c);
+      │        ━━━━━━━━━━━
+      │
+      ╰ note: field `a` of type `c` has type `json`, which has no ordering operator
+    error: `record_larger` cannot compare values of type `c`
+      ╭▸ 
+    8 │ select record_larger(row('1'::json)::c, row('1'::json)::c);
+      │        ━━━━━━━━━━━━━
+      │
+      ╰ note: field `a` of type `c` has type `json`, which has no ordering operator
+    error: `hash_record` cannot hash values of type `c`
+      ╭▸ 
+    9 │ select hash_record(row('1'::json)::c);
+      │        ━━━━━━━━━━━
+      │
+      ╰ note: field `a` of type `c` has type `json`, which has no hashable equality operator
+    error: `hash_record_extended` cannot hash values of type `c`
+       ╭▸ 
+    10 │ select hash_record_extended(row('1'::json)::c, 0);
+       │        ━━━━━━━━━━━━━━━━━━━━
+       │
+       ╰ note: field `a` of type `c` has type `json`, which has no hashable equality operator
+    ");
+}

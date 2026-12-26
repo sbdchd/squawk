@@ -514,3 +514,92 @@ select array[1] >= array[2];
       ╰ note: type `json` has no ordering operator
     ");
 }
+
+#[test]
+fn array_containment_element_equality() {
+    assert_snapshot!(check("
+select array['1'::json] @> array['1'::json];
+select array['1'::json] <@ array['1'::json];
+select array['1'::json] && array['1'::json];
+select array[1] @> array[1], array[1] && array[2];
+"), @"
+    error: operator `@>` cannot compare values of type `json[]`
+      ╭▸ 
+    2 │ select array['1'::json] @> array['1'::json];
+      │        ━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━
+      │
+      ╰ note: type `json` has no equality operator
+    error: operator `<@` cannot compare values of type `json[]`
+      ╭▸ 
+    3 │ select array['1'::json] <@ array['1'::json];
+      │        ━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━
+      │
+      ╰ note: type `json` has no equality operator
+    error: operator `&&` cannot compare values of type `json[]`
+      ╭▸ 
+    4 │ select array['1'::json] && array['1'::json];
+      │        ━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━
+      │
+      ╰ note: type `json` has no equality operator
+    ");
+}
+
+#[test]
+fn array_support_functions_element_type() {
+    assert_snapshot!(check("
+select arraycontains(array['1'::json], array['1'::json]);
+select array_eq(array['1'::json], array['1'::json]);
+select array_lt(array['1'::json], array['1'::json]);
+select btarraycmp(array['1'::json], array['1'::json]);
+select array_larger(array['1'::json], array['1'::json]);
+select hash_array(array['1'::json]);
+select hash_array_extended(array['1'::json], 0);
+select
+  array_eq(array[1], array[1]),
+  hash_array(array[1]),
+  array_larger(array[1], array[2]);
+"), @"
+    error: `arraycontains` cannot compare values of type `json[]`
+      ╭▸ 
+    2 │ select arraycontains(array['1'::json], array['1'::json]);
+      │        ━━━━━━━━━━━━━
+      │
+      ╰ note: type `json` has no equality operator
+    error: `array_eq` cannot compare values of type `json[]`
+      ╭▸ 
+    3 │ select array_eq(array['1'::json], array['1'::json]);
+      │        ━━━━━━━━
+      │
+      ╰ note: type `json` has no equality operator
+    error: `array_lt` cannot compare values of type `json[]`
+      ╭▸ 
+    4 │ select array_lt(array['1'::json], array['1'::json]);
+      │        ━━━━━━━━
+      │
+      ╰ note: type `json` has no ordering operator
+    error: `btarraycmp` cannot compare values of type `json[]`
+      ╭▸ 
+    5 │ select btarraycmp(array['1'::json], array['1'::json]);
+      │        ━━━━━━━━━━
+      │
+      ╰ note: type `json` has no ordering operator
+    error: `array_larger` cannot compare values of type `json[]`
+      ╭▸ 
+    6 │ select array_larger(array['1'::json], array['1'::json]);
+      │        ━━━━━━━━━━━━
+      │
+      ╰ note: type `json` has no ordering operator
+    error: `hash_array` cannot hash values of type `json[]`
+      ╭▸ 
+    7 │ select hash_array(array['1'::json]);
+      │        ━━━━━━━━━━
+      │
+      ╰ note: type `json` has no hashable equality operator
+    error: `hash_array_extended` cannot hash values of type `json[]`
+      ╭▸ 
+    8 │ select hash_array_extended(array['1'::json], 0);
+      │        ━━━━━━━━━━━━━━━━━━━
+      │
+      ╰ note: type `json` has no hashable equality operator
+    ");
+}

@@ -30150,7 +30150,7 @@ impl Lowerer {
             return;
         }
         let need = match self.index.names.resolve(name) {
-            "=" | "<>" => OpNeed::Equality,
+            "=" | "<>" | "@>" | "<@" | "&&" => OpNeed::Equality,
             "<" | "<=" | ">" | ">=" => OpNeed::Ordering,
             _ => return,
         };
@@ -34984,11 +34984,12 @@ impl Lowerer {
                     self.check_set_returning_function(bin.syntax(), function);
                 }
                 let comparison = op.as_ref().is_some_and(|op| op.is_comparison());
-                if comparison
-                    && let Some(operator) = operator
+                if let Some(operator) = operator
                     && let (Some(lhs_ty), Some(rhs_ty)) = (lhs_ty, rhs_ty)
                 {
-                    self.check_record_comparison(operator, lhs_ty, rhs_ty, bin.syntax());
+                    if comparison {
+                        self.check_record_comparison(operator, lhs_ty, rhs_ty, bin.syntax());
+                    }
                     self.check_container_comparison(operator, lhs_ty, bin.syntax());
                 }
                 let mut anonymous_left = false;
@@ -37104,11 +37105,20 @@ impl Lowerer {
         args: &[CallArg],
     ) {
         let need = match self.builtin_function_name(function) {
-            Some("array_position" | "array_positions" | "array_remove" | "array_replace") => {
-                OpNeed::Equality
-            }
+            Some(
+                "array_position" | "array_positions" | "array_remove" | "array_replace"
+                | "array_eq" | "array_ne" | "arraycontains" | "arraycontained" | "arrayoverlap"
+                | "record_eq" | "record_ne",
+            ) => OpNeed::Equality,
             Some("width_bucket") if args.len() == 2 => OpNeed::Ordering,
-            Some("array_sort") => OpNeed::Ordering,
+            Some(
+                "array_sort" | "array_lt" | "array_le" | "array_gt" | "array_ge" | "btarraycmp"
+                | "array_larger" | "array_smaller" | "record_lt" | "record_le" | "record_gt"
+                | "record_ge" | "btrecordcmp" | "record_larger" | "record_smaller",
+            ) => OpNeed::Ordering,
+            Some("hash_array" | "hash_array_extended" | "hash_record" | "hash_record_extended") => {
+                OpNeed::Hashing
+            }
             _ => return,
         };
         let Some(ArgType::Known(ty)) = args.first().map(|arg| arg.ty) else {

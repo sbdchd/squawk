@@ -6569,20 +6569,28 @@ impl fmt::Display for ErrorMessage<'_> {
                 "access method `{}` does not support unique indexes",
                 n(access_method)
             ),
-            SemaError::CallMissingOp { callee, ty, .. } => match callee {
-                OpCallee::Function(name) => write!(
-                    f,
-                    "`{}` cannot compare values of type `{}`",
-                    n(name),
-                    self.ty(ty)
-                ),
-                OpCallee::Operator(name) => write!(
-                    f,
-                    "operator `{}` cannot compare values of type `{}`",
-                    n(name),
-                    self.ty(ty)
-                ),
-            },
+            SemaError::CallMissingOp {
+                callee, ty, need, ..
+            } => {
+                let verb = match need {
+                    OpNeed::Equality | OpNeed::Ordering => "compare",
+                    OpNeed::Hashing => "hash",
+                };
+                match callee {
+                    OpCallee::Function(name) => write!(
+                        f,
+                        "`{}` cannot {verb} values of type `{}`",
+                        n(name),
+                        self.ty(ty)
+                    ),
+                    OpCallee::Operator(name) => write!(
+                        f,
+                        "operator `{}` cannot {verb} values of type `{}`",
+                        n(name),
+                        self.ty(ty)
+                    ),
+                }
+            }
             SemaError::MissingOp { clause, ty, .. } => match clause {
                 OpClause::GroupBy => write!(f, "cannot group by type `{}`", self.ty(ty)),
                 OpClause::Distinct => {
