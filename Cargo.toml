@@ -167,6 +167,7 @@ uninlined_format_args = "deny"
 [profile.release]
 lto = "fat"
 codegen-units = 1
+trim-paths = "object"
 
 [profile.dev]
 debug = 0
