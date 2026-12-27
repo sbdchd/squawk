@@ -296,7 +296,7 @@ impl<L: Language> SyntaxToken<L> {
     }
 
     /// Iterator over all the ancestors of this token excluding itself.
-    #[deprecated = "use `SyntaxToken::parent_ancestors` instead"]
+    #[deprecated(since = "2.72.0", note = "use `SyntaxToken::parent_ancestors` instead")]
     pub fn ancestors(&self) -> impl Iterator<Item = SyntaxNode<L>> {
         self.parent_ancestors()
     }
