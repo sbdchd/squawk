@@ -221,11 +221,11 @@ select json_strip_nulls('[1, null]', true);
           │                         ──────── 1. label    ───────────────── 2. label
           ╰╴
     targets:
-          ╭▸ builtins.sql:16230:3
+          ╭▸ builtins.sql:16430:3
           │
-    16230 │   target json,
+    16430 │   target json,
           │   ────── 1. target
-    16231 │   strip_in_arrays boolean default false
+    16431 │   strip_in_arrays boolean default false
           ╰╴  ─────────────── 2. target
     ");
 }
@@ -402,21 +402,21 @@ insert into t values (1, 2, 3, 4, 5, 6, 7);
         │       1. label
         ╰╴
     targets:
-        ╭▸ builtins.sql:481:3
+        ╭▸ builtins.sql:492:3
         │
-    481 │   feature_id information_schema.character_data,
+    492 │   feature_id information_schema.character_data,
         │   ────────── 1. target
-    482 │   feature_name information_schema.character_data,
+    493 │   feature_name information_schema.character_data,
         │   ──────────── 2. target
-    483 │   sub_feature_id information_schema.character_data,
+    494 │   sub_feature_id information_schema.character_data,
         │   ────────────── 3. target
-    484 │   sub_feature_name information_schema.character_data,
+    495 │   sub_feature_name information_schema.character_data,
         │   ──────────────── 4. target
-    485 │   is_supported information_schema.yes_or_no,
+    496 │   is_supported information_schema.yes_or_no,
         │   ──────────── 5. target
-    486 │   is_verified_by information_schema.character_data,
+    497 │   is_verified_by information_schema.character_data,
         │   ────────────── 6. target
-    487 │   comments information_schema.character_data
+    498 │   comments information_schema.character_data
         ╰╴  ──────── 7. target
     ");
 }
@@ -544,21 +544,21 @@ insert into t values (1, 2, 3, 4, 5, 6, 7);
         │       1. label
         ╰╴
     targets:
-        ╭▸ builtins.sql:481:3
+        ╭▸ builtins.sql:492:3
         │
-    481 │   feature_id information_schema.character_data,
+    492 │   feature_id information_schema.character_data,
         │   ────────── 1. target
-    482 │   feature_name information_schema.character_data,
+    493 │   feature_name information_schema.character_data,
         │   ──────────── 2. target
-    483 │   sub_feature_id information_schema.character_data,
+    494 │   sub_feature_id information_schema.character_data,
         │   ────────────── 3. target
-    484 │   sub_feature_name information_schema.character_data,
+    495 │   sub_feature_name information_schema.character_data,
         │   ──────────────── 4. target
-    485 │   is_supported information_schema.yes_or_no,
+    496 │   is_supported information_schema.yes_or_no,
         │   ──────────── 5. target
-    486 │   is_verified_by information_schema.character_data,
+    497 │   is_verified_by information_schema.character_data,
         │   ────────────── 6. target
-    487 │   comments information_schema.character_data
+    498 │   comments information_schema.character_data
         ╰╴  ──────── 7. target
     ");
 }

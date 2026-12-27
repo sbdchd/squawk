@@ -266,3 +266,17 @@ create type f as enum ('z');
 comment on type __f is 'x';
 "), @"no diagnostics");
 }
+
+#[test]
+fn comment_on_column_target() {
+    assert_snapshot!(check("
+comment on column a is 'x';
+"), @"
+    error: column name must be qualified
+      ╭▸ 
+    2 │ comment on column a is 'x';
+      │                   ━
+      │
+      ╰ help: include the table name, like `comment on column t.a is '...'`
+    ");
+}

@@ -180,6 +180,15 @@ drop collation s.c2;
        ╭▸ 
     20 │ drop collation s.c3;
        ╰╴                 ━━
+    error: cannot drop collation `c2` because other objects depend on it
+       ╭▸ 
+    21 │ drop collation s.c2;
+       │                ━━━━
+       ╰╴
+    help: use `cascade` to drop the dependent objects too
+       ╭╴
+    21 │ drop collation s.c2 cascade;
+       ╰╴                    +++++++
     ");
 }
 
@@ -298,6 +307,26 @@ create function f(anyelement) returns anyelement
 }
 
 #[test]
+fn collation_for_not_collatable() {
+    assert_snapshot!(check("
+select collation for (1);
+select collation for (array[1]);
+
+select collation for ('x');
+select collation for (array['a'::text]);
+"), @"
+    error: type `int4` does not support collations
+      ╭▸ 
+    2 │ select collation for (1);
+      ╰╴                      ━
+    error: type `int4[]` does not support collations
+      ╭▸ 
+    3 │ select collation for (array[1]);
+      ╰╴                      ━━━━━━━━
+    ");
+}
+
+#[test]
 fn collate_on_non_collatable_column_type() {
     assert_snapshot!(check(r#"
 create table t (b int, c int collate "C");
@@ -345,4 +374,51 @@ create table ok (s text collate "C");
     14 │ create domain d as int collate "C";
        ╰╴                       ━━━━━━━━━━━
     "#);
+}
+
+#[test]
+fn builtin_collation_locale() {
+    assert_snapshot!(check("
+create collation c (
+  provider = builtin,
+  locale = 'en_US'
+);
+create collation d (
+  provider = builtin,
+  locale = 'c'
+);
+create collation e (
+  provider = builtin
+);
+
+create collation f (
+  provider = builtin,
+  locale = 'C.UTF-8'
+);
+create collation g (
+  provider = builtin,
+  locale = 'PG_UNICODE_FAST'
+);
+create collation h (
+  provider = icu,
+  locale = 'en_US'
+);
+"), @"
+    error: invalid locale `en_US` for the `builtin` provider
+      ╭▸ 
+    4 │   locale = 'en_US'
+      │            ━━━━━━━
+      │
+      ╰ help: use `C`, `C.UTF-8`, or `PG_UNICODE_FAST`
+    error: invalid locale `c` for the `builtin` provider
+      ╭▸ 
+    8 │   locale = 'c'
+      │            ━━━
+      │
+      ╰ help: use `C`, `C.UTF-8`, or `PG_UNICODE_FAST`
+    error: collations using the `builtin` provider require a `locale`
+       ╭▸ 
+    11 │   provider = builtin
+       ╰╴             ━━━━━━━
+    ");
 }

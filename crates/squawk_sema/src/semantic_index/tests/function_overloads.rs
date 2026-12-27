@@ -16,8 +16,7 @@ select lower('A'), lower(1, 2), lower(1, 2, 3);
       ├ note: `lower(anymultirange)` takes 1 argument but 3 arguments were supplied
       ├ note: `lower(anyrange)` takes 1 argument but 3 arguments were supplied
       ├ note: `lower(text)` takes 1 argument but 3 arguments were supplied
-      ├ note: `lower(int4, int4)` takes 2 arguments but 3 arguments were supplied
-      ╰ help: consider adding explicit type casts
+      ╰ note: `lower(int4, int4)` takes 2 arguments but 3 arguments were supplied
     ");
 }
 
@@ -411,15 +410,97 @@ select iv('1 2'::int2vector);
     error: cannot find function `v3(a => int4)`
        ╭▸ 
     43 │ select v3(a => 1);
-       │        ━━
-       │
-       ╰ help: consider adding explicit type casts
+       ╰╴       ━━
     error: mismatched types for argument `$1` of `iv`
        ╭▸ 
     49 │ select iv('1 2'::int2vector);
        │           ━━━━━━━━━━━━━━━━━
        │
-       ├ note: expected `int2`, found `int2vector`
-       ╰ help: consider adding explicit type casts
+       ╰ note: expected `int2`, found `int2vector`
     ");
+}
+
+#[test]
+fn xmlserialize_xmlroot_types() {
+    assert_snapshot!(check("
+create table t (
+  s text,
+  x xml,
+  i int
+);
+create domain dt as text;
+
+select xmlserialize(content '<a/>'::text as text);
+select xmlserialize(content s as text) from t;
+select xmlserialize(content x as int) from t;
+select xmlserialize(content x as xml) from t;
+select xmlroot(s, version '1.0') from t;
+select xmlroot(i, version no value) from t;
+
+select xmlserialize(document '<a/>' as text);
+select xmlserialize(content x as varchar(10)) from t;
+select xmlserialize(content x as name) from t;
+select xmlserialize(content x as dt) from t;
+select xmlroot('<a/>', version '1.0');
+select xmlroot(x, version '1.0') from t;
+"), @"
+    error: mismatched types for argument of `xmlserialize`
+      ╭▸ 
+    9 │ select xmlserialize(content '<a/>'::text as text);
+      │                             ━━━━━━━━━━━━
+      │
+      ╰ note: expected `xml`, found `text`
+    error: mismatched types for argument of `xmlserialize`
+       ╭▸ 
+    10 │ select xmlserialize(content s as text) from t;
+       │                             ━
+       │
+       ╰ note: expected `xml`, found `text`
+    error: cannot cast `xmlserialize` result to type `int4`
+       ╭▸ 
+    11 │ select xmlserialize(content x as int) from t;
+       ╰╴                                 ━━━
+    error: cannot cast `xmlserialize` result to type `xml`
+       ╭▸ 
+    12 │ select xmlserialize(content x as xml) from t;
+       ╰╴                                 ━━━
+    error: mismatched types for argument of `xmlroot`
+       ╭▸ 
+    13 │ select xmlroot(s, version '1.0') from t;
+       │                ━
+       │
+       ╰ note: expected `xml`, found `text`
+    error: mismatched types for argument of `xmlroot`
+       ╭▸ 
+    14 │ select xmlroot(i, version no value) from t;
+       │                ━
+       │
+       ╰ note: expected `xml`, found `int4`
+    ");
+}
+
+#[test]
+fn anyenum_rejects_untyped_argument() {
+    assert_snapshot!(check("
+create function f(anyenum) returns int
+  language sql
+  as 'select 1';
+create function f(date) returns text
+  language sql
+  as 'select null';
+select f('2020-01-01') || 'x';
+"), @"no diagnostics");
+}
+
+#[test]
+fn national_string_literal_is_bpchar() {
+    assert_snapshot!(check("
+create function f(bpchar) returns int
+  language sql
+  as 'select 1';
+create function f(text) returns text
+  language sql
+  as 'select $1';
+select f(n'a') + 1;
+"), @"no diagnostics");
 }

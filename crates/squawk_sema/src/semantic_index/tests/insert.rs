@@ -298,6 +298,12 @@ insert into missing (a) values (1, 2);
     10 - insert into t (a, b) values ((1, 2));
     10 + insert into t (a, b) values (1, 2);
        ╰╴
+    error: mismatched types for column `a`
+       ╭▸ 
+    10 │ insert into t (a, b) values ((1, 2));
+       │                              ━━━━━━
+       │
+       ╰ note: expected `int4`, found `record`
     error: `insert` has 3 expressions but 2 target columns
        ╭▸ 
     11 │ insert into t select * from u;
@@ -720,9 +726,6 @@ insert into pg_catalog.pg_namespace (oid, nspname) values (1, 'x') on conflict (
 insert into information_schema.sql_features (feature_id) values ('x') on conflict do nothing;
 insert into information_schema.sql_features (feature_id) values ('x') on conflict (feature_id) do nothing;
 insert into pg_catalog.pg_namespace (oid, nspname) values (1, 'x') on conflict (nspowner) do nothing;
-
-create table pg_catalog.mine (a int);
-insert into pg_catalog.mine values (1) on conflict do nothing;
 "), @"
     error: `on conflict` is not supported for system catalog tables
       ╭▸ 
@@ -746,9 +749,16 @@ insert into pg_catalog.mine values (1) on conflict do nothing;
 #[test]
 fn on_conflict_foreign_table() {
     assert_snapshot!(check("
-create foreign data wrapper w;
+create function h() returns fdw_handler
+  language c
+  as 'h';
+create foreign data wrapper w handler h;
 create server s foreign data wrapper w;
-create foreign table ft (a int not null, b int) server s;
+create foreign table ft (
+  a int not null,
+  b int
+)
+  server s;
 
 insert into ft values (1) on conflict (a) do update set a = 1;
 
@@ -757,17 +767,17 @@ insert into ft values (1) on conflict ((a + 1)) do nothing;
 insert into ft values (1) on conflict do nothing;
 "), @"
     error: no unique or exclusion constraint matches the `on conflict` target
-      ╭▸ 
-    6 │ insert into ft values (1) on conflict (a) do update set a = 1;
-      │                                       ━━━
-      │
-      ╰ note: foreign tables cannot have unique or exclusion constraints
+       ╭▸ 
+    13 │ insert into ft values (1) on conflict (a) do update set a = 1;
+       │                                       ━━━
+       │
+       ╰ note: foreign tables cannot have unique or exclusion constraints
     error: no unique or exclusion constraint matches the `on conflict` target
-      ╭▸ 
-    8 │ insert into ft values (1) on conflict ((a + 1)) do nothing;
-      │                                       ━━━━━━━━━
-      │
-      ╰ note: foreign tables cannot have unique or exclusion constraints
+       ╭▸ 
+    15 │ insert into ft values (1) on conflict ((a + 1)) do nothing;
+       │                                       ━━━━━━━━━
+       │
+       ╰ note: foreign tables cannot have unique or exclusion constraints
     ");
 }
 
@@ -1228,8 +1238,7 @@ alter table t alter column d set default 0;
     3 │ insert into t (a) values (now());
       │                           ━━━━━
       │
-      ├ note: expected `int4`, found `timestamptz`
-      ╰ help: rewrite the expression to produce the column's type
+      ╰ note: expected `int4`, found `timestamptz`
     error: mismatched types for column `a`
       ╭▸ 
     4 │ insert into t (a) values ('1'::text);
@@ -1245,15 +1254,13 @@ alter table t alter column d set default 0;
     7 │ insert into t (a, b) values (1, 'x'), (now() + interval '1 day', 'y');
       │                                        ━━━━━━━━━━━━━━━━━━━━━━━━
       │
-      ├ note: expected `int4`, found `timestamptz`
-      ╰ help: rewrite the expression to produce the column's type
+      ╰ note: expected `int4`, found `timestamptz`
     error: mismatched types for column `a`
       ╭▸ 
     8 │ insert into t select now();
       │                      ━━━━━
       │
-      ├ note: expected `int4`, found `timestamptz`
-      ╰ help: rewrite the expression to produce the column's type
+      ╰ note: expected `int4`, found `timestamptz`
     error: mismatched types for column `d`
       ╭▸ 
     9 │ insert into t (d) values (1);
@@ -1289,8 +1296,7 @@ alter table t alter column d set default 0;
     13 │ update t set (a, b) = (now(), 1);
        │                        ━━━━━
        │
-       ├ note: expected `int4`, found `timestamptz`
-       ╰ help: rewrite the expression to produce the column's type
+       ╰ note: expected `int4`, found `timestamptz`
     error: mismatched types for default of column `a`
        ╭▸ 
     14 │ create table u (a int default '1'::text);
@@ -1554,5 +1560,325 @@ select 'toolong'::varchar(3), '1011'::bit(3);
        │                       ━━━━━━━━━
        │
        ╰ note: the value has 7 characters
+    ");
+}
+
+#[test]
+fn insert_select_type_mismatch() {
+    assert_snapshot!(check("
+create table t (
+  a int,
+  b text
+);
+create table u (x bool);
+create table v (c varchar(3));
+
+insert into t (a) select true union all select false;
+insert into t (a) table u;
+insert into t (a) select now() union all select now();
+
+insert into t (a) select distinct '1';
+insert into t (a) select '1' group by 1;
+insert into t (a) select '1' as x order by x;
+insert into t (a) (select '1' order by 1);
+insert into t (a) select distinct on (1) '1';
+insert into t (a) select '1' union select '2';
+
+insert into t (a) values ('1') order by 1;
+insert into t (a) values ('1'), ('2') limit 1;
+insert into t (a) with c as (
+  select 1
+)
+values ('1');
+insert into t (a) (values ('1')) offset 0;
+
+insert into v (c) select distinct 'toolong';
+insert into v (c) values ('x'), ('toolong') limit 1;
+insert into v (c) select 'x' union select 'toolong';
+insert into v (c) select 'x' union all (select 'y' union all select 'toolong');
+
+insert into t (a) select 1.5 union all select 2;
+insert into t (a, b) select distinct on (2) 1, '1';
+insert into t (a) select '1' limit 1;
+insert into t (a) select '1' as x from u group by x;
+insert into t (a) values ('1'), (2.5) order by 1;
+insert into t (a) (values ('1'));
+"), @"
+    error: mismatched types for column `a`
+      ╭▸ 
+    9 │ insert into t (a) select true union all select false;
+      │                          ━━━━
+      │
+      ╰ note: expected `int4`, found `bool`
+    error: mismatched types for column `a`
+       ╭▸ 
+    10 │ insert into t (a) table u;
+       │                   ━━━━━━━
+       │
+       ╰ note: expected `int4`, found `bool`
+    error: mismatched types for column `a`
+       ╭▸ 
+    11 │ insert into t (a) select now() union all select now();
+       │                          ━━━━━
+       │
+       ╰ note: expected `int4`, found `timestamptz`
+    error: mismatched types for column `a`
+       ╭▸ 
+    13 │ insert into t (a) select distinct '1';
+       │                                   ━━━
+       │
+       ╰ note: expected `int4`, found `text`
+    help: cast the expression to the column's type
+       ╭╴
+    13 │ insert into t (a) select distinct '1'::int4;
+       ╰╴                                     ++++++
+    error: mismatched types for column `a`
+       ╭▸ 
+    14 │ insert into t (a) select '1' group by 1;
+       │                          ━━━
+       │
+       ╰ note: expected `int4`, found `text`
+    help: cast the expression to the column's type
+       ╭╴
+    14 │ insert into t (a) select '1'::int4 group by 1;
+       ╰╴                            ++++++
+    error: mismatched types for column `a`
+       ╭▸ 
+    15 │ insert into t (a) select '1' as x order by x;
+       │                          ━━━
+       │
+       ╰ note: expected `int4`, found `text`
+    help: cast the expression to the column's type
+       ╭╴
+    15 │ insert into t (a) select '1'::int4 as x order by x;
+       ╰╴                            ++++++
+    error: mismatched types for column `a`
+       ╭▸ 
+    16 │ insert into t (a) (select '1' order by 1);
+       │                           ━━━
+       │
+       ╰ note: expected `int4`, found `text`
+    help: cast the expression to the column's type
+       ╭╴
+    16 │ insert into t (a) (select '1'::int4 order by 1);
+       ╰╴                             ++++++
+    error: mismatched types for column `a`
+       ╭▸ 
+    17 │ insert into t (a) select distinct on (1) '1';
+       │                                          ━━━
+       │
+       ╰ note: expected `int4`, found `text`
+    help: cast the expression to the column's type
+       ╭╴
+    17 │ insert into t (a) select distinct on (1) '1'::int4;
+       ╰╴                                            ++++++
+    error: mismatched types for column `a`
+       ╭▸ 
+    18 │ insert into t (a) select '1' union select '2';
+       │                          ━━━
+       │
+       ╰ note: expected `int4`, found `text`
+    error: mismatched types for column `a`
+       ╭▸ 
+    20 │ insert into t (a) values ('1') order by 1;
+       │                           ━━━
+       │
+       ╰ note: expected `int4`, found `text`
+    help: cast the expression to the column's type
+       ╭╴
+    20 │ insert into t (a) values ('1'::int4) order by 1;
+       ╰╴                             ++++++
+    error: mismatched types for column `a`
+       ╭▸ 
+    21 │ insert into t (a) values ('1'), ('2') limit 1;
+       │                           ━━━
+       │
+       ╰ note: expected `int4`, found `text`
+    help: cast the expression to the column's type
+       ╭╴
+    21 │ insert into t (a) values ('1'::int4), ('2') limit 1;
+       ╰╴                             ++++++
+    error: mismatched types for column `a`
+       ╭▸ 
+    25 │ values ('1');
+       │         ━━━
+       │
+       ╰ note: expected `int4`, found `text`
+    help: cast the expression to the column's type
+       ╭╴
+    25 │ values ('1'::int4);
+       ╰╴           ++++++
+    error: mismatched types for column `a`
+       ╭▸ 
+    26 │ insert into t (a) (values ('1')) offset 0;
+       │                            ━━━
+       │
+       ╰ note: expected `int4`, found `text`
+    help: cast the expression to the column's type
+       ╭╴
+    26 │ insert into t (a) (values ('1'::int4)) offset 0;
+       ╰╴                              ++++++
+    error: value is too long for type `varchar(3)`
+       ╭▸ 
+    28 │ insert into v (c) select distinct 'toolong';
+       │                                   ━━━━━━━━━
+       │
+       ╰ note: the value has 7 characters
+    error: value is too long for type `varchar(3)`
+       ╭▸ 
+    29 │ insert into v (c) values ('x'), ('toolong') limit 1;
+       │                                  ━━━━━━━━━
+       │
+       ╰ note: the value has 7 characters
+    error: value is too long for type `varchar(3)`
+       ╭▸ 
+    30 │ insert into v (c) select 'x' union select 'toolong';
+       │                                           ━━━━━━━━━
+       │
+       ╰ note: the value has 7 characters
+    error: value is too long for type `varchar(3)`
+       ╭▸ 
+    31 │ insert into v (c) select 'x' union all (select 'y' union all select 'toolong');
+       │                                                                     ━━━━━━━━━
+       │
+       ╰ note: the value has 7 characters
+    ");
+}
+
+#[test]
+fn record_into_scalar_column() {
+    assert_snapshot!(check("
+create table t (a int);
+insert into t values ((1, 2));
+insert into t values (row(1));
+update t set a = row(1, 2);
+insert into t select (1, 2);
+"), @"
+    error: mismatched types for column `a`
+      ╭▸ 
+    3 │ insert into t values ((1, 2));
+      │                       ━━━━━━
+      │
+      ╰ note: expected `int4`, found `record`
+    error: mismatched types for column `a`
+      ╭▸ 
+    4 │ insert into t values (row(1));
+      │                       ━━━━━━
+      │
+      ╰ note: expected `int4`, found `record`
+    error: mismatched types for column `a`
+      ╭▸ 
+    5 │ update t set a = row(1, 2);
+      │                  ━━━━━━━━━
+      │
+      ╰ note: expected `int4`, found `record`
+    error: mismatched types for column `a`
+      ╭▸ 
+    6 │ insert into t select (1, 2);
+      │                      ━━━━━━
+      │
+      ╰ note: expected `int4`, found `record`
+    ");
+}
+
+#[test]
+fn view_duplicate_base_column() {
+    assert_snapshot!(check("
+create table t (
+  a int,
+  b int
+);
+create view v as
+  select a, a as c, b from t;
+insert into v values (1, 2);
+insert into v (b, c, a) values (1, 2, 3);
+
+insert into v values (1);
+insert into v (a, b) values (1, 2);
+create view w as
+  select a, a as c from t;
+create rule r as on insert
+  to w
+  do instead insert into t values (new.a);
+insert into w values (1, 2);
+"), @"
+    error: base column `a` assigned more than once
+      ╭▸ 
+    8 │ insert into v values (1, 2);
+      │             ━
+      │
+      ╰ note: view columns `a` and `c` both refer to it
+    error: base column `a` assigned more than once
+      ╭▸ 
+    9 │ insert into v (b, c, a) values (1, 2, 3);
+      │               ━━━━━━━━━
+      │
+      ╰ note: view columns `c` and `a` both refer to it
+    ");
+}
+
+#[test]
+fn on_conflict_do_nothing_deferrable_arbiter() {
+    assert_snapshot!(check("
+create table t (
+  a int unique deferrable,
+  b int unique
+);
+insert into t values (1, 1) on conflict do nothing;
+
+insert into t values (1, 1) on conflict (b) do nothing;
+create table u (a int unique deferrable initially immediate);
+alter table u drop constraint u_a_key;
+insert into u values (1) on conflict do nothing;
+"), @"
+    error: deferrable constraints cannot be used as conflict targets
+      ╭▸ 
+    6 │ insert into t values (1, 1) on conflict do nothing;
+      ╰╴                            ━━━━━━━━━━━
+    ");
+}
+
+#[test]
+fn on_conflict_inherited_target() {
+    assert_snapshot!(check("
+create table t (a int unique);
+create table u (b int) inherits (t);
+insert into u values (1) on conflict (a) do nothing;
+
+create table w (b int unique) inherits (t);
+insert into w values (1, 1) on conflict (b) do nothing;
+insert into t values (1) on conflict (a) do nothing;
+"), @"
+    error: no unique or exclusion constraint matches the `on conflict` target
+      ╭▸ 
+    4 │ insert into u values (1) on conflict (a) do nothing;
+      ╰╴                                     ━━━
+    ");
+}
+
+#[test]
+fn returning_partitioned_system_column() {
+    assert_snapshot!(check("
+create table t (a int) partition by list (a);
+create table t1
+  partition of t default;
+insert into t values (1) returning xmin;
+insert into t values (1) returning t.cmax;
+
+insert into t values (1) returning ctid, tableoid;
+insert into t1 values (1) returning xmin;
+"), @"
+    error: cannot return system column `xmin` from an insert into a partitioned table
+      ╭▸ 
+    5 │ insert into t values (1) returning xmin;
+      │                                    ━━━━
+      │
+      ╰ note: inserts into a partitioned table can only return the system columns `ctid` and `tableoid`
+    error: cannot return system column `cmax` from an insert into a partitioned table
+      ╭▸ 
+    6 │ insert into t values (1) returning t.cmax;
+      │                                      ━━━━
+      │
+      ╰ note: inserts into a partitioned table can only return the system columns `ctid` and `tableoid`
     ");
 }

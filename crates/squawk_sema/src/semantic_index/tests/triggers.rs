@@ -438,3 +438,111 @@ create function f5() returns trigger
        ╰╴
     ");
 }
+
+#[test]
+fn composite_equality_field_type() {
+    assert_snapshot!(check("
+create function g() returns trigger
+  language plpgsql
+  as 'begin return new; end';
+create table t (
+  a json,
+  b int
+);
+create trigger g
+  before update
+  on t
+  for each row
+  when (old.* is distinct from new.*)
+  execute function g();
+
+create table u (
+  a int,
+  b text
+);
+create trigger g
+  before update
+  on u
+  for each row
+  when (old.* is distinct from new.*)
+  execute function g();
+"), @"
+    error: operator `=` cannot compare values of type `t`
+       ╭▸ 
+    13 │   when (old.* is distinct from new.*)
+       │         ━━━━━━━━━━━━━━━━━━━━━━━━━━━━
+       │
+       ╰ note: field `a` of type `t` has type `json`, which has no equality operator
+    ");
+}
+
+#[test]
+fn drop_cloned_partition_trigger() {
+    assert_snapshot!(check("
+create table t (a int) partition by list (a);
+create table p
+  partition of t
+  for values in (1);
+create trigger tr
+  after insert
+  on t
+  for each row
+  execute function suppress_redundant_updates_trigger();
+drop trigger tr on p;
+
+drop trigger tr on t;
+drop trigger tr on p;
+"), @"
+    error: cannot drop trigger `tr` on table `p` because trigger `tr` on table `t` requires it
+       ╭▸ 
+    11 │ drop trigger tr on p;
+       │              ━━
+       │
+       ╰ help: drop the trigger on the partitioned table instead
+    error: cannot find trigger `tr`
+       ╭▸ 
+    14 │ drop trigger tr on p;
+       ╰╴             ━━
+    ");
+}
+
+#[test]
+fn tsvector_update_trigger_columns() {
+    assert_snapshot!(check("
+create table t (
+  d tsvector,
+  a int,
+  b text
+);
+create trigger g
+  before insert
+  on t
+  for each row
+  execute function tsvector_update_trigger(d, 'pg_catalog.english', a);
+create trigger h
+  before insert
+  on t
+  for each row
+  execute function tsvector_update_trigger(a, 'pg_catalog.english', b);
+
+create trigger i
+  before insert
+  on t
+  for each row
+  execute function tsvector_update_trigger(d, 'pg_catalog.english', b);
+create trigger j
+  before insert
+  on t
+  for each row
+  execute function tsvector_update_trigger('d', 'pg_catalog.english', 'b');
+"), @"
+    error: column `a` is not of a character type
+       ╭▸ 
+    11 │   execute function tsvector_update_trigger(d, 'pg_catalog.english', a);
+       ╰╴                                                                    ━
+    error: column `a` is not of type `tsvector`
+       ╭▸ 
+    16 │   execute function tsvector_update_trigger(a, 'pg_catalog.english', b);
+       ╰╴                                           ━
+    ");
+}

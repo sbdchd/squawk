@@ -141,9 +141,7 @@ select mfr();
     error: cannot find function `fr(numeric, int4)`
        ╭▸ 
     20 │ select fr(1.0, 2);
-       │        ━━
-       │
-       ╰ help: consider adding explicit type casts
+       ╰╴       ━━
     error: cannot find function `mfr()`
        ╭▸ 
     21 │ select mfr();

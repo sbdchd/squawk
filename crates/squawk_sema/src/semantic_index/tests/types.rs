@@ -397,8 +397,7 @@ select f('a'::e);
     14 │ select f('a'::e);
        │          ━━━━━━
        │
-       ├ note: expected `e[]`, found `e`
-       ╰ help: consider adding explicit type casts
+       ╰ note: expected `e[]`, found `e`
     ");
 }
 
@@ -462,8 +461,7 @@ select '{a}'::_z;
     13 │ select fx(null::_x);
        │           ━━━━━━━━
        │
-       ├ note: expected `x[]`, found `_x`
-       ╰ help: consider adding explicit type casts
+       ╰ note: expected `x[]`, found `_x`
     error: cannot find type `_y_1`
        ╭▸ 
     26 │ select '{b}'::_y_1;
@@ -526,4 +524,182 @@ create type mytype (
     assert_eq!(delimiter("pg_catalog", "box"), ';');
     assert_eq!(delimiter("pg_catalog", "int4"), ',');
     assert_eq!(delimiter("public", "mytype"), '|');
+}
+
+#[test]
+fn type_modifier_not_allowed() {
+    assert_snapshot!(check("
+create domain d as varchar(3);
+create type e as enum (
+  'a'
+);
+create type c as (
+  a int
+);
+create table t (a int);
+create table u (
+  a d(5),
+  b e(1),
+  c c(1),
+  d t(1),
+  e int4range(1),
+  f int4(1),
+  g pg_catalog.text(3)
+);
+
+create table v (
+  a varchar(3),
+  b numeric(5, 2),
+  c pg_catalog.varchar(3),
+  d timestamptz(3),
+  e bpchar(2),
+  f d[],
+  g float(3),
+  h decimal(3)
+);
+"), @"
+    error: type `d` does not accept a type modifier
+       ╭▸ 
+    11 │   a d(5),
+       ╰╴     ━━━
+    error: type `e` does not accept a type modifier
+       ╭▸ 
+    12 │   b e(1),
+       ╰╴     ━━━
+    error: type `c` does not accept a type modifier
+       ╭▸ 
+    13 │   c c(1),
+       ╰╴     ━━━
+    error: type `t` does not accept a type modifier
+       ╭▸ 
+    14 │   d t(1),
+       ╰╴     ━━━
+    error: type `int4range` does not accept a type modifier
+       ╭▸ 
+    15 │   e int4range(1),
+       ╰╴             ━━━
+    error: type `int4` does not accept a type modifier
+       ╭▸ 
+    16 │   f int4(1),
+       ╰╴        ━━━
+    error: type `text` does not accept a type modifier
+       ╭▸ 
+    17 │   g pg_catalog.text(3)
+       ╰╴                   ━━━
+    ");
+}
+
+#[test]
+fn shell_type_modifier() {
+    assert_snapshot!(check("
+create type s;
+create function f(cstring) returns s(3)
+  language internal
+  immutable
+  strict
+  as 'textin';
+"), @"
+    error: cannot specify a type modifier for shell type `s`
+      ╭▸ 
+    3 │ create function f(cstring) returns s(3)
+      ╰╴                                    ━━━
+    ");
+}
+
+#[test]
+fn type_modifier_typmod_in() {
+    assert_snapshot!(check("
+create extension vector;
+create type b;
+create function b_in(cstring) returns b
+  language internal
+  immutable
+  strict
+  as 'textin';
+create function b_out(b) returns cstring
+  language internal
+  immutable
+  strict
+  as 'textout';
+create function b_typmod_in(cstring[]) returns int
+  language internal
+  immutable
+  strict
+  as 'varchartypmodin';
+create type b (
+  input = b_in,
+  output = b_out,
+  typmod_in = b_typmod_in
+);
+create type c (
+  input = b_in,
+  output = b_out
+);
+create table t (
+  a b(3),
+  v vector(3)
+);
+
+create table u (a c(3));
+
+alter type b set (typmod_in = none);
+create table w (a b(3));
+"), @"
+    error: type `c` does not accept a type modifier
+       ╭▸ 
+    33 │ create table u (a c(3));
+       ╰╴                   ━━━
+    error: type `b` does not accept a type modifier
+       ╭▸ 
+    36 │ create table w (a b(3));
+       ╰╴                   ━━━
+    ");
+}
+
+#[test]
+fn shell_type_replaced_by_relation() {
+    assert_snapshot!(check("
+create type x;
+create table x (a int);
+select (row(1)::x).a;
+create type y;
+create view y as
+  select 1 as a;
+
+create type z as (
+  a int
+);
+create table z (a int);
+"), @"
+    error: type `z` already exists
+       ╭▸ 
+    12 │ create table z (a int);
+       ╰╴             ━
+    ");
+}
+
+#[test]
+fn alter_array_type() {
+    assert_snapshot!(check("
+create type c as (
+  x int
+);
+alter type _c rename to d;
+alter type _c owner to current_user;
+
+alter type c rename to e;
+"), @"
+    error: cannot alter array type `c[]`
+      ╭▸ 
+    5 │ alter type _c rename to d;
+      │            ━━
+      │
+      ╰ note: altering type `c` alters its array type too
+    error: cannot alter array type `c[]`
+      ╭▸ 
+    6 │ alter type _c owner to current_user;
+      │            ━━
+      │
+      ╰ note: altering type `c` alters its array type too
+    ");
 }

@@ -999,14 +999,40 @@ table t for update of t;
 values (1) for update of t;
 select union select for no key update of f;
 "), @"
-    error: table `t` is not in the `from` clause
+    error: `for update` cannot be applied to `values`
       ╭▸ 
     4 │ values (1) for update of t;
-      ╰╴                         ━
+      ╰╴               ━━━━━━
+    error: `for no key update` cannot be used with `union`
+      ╭▸ 
+    5 │ select union select for no key update of f;
+      ╰╴                        ━━━━━━━━━━━━━
     error: table `f` is not in the `from` clause
       ╭▸ 
     5 │ select union select for no key update of f;
       ╰╴                                         ━
+    ");
+}
+
+#[test]
+fn locking_clause_values() {
+    assert_snapshot!(check("
+values (1) for update;
+
+(values (1)) for share;
+
+values (1) for read only;
+
+select * from (values (1)) v for update;
+"), @"
+    error: `for update` cannot be applied to `values`
+      ╭▸ 
+    2 │ values (1) for update;
+      ╰╴               ━━━━━━
+    error: `for share` cannot be applied to `values`
+      ╭▸ 
+    4 │ (values (1)) for share;
+      ╰╴                 ━━━━━
     ");
 }
 
@@ -1037,6 +1063,375 @@ select * from (c join d on true) as i, (select 1) s for update of c, s;
       ╭▸ 
     7 │ with w as (select 1) select * from w for key share of w;
       ╰╴                                                      ━
+    ");
+}
+
+#[test]
+fn locking_clause_special_function_source() {
+    assert_snapshot!(check("
+create table t (a int);
+
+select * from t, current_date x for update of x;
+
+select * from t, current_user x for share of x;
+
+select * from t, rows from (generate_series(1, 2)) x for update of x;
+
+select *
+from t,
+  xmltable(
+    '/r' passing '<r/>'
+    columns
+      a int
+  ) x
+for update of x;
+
+select * from t, current_date x for update;
+"), @"
+    error: `for update` cannot be applied to a function
+      ╭▸ 
+    4 │ select * from t, current_date x for update of x;
+      ╰╴                                              ━
+    error: `for share` cannot be applied to a function
+      ╭▸ 
+    6 │ select * from t, current_user x for share of x;
+      ╰╴                                             ━
+    error: `for update` cannot be applied to a function
+      ╭▸ 
+    8 │ select * from t, rows from (generate_series(1, 2)) x for update of x;
+      ╰╴                                                                   ━
+    error: `for update` cannot be applied to a table function
+       ╭▸ 
+    17 │ for update of x;
+       ╰╴              ━
+    ");
+}
+
+#[test]
+fn locking_clause_graph_table() {
+    assert_snapshot!(check("
+create table person (id int primary key);
+create property graph g vertex tables (person);
+
+select *
+from person,
+  graph_table(g match (p is person) columns (p.id as pid)) x
+for update of x;
+
+select *
+from person,
+  graph_table(g match (p is person) columns (p.id as pid)) x
+for update;
+"), @"
+    error: `for update` cannot be applied to `graph_table`
+      ╭▸ 
+    8 │ for update of x;
+      ╰╴              ━
+    ");
+}
+
+#[test]
+fn locking_clause_nullable_side() {
+    assert_snapshot!(check("
+create table t (a int);
+create table u (b int);
+
+select * from t left join u on a = b for update;
+
+select * from t left join u on a = b for update of t;
+
+select * from t left join u on a = b for update of u;
+
+select * from t full join u on a = b for share of t;
+
+select * from t right join u on a = b for no key update of u;
+
+select * from t left join (select * from u) s on true for key share;
+
+select * from t left join u on a = b for read only;
+
+select * from t left join lateral (select * from u for update) s on true;
+"), @"
+    error: `for update` cannot be applied to the nullable side of an outer join
+      ╭▸ 
+    5 │ select * from t left join u on a = b for update;
+      ╰╴                                         ━━━━━━
+    error: `for update` cannot be applied to the nullable side of an outer join
+      ╭▸ 
+    9 │ select * from t left join u on a = b for update of u;
+      ╰╴                                                   ━
+    error: `for share` cannot be applied to the nullable side of an outer join
+       ╭▸ 
+    11 │ select * from t full join u on a = b for share of t;
+       ╰╴                                                  ━
+    error: `for key share` cannot be applied to the nullable side of an outer join
+       ╭▸ 
+    15 │ select * from t left join (select * from u) s on true for key share;
+       ╰╴                                                          ━━━━━━━━━
+    ");
+}
+
+#[test]
+fn locking_clause_nullable_side_in_subquery() {
+    assert_snapshot!(check("
+create table t (a int);
+create table u (b int);
+
+select * from (select * from t left join u on true) s for update;
+
+select *
+from (select * from (select * from t left join u on true) s) x
+for share;
+
+select *
+from (select * from t left join u on true limit 1) s,
+t t3
+for update of s;
+
+select *
+from (select * from t left join u on true limit 1) s,
+t t3
+for update of t3;
+
+select * from (select * from t join u on true) s for update;
+"), @"
+    error: `for update` cannot be applied to the nullable side of an outer join
+      ╭▸ 
+    5 │ select * from (select * from t left join u on true) s for update;
+      │                                                           ━━━━━━
+      │
+      ╰ note: the lock also applies to subqueries and views in `from`
+    error: `for share` cannot be applied to the nullable side of an outer join
+      ╭▸ 
+    9 │ for share;
+      │     ━━━━━
+      │
+      ╰ note: the lock also applies to subqueries and views in `from`
+    error: `for update` cannot be applied to the nullable side of an outer join
+       ╭▸ 
+    14 │ for update of s;
+       │               ━
+       │
+       ╰ note: the lock also applies to subqueries and views in `from`
+    ");
+}
+
+#[test]
+fn locking_clause_view() {
+    assert_snapshot!(check("
+create table t (a int);
+create view vd as
+  select distinct a from t;
+create view vc as
+  select count(*) from t;
+create view vv as
+  select * from vd;
+create view vu as
+  select a from t union select 1;
+create view vp as
+  select a from t;
+create view vj as
+  select * from t left join t t2 using (a);
+
+select * from vd for update;
+
+select * from vd x for update of x;
+
+select * from vv for share;
+
+select * from (select * from vc) s for update;
+
+select * from vj for update;
+
+select * from vu for update;
+
+select * from vp for update;
+
+select * from vd, t for update of t;
+"), @"
+    error: `for update` cannot be used with `distinct`
+       ╭▸ 
+    16 │ select * from vd for update;
+       │                      ━━━━━━
+       │
+       ╰ note: the lock also applies to subqueries and views in `from`
+    error: `for update` cannot be used with `distinct`
+       ╭▸ 
+    18 │ select * from vd x for update of x;
+       │                                  ━
+       │
+       ╰ note: the lock also applies to subqueries and views in `from`
+    error: `for share` cannot be used with `distinct`
+       ╭▸ 
+    20 │ select * from vv for share;
+       │                      ━━━━━
+       │
+       ╰ note: the lock also applies to subqueries and views in `from`
+    error: `for update` cannot be used with aggregate functions
+       ╭▸ 
+    22 │ select * from (select * from vc) s for update;
+       │                                        ━━━━━━
+       │
+       ╰ note: the lock also applies to subqueries and views in `from`
+    error: `for update` cannot be applied to the nullable side of an outer join
+       ╭▸ 
+    24 │ select * from vj for update;
+       │                      ━━━━━━
+       │
+       ╰ note: the lock also applies to subqueries and views in `from`
+    ");
+}
+
+#[test]
+fn locking_clause_compound() {
+    assert_snapshot!(check("
+create table t (a int);
+
+select a from t
+union
+select 1
+for update;
+
+select a from t
+intersect
+select 1
+for share;
+
+(select a from t except select 1) for update;
+
+select * from (select a from t union all select 1) x for update;
+
+select a from t union (select a from t for update);
+
+select a from t
+union
+select 1
+for read only;
+"), @"
+    error: `for update` cannot be used with `union`
+      ╭▸ 
+    7 │ for update;
+      ╰╴    ━━━━━━
+    error: `for share` cannot be used with `intersect`
+       ╭▸ 
+    12 │ for share;
+       ╰╴    ━━━━━
+    error: `for update` cannot be used with `except`
+       ╭▸ 
+    14 │ (select a from t except select 1) for update;
+       ╰╴                                      ━━━━━━
+    error: `for update` cannot be used with `union`
+       ╭▸ 
+    16 │ select * from (select a from t union all select 1) x for update;
+       │                                                          ━━━━━━
+       │
+       ╰ note: the lock also applies to subqueries and views in `from`
+    error: `for update` cannot be used with `union`
+       ╭▸ 
+    18 │ select a from t union (select a from t for update);
+       ╰╴                                           ━━━━━━
+    ");
+}
+
+#[test]
+fn locking_clause_function_conflict() {
+    assert_snapshot!(check("
+create table t (a int);
+
+select count(*) from t for update;
+
+select row_number() over () from t for share;
+
+select generate_series(1, 2) from t for update;
+
+select a from t order by row_number() over () for update;
+
+select * from (select count(*) from t) x for update;
+
+select * from (select generate_series(1, 2) g from t) x for update;
+
+select a, (select count(*) from t) from t for update;
+
+select * from t, generate_series(1, 2) g for update of t;
+
+select a from t where a in (select generate_series(1, 2)) for update;
+
+select count(*) from t for read only;
+"), @"
+    error: `for update` cannot be used with aggregate functions
+      ╭▸ 
+    4 │ select count(*) from t for update;
+      ╰╴                           ━━━━━━
+    error: `for share` cannot be used with window functions
+      ╭▸ 
+    6 │ select row_number() over () from t for share;
+      ╰╴                                       ━━━━━
+    error: `for update` cannot be used with set-returning functions
+      ╭▸ 
+    8 │ select generate_series(1, 2) from t for update;
+      ╰╴                                        ━━━━━━
+    error: `for update` cannot be used with window functions
+       ╭▸ 
+    10 │ select a from t order by row_number() over () for update;
+       ╰╴                                                  ━━━━━━
+    error: `for update` cannot be used with aggregate functions
+       ╭▸ 
+    12 │ select * from (select count(*) from t) x for update;
+       │                                              ━━━━━━
+       │
+       ╰ note: the lock also applies to subqueries and views in `from`
+    error: `for update` cannot be used with set-returning functions
+       ╭▸ 
+    14 │ select * from (select generate_series(1, 2) g from t) x for update;
+       │                                                             ━━━━━━
+       │
+       ╰ note: the lock also applies to subqueries and views in `from`
+    ");
+}
+
+#[test]
+fn locking_clause_conflict_in_subquery() {
+    assert_snapshot!(check("
+create table t (a int);
+create table u (b int);
+
+select * from (select distinct a from t) x for update;
+
+select * from (select distinct a from t) x for update of x;
+
+select * from (select * from (select a from t group by a) y) x for share;
+
+select * from (select distinct a from t) x, u for update of u;
+
+select * from (select a from t limit 1) x for update;
+
+select * from (values (1)) v for update;
+
+select * from (select distinct a from t) x for read only;
+
+with w as (
+  select distinct a from t
+)
+select * from w for update;
+"), @"
+    error: `for update` cannot be used with `distinct`
+      ╭▸ 
+    5 │ select * from (select distinct a from t) x for update;
+      │                                                ━━━━━━
+      │
+      ╰ note: the lock also applies to subqueries and views in `from`
+    error: `for update` cannot be used with `distinct`
+      ╭▸ 
+    7 │ select * from (select distinct a from t) x for update of x;
+      │                                                          ━
+      │
+      ╰ note: the lock also applies to subqueries and views in `from`
+    error: `for share` cannot be used with `group by`
+      ╭▸ 
+    9 │ select * from (select * from (select a from t group by a) y) x for share;
+      │                                                                    ━━━━━
+      │
+      ╰ note: the lock also applies to subqueries and views in `from`
     ");
 }
 
@@ -1315,5 +1710,117 @@ select point(1, 2) in ('(1,2)', '(3,4)');
        │                    ━━
        │
        ╰ help: consider adding explicit type casts
+    ");
+}
+
+#[test]
+fn anyarray_sort_and_group() {
+    assert_snapshot!(check("
+select most_common_vals from pg_stats order by most_common_vals;
+
+select most_common_vals from pg_stats group by most_common_vals;
+"), @"
+    error: cannot order by type `anyarray`
+      ╭▸ 
+    2 │ select most_common_vals from pg_stats order by most_common_vals;
+      │                                                ━━━━━━━━━━━━━━━━
+      │
+      ╰ note: type `anyarray` has no ordering operator
+    error: cannot group by type `anyarray`
+      ╭▸ 
+    4 │ select most_common_vals from pg_stats group by most_common_vals;
+      │                                                ━━━━━━━━━━━━━━━━
+      │
+      ╰ note: type `anyarray` has no equality operator
+    ");
+}
+
+#[test]
+fn row_star_comparison_width() {
+    assert_snapshot!(check("
+create table t (
+  a int,
+  b int
+);
+
+select * from t where row(t.*) = (1, 2);
+
+select * from t where row(t.*) = (1, 2, 3);
+"), @"
+    error: row has 3 entries but 2 were expected
+      ╭▸ 
+    9 │ select * from t where row(t.*) = (1, 2, 3);
+      ╰╴                                 ━━━━━━━━━
+    ");
+}
+
+#[test]
+fn misplaced_row_expansion() {
+    assert_snapshot!(check("
+create table t (
+  a int,
+  b text
+);
+
+select concat((t).*) from t;
+
+select concat(t.*), (t).*, ((t).*), row((t).*) from t;
+
+select row(((t).*)) from t;
+
+values (((row(1, 'x')::t).*));
+
+update t set (a, b) = row(((row(1, 'x')::t).*));
+"), @"
+    error: row expansion with `.*` is not allowed here
+      ╭▸ 
+    7 │ select concat((t).*) from t;
+      ╰╴              ━━━━━
+    ");
+}
+
+#[test]
+fn misplaced_nested_row_expansion() {
+    assert_snapshot!(check("
+create type c as (
+  x int,
+  y text
+);
+create table t (a c);
+
+select concat((t).a.*) from t;
+
+select (t).a.* from t;
+"), @"
+    error: row expansion with `.*` is not allowed here
+      ╭▸ 
+    8 │ select concat((t).a.*) from t;
+      ╰╴              ━━━━━━━
+    ");
+}
+
+#[test]
+fn qualified_special_keyword() {
+    assert_snapshot!(check("
+create table t (a int);
+select t.current_date from t;
+"), @"
+    error: cannot find column `t.current_date`
+      ╭▸ 
+    3 │ select t.current_date from t;
+      ╰╴         ━━━━━━━━━━━━
+    ");
+}
+
+#[test]
+fn star_without_from() {
+    assert_snapshot!(check("
+select *;
+select * from generate_series(1, 2);
+"), @"
+    error: `select *` requires a `from` clause
+      ╭▸ 
+    2 │ select *;
+      ╰╴       ━
     ");
 }

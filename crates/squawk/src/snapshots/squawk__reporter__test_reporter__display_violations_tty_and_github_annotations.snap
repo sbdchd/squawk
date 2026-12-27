@@ -2,14 +2,14 @@
 source: crates/squawk/src/reporter.rs
 expression: "strip_ansi_codes(&String::from_utf8_lossy(&buff))"
 ---
-::warning file=main.sql,line=2,col=3,endLine=2,endColumn=63,title=require-lock-timeout::missing `set lock_timeout` before potentially slow `access exclusive` lock operations
-::warning file=main.sql,line=2,col=3,endLine=2,endColumn=63,title=require-statement-timeout::missing `set statement_timeout` before potentially slow operations
-::warning file=main.sql,line=2,col=29,endLine=2,endColumn=62,title=adding-required-field::adding a new column that is `not null` and has no default value to an existing table effectively makes it required
-::warning file=main.sql,line=2,col=29,endLine=2,endColumn=62,title=prefer-robust-stmts::missing `if not exists`, the migration can't be rerun if it fails part way through
-::warning file=main.sql,line=2,col=46,endLine=2,endColumn=53,title=prefer-bigint-over-int::using 32-bit integer fields can result in hitting the max `int` limit
-::warning file=main.sql,line=5,col=2,endLine=6,endColumn=20,title=adding-required-field::adding a new column that is `not null` and has no default value to an existing table effectively makes it required
-::warning file=main.sql,line=5,col=2,endLine=6,endColumn=20,title=prefer-robust-stmts::missing `if not exists`, the migration can't be rerun if it fails part way through
-::warning file=main.sql,line=6,col=4,endLine=6,endColumn=11,title=prefer-bigint-over-int::using 32-bit integer fields can result in hitting the max `int` limit
+::warning file=main.sql,line=2,col=4,endLine=2,endColumn=64,title=require-lock-timeout::missing `set lock_timeout` before potentially slow `access exclusive` lock operations
+::warning file=main.sql,line=2,col=4,endLine=2,endColumn=64,title=require-statement-timeout::missing `set statement_timeout` before potentially slow operations
+::warning file=main.sql,line=2,col=30,endLine=2,endColumn=63,title=adding-required-field::adding a new column that is `not null` and has no default value to an existing table effectively makes it required
+::warning file=main.sql,line=2,col=30,endLine=2,endColumn=63,title=prefer-robust-stmts::missing `if not exists`, the migration can't be rerun if it fails part way through
+::warning file=main.sql,line=2,col=47,endLine=2,endColumn=54,title=prefer-bigint-over-int::using 32-bit integer fields can result in hitting the max `int` limit
+::warning file=main.sql,line=5,col=3,endLine=6,endColumn=21,title=adding-required-field::adding a new column that is `not null` and has no default value to an existing table effectively makes it required
+::warning file=main.sql,line=5,col=3,endLine=6,endColumn=21,title=prefer-robust-stmts::missing `if not exists`, the migration can't be rerun if it fails part way through
+::warning file=main.sql,line=6,col=5,endLine=6,endColumn=12,title=prefer-bigint-over-int::using 32-bit integer fields can result in hitting the max `int` limit
 warning[]8;;https://squawkhq.com/docs/require-lock-timeout\require-lock-timeout]8;;\]: missing `set lock_timeout` before potentially slow `access exclusive` lock operations
   ╭▸ main.sql:2:4
   │

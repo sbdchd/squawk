@@ -199,8 +199,7 @@ select g(a) from x;
     7 │ select g(a) from x;
       │          ━
       │
-      ├ note: expected `int4`, found `text`
-      ╰ help: consider adding explicit type casts
+      ╰ note: expected `int4`, found `text`
     ");
 }
 
@@ -254,8 +253,7 @@ select g((null::t).a);
     4 │ select g((null::t).a);
       │          ━━━━━━━━━━━
       │
-      ├ note: expected `text`, found `int4`
-      ╰ help: consider adding explicit type casts
+      ╰ note: expected `text`, found `int4`
     ");
 }
 
@@ -784,7 +782,270 @@ select takes_comps(array[row(1)]);
     13 │ select takes_comps(array[row(1)]);
        │                    ━━━━━━━━━━━━━
        │
-       ├ note: expected `comp[]`, found `record[]`
-       ╰ help: consider adding explicit type casts
+       ╰ note: expected `comp[]`, found `record[]`
+    ");
+}
+
+#[test]
+fn row_to_composite_coercion() {
+    assert_snapshot!(check("
+create type ct as (
+  x int,
+  y text
+);
+create table t (
+  c ct,
+  n numeric
+);
+create function f(ct) returns int
+  language sql
+  return 1;
+
+insert into t values ((now(), 'a'));
+insert into t values ((1, 'a', 2));
+update t set c = (now(), 'a');
+create table d (c ct default (now(), 'a'));
+select f((now(), 'a'));
+select f((1, 'a', 3));
+select f((1.5, 'a'));
+
+insert into t values ((1, 'a'));
+insert into t values ((1, 2));
+insert into t values ((1.5, 'a'));
+insert into t values ((1::bigint, 'a'));
+select f((1, 'a'));
+"), @"
+    error: cannot cast type `timestamptz` to type `int4`
+       ╭▸ 
+    14 │ insert into t values ((now(), 'a'));
+       ╰╴                       ━━━━━
+    error: row has 3 entries but 2 were expected
+       ╭▸ 
+    15 │ insert into t values ((1, 'a', 2));
+       ╰╴                      ━━━━━━━━━━━
+    error: cannot cast type `timestamptz` to type `int4`
+       ╭▸ 
+    16 │ update t set c = (now(), 'a');
+       ╰╴                  ━━━━━
+    error: cannot cast type `timestamptz` to type `int4`
+       ╭▸ 
+    17 │ create table d (c ct default (now(), 'a'));
+       ╰╴                              ━━━━━
+    error: cannot cast type `timestamptz` to type `int4`
+       ╭▸ 
+    18 │ select f((now(), 'a'));
+       ╰╴          ━━━━━
+    error: row has 3 entries but 2 were expected
+       ╭▸ 
+    19 │ select f((1, 'a', 3));
+       ╰╴         ━━━━━━━━━━━
+    error: cannot cast type `numeric` to type `int4`
+       ╭▸ 
+    20 │ select f((1.5, 'a'));
+       ╰╴          ━━━
+    ");
+}
+
+#[test]
+fn composite_comparison_fields() {
+    assert_snapshot!(check("
+create type c as (
+  x int
+);
+create type c2 as (
+  x text
+);
+create type c3 as (
+  y int
+);
+create type c4 as (
+  x int,
+  y text
+);
+
+select row(1)::c = row('a')::c2;
+
+select row(1)::c = row(1)::c3;
+
+select row(1)::c = row(1, 'a')::c4;
+
+select row(1, 'a')::c4 < row(1)::c;
+
+select row('a')::c2 = row(1, 'a')::c4;
+"), @"
+    error: cannot compare records with mismatched types at column 1
+       ╭▸ 
+    16 │ select row(1)::c = row('a')::c2;
+       │        ━━━━━━━━━━━━━━━━━━━━━━━━
+       │
+       ╰ note: left column is `int4`, right column is `text`
+    error: cannot compare records with different numbers of columns
+       ╭▸ 
+    20 │ select row(1)::c = row(1, 'a')::c4;
+       │        ━━━━━━━━━━━━━━━━━━━━━━━━━━━
+       │
+       ╰ note: left record has 1 column, right record has 2 columns
+    error: cannot compare records with different numbers of columns
+       ╭▸ 
+    22 │ select row(1, 'a')::c4 < row(1)::c;
+       │        ━━━━━━━━━━━━━━━━━━━━━━━━━━━
+       │
+       ╰ note: left record has 2 columns, right record has 1 column
+    error: cannot compare records with mismatched types at column 1
+       ╭▸ 
+    24 │ select row('a')::c2 = row(1, 'a')::c4;
+       │        ━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━
+       │
+       ╰ note: left column is `text`, right column is `int4`
+    ");
+}
+
+#[test]
+fn record_expression_cast() {
+    assert_snapshot!(check("
+create type c as (
+  x int
+);
+
+select x::c from (select row(1) as x) s;
+
+select s::c, row(1)::c from (select 1 as x) s;
+"), @"
+    error: cannot cast type `record` to type `c`
+      ╭▸ 
+    6 │ select x::c from (select row(1) as x) s;
+      ╰╴       ━━━━
+    ");
+}
+
+#[test]
+fn row_array_casts() {
+    assert_snapshot!(check("
+create type c as (
+  x int,
+  y text
+);
+
+select array[row(1)]::int[];
+
+select array[row(1)]::c[];
+
+select array[row(1, 'a')]::c[];
+"), @"
+    error: cannot cast type `record` to type `int4`
+      ╭▸ 
+    7 │ select array[row(1)]::int[];
+      ╰╴             ━━━━━━
+    error: row has 1 entry but 2 were expected
+      ╭▸ 
+    9 │ select array[row(1)]::c[];
+      ╰╴             ━━━━━━
+    ");
+}
+
+#[test]
+fn alter_attribute_type_in_use() {
+    assert_snapshot!(check("
+create type c as (
+  x int,
+  y int
+);
+create view v as
+  select null::c as a;
+alter type c alter attribute x type text;
+create type d as (
+  x int
+);
+create function f() returns d
+  language sql
+  begin atomic
+    select null::d;
+  end;
+alter type d alter attribute x type text;
+create type e as (
+  x int
+);
+create table t (a e[]);
+alter type e alter attribute x type text;
+
+create type g as (
+  x int
+);
+create table u
+  of g;
+alter type g alter attribute x type bigint cascade;
+create type h as (
+  x int
+);
+create type i as (
+  y h
+);
+alter type h alter attribute x type text;
+"), @"
+    error: cannot alter type `c` because view `v` uses it
+      ╭▸ 
+    8 │ alter type c alter attribute x type text;
+      ╰╴             ━━━━━━━━━━━━━━━━━━━━━━━━━━━
+    error: cannot alter type `d` because function `f` uses it
+       ╭▸ 
+    17 │ alter type d alter attribute x type text;
+       ╰╴             ━━━━━━━━━━━━━━━━━━━━━━━━━━━
+    error: cannot alter type `e` because column `t.a` uses it
+       ╭▸ 
+    22 │ alter type e alter attribute x type text;
+       ╰╴             ━━━━━━━━━━━━━━━━━━━━━━━━━━━
+    ");
+}
+
+#[test]
+fn record_support_functions_field_type() {
+    assert_snapshot!(check("
+create type c as (
+  a json
+);
+select record_eq(row('1'::json)::c, row('1'::json)::c);
+select record_lt(row('1'::json)::c, row('1'::json)::c);
+select btrecordcmp(row('1'::json)::c, row('1'::json)::c);
+select record_larger(row('1'::json)::c, row('1'::json)::c);
+select hash_record(row('1'::json)::c);
+select hash_record_extended(row('1'::json)::c, 0);
+select record_eq(row(1), row(1)), hash_record(row(1));
+"), @"
+    error: `record_eq` cannot compare values of type `c`
+      ╭▸ 
+    5 │ select record_eq(row('1'::json)::c, row('1'::json)::c);
+      │        ━━━━━━━━━
+      │
+      ╰ note: field `a` of type `c` has type `json`, which has no equality operator
+    error: `record_lt` cannot compare values of type `c`
+      ╭▸ 
+    6 │ select record_lt(row('1'::json)::c, row('1'::json)::c);
+      │        ━━━━━━━━━
+      │
+      ╰ note: field `a` of type `c` has type `json`, which has no ordering operator
+    error: `btrecordcmp` cannot compare values of type `c`
+      ╭▸ 
+    7 │ select btrecordcmp(row('1'::json)::c, row('1'::json)::c);
+      │        ━━━━━━━━━━━
+      │
+      ╰ note: field `a` of type `c` has type `json`, which has no ordering operator
+    error: `record_larger` cannot compare values of type `c`
+      ╭▸ 
+    8 │ select record_larger(row('1'::json)::c, row('1'::json)::c);
+      │        ━━━━━━━━━━━━━
+      │
+      ╰ note: field `a` of type `c` has type `json`, which has no ordering operator
+    error: `hash_record` cannot hash values of type `c`
+      ╭▸ 
+    9 │ select hash_record(row('1'::json)::c);
+      │        ━━━━━━━━━━━
+      │
+      ╰ note: field `a` of type `c` has type `json`, which has no hashable equality operator
+    error: `hash_record_extended` cannot hash values of type `c`
+       ╭▸ 
+    10 │ select hash_record_extended(row('1'::json)::c, 0);
+       │        ━━━━━━━━━━━━━━━━━━━━
+       │
+       ╰ note: field `a` of type `c` has type `json`, which has no hashable equality operator
     ");
 }

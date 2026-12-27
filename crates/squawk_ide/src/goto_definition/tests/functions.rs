@@ -331,13 +331,22 @@ select g$0(1, variadic array[2, 3]);
 }
 
 #[test]
-fn variadic_call_requires_variadic_param() {
+fn variadic_call_on_non_variadic_param() {
     assert_snapshot!(goto("
 create function f(xs int[]) returns int
   language sql
   return 1;
 select f$0(variadic array[1, 2]);
-"), @"no definition");
+"), @"
+    info: goto definition
+      ╭▸ file0.sql:2:17
+      │
+    2 │ create function f(xs int[]) returns int
+      │                 ─ 2. destination
+      ‡
+    5 │ select f(variadic array[1, 2]);
+      ╰╴       ─ 1. source
+    ");
 }
 
 #[test]
@@ -391,9 +400,9 @@ select now$0();
         2 │ select now();
           │        ─── 1. source
           │
-          ⸬  builtins.sql:19278:28
+          ⸬  builtins.sql:19209:28
           │
-    19278 │ create function pg_catalog.now() returns timestamp with time zone
+    19209 │ create function pg_catalog.now() returns timestamp with time zone
           ╰╴                           ─── 2. destination
     ");
 }
@@ -409,9 +418,9 @@ select make_interval(days$0 => 1);
         2 │ select make_interval(days => 1);
           │                      ──── 1. source
           │
-          ⸬  builtins.sql:18090:3
+          ⸬  builtins.sql:18220:3
           │
-    18090 │   days integer default 0,
+    18220 │   days integer default 0,
           ╰╴  ──── 2. destination
     ");
 }

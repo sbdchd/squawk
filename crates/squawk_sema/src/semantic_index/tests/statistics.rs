@@ -161,3 +161,37 @@ create statistics st2 on a, b from v;
       ╰╴                                   ━
     ");
 }
+
+#[test]
+fn statistics_column_limit() {
+    assert_snapshot!(check("
+create table t (
+  a int,
+  b int,
+  c int,
+  d int,
+  e int,
+  f int,
+  g int,
+  h int,
+  i int
+);
+create statistics s1 on a, b, c, d, e, f, g, h, i from t;
+create statistics s2 on a, b, c, d, e, f, g, (h + 1), (i + 1) from t;
+
+create statistics s3 on a, b, c, d, e, f, g, h from t;
+"), @"
+    error: too many columns in statistics
+       ╭▸ 
+    13 │ create statistics s1 on a, b, c, d, e, f, g, h, i from t;
+       │                                                 ━
+       │
+       ╰ note: statistics can have at most 8 columns and expressions, found 9
+    error: too many columns in statistics
+       ╭▸ 
+    14 │ create statistics s2 on a, b, c, d, e, f, g, (h + 1), (i + 1) from t;
+       │                                                       ━━━━━━━
+       │
+       ╰ note: statistics can have at most 8 columns and expressions, found 9
+    ");
+}

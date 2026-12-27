@@ -46,6 +46,20 @@ fn exit_non_zero_on_format() {
         .assert()
         .code(1)
         .stdout_eq("1 file reformatted\n");
+
+    squawk(dir.path())
+        .args(["format", "--exit-non-zero-on-format"])
+        .stdin("select 1,2;\n")
+        .assert()
+        .code(1)
+        .stdout_eq("select 1, 2;\n");
+
+    squawk(dir.path())
+        .args(["format", "--exit-non-zero-on-format"])
+        .stdin("select 1, 2;\n")
+        .assert()
+        .code(0)
+        .stdout_eq("select 1, 2;\n");
 }
 
 #[test]
@@ -165,6 +179,13 @@ fn unmatched_pattern() {
         .args(["format", "--no-error-on-unmatched-pattern", "missing.sql"])
         .assert()
         .code(0);
+
+    squawk(dir.path())
+        .args(["format", "--no-error-on-unmatched-pattern", "missing.sql"])
+        .stdin("select 1,2;\n")
+        .assert()
+        .code(0)
+        .stdout_eq("");
 }
 
 #[test]

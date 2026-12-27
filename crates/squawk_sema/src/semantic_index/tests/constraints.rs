@@ -501,8 +501,8 @@ alter index b_x_excl rename to b2;
 #[test]
 fn rename_builtin_table_column() {
     assert_snapshot!(check("
-create index on pg_class (relname);
-alter table pg_class rename column relname to x;
+create index on information_schema.sql_features (feature_id);
+alter table information_schema.sql_features rename column feature_id to x;
 "), @"no diagnostics");
 }
 
@@ -1330,4 +1330,275 @@ create table t (
 );
 alter table t drop constraint c;
 "), @"no diagnostics");
+}
+
+#[test]
+fn foreign_key_between_composites() {
+    assert_snapshot!(check("
+create type c as (
+  x int
+);
+create type c2 as (
+  x int
+);
+create table t (a c primary key);
+create table u (a c2 references t);
+"), @"no diagnostics");
+}
+
+#[test]
+fn foreign_key_nondeterministic_collation() {
+    assert_snapshot!(check("
+create collation c1 (
+  provider = icu,
+  locale = 'und',
+  deterministic = false
+);
+create collation c2 from c1;
+create table t (a text collate c1 primary key);
+create table u (b text references t);
+create table v (b text collate c2 references t);
+
+create table w (b text collate c1 references t);
+create collation c3 (
+  provider = icu,
+  locale = 'und'
+);
+create table x (a text collate c3 primary key);
+create table y (b text references x);
+"), @"
+    error: mismatched collations in foreign key constraint `u_b_fkey`
+      ╭▸ 
+    9 │ create table u (b text references t);
+      │                        ━━━━━━━━━━━━
+      │
+      ╰ note: column `b` uses collation `default` but referenced column `a` uses collation `c1`, and nondeterministic collations must match
+    error: mismatched collations in foreign key constraint `v_b_fkey`
+       ╭▸ 
+    10 │ create table v (b text collate c2 references t);
+       │                                   ━━━━━━━━━━━━
+       │
+       ╰ note: column `b` uses collation `c2` but referenced column `a` uses collation `c1`, and nondeterministic collations must match
+    ");
+}
+
+#[test]
+fn foreign_key_index_operator_class() {
+    assert_snapshot!(check("
+create function flt(int4[], int4[]) returns bool
+  language internal
+  immutable
+  strict
+  as 'array_lt';
+create function fle(int4[], int4[]) returns bool
+  language internal
+  immutable
+  strict
+  as 'array_le';
+create function feq(int4[], int4[]) returns bool
+  language internal
+  immutable
+  strict
+  as 'array_eq';
+create function fge(int4[], int4[]) returns bool
+  language internal
+  immutable
+  strict
+  as 'array_ge';
+create function fgt(int4[], int4[]) returns bool
+  language internal
+  immutable
+  strict
+  as 'array_gt';
+create function fcmp(int4[], int4[]) returns int
+  language internal
+  immutable
+  strict
+  as 'btarraycmp';
+create operator <<< (
+  leftarg = int4[],
+  rightarg = int4[],
+  function = flt
+);
+create operator <<= (
+  leftarg = int4[],
+  rightarg = int4[],
+  function = fle
+);
+create operator === (
+  leftarg = int4[],
+  rightarg = int4[],
+  function = feq
+);
+create operator >>= (
+  leftarg = int4[],
+  rightarg = int4[],
+  function = fge
+);
+create operator >>> (
+  leftarg = int4[],
+  rightarg = int4[],
+  function = fgt
+);
+create operator class o
+  for type int4[]
+  using btree as
+    operator 1 <<<,
+    operator 2 <<=,
+    operator 3 ===,
+    operator 4 >>=,
+    operator 5 >>>,
+    function 1 fcmp(int4[], int4[]);
+create table t (k int4[]);
+create unique index on t (k o);
+create table u (a int2[] references t (k));
+alter table t rename k to k2;
+create table u2 (a int2[] references t (k2));
+create table p (k int4[]) partition by list (k o);
+create unique index on p (k o);
+create table p1
+  partition of p default;
+create table u3 (a int2[] references p1 (k));
+create table l (like t including indexes);
+create table u4 (a int2[] references l (k2));
+
+create table v (k int4[] unique);
+create table w (a int2[] references v (k));
+"), @"
+    error: mismatched types in foreign key constraint `w_a_fkey`
+       ╭▸ 
+    80 │ create table w (a int2[] references v (k));
+       │                          ━━━━━━━━━━━━━━━━
+       │
+       ╰ note: column `a` has type `int2[]` but referenced column `k` has type `int4[]`
+    ");
+}
+
+#[test]
+fn without_overlaps_scalar_column() {
+    assert_snapshot!(check("
+create table t (
+  a int4range,
+  b int,
+  primary key (b, a without overlaps)
+);
+create table u (
+  a int4range,
+  b int,
+  unique (b, a without overlaps)
+);
+
+create table v (
+  a int4range,
+  b int4range,
+  primary key (b, a without overlaps)
+);
+create extension btree_gist;
+create table w (
+  a int4range,
+  b int,
+  primary key (b, a without overlaps)
+);
+"), @"
+    error: type `int4` has no default operator class for access method `gist`
+      ╭▸ 
+    5 │   primary key (b, a without overlaps)
+      │   ━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━
+      │
+      ╰ help: specify an operator class
+    error: type `int4` has no default operator class for access method `gist`
+       ╭▸ 
+    10 │   unique (b, a without overlaps)
+       │   ━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━
+       │
+       ╰ help: specify an operator class
+    ");
+}
+
+#[test]
+fn generated_check_name_conflict() {
+    assert_snapshot!(check("
+create table t (
+  a int,
+  constraint t_a_check unique (a),
+  check (a > 0)
+);
+create table u (
+  a int,
+  check (a > 0),
+  constraint u_a_check unique (a)
+);
+create table v (
+  a int not null,
+  constraint v_a_not_null unique (a)
+);
+create table w (
+  a int,
+  constraint w_a_check check (a > 0),
+  constraint w_a_check unique (a)
+);
+
+create table x (
+  a int,
+  constraint x_a_not_null unique (a),
+  b int not null
+);
+create table y (
+  a int,
+  constraint y_a_check check (a > 1),
+  check (a > 0)
+);
+"), @"
+    error: constraint `t_a_check` on `t` already exists
+      ╭▸ 
+    4 │   constraint t_a_check unique (a),
+      ╰╴             ━━━━━━━━━
+    error: constraint `u_a_check` on `u` already exists
+       ╭▸ 
+    10 │   constraint u_a_check unique (a)
+       ╰╴             ━━━━━━━━━
+    error: constraint `v_a_not_null` on `v` already exists
+       ╭▸ 
+    14 │   constraint v_a_not_null unique (a)
+       ╰╴             ━━━━━━━━━━━━
+    error: constraint `w_a_check` on `w` already exists
+       ╭▸ 
+    19 │   constraint w_a_check unique (a)
+       ╰╴             ━━━━━━━━━
+    ");
+}
+
+#[test]
+fn like_copies_whole_row_check() {
+    assert_snapshot!(check("
+create table t (
+  a int,
+  check (t is not null)
+);
+create table u (like t including constraints);
+create table v (like t including all);
+
+create table w (like t);
+create table x (like t including all excluding constraints);
+create table y (
+  a int,
+  check (y.a > 0)
+);
+create table z (like y including constraints);
+
+create table p (
+  a int,
+  check ((p).a > 0)
+);
+create table q (like p including constraints);
+"), @"
+    error: cannot copy constraint `t_check` because it references the whole row of `t`
+      ╭▸ 
+    6 │ create table u (like t including constraints);
+      ╰╴                ━━━━━━━━━━━━━━━━━━━━━━━━━━━━
+    error: cannot copy constraint `t_check` because it references the whole row of `t`
+      ╭▸ 
+    7 │ create table v (like t including all);
+      ╰╴                ━━━━━━━━━━━━━━━━━━━━
+    ");
 }

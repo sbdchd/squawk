@@ -62,15 +62,13 @@ select f(a), f(b), g(a), g(b) from t;
     5 │ select f(a), f(b), g(a), g(b) from t;
       │                      ━
       │
-      ├ note: expected `anynonarray`, found `int2vector`
-      ╰ help: consider adding explicit type casts
+      ╰ note: expected `anynonarray`, found `int2vector`
     error: mismatched types for argument `$1` of `g`
       ╭▸ 
     5 │ select f(a), f(b), g(a), g(b) from t;
       │                            ━
       │
-      ├ note: expected `anynonarray`, found `oidvector`
-      ╰ help: consider adding explicit type casts
+      ╰ note: expected `anynonarray`, found `oidvector`
     ");
 }
 
@@ -90,15 +88,13 @@ select f(a), g(a), h(b), i(c), j(d) from t;
     8 │ select f(a), g(a), h(b), i(c), j(d) from t;
       │                            ━
       │
-      ├ note: expected `int2vector`, found `int2[]`
-      ╰ help: consider adding explicit type casts
+      ╰ note: expected `int2vector`, found `int2[]`
     error: mismatched types for argument `$1` of `j`
       ╭▸ 
     8 │ select f(a), g(a), h(b), i(c), j(d) from t;
       │                                  ━
       │
-      ├ note: expected `oidvector`, found `oid[]`
-      ╰ help: consider adding explicit type casts
+      ╰ note: expected `oidvector`, found `oid[]`
     ");
 }
 
@@ -116,8 +112,7 @@ select f(p[0]), f(l[0]), g(b[0]), g(s[0]), h(n[0]), f(n[0]) from t;
     6 │ select f(p[0]), f(l[0]), g(b[0]), g(s[0]), h(n[0]), f(n[0]) from t;
       │                                                       ━━━━
       │
-      ├ note: expected `float8`, found `char`
-      ╰ help: consider adding explicit type casts
+      ╰ note: expected `float8`, found `char`
     ");
 }
 
@@ -133,8 +128,7 @@ select f(p) from t;
     4 │ select f(p) from t;
       │          ━
       │
-      ├ note: expected `anyarray`, found `point`
-      ╰ help: consider adding explicit type casts
+      ╰ note: expected `anyarray`, found `point`
     ");
 }
 
@@ -146,13 +140,14 @@ create function g(x float8) returns int language sql return 1;
 create table t (p point);
 select f(p[0:1]), g(p[0:1]) from t;
 "), @"
-    error: mismatched types for argument `$1` of `g`
+    error: cannot slice fixed-length array type `point`
       ╭▸ 
     5 │ select f(p[0:1]), g(p[0:1]) from t;
-      │                     ━━━━━━
-      │
-      ├ note: expected `float8`, found `point`
-      ╰ help: consider adding explicit type casts
+      ╰╴         ━━━━━━
+    error: cannot slice fixed-length array type `point`
+      ╭▸ 
+    5 │ select f(p[0:1]), g(p[0:1]) from t;
+      ╰╴                    ━━━━━━
     ");
 }
 
@@ -169,8 +164,7 @@ select f(a[0:1]), g(a[0:1]) from t;
     5 │ select f(a[0:1]), g(a[0:1]) from t;
       │                     ━━━━━━
       │
-      ├ note: expected `int2vector`, found `int2[]`
-      ╰ help: consider adding explicit type casts
+      ╰ note: expected `int2vector`, found `int2[]`
     ");
 }
 
@@ -189,8 +183,7 @@ select f(a[1]), f(b[1]), g(a[1:2]), g(b[1:2]), g(a[1]) from t;
     7 │ select f(a[1]), f(b[1]), g(a[1:2]), g(b[1:2]), g(a[1]) from t;
       │                                                  ━━━━
       │
-      ├ note: expected `int4[]`, found `int4`
-      ╰ help: consider adding explicit type casts
+      ╰ note: expected `int4[]`, found `int4`
     ");
 }
 
@@ -207,8 +200,7 @@ select f(j['a']), f(j['a']['b']), g(j['a']), f(j['a':'b']) from t;
     5 │ select f(j['a']), f(j['a']['b']), g(j['a']), f(j['a':'b']) from t;
       │                                     ━━━━━━
       │
-      ├ note: expected `int4`, found `jsonb`
-      ╰ help: consider adding explicit type casts
+      ╰ note: expected `int4`, found `jsonb`
     ");
 }
 
@@ -231,8 +223,7 @@ select f(h['k']), g(h['k']) from t;
     11 │ select f(h['k']), g(h['k']) from t;
        │                     ━━━━━━
        │
-       ├ note: expected `hstore`, found `text`
-       ╰ help: consider adding explicit type casts
+       ╰ note: expected `hstore`, found `text`
     ");
 }
 
@@ -256,8 +247,7 @@ select f(a[1]), g(a[1:2]), f(a[1:2]) from u;
     12 │ select f(a[1]), g(a[1:2]), f(a[1:2]) from u;
        │                              ━━━━━━
        │
-       ├ note: expected `char`, found `int4[]`
-       ╰ help: consider adding explicit type casts
+       ╰ note: expected `char`, found `int4[]`
     ");
 }
 
@@ -276,8 +266,7 @@ select f(a), g(a[0]) from u;
     7 │ select f(a), g(a[0]) from u;
       │          ━
       │
-      ├ note: expected `anyarray`, found `t`
-      ╰ help: consider adding explicit type casts
+      ╰ note: expected `anyarray`, found `t`
     ");
 }
 
@@ -293,8 +282,7 @@ select f(a[0]), f(b[0]) from t;
     4 │ select f(a[0]), f(b[0]) from t;
       │                   ━━━━
       │
-      ├ note: expected `int2`, found `oid`
-      ╰ help: consider adding explicit type casts
+      ╰ note: expected `int2`, found `oid`
     ");
 }
 
@@ -323,21 +311,52 @@ select g(v[1]) from x;
     10 │ select g(v[1]), g(v[1:2]) from x;
        │          ━━━━
        │
-       ├ note: expected `text`, found `int4`
-       ╰ help: consider adding explicit type casts
+       ╰ note: expected `text`, found `int4`
     error: mismatched types for argument `$1` of `g`
        ╭▸ 
     10 │ select g(v[1]), g(v[1:2]) from x;
        │                   ━━━━━━
        │
-       ├ note: expected `text`, found `int4[]`
-       ╰ help: consider adding explicit type casts
+       ╰ note: expected `text`, found `int4[]`
     error: mismatched types for argument `$1` of `g`
        ╭▸ 
     15 │ select g(v[1]) from x;
        │          ━━━━
        │
-       ├ note: expected `text`, found `int4`
-       ╰ help: consider adding explicit type casts
+       ╰ note: expected `text`, found `int4`
+    ");
+}
+
+#[test]
+fn too_many_array_subscripts() {
+    assert_snapshot!(check("
+create table t (a int[]);
+
+select a[1][1][1][1][1][1][1] from t;
+
+select a[1][1][1][1][1][1] from t;
+"), @"
+    error: too many array subscripts
+      ╭▸ 
+    4 │ select a[1][1][1][1][1][1][1] from t;
+      │        ━━━━━━━━━━━━━━━━━━━━━━
+      │
+      ╰ note: arrays have at most 6 dimensions, found 7 subscripts
+    ");
+}
+
+#[test]
+fn anyarray_subscript() {
+    assert_snapshot!(check("
+select most_common_vals[1] from pg_stats;
+
+create function f(a anyarray) returns anyelement
+  language sql
+  as 'select a[1]';
+"), @"
+    error: cannot subscript type `anyarray`
+      ╭▸ 
+    2 │ select most_common_vals[1] from pg_stats;
+      ╰╴       ━━━━━━━━━━━━━━━━━━━
     ");
 }

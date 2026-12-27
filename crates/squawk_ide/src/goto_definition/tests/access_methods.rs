@@ -82,9 +82,9 @@ create index
         4 │   on t using btree (x);
           │              ───── 1. source
           │
-          ⸬  builtins.sql:39224:22
+          ⸬  builtins.sql:39498:22
           │
-    39224 │ create access method btree
+    39498 │ create access method btree
           ╰╴                     ───── 2. destination
     ");
 }
@@ -102,9 +102,9 @@ create access method a
        4 │   handler bthandler;
          │           ───────── 1. source
          │
-         ⸬  builtins.sql:7656:28
+         ⸬  builtins.sql:7876:28
          │
-    7656 │ create function pg_catalog.bthandler(internal) returns index_am_handler
+    7876 │ create function pg_catalog.bthandler(internal) returns index_am_handler
          ╰╴                           ───────── 2. destination
     ");
 }
@@ -121,9 +121,9 @@ alter table t set access method heap$0;
         3 │ alter table t set access method heap;
           │                                 ──── 1. source
           │
-          ⸬  builtins.sql:39244:22
+          ⸬  builtins.sql:39518:22
           │
-    39244 │ create access method heap
+    39518 │ create access method heap
           ╰╴                     ──── 2. destination
     ");
 }

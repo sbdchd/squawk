@@ -1,5 +1,5 @@
 -- squawk-ignore-file
--- pg version: 18.3
+-- pg version: 19.0
 -- update via:
 --   cargo xtask sync-builtins
 
@@ -27,6 +27,11 @@ create type spheroid;
 create type geometry_dump as (
   path integer[],
   geom geometry
+);
+
+create type simple_detail as (
+  simple boolean,
+  location geometry
 );
 
 create type valid_detail as (
@@ -83,6 +88,14 @@ create view geometry_columns (
     null::integer,
     null::character varying(30);
 
+create function _postgis_check_library_version(
+  scripts_version text,
+  library_version text
+) returns boolean
+  language plpgsql
+  immutable
+  strict;
+
 create function _postgis_deprecate(
   oldname text,
   newname text,
@@ -116,6 +129,11 @@ create function _postgis_pgsql_version() returns text
 create function _postgis_scripts_pgsql_version() returns text
   language sql
   immutable;
+
+create function _postgis_scripts_version_cmp_key(ver text) returns integer[]
+  language plpgsql
+  immutable
+  strict;
 
 create function _postgis_selectivity(
   tbl regclass,
@@ -686,6 +704,13 @@ create function geog_brin_inclusion_merge(internal, internal) returns internal
   language c
   parallel safe;
 
+create function geog_brin_inclusion_mergeable(
+  internal,
+  internal
+) returns boolean
+  language c
+  parallel safe;
+
 create function geography(bytea) returns geography
   language c
   immutable
@@ -712,6 +737,7 @@ create function geography_cmp(geography, geography) returns integer
   language c
   immutable
   strict
+  leakproof
   parallel safe;
 
 create function geography_distance_knn(
@@ -728,12 +754,14 @@ create function geography_eq(geography, geography) returns boolean
   language c
   immutable
   strict
+  leakproof
   parallel safe;
 
 create function geography_ge(geography, geography) returns boolean
   language c
   immutable
   strict
+  leakproof
   parallel safe;
 
 create function geography_gist_compress(internal) returns internal
@@ -776,6 +804,7 @@ create function geography_gt(geography, geography) returns boolean
   language c
   immutable
   strict
+  leakproof
   parallel safe;
 
 create function geography_in(cstring, oid, integer) returns geography
@@ -788,12 +817,14 @@ create function geography_le(geography, geography) returns boolean
   language c
   immutable
   strict
+  leakproof
   parallel safe;
 
 create function geography_lt(geography, geography) returns boolean
   language c
   immutable
   strict
+  leakproof
   parallel safe;
 
 create function geography_out(geography) returns cstring
@@ -900,6 +931,13 @@ create function geom3d_brin_inclusion_merge(internal, internal) returns internal
   language c
   parallel safe;
 
+create function geom3d_brin_inclusion_mergeable(
+  internal,
+  internal
+) returns boolean
+  language c
+  parallel safe;
+
 create function geom4d_brin_inclusion_add_value(
   internal,
   internal,
@@ -910,6 +948,13 @@ create function geom4d_brin_inclusion_add_value(
   parallel safe;
 
 create function geom4d_brin_inclusion_merge(internal, internal) returns internal
+  language c
+  parallel safe;
+
+create function geom4d_brin_inclusion_mergeable(
+  internal,
+  internal
+) returns boolean
   language c
   parallel safe;
 
@@ -991,6 +1036,7 @@ create function geometry_cmp(geom1 geometry, geom2 geometry) returns integer
   language c
   immutable
   strict
+  leakproof
   parallel safe;
 
 create function geometry_contained_3d(
@@ -1068,12 +1114,14 @@ create function geometry_eq(geom1 geometry, geom2 geometry) returns boolean
   language c
   immutable
   strict
+  leakproof
   parallel safe;
 
 create function geometry_ge(geom1 geometry, geom2 geometry) returns boolean
   language c
   immutable
   strict
+  leakproof
   parallel safe;
 
 create function geometry_gist_compress_2d(internal) returns internal
@@ -1180,12 +1228,14 @@ create function geometry_gt(geom1 geometry, geom2 geometry) returns boolean
   language c
   immutable
   strict
+  leakproof
   parallel safe;
 
 create function geometry_hash(geometry) returns integer
   language c
   immutable
   strict
+  leakproof
   parallel safe;
 
 create function geometry_in(cstring) returns geometry
@@ -1198,6 +1248,7 @@ create function geometry_le(geom1 geometry, geom2 geometry) returns boolean
   language c
   immutable
   strict
+  leakproof
   parallel safe;
 
 create function geometry_left(geom1 geometry, geom2 geometry) returns boolean
@@ -1210,12 +1261,14 @@ create function geometry_lt(geom1 geometry, geom2 geometry) returns boolean
   language c
   immutable
   strict
+  leakproof
   parallel safe;
 
 create function geometry_neq(geom1 geometry, geom2 geometry) returns boolean
   language c
   immutable
   strict
+  leakproof
   parallel safe;
 
 create function geometry_out(geometry) returns cstring
@@ -2202,6 +2255,16 @@ create function st_3ddistance(
   parallel safe
   cost 250;
 
+create function st_3dinterpolatepoint(
+  line geometry,
+  point geometry
+) returns double precision
+  language c
+  immutable
+  strict
+  parallel safe
+  cost 250;
+
 create function st_3dlength(geometry) returns double precision
   language c
   immutable
@@ -2867,6 +2930,16 @@ create function st_buildarea(geometry) returns geometry
   parallel safe
   cost 5000;
 
+create function st_catmullromsmoothing(
+  geometry,
+  integer default 5
+) returns geometry
+  language c
+  immutable
+  strict
+  parallel safe
+  cost 250;
+
 create function st_centroid(
   geography,
   use_spheroid boolean default true
@@ -2984,6 +3057,17 @@ create function st_clusterkmeans(
   strict
   cost 5000;
 
+create function st_clusterrelatewin(
+  geom geometry,
+  relate_matrix text
+) returns integer
+  language c
+  window
+  immutable
+  strict
+  parallel safe
+  cost 5000;
+
 create function st_clusterwithin(
   geometry[],
   double precision
@@ -3067,6 +3151,13 @@ create function st_concavehull(
   parallel safe
   cost 5000;
 
+create function st_controlpoints(nurbscurve geometry) returns geometry
+  language c
+  immutable
+  strict
+  parallel safe
+  cost 50;
+
 create function st_convexhull(geometry) returns geometry
   language c
   immutable
@@ -3088,6 +3179,26 @@ create function st_coverageclean(
 ) returns geometry
   language c
   window
+  immutable
+  strict
+  parallel safe
+  cost 5000;
+
+create function st_coverageedges(
+  geom geometry,
+  edgetype integer default 0
+) returns geometry
+  language c
+  immutable
+  strict
+  parallel safe
+  cost 5000;
+
+create function st_coverageedges(
+  geoms geometry[],
+  edgetype integer default 0
+) returns geometry
+  language c
   immutable
   strict
   parallel safe
@@ -3162,6 +3273,13 @@ create function st_curvetoline(
   strict
   parallel safe
   cost 5000;
+
+create function st_degree(nurbscurve geometry) returns integer
+  language c
+  immutable
+  strict
+  parallel safe
+  cost 10;
 
 create function st_delaunaytriangles(
   g1 geometry,
@@ -3306,6 +3424,13 @@ create function st_dwithin(text, text, double precision) returns boolean
   immutable
   parallel safe;
 
+create function st_endm(geometry) returns double precision
+  language c
+  immutable
+  strict
+  parallel safe
+  cost 10;
+
 create function st_endpoint(geometry) returns geometry
   language c
   immutable
@@ -3334,6 +3459,16 @@ create function st_estimatedextent(text, text, text, boolean) returns box2d
   language c
   stable
   strict;
+
+create function st_evaluate(
+  nurbscurve geometry,
+  parameter double precision
+) returns geometry
+  language c
+  immutable
+  strict
+  parallel safe
+  cost 100;
 
 create function st_expand(
   box box2d,
@@ -3490,7 +3625,7 @@ create function st_forcecurve(geometry) returns geometry
   cost 250;
 
 create function st_forcepolygonccw(geometry) returns geometry
-  language sql
+  language c
   immutable
   strict
   parallel safe
@@ -3938,6 +4073,13 @@ create function st_isempty(geometry) returns boolean
   parallel safe
   cost 50;
 
+create function st_isnurbscurve(geometry) returns boolean
+  language sql
+  immutable
+  strict
+  parallel safe
+  cost 5;
+
 create function st_ispolygonccw(geometry) returns boolean
   language c
   immutable
@@ -3960,6 +4102,19 @@ create function st_isring(geometry) returns boolean
   cost 250;
 
 create function st_issimple(geometry) returns boolean
+  language c
+  immutable
+  strict
+  parallel safe
+  cost 250;
+
+create function st_issimpledetail(
+  geom geometry,
+  findalllocations integer default 0,
+  boundarynoderule integer default 1,
+  out simple boolean,
+  out location geometry
+) returns record
   language c
   immutable
   strict
@@ -4010,6 +4165,13 @@ create function st_isvalidtrajectory(geometry) returns boolean
   strict
   parallel safe
   cost 5000;
+
+create function st_knots(nurbscurve geometry) returns double precision[]
+  language c
+  immutable
+  strict
+  parallel safe
+  cost 25;
 
 create function st_largestemptycircle(
   geom geometry,
@@ -4314,6 +4476,13 @@ create function st_locatebetweenelevations(
   parallel safe
   cost 250;
 
+create function st_longestline(geom geometry) returns geometry
+  language sql
+  immutable
+  strict
+  parallel safe
+  cost 5000;
+
 create function st_longestline(geom1 geometry, geom2 geometry) returns geometry
   language sql
   immutable
@@ -4359,6 +4528,17 @@ create function st_makeline(geometry[]) returns geometry
   strict
   parallel safe
   cost 50;
+
+create function st_makenurbscurve(
+  degree integer,
+  control_points geometry,
+  weights double precision[] default null::double precision[],
+  knots double precision[] default null::double precision[]
+) returns geometry
+  language c
+  immutable
+  parallel safe
+  cost 150;
 
 create function st_makepoint(
   double precision,
@@ -4432,6 +4612,13 @@ create function st_makevalid(geometry) returns geometry
   parallel safe
   cost 5000;
 
+create function st_maxdistance(geom geometry) returns double precision
+  language sql
+  immutable
+  strict
+  parallel safe
+  cost 5000;
+
 create function st_maxdistance(
   geom1 geometry,
   geom2 geometry
@@ -4495,6 +4682,14 @@ create function st_minimumclearanceline(geometry) returns geometry
   parallel safe
   cost 5000;
 
+create function st_minimumspanningtree(geometry) returns integer
+  language c
+  window
+  immutable
+  strict
+  parallel safe
+  cost 5000;
+
 create function st_mlinefromtext(text) returns geometry
   language sql
   immutable
@@ -4522,6 +4717,18 @@ create function st_mlinefromwkb(bytea, integer) returns geometry
   strict
   parallel safe
   cost 50;
+
+create function st_mmax(geometry) returns double precision
+  language c
+  immutable
+  strict
+  parallel safe;
+
+create function st_mmin(geometry) returns double precision
+  language c
+  immutable
+  strict
+  parallel safe;
 
 create function st_mpointfromtext(text) returns geometry
   language sql
@@ -4577,6 +4784,13 @@ create function st_mpolyfromwkb(bytea, integer) returns geometry
   strict
   parallel safe
   cost 50;
+
+create function st_msize(geometry) returns double precision
+  language sql
+  immutable
+  strict
+  parallel safe
+  cost 1;
 
 create function st_multi(geometry) returns geometry
   language c
@@ -4689,6 +4903,13 @@ create function st_nrings(geometry) returns integer
   parallel safe
   cost 50;
 
+create function st_numcontrolpoints(nurbscurve geometry) returns integer
+  language c
+  immutable
+  strict
+  parallel safe
+  cost 10;
+
 create function st_numcurves(geometry geometry) returns integer
   language c
   immutable
@@ -4730,6 +4951,22 @@ create function st_numpoints(geometry) returns integer
   strict
   parallel safe
   cost 50;
+
+create function st_nurbscurveisrational(nurbscurve geometry) returns boolean
+  language c
+  immutable
+  strict
+  parallel safe
+  cost 10;
+
+create function st_nurbstolinestring(
+  nurbscurve geometry,
+  num_segments integer default 32
+) returns geometry
+  language c
+  immutable
+  parallel safe
+  cost 200;
 
 create function st_offsetcurve(
   line geometry,
@@ -5232,6 +5469,13 @@ create function st_seteffectivearea(
   parallel safe
   cost 5000;
 
+create function st_setendm(geometry, double precision) returns geometry
+  language c
+  immutable
+  strict
+  parallel safe
+  cost 50;
+
 create function st_setpoint(geometry, integer, geometry) returns geometry
   language c
   immutable
@@ -5251,6 +5495,13 @@ create function st_setsrid(geom geometry, srid integer) returns geometry
   immutable
   strict
   parallel safe;
+
+create function st_setstartm(geometry, double precision) returns geometry
+  language c
+  immutable
+  strict
+  parallel safe
+  cost 50;
 
 create function st_sharedpaths(geom1 geometry, geom2 geometry) returns geometry
   language c
@@ -5434,6 +5685,13 @@ create function st_srid(geom geometry) returns integer
   immutable
   strict
   parallel safe;
+
+create function st_startm(geometry) returns double precision
+  language c
+  immutable
+  strict
+  parallel safe
+  cost 10;
 
 create function st_startpoint(geometry) returns geometry
   language c
@@ -5647,6 +5905,13 @@ create function st_voronoipolygons(
   immutable
   parallel safe;
 
+create function st_weights(nurbscurve geometry) returns double precision[]
+  language c
+  immutable
+  strict
+  parallel safe
+  cost 25;
+
 create function st_wkbtosql(wkb bytea) returns geometry
   language c
   immutable
@@ -5690,6 +5955,13 @@ create function st_xmin(box3d) returns double precision
   strict
   parallel safe;
 
+create function st_xsize(box3d) returns double precision
+  language sql
+  immutable
+  strict
+  parallel safe
+  cost 1;
+
 create function st_y(geometry) returns double precision
   language c
   immutable
@@ -5707,6 +5979,13 @@ create function st_ymin(box3d) returns double precision
   immutable
   strict
   parallel safe;
+
+create function st_ysize(box3d) returns double precision
+  language sql
+  immutable
+  strict
+  parallel safe
+  cost 1;
 
 create function st_z(geometry) returns double precision
   language c
@@ -5731,6 +6010,13 @@ create function st_zmin(box3d) returns double precision
   immutable
   strict
   parallel safe;
+
+create function st_zsize(box3d) returns double precision
+  language sql
+  immutable
+  strict
+  parallel safe
+  cost 1;
 
 create function text(geometry) returns text
   language c
@@ -6449,6 +6735,10 @@ create operator class brin_geography_inclusion_ops
       internal,
       internal
     ),
+    function 12 (geography, geography) geog_brin_inclusion_mergeable(
+      internal,
+      internal
+    ),
     storage gidx;
 
 create operator class brin_geometry_inclusion_ops_2d
@@ -6519,6 +6809,10 @@ create operator class brin_geometry_inclusion_ops_3d
       internal,
       internal
     ),
+    function 12 (geometry, geometry) geom3d_brin_inclusion_mergeable(
+      internal,
+      internal
+    ),
     storage gidx;
 
 create operator class brin_geometry_inclusion_ops_4d
@@ -6547,6 +6841,10 @@ create operator class brin_geometry_inclusion_ops_4d
       internal
     ),
     function 11 (geometry, geometry) geom4d_brin_inclusion_merge(
+      internal,
+      internal
+    ),
+    function 12 (geometry, geometry) geom4d_brin_inclusion_mergeable(
       internal,
       internal
     ),
@@ -6908,13 +7206,6 @@ create aggregate st_makeline(geometry) (
   parallel = safe
 );
 
-create aggregate st_memcollect(geometry) (
-  sfunc = st_collect,
-  stype = geometry,
-  combinefunc = st_collect,
-  parallel = safe
-);
-
 create aggregate st_memunion(geometry) (
   sfunc = st_union,
   stype = geometry,
@@ -6951,8 +7242,7 @@ create aggregate st_union(geometry, gridsize double precision) (
 
 alter operator family btree_geometry_ops
   using btree
-  add
-    function 2 (geometry, geometry) geometry_sortsupport(internal);
+  add function 2 (geometry, geometry) geometry_sortsupport(internal);
 
 alter operator family gist_geography_ops
   using gist

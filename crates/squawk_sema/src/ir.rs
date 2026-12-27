@@ -6,7 +6,7 @@ use squawk_syntax::{AstPtr, SyntaxNodePtr, ast, sql_body::SqlBody};
 use crate::arena::{IdxRange, LayeredArena};
 use crate::file::{InIrFile, IrFileId, IrFileRange};
 use crate::interner::Name;
-use squawk_literal::numeric::NumericTypmod;
+use squawk_literal::numeric::NumericTypeModifier;
 
 pub(crate) type QueryId = Idx<Query>;
 pub type ScopeId = Idx<Scope>;
@@ -201,11 +201,25 @@ pub struct Trigger {
     pub name: Name,
     pub table: TableId,
     pub constraint: bool,
-    pub(crate) instead_of_insert: bool,
-    pub(crate) for_each_row: bool,
+    pub(crate) instead_of: InsteadOfEvents,
+    pub(crate) level: TriggerLevel,
     #[expect(dead_code)]
     pub(crate) ptr: InIrFile<SyntaxNodePtr>,
     pub name_ptr: InIrFile<SyntaxNodePtr>,
+}
+
+#[derive(Debug, Clone, Copy, Default, PartialEq, Eq)]
+pub(crate) struct InsteadOfEvents {
+    pub(crate) insert: bool,
+    pub(crate) update: bool,
+    pub(crate) delete: bool,
+}
+
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub(crate) enum TriggerLevel {
+    Statement,
+    Row,
+    RowWithTransitionTables,
 }
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
@@ -214,6 +228,17 @@ pub(crate) enum RuleEvent {
     Insert,
     Update,
     Delete,
+}
+
+impl std::fmt::Display for RuleEvent {
+    fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
+        f.write_str(match self {
+            RuleEvent::Select => "select",
+            RuleEvent::Insert => "insert",
+            RuleEvent::Update => "update",
+            RuleEvent::Delete => "delete",
+        })
+    }
 }
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
@@ -228,6 +253,13 @@ pub(crate) struct RuleBehavior {
     pub(crate) event: RuleEvent,
     pub(crate) mode: RuleMode,
     pub(crate) has_actions: bool,
+}
+
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub(crate) enum ReplicaIdentity {
+    Index(IndexId),
+    Full,
+    Nothing,
 }
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
@@ -253,6 +285,7 @@ pub struct Rule {
 pub struct Collation {
     pub schema: Name,
     pub name: Name,
+    pub(crate) deterministic: bool,
     pub(crate) ptr: InIrFile<SyntaxNodePtr>,
     pub name_ptr: InIrFile<AstPtr<ast::PathSegment>>,
 }
@@ -290,6 +323,7 @@ pub struct EventTrigger {
 #[derive(Debug)]
 pub struct Language {
     pub name: Name,
+    pub(crate) inline: bool,
     #[expect(dead_code)]
     pub(crate) ptr: InIrFile<SyntaxNodePtr>,
     pub name_ptr: InIrFile<SyntaxNodePtr>,
@@ -352,6 +386,7 @@ pub struct OperatorFamilyMember {
     pub kind: MemberKind,
     pub(crate) number: Option<u16>,
     pub(crate) operands: Operands,
+    pub(crate) operator: Option<OperatorId>,
     pub ptr: InIrFile<SyntaxNodePtr>,
 }
 
@@ -394,6 +429,12 @@ impl std::fmt::Display for TextSearchKind {
             TextSearchKind::Configuration => "text search configuration",
         })
     }
+}
+
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub(crate) struct UserMapping {
+    pub(crate) server: ServerId,
+    pub(crate) role: Name,
 }
 
 #[derive(Debug)]
@@ -526,8 +567,15 @@ pub struct Operator {
     pub left: Operand,
     pub right: Operand,
     pub function: Option<FunctionId>,
+    pub(crate) negator: Option<OperatorId>,
     pub(crate) ptr: InIrFile<AstPtr<ast::CreateOperator>>,
     pub name_range: IrFileRange,
+}
+
+#[derive(Debug, Clone, Copy)]
+pub(crate) struct OperatorAttributes {
+    pub(crate) function: Option<FunctionId>,
+    pub(crate) negator: Option<OperatorId>,
 }
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
@@ -733,30 +781,30 @@ impl From<ElementTy> for Ty {
 }
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
-pub(crate) enum Typmod {
+pub(crate) enum TypeModifier {
     Unknown,
     Unspecified,
-    Numeric(NumericTypmod),
+    Numeric(NumericTypeModifier),
     Length(i32),
     Precision(i32),
-    Interval(IntervalTypmod),
+    Interval(IntervalTypeModifier),
 }
 
-impl Typmod {
-    pub(crate) fn numeric(self) -> Option<NumericTypmod> {
+impl TypeModifier {
+    pub(crate) fn numeric(self) -> Option<NumericTypeModifier> {
         match self {
-            Typmod::Numeric(typmod) => Some(typmod),
-            Typmod::Unknown
-            | Typmod::Unspecified
-            | Typmod::Length(_)
-            | Typmod::Precision(_)
-            | Typmod::Interval(_) => None,
+            TypeModifier::Numeric(type_modifier) => Some(type_modifier),
+            TypeModifier::Unknown
+            | TypeModifier::Unspecified
+            | TypeModifier::Length(_)
+            | TypeModifier::Precision(_)
+            | TypeModifier::Interval(_) => None,
         }
     }
 }
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
-pub(crate) struct IntervalTypmod {
+pub(crate) struct IntervalTypeModifier {
     pub(crate) fields: Option<ast::IntervalFields>,
     pub(crate) precision: Option<i32>,
 }
@@ -771,24 +819,27 @@ pub(crate) enum ColumnCollation {
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub(crate) struct ColumnType {
     pub(crate) ty: Option<Ty>,
-    pub(crate) typmod: Typmod,
+    pub(crate) modifier: TypeModifier,
     pub(crate) collation: ColumnCollation,
 }
 
 impl ColumnType {
     pub(crate) fn common(ty: Option<Ty>, left: ColumnType, right: ColumnType) -> ColumnType {
-        let typmod = match ty {
+        let modifier = match ty {
             Some(ty)
                 if left.ty.is_some_and(|left| left != ty)
                     || right.ty.is_some_and(|right| right != ty) =>
             {
-                Typmod::Unspecified
+                TypeModifier::Unspecified
             }
-            Some(_) if left.typmod == right.typmod => left.typmod,
-            Some(_) if left.typmod != Typmod::Unknown && right.typmod != Typmod::Unknown => {
-                Typmod::Unspecified
+            Some(_) if left.modifier == right.modifier => left.modifier,
+            Some(_)
+                if left.modifier != TypeModifier::Unknown
+                    && right.modifier != TypeModifier::Unknown =>
+            {
+                TypeModifier::Unspecified
             }
-            Some(_) | None => Typmod::Unknown,
+            Some(_) | None => TypeModifier::Unknown,
         };
         let collation = if left.ty == ty && right.ty == ty && left.collation == right.collation {
             left.collation
@@ -797,7 +848,7 @@ impl ColumnType {
         };
         ColumnType {
             ty,
-            typmod,
+            modifier,
             collation,
         }
     }
@@ -813,7 +864,7 @@ pub struct Type {
     pub shell_name_ptr: Option<InIrFile<SyntaxNodePtr>>,
     pub columns: Option<Columns>,
     pub base: Option<Ty>,
-    pub(crate) typmod: Typmod,
+    pub(crate) modifier: TypeModifier,
     pub(crate) collation: ColumnCollation,
     pub(crate) element: Option<Ty>,
     pub subtype: Option<Ty>,
@@ -825,6 +876,7 @@ pub struct Type {
     pub(crate) preferred: bool,
     pub(crate) collatable: bool,
     pub(crate) delimiter: char,
+    pub(crate) accepts_modifier: bool,
     pub(crate) array_name: Option<Name>,
 }
 
@@ -901,6 +953,8 @@ pub struct Function {
     pub ret: Option<Ty>,
     pub(crate) returns: ReturnKind,
     pub columns: Option<Columns>,
+    pub(crate) native: bool,
+    pub(crate) final_modifies_state: bool,
 }
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
@@ -1047,7 +1101,7 @@ pub struct Column {
     pub name: Option<Name>,
     pub ptr: InIrFile<SyntaxNodePtr>,
     pub ty: Option<Ty>,
-    pub(crate) typmod: Typmod,
+    pub(crate) modifier: TypeModifier,
     pub(crate) collation: ColumnCollation,
     pub(crate) merge: Option<MergeId>,
 }
@@ -1056,7 +1110,7 @@ impl Column {
     pub(crate) fn column_type(&self) -> ColumnType {
         ColumnType {
             ty: self.ty,
-            typmod: self.typmod,
+            modifier: self.modifier,
             collation: self.collation,
         }
     }
@@ -1065,12 +1119,12 @@ impl Column {
         &mut self,
         ColumnType {
             ty,
-            typmod,
+            modifier,
             collation,
         }: ColumnType,
     ) {
         self.ty = ty;
-        self.typmod = typmod;
+        self.modifier = modifier;
         self.collation = collation;
     }
 }
@@ -1115,7 +1169,6 @@ pub(crate) enum QueryKind {
 
 #[derive(Debug)]
 pub struct Query {
-    #[expect(dead_code)]
     pub(crate) kind: QueryKind,
     pub(crate) ptr: InIrFile<SyntaxNodePtr>,
     #[expect(dead_code)]
@@ -1375,6 +1428,61 @@ pub enum Resolution {
 }
 
 impl Resolution {
+    pub(crate) fn source(self) -> Option<SourceId> {
+        match self {
+            Resolution::Column {
+                source: Some(source),
+                ..
+            }
+            | Resolution::SystemColumn { source, .. }
+            | Resolution::Source(source) => Some(source),
+            Resolution::Column { source: None, .. }
+            | Resolution::Cte(_)
+            | Resolution::Table(_)
+            | Resolution::Function(_)
+            | Resolution::Param(_)
+            | Resolution::Type(_)
+            | Resolution::Window(_)
+            | Resolution::JsonPath(_)
+            | Resolution::Savepoint(_)
+            | Resolution::Cursor(_)
+            | Resolution::PreparedTransaction(_)
+            | Resolution::PreparedStatement(_)
+            | Resolution::Channel(_)
+            | Resolution::Index(_)
+            | Resolution::Constraint(_)
+            | Resolution::Trigger(_)
+            | Resolution::Rule(_)
+            | Resolution::Role(_)
+            | Resolution::Policy(_)
+            | Resolution::AccessMethod(_)
+            | Resolution::EventTrigger(_)
+            | Resolution::Language(_)
+            | Resolution::ForeignDataWrapper(_)
+            | Resolution::Server(_)
+            | Resolution::Conversion(_)
+            | Resolution::OperatorFamily(_)
+            | Resolution::OperatorClass(_)
+            | Resolution::Statistics(_)
+            | Resolution::TextSearch(_)
+            | Resolution::Publication(_)
+            | Resolution::Subscription(_)
+            | Resolution::GraphElement(_)
+            | Resolution::GraphLabel(_)
+            | Resolution::EnumLabel(_)
+            | Resolution::GraphProperty(_)
+            | Resolution::Collation(_)
+            | Resolution::Schema(_)
+            | Resolution::Tablespace(_)
+            | Resolution::Database(_)
+            | Resolution::Extension(_)
+            | Resolution::Operator(_)
+            | Resolution::Unknown
+            | Resolution::Unresolved
+            | Resolution::Ambiguous => None,
+        }
+    }
+
     pub fn item(self) -> Option<Item> {
         Some(match self {
             Resolution::Column { column, .. } => Item::Column(column),

@@ -178,6 +178,30 @@ select n, ord, is_cycle, path, z from t;
 }
 
 #[test]
+fn cycle_mark_type_mismatch() {
+    assert_snapshot!(check("
+with recursive c as (
+  select 1 as x union all select x + 1 from c where x < 3
+)
+cycle x set y to true default 0 using p
+select y from c;
+
+with recursive c as (
+  select 1 as x union all select x + 1 from c where x < 3
+)
+cycle x set y to 1 default 0::bigint using p
+select y + 1 from c;
+"), @"
+    error: mismatched types in `cycle`
+      ╭▸ 
+    5 │ cycle x set y to true default 0 using p
+      │                               ━
+      │
+      ╰ note: expected `bool`, found `int4`
+    ");
+}
+
+#[test]
 fn duplicate_column_names_are_ambiguous() {
     assert_snapshot!(check("
 with t as (select 1 a, 2 a)
@@ -726,5 +750,59 @@ select * from r;
        │
        ├ note: expected `numeric`, found `numeric(5, 2)` in the non-recursive term
        ╰ help: cast the output of the non-recursive term to the overall type
+    ");
+}
+
+#[test]
+fn recursive_cte_untyped_non_recursive_term() {
+    assert_snapshot!(check("
+with recursive c(id, n) as (
+  select 1, null union all select id + 1, id from c where id < 3
+)
+select * from c;
+
+with recursive c(id, n) as (
+  select 1, 'a' union all select id + 1, n from c where id < 3
+)
+select * from c;
+
+with recursive c(id, n) as (
+  select 1, 'a' union all select id + 1, 'b' from c where id < 3
+)
+select * from c;
+
+with recursive c(id, n) as (
+  select 1, null union all select id + 1, null from c where id < 3
+)
+select * from c;
+"), @"
+    error: mismatched types for column 2 of recursive query `c`
+      ╭▸ 
+    3 │   select 1, null union all select id + 1, id from c where id < 3
+      │             ━━━━
+      │
+      ├ note: expected `int4`, found `text` in the non-recursive term
+      ╰ help: cast the output of the non-recursive term to the overall type
+    ");
+}
+
+#[test]
+fn recursive_union_range_domain() {
+    assert_snapshot!(check("
+create domain d as int4range;
+create table t (a d);
+with recursive r as (
+  select a from t union select a from r
+)
+select * from r;
+
+select a from t group by a;
+"), @"
+    error: cannot use type `d` in a recursive `union`
+      ╭▸ 
+    5 │   select a from t union select a from r
+      │                   ━━━━━
+      │
+      ╰ note: type `d` has no hashable equality operator
     ");
 }

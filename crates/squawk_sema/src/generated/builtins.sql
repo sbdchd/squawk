@@ -1,5 +1,5 @@
 -- squawk-ignore-file
--- pg version: 18.3
+-- pg version: 19.0
 -- update via:
 --   cargo xtask sync-builtins
 
@@ -42,6 +42,9 @@ create tablespace pg_default
 
 create tablespace pg_global
   location '';
+
+create tablespace regress_tblspace
+  location 'pg_tblspc/2976228';
 
 -- default administrative connection database
 create database postgres;
@@ -239,6 +242,10 @@ create type pg_catalog.numeric;
 -- size: 4, align: 4
 create type pg_catalog.oid;
 
+-- object identifier(oid8), 8 bytes
+-- size: 8, align: 8
+create type pg_catalog.oid8;
+
 -- geometric path, format '(point1,...)'
 -- size: -1, align: 8
 create type pg_catalog.path;
@@ -302,6 +309,10 @@ create type pg_catalog.regcollation;
 -- registered text search configuration
 -- size: 4, align: 4
 create type pg_catalog.regconfig;
+
+-- registered database
+-- size: 4, align: 4
+create type pg_catalog.regdatabase;
 
 -- registered text search dictionary
 -- size: 4, align: 4
@@ -883,6 +894,7 @@ create table pg_catalog.pg_foreign_data_wrapper (
   fdwowner oid not null,
   fdwhandler oid not null,
   fdwvalidator oid not null,
+  fdwconnection oid not null,
   fdwacl aclitem[],
   fdwoptions text[],
   constraint pg_foreign_data_wrapper_name_index unique (fdwname),
@@ -1122,6 +1134,7 @@ create table pg_catalog.pg_publication (
   pubname name not null,
   pubowner oid not null,
   puballtables boolean not null,
+  puballsequences boolean not null,
   pubinsert boolean not null,
   pubupdate boolean not null,
   pubdelete boolean not null,
@@ -1147,6 +1160,7 @@ create table pg_catalog.pg_publication_rel (
   oid oid not null,
   prpubid oid not null,
   prrelid oid not null,
+  prexcept boolean not null,
   prqual pg_node_tree,
   prattrs int2vector,
   constraint pg_publication_rel_oid_index primary key (oid),
@@ -1159,6 +1173,11 @@ create table pg_catalog.pg_range (
   rngmultitypid oid not null,
   rngcollation oid not null,
   rngsubopc oid not null,
+  rngconstruct2 regproc not null,
+  rngconstruct3 regproc not null,
+  rngmltconstruct0 regproc not null,
+  rngmltconstruct1 regproc not null,
+  rngmltconstruct2 regproc not null,
   rngcanonical regproc not null,
   rngsubdiff regproc not null,
   constraint pg_range_rngmultitypid_index unique (rngmultitypid),
@@ -1316,9 +1335,14 @@ create table pg_catalog.pg_subscription (
   subpasswordrequired boolean not null,
   subrunasowner boolean not null,
   subfailover boolean not null,
-  subconninfo text not null,
+  subretaindeadtuples boolean not null,
+  submaxretention integer not null,
+  subretentionactive boolean not null,
+  subserver oid not null,
+  subconninfo text,
   subslotname name,
   subsynccommit text not null,
+  subwalrcvtimeout text not null,
   subpublications text[] not null,
   suborigin text,
   constraint pg_subscription_oid_index primary key (oid),
@@ -3121,6 +3145,7 @@ create view pg_catalog.pg_available_extension_versions (
   relocatable,
   schema,
   requires,
+  location,
   comment
 ) as
   select
@@ -3132,15 +3157,17 @@ create view pg_catalog.pg_available_extension_versions (
     null::boolean,
     null::name,
     null::name[],
+    null::text,
     null::text;
 
 create view pg_catalog.pg_available_extensions (
   name,
   default_version,
   installed_version,
+  location,
   comment
 ) as
-  select null::name, null::text, null::text, null::text;
+  select null::name, null::text, null::text, null::text, null::text;
 
 create view pg_catalog.pg_backend_memory_contexts (
   name,
@@ -3184,6 +3211,9 @@ create view pg_catalog.pg_cursors (
     null::boolean,
     null::boolean,
     null::timestamp with time zone;
+
+create view pg_catalog.pg_dsm_registry_allocations (name, type, size) as
+  select null::text, null::text, null::bigint;
 
 create view pg_catalog.pg_file_settings (
   sourcefile,
@@ -3367,6 +3397,13 @@ create view pg_catalog.pg_prepared_xacts (
     null::name,
     null::name;
 
+create view pg_catalog.pg_publication_sequences (
+  pubname,
+  schemaname,
+  sequencename
+) as
+  select null::name, null::name, null::name;
+
 create view pg_catalog.pg_publication_tables (
   pubname,
   schemaname,
@@ -3405,7 +3442,8 @@ create view pg_catalog.pg_replication_slots (
   conflicting,
   invalidation_reason,
   failover,
-  synced
+  synced,
+  slotsync_skip_reason
 ) as
   select
     null::name,
@@ -3428,7 +3466,8 @@ create view pg_catalog.pg_replication_slots (
     null::boolean,
     null::text,
     null::boolean,
-    null::boolean;
+    null::boolean,
+    null::text;
 
 create view pg_catalog.pg_roles (
   rolname,
@@ -3632,7 +3671,8 @@ create view pg_catalog.pg_stat_all_indexes (
   idx_scan,
   last_idx_scan,
   idx_tup_read,
-  idx_tup_fetch
+  idx_tup_fetch,
+  stats_reset
 ) as
   select
     null::oid,
@@ -3643,7 +3683,8 @@ create view pg_catalog.pg_stat_all_indexes (
     null::bigint,
     null::timestamp with time zone,
     null::bigint,
-    null::bigint;
+    null::bigint,
+    null::timestamp with time zone;
 
 create view pg_catalog.pg_stat_all_tables (
   relid,
@@ -3675,7 +3716,8 @@ create view pg_catalog.pg_stat_all_tables (
   total_vacuum_time,
   total_autovacuum_time,
   total_analyze_time,
-  total_autoanalyze_time
+  total_autoanalyze_time,
+  stats_reset
 ) as
   select
     null::oid,
@@ -3707,7 +3749,8 @@ create view pg_catalog.pg_stat_all_tables (
     null::double precision,
     null::double precision,
     null::double precision,
-    null::double precision;
+    null::double precision,
+    null::timestamp with time zone;
 
 create view pg_catalog.pg_stat_archiver (
   archived_count,
@@ -3726,6 +3769,34 @@ create view pg_catalog.pg_stat_archiver (
     null::text,
     null::timestamp with time zone,
     null::timestamp with time zone;
+
+create view pg_catalog.pg_stat_autovacuum_scores (
+  relid,
+  schemaname,
+  relname,
+  score,
+  xid_score,
+  mxid_score,
+  vacuum_score,
+  vacuum_insert_score,
+  analyze_score,
+  do_vacuum,
+  do_analyze,
+  for_wraparound
+) as
+  select
+    null::oid,
+    null::name,
+    null::name,
+    null::double precision,
+    null::double precision,
+    null::double precision,
+    null::double precision,
+    null::double precision,
+    null::double precision,
+    null::boolean,
+    null::boolean,
+    null::boolean;
 
 create view pg_catalog.pg_stat_bgwriter (
   buffers_clean,
@@ -3837,7 +3908,8 @@ create view pg_catalog.pg_stat_database_conflicts (
   confl_snapshot,
   confl_bufferpin,
   confl_deadlock,
-  confl_active_logicalslot
+  confl_active_logicalslot,
+  stats_reset
 ) as
   select
     null::oid,
@@ -3847,7 +3919,8 @@ create view pg_catalog.pg_stat_database_conflicts (
     null::bigint,
     null::bigint,
     null::bigint,
-    null::bigint;
+    null::bigint,
+    null::timestamp with time zone;
 
 create view pg_catalog.pg_stat_gssapi (
   pid,
@@ -3902,6 +3975,20 @@ create view pg_catalog.pg_stat_io (
     null::double precision,
     null::timestamp with time zone;
 
+create view pg_catalog.pg_stat_lock (
+  locktype,
+  waits,
+  wait_time,
+  fastpath_exceeded,
+  stats_reset
+) as
+  select
+    null::text,
+    null::bigint,
+    null::double precision,
+    null::bigint,
+    null::timestamp with time zone;
+
 create view pg_catalog.pg_stat_progress_analyze (
   pid,
   datid,
@@ -3915,7 +4002,8 @@ create view pg_catalog.pg_stat_progress_analyze (
   child_tables_total,
   child_tables_done,
   current_child_table_relid,
-  delay_time
+  delay_time,
+  started_by
 ) as
   select
     null::integer,
@@ -3930,7 +4018,8 @@ create view pg_catalog.pg_stat_progress_analyze (
     null::bigint,
     null::bigint,
     null::oid,
-    null::double precision;
+    null::double precision,
+    null::text;
 
 create view pg_catalog.pg_stat_progress_basebackup (
   pid,
@@ -3938,7 +4027,8 @@ create view pg_catalog.pg_stat_progress_basebackup (
   backup_total,
   backup_streamed,
   tablespaces_total,
-  tablespaces_streamed
+  tablespaces_streamed,
+  backup_type
 ) as
   select
     null::integer,
@@ -3946,7 +4036,8 @@ create view pg_catalog.pg_stat_progress_basebackup (
     null::bigint,
     null::bigint,
     null::bigint,
-    null::bigint;
+    null::bigint,
+    null::text;
 
 create view pg_catalog.pg_stat_progress_cluster (
   pid,
@@ -4038,6 +4129,38 @@ create view pg_catalog.pg_stat_progress_create_index (
     null::bigint,
     null::bigint;
 
+create view pg_catalog.pg_stat_progress_repack (
+  pid,
+  datid,
+  datname,
+  relid,
+  command,
+  phase,
+  repack_index_relid,
+  heap_tuples_scanned,
+  heap_tuples_inserted,
+  heap_tuples_updated,
+  heap_tuples_deleted,
+  heap_blks_total,
+  heap_blks_scanned,
+  index_rebuild_count
+) as
+  select
+    null::integer,
+    null::oid,
+    null::name,
+    null::oid,
+    null::text,
+    null::text,
+    null::oid,
+    null::bigint,
+    null::bigint,
+    null::bigint,
+    null::bigint,
+    null::bigint,
+    null::bigint,
+    null::bigint;
+
 create view pg_catalog.pg_stat_progress_vacuum (
   pid,
   datid,
@@ -4053,7 +4176,9 @@ create view pg_catalog.pg_stat_progress_vacuum (
   num_dead_item_ids,
   indexes_total,
   indexes_processed,
-  delay_time
+  delay_time,
+  mode,
+  started_by
 ) as
   select
     null::integer,
@@ -4070,7 +4195,31 @@ create view pg_catalog.pg_stat_progress_vacuum (
     null::bigint,
     null::bigint,
     null::bigint,
-    null::double precision;
+    null::double precision,
+    null::text,
+    null::text;
+
+create view pg_catalog.pg_stat_recovery (
+  promote_triggered,
+  last_replayed_read_lsn,
+  last_replayed_end_lsn,
+  last_replayed_tli,
+  replay_end_lsn,
+  replay_end_tli,
+  recovery_last_xact_time,
+  current_chunk_start_time,
+  pause_state
+) as
+  select
+    null::boolean,
+    null::pg_lsn,
+    null::pg_lsn,
+    null::integer,
+    null::pg_lsn,
+    null::integer,
+    null::timestamp with time zone,
+    null::timestamp with time zone,
+    null::text;
 
 create view pg_catalog.pg_stat_recovery_prefetch (
   stats_reset,
@@ -4148,8 +4297,11 @@ create view pg_catalog.pg_stat_replication_slots (
   stream_txns,
   stream_count,
   stream_bytes,
+  mem_exceeded_count,
   total_txns,
   total_bytes,
+  slotsync_skip_count,
+  slotsync_last_skip,
   stats_reset
 ) as
   select
@@ -4162,6 +4314,9 @@ create view pg_catalog.pg_stat_replication_slots (
     null::bigint,
     null::bigint,
     null::bigint,
+    null::bigint,
+    null::bigint,
+    null::timestamp with time zone,
     null::timestamp with time zone;
 
 create view pg_catalog.pg_stat_slru (
@@ -4236,10 +4391,12 @@ create view pg_catalog.pg_stat_subscription_stats (
   subid,
   subname,
   apply_error_count,
-  sync_error_count,
+  sync_seq_error_count,
+  sync_table_error_count,
   confl_insert_exists,
   confl_update_origin_differs,
   confl_update_exists,
+  confl_update_deleted,
   confl_update_missing,
   confl_delete_origin_differs,
   confl_delete_missing,
@@ -4249,6 +4406,8 @@ create view pg_catalog.pg_stat_subscription_stats (
   select
     null::oid,
     null::name,
+    null::bigint,
+    null::bigint,
     null::bigint,
     null::bigint,
     null::bigint,
@@ -4269,7 +4428,8 @@ create view pg_catalog.pg_stat_sys_indexes (
   idx_scan,
   last_idx_scan,
   idx_tup_read,
-  idx_tup_fetch
+  idx_tup_fetch,
+  stats_reset
 ) as
   select
     null::oid,
@@ -4280,7 +4440,8 @@ create view pg_catalog.pg_stat_sys_indexes (
     null::bigint,
     null::timestamp with time zone,
     null::bigint,
-    null::bigint;
+    null::bigint,
+    null::timestamp with time zone;
 
 create view pg_catalog.pg_stat_sys_tables (
   relid,
@@ -4312,7 +4473,8 @@ create view pg_catalog.pg_stat_sys_tables (
   total_vacuum_time,
   total_autovacuum_time,
   total_analyze_time,
-  total_autoanalyze_time
+  total_autoanalyze_time,
+  stats_reset
 ) as
   select
     null::oid,
@@ -4344,7 +4506,8 @@ create view pg_catalog.pg_stat_sys_tables (
     null::double precision,
     null::double precision,
     null::double precision,
-    null::double precision;
+    null::double precision,
+    null::timestamp with time zone;
 
 create view pg_catalog.pg_stat_user_functions (
   funcid,
@@ -4352,7 +4515,8 @@ create view pg_catalog.pg_stat_user_functions (
   funcname,
   calls,
   total_time,
-  self_time
+  self_time,
+  stats_reset
 ) as
   select
     null::oid,
@@ -4360,7 +4524,8 @@ create view pg_catalog.pg_stat_user_functions (
     null::name,
     null::bigint,
     null::double precision,
-    null::double precision;
+    null::double precision,
+    null::timestamp with time zone;
 
 create view pg_catalog.pg_stat_user_indexes (
   relid,
@@ -4371,7 +4536,8 @@ create view pg_catalog.pg_stat_user_indexes (
   idx_scan,
   last_idx_scan,
   idx_tup_read,
-  idx_tup_fetch
+  idx_tup_fetch,
+  stats_reset
 ) as
   select
     null::oid,
@@ -4382,7 +4548,8 @@ create view pg_catalog.pg_stat_user_indexes (
     null::bigint,
     null::timestamp with time zone,
     null::bigint,
-    null::bigint;
+    null::bigint,
+    null::timestamp with time zone;
 
 create view pg_catalog.pg_stat_user_tables (
   relid,
@@ -4414,7 +4581,8 @@ create view pg_catalog.pg_stat_user_tables (
   total_vacuum_time,
   total_autovacuum_time,
   total_analyze_time,
-  total_autoanalyze_time
+  total_autoanalyze_time,
+  stats_reset
 ) as
   select
     null::oid,
@@ -4446,18 +4614,21 @@ create view pg_catalog.pg_stat_user_tables (
     null::double precision,
     null::double precision,
     null::double precision,
-    null::double precision;
+    null::double precision,
+    null::timestamp with time zone;
 
 create view pg_catalog.pg_stat_wal (
   wal_records,
   wal_fpi,
   wal_bytes,
+  wal_fpi_bytes,
   wal_buffers_full,
   stats_reset
 ) as
   select
     null::bigint,
     null::bigint,
+    null::numeric,
     null::numeric,
     null::bigint,
     null::timestamp with time zone;
@@ -4603,7 +4774,8 @@ create view pg_catalog.pg_statio_all_indexes (
   relname,
   indexrelname,
   idx_blks_read,
-  idx_blks_hit
+  idx_blks_hit,
+  stats_reset
 ) as
   select
     null::oid,
@@ -4612,16 +4784,24 @@ create view pg_catalog.pg_statio_all_indexes (
     null::name,
     null::name,
     null::bigint,
-    null::bigint;
+    null::bigint,
+    null::timestamp with time zone;
 
 create view pg_catalog.pg_statio_all_sequences (
   relid,
   schemaname,
   relname,
   blks_read,
-  blks_hit
+  blks_hit,
+  stats_reset
 ) as
-  select null::oid, null::name, null::name, null::bigint, null::bigint;
+  select
+    null::oid,
+    null::name,
+    null::name,
+    null::bigint,
+    null::bigint,
+    null::timestamp with time zone;
 
 create view pg_catalog.pg_statio_all_tables (
   relid,
@@ -4634,7 +4814,8 @@ create view pg_catalog.pg_statio_all_tables (
   toast_blks_read,
   toast_blks_hit,
   tidx_blks_read,
-  tidx_blks_hit
+  tidx_blks_hit,
+  stats_reset
 ) as
   select
     null::oid,
@@ -4647,7 +4828,8 @@ create view pg_catalog.pg_statio_all_tables (
     null::bigint,
     null::bigint,
     null::bigint,
-    null::bigint;
+    null::bigint,
+    null::timestamp with time zone;
 
 create view pg_catalog.pg_statio_sys_indexes (
   relid,
@@ -4656,7 +4838,8 @@ create view pg_catalog.pg_statio_sys_indexes (
   relname,
   indexrelname,
   idx_blks_read,
-  idx_blks_hit
+  idx_blks_hit,
+  stats_reset
 ) as
   select
     null::oid,
@@ -4665,16 +4848,24 @@ create view pg_catalog.pg_statio_sys_indexes (
     null::name,
     null::name,
     null::bigint,
-    null::bigint;
+    null::bigint,
+    null::timestamp with time zone;
 
 create view pg_catalog.pg_statio_sys_sequences (
   relid,
   schemaname,
   relname,
   blks_read,
-  blks_hit
+  blks_hit,
+  stats_reset
 ) as
-  select null::oid, null::name, null::name, null::bigint, null::bigint;
+  select
+    null::oid,
+    null::name,
+    null::name,
+    null::bigint,
+    null::bigint,
+    null::timestamp with time zone;
 
 create view pg_catalog.pg_statio_sys_tables (
   relid,
@@ -4687,7 +4878,8 @@ create view pg_catalog.pg_statio_sys_tables (
   toast_blks_read,
   toast_blks_hit,
   tidx_blks_read,
-  tidx_blks_hit
+  tidx_blks_hit,
+  stats_reset
 ) as
   select
     null::oid,
@@ -4700,7 +4892,8 @@ create view pg_catalog.pg_statio_sys_tables (
     null::bigint,
     null::bigint,
     null::bigint,
-    null::bigint;
+    null::bigint,
+    null::timestamp with time zone;
 
 create view pg_catalog.pg_statio_user_indexes (
   relid,
@@ -4709,7 +4902,8 @@ create view pg_catalog.pg_statio_user_indexes (
   relname,
   indexrelname,
   idx_blks_read,
-  idx_blks_hit
+  idx_blks_hit,
+  stats_reset
 ) as
   select
     null::oid,
@@ -4718,16 +4912,24 @@ create view pg_catalog.pg_statio_user_indexes (
     null::name,
     null::name,
     null::bigint,
-    null::bigint;
+    null::bigint,
+    null::timestamp with time zone;
 
 create view pg_catalog.pg_statio_user_sequences (
   relid,
   schemaname,
   relname,
   blks_read,
-  blks_hit
+  blks_hit,
+  stats_reset
 ) as
-  select null::oid, null::name, null::name, null::bigint, null::bigint;
+  select
+    null::oid,
+    null::name,
+    null::name,
+    null::bigint,
+    null::bigint,
+    null::timestamp with time zone;
 
 create view pg_catalog.pg_statio_user_tables (
   relid,
@@ -4740,7 +4942,8 @@ create view pg_catalog.pg_statio_user_tables (
   toast_blks_read,
   toast_blks_hit,
   tidx_blks_read,
-  tidx_blks_hit
+  tidx_blks_hit,
+  stats_reset
 ) as
   select
     null::oid,
@@ -4753,12 +4956,15 @@ create view pg_catalog.pg_statio_user_tables (
     null::bigint,
     null::bigint,
     null::bigint,
-    null::bigint;
+    null::bigint,
+    null::timestamp with time zone;
 
 create view pg_catalog.pg_stats (
   schemaname,
   tablename,
+  tableid,
   attname,
+  attnum,
   inherited,
   null_frac,
   avg_width,
@@ -4777,7 +4983,9 @@ create view pg_catalog.pg_stats (
   select
     null::name,
     null::name,
+    null::oid,
     null::name,
+    null::smallint,
     null::boolean,
     null::real,
     null::integer,
@@ -4796,8 +5004,10 @@ create view pg_catalog.pg_stats (
 create view pg_catalog.pg_stats_ext (
   schemaname,
   tablename,
+  tableid,
   statistics_schemaname,
   statistics_name,
+  statistics_id,
   statistics_owner,
   attnames,
   exprs,
@@ -4813,8 +5023,10 @@ create view pg_catalog.pg_stats_ext (
   select
     null::name,
     null::name,
+    null::oid,
     null::name,
     null::name,
+    null::oid,
     null::name,
     null::name[],
     null::text[],
@@ -4830,8 +5042,10 @@ create view pg_catalog.pg_stats_ext (
 create view pg_catalog.pg_stats_ext_exprs (
   schemaname,
   tablename,
+  tableid,
   statistics_schemaname,
   statistics_name,
+  statistics_id,
   statistics_owner,
   expr,
   inherited,
@@ -4844,13 +5058,18 @@ create view pg_catalog.pg_stats_ext_exprs (
   correlation,
   most_common_elems,
   most_common_elem_freqs,
-  elem_count_histogram
+  elem_count_histogram,
+  range_length_histogram,
+  range_empty_frac,
+  range_bounds_histogram
 ) as
   select
     null::name,
     null::name,
+    null::oid,
     null::name,
     null::name,
+    null::oid,
     null::name,
     null::text,
     null::boolean,
@@ -4863,7 +5082,10 @@ create view pg_catalog.pg_stats_ext_exprs (
     null::real,
     null::anyarray,
     null::real[],
-    null::real[];
+    null::real[],
+    null::anyarray,
+    null::real,
+    null::anyarray;
 
 create view pg_catalog.pg_tables (
   schemaname,
@@ -6108,20 +6330,6 @@ create function pg_catalog.big5_to_euc_tw(
   strict
   parallel safe;
 
--- internal conversion function for BIG5 to MULE_INTERNAL
-create function pg_catalog.big5_to_mic(
-  integer,
-  integer,
-  cstring,
-  internal,
-  integer,
-  boolean
-) returns integer
-  language c
-  immutable
-  strict
-  parallel safe;
-
 -- internal conversion function for BIG5 to UTF8
 create function pg_catalog.big5_to_utf8(
   integer,
@@ -6146,6 +6354,18 @@ create function pg_catalog.binary_upgrade_add_sub_rel_state(
   language internal;
 
 -- for use by pg_upgrade
+create function pg_catalog.binary_upgrade_check_logical_slot_pending_wal(
+  name,
+  pg_lsn
+) returns pg_lsn
+  language internal
+  strict;
+
+-- for use by pg_upgrade (conflict detection slot)
+create function pg_catalog.binary_upgrade_create_conflict_detection_slot() returns void
+  language internal;
+
+-- for use by pg_upgrade
 create function pg_catalog.binary_upgrade_create_empty_extension(
   text,
   text,
@@ -6156,13 +6376,6 @@ create function pg_catalog.binary_upgrade_create_empty_extension(
   text[]
 ) returns void
   language internal;
-
--- for use by pg_upgrade
-create function pg_catalog.binary_upgrade_logical_slot_has_caught_up(
-  name
-) returns boolean
-  language internal
-  strict;
 
 -- for use by pg_upgrade (remote_lsn for origin)
 create function pg_catalog.binary_upgrade_replorigin_advance(
@@ -6187,6 +6400,13 @@ create function pg_catalog.binary_upgrade_set_next_array_pg_type_oid(
   language internal
   strict
   parallel restricted;
+
+-- for use by pg_upgrade (per-attribute versions)
+create function pg_catalog.binary_upgrade_set_next_attribute_versions(
+  pg_lsn[]
+) returns void
+  language internal
+  strict;
 
 -- for use by pg_upgrade
 create function pg_catalog.binary_upgrade_set_next_heap_pg_class_oid(
@@ -7796,6 +8016,28 @@ create function pg_catalog.btnametextcmp(name, text) returns integer
   parallel safe;
 
 -- less-equal-greater
+create function pg_catalog.btoid8cmp(oid8, oid8) returns integer
+  language internal
+  immutable
+  strict
+  leakproof
+  parallel safe;
+
+-- skip support
+create function pg_catalog.btoid8skipsupport(internal) returns void
+  language internal
+  immutable
+  strict
+  parallel safe;
+
+-- sort support
+create function pg_catalog.btoid8sortsupport(internal) returns void
+  language internal
+  immutable
+  strict
+  parallel safe;
+
+-- less-equal-greater
 create function pg_catalog.btoidcmp(oid, oid) returns integer
   language internal
   immutable
@@ -7931,6 +8173,14 @@ create function pg_catalog.bytea(integer) returns bytea
 
 -- convert int2 to bytea
 create function pg_catalog.bytea(smallint) returns bytea
+  language internal
+  immutable
+  strict
+  leakproof
+  parallel safe;
+
+-- convert uuid to bytea
+create function pg_catalog.bytea(uuid) returns bytea
   language internal
   immutable
   strict
@@ -10081,18 +10331,10 @@ create function pg_catalog.erfc(double precision) returns double precision
   strict
   parallel safe;
 
--- internal conversion function for EUC_CN to MULE_INTERNAL
-create function pg_catalog.euc_cn_to_mic(
-  integer,
-  integer,
-  cstring,
-  internal,
-  integer,
-  boolean
-) returns integer
-  language c
+-- check if input is the null value
+create function pg_catalog.error_on_null(anyelement) returns anyelement
+  language internal
   immutable
-  strict
   parallel safe;
 
 -- internal conversion function for EUC_CN to UTF8
@@ -10137,20 +10379,6 @@ create function pg_catalog.euc_jis_2004_to_utf8(
   strict
   parallel safe;
 
--- internal conversion function for EUC_JP to MULE_INTERNAL
-create function pg_catalog.euc_jp_to_mic(
-  integer,
-  integer,
-  cstring,
-  internal,
-  integer,
-  boolean
-) returns integer
-  language c
-  immutable
-  strict
-  parallel safe;
-
 -- internal conversion function for EUC_JP to SJIS
 create function pg_catalog.euc_jp_to_sjis(
   integer,
@@ -10179,20 +10407,6 @@ create function pg_catalog.euc_jp_to_utf8(
   strict
   parallel safe;
 
--- internal conversion function for EUC_KR to MULE_INTERNAL
-create function pg_catalog.euc_kr_to_mic(
-  integer,
-  integer,
-  cstring,
-  internal,
-  integer,
-  boolean
-) returns integer
-  language c
-  immutable
-  strict
-  parallel safe;
-
 -- internal conversion function for EUC_KR to UTF8
 create function pg_catalog.euc_kr_to_utf8(
   integer,
@@ -10209,20 +10423,6 @@ create function pg_catalog.euc_kr_to_utf8(
 
 -- internal conversion function for EUC_TW to BIG5
 create function pg_catalog.euc_tw_to_big5(
-  integer,
-  integer,
-  cstring,
-  internal,
-  integer,
-  boolean
-) returns integer
-  language c
-  immutable
-  strict
-  parallel safe;
-
--- internal conversion function for EUC_TW to MULE_INTERNAL
-create function pg_catalog.euc_tw_to_mic(
   integer,
   integer,
   cstring,
@@ -13182,6 +13382,20 @@ create function pg_catalog.hashoid(oid) returns integer
   parallel safe;
 
 -- hash
+create function pg_catalog.hashoid8(oid8) returns integer
+  language internal
+  immutable
+  strict
+  parallel safe;
+
+-- hash
+create function pg_catalog.hashoid8extended(oid8, bigint) returns bigint
+  language internal
+  immutable
+  strict
+  parallel safe;
+
+-- hash
 create function pg_catalog.hashoidextended(oid, bigint) returns bigint
   language internal
   immutable
@@ -15835,20 +16049,6 @@ create function pg_catalog.iso_to_koi8r(
   strict
   parallel safe;
 
--- internal conversion function for ISO-8859-5 to MULE_INTERNAL
-create function pg_catalog.iso_to_mic(
-  integer,
-  integer,
-  cstring,
-  internal,
-  integer,
-  boolean
-) returns integer
-  language c
-  immutable
-  strict
-  parallel safe;
-
 -- internal conversion function for ISO-8859-5 to WIN1251
 create function pg_catalog.iso_to_win1251(
   integer,
@@ -16231,7 +16431,7 @@ create function pg_catalog.json_strip_nulls(
   strip_in_arrays boolean default false
 ) returns json
   language internal
-  stable
+  immutable
   strict
   parallel safe;
 
@@ -16883,7 +17083,7 @@ create function pg_catalog.jsonb_strip_nulls(
   strip_in_arrays boolean default false
 ) returns jsonb
   language internal
-  stable
+  immutable
   strict
   parallel safe;
 
@@ -16986,20 +17186,6 @@ create function pg_catalog.justify_interval(interval) returns interval
 
 -- internal conversion function for KOI8R to ISO-8859-5
 create function pg_catalog.koi8r_to_iso(
-  integer,
-  integer,
-  cstring,
-  internal,
-  integer,
-  boolean
-) returns integer
-  language c
-  immutable
-  strict
-  parallel safe;
-
--- internal conversion function for KOI8R to MULE_INTERNAL
-create function pg_catalog.koi8r_to_mic(
   integer,
   integer,
   cstring,
@@ -17124,64 +17310,8 @@ create function pg_catalog.lastval() returns bigint
   language internal
   strict;
 
--- internal conversion function for LATIN1 to MULE_INTERNAL
-create function pg_catalog.latin1_to_mic(
-  integer,
-  integer,
-  cstring,
-  internal,
-  integer,
-  boolean
-) returns integer
-  language c
-  immutable
-  strict
-  parallel safe;
-
--- internal conversion function for LATIN2 to MULE_INTERNAL
-create function pg_catalog.latin2_to_mic(
-  integer,
-  integer,
-  cstring,
-  internal,
-  integer,
-  boolean
-) returns integer
-  language c
-  immutable
-  strict
-  parallel safe;
-
 -- internal conversion function for LATIN2 to WIN1250
 create function pg_catalog.latin2_to_win1250(
-  integer,
-  integer,
-  cstring,
-  internal,
-  integer,
-  boolean
-) returns integer
-  language c
-  immutable
-  strict
-  parallel safe;
-
--- internal conversion function for LATIN3 to MULE_INTERNAL
-create function pg_catalog.latin3_to_mic(
-  integer,
-  integer,
-  cstring,
-  internal,
-  integer,
-  boolean
-) returns integer
-  language c
-  immutable
-  strict
-  parallel safe;
-
--- internal conversion function for LATIN4 to MULE_INTERNAL
-create function pg_catalog.latin4_to_mic(
   integer,
   integer,
   cstring,
@@ -18090,7 +18220,7 @@ create function pg_catalog.make_interval(
   days integer default 0,
   hours integer default 0,
   mins integer default 0,
-  secs double precision default 0.0
+  secs double precision default '0'::double precision
 ) returns interval
   language internal
   immutable
@@ -18204,216 +18334,6 @@ create function pg_catalog.md5(text) returns text
   immutable
   strict
   leakproof
-  parallel safe;
-
--- internal conversion function for MULE_INTERNAL to BIG5
-create function pg_catalog.mic_to_big5(
-  integer,
-  integer,
-  cstring,
-  internal,
-  integer,
-  boolean
-) returns integer
-  language c
-  immutable
-  strict
-  parallel safe;
-
--- internal conversion function for MULE_INTERNAL to EUC_CN
-create function pg_catalog.mic_to_euc_cn(
-  integer,
-  integer,
-  cstring,
-  internal,
-  integer,
-  boolean
-) returns integer
-  language c
-  immutable
-  strict
-  parallel safe;
-
--- internal conversion function for MULE_INTERNAL to EUC_JP
-create function pg_catalog.mic_to_euc_jp(
-  integer,
-  integer,
-  cstring,
-  internal,
-  integer,
-  boolean
-) returns integer
-  language c
-  immutable
-  strict
-  parallel safe;
-
--- internal conversion function for MULE_INTERNAL to EUC_KR
-create function pg_catalog.mic_to_euc_kr(
-  integer,
-  integer,
-  cstring,
-  internal,
-  integer,
-  boolean
-) returns integer
-  language c
-  immutable
-  strict
-  parallel safe;
-
--- internal conversion function for MULE_INTERNAL to EUC_TW
-create function pg_catalog.mic_to_euc_tw(
-  integer,
-  integer,
-  cstring,
-  internal,
-  integer,
-  boolean
-) returns integer
-  language c
-  immutable
-  strict
-  parallel safe;
-
--- internal conversion function for MULE_INTERNAL to ISO-8859-5
-create function pg_catalog.mic_to_iso(
-  integer,
-  integer,
-  cstring,
-  internal,
-  integer,
-  boolean
-) returns integer
-  language c
-  immutable
-  strict
-  parallel safe;
-
--- internal conversion function for MULE_INTERNAL to KOI8R
-create function pg_catalog.mic_to_koi8r(
-  integer,
-  integer,
-  cstring,
-  internal,
-  integer,
-  boolean
-) returns integer
-  language c
-  immutable
-  strict
-  parallel safe;
-
--- internal conversion function for MULE_INTERNAL to LATIN1
-create function pg_catalog.mic_to_latin1(
-  integer,
-  integer,
-  cstring,
-  internal,
-  integer,
-  boolean
-) returns integer
-  language c
-  immutable
-  strict
-  parallel safe;
-
--- internal conversion function for MULE_INTERNAL to LATIN2
-create function pg_catalog.mic_to_latin2(
-  integer,
-  integer,
-  cstring,
-  internal,
-  integer,
-  boolean
-) returns integer
-  language c
-  immutable
-  strict
-  parallel safe;
-
--- internal conversion function for MULE_INTERNAL to LATIN3
-create function pg_catalog.mic_to_latin3(
-  integer,
-  integer,
-  cstring,
-  internal,
-  integer,
-  boolean
-) returns integer
-  language c
-  immutable
-  strict
-  parallel safe;
-
--- internal conversion function for MULE_INTERNAL to LATIN4
-create function pg_catalog.mic_to_latin4(
-  integer,
-  integer,
-  cstring,
-  internal,
-  integer,
-  boolean
-) returns integer
-  language c
-  immutable
-  strict
-  parallel safe;
-
--- internal conversion function for MULE_INTERNAL to SJIS
-create function pg_catalog.mic_to_sjis(
-  integer,
-  integer,
-  cstring,
-  internal,
-  integer,
-  boolean
-) returns integer
-  language c
-  immutable
-  strict
-  parallel safe;
-
--- internal conversion function for MULE_INTERNAL to WIN1250
-create function pg_catalog.mic_to_win1250(
-  integer,
-  integer,
-  cstring,
-  internal,
-  integer,
-  boolean
-) returns integer
-  language c
-  immutable
-  strict
-  parallel safe;
-
--- internal conversion function for MULE_INTERNAL to WIN1251
-create function pg_catalog.mic_to_win1251(
-  integer,
-  integer,
-  cstring,
-  internal,
-  integer,
-  boolean
-) returns integer
-  language c
-  immutable
-  strict
-  parallel safe;
-
--- internal conversion function for MULE_INTERNAL to WIN866
-create function pg_catalog.mic_to_win866(
-  integer,
-  integer,
-  cstring,
-  internal,
-  integer,
-  boolean
-) returns integer
-  language c
-  immutable
-  strict
   parallel safe;
 
 -- minimum scale needed to represent the value
@@ -18743,6 +18663,17 @@ create function pg_catalog.multirange_minus(
   immutable
   strict
   parallel safe;
+
+-- remove portion from multirange
+create function pg_catalog.multirange_minus_multi(
+  anymultirange,
+  anymultirange
+) returns setof anymultirange
+  language internal
+  immutable
+  strict
+  parallel safe
+  rows 1;
 
 -- implementation of <> operator
 create function pg_catalog.multirange_ne(
@@ -19841,6 +19772,103 @@ create function pg_catalog.oid(bigint) returns oid
   strict
   parallel safe;
 
+-- convert oid to oid8
+create function pg_catalog.oid8(oid) returns oid8
+  language internal
+  immutable
+  strict
+  parallel safe;
+
+-- implementation of = operator
+create function pg_catalog.oid8eq(oid8, oid8) returns boolean
+  language internal
+  immutable
+  strict
+  leakproof
+  parallel safe;
+
+-- implementation of >= operator
+create function pg_catalog.oid8ge(oid8, oid8) returns boolean
+  language internal
+  immutable
+  strict
+  leakproof
+  parallel safe;
+
+-- implementation of > operator
+create function pg_catalog.oid8gt(oid8, oid8) returns boolean
+  language internal
+  immutable
+  strict
+  leakproof
+  parallel safe;
+
+-- I/O
+create function pg_catalog.oid8in(cstring) returns oid8
+  language internal
+  immutable
+  strict
+  parallel safe;
+
+-- larger of two
+create function pg_catalog.oid8larger(oid8, oid8) returns oid8
+  language internal
+  immutable
+  strict
+  parallel safe;
+
+-- implementation of <= operator
+create function pg_catalog.oid8le(oid8, oid8) returns boolean
+  language internal
+  immutable
+  strict
+  leakproof
+  parallel safe;
+
+-- implementation of < operator
+create function pg_catalog.oid8lt(oid8, oid8) returns boolean
+  language internal
+  immutable
+  strict
+  leakproof
+  parallel safe;
+
+-- implementation of <> operator
+create function pg_catalog.oid8ne(oid8, oid8) returns boolean
+  language internal
+  immutable
+  strict
+  leakproof
+  parallel safe;
+
+-- I/O
+create function pg_catalog.oid8out(oid8) returns cstring
+  language internal
+  immutable
+  strict
+  parallel safe;
+
+-- I/O
+create function pg_catalog.oid8recv(internal) returns oid8
+  language internal
+  immutable
+  strict
+  parallel safe;
+
+-- I/O
+create function pg_catalog.oid8send(oid8) returns bytea
+  language internal
+  immutable
+  strict
+  parallel safe;
+
+-- smaller of two
+create function pg_catalog.oid8smaller(oid8, oid8) returns oid8
+  language internal
+  immutable
+  strict
+  parallel safe;
+
 -- implementation of = operator
 create function pg_catalog.oideq(oid, oid) returns boolean
   language internal
@@ -20587,6 +20615,7 @@ create function pg_catalog.pg_available_extension_versions(
   out relocatable boolean,
   out schema name,
   out requires name[],
+  out location text,
   out comment text
 ) returns setof record
   language internal
@@ -20600,6 +20629,7 @@ create function pg_catalog.pg_available_extension_versions(
 create function pg_catalog.pg_available_extensions(
   out name name,
   out default_version text,
+  out location text,
   out comment text
 ) returns setof record
   language internal
@@ -20678,6 +20708,16 @@ create function pg_catalog.pg_clear_attribute_stats(
   schemaname text,
   relname text,
   attname text,
+  inherited boolean
+) returns void
+  language internal;
+
+-- clear statistics on extended statistics object
+create function pg_catalog.pg_clear_extended_stats(
+  schemaname text,
+  relname text,
+  statistics_schemaname text,
+  statistics_name text,
   inherited boolean
 ) returns void
   language internal;
@@ -20776,10 +20816,11 @@ create function pg_catalog.pg_control_checkpoint(
   out timeline_id integer,
   out prev_timeline_id integer,
   out full_page_writes boolean,
+  out logical_decoding boolean,
   out next_xid text,
   out next_oid oid,
   out next_multixact_id xid,
-  out next_multi_offset xid,
+  out next_multi_offset bigint,
   out oldest_xid xid,
   out oldest_xid_dbid oid,
   out oldest_active_xid xid,
@@ -21271,6 +21312,17 @@ create function pg_catalog.pg_get_constraintdef(oid, boolean) returns text
   strict
   parallel safe;
 
+-- shared memory allocations tracked in the DSM registry
+create function pg_catalog.pg_get_dsm_registry_allocations(
+  out name text,
+  out type text,
+  out size bigint
+) returns setof record
+  language internal
+  strict
+  parallel safe
+  rows 50;
+
 -- deparse an encoded expression
 create function pg_catalog.pg_get_expr(pg_node_tree, oid) returns text
   language internal
@@ -21380,6 +21432,17 @@ create function pg_catalog.pg_get_multixact_members(
   strict
   parallel safe;
 
+-- get current multixact usage statistics
+create function pg_catalog.pg_get_multixact_stats(
+  out num_mxids bigint,
+  out num_members bigint,
+  out members_size bigint,
+  out oldest_multixact xid
+) returns record
+  language internal
+  strict
+  parallel safe;
+
 -- get OID-based object address from name/args arrays
 create function pg_catalog.pg_get_object_address(
   type text,
@@ -21408,9 +21471,34 @@ create function pg_catalog.pg_get_partkeydef(oid) returns text
   strict
   parallel safe;
 
+-- get OIDs of sequences in a publication
+create function pg_catalog.pg_get_publication_sequences(
+  pubname text,
+  out relid oid
+) returns setof oid
+  language internal
+  stable
+  strict
+  parallel safe;
+
+-- get information of the specified table that is part of the specified publications
+create function pg_catalog.pg_get_publication_tables(
+  pubnames text[],
+  target_relid oid,
+  out pubid oid,
+  out relid oid,
+  out attrs int2vector,
+  out qual pg_node_tree
+) returns setof record
+  language internal
+  stable
+  strict
+  parallel safe
+  rows 10;
+
 -- get information of the tables that are part of the specified publications
 create function pg_catalog.pg_get_publication_tables(
-  variadic pubname text[],
+  variadic pubnames text[],
   out pubid oid,
   out relid oid,
   out attrs int2vector,
@@ -21452,7 +21540,8 @@ create function pg_catalog.pg_get_replication_slots(
   out conflicting boolean,
   out invalidation_reason text,
   out failover boolean,
-  out synced boolean
+  out synced boolean,
+  out slotsync_skip_reason text
 ) returns setof record
   language internal
   stable
@@ -21473,11 +21562,12 @@ create function pg_catalog.pg_get_ruledef(oid, boolean) returns text
   strict
   parallel safe;
 
--- return sequence tuple, for use by pg_dump
+-- return sequence tuple, for use by pg_dump and sequence synchronization
 create function pg_catalog.pg_get_sequence_data(
   sequence_oid regclass,
   out last_value bigint,
-  out is_called boolean
+  out is_called boolean,
+  out page_lsn pg_lsn
 ) returns record
   language internal
   strict;
@@ -22648,7 +22738,8 @@ create function pg_catalog.pg_replication_origin_session_reset() returns void
 
 -- configure session to maintain replication progress tracking for the passed in origin
 create function pg_catalog.pg_replication_origin_session_setup(
-  text
+  node_name text,
+  pid integer default 0
 ) returns void
   language internal
   strict;
@@ -22680,6 +22771,12 @@ create function pg_catalog.pg_replication_slot_advance(
 
 -- restore statistics on attribute
 create function pg_catalog.pg_restore_attribute_stats(
+  variadic kwargs "any"
+) returns boolean
+  language internal;
+
+-- restore statistics on extended statistics object
+create function pg_catalog.pg_restore_extended_stats(
   variadic kwargs "any"
 ) returns boolean
   language internal;
@@ -22998,6 +23095,25 @@ create function pg_catalog.pg_stat_get_autovacuum_count(oid) returns bigint
   strict
   parallel restricted;
 
+-- autovacuum scores
+create function pg_catalog.pg_stat_get_autovacuum_scores(
+  out oid oid,
+  out score double precision,
+  out xid_score double precision,
+  out mxid_score double precision,
+  out vacuum_score double precision,
+  out vacuum_insert_score double precision,
+  out analyze_score double precision,
+  out do_vacuum boolean,
+  out do_analyze boolean,
+  out for_wraparound boolean
+) returns setof record
+  language internal
+  stable
+  strict
+  parallel restricted
+  rows 100;
+
 -- statistics: current query of backend
 create function pg_catalog.pg_stat_get_backend_activity(integer) returns text
   language internal
@@ -23130,6 +23246,7 @@ create function pg_catalog.pg_stat_get_backend_wal(
   out wal_records bigint,
   out wal_fpi bigint,
   out wal_bytes numeric,
+  out wal_fpi_bytes numeric,
   out wal_buffers_full bigint,
   out stats_reset timestamp with time zone
 ) returns record
@@ -23550,6 +23667,15 @@ create function pg_catalog.pg_stat_get_function_self_time(
   strict
   parallel restricted;
 
+-- statistics: last reset for a function
+create function pg_catalog.pg_stat_get_function_stat_reset_time(
+  oid
+) returns timestamp with time zone
+  language internal
+  stable
+  strict
+  parallel restricted;
+
 -- statistics: total execution time of function, in milliseconds
 create function pg_catalog.pg_stat_get_function_total_time(
   oid
@@ -23646,6 +23772,19 @@ create function pg_catalog.pg_stat_get_live_tuples(oid) returns bigint
   strict
   parallel restricted;
 
+-- statistics: per lock type statistics
+create function pg_catalog.pg_stat_get_lock(
+  out locktype text,
+  out waits bigint,
+  out wait_time double precision,
+  out fastpath_exceeded bigint,
+  out stats_reset timestamp with time zone
+) returns setof record
+  language internal
+  strict
+  parallel restricted
+  rows 10;
+
 -- statistics: number of tuples changed since last analyze
 create function pg_catalog.pg_stat_get_mod_since_analyze(oid) returns bigint
   language internal
@@ -23693,6 +23832,22 @@ create function pg_catalog.pg_stat_get_progress_info(
   parallel restricted
   rows 100;
 
+-- statistics: information about WAL recovery
+create function pg_catalog.pg_stat_get_recovery(
+  out promote_triggered boolean,
+  out last_replayed_read_lsn pg_lsn,
+  out last_replayed_end_lsn pg_lsn,
+  out last_replayed_tli integer,
+  out replay_end_lsn pg_lsn,
+  out replay_end_tli integer,
+  out recovery_last_xact_time timestamp with time zone,
+  out current_chunk_start_time timestamp with time zone,
+  out pause_state text
+) returns record
+  language internal
+  stable
+  parallel restricted;
+
 -- statistics: information about WAL prefetching
 create function pg_catalog.pg_stat_get_recovery_prefetch(
   out stats_reset timestamp with time zone,
@@ -23721,8 +23876,11 @@ create function pg_catalog.pg_stat_get_replication_slot(
   out stream_txns bigint,
   out stream_count bigint,
   out stream_bytes bigint,
+  out mem_exceeded_count bigint,
   out total_txns bigint,
   out total_bytes bigint,
+  out slotsync_skip_count bigint,
+  out slotsync_last_skip timestamp with time zone,
   out stats_reset timestamp with time zone
 ) returns record
   language internal
@@ -23754,6 +23912,15 @@ create function pg_catalog.pg_stat_get_snapshot_timestamp() returns timestamp wi
   strict
   parallel restricted;
 
+-- statistics: last reset for a relation
+create function pg_catalog.pg_stat_get_stat_reset_time(
+  oid
+) returns timestamp with time zone
+  language internal
+  stable
+  strict
+  parallel restricted;
+
 -- statistics: information about subscription
 create function pg_catalog.pg_stat_get_subscription(
   subid oid,
@@ -23778,10 +23945,12 @@ create function pg_catalog.pg_stat_get_subscription_stats(
   subid oid,
   out subid oid,
   out apply_error_count bigint,
-  out sync_error_count bigint,
+  out sync_seq_error_count bigint,
+  out sync_table_error_count bigint,
   out confl_insert_exists bigint,
   out confl_update_origin_differs bigint,
   out confl_update_exists bigint,
+  out confl_update_deleted bigint,
   out confl_update_missing bigint,
   out confl_delete_origin_differs bigint,
   out confl_delete_missing bigint,
@@ -23892,6 +24061,7 @@ create function pg_catalog.pg_stat_get_wal(
   out wal_records bigint,
   out wal_fpi bigint,
   out wal_bytes numeric,
+  out wal_fpi_bytes numeric,
   out wal_buffers_full bigint,
   out stats_reset timestamp with time zone
 ) returns record
@@ -24149,7 +24319,7 @@ create function pg_catalog.pg_tablespace_size(oid) returns bigint
 -- terminate a server process
 create function pg_catalog.pg_terminate_backend(
   pid integer,
-  timeout bigint default 0
+  timeout bigint default '0'::bigint
 ) returns boolean
   language internal
   strict
@@ -24758,11 +24928,10 @@ create function pg_catalog.polygon(box) returns polygon
 
 -- convert circle to 12-vertex polygon
 create function pg_catalog.polygon(circle) returns polygon
-  language sql
+  language internal
   immutable
   strict
-  parallel safe
-  cost 1;
+  parallel safe;
 
 -- convert vertex count and circle to polygon
 create function pg_catalog.polygon(integer, circle) returns polygon
@@ -25055,6 +25224,12 @@ create function pg_catalog.random(min bigint, max bigint) returns bigint
   strict
   parallel restricted;
 
+-- random date in range
+create function pg_catalog.random(min date, max date) returns date
+  language internal
+  strict
+  parallel restricted;
+
 -- random integer in range
 create function pg_catalog.random(min integer, max integer) returns integer
   language internal
@@ -25067,10 +25242,28 @@ create function pg_catalog.random(min numeric, max numeric) returns numeric
   strict
   parallel restricted;
 
+-- random timestamptz in range
+create function pg_catalog.random(
+  min timestamp with time zone,
+  max timestamp with time zone
+) returns timestamp with time zone
+  language internal
+  strict
+  parallel restricted;
+
+-- random timestamp in range
+create function pg_catalog.random(
+  min timestamp without time zone,
+  max timestamp without time zone
+) returns timestamp without time zone
+  language internal
+  strict
+  parallel restricted;
+
 -- random value from normal distribution
 create function pg_catalog.random_normal(
-  mean double precision default 0,
-  stddev double precision default 1
+  mean double precision default '0'::double precision,
+  stddev double precision default '1'::double precision
 ) returns double precision
   language internal
   strict
@@ -25329,6 +25522,17 @@ create function pg_catalog.range_minus(anyrange, anyrange) returns anyrange
   immutable
   strict
   parallel safe;
+
+-- remove portion from range
+create function pg_catalog.range_minus_multi(
+  anyrange,
+  anyrange
+) returns setof anyrange
+  language internal
+  immutable
+  strict
+  parallel safe
+  rows 2;
 
 -- implementation of <> operator
 create function pg_catalog.range_ne(anyrange, anyrange) returns boolean
@@ -25669,6 +25873,34 @@ create function pg_catalog.regconfigrecv(internal) returns regconfig
 
 -- I/O
 create function pg_catalog.regconfigsend(regconfig) returns bytea
+  language internal
+  immutable
+  strict
+  parallel safe;
+
+-- I/O
+create function pg_catalog.regdatabasein(cstring) returns regdatabase
+  language internal
+  stable
+  strict
+  parallel safe;
+
+-- I/O
+create function pg_catalog.regdatabaseout(regdatabase) returns cstring
+  language internal
+  stable
+  strict
+  parallel safe;
+
+-- I/O
+create function pg_catalog.regdatabaserecv(internal) returns regdatabase
+  language internal
+  immutable
+  strict
+  parallel safe;
+
+-- I/O
+create function pg_catalog.regdatabasesend(regdatabase) returns bytea
   language internal
   immutable
   strict
@@ -26785,20 +27017,6 @@ create function pg_catalog.sjis_to_euc_jp(
   strict
   parallel safe;
 
--- internal conversion function for SJIS to MULE_INTERNAL
-create function pg_catalog.sjis_to_mic(
-  integer,
-  integer,
-  cstring,
-  internal,
-  integer,
-  boolean
-) returns integer
-  language c
-  immutable
-  strict
-  parallel safe;
-
 -- internal conversion function for SJIS to UTF8
 create function pg_catalog.sjis_to_utf8(
   integer,
@@ -27651,6 +27869,22 @@ create function pg_catalog.thesaurus_lexize(
   language internal
   immutable
   strict
+  parallel safe;
+
+-- extract block number from tid
+create function pg_catalog.tid_block(tid) returns bigint
+  language internal
+  immutable
+  strict
+  leakproof
+  parallel safe;
+
+-- extract offset number from tid
+create function pg_catalog.tid_offset(tid) returns integer
+  language internal
+  immutable
+  strict
+  leakproof
   parallel safe;
 
 -- implementation of = operator
@@ -29223,6 +29457,13 @@ create function pg_catalog.to_regcollation(text) returns regcollation
   strict
   parallel safe;
 
+-- convert database name to regdatabase
+create function pg_catalog.to_regdatabase(text) returns regdatabase
+  language internal
+  stable
+  strict
+  parallel safe;
+
 -- convert namespace name to regnamespace
 create function pg_catalog.to_regnamespace(text) returns regnamespace
   language internal
@@ -30589,6 +30830,13 @@ create function pg_catalog.utf8_to_win(
   strict
   parallel safe;
 
+-- convert bytea to uuid
+create function pg_catalog.uuid(bytea) returns uuid
+  language internal
+  immutable
+  strict
+  parallel safe;
+
 -- less-equal-greater
 create function pg_catalog.uuid_cmp(uuid, uuid) returns integer
   language internal
@@ -31017,20 +31265,6 @@ create function pg_catalog.win1250_to_latin2(
   strict
   parallel safe;
 
--- internal conversion function for WIN1250 to MULE_INTERNAL
-create function pg_catalog.win1250_to_mic(
-  integer,
-  integer,
-  cstring,
-  internal,
-  integer,
-  boolean
-) returns integer
-  language c
-  immutable
-  strict
-  parallel safe;
-
 -- internal conversion function for WIN1251 to ISO-8859-5
 create function pg_catalog.win1251_to_iso(
   integer,
@@ -31047,20 +31281,6 @@ create function pg_catalog.win1251_to_iso(
 
 -- internal conversion function for WIN1251 to KOI8R
 create function pg_catalog.win1251_to_koi8r(
-  integer,
-  integer,
-  cstring,
-  internal,
-  integer,
-  boolean
-) returns integer
-  language c
-  immutable
-  strict
-  parallel safe;
-
--- internal conversion function for WIN1251 to MULE_INTERNAL
-create function pg_catalog.win1251_to_mic(
   integer,
   integer,
   cstring,
@@ -31103,20 +31323,6 @@ create function pg_catalog.win866_to_iso(
 
 -- internal conversion function for WIN866 to KOI8R
 create function pg_catalog.win866_to_koi8r(
-  integer,
-  integer,
-  cstring,
-  internal,
-  integer,
-  boolean
-) returns integer
-  language c
-  immutable
-  strict
-  parallel safe;
-
--- internal conversion function for WIN866 to MULE_INTERNAL
-create function pg_catalog.win866_to_mic(
   integer,
   integer,
   cstring,
@@ -32240,6 +32446,12 @@ create type pg_catalog.oid (
   preferred = true
 );
 
+create type pg_catalog.oid8 (
+  input = oid8in,
+  output = oid8out,
+  category = 'N'
+);
+
 create type pg_catalog.path (
   input = path_in,
   output = path_out,
@@ -32336,6 +32548,12 @@ create type pg_catalog.regcollation (
 create type pg_catalog.regconfig (
   input = regconfigin,
   output = regconfigout,
+  category = 'N'
+);
+
+create type pg_catalog.regdatabase (
+  input = regdatabasein,
+  output = regdatabaseout,
   category = 'N'
 );
 
@@ -34706,6 +34924,15 @@ create operator pg_catalog.< (
 
 -- less than
 create operator pg_catalog.< (
+  leftarg = oid8,
+  rightarg = oid8,
+  function = pg_catalog.oid8lt,
+  commutator = operator(pg_catalog.>),
+  negator = operator(pg_catalog.>=)
+);
+
+-- less than
+create operator pg_catalog.< (
   leftarg = oidvector,
   rightarg = oidvector,
   function = pg_catalog.oidvectorlt,
@@ -35566,6 +35793,15 @@ create operator pg_catalog.<= (
 
 -- less than or equal
 create operator pg_catalog.<= (
+  leftarg = oid8,
+  rightarg = oid8,
+  function = pg_catalog.oid8le,
+  commutator = operator(pg_catalog.>=),
+  negator = operator(pg_catalog.>)
+);
+
+-- less than or equal
+create operator pg_catalog.<= (
   leftarg = oidvector,
   rightarg = oidvector,
   function = pg_catalog.oidvectorle,
@@ -36072,6 +36308,15 @@ create operator pg_catalog.<> (
   leftarg = oid,
   rightarg = oid,
   function = pg_catalog.oidne,
+  commutator = operator(pg_catalog.<>),
+  negator = operator(pg_catalog.=)
+);
+
+-- not equal
+create operator pg_catalog.<> (
+  leftarg = oid8,
+  rightarg = oid8,
+  function = pg_catalog.oid8ne,
   commutator = operator(pg_catalog.<>),
   negator = operator(pg_catalog.=)
 );
@@ -36869,6 +37114,17 @@ create operator pg_catalog.= (
 
 -- equal
 create operator pg_catalog.= (
+  leftarg = oid8,
+  rightarg = oid8,
+  function = pg_catalog.oid8eq,
+  commutator = operator(pg_catalog.=),
+  negator = operator(pg_catalog.<>),
+  hashes,
+  merges
+);
+
+-- equal
+create operator pg_catalog.= (
   leftarg = oidvector,
   rightarg = oidvector,
   function = pg_catalog.oidvectoreq,
@@ -37448,6 +37704,15 @@ create operator pg_catalog.> (
 
 -- greater than
 create operator pg_catalog.> (
+  leftarg = oid8,
+  rightarg = oid8,
+  function = pg_catalog.oid8gt,
+  commutator = operator(pg_catalog.<),
+  negator = operator(pg_catalog.<=)
+);
+
+-- greater than
+create operator pg_catalog.> (
   leftarg = oidvector,
   rightarg = oidvector,
   function = pg_catalog.oidvectorgt,
@@ -37963,6 +38228,15 @@ create operator pg_catalog.>= (
   leftarg = oid,
   rightarg = oid,
   function = pg_catalog.oidge,
+  commutator = operator(pg_catalog.<=),
+  negator = operator(pg_catalog.<)
+);
+
+-- greater than or equal
+create operator pg_catalog.>= (
+  leftarg = oid8,
+  rightarg = oid8,
+  function = pg_catalog.oid8ge,
   commutator = operator(pg_catalog.<=),
   negator = operator(pg_catalog.<)
 );
@@ -39256,23 +39530,11 @@ create default conversion pg_catalog.big5_to_euc_tw
   to 'EUC_TW'
   from pg_catalog.big5_to_euc_tw;
 
--- conversion for BIG5 to MULE_INTERNAL
-create default conversion pg_catalog.big5_to_mic
-  for 'BIG5'
-  to 'MULE_INTERNAL'
-  from pg_catalog.big5_to_mic;
-
 -- conversion for BIG5 to UTF8
 create default conversion pg_catalog.big5_to_utf8
   for 'BIG5'
   to 'UTF8'
   from pg_catalog.big5_to_utf8;
-
--- conversion for EUC_CN to MULE_INTERNAL
-create default conversion pg_catalog.euc_cn_to_mic
-  for 'EUC_CN'
-  to 'MULE_INTERNAL'
-  from pg_catalog.euc_cn_to_mic;
 
 -- conversion for EUC_CN to UTF8
 create default conversion pg_catalog.euc_cn_to_utf8
@@ -39292,12 +39554,6 @@ create default conversion pg_catalog.euc_jis_2004_to_utf8
   to 'UTF8'
   from pg_catalog.euc_jis_2004_to_utf8;
 
--- conversion for EUC_JP to MULE_INTERNAL
-create default conversion pg_catalog.euc_jp_to_mic
-  for 'EUC_JP'
-  to 'MULE_INTERNAL'
-  from pg_catalog.euc_jp_to_mic;
-
 -- conversion for EUC_JP to SJIS
 create default conversion pg_catalog.euc_jp_to_sjis
   for 'EUC_JP'
@@ -39310,12 +39566,6 @@ create default conversion pg_catalog.euc_jp_to_utf8
   to 'UTF8'
   from pg_catalog.euc_jp_to_utf8;
 
--- conversion for EUC_KR to MULE_INTERNAL
-create default conversion pg_catalog.euc_kr_to_mic
-  for 'EUC_KR'
-  to 'MULE_INTERNAL'
-  from pg_catalog.euc_kr_to_mic;
-
 -- conversion for EUC_KR to UTF8
 create default conversion pg_catalog.euc_kr_to_utf8
   for 'EUC_KR'
@@ -39327,12 +39577,6 @@ create default conversion pg_catalog.euc_tw_to_big5
   for 'EUC_TW'
   to 'BIG5'
   from pg_catalog.euc_tw_to_big5;
-
--- conversion for EUC_TW to MULE_INTERNAL
-create default conversion pg_catalog.euc_tw_to_mic
-  for 'EUC_TW'
-  to 'MULE_INTERNAL'
-  from pg_catalog.euc_tw_to_mic;
 
 -- conversion for EUC_TW to UTF8
 create default conversion pg_catalog.euc_tw_to_utf8
@@ -39382,23 +39626,11 @@ create default conversion pg_catalog.iso_8859_16_to_utf8
   to 'UTF8'
   from pg_catalog.iso8859_to_utf8;
 
--- conversion for LATIN1 to MULE_INTERNAL
-create default conversion pg_catalog.iso_8859_1_to_mic
-  for 'LATIN1'
-  to 'MULE_INTERNAL'
-  from pg_catalog.latin1_to_mic;
-
 -- conversion for LATIN1 to UTF8
 create default conversion pg_catalog.iso_8859_1_to_utf8
   for 'LATIN1'
   to 'UTF8'
   from pg_catalog.iso8859_1_to_utf8;
-
--- conversion for LATIN2 to MULE_INTERNAL
-create default conversion pg_catalog.iso_8859_2_to_mic
-  for 'LATIN2'
-  to 'MULE_INTERNAL'
-  from pg_catalog.latin2_to_mic;
 
 -- conversion for LATIN2 to UTF8
 create default conversion pg_catalog.iso_8859_2_to_utf8
@@ -39412,23 +39644,11 @@ create default conversion pg_catalog.iso_8859_2_to_windows_1250
   to 'WIN1250'
   from pg_catalog.latin2_to_win1250;
 
--- conversion for LATIN3 to MULE_INTERNAL
-create default conversion pg_catalog.iso_8859_3_to_mic
-  for 'LATIN3'
-  to 'MULE_INTERNAL'
-  from pg_catalog.latin3_to_mic;
-
 -- conversion for LATIN3 to UTF8
 create default conversion pg_catalog.iso_8859_3_to_utf8
   for 'LATIN3'
   to 'UTF8'
   from pg_catalog.iso8859_to_utf8;
-
--- conversion for LATIN4 to MULE_INTERNAL
-create default conversion pg_catalog.iso_8859_4_to_mic
-  for 'LATIN4'
-  to 'MULE_INTERNAL'
-  from pg_catalog.latin4_to_mic;
 
 -- conversion for LATIN4 to UTF8
 create default conversion pg_catalog.iso_8859_4_to_utf8
@@ -39441,12 +39661,6 @@ create default conversion pg_catalog.iso_8859_5_to_koi8_r
   for 'ISO_8859_5'
   to 'KOI8R'
   from pg_catalog.iso_to_koi8r;
-
--- conversion for ISO-8859-5 to MULE_INTERNAL
-create default conversion pg_catalog.iso_8859_5_to_mic
-  for 'ISO_8859_5'
-  to 'MULE_INTERNAL'
-  from pg_catalog.iso_to_mic;
 
 -- conversion for ISO-8859-5 to UTF8
 create default conversion pg_catalog.iso_8859_5_to_utf8
@@ -39502,12 +39716,6 @@ create default conversion pg_catalog.koi8_r_to_iso_8859_5
   to 'ISO_8859_5'
   from pg_catalog.koi8r_to_iso;
 
--- conversion for KOI8R to MULE_INTERNAL
-create default conversion pg_catalog.koi8_r_to_mic
-  for 'KOI8R'
-  to 'MULE_INTERNAL'
-  from pg_catalog.koi8r_to_mic;
-
 -- conversion for KOI8R to UTF8
 create default conversion pg_catalog.koi8_r_to_utf8
   for 'KOI8R'
@@ -39532,96 +39740,6 @@ create default conversion pg_catalog.koi8_u_to_utf8
   to 'UTF8'
   from pg_catalog.koi8u_to_utf8;
 
--- conversion for MULE_INTERNAL to BIG5
-create default conversion pg_catalog.mic_to_big5
-  for 'MULE_INTERNAL'
-  to 'BIG5'
-  from pg_catalog.mic_to_big5;
-
--- conversion for MULE_INTERNAL to EUC_CN
-create default conversion pg_catalog.mic_to_euc_cn
-  for 'MULE_INTERNAL'
-  to 'EUC_CN'
-  from pg_catalog.mic_to_euc_cn;
-
--- conversion for MULE_INTERNAL to EUC_JP
-create default conversion pg_catalog.mic_to_euc_jp
-  for 'MULE_INTERNAL'
-  to 'EUC_JP'
-  from pg_catalog.mic_to_euc_jp;
-
--- conversion for MULE_INTERNAL to EUC_KR
-create default conversion pg_catalog.mic_to_euc_kr
-  for 'MULE_INTERNAL'
-  to 'EUC_KR'
-  from pg_catalog.mic_to_euc_kr;
-
--- conversion for MULE_INTERNAL to EUC_TW
-create default conversion pg_catalog.mic_to_euc_tw
-  for 'MULE_INTERNAL'
-  to 'EUC_TW'
-  from pg_catalog.mic_to_euc_tw;
-
--- conversion for MULE_INTERNAL to LATIN1
-create default conversion pg_catalog.mic_to_iso_8859_1
-  for 'MULE_INTERNAL'
-  to 'LATIN1'
-  from pg_catalog.mic_to_latin1;
-
--- conversion for MULE_INTERNAL to LATIN2
-create default conversion pg_catalog.mic_to_iso_8859_2
-  for 'MULE_INTERNAL'
-  to 'LATIN2'
-  from pg_catalog.mic_to_latin2;
-
--- conversion for MULE_INTERNAL to LATIN3
-create default conversion pg_catalog.mic_to_iso_8859_3
-  for 'MULE_INTERNAL'
-  to 'LATIN3'
-  from pg_catalog.mic_to_latin3;
-
--- conversion for MULE_INTERNAL to LATIN4
-create default conversion pg_catalog.mic_to_iso_8859_4
-  for 'MULE_INTERNAL'
-  to 'LATIN4'
-  from pg_catalog.mic_to_latin4;
-
--- conversion for MULE_INTERNAL to ISO-8859-5
-create default conversion pg_catalog.mic_to_iso_8859_5
-  for 'MULE_INTERNAL'
-  to 'ISO_8859_5'
-  from pg_catalog.mic_to_iso;
-
--- conversion for MULE_INTERNAL to KOI8R
-create default conversion pg_catalog.mic_to_koi8_r
-  for 'MULE_INTERNAL'
-  to 'KOI8R'
-  from pg_catalog.mic_to_koi8r;
-
--- conversion for MULE_INTERNAL to SJIS
-create default conversion pg_catalog.mic_to_sjis
-  for 'MULE_INTERNAL'
-  to 'SJIS'
-  from pg_catalog.mic_to_sjis;
-
--- conversion for MULE_INTERNAL to WIN1250
-create default conversion pg_catalog.mic_to_windows_1250
-  for 'MULE_INTERNAL'
-  to 'WIN1250'
-  from pg_catalog.mic_to_win1250;
-
--- conversion for MULE_INTERNAL to WIN1251
-create default conversion pg_catalog.mic_to_windows_1251
-  for 'MULE_INTERNAL'
-  to 'WIN1251'
-  from pg_catalog.mic_to_win1251;
-
--- conversion for MULE_INTERNAL to WIN866
-create default conversion pg_catalog.mic_to_windows_866
-  for 'MULE_INTERNAL'
-  to 'WIN866'
-  from pg_catalog.mic_to_win866;
-
 -- conversion for SHIFT_JIS_2004 to EUC_JIS_2004
 create default conversion pg_catalog.shift_jis_2004_to_euc_jis_2004
   for 'SHIFT_JIS_2004'
@@ -39639,12 +39757,6 @@ create default conversion pg_catalog.sjis_to_euc_jp
   for 'SJIS'
   to 'EUC_JP'
   from pg_catalog.sjis_to_euc_jp;
-
--- conversion for SJIS to MULE_INTERNAL
-create default conversion pg_catalog.sjis_to_mic
-  for 'SJIS'
-  to 'MULE_INTERNAL'
-  from pg_catalog.sjis_to_mic;
 
 -- conversion for SJIS to UTF8
 create default conversion pg_catalog.sjis_to_utf8
@@ -39898,12 +40010,6 @@ create default conversion pg_catalog.windows_1250_to_iso_8859_2
   to 'LATIN2'
   from pg_catalog.win1250_to_latin2;
 
--- conversion for WIN1250 to MULE_INTERNAL
-create default conversion pg_catalog.windows_1250_to_mic
-  for 'WIN1250'
-  to 'MULE_INTERNAL'
-  from pg_catalog.win1250_to_mic;
-
 -- conversion for WIN1250 to UTF8
 create default conversion pg_catalog.windows_1250_to_utf8
   for 'WIN1250'
@@ -39921,12 +40027,6 @@ create default conversion pg_catalog.windows_1251_to_koi8_r
   for 'WIN1251'
   to 'KOI8R'
   from pg_catalog.win1251_to_koi8r;
-
--- conversion for WIN1251 to MULE_INTERNAL
-create default conversion pg_catalog.windows_1251_to_mic
-  for 'WIN1251'
-  to 'MULE_INTERNAL'
-  from pg_catalog.win1251_to_mic;
 
 -- conversion for WIN1251 to UTF8
 create default conversion pg_catalog.windows_1251_to_utf8
@@ -39993,12 +40093,6 @@ create default conversion pg_catalog.windows_866_to_koi8_r
   for 'WIN866'
   to 'KOI8R'
   from pg_catalog.win866_to_koi8r;
-
--- conversion for WIN866 to MULE_INTERNAL
-create default conversion pg_catalog.windows_866_to_mic
-  for 'WIN866'
-  to 'MULE_INTERNAL'
-  from pg_catalog.win866_to_mic;
 
 -- conversion for WIN866 to UTF8
 create default conversion pg_catalog.windows_866_to_utf8
@@ -40265,6 +40359,12 @@ create operator family pg_catalog.numeric_ops
   using btree;
 
 create operator family pg_catalog.numeric_ops
+  using hash;
+
+create operator family pg_catalog.oid8_ops
+  using btree;
+
+create operator family pg_catalog.oid8_ops
   using hash;
 
 create operator family pg_catalog.oid_bloom_ops
@@ -40774,7 +40874,6 @@ create operator class pg_catalog.bpchar_ops
       character
     ),
     function 2 (character, character) pg_catalog.bpchar_sortsupport(internal),
-    function 4 (character, character) pg_catalog.btvarstrequalimage(oid),
     storage character;
 
 create operator class pg_catalog.bpchar_ops
@@ -40805,7 +40904,6 @@ create operator class pg_catalog.bpchar_pattern_ops
     function 2 (character, character) pg_catalog.btbpchar_pattern_sortsupport(
       internal
     ),
-    function 4 (character, character) pg_catalog.btequalimage(oid),
     storage character;
 
 create operator class pg_catalog.bpchar_pattern_ops
@@ -40988,14 +41086,12 @@ create operator class pg_catalog.cid_ops
 create operator class pg_catalog.cidr_ops
   for type inet
   using btree
-  family pg_catalog.network_ops as
-    storage inet;
+  family pg_catalog.network_ops as storage inet;
 
 create operator class pg_catalog.cidr_ops
   for type inet
   using hash
-  family pg_catalog.network_ops as
-    storage inet;
+  family pg_catalog.network_ops as storage inet;
 
 create operator class pg_catalog.circle_ops
   default for type circle
@@ -41611,7 +41707,7 @@ create operator class pg_catalog.inet_ops
     storage inet;
 
 create operator class pg_catalog.inet_ops
-  for type inet
+  default for type inet
   using gist
   family pg_catalog.network_ops as
     operator 3 pg_catalog.&& (inet, inet),
@@ -42850,6 +42946,30 @@ create operator class pg_catalog.numeric_ops
     ),
     storage numeric;
 
+create operator class pg_catalog.oid8_ops
+  default for type oid8
+  using btree
+  family pg_catalog.oid8_ops as
+    operator 1 pg_catalog.< (oid8, oid8),
+    operator 2 pg_catalog.<= (oid8, oid8),
+    operator 3 pg_catalog.= (oid8, oid8),
+    operator 4 pg_catalog.>= (oid8, oid8),
+    operator 5 pg_catalog.> (oid8, oid8),
+    function 1 (oid8, oid8) pg_catalog.btoid8cmp(oid8, oid8),
+    function 2 (oid8, oid8) pg_catalog.btoid8sortsupport(internal),
+    function 4 (oid8, oid8) pg_catalog.btequalimage(oid),
+    function 6 (oid8, oid8) pg_catalog.btoid8skipsupport(internal),
+    storage oid8;
+
+create operator class pg_catalog.oid8_ops
+  default for type oid8
+  using hash
+  family pg_catalog.oid8_ops as
+    operator 1 pg_catalog.= (oid8, oid8),
+    function 1 (oid8, oid8) pg_catalog.hashoid8(oid8),
+    function 2 (oid8, oid8) pg_catalog.hashoid8extended(oid8, bigint),
+    storage oid8;
+
 create operator class pg_catalog.oid_bloom_ops
   for type oid
   using brin
@@ -42976,7 +43096,6 @@ create operator class pg_catalog.oidvector_ops
       oidvector,
       oidvector
     ),
-    function 4 (oidvector, oidvector) pg_catalog.btequalimage(oid),
     storage oidvector;
 
 create operator class pg_catalog.oidvector_ops
@@ -44856,26 +44975,22 @@ create operator class pg_catalog.varbit_ops
 create operator class pg_catalog.varchar_ops
   for type text
   using btree
-  family pg_catalog.text_ops as
-    storage text;
+  family pg_catalog.text_ops as storage text;
 
 create operator class pg_catalog.varchar_ops
   for type text
   using hash
-  family pg_catalog.text_ops as
-    storage text;
+  family pg_catalog.text_ops as storage text;
 
 create operator class pg_catalog.varchar_pattern_ops
   for type text
   using btree
-  family pg_catalog.text_pattern_ops as
-    storage text;
+  family pg_catalog.text_pattern_ops as storage text;
 
 create operator class pg_catalog.varchar_pattern_ops
   for type text
   using hash
-  family pg_catalog.text_pattern_ops as
-    storage text;
+  family pg_catalog.text_pattern_ops as storage text;
 
 create operator class pg_catalog.xid8_ops
   default for type xid8
@@ -45106,7 +45221,8 @@ create aggregate pg_catalog.array_agg(anyarray) (
   combinefunc = array_agg_array_combine,
   serialfunc = array_agg_array_serialize,
   deserialfunc = array_agg_array_deserialize,
-  parallel = safe
+  parallel = safe,
+  sspace = -1
 );
 
 -- concatenate aggregate input into an array
@@ -45118,7 +45234,8 @@ create aggregate pg_catalog.array_agg(anynonarray) (
   combinefunc = array_agg_combine,
   serialfunc = array_agg_serialize,
   deserialfunc = array_agg_deserialize,
-  parallel = safe
+  parallel = safe,
+  sspace = -1
 );
 
 -- the average (arithmetic mean) as numeric of all bigint values
@@ -45352,7 +45469,7 @@ create aggregate pg_catalog.corr(double precision, double precision) (
   stype = double precision[],
   finalfunc = float8_corr,
   combinefunc = float8_regr_combine,
-  initcond = '{0,0,0,0,0,0}',
+  initcond = '{0,0,0,0,0,0,0,0}',
   parallel = safe
 );
 
@@ -45362,7 +45479,7 @@ create aggregate pg_catalog.covar_pop(double precision, double precision) (
   stype = double precision[],
   finalfunc = float8_covar_pop,
   combinefunc = float8_regr_combine,
-  initcond = '{0,0,0,0,0,0}',
+  initcond = '{0,0,0,0,0,0,0,0}',
   parallel = safe
 );
 
@@ -45372,7 +45489,7 @@ create aggregate pg_catalog.covar_samp(double precision, double precision) (
   stype = double precision[],
   finalfunc = float8_covar_samp,
   combinefunc = float8_regr_combine,
-  initcond = '{0,0,0,0,0,0}',
+  initcond = '{0,0,0,0,0,0,0,0}',
   parallel = safe
 );
 
@@ -45633,6 +45750,15 @@ create aggregate pg_catalog.max(oid) (
   parallel = safe
 );
 
+-- maximum value of all oid8 input values
+create aggregate pg_catalog.max(oid8) (
+  sfunc = oid8larger,
+  stype = oid8,
+  combinefunc = oid8larger,
+  sortop = operator(pg_catalog.>),
+  parallel = safe
+);
+
 -- maximum value of all pg_lsn input values
 create aggregate pg_catalog.max(pg_lsn) (
   sfunc = pg_lsn_larger,
@@ -45845,6 +45971,15 @@ create aggregate pg_catalog.min(oid) (
   sfunc = oidsmaller,
   stype = oid,
   combinefunc = oidsmaller,
+  sortop = operator(pg_catalog.<),
+  parallel = safe
+);
+
+-- minimum value of all oid8 input values
+create aggregate pg_catalog.min(oid8) (
+  sfunc = oid8smaller,
+  stype = oid8,
+  combinefunc = oid8smaller,
   sortop = operator(pg_catalog.<),
   parallel = safe
 );
@@ -46106,7 +46241,7 @@ create aggregate pg_catalog.regr_avgx(double precision, double precision) (
   stype = double precision[],
   finalfunc = float8_regr_avgx,
   combinefunc = float8_regr_combine,
-  initcond = '{0,0,0,0,0,0}',
+  initcond = '{0,0,0,0,0,0,0,0}',
   parallel = safe
 );
 
@@ -46116,7 +46251,7 @@ create aggregate pg_catalog.regr_avgy(double precision, double precision) (
   stype = double precision[],
   finalfunc = float8_regr_avgy,
   combinefunc = float8_regr_combine,
-  initcond = '{0,0,0,0,0,0}',
+  initcond = '{0,0,0,0,0,0,0,0}',
   parallel = safe
 );
 
@@ -46135,7 +46270,7 @@ create aggregate pg_catalog.regr_intercept(double precision, double precision) (
   stype = double precision[],
   finalfunc = float8_regr_intercept,
   combinefunc = float8_regr_combine,
-  initcond = '{0,0,0,0,0,0}',
+  initcond = '{0,0,0,0,0,0,0,0}',
   parallel = safe
 );
 
@@ -46145,7 +46280,7 @@ create aggregate pg_catalog.regr_r2(double precision, double precision) (
   stype = double precision[],
   finalfunc = float8_regr_r2,
   combinefunc = float8_regr_combine,
-  initcond = '{0,0,0,0,0,0}',
+  initcond = '{0,0,0,0,0,0,0,0}',
   parallel = safe
 );
 
@@ -46155,7 +46290,7 @@ create aggregate pg_catalog.regr_slope(double precision, double precision) (
   stype = double precision[],
   finalfunc = float8_regr_slope,
   combinefunc = float8_regr_combine,
-  initcond = '{0,0,0,0,0,0}',
+  initcond = '{0,0,0,0,0,0,0,0}',
   parallel = safe
 );
 
@@ -46165,7 +46300,7 @@ create aggregate pg_catalog.regr_sxx(double precision, double precision) (
   stype = double precision[],
   finalfunc = float8_regr_sxx,
   combinefunc = float8_regr_combine,
-  initcond = '{0,0,0,0,0,0}',
+  initcond = '{0,0,0,0,0,0,0,0}',
   parallel = safe
 );
 
@@ -46175,7 +46310,7 @@ create aggregate pg_catalog.regr_sxy(double precision, double precision) (
   stype = double precision[],
   finalfunc = float8_regr_sxy,
   combinefunc = float8_regr_combine,
-  initcond = '{0,0,0,0,0,0}',
+  initcond = '{0,0,0,0,0,0,0,0}',
   parallel = safe
 );
 
@@ -46185,7 +46320,7 @@ create aggregate pg_catalog.regr_syy(double precision, double precision) (
   stype = double precision[],
   finalfunc = float8_regr_syy,
   combinefunc = float8_regr_combine,
-  initcond = '{0,0,0,0,0,0}',
+  initcond = '{0,0,0,0,0,0,0,0}',
   parallel = safe
 );
 
@@ -46461,7 +46596,8 @@ create aggregate pg_catalog.string_agg(value bytea, delimiter bytea) (
   combinefunc = string_agg_combine,
   serialfunc = string_agg_serialize,
   deserialfunc = string_agg_deserialize,
-  parallel = safe
+  parallel = safe,
+  sspace = -1
 );
 
 -- concatenate aggregate input into a string
@@ -46472,7 +46608,8 @@ create aggregate pg_catalog.string_agg(value text, delimiter text) (
   combinefunc = string_agg_combine,
   serialfunc = string_agg_serialize,
   deserialfunc = string_agg_deserialize,
-  parallel = safe
+  parallel = safe,
+  sspace = -1
 );
 
 -- sum as numeric across all bigint input values
@@ -46878,8 +47015,7 @@ create aggregate pg_catalog.count("any") (
 
 alter operator family pg_catalog.box_inclusion_ops
   using brin
-  add
-    operator 7 pg_catalog.@> (box, point);
+  add operator 7 pg_catalog.@> (box, point);
 
 alter operator family pg_catalog.box_ops
   using gist
@@ -46891,8 +47027,7 @@ alter operator family pg_catalog.box_ops
 
 alter operator family pg_catalog.box_ops
   using spgist
-  add
-    operator 15 pg_catalog.<-> (box, point) for order by pg_catalog.float_ops;
+  add operator 15 pg_catalog.<-> (box, point) for order by pg_catalog.float_ops;
 
 alter operator family pg_catalog.circle_ops
   using gist
@@ -47378,8 +47513,7 @@ alter operator family pg_catalog.jsonb_path_ops
 
 alter operator family pg_catalog.kd_point_ops
   using spgist
-  add
-    operator 8 pg_catalog.<@ (point, box);
+  add operator 8 pg_catalog.<@ (point, box);
 
 alter operator family pg_catalog.multirange_ops
   using gist
@@ -47428,13 +47562,11 @@ alter operator family pg_catalog.poly_ops
 
 alter operator family pg_catalog.quad_point_ops
   using spgist
-  add
-    operator 8 pg_catalog.<@ (point, box);
+  add operator 8 pg_catalog.<@ (point, box);
 
 alter operator family pg_catalog.range_inclusion_ops
   using brin
-  add
-    operator 16 pg_catalog.@> (anyrange, anyelement);
+  add operator 16 pg_catalog.@> (anyrange, anyelement);
 
 alter operator family pg_catalog.range_ops
   using gist
@@ -47454,8 +47586,7 @@ alter operator family pg_catalog.range_ops
 
 alter operator family pg_catalog.range_ops
   using spgist
-  add
-    operator 16 pg_catalog.@> (anyrange, anyelement);
+  add operator 16 pg_catalog.@> (anyrange, anyelement);
 
 alter operator family pg_catalog.text_ops
   using btree
@@ -47509,8 +47640,7 @@ alter operator family pg_catalog.tsvector_ops
 
 alter operator family pg_catalog.tsvector_ops
   using gist
-  add
-    operator 1 pg_catalog.@@ (tsvector, tsquery);
+  add operator 1 pg_catalog.@@ (tsvector, tsquery);
 
 create cast ("char" as character)
   with function pg_catalog.bpchar("char")
@@ -47546,6 +47676,8 @@ create cast (bigint as numeric)
 
 create cast (bigint as oid) with function pg_catalog.oid(bigint) as implicit;
 
+create cast (bigint as oid8) without function as implicit;
+
 create cast (bigint as real)
   with function pg_catalog.float4(bigint)
   as implicit;
@@ -47559,6 +47691,10 @@ create cast (bigint as regcollation)
   as implicit;
 
 create cast (bigint as regconfig)
+  with function pg_catalog.oid(bigint)
+  as implicit;
+
+create cast (bigint as regdatabase)
   with function pg_catalog.oid(bigint)
   as implicit;
 
@@ -47643,6 +47779,8 @@ create cast (bytea as bigint) with function pg_catalog.int8(bytea);
 create cast (bytea as integer) with function pg_catalog.int4(bytea);
 
 create cast (bytea as smallint) with function pg_catalog.int2(bytea);
+
+create cast (bytea as uuid) with function pg_catalog.uuid(bytea);
 
 create cast (character as "char")
   with function pg_catalog.char(text)
@@ -47781,6 +47919,10 @@ create cast (integer as numeric)
 
 create cast (integer as oid) without function as implicit;
 
+create cast (integer as oid8)
+  with function pg_catalog.int8(integer)
+  as implicit;
+
 create cast (integer as real)
   with function pg_catalog.float4(integer)
   as implicit;
@@ -47790,6 +47932,8 @@ create cast (integer as regclass) without function as implicit;
 create cast (integer as regcollation) without function as implicit;
 
 create cast (integer as regconfig) without function as implicit;
+
+create cast (integer as regdatabase) without function as implicit;
 
 create cast (integer as regdictionary) without function as implicit;
 
@@ -47896,11 +48040,15 @@ create cast (oid as bigint) with function pg_catalog.int8(oid) as assignment;
 
 create cast (oid as integer) without function as assignment;
 
+create cast (oid as oid8) with function pg_catalog.oid8(oid) as assignment;
+
 create cast (oid as regclass) without function as implicit;
 
 create cast (oid as regcollation) without function as implicit;
 
 create cast (oid as regconfig) without function as implicit;
+
+create cast (oid as regdatabase) without function as implicit;
 
 create cast (oid as regdictionary) without function as implicit;
 
@@ -47917,6 +48065,8 @@ create cast (oid as regprocedure) without function as implicit;
 create cast (oid as regrole) without function as implicit;
 
 create cast (oid as regtype) without function as implicit;
+
+create cast (oid8 as bigint) without function as assignment;
 
 create cast (path as polygon)
   with function pg_catalog.polygon(path)
@@ -47987,6 +48137,14 @@ create cast (regconfig as bigint)
 create cast (regconfig as integer) without function as assignment;
 
 create cast (regconfig as oid) without function as implicit;
+
+create cast (regdatabase as bigint)
+  with function pg_catalog.int8(oid)
+  as assignment;
+
+create cast (regdatabase as integer) without function as assignment;
+
+create cast (regdatabase as oid) without function as implicit;
 
 create cast (regdictionary as bigint)
   with function pg_catalog.int8(oid)
@@ -48082,6 +48240,10 @@ create cast (smallint as oid)
   with function pg_catalog.int4(smallint)
   as implicit;
 
+create cast (smallint as oid8)
+  with function pg_catalog.int8(smallint)
+  as implicit;
+
 create cast (smallint as real)
   with function pg_catalog.float4(smallint)
   as implicit;
@@ -48095,6 +48257,10 @@ create cast (smallint as regcollation)
   as implicit;
 
 create cast (smallint as regconfig)
+  with function pg_catalog.int4(smallint)
+  as implicit;
+
+create cast (smallint as regdatabase)
   with function pg_catalog.int4(smallint)
   as implicit;
 
@@ -48205,6 +48371,8 @@ create cast (tsrange as tsmultirange)
 
 create cast (tstzrange as tstzmultirange)
   with function pg_catalog.tstzmultirange(tstzrange);
+
+create cast (uuid as bytea) with function pg_catalog.bytea(uuid);
 
 create cast (xid8 as xid) with function pg_catalog.xid(xid8);
 
@@ -48355,6 +48523,12 @@ create text search dictionary pg_catalog.english_stem (
   stopwords = 'english'
 );
 
+-- snowball stemmer for esperanto language
+create text search dictionary pg_catalog.esperanto_stem (
+  template = pg_catalog.snowball,
+  language = 'esperanto'
+);
+
 -- snowball stemmer for estonian language
 create text search dictionary pg_catalog.estonian_stem (
   template = pg_catalog.snowball,
@@ -48438,6 +48612,12 @@ create text search dictionary pg_catalog.norwegian_stem (
   template = pg_catalog.snowball,
   language = 'norwegian',
   stopwords = 'norwegian'
+);
+
+-- snowball stemmer for polish language
+create text search dictionary pg_catalog.polish_stem (
+  template = pg_catalog.snowball,
+  language = 'polish'
 );
 
 -- snowball stemmer for portuguese language
@@ -48539,6 +48719,11 @@ create text search configuration pg_catalog.english (
   parser = pg_catalog.default
 );
 
+-- configuration for esperanto language
+create text search configuration pg_catalog.esperanto (
+  parser = pg_catalog.default
+);
+
 -- configuration for estonian language
 create text search configuration pg_catalog.estonian (
   parser = pg_catalog.default
@@ -48601,6 +48786,11 @@ create text search configuration pg_catalog.nepali (
 
 -- configuration for norwegian language
 create text search configuration pg_catalog.norwegian (
+  parser = pg_catalog.default
+);
+
+-- configuration for polish language
+create text search configuration pg_catalog.polish (
   parser = pg_catalog.default
 );
 

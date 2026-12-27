@@ -395,6 +395,19 @@ impl ast::Expr {
         expr
     }
 
+    pub fn subquery(&self) -> Option<ast::SelectVariant> {
+        match self.unparen() {
+            ast::Expr::ParenExpr(paren) => paren.select_variant(),
+            _ => None,
+        }
+    }
+
+    pub fn is_null(&self) -> bool {
+        self.unparen()
+            .as_literal()
+            .is_some_and(|literal| literal.is_null())
+    }
+
     pub fn as_literal(&self) -> Option<ast::Literal> {
         match self {
             ast::Expr::Literal(literal) => Some(literal.clone()),
@@ -403,9 +416,33 @@ impl ast::Expr {
     }
 
     pub fn as_name_ref(&self) -> Option<ast::NameRef> {
-        match self {
-            ast::Expr::NameRef(name_ref) => Some(name_ref.clone()),
-            _ => None,
+        let ast::Expr::NameRef(name_ref) = self.unparen() else {
+            return None;
+        };
+        Some(name_ref)
+    }
+
+    pub fn column_name_ref(&self) -> Option<ast::NameRef> {
+        match self.unparen() {
+            ast::Expr::NameRef(name_ref) => Some(name_ref),
+            ast::Expr::FieldExpr(field) if matches!(field.base(), Some(ast::Expr::NameRef(_))) => {
+                field.field()
+            }
+            ast::Expr::ArrayExpr(_)
+            | ast::Expr::BetweenExpr(_)
+            | ast::Expr::BinExpr(_)
+            | ast::Expr::CallExpr(_)
+            | ast::Expr::CaseExpr(_)
+            | ast::Expr::CastExpr(_)
+            | ast::Expr::Collate(_)
+            | ast::Expr::FieldExpr(_)
+            | ast::Expr::IndexExpr(_)
+            | ast::Expr::Literal(_)
+            | ast::Expr::ParenExpr(_)
+            | ast::Expr::PostfixExpr(_)
+            | ast::Expr::PrefixExpr(_)
+            | ast::Expr::SliceExpr(_)
+            | ast::Expr::TupleExpr(_) => None,
         }
     }
 
@@ -460,6 +497,27 @@ impl ast::Expr {
         )
     }
 
+    pub fn nested_array_lengths(&self) -> Option<SmallVec<[usize; 6]>> {
+        let mut lengths = SmallVec::new();
+        let mut expr = self.clone();
+        while let ast::Expr::ArrayExpr(array) = expr {
+            if array.select_variant().is_some() {
+                return None;
+            }
+            let len = array.exprs().count();
+            if len == 0 {
+                return None;
+            }
+            lengths.push(len);
+            expr = array.exprs().next()?;
+        }
+        if lengths.is_empty() {
+            None
+        } else {
+            Some(lengths)
+        }
+    }
+
     pub fn row_width(&self) -> Option<usize> {
         match self {
             ast::Expr::TupleExpr(tuple) => Some(tuple.exprs().count()),
@@ -467,14 +525,40 @@ impl ast::Expr {
         }
     }
 
+    pub fn name_path_len(&self) -> Option<usize> {
+        let mut len = 1;
+        let mut expr = self.clone();
+        while let ast::Expr::FieldExpr(field) = expr {
+            len += 1;
+            expr = field.base()?;
+        }
+        if let ast::Expr::NameRef(_) = expr {
+            Some(len)
+        } else {
+            None
+        }
+    }
+
     pub fn is_name_path(&self) -> bool {
         match self {
             ast::Expr::NameRef(_) => true,
-            ast::Expr::FieldExpr(field_expr) => {
-                field_expr.field().is_some()
-                    && field_expr.base().is_some_and(|base| base.is_name_path())
+            ast::Expr::FieldExpr(field) => {
+                field.star_token().is_none() && field.base().is_some_and(|base| base.is_name_path())
             }
-            _ => false,
+            ast::Expr::ArrayExpr(_)
+            | ast::Expr::BetweenExpr(_)
+            | ast::Expr::BinExpr(_)
+            | ast::Expr::CallExpr(_)
+            | ast::Expr::CaseExpr(_)
+            | ast::Expr::CastExpr(_)
+            | ast::Expr::Collate(_)
+            | ast::Expr::IndexExpr(_)
+            | ast::Expr::Literal(_)
+            | ast::Expr::ParenExpr(_)
+            | ast::Expr::PostfixExpr(_)
+            | ast::Expr::PrefixExpr(_)
+            | ast::Expr::SliceExpr(_)
+            | ast::Expr::TupleExpr(_) => false,
         }
     }
 }
@@ -599,6 +683,10 @@ enum StringDecoding {
 impl ast::Literal {
     pub fn is_string(&self) -> bool {
         self.kind().is_some_and(|kind| kind.is_string())
+    }
+
+    pub fn is_null(&self) -> bool {
+        matches!(self.kind(), Some(LitKind::Null(_)))
     }
 
     pub fn bool_value(&self) -> Option<bool> {
@@ -740,6 +828,49 @@ impl ast::BinOp {
         }
     }
 
+    pub fn operator_symbol(&self) -> Option<Cow<'_, str>> {
+        match self {
+            ast::BinOp::Caret(token)
+            | ast::BinOp::Eq(token)
+            | ast::BinOp::Gteq(token)
+            | ast::BinOp::LAngle(token)
+            | ast::BinOp::Lteq(token)
+            | ast::BinOp::Minus(token)
+            | ast::BinOp::Neq(token)
+            | ast::BinOp::Neqb(token)
+            | ast::BinOp::Percent(token)
+            | ast::BinOp::Plus(token)
+            | ast::BinOp::RAngle(token)
+            | ast::BinOp::Slash(token)
+            | ast::BinOp::Star(token) => Some(Cow::Borrowed(match token.text() {
+                "!=" => "<>",
+                text => text,
+            })),
+            ast::BinOp::CustomOp(custom_op) => Some(custom_op.operator_text()),
+            ast::BinOp::And(_)
+            | ast::BinOp::AtTimeZone(_)
+            | ast::BinOp::ColonColon(_)
+            | ast::BinOp::ColonEq(_)
+            | ast::BinOp::Escape(_)
+            | ast::BinOp::FatArrow(_)
+            | ast::BinOp::Ilike(_)
+            | ast::BinOp::In(_)
+            | ast::BinOp::Is(_)
+            | ast::BinOp::IsDistinctFrom(_)
+            | ast::BinOp::IsNot(_)
+            | ast::BinOp::IsNotDistinctFrom(_)
+            | ast::BinOp::Like(_)
+            | ast::BinOp::NotIlike(_)
+            | ast::BinOp::NotIn(_)
+            | ast::BinOp::NotLike(_)
+            | ast::BinOp::NotSimilarTo(_)
+            | ast::BinOp::OperatorCall(_)
+            | ast::BinOp::Or(_)
+            | ast::BinOp::Overlaps(_)
+            | ast::BinOp::SimilarTo(_) => None,
+        }
+    }
+
     pub fn is_comparison(&self) -> bool {
         match self {
             ast::BinOp::Eq(_)
@@ -855,6 +986,10 @@ impl ast::LikeClause {
 
     pub fn includes_generated(&self) -> bool {
         self.includes(|property| matches!(property, ast::TableProperty::PropertyGenerated(_)))
+    }
+
+    pub fn includes_constraints(&self) -> bool {
+        self.includes(|property| matches!(property, ast::TableProperty::PropertyConstraints(_)))
     }
 
     pub fn includes_identity(&self) -> bool {
@@ -1623,16 +1758,7 @@ impl ast::CompoundSelectOperand {
         match self {
             ast::CompoundSelectOperand::SelectVariant(select) => Some(select.clone()),
             ast::CompoundSelectOperand::ParenExpr(paren) => {
-                let mut paren = paren.clone();
-                loop {
-                    if let Some(select) = paren.select_variant() {
-                        return Some(select);
-                    }
-                    let ast::Expr::ParenExpr(inner) = paren.expr()? else {
-                        return None;
-                    };
-                    paren = inner;
-                }
+                ast::Expr::ParenExpr(paren.clone()).subquery()
             }
         }
     }
@@ -1841,6 +1967,99 @@ fn language_name(
         name: SmolStr::new(literal.decoded_value()?.text()),
         range: literal.syntax().text_range(),
     })
+}
+
+impl ast::TransactionModeList {
+    pub fn read_only(&self) -> Option<bool> {
+        self.transaction_modes()
+            .filter_map(|mode| match mode {
+                ast::TransactionMode::ReadOnly(_) => Some(true),
+                ast::TransactionMode::ReadWrite(_) => Some(false),
+                ast::TransactionMode::Deferrable(_)
+                | ast::TransactionMode::NotDeferrable(_)
+                | ast::TransactionMode::ReadCommitted(_)
+                | ast::TransactionMode::ReadUncommitted(_)
+                | ast::TransactionMode::RepeatableRead(_)
+                | ast::TransactionMode::Serializable(_) => None,
+            })
+            .last()
+    }
+}
+
+impl ast::Stmt {
+    pub fn is_dml(&self) -> bool {
+        matches!(
+            self,
+            ast::Stmt::Insert(_)
+                | ast::Stmt::Update(_)
+                | ast::Stmt::Delete(_)
+                | ast::Stmt::Merge(_)
+        )
+    }
+
+    pub fn dml_target(&self) -> Option<ast::PathRef> {
+        if let ast::Stmt::Insert(insert) = self {
+            insert.relation_name_ref().and_then(|name| name.path_ref())
+        } else if let ast::Stmt::Update(update) = self {
+            update
+                .relation_name()
+                .and_then(|name| name.relation_name_ref())
+                .and_then(|name| name.path_ref())
+        } else if let ast::Stmt::Delete(delete) = self {
+            delete
+                .relation_name()
+                .and_then(|name| name.relation_name_ref())
+                .and_then(|name| name.path_ref())
+        } else if let ast::Stmt::Merge(merge) = self {
+            merge
+                .table_relation_name()
+                .and_then(|name| name.table_name_ref())
+                .and_then(|name| name.path_ref())
+        } else {
+            None
+        }
+    }
+}
+
+impl ast::FdwOptionList {
+    pub fn handler(&self) -> Option<bool> {
+        self.fdw_options()
+            .filter_map(|option| match option {
+                ast::FdwOption::OptionHandler(_) => Some(true),
+                ast::FdwOption::OptionNoHandler(_) => Some(false),
+                ast::FdwOption::OptionValidator(_)
+                | ast::FdwOption::OptionNoValidator(_)
+                | ast::FdwOption::OptionConnection(_)
+                | ast::FdwOption::OptionNoConnection(_)
+                | ast::FdwOption::OptionAlterOptionList(_) => None,
+            })
+            .last()
+    }
+}
+
+impl ast::FuncOptionList {
+    pub fn volatility(&self) -> Option<ast::VolatilityFuncOption> {
+        self.options().find_map(|option| match option {
+            ast::FuncOption::VolatilityFuncOption(volatility) => Some(volatility),
+            ast::FuncOption::AsFuncOption(_)
+            | ast::FuncOption::CalledOnNullInputFuncOption(_)
+            | ast::FuncOption::CostFuncOption(_)
+            | ast::FuncOption::LanguageFuncOption(_)
+            | ast::FuncOption::LeakproofFuncOption(_)
+            | ast::FuncOption::NotLeakproofFuncOption(_)
+            | ast::FuncOption::ParallelFuncOption(_)
+            | ast::FuncOption::ResetFuncOption(_)
+            | ast::FuncOption::ReturnsNullOnNullInputFuncOption(_)
+            | ast::FuncOption::RowsFuncOption(_)
+            | ast::FuncOption::SecurityDefinerFuncOption(_)
+            | ast::FuncOption::SecurityInvokerFuncOption(_)
+            | ast::FuncOption::SetFuncOption(_)
+            | ast::FuncOption::StrictFuncOption(_)
+            | ast::FuncOption::SupportFuncOption(_)
+            | ast::FuncOption::TransformFuncOption(_)
+            | ast::FuncOption::WindowFuncOption(_) => None,
+        })
+    }
 }
 
 impl ast::LanguageFuncOption {
@@ -2432,6 +2651,13 @@ impl ast::CustomOp {
 }
 
 impl ast::AttributeValue {
+    pub fn text(&self) -> String {
+        match self.literal().and_then(|literal| literal.string_value()) {
+            Some(text) => text,
+            None => self.syntax().text().to_string(),
+        }
+    }
+
     pub fn operator_text(&self) -> Cow<'_, str> {
         operator_text(
             self.syntax(),
@@ -2811,7 +3037,47 @@ impl ast::CreateTableAsQuery {
     }
 }
 
+impl ast::Values {
+    pub fn has_extra_clauses(&self) -> bool {
+        self.with_clause().is_some() || self.tail_clauses().next().is_some()
+    }
+}
+
+impl ast::ParenSelect {
+    pub fn has_extra_clauses(&self) -> bool {
+        self.with_clause().is_some() || self.tail_clauses().next().is_some()
+    }
+}
+
 impl ast::SelectVariant {
+    pub fn leftmost_output_expr(&self, position: usize) -> Option<ast::Expr> {
+        match self {
+            ast::SelectVariant::CompoundSelect(compound) => {
+                compound.lhs()?.leftmost_output_expr(position)
+            }
+            ast::SelectVariant::ParenSelect(paren) => {
+                paren.select()?.leftmost_output_expr(position)
+            }
+            ast::SelectVariant::Select(_)
+            | ast::SelectVariant::SelectInto(_)
+            | ast::SelectVariant::Table(_)
+            | ast::SelectVariant::Values(_) => self.nth_output_expr(position),
+        }
+    }
+
+    pub fn is_values(&self) -> bool {
+        match self {
+            ast::SelectVariant::Values(_) => true,
+            ast::SelectVariant::ParenSelect(paren) => {
+                paren.select().is_some_and(|inner| inner.is_values())
+            }
+            ast::SelectVariant::Select(_)
+            | ast::SelectVariant::CompoundSelect(_)
+            | ast::SelectVariant::SelectInto(_)
+            | ast::SelectVariant::Table(_) => false,
+        }
+    }
+
     pub fn nth_output_expr(&self, position: usize) -> Option<ast::Expr> {
         match self {
             ast::SelectVariant::Select(select) => select
@@ -2982,6 +3248,7 @@ fn name() {
 #[test]
 fn name_ref() {
     assert_snapshot!(extract_name_ref("select foo"), @"foo");
+    assert_snapshot!(extract_name_ref("select ((foo));"), @"foo");
     assert_snapshot!(extract_name_ref("select FOO"), @"foo");
     assert_snapshot!(extract_name_ref(r#"select "foo""#), @"foo");
     assert_snapshot!(extract_name_ref(r#"select "Foo""#), @"Foo");
@@ -3003,9 +3270,7 @@ fn name_ref() {
             .targets()
             .next()
             .unwrap();
-        let ast::Expr::NameRef(name_ref) = target.expr().unwrap() else {
-            unreachable!()
-        };
+        let name_ref = target.expr().unwrap().as_name_ref().unwrap();
         name_ref.text().into_owned()
     }
 }

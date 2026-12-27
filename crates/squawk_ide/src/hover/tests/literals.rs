@@ -215,7 +215,7 @@ fn national_string() {
     assert_snapshot!(hover(r"
 select N'fo$0o';
 "), @"
-    hover: text
+    hover: bpchar
       ╭▸ file0.sql:2:8
       │
     2 │ select N'foo';

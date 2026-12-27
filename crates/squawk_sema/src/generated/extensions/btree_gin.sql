@@ -1,5 +1,5 @@
 -- squawk-ignore-file
--- pg version: 18.3
+-- pg version: 19.0
 -- update via:
 --   cargo xtask sync-builtins
 
@@ -1465,6 +1465,16 @@ alter operator family date_ops
     operator 3 pg_catalog.= (date, date),
     operator 4 pg_catalog.>= (date, date),
     operator 5 pg_catalog.> (date, date),
+    operator 17 pg_catalog.< (date, timestamp without time zone),
+    operator 18 pg_catalog.<= (date, timestamp without time zone),
+    operator 19 pg_catalog.= (date, timestamp without time zone),
+    operator 20 pg_catalog.>= (date, timestamp without time zone),
+    operator 21 pg_catalog.> (date, timestamp without time zone),
+    operator 33 pg_catalog.< (date, timestamp with time zone),
+    operator 34 pg_catalog.<= (date, timestamp with time zone),
+    operator 35 pg_catalog.= (date, timestamp with time zone),
+    operator 36 pg_catalog.>= (date, timestamp with time zone),
+    operator 37 pg_catalog.> (date, timestamp with time zone),
     function 1 (date, date) pg_catalog.date_cmp(date, date),
     function 4 (date, date) gin_btree_consistent(
       internal,
@@ -1513,6 +1523,11 @@ alter operator family float4_ops
     operator 3 pg_catalog.= (real, real),
     operator 4 pg_catalog.>= (real, real),
     operator 5 pg_catalog.> (real, real),
+    operator 17 pg_catalog.< (real, double precision),
+    operator 18 pg_catalog.<= (real, double precision),
+    operator 19 pg_catalog.= (real, double precision),
+    operator 20 pg_catalog.>= (real, double precision),
+    operator 21 pg_catalog.> (real, double precision),
     function 1 (real, real) pg_catalog.btfloat4cmp(real, real),
     function 4 (real, real) gin_btree_consistent(
       internal,
@@ -1537,6 +1552,11 @@ alter operator family float8_ops
     operator 3 pg_catalog.= (double precision, double precision),
     operator 4 pg_catalog.>= (double precision, double precision),
     operator 5 pg_catalog.> (double precision, double precision),
+    operator 17 pg_catalog.< (double precision, real),
+    operator 18 pg_catalog.<= (double precision, real),
+    operator 19 pg_catalog.= (double precision, real),
+    operator 20 pg_catalog.>= (double precision, real),
+    operator 21 pg_catalog.> (double precision, real),
     function 1 (double precision, double precision) pg_catalog.btfloat8cmp(
       double precision,
       double precision
@@ -1588,6 +1608,16 @@ alter operator family int2_ops
     operator 3 pg_catalog.= (smallint, smallint),
     operator 4 pg_catalog.>= (smallint, smallint),
     operator 5 pg_catalog.> (smallint, smallint),
+    operator 17 pg_catalog.< (smallint, integer),
+    operator 18 pg_catalog.<= (smallint, integer),
+    operator 19 pg_catalog.= (smallint, integer),
+    operator 20 pg_catalog.>= (smallint, integer),
+    operator 21 pg_catalog.> (smallint, integer),
+    operator 33 pg_catalog.< (smallint, bigint),
+    operator 34 pg_catalog.<= (smallint, bigint),
+    operator 35 pg_catalog.= (smallint, bigint),
+    operator 36 pg_catalog.>= (smallint, bigint),
+    operator 37 pg_catalog.> (smallint, bigint),
     function 1 (smallint, smallint) pg_catalog.btint2cmp(smallint, smallint),
     function 4 (smallint, smallint) gin_btree_consistent(
       internal,
@@ -1612,6 +1642,16 @@ alter operator family int4_ops
     operator 3 pg_catalog.= (integer, integer),
     operator 4 pg_catalog.>= (integer, integer),
     operator 5 pg_catalog.> (integer, integer),
+    operator 17 pg_catalog.< (integer, smallint),
+    operator 18 pg_catalog.<= (integer, smallint),
+    operator 19 pg_catalog.= (integer, smallint),
+    operator 20 pg_catalog.>= (integer, smallint),
+    operator 21 pg_catalog.> (integer, smallint),
+    operator 33 pg_catalog.< (integer, bigint),
+    operator 34 pg_catalog.<= (integer, bigint),
+    operator 35 pg_catalog.= (integer, bigint),
+    operator 36 pg_catalog.>= (integer, bigint),
+    operator 37 pg_catalog.> (integer, bigint),
     function 1 (integer, integer) pg_catalog.btint4cmp(integer, integer),
     function 4 (integer, integer) gin_btree_consistent(
       internal,
@@ -1636,6 +1676,16 @@ alter operator family int8_ops
     operator 3 pg_catalog.= (bigint, bigint),
     operator 4 pg_catalog.>= (bigint, bigint),
     operator 5 pg_catalog.> (bigint, bigint),
+    operator 17 pg_catalog.< (bigint, smallint),
+    operator 18 pg_catalog.<= (bigint, smallint),
+    operator 19 pg_catalog.= (bigint, smallint),
+    operator 20 pg_catalog.>= (bigint, smallint),
+    operator 21 pg_catalog.> (bigint, smallint),
+    operator 33 pg_catalog.< (bigint, integer),
+    operator 34 pg_catalog.<= (bigint, integer),
+    operator 35 pg_catalog.= (bigint, integer),
+    operator 36 pg_catalog.>= (bigint, integer),
+    operator 37 pg_catalog.> (bigint, integer),
     function 1 (bigint, bigint) pg_catalog.btint8cmp(bigint, bigint),
     function 4 (bigint, bigint) gin_btree_consistent(
       internal,
@@ -1756,6 +1806,11 @@ alter operator family name_ops
     operator 3 pg_catalog.= (name, name),
     operator 4 pg_catalog.>= (name, name),
     operator 5 pg_catalog.> (name, name),
+    operator 17 pg_catalog.< (name, text),
+    operator 18 pg_catalog.<= (name, text),
+    operator 19 pg_catalog.= (name, text),
+    operator 20 pg_catalog.>= (name, text),
+    operator 21 pg_catalog.> (name, text),
     function 1 (name, name) pg_catalog.btnamecmp(name, name),
     function 4 (name, name) gin_btree_consistent(
       internal,
@@ -1823,6 +1878,11 @@ alter operator family text_ops
     operator 3 pg_catalog.= (text, text),
     operator 4 pg_catalog.>= (text, text),
     operator 5 pg_catalog.> (text, text),
+    operator 17 pg_catalog.< (text, name),
+    operator 18 pg_catalog.<= (text, name),
+    operator 19 pg_catalog.= (text, name),
+    operator 20 pg_catalog.>= (text, name),
+    operator 21 pg_catalog.> (text, name),
     function 1 (text, text) pg_catalog.bttextcmp(text, text),
     function 4 (text, text) gin_btree_consistent(
       internal,
@@ -1898,6 +1958,31 @@ alter operator family timestamp_ops
       timestamp without time zone,
       timestamp without time zone
     ),
+    operator 17 pg_catalog.< (timestamp without time zone, date),
+    operator 18 pg_catalog.<= (timestamp without time zone, date),
+    operator 19 pg_catalog.= (timestamp without time zone, date),
+    operator 20 pg_catalog.>= (timestamp without time zone, date),
+    operator 21 pg_catalog.> (timestamp without time zone, date),
+    operator 33 pg_catalog.< (
+      timestamp without time zone,
+      timestamp with time zone
+    ),
+    operator 34 pg_catalog.<= (
+      timestamp without time zone,
+      timestamp with time zone
+    ),
+    operator 35 pg_catalog.= (
+      timestamp without time zone,
+      timestamp with time zone
+    ),
+    operator 36 pg_catalog.>= (
+      timestamp without time zone,
+      timestamp with time zone
+    ),
+    operator 37 pg_catalog.> (
+      timestamp without time zone,
+      timestamp with time zone
+    ),
     function 1 (
       timestamp without time zone,
       timestamp without time zone
@@ -1948,6 +2033,31 @@ alter operator family timestamptz_ops
     operator 5 pg_catalog.> (
       timestamp with time zone,
       timestamp with time zone
+    ),
+    operator 17 pg_catalog.< (timestamp with time zone, date),
+    operator 18 pg_catalog.<= (timestamp with time zone, date),
+    operator 19 pg_catalog.= (timestamp with time zone, date),
+    operator 20 pg_catalog.>= (timestamp with time zone, date),
+    operator 21 pg_catalog.> (timestamp with time zone, date),
+    operator 33 pg_catalog.< (
+      timestamp with time zone,
+      timestamp without time zone
+    ),
+    operator 34 pg_catalog.<= (
+      timestamp with time zone,
+      timestamp without time zone
+    ),
+    operator 35 pg_catalog.= (
+      timestamp with time zone,
+      timestamp without time zone
+    ),
+    operator 36 pg_catalog.>= (
+      timestamp with time zone,
+      timestamp without time zone
+    ),
+    operator 37 pg_catalog.> (
+      timestamp with time zone,
+      timestamp without time zone
     ),
     function 1 (
       timestamp with time zone,

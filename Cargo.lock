@@ -2600,6 +2600,7 @@ dependencies = [
  "annotate-snippets",
  "hashbrown",
  "insta",
+ "jiff",
  "la-arena",
  "num-bigint",
  "rustc-hash",

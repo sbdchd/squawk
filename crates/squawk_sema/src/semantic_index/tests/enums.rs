@@ -200,3 +200,162 @@ alter type status add value 'done' after 'zzz';
       ╰╴                                         ━━━━━
     ");
 }
+
+#[test]
+fn foreign_key_on_domain_over_enum() {
+    assert_snapshot!(check("
+create type mood as enum (
+  'a',
+  'b'
+);
+create domain dm as mood;
+create table p (m dm primary key);
+create table p2 (m mood primary key);
+
+create table c (m dm references p);
+create table c2 (m dm references p2);
+create table c3 (m mood references p);
+
+create domain di as int;
+create table p3 (x di primary key);
+create table c4 (x di references p3);
+create table c5 (m mood references p2);
+"), @"
+    error: mismatched types in foreign key constraint `c_m_fkey`
+       ╭▸ 
+    10 │ create table c (m dm references p);
+       │                      ━━━━━━━━━━━━
+       │
+       ╰ note: column `m` has type `dm` but referenced column `m` has type `dm`
+    error: mismatched types in foreign key constraint `c2_m_fkey`
+       ╭▸ 
+    11 │ create table c2 (m dm references p2);
+       │                       ━━━━━━━━━━━━━
+       │
+       ╰ note: column `m` has type `dm` but referenced column `m` has type `mood`
+    error: mismatched types in foreign key constraint `c3_m_fkey`
+       ╭▸ 
+    12 │ create table c3 (m mood references p);
+       │                         ━━━━━━━━━━━━
+       │
+       ╰ note: column `m` has type `mood` but referenced column `m` has type `dm`
+    ");
+}
+
+#[test]
+fn literal_custom_comparison_operator() {
+    assert_snapshot!(check("
+create type e as enum (
+  'a',
+  'b'
+);
+create type er as range (subtype = e);
+create function eqt(e, text) returns bool
+  language sql
+  return $1::text = $2;
+create operator = (
+  leftarg = e,
+  rightarg = text,
+  function = eqt
+);
+create function ltt(e, text) returns bool
+  language sql
+  return $1::text < $2;
+create operator < (
+  leftarg = e,
+  rightarg = text,
+  function = ltt
+);
+create function aeq(e[], text) returns bool
+  language sql
+  return $1::text = $2;
+create operator = (
+  leftarg = e[],
+  rightarg = text,
+  function = aeq
+);
+create function req(er, text) returns bool
+  language sql
+  return $1::text = $2;
+create operator = (
+  leftarg = er,
+  rightarg = text,
+  function = req
+);
+create table t (
+  x e,
+  xs e[],
+  r er
+);
+
+select 'a'::e = 'zzz';
+select x < 'zzz' from t;
+select x = any('{zzz}') from t;
+select x in ('zzz') from t;
+select case x when 'zzz' then 1 end from t;
+select nullif(x, 'zzz') from t;
+select xs = '{zzz}' from t;
+select r = '[zzz,zzz]' from t;
+
+select 'zzz' = 'a'::e;
+select x <> 'zzz' from t;
+select x in ('zzz', 'yyy') from t;
+select x not in ('zzz') from t;
+select xs <> '{zzz}' from t;
+"), @"
+    error: invalid input value `zzz` for enum `e`
+       ╭▸ 
+    54 │ select 'zzz' = 'a'::e;
+       ╰╴       ━━━━━
+    error: invalid input value `zzz` for enum `e`
+       ╭▸ 
+    55 │ select x <> 'zzz' from t;
+       ╰╴            ━━━━━
+    error: invalid input value `zzz` for enum `e`
+       ╭▸ 
+    56 │ select x in ('zzz', 'yyy') from t;
+       ╰╴             ━━━━━
+    error: invalid input value `yyy` for enum `e`
+       ╭▸ 
+    56 │ select x in ('zzz', 'yyy') from t;
+       ╰╴                    ━━━━━
+    error: invalid input value `zzz` for enum `e`
+       ╭▸ 
+    57 │ select x not in ('zzz') from t;
+       ╰╴                 ━━━━━
+    error: invalid input value `zzz` for enum `e`
+       ╭▸ 
+    58 │ select xs <> '{zzz}' from t;
+       ╰╴               ━━━
+    ");
+}
+
+#[test]
+fn uncommitted_enum_value() {
+    assert_snapshot!(check("
+create type e as enum (
+  'a'
+);
+begin;
+alter type e add value 'b';
+select 'b'::e;
+commit;
+
+select 'b'::e;
+begin;
+select 'a'::e;
+create type f as enum (
+  'a'
+);
+alter type f add value 'b';
+select 'b'::f;
+commit;
+"), @"
+    error: cannot use new value `b` of enum `e` before it is committed
+      ╭▸ 
+    7 │ select 'b'::e;
+      │        ━━━
+      │
+      ╰ help: commit the transaction that adds the value first
+    ");
+}

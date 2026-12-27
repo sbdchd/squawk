@@ -1,7 +1,12 @@
 -- squawk-ignore-file
--- pg version: 18.3
+-- pg version: 19.0
 -- update via:
 --   cargo xtask sync-builtins
+
+create function postgres_fdw_connection(oid, oid, internal) returns text
+  language c
+  strict
+  parallel restricted;
 
 create function postgres_fdw_disconnect(text) returns boolean
   language c

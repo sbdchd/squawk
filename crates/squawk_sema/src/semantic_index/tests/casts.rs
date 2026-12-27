@@ -104,8 +104,7 @@ select f(1), f(1.5);
     3 │ select f(1), f(1.5);
       │                ━━━
       │
-      ├ note: expected `int8`, found `numeric`
-      ╰ help: consider adding explicit type casts
+      ╰ note: expected `int8`, found `numeric`
     ");
 }
 
@@ -131,22 +130,19 @@ select f(x) from t;
     7 │ select f(x) from t;
       │          ━
       │
-      ├ note: expected `b`, found `a`
-      ╰ help: consider adding explicit type casts
+      ╰ note: expected `b`, found `a`
     error: mismatched types for argument `$1` of `f`
       ╭▸ 
     9 │ select f(x) from t;
       │          ━
       │
-      ├ note: expected `b`, found `a`
-      ╰ help: consider adding explicit type casts
+      ╰ note: expected `b`, found `a`
     error: mismatched types for argument `$1` of `f`
        ╭▸ 
     14 │ select f(x) from t;
        │          ━
        │
-       ├ note: expected `b`, found `a`
-       ╰ help: consider adding explicit type casts
+       ╰ note: expected `b`, found `a`
     ");
 }
 
@@ -175,15 +171,13 @@ select f(x) from t;
     11 │ select f(x) from t;
        │          ━
        │
-       ├ note: expected `b`, found `a`
-       ╰ help: consider adding explicit type casts
+       ╰ note: expected `b`, found `a`
     error: mismatched types for argument `$1` of `f`
        ╭▸ 
     15 │ select f(x) from t;
        │          ━
        │
-       ├ note: expected `b`, found `a`
-       ╰ help: consider adding explicit type casts
+       ╰ note: expected `b`, found `a`
     ");
 }
 
@@ -448,6 +442,10 @@ select t::text from t;
        ╭▸ 
     10 │ select a::mood from t;
        ╰╴       ━━━━━━━
+    error: row has 1 entry but 6 were expected
+       ╭▸ 
+    12 │ select row(1)::t from t;
+       ╰╴       ━━━━━━
     ");
 }
 
@@ -516,8 +514,7 @@ select array_length(treat(1 as int4[]), 1);
     6 │ select array_length(treat(1 as int4[]), 1);
       │                     ━━━━━━━━━━━━━━━━━━
       │
-      ├ note: expected `anyarray`, found `int4`
-      ╰ help: consider adding explicit type casts
+      ╰ note: expected `anyarray`, found `int4`
     ");
 }
 
@@ -606,8 +603,7 @@ create function h(x internal) returns int
     18 │   return g(x);
        │            ━
        │
-       ├ note: expected `anyelement`, found `internal`
-       ╰ help: consider adding explicit type casts
+       ╰ note: expected `anyelement`, found `internal`
     ");
 }
 
@@ -669,21 +665,15 @@ select ('abc').upper, ('1').int4, ('abc').nope;
     error: cannot find function `record(unknown)`
        ╭▸ 
     11 │ select record('1');
-       │        ━━━━━━
-       │
-       ╰ help: consider adding explicit type casts
+       ╰╴       ━━━━━━
     error: cannot find function `t(unknown)`
        ╭▸ 
     13 │ select t('(1)'), pair('(1, a)');
-       │        ━
-       │
-       ╰ help: consider adding explicit type casts
+       ╰╴       ━
     error: cannot find function `pair(unknown)`
        ╭▸ 
     13 │ select t('(1)'), pair('(1, a)');
-       │                  ━━━━
-       │
-       ╰ help: consider adding explicit type casts
+       ╰╴                 ━━━━
     error: no field `t` on type `text`
        ╭▸ 
     14 │ select ('(1)'::text).t, ('(1, a)'::text).pair;
@@ -710,5 +700,219 @@ select ('abc').upper, ('1').int4, ('abc').nope;
        ╭▸ 
     20 │ select ('abc').upper, ('1').int4, ('abc').nope;
        ╰╴                                          ━━━━
+    ");
+}
+
+#[test]
+fn row_cast_to_scalar() {
+    assert_snapshot!(check("
+select row(1, 2)::int;
+select (1, 2)::int;
+select cast(row(1) as bool);
+
+select row(1, 2)::text;
+select row(1, 2)::record;
+"), @"
+    error: cannot cast type `record` to type `int4`
+      ╭▸ 
+    2 │ select row(1, 2)::int;
+      ╰╴       ━━━━━━━━━━━━━━
+    error: cannot cast type `record` to type `int4`
+      ╭▸ 
+    3 │ select (1, 2)::int;
+      ╰╴       ━━━━━━━━━━━
+    error: cannot cast type `record` to type `bool`
+      ╭▸ 
+    4 │ select cast(row(1) as bool);
+      ╰╴       ━━━━━━━━━━━━━━━━━━━━
+    ");
+}
+
+#[test]
+fn row_cast_to_composite() {
+    assert_snapshot!(check("
+create type c as (
+  a int,
+  b text
+);
+
+select row(now(), 'a')::c;
+select row(row(1), 'a')::c;
+select row(1)::c;
+select row(1, 'a', 3)::c;
+
+select row(1, 'a')::c;
+select row(1.5, true)::c;
+select row(1, null)::c;
+"), @"
+    error: cannot cast type `timestamptz` to type `int4`
+      ╭▸ 
+    7 │ select row(now(), 'a')::c;
+      ╰╴           ━━━━━
+    error: cannot cast type `record` to type `int4`
+      ╭▸ 
+    8 │ select row(row(1), 'a')::c;
+      ╰╴           ━━━━━━
+    error: row has 1 entry but 2 were expected
+      ╭▸ 
+    9 │ select row(1)::c;
+      ╰╴       ━━━━━━
+    error: row has 3 entries but 2 were expected
+       ╭▸ 
+    10 │ select row(1, 'a', 3)::c;
+       ╰╴       ━━━━━━━━━━━━━━
+    ");
+}
+
+#[test]
+fn pseudo_type_casts() {
+    assert_snapshot!(check("
+select 1::record;
+select null::void[];
+select 1::void;
+select 1::cstring;
+select null::trigger[];
+select '(1)'::record;
+
+select null::void;
+select null::record;
+select row(1)::record;
+select 'x'::cstring;
+select null::record[];
+select null::cstring[];
+select null::anyarray;
+select 'x'::void;
+select 1::int4::text::void;
+"), @"
+    error: cannot cast type `int4` to type `record`
+      ╭▸ 
+    2 │ select 1::record;
+      ╰╴       ━━━━━━━━━
+    error: type `void` has no array type
+      ╭▸ 
+    3 │ select null::void[];
+      ╰╴             ━━━━━━
+    error: cannot cast type `int4` to type `void`
+      ╭▸ 
+    4 │ select 1::void;
+      ╰╴       ━━━━━━━
+    error: cannot cast type `int4` to type `cstring`
+      ╭▸ 
+    5 │ select 1::cstring;
+      ╰╴       ━━━━━━━━━━
+    error: type `trigger` has no array type
+      ╭▸ 
+    6 │ select null::trigger[];
+      ╰╴             ━━━━━━━━━
+    error: cannot use an untyped literal as an anonymous `record`
+      ╭▸ 
+    7 │ select '(1)'::record;
+      │        ━━━━━
+      │
+      ╰ help: cast the literal to the composite type
+    ");
+}
+
+#[test]
+fn pseudo_type_input() {
+    assert_snapshot!(check("
+select null::trigger;
+select 'x'::event_trigger;
+select null::language_handler;
+select '{1}'::anyarray;
+select 'x'::anyrange;
+select '[1,2]'::anycompatiblerange;
+select 'x'::pg_ddl_command;
+select null::internal;
+select 'x'::anyenum;
+select 1::trigger;
+select 1::anyarray;
+select 1::anyenum;
+select 1::pg_ddl_command;
+
+select null::anyarray;
+select null::anyelement;
+select 'x'::anyelement;
+select null::anyrange;
+select 'x'::anycompatible;
+select array[1]::anyarray;
+select int4range(1, 2)::anyrange;
+select 1::anyelement;
+"), @"
+    error: cannot accept a value of type `trigger`
+      ╭▸ 
+    2 │ select null::trigger;
+      ╰╴       ━━━━
+    error: cannot accept a value of type `event_trigger`
+      ╭▸ 
+    3 │ select 'x'::event_trigger;
+      ╰╴       ━━━
+    error: cannot accept a value of type `language_handler`
+      ╭▸ 
+    4 │ select null::language_handler;
+      ╰╴       ━━━━
+    error: cannot accept a value of type `anyarray`
+      ╭▸ 
+    5 │ select '{1}'::anyarray;
+      ╰╴       ━━━━━
+    error: cannot accept a value of type `anyrange`
+      ╭▸ 
+    6 │ select 'x'::anyrange;
+      ╰╴       ━━━
+    error: cannot accept a value of type `anycompatiblerange`
+      ╭▸ 
+    7 │ select '[1,2]'::anycompatiblerange;
+      ╰╴       ━━━━━━━
+    error: cannot accept a value of type `pg_ddl_command`
+      ╭▸ 
+    8 │ select 'x'::pg_ddl_command;
+      ╰╴       ━━━
+    error: cannot cast type `unknown` to type `internal`
+      ╭▸ 
+    9 │ select null::internal;
+      ╰╴       ━━━━
+    error: cannot cast type `unknown` to type `anyenum`
+       ╭▸ 
+    10 │ select 'x'::anyenum;
+       ╰╴       ━━━
+    error: cannot cast type `int4` to type `trigger`
+       ╭▸ 
+    11 │ select 1::trigger;
+       ╰╴       ━━━━━━━━━━
+    error: cannot cast type `int4` to type `anyarray`
+       ╭▸ 
+    12 │ select 1::anyarray;
+       ╰╴       ━━━━━━━━━━━
+    error: cannot cast type `int4` to type `anyenum`
+       ╭▸ 
+    13 │ select 1::anyenum;
+       ╰╴       ━━━━━━━━━━
+    error: cannot cast type `int4` to type `pg_ddl_command`
+       ╭▸ 
+    14 │ select 1::pg_ddl_command;
+       ╰╴       ━━━━━━━━━━━━━━━━━
+    ");
+}
+
+#[test]
+fn cast_literal_to_unknown_stays_untyped() {
+    assert_snapshot!(check("
+select '1'::unknown + 1;
+select cast('1' as pg_catalog.unknown) + 1;
+select null::unknown + 1;
+"), @"no diagnostics");
+}
+
+#[test]
+fn anyarray_value_cast() {
+    assert_snapshot!(check("
+select most_common_vals::text[] from pg_stats;
+
+select most_common_vals::text from pg_stats;
+"), @"
+    error: cannot cast type `anyarray` to type `text[]`
+      ╭▸ 
+    2 │ select most_common_vals::text[] from pg_stats;
+      ╰╴       ━━━━━━━━━━━━━━━━━━━━━━━━
     ");
 }

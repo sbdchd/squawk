@@ -231,3 +231,215 @@ select * from generate_series(1, (select max(x) from generate_series(1, 2) x));
        ╰╴                                       ━━━━━━━━━━━━━━━━━━━━━
     ");
 }
+
+#[test]
+fn record_function_column_types() {
+    assert_snapshot!(check("
+create function f() returns record
+  language sql
+  as 'select 1, 2';
+select * from f() as (a int);
+
+create function g() returns record
+  language sql
+  as 'select 1, now()';
+select * from g() as (a int, b int);
+
+select * from f() as (a int, b text);
+"), @"
+    error: column definition list does not match the result of `f`
+      ╭▸ 
+    5 │ select * from f() as (a int);
+      │                      ━━━━━━━
+      │
+      ╰ note: `f` returns 2 columns, but 1 column is defined
+    error: column definition list does not match the result of `g`
+       ╭▸ 
+    10 │ select * from g() as (a int, b int);
+       │                      ━━━━━━━━━━━━━━
+       │
+       ╰ note: column 2 of `g` is `timestamptz`, but is defined as `int4`
+    ");
+}
+
+#[test]
+fn unnest_record_column_types() {
+    assert_snapshot!(check("
+select * from unnest(array[row(1, 'a'::text)]) as t (a int, b int);
+
+select * from unnest(array[row(1, 'a'::text)]) as t (a int, b text);
+"), @"
+    error: column definition list does not match the result of `unnest`
+      ╭▸ 
+    2 │ select * from unnest(array[row(1, 'a'::text)]) as t (a int, b int);
+      │                                                     ━━━━━━━━━━━━━━
+      │
+      ╰ note: column 2 of `unnest` is `text`, but is defined as `int4`
+    ");
+}
+
+#[test]
+fn unnest_record_column_types_from_any_element() {
+    assert_snapshot!(check("
+create table u (
+  a int,
+  b text
+);
+
+select * from unnest(array[row(1, 'a'::text), row(2, 3)]) as t (a int, b text);
+
+select * from unnest(array(select row(a, b) from u)) as t (a int, b int);
+
+select * from unnest(array(select row(a, b) from u)) as t (a int, b text);
+"), @"
+    error: column definition list does not match the result of `unnest`
+      ╭▸ 
+    7 │ select * from unnest(array[row(1, 'a'::text), row(2, 3)]) as t (a int, b text);
+      │                                                                ━━━━━━━━━━━━━━━
+      │
+      ╰ note: column 2 of `unnest` is `int4`, but is defined as `text`
+    error: column definition list does not match the result of `unnest`
+      ╭▸ 
+    9 │ select * from unnest(array(select row(a, b) from u)) as t (a int, b int);
+      │                                                           ━━━━━━━━━━━━━━
+      │
+      ╰ note: column 2 of `unnest` is `text`, but is defined as `int4`
+    ");
+}
+
+#[test]
+fn set_returning_boolean_operand() {
+    assert_snapshot!(check("
+select generate_series(1, 2) > 1 and true;
+select false or generate_series(1, 2) > 1;
+select generate_series(1, 2) > 1;
+select (select true and exists(select generate_series(1, 2)));
+"), @"
+    error: set-returning functions are not allowed in `and` operands
+      ╭▸ 
+    2 │ select generate_series(1, 2) > 1 and true;
+      │        ━━━━━━━━━━━━━━━━━━━━━
+      │
+      ╰ help: move the set-returning function into a `lateral` `from` item
+    error: set-returning functions are not allowed in `or` operands
+      ╭▸ 
+    3 │ select false or generate_series(1, 2) > 1;
+      │                 ━━━━━━━━━━━━━━━━━━━━━
+      │
+      ╰ help: move the set-returning function into a `lateral` `from` item
+    ");
+}
+
+#[test]
+fn set_returning_in_list() {
+    assert_snapshot!(check("
+select 1 in (generate_series(1, 2));
+select generate_series(1, 2) in (1);
+select generate_series(1, 2) in (1, 2);
+select 1 in (generate_series(1, 2), 2);
+
+select row(generate_series(1, 2), 1) = row(1, 1);
+select (generate_series(1, 2), 1) in ((1, 1), (2, 2));
+"), @"
+    error: set-returning functions are not allowed in this `in` comparison
+      ╭▸ 
+    2 │ select 1 in (generate_series(1, 2));
+      │              ━━━━━━━━━━━━━━━━━━━━━
+      │
+      ╰ help: move the set-returning function into a `lateral` `from` item
+    error: set-returning functions are not allowed in this `in` comparison
+      ╭▸ 
+    3 │ select generate_series(1, 2) in (1);
+      │        ━━━━━━━━━━━━━━━━━━━━━
+      │
+      ╰ help: move the set-returning function into a `lateral` `from` item
+    error: set-returning functions are not allowed in row comparisons
+      ╭▸ 
+    7 │ select row(generate_series(1, 2), 1) = row(1, 1);
+      │            ━━━━━━━━━━━━━━━━━━━━━
+      │
+      ╰ help: move the set-returning function into a `lateral` `from` item
+    error: set-returning functions are not allowed in row comparisons
+      ╭▸ 
+    8 │ select (generate_series(1, 2), 1) in ((1, 1), (2, 2));
+      │         ━━━━━━━━━━━━━━━━━━━━━
+      │
+      ╰ help: move the set-returning function into a `lateral` `from` item
+    ");
+}
+
+#[test]
+fn set_returning_operator_placement() {
+    assert_snapshot!(check("
+create function f(int, int) returns setof bool
+  language sql
+  as 'select true';
+create operator @@@ (
+  leftarg = int,
+  rightarg = int,
+  function = f
+);
+select 1 where 1 @@@ 2;
+select 1 @@@ 2;
+"), @"
+    error: set-returning functions are not allowed in `where`
+       ╭▸ 
+    10 │ select 1 where 1 @@@ 2;
+       ╰╴               ━━━━━━━
+    ");
+}
+
+#[test]
+fn set_returning_equality_operator() {
+    assert_snapshot!(check("
+create function f(json, json) returns setof bool
+  language sql
+  as 'select true';
+create operator = (
+  leftarg = json,
+  rightarg = json,
+  function = f
+);
+select nullif('1'::json, '1'::json);
+"), @"
+    error: `nullif` cannot use a set-returning `=` operator
+       ╭▸ 
+    10 │ select nullif('1'::json, '1'::json);
+       ╰╴       ━━━━━━━━━━━━━━━━━━━━━━━━━━━━
+    ");
+}
+
+#[test]
+fn set_returning_xml_argument() {
+    assert_snapshot!(check("
+select xmlparse(content unnest(array['a']));
+select xmlserialize(content unnest(array['<a/>'::xml]) as text);
+select xmlpi(name x, unnest(array['a']));
+select xmlroot(unnest(array['<a/>'::xml]), version '1.0');
+"), @"
+    error: set-returning functions are not allowed in `xmlparse`
+      ╭▸ 
+    2 │ select xmlparse(content unnest(array['a']));
+      │                         ━━━━━━━━━━━━━━━━━━
+      │
+      ╰ help: move the set-returning function into a `lateral` `from` item
+    error: set-returning functions are not allowed in `xmlserialize`
+      ╭▸ 
+    3 │ select xmlserialize(content unnest(array['<a/>'::xml]) as text);
+      │                             ━━━━━━━━━━━━━━━━━━━━━━━━━━
+      │
+      ╰ help: move the set-returning function into a `lateral` `from` item
+    error: set-returning functions are not allowed in `xmlpi`
+      ╭▸ 
+    4 │ select xmlpi(name x, unnest(array['a']));
+      │                      ━━━━━━━━━━━━━━━━━━
+      │
+      ╰ help: move the set-returning function into a `lateral` `from` item
+    error: set-returning functions are not allowed in `xmlroot`
+      ╭▸ 
+    5 │ select xmlroot(unnest(array['<a/>'::xml]), version '1.0');
+      │                ━━━━━━━━━━━━━━━━━━━━━━━━━━
+      │
+      ╰ help: move the set-returning function into a `lateral` `from` item
+    ");
+}

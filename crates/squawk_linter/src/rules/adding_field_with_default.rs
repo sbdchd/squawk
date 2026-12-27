@@ -5,6 +5,7 @@ use rustc_hash::FxHashSet;
 use squawk_syntax::ast;
 use squawk_syntax::ast::AstNode;
 
+use crate::transactions::TablesCreatedInTransaction;
 use crate::{Linter, Rule, Version, Violation};
 
 static NON_VOLATILE_FUNCS: LazyLock<FxHashSet<&'static str>> = LazyLock::new(|| {
@@ -96,9 +97,18 @@ pub(crate) fn adding_field_with_default(ctx: &mut Linter, file: &ast::SourceFile
         "adding a `serial` column rewrites the table under an `access exclusive` lock";
     let serial_note = "`serial` columns have an implicit `nextval()` default, which is volatile";
     let help = "add the column as nullable, backfill existing rows, and add a trigger to update the column on write instead";
-    // TODO: use match_ast! like in #api_walkthrough
+    let mut tables_created = TablesCreatedInTransaction::new(ctx.settings.assume_in_transaction);
     for stmt in file.stmts() {
+        tables_created.update(&stmt);
         if let ast::Stmt::AlterTable(alter_table) = stmt {
+            if let Some(table_name) = alter_table
+                .table_relation_name()
+                .and_then(|relation| relation.table_name_ref())
+                .and_then(|table| table.path_ref())
+                && tables_created.contains(&table_name)
+            {
+                continue;
+            }
             for action in alter_table.actions() {
                 if let ast::AlterTableAction::AddColumn(add_column) = action {
                     if let Some(ty) = add_column.ty()
@@ -490,6 +500,35 @@ alter table t add column a int default 1;
             sql,
             LinterSettings {
                 pg_version: "11".parse().expect("Invalid PostgreSQL version"),
+                ..Default::default()
+            },
+            Rule::AddingFieldWithDefault,
+        );
+    }
+
+    #[test]
+    fn table_created_in_transaction_ok() {
+        let sql = "
+begin;
+create table t (id bigint);
+alter table t add column created_at timestamptz default clock_timestamp();
+alter table t add column s serial;
+alter table t add column g bigint generated always as (id + 1) stored;
+commit;
+";
+        lint_ok(sql, Rule::AddingFieldWithDefault);
+    }
+
+    #[test]
+    fn table_created_in_assume_transaction_ok() {
+        let sql = "
+create table t (id bigint);
+alter table t add column created_at timestamptz default clock_timestamp();
+";
+        lint_ok_with(
+            sql,
+            LinterSettings {
+                assume_in_transaction: true,
                 ..Default::default()
             },
             Rule::AddingFieldWithDefault,

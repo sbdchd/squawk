@@ -543,3 +543,56 @@ drop user mapping if exists for nonexistent_role server sv;
 drop user mapping if exists for nonexistent_role server nosv;
 "), @"no diagnostics");
 }
+
+#[test]
+fn revoke_dependent_privileges() {
+    assert_snapshot!(check("
+create role a;
+create role b;
+create table t (x int);
+grant select on t to a with grant option;
+set role a;
+grant select on t to b;
+reset role;
+revoke select on t from a;
+
+revoke insert on t from a;
+revoke select on t from a cascade;
+grant select on t to a with grant option;
+revoke select on t from a;
+"), @"
+    error: cannot revoke the privilege from `a` because it was passed on
+      ╭▸ 
+    9 │ revoke select on t from a;
+      │                         ━
+      │
+      ├ note: `a` granted the privilege to `b`
+      ╰ help: use `cascade` to revoke the dependent privileges too
+    ");
+}
+
+#[test]
+fn array_type_privileges() {
+    assert_snapshot!(check("
+create type c as (
+  x int
+);
+grant usage on type _c to public;
+revoke usage on type _c from public;
+
+grant usage on type c to public;
+"), @"
+    error: cannot set privileges of array type `c[]`
+      ╭▸ 
+    5 │ grant usage on type _c to public;
+      │                     ━━
+      │
+      ╰ note: set the privileges of type `c` instead
+    error: cannot set privileges of array type `c[]`
+      ╭▸ 
+    6 │ revoke usage on type _c from public;
+      │                      ━━
+      │
+      ╰ note: set the privileges of type `c` instead
+    ");
+}

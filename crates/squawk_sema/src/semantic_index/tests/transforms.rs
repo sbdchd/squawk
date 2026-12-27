@@ -84,3 +84,43 @@ drop transform for t language plpython3u;
        ╰╴                   ━
     ");
 }
+
+#[test]
+fn function_transform_missing() {
+    assert_snapshot!(check("
+create function f(int) returns int
+  language sql
+  transform for type int
+  as 'select 1';
+create function g(int) returns int
+  transform for type int,
+  for type text
+  language sql
+  as 'select 1';
+
+create language plpython3u;
+create function from_int(internal) returns internal
+  language sql
+  return null;
+create transform for int language plpython3u (
+  from sql with function from_int(internal)
+);
+create function h(int) returns int
+  language plpython3u
+  transform for type int
+  as 'return 1';
+"), @"
+    error: cannot find transform for type `int4` and language `sql`
+      ╭▸ 
+    4 │   transform for type int
+      ╰╴                     ━━━
+    error: cannot find transform for type `int4` and language `sql`
+      ╭▸ 
+    7 │   transform for type int,
+      ╰╴                     ━━━
+    error: cannot find transform for type `text` and language `sql`
+      ╭▸ 
+    8 │   for type text
+      ╰╴           ━━━━
+    ");
+}

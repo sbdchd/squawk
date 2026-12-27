@@ -483,3 +483,167 @@ select * from t x join (u x cross join u y) on true;
       ╰╴                          ━
     ");
 }
+
+#[test]
+fn join_using_missing_equality() {
+    assert_snapshot!(check("
+create table t (
+  a int,
+  j json,
+  p point
+);
+create table u (
+  a text,
+  j json,
+  p point
+);
+create table v (a bigint);
+
+select * from t join u using (a);
+select * from t join u using (j);
+select * from t join u using (p);
+select * from t natural join u;
+select * from t join u on t.a = u.a;
+
+select * from t join v using (a);
+select * from t natural join v;
+"), @"
+    error: cannot find operator `int4 = text`
+       ╭▸ 
+    14 │ select * from t join u using (a);
+       │                               ━
+       │
+       ╰ help: consider adding explicit type casts
+    error: cannot find operator `json = json`
+       ╭▸ 
+    15 │ select * from t join u using (j);
+       │                               ━
+       │
+       ╰ help: consider adding explicit type casts
+    error: cannot find operator `point = point`
+       ╭▸ 
+    16 │ select * from t join u using (p);
+       │                               ━
+       │
+       ╰ help: consider adding explicit type casts
+    error: cannot find operator `int4 = text`
+       ╭▸ 
+    17 │ select * from t natural join u;
+       │                 ━━━━━━━
+       │
+       ╰ help: consider adding explicit type casts
+    error: cannot find operator `json = json`
+       ╭▸ 
+    17 │ select * from t natural join u;
+       │                 ━━━━━━━
+       │
+       ╰ help: consider adding explicit type casts
+    error: cannot find operator `point = point`
+       ╭▸ 
+    17 │ select * from t natural join u;
+       │                 ━━━━━━━
+       │
+       ╰ help: consider adding explicit type casts
+    error: cannot find operator `int4 = text`
+       ╭▸ 
+    18 │ select * from t join u on t.a = u.a;
+       │                               ━
+       │
+       ╰ help: consider adding explicit type casts
+    ");
+}
+
+#[test]
+fn join_using_common_type() {
+    assert_snapshot!(check(r#"
+create table t (
+  a text,
+  b int,
+  c varchar(3)
+);
+create table u (
+  a "char",
+  b bigint,
+  c text
+);
+
+select * from t join u using (a);
+select * from t natural join u;
+
+select * from t join u using (b, c);
+"#), @"
+    error: mismatched types in `using`
+       ╭▸ 
+    13 │ select * from t join u using (a);
+       │                               ━
+       │
+       ╰ note: expected `text`, found `char`
+    error: mismatched types in `using`
+       ╭▸ 
+    14 │ select * from t natural join u;
+       │                 ━━━━━━━
+       │
+       ╰ note: expected `text`, found `char`
+    ");
+}
+
+#[test]
+fn full_join_condition() {
+    assert_snapshot!(check("
+create table t (
+  a int,
+  b text
+);
+
+select * from t full join t u on t.a < u.a;
+
+select * from t full join t u on t.a = 1;
+
+select * from t full join t u on t.a = u.a or t.b = u.b;
+
+select * from t full join t u on t.a = u.a and t.b < u.b;
+
+select * from t full join t u on true;
+
+select * from t full join t u on (t.a + 1 = u.a);
+
+select * from t full join t u on t.a = t.a;
+
+select * from t full join t u on t.a = u.a + t.a;
+
+select * from t full join t u on u.a = t.a and t.a = t.a;
+
+select * from (t full join t u on t.a = u.a) full join t v on t.a + u.a = v.a;
+"), @"
+    error: `full join` condition cannot be implemented
+      ╭▸ 
+    7 │ select * from t full join t u on t.a < u.a;
+      │                                  ━━━━━━━━━
+      │
+      ╰ help: join on an `=` between the two sides that can be hashed or merged, like `on t.a = u.a`
+    error: `full join` condition cannot be implemented
+      ╭▸ 
+    9 │ select * from t full join t u on t.a = 1;
+      │                                  ━━━━━━━
+      │
+      ╰ help: join on an `=` between the two sides that can be hashed or merged, like `on t.a = u.a`
+    error: `full join` condition cannot be implemented
+       ╭▸ 
+    11 │ select * from t full join t u on t.a = u.a or t.b = u.b;
+       │                                  ━━━━━━━━━━━━━━━━━━━━━━
+       │
+       ╰ help: join on an `=` between the two sides that can be hashed or merged, like `on t.a = u.a`
+    error: `full join` condition cannot be implemented
+       ╭▸ 
+    19 │ select * from t full join t u on t.a = t.a;
+       │                                  ━━━━━━━━━
+       │
+       ╰ help: join on an `=` between the two sides that can be hashed or merged, like `on t.a = u.a`
+    error: `full join` condition cannot be implemented
+       ╭▸ 
+    21 │ select * from t full join t u on t.a = u.a + t.a;
+       │                                  ━━━━━━━━━━━━━━━
+       │
+       ╰ help: join on an `=` between the two sides that can be hashed or merged, like `on t.a = u.a`
+    ");
+}

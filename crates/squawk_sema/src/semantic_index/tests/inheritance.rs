@@ -418,15 +418,13 @@ select f(more) from more;
     21 │ select f(other) from other;
        │          ━━━━━
        │
-       ├ note: expected `base`, found `other`
-       ╰ help: consider adding explicit type casts
+       ╰ note: expected `base`, found `other`
     error: mismatched types for argument `$1` of `f`
        ╭▸ 
     22 │ select f(null::other);
        │          ━━━━━━━━━━━
        │
-       ├ note: expected `base`, found `other`
-       ╰ help: consider adding explicit type casts
+       ╰ note: expected `base`, found `other`
     error: cannot cast type `derived[]` to type `base[]`
        ╭▸ 
     23 │ select x::base[] from (select array[derived] as x from derived) s;
@@ -440,15 +438,13 @@ select f(more) from more;
     27 │ select f(derived) from derived;
        │          ━━━━━━━
        │
-       ├ note: expected `base`, found `derived`
-       ╰ help: consider adding explicit type casts
+       ╰ note: expected `base`, found `derived`
     error: mismatched types for argument `$1` of `f`
        ╭▸ 
     28 │ select f(more) from more;
        │          ━━━━
        │
-       ├ note: expected `base`, found `more`
-       ╰ help: consider adding explicit type casts
+       ╰ note: expected `base`, found `more`
     ");
 }
 
@@ -484,5 +480,30 @@ create table pc
        ╭▸ 
     11 │   partition of ft default;
        ╰╴               ━━
+    ");
+}
+
+#[test]
+fn add_identity_column_with_children() {
+    assert_snapshot!(check("
+create table t (a int);
+create table u () inherits (t);
+alter table t add b int generated always as identity;
+
+alter table u add c int generated always as identity;
+create table p (a int) partition by list (a);
+create table p1
+  partition of p
+  for values in (1);
+alter table p add b int generated always as identity;
+create table v (a int);
+create table w () inherits (v);
+drop table w;
+alter table v add b int generated always as identity;
+"), @"
+    error: cannot add an identity column to table `t` because it has inheritance children
+      ╭▸ 
+    4 │ alter table t add b int generated always as identity;
+      ╰╴                        ━━━━━━━━━━━━━━━━━━━━━━━━━━━━
     ");
 }

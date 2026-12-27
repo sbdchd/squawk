@@ -175,7 +175,7 @@ impl TypeIndex {
     pub(crate) fn set_base(&mut self, id: TypeId, base: ColumnType) {
         let ty = self.local_mut(id);
         ty.base = base.ty;
-        ty.typmod = base.typmod;
+        ty.modifier = base.modifier;
         ty.collation = base.collation;
     }
 
@@ -200,6 +200,10 @@ impl TypeIndex {
 
     pub(crate) fn set_delimiter(&mut self, id: TypeId, delimiter: char) {
         self.local_mut(id).delimiter = delimiter;
+    }
+
+    pub(crate) fn set_accepts_modifier(&mut self, id: TypeId, accepts_modifier: bool) {
+        self.local_mut(id).accepts_modifier = accepts_modifier;
     }
 
     pub(crate) fn set_subscript(

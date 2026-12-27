@@ -376,9 +376,7 @@ drop operator === (int, int);
     error: cannot find function `f(int4)`
       ╭▸ 
     2 │ create table t (a int check (f(a) > 0));
-      │                              ━
-      │
-      ╰ help: consider adding explicit type casts
+      ╰╴                             ━
     error: cannot drop function `to_text` because other objects depend on it
        ╭▸ 
     12 │ drop function to_text;
@@ -965,9 +963,7 @@ select to_text(null);
     error: cannot find function `f(unknown)`
        ╭▸ 
     11 │ select f(null);
-       │        ━
-       │
-       ╰ help: consider adding explicit type casts
+       ╰╴       ━
     error: cannot find column `a`
        ╭▸ 
     12 │ select a from t;
@@ -1187,9 +1183,7 @@ select t_out(null);
     error: cannot find function `t_out(unknown)`
        ╭▸ 
     13 │ select t_out(null);
-       │        ━━━━━
-       │
-       ╰ help: consider adding explicit type casts
+       ╰╴       ━━━━━
     ");
 }
 
@@ -1281,9 +1275,7 @@ select s(1);
     error: cannot find function `s(int4)`
       ╭▸ 
     6 │ select s(1);
-      │        ━
-      │
-      ╰ help: consider adding explicit type casts
+      ╰╴       ━
     ");
 }
 
@@ -1994,5 +1986,606 @@ drop table u;
        ╭╴
     29 │ drop table u cascade;
        ╰╴             +++++++
+    ");
+}
+
+#[test]
+fn drop_operator_added_to_family() {
+    assert_snapshot!(check("
+create function lt(int, int) returns bool
+  language sql
+  immutable
+  return true;
+create operator <<< (
+  leftarg = int,
+  rightarg = int,
+  function = lt
+);
+create operator family fam
+  using btree;
+alter operator family fam using btree add operator 1 <<< (int, int);
+drop operator <<< (int, int);
+create operator <<< (
+  leftarg = int,
+  rightarg = int,
+  function = lt
+);
+create operator class oc
+  for type int
+  using btree as
+    operator 1 <<<,
+    operator 2 <=,
+    operator 3 =,
+    operator 4 >=,
+    operator 5 >,
+    function 1 btint4cmp(int, int);
+drop operator <<< (int, int);
+"), @"
+    error: cannot drop operator `<<<` because other objects depend on it
+       ╭▸ 
+    29 │ drop operator <<< (int, int);
+       │               ━━━
+       ╰╴
+    help: use `cascade` to drop the dependent objects too
+       ╭╴
+    29 │ drop operator <<< (int, int) cascade;
+       ╰╴                             +++++++
+    ");
+}
+
+#[test]
+fn drop_type_stored_expression_dependents() {
+    assert_snapshot!(check("
+create domain d as int;
+create table t (a text default (1::d)::text);
+drop domain d;
+create domain e as int;
+create table u (
+  a int,
+  b int generated always as ((a::e)::int) stored
+);
+drop domain e;
+
+drop domain d cascade;
+insert into t default values;
+"), @"
+    error: cannot drop type `d` because other objects depend on it
+      ╭▸ 
+    4 │ drop domain d;
+      │             ━
+      ╰╴
+    help: use `cascade` to drop the dependent objects too
+      ╭╴
+    4 │ drop domain d cascade;
+      ╰╴              +++++++
+    error: cannot drop type `e` because other objects depend on it
+       ╭▸ 
+    10 │ drop domain e;
+       │             ━
+       ╰╴
+    help: use `cascade` to drop the dependent objects too
+       ╭╴
+    10 │ drop domain e cascade;
+       ╰╴              +++++++
+    ");
+}
+
+#[test]
+fn drop_function_stored_expression_dependents() {
+    assert_snapshot!(check("
+create function f(int) returns int
+  language sql
+  immutable
+  return $1;
+create domain y as int default f(1);
+drop function f(int);
+create function g(int) returns int
+  language sql
+  immutable
+  return $1;
+create domain z as int;
+alter domain z set default g(1);
+drop function g(int);
+
+alter domain z drop default;
+drop function g(int);
+drop function f(int) cascade;
+create table t (a y);
+"), @"
+    error: cannot drop function `f` because other objects depend on it
+      ╭▸ 
+    7 │ drop function f(int);
+      │               ━
+      ╰╴
+    help: use `cascade` to drop the dependent objects too
+      ╭╴
+    7 │ drop function f(int) cascade;
+      ╰╴                     +++++++
+    error: cannot drop function `g` because other objects depend on it
+       ╭▸ 
+    14 │ drop function g(int);
+       │               ━
+       ╰╴
+    help: use `cascade` to drop the dependent objects too
+       ╭╴
+    14 │ drop function g(int) cascade;
+       ╰╴                     +++++++
+    ");
+}
+
+#[test]
+fn drop_collation_dependents() {
+    assert_snapshot!(check(r#"
+create collation co from "C";
+create table t (a text collate co);
+drop collation co;
+
+create collation unused from "C";
+drop collation unused;
+drop collation co cascade;
+"#), @"
+    error: cannot drop collation `co` because other objects depend on it
+      ╭▸ 
+    4 │ drop collation co;
+      │                ━━
+      ╰╴
+    help: use `cascade` to drop the dependent objects too
+      ╭╴
+    4 │ drop collation co cascade;
+      ╰╴                  +++++++
+    ");
+}
+
+#[test]
+fn drop_operator_class_dependents() {
+    assert_snapshot!(check("
+create operator class oc
+  for type int
+  using btree as
+    operator 1 <,
+    operator 2 <=,
+    operator 3 =,
+    operator 4 >=,
+    operator 5 >,
+    function 1 btint4cmp(int, int);
+create table t (a int);
+create index i on t (a oc);
+drop operator class oc using btree;
+
+drop index i;
+drop operator class oc using btree;
+"), @"
+    error: cannot drop operator class `oc` because other objects depend on it
+       ╭▸ 
+    13 │ drop operator class oc using btree;
+       │                     ━━
+       ╰╴
+    help: use `cascade` to drop the dependent objects too
+       ╭╴
+    13 │ drop operator class oc using btree cascade;
+       ╰╴                                   +++++++
+    ");
+}
+
+#[test]
+fn drop_server_dependents() {
+    assert_snapshot!(check("
+create foreign data wrapper w;
+create server s foreign data wrapper w;
+create foreign table t (a int) server s;
+drop server s;
+
+drop foreign table t;
+drop server s;
+"), @"
+    error: cannot drop server `s` because other objects depend on it
+      ╭▸ 
+    5 │ drop server s;
+      │             ━
+      ╰╴
+    help: use `cascade` to drop the dependent objects too
+      ╭╴
+    5 │ drop server s cascade;
+      ╰╴              +++++++
+    ");
+}
+
+#[test]
+fn drop_text_search_dependents() {
+    assert_snapshot!(check("
+create text search dictionary d (
+  template = simple
+);
+create text search configuration c (
+  copy = simple
+);
+alter text search configuration c alter mapping for word with d;
+drop text search dictionary d;
+
+drop text search configuration c;
+drop text search dictionary d;
+"), @"
+    error: cannot drop text search dictionary `d` because other objects depend on it
+      ╭▸ 
+    9 │ drop text search dictionary d;
+      │                             ━
+      ╰╴
+    help: use `cascade` to drop the dependent objects too
+      ╭╴
+    9 │ drop text search dictionary d cascade;
+      ╰╴                              +++++++
+    ");
+}
+
+#[test]
+fn drop_column_publication() {
+    assert_snapshot!(check("
+create table t (
+  a int,
+  b int
+);
+create publication p for table t (a);
+alter table t drop a;
+
+alter table t drop b;
+"), @"
+    error: cannot drop column `t.a` because other objects depend on it
+      ╭▸ 
+    7 │ alter table t drop a;
+      │                    ━
+      │
+      ├ note: publication `p` depends on column `a`
+      ╰ help: use `drop column ... cascade` to drop the dependent objects too
+    ");
+}
+
+#[test]
+fn drop_builtin_type() {
+    assert_snapshot!(check("
+drop type box;
+drop type pg_catalog.int4 cascade;
+
+create type t as (
+  a int
+);
+drop type t;
+"), @"
+    error: cannot drop built-in type `box`
+      ╭▸ 
+    2 │ drop type box;
+      ╰╴          ━━━
+    error: cannot drop built-in type `int4`
+      ╭▸ 
+    3 │ drop type pg_catalog.int4 cascade;
+      ╰╴          ━━━━━━━━━━━━━━━
+    ");
+}
+
+#[test]
+fn drop_array_type() {
+    assert_snapshot!(check("
+create type e as enum (
+  'a'
+);
+drop type _e;
+drop type _e cascade;
+create table t (a int);
+drop type _t;
+
+drop type e;
+"), @"
+    error: cannot drop array type `e[]`
+      ╭▸ 
+    5 │ drop type _e;
+      │           ━━
+      │
+      ╰ note: it is dropped together with type `e`
+    error: cannot drop array type `e[]`
+      ╭▸ 
+    6 │ drop type _e cascade;
+      │           ━━
+      │
+      ╰ note: it is dropped together with type `e`
+    error: cannot drop array type `t[]`
+      ╭▸ 
+    8 │ drop type _t;
+      │           ━━
+      │
+      ╰ note: it is dropped together with type `t`
+    ");
+}
+
+#[test]
+fn drop_referenced_partition() {
+    assert_snapshot!(check("
+create table t (a int primary key) partition by list (a);
+create table t1
+  partition of t default;
+create table u (b int references t);
+drop table t1;
+
+alter table t detach partition t1;
+drop table t1;
+"), @"
+    error: cannot drop table `t1` because other objects depend on it
+      ╭▸ 
+    6 │ drop table t1;
+      │            ━━
+      ╰╴
+    help: use `cascade` to drop the dependent objects too
+      ╭╴
+    6 │ drop table t1 cascade;
+      ╰╴              +++++++
+    ");
+}
+
+#[test]
+fn drop_attribute_dependents() {
+    assert_snapshot!(check("
+create type c as (
+  x int,
+  y int
+);
+create view v as
+  select (null::c).x as a;
+alter type c drop attribute x;
+
+alter type c drop attribute y;
+alter type c drop attribute x cascade;
+select * from v;
+"), @"
+    error: cannot drop attribute `c.x` because other objects depend on it
+      ╭▸ 
+    8 │ alter type c drop attribute x;
+      │                             ━
+      │
+      ├ note: view `v` depends on attribute `x`
+      ╰ help: use `drop attribute ... cascade` to drop the dependent objects too
+    error: cannot find relation `v`
+       ╭▸ 
+    12 │ select * from v;
+       ╰╴              ━
+    ");
+}
+
+#[test]
+fn drop_cast_function_cascade() {
+    assert_snapshot!(check("
+create type e as enum (
+  'a'
+);
+create function h(e) returns int
+  language sql
+  immutable
+  return 1;
+create cast (e as int) with function h(e) as assignment;
+create view v as
+  select 'a'::e::int as a;
+drop function h(e);
+drop cast (e as int);
+drop function h(e) cascade;
+select a from v;
+"), @"
+    error: cannot drop function `h` because other objects depend on it
+       ╭▸ 
+    12 │ drop function h(e);
+       │               ━
+       ╰╴
+    help: use `cascade` to drop the dependent objects too
+       ╭╴
+    12 │ drop function h(e) cascade;
+       ╰╴                   +++++++
+    error: cannot drop cast from `e` to `int4` because other objects depend on it
+       ╭▸ 
+    13 │ drop cast (e as int);
+       │           ━━━━━━━━━━
+       │
+       ╰ help: use `cascade` to drop the dependent objects too
+    error: cannot find relation `v`
+       ╭▸ 
+    15 │ select a from v;
+       ╰╴              ━
+    ");
+}
+
+#[test]
+fn drop_foreign_key_referencing_column() {
+    assert_snapshot!(check("
+create table b (
+  id int,
+  k int,
+  primary key (id, k)
+);
+
+create table a (
+  id int primary key,
+  x int,
+  y int
+);
+alter table a
+  add constraint a_x_fkey
+    foreign key (x, y) references b (id, k) on delete set null (y);
+alter table a drop column y;
+alter table a drop constraint a_x_fkey;
+
+create table c (
+  id int primary key,
+  x int,
+  constraint c_x_fkey foreign key (x) references c (id)
+);
+alter table c drop column x;
+alter table c drop constraint c_x_fkey;
+
+create table d (
+  id int primary key,
+  x int references d (id) on delete set null
+);
+alter table d drop column id;
+"), @"
+    error: cannot find constraint `a_x_fkey`
+       ╭▸ 
+    17 │ alter table a drop constraint a_x_fkey;
+       ╰╴                              ━━━━━━━━
+    error: cannot find constraint `c_x_fkey`
+       ╭▸ 
+    25 │ alter table c drop constraint c_x_fkey;
+       ╰╴                              ━━━━━━━━
+    error: cannot drop column `d.id` because other objects depend on it
+       ╭▸ 
+    31 │ alter table d drop column id;
+       │                           ━━
+       │
+       ├ note: constraint `d_x_fkey` depends on column `id`
+       ╰ help: use `drop column ... cascade` to drop the dependent objects too
+    ");
+}
+
+#[test]
+fn drop_column_referenced_by_generated_column() {
+    assert_snapshot!(check("
+create table t (
+  a int,
+  b int generated always as (a * 2) stored
+);
+alter table t drop column a;
+
+create table u (
+  a int,
+  b int generated always as (a * 2) virtual
+);
+alter table u drop column a;
+
+create table w (
+  a int,
+  b int generated always as (a * 2) stored
+);
+alter table w drop column b, drop column a;
+"), @"
+    error: cannot drop column `t.a` because other objects depend on it
+      ╭▸ 
+    6 │ alter table t drop column a;
+      │                           ━
+      │
+      ├ note: generated column `b` depends on column `a`
+      ╰ help: use `drop column ... cascade` to drop the dependent objects too
+    error: cannot drop column `u.a` because other objects depend on it
+       ╭▸ 
+    12 │ alter table u drop column a;
+       │                           ━
+       │
+       ├ note: generated column `b` depends on column `a`
+       ╰ help: use `drop column ... cascade` to drop the dependent objects too
+    ");
+}
+
+#[test]
+fn drop_column_referenced_by_exclusion_expression() {
+    assert_snapshot!(check("
+create table t (
+  a int,
+  b int,
+  exclude using btree (b with =) where (a > 0)
+);
+alter table t drop column a;
+
+create table u (
+  a int,
+  b int,
+  exclude using btree ((a + b) with =)
+);
+alter table u drop column a;
+
+create table v (
+  a int,
+  b int,
+  exclude using btree (b with =) where (a > 0)
+);
+alter table v drop column b;
+alter table v drop constraint v_b_excl;
+
+create table w (
+  a int,
+  b int,
+  exclude using btree (b with =) where (b > 0)
+);
+alter table w drop column b;
+alter table w drop constraint w_b_excl;
+
+create table x (
+  a int,
+  b int,
+  exclude using btree (b with =) include (a)
+);
+alter table x drop column a;
+alter table x drop constraint x_b_excl;
+
+create table y (
+  a int,
+  b int,
+  exclude using btree (b with =) where (a > 0)
+);
+alter table y drop column a cascade;
+alter table y drop constraint y_b_excl;
+"), @"
+    error: cannot drop column `t.a` because other objects depend on it
+      ╭▸ 
+    7 │ alter table t drop column a;
+      │                           ━
+      │
+      ├ note: constraint `t_b_excl` depends on column `a`
+      ╰ help: use `drop column ... cascade` to drop the dependent objects too
+    error: cannot drop column `u.a` because other objects depend on it
+       ╭▸ 
+    14 │ alter table u drop column a;
+       │                           ━
+       │
+       ├ note: constraint `u_expr_excl` depends on column `a`
+       ╰ help: use `drop column ... cascade` to drop the dependent objects too
+    error: cannot find constraint `v_b_excl`
+       ╭▸ 
+    22 │ alter table v drop constraint v_b_excl;
+       ╰╴                              ━━━━━━━━
+    error: cannot find constraint `w_b_excl`
+       ╭▸ 
+    30 │ alter table w drop constraint w_b_excl;
+       ╰╴                              ━━━━━━━━
+    error: cannot find constraint `x_b_excl`
+       ╭▸ 
+    38 │ alter table x drop constraint x_b_excl;
+       ╰╴                              ━━━━━━━━
+    error: cannot find constraint `y_b_excl`
+       ╭▸ 
+    46 │ alter table y drop constraint y_b_excl;
+       ╰╴                              ━━━━━━━━
+    ");
+}
+
+#[test]
+fn drop_column_drops_not_null_constraint() {
+    assert_snapshot!(check("
+create table t (
+  a int,
+  b int,
+  constraint nn not null a
+);
+alter table t drop column a;
+alter table t drop constraint nn;
+
+create table u (
+  a int not null,
+  b int
+);
+alter table u drop column a;
+alter table u add column a int;
+alter table u drop constraint u_a_not_null;
+"), @"
+    error: cannot find constraint `nn`
+      ╭▸ 
+    8 │ alter table t drop constraint nn;
+      ╰╴                              ━━
+    error: cannot find constraint `u_a_not_null`
+       ╭▸ 
+    16 │ alter table u drop constraint u_a_not_null;
+       ╰╴                              ━━━━━━━━━━━━
     ");
 }

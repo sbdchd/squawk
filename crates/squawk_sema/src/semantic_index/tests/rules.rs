@@ -31,6 +31,10 @@ create rule r3 as on delete to t do instead delete from log where a = old.a;
       ╭▸ 
     7 │     insert into log values (new.a, old.zz);
       ╰╴                                       ━━
+    error: rules with `where` conditions can only have `select`, `insert`, `update`, or `delete` actions
+       ╭▸ 
+    11 │     notify c;
+       ╰╴    ━━━━━━━━━
     ");
 }
 
@@ -287,7 +291,16 @@ create view v as
 create rule rr as on update
   to v
   do instead update v set a = new.a;
-update v set a = 2;"), @"no diagnostics");
+update v set a = 2;"), @"
+    error: infinite recursion in rules on `t`
+      ╭▸ 
+    6 │ insert into t values (1);
+      ╰╴            ━
+    error: infinite recursion in rules on `v`
+       ╭▸ 
+    12 │ update v set a = 2;
+       ╰╴       ━
+    ");
 }
 
 #[test]
@@ -327,5 +340,421 @@ create rule r2 as on update to v do also insert into log values (old.*, 1);
       ╭▸ 
     6 │ create rule r2 as on update to v do also insert into log values (old.*, 1);
       ╰╴                                                                        ━
+    ");
+}
+
+#[test]
+fn conditional_rule_action() {
+    assert_snapshot!(check("
+create table t (
+  a int,
+  b int
+);
+create rule r as on update
+  to t
+    where new.a > 1
+  do instead notify x;
+create rule s as on update
+  to t
+    where new.a > 1
+  do also (
+    select 1;
+    notify y
+  );
+
+create rule q as on update
+  to t
+  do instead notify x;
+create rule w as on update
+  to t
+    where new.a > 1
+  do also select 1;
+"), @"
+    error: rules with `where` conditions can only have `select`, `insert`, `update`, or `delete` actions
+      ╭▸ 
+    9 │   do instead notify x;
+      ╰╴             ━━━━━━━━━
+    error: rules with `where` conditions can only have `select`, `insert`, `update`, or `delete` actions
+       ╭▸ 
+    15 │     notify y
+       ╰╴    ━━━━━━━━
+    ");
+}
+
+#[test]
+fn rule_old_new_in_with() {
+    assert_snapshot!(check("
+create table t (
+  a int,
+  b int
+);
+create table u (a int);
+create rule r as on update
+  to t
+  do instead with x as (
+    select old.a
+  )
+  insert into u
+  select a from x;
+create rule s as on insert
+  to t
+  do also with x as (
+    select new.a
+  )
+  insert into u
+  select a from x;
+
+create rule q as on update
+  to t
+  do instead with x as (
+    select 1 as a
+  )
+  insert into u
+  select old.a from x;
+"), @"
+    error: cannot refer to `old` within a `with` query
+       ╭▸ 
+    10 │     select old.a
+       ╰╴           ━━━
+    error: cannot refer to `new` within a `with` query
+       ╭▸ 
+    17 │     select new.a
+       ╰╴           ━━━
+    ");
+}
+
+#[test]
+fn rule_old_new_in_set_operation() {
+    assert_snapshot!(check("
+create table t (
+  a int,
+  b int
+);
+create table u (a int);
+create rule r as on update
+  to t
+  do instead select new.a union select 1;
+create rule s as on update
+  to t
+  do instead insert into u select new.a union select 1;
+
+create rule q as on update
+  to t
+  do instead select 1 union select 2;
+create rule w as on update
+  to t
+  do instead select new.a;
+"), @"
+    error: set operation members in rule actions cannot refer to `new`
+      ╭▸ 
+    9 │   do instead select new.a union select 1;
+      ╰╴                    ━━━
+    error: set operation members in rule actions cannot refer to `new`
+       ╭▸ 
+    12 │   do instead insert into u select new.a union select 1;
+       ╰╴                                  ━━━
+    ");
+}
+
+#[test]
+fn rule_returning_list_types() {
+    assert_snapshot!(check("
+create table t (
+  a int,
+  b text
+);
+create view v as
+  select * from t;
+create rule r as on insert
+  to v
+  do instead insert into t values (new.a, new.b) returning b, a;
+create rule r2 as on update
+  to v
+  do instead update t set a = new.a returning a;
+create rule r3 as on delete
+  to v
+  do instead delete from t where a = old.a returning a, b, a;
+
+create view w as
+  select * from t;
+create rule r4 as on insert
+  to w
+  do instead insert into t values (new.a, new.b) returning a, b;
+"), @"
+    error: `returning` entry 1 does not match the type of column `a`
+       ╭▸ 
+    10 │   do instead insert into t values (new.a, new.b) returning b, a;
+       │                                                  ━━━━━━━━━━━━━━
+       │
+       ╰ note: expected `int4`, found `text`
+    error: rule `returning` list has too few entries
+       ╭▸ 
+    13 │   do instead update t set a = new.a returning a;
+       │                                     ━━━━━━━━━━━
+       │
+       ╰ note: the relation has 2 columns, but `returning` lists 1
+    error: rule `returning` list has too many entries
+       ╭▸ 
+    16 │   do instead delete from t where a = old.a returning a, b, a;
+       │                                            ━━━━━━━━━━━━━━━━━
+       │
+       ╰ note: the relation has 2 columns, but `returning` lists 3
+    ");
+}
+
+#[test]
+fn rule_returning_support() {
+    assert_snapshot!(check("
+create table t (
+  a int,
+  b int
+);
+create table u (
+  a int,
+  b int
+);
+create rule r as on update
+  to t
+  do instead nothing;
+update t set a = 1 returning a;
+create rule s as on delete
+  to t
+  do instead delete from u where a = old.a;
+delete from t returning a;
+
+update t set a = 1;
+create rule q as on insert
+  to t
+  do instead insert into u values (new.a, new.b) returning *;
+insert into t values (1, 2) returning a;
+create rule w as on insert
+  to u
+  do also notify x;
+insert into u values (1, 2) returning a;
+"), @"
+    error: cannot use `update returning` on `t` because a `do instead` rule rewrites it without `returning`
+       ╭▸ 
+    13 │ update t set a = 1 returning a;
+       │        ━
+       │
+       ╰ help: add a `returning` clause to the `do instead` rule
+    error: cannot use `delete returning` on `t` because a `do instead` rule rewrites it without `returning`
+       ╭▸ 
+    17 │ delete from t returning a;
+       │             ━
+       │
+       ╰ help: add a `returning` clause to the `do instead` rule
+    ");
+}
+
+#[test]
+fn rule_data_modifying_with() {
+    assert_snapshot!(check("
+create table log (a int);
+create table t1 (a int);
+create rule r as on insert
+  to t1
+  do instead nothing;
+with q as (
+  insert into t1 values (1)
+)
+select 1;
+create table t2 (a int);
+create rule s as on delete
+  to t2
+  do also delete from log;
+with q as (
+  delete from t2
+)
+select 1;
+create table t3 (a int);
+create rule c as on update
+  to t3
+    where old.a > 0
+  do instead update log set a = 1;
+with q as (
+  update t3 set a = 1
+)
+select 1;
+create table t4 (a int);
+create rule m as on insert
+  to t4
+  do instead (
+    insert into log values (1);
+    insert into log values (2)
+  );
+with q as (
+  insert into t4 values (1)
+)
+select 1;
+
+create table t5 (a int);
+create rule i as on insert
+  to t5
+  do instead insert into log values (new.a);
+with q as (
+  insert into t5 values (1)
+)
+select 1;
+"), @"
+    error: cannot use this statement in `with` because rule `r` rewrites it
+      ╭▸ 
+    8 │   insert into t1 values (1)
+      │               ━━
+      │
+      ╰ note: `do instead nothing` rules are not supported for data-modifying statements in `with`
+    error: cannot use this statement in `with` because rule `s` rewrites it
+       ╭▸ 
+    16 │   delete from t2
+       │               ━━
+       │
+       ╰ note: `do also` rules are not supported for data-modifying statements in `with`
+    error: cannot use this statement in `with` because rule `c` rewrites it
+       ╭▸ 
+    25 │   update t3 set a = 1
+       │          ━━
+       │
+       ╰ note: conditional `do instead` rules are not supported for data-modifying statements in `with`
+    error: cannot use this statement in `with` because rule `m` rewrites it
+       ╭▸ 
+    36 │   insert into t4 values (1)
+       │               ━━
+       │
+       ╰ note: multi-statement `do instead` rules are not supported for data-modifying statements in `with`
+    ");
+}
+
+#[test]
+fn rule_with_multiple_queries() {
+    assert_snapshot!(check("
+create table log (a int);
+create table t (
+  a int,
+  b int
+);
+create rule r as on insert
+  to t
+  do also insert into log values (new.a);
+with w as (
+  select 1 as a
+)
+insert into t
+select a, a from w;
+
+insert into t values (1, 1);
+create table u (a int);
+create rule s as on insert
+  to u
+  do instead insert into log values (new.a);
+with w as (
+  select 1 as a
+)
+insert into u
+select a from w;
+"), @"
+    error: cannot use `with` here because rules on `t` rewrite this statement into multiple statements
+       ╭▸ 
+    10 │ ┏ with w as (
+    11 │ ┃   select 1 as a
+    12 │ ┃ )
+       ╰╴┗━┛
+    ");
+}
+
+#[test]
+fn rule_with_name_conflict() {
+    assert_snapshot!(check("
+create table t (
+  a int,
+  b int
+);
+create table u (a int);
+create rule r as on update
+  to t
+  do also with w as (
+    select 1
+  )
+  insert into u
+  values (1);
+with w as (
+  select 1
+)
+update t
+set a = 1;
+
+update t set a = 1;
+"), @"
+    error: `with` query `w` is also defined in an action of rule `r`
+       ╭▸ 
+    14 │ with w as (
+       │      ━
+       │
+       ╰ help: rename the `with` query
+    ");
+}
+
+#[test]
+fn rule_new_multiple_assignment() {
+    assert_snapshot!(check("
+create table t (
+  a int,
+  b int
+);
+create table u (a int);
+create rule r as on update
+  to t
+  do also insert into u values (new.a);
+update t set (a, b) = (select 1, 2);
+
+update t set (a, b) = (1, 2);
+update t set a = 1, b = 2;
+update t set (b) = (select 2);
+"), @"
+    error: rule `r` reads `new.a`, which this multiple assignment sets
+       ╭▸ 
+    10 │ update t set (a, b) = (select 1, 2);
+       │               ━
+       │
+       ├ note: `new` in `on update` rules cannot reference columns assigned from a multi-column subquery
+       ╰ help: assign the column separately
+    ");
+}
+
+#[test]
+fn rule_infinite_recursion() {
+    assert_snapshot!(check("
+create table t (
+  a int,
+  b int
+);
+create rule r as on insert
+  to t
+  do also insert into t values (1);
+insert into t values (1);
+create table x (a int);
+create table y (a int);
+create rule rx as on delete
+  to x
+  do also delete from y;
+create rule ry as on delete
+  to y
+  do also delete from x;
+delete from x;
+
+create table u (a int);
+create table log (a int);
+create rule ru as on insert
+  to u
+  do also insert into log values (new.a);
+insert into u values (1);
+"), @"
+    error: infinite recursion in rules on `t`
+      ╭▸ 
+    9 │ insert into t values (1);
+      ╰╴            ━
+    error: infinite recursion in rules on `x`
+       ╭▸ 
+    18 │ delete from x;
+       ╰╴            ━
     ");
 }

@@ -419,3 +419,64 @@ update t set (a, b) = (1, 2, 3);
        ╰╴                      ━━━━━━━━━
     ");
 }
+
+#[test]
+fn set_multiple_columns_from_subquery_type_mismatch() {
+    assert_snapshot!(check("
+create table t (
+  a int,
+  b text,
+  c bool
+);
+
+update t set (a, b) = (select 1, true);
+update t set (a, b) = (select '1', 'x');
+update t set (a, c) = (select now(), 1);
+
+update t set (a, b) = (select 1.5, 1);
+update t set (a, b) = (select 1, 'x' union all select 2, 'y');
+"), @"
+    error: mismatched types for column `a`
+      ╭▸ 
+    9 │ update t set (a, b) = (select '1', 'x');
+      │                               ━━━
+      │
+      ╰ note: expected `int4`, found `text`
+    help: cast the expression to the column's type
+      ╭╴
+    9 │ update t set (a, b) = (select '1'::int4, 'x');
+      ╰╴                                 ++++++
+    error: mismatched types for column `a`
+       ╭▸ 
+    10 │ update t set (a, c) = (select now(), 1);
+       │                               ━━━━━
+       │
+       ╰ note: expected `int4`, found `timestamptz`
+    error: mismatched types for column `c`
+       ╭▸ 
+    10 │ update t set (a, c) = (select now(), 1);
+       │                                      ━
+       │
+       ╰ note: expected `bool`, found `int4`
+    help: cast the expression to the column's type
+       ╭╴
+    10 │ update t set (a, c) = (select now(), 1::bool);
+       ╰╴                                      ++++++
+    ");
+}
+
+#[test]
+fn star_assignment_target() {
+    assert_snapshot!(check("
+create type c as (
+  x int
+);
+create table t (a c);
+update t set a.* = row(1);
+"), @"
+    error: row expansion with `.*` is not allowed here
+      ╭▸ 
+    6 │ update t set a.* = row(1);
+      ╰╴              ━━
+    ");
+}

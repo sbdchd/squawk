@@ -5,16 +5,24 @@ use super::check;
 #[test]
 fn foreign_table() {
     assert_snapshot!(check("
-create foreign data wrapper w;
+create function h() returns fdw_handler
+  language c
+  as 'h';
+create foreign data wrapper w handler h;
 create server s foreign data wrapper w;
 create table p (a int);
-create foreign table t (b int, like p) inherits (p) server s;
+create foreign table t (
+  b int,
+  like p
+)
+  inherits (p)
+  server s;
 select a, b, nope from t;
 "), @"
     error: cannot find column `nope`
-      ╭▸ 
-    6 │ select a, b, nope from t;
-      ╰╴             ━━━━
+       ╭▸ 
+    14 │ select a, b, nope from t;
+       ╰╴             ━━━━
     ");
 }
 
@@ -329,7 +337,10 @@ select a from t;
 #[test]
 fn alter_foreign_table() {
     assert_snapshot!(check("
-create foreign data wrapper w;
+create function h() returns fdw_handler
+  language c
+  as 'h';
+create foreign data wrapper w handler h;
 create server s foreign data wrapper w;
 create foreign table ft (a int) server s;
 create table t (a int);
@@ -340,27 +351,30 @@ alter foreign table ft drop column a;
 select a from ft;
 alter foreign table ft owner to nope;
 alter foreign table t owner to nope2;
-alter foreign table if exists nope options (add x 'y');
+alter foreign table if exists nope
+  options (
+    add x 'y'
+  );
 "), @"
     error: cannot find constraint `c`
-      ╭▸ 
-    8 │ alter foreign table ft drop constraint c;
-      ╰╴                                       ━
+       ╭▸ 
+    11 │ alter foreign table ft drop constraint c;
+       ╰╴                                       ━
     error: cannot find column `a`
        ╭▸ 
-    10 │ select a from ft;
+    13 │ select a from ft;
        ╰╴       ━
     error: cannot find role `nope`
        ╭▸ 
-    11 │ alter foreign table ft owner to nope;
+    14 │ alter foreign table ft owner to nope;
        ╰╴                                ━━━━
     error: `t` is not a foreign table
        ╭▸ 
-    12 │ alter foreign table t owner to nope2;
+    15 │ alter foreign table t owner to nope2;
        ╰╴                    ━
     error: cannot find role `nope2`
        ╭▸ 
-    12 │ alter foreign table t owner to nope2;
+    15 │ alter foreign table t owner to nope2;
        ╰╴                               ━━━━━
     ");
 }
@@ -385,7 +399,10 @@ create index i on ft (a);
 #[test]
 fn alter_foreign_table_columns() {
     assert_snapshot!(check("
-create foreign data wrapper w;
+create function h() returns fdw_handler
+  language c
+  as 'h';
+create foreign data wrapper w handler h;
 create server s foreign data wrapper w;
 create foreign table ft (a int) server s;
 alter foreign table ft add column b text, alter column a type bigint;
@@ -459,5 +476,127 @@ alter table t alter column c type integer;
        ╭╴
     15 │ alter table t alter column c type integer using c::int4;
        ╰╴                                          +++++++++++++
+    ");
+}
+
+#[test]
+fn foreign_table_without_handler() {
+    assert_snapshot!(check("
+create foreign data wrapper w;
+create server s foreign data wrapper w;
+create foreign table t (a int) server s;
+select * from t;
+insert into t values (1);
+alter foreign data wrapper w rename to x;
+update t set a = 2;
+
+create view v as
+  select * from t;
+create index i on t (a);
+create function h() returns fdw_handler
+  language c
+  as 'h';
+alter foreign data wrapper x handler h;
+select * from t;
+"), @"
+    error: cannot use foreign table `t` because foreign-data wrapper `w` has no handler
+      ╭▸ 
+    5 │ select * from t;
+      │               ━
+      │
+      ╰ help: add one with `alter foreign data wrapper ... handler`
+    error: cannot use foreign table `t` because foreign-data wrapper `w` has no handler
+      ╭▸ 
+    6 │ insert into t values (1);
+      │             ━
+      │
+      ╰ help: add one with `alter foreign data wrapper ... handler`
+    error: cannot use foreign table `t` because foreign-data wrapper `x` has no handler
+      ╭▸ 
+    8 │ update t set a = 2;
+      │        ━
+      │
+      ╰ help: add one with `alter foreign data wrapper ... handler`
+    error: cannot create index on foreign table `t`
+       ╭▸ 
+    12 │ create index i on t (a);
+       ╰╴                  ━
+    ");
+}
+
+#[test]
+fn user_mapping_state() {
+    assert_snapshot!(check("
+create foreign data wrapper w;
+create server s foreign data wrapper w;
+drop user mapping for public server s;
+create user mapping for public server s;
+create user mapping for public server s;
+alter user mapping for current_user
+  server s
+  options (
+    add a '1'
+  );
+alter server s rename to t;
+create role r;
+alter user mapping for r
+  server t
+  options (
+    add a '1'
+  );
+
+create user mapping if not exists for public server t;
+drop user mapping if exists for current_user server t;
+create user mapping for current_user server t;
+drop user mapping for user server t;
+drop user mapping for public server t;
+"), @"
+    error: user mapping for `public` does not exist for server `s`
+      ╭▸ 
+    4 │ drop user mapping for public server s;
+      ╰╴                      ━━━━━━
+    error: user mapping for `public` already exists for server `s`
+      ╭▸ 
+    6 │ create user mapping for public server s;
+      ╰╴                        ━━━━━━
+    error: user mapping for `r` does not exist for server `t`
+       ╭▸ 
+    14 │ alter user mapping for r
+       ╰╴                       ━
+    ");
+}
+
+#[test]
+fn user_mapping_rollback() {
+    assert_snapshot!(check("
+create role r;
+create role r2;
+create foreign data wrapper w;
+create server s foreign data wrapper w;
+create user mapping for r server s;
+
+begin;
+drop user mapping for r server s;
+rollback;
+
+begin;
+create user mapping for r2 server s;
+rollback;
+
+alter user mapping for r
+  server s
+  options (
+    add user 'x'
+  );
+alter user mapping for r2
+  server s
+  options (
+    add user 'x'
+  );
+"), @"
+    error: user mapping for `r2` does not exist for server `s`
+       ╭▸ 
+    21 │ alter user mapping for r2
+       ╰╴                       ━━
     ");
 }

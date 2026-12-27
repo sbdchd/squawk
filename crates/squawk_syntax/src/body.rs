@@ -19,11 +19,11 @@ pub struct Body<T: BodyLanguage> {
 pub trait BodyLanguage: AstNode {
     const LANGUAGE: &'static str;
 
-    type Context: Copy + fmt::Debug + Eq;
+    type Context: Clone + fmt::Debug + Eq;
 
     fn parse_text(text: &str) -> (GreenNode, Vec<SyntaxError>);
 
-    fn validate(root: &SyntaxNode, context: Self::Context, acc: &mut Vec<SyntaxError>);
+    fn validate(root: &SyntaxNode, context: &Self::Context, acc: &mut Vec<SyntaxError>);
 
     fn is_language(language: Option<ast::LanguageName>) -> bool {
         language.is_some_and(|language| language.name == Self::LANGUAGE)
@@ -76,9 +76,12 @@ impl<T: BodyLanguage> Body<T> {
         body
     }
 
-    pub(crate) fn from_options(options: &ast::FuncOptionList, context: T::Context) -> Option<Self> {
+    pub(crate) fn from_options(
+        options: &ast::FuncOptionList,
+        context: impl FnOnce() -> T::Context,
+    ) -> Option<Self> {
         let body = Self::literal_from_options(options)?;
-        Some(Self::parse(body.decoded_value()?, context))
+        Some(Self::parse(body.decoded_value()?, context()))
     }
 
     pub fn to_parse(&self) -> Parse<T> {
@@ -107,7 +110,7 @@ impl<T: BodyLanguage> Body<T> {
 
     pub fn errors(&self) -> Vec<SyntaxError> {
         let mut validation_errors = vec![];
-        T::validate(&self.syntax(), self.context, &mut validation_errors);
+        T::validate(&self.syntax(), &self.context, &mut validation_errors);
 
         let mut errors = self.errors.clone();
         errors.extend(validation_errors.into_iter().map(|error| {

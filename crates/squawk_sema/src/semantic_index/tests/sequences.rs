@@ -767,3 +767,45 @@ create sequence q3 owned by m.a;
        ╰╴                            ━
     ");
 }
+
+#[test]
+fn sequence_whole_row() {
+    assert_snapshot!(check("
+create sequence s;
+select s from s;
+
+select s.last_value, s.* from s;
+"), @"
+    error: sequence `s` does not have a row type
+      ╭▸ 
+    3 │ select s from s;
+      ╰╴       ━
+    ");
+}
+
+#[test]
+fn currval_before_nextval() {
+    assert_snapshot!(check("
+create sequence s;
+select currval('s');
+
+select nextval('s');
+select currval('s');
+create table t (
+  id serial,
+  a int
+);
+insert into t (a) values (1);
+select currval('t_id_seq');
+create sequence u;
+create view v as
+  select currval('u');
+"), @"
+    error: `currval` of sequence `s` is not yet defined in this session
+      ╭▸ 
+    3 │ select currval('s');
+      │        ━━━━━━━━━━━━
+      │
+      ╰ help: call `nextval` on the sequence first
+    ");
+}

@@ -257,7 +257,22 @@ create operator class payload_ops
 select null::custom_payload group by 1;
 
 select array[null::custom_payload] group by 1;
-"), @"no diagnostics");
+"), @"
+    error: `group by` cannot be implemented for these types
+       ╭▸ 
+    37 │ select null::custom_payload group by 1;
+       │                                      ━
+       │
+       ├ note: grouping needs every key to be sortable or every key to be hashable
+       ╰ note: `custom_payload` can neither be sorted nor hashed
+    error: `group by` cannot be implemented for these types
+       ╭▸ 
+    39 │ select array[null::custom_payload] group by 1;
+       │                                             ━
+       │
+       ├ note: grouping needs every key to be sortable or every key to be hashable
+       ╰ note: `custom_payload[]` can neither be sorted nor hashed
+    ");
 }
 
 #[test]
@@ -470,7 +485,7 @@ select (b, b) from t order by 1;
     22 │ select count(*) over (partition by a) from t;
        │                                    ━
        │
-       ╰ note: type `json` has no equality operator
+       ╰ note: type `json` has no ordering operator
     error: cannot order by type `json`
        ╭▸ 
     23 │ select count(*) over (order by a) from t;
@@ -513,5 +528,44 @@ select (b, b) from t order by 1;
        │                             ━
        │
        ╰ note: type `json` has no ordering operator
+    ");
+}
+
+#[test]
+fn group_by_mixed_sort_and_hash_types() {
+    assert_snapshot!(check("
+create table t (
+  a money,
+  b xid,
+  c int
+);
+
+select count(*) from t group by a, b;
+
+select count(*) from t group by a, c;
+
+select count(*) from t group by b, c;
+"), @"
+    error: `group by` cannot be implemented for these types
+      ╭▸ 
+    8 │ select count(*) from t group by a, b;
+      │                                 ━━━━
+      │
+      ├ note: grouping needs every key to be sortable or every key to be hashable
+      ╰ note: `xid` cannot be sorted and `money` cannot be hashed
+    ");
+}
+
+#[test]
+fn grouping_placement() {
+    assert_snapshot!(check("
+create table t (a int);
+select a from t where grouping(a) = 0;
+select grouping(a) from t group by a having grouping(a) = 0;
+"), @"
+    error: `grouping` is not allowed in `where`
+      ╭▸ 
+    3 │ select a from t where grouping(a) = 0;
+      ╰╴                      ━━━━━━━━━━━
     ");
 }

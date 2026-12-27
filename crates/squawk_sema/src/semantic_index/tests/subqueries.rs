@@ -236,3 +236,81 @@ select c.c from cast((select * from u) as int);
 select c.c from cast((select * from u union select 1) as int);
 "), @"no diagnostics");
 }
+
+#[test]
+fn quantified_parenthesized_subquery() {
+    assert_snapshot!(check("
+create table t (a int);
+
+select * from t where a = any((select 1));
+
+select * from t where a = any((select array[1]));
+"), @"
+    error: cannot find operator `int4 = int4[]`
+      ╭▸ 
+    6 │ select * from t where a = any((select array[1]));
+      │                         ━
+      │
+      ╰ help: consider adding explicit type casts
+    ");
+}
+
+#[test]
+fn quantified_anyarray_value() {
+    assert_snapshot!(check("
+select * from pg_stats where 'x' = any(most_common_vals);
+
+create function f(a anyelement, b anyarray) returns bool
+  language sql
+  as 'select a = any (b)';
+"), @"
+    error: mismatched types for argument of `any`
+      ╭▸ 
+    2 │ select * from pg_stats where 'x' = any(most_common_vals);
+      │                                        ━━━━━━━━━━━━━━━━
+      │
+      ╰ note: expected an array, found `anyarray`
+    ");
+}
+
+#[test]
+fn subquery_whole_row_reference() {
+    assert_snapshot!(check("
+select s + 1 from (select 1 as a) s;
+
+select (s).a + 1, row_to_json(s), s = s, s is null, s::text
+from (select 1 as a) s;
+
+select count(s), array_agg(s) from (select 1 as a) s;
+
+select s from (select 1 as a) s order by s;
+"), @"
+    error: cannot find operator `record + int4`
+      ╭▸ 
+    2 │ select s + 1 from (select 1 as a) s;
+      │          ━
+      │
+      ╰ help: consider adding explicit type casts
+    ");
+}
+
+#[test]
+fn row_subquery_field_types() {
+    assert_snapshot!(check("
+create table t (
+  a int,
+  b text
+);
+
+select * from t where (a, b) in (select a, a from t);
+
+select * from t where (a, b) in (select a, b from t);
+"), @"
+    error: cannot find operator `text = int4`
+      ╭▸ 
+    7 │ select * from t where (a, b) in (select a, a from t);
+      │                                 ━━━━━━━━━━━━━━━━━━━━
+      │
+      ╰ help: consider adding explicit type casts
+    ");
+}

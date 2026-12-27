@@ -385,3 +385,83 @@ select count(*) over (order by a range '1' preceding) from t;
        ╰╴                                           ━━━━━━━
     ");
 }
+
+#[test]
+fn partition_by_hash_only_type() {
+    assert_snapshot!(check("
+create table t (a xid);
+select row_number() over (partition by a) from t;
+"), @"
+    error: cannot partition by type `xid`
+      ╭▸ 
+    3 │ select row_number() over (partition by a) from t;
+      │                                        ━
+      │
+      ╰ note: type `xid` has no ordering operator
+    ");
+}
+
+#[test]
+fn null_treatment_on_non_window_functions() {
+    assert_snapshot!(check("
+select sum(1) ignore nulls over ();
+select abs(1) ignore nulls;
+select lag(1) ignore nulls over ();
+"), @"
+    error: aggregate `sum` does not accept `ignore nulls`
+      ╭▸ 
+    2 │ select sum(1) ignore nulls over ();
+      ╰╴              ━━━━━━━━━━━━
+    error: `abs` does not accept `ignore nulls`
+      ╭▸ 
+    3 │ select abs(1) ignore nulls;
+      │               ━━━━━━━━━━━━
+      │
+      ╰ note: only window functions accept `respect nulls` and `ignore nulls`
+    ");
+}
+
+#[test]
+fn ordered_set_aggregate_over() {
+    assert_snapshot!(check("
+select percentile_cont(0.5) within group (order by 1) over ();
+"), @"
+    error: ordered-set aggregate `percentile_cont` cannot be used as a window function
+      ╭▸ 
+    2 │ select percentile_cont(0.5) within group (order by 1) over ();
+      ╰╴                                                      ━━━━━━━
+    ");
+}
+
+#[test]
+fn window_function_within_group() {
+    assert_snapshot!(check("
+select lead(1) within group (order by 1) over ();
+"), @"
+    error: window function `lead` does not accept `within group`
+      ╭▸ 
+    2 │ select lead(1) within group (order by 1) over ();
+      ╰╴               ━━━━━━━━━━━━━━━━━━━━━━━━━
+    ");
+}
+
+#[test]
+fn aggregate_window_modify() {
+    assert_snapshot!(check("
+create aggregate a(int) (
+  sfunc = int4pl,
+  stype = int,
+  finalfunc = int4abs,
+  finalfunc_modify = read_write
+);
+select a(1) over ();
+select a(1);
+"), @"
+    error: aggregate `a` cannot be used as a window function
+      ╭▸ 
+    8 │ select a(1) over ();
+      │             ━━━━━━━
+      │
+      ╰ note: its final function modifies the aggregate state (`finalfunc_modify = read_write`)
+    ");
+}

@@ -216,8 +216,8 @@ select t.a from t;
 #[test]
 fn drop_column_from_builtin_table() {
     assert_snapshot!(check("
-alter table pg_class drop column relname;
-select relname from pg_class;
+alter table information_schema.sql_features drop column feature_name;
+select feature_name from information_schema.sql_features;
 "), @"no diagnostics");
 }
 
@@ -545,21 +545,24 @@ truncate p;
 fn lock() {
     assert_snapshot!(check("
 create table t (a int);
-create view v as select 1 a;
+create view v as
+  select 1 a;
 create sequence s;
+begin;
 lock t;
 lock table only t, v in access exclusive mode nowait;
 lock nope;
 lock s;
+commit;
 "), @"
     error: cannot find relation `nope`
       ╭▸ 
-    7 │ lock nope;
+    9 │ lock nope;
       ╰╴     ━━━━
     error: `s` is not a table or view
-      ╭▸ 
-    8 │ lock s;
-      ╰╴     ━
+       ╭▸ 
+    10 │ lock s;
+       ╰╴     ━
     ");
 }
 
@@ -877,8 +880,7 @@ select f(a) from t;
     4 │ select f(a) from t;
       │          ━
       │
-      ├ note: expected `text`, found `int4`
-      ╰ help: consider adding explicit type casts
+      ╰ note: expected `text`, found `int4`
     ");
 }
 
@@ -1227,8 +1229,7 @@ select othlen(persons) from persons;
     17 │ select othlen(persons) from persons;
        │               ━━━━━━━
        │
-       ├ note: expected `other_type`, found `persons`
-       ╰ help: consider adding explicit type casts
+       ╰ note: expected `other_type`, found `persons`
     ");
 }
 
@@ -1357,5 +1358,719 @@ truncate p5;
        ╭╴
     45 │ truncate p5 cascade;
        ╰╴            +++++++
+    ");
+}
+
+#[test]
+fn generated_column_type_mismatch() {
+    assert_snapshot!(check("
+create table g1 (
+  a int,
+  b int generated always as (a > 1) stored
+);
+create table g2 (
+  a int,
+  b int generated always as (a > 1) virtual
+);
+create table g3 (
+  a int,
+  b int generated always as ('1'::text) stored
+);
+create table g4 (
+  a int,
+  b bool generated always as ('x') stored
+);
+
+create table g5 (
+  a int,
+  b bigint generated always as (a * 2) stored
+);
+create table g6 (
+  a int,
+  b text generated always as (a > 1) stored
+);
+create table g7 (
+  a int,
+  b varchar(3) generated always as ('toolong') stored
+);
+"), @"
+    error: mismatched types for generation expression of column `b`
+      ╭▸ 
+    4 │   b int generated always as (a > 1) stored
+      │                              ━━━━━
+      │
+      ╰ note: expected `int4`, found `bool`
+    help: cast the expression to the column's type
+      ╭╴
+    4 │   b int generated always as ((a > 1)::int4) stored
+      ╰╴                             +     +++++++
+    error: mismatched types for generation expression of column `b`
+      ╭▸ 
+    8 │   b int generated always as (a > 1) virtual
+      │                              ━━━━━
+      │
+      ╰ note: expected `int4`, found `bool`
+    help: cast the expression to the column's type
+      ╭╴
+    8 │   b int generated always as ((a > 1)::int4) virtual
+      ╰╴                             +     +++++++
+    error: mismatched types for generation expression of column `b`
+       ╭▸ 
+    12 │   b int generated always as ('1'::text) stored
+       │                              ━━━━━━━━━
+       │
+       ╰ note: expected `int4`, found `text`
+    help: cast the expression to the column's type
+       ╭╴
+    12 │   b int generated always as ('1'::text::int4) stored
+       ╰╴                                      ++++++
+    error: invalid input value `x` for type `bool`
+       ╭▸ 
+    16 │   b bool generated always as ('x') stored
+       │                               ━━━
+       │
+       ╰ note: expected one of `true`, `false`, `yes`, `no`, `on`, `off`, `1`, or `0`
+    ");
+}
+
+#[test]
+fn alter_type_dependent_expressions() {
+    assert_snapshot!(check("
+create table t (
+  a int check (a > 0),
+  b int
+);
+alter table t alter a type text;
+
+create table i (
+  a int,
+  b int
+);
+create index i_expr on i ((a + 1));
+alter table i alter a type text;
+
+create table p (a int);
+create index p_pred on p (a) where a > 0;
+alter table p alter a type text;
+
+create table j (a int unique);
+alter table j alter a type json using a::text::json;
+
+create table h (a int);
+create index h_hash
+  on h using hash (a);
+alter table h alter a type point using point(a, a);
+
+create table o (a text);
+create index o_pattern on o (a text_pattern_ops);
+alter table o alter a type int using a::int;
+
+create table s (
+  a int,
+  b int
+);
+create statistics s_expr on (a + 1) from s;
+alter table s alter a type text;
+
+create table m (
+  a int,
+  b int
+);
+create statistics m_cols (ndistinct) on a, b from m;
+alter table m alter a type json using a::text::json;
+
+create table r (a int check (a > 0));
+alter table r rename a to c;
+alter table r alter c type text;
+
+create table ok1 (a int check (a > 0));
+alter table ok1 alter a type bigint;
+
+create table ok2 (
+  a int,
+  b int
+);
+create index ok2_idx on ok2 (a int4_ops);
+alter table ok2 alter a type text;
+
+create table ok3 (a text);
+create index ok3_idx on ok3 (a text_pattern_ops);
+alter table ok3 alter a type varchar;
+
+create table ok4 (a int check (a > 0));
+alter table ok4 drop constraint ok4_a_check;
+alter table ok4 alter a type text;
+
+create table ok6 (
+  p point,
+  exclude using gist (p with ~=)
+);
+alter table ok6 alter p type box using box(p, p);
+
+create table ok5 (
+  a int,
+  b int
+);
+create index ok5_idx on ok5 ((a + 1));
+drop index ok5_idx;
+alter table ok5 alter a type text;
+"), @"
+    error: cannot change type of column `a` to `text`
+      ╭▸ 
+    6 │ alter table t alter a type text;
+      │                            ━━━━
+      │
+      ╰ note: check constraint `t_a_check` would need operator `text > int4`, which does not exist
+    error: cannot change type of column `a` to `text`
+       ╭▸ 
+    13 │ alter table i alter a type text;
+       │                            ━━━━
+       │
+       ╰ note: index `i_expr` would need operator `text + int4`, which does not exist
+    error: cannot change type of column `a` to `text`
+       ╭▸ 
+    17 │ alter table p alter a type text;
+       │                            ━━━━
+       │
+       ╰ note: index `p_pred` would need operator `text > int4`, which does not exist
+    error: cannot change type of column `a` to `json`
+       ╭▸ 
+    20 │ alter table j alter a type json using a::text::json;
+       │                            ━━━━
+       │
+       ╰ note: index `j_a_key` needs a default `btree` operator class, but type `json` has none
+    error: cannot change type of column `a` to `point`
+       ╭▸ 
+    25 │ alter table h alter a type point using point(a, a);
+       │                            ━━━━━
+       │
+       ╰ note: index `h_hash` needs a default `hash` operator class, but type `point` has none
+    error: cannot change type of column `a` to `int4`
+       ╭▸ 
+    29 │ alter table o alter a type int using a::int;
+       │                            ━━━
+       │
+       ╰ note: operator class `text_pattern_ops` of index `o_pattern` does not accept type `int4`
+    error: cannot change type of column `a` to `text`
+       ╭▸ 
+    36 │ alter table s alter a type text;
+       │                            ━━━━
+       │
+       ╰ note: statistics object `s_expr` would need operator `text + int4`, which does not exist
+    error: cannot change type of column `a` to `json`
+       ╭▸ 
+    43 │ alter table m alter a type json using a::text::json;
+       │                            ━━━━
+       │
+       ╰ note: statistics object `m_cols` needs a default `btree` operator class, but type `json` has none
+    error: cannot change type of column `c` to `text`
+       ╭▸ 
+    47 │ alter table r alter c type text;
+       │                            ━━━━
+       │
+       ╰ note: check constraint `r_a_check` would need operator `text > int4`, which does not exist
+    ");
+}
+
+#[test]
+fn temporary_table_logged_status() {
+    assert_snapshot!(check("
+create temp table t (a int);
+alter table t set unlogged;
+alter table t set logged;
+
+create table u (a int);
+alter table u set unlogged;
+"), @"
+    error: cannot change the logged status of temporary table `t`
+      ╭▸ 
+    3 │ alter table t set unlogged;
+      ╰╴              ━━━━━━━━━━━━
+    error: cannot change the logged status of temporary table `t`
+      ╭▸ 
+    4 │ alter table t set logged;
+      ╰╴              ━━━━━━━━━━
+    ");
+}
+
+#[test]
+fn generated_column_type_using() {
+    assert_snapshot!(check("
+create table t (
+  a int,
+  b int generated always as (a) stored,
+  c int generated always as (a) virtual
+);
+alter table t alter b type bigint using a;
+alter table t alter c type bigint using a;
+
+alter table t alter b type bigint;
+create table u (a int);
+alter table u alter a type bigint using a;
+"), @"
+    error: cannot use `using` when changing the type of generated column `b`
+      ╭▸ 
+    7 │ alter table t alter b type bigint using a;
+      ╰╴                                  ━━━━━━━
+    error: cannot use `using` when changing the type of generated column `c`
+      ╭▸ 
+    8 │ alter table t alter c type bigint using a;
+      ╰╴                                  ━━━━━━━
+    ");
+}
+
+#[test]
+fn drop_expression_virtual_column() {
+    assert_snapshot!(check("
+create table t (
+  a int,
+  b int generated always as (a) virtual,
+  c int generated always as (a) stored
+);
+alter table t alter b drop expression;
+
+alter table t alter c drop expression;
+"), @"
+    error: cannot drop the expression of virtual generated column `b`
+      ╭▸ 
+    7 │ alter table t alter b drop expression;
+      │                       ━━━━━━━━━━━━━━━
+      │
+      ╰ help: use `set expression` to change it, or drop the column
+    ");
+}
+
+#[test]
+fn alter_column_type_twice() {
+    assert_snapshot!(check("
+create table t (
+  a int,
+  b int
+);
+alter table t alter a type bigint, alter a type text;
+alter table t alter b type bigint, alter b type bigint;
+
+alter table t alter a type int, alter b type int;
+"), @"
+    error: cannot change the type of column `a` twice
+      ╭▸ 
+    6 │ alter table t alter a type bigint, alter a type text;
+      ╰╴                                         ━
+    error: cannot change the type of column `b` twice
+      ╭▸ 
+    7 │ alter table t alter b type bigint, alter b type bigint;
+      ╰╴                                         ━
+    ");
+}
+
+#[test]
+fn reset_option_value() {
+    assert_snapshot!(check("
+create table t (a int);
+create index i on t (a);
+create view v as
+  select 1;
+alter table t reset (fillfactor = 12);
+alter table t alter a reset (n_distinct = 1);
+alter index i reset (fillfactor = 12);
+alter view v reset (security_barrier = true);
+
+alter table t reset (fillfactor);
+"), @"
+    error: `reset` options cannot have values
+      ╭▸ 
+    6 │ alter table t reset (fillfactor = 12);
+      │                      ━━━━━━━━━━━━━━━
+      │
+      ╰ help: remove the value
+    error: `reset` options cannot have values
+      ╭▸ 
+    7 │ alter table t alter a reset (n_distinct = 1);
+      │                              ━━━━━━━━━━━━━━
+      │
+      ╰ help: remove the value
+    error: `reset` options cannot have values
+      ╭▸ 
+    8 │ alter index i reset (fillfactor = 12);
+      │                      ━━━━━━━━━━━━━━━
+      │
+      ╰ help: remove the value
+    error: `reset` options cannot have values
+      ╭▸ 
+    9 │ alter view v reset (security_barrier = true);
+      │                     ━━━━━━━━━━━━━━━━━━━━━━━
+      │
+      ╰ help: remove the value
+    ");
+}
+
+#[test]
+fn replica_identity_column_nullable() {
+    assert_snapshot!(check("
+create table t (
+  a int not null,
+  b int not null
+);
+create unique index i on t (a);
+alter table t replica identity using index i;
+alter table t alter a drop not null;
+
+alter table t alter b drop not null;
+alter table t replica identity default;
+alter table t alter a drop not null;
+"), @"
+    error: cannot drop `not null` from column `a` because replica identity index `i` uses it
+      ╭▸ 
+    8 │ alter table t alter a drop not null;
+      ╰╴                      ━━━━━━━━━━━━━
+    ");
+}
+
+#[test]
+fn replica_identity_rollback() {
+    assert_snapshot!(check("
+create table t (
+  a int not null,
+  b int not null
+);
+create unique index i on t (a);
+create unique index j on t (b);
+alter table t replica identity using index i;
+begin;
+alter table t replica identity using index j;
+rollback;
+alter table t alter a drop not null;
+
+begin;
+alter table t replica identity default;
+rollback;
+alter table t alter a drop not null;
+
+alter table t alter b drop not null;
+"), @"
+    error: cannot drop `not null` from column `a` because replica identity index `i` uses it
+       ╭▸ 
+    12 │ alter table t alter a drop not null;
+       ╰╴                      ━━━━━━━━━━━━━
+    error: cannot drop `not null` from column `a` because replica identity index `i` uses it
+       ╭▸ 
+    17 │ alter table t alter a drop not null;
+       ╰╴                      ━━━━━━━━━━━━━
+    ");
+}
+
+#[test]
+fn alter_column_type_used_by_trigger() {
+    assert_snapshot!(check("
+create table t (
+  a int,
+  b int
+);
+create trigger tr
+  before update of a
+  on t
+  for each row
+  execute function suppress_redundant_updates_trigger();
+alter table t alter a type bigint;
+create trigger tw
+  before update
+  on t
+  for each row
+  when (new.b > 0)
+  execute function suppress_redundant_updates_trigger();
+alter table t alter b type bigint;
+
+create table p (a int);
+create policy pp on p using (a > 0);
+alter table p alter a type bigint;
+create table f (a int);
+create function g() returns int
+  language sql
+  begin atomic
+    select a from f;
+  end;
+alter table f alter a type bigint;
+
+create table u (a int);
+create trigger tu
+  before update
+  on u
+  for each row
+  execute function suppress_redundant_updates_trigger();
+alter table u alter a type bigint;
+"), @"
+    error: cannot alter type of column `a` because other objects depend on it
+       ╭▸ 
+    11 │ alter table t alter a type bigint;
+       │                     ━
+       │
+       ╰ note: trigger `tr` depends on column `a`
+    error: cannot alter type of column `b` because other objects depend on it
+       ╭▸ 
+    18 │ alter table t alter b type bigint;
+       │                     ━
+       │
+       ╰ note: trigger `tw` depends on column `b`
+    error: cannot alter type of column `a` because other objects depend on it
+       ╭▸ 
+    22 │ alter table p alter a type bigint;
+       │                     ━
+       │
+       ╰ note: policy `pp` depends on column `a`
+    error: cannot alter type of column `a` because other objects depend on it
+       ╭▸ 
+    29 │ alter table f alter a type bigint;
+       │                     ━
+       │
+       ╰ note: function `g` depends on column `a`
+    ");
+}
+
+#[test]
+fn alter_column_type_rebuilds_exclusion_constraint() {
+    assert_snapshot!(check("
+create table t (
+  a int4range,
+  exclude using gist (a with &&)
+);
+alter table t alter a type int using lower(a);
+
+create table u (
+  a int4range,
+  exclude using gist (a with &&)
+);
+alter table u alter a type int8range using int8range(lower(a), upper(a));
+"), @"
+    error: cannot change type of column `a` to `int4`
+      ╭▸ 
+    6 │ alter table t alter a type int using lower(a);
+      │                            ━━━
+      │
+      ╰ note: exclusion constraint `t_a_excl` needs a default `gist` operator class, but type `int4` has none
+    ");
+}
+
+#[test]
+fn alter_table_row_type_used_by_column() {
+    assert_snapshot!(check("
+create table t (x int);
+create table u (a t);
+alter table t add z int default 1;
+alter table t add z serial;
+alter table t add z int generated always as identity;
+alter table t alter x type bigint;
+create table v (x int);
+create table w (a v[]);
+alter table v alter x type bigint;
+
+alter table t add y int;
+alter table t add y2 int default null;
+alter table t add y3 int default (null);
+
+create table p (x int) partition by list (x);
+create table q (a p);
+alter table p add z int default 1;
+"), @"
+    error: cannot alter table `t` because column `u.a` uses its row type
+      ╭▸ 
+    4 │ alter table t add z int default 1;
+      ╰╴              ━━━━━━━━━━━━━━━━━━━
+    error: cannot alter table `t` because column `u.a` uses its row type
+      ╭▸ 
+    5 │ alter table t add z serial;
+      ╰╴              ━━━━━━━━━━━━
+    error: cannot alter table `t` because column `u.a` uses its row type
+      ╭▸ 
+    6 │ alter table t add z int generated always as identity;
+      ╰╴              ━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━
+    error: cannot alter table `t` because column `u.a` uses its row type
+      ╭▸ 
+    7 │ alter table t alter x type bigint;
+      ╰╴              ━━━━━━━━━━━━━━━━━━━
+    error: cannot alter table `v` because column `w.a` uses its row type
+       ╭▸ 
+    10 │ alter table v alter x type bigint;
+       ╰╴              ━━━━━━━━━━━━━━━━━━━
+    ");
+}
+
+#[test]
+fn alter_table_row_type_used_by_expression() {
+    assert_snapshot!(check("
+create table t (a int);
+create table u (
+  x int,
+  check ((null::t).a is null)
+);
+alter table t alter a type int8;
+create table v (a int);
+create view w as
+  select null::v as r;
+alter table v add z int default 1;
+
+create table p (a int);
+create view q as
+  select a from p;
+alter table p add z int default 1;
+"), @"
+    error: cannot alter table `t` because constraint `u_check` uses its row type
+      ╭▸ 
+    7 │ alter table t alter a type int8;
+      ╰╴              ━━━━━━━━━━━━━━━━━
+    error: cannot alter table `v` because view `w` uses its row type
+       ╭▸ 
+    11 │ alter table v add z int default 1;
+       ╰╴              ━━━━━━━━━━━━━━━━━━━
+    ");
+}
+
+#[test]
+fn system_catalog_modification() {
+    assert_snapshot!(check("
+create index on pg_class (oid);
+alter table pg_class add column z int;
+create trigger t
+  before insert
+  on pg_class
+  for each row
+  execute function suppress_redundant_updates_trigger();
+create rule r as on insert
+  to pg_class
+  do nothing;
+create policy p on pg_class using (true);
+create statistics s on relname, relnamespace from pg_class;
+truncate pg_class;
+drop table pg_class;
+
+select relname from pg_class;
+comment on table pg_class is 'x';
+create index on information_schema.sql_features (feature_id);
+"), @"
+    error: cannot modify system catalog `pg_class`
+      ╭▸ 
+    2 │ create index on pg_class (oid);
+      ╰╴                ━━━━━━━━
+    error: cannot modify system catalog `pg_class`
+      ╭▸ 
+    3 │ alter table pg_class add column z int;
+      ╰╴            ━━━━━━━━
+    error: cannot modify system catalog `pg_class`
+      ╭▸ 
+    6 │   on pg_class
+      ╰╴  ━━━━━━━━━━━
+    error: cannot modify system catalog `pg_class`
+       ╭▸ 
+    10 │   to pg_class
+       ╰╴     ━━━━━━━━
+    error: cannot modify system catalog `pg_class`
+       ╭▸ 
+    12 │ create policy p on pg_class using (true);
+       ╰╴                ━━━━━━━━━━━
+    error: cannot modify system catalog `pg_class`
+       ╭▸ 
+    13 │ create statistics s on relname, relnamespace from pg_class;
+       ╰╴                                                  ━━━━━━━━
+    error: cannot modify system catalog `pg_class`
+       ╭▸ 
+    14 │ truncate pg_class;
+       ╰╴         ━━━━━━━━
+    error: cannot modify system catalog `pg_class`
+       ╭▸ 
+    15 │ drop table pg_class;
+       ╰╴           ━━━━━━━━
+    ");
+}
+
+#[test]
+fn create_relation_in_pg_catalog() {
+    assert_snapshot!(check("
+create table pg_catalog.t (a int);
+create view pg_catalog.v as
+  select 1;
+create sequence pg_catalog.s;
+create materialized view pg_catalog.m as
+  select 1;
+create type pg_catalog.c as (
+  a int
+);
+create table pg_catalog.u as
+  select 1;
+set search_path = pg_catalog;
+create table w (a int);
+reset search_path;
+
+create function pg_catalog.f() returns int
+  language sql
+  return 1;
+create domain pg_catalog.d as int;
+create type pg_catalog.e as enum (
+  'a'
+);
+create temp table x (a int);
+"), @"
+    error: cannot create `pg_catalog.t`
+      ╭▸ 
+    2 │ create table pg_catalog.t (a int);
+      ╰╴                        ━
+    error: cannot create `pg_catalog.v`
+      ╭▸ 
+    3 │ create view pg_catalog.v as
+      ╰╴                       ━
+    error: cannot create `pg_catalog.s`
+      ╭▸ 
+    5 │ create sequence pg_catalog.s;
+      ╰╴                           ━
+    error: cannot create `pg_catalog.m`
+      ╭▸ 
+    6 │ create materialized view pg_catalog.m as
+      ╰╴                                    ━
+    error: cannot create `pg_catalog.c`
+      ╭▸ 
+    8 │ create type pg_catalog.c as (
+      ╰╴                       ━
+    error: cannot create `pg_catalog.u`
+       ╭▸ 
+    11 │ create table pg_catalog.u as
+       ╰╴                        ━
+    error: cannot create `pg_catalog.w`
+       ╭▸ 
+    14 │ create table w (a int);
+       ╰╴             ━
+    ");
+}
+
+#[test]
+fn repack_column_list_without_analyze() {
+    assert_snapshot!(check("
+create table t (
+  a int,
+  b int
+);
+repack (verbose) t (a);
+repack t (a);
+repack (analyze false) t (a);
+
+repack (analyze) t (a);
+repack (analyze true, verbose) t (a);
+repack t;
+"), @"
+    error: a column list requires the `analyze` option
+      ╭▸ 
+    6 │ repack (verbose) t (a);
+      │                    ━━━
+      │
+      ╰ help: add `analyze` to the options, like `repack (analyze) t (a)`
+    error: a column list requires the `analyze` option
+      ╭▸ 
+    7 │ repack t (a);
+      │          ━━━
+      │
+      ╰ help: add `analyze` to the options, like `repack (analyze) t (a)`
+    error: a column list requires the `analyze` option
+      ╭▸ 
+    8 │ repack (analyze false) t (a);
+      │                          ━━━
+      │
+      ╰ help: add `analyze` to the options, like `repack (analyze) t (a)`
     ");
 }

@@ -1,11 +1,24 @@
 use squawk_syntax::ast::{self, AstNode};
 
+use crate::transactions::TablesCreatedInTransaction;
 use crate::{Linter, Rule, Violation};
 
 pub(crate) fn changing_column_type(ctx: &mut Linter, file: &ast::SourceFile) {
+    let mut tables_created = TablesCreatedInTransaction::new(ctx.settings.assume_in_transaction);
     for stmt in file.stmts() {
+        tables_created.update(&stmt);
         let (actions, is_foreign) = match stmt {
-            ast::Stmt::AlterTable(table) => (table.actions(), false),
+            ast::Stmt::AlterTable(table) => {
+                if let Some(table_name) = table
+                    .table_relation_name()
+                    .and_then(|relation| relation.table_name_ref())
+                    .and_then(|table| table.path_ref())
+                    && tables_created.contains(&table_name)
+                {
+                    continue;
+                }
+                (table.actions(), false)
+            }
             ast::Stmt::AlterForeignTable(table) => (table.actions(), true),
             ast::Stmt::AlterType(ty) => {
                 if let Some(ast::AlterTypeAction::AlterTypeAttributeActionList(list)) = ty.action()
@@ -51,8 +64,8 @@ pub(crate) fn changing_column_type(ctx: &mut Linter, file: &ast::SourceFile) {
 mod test {
     use insta::assert_snapshot;
 
-    use crate::Rule;
-    use crate::test_utils::lint_errors;
+    use crate::test_utils::{lint_errors, lint_ok, lint_ok_with};
+    use crate::{LinterSettings, Rule};
 
     #[test]
     fn err() {
@@ -99,5 +112,32 @@ alter foreign table t alter column c type text;
         2 │ alter foreign table t alter column c type text;
           ╰╴                                     ━━━━━━━━━
         ");
+    }
+
+    #[test]
+    fn table_created_in_transaction_ok() {
+        let sql = "
+begin;
+create table t (id bigint);
+alter table t alter column id type text;
+commit;
+";
+        lint_ok(sql, Rule::ChangingColumnType);
+    }
+
+    #[test]
+    fn table_created_in_assume_transaction_ok() {
+        let sql = "
+create table t (id bigint);
+alter table t alter column id type text;
+";
+        lint_ok_with(
+            sql,
+            LinterSettings {
+                assume_in_transaction: true,
+                ..Default::default()
+            },
+            Rule::ChangingColumnType,
+        );
     }
 }

@@ -43,7 +43,6 @@ pub(crate) enum CallMismatch {
     UnknownName { arg: usize },
     PositionalAndNamed { arg: usize },
     Missing(SmallVec<[MissingParam; 2]>),
-    NotVariadic { arg: usize },
     UnlabeledVariadic { arg: usize, fixable: bool },
     ArgType(ArgMismatch),
 }
@@ -134,9 +133,9 @@ impl CommonType {
                 self.all_unknown = false;
                 self.inputs.push(CommonInput { ty, range });
                 self.common = match self.common {
-                    Some(common) => match types.select_common_step(common, ty) {
+                    Some(common) => match types.common_type_step(common, ty) {
                         CommonTypeResult::Found(found) => Some(found),
-                        CommonTypeResult::Unknown => types.select_common_type(common, ty),
+                        CommonTypeResult::Unknown => types.find_common_type(common, ty),
                         CommonTypeResult::Mismatch => {
                             mismatch = Some(TypeMismatch {
                                 left: common,
@@ -224,10 +223,10 @@ pub(crate) enum Coercion {
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 enum CoercionPath {
-    Relabel,
+    Binary,
     Function,
-    ViaIo,
-    ArrayCoerce,
+    InOut,
+    Array,
     Missing,
     Unknown,
 }
@@ -255,6 +254,14 @@ enum Match {
     Polymorphic,
     UnknownLiteral,
     Uncertain,
+}
+
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub(crate) enum PseudoInput {
+    Accepted,
+    RejectsLiterals,
+    RejectsAll,
+    NoUnknownCast,
 }
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
@@ -299,9 +306,14 @@ pub(crate) struct BuiltinTypes {
     anyelement: Option<TypeId>,
     anycompatible: Option<TypeId>,
     text: Option<TypeId>,
+    record: Option<TypeId>,
 }
 
 impl BuiltinTypes {
+    pub(crate) fn record(self) -> Option<Ty> {
+        self.record.map(Ty::Type)
+    }
+
     pub(crate) fn new(index: &mut IndexData, pg_catalog: Name) -> BuiltinTypes {
         let mut find = |name: &str| {
             let name = index.names.intern(name);
@@ -311,6 +323,7 @@ impl BuiltinTypes {
             anyelement: find("anyelement"),
             anycompatible: find("anycompatible"),
             text: find("text"),
+            record: find("record"),
         }
     }
 }
@@ -353,6 +366,7 @@ pub(crate) struct TypeSystem<'a> {
     builtin_types: BuiltinTypes,
     dropped_casts: &'a FxHashSet<CastId>,
     inheritances: &'a InheritanceGraph,
+    polymorphic_body: bool,
 }
 
 impl<'a> TypeSystem<'a> {
@@ -362,6 +376,7 @@ impl<'a> TypeSystem<'a> {
         builtin_types: BuiltinTypes,
         dropped_casts: &'a FxHashSet<CastId>,
         inheritances: &'a InheritanceGraph,
+        polymorphic_body: bool,
     ) -> TypeSystem<'a> {
         TypeSystem {
             index,
@@ -369,10 +384,11 @@ impl<'a> TypeSystem<'a> {
             builtin_types,
             dropped_casts,
             inheritances,
+            polymorphic_body,
         }
     }
 
-    pub(crate) fn select(
+    pub(crate) fn resolve_function(
         &self,
         candidates: impl Iterator<Item = FunctionId>,
         args: &[CallArg],
@@ -469,7 +485,7 @@ impl<'a> TypeSystem<'a> {
         last_variadic && args.len() >= count
     }
 
-    pub(crate) fn select_operator(
+    pub(crate) fn resolve_operator(
         &self,
         candidates: impl Iterator<Item = (OperatorId, &'a Operator)>,
         left: Option<ArgType>,
@@ -692,9 +708,6 @@ impl<'a> TypeSystem<'a> {
                 }
             };
             let param = inputs[position];
-            if arg.variadic && param.mode != ParamMode::Variadic {
-                return Some(CallMismatch::NotVariadic { arg: i });
-            }
             if param.mode == ParamMode::Variadic && arg.name.is_some() && !arg.variadic {
                 let fixable = i + 1 == args.len()
                     && param.ty.is_some()
@@ -798,6 +811,41 @@ impl<'a> TypeSystem<'a> {
             return Some(element);
         }
         None
+    }
+
+    pub(crate) fn undetermined_anyarray(&self, function: &Function, args: &[CallArg]) -> bool {
+        let Some(bound) = self.bind_with_defaults(function, args) else {
+            return false;
+        };
+        let is_element_family = |ty: Ty| {
+            matches!(
+                self.pseudo(ty),
+                Some(
+                    Pseudo::AnyElement
+                        | Pseudo::AnyArray
+                        | Pseudo::AnyNonArray
+                        | Pseudo::AnyEnum
+                        | Pseudo::AnyRange
+                        | Pseudo::AnyMultirange
+                )
+            )
+        };
+        let has_anyarray_arg = bound.params.iter().zip(&bound.args).any(|(param, arg)| {
+            param.is_some_and(|param| self.pseudo(param) == Some(Pseudo::AnyArray))
+                && matches!(arg.ty, ArgType::Known(ty) if self.pseudo(ty) == Some(Pseudo::AnyArray))
+        });
+        if !has_anyarray_arg {
+            return false;
+        }
+        let polymorphic_args = bound
+            .params
+            .iter()
+            .filter(|param| param.is_some_and(is_element_family))
+            .count();
+        let ret_needs_element = function.ret.is_some_and(|ret| {
+            is_element_family(ret) && self.pseudo(ret) != Some(Pseudo::AnyArray)
+        });
+        polymorphic_args != 1 || ret_needs_element
     }
 
     pub(crate) fn polymorphic_constraint(
@@ -1243,7 +1291,7 @@ impl<'a> TypeSystem<'a> {
                 None => return None,
             };
             let param = inputs[position];
-            if arg.variadic && (param.mode != ParamMode::Variadic || assigned[position]) {
+            if arg.variadic && assigned[position] {
                 return None;
             }
             if param.mode == ParamMode::Variadic && arg.name.is_some() && !arg.variadic {
@@ -1304,12 +1352,59 @@ impl<'a> TypeSystem<'a> {
             return Coercion::Yes;
         }
         match self.coercion_path(source, target, context) {
-            CoercionPath::Relabel
+            CoercionPath::Binary
             | CoercionPath::Function
-            | CoercionPath::ViaIo
-            | CoercionPath::ArrayCoerce => Coercion::Yes,
+            | CoercionPath::InOut
+            | CoercionPath::Array => Coercion::Yes,
             CoercionPath::Missing => Coercion::No,
             CoercionPath::Unknown => Coercion::Unknown,
+        }
+    }
+
+    pub(crate) fn rejects_pseudo_value_cast(
+        &self,
+        source: Ty,
+        target: Ty,
+        context: CastContext,
+    ) -> bool {
+        let record = match self.pseudo(source) {
+            Some(Pseudo::AnyArray) => false,
+            Some(Pseudo::Record) => true,
+            Some(
+                Pseudo::Any
+                | Pseudo::AnyElement
+                | Pseudo::AnyNonArray
+                | Pseudo::AnyEnum
+                | Pseudo::AnyRange
+                | Pseudo::AnyMultirange
+                | Pseudo::AnyCompatible
+                | Pseudo::AnyCompatibleArray
+                | Pseudo::AnyCompatibleNonArray
+                | Pseudo::AnyCompatibleRange
+                | Pseudo::AnyCompatibleMultirange,
+            )
+            | None => return false,
+        };
+        if source == target {
+            return false;
+        }
+        let Some(target) = self.index.base_type(target) else {
+            return false;
+        };
+        if self.is_pseudo(target) {
+            return false;
+        }
+        if record
+            && (self.category(target) == Some(Category::Composite)
+                || matches!(target, Ty::Table(_) | Ty::Cte(_)))
+        {
+            return false;
+        }
+        match context {
+            CastContext::Implicit => true,
+            CastContext::Assignment | CastContext::Explicit => {
+                self.category(target) != Some(Category::String)
+            }
         }
     }
 
@@ -1318,8 +1413,8 @@ impl<'a> TypeSystem<'a> {
             return Coercion::No;
         }
         match self.coercion_path(source, target, CastContext::Explicit) {
-            CoercionPath::Relabel => Coercion::Yes,
-            CoercionPath::ViaIo => {
+            CoercionPath::Binary => Coercion::Yes,
+            CoercionPath::InOut => {
                 let composite_to_string = self.category(source) == Some(Category::Composite)
                     && self.category(target) == Some(Category::String);
                 if composite_to_string {
@@ -1328,9 +1423,7 @@ impl<'a> TypeSystem<'a> {
                     Coercion::Yes
                 }
             }
-            CoercionPath::Function | CoercionPath::ArrayCoerce | CoercionPath::Missing => {
-                Coercion::No
-            }
+            CoercionPath::Function | CoercionPath::Array | CoercionPath::Missing => Coercion::No,
             CoercionPath::Unknown => Coercion::Unknown,
         }
     }
@@ -1353,7 +1446,7 @@ impl<'a> TypeSystem<'a> {
 
     fn coercion_path(&self, source: Ty, target: Ty, context: CastContext) -> CoercionPath {
         if source == target {
-            return CoercionPath::Relabel;
+            return CoercionPath::Binary;
         }
         if self.is_internal(source) || self.is_internal(target) {
             return CoercionPath::Missing;
@@ -1367,7 +1460,7 @@ impl<'a> TypeSystem<'a> {
             return CoercionPath::Unknown;
         };
         if source == target {
-            return CoercionPath::Relabel;
+            return CoercionPath::Binary;
         }
         if let Some(cast) = self
             .index
@@ -1381,8 +1474,8 @@ impl<'a> TypeSystem<'a> {
             }
             return match cast.method {
                 CastMethod::Function => CoercionPath::Function,
-                CastMethod::Binary => CoercionPath::Relabel,
-                CastMethod::InOut => CoercionPath::ViaIo,
+                CastMethod::Binary => CoercionPath::Binary,
+                CastMethod::InOut => CoercionPath::InOut,
             };
         }
         if context == CastContext::Explicit
@@ -1391,17 +1484,17 @@ impl<'a> TypeSystem<'a> {
         {
             return CoercionPath::Function;
         }
-        if !matches!(self.builtin_name(target), Some("int2vector" | "oidvector"))
+        if !self.is_vector(target)
             && let (Some(source_element), Some(target_element)) = (
                 self.index.element_type(source),
                 self.index.element_type(target),
             )
         {
             match self.coercion_path(source_element, target_element, context) {
-                CoercionPath::Relabel
+                CoercionPath::Binary
                 | CoercionPath::Function
-                | CoercionPath::ViaIo
-                | CoercionPath::ArrayCoerce => return CoercionPath::ArrayCoerce,
+                | CoercionPath::InOut
+                | CoercionPath::Array => return CoercionPath::Array,
                 CoercionPath::Unknown => return CoercionPath::Unknown,
                 CoercionPath::Missing => {}
             }
@@ -1411,15 +1504,15 @@ impl<'a> TypeSystem<'a> {
         else {
             return CoercionPath::Unknown;
         };
-        let via_io = match context {
+        let in_out = match context {
             CastContext::Implicit => false,
             CastContext::Assignment => target_category == Category::String,
             CastContext::Explicit => {
                 target_category == Category::String || source_category == Category::String
             }
         };
-        if via_io {
-            CoercionPath::ViaIo
+        if in_out {
+            CoercionPath::InOut
         } else {
             CoercionPath::Missing
         }
@@ -1507,10 +1600,7 @@ impl<'a> TypeSystem<'a> {
             return (self.index.casts[cast].context == CastContext::Implicit)
                 .then_some(Match::Implicit);
         }
-        if matches!(
-            self.builtin_name(param_base),
-            Some("int2vector" | "oidvector")
-        ) {
+        if self.is_vector(param_base) {
             return None;
         }
         let arg_element = self.index.element_type(arg_base)?;
@@ -1649,9 +1739,14 @@ impl<'a> TypeSystem<'a> {
                 None => solution.uncertain = true,
             }
         }
-        if let Some(element) = solution.element
-            && ((nonarray && self.is_array(element)) || (is_enum && !self.is_enum(element)))
-        {
+        if let Some(element) = solution.element {
+            if nonarray && self.is_array(element) {
+                return None;
+            }
+            if is_enum && !self.is_enum(element) {
+                return None;
+            }
+        } else if is_enum && !solution.uncertain {
             return None;
         }
         if let Some(multirange) = solution.compatible_multirange {
@@ -1701,7 +1796,7 @@ impl<'a> TypeSystem<'a> {
         Some(solution)
     }
 
-    pub(crate) fn select_common_type(&self, left: Ty, right: Ty) -> Option<Ty> {
+    pub(crate) fn find_common_type(&self, left: Ty, right: Ty) -> Option<Ty> {
         let left = CompatibleType {
             actual: left,
             base: self.index.base_type(left)?,
@@ -1713,8 +1808,8 @@ impl<'a> TypeSystem<'a> {
         self.common_type(&[left, right])
     }
 
-    pub(crate) fn select_common_type_or_mismatch(&self, left: Ty, right: Ty) -> CommonTypeResult {
-        match self.select_common_step(left, right) {
+    pub(crate) fn resolve_common_type(&self, left: Ty, right: Ty) -> CommonTypeResult {
+        match self.common_type_step(left, right) {
             CommonTypeResult::Found(ty)
                 if self.coerce(left, ty).is_none() || self.coerce(right, ty).is_none() =>
             {
@@ -1724,7 +1819,7 @@ impl<'a> TypeSystem<'a> {
         }
     }
 
-    fn select_common_step(&self, left: Ty, right: Ty) -> CommonTypeResult {
+    fn common_type_step(&self, left: Ty, right: Ty) -> CommonTypeResult {
         if left == right {
             return CommonTypeResult::Found(left);
         }
@@ -1739,6 +1834,14 @@ impl<'a> TypeSystem<'a> {
             (true, _) | (_, true) | (false, false) => {}
         }
         if self.is_pseudo(left_base) || self.is_pseudo(right_base) {
+            let anyarray_value = |pseudo: Ty, other: Ty| {
+                self.pseudo(pseudo) == Some(Pseudo::AnyArray) && self.is_concrete(other)
+            };
+            if !self.polymorphic_body
+                && (anyarray_value(left_base, right_base) || anyarray_value(right_base, left_base))
+            {
+                return CommonTypeResult::Mismatch;
+            }
             return CommonTypeResult::Unknown;
         }
         if let (Some(left_category), Some(right_category)) =
@@ -1747,7 +1850,7 @@ impl<'a> TypeSystem<'a> {
         {
             return CommonTypeResult::Mismatch;
         }
-        match self.select_common_type(left, right) {
+        match self.find_common_type(left, right) {
             Some(ty) => CommonTypeResult::Found(ty),
             None => CommonTypeResult::Unknown,
         }
@@ -1929,10 +2032,27 @@ impl<'a> TypeSystem<'a> {
         }
     }
 
+    fn base_type_kind(&self, ty: Ty) -> Option<TypeKind> {
+        self.index
+            .base_type(ty)
+            .and_then(|base| self.type_kind(base))
+    }
+
     fn type_kind(&self, ty: Ty) -> Option<TypeKind> {
         match ty {
             Ty::Type(id) => Some(self.index.types[id].kind),
             Ty::Table(_) | Ty::Cte(_) | Ty::Array(_) => None,
+        }
+    }
+
+    pub(crate) fn rejects_type_modifier(&self, ty: Ty) -> bool {
+        match ty {
+            Ty::Table(_) | Ty::Cte(_) => true,
+            Ty::Array(_) => false,
+            Ty::Type(id) => {
+                let def = &self.index.types[id];
+                def.kind != TypeKind::Shell && !def.accepts_modifier
+            }
         }
     }
 
@@ -1969,11 +2089,71 @@ impl<'a> TypeSystem<'a> {
         })
     }
 
+    pub(crate) fn pseudo_input(&self, ty: Ty) -> PseudoInput {
+        if let Some(pseudo) = self.pseudo(ty) {
+            return match pseudo {
+                Pseudo::AnyArray
+                | Pseudo::AnyRange
+                | Pseudo::AnyMultirange
+                | Pseudo::AnyCompatibleArray
+                | Pseudo::AnyCompatibleRange
+                | Pseudo::AnyCompatibleMultirange => PseudoInput::RejectsLiterals,
+                Pseudo::AnyEnum => PseudoInput::NoUnknownCast,
+                Pseudo::Any
+                | Pseudo::AnyElement
+                | Pseudo::AnyNonArray
+                | Pseudo::AnyCompatible
+                | Pseudo::AnyCompatibleNonArray
+                | Pseudo::Record => PseudoInput::Accepted,
+            };
+        }
+        let Ty::Type(id) = ty else {
+            return PseudoInput::Accepted;
+        };
+        if self.index.types[id].category != Some(Category::Pseudo) {
+            return PseudoInput::Accepted;
+        }
+        match self.builtin_name(ty) {
+            Some(
+                "trigger" | "event_trigger" | "language_handler" | "fdw_handler"
+                | "index_am_handler" | "tsm_handler" | "table_am_handler",
+            ) => PseudoInput::RejectsAll,
+            Some("pg_ddl_command") => PseudoInput::RejectsLiterals,
+            Some("internal") => PseudoInput::NoUnknownCast,
+            _ => PseudoInput::Accepted,
+        }
+    }
+
+    pub(crate) fn rejects_polymorphic_cast(&self, source: Ty, target: Ty) -> bool {
+        let Some(pseudo) = self.pseudo(target) else {
+            return false;
+        };
+        if self.pseudo(source).is_some() {
+            return false;
+        }
+        match pseudo {
+            Pseudo::AnyArray | Pseudo::AnyCompatibleArray => !self.is_array(source),
+            Pseudo::AnyNonArray | Pseudo::AnyCompatibleNonArray => self.is_array(source),
+            Pseudo::AnyEnum => !self.is_enum(source),
+            Pseudo::AnyRange | Pseudo::AnyCompatibleRange => self
+                .base_type_kind(source)
+                .is_some_and(|kind| kind != TypeKind::Range),
+            Pseudo::AnyMultirange | Pseudo::AnyCompatibleMultirange => self
+                .base_type_kind(source)
+                .is_some_and(|kind| kind != TypeKind::Multirange),
+            Pseudo::Any | Pseudo::AnyElement | Pseudo::AnyCompatible | Pseudo::Record => false,
+        }
+    }
+
+    pub(crate) fn is_vector(&self, ty: Ty) -> bool {
+        matches!(self.builtin_name(ty), Some("int2vector" | "oidvector"))
+    }
+
     fn is_internal(&self, ty: Ty) -> bool {
         self.builtin_name(ty) == Some("internal")
     }
 
-    pub(crate) fn binary_coercible(&self, source: Ty, target: Ty) -> bool {
+    pub(crate) fn is_binary_coercible(&self, source: Ty, target: Ty) -> bool {
         if source == target {
             return true;
         }
@@ -2009,6 +2189,17 @@ impl<'a> TypeSystem<'a> {
                 let cast = &self.index.casts[cast];
                 cast.context == CastContext::Implicit && cast.method == CastMethod::Binary
             })
+    }
+
+    pub(crate) fn record_coercion(&self, target: Ty) -> Coercion {
+        if self.is_pseudo(target) {
+            return Coercion::Unknown;
+        }
+        match self.category(target) {
+            Some(Category::String) => Coercion::Yes,
+            Some(Category::Composite) | None => Coercion::Unknown,
+            Some(_) => Coercion::No,
+        }
     }
 
     pub(crate) fn is_pseudo(&self, ty: Ty) -> bool {
@@ -2055,15 +2246,23 @@ impl<'a> TypeSystem<'a> {
         }
     }
 
-    pub(crate) fn is_record_pseudo(&self, ty: Ty) -> bool {
-        matches!(self.pseudo(ty), Some(Pseudo::Record))
+    pub(crate) fn is_any(&self, ty: Ty) -> bool {
+        matches!(self.pseudo(ty), Some(Pseudo::Any))
     }
 
-    pub(crate) fn is_range_pseudo(&self, ty: Ty) -> bool {
+    pub(crate) fn is_any_array(&self, ty: Ty) -> bool {
+        matches!(self.pseudo(ty), Some(Pseudo::AnyArray))
+    }
+
+    pub(crate) fn is_any_enum(&self, ty: Ty) -> bool {
+        matches!(self.pseudo(ty), Some(Pseudo::AnyEnum))
+    }
+
+    pub(crate) fn is_any_range(&self, ty: Ty) -> bool {
         matches!(self.pseudo(ty), Some(Pseudo::AnyRange))
     }
 
-    pub(crate) fn is_multirange_pseudo(&self, ty: Ty) -> bool {
+    pub(crate) fn is_any_multirange(&self, ty: Ty) -> bool {
         matches!(self.pseudo(ty), Some(Pseudo::AnyMultirange))
     }
 

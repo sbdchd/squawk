@@ -570,15 +570,15 @@ select row((p).*$0) from t;
 }
 
 #[test]
-fn qualified_star_whole_row_type() {
+fn table_whole_row_type() {
     assert_snapshot!(hover("
 create table t (a int, b text);
-select x$0 from (select (t.*) as x from t) s;
+select x$0 from (select t as x from t) s;
 "), @"
     hover: column x t
       ╭▸ file0.sql:3:8
       │
-    3 │ select x from (select (t.*) as x from t) s;
+    3 │ select x from (select t as x from t) s;
       ╰╴       ─ hover
     ");
 }
@@ -628,34 +628,34 @@ select ((f()).*$0)::text;
 }
 
 #[test]
-fn function_out_columns_star_type() {
+fn function_out_columns_record_type() {
     assert_snapshot!(hover("
 create function f(out a int, out b text)
   as 'select 1, 2'
   language sql;
-select y$0 from (select ((f()).*) as y) s;
+select y$0 from (select f() as y) s;
 "), @"
     hover: column y record
       ╭▸ file0.sql:5:8
       │
-    5 │ select y from (select ((f()).*) as y) s;
+    5 │ select y from (select f() as y) s;
       ╰╴       ─ hover
     ");
 }
 
 #[test]
-fn function_table_star_type() {
+fn function_setof_composite_type() {
     assert_snapshot!(hover("
 create type pair as (a int, b text);
 create function f() returns setof pair
   as 'select 1, 2'
   language sql;
-select y$0 from (select ((f()).*) as y) s;
+select y$0 from (select f() as y) s;
 "), @"
     hover: column y pair
       ╭▸ file0.sql:6:8
       │
-    6 │ select y from (select ((f()).*) as y) s;
+    6 │ select y from (select f() as y) s;
       ╰╴       ─ hover
     ");
 }

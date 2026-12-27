@@ -17,10 +17,10 @@ rollback to a;
       ╭▸ 
     6 │ rollback to b;
       ╰╴            ━
-    error: cannot find savepoint `a`
+    error: `rollback to savepoint` can only be used in a transaction block
       ╭▸ 
     8 │ rollback to a;
-      ╰╴            ━
+      ╰╴━━━━━━━━━━━━━━
     ");
 }
 
@@ -165,6 +165,14 @@ create table t (a int);
 rollback;
 select a from t;
 "), @"
+    error: cannot use `begin` in an SQL function
+      ╭▸ 
+    5 │ begin;
+      ╰╴━━━━━━
+    error: cannot use `commit` in an SQL function
+      ╭▸ 
+    6 │ commit;
+      ╰╴━━━━━━━
     error: cannot find relation `t`
        ╭▸ 
     10 │ select a from t;
@@ -231,4 +239,248 @@ prepare transaction 'g3';
 rollback prepared 'g3';
 alter table w add column b int;
 "), @"no diagnostics");
+}
+
+#[test]
+fn statement_in_transaction_block() {
+    assert_snapshot!(check("
+create table t (a int);
+begin;
+vacuum t;
+create index concurrently i on t (a);
+drop index concurrently i;
+create database d;
+discard all;
+commit;
+
+vacuum t;
+discard all;
+begin;
+discard plans;
+commit;
+"), @"
+    error: cannot run `vacuum` inside a transaction block
+      ╭▸ 
+    4 │ vacuum t;
+      ╰╴━━━━━━━━━
+    error: cannot run `create index concurrently` inside a transaction block
+      ╭▸ 
+    5 │ create index concurrently i on t (a);
+      ╰╴━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━
+    error: cannot run `drop index concurrently` inside a transaction block
+      ╭▸ 
+    6 │ drop index concurrently i;
+      ╰╴━━━━━━━━━━━━━━━━━━━━━━━━━━
+    error: cannot run `create database` inside a transaction block
+      ╭▸ 
+    7 │ create database d;
+      ╰╴━━━━━━━━━━━━━━━━━━
+    error: cannot run `discard all` inside a transaction block
+      ╭▸ 
+    8 │ discard all;
+      ╰╴━━━━━━━━━━━━
+    ");
+}
+
+#[test]
+fn statement_outside_transaction_block() {
+    assert_snapshot!(check("
+create table t (a int);
+lock table t;
+savepoint s;
+release savepoint s;
+
+begin;
+lock table t;
+savepoint s;
+release savepoint s;
+commit;
+"), @"
+    error: `lock table` can only be used in a transaction block
+      ╭▸ 
+    3 │ lock table t;
+      ╰╴━━━━━━━━━━━━━
+    error: `savepoint` can only be used in a transaction block
+      ╭▸ 
+    4 │ savepoint s;
+      ╰╴━━━━━━━━━━━━
+    error: `release savepoint` can only be used in a transaction block
+      ╭▸ 
+    5 │ release savepoint s;
+      ╰╴━━━━━━━━━━━━━━━━━━━━
+    ");
+}
+
+#[test]
+fn read_only_transaction() {
+    assert_snapshot!(check("
+create table t (a int);
+begin read only;
+insert into t values (1);
+update t set a = 2;
+create table u (a int);
+create temp table v (a int);
+commit;
+begin;
+set transaction read only;
+delete from t;
+commit;
+set session characteristics as transaction read only;
+insert into t values (1);
+set session characteristics as transaction read write;
+
+begin read only;
+select * from t;
+commit;
+create temp table w (a int);
+begin read only;
+insert into w values (1);
+commit;
+begin read only read write;
+insert into t values (1);
+commit;
+insert into t values (1);
+"), @"
+    error: cannot run this statement in a read-only transaction
+      ╭▸ 
+    4 │ insert into t values (1);
+      ╰╴━━━━━━━━━━━━━━━━━━━━━━━━━
+    error: cannot run this statement in a read-only transaction
+      ╭▸ 
+    5 │ update t set a = 2;
+      ╰╴━━━━━━━━━━━━━━━━━━━
+    error: cannot run this statement in a read-only transaction
+      ╭▸ 
+    6 │ create table u (a int);
+      ╰╴━━━━━━━━━━━━━━━━━━━━━━━
+    error: cannot run this statement in a read-only transaction
+      ╭▸ 
+    7 │ create temp table v (a int);
+      ╰╴━━━━━━━━━━━━━━━━━━━━━━━━━━━━
+    error: cannot run this statement in a read-only transaction
+       ╭▸ 
+    11 │ delete from t;
+       ╰╴━━━━━━━━━━━━━━
+    error: cannot run this statement in a read-only transaction
+       ╭▸ 
+    14 │ insert into t values (1);
+       ╰╴━━━━━━━━━━━━━━━━━━━━━━━━━
+    ");
+}
+
+#[test]
+fn transaction_mode_after_query() {
+    assert_snapshot!(check("
+begin;
+select 1;
+set transaction isolation level serializable;
+commit;
+begin read only;
+select 1;
+set transaction read write;
+commit;
+
+begin;
+set transaction isolation level serializable;
+select 1;
+set transaction read only;
+commit;
+begin isolation level repeatable read;
+set local search_path = public;
+set transaction isolation level serializable;
+commit;
+"), @"
+    error: cannot set the isolation level after the transaction has run a query
+      ╭▸ 
+    4 │ set transaction isolation level serializable;
+      ╰╴                ━━━━━━━━━━━━━━━━━━━━━━━━━━━━
+    error: cannot make the transaction read-write after it has run a query
+      ╭▸ 
+    8 │ set transaction read write;
+      ╰╴                ━━━━━━━━━━
+    ");
+}
+
+#[test]
+fn reset_transaction_parameter() {
+    assert_snapshot!(check("
+reset transaction_isolation;
+reset transaction_read_only;
+reset transaction_deferrable;
+
+reset search_path;
+reset all;
+"), @"
+    error: parameter `transaction_isolation` cannot be reset
+      ╭▸ 
+    2 │ reset transaction_isolation;
+      │       ━━━━━━━━━━━━━━━━━━━━━
+      │
+      ╰ help: set it with `set transaction` instead
+    error: parameter `transaction_read_only` cannot be reset
+      ╭▸ 
+    3 │ reset transaction_read_only;
+      │       ━━━━━━━━━━━━━━━━━━━━━
+      │
+      ╰ help: set it with `set transaction` instead
+    error: parameter `transaction_deferrable` cannot be reset
+      ╭▸ 
+    4 │ reset transaction_deferrable;
+      │       ━━━━━━━━━━━━━━━━━━━━━━
+      │
+      ╰ help: set it with `set transaction` instead
+    ");
+}
+
+#[test]
+fn prepare_transaction_temporary_objects() {
+    assert_snapshot!(check("
+create temp table t (a int);
+begin;
+select * from t;
+prepare transaction 'x';
+begin;
+create temp table u (a int);
+prepare transaction 'y';
+
+create table v (a int);
+begin;
+select * from v;
+prepare transaction 'z';
+"), @"
+    error: cannot prepare a transaction that has used temporary objects
+      ╭▸ 
+    5 │ prepare transaction 'x';
+      ╰╴━━━━━━━━━━━━━━━━━━━━━━━━
+    error: cannot prepare a transaction that has used temporary objects
+      ╭▸ 
+    8 │ prepare transaction 'y';
+      ╰╴━━━━━━━━━━━━━━━━━━━━━━━━
+    ");
+}
+
+#[test]
+fn checkpoint_options() {
+    assert_snapshot!(check("
+checkpoint (wrong);
+checkpoint (mode wrong);
+
+checkpoint (flush_unlogged);
+checkpoint (mode fast);
+checkpoint (mode 'spread');
+checkpoint;
+"), @"
+    error: unknown `checkpoint` option `wrong`
+      ╭▸ 
+    2 │ checkpoint (wrong);
+      │             ━━━━━
+      │
+      ╰ help: valid options are `flush_unlogged` and `mode`
+    error: invalid `checkpoint` mode `wrong`
+      ╭▸ 
+    3 │ checkpoint (mode wrong);
+      │                  ━━━━━
+      │
+      ╰ help: use `fast` or `spread`
+    ");
 }

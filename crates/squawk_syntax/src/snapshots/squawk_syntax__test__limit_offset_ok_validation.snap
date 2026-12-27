@@ -2,7 +2,7 @@
 source: crates/squawk_syntax/src/test.rs
 input_file: crates/squawk_syntax/test_data/validation/limit_offset_ok.sql
 ---
-SOURCE_FILE@0..141
+SOURCE_FILE@0..237
   SELECT@0..26
     SELECT_CLAUSE@0..8
       SELECT_KW@0..6 "select"
@@ -104,4 +104,83 @@ SOURCE_FILE@0..141
       LITERAL@138..139
         INT_NUMBER@138..139 "1"
     SEMICOLON@139..140 ";"
-  WHITESPACE@140..141 "\n"
+  WHITESPACE@140..142 "\n\n"
+  PAREN_SELECT@142..170
+    L_PAREN@142..143 "("
+    SELECT@143..159
+      SELECT_CLAUSE@143..151
+        SELECT_KW@143..149 "select"
+        WHITESPACE@149..150 " "
+        TARGET_LIST@150..151
+          TARGET@150..151
+            LITERAL@150..151
+              INT_NUMBER@150..151 "1"
+      WHITESPACE@151..152 " "
+      LIMIT_CLAUSE@152..159
+        LIMIT_KW@152..157 "limit"
+        WHITESPACE@157..158 " "
+        LITERAL@158..159
+          INT_NUMBER@158..159 "1"
+    R_PAREN@159..160 ")"
+    WHITESPACE@160..161 " "
+    OFFSET_CLAUSE@161..169
+      OFFSET_KW@161..167 "offset"
+      WHITESPACE@167..168 " "
+      LITERAL@168..169
+        INT_NUMBER@168..169 "1"
+    SEMICOLON@169..170 ";"
+  WHITESPACE@170..172 "\n\n"
+  PAREN_SELECT@172..202
+    L_PAREN@172..173 "("
+    SELECT@173..192
+      SELECT_CLAUSE@173..181
+        SELECT_KW@173..179 "select"
+        WHITESPACE@179..180 " "
+        TARGET_LIST@180..181
+          TARGET@180..181
+            LITERAL@180..181
+              INT_NUMBER@180..181 "1"
+      WHITESPACE@181..182 " "
+      ORDER_BY_CLAUSE@182..192
+        ORDER_KW@182..187 "order"
+        WHITESPACE@187..188 " "
+        BY_KW@188..190 "by"
+        WHITESPACE@190..191 " "
+        SORT_BY_LIST@191..192
+          SORT_BY@191..192
+            LITERAL@191..192
+              INT_NUMBER@191..192 "1"
+    R_PAREN@192..193 ")"
+    WHITESPACE@193..194 " "
+    LIMIT_CLAUSE@194..201
+      LIMIT_KW@194..199 "limit"
+      WHITESPACE@199..200 " "
+      LITERAL@200..201
+        INT_NUMBER@200..201 "1"
+    SEMICOLON@201..202 ";"
+  WHITESPACE@202..204 "\n\n"
+  PAREN_SELECT@204..236
+    L_PAREN@204..205 "("
+    SELECT@205..224
+      SELECT_CLAUSE@205..213
+        SELECT_KW@205..211 "select"
+        WHITESPACE@211..212 " "
+        TARGET_LIST@212..213
+          TARGET@212..213
+            LITERAL@212..213
+              INT_NUMBER@212..213 "1"
+      WHITESPACE@213..214 " "
+      LOCKING_CLAUSE@214..224
+        FOR_KW@214..217 "for"
+        WHITESPACE@217..218 " "
+        FOR_UPDATE@218..224
+          UPDATE_KW@218..224 "update"
+    R_PAREN@224..225 ")"
+    WHITESPACE@225..226 " "
+    LOCKING_CLAUSE@226..235
+      FOR_KW@226..229 "for"
+      WHITESPACE@229..230 " "
+      FOR_SHARE@230..235
+        SHARE_KW@230..235 "share"
+    SEMICOLON@235..236 ";"
+  WHITESPACE@236..237 "\n"

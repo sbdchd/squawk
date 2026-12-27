@@ -5,39 +5,56 @@ use super::check;
 #[test]
 fn partition_of() {
     assert_snapshot!(check("
-create foreign data wrapper w;
+create function h() returns fdw_handler
+  language c
+  as 'h';
+create foreign data wrapper w handler h;
 create server s foreign data wrapper w;
-create table p (a int, b text) partition by range (a);
-create table c partition of p for values from (minvalue) to (10);
+create table p (
+  a int,
+  b text
+)
+  partition by range (a);
+create table c
+  partition of p
+  for values from (minvalue) to (10);
 select a, b, nope from c;
-create table d partition of p (b) for values from (10) to (20);
+create table d
+  partition of p (b)
+  for values from (10) to (20);
 select a, b, nope2 from d;
-create table e partition of nope3 default;
+create table e
+  partition of nope3 default;
 select x from e;
 create table l (a int) partition by list (a);
-create table l1 partition of l for values in (1, 2, nope4);
-create foreign table f partition of p for values from (20) to (30) server s;
+create table l1
+  partition of l
+  for values in (1, 2, nope4);
+create foreign table f
+  partition of p
+  for values from (20) to (30)
+  server s;
 select a, b, nope5 from f;
 "), @"
     error: cannot find column `nope`
-      ╭▸ 
-    6 │ select a, b, nope from c;
-      ╰╴             ━━━━
+       ╭▸ 
+    15 │ select a, b, nope from c;
+       ╰╴             ━━━━
     error: cannot find column `nope2`
-      ╭▸ 
-    8 │ select a, b, nope2 from d;
-      ╰╴             ━━━━━
+       ╭▸ 
+    19 │ select a, b, nope2 from d;
+       ╰╴             ━━━━━
     error: cannot find relation `nope3`
-      ╭▸ 
-    9 │ create table e partition of nope3 default;
-      ╰╴                            ━━━━━
+       ╭▸ 
+    21 │   partition of nope3 default;
+       ╰╴               ━━━━━
     error: cannot find column `nope4`
        ╭▸ 
-    12 │ create table l1 partition of l for values in (1, 2, nope4);
-       ╰╴                                                    ━━━━━
+    26 │   for values in (1, 2, nope4);
+       ╰╴                       ━━━━━
     error: cannot find column `nope5`
        ╭▸ 
-    14 │ select a, b, nope5 from f;
+    31 │ select a, b, nope5 from f;
        ╰╴             ━━━━━
     ");
 }
@@ -651,4 +668,253 @@ create table t (a d, b text) partition by range (a);
 drop domain d cascade;
 create table t (c int);
 "), @"no diagnostics");
+}
+
+#[test]
+fn overlapping_date_range_partitions() {
+    assert_snapshot!(check("
+create table t (a date) partition by range (a);
+create table t1
+  partition of t
+  for values from ('2020-01-01') to ('2020-02-01');
+create table t2
+  partition of t
+  for values from ('2020-01-15') to ('2020-03-01');
+
+create table t3
+  partition of t
+  for values from ('2020-02-01') to ('2020-03-01');
+create table t4
+  partition of t
+  for values from (minvalue) to ('2019-12-31');
+create table t5
+  partition of t
+  for values from ('2019-12-31') to ('2020-01-01');
+"), @"
+    error: partition `t2` would overlap partition `t1`
+      ╭▸ 
+    8 │   for values from ('2020-01-15') to ('2020-03-01');
+      ╰╴  ━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━
+    ");
+}
+
+#[test]
+fn overlapping_enum_list_partitions() {
+    assert_snapshot!(check("
+create type e as enum (
+  'a',
+  'b',
+  'c'
+);
+create table t (a e) partition by list (a);
+create table t1
+  partition of t
+  for values in ('a');
+create table t2
+  partition of t
+  for values in ('a', 'b');
+
+create table t3
+  partition of t
+  for values in ('b');
+create table t4
+  partition of t
+  for values in ('c');
+"), @"
+    error: partition `t2` would overlap partition `t1`
+       ╭▸ 
+    13 │   for values in ('a', 'b');
+       ╰╴  ━━━━━━━━━━━━━━━━━━━━━━━━
+    ");
+}
+
+#[test]
+fn overlapping_expression_key_partitions() {
+    assert_snapshot!(check("
+create table t (a int) partition by range ((a + 1));
+create table t1
+  partition of t
+  for values from (1) to (3);
+create table t2
+  partition of t
+  for values from (2) to (4);
+
+create table t3
+  partition of t
+  for values from (3) to (5);
+"), @"
+    error: partition `t2` would overlap partition `t1`
+      ╭▸ 
+    8 │   for values from (2) to (4);
+      ╰╴  ━━━━━━━━━━━━━━━━━━━━━━━━━━
+    ");
+}
+
+#[test]
+fn partition_bound_after_infinite() {
+    assert_snapshot!(check("
+create table t (
+  a int,
+  b int,
+  c int
+)
+  partition by range (a, b, c);
+create table t1
+  partition of t
+  for values from (minvalue, 1, 2) to (1, 1, 1);
+create table t2
+  partition of t
+  for values from (2, 2, 2) to (maxvalue, maxvalue, 3);
+create table t3
+  partition of t
+  for values from (3, minvalue, maxvalue) to (4, 0, 0);
+
+create table t4
+  partition of t
+  for values from (10, minvalue, minvalue) to (11, maxvalue, maxvalue);
+
+create table t5
+  partition of t
+  for values from ((minvalue), 1, 2) to (20, 1, 1);
+"), @"
+    error: every bound after `minvalue` must also be `minvalue`
+       ╭▸ 
+    10 │   for values from (minvalue, 1, 2) to (1, 1, 1);
+       ╰╴                             ━
+    error: every bound after `maxvalue` must also be `maxvalue`
+       ╭▸ 
+    13 │   for values from (2, 2, 2) to (maxvalue, maxvalue, 3);
+       ╰╴                                                    ━
+    error: every bound after `minvalue` must also be `minvalue`
+       ╭▸ 
+    16 │   for values from (3, minvalue, maxvalue) to (4, 0, 0);
+       ╰╴                                ━━━━━━━━
+    error: every bound after `minvalue` must also be `minvalue`
+       ╭▸ 
+    24 │   for values from ((minvalue), 1, 2) to (20, 1, 1);
+       ╰╴                               ━
+    ");
+}
+
+#[test]
+fn attach_partition_referenced_by_parent() {
+    assert_snapshot!(check("
+create table u (a int primary key);
+create table t (a int primary key references u) partition by list (a);
+alter table t attach partition u for values in (1);
+
+alter table t drop constraint t_a_fkey;
+alter table t attach partition u for values in (1);
+"), @"
+    error: cannot attach table `u` as a partition because foreign key `t_a_fkey` references it
+      ╭▸ 
+    4 │ alter table t attach partition u for values in (1);
+      ╰╴                               ━
+    ");
+}
+
+#[test]
+fn attach_partition_other_primary_key() {
+    assert_snapshot!(check("
+create table t (
+  a int primary key,
+  b int not null
+)
+  partition by list (a);
+create table t1 (
+  a int not null,
+  b int primary key
+);
+alter table t attach partition t1 default;
+
+create table t2 (
+  a int primary key,
+  b int not null
+);
+alter table t attach partition t2 for values in (1);
+"), @"
+    error: cannot attach table `t1` because its primary key differs from the primary key of `t`
+       ╭▸ 
+    11 │ alter table t attach partition t1 default;
+       ╰╴                               ━━
+    ");
+}
+
+#[test]
+fn attach_partition_transition_trigger() {
+    assert_snapshot!(check("
+create table t (a int) partition by list (a);
+create table t1 (a int);
+create function g() returns trigger
+  language plpgsql
+  as 'begin return new; end';
+create trigger g
+  after insert
+  on t1
+  referencing new table as n
+  for each row
+  execute function g();
+alter table t attach partition t1 default;
+
+create table t2 (a int);
+create trigger g
+  after insert
+  on t2
+  referencing new table as n
+  for each statement
+  execute function g();
+alter table t attach partition t2 for values in (1);
+
+drop trigger g on t1;
+alter table t attach partition t1 for values in (2);
+"), @"
+    error: cannot attach table `t1` as a partition because trigger `g` uses transition tables
+       ╭▸ 
+    13 │ alter table t attach partition t1 default;
+       │                                ━━
+       │
+       ╰ help: drop the trigger or remove its `referencing` clause
+    ");
+}
+
+#[test]
+fn drop_partition_key_column() {
+    assert_snapshot!(check("
+create table t (
+  a int,
+  b int,
+  c int
+)
+  partition by range (a);
+alter table t drop column a;
+alter table t drop column b;
+
+create table u (
+  a int,
+  b int
+)
+  partition by range ((a + b));
+alter table u drop column a cascade;
+
+create table v (
+  a int,
+  b int
+)
+  partition by range (a);
+alter table v rename column a to x;
+alter table v drop column x;
+"), @"
+    error: cannot drop column `t.a` because it is part of the partition key
+      ╭▸ 
+    8 │ alter table t drop column a;
+      ╰╴                          ━
+    error: cannot drop column `u.a` because it is part of the partition key
+       ╭▸ 
+    16 │ alter table u drop column a cascade;
+       ╰╴                          ━
+    error: cannot drop column `v.x` because it is part of the partition key
+       ╭▸ 
+    24 │ alter table v drop column x;
+       ╰╴                          ━
+    ");
 }

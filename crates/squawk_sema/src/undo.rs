@@ -12,15 +12,20 @@ use crate::ir::{
     ConversionId, CursorId, DatabaseId, EnumLabelId, EventTriggerId, ExtensionId,
     ForeignDataWrapperId, FunctionId, GraphElementId, GraphLabelId, GraphPropertyId, IndexId,
     IndexKey, LanguageId, MemberOwner, OperatorClassId, OperatorFamilyId, OperatorFamilyMemberId,
-    OperatorId, PolicyId, PublicationId, RoleId, RuleEnabled, RuleId, SavepointId, SchemaId,
-    SequenceOwner, ServerId, StatisticsId, Subscript, SubscriptResults, SubscriptionId, TableId,
-    TablespaceId, TextSearchId, TransactionId, TransformId, TransformKey, TriggerId, Type, TypeId,
+    OperatorId, PolicyId, PublicationId, ReplicaIdentity, RoleId, RuleEnabled, RuleId, SavepointId,
+    SchemaId, SequenceOwner, ServerId, StatisticsId, Subscript, SubscriptResults, SubscriptionId,
+    TableId, TablespaceId, TextSearchId, TransactionId, TransformId, TransformKey, TriggerId, Type,
+    TypeId, UserMapping,
 };
 use crate::partition_bound::PartitionKey;
+use crate::publications::PublicationUndo;
 
 pub(crate) struct OpenTransaction {
     pub(crate) id: Option<TransactionId>,
     pub(crate) snapshot: Snapshot,
+    pub(crate) read_only: bool,
+    pub(crate) queried: bool,
+    pub(crate) temp_access: bool,
 }
 
 pub(crate) struct OpenSavepoint {
@@ -224,6 +229,21 @@ pub(crate) enum Undo {
         table: TableId,
         key: PartitionKey,
     },
+    ReplicaIdentity {
+        table: TableId,
+        identity: Option<ReplicaIdentity>,
+    },
+    Publication(PublicationUndo),
+    AddUserMapping(UserMapping),
+    RemoveUserMapping(UserMapping),
+    WrapperHandler {
+        wrapper: ForeignDataWrapperId,
+        previous: Option<bool>,
+    },
+    MaterializedViewPopulated {
+        view: TableId,
+        populated: bool,
+    },
     ColumnDep {
         dep: usize,
         column: Name,
@@ -252,6 +272,10 @@ pub(crate) enum Undo {
         ty: TypeId,
         subscript: Option<Subscript>,
         results: SubscriptResults,
+    },
+    TypeAcceptsModifier {
+        ty: TypeId,
+        accepts_modifier: bool,
     },
     FinishShellType {
         ty: TypeId,

@@ -1,5 +1,5 @@
 -- squawk-ignore-file
--- pg version: 18.3
+-- pg version: 19.0
 -- update via:
 --   cargo xtask sync-builtins
 
@@ -968,13 +968,11 @@ alter operator family h3index_gist_ops_experimental
 
 alter operator family h3index_ops
   using btree
-  add
-    function 2 (h3index, h3index) h3index_sortsupport(internal);
+  add function 2 (h3index, h3index) h3index_sortsupport(internal);
 
 alter operator family h3index_ops
   using hash
-  add
-    function 2 (h3index, h3index) h3index_hash_extended(h3index, bigint);
+  add function 2 (h3index, h3index) h3index_hash_extended(h3index, bigint);
 
 alter operator family h3index_ops_experimental
   using spgist

@@ -1,3 +1,4 @@
+use jiff::civil::Date;
 use smallvec::SmallVec;
 use squawk_syntax::ast;
 
@@ -7,7 +8,22 @@ use crate::interner::Name;
 #[derive(Clone, Copy)]
 pub(crate) enum PartitionKey {
     Columns(IdxRange<Name>),
-    Expressions,
+    Expressions(IdxRange<Name>),
+}
+
+impl PartitionKey {
+    pub(crate) fn columns(self) -> IdxRange<Name> {
+        match self {
+            PartitionKey::Columns(columns) | PartitionKey::Expressions(columns) => columns,
+        }
+    }
+
+    pub(crate) fn with_columns(self, columns: IdxRange<Name>) -> PartitionKey {
+        match self {
+            PartitionKey::Columns(_) => PartitionKey::Columns(columns),
+            PartitionKey::Expressions(_) => PartitionKey::Expressions(columns),
+        }
+    }
 }
 
 #[derive(Clone)]
@@ -44,28 +60,69 @@ pub(crate) enum BoundKeyType {
     Int,
     Bool,
     Text,
+    Date,
+    Enum,
 }
 
 pub(crate) fn range_values(
     exprs: ast::AstChildren<ast::Expr>,
-    key_count: usize,
+    key_types: &[BoundKeyType],
 ) -> Option<SmallVec<[RangeValue; 2]>> {
-    let mut values = SmallVec::with_capacity(key_count);
+    let mut values = SmallVec::with_capacity(key_types.len());
+    let mut unbounded = None;
     for expr in exprs {
-        values.push(range_value(&expr)?);
+        let value = match key_types.get(values.len())? {
+            BoundKeyType::Int => range_value(&expr)?,
+            BoundKeyType::Date => date_range_value(&expr)?,
+            BoundKeyType::Bool | BoundKeyType::Text | BoundKeyType::Enum => return None,
+        };
+        if let Some(unbounded) = unbounded
+            && value != unbounded
+        {
+            return None;
+        }
+        match value {
+            RangeValue::MinValue | RangeValue::MaxValue => unbounded = Some(value),
+            RangeValue::Int(_) => {}
+        }
+        values.push(value);
     }
-    if values.len() != key_count {
+    if values.len() != key_types.len() {
         return None;
     }
     Some(values)
 }
 
-pub(crate) fn range_value(expr: &ast::Expr) -> Option<RangeValue> {
-    match expr {
-        ast::Expr::NameRef(name_ref) => match name_ref.range_bound_keyword()? {
+fn date_range_value(expr: &ast::Expr) -> Option<RangeValue> {
+    if let Some(name_ref) = expr.as_name_ref() {
+        return match name_ref.range_bound_keyword()? {
             ast::RangeBoundKeyword::MinValue => Some(RangeValue::MinValue),
             ast::RangeBoundKeyword::MaxValue => Some(RangeValue::MaxValue),
-        },
+        };
+    }
+    date_value(expr).map(RangeValue::Int)
+}
+
+pub(crate) fn date_value(expr: &ast::Expr) -> Option<i128> {
+    let ast::Expr::Literal(literal) = expr else {
+        return None;
+    };
+    if !literal.is_string() {
+        return None;
+    }
+    let date: Date = literal.decoded_value()?.text().trim().parse().ok()?;
+    let days = date.since(Date::constant(1970, 1, 1)).ok()?.get_days();
+    Some(i128::from(days))
+}
+
+pub(crate) fn range_value(expr: &ast::Expr) -> Option<RangeValue> {
+    if let Some(name_ref) = expr.as_name_ref() {
+        return match name_ref.range_bound_keyword()? {
+            ast::RangeBoundKeyword::MinValue => Some(RangeValue::MinValue),
+            ast::RangeBoundKeyword::MaxValue => Some(RangeValue::MaxValue),
+        };
+    }
+    match expr {
         ast::Expr::PrefixExpr(prefix) => {
             let Some(ast::PrefixOp::Minus(_)) = prefix.op() else {
                 return None;

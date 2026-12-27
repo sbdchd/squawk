@@ -349,3 +349,99 @@ insert into t values (1) returning merge_action();
        ╰╴                                   ━━━━━━━━━━━━━━
     ");
 }
+
+#[test]
+fn merge_insert_set_returning() {
+    assert_snapshot!(check("
+create table t (a int);
+merge into t
+using (select 1 as x) s on false
+when not matched then
+  insert values (generate_series(1, 2));
+"), @"
+    error: set-returning functions are not allowed in `merge insert` values
+      ╭▸ 
+    6 │   insert values (generate_series(1, 2));
+      ╰╴                 ━━━━━━━━━━━━━━━━━━━━━
+    ");
+}
+
+#[test]
+fn merge_when_system_column() {
+    assert_snapshot!(check("
+create table t (a int);
+merge into t
+using (select 1 as b) s on true
+when matched and t.ctid = '(0,1)' then
+  delete;
+merge into t
+using (select 1 as b) s on true
+when matched and xmin = '1' then
+  delete;
+
+merge into t
+using (select 1 as b) s on true
+when matched and t.tableoid = 1 then
+  delete;
+merge into t
+using (select 1 as b) s on t.ctid = '(0,1)'
+when matched then
+  delete;
+"), @"
+    error: cannot use system column `ctid` in a `merge` `when` condition
+      ╭▸ 
+    5 │ when matched and t.ctid = '(0,1)' then
+      ╰╴                   ━━━━
+    error: cannot use system column `xmin` in a `merge` `when` condition
+      ╭▸ 
+    9 │ when matched and xmin = '1' then
+      ╰╴                 ━━━━
+    ");
+}
+
+#[test]
+fn merge_view_partial_triggers() {
+    assert_snapshot!(check("
+create table t (a int);
+create view v as
+  select a from t;
+create function g() returns trigger
+  language plpgsql
+  as 'begin return new; end';
+create trigger g
+  instead of insert
+  on v
+  for each row
+  execute function g();
+merge into v
+using t on v.a = t.a
+when matched then
+  update set a = 1
+when not matched then
+  insert values (1);
+
+merge into v
+using t on v.a = t.a
+when not matched then
+  insert values (1);
+create trigger h
+  instead of update or delete
+  on v
+  for each row
+  execute function g();
+merge into v
+using t on v.a = t.a
+when matched then
+  update set a = 1
+when not matched then
+  insert values (1);
+"), @"
+    error: cannot merge into view `v`
+       ╭▸ 
+    13 │ merge into v
+       │            ━
+       │
+       ├ note: the view has `instead of` triggers for some of the `merge` actions but not all
+       ╰ help: add `instead of` triggers for every action, or for none
+    ");
+}

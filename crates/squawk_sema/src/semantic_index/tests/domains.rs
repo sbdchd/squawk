@@ -20,15 +20,13 @@ select f(a), f(b), g(a), g(b), h(a), h(c), h(d) from t;
     10 │ select f(a), f(b), g(a), g(b), h(a), h(c), h(d) from t;
        │                      ━
        │
-       ├ note: expected `text`, found `posint`
-       ╰ help: consider adding explicit type casts
+       ╰ note: expected `text`, found `posint`
     error: mismatched types for argument `$1` of `g`
        ╭▸ 
     10 │ select f(a), f(b), g(a), g(b), h(a), h(c), h(d) from t;
        │                            ━
        │
-       ├ note: expected `text`, found `small`
-       ╰ help: consider adding explicit type casts
+       ╰ note: expected `text`, found `small`
     error: cannot find function `h(text)`
        ╭▸ 
     10 │ select f(a), f(b), g(a), g(b), h(a), h(c), h(d) from t;
@@ -55,8 +53,7 @@ select f('x'), g(a), g(b), g(c) from t;
     7 │ select f('x'), g(a), g(b), g(c) from t;
       │                  ━
       │
-      ├ note: expected `dtext`, found `int4`
-      ╰ help: consider adding explicit type casts
+      ╰ note: expected `dtext`, found `int4`
     ");
 }
 
@@ -303,4 +300,38 @@ drop domain d cascade;
 create index j on u ((1));
 create view v as select 1;
 "), @"no diagnostics");
+}
+
+#[test]
+fn alter_domain_used_inside_container() {
+    assert_snapshot!(check("
+create domain d as int;
+create table t (a d[]);
+alter domain d add check (value > 0);
+alter domain d set not null;
+create type c as (
+  x d
+);
+create table u (a c);
+create domain e as d;
+alter domain e add check (value > 0);
+
+alter domain d add check (value > 0) not valid;
+create domain f as int;
+create table v (a f);
+alter domain f add check (value > 0);
+"), @"
+    error: cannot alter type `d` because column `t.a` uses it
+      ╭▸ 
+    4 │ alter domain d add check (value > 0);
+      │                    ━━━━━━━━━━━━━━━━━
+      │
+      ╰ note: values of the domain stored inside another type cannot be checked
+    error: cannot alter type `d` because column `t.a` uses it
+      ╭▸ 
+    5 │ alter domain d set not null;
+      │ ━━━━━━━━━━━━━━━━━━━━━━━━━━━━
+      │
+      ╰ note: values of the domain stored inside another type cannot be checked
+    ");
 }

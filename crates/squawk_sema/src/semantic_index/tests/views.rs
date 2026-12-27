@@ -660,6 +660,54 @@ create or replace view v4 as
        ╭▸ 
     21 │   select a from t;
        ╰╴         ━
+    error: cannot change type of view column `a` from `varchar` to `varchar(10)`
+       ╭▸ 
+    25 │   select a from t;
+       ╰╴         ━
+    ");
+}
+
+#[test]
+fn create_or_replace_view_expression_typmods() {
+    assert_snapshot!(check("
+create table t (
+  v varchar(3),
+  w varchar(3),
+  x varchar(4)
+);
+
+create view v1 as
+  select coalesce(v, w) as a, greatest(v, w) as b from t;
+create or replace view v1 as
+  select v as a, v as b from t;
+
+create view v2 as
+  select coalesce(v, x) as a from t;
+create or replace view v2 as
+  select v as a from t;
+
+create view v3 as
+  select case when true then v else 'x' end as a from t;
+create or replace view v3 as
+  select v as a from t;
+
+create view v4 as
+  select case when true then v end as a from t;
+create or replace view v4 as
+  select v as a from t;
+"), @"
+    error: cannot change type of view column `a` from `varchar` to `varchar(3)`
+       ╭▸ 
+    16 │   select v as a from t;
+       ╰╴              ━
+    error: cannot change type of view column `a` from `varchar` to `varchar(3)`
+       ╭▸ 
+    21 │   select v as a from t;
+       ╰╴              ━
+    error: cannot change type of view column `a` from `varchar` to `varchar(3)`
+       ╭▸ 
+    26 │   select v as a from t;
+       ╰╴              ━
     ");
 }
 
@@ -739,6 +787,37 @@ create or replace view v8 as
 }
 
 #[test]
+fn create_or_replace_view_expression_collations() {
+    assert_snapshot!(check(r#"
+create table t (
+  c text collate "C",
+  d text,
+  n int
+);
+
+create view v1 as
+  select lower(c) as a from t;
+create or replace view v1 as
+  select lower('x') as a;
+
+create view v2 as
+  select c || 'x' as a, d || c as b, substr(c, 1, n) as f from t;
+create or replace view v2 as
+  select c as a, c as b, c as f from t;
+
+create view v3 as
+  select lower(d) as a, upper(d collate "C") as b from t;
+create or replace view v3 as
+  select d as a, c as b from t;
+"#), @"
+    error: cannot change collation of view column `a` from `C` to `default`
+       ╭▸ 
+    11 │   select lower('x') as a;
+       ╰╴                       ━
+    ");
+}
+
+#[test]
 fn create_or_replace_view_rename_qualified() {
     assert_snapshot!(check("
 create schema s;
@@ -775,6 +854,18 @@ create or replace view v1 as
 select a from v1;
 drop view v1 cascade;
 select a from v2;"), @"
+    error: view `v` cannot read from itself
+      ╭▸ 
+    5 │   select a from v;
+      │                 ━
+      │
+      ╰ help: use `with recursive` or `create recursive view` for a recursive query
+    error: view `v1` cannot read from itself
+       ╭▸ 
+    12 │   select a from v2;
+       │                 ━━
+       │
+       ╰ help: use `with recursive` or `create recursive view` for a recursive query
     error: cannot find relation `v2`
        ╭▸ 
     15 │ select a from v2;
@@ -1162,5 +1253,251 @@ create view ok3 as
        │   ━━━━━━━━━━━━━━━━━
        │
        ╰ note: views that do not select from a single table or view are not automatically updatable
+    ");
+}
+
+#[test]
+fn view_update_types() {
+    assert_snapshot!(check("
+create table t (
+  a int,
+  b text
+);
+create view v as
+  select * from t;
+
+update v set a = b;
+update v set a = 'x';
+merge into v
+using t on true
+when matched then
+  update set a = t.b;
+merge into v
+using t on true
+when not matched then
+  insert values (t.b, t.b);
+insert into v values ('x', 'y');
+
+update v set a = 1;
+"), @"
+    error: mismatched types for column `a`
+      ╭▸ 
+    9 │ update v set a = b;
+      │                  ━
+      │
+      ╰ note: expected `int4`, found `text`
+    help: cast the expression to the column's type
+      ╭╴
+    9 │ update v set a = b::int4;
+      ╰╴                  ++++++
+    error: invalid input value `x` for type `int4`
+       ╭▸ 
+    10 │ update v set a = 'x';
+       ╰╴                 ━━━
+    error: mismatched types for column `a`
+       ╭▸ 
+    14 │   update set a = t.b;
+       │                  ━━━
+       │
+       ╰ note: expected `int4`, found `text`
+    help: cast the expression to the column's type
+       ╭╴
+    14 │   update set a = t.b::int4;
+       ╰╴                    ++++++
+    error: mismatched types for column `a`
+       ╭▸ 
+    18 │   insert values (t.b, t.b);
+       │                  ━━━
+       │
+       ╰ note: expected `int4`, found `text`
+    help: cast the expression to the column's type
+       ╭╴
+    18 │   insert values (t.b::int4, t.b);
+       ╰╴                    ++++++
+    error: invalid input value `x` for type `int4`
+       ╭▸ 
+    19 │ insert into v values ('x', 'y');
+       ╰╴                      ━━━
+    ");
+}
+
+#[test]
+fn view_row_type_after_replace() {
+    assert_snapshot!(check("
+create view v as
+  select 1 as a;
+create table t (x v);
+create or replace view v as
+  select 1 as a, 2 as b;
+insert into t values (row(1, 2));
+select (x).b + 1 from t;
+"), @"no diagnostics");
+}
+
+#[test]
+fn stored_regrole_constant() {
+    assert_snapshot!(check("
+create view v as
+  select 'pg_monitor'::regrole as r;
+create view w as
+  select regrole 'pg_monitor' as r;
+create materialized view m as
+  select 'pg_monitor'::pg_catalog.regrole as r;
+create table x (r regrole default 'pg_monitor'::regrole);
+create table y (r regrole check (r <> 'pg_monitor'::regrole));
+create function f() returns regrole
+  language sql
+  return 'pg_monitor'::regrole;
+create domain d as regrole;
+create view u as
+  select 'pg_monitor'::d as r;
+
+create view z as
+  select 'pg_monitor'::text::regrole as r;
+select 'pg_monitor'::regrole;
+"), @"
+    error: `regrole` constants cannot be stored
+      ╭▸ 
+    3 │   select 'pg_monitor'::regrole as r;
+      │          ━━━━━━━━━━━━━━━━━━━━━
+      │
+      ├ note: roles are shared between databases, so stored expressions cannot depend on them
+      ╰ help: cast a `text` value to `regrole` instead
+    error: `regrole` constants cannot be stored
+      ╭▸ 
+    5 │   select regrole 'pg_monitor' as r;
+      │          ━━━━━━━━━━━━━━━━━━━━
+      │
+      ├ note: roles are shared between databases, so stored expressions cannot depend on them
+      ╰ help: cast a `text` value to `regrole` instead
+    error: `regrole` constants cannot be stored
+      ╭▸ 
+    7 │   select 'pg_monitor'::pg_catalog.regrole as r;
+      │          ━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━
+      │
+      ├ note: roles are shared between databases, so stored expressions cannot depend on them
+      ╰ help: cast a `text` value to `regrole` instead
+    error: `regrole` constants cannot be stored
+      ╭▸ 
+    8 │ create table x (r regrole default 'pg_monitor'::regrole);
+      │                                   ━━━━━━━━━━━━━━━━━━━━━
+      │
+      ├ note: roles are shared between databases, so stored expressions cannot depend on them
+      ╰ help: cast a `text` value to `regrole` instead
+    error: `regrole` constants cannot be stored
+      ╭▸ 
+    9 │ create table y (r regrole check (r <> 'pg_monitor'::regrole));
+      │                                       ━━━━━━━━━━━━━━━━━━━━━
+      │
+      ├ note: roles are shared between databases, so stored expressions cannot depend on them
+      ╰ help: cast a `text` value to `regrole` instead
+    error: `regrole` constants cannot be stored
+       ╭▸ 
+    12 │   return 'pg_monitor'::regrole;
+       │          ━━━━━━━━━━━━━━━━━━━━━
+       │
+       ├ note: roles are shared between databases, so stored expressions cannot depend on them
+       ╰ help: cast a `text` value to `regrole` instead
+    error: `regrole` constants cannot be stored
+       ╭▸ 
+    15 │   select 'pg_monitor'::d as r;
+       │          ━━━━━━━━━━━━━━━
+       │
+       ├ note: roles are shared between databases, so stored expressions cannot depend on them
+       ╰ help: cast a `text` value to `regrole` instead
+    ");
+}
+
+#[test]
+fn stored_regdatabase_constant() {
+    assert_snapshot!(check("
+create view v as
+  select 'postgres'::regdatabase as d;
+create table x (d regdatabase default 'postgres'::regdatabase);
+create domain dd as regdatabase;
+create view w as
+  select 'postgres'::dd as d;
+
+create view z as
+  select 'postgres'::text::regdatabase as d;
+select 'postgres'::regdatabase;
+"), @"
+    error: `regdatabase` constants cannot be stored
+      ╭▸ 
+    3 │   select 'postgres'::regdatabase as d;
+      │          ━━━━━━━━━━━━━━━━━━━━━━━
+      │
+      ├ note: databases are shared across the cluster, so stored expressions cannot depend on them
+      ╰ help: cast a `text` value to `regdatabase` instead
+    error: `regdatabase` constants cannot be stored
+      ╭▸ 
+    4 │ create table x (d regdatabase default 'postgres'::regdatabase);
+      │                                       ━━━━━━━━━━━━━━━━━━━━━━━
+      │
+      ├ note: databases are shared across the cluster, so stored expressions cannot depend on them
+      ╰ help: cast a `text` value to `regdatabase` instead
+    error: `regdatabase` constants cannot be stored
+      ╭▸ 
+    7 │   select 'postgres'::dd as d;
+      │          ━━━━━━━━━━━━━━
+      │
+      ├ note: databases are shared across the cluster, so stored expressions cannot depend on them
+      ╰ help: cast a `text` value to `regdatabase` instead
+    ");
+}
+
+#[test]
+fn materialized_view_temporary_objects() {
+    assert_snapshot!(check("
+create temp table t (a int);
+create materialized view m as
+  select * from t;
+
+create table u (a int);
+create materialized view n as
+  select * from u;
+"), @"
+    error: materialized views cannot use temporary tables
+      ╭▸ 
+    4 │   select * from t;
+      ╰╴  ━━━━━━━━━━━━━━━
+    ");
+}
+
+#[test]
+fn unpopulated_materialized_view_read() {
+    assert_snapshot!(check("
+create materialized view m as
+  select 1 as a
+  with no data;
+select * from m;
+begin;
+refresh materialized view m;
+rollback;
+select * from m;
+
+create view v as
+  select * from m;
+explain
+  select * from m;
+refresh materialized view m;
+select * from m;
+refresh materialized view m with no data;
+create materialized view n as
+  select 1 as a;
+select * from n;
+"), @"
+    error: materialized view `m` has not been populated
+      ╭▸ 
+    5 │ select * from m;
+      │               ━
+      │
+      ╰ help: run `refresh materialized view` first
+    error: materialized view `m` has not been populated
+      ╭▸ 
+    9 │ select * from m;
+      │               ━
+      │
+      ╰ help: run `refresh materialized view` first
     ");
 }

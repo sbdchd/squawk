@@ -47,3 +47,27 @@ begin
   return 5;
 end
 $$;
+
+create function f() returns event_trigger
+  language plpgsql
+  as $$
+begin
+  return 5;
+end
+$$;
+
+create function f() returns int
+  language plpgsql
+  as $$
+begin
+  return;
+end
+$$;
+
+create function f() returns trigger
+  language plpgsql
+  as $$
+begin
+  return;
+end
+$$;

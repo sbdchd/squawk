@@ -68,6 +68,12 @@ select postgres.public.t.a, postgres.public.t.nope, a.b.c.d.e from t;
       ╭▸ 
     3 │ select postgres.public.t.a, postgres.public.t.nope, a.b.c.d.e from t;
       ╰╴                                              ━━━━
+    error: qualified name has too many parts
+      ╭▸ 
+    3 │ select postgres.public.t.a, postgres.public.t.nope, a.b.c.d.e from t;
+      │                                                     ━━━━━━━━━
+      │
+      ╰ note: names can have at most 4 dot-separated parts here
     ");
 }
 
@@ -103,5 +109,27 @@ drop database db3;
        ╭▸ 
     13 │ drop database db3;
        ╰╴              ━━━
+    ");
+}
+
+#[test]
+fn cross_database_name() {
+    assert_snapshot!(check("
+create table nope.public.t (a int);
+create table postgres.public.u (a int);
+select * from nope.public.u;
+"), @"
+    error: cross-database references are not supported
+      ╭▸ 
+    2 │ create table nope.public.t (a int);
+      │              ━━━━
+      │
+      ╰ note: `nope` is not the current database
+    error: cross-database references are not supported
+      ╭▸ 
+    4 │ select * from nope.public.u;
+      │               ━━━━
+      │
+      ╰ note: `nope` is not the current database
     ");
 }

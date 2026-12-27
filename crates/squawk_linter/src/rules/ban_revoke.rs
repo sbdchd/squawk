@@ -38,6 +38,11 @@ pub(crate) fn ban_revoke(ctx: &mut Linter, file: &ast::SourceFile) {
                 "dropping a role may break existing clients".into(),
                 node.syntax(),
             )),
+            ast::Stmt::DropGroup(node) => ctx.report(Violation::for_node(
+                Rule::BanRevoke,
+                "dropping a group may break existing clients".into(),
+                node.syntax(),
+            )),
             ast::Stmt::AlterGroup(node) => {
                 if let Some(ast::AlterGroupAction::DropUsers(users)) = node.action() {
                     ctx.report(Violation::for_node(
@@ -96,5 +101,15 @@ mod test {
             "ALTER GROUP writers ADD USER app; ALTER GROUP writers RENAME TO editors;",
             Rule::BanRevoke,
         );
+    }
+
+    #[test]
+    fn drop_group() {
+        assert_snapshot!(lint_errors("drop group writers;", Rule::BanRevoke), @"
+        warning[ban-revoke]: dropping a group may break existing clients
+          ╭▸ 
+        1 │ drop group writers;
+          ╰╴━━━━━━━━━━━━━━━━━━━
+        ");
     }
 }

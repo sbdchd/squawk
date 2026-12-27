@@ -115,8 +115,7 @@ select unnest(array[1], array[2]);
       │
       ├ note: `unnest(anymultirange)` takes 1 argument but 2 arguments were supplied
       ├ note: `unnest(tsvector)` takes 1 argument but 2 arguments were supplied
-      ├ note: `unnest(anyarray)` takes 1 argument but 2 arguments were supplied
-      ╰ help: consider adding explicit type casts
+      ╰ note: `unnest(anyarray)` takes 1 argument but 2 arguments were supplied
     ");
 }
 
@@ -357,44 +356,53 @@ select * from generate_series(1, 2) with ordinality as r (x, n);
 #[test]
 fn column_def_list_invalid_columns() {
     assert_snapshot!(check(r#"
-create function f() returns record language sql as 'select 1';
+create function f() returns record
+  language c
+  as 'f';
 create domain name_text as text;
-select * from f() as t(x int, y text, x int);
-select * from f() as t(x trigger);
-select * from f() as t(x anyelement);
-select * from f() as t(x int collate "C");
-select * from f() as t(x int[] collate "C");
+select * from f() as t (x int, y text, x int);
+select * from f() as t (x trigger);
+select * from f() as t (x anyelement);
+select * from f() as t (x int collate "C");
+select * from f() as t (x int[] collate "C");
 select * from rows from (f() as (x int collate "C"));
-select * from f() as t(a text collate "C", b text[] collate "C", c name_text collate "C", r record, rs record[]);
+select *
+from f() as t (
+  a text collate "C",
+  b text[] collate "C",
+  c name_text collate "C",
+  r record,
+  rs record[]
+);
 "#), @r#"
     error: column `x` specified more than once
       ╭▸ 
-    4 │ select * from f() as t(x int, y text, x int);
-      ╰╴                                      ━
+    6 │ select * from f() as t (x int, y text, x int);
+      ╰╴                                       ━
     error: column `x` cannot have pseudo-type `trigger`
       ╭▸ 
-    5 │ select * from f() as t(x trigger);
-      │                        ━━━━━━━━━
+    7 │ select * from f() as t (x trigger);
+      │                         ━━━━━━━━━
       │
       ╰ note: pseudo-types can only be used for function arguments and return types
     error: column `x` cannot have pseudo-type `anyelement`
       ╭▸ 
-    6 │ select * from f() as t(x anyelement);
-      │                        ━━━━━━━━━━━━
+    8 │ select * from f() as t (x anyelement);
+      │                         ━━━━━━━━━━━━
       │
       ╰ note: pseudo-types can only be used for function arguments and return types
     error: type `int4` does not support collations
       ╭▸ 
-    7 │ select * from f() as t(x int collate "C");
-      ╰╴                             ━━━━━━━━━━━
+    9 │ select * from f() as t (x int collate "C");
+      ╰╴                              ━━━━━━━━━━━
     error: type `int4[]` does not support collations
-      ╭▸ 
-    8 │ select * from f() as t(x int[] collate "C");
-      ╰╴                               ━━━━━━━━━━━
+       ╭▸ 
+    10 │ select * from f() as t (x int[] collate "C");
+       ╰╴                                ━━━━━━━━━━━
     error: type `int4` does not support collations
-      ╭▸ 
-    9 │ select * from rows from (f() as (x int collate "C"));
-      ╰╴                                       ━━━━━━━━━━━
+       ╭▸ 
+    11 │ select * from rows from (f() as (x int collate "C"));
+       ╰╴                                       ━━━━━━━━━━━
     "#);
 }
 
@@ -711,5 +719,69 @@ select * from (select array[(1, 'x')::pair] as a) s, unnest(a::record[]) as u;
        ╭▸ 
     23 │ select * from cast(generate_series(1, 2) as int);
        ╰╴                   ━━━━━━━━━━━━━━━━━━━━━
+    ");
+}
+
+#[test]
+fn xmltable_argument_types() {
+    assert_snapshot!(check("
+select *
+from xmltable(
+  '/a' passing (1)
+  columns
+    x int
+);
+select *
+from xmltable(
+  '/a' passing ('<a/>'::xml)
+  columns
+    x int default true
+);
+select *
+from xmltable(
+  '/a' passing ('<a/>')
+  columns
+    x date default 1,
+    y text
+);
+
+select *
+from xmltable(
+  '/a' passing ('<a/>')
+  columns
+    x int default '1'
+);
+select *
+from xmltable(
+  '/a' passing ('<a/>'::xml)
+  columns
+    x int8 default 1,
+    n for ordinality
+);
+select *
+from xmltable(
+  '/a' passing by ref ('<a/>'::xml) by value
+  columns
+    x text default 'a'
+);
+"), @"
+    error: mismatched types for argument of `xmltable`
+      ╭▸ 
+    4 │   '/a' passing (1)
+      │                ━━━
+      │
+      ╰ note: expected `xml`, found `int4`
+    error: mismatched types for argument of `xmltable`
+       ╭▸ 
+    12 │     x int default true
+       │                   ━━━━
+       │
+       ╰ note: expected `int4`, found `bool`
+    error: mismatched types for argument of `xmltable`
+       ╭▸ 
+    18 │     x date default 1,
+       │                    ━
+       │
+       ╰ note: expected `date`, found `int4`
     ");
 }

@@ -52,6 +52,7 @@ pub(crate) struct QueryScope {
     pub(crate) merges: Vec<ScopeMerge>,
     windows: SmallVec<[WindowId; 2]>,
     pub(crate) alias_boundary: SourcePosition,
+    pub(crate) nullable: Vec<SourceRange>,
 }
 
 impl QueryScope {
@@ -120,6 +121,7 @@ impl QueryScopes {
             merges: vec![],
             windows: SmallVec::new(),
             alias_boundary: SourcePosition::new(0),
+            nullable: vec![],
         });
     }
 

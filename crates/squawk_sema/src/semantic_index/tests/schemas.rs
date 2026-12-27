@@ -398,3 +398,43 @@ create schema
       ╰╴                                      ━
     ");
 }
+
+#[test]
+fn set_schema_temporary() {
+    assert_snapshot!(check("
+create table t (a int);
+alter table t set schema pg_temp;
+create temp table u (a int);
+alter table u set schema public;
+
+create schema s;
+alter table t set schema s;
+"), @"
+    error: cannot move objects into or out of temporary schemas
+      ╭▸ 
+    3 │ alter table t set schema pg_temp;
+      ╰╴                         ━━━━━━━
+    error: cannot move objects into or out of temporary schemas
+      ╭▸ 
+    5 │ alter table u set schema public;
+      ╰╴                         ━━━━━━
+    ");
+}
+
+#[test]
+fn set_schema_index_name_conflict() {
+    assert_snapshot!(check("
+create table t (a int primary key);
+create schema s;
+create table s.t_pkey (a int);
+alter table t set schema s;
+
+create table u (a int primary key);
+alter table u set schema s;
+"), @"
+    error: relation `t_pkey` already exists in schema `s`
+      ╭▸ 
+    5 │ alter table t set schema s;
+      ╰╴                         ━
+    ");
+}

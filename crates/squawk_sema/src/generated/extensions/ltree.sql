@@ -1,5 +1,5 @@
 -- squawk-ignore-file
--- pg version: 18.3
+-- pg version: 19.0
 -- update via:
 --   cargo xtask sync-builtins
 
@@ -994,5 +994,4 @@ alter operator family gist_ltree_ops
 
 alter operator family hash_ltree_ops
   using hash
-  add
-    function 2 (ltree, ltree) hash_ltree_extended(ltree, bigint);
+  add function 2 (ltree, ltree) hash_ltree_extended(ltree, bigint);

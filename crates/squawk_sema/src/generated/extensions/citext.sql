@@ -1,5 +1,5 @@
 -- squawk-ignore-file
--- pg version: 18.3
+-- pg version: 19.0
 -- update via:
 --   cargo xtask sync-builtins
 
@@ -572,8 +572,7 @@ create aggregate min(citext) (
 
 alter operator family citext_ops
   using hash
-  add
-    function 2 (citext, citext) citext_hash_extended(citext, bigint);
+  add function 2 (citext, citext) citext_hash_extended(citext, bigint);
 
 create cast (boolean as citext) with function citext(boolean) as assignment;
 

@@ -242,9 +242,7 @@ select 1 operator(nope.+) 2, nope.f(1);
     error: cannot find operator `int4 nope.+ int4`
       ╭▸ 
     2 │ select 1 operator(nope.+) 2, nope.f(1);
-      │                        ━
-      │
-      ╰ help: consider adding explicit type casts
+      ╰╴                       ━
     error: cannot find schema `nope`
       ╭▸ 
     2 │ select 1 operator(nope.+) 2, nope.f(1);
@@ -252,9 +250,7 @@ select 1 operator(nope.+) 2, nope.f(1);
     error: cannot find function `nope.f(int4)`
       ╭▸ 
     2 │ select 1 operator(nope.+) 2, nope.f(1);
-      │                                   ━
-      │
-      ╰ help: consider adding explicit type casts
+      ╰╴                                  ━
     ");
 }
 
@@ -380,9 +376,7 @@ select a === 1 from t;
     error: cannot find operator `int4 === int4`
       ╭▸ 
     6 │ select a === 1 from t;
-      │          ━━━
-      │
-      ╰ help: consider adding explicit type casts
+      ╰╴         ━━━
     ");
 }
 
@@ -478,9 +472,7 @@ select 1 == 2, s == 'a', i == s from t;
     error: cannot find operator `int4 == text`
       ╭▸ 
     3 │ select 1 == 2, s == 'a', i == s from t;
-      │                            ━━
-      │
-      ╰ help: consider adding explicit type casts
+      ╰╴                           ━━
     ");
 }
 
@@ -568,5 +560,194 @@ select 1::int2 ### 1::int2;
        ├ note: candidate `int4 ### int8`
        ├ note: candidate `int8 ### int4`
        ╰ help: consider adding explicit type casts
+    ");
+}
+
+#[test]
+fn distinct_from_null_without_equality_operator() {
+    assert_snapshot!(check("
+select
+  '{}'::json is distinct from null,
+  null is not distinct from point '(1,1)',
+  '{}'::json is distinct from (null);
+
+select '{}'::json is distinct from '{}'::json;
+"), @"
+    error: cannot find operator `json = json`
+      ╭▸ 
+    7 │ select '{}'::json is distinct from '{}'::json;
+      │                   ━━━━━━━━━━━━━━━━
+      │
+      ╰ help: consider adding explicit type casts
+    ");
+}
+
+#[test]
+fn similar_to_pattern_type() {
+    assert_snapshot!(check("
+create table t (
+  a text,
+  b int
+);
+
+select a similar to b from t;
+select a not similar to b from t;
+select a similar to b escape '#' from t;
+select a similar to 'x%' escape b from t;
+
+select a similar to 'x%' from t;
+select a similar to a from t;
+"), @"
+    error: mismatched types for argument of `similar to`
+      ╭▸ 
+    7 │ select a similar to b from t;
+      │                     ━
+      │
+      ╰ note: expected `text`, found `int4`
+    error: mismatched types for argument of `similar to`
+      ╭▸ 
+    8 │ select a not similar to b from t;
+      │                         ━
+      │
+      ╰ note: expected `text`, found `int4`
+    error: mismatched types for argument of `similar to`
+      ╭▸ 
+    9 │ select a similar to b escape '#' from t;
+      │                     ━
+      │
+      ╰ note: expected `text`, found `int4`
+    error: mismatched types for argument of `escape`
+       ╭▸ 
+    10 │ select a similar to 'x%' escape b from t;
+       │                                 ━
+       │
+       ╰ note: expected `text`, found `int4`
+    ");
+}
+
+#[test]
+fn nullif_equality_operator_result_type() {
+    assert_snapshot!(check("
+create function f(json, json) returns int
+  language sql
+  as 'select 1';
+create operator = (
+  leftarg = json,
+  rightarg = json,
+  function = f
+);
+select nullif('1'::json, '1'::json);
+"), @"
+    error: mismatched types for result of operator `json = json`
+       ╭▸ 
+    10 │ select nullif('1'::json, '1'::json);
+       │        ━━━━━━━━━━━━━━━━━━━━━━━━━━━━
+       │
+       ├ note: expected `bool`, found `int4`
+       ╰ note: `nullif` compares its arguments using `=`
+    ");
+}
+
+#[test]
+fn anycompatible_operand_literal() {
+    assert_snapshot!(check("
+create type e as enum (
+  'a'
+);
+create function eq(e, anycompatible) returns bool
+  language sql
+  as 'select true';
+create operator = (
+  leftarg = e,
+  rightarg = anycompatible,
+  function = eq
+);
+select 'a'::e = 'zz';
+"), @"no diagnostics");
+}
+
+#[test]
+fn nullif_row_and_scalar() {
+    assert_snapshot!(check("
+select nullif(row(1, 2), 3);
+select nullif(1, 'a'::text);
+"), @"
+    error: cannot find operator `record = int4`
+      ╭▸ 
+    2 │ select nullif(row(1, 2), 3);
+      │        ━━━━━━━━━━━━━━━━━━━━
+      │
+      ╰ help: consider adding explicit type casts
+    error: cannot find operator `int4 = text`
+      ╭▸ 
+    3 │ select nullif(1, 'a'::text);
+      │        ━━━━━━━━━━━━━━━━━━━━
+      │
+      ╰ help: consider adding explicit type casts
+    ");
+}
+
+#[test]
+fn row_comparison_result_type() {
+    assert_snapshot!(check("
+create function f(json, json) returns int
+  language sql
+  as 'select 1';
+create operator = (
+  leftarg = json,
+  rightarg = json,
+  function = f
+);
+select row('1'::json) = row('1'::json);
+"), @"
+    error: mismatched result type for row comparison operator
+       ╭▸ 
+    10 │ select row('1'::json) = row('1'::json);
+       │        ━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━
+       │
+       ╰ note: expected `bool`, found `int4`
+    ");
+}
+
+#[test]
+fn row_comparison_interpretation() {
+    assert_snapshot!(check("
+select row(array[1], array[1]) && row(array[1], array[1]);
+
+select row(array[1]) && row(array[1]);
+
+select (1, 'a') < (2, 'b'), (1, 2) <> (3, 4), (1, 2) = (3, 4);
+"), @"
+    error: cannot determine interpretation of row comparison operator `&&`
+      ╭▸ 
+    2 │ select row(array[1], array[1]) && row(array[1], array[1]);
+      │        ━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━
+      │
+      ╰ help: rows with more than one column can only be compared with btree operators like `=` or `<`
+    ");
+}
+
+#[test]
+fn row_comparison_not_equal_needs_btree_negator() {
+    assert_snapshot!(check("
+create function ne(json, json) returns bool
+  language sql
+  as 'select true';
+create operator <> (
+  leftarg = json,
+  rightarg = json,
+  function = ne
+);
+
+select (1, '1'::json) <> (2, '2'::json);
+
+select (1, 'a'::text) <> (2, 'b'::text);
+"), @"
+    error: cannot determine interpretation of row comparison operator `<>`
+       ╭▸ 
+    11 │ select (1, '1'::json) <> (2, '2'::json);
+       │        ━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━
+       │
+       ╰ help: rows with more than one column can only be compared with btree operators like `=` or `<`
     ");
 }

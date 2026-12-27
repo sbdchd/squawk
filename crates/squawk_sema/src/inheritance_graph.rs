@@ -101,6 +101,63 @@ impl InheritanceGraph {
         })
     }
 
+    pub(crate) fn partition_ancestors(
+        &self,
+        table: TableId,
+        is_live: impl Fn(TableId) -> bool,
+    ) -> SmallVec<[TableId; 4]> {
+        let mut ancestors = smallvec![];
+        let mut current = table;
+        while let Some(parent) = self.partition_parent(current, &is_live) {
+            if ancestors.contains(&parent) {
+                break;
+            }
+            ancestors.push(parent);
+            current = parent;
+        }
+        ancestors
+    }
+
+    fn partition_parent(
+        &self,
+        table: TableId,
+        is_live: impl Fn(TableId) -> bool,
+    ) -> Option<TableId> {
+        for inheritance in self.parents(table) {
+            if inheritance.kind == InheritanceKind::Partition && is_live(inheritance.parent) {
+                return Some(inheritance.parent);
+            }
+        }
+        None
+    }
+
+    pub(crate) fn leaf_partitions(
+        &self,
+        table: TableId,
+        is_live: impl Fn(TableId) -> bool,
+        is_partitioned: impl Fn(TableId) -> bool,
+    ) -> SmallVec<[TableId; 8]> {
+        let mut leaves = smallvec![];
+        let mut stack: SmallVec<[TableId; 8]> = smallvec![table];
+        while let Some(current) = stack.pop() {
+            for inheritance in self.children(current) {
+                let child = inheritance.child;
+                if inheritance.kind != InheritanceKind::Partition
+                    || !is_live(child)
+                    || leaves.contains(&child)
+                {
+                    continue;
+                }
+                if is_partitioned(child) {
+                    stack.push(child);
+                } else {
+                    leaves.push(child);
+                }
+            }
+        }
+        leaves
+    }
+
     fn walk<I: Iterator<Item = TableId>>(
         table: TableId,
         is_live: impl Fn(TableId) -> bool,

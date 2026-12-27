@@ -78,6 +78,42 @@ fn markdown_with_substitutions() {
 }
 
 #[test]
+fn markdown_with_backticks() {
+    let hover = Hover {
+        snippet: "table public.foo```bar(id int4)".to_string(),
+        substitutions: None,
+        comment: None,
+    };
+    assert_snapshot!(hover.markdown(), @"
+    ````sql
+    table public.foo```bar(id int4)
+    ````
+    ");
+
+    let hover = Hover {
+        snippet: "table public.foo````bar(id int4)".to_string(),
+        substitutions: None,
+        comment: None,
+    };
+    assert_snapshot!(hover.markdown(), @"
+    `````sql
+    table public.foo````bar(id int4)
+    `````
+    ");
+}
+
+#[test]
+fn markdown_table_with_triple_backticks() {
+    let fixture = crate::test_utils::Fixture::new(r#"create table "foo```bar"$0 (id int);"#);
+    let hover = crate::hover::hover(fixture.db(), fixture.marker().offset_before()).unwrap();
+    assert_snapshot!(hover.markdown(), @"
+    ````sql
+    table public.foo```bar(id int4)
+    ````
+    ");
+}
+
+#[test]
 fn unresolved_reference() {
     assert_snapshot!(hover("select missing$0;"), @"no hover");
 }

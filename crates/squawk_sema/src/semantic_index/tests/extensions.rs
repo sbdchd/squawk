@@ -333,3 +333,132 @@ alter table t add column if not exists b nope4;
       ╰╴                                         ━━━━━
     ");
 }
+
+#[test]
+fn uuid_ossp_functions() {
+    assert_snapshot!(check(r#"
+create extension "uuid-ossp";
+
+create table t (id uuid primary key default uuid_generate_v4());
+"#), @"no diagnostics");
+}
+
+#[test]
+fn tablefunc_record_function_in_select_list() {
+    assert_snapshot!(check("
+create extension tablefunc;
+
+select crosstab('select 1::text, 2::text, 3::text');
+
+select *
+from crosstab('select 1::text, 2::text, 3::text') as t (a text, b text);
+
+select max(row(1)), record_larger(row(1), row(2));
+"), @"
+    error: cannot infer row type for result of `crosstab`
+      ╭▸ 
+    4 │ select crosstab('select 1::text, 2::text, 3::text');
+      │        ━━━━━━━━
+      │
+      ╰ help: call it in `from` with a column definition list, like `as t(a int)`
+    ");
+}
+
+#[test]
+fn drop_extension_member() {
+    assert_snapshot!(check("
+create extension hstore;
+drop function akeys(hstore);
+drop function akeys(hstore) cascade;
+
+drop extension hstore;
+"), @"
+    error: cannot drop function `akeys` because extension `hstore` requires it
+      ╭▸ 
+    3 │ drop function akeys(hstore);
+      │               ━━━━━
+      │
+      ╰ help: drop the extension instead
+    error: cannot drop function `akeys` because extension `hstore` requires it
+      ╭▸ 
+    4 │ drop function akeys(hstore) cascade;
+      │               ━━━━━
+      │
+      ╰ help: drop the extension instead
+    ");
+}
+
+#[test]
+fn drop_extension_dependents() {
+    assert_snapshot!(check("
+create extension hstore;
+create table t (h hstore);
+drop extension hstore;
+
+drop extension hstore cascade;
+create extension hstore;
+drop extension hstore;
+"), @"
+    error: cannot drop extension `hstore` because other objects depend on it
+      ╭▸ 
+    4 │ drop extension hstore;
+      │                ━━━━━━
+      ╰╴
+    help: use `cascade` to drop the dependent objects too
+      ╭╴
+    4 │ drop extension hstore cascade;
+      ╰╴                      +++++++
+    ");
+}
+
+#[test]
+fn drop_extension_without_dependents() {
+    assert_snapshot!(check("
+create extension hstore;
+drop extension hstore;
+create extension hstore;
+create view v as
+  select akeys('a=>1'::hstore);
+drop extension hstore;
+"), @"
+    error: cannot drop extension `hstore` because other objects depend on it
+      ╭▸ 
+    7 │ drop extension hstore;
+      │                ━━━━━━
+      ╰╴
+    help: use `cascade` to drop the dependent objects too
+      ╭╴
+    7 │ drop extension hstore cascade;
+      ╰╴                      +++++++
+    ");
+}
+
+#[test]
+fn extension_missing_requirement() {
+    assert_snapshot!(check("
+create extension earthdistance;
+create extension postgis_topology;
+
+create extension earthdistance cascade;
+select cube(1);
+create extension hstore;
+create extension cube;
+"), @"
+    error: extension `earthdistance` requires extension `cube`, which is not installed
+      ╭▸ 
+    2 │ create extension earthdistance;
+      │                  ━━━━━━━━━━━━━
+      │
+      ╰ help: install it first, or add `cascade` to install it too
+    error: extension `postgis_topology` requires extension `postgis`, which is not installed
+      ╭▸ 
+    3 │ create extension postgis_topology;
+      │                  ━━━━━━━━━━━━━━━━
+      │
+      ╰ help: install it first, or add `cascade` to install it too
+    error: extension `cube` already exists
+      ╭▸ 
+    8 │ create extension cube;
+      ╰╴                 ━━━━
+    ");
+}

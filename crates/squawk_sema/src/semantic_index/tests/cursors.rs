@@ -52,3 +52,44 @@ fetch f;
        ╰╴      ━
     ");
 }
+
+#[test]
+fn cursor_opened_by_function() {
+    assert_snapshot!(check("
+create function f(refcursor) returns refcursor
+  language plpgsql
+  as $$ begin open $1 for select 1; return $1; end $$;
+select f('cx');
+fetch all from cx;
+close cx;
+
+fetch all from nope;
+"), @"
+    error: cannot find cursor `nope`
+      ╭▸ 
+    9 │ fetch all from nope;
+      ╰╴               ━━━━
+    ");
+}
+
+#[test]
+fn where_current_of_unpositioned_cursor() {
+    assert_snapshot!(check("
+create table t (a int);
+begin;
+declare c cursor
+for select * from t;
+delete from t where current of c;
+
+fetch c;
+update t set a = 1 where current of c;
+commit;
+"), @"
+    error: cursor `c` is not positioned on a row
+      ╭▸ 
+    6 │ delete from t where current of c;
+      │                                ━
+      │
+      ╰ help: `fetch` a row from the cursor first
+    ");
+}

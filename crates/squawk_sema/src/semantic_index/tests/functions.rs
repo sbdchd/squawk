@@ -134,15 +134,11 @@ select foo(1), x from bar(2);
     error: cannot find function `foo(int4)`
       ╭▸ 
     2 │ select foo(1), x from bar(2);
-      │        ━━━
-      │
-      ╰ help: consider adding explicit type casts
+      ╰╴       ━━━
     error: cannot find function `bar(int4)`
       ╭▸ 
     2 │ select foo(1), x from bar(2);
-      │                       ━━━
-      │
-      ╰ help: consider adding explicit type casts
+      ╰╴                      ━━━
     ");
 }
 
@@ -203,9 +199,7 @@ select myschema.f(1), pg_catalog.nope();
     error: cannot find function `myschema.f(int4)`
       ╭▸ 
     2 │ select myschema.f(1), pg_catalog.nope();
-      │                 ━
-      │
-      ╰ help: consider adding explicit type casts
+      ╰╴                ━
     error: cannot find function `pg_catalog.nope()`
       ╭▸ 
     2 │ select myschema.f(1), pg_catalog.nope();
@@ -641,9 +635,7 @@ drop function nope;
     error: cannot find function `f(int4)`
       ╭▸ 
     6 │ select f(1), g();
-      │        ━
-      │
-      ╰ help: consider adding explicit type casts
+      ╰╴       ━
     error: cannot find function `g()`
       ╭▸ 
     6 │ select f(1), g();
@@ -696,9 +688,7 @@ select f(1);
     error: cannot find function `f(int4)`
       ╭▸ 
     7 │ select f(1);
-      │        ━
-      │
-      ╰ help: consider adding explicit type casts
+      ╰╴       ━
     ");
 }
 
@@ -728,9 +718,7 @@ drop procedure if exists p;
     error: cannot find procedure `p(int4)`
       ╭▸ 
     6 │ call p(1);
-      │      ━
-      │
-      ╰ help: consider adding explicit type casts
+      ╰╴     ━
     error: cannot find function `f()`
       ╭▸ 
     8 │ select f();
@@ -1074,8 +1062,7 @@ call p('a'::text);
     5 │ select foo(1.5::float8);
       │            ━━━━━━━━━━━
       │
-      ├ note: expected `int4`, found `float8`
-      ╰ help: consider adding explicit type casts
+      ╰ note: expected `int4`, found `float8`
     error: function `foo` takes 1 argument but 2 arguments were supplied
       ╭▸ 
     6 │ select foo(1, 'a');
@@ -1101,16 +1088,17 @@ call p('a'::text);
     10 │ select bar(1, 'a'::text);
        │               ━━━━━━━━━
        │
-       ├ note: expected `int4`, found `text`
-       ╰ help: consider adding explicit type casts
+       ╰ note: expected `int4`, found `text`
     error: function `foo` has no parameter named `y`
        ╭▸ 
     11 │ select foo(y => 1);
        ╰╴           ━
-    error: argument `$1` of `public.foo` is labeled `variadic` but its parameter is not variadic
+    error: mismatched types for argument `$1` of `public.foo`
        ╭▸ 
     12 │ select public.foo(variadic array[1]);
-       ╰╴                  ━━━━━━━━━━━━━━━━━
+       │                   ━━━━━━━━━━━━━━━━━
+       │
+       ╰ note: expected `int4`, found `int4[]`
     error: cannot find function `nope()`
        ╭▸ 
     13 │ select nope();
@@ -1129,8 +1117,7 @@ call p('a'::text);
     15 │ call p('a'::text);
        │        ━━━━━━━━━
        │
-       ├ note: expected `int4`, found `text`
-       ╰ help: consider adding explicit type casts
+       ╰ note: expected `int4`, found `text`
     ");
 }
 
@@ -1446,50 +1433,43 @@ select foo(1, y => b) from t;
     4 │ select foo(y => 'a'::text, x => 1);
       │            ━━━━━━━━━━━━━━
       │
-      ├ note: expected `int4`, found `text`
-      ╰ help: consider adding explicit type casts
+      ╰ note: expected `int4`, found `text`
     error: mismatched types for argument `y` of `foo`
       ╭▸ 
     5 │ select foo(1, y => 'a'::text);
       │               ━━━━━━━━━━━━━━
       │
-      ├ note: expected `int4`, found `text`
-      ╰ help: consider adding explicit type casts
+      ╰ note: expected `int4`, found `text`
     error: mismatched types for argument `x` of `foo`
       ╭▸ 
     6 │ select foo(x => true);
       │            ━━━━━━━━━
       │
-      ├ note: expected `int4`, found `bool`
-      ╰ help: consider adding explicit type casts
+      ╰ note: expected `int4`, found `bool`
     error: mismatched types for argument `x` of `foo`
       ╭▸ 
     7 │ select foo(x => now());
       │            ━━━━━━━━━━
       │
-      ├ note: expected `int4`, found `timestamptz`
-      ╰ help: consider adding explicit type casts
+      ╰ note: expected `int4`, found `timestamptz`
     error: mismatched types for argument `x` of `foo`
       ╭▸ 
     8 │ select foo(x => array[1]);
       │            ━━━━━━━━━━━━━
       │
-      ├ note: expected `int4`, found `int4[]`
-      ╰ help: consider adding explicit type casts
+      ╰ note: expected `int4`, found `int4[]`
     error: mismatched types for argument `x` of `foo`
       ╭▸ 
     9 │ select foo(x => a) from t;
       │            ━━━━━━
       │
-      ├ note: expected `int4`, found `text`
-      ╰ help: consider adding explicit type casts
+      ╰ note: expected `int4`, found `text`
     error: mismatched types for argument `y` of `foo`
        ╭▸ 
     10 │ select foo(1, y => b) from t;
        │               ━━━━━━
        │
-       ├ note: expected `int4`, found `bool`
-       ╰ help: consider adding explicit type casts
+       ╰ note: expected `int4`, found `bool`
     ");
 }
 
@@ -1522,53 +1502,62 @@ select v(1, 2, x) from t;
     6 │ select v(1, 2, 'a'::text);
       │                ━━━━━━━━━
       │
-      ├ note: expected `int4`, found `text`
-      ╰ help: consider adding explicit type casts
+      ╰ note: expected `int4`, found `text`
     error: mismatched types for argument `$2` of `v`
       ╭▸ 
     7 │ select v(1, variadic array['a']);
       │             ━━━━━━━━━━━━━━━━━━━
       │
-      ├ note: expected `int4[]`, found `text[]`
-      ╰ help: consider adding explicit type casts
+      ╰ note: expected `int4[]`, found `text[]`
     error: mismatched types for argument `b` of `v`
       ╭▸ 
     8 │ select v(a => 1, variadic b => array['a']);
       │                  ━━━━━━━━━━━━━━━━━━━━━━━━
       │
-      ├ note: expected `int4[]`, found `text[]`
-      ╰ help: consider adding explicit type casts
+      ╰ note: expected `int4[]`, found `text[]`
     error: mismatched types for argument `$3` of `v`
       ╭▸ 
     9 │ select v(1, 2, x) from t;
       │                ━
       │
-      ├ note: expected `int4`, found `text`
-      ╰ help: consider adding explicit type casts
+      ╰ note: expected `int4`, found `text`
     ");
 }
 
 #[test]
 fn variadic_on_non_variadic_param() {
     assert_snapshot!(check("
-create function foo(x int) returns int language sql return x;
-create function v(a int, variadic b int[]) returns int language sql return a;
+create function foo(x int) returns int
+  language sql
+  return x;
+create function v(a int, variadic b int[]) returns int
+  language sql
+  return a;
 select foo(variadic array[1]);
 select foo(variadic x => array[1]);
 select v(variadic a => 1);
+
+create function g(int[]) returns int
+  language sql
+  as 'select 1';
+select g(variadic array[1]);
 "), @"
-    error: argument `$1` of `foo` is labeled `variadic` but its parameter is not variadic
+    error: mismatched types for argument `$1` of `foo`
       ╭▸ 
-    4 │ select foo(variadic array[1]);
-      ╰╴           ━━━━━━━━━━━━━━━━━
-    error: argument `x` of `foo` is labeled `variadic` but its parameter is not variadic
+    8 │ select foo(variadic array[1]);
+      │            ━━━━━━━━━━━━━━━━━
+      │
+      ╰ note: expected `int4`, found `int4[]`
+    error: mismatched types for argument `x` of `foo`
       ╭▸ 
-    5 │ select foo(variadic x => array[1]);
-      ╰╴           ━━━━━━━━━━━━━━━━━━━━━━
-    error: argument `a` of `v` is labeled `variadic` but its parameter is not variadic
-      ╭▸ 
-    6 │ select v(variadic a => 1);
-      ╰╴         ━━━━━━━━━━━━━━━
+    9 │ select foo(variadic x => array[1]);
+      │            ━━━━━━━━━━━━━━━━━━━━━━
+      │
+      ╰ note: expected `int4`, found `int4[]`
+    error: function `v` is missing required argument `b`
+       ╭▸ 
+    10 │ select v(variadic a => 1);
+       ╰╴       ━
     ");
 }
 
@@ -2301,5 +2290,289 @@ create or replace function f6(a int, out b int, out c int)
        │                            ━━
        │
        ╰ help: drop the existing function first, then create it again
+    ");
+}
+
+#[test]
+fn variadic_any_requires_array() {
+    assert_snapshot!(check("
+select concat(variadic 1);
+select concat(variadic null);
+select concat(variadic array[1]);
+select format('%s', variadic 1);
+"), @"
+    error: argument labeled `variadic` must be an array
+      ╭▸ 
+    2 │ select concat(variadic 1);
+      │                        ━
+      │
+      ╰ note: expected an array, found `int4`
+    error: argument labeled `variadic` must be an array
+      ╭▸ 
+    3 │ select concat(variadic null);
+      │                        ━━━━
+      │
+      ╰ note: expected an array, found `unknown`
+    error: argument labeled `variadic` must be an array
+      ╭▸ 
+    5 │ select format('%s', variadic 1);
+      │                              ━
+      │
+      ╰ note: expected an array, found `int4`
+    ");
+}
+
+#[test]
+fn drop_routine_with_out_arguments() {
+    assert_snapshot!(check("
+create function f(a int, out b text)
+  language sql
+  as 'select ''x''';
+drop routine f(int, text);
+"), @"no diagnostics");
+}
+
+#[test]
+fn create_function_missing_return_type() {
+    assert_snapshot!(check("
+create function f()
+  language sql
+  as 'select 1';
+
+create function g(out x int)
+  language sql
+  as 'select 1';
+create procedure p()
+  language sql
+  as 'select 1';
+"), @"
+    error: function is missing a return type
+      ╭▸ 
+    2 │ create function f()
+      │                 ━
+      │
+      ╰ help: add a `returns` clause, like `returns int`
+    ");
+}
+
+#[test]
+fn create_routine_missing_language() {
+    assert_snapshot!(check("
+create function f() returns int
+  as 'select 1';
+create procedure p()
+  as 'select 1';
+
+create function g() returns int
+  return 1;
+create procedure q()
+  begin atomic
+    select 1;
+  end;
+"), @"
+    error: function is missing a language
+      ╭▸ 
+    2 │ create function f() returns int
+      │                 ━
+      │
+      ╰ help: add a `language` clause, like `language sql`
+    error: procedure is missing a language
+      ╭▸ 
+    4 │ create procedure p()
+      │                  ━
+      │
+      ╰ help: add a `language` clause, like `language sql`
+    ");
+}
+
+#[test]
+fn inline_body_language() {
+    assert_snapshot!(check("
+create function f() returns int
+  language plpgsql
+  return 1;
+create procedure p()
+  language plpgsql
+  begin atomic
+    select 1;
+  end;
+
+create function g() returns int
+  language sql
+  return 1;
+create function h() returns int
+  language plpgsql
+  as 'begin return 1; end';
+"), @"
+    error: inline SQL bodies are only valid for `language sql`
+      ╭▸ 
+    3 │   language plpgsql
+      │   ━━━━━━━━━━━━━━━━
+      │
+      ╰ help: use `language sql`, or write the body as a string with `as`
+    error: inline SQL bodies are only valid for `language sql`
+      ╭▸ 
+    6 │   language plpgsql
+      │   ━━━━━━━━━━━━━━━━
+      │
+      ╰ help: use `language sql`, or write the body as a string with `as`
+    ");
+}
+
+#[test]
+fn replace_function_default_type() {
+    assert_snapshot!(check("
+create function f(x anyelement default 1) returns int
+  language sql
+  as 'select 1';
+create or replace function f(x anyelement default 1.5) returns int
+  language sql
+  as 'select 1';
+
+create function g(x anyelement default 1) returns int
+  language sql
+  as 'select 1';
+create or replace function g(x anyelement default 2) returns int
+  language sql
+  as 'select 1';
+create function h(x numeric default 1) returns int
+  language sql
+  as 'select 1';
+create or replace function h(x numeric default 1.5) returns int
+  language sql
+  as 'select 1';
+"), @"
+    error: cannot change the type of a parameter default of function `f` from `int4` to `numeric`
+      ╭▸ 
+    5 │ create or replace function f(x anyelement default 1.5) returns int
+      │                              ━━━━━━━━━━━━━━━━━━━━━━━━
+      │
+      ╰ help: drop the existing function first, then create it again
+    ");
+}
+
+#[test]
+fn replace_procedure_output_params() {
+    assert_snapshot!(check("
+create procedure p(x int)
+  language sql
+  as 'select 1';
+create or replace procedure p(inout x int)
+  language sql
+  as 'select 1';
+
+create procedure q(inout x int)
+  language sql
+  as 'select 1';
+create or replace procedure q(x int)
+  language sql
+  as 'select 1';
+"), @"
+    error: cannot change whether procedure `p` has output parameters
+      ╭▸ 
+    5 │ create or replace procedure p(inout x int)
+      │                             ━
+      │
+      ╰ help: drop the existing procedure first, then create it again
+    error: cannot change whether procedure `q` has output parameters
+       ╭▸ 
+    12 │ create or replace procedure q(x int)
+       │                             ━
+       │
+       ╰ help: drop the existing procedure first, then create it again
+    ");
+}
+
+#[test]
+fn read_only_function_writes() {
+    assert_snapshot!(check("
+create table t (a int);
+create function f() returns void
+  language sql
+  stable
+  as 'insert into t values (1)';
+create function g() returns void
+  language sql
+  immutable
+  begin atomic
+    update t set a = 2;
+  end;
+
+create function h() returns void
+  language sql
+  as 'insert into t values (1)';
+create function i() returns int
+  language sql
+  stable
+  as 'select a from t';
+"), @"
+    error: cannot use `insert` in a function marked `stable`
+      ╭▸ 
+    6 │   as 'insert into t values (1)';
+      │       ━━━━━━━━━━━━━━━━━━━━━━━━
+      │
+      ╰ help: mark the function `volatile`
+    error: cannot use `update` in a function marked `immutable`
+       ╭▸ 
+    11 │     update t set a = 2;
+       │     ━━━━━━━━━━━━━━━━━━━
+       │
+       ╰ help: mark the function `volatile`
+    ");
+}
+
+#[test]
+fn sql_function_transaction_statements() {
+    assert_snapshot!(check("
+create procedure p()
+  language sql
+  as 'commit';
+create procedure q()
+  language sql
+  as 'savepoint a; release savepoint a';
+
+create procedure s()
+  language plpgsql
+  as 'begin commit; end';
+"), @"
+    error: cannot use `commit` in an SQL function
+      ╭▸ 
+    4 │   as 'commit';
+      ╰╴      ━━━━━━
+    error: cannot use `savepoint` in an SQL function
+      ╭▸ 
+    7 │   as 'savepoint a; release savepoint a';
+      ╰╴      ━━━━━━━━━━━━
+    error: cannot use `release savepoint` in an SQL function
+      ╭▸ 
+    7 │   as 'savepoint a; release savepoint a';
+      ╰╴                   ━━━━━━━━━━━━━━━━━━━
+    ");
+}
+
+#[test]
+fn sql_body_column_renamed() {
+    assert_snapshot!(check("
+create table t (a int);
+create function f() returns int
+  language sql
+  as 'select a from t';
+alter table t rename a to b;
+select f();
+
+create table u (a int);
+create function g() returns int
+  language sql
+  as 'select a from u';
+alter table u rename a to b;
+alter table u rename b to a;
+select g();
+"), @"
+    error: cannot find column `a` in table `t`
+      ╭▸ 
+    7 │ select f();
+      │        ━━━
+      │
+      ╰ note: the body of function `f` refers to it
     ");
 }

@@ -1714,6 +1714,24 @@ impl Query for VersionQuery {
     const QUERY: &'static str = "show server_version;";
 }
 
+#[derive(Deserialize)]
+struct ExtensionRequirementQuery {
+    name: String,
+    #[serde(deserialize_with = "deserialize_json_string")]
+    requires: Vec<String>,
+}
+
+impl Query for ExtensionRequirementQuery {
+    const QUERY: &'static str = r"
+select e.name, array_to_json(v.requires) as requires
+from pg_available_extensions e
+  join pg_available_extension_versions v on
+    v.name = e.name and v.version = e.default_version
+where v.requires is not null
+order by e.name;
+";
+}
+
 struct CreateExtensionsQuery;
 
 impl Query for CreateExtensionsQuery {
@@ -1741,6 +1759,7 @@ begin
     'postgis',
     'postgres_fdw',
     'tablefunc',
+    'uuid-ossp',
     'vector'
   ] loop
     execute format('create extension if not exists %I', extension_name);
@@ -3094,6 +3113,40 @@ fn write_module(
     Ok(())
 }
 
+fn write_extension_requirements(
+    path: impl AsRef<Path>,
+    version: &str,
+    rows: &[ExtensionRequirementQuery],
+) -> Result<()> {
+    let requirements = rows.iter().map(|row| {
+        let name = &row.name;
+        let requires = &row.requires;
+        quote! {
+            ExtensionRequirement {
+                name: #name,
+                requires: &[#(#requires),*],
+            }
+        }
+    });
+    let output = reformat(
+        quote! {
+            use crate::extensions::ExtensionRequirement;
+
+            pub(crate) const EXTENSION_REQUIREMENTS: &[ExtensionRequirement] = &[
+                #(#requirements),*
+            ];
+        }
+        .to_string(),
+    );
+    fs::write(
+        path,
+        format!(
+            "// pg version: {version}\n// update via:\n//   cargo xtask sync-builtins\n\n{output}"
+        ),
+    )?;
+    Ok(())
+}
+
 fn write_non_unique_index_access_methods(
     path: impl AsRef<Path>,
     version: &str,
@@ -3707,6 +3760,8 @@ pub(crate) fn sync_builtins() -> Result<()> {
     let builtins_path = project_root().join("crates/squawk_sema/src/generated/builtins.sql");
     let non_unique_index_access_methods_path =
         project_root().join("crates/squawk_sema/src/generated/non_unique_index_access_methods.rs");
+    let extension_requirements_path =
+        project_root().join("crates/squawk_sema/src/generated/extension_requirements.rs");
 
     std::fs::create_dir_all(&extensions_root).context("Failed to create builtins directory")?;
     if extensions_root.exists() {
@@ -3726,6 +3781,11 @@ pub(crate) fn sync_builtins() -> Result<()> {
         &non_unique_index_access_methods_path,
         version,
         &non_unique_index_access_methods,
+    )?;
+    write_extension_requirements(
+        &extension_requirements_path,
+        version,
+        &ExtensionRequirementQuery::run()?,
     )?;
 
     for (file_name, module) in &modules {

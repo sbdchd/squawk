@@ -382,10 +382,13 @@ drop index r_expr;
        ╭▸ 
     22 │ alter table u drop constraint u_a_key;
        ╰╴                              ━━━━━━━
-    error: cannot find constraint `e_expr_excl`
+    error: cannot drop column `e.b` because other objects depend on it
        ╭▸ 
-    30 │ alter table e drop constraint e_expr_excl;
-       ╰╴                              ━━━━━━━━━━━
+    29 │ alter table e drop column b;
+       │                           ━
+       │
+       ├ note: constraint `e_expr_excl` depends on column `b`
+       ╰ help: use `drop column ... cascade` to drop the dependent objects too
     error: cannot find index `r_expr`
        ╭▸ 
     39 │ drop index r_expr;
@@ -745,4 +748,180 @@ drop index t_pkey;
     24 │ drop index t_pkey;
        ╰╴           ━━━━━━
     ");
+}
+
+#[test]
+fn gin_array_element_type() {
+    assert_snapshot!(check("
+create table t (
+  a json[],
+  b int[]
+);
+create index on t using gin (a);
+create index on t using gin (b);
+"), @"
+    error: cannot use type `json[]` in a `gin` index
+      ╭▸ 
+    6 │ create index on t using gin (a);
+      │                              ━
+      │
+      ╰ note: type `json` has no ordering operator
+    ");
+}
+
+#[test]
+fn key_column_named_like_table() {
+    assert_snapshot!(check("
+create table t (a int);
+create index on t (t);
+create index on t (a) include (t);
+"), @"
+    error: cannot find column `t`
+      ╭▸ 
+    3 │ create index on t (t);
+      │                    ━
+      ╰╴
+    help: a column with a similar name exists
+      ╭╴
+    3 - create index on t (t);
+    3 + create index on t (a);
+      ╰╴
+    error: cannot find column `t`
+      ╭▸ 
+    4 │ create index on t (a) include (t);
+      │                                ━
+      ╰╴
+    help: a column with a similar name exists
+      ╭╴
+    4 - create index on t (a) include (t);
+    4 + create index on t (a) include (a);
+      ╰╴
+    ");
+}
+
+#[test]
+fn index_system_column() {
+    assert_snapshot!(check("
+create table t (a int);
+create index on t (a) where tableoid = 1;
+create index on t ((xmin::text));
+create index on t (ctid);
+
+create index on t (a) where a = 1;
+"), @"
+    error: cannot index system columns
+      ╭▸ 
+    3 │ create index on t (a) where tableoid = 1;
+      ╰╴                            ━━━━━━━━
+    error: cannot index system columns
+      ╭▸ 
+    4 │ create index on t ((xmin::text));
+      ╰╴                    ━━━━
+    error: cannot index system columns
+      ╭▸ 
+    5 │ create index on t (ctid);
+      ╰╴                   ━━━━
+    ");
+}
+
+#[test]
+fn index_untyped_constant() {
+    assert_snapshot!(check("
+create table t (a int);
+create index on t (('x'));
+create index on t ((null));
+
+create index on t (('x'::text));
+"), @"
+    error: type `unknown` has no default operator class for access method `btree`
+      ╭▸ 
+    3 │ create index on t (('x'));
+      │                    ━━━━━
+      │
+      ╰ help: specify an operator class
+    error: type `unknown` has no default operator class for access method `btree`
+      ╭▸ 
+    4 │ create index on t ((null));
+      │                    ━━━━━━
+      │
+      ╰ help: specify an operator class
+    ");
+}
+
+#[test]
+fn index_pseudo_type_expression() {
+    assert_snapshot!(check("
+create table t (
+  a int,
+  b int
+);
+create index on t ((row(a, b)));
+
+create index on t ((row(a, b)::text));
+"), @"
+    error: column `row` cannot have pseudo-type `record`
+      ╭▸ 
+    6 │ create index on t ((row(a, b)));
+      │                    ━━━━━━━━━━━
+      │
+      ╰ note: pseudo-types can only be used for function arguments and return types
+    ");
+}
+
+#[test]
+fn like_copies_whole_row_index() {
+    assert_snapshot!(check("
+create table t (a int);
+create index i on t (a) where t is not null;
+create table u (like t including indexes);
+
+create table v (like t);
+create table w (a int);
+create index j on w (a) where w.a > 0;
+create table x (like w including indexes);
+"), @"
+    error: cannot copy index `i` because it references the whole row of `t`
+      ╭▸ 
+    4 │ create table u (like t including indexes);
+      ╰╴                ━━━━━━━━━━━━━━━━━━━━━━━━
+    ");
+}
+
+#[test]
+fn reindex_table_materialized_view() {
+    assert_snapshot!(check("
+create view v as
+  select 1 as a;
+reindex table v;
+
+create materialized view m as
+  select 1 as a;
+reindex table m;
+"), @"
+    error: `v` is not a table or materialized view
+      ╭▸ 
+    4 │ reindex table v;
+      ╰╴              ━
+    ");
+}
+
+#[test]
+fn cluster_materialized_view() {
+    assert_snapshot!(check("
+create materialized view m as
+  select 1 as a;
+create index i on m (a);
+cluster m using i;
+cluster i on m;
+"), @"no diagnostics");
+}
+
+#[test]
+fn drop_repeated_index() {
+    assert_snapshot!(check("
+create table t (a int);
+create index i on t (a);
+drop index i, i;
+create index j on t (a);
+"), @"no diagnostics");
 }

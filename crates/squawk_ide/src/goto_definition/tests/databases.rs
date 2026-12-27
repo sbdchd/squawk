@@ -79,9 +79,9 @@ reindex database postgres$0;
      2 │ reindex database postgres;
        │                  ──────── 1. source
        │
-       ⸬  builtins.sql:47:17
+       ⸬  builtins.sql:50:17
        │
-    47 │ create database postgres;
+    50 │ create database postgres;
        ╰╴                ──────── 2. destination
     ");
 }

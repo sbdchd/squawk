@@ -142,9 +142,7 @@ select t.nope, nope(t), t from t;
     error: cannot find function `nope(t)`
       ╭▸ 
     5 │ select t.nope, nope(t), t from t;
-      │                ━━━━
-      │
-      ╰ help: consider adding explicit type casts
+      ╰╴               ━━━━
     ");
 }
 
@@ -1263,10 +1261,26 @@ from (select j as y from rows from (json_to_record('{}') as (a int)) as j) o;
 select (o.y).a, (o.y).nope
 from (select u as y from unnest(array[row(1)]) as u (a int)) o;
 "), @"
-    error: no field `nope` on type `record`
+    error: cannot find column `o.r`
       ╭▸ 
     4 │ select (o.r).a, (o.r).nope from (select (s.*) as r from (select 1 as a) s) o;
-      ╰╴                      ━━━━
+      │           ━
+      ╰╴
+    help: a column with a similar name exists
+      ╭╴
+    4 - select (o.r).a, (o.r).nope from (select (s.*) as r from (select 1 as a) s) o;
+    4 + select (o.a).a, (o.r).nope from (select (s.*) as r from (select 1 as a) s) o;
+      ╰╴
+    error: cannot find column `o.r`
+      ╭▸ 
+    4 │ select (o.r).a, (o.r).nope from (select (s.*) as r from (select 1 as a) s) o;
+      │                    ━
+      ╰╴
+    help: a column with a similar name exists
+      ╭╴
+    4 - select (o.r).a, (o.r).nope from (select (s.*) as r from (select 1 as a) s) o;
+    4 + select (o.r).a, (o.a).nope from (select (s.*) as r from (select 1 as a) s) o;
+      ╰╴
     error: cannot cast type `pair` to type `int4`
        ╭▸ 
     13 │ select (p.*), (p.*)::int from mk() as p;

@@ -18,7 +18,7 @@ use crate::ir::{
     EnumLabelId, FunctionId, Item, ItemRange, JsonPath, Merge, Param, ParamId, PreparedStatement,
     PreparedTransaction, Query, RefId, Reference, Savepoint, Scope, SearchPathChange, Source,
     SourceId, SourceKind, Star, Subscript, Substitution, TableId, Transaction, Transform, Ty,
-    TypeId, TypeKind, Typmod, Window,
+    TypeId, TypeKind, TypeModifier, Window,
 };
 use crate::keyed_index::{
     AccessMethodIndex, CastIndex, DatabaseIndex, EventTriggerIndex, ForeignDataWrapperIndex,
@@ -154,6 +154,7 @@ pub enum DiagnosticKind {
     DuplicateOperator,
     DuplicateTransform,
     MissingArrayType,
+    InvalidTypeModifier,
     MissingDefaultOperatorClass,
     IndeterminateType,
     MissingShellType,
@@ -415,18 +416,18 @@ impl IndexData {
         Some(ty)
     }
 
-    pub(crate) fn domain_typmod(&self, mut ty: Ty) -> Typmod {
-        let mut typmod = Typmod::Unspecified;
+    pub(crate) fn domain_type_modifier(&self, mut ty: Ty) -> TypeModifier {
+        let mut modifier = TypeModifier::Unspecified;
         while let Ty::Type(id) = ty
             && self.types[id].kind == TypeKind::Domain
         {
-            typmod = self.types[id].typmod;
+            modifier = self.types[id].modifier;
             let Some(base) = self.types[id].base else {
                 break;
             };
             ty = base;
         }
-        typmod
+        modifier
     }
 
     pub(crate) fn is_collatable(&self, ty: Ty) -> Option<bool> {
@@ -669,7 +670,7 @@ impl IndexData {
                 kind: entry.error.kind(),
                 range: entry.range,
                 message: entry.error.message(&self.names, &self.errors),
-                help: entry.error.help().map(Cow::Borrowed),
+                help: entry.error.help(&self.errors).map(Cow::Borrowed),
                 notes: entry.error.notes(&self.names, &self.errors),
                 suggestion: entry
                     .error

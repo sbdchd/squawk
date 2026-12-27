@@ -37,6 +37,40 @@ select a from t where null;
 }
 
 #[test]
+fn assignment_cast_to_bool() {
+    assert_snapshot!(check("
+create type sw as enum (
+  'on'
+);
+create function sb(sw) returns bool
+  language sql
+  immutable
+  return $1 = 'on';
+create cast (sw as bool) with function sb(sw) as assignment;
+create table t (a sw);
+select * from t where a;
+
+create type sx as enum (
+  'on'
+);
+create function sc(sx) returns bool
+  language sql
+  immutable
+  return true;
+create cast (sx as bool) with function sc(sx);
+create table u (a sx);
+select * from u where a;
+"), @"
+    error: mismatched types for argument of `where`
+       ╭▸ 
+    22 │ select * from u where a;
+       │                       ━
+       │
+       ╰ note: expected `bool`, found `sx`
+    ");
+}
+
+#[test]
 fn join() {
     assert_snapshot!(check("
 create table t (a int);
@@ -447,6 +481,12 @@ select 1 from t join p using (a);
        │
        ├ note: expected `bool`, found `int4`
        ╰ note: `using` compares the joined columns using `=`
+    error: mismatched types in `using`
+       ╭▸ 
+    12 │ select 1 from t join p using (a);
+       │                               ━
+       │
+       ╰ note: expected `int4`, found `text`
     ");
 }
 
@@ -673,6 +713,27 @@ select case 1 when 1.5 then 1 end;
       ╭▸ 
     6 │ select case a when b then 1 when 2 then 2 end from t;
       │                    ━
+      │
+      ╰ help: consider adding explicit type casts
+    ");
+}
+
+#[test]
+fn in_list_mixed_array_types() {
+    assert_snapshot!(check("
+create table t (
+  a varchar[],
+  b text[]
+);
+
+select * from t where a in (b, a);
+
+select * from t where a in (a, a);
+"), @"
+    error: cannot find operator `varchar[] = text[]`
+      ╭▸ 
+    7 │ select * from t where a in (b, a);
+      │                             ━
       │
       ╰ help: consider adding explicit type casts
     ");

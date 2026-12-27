@@ -231,9 +231,7 @@ drop aggregate add(int, int);
     error: cannot find function `s(int4)`
       ╭▸ 
     7 │ select s(1), c();
-      │        ━
-      │
-      ╰ help: consider adding explicit type casts
+      ╰╴       ━
     error: cannot find function `c()`
       ╭▸ 
     7 │ select s(1), c();
@@ -375,7 +373,7 @@ execute pp(count(*));
        ╭▸ 
     18 │ merge into t using t u on t.a = u.a when matched then update set a = count(*);
        ╰╴                                                                     ━━━━━━━━
-    error: aggregates are not allowed in `values`
+    error: aggregates are not allowed in `merge insert` values
        ╭▸ 
     19 │ merge into t using t u on t.a = u.a when not matched then insert values (count(*));
        ╰╴                                                                         ━━━━━━━━
@@ -810,6 +808,10 @@ select rank(1, 2, 3);
        │        ━━
        │
        ╰ help: move the aggregated arguments into `within group (order by ...)`
+    error: ordered-set aggregate `a2` cannot be used as a window function
+       ╭▸ 
+    15 │ select a2(1, 2, 3) over ();
+       ╰╴                   ━━━━━━━
     error: ordered-set aggregate `percentile_cont` requires a `within group` clause
        ╭▸ 
     16 │ select percentile_cont(0.5, 1.0);
@@ -893,8 +895,7 @@ select
        │        ━━━━━━━━━━━━━━━
        │
        ├ note: `percentile_disc(float8, anyelement)` takes 2 arguments but 3 arguments were supplied
-       ├ note: `percentile_disc(float8[], anyelement)` takes 2 arguments but 3 arguments were supplied
-       ╰ help: consider adding explicit type casts
+       ╰ note: `percentile_disc(float8[], anyelement)` takes 2 arguments but 3 arguments were supplied
     ");
 }
 
@@ -1138,4 +1139,144 @@ create aggregate a4(variadic "any") (
     17 │   sfunc = sh,
        ╰╴          ━━
     ");
+}
+
+#[test]
+fn aggregate_named_arguments() {
+    assert_snapshot!(check("
+select string_agg('a'::text, delimiter => ',');
+select string_agg('a'::text, delimiter => ',') over ();
+"), @"
+    error: aggregates cannot use named arguments
+      ╭▸ 
+    2 │ select string_agg('a'::text, delimiter => ',');
+      ╰╴                             ━━━━━━━━━━━━━━━━
+    ");
+}
+
+#[test]
+fn within_group_unsortable_key() {
+    assert_snapshot!(check("
+select mode() within group (order by '{}'::json);
+"), @"
+    error: cannot order by type `json`
+      ╭▸ 
+    2 │ select mode() within group (order by '{}'::json);
+      │                                      ━━━━━━━━━━
+      │
+      ╰ note: type `json` has no ordering operator
+    ");
+}
+
+#[test]
+fn distinct_aggregate_hash_only_input() {
+    assert_snapshot!(check("
+select count(distinct '1'::xid);
+select count(distinct 1);
+"), @"
+    error: cannot use `distinct` in an aggregate with type `xid`
+      ╭▸ 
+    2 │ select count(distinct '1'::xid);
+      │                       ━━━━━━━━
+      │
+      ╰ note: type `xid` has no ordering operator
+    ");
+}
+
+#[test]
+fn outer_level_aggregate_direct_args() {
+    assert_snapshot!(check("
+create table t (a int);
+create table u (b int);
+
+select (select percentile_cont(u.b) within group (order by t.a) from u) from t;
+
+select (select percentile_cont(0.5) within group (order by t.a) from u) from t;
+"), @"
+    error: direct arguments of an outer-level aggregate cannot reference the inner query
+      ╭▸ 
+    5 │ select (select percentile_cont(u.b) within group (order by t.a) from u) from t;
+      ╰╴               ━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━
+    ");
+}
+
+#[test]
+fn combine_function_return_type() {
+    assert_snapshot!(check("
+create aggregate a(int) (
+  sfunc = int4pl,
+  stype = int,
+  combinefunc = int4eq
+);
+
+create aggregate b(int) (
+  sfunc = int4pl,
+  stype = int,
+  combinefunc = int4pl
+);
+"), @"
+    error: mismatched return type for combine function `int4eq`
+      ╭▸ 
+    5 │   combinefunc = int4eq
+      │                 ━━━━━━
+      │
+      ╰ note: expected `int4`, found `bool`
+    ");
+}
+
+#[test]
+fn support_function_polymorphic_lookup() {
+    assert_snapshot!(check("
+create aggregate a(anyelement) (
+  sfunc = array_append,
+  stype = anyarray,
+  initcond = '{}'
+);
+
+create aggregate b(anycompatible) (
+  sfunc = array_append,
+  stype = anycompatiblearray,
+  initcond = '{}'
+);
+create aggregate c(int) (
+  sfunc = array_append,
+  stype = int[],
+  initcond = '{}'
+);
+"), @"
+    error: cannot find function `array_append`
+      ╭▸ 
+    3 │   sfunc = array_append,
+      ╰╴          ━━━━━━━━━━━━
+    ");
+}
+
+#[test]
+fn variadic_any_support_function() {
+    assert_snapshot!(check(r#"
+create aggregate a(variadic "any") (
+  sfunc = int8inc_any,
+  stype = int8,
+  initcond = '0'
+);
+
+create function s(int8, variadic "any") returns int8
+  language internal
+  as 'int8inc_any';
+create aggregate b(variadic "any") (
+  sfunc = s,
+  stype = int8,
+  initcond = '0'
+);
+create aggregate c("any") (
+  sfunc = int8inc_any,
+  stype = int8,
+  initcond = '0'
+);
+"#), @r#"
+    error: function `int8inc_any` must accept `variadic "any"` to be used in this aggregate
+      ╭▸ 
+    3 │   sfunc = int8inc_any,
+      ╰╴          ━━━━━━━━━━━
+    "#);
 }

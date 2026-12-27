@@ -70,3 +70,18 @@ fn top_level_and_check_args_conflict() {
             "error: paths, `--debug`, `--reporter`, and `--stdin-filepath` must come after `check`\n\nUsage: squawk [OPTIONS] [path]... [COMMAND]\n\nFor more information, try '--help'.\n",
         );
 }
+
+#[test]
+fn unmatched_pattern_does_not_read_stdin() {
+    let bin_path = snapbox::cmd::cargo_bin!("squawk");
+    Command::new(bin_path)
+        .args(["--no-error-on-unmatched-pattern", "does_not_exist/*.sql"])
+        .stdin("ALTER TABLE t DROP COLUMN c;\n")
+        .assert()
+        .code(0)
+        .stdout_eq("")
+        .stderr_eq(
+            r#"Failed to find files for provided patterns: ["does_not_exist/*.sql"]
+"#,
+        );
+}

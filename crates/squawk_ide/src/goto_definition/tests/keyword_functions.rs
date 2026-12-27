@@ -13,9 +13,9 @@ select current_role$0;
        2 │ select current_role;
          │        ──────────── 1. source
          │
-         ⸬  builtins.sql:9005:28
+         ⸬  builtins.sql:9255:28
          │
-    9005 │ create function pg_catalog.current_user() returns name
+    9255 │ create function pg_catalog.current_user() returns name
          ╰╴                           ──────────── 2. destination
     ");
 }
@@ -34,9 +34,9 @@ select current_timestamp$0 from t;
         5 │ select current_timestamp from t;
           │        ───────────────── 1. source
           │
-          ⸬  builtins.sql:19278:28
+          ⸬  builtins.sql:19209:28
           │
-    19278 │ create function pg_catalog.now() returns timestamp with time zone
+    19209 │ create function pg_catalog.now() returns timestamp with time zone
           ╰╴                           ─── 2. destination
     ");
 }
@@ -55,9 +55,9 @@ select current_user$0;
        5 │ select current_user;
          │        ──────────── 1. source
          │
-         ⸬  builtins.sql:9005:28
+         ⸬  builtins.sql:9255:28
          │
-    9005 │ create function pg_catalog.current_user() returns name
+    9255 │ create function pg_catalog.current_user() returns name
          ╰╴                           ──────────── 2. destination
     ");
 }
@@ -73,9 +73,9 @@ select now() at time$0 zone 'UTC';
         2 │ select now() at time zone 'UTC';
           │              ──────────── 1. source
           │
-          ⸬  builtins.sql:29016:28
+          ⸬  builtins.sql:29250:28
           │
-    29016 │ create function pg_catalog.timezone(
+    29250 │ create function pg_catalog.timezone(
           ╰╴                           ──────── 2. destination
     ");
 }
@@ -91,9 +91,9 @@ select timestamp '2026-01-01' at local$0;
         2 │ select timestamp '2026-01-01' at local;
           │                               ──────── 1. source
           │
-          ⸬  builtins.sql:29054:28
+          ⸬  builtins.sql:29288:28
           │
-    29054 │ create function pg_catalog.timezone(
+    29288 │ create function pg_catalog.timezone(
           ╰╴                           ──────── 2. destination
     ");
 }
@@ -109,9 +109,9 @@ select collation for$0 ('x');
         2 │ select collation for ('x');
           │        ───────────── 1. source
           │
-          ⸬  builtins.sql:20707:28
+          ⸬  builtins.sql:20747:28
           │
-    20707 │ create function pg_catalog.pg_collation_for("any") returns text
+    20747 │ create function pg_catalog.pg_collation_for("any") returns text
           ╰╴                           ──────────────── 2. destination
     "#);
 }
@@ -127,9 +127,9 @@ select extract$0(epoch from interval '1 day');
         2 │ select extract(epoch from interval '1 day');
           │        ─────── 1. source
           │
-          ⸬  builtins.sql:10287:28
+          ⸬  builtins.sql:10487:28
           │
-    10287 │ create function pg_catalog.extract(text, interval) returns numeric
+    10487 │ create function pg_catalog.extract(text, interval) returns numeric
           ╰╴                           ─────── 2. destination
     ");
 }
@@ -145,9 +145,9 @@ select 'abc' is not nfkc normalized$0;
         2 │ select 'abc' is not nfkc normalized;
           │              ────────────────────── 1. source
           │
-          ⸬  builtins.sql:15717:28
+          ⸬  builtins.sql:15931:28
           │
-    15717 │ create function pg_catalog.is_normalized(
+    15931 │ create function pg_catalog.is_normalized(
           ╰╴                           ───────────── 2. destination
     ");
 }
@@ -165,9 +165,9 @@ select (timestamp '2026-01-01', timestamp '2026-01-02') overlaps$0 row(
         2 │ select (timestamp '2026-01-01', timestamp '2026-01-02') overlaps row(
           │                                                         ──────── 1. source
           │
-          ⸬  builtins.sql:20207:28
+          ⸬  builtins.sql:20235:28
           │
-    20207 │ create function pg_catalog.overlaps(
+    20235 │ create function pg_catalog.overlaps(
           ╰╴                           ──────── 2. destination
     ");
 }
@@ -183,9 +183,9 @@ select substring$0('abc' for 2);
         2 │ select substring('abc' for 2);
           │        ───────── 1. source
           │
-          ⸬  builtins.sql:27222:28
+          ⸬  builtins.sql:27440:28
           │
-    27222 │ create function pg_catalog.substring(text, integer, integer) returns text
+    27440 │ create function pg_catalog.substring(text, integer, integer) returns text
           ╰╴                           ───────── 2. destination
     ");
 }
@@ -201,9 +201,9 @@ select substring$0('abc' similar 'a%' escape '#');
         2 │ select substring('abc' similar 'a%' escape '#');
           │        ───────── 1. source
           │
-          ⸬  builtins.sql:27236:28
+          ⸬  builtins.sql:27454:28
           │
-    27236 │ create function pg_catalog.substring(text, text, text) returns text
+    27454 │ create function pg_catalog.substring(text, text, text) returns text
           ╰╴                           ───────── 2. destination
     ");
 }
@@ -219,9 +219,9 @@ select overlay$0('abcdef' placing 'xy' from 2 for 3);
         2 │ select overlay('abcdef' placing 'xy' from 2 for 3);
           │        ─────── 1. source
           │
-          ⸬  builtins.sql:20265:28
+          ⸬  builtins.sql:20293:28
           │
-    20265 │ create function pg_catalog.overlay(text, text, integer, integer) returns text
+    20293 │ create function pg_catalog.overlay(text, text, integer, integer) returns text
           ╰╴                           ─────── 2. destination
     ");
 }
@@ -237,9 +237,9 @@ select trim$0('  x  ');
        2 │ select trim('  x  ');
          │        ──── 1. source
          │
-         ⸬  builtins.sql:7850:28
+         ⸬  builtins.sql:8092:28
          │
-    7850 │ create function pg_catalog.btrim(text) returns text
+    8092 │ create function pg_catalog.btrim(text) returns text
          ╰╴                           ───── 2. destination
     ");
 }
@@ -255,9 +255,9 @@ select position$0('\\x01'::bytea in '\\x0102'::bytea);
         2 │ select position('\x01'::bytea in '\x0102'::bytea);
           │        ──────── 1. source
           │
-          ⸬  builtins.sql:24796:28
+          ⸬  builtins.sql:24965:28
           │
-    24796 │ create function pg_catalog.position(bytea, bytea) returns integer
+    24965 │ create function pg_catalog.position(bytea, bytea) returns integer
           ╰╴                           ──────── 2. destination
     ");
 }
@@ -274,9 +274,9 @@ select xmlexists$0('//town' passing by value doc) from t;
         3 │ select xmlexists('//town' passing by value doc) from t;
           │        ───────── 1. source
           │
-          ⸬  builtins.sql:31439:28
+          ⸬  builtins.sql:31645:28
           │
-    31439 │ create function pg_catalog.xmlexists(text, xml) returns boolean
+    31645 │ create function pg_catalog.xmlexists(text, xml) returns boolean
           ╰╴                           ───────── 2. destination
     ");
 }
