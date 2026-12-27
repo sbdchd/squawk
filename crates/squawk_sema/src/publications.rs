@@ -1,5 +1,5 @@
 use rustc_hash::FxHashMap;
-use smallvec::{SmallVec, smallvec};
+use smallvec::SmallVec;
 use squawk_syntax::ast::{self, NameLike};
 
 use crate::interner::Name;
@@ -71,19 +71,18 @@ impl Publications {
         &mut self,
         mut remove: impl FnMut(&PublicationEntry) -> bool,
     ) -> PublicationUndo {
-        let mut index = 0;
-        let mut indices = smallvec![];
-        let entries = self
+        let indices: SmallVec<[usize; 4]> = self
             .tables
-            .extract_if(.., |entry| {
-                let removed = remove(entry);
-                if removed {
-                    indices.push(index);
-                }
-                index += 1;
-                removed
-            })
+            .iter()
+            .enumerate()
+            .filter(|(_, entry)| remove(entry))
+            .map(|(index, _)| index)
             .collect();
+        let mut entries = Vec::with_capacity(indices.len());
+        for &index in indices.iter().rev() {
+            entries.push(self.tables.remove(index));
+        }
+        entries.reverse();
         PublicationUndo::TablesRemoved { indices, entries }
     }
 

@@ -69,24 +69,25 @@ pub(crate) fn range_values(
     key_types: &[BoundKeyType],
 ) -> Option<SmallVec<[RangeValue; 2]>> {
     let mut values = SmallVec::with_capacity(key_types.len());
-    let mut key_types = key_types.iter();
     let mut unbounded = None;
     for expr in exprs {
-        let value = match key_types.next()? {
+        let value = match key_types.get(values.len())? {
             BoundKeyType::Int => range_value(&expr)?,
             BoundKeyType::Date => date_range_value(&expr)?,
             BoundKeyType::Bool | BoundKeyType::Text | BoundKeyType::Enum => return None,
         };
-        if let Some(unbounded) = unbounded {
-            if value != unbounded {
-                return None;
-            }
-        } else if !matches!(value, RangeValue::Int(_)) {
-            unbounded = Some(value);
+        if let Some(unbounded) = unbounded
+            && value != unbounded
+        {
+            return None;
+        }
+        match value {
+            RangeValue::MinValue | RangeValue::MaxValue => unbounded = Some(value),
+            RangeValue::Int(_) => {}
         }
         values.push(value);
     }
-    if key_types.next().is_some() {
+    if values.len() != key_types.len() {
         return None;
     }
     Some(values)

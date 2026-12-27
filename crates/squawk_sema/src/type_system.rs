@@ -2032,6 +2032,12 @@ impl<'a> TypeSystem<'a> {
         }
     }
 
+    fn base_type_kind(&self, ty: Ty) -> Option<TypeKind> {
+        self.index
+            .base_type(ty)
+            .and_then(|base| self.type_kind(base))
+    }
+
     fn type_kind(&self, ty: Ty) -> Option<TypeKind> {
         match ty {
             Ty::Type(id) => Some(self.index.types[id].kind),
@@ -2125,21 +2131,16 @@ impl<'a> TypeSystem<'a> {
         if self.pseudo(source).is_some() {
             return false;
         }
-        let base_kind = || {
-            self.index
-                .base_type(source)
-                .and_then(|base| self.type_kind(base))
-        };
         match pseudo {
             Pseudo::AnyArray | Pseudo::AnyCompatibleArray => !self.is_array(source),
             Pseudo::AnyNonArray | Pseudo::AnyCompatibleNonArray => self.is_array(source),
             Pseudo::AnyEnum => !self.is_enum(source),
-            Pseudo::AnyRange | Pseudo::AnyCompatibleRange => {
-                base_kind().is_some_and(|kind| kind != TypeKind::Range)
-            }
-            Pseudo::AnyMultirange | Pseudo::AnyCompatibleMultirange => {
-                base_kind().is_some_and(|kind| kind != TypeKind::Multirange)
-            }
+            Pseudo::AnyRange | Pseudo::AnyCompatibleRange => self
+                .base_type_kind(source)
+                .is_some_and(|kind| kind != TypeKind::Range),
+            Pseudo::AnyMultirange | Pseudo::AnyCompatibleMultirange => self
+                .base_type_kind(source)
+                .is_some_and(|kind| kind != TypeKind::Multirange),
             Pseudo::Any | Pseudo::AnyElement | Pseudo::AnyCompatible | Pseudo::Record => false,
         }
     }

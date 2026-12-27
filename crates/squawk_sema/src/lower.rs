@@ -3901,8 +3901,10 @@ impl Lowerer {
             .zip(args)
             .all(|(param, arg)| match arg.ty {
                 ArgType::Known(ty) if types.is_polymorphic(ty) => {
-                    let param = self.index.params[param].ty;
-                    param == Some(ty) || (param.is_some() && param == any)
+                    match self.index.params[param].ty {
+                        Some(param) => param == ty || Some(param) == any,
+                        None => false,
+                    }
                 }
                 ArgType::Known(_) | ArgType::UnknownLiteral | ArgType::Untyped => true,
             })
@@ -18309,20 +18311,20 @@ impl Lowerer {
         if in_container && ty == target {
             return true;
         }
-        let inner =
+        let nested_uses =
             |ty: Ty, in_container: bool| self.type_uses(ty, target, in_container, depth + 1);
-        let columns_use = |columns: Columns| {
+        let any_column_uses = |columns: Columns| {
             columns
                 .range
                 .iter()
                 .filter_map(|column| self.index.columns[column].ty)
-                .any(|ty| inner(ty, true))
+                .any(|ty| nested_uses(ty, true))
         };
         match ty {
-            Ty::Array(ElementTy::Type(element)) => inner(Ty::Type(element), true),
-            Ty::Array(ElementTy::Table(element)) => inner(Ty::Table(element), true),
+            Ty::Array(ElementTy::Type(element)) => nested_uses(Ty::Type(element), true),
+            Ty::Array(ElementTy::Table(element)) => nested_uses(Ty::Table(element), true),
             Ty::Array(ElementTy::Cte(_)) | Ty::Cte(_) => false,
-            Ty::Table(table) => columns_use(self.index.tables[table].columns),
+            Ty::Table(table) => any_column_uses(self.index.tables[table].columns),
             Ty::Type(id) => {
                 let Type {
                     kind,
@@ -18332,9 +18334,9 @@ impl Lowerer {
                     ..
                 } = self.index.types[id];
                 match kind {
-                    TypeKind::Domain => base.is_some_and(|base| inner(base, in_container)),
-                    TypeKind::Range => subtype.is_some_and(|subtype| inner(subtype, true)),
-                    TypeKind::Type => columns.is_some_and(columns_use),
+                    TypeKind::Domain => base.is_some_and(|base| nested_uses(base, in_container)),
+                    TypeKind::Range => subtype.is_some_and(|subtype| nested_uses(subtype, true)),
+                    TypeKind::Type => columns.is_some_and(any_column_uses),
                     TypeKind::Shell | TypeKind::Enum | TypeKind::Multirange => false,
                 }
             }
@@ -24561,7 +24563,8 @@ impl Lowerer {
             return false;
         }
         let name = self.index.functions[function].name;
-        let (returned, defined_count) = (result.range.len(), defined.range.len());
+        let returned = result.range.len();
+        let defined_count = defined.range.len();
         if returned != defined_count {
             let error = SemaError::RecordResultColumnCount {
                 name,
@@ -33037,17 +33040,17 @@ impl Lowerer {
     }
 
     fn check_full_join_condition(&mut self, expr: &ast::Expr, refs: RefId, sides: JoinSides) {
-        let mut conjuncts: SmallVec<[ast::Expr; 4]> = smallvec![expr.unparen()];
-        let mut i = 0;
-        while i < conjuncts.len() {
-            if let ast::Expr::BinExpr(bin) = &conjuncts[i]
+        let mut conjuncts: SmallVec<[ast::Expr; 4]> = smallvec![];
+        let mut pending: SmallVec<[ast::Expr; 4]> = smallvec![expr.unparen()];
+        while let Some(expr) = pending.pop() {
+            if let ast::Expr::BinExpr(bin) = &expr
                 && let Some(ast::BinOp::And(_)) = bin.op()
                 && let (Some(lhs), Some(rhs)) = (bin.lhs(), bin.rhs())
             {
-                conjuncts[i] = lhs.unparen();
-                conjuncts.push(rhs.unparen());
+                pending.push(rhs.unparen());
+                pending.push(lhs.unparen());
             } else {
-                i += 1;
+                conjuncts.push(expr);
             }
         }
         let mut hashable = false;
