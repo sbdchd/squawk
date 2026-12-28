@@ -37607,6 +37607,11 @@ impl Lowerer {
         {
             self.push_error(frame_clause.syntax(), SemaError::RangeOffsetOrderBy);
         }
+        if let Some(ast::FrameUnits::FrameGroups(_)) = frame_clause.frame_units()
+            && order_by_count == Some(0)
+        {
+            self.push_error(frame_clause.syntax(), SemaError::GroupsWithoutOrderBy);
+        }
         let (context, offset_target) = match frame_clause.frame_units() {
             Some(ast::FrameUnits::FrameRange(_)) => (
                 ExprContext::WindowRange,

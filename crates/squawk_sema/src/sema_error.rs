@@ -1585,6 +1585,7 @@ pub(crate) enum SemaError {
     RangeOffsetOrderBy,
     NegativeFrameOffset,
     FrameOffsetColumn,
+    GroupsWithoutOrderBy,
     ConflictingNullability {
         column: Name,
         table: Name,
@@ -3491,6 +3492,7 @@ impl SemaError {
             SemaError::RangeOffsetOrderBy => DiagnosticKind::WindowingError,
             SemaError::NegativeFrameOffset => DiagnosticKind::WindowingError,
             SemaError::FrameOffsetColumn => DiagnosticKind::WindowingError,
+            SemaError::GroupsWithoutOrderBy => DiagnosticKind::WindowingError,
             SemaError::ConflictingNullability { .. } => DiagnosticKind::ConflictingNullability,
         }
     }
@@ -7524,6 +7526,9 @@ impl fmt::Display for ErrorMessage<'_> {
             }
             SemaError::NegativeFrameOffset => f.write_str("frame offset must not be negative"),
             SemaError::FrameOffsetColumn => f.write_str("frame offset must not reference columns"),
+            SemaError::GroupsWithoutOrderBy => {
+                f.write_str("`groups` mode requires an `order by` clause")
+            }
             SemaError::ConflictingNullability { column, table } => write!(
                 f,
                 "conflicting `null`/`not null` declarations for column `{}.{}`",

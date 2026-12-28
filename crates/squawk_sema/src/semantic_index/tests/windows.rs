@@ -521,3 +521,17 @@ select sum(g) over (order by g rows between (select 1) preceding and current row
       ╰╴                                            ━
     ");
 }
+
+#[test]
+fn groups_without_order_by() {
+    assert_snapshot!(check("
+select sum(g) over (groups between 1 preceding and current row) from generate_series(1, 2) g;
+
+select sum(g) over (order by g groups between 1 preceding and current row) from generate_series(1, 2) g;
+"), @"
+    error: `groups` mode requires an `order by` clause
+      ╭▸ 
+    2 │ select sum(g) over (groups between 1 preceding and current row) from generate_series(1, 2) g;
+      ╰╴                    ━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━
+    ");
+}
