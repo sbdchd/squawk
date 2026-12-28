@@ -13259,6 +13259,14 @@ impl Lowerer {
         let range = op.operator_range();
         let text = op.operator_text();
         let name = self.intern(&text);
+        if right == Operand::None {
+            let error = SemaError::OperatorMissingRightArg {
+                name,
+                postfix: left != Operand::None,
+            };
+            self.push_error(op.syntax(), error);
+            return;
+        }
         if self
             .find_operator_with_operands(Some(schema), name, left, right)
             .is_some()

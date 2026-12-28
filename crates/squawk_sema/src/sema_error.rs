@@ -584,6 +584,10 @@ pub(crate) enum SemaError {
     },
     UsingIndexInCreateTable,
     AggregateSerialFuncPair,
+    OperatorMissingRightArg {
+        name: Name,
+        postfix: bool,
+    },
     SchemaElementInOtherSchema {
         schema: Name,
         other: Name,
@@ -3228,7 +3232,10 @@ impl SemaError {
             | SemaError::MissingReturnType
             | SemaError::MissingLanguage { .. }
             | SemaError::InlineBodyLanguage
-            | SemaError::AggregateSerialFuncPair => DiagnosticKind::InvalidFunctionDefinition,
+            | SemaError::AggregateSerialFuncPair
+            | SemaError::OperatorMissingRightArg { .. } => {
+                DiagnosticKind::InvalidFunctionDefinition
+            }
             SemaError::DoLanguage { .. }
             | SemaError::ReadOnlyFunctionWrite { .. }
             | SemaError::SqlFunctionTransaction { .. } => DiagnosticKind::FeatureNotSupported,
@@ -3929,6 +3936,9 @@ impl SemaError {
             SemaError::WholeRowConflictTarget => Some("list the columns of a unique index instead"),
             SemaError::UsingIndexInCreateTable => {
                 Some("add the constraint with `alter table` after creating the table")
+            }
+            SemaError::OperatorMissingRightArg { postfix: true, .. } => {
+                Some("postfix operators are not supported")
             }
             SemaError::MissingConflictTarget { key: None, .. } => {
                 Some("specify a conflict target, like `on conflict (column_name)`")
@@ -5343,6 +5353,9 @@ impl fmt::Display for ErrorMessage<'_> {
             }
             SemaError::AggregateSerialFuncPair => {
                 f.write_str("`serialfunc` and `deserialfunc` must be specified together")
+            }
+            SemaError::OperatorMissingRightArg { name, .. } => {
+                write!(f, "operator `{}` is missing `rightarg`", n(name))
             }
             SemaError::SchemaElementInOtherSchema { schema, other } => write!(
                 f,

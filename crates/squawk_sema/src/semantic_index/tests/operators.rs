@@ -751,3 +751,32 @@ select (1, 'a'::text) <> (2, 'b'::text);
        ╰ help: rows with more than one column can only be compared with btree operators like `=` or `<`
     ");
 }
+
+#[test]
+fn create_operator_without_rightarg() {
+    assert_snapshot!(check("
+create function e(int, int) returns bool
+  language sql
+  as 'select true';
+
+create operator === (
+  function = e,
+  leftarg = int
+);
+
+create operator !== (
+  function = e
+);
+"), @"
+    error: operator `===` is missing `rightarg`
+      ╭▸ 
+    6 │ create operator === (
+      │                 ━━━
+      │
+      ╰ help: postfix operators are not supported
+    error: operator `!==` is missing `rightarg`
+       ╭▸ 
+    11 │ create operator !== (
+       ╰╴                ━━━
+    ");
+}
