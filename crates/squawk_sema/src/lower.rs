@@ -93,18 +93,18 @@ use crate::{
         Comparison, CompoundOp, ConflictAction, ConflictRuleEvent, ConflictTargetKey,
         DefaultChange, DirectArgs, DocumentTest, DomainConstraint, DropRelation, ErrorArg,
         ErrorArgs, ErrorCandidate, ErrorCandidates, ErrorParam, ErrorReturnType, ForeignKeyPair,
-        GeneratedKind, IndexFeature, IndexOwner, InfiniteBound, LenError, LenUnit, LockLocation,
-        LockStrength, LockedSource, LockingConflict, LookupKind, MAX_STATISTICS_COLUMNS,
-        MaterializedViewAction, MismatchSource, MissingOpField, MissingOpType, ModifiedType,
-        NumericOverflow, ObjectKind, OpCallee, OpClause, OpNeed, OpReplacement, OperandName,
-        OrdinalityColumnDefListFix, OutsideSearchPath, PartitionedPublicationOption, PolicyClause,
-        PolicyCommand, PublishedAction, Quantifier, ReadOnlyVolatility, RowParens, SemaError,
-        SetReturningConstruct, SharedObjectType, Similar, SimilarColumn, SimilarType,
-        SystemColumnUsage, TransactionBlockStatement, TransactionModeAfterQuery,
-        TransactionParameter, TransactionStatement, TriggerFunctionKind, TruncateCascade,
-        TsvectorTriggerColumn, TyName, TypeDependentFailure, TypeDependentName, TypeModifierPart,
-        TypeUserName, UniqueKind, UnsupportedRuleKind, UserMappingState, ViewColumnRename,
-        ViewNotUpdatable, WindowClause, WriteStatement,
+        GeneratedKind, IncludedColumnProperty, IndexFeature, IndexOwner, InfiniteBound, LenError,
+        LenUnit, LockLocation, LockStrength, LockedSource, LockingConflict, LookupKind,
+        MAX_STATISTICS_COLUMNS, MaterializedViewAction, MismatchSource, MissingOpField,
+        MissingOpType, ModifiedType, NumericOverflow, ObjectKind, OpCallee, OpClause, OpNeed,
+        OpReplacement, OperandName, OrdinalityColumnDefListFix, OutsideSearchPath,
+        PartitionedPublicationOption, PolicyClause, PolicyCommand, PublishedAction, Quantifier,
+        ReadOnlyVolatility, RowParens, SemaError, SetReturningConstruct, SharedObjectType, Similar,
+        SimilarColumn, SimilarType, SystemColumnUsage, TransactionBlockStatement,
+        TransactionModeAfterQuery, TransactionParameter, TransactionStatement, TriggerFunctionKind,
+        TruncateCascade, TsvectorTriggerColumn, TyName, TypeDependentFailure, TypeDependentName,
+        TypeModifierPart, TypeUserName, UniqueKind, UnsupportedRuleKind, UserMappingState,
+        ViewColumnRename, ViewNotUpdatable, WindowClause, WriteStatement,
     },
     semantic_index::{ColumnsVersion, IndexData, NameVersion, ObjectName, ObjectNameVersion},
 };
@@ -27425,6 +27425,44 @@ impl Lowerer {
                         feature: IndexFeature::NullsOrdering,
                     },
                 );
+            }
+        }
+        for item in create_index
+            .index_include_clause()
+            .and_then(|include| include.partition_item_list())
+            .into_iter()
+            .flat_map(|list| list.partition_items())
+        {
+            let unsupported: [(Option<SyntaxNode>, IncludedColumnProperty); 4] = [
+                (
+                    item.expr()
+                        .filter(|expr| {
+                            !matches!(expr, ast::Expr::NameRef(_) | ast::Expr::Collate(_))
+                        })
+                        .map(|expr| expr.syntax().clone()),
+                    IncludedColumnProperty::Expressions,
+                ),
+                (
+                    item.expr()
+                        .filter(|expr| matches!(expr, ast::Expr::Collate(_)))
+                        .map(|expr| expr.syntax().clone()),
+                    IncludedColumnProperty::Collations,
+                ),
+                (
+                    item.op_class_ref().map(|it| it.syntax().clone()),
+                    IncludedColumnProperty::OperatorClasses,
+                ),
+                (
+                    item.sort_order()
+                        .map(|it| it.syntax().clone())
+                        .or_else(|| item.nulls_order().map(|it| it.syntax().clone())),
+                    IncludedColumnProperty::OrderingOptions,
+                ),
+            ];
+            for (node, option) in unsupported {
+                if let Some(node) = node {
+                    self.push_error(&node, SemaError::IncludedColumnOption { option });
+                }
             }
         }
         let count = |list: Option<ast::PartitionItemList>| {

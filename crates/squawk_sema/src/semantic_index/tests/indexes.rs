@@ -1018,3 +1018,39 @@ create index on t using gin (arr);
       ╰╴                  ━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━
     ");
 }
+
+#[test]
+fn included_column_options() {
+    assert_snapshot!(check(r#"
+create table t (a int, b text);
+
+create index on t (a) include ((a + 1));
+create index on t (a) include (b text_pattern_ops);
+create index on t (a) include (b collate "C");
+create index on t (a) include (b desc);
+create index on t (a) include (a nulls first);
+
+create index on t (a) include (b);
+"#), @r#"
+    error: included columns do not support expressions
+      ╭▸ 
+    4 │ create index on t (a) include ((a + 1));
+      ╰╴                               ━━━━━━━
+    error: included columns do not support operator classes
+      ╭▸ 
+    5 │ create index on t (a) include (b text_pattern_ops);
+      ╰╴                                 ━━━━━━━━━━━━━━━━
+    error: included columns do not support collations
+      ╭▸ 
+    6 │ create index on t (a) include (b collate "C");
+      ╰╴                               ━━━━━━━━━━━━━
+    error: included columns do not support ordering options
+      ╭▸ 
+    7 │ create index on t (a) include (b desc);
+      ╰╴                                 ━━━━
+    error: included columns do not support ordering options
+      ╭▸ 
+    8 │ create index on t (a) include (a nulls first);
+      ╰╴                                 ━━━━━━━━━━━
+    "#);
+}

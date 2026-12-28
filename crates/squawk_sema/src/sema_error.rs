@@ -1540,6 +1540,9 @@ pub(crate) enum SemaError {
     TooManyIndexColumns {
         found: usize,
     },
+    IncludedColumnOption {
+        option: IncludedColumnProperty,
+    },
     ConflictingNullability {
         column: Name,
         table: Name,
@@ -3422,6 +3425,7 @@ impl SemaError {
             SemaError::ZeroLengthRowComparison => DiagnosticKind::FeatureNotSupported,
             SemaError::AccessMethodUnsupported { .. } => DiagnosticKind::FeatureNotSupported,
             SemaError::TooManyIndexColumns { .. } => DiagnosticKind::ValueOutOfRange,
+            SemaError::IncludedColumnOption { .. } => DiagnosticKind::FeatureNotSupported,
             SemaError::ConflictingNullability { .. } => DiagnosticKind::ConflictingNullability,
         }
     }
@@ -7329,6 +7333,7 @@ impl fmt::Display for ErrorMessage<'_> {
             SemaError::ZeroLengthRowComparison => f.write_str("cannot compare rows of zero length"),
             SemaError::AccessMethodUnsupported { access_method, feature } => write!(f, "access method `{}` does not support {feature}", n(access_method)),
             SemaError::TooManyIndexColumns { found } => write!(f, "an index can have at most 32 columns but {found} were given"),
+            SemaError::IncludedColumnOption { option } => write!(f, "included columns do not support {option}"),
             SemaError::ConflictingNullability { column, table } => write!(
                 f,
                 "conflicting `null`/`not null` declarations for column `{}.{}`",
@@ -7540,6 +7545,25 @@ impl fmt::Display for IndexFeature {
             IndexFeature::Multicolumn => "multicolumn indexes",
             IndexFeature::Ordering => "`asc`/`desc` options",
             IndexFeature::NullsOrdering => "`nulls first`/`nulls last` options",
+        })
+    }
+}
+
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub(crate) enum IncludedColumnProperty {
+    Expressions,
+    Collations,
+    OperatorClasses,
+    OrderingOptions,
+}
+
+impl fmt::Display for IncludedColumnProperty {
+    fn fmt(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {
+        f.write_str(match self {
+            IncludedColumnProperty::Expressions => "expressions",
+            IncludedColumnProperty::Collations => "collations",
+            IncludedColumnProperty::OperatorClasses => "operator classes",
+            IncludedColumnProperty::OrderingOptions => "ordering options",
         })
     }
 }
