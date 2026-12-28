@@ -822,6 +822,7 @@ create sequence s8 minvalue 1 maxvalue 5 start with 6;
 create sequence s9 increment by 0;
 create sequence s10 cache 0;
 create sequence s11 as text;
+create sequence s14 sequence name x owned by none;
 
 create sequence s3 minvalue 1 maxvalue 5;
 create sequence s4 increment by -1;
@@ -864,5 +865,9 @@ create sequence s13 as pg_catalog.int8;
        ╭▸ 
     10 │ create sequence s11 as text;
        ╰╴                       ━━━━
+    error: `sequence name` is only allowed in identity column options
+       ╭▸ 
+    11 │ create sequence s14 sequence name x owned by none;
+       ╰╴                    ━━━━━━━━━━━━━━━
     ");
 }

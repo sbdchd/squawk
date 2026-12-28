@@ -3744,8 +3744,10 @@ impl Lowerer {
                 | ast::SequenceOption::OptionNoCycle(_)
                 | ast::SequenceOption::OptionOwnedBy(_)
                 | ast::SequenceOption::OptionRestart(_)
-                | ast::SequenceOption::OptionSequenceName(_)
                 | ast::SequenceOption::OptionUnlogged(_) => {}
+                ast::SequenceOption::OptionSequenceName(option) => {
+                    self.push_error(option.syntax(), SemaError::SequenceNameOption);
+                }
             }
         }
         let Some(range) = sequence_type.range() else {

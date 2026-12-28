@@ -1574,6 +1574,7 @@ pub(crate) enum SemaError {
         value: i64,
     },
     SequenceType,
+    SequenceNameOption,
     ConflictingNullability {
         column: Name,
         table: Name,
@@ -3469,6 +3470,7 @@ impl SemaError {
             SemaError::SequenceZeroIncrement => DiagnosticKind::InvalidArgument,
             SemaError::SequenceCacheNotPositive { .. } => DiagnosticKind::InvalidArgument,
             SemaError::SequenceType => DiagnosticKind::TypeMismatch,
+            SemaError::SequenceNameOption => DiagnosticKind::InvalidArgument,
             SemaError::ConflictingNullability { .. } => DiagnosticKind::ConflictingNullability,
         }
     }
@@ -7397,6 +7399,7 @@ impl fmt::Display for ErrorMessage<'_> {
             SemaError::SequenceZeroIncrement => f.write_str("`increment` must not be zero"),
             SemaError::SequenceCacheNotPositive { value } => write!(f, "`cache` ({value}) must be greater than zero"),
             SemaError::SequenceType => f.write_str("sequence type must be `smallint`, `integer`, or `bigint`"),
+            SemaError::SequenceNameOption => f.write_str("`sequence name` is only allowed in identity column options"),
             SemaError::ConflictingNullability { column, table } => write!(
                 f,
                 "conflicting `null`/`not null` declarations for column `{}.{}`",
