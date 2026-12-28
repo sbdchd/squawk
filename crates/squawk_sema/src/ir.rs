@@ -617,6 +617,7 @@ pub(crate) struct Cast {
     pub(crate) target: Ty,
     pub(crate) context: CastContext,
     pub(crate) method: CastMethod,
+    pub(crate) function: Option<FunctionId>,
     #[expect(dead_code)]
     pub(crate) ptr: InIrFile<AstPtr<ast::CreateCast>>,
 }

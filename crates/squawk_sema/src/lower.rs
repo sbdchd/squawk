@@ -763,7 +763,7 @@ struct StmtScratch {
     output_aggregates: FxHashMap<ColumnId, AggregateCallKind>,
     whole_row_refs: FxHashSet<RefId>,
     keyed_outputs: FxHashSet<ColumnId>,
-    used_casts: Vec<CastId>,
+    used_cast_functions: Vec<FunctionId>,
 }
 
 impl StmtScratch {
@@ -773,7 +773,7 @@ impl StmtScratch {
         self.output_aggregates.clear();
         self.whole_row_refs.clear();
         self.keyed_outputs.clear();
-        self.used_casts.clear();
+        self.used_cast_functions.clear();
     }
 }
 
@@ -13628,16 +13628,16 @@ impl Lowerer {
         let types = create_cast
             .cast_sig()
             .and_then(|cast_sig| self.lower_cast_sig(&cast_sig, IfMissing::Error));
-        let method = match create_cast.cast_method() {
-            Some(ast::CastMethod::WithFunction(with_function)) => {
-                if let Some(function_sig) = with_function.function_sig() {
-                    self.lower_function_sig(&function_sig);
-                }
-                CastMethod::Function
-            }
-            Some(ast::CastMethod::WithoutFunction(_)) => CastMethod::Binary,
-            Some(ast::CastMethod::WithInout(_)) => CastMethod::InOut,
-            None => CastMethod::Function,
+        let (method, function) = match create_cast.cast_method() {
+            Some(ast::CastMethod::WithFunction(with_function)) => (
+                CastMethod::Function,
+                with_function
+                    .function_sig()
+                    .and_then(|function_sig| self.lower_function_sig(&function_sig)),
+            ),
+            Some(ast::CastMethod::WithoutFunction(_)) => (CastMethod::Binary, None),
+            Some(ast::CastMethod::WithInout(_)) => (CastMethod::InOut, None),
+            None => (CastMethod::Function, None),
         };
         let Some(types) = types else {
             return;
@@ -13652,6 +13652,7 @@ impl Lowerer {
             target: types.target,
             context,
             method,
+            function,
             ptr: InIrFile::new(self.file_id, AstPtr::new(create_cast)),
         });
         self.depend_on_refs(refs, self.index.casts.range_from(start), Object::Cast);
@@ -13798,18 +13799,14 @@ impl Lowerer {
         })
     }
 
-    fn lower_function_sig(&mut self, function_sig: &ast::FunctionSig) {
-        if let Some(path) = function_sig
-            .function_name_ref()
-            .and_then(|function_name| function_name.path_ref())
-        {
-            self.lower_routine_sig(
-                &path,
-                function_sig.param_list(),
-                RoutineKind::Function,
-                IfMissing::Error,
-            );
-        }
+    fn lower_function_sig(&mut self, function_sig: &ast::FunctionSig) -> Option<FunctionId> {
+        let path = function_sig.function_name_ref()?.path_ref()?;
+        self.lower_routine_sig(
+            &path,
+            function_sig.param_list(),
+            RoutineKind::Function,
+            IfMissing::Error,
+        )
     }
 
     fn lower_routine_sig(
@@ -15508,14 +15505,14 @@ impl Lowerer {
             }
         }
         self.depend_on_refs(refs, self.index.tables.range_from(start), Object::Table);
-        self.depend_on_used_casts(start);
+        self.depend_on_used_cast_functions(start);
     }
 
-    fn depend_on_used_casts(&mut self, start: TableId) {
+    fn depend_on_used_cast_functions(&mut self, start: TableId) {
         for table in self.index.tables.range_from(start) {
-            for &cast in &self.stmt.used_casts {
+            for &function in &self.stmt.used_cast_functions {
                 self.dependencies
-                    .add_dependency(Object::Table(table), Object::Cast(cast));
+                    .add_dependency(Object::Table(table), Object::Function(function));
             }
         }
     }
@@ -16098,7 +16095,7 @@ impl Lowerer {
             }
         }
         self.depend_on_refs(refs, self.index.tables.range_from(start), Object::Table);
-        self.depend_on_used_casts(start);
+        self.depend_on_used_cast_functions(start);
     }
 
     fn lower_create_table_as(&mut self, create_table_as: &ast::CreateTableAs) {
@@ -35324,8 +35321,9 @@ impl Lowerer {
                         }
                         if let Some(id) = self.find_cast(CastTypes { source, target })
                             && self.index.casts.is_local(id)
+                            && let Some(function) = self.index.casts[id].function
                         {
-                            self.stmt.used_casts.push(id);
+                            self.stmt.used_cast_functions.push(function);
                         }
                     }
                     if source.is_none()

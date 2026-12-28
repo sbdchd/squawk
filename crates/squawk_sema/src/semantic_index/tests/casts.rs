@@ -916,3 +916,28 @@ select most_common_vals::text from pg_stats;
       ╰╴       ━━━━━━━━━━━━━━━━━━━━━━━━
     ");
 }
+
+#[test]
+fn drop_cast_used_by_view() {
+    assert_snapshot!(check("
+create function f(int) returns point language sql as 'select null::point';
+create cast (int as point) with function f(int);
+create view v as select 1::point as p;
+drop cast (int as point);
+drop function f(int);
+
+create cast (int8 as point) with inout;
+create view v2 as select 1::int8::point as p;
+drop cast (int8 as point);
+"), @"
+    error: cannot drop function `f` because other objects depend on it
+      ╭▸ 
+    6 │ drop function f(int);
+      │               ━
+      ╰╴
+    help: use `cascade` to drop the dependent objects too
+      ╭╴
+    6 │ drop function f(int) cascade;
+      ╰╴                     +++++++
+    ");
+}

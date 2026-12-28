@@ -2375,12 +2375,6 @@ select a from v;
        ╭╴
     12 │ drop function h(e) cascade;
        ╰╴                   +++++++
-    error: cannot drop cast from `e` to `int4` because other objects depend on it
-       ╭▸ 
-    13 │ drop cast (e as int);
-       │           ━━━━━━━━━━
-       │
-       ╰ help: use `cascade` to drop the dependent objects too
     error: cannot find relation `v`
        ╭▸ 
     15 │ select a from v;
