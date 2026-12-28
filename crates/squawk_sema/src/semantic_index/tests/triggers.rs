@@ -595,10 +595,15 @@ create view v as select a from t;
 create function f() returns trigger language plpgsql as $$ begin return new; end $$;
 
 create trigger tr1 before truncate on t for each row execute function f();
+create trigger tr2 before insert on t referencing new table as nt for each row execute function f();
 "), @"
     error: `truncate` triggers cannot be `for each row`
       ╭▸ 
     6 │ create trigger tr1 before truncate on t for each row execute function f();
       ╰╴                                        ━━━━━━━━━━━━
+    error: transition tables can only be used with `after` triggers
+      ╭▸ 
+    7 │ create trigger tr2 before insert on t referencing new table as nt for each row execute function f();
+      ╰╴                                      ━━━━━━━━━━━━━━━━━━━━━━━━━━━
     ");
 }

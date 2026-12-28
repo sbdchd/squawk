@@ -28336,6 +28336,16 @@ impl Lowerer {
                 },
             );
         }
+        if !matches!(create_trigger.timing(), Some(ast::Timing::TimingAfter(_)))
+            && let Some(referencing) = create_trigger.referencing()
+        {
+            self.push_error(
+                referencing.syntax(),
+                SemaError::TriggerDefinition {
+                    problem: TriggerDefinitionProblem::TransitionTablesNotAfter,
+                },
+            );
+        }
     }
 
     fn lower_create_trigger(&mut self, create_trigger: &ast::CreateTrigger) {

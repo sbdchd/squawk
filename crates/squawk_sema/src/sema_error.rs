@@ -7622,6 +7622,7 @@ impl fmt::Display for ErrorMessage<'_> {
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub(crate) enum TriggerDefinitionProblem {
     TruncateForEachRow,
+    TransitionTablesNotAfter,
 }
 
 impl fmt::Display for TriggerDefinitionProblem {
@@ -7629,6 +7630,9 @@ impl fmt::Display for TriggerDefinitionProblem {
         f.write_str(match self {
             TriggerDefinitionProblem::TruncateForEachRow => {
                 "`truncate` triggers cannot be `for each row`"
+            }
+            TriggerDefinitionProblem::TransitionTablesNotAfter => {
+                "transition tables can only be used with `after` triggers"
             }
         })
     }
