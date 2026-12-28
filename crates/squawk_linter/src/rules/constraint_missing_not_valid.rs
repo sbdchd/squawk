@@ -36,37 +36,34 @@ fn not_valid_validate_in_transaction(
         {
             let table_name = path_name(table.segments());
             for action in alter_table.actions() {
-                match action {
-                    ast::AlterTableAction::ValidateConstraint(validate_constraint) => {
-                        if let Some(constraint_name) = validate_constraint
-                            .constraint_name_ref()
-                            .and_then(|constraint| constraint.path_ref())
-                            .and_then(|path| path.segment())
-                            && not_valid_constraints.contains(&TableConstraint {
-                                table: table_name.clone(),
-                                constraint: Name::from_node(&constraint_name),
-                            })
-                        {
-                            ctx.report(
-                                    Violation::for_node(
-                                    Rule::ConstraintMissingNotValid,
-                                    "using `not valid` and `validate constraint` in the same transaction will block all reads while the constraint is validated".into(),
-                                    validate_constraint.syntax(),
-                                ).help("add constraint as `not valid` in one transaction and `validate constraint` in a separate transaction"));
-                        }
-                    }
-                    ast::AlterTableAction::AddConstraint(add_constraint) => {
-                        if let Some(constraint) = add_constraint.constraint()
-                            && constraint.is_not_valid()
-                            && let Some(constraint_name) = constraint.constraint_name()
-                        {
-                            not_valid_constraints.insert(TableConstraint {
-                                table: table_name.clone(),
-                                constraint: Name::from_node(&constraint_name),
-                            });
-                        }
-                    }
-                    _ => (),
+                if let ast::AlterTableAction::AddConstraint(add_constraint) = action
+                    && let Some(constraint) = add_constraint.constraint()
+                    && constraint.is_not_valid()
+                    && let Some(constraint_name) = constraint.constraint_name()
+                {
+                    not_valid_constraints.insert(TableConstraint {
+                        table: table_name.clone(),
+                        constraint: Name::from_node(&constraint_name),
+                    });
+                }
+            }
+            for action in alter_table.actions() {
+                if let ast::AlterTableAction::ValidateConstraint(validate_constraint) = action
+                    && let Some(constraint_name) = validate_constraint
+                        .constraint_name_ref()
+                        .and_then(|constraint| constraint.path_ref())
+                        .and_then(|path| path.segment())
+                    && not_valid_constraints.contains(&TableConstraint {
+                        table: table_name.clone(),
+                        constraint: Name::from_node(&constraint_name),
+                    })
+                {
+                    ctx.report(
+                            Violation::for_node(
+                            Rule::ConstraintMissingNotValid,
+                            "using `not valid` and `validate constraint` in the same transaction will block all reads while the constraint is validated".into(),
+                            validate_constraint.syntax(),
+                        ).help("add constraint as `not valid` in one transaction and `validate constraint` in a separate transaction"));
                 }
             }
         }
@@ -371,6 +368,23 @@ ALTER TABLE t
         warning[constraint-missing-not-valid]: using `not valid` and `validate constraint` in the same transaction will block all reads while the constraint is validated
           ╭▸ 
         4 │   VALIDATE CONSTRAINT c;
+          │   ━━━━━━━━━━━━━━━━━━━━━
+          │
+          ╰ help: add constraint as `not valid` in one transaction and `validate constraint` in a separate transaction
+        ");
+    }
+
+    #[test]
+    fn validate_before_not_valid_same_statement_err() {
+        let sql = r#"
+ALTER TABLE t
+  VALIDATE CONSTRAINT c,
+  ADD CONSTRAINT c CHECK (a > 0) NOT VALID;
+"#;
+        assert_snapshot!(lint_errors(sql, Rule::ConstraintMissingNotValid), @"
+        warning[constraint-missing-not-valid]: using `not valid` and `validate constraint` in the same transaction will block all reads while the constraint is validated
+          ╭▸ 
+        3 │   VALIDATE CONSTRAINT c,
           │   ━━━━━━━━━━━━━━━━━━━━━
           │
           ╰ help: add constraint as `not valid` in one transaction and `validate constraint` in a separate transaction
