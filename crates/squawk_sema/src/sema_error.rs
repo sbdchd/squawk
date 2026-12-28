@@ -1508,6 +1508,9 @@ pub(crate) enum SemaError {
     AmbiguousTableReference {
         name: Name,
     },
+    QualifiedLockTarget {
+        strength: LockStrength,
+    },
     ConflictingNullability {
         column: Name,
         table: Name,
@@ -3379,6 +3382,7 @@ impl SemaError {
             SemaError::CteWithoutReturning { .. } => DiagnosticKind::MissingReturning,
             SemaError::DuplicateUsingColumn { .. } => DiagnosticKind::DuplicateColumn,
             SemaError::AmbiguousTableReference { .. } => DiagnosticKind::AmbiguousColumn,
+            SemaError::QualifiedLockTarget { .. } => DiagnosticKind::InvalidArgument,
             SemaError::ConflictingNullability { .. } => DiagnosticKind::ConflictingNullability,
         }
     }
@@ -3912,6 +3916,7 @@ impl SemaError {
 
     pub(crate) fn help(&self, errors: &Errors) -> Option<&'static str> {
         match *self {
+            SemaError::QualifiedLockTarget { .. } => Some("use the table name or alias without a qualifier"),
             SemaError::AmbiguousTableReference { .. } => Some("give the tables distinct aliases"),
             SemaError::CteWithoutReturning { .. } => Some("add a `returning` clause to the `with` query"),
             SemaError::NestedDataModifyingCte => Some("move this `with` query to the outermost statement"),
@@ -7259,6 +7264,7 @@ impl fmt::Display for ErrorMessage<'_> {
             SemaError::CteWithoutReturning { name } => write!(f, "`with` query `{}` does not have a `returning` clause", n(name)),
             SemaError::DuplicateUsingColumn { name } => write!(f, "column `{}` appears more than once in `using`", n(name)),
             SemaError::AmbiguousTableReference { name } => write!(f, "table reference `{}` is ambiguous", n(name)),
+            SemaError::QualifiedLockTarget { strength } => write!(f, "`{}` must name unqualified tables", strength.as_str()),
             SemaError::ConflictingNullability { column, table } => write!(
                 f,
                 "conflicting `null`/`not null` declarations for column `{}.{}`",

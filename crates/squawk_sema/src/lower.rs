@@ -35578,6 +35578,12 @@ impl Lowerer {
             .flat_map(|locking_of| locking_of.exprs())
         {
             let ast::Expr::NameRef(name_ref) = expr else {
+                if let ast::Expr::FieldExpr(_) = expr
+                    && let Some(strength) = strength
+                {
+                    self.push_error(expr.syntax(), SemaError::QualifiedLockTarget { strength });
+                    continue;
+                }
                 self.lower_expr(&expr);
                 continue;
             };

@@ -2034,3 +2034,28 @@ select 1 limit 1e18;
       ╰ note: `int8` values range from -9223372036854775808 to 9223372036854775807
     ");
 }
+
+#[test]
+fn qualified_lock_target() {
+    assert_snapshot!(check("
+create table t (a int);
+
+select a from t for update of t.a;
+select a from t for share of public.t;
+
+select a from t for update of t;
+"), @"
+    error: `for update` must name unqualified tables
+      ╭▸ 
+    4 │ select a from t for update of t.a;
+      │                               ━━━
+      │
+      ╰ help: use the table name or alias without a qualifier
+    error: `for share` must name unqualified tables
+      ╭▸ 
+    5 │ select a from t for share of public.t;
+      │                              ━━━━━━━━
+      │
+      ╰ help: use the table name or alias without a qualifier
+    ");
+}
