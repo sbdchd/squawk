@@ -312,6 +312,11 @@ pub(crate) fn validate_with(
                 ast::CreateUser(it) => validate_new_role(it.role(), errors),
                 ast::RoleRef(it) => validate_role_ref_group(&it, errors),
                 ast::ObjectRole(it) => validate_object_role(&it, errors),
+                ast::FrameClause(it) => {
+                    if let Some(extent) = it.frame_extent() {
+                        validate_frame_extent(&extent, errors);
+                    }
+                },
                 ast::XmlColumnOptionList(it) => validate_xml_column_options(&it, errors),
                 ast::Column(it) => validate_column_collations(it.clauses(), errors),
                 ast::AddColumn(it) => validate_column_collations(it.clauses(), errors),
@@ -1233,6 +1238,43 @@ fn validate_xml_column_options(list: &ast::XmlColumnOptionList, acc: &mut Vec<Sy
         }
         *seen = true;
     }
+}
+
+fn validate_frame_extent(extent: &ast::FrameExtent, acc: &mut Vec<SyntaxError>) {
+    let (start, end) = match extent {
+        ast::FrameExtent::FrameBound(bound) => (Some(bound.clone()), None),
+        ast::FrameExtent::FrameBetween(between) => (between.start(), between.end()),
+    };
+    if let Some(ast::FrameBound::UnboundedFollowing(start)) = &start {
+        acc.push(SyntaxError::new(
+            "frame start cannot be `unbounded following`",
+            start.syntax().text_range(),
+        ));
+        return;
+    }
+    if let Some(ast::FrameBound::UnboundedPreceding(end)) = &end {
+        acc.push(SyntaxError::new(
+            "frame end cannot be `unbounded preceding`",
+            end.syntax().text_range(),
+        ));
+        return;
+    }
+    let message = if let (Some(ast::FrameBound::ExprFollowing(_)), None) = (&start, &end) {
+        "frame starting from a following row cannot end with the current row"
+    } else if let (Some(ast::FrameBound::CurrentRow(_)), Some(ast::FrameBound::ExprPreceding(_))) =
+        (&start, &end)
+    {
+        "frame starting from the current row cannot have preceding rows"
+    } else if let (
+        Some(ast::FrameBound::ExprFollowing(_)),
+        Some(ast::FrameBound::ExprPreceding(_) | ast::FrameBound::CurrentRow(_)),
+    ) = (&start, &end)
+    {
+        "frame starting from a following row cannot have preceding rows"
+    } else {
+        return;
+    };
+    acc.push(SyntaxError::new(message, extent.syntax().text_range()));
 }
 
 fn validate_object_role(it: &ast::ObjectRole, acc: &mut Vec<SyntaxError>) {

@@ -7504,9 +7504,15 @@ impl fmt::Display for ErrorMessage<'_> {
                 "cannot use generated column `{}` in a partition key",
                 n(column)
             ),
-            SemaError::IdentityOnPartition => f.write_str("identity columns are not supported on partitions"),
-            SemaError::NoInheritOnPartitioned => f.write_str("constraints on partitioned tables cannot be `no inherit`"),
-            SemaError::PartitionedInheritanceChild => f.write_str("cannot create a partitioned table as an inheritance child"),
+            SemaError::IdentityOnPartition => {
+                f.write_str("identity columns are not supported on partitions")
+            }
+            SemaError::NoInheritOnPartitioned => {
+                f.write_str("constraints on partitioned tables cannot be `no inherit`")
+            }
+            SemaError::PartitionedInheritanceChild => {
+                f.write_str("cannot create a partitioned table as an inheritance child")
+            }
             SemaError::ConflictingNullability { column, table } => write!(
                 f,
                 "conflicting `null`/`not null` declarations for column `{}.{}`",

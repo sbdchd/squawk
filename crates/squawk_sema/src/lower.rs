@@ -15212,7 +15212,10 @@ impl Lowerer {
         if let Some(partition_by) = &partition_by
             && create_table.inherits().is_some()
         {
-            self.push_error(partition_by.syntax(), SemaError::PartitionedInheritanceChild);
+            self.push_error(
+                partition_by.syntax(),
+                SemaError::PartitionedInheritanceChild,
+            );
         }
         if let Some(partition_by) = partition_by {
             self.index.tables.set_partitioned(table);

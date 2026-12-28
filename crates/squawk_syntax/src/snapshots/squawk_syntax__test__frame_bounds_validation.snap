@@ -1,0 +1,385 @@
+---
+source: crates/squawk_syntax/src/test.rs
+input_file: crates/squawk_syntax/test_data/validation/frame_bounds.sql
+---
+SOURCE_FILE@0..467
+  SELECT@0..88
+    SELECT_CLAUSE@0..80
+      SELECT_KW@0..6 "select"
+      WHITESPACE@6..7 " "
+      TARGET_LIST@7..80
+        TARGET@7..80
+          CALL_EXPR@7..80
+            NAME_REF@7..10
+              IDENT@7..10 "sum"
+            ARG_LIST@10..13
+              L_PAREN@10..11 "("
+              ARG@11..12
+                NAME_REF@11..12
+                  IDENT@11..12 "g"
+              R_PAREN@12..13 ")"
+            WHITESPACE@13..14 " "
+            OVER_CLAUSE@14..80
+              OVER_KW@14..18 "over"
+              WHITESPACE@18..19 " "
+              OVER_WINDOW_SPEC@19..80
+                L_PAREN@19..20 "("
+                WINDOW_SPEC@20..79
+                  ORDER_BY_CLAUSE@20..30
+                    ORDER_KW@20..25 "order"
+                    WHITESPACE@25..26 " "
+                    BY_KW@26..28 "by"
+                    WHITESPACE@28..29 " "
+                    SORT_BY_LIST@29..30
+                      SORT_BY@29..30
+                        NAME_REF@29..30
+                          IDENT@29..30 "g"
+                  WHITESPACE@30..31 " "
+                  FRAME_CLAUSE@31..79
+                    FRAME_ROWS@31..35
+                      ROWS_KW@31..35 "rows"
+                    WHITESPACE@35..36 " "
+                    FRAME_BETWEEN@36..79
+                      BETWEEN_KW@36..43 "between"
+                      WHITESPACE@43..44 " "
+                      UNBOUNDED_FOLLOWING@44..63
+                        UNBOUNDED_KW@44..53 "unbounded"
+                        WHITESPACE@53..54 " "
+                        FOLLOWING_KW@54..63 "following"
+                      WHITESPACE@63..64 " "
+                      AND_KW@64..67 "and"
+                      WHITESPACE@67..68 " "
+                      CURRENT_ROW@68..79
+                        CURRENT_KW@68..75 "current"
+                        WHITESPACE@75..76 " "
+                        ROW_KW@76..79 "row"
+                R_PAREN@79..80 ")"
+    WHITESPACE@80..81 " "
+    FROM_CLAUSE@81..87
+      FROM_KW@81..85 "from"
+      WHITESPACE@85..86 " "
+      RELATION_FROM_ITEM@86..87
+        RELATION_NAME_REF@86..87
+          PATH_REF@86..87
+            PATH_SEGMENT_REF@86..87
+              IDENT@86..87 "t"
+    SEMICOLON@87..88 ";"
+  WHITESPACE@88..90 "\n\n"
+  SELECT@90..178
+    SELECT_CLAUSE@90..170
+      SELECT_KW@90..96 "select"
+      WHITESPACE@96..97 " "
+      TARGET_LIST@97..170
+        TARGET@97..170
+          CALL_EXPR@97..170
+            NAME_REF@97..100
+              IDENT@97..100 "sum"
+            ARG_LIST@100..103
+              L_PAREN@100..101 "("
+              ARG@101..102
+                NAME_REF@101..102
+                  IDENT@101..102 "g"
+              R_PAREN@102..103 ")"
+            WHITESPACE@103..104 " "
+            OVER_CLAUSE@104..170
+              OVER_KW@104..108 "over"
+              WHITESPACE@108..109 " "
+              OVER_WINDOW_SPEC@109..170
+                L_PAREN@109..110 "("
+                WINDOW_SPEC@110..169
+                  ORDER_BY_CLAUSE@110..120
+                    ORDER_KW@110..115 "order"
+                    WHITESPACE@115..116 " "
+                    BY_KW@116..118 "by"
+                    WHITESPACE@118..119 " "
+                    SORT_BY_LIST@119..120
+                      SORT_BY@119..120
+                        NAME_REF@119..120
+                          IDENT@119..120 "g"
+                  WHITESPACE@120..121 " "
+                  FRAME_CLAUSE@121..169
+                    FRAME_ROWS@121..125
+                      ROWS_KW@121..125 "rows"
+                    WHITESPACE@125..126 " "
+                    FRAME_BETWEEN@126..169
+                      BETWEEN_KW@126..133 "between"
+                      WHITESPACE@133..134 " "
+                      CURRENT_ROW@134..145
+                        CURRENT_KW@134..141 "current"
+                        WHITESPACE@141..142 " "
+                        ROW_KW@142..145 "row"
+                      WHITESPACE@145..146 " "
+                      AND_KW@146..149 "and"
+                      WHITESPACE@149..150 " "
+                      UNBOUNDED_PRECEDING@150..169
+                        UNBOUNDED_KW@150..159 "unbounded"
+                        WHITESPACE@159..160 " "
+                        PRECEDING_KW@160..169 "preceding"
+                R_PAREN@169..170 ")"
+    WHITESPACE@170..171 " "
+    FROM_CLAUSE@171..177
+      FROM_KW@171..175 "from"
+      WHITESPACE@175..176 " "
+      RELATION_FROM_ITEM@176..177
+        RELATION_NAME_REF@176..177
+          PATH_REF@176..177
+            PATH_SEGMENT_REF@176..177
+              IDENT@176..177 "t"
+    SEMICOLON@177..178 ";"
+  WHITESPACE@178..180 "\n\n"
+  SELECT@180..260
+    SELECT_CLAUSE@180..252
+      SELECT_KW@180..186 "select"
+      WHITESPACE@186..187 " "
+      TARGET_LIST@187..252
+        TARGET@187..252
+          CALL_EXPR@187..252
+            NAME_REF@187..190
+              IDENT@187..190 "sum"
+            ARG_LIST@190..193
+              L_PAREN@190..191 "("
+              ARG@191..192
+                NAME_REF@191..192
+                  IDENT@191..192 "g"
+              R_PAREN@192..193 ")"
+            WHITESPACE@193..194 " "
+            OVER_CLAUSE@194..252
+              OVER_KW@194..198 "over"
+              WHITESPACE@198..199 " "
+              OVER_WINDOW_SPEC@199..252
+                L_PAREN@199..200 "("
+                WINDOW_SPEC@200..251
+                  ORDER_BY_CLAUSE@200..210
+                    ORDER_KW@200..205 "order"
+                    WHITESPACE@205..206 " "
+                    BY_KW@206..208 "by"
+                    WHITESPACE@208..209 " "
+                    SORT_BY_LIST@209..210
+                      SORT_BY@209..210
+                        NAME_REF@209..210
+                          IDENT@209..210 "g"
+                  WHITESPACE@210..211 " "
+                  FRAME_CLAUSE@211..251
+                    FRAME_ROWS@211..215
+                      ROWS_KW@211..215 "rows"
+                    WHITESPACE@215..216 " "
+                    FRAME_BETWEEN@216..251
+                      BETWEEN_KW@216..223 "between"
+                      WHITESPACE@223..224 " "
+                      CURRENT_ROW@224..235
+                        CURRENT_KW@224..231 "current"
+                        WHITESPACE@231..232 " "
+                        ROW_KW@232..235 "row"
+                      WHITESPACE@235..236 " "
+                      AND_KW@236..239 "and"
+                      WHITESPACE@239..240 " "
+                      EXPR_PRECEDING@240..251
+                        LITERAL@240..241
+                          INT_NUMBER@240..241 "1"
+                        WHITESPACE@241..242 " "
+                        PRECEDING_KW@242..251 "preceding"
+                R_PAREN@251..252 ")"
+    WHITESPACE@252..253 " "
+    FROM_CLAUSE@253..259
+      FROM_KW@253..257 "from"
+      WHITESPACE@257..258 " "
+      RELATION_FROM_ITEM@258..259
+        RELATION_NAME_REF@258..259
+          PATH_REF@258..259
+            PATH_SEGMENT_REF@258..259
+              IDENT@258..259 "t"
+    SEMICOLON@259..260 ";"
+  WHITESPACE@260..262 "\n\n"
+  SELECT@262..318
+    SELECT_CLAUSE@262..310
+      SELECT_KW@262..268 "select"
+      WHITESPACE@268..269 " "
+      TARGET_LIST@269..310
+        TARGET@269..310
+          CALL_EXPR@269..310
+            NAME_REF@269..272
+              IDENT@269..272 "sum"
+            ARG_LIST@272..275
+              L_PAREN@272..273 "("
+              ARG@273..274
+                NAME_REF@273..274
+                  IDENT@273..274 "g"
+              R_PAREN@274..275 ")"
+            WHITESPACE@275..276 " "
+            OVER_CLAUSE@276..310
+              OVER_KW@276..280 "over"
+              WHITESPACE@280..281 " "
+              OVER_WINDOW_SPEC@281..310
+                L_PAREN@281..282 "("
+                WINDOW_SPEC@282..309
+                  ORDER_BY_CLAUSE@282..292
+                    ORDER_KW@282..287 "order"
+                    WHITESPACE@287..288 " "
+                    BY_KW@288..290 "by"
+                    WHITESPACE@290..291 " "
+                    SORT_BY_LIST@291..292
+                      SORT_BY@291..292
+                        NAME_REF@291..292
+                          IDENT@291..292 "g"
+                  WHITESPACE@292..293 " "
+                  FRAME_CLAUSE@293..309
+                    FRAME_ROWS@293..297
+                      ROWS_KW@293..297 "rows"
+                    WHITESPACE@297..298 " "
+                    EXPR_FOLLOWING@298..309
+                      LITERAL@298..299
+                        INT_NUMBER@298..299 "1"
+                      WHITESPACE@299..300 " "
+                      FOLLOWING_KW@300..309 "following"
+                R_PAREN@309..310 ")"
+    WHITESPACE@310..311 " "
+    FROM_CLAUSE@311..317
+      FROM_KW@311..315 "from"
+      WHITESPACE@315..316 " "
+      RELATION_FROM_ITEM@316..317
+        RELATION_NAME_REF@316..317
+          PATH_REF@316..317
+            PATH_SEGMENT_REF@316..317
+              IDENT@316..317 "t"
+    SEMICOLON@317..318 ";"
+  WHITESPACE@318..320 "\n\n"
+  SELECT@320..384
+    SELECT_CLAUSE@320..376
+      SELECT_KW@320..326 "select"
+      WHITESPACE@326..327 " "
+      TARGET_LIST@327..376
+        TARGET@327..376
+          CALL_EXPR@327..376
+            NAME_REF@327..330
+              IDENT@327..330 "sum"
+            ARG_LIST@330..333
+              L_PAREN@330..331 "("
+              ARG@331..332
+                NAME_REF@331..332
+                  IDENT@331..332 "g"
+              R_PAREN@332..333 ")"
+            WHITESPACE@333..334 " "
+            OVER_CLAUSE@334..376
+              OVER_KW@334..338 "over"
+              WHITESPACE@338..339 " "
+              OVER_WINDOW_SPEC@339..376
+                L_PAREN@339..340 "("
+                WINDOW_SPEC@340..375
+                  ORDER_BY_CLAUSE@340..350
+                    ORDER_KW@340..345 "order"
+                    WHITESPACE@345..346 " "
+                    BY_KW@346..348 "by"
+                    WHITESPACE@348..349 " "
+                    SORT_BY_LIST@349..350
+                      SORT_BY@349..350
+                        NAME_REF@349..350
+                          IDENT@349..350 "g"
+                  WHITESPACE@350..351 " "
+                  FRAME_CLAUSE@351..375
+                    FRAME_ROWS@351..355
+                      ROWS_KW@351..355 "rows"
+                    WHITESPACE@355..356 " "
+                    UNBOUNDED_FOLLOWING@356..375
+                      UNBOUNDED_KW@356..365 "unbounded"
+                      WHITESPACE@365..366 " "
+                      FOLLOWING_KW@366..375 "following"
+                R_PAREN@375..376 ")"
+    WHITESPACE@376..377 " "
+    FROM_CLAUSE@377..383
+      FROM_KW@377..381 "from"
+      WHITESPACE@381..382 " "
+      RELATION_FROM_ITEM@382..383
+        RELATION_NAME_REF@382..383
+          PATH_REF@382..383
+            PATH_SEGMENT_REF@382..383
+              IDENT@382..383 "t"
+    SEMICOLON@383..384 ";"
+  WHITESPACE@384..386 "\n\n"
+  SELECT@386..466
+    SELECT_CLAUSE@386..458
+      SELECT_KW@386..392 "select"
+      WHITESPACE@392..393 " "
+      TARGET_LIST@393..458
+        TARGET@393..458
+          CALL_EXPR@393..458
+            NAME_REF@393..396
+              IDENT@393..396 "sum"
+            ARG_LIST@396..399
+              L_PAREN@396..397 "("
+              ARG@397..398
+                NAME_REF@397..398
+                  IDENT@397..398 "g"
+              R_PAREN@398..399 ")"
+            WHITESPACE@399..400 " "
+            OVER_CLAUSE@400..458
+              OVER_KW@400..404 "over"
+              WHITESPACE@404..405 " "
+              OVER_WINDOW_SPEC@405..458
+                L_PAREN@405..406 "("
+                WINDOW_SPEC@406..457
+                  ORDER_BY_CLAUSE@406..416
+                    ORDER_KW@406..411 "order"
+                    WHITESPACE@411..412 " "
+                    BY_KW@412..414 "by"
+                    WHITESPACE@414..415 " "
+                    SORT_BY_LIST@415..416
+                      SORT_BY@415..416
+                        NAME_REF@415..416
+                          IDENT@415..416 "g"
+                  WHITESPACE@416..417 " "
+                  FRAME_CLAUSE@417..457
+                    FRAME_ROWS@417..421
+                      ROWS_KW@417..421 "rows"
+                    WHITESPACE@421..422 " "
+                    FRAME_BETWEEN@422..457
+                      BETWEEN_KW@422..429 "between"
+                      WHITESPACE@429..430 " "
+                      EXPR_FOLLOWING@430..441
+                        LITERAL@430..431
+                          INT_NUMBER@430..431 "1"
+                        WHITESPACE@431..432 " "
+                        FOLLOWING_KW@432..441 "following"
+                      WHITESPACE@441..442 " "
+                      AND_KW@442..445 "and"
+                      WHITESPACE@445..446 " "
+                      CURRENT_ROW@446..457
+                        CURRENT_KW@446..453 "current"
+                        WHITESPACE@453..454 " "
+                        ROW_KW@454..457 "row"
+                R_PAREN@457..458 ")"
+    WHITESPACE@458..459 " "
+    FROM_CLAUSE@459..465
+      FROM_KW@459..463 "from"
+      WHITESPACE@463..464 " "
+      RELATION_FROM_ITEM@464..465
+        RELATION_NAME_REF@464..465
+          PATH_REF@464..465
+            PATH_SEGMENT_REF@464..465
+              IDENT@464..465 "t"
+    SEMICOLON@465..466 ";"
+  WHITESPACE@466..467 "\n"
+
+error[syntax-error]: frame start cannot be `unbounded following`
+  ╭▸ 
+1 │ select sum(g) over (order by g rows between unbounded following and current row) from t;
+  ╰╴                                            ━━━━━━━━━━━━━━━━━━━
+error[syntax-error]: frame end cannot be `unbounded preceding`
+  ╭▸ 
+3 │ select sum(g) over (order by g rows between current row and unbounded preceding) from t;
+  ╰╴                                                            ━━━━━━━━━━━━━━━━━━━
+error[syntax-error]: frame starting from the current row cannot have preceding rows
+  ╭▸ 
+5 │ select sum(g) over (order by g rows between current row and 1 preceding) from t;
+  ╰╴                                    ━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━
+error[syntax-error]: frame starting from a following row cannot end with the current row
+  ╭▸ 
+7 │ select sum(g) over (order by g rows 1 following) from t;
+  ╰╴                                    ━━━━━━━━━━━
+error[syntax-error]: frame start cannot be `unbounded following`
+  ╭▸ 
+9 │ select sum(g) over (order by g rows unbounded following) from t;
+  ╰╴                                    ━━━━━━━━━━━━━━━━━━━
+error[syntax-error]: frame starting from a following row cannot have preceding rows
+   ╭▸ 
+11 │ select sum(g) over (order by g rows between 1 following and current row) from t;
+   ╰╴                                    ━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━
