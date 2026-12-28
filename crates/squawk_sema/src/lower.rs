@@ -95,16 +95,16 @@ use crate::{
         ErrorArgs, ErrorCandidate, ErrorCandidates, ErrorParam, ErrorReturnType, ForeignKeyPair,
         GeneratedKind, IndexOwner, InfiniteBound, LenError, LenUnit, LockLocation, LockStrength,
         LockedSource, LockingConflict, LookupKind, MAX_STATISTICS_COLUMNS, MaterializedViewAction,
-        MismatchSource, MissingOpField, MissingOpType, NumericOverflow, ObjectKind, OpCallee,
-        OpClause, OpNeed, OpReplacement, OperandName, OrdinalityColumnDefListFix,
+        MismatchSource, MissingOpField, MissingOpType, ModifiedType, NumericOverflow, ObjectKind,
+        OpCallee, OpClause, OpNeed, OpReplacement, OperandName, OrdinalityColumnDefListFix,
         OutsideSearchPath, PartitionedPublicationOption, PolicyClause, PolicyCommand,
         PublishedAction, Quantifier, ReadOnlyVolatility, RowParens, SemaError,
         SetReturningConstruct, SharedObjectType, Similar, SimilarColumn, SimilarType,
         SystemColumnUsage, TransactionBlockStatement, TransactionModeAfterQuery,
         TransactionParameter, TransactionStatement, TriggerFunctionKind, TruncateCascade,
-        TsvectorTriggerColumn, TyName, TypeDependentFailure, TypeDependentName, TypeUserName,
-        UniqueKind, UnsupportedRuleKind, UserMappingState, ViewColumnRename, ViewNotUpdatable,
-        WindowClause, WriteStatement,
+        TsvectorTriggerColumn, TyName, TypeDependentFailure, TypeDependentName, TypeModifierPart,
+        TypeUserName, UniqueKind, UnsupportedRuleKind, UserMappingState, ViewColumnRename,
+        ViewNotUpdatable, WindowClause, WriteStatement,
     },
     semantic_index::{ColumnsVersion, IndexData, NameVersion, ObjectName, ObjectNameVersion},
 };
@@ -19055,6 +19055,43 @@ impl Lowerer {
     }
 
     fn lower_type_lookup(&mut self, ty: &ast::Type, if_missing: IfMissing) -> TypeLookup {
+        let lookup = self.lower_type_lookup_inner(ty, if_missing);
+        if let TypeLookup::Found(Ty::Type(id)) = lookup
+            && let Some(args) = ty.arg_list()
+        {
+            self.check_type_modifier_range(id, &args);
+        }
+        lookup
+    }
+
+    fn check_type_modifier_range(&mut self, ty: TypeId, args: &ast::ArgList) {
+        let Some(name) = self.builtin_type_name(ty) else {
+            return;
+        };
+        let Some(modifiers) = TypeModifiers::for_type(name) else {
+            return;
+        };
+        for (arg, range) in args.args().zip(modifiers.ranges) {
+            let Some(expr) = arg.expr() else {
+                continue;
+            };
+            if let Some(value) = type_modifier_value(&expr)
+                && !(range.min..=range.max).contains(&value)
+            {
+                self.push_error(
+                    expr.syntax(),
+                    SemaError::TypeModifierOutOfRange {
+                        ty: modifiers.ty,
+                        part: range.part,
+                        min: range.min,
+                        max: range.max,
+                    },
+                );
+            }
+        }
+    }
+
+    fn lower_type_lookup_inner(&mut self, ty: &ast::Type, if_missing: IfMissing) -> TypeLookup {
         let (node, schema, name) = match ty {
             ast::Type::ArrayType(array) => {
                 let Some(element) = array.ty() else {
@@ -32291,11 +32328,7 @@ impl Lowerer {
         column: Option<Name>,
         references: &ast::ReferencesConstraint,
     ) {
-        self.lower_referential_actions(
-            table,
-            column.as_slice(),
-            references.referential_actions(),
-        );
+        self.lower_referential_actions(table, column.as_slice(), references.referential_actions());
         let refs = self.index.references.next_idx();
         let table_name_ref = references.table();
         let referenced = table_name_ref
@@ -42727,6 +42760,72 @@ fn materialized_view_unsupported_action(
         ast::AlterTableAction::SplitPartition(_) => MaterializedViewAction::SplitPartition,
         ast::AlterTableAction::ValidateConstraint(_) => MaterializedViewAction::ValidateConstraint,
     })
+}
+
+const MAX_ATTR_SIZE: i64 = 10 * 1024 * 1024;
+
+struct TypeModifierRange {
+    part: TypeModifierPart,
+    min: i64,
+    max: i64,
+}
+
+const STRING_LENGTH: &[TypeModifierRange] = &[TypeModifierRange {
+    part: TypeModifierPart::Length,
+    min: 1,
+    max: MAX_ATTR_SIZE,
+}];
+
+const BIT_LENGTH: &[TypeModifierRange] = &[TypeModifierRange {
+    part: TypeModifierPart::Length,
+    min: 1,
+    max: MAX_ATTR_SIZE * 8,
+}];
+
+const NUMERIC_PRECISION_SCALE: &[TypeModifierRange] = &[
+    TypeModifierRange {
+        part: TypeModifierPart::Precision,
+        min: 1,
+        max: 1000,
+    },
+    TypeModifierRange {
+        part: TypeModifierPart::Scale,
+        min: -1000,
+        max: 1000,
+    },
+];
+
+struct TypeModifiers {
+    ty: ModifiedType,
+    ranges: &'static [TypeModifierRange],
+}
+
+impl TypeModifiers {
+    fn for_type(name: &str) -> Option<TypeModifiers> {
+        Some(match name {
+            "varchar" => TypeModifiers {
+                ty: ModifiedType::Varchar,
+                ranges: STRING_LENGTH,
+            },
+            "bpchar" => TypeModifiers {
+                ty: ModifiedType::Bpchar,
+                ranges: STRING_LENGTH,
+            },
+            "bit" => TypeModifiers {
+                ty: ModifiedType::Bit,
+                ranges: BIT_LENGTH,
+            },
+            "varbit" => TypeModifiers {
+                ty: ModifiedType::Varbit,
+                ranges: BIT_LENGTH,
+            },
+            "numeric" => TypeModifiers {
+                ty: ModifiedType::Numeric,
+                ranges: NUMERIC_PRECISION_SCALE,
+            },
+            _ => return None,
+        })
+    }
 }
 
 fn type_modifier_value(expr: &ast::Expr) -> Option<i64> {

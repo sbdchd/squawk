@@ -703,3 +703,42 @@ alter type c rename to e;
       ╰ note: altering type `c` alters its array type too
     ");
 }
+
+#[test]
+fn type_modifier_ranges() {
+    assert_snapshot!(check("
+create table t1 (a varchar(0));
+create table t2 (a bit(0));
+create table t3 (a char(10485761));
+create table t4 (a numeric(1001));
+create table t5 (a numeric(2, -1001));
+select 1::numeric(0);
+
+create table t6 (a varchar(10485760), b numeric(1000, -1000), c bit varying(5));
+"), @"
+    error: length for type `varchar` must be between 1 and 10485760
+      ╭▸ 
+    2 │ create table t1 (a varchar(0));
+      ╰╴                           ━
+    error: length for type `bit` must be between 1 and 83886080
+      ╭▸ 
+    3 │ create table t2 (a bit(0));
+      ╰╴                       ━
+    error: length for type `bpchar` must be between 1 and 10485760
+      ╭▸ 
+    4 │ create table t3 (a char(10485761));
+      ╰╴                        ━━━━━━━━
+    error: precision for type `numeric` must be between 1 and 1000
+      ╭▸ 
+    5 │ create table t4 (a numeric(1001));
+      ╰╴                           ━━━━
+    error: scale for type `numeric` must be between -1000 and 1000
+      ╭▸ 
+    6 │ create table t5 (a numeric(2, -1001));
+      ╰╴                              ━━━━━
+    error: precision for type `numeric` must be between 1 and 1000
+      ╭▸ 
+    7 │ select 1::numeric(0);
+      ╰╴                  ━
+    ");
+}

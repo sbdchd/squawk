@@ -1472,6 +1472,12 @@ pub(crate) enum SemaError {
     IdentityColumnType {
         column: Name,
     },
+    TypeModifierOutOfRange {
+        ty: ModifiedType,
+        part: TypeModifierPart,
+        min: i64,
+        max: i64,
+    },
     ConflictingNullability {
         column: Name,
         table: Name,
@@ -3322,6 +3328,7 @@ impl SemaError {
             SemaError::ConflictingColumnClauses { .. } => DiagnosticKind::InvalidTableDefinition,
             SemaError::DuplicateOutputColumn { .. } => DiagnosticKind::DuplicateColumn,
             SemaError::IdentityColumnType { .. } => DiagnosticKind::TypeMismatch,
+            SemaError::TypeModifierOutOfRange { .. } => DiagnosticKind::InvalidTypeModifier,
             SemaError::ConflictingNullability { .. } => DiagnosticKind::ConflictingNullability,
         }
     }
@@ -7143,6 +7150,7 @@ impl fmt::Display for ErrorMessage<'_> {
             ),
             SemaError::DuplicateOutputColumn { name } => write!(f, "column `{}` is specified more than once", n(name)),
             SemaError::IdentityColumnType { column } => write!(f, "identity column `{}` must have an integer type", n(column)),
+            SemaError::TypeModifierOutOfRange { ty, part, min, max } => write!(f, "{part} for type `{ty}` must be between {min} and {max}"),
             SemaError::ConflictingNullability { column, table } => write!(
                 f,
                 "conflicting `null`/`not null` declarations for column `{}.{}`",
@@ -7299,6 +7307,44 @@ impl fmt::Display for AlterTableSubcommand {
         f.write_str(match self {
             AlterTableSubcommand::SetTablespace => "set tablespace",
             AlterTableSubcommand::SetAccessMethod => "set access method",
+        })
+    }
+}
+
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub(crate) enum ModifiedType {
+    Varchar,
+    Bpchar,
+    Bit,
+    Varbit,
+    Numeric,
+}
+
+impl fmt::Display for ModifiedType {
+    fn fmt(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {
+        f.write_str(match self {
+            ModifiedType::Varchar => "varchar",
+            ModifiedType::Bpchar => "bpchar",
+            ModifiedType::Bit => "bit",
+            ModifiedType::Varbit => "varbit",
+            ModifiedType::Numeric => "numeric",
+        })
+    }
+}
+
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub(crate) enum TypeModifierPart {
+    Length,
+    Precision,
+    Scale,
+}
+
+impl fmt::Display for TypeModifierPart {
+    fn fmt(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {
+        f.write_str(match self {
+            TypeModifierPart::Length => "length",
+            TypeModifierPart::Precision => "precision",
+            TypeModifierPart::Scale => "scale",
         })
     }
 }
