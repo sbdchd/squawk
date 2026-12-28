@@ -1939,3 +1939,16 @@ select s.cpu.pc from s.cpu as c;
       ╰╴
     ");
 }
+
+#[test]
+fn similar_qualifier_needs_column() {
+    assert_snapshot!(check("
+create table u (x int);
+create table t (a int check (u.x > 0));
+"), @"
+    error: table `u` is not in the `from` clause
+      ╭▸ 
+    3 │ create table t (a int check (u.x > 0));
+      ╰╴                             ━
+    ");
+}

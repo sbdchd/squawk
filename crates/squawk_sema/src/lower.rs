@@ -36269,7 +36269,7 @@ impl Lowerer {
         window
     }
 
-    fn similar_source(&self, name: Name) -> Option<Name> {
+    fn similar_source(&self, name: Name, column: Option<Name>) -> Option<Name> {
         if self.is_shadowed_in_from(name) {
             return None;
         }
@@ -36278,7 +36278,13 @@ impl Lowerer {
             .iter()
             .rev()
             .flat_map(|scope| self.visible_sources(scope))
-            .filter_map(|source| self.index.sources[source].name);
+            .map(|source| &self.index.sources[source])
+            .filter(|source| {
+                column.is_none_or(|column| {
+                    !source.columns.complete || self.columns_contain(source.columns.range, column)
+                })
+            })
+            .filter_map(|source| source.name);
         find_best_match_for_name_with_substrings(
             candidates,
             |candidate| self.index.names.resolve(candidate),
@@ -39888,8 +39894,13 @@ impl Lowerer {
         };
         Some(match qualifier {
             Some(qualifier) => {
-                let path_range = self.node_range(base.syntax());
-                FieldBase::Source(self.lower_qualifier(schema, path_range, &qualifier))
+                let source = RefSource::Qualifier {
+                    path_range: self.node_range(base.syntax()),
+                    column: field_expr
+                        .field()
+                        .and_then(|field| self.name_ref_name(&field)),
+                };
+                FieldBase::Source(self.lower_qualifier(schema, source, &qualifier))
             }
             None => {
                 let refs = self.index.references.next_idx();
@@ -40065,7 +40076,7 @@ impl Lowerer {
     fn lower_qualifier(
         &mut self,
         schema: Option<Name>,
-        path_range: TextRange,
+        ref_source: RefSource,
         qualifier: &ast::NameRef,
     ) -> Option<SourceId> {
         let name = self.name_ref_name(qualifier)?;
@@ -40074,12 +40085,7 @@ impl Lowerer {
             None => self.resolve_source(name),
         };
         let resolution = source.map_or(Resolution::Unresolved, Resolution::Source);
-        self.add_ref_from(
-            name,
-            qualifier.syntax(),
-            resolution,
-            RefSource::Qualifier { path_range },
-        );
+        self.add_ref_from(name, qualifier.syntax(), resolution, ref_source);
         source
     }
 
@@ -41675,9 +41681,9 @@ impl Lowerer {
     fn similar(&self, name: Name, source: RefSource) -> Option<Similar> {
         match source {
             RefSource::Column => self.similar_column(name).map(Similar::Column),
-            RefSource::Qualifier { path_range } => match self.aliased_table(name) {
+            RefSource::Qualifier { path_range, column } => match self.aliased_table(name) {
                 Some(alias) => Some(Similar::Alias { alias, path_range }),
-                None => self.similar_source(name).map(Similar::Table),
+                None => self.similar_source(name, column).map(Similar::Table),
             },
             RefSource::Table { schema, lookup } => {
                 self.similar_table(schema, name, lookup).map(Similar::Table)

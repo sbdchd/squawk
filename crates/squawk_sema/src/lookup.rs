@@ -110,6 +110,7 @@ pub(crate) enum RefSource {
     /// ```
     Qualifier {
         path_range: TextRange,
+        column: Option<Name>,
     },
     Table {
         schema: Option<Name>,
