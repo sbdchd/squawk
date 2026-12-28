@@ -105,7 +105,7 @@ use crate::{
         TransactionModeAfterQuery, TransactionParameter, TransactionStatement, TriggerFunctionKind,
         TruncateCascade, TsvectorTriggerColumn, TyName, TypeDependentFailure, TypeDependentName,
         TypeModifierPart, TypeUserName, UniqueKind, UnsupportedRuleKind, UserMappingState,
-        ViewColumnRename, ViewNotUpdatable, WindowClause, WriteStatement,
+        ViewColumnRename, ViewKind, ViewNotUpdatable, WindowClause, WriteStatement,
     },
     semantic_index::{ColumnsVersion, IndexData, NameVersion, ObjectName, ObjectNameVersion},
 };
@@ -761,6 +761,7 @@ pub(crate) struct Lowerer {
 enum QueryPlacement {
     TopLevel,
     Nested,
+    View { kind: ViewKind },
 }
 
 #[derive(Clone, Copy, PartialEq, Eq)]
@@ -1926,7 +1927,17 @@ impl Lowerer {
     }
 
     fn begin_stmt(&mut self, stmt: &ast::Stmt) {
-        self.query_placement = QueryPlacement::TopLevel;
+        self.query_placement = if matches!(stmt, ast::Stmt::CreateView(_)) {
+            QueryPlacement::View {
+                kind: ViewKind::Plain,
+            }
+        } else if matches!(stmt, ast::Stmt::CreateMaterializedView(_)) {
+            QueryPlacement::View {
+                kind: ViewKind::Materialized,
+            }
+        } else {
+            QueryPlacement::TopLevel
+        };
         self.record_search_path(stmt.syntax().text_range().start());
         self.calls.clear();
     }
@@ -24021,6 +24032,7 @@ impl Lowerer {
         let error = match placement {
             QueryPlacement::TopLevel => return,
             QueryPlacement::Nested => SemaError::NestedDataModifyingCte,
+            QueryPlacement::View { kind } => SemaError::DataModifyingCteInView { kind },
         };
         for with_table in with_clause.with_tables() {
             if let Some(

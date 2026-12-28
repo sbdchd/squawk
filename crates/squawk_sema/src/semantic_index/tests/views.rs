@@ -1573,3 +1573,24 @@ create view v4 as select 1 a, 2 b;
       ╰ help: give each output column a distinct name
     ");
 }
+
+#[test]
+fn data_modifying_cte_in_view() {
+    assert_snapshot!(check("
+create table t (a int);
+
+create view v as with d as (delete from t returning a) select * from d;
+create materialized view m as with d as (delete from t returning a) select * from d;
+
+create view w as with d as (select a from t) select * from d;
+"), @"
+    error: views cannot contain data-modifying `with` queries
+      ╭▸ 
+    4 │ create view v as with d as (delete from t returning a) select * from d;
+      ╰╴                      ━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━
+    error: materialized views cannot contain data-modifying `with` queries
+      ╭▸ 
+    5 │ create materialized view m as with d as (delete from t returning a) select * from d;
+      ╰╴                                   ━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━
+    ");
+}

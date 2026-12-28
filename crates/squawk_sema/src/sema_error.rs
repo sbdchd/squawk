@@ -1591,6 +1591,9 @@ pub(crate) enum SemaError {
         found: usize,
     },
     TooManyGroupingSets,
+    DataModifyingCteInView {
+        kind: ViewKind,
+    },
     ConflictingNullability {
         column: Name,
         table: Name,
@@ -1942,6 +1945,12 @@ impl fmt::Display for LenUnit {
 pub(crate) enum IndexOwner {
     Constraint { name: Name, table: Name },
     Index(Name),
+}
+
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub(crate) enum ViewKind {
+    Plain,
+    Materialized,
 }
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
@@ -3501,6 +3510,7 @@ impl SemaError {
             SemaError::TooManyGroupingArgs => DiagnosticKind::GroupingError,
             SemaError::CubeTooLarge { .. } => DiagnosticKind::GroupingError,
             SemaError::TooManyGroupingSets => DiagnosticKind::GroupingError,
+            SemaError::DataModifyingCteInView { .. } => DiagnosticKind::FeatureNotSupported,
             SemaError::ConflictingNullability { .. } => DiagnosticKind::ConflictingNullability,
         }
     }
@@ -7547,6 +7557,12 @@ impl fmt::Display for ErrorMessage<'_> {
                 write!(f, "`cube` can have at most 12 elements, found {found}")
             }
             SemaError::TooManyGroupingSets => f.write_str("too many grouping sets"),
+            SemaError::DataModifyingCteInView { kind } => match kind {
+                ViewKind::Plain => f.write_str("views cannot contain data-modifying `with` queries"),
+                ViewKind::Materialized => {
+                    f.write_str("materialized views cannot contain data-modifying `with` queries")
+                }
+            },
             SemaError::ConflictingNullability { column, table } => write!(
                 f,
                 "conflicting `null`/`not null` declarations for column `{}.{}`",
