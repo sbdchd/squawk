@@ -28396,6 +28396,21 @@ impl Lowerer {
                 },
             );
         }
+        let column_list = create_trigger
+            .trigger_event_list()
+            .into_iter()
+            .flat_map(|list| list.trigger_events())
+            .any(|event| {
+                matches!(event, ast::TriggerEvent::TriggerEventUpdate(update) if update.column_name_refs().next().is_some())
+            });
+        if column_list && let Some(referencing) = create_trigger.referencing() {
+            self.push_error(
+                referencing.syntax(),
+                SemaError::TriggerDefinition {
+                    problem: TriggerDefinitionProblem::TransitionTablesColumnList,
+                },
+            );
+        }
     }
 
     fn lower_create_trigger(&mut self, create_trigger: &ast::CreateTrigger) {
