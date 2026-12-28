@@ -28386,6 +28386,16 @@ impl Lowerer {
                 );
             }
         }
+        if events.truncate
+            && let Some(referencing) = create_trigger.referencing()
+        {
+            self.push_error(
+                referencing.syntax(),
+                SemaError::TriggerDefinition {
+                    problem: TriggerDefinitionProblem::TruncateTransitionTables,
+                },
+            );
+        }
     }
 
     fn lower_create_trigger(&mut self, create_trigger: &ast::CreateTrigger) {

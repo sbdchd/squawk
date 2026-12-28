@@ -7626,6 +7626,7 @@ pub(crate) enum TriggerDefinitionProblem {
     TransitionTablesMultipleEvents,
     NewTableEvent,
     OldTableEvent,
+    TruncateTransitionTables,
 }
 
 impl fmt::Display for TriggerDefinitionProblem {
@@ -7645,6 +7646,9 @@ impl fmt::Display for TriggerDefinitionProblem {
             }
             TriggerDefinitionProblem::OldTableEvent => {
                 "`old table` can only be used with `delete` or `update` triggers"
+            }
+            TriggerDefinitionProblem::TruncateTransitionTables => {
+                "`truncate` triggers cannot use transition tables"
             }
         })
     }

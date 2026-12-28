@@ -599,6 +599,7 @@ create trigger tr2 before insert on t referencing new table as nt for each row e
 create trigger tr3 after insert or update on t referencing new table as nt for each row execute function f();
 create trigger tr4 after delete on t referencing new table as nt for each row execute function f();
 create trigger tr5 after insert on t referencing old table as ot for each row execute function f();
+create trigger tr6 after truncate on t referencing old table as ot for each statement execute function f();
 "), @"
     error: `truncate` triggers cannot be `for each row`
       ╭▸ 
@@ -620,5 +621,9 @@ create trigger tr5 after insert on t referencing old table as ot for each row ex
        ╭▸ 
     10 │ create trigger tr5 after insert on t referencing old table as ot for each row execute function f();
        ╰╴                                                 ━━━━━━━━━━━━━━━
+    error: `truncate` triggers cannot use transition tables
+       ╭▸ 
+    11 │ create trigger tr6 after truncate on t referencing old table as ot for each statement execute function f();
+       ╰╴                                       ━━━━━━━━━━━━━━━━━━━━━━━━━━━
     ");
 }
