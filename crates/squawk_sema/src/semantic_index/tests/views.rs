@@ -166,10 +166,10 @@ select * from m;
 #[test]
 fn materialized_view_alter_actions() {
     assert_snapshot!(check("
-create extension e;
+create extension citext;
 create materialized view v as select 1 a;
-alter materialized view v depends on extension e;
-alter materialized view v no depends on extension e;
+alter materialized view v depends on extension citext;
+alter materialized view v no depends on extension citext;
 alter materialized view v depends on extension nope;
 alter materialized view v rename column a to b;
 select a from v;

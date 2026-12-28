@@ -119,30 +119,30 @@ alter index i depends on extension nope;
 #[test]
 fn alter_extension_add_drop() {
     assert_snapshot!(check("
-create extension e;
+create extension citext;
 create table t (a int);
 create function f(int) returns int language sql as 'select 1';
-alter extension e add table t;
-alter extension e add table nope;
-alter extension e drop function f(int);
-alter extension e drop function f(text);
-alter extension e add schema nope;
-alter extension e add operator + (int, int);
-alter extension e add cast (int as text);
+alter extension citext add table t;
+alter extension citext add table nope;
+alter extension citext drop function f(int);
+alter extension citext drop function f(text);
+alter extension citext add schema nope;
+alter extension citext add operator + (int, int);
+alter extension citext add cast (int as text);
 alter extension nope add table t;
 "), @"
     error: cannot find relation `nope`
       ╭▸ 
-    6 │ alter extension e add table nope;
-      ╰╴                            ━━━━
+    6 │ alter extension citext add table nope;
+      ╰╴                                 ━━━━
     error: cannot find function `f(text)`
       ╭▸ 
-    8 │ alter extension e drop function f(text);
-      ╰╴                                ━
+    8 │ alter extension citext drop function f(text);
+      ╰╴                                     ━
     error: cannot find schema `nope`
       ╭▸ 
-    9 │ alter extension e add schema nope;
-      ╰╴                             ━━━━
+    9 │ alter extension citext add schema nope;
+      ╰╴                                  ━━━━
     error: cannot find extension `nope`
        ╭▸ 
     12 │ alter extension nope add table t;
@@ -460,5 +460,45 @@ create extension cube;
       ╭▸ 
     8 │ create extension cube;
       ╰╴                 ━━━━
+    ");
+}
+
+#[test]
+fn unbundled_extension_objects() {
+    assert_snapshot!(check("
+create extension unaccent;
+select unaccent('héllo');
+
+create extension fuzzystrmatch;
+select levenshtein('a', 'b');
+
+create extension dict_int;
+alter text search dictionary intdict (maxlen = 2);
+
+create extension earthdistance cascade;
+select earth_distance(ll_to_earth(0, 0), ll_to_earth(1, 1));
+"), @"no diagnostics");
+}
+
+#[test]
+fn unbundled_extension_dropped() {
+    assert_snapshot!(check("
+create extension unaccent;
+drop extension unaccent;
+select unaccent('héllo');
+
+begin;
+create extension fuzzystrmatch;
+rollback;
+select levenshtein('a', 'b');
+"), @"
+    error: cannot find function `unaccent(unknown)`
+      ╭▸ 
+    4 │ select unaccent('héllo');
+      ╰╴       ━━━━━━━━
+    error: cannot find function `levenshtein(unknown, unknown)`
+      ╭▸ 
+    9 │ select levenshtein('a', 'b');
+      ╰╴       ━━━━━━━━━━━
     ");
 }

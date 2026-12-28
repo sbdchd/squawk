@@ -1580,6 +1580,54 @@ pub(crate) enum ReferenceKind {
     Channel,
 }
 
+impl ReferenceKind {
+    pub(crate) fn may_be_provided_by_extension(self) -> bool {
+        match self {
+            ReferenceKind::Relation
+            | ReferenceKind::Table
+            | ReferenceKind::Function(_)
+            | ReferenceKind::Type
+            | ReferenceKind::AccessMethod
+            | ReferenceKind::EventTrigger
+            | ReferenceKind::Language
+            | ReferenceKind::ForeignDataWrapper
+            | ReferenceKind::Server
+            | ReferenceKind::Conversion
+            | ReferenceKind::OperatorFamily
+            | ReferenceKind::OperatorClass
+            | ReferenceKind::TextSearch(_)
+            | ReferenceKind::Collation
+            | ReferenceKind::Operator => true,
+            ReferenceKind::Column
+            | ReferenceKind::Param
+            | ReferenceKind::Window
+            | ReferenceKind::JsonPath
+            | ReferenceKind::Index
+            | ReferenceKind::Constraint
+            | ReferenceKind::Trigger
+            | ReferenceKind::Rule
+            | ReferenceKind::Role
+            | ReferenceKind::Policy
+            | ReferenceKind::Statistics
+            | ReferenceKind::Publication
+            | ReferenceKind::Subscription
+            | ReferenceKind::GraphElement
+            | ReferenceKind::GraphLabel
+            | ReferenceKind::EnumLabel
+            | ReferenceKind::GraphProperty
+            | ReferenceKind::Schema
+            | ReferenceKind::Tablespace
+            | ReferenceKind::Database
+            | ReferenceKind::Extension
+            | ReferenceKind::Savepoint
+            | ReferenceKind::Cursor
+            | ReferenceKind::PreparedTransaction
+            | ReferenceKind::PreparedStatement
+            | ReferenceKind::Channel => false,
+        }
+    }
+}
+
 #[derive(Debug)]
 pub struct Reference {
     pub(crate) name: Name,

@@ -13114,6 +13114,15 @@ impl Lowerer {
         )
     }
 
+    fn has_unbundled_extension(&self) -> bool {
+        self.index.extensions.iter().any(|(id, extension)| {
+            let name = self.index.names.resolve(extension.name);
+            name != "plpgsql"
+                && BundledExtension::from_name(name).is_none()
+                && !self.dropped.extensions.contains(&id)
+        })
+    }
+
     fn find_extension(&self, name: Name) -> Option<ExtensionId> {
         self.index
             .extensions
@@ -41361,6 +41370,9 @@ impl Lowerer {
     }
 
     fn push_error_at(&mut self, range: IrFileRange, error: SemaError) {
+        if error.may_be_provided_by_extension() && self.has_unbundled_extension() {
+            return;
+        }
         let range = self.index.range(range);
         self.index.errors.push(range, error);
     }

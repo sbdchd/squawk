@@ -2725,6 +2725,19 @@ fn plural_entries(count: usize) -> &'static str {
 }
 
 impl SemaError {
+    pub(crate) fn may_be_provided_by_extension(&self) -> bool {
+        if let SemaError::UnresolvedReference { kind, .. } = self {
+            return kind.may_be_provided_by_extension();
+        }
+        matches!(
+            self,
+            SemaError::UnresolvedRoutine { .. }
+                | SemaError::UnresolvedOperator { .. }
+                | SemaError::UnresolvedCast { .. }
+                | SemaError::UnresolvedTransform { .. }
+        )
+    }
+
     pub(crate) fn reference(
         kind: ReferenceKind,
         resolution: Resolution,
