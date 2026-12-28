@@ -556,6 +556,7 @@ create function f() returns trigger language plpgsql as $$ begin return new; end
 create trigger tr1 before insert on t for each row when (old.a is null) execute function f();
 create trigger tr2 after insert on t for each row when (old.a > 0) execute function f();
 create trigger tr3 before insert or update on t for each row when (old.a is null) execute function f();
+create trigger tr6 before delete on t for each row when (new.a is null) execute function f();
 
 create trigger tr4 before update on t for each row when (old.a is distinct from new.a) execute function f();
 create trigger tr5 before insert on t for each row when (new.a is null) execute function f();
@@ -572,5 +573,9 @@ create trigger tr5 before insert on t for each row when (new.a is null) execute 
       ╭▸ 
     7 │ create trigger tr3 before insert or update on t for each row when (old.a is null) execute function f();
       ╰╴                                                                   ━━━
+    error: `delete` trigger's `when` condition cannot reference `new` values
+      ╭▸ 
+    8 │ create trigger tr6 before delete on t for each row when (new.a is null) execute function f();
+      ╰╴                                                         ━━━
     ");
 }

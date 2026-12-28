@@ -28290,6 +28290,16 @@ impl Lowerer {
             };
             self.push_error_at(range, error);
         }
+        let new = self.intern("new");
+        if events.delete
+            && let Some(range) = self.find_source_reference(refs, new)
+        {
+            let error = SemaError::TriggerWhenRelation {
+                event: RelationEvent::Delete,
+                relation: TransitionRelation::New,
+            };
+            self.push_error_at(range, error);
+        }
     }
 
     fn lower_create_trigger(&mut self, create_trigger: &ast::CreateTrigger) {
