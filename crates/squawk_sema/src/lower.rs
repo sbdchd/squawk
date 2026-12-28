@@ -12272,6 +12272,19 @@ impl Lowerer {
             elements.sort_by_key(schema_element_rank);
             let outer = this.schema_foreign_keys.replace(vec![]);
             for element in elements {
+                if let Some(segment) =
+                    schema_element_qualifier(&element).and_then(|qualifier| qualifier.segment())
+                {
+                    let other = this.intern_schema(&segment.text());
+                    if other != name {
+                        let error = SemaError::SchemaElementInOtherSchema {
+                            schema: name,
+                            other,
+                        };
+                        this.push_error(segment.syntax(), error);
+                        continue;
+                    }
+                }
                 this.lower_stmt(&element.into());
             }
             let foreign_keys = std::mem::replace(&mut this.schema_foreign_keys, outer);
@@ -43632,5 +43645,35 @@ fn int_type_max(ty: IntType) -> i64 {
 fn push_drop_target<N, T: PartialEq>(targets: &mut SmallVec<[(N, T); 4]>, node: N, id: T) {
     if !targets.iter().any(|(_, target)| *target == id) {
         targets.push((node, id));
+    }
+}
+
+fn schema_element_qualifier(element: &ast::SchemaElement) -> Option<ast::PathRef> {
+    match element {
+        ast::SchemaElement::CreateSequence(create) => create.sequence()?.path()?.qualifier(),
+        ast::SchemaElement::CreateTable(create) => create.table_name()?.path()?.qualifier(),
+        ast::SchemaElement::CreateView(create) => create.view()?.path()?.qualifier(),
+        ast::SchemaElement::CreateIndex(create) => create
+            .table_relation_name()?
+            .table_name_ref()?
+            .path_ref()?
+            .qualifier(),
+        ast::SchemaElement::CreateTrigger(create) => create
+            .on_relation()?
+            .relation_name_ref()?
+            .path_ref()?
+            .qualifier(),
+        ast::SchemaElement::CreateAggregate(_)
+        | ast::SchemaElement::CreateCollation(_)
+        | ast::SchemaElement::CreateDomain(_)
+        | ast::SchemaElement::CreateFunction(_)
+        | ast::SchemaElement::CreateOperator(_)
+        | ast::SchemaElement::CreateProcedure(_)
+        | ast::SchemaElement::CreateTextSearchConfiguration(_)
+        | ast::SchemaElement::CreateTextSearchDictionary(_)
+        | ast::SchemaElement::CreateTextSearchParser(_)
+        | ast::SchemaElement::CreateTextSearchTemplate(_)
+        | ast::SchemaElement::CreateType(_)
+        | ast::SchemaElement::Grant(_) => None,
     }
 }

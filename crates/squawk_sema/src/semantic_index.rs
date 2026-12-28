@@ -72,6 +72,7 @@ pub enum DiagnosticKind {
     UnresolvedGraphProperty,
     UnresolvedCollation,
     UnresolvedSchema,
+    InvalidSchemaDefinition,
     UnresolvedTablespace,
     UnresolvedDatabase,
     UnresolvedExtension,

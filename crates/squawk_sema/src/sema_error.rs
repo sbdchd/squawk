@@ -582,6 +582,10 @@ pub(crate) enum SemaError {
     SerialArray {
         name: Name,
     },
+    SchemaElementInOtherSchema {
+        schema: Name,
+        other: Name,
+    },
     SystemColumnNotAllowed {
         column: Name,
         usage: SystemColumnUsage,
@@ -2839,6 +2843,7 @@ impl SemaError {
             SemaError::CurrvalBeforeNextval { .. } => DiagnosticKind::InvalidArgument,
             SemaError::CursorNotPositioned { .. } => DiagnosticKind::InvalidArgument,
             SemaError::NoCreationSchema => DiagnosticKind::UnresolvedSchema,
+            SemaError::SchemaElementInOtherSchema { .. } => DiagnosticKind::InvalidSchemaDefinition,
             SemaError::UncommittedEnumValue { .. } => DiagnosticKind::FeatureNotSupported,
             SemaError::PrepareTemporaryObjects => DiagnosticKind::FeatureNotSupported,
             SemaError::ResetTransactionParameter { .. } => DiagnosticKind::FeatureNotSupported,
@@ -5325,6 +5330,12 @@ impl fmt::Display for ErrorMessage<'_> {
                 f,
                 "cannot use system column `{}` in a `merge` `when` condition",
                 n(column)
+            ),
+            SemaError::SchemaElementInOtherSchema { schema, other } => write!(
+                f,
+                "cannot create an object in schema `{}` inside `create schema {}`",
+                n(other),
+                n(schema)
             ),
             SemaError::SerialArray { name } => {
                 write!(f, "arrays of `{}` are not supported", n(name))

@@ -438,3 +438,32 @@ alter table u set schema s;
       ╰╴                         ━
     ");
 }
+
+#[test]
+fn create_schema_element_in_other_schema() {
+    assert_snapshot!(check("
+create schema
+  s
+  create table other.t (a int);
+
+create schema
+  s2
+  create table s2.t (a int)
+  create view other.v as
+    select 1
+  create index on other.t (a);
+"), @"
+    error: cannot create an object in schema `other` inside `create schema s`
+      ╭▸ 
+    4 │   create table other.t (a int);
+      ╰╴               ━━━━━
+    error: cannot create an object in schema `other` inside `create schema s2`
+      ╭▸ 
+    9 │   create view other.v as
+      ╰╴              ━━━━━
+    error: cannot create an object in schema `other` inside `create schema s2`
+       ╭▸ 
+    11 │   create index on other.t (a);
+       ╰╴                  ━━━━━
+    ");
+}
