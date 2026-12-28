@@ -1461,6 +1461,11 @@ pub(crate) enum SemaError {
     },
     SharedTablespace,
     ToastSchemaMove,
+    ConflictingColumnClauses {
+        column: Name,
+        first: ColumnClauseKind,
+        second: ColumnClauseKind,
+    },
     ConflictingNullability {
         column: Name,
         table: Name,
@@ -1675,6 +1680,21 @@ pub(crate) enum SemaError {
         identity: bool,
         value: Option<TextRange>,
     },
+}
+
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub(crate) enum ColumnClauseKind {
+    Default,
+    Identity,
+}
+
+impl ColumnClauseKind {
+    fn with_article(self) -> &'static str {
+        match self {
+            ColumnClauseKind::Default => "a default",
+            ColumnClauseKind::Identity => "an identity specification",
+        }
+    }
 }
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
@@ -3291,6 +3311,7 @@ impl SemaError {
             SemaError::RepeatedSubcommand { .. } => DiagnosticKind::InvalidArgument,
             SemaError::SharedTablespace => DiagnosticKind::InvalidArgument,
             SemaError::ToastSchemaMove => DiagnosticKind::InvalidArgument,
+            SemaError::ConflictingColumnClauses { .. } => DiagnosticKind::InvalidTableDefinition,
             SemaError::ConflictingNullability { .. } => DiagnosticKind::ConflictingNullability,
         }
     }
@@ -7087,8 +7108,21 @@ impl fmt::Display for ErrorMessage<'_> {
             SemaError::RepeatedSubcommand { subcommand } => {
                 write!(f, "`{subcommand}` can only be specified once")
             }
-            SemaError::SharedTablespace => f.write_str("only shared system catalogs can be placed in `pg_global`"),
+            SemaError::SharedTablespace => {
+                f.write_str("only shared system catalogs can be placed in `pg_global`")
+            }
             SemaError::ToastSchemaMove => f.write_str("cannot move objects into `pg_toast`"),
+            SemaError::ConflictingColumnClauses {
+                column,
+                first,
+                second,
+            } => write!(
+                f,
+                "column `{}` has both {} and {}",
+                n(column),
+                first.with_article(),
+                second.with_article()
+            ),
             SemaError::ConflictingNullability { column, table } => write!(
                 f,
                 "conflicting `null`/`not null` declarations for column `{}.{}`",

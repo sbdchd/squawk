@@ -88,11 +88,11 @@ use crate::{
     },
     sema_error::{
         AlterTableSubcommand, AlteredType, AmbiguousCandidates, ArgKeyword, ArgLabel,
-        AssignmentCast, AssignmentKind, CandidateReason, CascadeEdit, ColumnDefListReason,
-        ColumnDependent, ColumnDependentKind, ColumnListKind, ColumnTypeName, Comparison,
-        CompoundOp, ConflictAction, ConflictRuleEvent, ConflictTargetKey, DefaultChange,
-        DirectArgs, DocumentTest, DomainConstraint, DropRelation, ErrorArg, ErrorArgs,
-        ErrorCandidate, ErrorCandidates, ErrorParam, ErrorReturnType, ForeignKeyPair,
+        AssignmentCast, AssignmentKind, CandidateReason, CascadeEdit, ColumnClauseKind,
+        ColumnDefListReason, ColumnDependent, ColumnDependentKind, ColumnListKind, ColumnTypeName,
+        Comparison, CompoundOp, ConflictAction, ConflictRuleEvent, ConflictTargetKey,
+        DefaultChange, DirectArgs, DocumentTest, DomainConstraint, DropRelation, ErrorArg,
+        ErrorArgs, ErrorCandidate, ErrorCandidates, ErrorParam, ErrorReturnType, ForeignKeyPair,
         GeneratedKind, IndexOwner, InfiniteBound, LenError, LenUnit, LockLocation, LockStrength,
         LockedSource, LockingConflict, LookupKind, MAX_STATISTICS_COLUMNS, MaterializedViewAction,
         MismatchSource, MissingOpField, MissingOpType, NumericOverflow, ObjectKind, OpCallee,
@@ -3355,6 +3355,46 @@ impl Lowerer {
             }),
         );
         self.add_not_null_constraint(table, column, node, None);
+    }
+
+    fn check_column_clauses(
+        &mut self,
+        column: Name,
+        ty: Option<&ast::Type>,
+        clauses: ast::AstChildren<ast::ColumnClause>,
+    ) {
+        let mut default = ty.and_then(|ty| ty.serial_type_name()).is_some();
+        let mut identity = None;
+        for clause in clauses {
+            let ast::ColumnClause::ColumnConstraint(constraint) = clause else {
+                continue;
+            };
+            match constraint {
+                ast::ColumnConstraint::DefaultConstraint(_) => default = true,
+                ast::ColumnConstraint::GeneratedConstraint(generated) => {
+                    if let Some(ast::GeneratedAs::GeneratedIdentity(_)) = generated.generated_as() {
+                        identity.get_or_insert(generated);
+                    }
+                }
+                ast::ColumnConstraint::CheckConstraint(_)
+                | ast::ColumnConstraint::ExcludeConstraint(_)
+                | ast::ColumnConstraint::NotNullConstraint(_)
+                | ast::ColumnConstraint::NullConstraint(_)
+                | ast::ColumnConstraint::PrimaryKeyConstraint(_)
+                | ast::ColumnConstraint::ReferencesConstraint(_)
+                | ast::ColumnConstraint::UniqueConstraint(_) => {}
+            }
+        }
+        if default && let Some(identity) = identity {
+            self.push_error(
+                identity.syntax(),
+                SemaError::ConflictingColumnClauses {
+                    column,
+                    first: ColumnClauseKind::Default,
+                    second: ColumnClauseKind::Identity,
+                },
+            );
+        }
     }
 
     fn lower_serial_column(
@@ -14945,6 +14985,11 @@ impl Lowerer {
                                 this.lower_serial_column(table, column_name, &ty, column.syntax());
                             }
                             if let Some(column_name) = column_name {
+                                this.check_column_clauses(
+                                    column_name,
+                                    column.ty().as_ref(),
+                                    column.clauses(),
+                                );
                                 let constraints =
                                     column.clauses().filter_map(|clause| match clause {
                                         ast::ColumnClause::ColumnConstraint(constraint) => {
@@ -26786,6 +26831,9 @@ impl Lowerer {
         let name = column_name
             .as_ref()
             .map(|column_name| self.intern(&column_name.text()));
+        if let Some(name) = name {
+            self.check_column_clauses(name, add_column.ty().as_ref(), add_column.clauses());
+        }
         if let Some(table) = table
             && let Some(column_name) = &column_name
             && let Some(name) = name
