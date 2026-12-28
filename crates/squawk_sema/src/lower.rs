@@ -14979,6 +14979,7 @@ impl Lowerer {
         } else {
             InheritanceKind::Inherits
         };
+        let is_partition = partition_of.is_some();
         for parent in partition_of
             .and_then(|partition_of| partition_of.table_name_ref())
             .into_iter()
@@ -15216,6 +15217,9 @@ impl Lowerer {
         };
         self.reserve_constraint_names(&args);
         self.check_not_null_names(&args);
+        if is_partition {
+            self.check_partition_identity(&args);
+        }
         self.merge_index_constraints(&args);
         self.with_table_scope(
             QueryKind::Constraint,
@@ -15482,6 +15486,23 @@ impl Lowerer {
             &constraint,
             ConstraintContext::CreateTable,
         );
+    }
+
+    fn check_partition_identity(&mut self, args: &ast::TableArgList) {
+        for arg in args.args() {
+            let ast::TableArg::Column(column) = arg else {
+                continue;
+            };
+            for clause in column.clauses() {
+                if let ast::ColumnClause::ColumnConstraint(
+                    ast::ColumnConstraint::GeneratedConstraint(generated),
+                ) = clause
+                    && let Some(ast::GeneratedAs::GeneratedIdentity(_)) = generated.generated_as()
+                {
+                    self.push_error(generated.syntax(), SemaError::IdentityOnPartition);
+                }
+            }
+        }
     }
 
     fn check_not_null_names(&mut self, args: &ast::TableArgList) {

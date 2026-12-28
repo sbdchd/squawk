@@ -955,3 +955,19 @@ create table t3 (a int, b int generated always as (a * 2) stored) partition by l
       ╰╴                                                                                       ━
     ");
 }
+
+#[test]
+fn identity_on_partition() {
+    assert_snapshot!(check("
+create table p (a int, b int) partition by list (a);
+
+create table p1 partition of p (b generated always as identity) for values in (1);
+
+create table p2 partition of p (b default 1) for values in (2);
+"), @"
+    error: identity columns are not supported on partitions
+      ╭▸ 
+    4 │ create table p1 partition of p (b generated always as identity) for values in (1);
+      ╰╴                                  ━━━━━━━━━━━━━━━━━━━━━━━━━━━━
+    ");
+}

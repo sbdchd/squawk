@@ -1579,6 +1579,7 @@ pub(crate) enum SemaError {
     GeneratedPartitionKey {
         column: Name,
     },
+    IdentityOnPartition,
     ConflictingNullability {
         column: Name,
         table: Name,
@@ -3479,6 +3480,7 @@ impl SemaError {
             SemaError::SequenceNameOption => DiagnosticKind::InvalidArgument,
             SemaError::NullRangeBound => DiagnosticKind::InvalidArgument,
             SemaError::GeneratedPartitionKey { .. } => DiagnosticKind::InvalidTableDefinition,
+            SemaError::IdentityOnPartition => DiagnosticKind::FeatureNotSupported,
             SemaError::ConflictingNullability { .. } => DiagnosticKind::ConflictingNullability,
         }
     }
@@ -7498,6 +7500,7 @@ impl fmt::Display for ErrorMessage<'_> {
                 "cannot use generated column `{}` in a partition key",
                 n(column)
             ),
+            SemaError::IdentityOnPartition => f.write_str("identity columns are not supported on partitions"),
             SemaError::ConflictingNullability { column, table } => write!(
                 f,
                 "conflicting `null`/`not null` declarations for column `{}.{}`",
