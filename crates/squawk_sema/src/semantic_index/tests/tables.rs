@@ -2102,3 +2102,60 @@ repack t;
       ╰ help: add `analyze` to the options, like `repack (analyze) t (a)`
     ");
 }
+
+#[test]
+fn system_column_misuse() {
+    assert_snapshot!(check("
+create table t (a int);
+create table p (a int primary key);
+
+update t set ctid = null;
+insert into p values (1) on conflict (a) do update set ctid = null;
+insert into t (xmin) values (1);
+
+alter table t rename column ctid to x;
+alter table t drop column ctid;
+alter table t alter column xmin type int;
+alter table t alter column ctid set not null;
+alter table t add foreign key (xmin) references p;
+
+create publication pub for table t (ctid);
+"), @"
+    error: cannot assign to system column `ctid`
+      ╭▸ 
+    5 │ update t set ctid = null;
+      ╰╴             ━━━━
+    error: cannot assign to system column `ctid`
+      ╭▸ 
+    6 │ insert into p values (1) on conflict (a) do update set ctid = null;
+      ╰╴                                                       ━━━━
+    error: cannot assign to system column `xmin`
+      ╭▸ 
+    7 │ insert into t (xmin) values (1);
+      ╰╴               ━━━━
+    error: cannot rename system column `ctid`
+      ╭▸ 
+    9 │ alter table t rename column ctid to x;
+      ╰╴                            ━━━━
+    error: cannot drop system column `ctid`
+       ╭▸ 
+    10 │ alter table t drop column ctid;
+       ╰╴                          ━━━━
+    error: cannot alter system column `xmin`
+       ╭▸ 
+    11 │ alter table t alter column xmin type int;
+       ╰╴                           ━━━━
+    error: cannot alter system column `ctid`
+       ╭▸ 
+    12 │ alter table t alter column ctid set not null;
+       ╰╴                           ━━━━
+    error: cannot use system column `xmin` in a foreign key
+       ╭▸ 
+    13 │ alter table t add foreign key (xmin) references p;
+       ╰╴                               ━━━━
+    error: cannot use system column `ctid` in a publication column list
+       ╭▸ 
+    15 │ create publication pub for table t (ctid);
+       ╰╴                                    ━━━━
+    ");
+}

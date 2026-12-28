@@ -98,11 +98,11 @@ use crate::{
         OpClause, OpNeed, OpReplacement, OperandName, OrdinalityColumnDefListFix,
         OutsideSearchPath, PartitionedPublicationOption, PublishedAction, Quantifier,
         ReadOnlyVolatility, RowParens, SemaError, SetReturningConstruct, SharedObjectType, Similar,
-        SimilarColumn, SimilarType, TransactionBlockStatement, TransactionModeAfterQuery,
-        TransactionParameter, TransactionStatement, TriggerFunctionKind, TruncateCascade,
-        TsvectorTriggerColumn, TyName, TypeDependentFailure, TypeDependentName, TypeUserName,
-        UniqueKind, UnsupportedRuleKind, UserMappingState, ViewColumnRename, ViewNotUpdatable,
-        WindowClause, WriteStatement,
+        SimilarColumn, SimilarType, SystemColumnUsage, TransactionBlockStatement,
+        TransactionModeAfterQuery, TransactionParameter, TransactionStatement, TriggerFunctionKind,
+        TruncateCascade, TsvectorTriggerColumn, TyName, TypeDependentFailure, TypeDependentName,
+        TypeUserName, UniqueKind, UnsupportedRuleKind, UserMappingState, ViewColumnRename,
+        ViewNotUpdatable, WindowClause, WriteStatement,
     },
     semantic_index::{ColumnsVersion, IndexData, NameVersion, ObjectName, ObjectNameVersion},
 };
@@ -10523,7 +10523,13 @@ impl Lowerer {
                     };
                     let mut names = smallvec![];
                     for column_ref in list.column_name_refs() {
-                        self.lower_column_ref_in(&columns, &column_ref);
+                        if !self.report_system_column_use(
+                            table,
+                            &column_ref,
+                            SystemColumnUsage::PublicationColumnList,
+                        ) {
+                            self.lower_column_ref_in(&columns, &column_ref);
+                        }
                         names.push(self.intern(&column_ref.text()));
                     }
                     published_columns = Some(names);
@@ -22874,6 +22880,26 @@ impl Lowerer {
         {
             return;
         }
+        let name = self.intern(&column_ref.text());
+        if self.find_source_column(target, name).is_none()
+            && let Some(column) = self.source_system_column(target, name)
+        {
+            self.add_ref(
+                name,
+                ReferenceKind::Column,
+                column_ref.syntax(),
+                Resolution::SystemColumn {
+                    source: target,
+                    column,
+                },
+            );
+            let error = SemaError::SystemColumnNotAllowed {
+                column: name,
+                usage: SystemColumnUsage::Assign,
+            };
+            self.push_error(column_ref.syntax(), error);
+            return;
+        }
         let mut ty = self.add_target_column_ref(target, &column_ref);
         let mut subscript = None;
         for accessor in column_target.accessors() {
@@ -25765,7 +25791,13 @@ impl Lowerer {
                     continue;
                 }
                 ast::AlterTableAction::RenameColumn(rename) => {
-                    if let Some(column_ref) = rename.column_name_ref() {
+                    if let Some(column_ref) = rename.column_name_ref()
+                        && !self.report_system_column_use(
+                            table,
+                            &column_ref,
+                            SystemColumnUsage::Rename,
+                        )
+                    {
                         let name = self.lower_constraint_column_ref(table, &column_ref);
                         if let Some(table) = table
                             && let Some(new_name) = rename.column_name()
@@ -25872,6 +25904,9 @@ impl Lowerer {
             let Some(column_ref) = drop_column.column_name_ref() else {
                 continue;
             };
+            if self.report_system_column_use(table, &column_ref, SystemColumnUsage::Drop) {
+                continue;
+            }
             let name = self.intern(&column_ref.text());
             let column = table.and_then(|table| {
                 self.index.tables[table]
@@ -26165,6 +26200,9 @@ impl Lowerer {
         let Some(column_ref) = alter_column.column_name_ref() else {
             return;
         };
+        if self.report_system_column_use(table, &column_ref, SystemColumnUsage::Alter) {
+            return;
+        }
         let column = self.lower_constraint_column_ref(table, &column_ref);
         match alter_column.option() {
             Some(ast::AlterColumnOption::SetType(set_type)) => {
@@ -28380,6 +28418,35 @@ impl Lowerer {
             }
             self.lower_constraint_column_ref(table, &column_ref);
         }
+    }
+
+    fn report_system_column_use(
+        &mut self,
+        table: Option<TableId>,
+        node: &impl NameLike,
+        usage: SystemColumnUsage,
+    ) -> bool {
+        let Some(table) = table else {
+            return false;
+        };
+        let name = self.intern(&node.text());
+        if self.find_table_column(table, name).is_some()
+            || !self.table_has_system_column(table, name)
+        {
+            return false;
+        }
+        self.add_ref(
+            name,
+            ReferenceKind::Column,
+            node.syntax(),
+            Resolution::Unknown,
+        );
+        let error = SemaError::SystemColumnNotAllowed {
+            column: name,
+            usage,
+        };
+        self.push_error(node.syntax(), error);
+        true
     }
 
     fn table_has_system_column(&self, table: TableId, name: Name) -> bool {
@@ -31916,6 +31983,10 @@ impl Lowerer {
             .column_name_refs()
             .chain(list.period_column().and_then(|period| period.name()))
         {
+            if self.report_system_column_use(table, &column_ref, SystemColumnUsage::ForeignKey) {
+                columns.push(self.intern(&column_ref.text()));
+                continue;
+            }
             columns.push(self.lower_constraint_column_ref(table, &column_ref));
         }
         columns

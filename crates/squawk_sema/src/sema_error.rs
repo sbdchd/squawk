@@ -579,6 +579,10 @@ pub(crate) enum SemaError {
     MergeWhenSystemColumn {
         column: Name,
     },
+    SystemColumnNotAllowed {
+        column: Name,
+        usage: SystemColumnUsage,
+    },
     ViewBaseColumnAssignedTwice {
         column: Name,
         first: Name,
@@ -2053,6 +2057,16 @@ impl fmt::Display for InfiniteBound {
 }
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub(crate) enum SystemColumnUsage {
+    Assign,
+    Rename,
+    Drop,
+    Alter,
+    ForeignKey,
+    PublicationColumnList,
+}
+
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub(crate) enum LockLocation {
     Query,
     Subquery,
@@ -2908,7 +2922,9 @@ impl SemaError {
                 DiagnosticKind::FeatureNotSupported
             }
             SemaError::MergeViewPartialTriggers { .. } => DiagnosticKind::FeatureNotSupported,
-            SemaError::MergeWhenSystemColumn { .. } => DiagnosticKind::InvalidColumnReference,
+            SemaError::MergeWhenSystemColumn { .. } | SemaError::SystemColumnNotAllowed { .. } => {
+                DiagnosticKind::InvalidColumnReference
+            }
             SemaError::ViewBaseColumnAssignedTwice { .. } => DiagnosticKind::DuplicateAssignment,
             SemaError::LikeWholeRowIndex { .. } => DiagnosticKind::FeatureNotSupported,
             SemaError::TemporarySchemaMove => DiagnosticKind::FeatureNotSupported,
@@ -5307,6 +5323,28 @@ impl fmt::Display for ErrorMessage<'_> {
                 "cannot use system column `{}` in a `merge` `when` condition",
                 n(column)
             ),
+            SemaError::SystemColumnNotAllowed { column, usage } => {
+                let column = n(column);
+                match usage {
+                    SystemColumnUsage::Assign => {
+                        write!(f, "cannot assign to system column `{column}`")
+                    }
+                    SystemColumnUsage::Rename => {
+                        write!(f, "cannot rename system column `{column}`")
+                    }
+                    SystemColumnUsage::Drop => write!(f, "cannot drop system column `{column}`"),
+                    SystemColumnUsage::Alter => {
+                        write!(f, "cannot alter system column `{column}`")
+                    }
+                    SystemColumnUsage::ForeignKey => {
+                        write!(f, "cannot use system column `{column}` in a foreign key")
+                    }
+                    SystemColumnUsage::PublicationColumnList => write!(
+                        f,
+                        "cannot use system column `{column}` in a publication column list"
+                    ),
+                }
+            }
             SemaError::ViewBaseColumnAssignedTwice { column, .. } => {
                 write!(f, "base column `{}` assigned more than once", n(column))
             }
