@@ -3412,6 +3412,21 @@ impl Lowerer {
                 },
             );
         }
+        if let Some(identity) = &identity
+            && let Some(generated) = &generated
+        {
+            let later = std::cmp::max_by_key(identity.syntax(), generated.syntax(), |node| {
+                node.text_range().start()
+            });
+            self.push_error(
+                later,
+                SemaError::ConflictingColumnClauses {
+                    column,
+                    first: ColumnClauseKind::Identity,
+                    second: ColumnClauseKind::Generated,
+                },
+            );
+        }
     }
 
     fn lower_serial_column(
