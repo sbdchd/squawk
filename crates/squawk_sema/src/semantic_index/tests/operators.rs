@@ -780,3 +780,36 @@ create operator !== (
        ╰╴                ━━━
     ");
 }
+
+#[test]
+fn invalid_escape_string() {
+    assert_snapshot!(check("
+create table t (b text);
+
+select b like 'a' escape 'ab' from t;
+select b similar to 'a' escape 'ab' from t;
+select substring(b similar 'a' escape 'ab') from t;
+
+select b like 'a' escape '' from t;
+select b not ilike 'a' escape '#' from t;
+"), @"
+    error: invalid escape string
+      ╭▸ 
+    4 │ select b like 'a' escape 'ab' from t;
+      │                          ━━━━
+      │
+      ╰ help: the escape string must be empty or a single character
+    error: invalid escape string
+      ╭▸ 
+    5 │ select b similar to 'a' escape 'ab' from t;
+      │                                ━━━━
+      │
+      ╰ help: the escape string must be empty or a single character
+    error: invalid escape string
+      ╭▸ 
+    6 │ select substring(b similar 'a' escape 'ab') from t;
+      │                                       ━━━━
+      │
+      ╰ help: the escape string must be empty or a single character
+    ");
+}

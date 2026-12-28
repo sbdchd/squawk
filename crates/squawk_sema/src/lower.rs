@@ -30971,6 +30971,9 @@ impl Lowerer {
             && let Some(ast::BinOp::Escape(escape_token)) = escape.op()
             && (similar || pattern)
         {
+            if let Some(expr) = escape.rhs() {
+                self.check_escape_string(&expr);
+            }
             let range = escape_token.text_range();
             if similar {
                 let pattern = escape
@@ -31030,6 +31033,15 @@ impl Lowerer {
                 .map_or(ArgType::Untyped, ArgType::Known);
         }
         expr_arg_type(Some(rhs), self.lower_expr(rhs))
+    }
+
+    fn check_escape_string(&mut self, expr: &ast::Expr) {
+        if let ast::Expr::Literal(literal) = expr.unparen()
+            && let Some(value) = literal.string_value()
+            && value.chars().nth(1).is_some()
+        {
+            self.push_error(expr.syntax(), SemaError::InvalidEscapeString);
+        }
     }
 
     fn lower_similar_to_arg(&mut self, expr: &ast::Expr, keyword: ArgKeyword) -> Option<CallArg> {
@@ -37357,11 +37369,16 @@ impl Lowerer {
                     }
                     lowered
                 }
-                Some(ast::SubstringArgs::SubstringSimilarEscape(args)) => smallvec![
-                    self.lower_positional_arg(args.string()),
-                    self.lower_positional_arg(args.pattern()),
-                    self.lower_positional_arg(args.escape()),
-                ],
+                Some(ast::SubstringArgs::SubstringSimilarEscape(args)) => {
+                    if let Some(expr) = args.escape() {
+                        self.check_escape_string(&expr);
+                    }
+                    smallvec![
+                        self.lower_positional_arg(args.string()),
+                        self.lower_positional_arg(args.pattern()),
+                        self.lower_positional_arg(args.escape()),
+                    ]
+                }
                 None => smallvec![],
             };
             let token = substring_fn.substring_token()?;

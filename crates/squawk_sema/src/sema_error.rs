@@ -1531,6 +1531,7 @@ pub(crate) enum SemaError {
         first: CollationName,
         second: CollationName,
     },
+    InvalidEscapeString,
     ConflictingNullability {
         column: Name,
         table: Name,
@@ -3409,6 +3410,7 @@ impl SemaError {
             SemaError::TablesampleArgCount { .. } => DiagnosticKind::ArgumentCountMismatch,
             SemaError::MultipleDefaultNamespaces => DiagnosticKind::InvalidArgument,
             SemaError::ExplicitCollationConflict { .. } => DiagnosticKind::TypeMismatch,
+            SemaError::InvalidEscapeString => DiagnosticKind::InvalidArgument,
             SemaError::ConflictingNullability { .. } => DiagnosticKind::ConflictingNullability,
         }
     }
@@ -3942,6 +3944,7 @@ impl SemaError {
 
     pub(crate) fn help(&self, errors: &Errors) -> Option<&'static str> {
         match *self {
+            SemaError::InvalidEscapeString => Some("the escape string must be empty or a single character"),
             SemaError::QualifiedLockTarget { .. } => Some("use the table name or alias without a qualifier"),
             SemaError::AmbiguousTableReference { .. } => Some("give the tables distinct aliases"),
             SemaError::CteWithoutReturning { .. } => Some("add a `returning` clause to the `with` query"),
@@ -7311,6 +7314,7 @@ impl fmt::Display for ErrorMessage<'_> {
                 self.qualified(first.schema, first.name),
                 self.qualified(second.schema, second.name)
             ),
+            SemaError::InvalidEscapeString => f.write_str("invalid escape string"),
             SemaError::ConflictingNullability { column, table } => write!(
                 f,
                 "conflicting `null`/`not null` declarations for column `{}.{}`",
