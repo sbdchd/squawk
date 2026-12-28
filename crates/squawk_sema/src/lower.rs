@@ -28463,10 +28463,19 @@ impl Lowerer {
                 continue;
             };
             let text = ast::normalize_name_node(name.syntax()).into_owned();
-            match &table {
-                ast::ReferencingTable::OldTable(_) => old_name = Some((text, name)),
-                ast::ReferencingTable::NewTable(_) => new_name = Some((text, name)),
+            let (seen, problem) = match &table {
+                ast::ReferencingTable::OldTable(_) => {
+                    (&mut old_name, TriggerDefinitionProblem::RepeatedOldTable)
+                }
+                ast::ReferencingTable::NewTable(_) => {
+                    (&mut new_name, TriggerDefinitionProblem::RepeatedNewTable)
+                }
+            };
+            if seen.is_some() {
+                self.push_error(table.syntax(), SemaError::TriggerDefinition { problem });
+                continue;
             }
+            *seen = Some((text, name));
         }
         if let (Some((old, _)), Some((new, name))) = (&old_name, &new_name)
             && old == new

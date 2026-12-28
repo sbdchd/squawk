@@ -7631,6 +7631,8 @@ pub(crate) enum TriggerDefinitionProblem {
     InsteadOfForEachStatement,
     InsteadOfWhen,
     InsteadOfColumnList,
+    RepeatedOldTable,
+    RepeatedNewTable,
     SameTransitionTableName,
 }
 
@@ -7666,6 +7668,12 @@ impl fmt::Display for TriggerDefinitionProblem {
             }
             TriggerDefinitionProblem::InsteadOfColumnList => {
                 "`instead of` triggers cannot have column lists"
+            }
+            TriggerDefinitionProblem::RepeatedOldTable => {
+                "`old table` cannot be specified more than once"
+            }
+            TriggerDefinitionProblem::RepeatedNewTable => {
+                "`new table` cannot be specified more than once"
             }
             TriggerDefinitionProblem::SameTransitionTableName => {
                 "`old table` and `new table` cannot have the same name"
