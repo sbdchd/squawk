@@ -1546,6 +1546,7 @@ pub(crate) enum SemaError {
     ParamAfterDefault {
         out: bool,
     },
+    OutParamDefault,
     ConflictingNullability {
         column: Name,
         table: Name,
@@ -3430,6 +3431,7 @@ impl SemaError {
             SemaError::TooManyIndexColumns { .. } => DiagnosticKind::ValueOutOfRange,
             SemaError::IncludedColumnOption { .. } => DiagnosticKind::FeatureNotSupported,
             SemaError::ParamAfterDefault { .. } => DiagnosticKind::InvalidFunctionDefinition,
+            SemaError::OutParamDefault => DiagnosticKind::InvalidFunctionDefinition,
             SemaError::ConflictingNullability { .. } => DiagnosticKind::ConflictingNullability,
         }
     }
@@ -7343,6 +7345,7 @@ impl fmt::Display for ErrorMessage<'_> {
             } else {
                 f.write_str("input parameters after one with a default value must also have defaults")
             },
+            SemaError::OutParamDefault => f.write_str("only input parameters can have default values"),
             SemaError::ConflictingNullability { column, table } => write!(
                 f,
                 "conflicting `null`/`not null` declarations for column `{}.{}`",

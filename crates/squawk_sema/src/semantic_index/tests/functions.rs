@@ -2614,3 +2614,22 @@ create function h(a int, b int default 1, variadic c int[] default '{}') returns
       ╰╴                                    ━━━━━━━━━
     ");
 }
+
+#[test]
+fn out_param_default() {
+    assert_snapshot!(check("
+create function f(out a int default 1) language sql as $$ select 1 $$;
+create procedure p(out a int = 1) language sql as $$ select 1 $$;
+
+create function g(inout a int default 1) language sql as $$ select 1 $$;
+"), @"
+    error: only input parameters can have default values
+      ╭▸ 
+    2 │ create function f(out a int default 1) language sql as $$ select 1 $$;
+      ╰╴                            ━━━━━━━━━
+    error: only input parameters can have default values
+      ╭▸ 
+    3 │ create procedure p(out a int = 1) language sql as $$ select 1 $$;
+      ╰╴                             ━━━
+    ");
+}

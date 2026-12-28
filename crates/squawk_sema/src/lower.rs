@@ -42186,8 +42186,12 @@ impl Lowerer {
         let mut seen_default = false;
         for param in param_list.params() {
             let out = matches!(param.mode(), Some(ast::ParamMode::ParamOut(_)));
-            if param.param_default().is_some() {
-                seen_default = true;
+            if let Some(default) = param.param_default() {
+                if out {
+                    self.push_error(default.syntax(), SemaError::OutParamDefault);
+                } else {
+                    seen_default = true;
+                }
                 continue;
             }
             if !seen_default {
