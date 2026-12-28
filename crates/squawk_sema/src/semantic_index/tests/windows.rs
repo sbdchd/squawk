@@ -507,3 +507,17 @@ select sum(g) over (order by g rows between 0 preceding and 1 following) from ge
       ╰╴                                                            ━━
     ");
 }
+
+#[test]
+fn frame_offset_column() {
+    assert_snapshot!(check("
+select sum(g) over (order by g rows between g preceding and current row) from generate_series(1, 2) g;
+
+select sum(g) over (order by g rows between (select 1) preceding and current row) from generate_series(1, 2) g;
+"), @"
+    error: frame offset must not reference columns
+      ╭▸ 
+    2 │ select sum(g) over (order by g rows between g preceding and current row) from generate_series(1, 2) g;
+      ╰╴                                            ━
+    ");
+}

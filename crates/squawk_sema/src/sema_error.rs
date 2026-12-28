@@ -1584,6 +1584,7 @@ pub(crate) enum SemaError {
     PartitionedInheritanceChild,
     RangeOffsetOrderBy,
     NegativeFrameOffset,
+    FrameOffsetColumn,
     ConflictingNullability {
         column: Name,
         table: Name,
@@ -3489,6 +3490,7 @@ impl SemaError {
             SemaError::PartitionedInheritanceChild => DiagnosticKind::InvalidTableDefinition,
             SemaError::RangeOffsetOrderBy => DiagnosticKind::WindowingError,
             SemaError::NegativeFrameOffset => DiagnosticKind::WindowingError,
+            SemaError::FrameOffsetColumn => DiagnosticKind::WindowingError,
             SemaError::ConflictingNullability { .. } => DiagnosticKind::ConflictingNullability,
         }
     }
@@ -7521,6 +7523,7 @@ impl fmt::Display for ErrorMessage<'_> {
                 f.write_str("`range` with an offset requires exactly one `order by` column")
             }
             SemaError::NegativeFrameOffset => f.write_str("frame offset must not be negative"),
+            SemaError::FrameOffsetColumn => f.write_str("frame offset must not reference columns"),
             SemaError::ConflictingNullability { column, table } => write!(
                 f,
                 "conflicting `null`/`not null` declarations for column `{}.{}`",

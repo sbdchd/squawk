@@ -37679,7 +37679,17 @@ impl Lowerer {
         let Some(expr) = expr else {
             return;
         };
+        let refs = self.index.references.next_idx();
         self.lower_expr(&expr);
+        for id in self.index.references.range_from(refs) {
+            let reference = &self.index.references[id];
+            if let Resolution::Column { .. } | Resolution::SystemColumn { .. } =
+                reference.resolution
+            {
+                self.push_error_at(reference.range, SemaError::FrameOffsetColumn);
+                break;
+            }
+        }
         if let Some(target) = offset_target {
             self.check_unknown_literal_expr(target, &expr);
         }
