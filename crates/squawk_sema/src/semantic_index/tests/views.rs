@@ -1529,3 +1529,47 @@ alter materialized view m set (fillfactor = 50), set without cluster;
       ╰╴                          ━━━━━━━━━━━━━━━━━━━━━━━━━━━
     ");
 }
+
+#[test]
+fn duplicate_output_columns() {
+    assert_snapshot!(check("
+create view v1 as select 1 a, 2 a;
+create materialized view m as select 1 a, 2 a;
+create table t as select 1 a, 2 a;
+create view v2 (b, b) as select 1, 2;
+create view v3 as select 1, 2;
+
+create view v4 as select 1 a, 2 b;
+"), @"
+    error: column `a` is specified more than once
+      ╭▸ 
+    2 │ create view v1 as select 1 a, 2 a;
+      │                                 ━
+      │
+      ╰ help: give each output column a distinct name
+    error: column `a` is specified more than once
+      ╭▸ 
+    3 │ create materialized view m as select 1 a, 2 a;
+      │                                             ━
+      │
+      ╰ help: give each output column a distinct name
+    error: column `a` is specified more than once
+      ╭▸ 
+    4 │ create table t as select 1 a, 2 a;
+      │                                 ━
+      │
+      ╰ help: give each output column a distinct name
+    error: column `b` is specified more than once
+      ╭▸ 
+    5 │ create view v2 (b, b) as select 1, 2;
+      │                    ━
+      │
+      ╰ help: give each output column a distinct name
+    error: column `?column?` is specified more than once
+      ╭▸ 
+    6 │ create view v3 as select 1, 2;
+      │                             ━
+      │
+      ╰ help: give each output column a distinct name
+    ");
+}

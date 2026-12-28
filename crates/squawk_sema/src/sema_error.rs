@@ -1466,6 +1466,9 @@ pub(crate) enum SemaError {
         first: ColumnClauseKind,
         second: ColumnClauseKind,
     },
+    DuplicateOutputColumn {
+        name: Name,
+    },
     ConflictingNullability {
         column: Name,
         table: Name,
@@ -3312,6 +3315,7 @@ impl SemaError {
             SemaError::SharedTablespace => DiagnosticKind::InvalidArgument,
             SemaError::ToastSchemaMove => DiagnosticKind::InvalidArgument,
             SemaError::ConflictingColumnClauses { .. } => DiagnosticKind::InvalidTableDefinition,
+            SemaError::DuplicateOutputColumn { .. } => DiagnosticKind::DuplicateColumn,
             SemaError::ConflictingNullability { .. } => DiagnosticKind::ConflictingNullability,
         }
     }
@@ -3845,9 +3849,16 @@ impl SemaError {
 
     pub(crate) fn help(&self, errors: &Errors) -> Option<&'static str> {
         match *self {
-            SemaError::StatisticsTargetTooLow { .. } => Some("use a value of at least -1, where -1 means the default target"),
-            SemaError::UnknownCompressionMethod { .. } => Some("valid compression methods are `pglz`, `lz4`, and `default`"),
-            SemaError::SetActionColumnNotInKey { .. } => Some("only columns of the foreign key can be set by a referential action"),
+            SemaError::DuplicateOutputColumn { .. } => Some("give each output column a distinct name"),
+            SemaError::StatisticsTargetTooLow { .. } => {
+                Some("use a value of at least -1, where -1 means the default target")
+            }
+            SemaError::UnknownCompressionMethod { .. } => {
+                Some("valid compression methods are `pglz`, `lz4`, and `default`")
+            }
+            SemaError::SetActionColumnNotInKey { .. } => {
+                Some("only columns of the foreign key can be set by a referential action")
+            }
             SemaError::RepackColumnsWithoutAnalyze => {
                 Some("add `analyze` to the options, like `repack (analyze) t (a)`")
             }
@@ -7123,6 +7134,7 @@ impl fmt::Display for ErrorMessage<'_> {
                 first.with_article(),
                 second.with_article()
             ),
+            SemaError::DuplicateOutputColumn { name } => write!(f, "column `{}` is specified more than once", n(name)),
             SemaError::ConflictingNullability { column, table } => write!(
                 f,
                 "conflicting `null`/`not null` declarations for column `{}.{}`",

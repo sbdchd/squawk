@@ -15706,6 +15706,7 @@ impl Lowerer {
             return;
         };
         let name = self.intern(&segment.text());
+        self.report_duplicate_output_columns(columns);
         let schema = match path.qualifier() {
             None if persistence == Persistence::Temp || self.refs_use_temp_relation(refs) => {
                 self.known.pg_temp
@@ -16351,6 +16352,7 @@ impl Lowerer {
             }
             None => columns,
         };
+        self.report_duplicate_output_columns(columns);
         if let Some(table) = self.alloc_table(
             TableKind::MaterializedView,
             Persistence::Permanent,
@@ -16412,6 +16414,7 @@ impl Lowerer {
             ),
             None => columns,
         };
+        self.report_duplicate_output_columns(columns);
         self.alloc_table(
             TableKind::Table,
             persistence,
@@ -18113,6 +18116,23 @@ impl Lowerer {
 
     fn find_table_column(&self, table: TableId, name: Name) -> Option<ColumnId> {
         self.find_column_in(self.index.tables[table].columns.range, name)
+    }
+
+    fn report_duplicate_output_columns(&mut self, columns: Columns) {
+        for (i, id) in columns.range.iter().enumerate() {
+            let Column { name, ptr, .. } = self.index.columns[id];
+            let Some(name) = name else {
+                continue;
+            };
+            if columns
+                .range
+                .iter()
+                .take(i)
+                .any(|earlier| self.index.columns[earlier].name == Some(name))
+            {
+                self.push_error_ptr(ptr, SemaError::DuplicateOutputColumn { name });
+            }
+        }
     }
 
     fn report_duplicate_column(&mut self, relation: Name, name_node: &SyntaxNode, name: Name) {
