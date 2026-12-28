@@ -1725,3 +1725,22 @@ create table t4 (x int, a int generated always as (x) stored, foreign key (a) re
       ╰╴                                                ━━━━━━━━━━━━━━━━━━━━━
     ");
 }
+
+#[test]
+fn without_overlaps_single_column() {
+    assert_snapshot!(check("
+create table t1 (valid_at daterange, primary key (valid_at without overlaps));
+create table t2 (valid_at daterange, unique (valid_at without overlaps));
+
+create table t3 (id int4range, valid_at daterange, primary key (id, valid_at without overlaps));
+"), @"
+    error: `without overlaps` requires at least one other key column
+      ╭▸ 
+    2 │ create table t1 (valid_at daterange, primary key (valid_at without overlaps));
+      ╰╴                                                           ━━━━━━━━━━━━━━━━
+    error: `without overlaps` requires at least one other key column
+      ╭▸ 
+    3 │ create table t2 (valid_at daterange, unique (valid_at without overlaps));
+      ╰╴                                                      ━━━━━━━━━━━━━━━━
+    ");
+}

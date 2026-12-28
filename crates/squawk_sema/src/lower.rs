@@ -30179,7 +30179,7 @@ impl Lowerer {
     ) {
         let IndexColumns { columns, key_len } =
             self.lower_index_parameters(table, column, primary_key.index_parameters());
-        self.check_duplicate_key_columns(primary_key.index_parameters(), UniqueKind::PrimaryKey);
+        self.check_key_column_list(primary_key.index_parameters(), UniqueKind::PrimaryKey);
         let index = primary_key
             .using_index()
             .and_then(|using| self.lower_using_index(table, &using, context));
@@ -30278,7 +30278,7 @@ impl Lowerer {
     ) {
         let IndexColumns { columns, key_len } =
             self.lower_index_parameters(table, column, unique.index_parameters());
-        self.check_duplicate_key_columns(unique.index_parameters(), UniqueKind::Unique);
+        self.check_key_column_list(unique.index_parameters(), UniqueKind::Unique);
         let index = unique
             .using_index()
             .and_then(|using| self.lower_using_index(table, &using, context));
@@ -33145,17 +33145,20 @@ impl Lowerer {
         }
     }
 
-    fn check_duplicate_key_columns(
-        &mut self,
-        params: Option<ast::IndexParameters>,
-        kind: UniqueKind,
-    ) {
-        let mut seen: SmallVec<[Name; 4]> = smallvec![];
-        for column_ref in params
-            .and_then(|params| params.column_list())
-            .into_iter()
-            .flat_map(|list| list.column_name_refs())
+    fn check_key_column_list(&mut self, params: Option<ast::IndexParameters>, kind: UniqueKind) {
+        let Some(list) = params.and_then(|params| params.column_list()) else {
+            return;
+        };
+        if let Some(without_overlaps) = list.without_overlaps()
+            && list.column_name_refs().nth(1).is_none()
         {
+            self.push_error(
+                without_overlaps.syntax(),
+                SemaError::WithoutOverlapsSingleColumn,
+            );
+        }
+        let mut seen: SmallVec<[Name; 4]> = smallvec![];
+        for column_ref in list.column_name_refs() {
             let name = self.intern(&column_ref.text());
             if seen.contains(&name) {
                 self.push_error(

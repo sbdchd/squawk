@@ -1445,6 +1445,7 @@ pub(crate) enum SemaError {
     GeneratedColumnForeignKeyAction {
         column: Name,
     },
+    WithoutOverlapsSingleColumn,
     ConflictingNullability {
         column: Name,
         table: Name,
@@ -3267,6 +3268,7 @@ impl SemaError {
             SemaError::SetActionColumnNotInKey { .. } => DiagnosticKind::InvalidForeignKey,
             SemaError::PolicyClauseNotAllowed { .. } => DiagnosticKind::InvalidArgument,
             SemaError::GeneratedColumnForeignKeyAction { .. } => DiagnosticKind::InvalidForeignKey,
+            SemaError::WithoutOverlapsSingleColumn => DiagnosticKind::InvalidTableDefinition,
             SemaError::ConflictingNullability { .. } => DiagnosticKind::ConflictingNullability,
         }
     }
@@ -7043,6 +7045,7 @@ impl fmt::Display for ErrorMessage<'_> {
                 "referential action cannot change generated column `{}`",
                 n(column)
             ),
+            SemaError::WithoutOverlapsSingleColumn => f.write_str("`without overlaps` requires at least one other key column"),
             SemaError::ConflictingNullability { column, table } => write!(
                 f,
                 "conflicting `null`/`not null` declarations for column `{}.{}`",
