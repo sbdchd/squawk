@@ -12667,13 +12667,26 @@ impl Lowerer {
             self.lower_tablespace_ref(&tablespace, IfMissing::Error);
         }
         if let Some(set_tablespace) = all_in_tablespace.set_tablespace() {
-            self.lower_set_tablespace(&set_tablespace);
+            self.lower_relation_set_tablespace(&set_tablespace);
         }
     }
 
     fn lower_set_tablespace(&mut self, set_tablespace: &ast::SetTablespace) {
         if let Some(tablespace) = set_tablespace.tablespace_ref() {
             self.lower_tablespace_ref(&tablespace, IfMissing::Error);
+        }
+    }
+
+    fn lower_relation_set_tablespace(&mut self, set_tablespace: &ast::SetTablespace) {
+        if let Some(tablespace) = set_tablespace.tablespace_ref() {
+            self.check_shared_tablespace(&tablespace);
+        }
+        self.lower_set_tablespace(set_tablespace);
+    }
+
+    fn check_shared_tablespace(&mut self, tablespace: &ast::TablespaceRef) {
+        if ast::normalize_name_node(tablespace.syntax()) == "pg_global" {
+            self.push_error(tablespace.syntax(), SemaError::SharedTablespace);
         }
     }
 
@@ -14665,6 +14678,7 @@ impl Lowerer {
         });
         if let Some(tablespace) = tablespace.and_then(|clause| clause.tablespace_ref()) {
             self.lower_tablespace_ref(&tablespace, IfMissing::Error);
+            self.check_shared_tablespace(&tablespace);
         }
         let Some(path) = create_table.table_name().and_then(|name| name.path()) else {
             return;
@@ -16272,6 +16286,7 @@ impl Lowerer {
             .and_then(|clause| clause.tablespace_ref())
         {
             self.lower_tablespace_ref(&tablespace, IfMissing::Error);
+            self.check_shared_tablespace(&tablespace);
         }
         let Some(path) = create_view.view().and_then(|view| view.path()) else {
             return;
@@ -16331,6 +16346,7 @@ impl Lowerer {
             .and_then(|clause| clause.tablespace_ref())
         {
             self.lower_tablespace_ref(&tablespace, IfMissing::Error);
+            self.check_shared_tablespace(&tablespace);
         }
         let Some(path) = create_table_as.table_name().and_then(|name| name.path()) else {
             return;
@@ -25754,7 +25770,7 @@ impl Lowerer {
             let drop_column = match action {
                 ast::AlterTableAction::DropColumn(drop_column) => drop_column,
                 ast::AlterTableAction::SetTablespace(set_tablespace) => {
-                    self.lower_set_tablespace(&set_tablespace);
+                    self.lower_relation_set_tablespace(&set_tablespace);
                     continue;
                 }
                 ast::AlterTableAction::ClusterOn(cluster_on) => {
@@ -26969,6 +26985,7 @@ impl Lowerer {
             .and_then(|clause| clause.tablespace_ref())
         {
             self.lower_tablespace_ref(&tablespace, IfMissing::Error);
+            self.check_shared_tablespace(&tablespace);
         }
         let query = self.alloc_query(QueryKind::Index, create_index.syntax());
         self.push_scope(query);
@@ -28251,7 +28268,7 @@ impl Lowerer {
                     }
                 }
                 ast::AlterIndexAction::SetTablespace(set_tablespace) => {
-                    self.lower_set_tablespace(&set_tablespace);
+                    self.lower_relation_set_tablespace(&set_tablespace);
                 }
                 ast::AlterIndexAction::DependsOnExtension(depends) => {
                     if let Some(extension) = depends.extension_ref() {
@@ -31916,6 +31933,7 @@ impl Lowerer {
             .and_then(|clause| clause.tablespace_ref())
         {
             self.lower_tablespace_ref(&tablespace, IfMissing::Error);
+            self.check_shared_tablespace(&tablespace);
         }
         let mut names: SmallVec<[String; 4]> = smallvec![];
         let mut keys: SmallVec<[TypeDependentKind; 2]> = smallvec![];
@@ -33271,6 +33289,7 @@ impl Lowerer {
             .and_then(|clause| clause.tablespace_ref())
         {
             self.lower_tablespace_ref(&tablespace, IfMissing::Error);
+            self.check_shared_tablespace(&tablespace);
         }
         for column_ref in params
             .column_list()

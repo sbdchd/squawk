@@ -1459,6 +1459,7 @@ pub(crate) enum SemaError {
     RepeatedSubcommand {
         subcommand: AlterTableSubcommand,
     },
+    SharedTablespace,
     ConflictingNullability {
         column: Name,
         table: Name,
@@ -3287,6 +3288,7 @@ impl SemaError {
             SemaError::StatisticsTargetTooLow { .. } => DiagnosticKind::ValueOutOfRange,
             SemaError::MaterializedViewAlterAction { .. } => DiagnosticKind::WrongRelationKind,
             SemaError::RepeatedSubcommand { .. } => DiagnosticKind::InvalidArgument,
+            SemaError::SharedTablespace => DiagnosticKind::InvalidArgument,
             SemaError::ConflictingNullability { .. } => DiagnosticKind::ConflictingNullability,
         }
     }
@@ -7083,6 +7085,7 @@ impl fmt::Display for ErrorMessage<'_> {
             SemaError::RepeatedSubcommand { subcommand } => {
                 write!(f, "`{subcommand}` can only be specified once")
             }
+            SemaError::SharedTablespace => f.write_str("only shared system catalogs can be placed in `pg_global`"),
             SemaError::ConflictingNullability { column, table } => write!(
                 f,
                 "conflicting `null`/`not null` declarations for column `{}.{}`",

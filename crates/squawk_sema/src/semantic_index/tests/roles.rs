@@ -180,7 +180,7 @@ alter database postgres owner to missing;
 create database d owner = missing;
 alter tablespace pg_default owner to missing;
 create tablespace ts owner missing location '/tmp';
-alter table all in tablespace pg_default owned by missing set tablespace pg_global;
+alter table all in tablespace pg_default owned by missing set tablespace pg_default;
 alter table t owner to current_user;
 alter table t owner to session_user;
 "), @"
@@ -230,7 +230,7 @@ alter table t owner to session_user;
        ╰╴                           ━━━━━━━
     error: cannot find role `missing`
        ╭▸ 
-    25 │ alter table all in tablespace pg_default owned by missing set tablespace pg_global;
+    25 │ alter table all in tablespace pg_default owned by missing set tablespace pg_default;
        ╰╴                                                  ━━━━━━━
     ");
 }
