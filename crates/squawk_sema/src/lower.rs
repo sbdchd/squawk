@@ -3365,15 +3365,22 @@ impl Lowerer {
     ) {
         let mut default = ty.and_then(|ty| ty.serial_type_name()).is_some();
         let mut identity = None;
+        let mut generated = None;
         for clause in clauses {
             let ast::ColumnClause::ColumnConstraint(constraint) = clause else {
                 continue;
             };
             match constraint {
                 ast::ColumnConstraint::DefaultConstraint(_) => default = true,
-                ast::ColumnConstraint::GeneratedConstraint(generated) => {
-                    if let Some(ast::GeneratedAs::GeneratedIdentity(_)) = generated.generated_as() {
-                        identity.get_or_insert(generated);
+                ast::ColumnConstraint::GeneratedConstraint(constraint) => {
+                    match constraint.generated_as() {
+                        Some(ast::GeneratedAs::GeneratedIdentity(_)) => {
+                            identity.get_or_insert(constraint);
+                        }
+                        Some(ast::GeneratedAs::GeneratedStored(_)) => {
+                            generated.get_or_insert(constraint);
+                        }
+                        None => {}
                     }
                 }
                 ast::ColumnConstraint::CheckConstraint(_)
@@ -3385,13 +3392,23 @@ impl Lowerer {
                 | ast::ColumnConstraint::UniqueConstraint(_) => {}
             }
         }
-        if default && let Some(identity) = identity {
+        if default && let Some(identity) = &identity {
             self.push_error(
                 identity.syntax(),
                 SemaError::ConflictingColumnClauses {
                     column,
                     first: ColumnClauseKind::Default,
                     second: ColumnClauseKind::Identity,
+                },
+            );
+        }
+        if default && let Some(generated) = &generated {
+            self.push_error(
+                generated.syntax(),
+                SemaError::ConflictingColumnClauses {
+                    column,
+                    first: ColumnClauseKind::Default,
+                    second: ColumnClauseKind::Generated,
                 },
             );
         }

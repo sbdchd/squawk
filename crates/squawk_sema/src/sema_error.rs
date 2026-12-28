@@ -1689,6 +1689,7 @@ pub(crate) enum SemaError {
 pub(crate) enum ColumnClauseKind {
     Default,
     Identity,
+    Generated,
 }
 
 impl ColumnClauseKind {
@@ -1696,6 +1697,7 @@ impl ColumnClauseKind {
         match self {
             ColumnClauseKind::Default => "a default",
             ColumnClauseKind::Identity => "an identity specification",
+            ColumnClauseKind::Generated => "a generation expression",
         }
     }
 }
