@@ -34258,12 +34258,18 @@ impl Lowerer {
         let alias = using_clause.alias().and_then(|alias| alias.name());
         let mut columns = vec![];
         let mut complete = true;
+        let mut seen: SmallVec<[Name; 4]> = smallvec![];
         for column_ref in using_clause
             .column_ref_list()
             .into_iter()
             .flat_map(|list| list.column_name_refs())
         {
             let name = self.intern(&column_ref.text());
+            if seen.contains(&name) {
+                self.push_error(column_ref.syntax(), SemaError::DuplicateUsingColumn { name });
+                continue;
+            }
+            seen.push(name);
             let MergedColumn { resolution, inputs } = self.merge_column(name, start, mid, kind);
             if let Some(inputs) = inputs {
                 self.check_using_operator(inputs, column_ref.syntax().text_range());

@@ -1502,6 +1502,9 @@ pub(crate) enum SemaError {
     CteWithoutReturning {
         name: Name,
     },
+    DuplicateUsingColumn {
+        name: Name,
+    },
     ConflictingNullability {
         column: Name,
         table: Name,
@@ -3371,6 +3374,7 @@ impl SemaError {
             SemaError::NestedDataModifyingCte => DiagnosticKind::FeatureNotSupported,
             SemaError::NegativeLimit { .. } => DiagnosticKind::ValueOutOfRange,
             SemaError::CteWithoutReturning { .. } => DiagnosticKind::MissingReturning,
+            SemaError::DuplicateUsingColumn { .. } => DiagnosticKind::DuplicateColumn,
             SemaError::ConflictingNullability { .. } => DiagnosticKind::ConflictingNullability,
         }
     }
@@ -7248,6 +7252,7 @@ impl fmt::Display for ErrorMessage<'_> {
             SemaError::NestedDataModifyingCte => f.write_str("`with` queries that modify data must be at the top level"),
             SemaError::NegativeLimit { context } => write!(f, "{} must not be negative", context.label()),
             SemaError::CteWithoutReturning { name } => write!(f, "`with` query `{}` does not have a `returning` clause", n(name)),
+            SemaError::DuplicateUsingColumn { name } => write!(f, "column `{}` appears more than once in `using`", n(name)),
             SemaError::ConflictingNullability { column, table } => write!(
                 f,
                 "conflicting `null`/`not null` declarations for column `{}.{}`",

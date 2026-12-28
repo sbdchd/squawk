@@ -647,3 +647,20 @@ select * from (t full join t u on t.a = u.a) full join t v on t.a + u.a = v.a;
        ╰ help: join on an `=` between the two sides that can be hashed or merged, like `on t.a = u.a`
     ");
 }
+
+#[test]
+fn duplicate_using_column() {
+    assert_snapshot!(check("
+create table t (a int, b int);
+create table u (a int, b int);
+
+select * from t join u using (a, a);
+
+select * from t join u using (a, b);
+"), @"
+    error: column `a` appears more than once in `using`
+      ╭▸ 
+    5 │ select * from t join u using (a, a);
+      ╰╴                                 ━
+    ");
+}
