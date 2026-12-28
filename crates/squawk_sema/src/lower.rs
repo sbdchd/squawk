@@ -3769,6 +3769,18 @@ impl Lowerer {
             };
             self.push_error(start.expr.syntax(), error);
         }
+        if let Some(start) = &start
+            && start.value > max_value
+            && let Ok(start_value) = i64::try_from(start.value)
+            && let Ok(bound) = i64::try_from(max_value)
+        {
+            let error = SemaError::SequenceStartOutOfRange {
+                start: start_value,
+                bound,
+                above: true,
+            };
+            self.push_error(start.expr.syntax(), error);
+        }
     }
 
     fn lower_sequence_option(&mut self, option: &ast::SequenceOption) -> Option<OwnedBy> {
