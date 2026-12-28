@@ -20697,9 +20697,32 @@ impl Lowerer {
             range: self.index.columns.alloc_many(columns),
             complete,
         };
-        self.lower_tail_clauses_for_outputs(id, values.tail_clauses());
+        self.lower_values_tail_clauses(id, values);
         self.ctes.truncate(mark);
         id
+    }
+
+    fn lower_values_tail_clauses(&mut self, query: QueryId, values: &ast::Values) {
+        let columns = self.index.queries[query].columns;
+        for clause in values.tail_clauses() {
+            if !matches!(clause, ast::SelectTailClause::OrderByClause(_)) {
+                self.lower_tail_clause(clause, query, &columns);
+                continue;
+            }
+            self.push_scope(query);
+            self.push_source(Source {
+                name: None,
+                kind: SourceKind::Other,
+                ptr: self.ptr(values.syntax()),
+                alias_ptr: None,
+                columns,
+            });
+            self.set_visible(SourceRange::up_to(
+                self.index.queries[query].next_position(),
+            ));
+            self.lower_tail_clause(clause, query, &columns);
+            self.scopes.pop();
+        }
     }
 
     fn lower_values_item(&mut self, context: ExprContext, expr: &ast::Expr) -> Option<ValuesItem> {

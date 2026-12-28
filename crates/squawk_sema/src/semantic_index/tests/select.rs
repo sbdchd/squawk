@@ -1866,3 +1866,31 @@ select * from generate_series(1, 2);
       ╰╴       ━
     ");
 }
+
+#[test]
+fn values_order_by_expression() {
+    assert_snapshot!(check(r#"
+values (1), (2) order by column1 + 1;
+values (1), (2) order by -column1;
+values (1), (2) order by abs(column1);
+values (1, 'a'), (2, 'b') order by column2 || 'x';
+values ('a'), ('b') order by column1 collate "C";
+select * from (values (1), (2) order by column1 + 1) v;
+
+create table t (a int);
+insert into t values (1), (2) order by column1 + 1;
+
+values (1) order by column2 + 1;
+"#), @"
+    error: cannot find column `column2`
+       ╭▸ 
+    12 │ values (1) order by column2 + 1;
+       │                     ━━━━━━━
+       ╰╴
+    help: a column with a similar name exists
+       ╭╴
+    12 - values (1) order by column2 + 1;
+    12 + values (1) order by column1 + 1;
+       ╰╴
+    ");
+}
