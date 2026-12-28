@@ -29092,14 +29092,55 @@ impl Lowerer {
 
     fn lower_analyze(&mut self, analyze: &ast::Analyze) {
         if let Some(list) = analyze.table_and_columns_list() {
-            self.lower_table_and_columns_list(&list, TableLookup::Any);
+            self.lower_maintenance_list(&list);
         }
     }
 
     fn lower_vacuum(&mut self, vacuum: &ast::Vacuum) {
         if let Some(list) = vacuum.table_and_columns_list() {
-            self.lower_table_and_columns_list(&list, TableLookup::Any);
+            self.lower_maintenance_list(&list);
         }
+    }
+
+    fn lower_maintenance_list(&mut self, list: &ast::TableAndColumnsList) {
+        for table_and_columns in list.table_and_columnss() {
+            let path = table_and_columns
+                .table_relation_name()
+                .and_then(|name| name.table_name_ref()?.path_ref());
+            if let Some(path) = &path
+                && self.lower_skipped_maintenance_relation(path)
+            {
+                continue;
+            }
+            self.lower_table_and_columns(&table_and_columns, path, TableLookup::Any);
+        }
+    }
+
+    fn lower_skipped_maintenance_relation(&mut self, path: &ast::PathRef) -> bool {
+        let Some(segment) = path.segment() else {
+            return false;
+        };
+        let name = self.intern(&segment.text());
+        let schema = match path.qualifier() {
+            Some(qualifier) => match qualifier.segment() {
+                Some(segment) => Some(self.intern_schema(&segment.text())),
+                None => return false,
+            },
+            None => None,
+        };
+        if self.find_table(schema, name).is_some() {
+            return false;
+        }
+        let resolution = if let Some(index) = self.find_index(schema, name) {
+            Resolution::Index(index)
+        } else if let Some(ty) = self.find_composite_type(path) {
+            Resolution::Type(ty)
+        } else {
+            return false;
+        };
+        self.lower_schema_qualifier(path.qualifier());
+        self.add_ref(name, ReferenceKind::Table, segment.syntax(), resolution);
+        true
     }
 
     fn lower_repack(&mut self, repack: &ast::Repack) {
@@ -29131,17 +29172,26 @@ impl Lowerer {
         lookup: TableLookup,
     ) {
         for table_and_columns in list.table_and_columnss() {
-            let table = table_and_columns
+            let path = table_and_columns
                 .table_relation_name()
-                .and_then(|name| name.table_name_ref()?.path_ref())
-                .and_then(|path| self.lower_table_ref(&path, IfMissing::Error, lookup));
-            for column_ref in table_and_columns
-                .column_ref_list()
-                .iter()
-                .flat_map(|list| list.column_name_refs())
-            {
-                self.lower_constraint_column_ref(table, &column_ref);
-            }
+                .and_then(|name| name.table_name_ref()?.path_ref());
+            self.lower_table_and_columns(&table_and_columns, path, lookup);
+        }
+    }
+
+    fn lower_table_and_columns(
+        &mut self,
+        table_and_columns: &ast::TableAndColumns,
+        path: Option<ast::PathRef>,
+        lookup: TableLookup,
+    ) {
+        let table = path.and_then(|path| self.lower_table_ref(&path, IfMissing::Error, lookup));
+        for column_ref in table_and_columns
+            .column_ref_list()
+            .iter()
+            .flat_map(|list| list.column_name_refs())
+        {
+            self.lower_constraint_column_ref(table, &column_ref);
         }
     }
 

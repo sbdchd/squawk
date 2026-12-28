@@ -601,6 +601,34 @@ vacuum t (nope), nope2;
 }
 
 #[test]
+fn analyze_and_vacuum_skipped_relations() {
+    assert_snapshot!(check("
+create table t (a int);
+create index i on t (a);
+analyze i;
+vacuum i;
+
+create type c as (a int);
+analyze c;
+vacuum c;
+
+create type e as enum ('a');
+analyze e;
+"), @"
+    error: cannot find relation `e`
+       ╭▸ 
+    12 │ analyze e;
+       │         ━
+       ╰╴
+    help: a relation with a similar name exists
+       ╭╴
+    12 - analyze e;
+    12 + analyze t;
+       ╰╴
+    ");
+}
+
+#[test]
 fn alter_table_rename() {
     assert_snapshot!(check("
 create table t (a int);
