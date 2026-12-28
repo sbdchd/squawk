@@ -39887,7 +39887,10 @@ impl Lowerer {
             | ast::Expr::TupleExpr(_) => None,
         };
         Some(match qualifier {
-            Some(qualifier) => FieldBase::Source(self.lower_qualifier(schema, &qualifier)),
+            Some(qualifier) => {
+                let path_range = self.node_range(base.syntax());
+                FieldBase::Source(self.lower_qualifier(schema, path_range, &qualifier))
+            }
             None => {
                 let refs = self.index.references.next_idx();
                 let ty = self.lower_expr(&base);
@@ -40062,6 +40065,7 @@ impl Lowerer {
     fn lower_qualifier(
         &mut self,
         schema: Option<Name>,
+        path_range: TextRange,
         qualifier: &ast::NameRef,
     ) -> Option<SourceId> {
         let name = self.name_ref_name(qualifier)?;
@@ -40070,7 +40074,12 @@ impl Lowerer {
             None => self.resolve_source(name),
         };
         let resolution = source.map_or(Resolution::Unresolved, Resolution::Source);
-        self.add_ref_from(name, qualifier.syntax(), resolution, RefSource::Qualifier);
+        self.add_ref_from(
+            name,
+            qualifier.syntax(),
+            resolution,
+            RefSource::Qualifier { path_range },
+        );
         source
     }
 
@@ -41583,7 +41592,7 @@ impl Lowerer {
     fn unresolved_error(&self, name: Name, source: RefSource) -> SemaError {
         let column = match source {
             RefSource::Column => Some(name),
-            RefSource::Qualifier => None,
+            RefSource::Qualifier { .. } => None,
             RefSource::Table {
                 schema: None,
                 lookup: TableLookup::FromItem,
@@ -41666,8 +41675,8 @@ impl Lowerer {
     fn similar(&self, name: Name, source: RefSource) -> Option<Similar> {
         match source {
             RefSource::Column => self.similar_column(name).map(Similar::Column),
-            RefSource::Qualifier => match self.aliased_table(name) {
-                Some(alias) => Some(Similar::Alias(alias)),
+            RefSource::Qualifier { path_range } => match self.aliased_table(name) {
+                Some(alias) => Some(Similar::Alias { alias, path_range }),
                 None => self.similar_source(name).map(Similar::Table),
             },
             RefSource::Table { schema, lookup } => {

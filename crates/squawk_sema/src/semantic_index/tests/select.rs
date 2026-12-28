@@ -1919,3 +1919,23 @@ select a from t except select a from t order by abs(a);
       ╰ help: order by an output column name or position instead
     ");
 }
+
+#[test]
+fn schema_qualified_reference_to_aliased_table() {
+    assert_snapshot!(check("
+create schema s;
+create table s.cpu (pc int);
+select s.cpu.pc from s.cpu as c;
+"), @"
+    error: table `cpu` is not in the `from` clause
+      ╭▸ 
+    4 │ select s.cpu.pc from s.cpu as c;
+      │          ━━━
+      ╰╴
+    help: reference the table alias instead
+      ╭╴
+    4 - select s.cpu.pc from s.cpu as c;
+    4 + select c.pc from s.cpu as c;
+      ╰╴
+    ");
+}

@@ -45,7 +45,7 @@ pub(crate) enum SimilarType {
 pub(crate) enum Similar {
     Column(SimilarColumn),
     Table(Name),
-    Alias(Name),
+    Alias { alias: Name, path_range: TextRange },
     Type(SimilarType),
     Window(Name),
     EnumLabel(Name),
@@ -3277,11 +3277,11 @@ impl SemaError {
                 quote_ident(names.resolve(table)).into_owned(),
             ),
             SemaError::UnresolvedReference {
-                similar: Some(Similar::Alias(alias)),
+                similar: Some(Similar::Alias { alias, path_range }),
                 ..
             } => replace_suggestion(
                 "reference the table alias instead",
-                range,
+                path_range,
                 quote_ident(names.resolve(alias)).into_owned(),
             ),
             SemaError::UnresolvedReference {
