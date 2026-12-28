@@ -1543,6 +1543,9 @@ pub(crate) enum SemaError {
     IncludedColumnOption {
         option: IncludedColumnProperty,
     },
+    ParamAfterDefault {
+        out: bool,
+    },
     ConflictingNullability {
         column: Name,
         table: Name,
@@ -3426,6 +3429,7 @@ impl SemaError {
             SemaError::AccessMethodUnsupported { .. } => DiagnosticKind::FeatureNotSupported,
             SemaError::TooManyIndexColumns { .. } => DiagnosticKind::ValueOutOfRange,
             SemaError::IncludedColumnOption { .. } => DiagnosticKind::FeatureNotSupported,
+            SemaError::ParamAfterDefault { .. } => DiagnosticKind::InvalidFunctionDefinition,
             SemaError::ConflictingNullability { .. } => DiagnosticKind::ConflictingNullability,
         }
     }
@@ -7334,6 +7338,11 @@ impl fmt::Display for ErrorMessage<'_> {
             SemaError::AccessMethodUnsupported { access_method, feature } => write!(f, "access method `{}` does not support {feature}", n(access_method)),
             SemaError::TooManyIndexColumns { found } => write!(f, "an index can have at most 32 columns but {found} were given"),
             SemaError::IncludedColumnOption { option } => write!(f, "included columns do not support {option}"),
+            SemaError::ParamAfterDefault { out } => if out {
+                f.write_str("procedure `out` parameters cannot appear after one with a default value")
+            } else {
+                f.write_str("input parameters after one with a default value must also have defaults")
+            },
             SemaError::ConflictingNullability { column, table } => write!(
                 f,
                 "conflicting `null`/`not null` declarations for column `{}.{}`",

@@ -19692,6 +19692,9 @@ impl Lowerer {
         let Some(path) = create_function.name().and_then(|name| name.path()) else {
             return;
         };
+        if let Some(param_list) = create_function.param_list() {
+            self.check_param_defaults(&param_list, false);
+        }
         let params = self.alloc_params(create_function.param_list());
         let ret_ty = match create_function
             .ret_type()
@@ -19845,6 +19848,9 @@ impl Lowerer {
         let Some(path) = create_procedure.name().and_then(|name| name.path()) else {
             return;
         };
+        if let Some(param_list) = create_procedure.param_list() {
+            self.check_param_defaults(&param_list, true);
+        }
         let params = self.alloc_params(create_procedure.param_list());
         let Some(id) = self.alloc_function(
             FunctionKind::Procedure,
@@ -42174,6 +42180,25 @@ impl Lowerer {
                 returns,
             },
         );
+    }
+
+    fn check_param_defaults(&mut self, param_list: &ast::ParamList, procedure: bool) {
+        let mut seen_default = false;
+        for param in param_list.params() {
+            let out = matches!(param.mode(), Some(ast::ParamMode::ParamOut(_)));
+            if param.param_default().is_some() {
+                seen_default = true;
+                continue;
+            }
+            if !seen_default {
+                continue;
+            }
+            if !out {
+                self.push_error(param.syntax(), SemaError::ParamAfterDefault { out: false });
+            } else if procedure {
+                self.push_error(param.syntax(), SemaError::ParamAfterDefault { out: true });
+            }
+        }
     }
 
     fn alloc_params(&mut self, param_list: Option<ast::ParamList>) -> FunctionParams {

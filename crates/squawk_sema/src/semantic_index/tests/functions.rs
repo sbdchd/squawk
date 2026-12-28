@@ -2594,3 +2594,23 @@ alter function p rename to q;
        ╰╴               ━
     ");
 }
+
+#[test]
+fn param_after_default() {
+    assert_snapshot!(check("
+create function f(a int default 1, b int) returns int language sql as $$ select 1 $$;
+create procedure p(a int default 1, out b int) language sql as $$ select 1 $$;
+
+create function g(a int default 1, out b int) language sql as $$ select 1 $$;
+create function h(a int, b int default 1, variadic c int[] default '{}') returns int language sql as $$ select 1 $$;
+"), @"
+    error: input parameters after one with a default value must also have defaults
+      ╭▸ 
+    2 │ create function f(a int default 1, b int) returns int language sql as $$ select 1 $$;
+      ╰╴                                   ━━━━━
+    error: procedure `out` parameters cannot appear after one with a default value
+      ╭▸ 
+    3 │ create procedure p(a int default 1, out b int) language sql as $$ select 1 $$;
+      ╰╴                                    ━━━━━━━━━
+    ");
+}
