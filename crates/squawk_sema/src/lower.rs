@@ -99,13 +99,14 @@ use crate::{
         MismatchSource, MissingOpField, MissingOpType, ModifiedType, NumericOverflow, ObjectKind,
         OpCallee, OpClause, OpNeed, OpReplacement, OperandName, OrdinalityColumnDefListFix,
         OutsideSearchPath, PartitionedPublicationOption, PolicyClause, PolicyCommand,
-        PublishedAction, Quantifier, ReadOnlyVolatility, RoutineAttribute, RowParens, SemaError,
-        SequenceBound, SequenceIntType, SetReturningConstruct, SharedObjectType, Similar,
-        SimilarColumn, SimilarType, SystemColumnUsage, TransactionBlockStatement,
-        TransactionModeAfterQuery, TransactionParameter, TransactionStatement, TriggerFunctionKind,
-        TruncateCascade, TsvectorTriggerColumn, TyName, TypeDependentFailure, TypeDependentName,
-        TypeModifierPart, TypeUserName, UniqueKind, UnsupportedRuleKind, UserMappingState,
-        ViewColumnRename, ViewKind, ViewNotUpdatable, WindowClause, WriteStatement,
+        PublishedAction, Quantifier, ReadOnlyVolatility, RelationEvent, RoutineAttribute,
+        RowParens, SemaError, SequenceBound, SequenceIntType, SetReturningConstruct,
+        SharedObjectType, Similar, SimilarColumn, SimilarType, SystemColumnUsage,
+        TransactionBlockStatement, TransactionModeAfterQuery, TransactionParameter,
+        TransactionStatement, TransitionRelation, TriggerFunctionKind, TruncateCascade,
+        TsvectorTriggerColumn, TyName, TypeDependentFailure, TypeDependentName, TypeModifierPart,
+        TypeUserName, UniqueKind, UnsupportedRuleKind, UserMappingState, ViewColumnRename,
+        ViewKind, ViewNotUpdatable, WindowClause, WriteStatement,
     },
     semantic_index::{ColumnsVersion, IndexData, NameVersion, ObjectName, ObjectNameVersion},
 };
@@ -28691,6 +28692,32 @@ impl Lowerer {
             );
         }
         let new = self.intern("new");
+        let old = self.intern("old");
+        let unavailable = match event {
+            Some(RuleEvent::Insert) => Some((old, TransitionRelation::Old, RelationEvent::Insert)),
+            Some(RuleEvent::Delete) => Some((new, TransitionRelation::New, RelationEvent::Delete)),
+            Some(RuleEvent::Select) => Some((new, TransitionRelation::New, RelationEvent::Select)),
+            Some(RuleEvent::Update) | None => None,
+        };
+        if let Some((name, relation, event)) = unavailable
+            && let Some(range) = self
+                .index
+                .references
+                .range_from(refs)
+                .into_iter()
+                .map(|id| &self.index.references[id])
+                .find(|reference| {
+                    reference.name == name
+                        && matches!(
+                            reference.resolution,
+                            Resolution::Source(source)
+                                if matches!(self.index.sources[source].kind, SourceKind::RuleRelation(_))
+                        )
+                })
+                .map(|reference| reference.range)
+        {
+            self.push_error_at(range, SemaError::RuleRelationNotAvailable { relation, event });
+        }
         for id in self.index.references.range_from(refs) {
             if let Resolution::Column {
                 source: Some(source),

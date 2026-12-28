@@ -1594,6 +1594,10 @@ pub(crate) enum SemaError {
     DataModifyingCteInView {
         kind: ViewKind,
     },
+    RuleRelationNotAvailable {
+        relation: TransitionRelation,
+        event: RelationEvent,
+    },
     ConflictingNullability {
         column: Name,
         table: Name,
@@ -3511,6 +3515,7 @@ impl SemaError {
             SemaError::CubeTooLarge { .. } => DiagnosticKind::GroupingError,
             SemaError::TooManyGroupingSets => DiagnosticKind::GroupingError,
             SemaError::DataModifyingCteInView { .. } => DiagnosticKind::FeatureNotSupported,
+            SemaError::RuleRelationNotAvailable { .. } => DiagnosticKind::InvalidColumnReference,
             SemaError::ConflictingNullability { .. } => DiagnosticKind::ConflictingNullability,
         }
     }
@@ -7563,6 +7568,9 @@ impl fmt::Display for ErrorMessage<'_> {
                     f.write_str("materialized views cannot contain data-modifying `with` queries")
                 }
             },
+            SemaError::RuleRelationNotAvailable { relation, event } => {
+                write!(f, "`on {event}` rules cannot use `{relation}`")
+            }
             SemaError::ConflictingNullability { column, table } => write!(
                 f,
                 "conflicting `null`/`not null` declarations for column `{}.{}`",
@@ -7879,6 +7887,38 @@ impl fmt::Display for SequenceIntType {
             SequenceIntType::Int2 => "int2",
             SequenceIntType::Int4 => "int4",
             SequenceIntType::Int8 => "int8",
+        })
+    }
+}
+
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub(crate) enum TransitionRelation {
+    Old,
+    New,
+}
+
+impl fmt::Display for TransitionRelation {
+    fn fmt(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {
+        f.write_str(match self {
+            TransitionRelation::Old => "old",
+            TransitionRelation::New => "new",
+        })
+    }
+}
+
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub(crate) enum RelationEvent {
+    Insert,
+    Delete,
+    Select,
+}
+
+impl fmt::Display for RelationEvent {
+    fn fmt(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {
+        f.write_str(match self {
+            RelationEvent::Insert => "insert",
+            RelationEvent::Delete => "delete",
+            RelationEvent::Select => "select",
         })
     }
 }

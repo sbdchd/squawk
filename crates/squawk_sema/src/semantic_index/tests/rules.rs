@@ -758,3 +758,31 @@ insert into u values (1);
        ╰╴            ━
     ");
 }
+
+#[test]
+fn rule_relation_not_available() {
+    assert_snapshot!(check(r#"
+create table t (a int);
+create table l (a int);
+create view v as select a from t;
+
+create rule r1 as on insert to t do also insert into l values (old.a);
+create rule r2 as on delete to t do also insert into l values (new.a);
+create or replace rule "_RETURN" as on select to v do instead select new.a;
+
+create rule r3 as on update to t do also insert into l values (new.a + old.a);
+"#), @r#"
+    error: `on insert` rules cannot use `old`
+      ╭▸ 
+    6 │ create rule r1 as on insert to t do also insert into l values (old.a);
+      ╰╴                                                               ━━━
+    error: `on delete` rules cannot use `new`
+      ╭▸ 
+    7 │ create rule r2 as on delete to t do also insert into l values (new.a);
+      ╰╴                                                               ━━━
+    error: `on select` rules cannot use `new`
+      ╭▸ 
+    8 │ create or replace rule "_RETURN" as on select to v do instead select new.a;
+      ╰╴                                                                     ━━━
+    "#);
+}
