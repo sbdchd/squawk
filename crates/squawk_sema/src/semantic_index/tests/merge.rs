@@ -461,3 +461,27 @@ merge into t using (select 1 x) s on t.a = s.x when not matched then insert (a, 
       ╰╴                                                                                ━
     ");
 }
+
+#[test]
+fn unreachable_merge_clause() {
+    assert_snapshot!(check("
+create table t (a int);
+
+merge into t using (select 1 a) s on t.a = s.a
+  when matched then delete
+  when matched and s.a > 0 then update set a = 2;
+
+merge into t using (select 1 a) s on t.a = s.a
+  when matched and s.a > 0 then update set a = 2
+  when matched then delete
+  when not matched then insert values (1)
+  when not matched by source then delete;
+"), @"
+    error: unreachable `when` clause after an unconditional `when` clause
+      ╭▸ 
+    6 │   when matched and s.a > 0 then update set a = 2;
+      │   ━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━
+      │
+      ╰ help: move this clause before the unconditional clause or add a condition to that clause
+    ");
+}

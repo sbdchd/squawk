@@ -21723,6 +21723,22 @@ impl Lowerer {
         }
     }
 
+    fn check_unreachable_merge_clauses(&mut self, merge: &ast::Merge) {
+        let mut unconditional = [false; 3];
+        for when_clause in merge.merge_when_clauses() {
+            let (kind, condition) = match &when_clause {
+                ast::MergeWhenClause::MergeWhenMatched(it) => (0, it.merge_condition()),
+                ast::MergeWhenClause::MergeWhenNotMatchedSource(it) => (1, it.merge_condition()),
+                ast::MergeWhenClause::MergeWhenNotMatchedTarget(it) => (2, it.merge_condition()),
+            };
+            if unconditional[kind] {
+                self.push_error(when_clause.syntax(), SemaError::UnreachableMergeClause);
+            } else if condition.is_none() {
+                unconditional[kind] = true;
+            }
+        }
+    }
+
     fn check_merge_view_triggers(&mut self, merge: &ast::Merge, table: TableId, node: &SyntaxNode) {
         if self.index.tables[table].kind != TableKind::View {
             return;
@@ -21776,6 +21792,7 @@ impl Lowerer {
             self.lower_with(&with_clause, self.scopes.depth().child());
         }
 
+        self.check_unreachable_merge_clauses(merge);
         let id = self.alloc_query(QueryKind::Merge, merge.syntax());
         self.push_scope(id);
 

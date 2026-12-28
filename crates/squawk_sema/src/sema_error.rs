@@ -1491,6 +1491,7 @@ pub(crate) enum SemaError {
         second: Name,
     },
     MultiColumnSetSource,
+    UnreachableMergeClause,
     ConflictingNullability {
         column: Name,
         table: Name,
@@ -3355,6 +3356,7 @@ impl SemaError {
             SemaError::SystemColumnName { .. } => DiagnosticKind::DuplicateColumn,
             SemaError::ConflictingNotNullNames { .. } => DiagnosticKind::DuplicateConstraint,
             SemaError::MultiColumnSetSource => DiagnosticKind::FeatureNotSupported,
+            SemaError::UnreachableMergeClause => DiagnosticKind::InvalidArgument,
             SemaError::ConflictingNullability { .. } => DiagnosticKind::ConflictingNullability,
         }
     }
@@ -3888,6 +3890,7 @@ impl SemaError {
 
     pub(crate) fn help(&self, errors: &Errors) -> Option<&'static str> {
         match *self {
+            SemaError::UnreachableMergeClause => Some("move this clause before the unconditional clause or add a condition to that clause"),
             SemaError::MultiColumnSetSource => Some("write the value as `row(...)`"),
             SemaError::IdentityColumnType { .. } => Some("use `smallint`, `integer`, or `bigint`"),
             SemaError::DuplicateOutputColumn { .. } => Some("give each output column a distinct name"),
@@ -7192,6 +7195,7 @@ impl fmt::Display for ErrorMessage<'_> {
                 n(second)
             ),
             SemaError::MultiColumnSetSource => f.write_str("source for a multiple-column assignment must be a subquery or `row(...)`"),
+            SemaError::UnreachableMergeClause => f.write_str("unreachable `when` clause after an unconditional `when` clause"),
             SemaError::ConflictingNullability { column, table } => write!(
                 f,
                 "conflicting `null`/`not null` declarations for column `{}.{}`",
