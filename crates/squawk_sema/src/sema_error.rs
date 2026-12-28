@@ -2166,6 +2166,7 @@ pub(crate) enum SystemColumnUsage {
     Alter,
     ForeignKey,
     PublicationColumnList,
+    CheckConstraint,
 }
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
@@ -5512,6 +5513,10 @@ impl fmt::Display for ErrorMessage<'_> {
                     SystemColumnUsage::PublicationColumnList => write!(
                         f,
                         "cannot use system column `{column}` in a publication column list"
+                    ),
+                    SystemColumnUsage::CheckConstraint => write!(
+                        f,
+                        "cannot use system column `{column}` in a check constraint"
                     ),
                 }
             }

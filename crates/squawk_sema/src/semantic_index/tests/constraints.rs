@@ -1792,3 +1792,22 @@ create table w (a int not null, b int, constraint c6 not null a, constraint c7 n
       ╰╴                                                                     ━━
     ");
 }
+
+#[test]
+fn system_column_in_check_constraint() {
+    assert_snapshot!(check("
+create table t (a int, check (ctid is not null));
+alter table t add check (xmin is not null);
+
+create table u (a int, check (tableoid > 0));
+"), @"
+    error: cannot use system column `ctid` in a check constraint
+      ╭▸ 
+    2 │ create table t (a int, check (ctid is not null));
+      ╰╴                              ━━━━
+    error: cannot use system column `xmin` in a check constraint
+      ╭▸ 
+    3 │ alter table t add check (xmin is not null);
+      ╰╴                         ━━━━
+    ");
+}

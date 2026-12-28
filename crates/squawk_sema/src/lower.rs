@@ -30345,10 +30345,7 @@ impl Lowerer {
         if let Some(expr) = check.expr() {
             self.lower_in_catalog(|this| this.lower_condition(ConditionKind::Check, &expr));
         }
-        let Some(table) = table else {
-            return;
-        };
-        let whole_row = self.refs_use_whole_row(start);
+        let mut reported_system_column = false;
         let mut column = None;
         let mut single = true;
         for id in self.index.references.range_from(start) {
@@ -30362,8 +30359,25 @@ impl Lowerer {
                     Some(name) if name == reference.name => {}
                     Some(_) => single = false,
                 }
+            } else if let Resolution::SystemColumn {
+                column: system_column,
+                ..
+            } = reference.resolution
+                && system_column != SystemColumn::TableOid
+                && !reported_system_column
+            {
+                let error = SemaError::SystemColumnNotAllowed {
+                    column: reference.name,
+                    usage: SystemColumnUsage::CheckConstraint,
+                };
+                self.push_error_at(reference.range, error);
+                reported_system_column = true;
             }
         }
+        let Some(table) = table else {
+            return;
+        };
+        let whole_row = self.refs_use_whole_row(start);
         let column = column.filter(|_| single);
         let addition = column.map(|column| self.index.names.resolve(column).to_owned());
         let name = match check
