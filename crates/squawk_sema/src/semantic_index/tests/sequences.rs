@@ -809,3 +809,23 @@ create view v as
       ╰ help: call `nextval` on the sequence first
     ");
 }
+
+#[test]
+fn sequence_option_values() {
+    assert_snapshot!(check("
+create sequence s1 minvalue 10 maxvalue 5;
+create sequence s2 increment by -1 minvalue 20;
+
+create sequence s3 minvalue 1 maxvalue 5;
+create sequence s4 increment by -1;
+"), @"
+    error: `minvalue` (10) must be less than `maxvalue` (5)
+      ╭▸ 
+    2 │ create sequence s1 minvalue 10 maxvalue 5;
+      ╰╴                            ━━
+    error: `minvalue` (20) must be less than `maxvalue` (-1)
+      ╭▸ 
+    3 │ create sequence s2 increment by -1 minvalue 20;
+      ╰╴                                            ━━
+    ");
+}

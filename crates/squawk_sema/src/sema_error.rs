@@ -1555,6 +1555,10 @@ pub(crate) enum SemaError {
         option: FunctionEstimate,
     },
     InvalidParallelOption,
+    SequenceMinAboveMax {
+        min: i64,
+        max: i64,
+    },
     ConflictingNullability {
         column: Name,
         table: Name,
@@ -3444,6 +3448,7 @@ impl SemaError {
             SemaError::RowsWithoutSet => DiagnosticKind::InvalidFunctionDefinition,
             SemaError::NonPositiveFunctionEstimate { .. } => DiagnosticKind::InvalidFunctionDefinition,
             SemaError::InvalidParallelOption => DiagnosticKind::InvalidFunctionDefinition,
+            SemaError::SequenceMinAboveMax { .. } => DiagnosticKind::InvalidArgument,
             SemaError::ConflictingNullability { .. } => DiagnosticKind::ConflictingNullability,
         }
     }
@@ -7362,6 +7367,7 @@ impl fmt::Display for ErrorMessage<'_> {
             SemaError::RowsWithoutSet => f.write_str("`rows` is not applicable when the function does not return a set"),
             SemaError::NonPositiveFunctionEstimate { option } => write!(f, "`{option}` must be positive"),
             SemaError::InvalidParallelOption => f.write_str("`parallel` must be `safe`, `restricted`, or `unsafe`"),
+            SemaError::SequenceMinAboveMax { min, max } => write!(f, "`minvalue` ({min}) must be less than `maxvalue` ({max})"),
             SemaError::ConflictingNullability { column, table } => write!(
                 f,
                 "conflicting `null`/`not null` declarations for column `{}.{}`",

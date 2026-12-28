@@ -3289,6 +3289,7 @@ impl Lowerer {
         ) {
             return;
         }
+        self.check_sequence_options(create_sequence.sequence_options());
         let mut sequence_owner = None;
         for option in create_sequence.sequence_options() {
             match self.lower_sequence_option(&option) {
@@ -3663,6 +3664,69 @@ impl Lowerer {
                 self.drop_table(sequence);
             }
         }
+    }
+
+    fn check_sequence_options(&mut self, options: impl Iterator<Item = ast::SequenceOption>) {
+        let mut increment: i128 = 1;
+        let mut min = None;
+        let mut max = None;
+        for option in options {
+            match option {
+                ast::SequenceOption::OptionIncrement(option) => {
+                    if let Some(constant) = ConstantOption::new(option.expr()) {
+                        increment = constant.value;
+                    }
+                }
+                ast::SequenceOption::OptionMinValue(option) => {
+                    min = ConstantOption::new(option.expr());
+                }
+                ast::SequenceOption::OptionMaxValue(option) => {
+                    max = ConstantOption::new(option.expr());
+                }
+                ast::SequenceOption::OptionNoMinValue(_) => min = None,
+                ast::SequenceOption::OptionNoMaxValue(_) => max = None,
+                ast::SequenceOption::OptionAsType(_)
+                | ast::SequenceOption::OptionCache(_)
+                | ast::SequenceOption::OptionCycle(_)
+                | ast::SequenceOption::OptionLogged(_)
+                | ast::SequenceOption::OptionNoCycle(_)
+                | ast::SequenceOption::OptionOwnedBy(_)
+                | ast::SequenceOption::OptionRestart(_)
+                | ast::SequenceOption::OptionSequenceName(_)
+                | ast::SequenceOption::OptionStart(_)
+                | ast::SequenceOption::OptionUnlogged(_) => {}
+            }
+        }
+        let ascending = increment > 0;
+        let min_value = match &min {
+            Some(min) => min.value,
+            None if ascending => 1,
+            None => i128::from(i64::MIN),
+        };
+        let max_value = match &max {
+            Some(max) => max.value,
+            None if ascending => i128::from(i64::MAX),
+            None => -1,
+        };
+        if min_value < max_value {
+            return;
+        }
+        let Some(explicit) = min.as_ref().or(max.as_ref()) else {
+            return;
+        };
+        let Ok(min_value) = i64::try_from(min_value) else {
+            return;
+        };
+        let Ok(max_value) = i64::try_from(max_value) else {
+            return;
+        };
+        self.push_error(
+            explicit.expr.syntax(),
+            SemaError::SequenceMinAboveMax {
+                min: min_value,
+                max: max_value,
+            },
+        );
     }
 
     fn lower_sequence_option(&mut self, option: &ast::SequenceOption) -> Option<OwnedBy> {
@@ -42226,7 +42290,11 @@ impl Lowerer {
         );
     }
 
-    fn check_function_estimates(&mut self, options: Option<ast::FuncOptionList>, returns_set: bool) {
+    fn check_function_estimates(
+        &mut self,
+        options: Option<ast::FuncOptionList>,
+        returns_set: bool,
+    ) {
         for option in options.into_iter().flat_map(|list| list.options()) {
             if let ast::FuncOption::RowsFuncOption(rows) = &option {
                 if !returns_set {
@@ -43320,6 +43388,34 @@ fn explicit_collation(expr: &ast::Expr) -> Option<ast::Collate> {
         | ast::Expr::SliceExpr(_)
         | ast::Expr::TupleExpr(_) => None,
     }
+}
+
+struct ConstantOption {
+    value: i128,
+    expr: ast::Expr,
+}
+
+impl ConstantOption {
+    fn new(expr: Option<ast::Expr>) -> Option<ConstantOption> {
+        let expr = expr?;
+        let value = constant_i128(&expr)?;
+        Some(ConstantOption { value, expr })
+    }
+}
+
+fn constant_i128(expr: &ast::Expr) -> Option<i128> {
+    let expr = expr.unparen();
+    if let ast::Expr::Literal(literal) = &expr
+        && let Some(ast::LitKind::IntNumber(token)) = literal.kind()
+    {
+        return token.text().parse().ok();
+    }
+    if let ast::Expr::PrefixExpr(prefix) = &expr
+        && let Some(ast::PrefixOp::Minus(_)) = prefix.op()
+    {
+        return constant_i128(&prefix.expr()?).map(|value| -value);
+    }
+    None
 }
 
 fn is_null_literal(expr: &ast::Expr) -> bool {
