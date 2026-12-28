@@ -2429,6 +2429,18 @@ fn validate_select_into(it: &ast::SelectInto, acc: &mut Vec<SyntaxError>) {
 }
 
 fn validate_create_table(it: &ast::CreateTable, acc: &mut Vec<SyntaxError>) {
+    if let Some(inherits) = it.inherits() {
+        let message = if it.of_type().is_some() {
+            Some("typed tables cannot use `inherits`")
+        } else if it.partition_of().is_some() {
+            Some("partitions cannot use `inherits`")
+        } else {
+            None
+        };
+        if let Some(message) = message {
+            acc.push(SyntaxError::new(message, inherits.syntax().text_range()));
+        }
+    }
     let Some(arg_list) = it.table_arg_list() else {
         return;
     };
