@@ -1520,6 +1520,7 @@ pub(crate) enum SemaError {
         method: Name,
         found: usize,
     },
+    MultipleDefaultNamespaces,
     ConflictingNullability {
         column: Name,
         table: Name,
@@ -3396,6 +3397,7 @@ impl SemaError {
             SemaError::TablesampleNullArg { .. } => DiagnosticKind::InvalidArgument,
             SemaError::SamplePercentageOutOfRange => DiagnosticKind::ValueOutOfRange,
             SemaError::TablesampleArgCount { .. } => DiagnosticKind::ArgumentCountMismatch,
+            SemaError::MultipleDefaultNamespaces => DiagnosticKind::InvalidArgument,
             SemaError::ConflictingNullability { .. } => DiagnosticKind::ConflictingNullability,
         }
     }
@@ -7291,6 +7293,7 @@ impl fmt::Display for ErrorMessage<'_> {
                 n(method),
                 plural_supplied(found)
             ),
+            SemaError::MultipleDefaultNamespaces => f.write_str("only one default namespace is allowed"),
             SemaError::ConflictingNullability { column, table } => write!(
                 f,
                 "conflicting `null`/`not null` declarations for column `{}.{}`",

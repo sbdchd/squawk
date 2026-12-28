@@ -37808,11 +37808,18 @@ impl Lowerer {
     }
 
     fn lower_xml_table(&mut self, xml_table: &ast::XmlTable) -> Columns {
+        let mut has_default = false;
         for namespace in xml_table
             .xml_namespace_list()
             .into_iter()
             .flat_map(|list| list.xml_namespaces())
         {
+            if namespace.default_token().is_some() {
+                if has_default {
+                    self.push_error(namespace.syntax(), SemaError::MultipleDefaultNamespaces);
+                }
+                has_default = true;
+            }
             self.lower_exprs(namespace.expr());
         }
         if let Some(passing) = xml_table.xml_row_passing_clause() {

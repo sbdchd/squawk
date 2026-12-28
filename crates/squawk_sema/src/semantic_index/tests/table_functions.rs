@@ -833,3 +833,17 @@ select * from t tablesample bernoulli (10);
       ╰╴                                   ━━━━━━━━
     ");
 }
+
+#[test]
+fn xmltable_multiple_default_namespaces() {
+    assert_snapshot!(check("
+select * from xmltable(xmlnamespaces(default 'a', default 'b'), '/x' passing '<x/>' columns a int);
+
+select * from xmltable(xmlnamespaces(default 'a', 'b' as b), '/x' passing '<x/>' columns a int);
+"), @"
+    error: only one default namespace is allowed
+      ╭▸ 
+    2 │ select * from xmltable(xmlnamespaces(default 'a', default 'b'), '/x' passing '<x/>' columns a int);
+      ╰╴                                                  ━━━━━━━━━━━
+    ");
+}
