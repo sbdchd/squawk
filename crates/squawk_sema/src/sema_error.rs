@@ -1602,6 +1602,10 @@ pub(crate) enum SemaError {
     RuleReturning {
         conditional: bool,
     },
+    TriggerWhenRelation {
+        event: RelationEvent,
+        relation: TransitionRelation,
+    },
     ConflictingNullability {
         column: Name,
         table: Name,
@@ -3522,6 +3526,7 @@ impl SemaError {
             SemaError::RuleRelationNotAvailable { .. } => DiagnosticKind::InvalidColumnReference,
             SemaError::ConditionalRuleSetOperation => DiagnosticKind::FeatureNotSupported,
             SemaError::RuleReturning { .. } => DiagnosticKind::FeatureNotSupported,
+            SemaError::TriggerWhenRelation { .. } => DiagnosticKind::InvalidColumnReference,
             SemaError::ConflictingNullability { .. } => DiagnosticKind::ConflictingNullability,
         }
     }
@@ -7587,6 +7592,10 @@ impl fmt::Display for ErrorMessage<'_> {
                     f.write_str("`returning` is only supported in `do instead` rules")
                 }
             }
+            SemaError::TriggerWhenRelation { event, relation } => write!(
+                f,
+                "`{event}` trigger's `when` condition cannot reference `{relation}` values"
+            ),
             SemaError::ConflictingNullability { column, table } => write!(
                 f,
                 "conflicting `null`/`not null` declarations for column `{}.{}`",

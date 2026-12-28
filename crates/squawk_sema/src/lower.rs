@@ -28268,6 +28268,30 @@ impl Lowerer {
         }
     }
 
+    fn find_source_reference(&self, refs: RefId, name: Name) -> Option<IrFileRange> {
+        for id in self.index.references.range_from(refs) {
+            let reference = &self.index.references[id];
+            if reference.name == name && matches!(reference.resolution, Resolution::Source(_)) {
+                return Some(reference.range);
+            }
+        }
+        None
+    }
+
+    fn check_trigger_when(&mut self, create_trigger: &ast::CreateTrigger, refs: RefId) {
+        let events = TriggerEvents::from_ast(create_trigger);
+        let old = self.intern("old");
+        if events.insert
+            && let Some(range) = self.find_source_reference(refs, old)
+        {
+            let error = SemaError::TriggerWhenRelation {
+                event: RelationEvent::Insert,
+                relation: TransitionRelation::Old,
+            };
+            self.push_error_at(range, error);
+        }
+    }
+
     fn lower_create_trigger(&mut self, create_trigger: &ast::CreateTrigger) {
         if let Some(referencing) = create_trigger.referencing() {
             self.lower_referencing(&referencing);
@@ -28317,12 +28341,14 @@ impl Lowerer {
             }
         }
         self.set_visible(self.scope_positions());
+        let when_refs = self.index.references.next_idx();
         if let Some(expr) = create_trigger
             .when_condition()
             .and_then(|condition| condition.expr())
         {
             self.lower_condition(ConditionKind::TriggerWhen, &expr);
         }
+        self.check_trigger_when(create_trigger, when_refs);
         self.scopes.pop();
 
         if let Some(path) = create_trigger
@@ -43976,6 +44002,34 @@ impl SequenceType {
             },
             SequenceType::Other => return None,
         })
+    }
+}
+
+#[derive(Default)]
+#[allow(clippy::struct_excessive_bools)]
+struct TriggerEvents {
+    insert: bool,
+    update: bool,
+    delete: bool,
+    truncate: bool,
+}
+
+impl TriggerEvents {
+    fn from_ast(create_trigger: &ast::CreateTrigger) -> TriggerEvents {
+        let mut events = TriggerEvents::default();
+        for event in create_trigger
+            .trigger_event_list()
+            .into_iter()
+            .flat_map(|list| list.trigger_events())
+        {
+            match event {
+                ast::TriggerEvent::TriggerEventInsert(_) => events.insert = true,
+                ast::TriggerEvent::TriggerEventUpdate(_) => events.update = true,
+                ast::TriggerEvent::TriggerEventDelete(_) => events.delete = true,
+                ast::TriggerEvent::TriggerEventTruncate(_) => events.truncate = true,
+            }
+        }
+        events
     }
 }
 
