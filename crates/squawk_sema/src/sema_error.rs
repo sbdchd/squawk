@@ -584,6 +584,7 @@ pub(crate) enum SemaError {
     },
     UsingIndexInCreateTable,
     AggregateSerialFuncPair,
+    CompoundOrderByExpr,
     OperatorMissingRightArg {
         name: Name,
         postfix: bool,
@@ -3043,6 +3044,7 @@ impl SemaError {
             | SemaError::JsonTablePathNotLiteral
             | SemaError::UnsupportedJsonEncoding
             | SemaError::OrderedSetVariadicNotAny
+            | SemaError::CompoundOrderByExpr
             | SemaError::IndexColumnStatistics { .. } => DiagnosticKind::FeatureNotSupported,
             SemaError::MisplacedMergeAction => DiagnosticKind::MisplacedMergeAction,
             SemaError::Duplicate { object, .. }
@@ -3936,6 +3938,9 @@ impl SemaError {
             SemaError::WholeRowConflictTarget => Some("list the columns of a unique index instead"),
             SemaError::UsingIndexInCreateTable => {
                 Some("add the constraint with `alter table` after creating the table")
+            }
+            SemaError::CompoundOrderByExpr => {
+                Some("order by an output column name or position instead")
             }
             SemaError::OperatorMissingRightArg { postfix: true, .. } => {
                 Some("postfix operators are not supported")
@@ -5353,6 +5358,9 @@ impl fmt::Display for ErrorMessage<'_> {
             }
             SemaError::AggregateSerialFuncPair => {
                 f.write_str("`serialfunc` and `deserialfunc` must be specified together")
+            }
+            SemaError::CompoundOrderByExpr => {
+                f.write_str("cannot order the result of a set operation by an expression")
             }
             SemaError::OperatorMissingRightArg { name, .. } => {
                 write!(f, "operator `{}` is missing `rightarg`", n(name))

@@ -20524,9 +20524,37 @@ impl Lowerer {
             Some(columns) => self.index.queries[id].columns = columns,
             None => self.index.queries[id].columns.complete = false,
         }
-        self.lower_tail_clauses_for_outputs(id, compound.tail_clauses());
+        self.lower_compound_tail_clauses(id, compound);
         self.ctes.truncate(mark);
         id
+    }
+
+    fn lower_compound_tail_clauses(&mut self, query: QueryId, compound: &ast::CompoundSelect) {
+        let columns = self.index.queries[query].columns;
+        for clause in compound.tail_clauses() {
+            let ast::SelectTailClause::OrderByClause(order_by) = &clause else {
+                self.lower_tail_clause(clause, query, &columns);
+                continue;
+            };
+            for sort_by in order_by
+                .sort_by_list()
+                .into_iter()
+                .flat_map(|list| list.sort_bys())
+            {
+                let Some(expr) = sort_by.expr() else {
+                    continue;
+                };
+                if matches!(
+                    expr.unparen(),
+                    ast::Expr::NameRef(_) | ast::Expr::Literal(_)
+                ) {
+                    let ty = self.lower_expr_with_outputs(&expr, &columns, OutputClause::OrderBy);
+                    self.check_sort_by(&sort_by, &expr, ty);
+                } else {
+                    self.push_error(expr.syntax(), SemaError::CompoundOrderByExpr);
+                }
+            }
+        }
     }
 
     fn check_compound_equality(

@@ -1894,3 +1894,28 @@ values (1) order by column2 + 1;
        ╰╴
     ");
 }
+
+#[test]
+fn compound_order_by_expression() {
+    assert_snapshot!(check("
+create table t (a int);
+
+select a from t union select a from t order by a, (a), 1;
+
+select a from t union select a from t order by a + 1;
+select a from t except select a from t order by abs(a);
+"), @"
+    error: cannot order the result of a set operation by an expression
+      ╭▸ 
+    6 │ select a from t union select a from t order by a + 1;
+      │                                                ━━━━━
+      │
+      ╰ help: order by an output column name or position instead
+    error: cannot order the result of a set operation by an expression
+      ╭▸ 
+    7 │ select a from t except select a from t order by abs(a);
+      │                                                 ━━━━━━
+      │
+      ╰ help: order by an output column name or position instead
+    ");
+}
