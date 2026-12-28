@@ -2003,3 +2003,34 @@ select s.t.a from public.t, s.t;
       ╰ help: give the tables distinct aliases
     ");
 }
+
+#[test]
+fn limit_outside_bigint() {
+    assert_snapshot!(check("
+select 1 limit 1e30;
+select 1 limit 9223372036854775808;
+select 1 offset 1e19;
+
+select 1 limit 9223372036854775807;
+select 1 limit 1e18;
+"), @"
+    error: value `1e30` is out of range for type `int8`
+      ╭▸ 
+    2 │ select 1 limit 1e30;
+      │                ━━━━
+      │
+      ╰ note: `int8` values range from -9223372036854775808 to 9223372036854775807
+    error: value `9223372036854775808` is out of range for type `int8`
+      ╭▸ 
+    3 │ select 1 limit 9223372036854775808;
+      │                ━━━━━━━━━━━━━━━━━━━
+      │
+      ╰ note: `int8` values range from -9223372036854775808 to 9223372036854775807
+    error: value `1e19` is out of range for type `int8`
+      ╭▸ 
+    4 │ select 1 offset 1e19;
+      │                 ━━━━
+      │
+      ╰ note: `int8` values range from -9223372036854775808 to 9223372036854775807
+    ");
+}

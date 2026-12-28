@@ -35438,6 +35438,16 @@ impl Lowerer {
         {
             self.push_error(expr.syntax(), SemaError::NegativeLimit { context });
         }
+        if let ast::Expr::Literal(literal) = expr.unparen()
+            && let Some(token) = bigint_out_of_range(&literal)
+        {
+            let value = self.intern(token.text());
+            let error = SemaError::IntValueOutOfRange {
+                ty: IntType::Int8,
+                value,
+            };
+            self.push_error(literal.syntax(), error);
+        }
         if let Some(ty) = self.builtin_ty(BuiltinTy::Int8) {
             self.record_unknown_literal(expr, ty);
         }
@@ -42965,6 +42975,24 @@ fn negated_integer_type(value: u64) -> BuiltinTy {
     } else {
         BuiltinTy::Numeric
     }
+}
+
+fn bigint_out_of_range(literal: &ast::Literal) -> Option<SyntaxToken> {
+    let kind = literal.kind()?;
+    if let ast::LitKind::IntNumber(token) = kind {
+        return literal
+            .integer_value_u64()
+            .is_none_or(|value| value > i64::MAX.unsigned_abs())
+            .then_some(token);
+    }
+    if let ast::LitKind::NumericNumber(token) = kind {
+        return token
+            .text()
+            .parse::<f64>()
+            .is_ok_and(|value| value.round() >= 2f64.powi(63))
+            .then_some(token);
+    }
+    None
 }
 
 #[derive(Clone, Copy, PartialEq, Eq)]
