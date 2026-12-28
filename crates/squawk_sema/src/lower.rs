@@ -30143,6 +30143,7 @@ impl Lowerer {
     ) {
         let IndexColumns { columns, key_len } =
             self.lower_index_parameters(table, column, primary_key.index_parameters());
+        self.check_duplicate_key_columns(primary_key.index_parameters(), UniqueKind::PrimaryKey);
         let index = primary_key
             .using_index()
             .and_then(|using| self.lower_using_index(table, &using, context));
@@ -30241,6 +30242,7 @@ impl Lowerer {
     ) {
         let IndexColumns { columns, key_len } =
             self.lower_index_parameters(table, column, unique.index_parameters());
+        self.check_duplicate_key_columns(unique.index_parameters(), UniqueKind::Unique);
         let index = unique
             .using_index()
             .and_then(|using| self.lower_using_index(table, &using, context));
@@ -33074,6 +33076,29 @@ impl Lowerer {
             };
             for column_ref in list.into_iter().flat_map(|list| list.column_name_refs()) {
                 self.lower_constraint_column_ref(table, &column_ref);
+            }
+        }
+    }
+
+    fn check_duplicate_key_columns(
+        &mut self,
+        params: Option<ast::IndexParameters>,
+        kind: UniqueKind,
+    ) {
+        let mut seen: SmallVec<[Name; 4]> = smallvec![];
+        for column_ref in params
+            .and_then(|params| params.column_list())
+            .into_iter()
+            .flat_map(|list| list.column_name_refs())
+        {
+            let name = self.intern(&column_ref.text());
+            if seen.contains(&name) {
+                self.push_error(
+                    column_ref.syntax(),
+                    SemaError::DuplicateKeyColumn { name, kind },
+                );
+            } else {
+                seen.push(name);
             }
         }
     }

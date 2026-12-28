@@ -1431,6 +1431,10 @@ pub(crate) enum SemaError {
         referencing: usize,
         referenced: usize,
     },
+    DuplicateKeyColumn {
+        name: Name,
+        kind: UniqueKind,
+    },
     ConflictingNullability {
         column: Name,
         table: Name,
@@ -3249,6 +3253,7 @@ impl SemaError {
                 DiagnosticKind::WrongReturnType
             }
             SemaError::ForeignKeyColumnCount { .. } => DiagnosticKind::InvalidForeignKey,
+            SemaError::DuplicateKeyColumn { .. } => DiagnosticKind::DuplicateColumn,
             SemaError::ConflictingNullability { .. } => DiagnosticKind::ConflictingNullability,
         }
     }
@@ -7016,6 +7021,7 @@ impl fmt::Display for ErrorMessage<'_> {
                 plural_columns(referencing),
                 plural_columns(referenced)
             ),
+            SemaError::DuplicateKeyColumn { name, kind } => write!(f, "column `{}` appears more than once in {kind}", n(name)),
             SemaError::ConflictingNullability { column, table } => write!(
                 f,
                 "conflicting `null`/`not null` declarations for column `{}.{}`",

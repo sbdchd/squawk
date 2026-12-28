@@ -1649,3 +1649,27 @@ create table t4 (a int, b int, foreign key (a, b) references p);
       ╰╴                                                             ━
     ");
 }
+
+#[test]
+fn duplicate_key_columns() {
+    assert_snapshot!(check("
+create table t (a int, primary key (a, a));
+create table u (a int, unique (a, A));
+
+create table v (a int, b int, unique (a) include (b, b));
+alter table v add primary key (b, b);
+"), @"
+    error: column `a` appears more than once in primary key
+      ╭▸ 
+    2 │ create table t (a int, primary key (a, a));
+      ╰╴                                       ━
+    error: column `a` appears more than once in unique constraint
+      ╭▸ 
+    3 │ create table u (a int, unique (a, A));
+      ╰╴                                  ━
+    error: column `b` appears more than once in primary key
+      ╭▸ 
+    6 │ alter table v add primary key (b, b);
+      ╰╴                                  ━
+    ");
+}
