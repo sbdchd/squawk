@@ -3666,6 +3666,26 @@ impl Lowerer {
         }
     }
 
+    fn type_is_known(&mut self, ty: &ast::Type) -> bool {
+        let ast::Type::PathType(path_type) = ty else {
+            return true;
+        };
+        if path_type.keyword_type_name().is_some() {
+            return true;
+        }
+        let Some(path) = path_type.path_ref() else {
+            return false;
+        };
+        if path.qualifier().is_some() {
+            return false;
+        }
+        let Some(segment) = path.segment() else {
+            return false;
+        };
+        let name = self.intern(&segment.text());
+        !matches!(self.find_type(None, name), Resolution::Unresolved)
+    }
+
     fn check_sequence_options(&mut self, options: impl Iterator<Item = ast::SequenceOption>) {
         let mut increment: i128 = 1;
         let mut min = None;
@@ -3680,6 +3700,11 @@ impl Lowerer {
                 ast::SequenceOption::OptionAsType(option) => {
                     if let Some(ty) = option.ty() {
                         sequence_type = SequenceType::from_ast(&ty);
+                        if let SequenceType::Other = sequence_type
+                            && self.type_is_known(&ty)
+                        {
+                            self.push_error(ty.syntax(), SemaError::SequenceType);
+                        }
                     }
                 }
                 ast::SequenceOption::OptionIncrement(option) => {

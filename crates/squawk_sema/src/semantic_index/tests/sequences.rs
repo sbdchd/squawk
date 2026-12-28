@@ -821,9 +821,12 @@ create sequence s7 start with 0 minvalue 1;
 create sequence s8 minvalue 1 maxvalue 5 start with 6;
 create sequence s9 increment by 0;
 create sequence s10 cache 0;
+create sequence s11 as text;
 
 create sequence s3 minvalue 1 maxvalue 5;
 create sequence s4 increment by -1;
+create sequence s12 as int4;
+create sequence s13 as pg_catalog.int8;
 "), @"
     error: `minvalue` (10) must be less than `maxvalue` (5)
       ╭▸ 
@@ -857,5 +860,9 @@ create sequence s4 increment by -1;
       ╭▸ 
     9 │ create sequence s10 cache 0;
       ╰╴                          ━
+    error: sequence type must be `smallint`, `integer`, or `bigint`
+       ╭▸ 
+    10 │ create sequence s11 as text;
+       ╰╴                       ━━━━
     ");
 }
