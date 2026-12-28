@@ -1446,6 +1446,7 @@ pub(crate) enum SemaError {
         column: Name,
     },
     WithoutOverlapsSingleColumn,
+    PeriodForeignKeyAction,
     ConflictingNullability {
         column: Name,
         table: Name,
@@ -3269,6 +3270,7 @@ impl SemaError {
             SemaError::PolicyClauseNotAllowed { .. } => DiagnosticKind::InvalidArgument,
             SemaError::GeneratedColumnForeignKeyAction { .. } => DiagnosticKind::InvalidForeignKey,
             SemaError::WithoutOverlapsSingleColumn => DiagnosticKind::InvalidTableDefinition,
+            SemaError::PeriodForeignKeyAction => DiagnosticKind::FeatureNotSupported,
             SemaError::ConflictingNullability { .. } => DiagnosticKind::ConflictingNullability,
         }
     }
@@ -7046,6 +7048,7 @@ impl fmt::Display for ErrorMessage<'_> {
                 n(column)
             ),
             SemaError::WithoutOverlapsSingleColumn => f.write_str("`without overlaps` requires at least one other key column"),
+            SemaError::PeriodForeignKeyAction => f.write_str("foreign keys using `period` only support `no action`"),
             SemaError::ConflictingNullability { column, table } => write!(
                 f,
                 "conflicting `null`/`not null` declarations for column `{}.{}`",

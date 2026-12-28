@@ -31992,6 +31992,26 @@ impl Lowerer {
     ) {
         let columns = self.lower_foreign_key_columns(table, foreign_key.from_columns());
         self.lower_referential_actions(table, &columns, foreign_key.referential_actions());
+        if foreign_key
+            .from_columns()
+            .is_some_and(|list| list.period_column().is_some())
+        {
+            for action in foreign_key.referential_actions() {
+                let ref_action = match &action {
+                    ast::ReferentialAction::OnDeleteAction(action) => action.ref_action(),
+                    ast::ReferentialAction::OnUpdateAction(action) => action.ref_action(),
+                };
+                match ref_action {
+                    Some(ast::RefAction::NoAction(_)) | None => (),
+                    Some(
+                        ast::RefAction::Cascade(_)
+                        | ast::RefAction::Restrict(_)
+                        | ast::RefAction::SetDefaultColumns(_)
+                        | ast::RefAction::SetNullColumns(_),
+                    ) => self.push_error(action.syntax(), SemaError::PeriodForeignKeyAction),
+                }
+            }
+        }
         let refs = self.index.references.next_idx();
         let table_name_ref = foreign_key.table_name_ref();
         let referenced = table_name_ref

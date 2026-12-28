@@ -1744,3 +1744,31 @@ create table t3 (id int4range, valid_at daterange, primary key (id, valid_at wit
       ╰╴                                                      ━━━━━━━━━━━━━━━━
     ");
 }
+
+#[test]
+fn period_foreign_key_action() {
+    assert_snapshot!(check("
+create table p (id int4range, valid_at daterange, primary key (id, valid_at without overlaps));
+
+create table c1 (id int4range, valid_at daterange,
+  foreign key (id, period valid_at) references p (id, period valid_at) on delete cascade);
+create table c2 (id int4range, valid_at daterange,
+  foreign key (id, period valid_at) references p (id, period valid_at) on update restrict on delete set null);
+
+create table c3 (id int4range, valid_at daterange,
+  foreign key (id, period valid_at) references p (id, period valid_at) on update no action);
+"), @"
+    error: foreign keys using `period` only support `no action`
+      ╭▸ 
+    5 │   foreign key (id, period valid_at) references p (id, period valid_at) on delete cascade);
+      ╰╴                                                                       ━━━━━━━━━━━━━━━━━
+    error: foreign keys using `period` only support `no action`
+      ╭▸ 
+    7 │   foreign key (id, period valid_at) references p (id, period valid_at) on update restrict on delete set null);
+      ╰╴                                                                       ━━━━━━━━━━━━━━━━━━
+    error: foreign keys using `period` only support `no action`
+      ╭▸ 
+    7 │   foreign key (id, period valid_at) references p (id, period valid_at) on update restrict on delete set null);
+      ╰╴                                                                                          ━━━━━━━━━━━━━━━━━━
+    ");
+}
