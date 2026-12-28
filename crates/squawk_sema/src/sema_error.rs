@@ -7629,6 +7629,7 @@ pub(crate) enum TriggerDefinitionProblem {
     TruncateTransitionTables,
     TransitionTablesColumnList,
     InsteadOfForEachStatement,
+    InsteadOfWhen,
 }
 
 impl fmt::Display for TriggerDefinitionProblem {
@@ -7657,6 +7658,9 @@ impl fmt::Display for TriggerDefinitionProblem {
             }
             TriggerDefinitionProblem::InsteadOfForEachStatement => {
                 "`instead of` triggers must be `for each row`"
+            }
+            TriggerDefinitionProblem::InsteadOfWhen => {
+                "`instead of` triggers cannot have `when` conditions"
             }
         })
     }

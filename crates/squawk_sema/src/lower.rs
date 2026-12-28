@@ -28429,6 +28429,14 @@ impl Lowerer {
                 },
             );
         }
+        if instead_of && let Some(when) = create_trigger.when_condition() {
+            self.push_error(
+                when.syntax(),
+                SemaError::TriggerDefinition {
+                    problem: TriggerDefinitionProblem::InsteadOfWhen,
+                },
+            );
+        }
     }
 
     fn lower_create_trigger(&mut self, create_trigger: &ast::CreateTrigger) {
