@@ -3939,19 +3939,21 @@ impl Lowerer {
 
     fn lower_drop_aggregate(&mut self, drop_aggregate: &ast::DropAggregate) {
         let if_missing = IfMissing::from_if_exists(drop_aggregate.if_exists().as_ref());
-        let drop_behavior = drop_aggregate.drop_behavior();
+        let mut targets: SmallVec<[(ast::PathRef, FunctionId); 4]> = smallvec![];
         for aggregate in drop_aggregate.aggregates() {
-            if let Some(path) = aggregate.path_ref() {
-                self.drop_routine_sig(
+            if let Some(path) = aggregate.path_ref()
+                && let Some(function) = self.lower_routine_sig_for(
                     &path,
                     aggregate.param_list(),
                     RoutineKind::Aggregate,
                     if_missing,
-                    drop_behavior.as_ref(),
                     None,
-                );
+                )
+            {
+                push_drop_target(&mut targets, path, function);
             }
         }
+        self.drop_routines(&targets, drop_aggregate.drop_behavior().as_ref());
     }
 
     fn lower_select_into_stmt(&mut self, select: &ast::SelectInto) {
@@ -7405,15 +7407,20 @@ impl Lowerer {
             drop_access_method.drop_behavior(),
             Some(ast::DropBehavior::Cascade(_))
         );
+        let mut targets: SmallVec<[AccessMethodId; 4]> = smallvec![];
         for access_method_ref in drop_access_method.access_method_refs() {
             if let Some(access_method) =
                 self.lower_access_method_ref(&access_method_ref, None, if_missing)
+                && !targets.contains(&access_method)
             {
-                if cascade {
-                    self.drop_object(Object::AccessMethod(access_method));
-                } else {
-                    self.drop_access_method(access_method);
-                }
+                targets.push(access_method);
+            }
+        }
+        for access_method in targets {
+            if cascade {
+                self.drop_object(Object::AccessMethod(access_method));
+            } else {
+                self.drop_access_method(access_method);
             }
         }
     }
@@ -7614,20 +7621,26 @@ impl Lowerer {
             drop_wrapper.drop_behavior(),
             Some(ast::DropBehavior::Cascade(_))
         );
+        let mut targets: SmallVec<[ForeignDataWrapperId; 4]> = smallvec![];
         for wrapper_ref in drop_wrapper.foreign_data_wrapper_refs() {
-            if let Some(wrapper) = self.lower_foreign_data_wrapper_ref(&wrapper_ref, if_missing) {
-                let dependents = if cascade {
-                    self.dependents(Object::ForeignDataWrapper(wrapper))
+            if let Some(wrapper) = self.lower_foreign_data_wrapper_ref(&wrapper_ref, if_missing)
+                && !targets.contains(&wrapper)
+            {
+                targets.push(wrapper);
+            }
+        }
+        for wrapper in targets {
+            let dependents = if cascade {
+                self.dependents(Object::ForeignDataWrapper(wrapper))
+            } else {
+                smallvec![]
+            };
+            self.drop_foreign_data_wrapper(wrapper);
+            for dependent in dependents {
+                if let Object::Index(index) = dependent {
+                    self.drop_index_and_constraints(index);
                 } else {
-                    smallvec![]
-                };
-                self.drop_foreign_data_wrapper(wrapper);
-                for dependent in dependents {
-                    if let Object::Index(index) = dependent {
-                        self.drop_index_and_constraints(index);
-                    } else {
-                        self.drop_object(dependent);
-                    }
+                    self.drop_object(dependent);
                 }
             }
         }
@@ -7835,23 +7848,25 @@ impl Lowerer {
             drop_server.drop_behavior(),
             Some(ast::DropBehavior::Cascade(_))
         );
+        let mut targets: SmallVec<[(ast::ServerRef, ServerId); 4]> = smallvec![];
         for server_ref in drop_server.server_refs() {
             if let Some(server) = self.lower_server_ref(&server_ref, if_missing) {
-                if cascade {
-                    self.drop_object(Object::Server(server));
-                } else if self.dependents(Object::Server(server)).is_empty() {
-                    self.drop_server(server);
-                } else {
-                    let error = SemaError::DependentObjects {
-                        object: ObjectKind::Server,
-                        name: self.index.servers[server].name,
-                        cascade: self.cascade_edit(
-                            server_ref.syntax(),
-                            drop_server.drop_behavior().as_ref(),
-                        ),
-                    };
-                    self.push_error(server_ref.syntax(), error);
-                }
+                push_drop_target(&mut targets, server_ref, server);
+            }
+        }
+        for (server_ref, server) in targets {
+            if cascade {
+                self.drop_object(Object::Server(server));
+            } else if self.dependents(Object::Server(server)).is_empty() {
+                self.drop_server(server);
+            } else {
+                let error = SemaError::DependentObjects {
+                    object: ObjectKind::Server,
+                    name: self.index.servers[server].name,
+                    cascade: self
+                        .cascade_edit(server_ref.syntax(), drop_server.drop_behavior().as_ref()),
+                };
+                self.push_error(server_ref.syntax(), error);
             }
         }
     }
@@ -8980,13 +8995,19 @@ impl Lowerer {
 
     fn lower_drop_statistics(&mut self, drop_statistics: &ast::DropStatistics) {
         let if_missing = IfMissing::from_if_exists(drop_statistics.if_exists().as_ref());
+        let mut targets: SmallVec<[StatisticsId; 4]> = smallvec![];
         for path in drop_statistics
             .statistics_refs()
             .filter_map(|statistics| statistics.path_ref())
         {
-            if let Some(statistics) = self.lower_statistics_ref(&path, if_missing) {
-                self.drop_statistics(statistics);
+            if let Some(statistics) = self.lower_statistics_ref(&path, if_missing)
+                && !targets.contains(&statistics)
+            {
+                targets.push(statistics);
             }
+        }
+        for statistics in targets {
+            self.drop_statistics(statistics);
         }
     }
 
@@ -10121,10 +10142,16 @@ impl Lowerer {
 
     fn lower_drop_publication(&mut self, drop_publication: &ast::DropPublication) {
         let if_missing = IfMissing::from_if_exists(drop_publication.if_exists().as_ref());
+        let mut targets: SmallVec<[PublicationId; 4]> = smallvec![];
         for publication_ref in drop_publication.publication_refs() {
-            if let Some(publication) = self.lower_publication_ref(&publication_ref, if_missing) {
-                self.drop_publication(publication);
+            if let Some(publication) = self.lower_publication_ref(&publication_ref, if_missing)
+                && !targets.contains(&publication)
+            {
+                targets.push(publication);
             }
+        }
+        for publication in targets {
+            self.drop_publication(publication);
         }
     }
 
@@ -11891,10 +11918,16 @@ impl Lowerer {
 
     fn lower_drop_language(&mut self, drop_language: &ast::DropLanguage) {
         let if_missing = IfMissing::from_if_exists(drop_language.if_exists().as_ref());
+        let mut targets: SmallVec<[LanguageId; 4]> = smallvec![];
         for language_ref in drop_language.language_refs() {
-            if let Some(language) = self.lower_language_ref(&language_ref, if_missing) {
-                self.drop_language(language);
+            if let Some(language) = self.lower_language_ref(&language_ref, if_missing)
+                && !targets.contains(&language)
+            {
+                targets.push(language);
             }
+        }
+        for language in targets {
+            self.drop_language(language);
         }
     }
 
@@ -12131,12 +12164,17 @@ impl Lowerer {
 
     fn lower_drop_event_trigger(&mut self, drop_event_trigger: &ast::DropEventTrigger) {
         let if_missing = IfMissing::from_if_exists(drop_event_trigger.if_exists().as_ref());
+        let mut targets: SmallVec<[EventTriggerId; 4]> = smallvec![];
         for event_trigger_ref in drop_event_trigger.event_trigger_refs() {
             if let Some(event_trigger) =
                 self.lower_event_trigger_ref(&event_trigger_ref, if_missing)
+                && !targets.contains(&event_trigger)
             {
-                self.drop_event_trigger(event_trigger);
+                targets.push(event_trigger);
             }
+        }
+        for event_trigger in targets {
+            self.drop_event_trigger(event_trigger);
         }
     }
 
@@ -12291,10 +12329,13 @@ impl Lowerer {
             drop_schema.drop_behavior(),
             Some(ast::DropBehavior::Cascade(_))
         );
+        let mut targets: SmallVec<[(ast::SchemaRef, SchemaId); 4]> = smallvec![];
         for schema_ref in drop_schema.schema_refs() {
-            let Some(schema) = self.lower_schema_ref_id(&schema_ref, if_missing) else {
-                continue;
-            };
+            if let Some(schema) = self.lower_schema_ref_id(&schema_ref, if_missing) {
+                push_drop_target(&mut targets, schema_ref, schema);
+            }
+        }
+        for (schema_ref, schema) in targets {
             let name = self.index.schemas[schema].name;
             if name == self.known.pg_catalog {
                 self.push_error(
@@ -13084,19 +13125,23 @@ impl Lowerer {
         let if_missing = IfMissing::from_if_exists(drop_extension.if_exists().as_ref());
         let drop_behavior = drop_extension.drop_behavior();
         let cascade = matches!(drop_behavior, Some(ast::DropBehavior::Cascade(_)));
+        let mut targets: SmallVec<[(ast::ExtensionRef, ExtensionId); 4]> = smallvec![];
         for extension in drop_extension.extension_refs() {
             if let Some(id) = self.lower_extension_ref(&extension, if_missing) {
-                if !cascade && self.extension_used_outside(id) {
-                    let error = SemaError::DependentObjects {
-                        object: ObjectKind::Extension,
-                        name: self.index.extensions[id].name,
-                        cascade: self.cascade_edit(extension.syntax(), drop_behavior.as_ref()),
-                    };
-                    self.push_error(extension.syntax(), error);
-                    continue;
-                }
-                self.drop_extension_with_dependents(id);
+                push_drop_target(&mut targets, extension, id);
             }
+        }
+        for (extension, id) in targets {
+            if !cascade && self.extension_used_outside(id) {
+                let error = SemaError::DependentObjects {
+                    object: ObjectKind::Extension,
+                    name: self.index.extensions[id].name,
+                    cascade: self.cascade_edit(extension.syntax(), drop_behavior.as_ref()),
+                };
+                self.push_error(extension.syntax(), error);
+                continue;
+            }
+            self.drop_extension_with_dependents(id);
         }
     }
 
@@ -13282,6 +13327,7 @@ impl Lowerer {
             drop_operator.drop_behavior(),
             Some(ast::DropBehavior::Cascade(_))
         );
+        let mut targets: SmallVec<[(ast::Op, OperatorId); 4]> = smallvec![];
         for op_sig in drop_operator
             .op_sig_list()
             .iter()
@@ -13297,6 +13343,9 @@ impl Lowerer {
             if left == Operand::Unknown || right == Operand::Unknown {
                 continue;
             }
+            push_drop_target(&mut targets, op, id);
+        }
+        for (op, id) in targets {
             let dependents = self.dependents(Object::Operator(id));
             if cascade {
                 self.drop_operator_with_dependents(id);
@@ -14041,6 +14090,7 @@ impl Lowerer {
         let single_sig = sigs
             .as_ref()
             .is_some_and(|list| list.function_sigs().nth(1).is_none());
+        let mut targets: SmallVec<[(ast::PathRef, FunctionId); 4]> = smallvec![];
         for sig in sigs.iter().flat_map(|list| list.function_sigs()) {
             if let Some(path) = sig.function_name_ref().and_then(|name| name.path_ref()) {
                 let param_list = sig.param_list();
@@ -14050,71 +14100,82 @@ impl Lowerer {
                         .filter(|_| single_sig && param_list.is_some())
                         .map(|token| self.token_range(&token)),
                 };
-                self.drop_routine_sig(
+                if let Some(function) = self.lower_routine_sig_for(
                     &path,
                     param_list,
                     RoutineKind::Function,
                     if_missing,
-                    drop_function.drop_behavior().as_ref(),
                     Some(drop),
-                );
+                ) {
+                    push_drop_target(&mut targets, path, function);
+                }
             }
         }
+        self.drop_routines(&targets, drop_function.drop_behavior().as_ref());
     }
 
     fn lower_drop_procedure(&mut self, drop_procedure: &ast::DropProcedure) {
         let if_missing = IfMissing::from_if_exists(drop_procedure.if_exists().as_ref());
+        let mut targets: SmallVec<[(ast::PathRef, FunctionId); 4]> = smallvec![];
         for sig in drop_procedure
             .procedure_sig_list()
             .iter()
             .flat_map(|list| list.procedure_sigs())
         {
-            if let Some(path) = sig.procedure_name_ref().and_then(|name| name.path_ref()) {
-                self.drop_routine_sig(
+            if let Some(path) = sig.procedure_name_ref().and_then(|name| name.path_ref())
+                && let Some(function) = self.lower_routine_sig_for(
                     &path,
                     sig.param_list(),
                     RoutineKind::Procedure,
                     if_missing,
-                    drop_procedure.drop_behavior().as_ref(),
                     None,
-                );
+                )
+            {
+                push_drop_target(&mut targets, path, function);
             }
         }
+        self.drop_routines(&targets, drop_procedure.drop_behavior().as_ref());
     }
 
     fn lower_drop_routine(&mut self, drop_routine: &ast::DropRoutine) {
         let if_missing = IfMissing::from_if_exists(drop_routine.if_exists().as_ref());
+        let mut targets: SmallVec<[(ast::PathRef, FunctionId); 4]> = smallvec![];
         for sig in drop_routine
             .routine_sig_list()
             .iter()
             .flat_map(|list| list.routine_sigs())
         {
-            if let Some(path) = sig.routine_name_ref().and_then(|name| name.path_ref()) {
-                self.drop_routine_sig(
+            if let Some(path) = sig.routine_name_ref().and_then(|name| name.path_ref())
+                && let Some(function) = self.lower_routine_sig_for(
                     &path,
                     sig.param_list(),
                     RoutineKind::Routine,
                     if_missing,
-                    drop_routine.drop_behavior().as_ref(),
                     None,
-                );
+                )
+            {
+                push_drop_target(&mut targets, path, function);
             }
+        }
+        self.drop_routines(&targets, drop_routine.drop_behavior().as_ref());
+    }
+
+    fn drop_routines(
+        &mut self,
+        targets: &[(ast::PathRef, FunctionId)],
+        drop_behavior: Option<&ast::DropBehavior>,
+    ) {
+        for (path, function) in targets {
+            self.drop_routine(path, *function, drop_behavior);
         }
     }
 
-    fn drop_routine_sig(
+    fn drop_routine(
         &mut self,
         path: &ast::PathRef,
-        param_list: Option<ast::ParamList>,
-        kind: RoutineKind,
-        if_missing: IfMissing,
+        function: FunctionId,
         drop_behavior: Option<&ast::DropBehavior>,
-        drop: Option<DropRoutine>,
     ) {
-        let Some(function) = self.lower_routine_sig_for(path, param_list, kind, if_missing, drop)
-        else {
-            return;
-        };
         if self.report_extension_member_drop(
             Object::Function(function),
             ObjectKind::Function,
@@ -43368,5 +43429,11 @@ fn int_type_max(ty: IntType) -> i64 {
         IntType::Int2 => i64::from(i16::MAX),
         IntType::Int4 => i64::from(i32::MAX),
         IntType::Int8 => i64::MAX,
+    }
+}
+
+fn push_drop_target<N, T: PartialEq>(targets: &mut SmallVec<[(N, T); 4]>, node: N, id: T) {
+    if !targets.iter().any(|(_, target)| *target == id) {
+        targets.push((node, id));
     }
 }

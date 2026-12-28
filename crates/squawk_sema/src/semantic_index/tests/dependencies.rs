@@ -2583,3 +2583,85 @@ alter table u drop constraint u_a_not_null;
        ╰╴                              ━━━━━━━━━━━━
     ");
 }
+
+#[test]
+fn drop_repeated_name() {
+    assert_snapshot!(check("
+create function f() returns int
+  language sql
+  as 'select 1';
+drop function f(), f();
+
+create procedure p()
+  language sql
+  as 'select 1';
+drop procedure p(), p();
+
+create function r() returns int
+  language sql
+  as 'select 1';
+drop routine r(), r();
+
+create aggregate ag(int) (
+  sfunc = int4pl,
+  stype = int
+);
+drop aggregate ag(int), ag(int);
+
+create function opf(int, int) returns bool
+  language sql
+  as 'select true';
+create operator === (
+  function = opf,
+  leftarg = int,
+  rightarg = int
+);
+drop operator === (int, int), === (int, int);
+
+create schema s;
+drop schema s, s;
+
+create extension citext;
+drop extension citext, citext;
+
+create publication pb;
+drop publication pb, pb;
+
+create foreign data wrapper w;
+drop foreign data wrapper w, w;
+
+create table t (
+  a int,
+  b int
+);
+create statistics st on a, b from t;
+drop statistics st, st;
+
+create access method am
+  type table
+  handler heap_tableam_handler;
+drop access method am, am;
+
+create foreign data wrapper w2;
+create server sv foreign data wrapper w2;
+drop server sv, sv;
+
+create function ef() returns event_trigger
+  language plpgsql
+  as 'begin end';
+create event trigger et on ddl_command_start execute function ef();
+drop event trigger et, et;
+
+select f();
+"), @"
+    error: cannot find function `f()`
+       ╭▸ 
+    67 │ select f();
+       │        ━
+       ╰╴
+    help: a function with a similar name exists
+       ╭╴
+    67 │ select ef();
+       ╰╴       +
+    ");
+}
