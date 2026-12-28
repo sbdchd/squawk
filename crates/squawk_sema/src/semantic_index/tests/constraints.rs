@@ -1602,3 +1602,24 @@ create table q (like p including constraints);
       ╰╴                ━━━━━━━━━━━━━━━━━━━━
     ");
 }
+
+#[test]
+fn using_index_in_create_table() {
+    assert_snapshot!(check("
+create table t (a int, constraint u unique using index i);
+create table t2 (a int, primary key using index i);
+"), @"
+    error: cannot use an existing index in `create table`
+      ╭▸ 
+    2 │ create table t (a int, constraint u unique using index i);
+      │                                            ━━━━━━━━━━━━━
+      │
+      ╰ help: add the constraint with `alter table` after creating the table
+    error: cannot use an existing index in `create table`
+      ╭▸ 
+    3 │ create table t2 (a int, primary key using index i);
+      │                                     ━━━━━━━━━━━━━
+      │
+      ╰ help: add the constraint with `alter table` after creating the table
+    ");
+}

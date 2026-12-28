@@ -582,6 +582,7 @@ pub(crate) enum SemaError {
     SerialArray {
         name: Name,
     },
+    UsingIndexInCreateTable,
     SchemaElementInOtherSchema {
         schema: Name,
         other: Name,
@@ -3159,6 +3160,7 @@ impl SemaError {
             | SemaError::TruncateOnlyPartitioned { .. }
             | SemaError::CannotOpenIndex { .. }
             | SemaError::NotAnIndex { .. }
+            | SemaError::UsingIndexInCreateTable
             | SemaError::CannotCreateIndex { .. } => DiagnosticKind::WrongRelationKind,
             SemaError::NotIdentityColumn { .. } => DiagnosticKind::NotIdentityColumn,
             SemaError::IdentityColumnDefault { .. } | SemaError::GeneratedColumnDefault { .. } => {
@@ -3923,6 +3925,9 @@ impl SemaError {
                 Some("use a language with an inline handler, like `plpgsql`")
             }
             SemaError::WholeRowConflictTarget => Some("list the columns of a unique index instead"),
+            SemaError::UsingIndexInCreateTable => {
+                Some("add the constraint with `alter table` after creating the table")
+            }
             SemaError::MissingConflictTarget { key: None, .. } => {
                 Some("specify a conflict target, like `on conflict (column_name)`")
             }
@@ -5331,6 +5336,9 @@ impl fmt::Display for ErrorMessage<'_> {
                 "cannot use system column `{}` in a `merge` `when` condition",
                 n(column)
             ),
+            SemaError::UsingIndexInCreateTable => {
+                f.write_str("cannot use an existing index in `create table`")
+            }
             SemaError::SchemaElementInOtherSchema { schema, other } => write!(
                 f,
                 "cannot create an object in schema `{}` inside `create schema {}`",

@@ -969,6 +969,12 @@ enum ConstraintPass {
     ForeignKey,
 }
 
+#[derive(Clone, Copy, PartialEq, Eq)]
+enum ConstraintContext {
+    CreateTable,
+    AlterTable,
+}
+
 struct ReservedConstraintName {
     name: Name,
     pass: ConstraintPass,
@@ -12298,7 +12304,14 @@ impl Lowerer {
                     QueryKind::Constraint,
                     Some(table),
                     constraint.syntax(),
-                    |this| this.lower_constraint(Some(table), column, &constraint),
+                    |this| {
+                        this.lower_constraint(
+                            Some(table),
+                            column,
+                            &constraint,
+                            ConstraintContext::CreateTable,
+                        );
+                    },
                 );
             }
         });
@@ -15073,7 +15086,12 @@ impl Lowerer {
             });
             return;
         }
-        self.lower_constraint(Some(table), column, &constraint);
+        self.lower_constraint(
+            Some(table),
+            column,
+            &constraint,
+            ConstraintContext::CreateTable,
+        );
     }
 
     fn reserve_constraint_names(&mut self, args: &ast::TableArgList) {
@@ -26091,7 +26109,7 @@ impl Lowerer {
                 && let Some(constraint) = add_constraint.constraint()
             {
                 self.with_table_scope(QueryKind::Constraint, table, node, |this| {
-                    this.lower_constraint(table, None, &constraint);
+                    this.lower_constraint(table, None, &constraint, ConstraintContext::AlterTable);
                 });
             }
             if let ast::AlterTableAction::AlterColumn(alter_column) = &action
@@ -26624,7 +26642,7 @@ impl Lowerer {
         }
         self.with_table_scope(QueryKind::Constraint, table, node, |this| {
             for constraint in add_column.constraints() {
-                this.lower_constraint(table, name, &constraint);
+                this.lower_constraint(table, name, &constraint, ConstraintContext::AlterTable);
             }
         });
     }
@@ -29857,6 +29875,7 @@ impl Lowerer {
         table: Option<TableId>,
         column: Option<Name>,
         constraint: &ast::Constraint,
+        context: ConstraintContext,
     ) {
         match constraint {
             ast::Constraint::CheckConstraint(check) => {
@@ -29879,13 +29898,13 @@ impl Lowerer {
             }
             ast::Constraint::NullConstraint(_) => {}
             ast::Constraint::PrimaryKeyConstraint(primary_key) => {
-                self.lower_primary_key_constraint(table, column, primary_key);
+                self.lower_primary_key_constraint(table, column, primary_key, context);
             }
             ast::Constraint::ReferencesConstraint(references) => {
                 self.lower_references_constraint(table, column, references);
             }
             ast::Constraint::UniqueConstraint(unique) => {
-                self.lower_unique_constraint(table, column, unique);
+                self.lower_unique_constraint(table, column, unique, context);
             }
         }
     }
@@ -30060,12 +30079,13 @@ impl Lowerer {
         table: Option<TableId>,
         column: Option<Name>,
         primary_key: &ast::PrimaryKeyConstraint,
+        context: ConstraintContext,
     ) {
         let IndexColumns { columns, key_len } =
             self.lower_index_parameters(table, column, primary_key.index_parameters());
         let index = primary_key
             .using_index()
-            .and_then(|using| self.lower_using_index(table, &using));
+            .and_then(|using| self.lower_using_index(table, &using, context));
         let Some(table) = table else {
             return;
         };
@@ -30157,12 +30177,13 @@ impl Lowerer {
         table: Option<TableId>,
         column: Option<Name>,
         unique: &ast::UniqueConstraint,
+        context: ConstraintContext,
     ) {
         let IndexColumns { columns, key_len } =
             self.lower_index_parameters(table, column, unique.index_parameters());
         let index = unique
             .using_index()
-            .and_then(|using| self.lower_using_index(table, &using));
+            .and_then(|using| self.lower_using_index(table, &using, context));
         let Some(table) = table else {
             return;
         };
@@ -33016,8 +33037,21 @@ impl Lowerer {
         &mut self,
         table: Option<TableId>,
         using: &ast::UsingIndexName,
+        context: ConstraintContext,
     ) -> Option<IndexId> {
         let path = using.index_ref()?.path_ref()?;
+        if context == ConstraintContext::CreateTable {
+            let segment = path.segment()?;
+            let name = self.intern(&segment.text());
+            self.add_ref(
+                name,
+                ReferenceKind::Index,
+                segment.syntax(),
+                Resolution::Unknown,
+            );
+            self.push_error(using.syntax(), SemaError::UsingIndexInCreateTable);
+            return None;
+        }
         let Some(table) = table else {
             return self.lower_index_ref(&path, IfMissing::Error);
         };
