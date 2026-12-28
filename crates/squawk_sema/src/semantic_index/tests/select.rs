@@ -1982,3 +1982,24 @@ select 1 offset 0 limit 1;
       ╰╴               ━━━━━━
     ");
 }
+
+#[test]
+fn ambiguous_table_reference() {
+    assert_snapshot!(check("
+create schema s;
+create table t (a int);
+create table s.t (a int);
+
+select t.a from public.t, s.t;
+
+select t.a from public.t, s.t x;
+select s.t.a from public.t, s.t;
+"), @"
+    error: table reference `t` is ambiguous
+      ╭▸ 
+    6 │ select t.a from public.t, s.t;
+      │        ━
+      │
+      ╰ help: give the tables distinct aliases
+    ");
+}

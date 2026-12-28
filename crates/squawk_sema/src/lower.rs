@@ -40729,6 +40729,9 @@ impl Lowerer {
             Some(schema) => self.resolve_schema_source(schema, name),
             None => self.resolve_source(name),
         };
+        if schema.is_none() && self.source_name_is_ambiguous(name) {
+            self.push_error(qualifier.syntax(), SemaError::AmbiguousTableReference { name });
+        }
         let resolution = source.map_or(Resolution::Unresolved, Resolution::Source);
         self.add_ref_from(name, qualifier.syntax(), resolution, ref_source);
         source
@@ -40942,6 +40945,23 @@ impl Lowerer {
             self.visible_sources(scope)
                 .find(|id| self.index.sources[*id].name == Some(name))
         })
+    }
+
+    fn source_name_is_ambiguous(&self, name: Name) -> bool {
+        for scope in self.scopes.iter().rev() {
+            let mut tables = self
+                .visible_sources(scope)
+                .filter(|id| self.index.sources[*id].name == Some(name))
+                .map(|id| self.index.sources[id].kind);
+            let Some(first) = tables.next() else {
+                continue;
+            };
+            let SourceKind::Table(first) = first else {
+                return false;
+            };
+            return tables.any(|kind| matches!(kind, SourceKind::Table(table) if table != first));
+        }
+        false
     }
 
     fn resolve_column(&self, name: Name) -> Resolution {

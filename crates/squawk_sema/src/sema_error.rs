@@ -1505,6 +1505,9 @@ pub(crate) enum SemaError {
     DuplicateUsingColumn {
         name: Name,
     },
+    AmbiguousTableReference {
+        name: Name,
+    },
     ConflictingNullability {
         column: Name,
         table: Name,
@@ -3375,6 +3378,7 @@ impl SemaError {
             SemaError::NegativeLimit { .. } => DiagnosticKind::ValueOutOfRange,
             SemaError::CteWithoutReturning { .. } => DiagnosticKind::MissingReturning,
             SemaError::DuplicateUsingColumn { .. } => DiagnosticKind::DuplicateColumn,
+            SemaError::AmbiguousTableReference { .. } => DiagnosticKind::AmbiguousColumn,
             SemaError::ConflictingNullability { .. } => DiagnosticKind::ConflictingNullability,
         }
     }
@@ -3908,6 +3912,7 @@ impl SemaError {
 
     pub(crate) fn help(&self, errors: &Errors) -> Option<&'static str> {
         match *self {
+            SemaError::AmbiguousTableReference { .. } => Some("give the tables distinct aliases"),
             SemaError::CteWithoutReturning { .. } => Some("add a `returning` clause to the `with` query"),
             SemaError::NestedDataModifyingCte => Some("move this `with` query to the outermost statement"),
             SemaError::UnreachableMergeClause => Some(
@@ -7253,6 +7258,7 @@ impl fmt::Display for ErrorMessage<'_> {
             SemaError::NegativeLimit { context } => write!(f, "{} must not be negative", context.label()),
             SemaError::CteWithoutReturning { name } => write!(f, "`with` query `{}` does not have a `returning` clause", n(name)),
             SemaError::DuplicateUsingColumn { name } => write!(f, "column `{}` appears more than once in `using`", n(name)),
+            SemaError::AmbiguousTableReference { name } => write!(f, "table reference `{}` is ambiguous", n(name)),
             SemaError::ConflictingNullability { column, table } => write!(
                 f,
                 "conflicting `null`/`not null` declarations for column `{}.{}`",
