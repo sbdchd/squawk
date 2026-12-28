@@ -3684,6 +3684,13 @@ impl Lowerer {
                 }
                 ast::SequenceOption::OptionIncrement(option) => {
                     if let Some(constant) = ConstantOption::new(option.expr()) {
+                        if constant.value == 0 {
+                            self.push_error(
+                                constant.expr.syntax(),
+                                SemaError::SequenceZeroIncrement,
+                            );
+                            return;
+                        }
                         increment = constant.value;
                     }
                 }

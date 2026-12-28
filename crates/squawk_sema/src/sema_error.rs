@@ -1569,6 +1569,7 @@ pub(crate) enum SemaError {
         bound: i64,
         above: bool,
     },
+    SequenceZeroIncrement,
     ConflictingNullability {
         column: Name,
         table: Name,
@@ -3461,6 +3462,7 @@ impl SemaError {
             SemaError::SequenceMinAboveMax { .. } => DiagnosticKind::InvalidArgument,
             SemaError::SequenceValueOutOfTypeRange { .. } => DiagnosticKind::ValueOutOfRange,
             SemaError::SequenceStartOutOfRange { .. } => DiagnosticKind::ValueOutOfRange,
+            SemaError::SequenceZeroIncrement => DiagnosticKind::InvalidArgument,
             SemaError::ConflictingNullability { .. } => DiagnosticKind::ConflictingNullability,
         }
     }
@@ -7386,6 +7388,7 @@ impl fmt::Display for ErrorMessage<'_> {
             } else {
                 write!(f, "`start` value ({start}) cannot be less than `minvalue` ({bound})")
             },
+            SemaError::SequenceZeroIncrement => f.write_str("`increment` must not be zero"),
             SemaError::ConflictingNullability { column, table } => write!(
                 f,
                 "conflicting `null`/`not null` declarations for column `{}.{}`",
