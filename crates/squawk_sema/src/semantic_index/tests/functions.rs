@@ -2656,3 +2656,32 @@ create procedure p3() language sql security definer set search_path = public as 
       ╰╴                                             ━━━━━━━
     ");
 }
+
+#[test]
+fn function_estimates() {
+    assert_snapshot!(check("
+create function f1() returns int language sql rows 10 as $$ select 1 $$;
+create function f2() returns int language sql cost -1 as $$ select 1 $$;
+create function f3() returns int language sql parallel bogus as $$ select 1 $$;
+create function f4() returns setof int language sql rows -5 as $$ select 1 $$;
+
+create function f5() returns table (a int) language sql rows 10 cost 5 parallel safe as $$ select 1 $$;
+"), @"
+    error: `rows` is not applicable when the function does not return a set
+      ╭▸ 
+    2 │ create function f1() returns int language sql rows 10 as $$ select 1 $$;
+      ╰╴                                              ━━━━━━━
+    error: `cost` must be positive
+      ╭▸ 
+    3 │ create function f2() returns int language sql cost -1 as $$ select 1 $$;
+      ╰╴                                                   ━━
+    error: `parallel` must be `safe`, `restricted`, or `unsafe`
+      ╭▸ 
+    4 │ create function f3() returns int language sql parallel bogus as $$ select 1 $$;
+      ╰╴                                              ━━━━━━━━━━━━━━
+    error: `rows` must be positive
+      ╭▸ 
+    5 │ create function f4() returns setof int language sql rows -5 as $$ select 1 $$;
+      ╰╴                                                         ━━
+    ");
+}

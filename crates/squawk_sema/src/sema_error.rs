@@ -1550,6 +1550,11 @@ pub(crate) enum SemaError {
     ProcedureAttribute {
         attribute: RoutineAttribute,
     },
+    RowsWithoutSet,
+    NonPositiveFunctionEstimate {
+        option: FunctionEstimate,
+    },
+    InvalidParallelOption,
     ConflictingNullability {
         column: Name,
         table: Name,
@@ -3436,6 +3441,9 @@ impl SemaError {
             SemaError::ParamAfterDefault { .. } => DiagnosticKind::InvalidFunctionDefinition,
             SemaError::OutParamDefault => DiagnosticKind::InvalidFunctionDefinition,
             SemaError::ProcedureAttribute => DiagnosticKind::InvalidFunctionDefinition,
+            SemaError::RowsWithoutSet => DiagnosticKind::InvalidFunctionDefinition,
+            SemaError::NonPositiveFunctionEstimate { .. } => DiagnosticKind::InvalidFunctionDefinition,
+            SemaError::InvalidParallelOption => DiagnosticKind::InvalidFunctionDefinition,
             SemaError::ConflictingNullability { .. } => DiagnosticKind::ConflictingNullability,
         }
     }
@@ -7351,6 +7359,9 @@ impl fmt::Display for ErrorMessage<'_> {
             },
             SemaError::OutParamDefault => f.write_str("only input parameters can have default values"),
             SemaError::ProcedureAttribute => f.write_str("procedures do not support this attribute"),
+            SemaError::RowsWithoutSet => f.write_str("`rows` is not applicable when the function does not return a set"),
+            SemaError::NonPositiveFunctionEstimate { option } => write!(f, "`{option}` must be positive"),
+            SemaError::InvalidParallelOption => f.write_str("`parallel` must be `safe`, `restricted`, or `unsafe`"),
             SemaError::ConflictingNullability { column, table } => write!(
                 f,
                 "conflicting `null`/`not null` declarations for column `{}.{}`",
@@ -7620,6 +7631,21 @@ impl fmt::Display for RoutineAttribute {
             RoutineAttribute::Stable => "stable",
             RoutineAttribute::Volatile => "volatile",
             RoutineAttribute::Window => "window",
+        })
+    }
+}
+
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub(crate) enum FunctionEstimate {
+    Rows,
+    Cost,
+}
+
+impl fmt::Display for FunctionEstimate {
+    fn fmt(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {
+        f.write_str(match self {
+            FunctionEstimate::Rows => "rows",
+            FunctionEstimate::Cost => "cost",
         })
     }
 }

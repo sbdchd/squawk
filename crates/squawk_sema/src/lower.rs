@@ -93,19 +93,19 @@ use crate::{
         Comparison, CompoundOp, ConflictAction, ConflictRuleEvent, ConflictTargetKey,
         DefaultChange, DirectArgs, DocumentTest, DomainConstraint, DropRelation, ErrorArg,
         ErrorArgs, ErrorCandidate, ErrorCandidates, ErrorParam, ErrorReturnType, ForeignKeyPair,
-        GeneratedKind, IncludedColumnProperty, IndexFeature, IndexOwner, InfiniteBound, LenError,
-        LenUnit, LockLocation, LockStrength, LockedSource, LockingConflict, LookupKind,
-        MAX_STATISTICS_COLUMNS, MaterializedViewAction, MismatchSource, MissingOpField,
-        MissingOpType, ModifiedType, NumericOverflow, ObjectKind, OpCallee, OpClause, OpNeed,
-        OpReplacement, OperandName, OrdinalityColumnDefListFix, OutsideSearchPath,
-        PartitionedPublicationOption, PolicyClause, PolicyCommand, PublishedAction, Quantifier,
-        ReadOnlyVolatility, RoutineAttribute, RowParens, SemaError, SetReturningConstruct,
-        SharedObjectType, Similar, SimilarColumn, SimilarType, SystemColumnUsage,
-        TransactionBlockStatement, TransactionModeAfterQuery, TransactionParameter,
-        TransactionStatement, TriggerFunctionKind, TruncateCascade, TsvectorTriggerColumn, TyName,
-        TypeDependentFailure, TypeDependentName, TypeModifierPart, TypeUserName, UniqueKind,
-        UnsupportedRuleKind, UserMappingState, ViewColumnRename, ViewNotUpdatable, WindowClause,
-        WriteStatement,
+        FunctionEstimate, GeneratedKind, IncludedColumnProperty, IndexFeature, IndexOwner,
+        InfiniteBound, LenError, LenUnit, LockLocation, LockStrength, LockedSource,
+        LockingConflict, LookupKind, MAX_STATISTICS_COLUMNS, MaterializedViewAction,
+        MismatchSource, MissingOpField, MissingOpType, ModifiedType, NumericOverflow, ObjectKind,
+        OpCallee, OpClause, OpNeed, OpReplacement, OperandName, OrdinalityColumnDefListFix,
+        OutsideSearchPath, PartitionedPublicationOption, PolicyClause, PolicyCommand,
+        PublishedAction, Quantifier, ReadOnlyVolatility, RoutineAttribute, RowParens, SemaError,
+        SetReturningConstruct, SharedObjectType, Similar, SimilarColumn, SimilarType,
+        SystemColumnUsage, TransactionBlockStatement, TransactionModeAfterQuery,
+        TransactionParameter, TransactionStatement, TriggerFunctionKind, TruncateCascade,
+        TsvectorTriggerColumn, TyName, TypeDependentFailure, TypeDependentName, TypeModifierPart,
+        TypeUserName, UniqueKind, UnsupportedRuleKind, UserMappingState, ViewColumnRename,
+        ViewNotUpdatable, WindowClause, WriteStatement,
     },
     semantic_index::{ColumnsVersion, IndexData, NameVersion, ObjectName, ObjectNameVersion},
 };
@@ -19696,6 +19696,14 @@ impl Lowerer {
         if let Some(param_list) = create_function.param_list() {
             self.check_param_defaults(&param_list, false);
         }
+        let returns_set = create_function.ret_type().is_some_and(|ret_type| {
+            ret_type.return_table_arg_list().is_some()
+                || matches!(
+                    ret_type.func_type(),
+                    Some(ast::FuncType::Type(ast::Type::SetofType(_)))
+                )
+        });
+        self.check_function_estimates(create_function.option_list(), returns_set);
         let params = self.alloc_params(create_function.param_list());
         let ret_ty = match create_function
             .ret_type()
@@ -42216,6 +42224,38 @@ impl Lowerer {
                 returns,
             },
         );
+    }
+
+    fn check_function_estimates(&mut self, options: Option<ast::FuncOptionList>, returns_set: bool) {
+        for option in options.into_iter().flat_map(|list| list.options()) {
+            if let ast::FuncOption::RowsFuncOption(rows) = &option {
+                if !returns_set {
+                    self.push_error(rows.syntax(), SemaError::RowsWithoutSet);
+                } else if let Some(expr) = rows.expr()
+                    && constant_number(&expr).is_some_and(|value| value <= 0.0)
+                {
+                    let error = SemaError::NonPositiveFunctionEstimate {
+                        option: FunctionEstimate::Rows,
+                    };
+                    self.push_error(expr.syntax(), error);
+                }
+            } else if let ast::FuncOption::CostFuncOption(cost) = &option
+                && let Some(expr) = cost.expr()
+                && constant_number(&expr).is_some_and(|value| value <= 0.0)
+            {
+                let error = SemaError::NonPositiveFunctionEstimate {
+                    option: FunctionEstimate::Cost,
+                };
+                self.push_error(expr.syntax(), error);
+            } else if let ast::FuncOption::ParallelFuncOption(parallel) = &option
+                && let Some(ident) = parallel.ident_token()
+                && !["safe", "restricted", "unsafe"]
+                    .iter()
+                    .any(|value| value.eq_ignore_ascii_case(ident.text()))
+            {
+                self.push_error(parallel.syntax(), SemaError::InvalidParallelOption);
+            }
+        }
     }
 
     fn check_param_defaults(&mut self, param_list: &ast::ParamList, procedure: bool) {
