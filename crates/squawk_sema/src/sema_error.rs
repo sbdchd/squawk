@@ -1442,6 +1442,9 @@ pub(crate) enum SemaError {
         clause: PolicyClause,
         command: PolicyCommand,
     },
+    GeneratedColumnForeignKeyAction {
+        column: Name,
+    },
     ConflictingNullability {
         column: Name,
         table: Name,
@@ -3263,6 +3266,7 @@ impl SemaError {
             SemaError::DuplicateKeyColumn { .. } => DiagnosticKind::DuplicateColumn,
             SemaError::SetActionColumnNotInKey { .. } => DiagnosticKind::InvalidForeignKey,
             SemaError::PolicyClauseNotAllowed { .. } => DiagnosticKind::InvalidArgument,
+            SemaError::GeneratedColumnForeignKeyAction { .. } => DiagnosticKind::InvalidForeignKey,
             SemaError::ConflictingNullability { .. } => DiagnosticKind::ConflictingNullability,
         }
     }
@@ -7034,6 +7038,11 @@ impl fmt::Display for ErrorMessage<'_> {
             SemaError::DuplicateKeyColumn { name, kind } => write!(f, "column `{}` appears more than once in {kind}", n(name)),
             SemaError::SetActionColumnNotInKey { name } => write!(f, "column `{}` is not part of the foreign key", n(name)),
             SemaError::PolicyClauseNotAllowed { clause, command } => write!(f, "`{clause}` is not allowed in policies for `{command}`"),
+            SemaError::GeneratedColumnForeignKeyAction { column } => write!(
+                f,
+                "referential action cannot change generated column `{}`",
+                n(column)
+            ),
             SemaError::ConflictingNullability { column, table } => write!(
                 f,
                 "conflicting `null`/`not null` declarations for column `{}.{}`",

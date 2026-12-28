@@ -1698,3 +1698,30 @@ create table t4 (a int, b int, foreign key (a) references p on delete set null (
       ╰ help: only columns of the foreign key can be set by a referential action
     ");
 }
+
+#[test]
+fn generated_column_foreign_key_action() {
+    assert_snapshot!(check("
+create table p (a int primary key);
+
+create table t1 (x int, a int generated always as (x) stored references p on delete set null);
+create table t2 (x int, a int generated always as (x) stored, foreign key (a) references p on update cascade);
+create table t3 (x int, a int generated always as (x) stored);
+alter table t3 add foreign key (a) references p on delete set default;
+
+create table t4 (x int, a int generated always as (x) stored, foreign key (a) references p on delete cascade on update restrict);
+"), @"
+    error: referential action cannot change generated column `a`
+      ╭▸ 
+    4 │ create table t1 (x int, a int generated always as (x) stored references p on delete set null);
+      ╰╴                                                                          ━━━━━━━━━━━━━━━━━━
+    error: referential action cannot change generated column `a`
+      ╭▸ 
+    5 │ create table t2 (x int, a int generated always as (x) stored, foreign key (a) references p on update cascade);
+      ╰╴                                                                                           ━━━━━━━━━━━━━━━━━
+    error: referential action cannot change generated column `a`
+      ╭▸ 
+    7 │ alter table t3 add foreign key (a) references p on delete set default;
+      ╰╴                                                ━━━━━━━━━━━━━━━━━━━━━
+    ");
+}

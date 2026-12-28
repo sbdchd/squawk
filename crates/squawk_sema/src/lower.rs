@@ -33099,10 +33099,28 @@ impl Lowerer {
         actions: ast::AstChildren<ast::ReferentialAction>,
     ) {
         for action in actions {
-            let ref_action = match action {
-                ast::ReferentialAction::OnDeleteAction(action) => action.ref_action(),
-                ast::ReferentialAction::OnUpdateAction(action) => action.ref_action(),
+            let (ref_action, on_update) = match &action {
+                ast::ReferentialAction::OnDeleteAction(action) => (action.ref_action(), false),
+                ast::ReferentialAction::OnUpdateAction(action) => (action.ref_action(), true),
             };
+            let changes_key = match &ref_action {
+                Some(ast::RefAction::SetNullColumns(_) | ast::RefAction::SetDefaultColumns(_)) => {
+                    true
+                }
+                Some(ast::RefAction::Cascade(_)) => on_update,
+                Some(ast::RefAction::NoAction(_) | ast::RefAction::Restrict(_)) | None => false,
+            };
+            if changes_key
+                && let Some(table) = table
+                && let Some(&column) = key
+                    .iter()
+                    .find(|&&column| self.generated_column_kind(table, column).is_some())
+            {
+                self.push_error(
+                    action.syntax(),
+                    SemaError::GeneratedColumnForeignKeyAction { column },
+                );
+            }
             let list = match ref_action {
                 Some(ast::RefAction::SetNullColumns(set_null)) => set_null.column_ref_list(),
                 Some(ast::RefAction::SetDefaultColumns(set_default)) => {
