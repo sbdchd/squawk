@@ -37683,6 +37683,9 @@ impl Lowerer {
         if let Some(target) = offset_target {
             self.check_unknown_literal_expr(target, &expr);
         }
+        if constant_number(&expr).is_some_and(|value| value < 0.0) {
+            self.push_error(expr.syntax(), SemaError::NegativeFrameOffset);
+        }
     }
 
     fn lower_special_fn(&mut self, call: &ast::CallExpr) -> Option<LoweredCall> {

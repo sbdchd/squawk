@@ -488,3 +488,22 @@ select sum(a) over (w range between 1 preceding and current row) from t window w
       ╰╴                                  ━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━
     ");
 }
+
+#[test]
+fn negative_frame_offset() {
+    assert_snapshot!(check("
+select sum(g) over (order by g rows between -1 preceding and current row) from generate_series(1, 2) g;
+select sum(g) over (order by g rows between current row and -2 following) from generate_series(1, 2) g;
+
+select sum(g) over (order by g rows between 0 preceding and 1 following) from generate_series(1, 2) g;
+"), @"
+    error: frame offset must not be negative
+      ╭▸ 
+    2 │ select sum(g) over (order by g rows between -1 preceding and current row) from generate_series(1, 2) g;
+      ╰╴                                            ━━
+    error: frame offset must not be negative
+      ╭▸ 
+    3 │ select sum(g) over (order by g rows between current row and -2 following) from generate_series(1, 2) g;
+      ╰╴                                                            ━━
+    ");
+}
