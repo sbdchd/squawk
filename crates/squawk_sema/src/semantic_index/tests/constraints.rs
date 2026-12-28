@@ -1623,3 +1623,29 @@ create table t2 (a int, primary key using index i);
       ╰ help: add the constraint with `alter table` after creating the table
     ");
 }
+
+#[test]
+fn foreign_key_column_count_mismatch() {
+    assert_snapshot!(check("
+create table p (a int, b int, primary key (a, b));
+create table q (a int primary key);
+
+create table t1 (a int, foreign key (a) references p (a, b));
+create table t2 (a int, foreign key (a) references p);
+create table t3 (a int, b int, foreign key (a, b) references q);
+create table t4 (a int, b int, foreign key (a, b) references p);
+"), @"
+    error: foreign key has 1 referencing column but 2 referenced columns
+      ╭▸ 
+    5 │ create table t1 (a int, foreign key (a) references p (a, b));
+      ╰╴                                                     ━━━━━━
+    error: foreign key has 1 referencing column but 2 referenced columns
+      ╭▸ 
+    6 │ create table t2 (a int, foreign key (a) references p);
+      ╰╴                                                   ━
+    error: foreign key has 2 referencing columns but 1 referenced column
+      ╭▸ 
+    7 │ create table t3 (a int, b int, foreign key (a, b) references q);
+      ╰╴                                                             ━
+    ");
+}

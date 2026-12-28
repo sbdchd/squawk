@@ -1427,6 +1427,10 @@ pub(crate) enum SemaError {
         expected: TyName,
         returns: Option<TextRange>,
     },
+    ForeignKeyColumnCount {
+        referencing: usize,
+        referenced: usize,
+    },
     ConflictingNullability {
         column: Name,
         table: Name,
@@ -3244,6 +3248,7 @@ impl SemaError {
             SemaError::TriggerReturnType { .. } | SemaError::OutParamResultType { .. } => {
                 DiagnosticKind::WrongReturnType
             }
+            SemaError::ForeignKeyColumnCount { .. } => DiagnosticKind::InvalidForeignKey,
             SemaError::ConflictingNullability { .. } => DiagnosticKind::ConflictingNullability,
         }
     }
@@ -7004,6 +7009,12 @@ impl fmt::Display for ErrorMessage<'_> {
                 "function `{}` must return `{}`",
                 n(name),
                 kind.return_type()
+            ),
+            SemaError::ForeignKeyColumnCount { referencing, referenced } => write!(
+                f,
+                "foreign key has {referencing} referencing {} but {referenced} referenced {}",
+                plural_columns(referencing),
+                plural_columns(referenced)
             ),
             SemaError::ConflictingNullability { column, table } => write!(
                 f,

@@ -31962,6 +31962,17 @@ impl Lowerer {
             .and_then(|path| self.lower_table_ref(&path, IfMissing::Error, TableLookup::Table));
         let to_columns = foreign_key.to_columns();
         let referenced_columns = self.lower_foreign_key_columns(referenced, to_columns.clone());
+        if let Some(list) = &to_columns
+            && columns.len() != referenced_columns.len()
+        {
+            self.push_error(
+                list.syntax(),
+                SemaError::ForeignKeyColumnCount {
+                    referencing: columns.len(),
+                    referenced: referenced_columns.len(),
+                },
+            );
+        }
         let Some(table) = table else {
             return;
         };
@@ -32221,6 +32232,16 @@ impl Lowerer {
                         let Some(key) = self.index.indexes.column_key(index) else {
                             return;
                         };
+                        if key.len() != referencing.columns.len() {
+                            self.push_error_ptr(
+                                ptr,
+                                SemaError::ForeignKeyColumnCount {
+                                    referencing: referencing.columns.len(),
+                                    referenced: key.len(),
+                                },
+                            );
+                            return;
+                        }
                         for column in key {
                             let column = self.index.indexes.key_name(column);
                             self.record_column_name_dep(
