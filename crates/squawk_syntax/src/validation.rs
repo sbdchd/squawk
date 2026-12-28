@@ -311,6 +311,7 @@ pub(crate) fn validate_with(
                 ast::CreateRole(it) => validate_new_role(it.role(), errors),
                 ast::CreateUser(it) => validate_new_role(it.role(), errors),
                 ast::RoleRef(it) => validate_role_ref_group(&it, errors),
+                ast::ObjectRole(it) => validate_object_role(&it, errors),
                 ast::RoleOptionList(it) => validate_role_option_list(&it, errors),
                 ast::RuleStmtList(it) => validate_rule_stmt_list(&it, errors),
                 ast::Select(it) => {
@@ -1171,6 +1172,23 @@ fn validate_relation_name_ref(name_ref: &ast::RelationNameRef, acc: &mut Vec<Syn
         return;
     }
     validate_reserved_first_token(name_ref.syntax(), acc);
+}
+
+fn validate_object_role(it: &ast::ObjectRole, acc: &mut Vec<SyntaxError>) {
+    let Some(value) = it.role_ref().and_then(|role_ref| role_ref.role_ref_value()) else {
+        return;
+    };
+    match value {
+        ast::RoleRefValue::RoleNameRef(_) => (),
+        ast::RoleRefValue::RoleRefCurrentRole(_)
+        | ast::RoleRefValue::RoleRefCurrentUser(_)
+        | ast::RoleRefValue::RoleRefSessionUser(_) => {
+            acc.push(
+                SyntaxError::new("expected role name", value.syntax().text_range())
+                    .with_help("special role specifiers are not allowed here"),
+            );
+        }
+    }
 }
 
 fn validate_role_ref_group(role_ref: &ast::RoleRef, acc: &mut Vec<SyntaxError>) {
