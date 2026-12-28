@@ -586,3 +586,19 @@ create trigger tr5 before insert on t for each row when (new.a is null) execute 
       ╰ help: use `for each row` to reference `old` or `new`
     ");
 }
+
+#[test]
+fn trigger_definitions() {
+    assert_snapshot!(check("
+create table t (a int);
+create view v as select a from t;
+create function f() returns trigger language plpgsql as $$ begin return new; end $$;
+
+create trigger tr1 before truncate on t for each row execute function f();
+"), @"
+    error: `truncate` triggers cannot be `for each row`
+      ╭▸ 
+    6 │ create trigger tr1 before truncate on t for each row execute function f();
+      ╰╴                                        ━━━━━━━━━━━━
+    ");
+}

@@ -103,10 +103,10 @@ use crate::{
         RowParens, SemaError, SequenceBound, SequenceIntType, SetReturningConstruct,
         SharedObjectType, Similar, SimilarColumn, SimilarType, SystemColumnUsage,
         TransactionBlockStatement, TransactionModeAfterQuery, TransactionParameter,
-        TransactionStatement, TransitionRelation, TriggerFunctionKind, TruncateCascade,
-        TsvectorTriggerColumn, TyName, TypeDependentFailure, TypeDependentName, TypeModifierPart,
-        TypeUserName, UniqueKind, UnsupportedRuleKind, UserMappingState, ViewColumnRename,
-        ViewKind, ViewNotUpdatable, WindowClause, WriteStatement,
+        TransactionStatement, TransitionRelation, TriggerDefinitionProblem, TriggerFunctionKind,
+        TruncateCascade, TsvectorTriggerColumn, TyName, TypeDependentFailure, TypeDependentName,
+        TypeModifierPart, TypeUserName, UniqueKind, UnsupportedRuleKind, UserMappingState,
+        ViewColumnRename, ViewKind, ViewNotUpdatable, WindowClause, WriteStatement,
     },
     semantic_index::{ColumnsVersion, IndexData, NameVersion, ObjectName, ObjectNameVersion},
 };
@@ -28324,7 +28324,22 @@ impl Lowerer {
         }
     }
 
+    fn check_trigger_definition(&mut self, create_trigger: &ast::CreateTrigger) {
+        let events = TriggerEvents::from_ast(create_trigger);
+        if events.truncate
+            && let Some(ast::TriggerLevel::ForEachRow(row)) = create_trigger.trigger_level()
+        {
+            self.push_error(
+                row.syntax(),
+                SemaError::TriggerDefinition {
+                    problem: TriggerDefinitionProblem::TruncateForEachRow,
+                },
+            );
+        }
+    }
+
     fn lower_create_trigger(&mut self, create_trigger: &ast::CreateTrigger) {
+        self.check_trigger_definition(create_trigger);
         if let Some(referencing) = create_trigger.referencing() {
             self.lower_referencing(&referencing);
         }

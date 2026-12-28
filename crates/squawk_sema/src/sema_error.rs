@@ -1607,6 +1607,9 @@ pub(crate) enum SemaError {
         relation: TransitionRelation,
     },
     StatementTriggerWhenColumns,
+    TriggerDefinition {
+        problem: TriggerDefinitionProblem,
+    },
     ConflictingNullability {
         column: Name,
         table: Name,
@@ -3529,6 +3532,7 @@ impl SemaError {
             SemaError::RuleReturning { .. } => DiagnosticKind::FeatureNotSupported,
             SemaError::TriggerWhenRelation { .. } => DiagnosticKind::InvalidColumnReference,
             SemaError::StatementTriggerWhenColumns => DiagnosticKind::InvalidColumnReference,
+            SemaError::TriggerDefinition { .. } => DiagnosticKind::InvalidFunctionDefinition,
             SemaError::ConflictingNullability { .. } => DiagnosticKind::ConflictingNullability,
         }
     }
@@ -7604,6 +7608,7 @@ impl fmt::Display for ErrorMessage<'_> {
             SemaError::StatementTriggerWhenColumns => {
                 f.write_str("statement trigger's `when` condition cannot reference column values")
             }
+            SemaError::TriggerDefinition { problem } => write!(f, "{problem}"),
             SemaError::ConflictingNullability { column, table } => write!(
                 f,
                 "conflicting `null`/`not null` declarations for column `{}.{}`",
@@ -7611,6 +7616,21 @@ impl fmt::Display for ErrorMessage<'_> {
                 n(column)
             ),
         }
+    }
+}
+
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub(crate) enum TriggerDefinitionProblem {
+    TruncateForEachRow,
+}
+
+impl fmt::Display for TriggerDefinitionProblem {
+    fn fmt(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {
+        f.write_str(match self {
+            TriggerDefinitionProblem::TruncateForEachRow => {
+                "`truncate` triggers cannot be `for each row`"
+            }
+        })
     }
 }
 
