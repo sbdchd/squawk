@@ -130,6 +130,7 @@ pub(crate) fn validate_with(
                     }
                 },
                 ast::CompositeFieldDef(it) => validate_composite_field_def(&it, errors),
+                ast::CycleColumnTo(it) => validate_cycle_column_to(&it, errors),
                 ast::ArrayBound(it) => validate_array_bound(&it, errors),
                 ast::CreateTrigger(it) => {
                     validate_create_trigger(&it, errors);
@@ -567,6 +568,40 @@ fn validate_create_view(it: &ast::CreateView, acc: &mut Vec<SyntaxError>) {
             "recursive views cannot have `with check option`",
             check_option.syntax().text_range(),
         ));
+    }
+}
+
+fn validate_cycle_column_to(it: &ast::CycleColumnTo, acc: &mut Vec<SyntaxError>) {
+    let default = it.default().and_then(|default| default.expr());
+    for expr in it.expr().into_iter().chain(default) {
+        let is_const = match &expr {
+            ast::Expr::Literal(_) => true,
+            ast::Expr::CastExpr(cast) => {
+                cast.colon_colon().is_none()
+                    && cast.cast_token().is_none()
+                    && cast.treat_token().is_none()
+            }
+            ast::Expr::ArrayExpr(_)
+            | ast::Expr::BetweenExpr(_)
+            | ast::Expr::BinExpr(_)
+            | ast::Expr::CallExpr(_)
+            | ast::Expr::CaseExpr(_)
+            | ast::Expr::Collate(_)
+            | ast::Expr::FieldExpr(_)
+            | ast::Expr::IndexExpr(_)
+            | ast::Expr::NameRef(_)
+            | ast::Expr::ParenExpr(_)
+            | ast::Expr::PostfixExpr(_)
+            | ast::Expr::PrefixExpr(_)
+            | ast::Expr::SliceExpr(_)
+            | ast::Expr::TupleExpr(_) => false,
+        };
+        if !is_const {
+            acc.push(SyntaxError::new(
+                "cycle mark values must be constants",
+                expr.syntax().text_range(),
+            ));
+        }
     }
 }
 

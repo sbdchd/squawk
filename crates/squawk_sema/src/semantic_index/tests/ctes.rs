@@ -189,7 +189,7 @@ select y from c;
 with recursive c as (
   select 1 as x union all select x + 1 from c where x < 3
 )
-cycle x set y to 1 default 0::bigint using p
+cycle x set y to 1 default bigint '0' using p
 select y + 1 from c;
 "), @"
     error: mismatched types in `cycle`
