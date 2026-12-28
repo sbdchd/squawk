@@ -3778,6 +3778,18 @@ impl Lowerer {
                 _ => {}
             }
         }
+        let serial_option = |name: &str| {
+            attributes
+                .attribute_options()
+                .find(|option| option.name().is_some_and(|option| option.text() == name))
+        };
+        match (serial_option("serialfunc"), serial_option("deserialfunc")) {
+            (Some(option), None) | (None, Some(option)) => {
+                self.push_error(option.syntax(), SemaError::AggregateSerialFuncPair);
+                return None;
+            }
+            (Some(_), Some(_)) | (None, None) => {}
+        }
         let inputs = aggregated.unwrap_or(direct);
         let internal = self.builtin_ty(BuiltinTy::Internal);
         let bytea = self.builtin_ty(BuiltinTy::Bytea);

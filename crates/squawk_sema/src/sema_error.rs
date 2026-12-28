@@ -583,6 +583,7 @@ pub(crate) enum SemaError {
         name: Name,
     },
     UsingIndexInCreateTable,
+    AggregateSerialFuncPair,
     SchemaElementInOtherSchema {
         schema: Name,
         other: Name,
@@ -3226,7 +3227,8 @@ impl SemaError {
             SemaError::TriggerFunctionArgs { .. }
             | SemaError::MissingReturnType
             | SemaError::MissingLanguage { .. }
-            | SemaError::InlineBodyLanguage => DiagnosticKind::InvalidFunctionDefinition,
+            | SemaError::InlineBodyLanguage
+            | SemaError::AggregateSerialFuncPair => DiagnosticKind::InvalidFunctionDefinition,
             SemaError::DoLanguage { .. }
             | SemaError::ReadOnlyFunctionWrite { .. }
             | SemaError::SqlFunctionTransaction { .. } => DiagnosticKind::FeatureNotSupported,
@@ -5338,6 +5340,9 @@ impl fmt::Display for ErrorMessage<'_> {
             ),
             SemaError::UsingIndexInCreateTable => {
                 f.write_str("cannot use an existing index in `create table`")
+            }
+            SemaError::AggregateSerialFuncPair => {
+                f.write_str("`serialfunc` and `deserialfunc` must be specified together")
             }
             SemaError::SchemaElementInOtherSchema { schema, other } => write!(
                 f,

@@ -1275,3 +1275,29 @@ create aggregate c("any") (
       ╰╴          ━━━━━━━━━━━
     "#);
 }
+
+#[test]
+fn serialfunc_without_deserialfunc() {
+    assert_snapshot!(check("
+create aggregate a(int) (
+  sfunc = int4pl,
+  stype = internal,
+  serialfunc = numeric_avg_serialize
+);
+
+create aggregate b(int) (
+  sfunc = int4pl,
+  stype = int,
+  deserialfunc = numeric_avg_deserialize
+);
+"), @"
+    error: `serialfunc` and `deserialfunc` must be specified together
+      ╭▸ 
+    5 │   serialfunc = numeric_avg_serialize
+      ╰╴  ━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━
+    error: `serialfunc` and `deserialfunc` must be specified together
+       ╭▸ 
+    11 │   deserialfunc = numeric_avg_deserialize
+       ╰╴  ━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━
+    ");
+}
