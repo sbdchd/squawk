@@ -1435,6 +1435,9 @@ pub(crate) enum SemaError {
         name: Name,
         kind: UniqueKind,
     },
+    SetActionColumnNotInKey {
+        name: Name,
+    },
     ConflictingNullability {
         column: Name,
         table: Name,
@@ -3254,6 +3257,7 @@ impl SemaError {
             }
             SemaError::ForeignKeyColumnCount { .. } => DiagnosticKind::InvalidForeignKey,
             SemaError::DuplicateKeyColumn { .. } => DiagnosticKind::DuplicateColumn,
+            SemaError::SetActionColumnNotInKey { .. } => DiagnosticKind::InvalidForeignKey,
             SemaError::ConflictingNullability { .. } => DiagnosticKind::ConflictingNullability,
         }
     }
@@ -3787,6 +3791,7 @@ impl SemaError {
 
     pub(crate) fn help(&self, errors: &Errors) -> Option<&'static str> {
         match *self {
+            SemaError::SetActionColumnNotInKey { .. } => Some("only columns of the foreign key can be set by a referential action"),
             SemaError::RepackColumnsWithoutAnalyze => {
                 Some("add `analyze` to the options, like `repack (analyze) t (a)`")
             }
@@ -7022,6 +7027,7 @@ impl fmt::Display for ErrorMessage<'_> {
                 plural_columns(referenced)
             ),
             SemaError::DuplicateKeyColumn { name, kind } => write!(f, "column `{}` appears more than once in {kind}", n(name)),
+            SemaError::SetActionColumnNotInKey { name } => write!(f, "column `{}` is not part of the foreign key", n(name)),
             SemaError::ConflictingNullability { column, table } => write!(
                 f,
                 "conflicting `null`/`not null` declarations for column `{}.{}`",

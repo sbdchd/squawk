@@ -1673,3 +1673,28 @@ alter table v add primary key (b, b);
       ╰╴                                  ━
     ");
 }
+
+#[test]
+fn set_action_column_not_in_key() {
+    assert_snapshot!(check("
+create table p (a int primary key);
+
+create table t1 (a int, b int, foreign key (a) references p on delete set null (b));
+create table t2 (a int references p on delete set default (a), b int);
+create table t3 (a int, b int references p on delete set null (a));
+create table t4 (a int, b int, foreign key (a) references p on delete set null (a));
+"), @"
+    error: column `b` is not part of the foreign key
+      ╭▸ 
+    4 │ create table t1 (a int, b int, foreign key (a) references p on delete set null (b));
+      │                                                                                 ━
+      │
+      ╰ help: only columns of the foreign key can be set by a referential action
+    error: column `a` is not part of the foreign key
+      ╭▸ 
+    6 │ create table t3 (a int, b int references p on delete set null (a));
+      │                                                                ━
+      │
+      ╰ help: only columns of the foreign key can be set by a referential action
+    ");
+}

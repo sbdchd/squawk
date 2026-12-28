@@ -31955,7 +31955,7 @@ impl Lowerer {
         foreign_key: &ast::ForeignKeyConstraint,
     ) {
         let columns = self.lower_foreign_key_columns(table, foreign_key.from_columns());
-        self.lower_referential_actions(table, foreign_key.referential_actions());
+        self.lower_referential_actions(table, &columns, foreign_key.referential_actions());
         let refs = self.index.references.next_idx();
         let table_name_ref = foreign_key.table_name_ref();
         let referenced = table_name_ref
@@ -32037,7 +32037,11 @@ impl Lowerer {
         column: Option<Name>,
         references: &ast::ReferencesConstraint,
     ) {
-        self.lower_referential_actions(table, references.referential_actions());
+        self.lower_referential_actions(
+            table,
+            column.as_slice(),
+            references.referential_actions(),
+        );
         let refs = self.index.references.next_idx();
         let table_name_ref = references.table();
         let referenced = table_name_ref
@@ -33055,6 +33059,7 @@ impl Lowerer {
     fn lower_referential_actions(
         &mut self,
         table: Option<TableId>,
+        key: &[Name],
         actions: ast::AstChildren<ast::ReferentialAction>,
     ) {
         for action in actions {
@@ -33075,7 +33080,13 @@ impl Lowerer {
                 | None => None,
             };
             for column_ref in list.into_iter().flat_map(|list| list.column_name_refs()) {
-                self.lower_constraint_column_ref(table, &column_ref);
+                let name = self.lower_constraint_column_ref(table, &column_ref);
+                if !key.is_empty() && !key.contains(&name) {
+                    self.push_error(
+                        column_ref.syntax(),
+                        SemaError::SetActionColumnNotInKey { name },
+                    );
+                }
             }
         }
     }
