@@ -15208,6 +15208,7 @@ impl Lowerer {
             self.inherited_keys_known.insert(table);
         }
         self.index.tables.set_of_type(table, typed_table_of);
+        let is_partitioned = partition_by.is_some();
         if let Some(partition_by) = partition_by {
             self.index.tables.set_partitioned(table);
             self.lower_partition_by(table, create_table.syntax(), &partition_by);
@@ -15219,6 +15220,9 @@ impl Lowerer {
         self.check_not_null_names(&args);
         if is_partition {
             self.check_partition_identity(&args);
+        }
+        if is_partitioned {
+            self.check_partitioned_no_inherit(&args);
         }
         self.merge_index_constraints(&args);
         self.with_table_scope(
@@ -15486,6 +15490,31 @@ impl Lowerer {
             &constraint,
             ConstraintContext::CreateTable,
         );
+    }
+
+    fn check_partitioned_no_inherit(&mut self, args: &ast::TableArgList) {
+        for arg in args.args() {
+            let constraints: SmallVec<[ast::Constraint; 2]> = match arg {
+                ast::TableArg::Column(column) => column
+                    .clauses()
+                    .filter_map(|clause| match clause {
+                        ast::ColumnClause::ColumnConstraint(constraint) => Some(constraint.into()),
+                        ast::ColumnClause::AlterOptionList(_)
+                        | ast::ColumnClause::Collate(_)
+                        | ast::ColumnClause::CompressionMethod(_)
+                        | ast::ColumnClause::Storage(_)
+                        | ast::ColumnClause::WithOptions(_) => None,
+                    })
+                    .collect(),
+                ast::TableArg::TableConstraint(constraint) => smallvec![constraint.into()],
+                ast::TableArg::LikeClause(_) => continue,
+            };
+            for constraint in constraints {
+                if constraint.is_no_inherit() {
+                    self.push_error(constraint.syntax(), SemaError::NoInheritOnPartitioned);
+                }
+            }
+        }
     }
 
     fn check_partition_identity(&mut self, args: &ast::TableArgList) {

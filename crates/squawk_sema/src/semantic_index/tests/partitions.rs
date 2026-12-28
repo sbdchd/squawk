@@ -971,3 +971,22 @@ create table p2 partition of p (b default 1) for values in (2);
       ╰╴                                  ━━━━━━━━━━━━━━━━━━━━━━━━━━━━
     ");
 }
+
+#[test]
+fn no_inherit_on_partitioned_table() {
+    assert_snapshot!(check("
+create table p (a int, check (a > 0) no inherit) partition by range (a);
+create table q (a int not null no inherit) partition by list (a);
+
+create table r (a int, check (a > 0) no inherit);
+"), @"
+    error: constraints on partitioned tables cannot be `no inherit`
+      ╭▸ 
+    2 │ create table p (a int, check (a > 0) no inherit) partition by range (a);
+      ╰╴                       ━━━━━━━━━━━━━━━━━━━━━━━━
+    error: constraints on partitioned tables cannot be `no inherit`
+      ╭▸ 
+    3 │ create table q (a int not null no inherit) partition by list (a);
+      ╰╴                      ━━━━━━━━━━━━━━━━━━━
+    ");
+}
