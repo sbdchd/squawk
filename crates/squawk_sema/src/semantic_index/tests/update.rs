@@ -514,3 +514,29 @@ update t set (b, c) = (select 1, 2);
       ╰ help: write the value as `row(...)`
     ");
 }
+
+#[test]
+fn returning_alias_collisions() {
+    assert_snapshot!(check("
+create table t (a int);
+
+insert into t values (1) returning with (old as x, new as x) x.a;
+update t set a = 1 returning with (old as t) t.a;
+delete from t as u returning with (new as u) u.a;
+
+update t set a = 1 returning with (old as o, new as n) o.a, n.a;
+"), @"
+    error: table `x` specified more than once
+      ╭▸ 
+    4 │ insert into t values (1) returning with (old as x, new as x) x.a;
+      ╰╴                                                          ━
+    error: table `t` specified more than once
+      ╭▸ 
+    5 │ update t set a = 1 returning with (old as t) t.a;
+      ╰╴                                          ━
+    error: table `u` specified more than once
+      ╭▸ 
+    6 │ delete from t as u returning with (new as u) u.a;
+      ╰╴                                          ━
+    ");
+}

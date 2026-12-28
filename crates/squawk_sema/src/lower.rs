@@ -23567,6 +23567,16 @@ impl Lowerer {
                     }
                 }
             }
+            let mut seen: SmallVec<[Name; 3]> =
+                self.index.sources[target].name.into_iter().collect();
+            for (_, alias) in old.iter().chain(&new) {
+                let name = self.intern(&alias.text());
+                if seen.contains(&name) {
+                    self.push_error(alias.syntax(), SemaError::DuplicateSource { name });
+                } else {
+                    seen.push(name);
+                }
+            }
             self.push_returning_source(target, returning_clause, old, "old");
             self.push_returning_source(target, returning_clause, new, "new");
             self.set_visible(self.index.queries[query].positions());
