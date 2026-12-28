@@ -312,6 +312,10 @@ pub(crate) fn validate_with(
                 ast::CreateUser(it) => validate_new_role(it.role(), errors),
                 ast::RoleRef(it) => validate_role_ref_group(&it, errors),
                 ast::ObjectRole(it) => validate_object_role(&it, errors),
+                ast::MatchPartial(it) => errors.push(SyntaxError::new(
+                    "`match partial` is not supported",
+                    it.syntax().text_range(),
+                )),
                 ast::RoleOptionList(it) => validate_role_option_list(&it, errors),
                 ast::RuleStmtList(it) => validate_rule_stmt_list(&it, errors),
                 ast::Select(it) => {

@@ -3937,8 +3937,6 @@ SOURCE_FILE
       R_PAREN ")"
     SEMICOLON ";"
   WHITESPACE "\n\n"
-  COMMENT "-- match partial not implemented yet"
-  WHITESPACE "\n"
   CREATE_TABLE
     CREATE_KW "create"
     WHITESPACE " "
@@ -3990,10 +3988,10 @@ SOURCE_FILE
           WHITESPACE " "
           R_PAREN ")"
           WHITESPACE " "
-          MATCH_PARTIAL
+          MATCH_FULL
             MATCH_KW "match"
             WHITESPACE " "
-            PARTIAL_KW "partial"
+            FULL_KW "full"
           WHITESPACE "\n    "
           ON_DELETE_ACTION
             ON_KW "on"

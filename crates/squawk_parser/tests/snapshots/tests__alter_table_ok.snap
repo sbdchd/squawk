@@ -4154,48 +4154,6 @@ SOURCE_FILE
           PATH_SEGMENT_REF
             IDENT "t"
     WHITESPACE " "
-    ADD_CONSTRAINT
-      ADD_KW "add"
-      WHITESPACE " "
-      FOREIGN_KEY_CONSTRAINT
-        FOREIGN_KW "foreign"
-        WHITESPACE " "
-        KEY_KW "key"
-        WHITESPACE " "
-        FOREIGN_KEY_COLUMN_LIST
-          L_PAREN "("
-          COLUMN_NAME_REF
-            IDENT "a"
-          COMMA ","
-          WHITESPACE " "
-          COLUMN_NAME_REF
-            IDENT "b"
-          R_PAREN ")"
-        WHITESPACE " "
-        REFERENCES_KW "references"
-        WHITESPACE " "
-        TABLE_NAME_REF
-          PATH_REF
-            PATH_SEGMENT_REF
-              IDENT "t1"
-        WHITESPACE " "
-        MATCH_PARTIAL
-          MATCH_KW "match"
-          WHITESPACE " "
-          PARTIAL_KW "partial"
-    SEMICOLON ";"
-  WHITESPACE "\n\n"
-  ALTER_TABLE
-    ALTER_KW "alter"
-    WHITESPACE " "
-    TABLE_KW "table"
-    WHITESPACE " "
-    TABLE_RELATION_NAME
-      TABLE_NAME_REF
-        PATH_REF
-          PATH_SEGMENT_REF
-            IDENT "t"
-    WHITESPACE " "
     ADD_COLUMN
       ADD_KW "add"
       WHITESPACE " "
