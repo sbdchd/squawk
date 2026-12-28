@@ -465,3 +465,26 @@ select a(1);
       ╰ note: its final function modifies the aggregate state (`finalfunc_modify = read_write`)
     ");
 }
+
+#[test]
+fn range_offset_order_by() {
+    assert_snapshot!(check("
+create table t (a int, b int);
+
+select sum(a) over (range between 1 preceding and current row) from t;
+select sum(a) over (order by a, b range between 1 preceding and current row) from t;
+
+select sum(a) over (order by a range between 1 preceding and current row) from t;
+select sum(a) over (order by a, b range between unbounded preceding and current row) from t;
+select sum(a) over (w range between 1 preceding and current row) from t window w as (order by a);
+"), @"
+    error: `range` with an offset requires exactly one `order by` column
+      ╭▸ 
+    4 │ select sum(a) over (range between 1 preceding and current row) from t;
+      ╰╴                    ━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━
+    error: `range` with an offset requires exactly one `order by` column
+      ╭▸ 
+    5 │ select sum(a) over (order by a, b range between 1 preceding and current row) from t;
+      ╰╴                                  ━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━
+    ");
+}

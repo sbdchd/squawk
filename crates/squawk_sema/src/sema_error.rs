@@ -1582,6 +1582,7 @@ pub(crate) enum SemaError {
     IdentityOnPartition,
     NoInheritOnPartitioned,
     PartitionedInheritanceChild,
+    RangeOffsetOrderBy,
     ConflictingNullability {
         column: Name,
         table: Name,
@@ -3485,6 +3486,7 @@ impl SemaError {
             SemaError::IdentityOnPartition => DiagnosticKind::FeatureNotSupported,
             SemaError::NoInheritOnPartitioned => DiagnosticKind::InvalidTableDefinition,
             SemaError::PartitionedInheritanceChild => DiagnosticKind::InvalidTableDefinition,
+            SemaError::RangeOffsetOrderBy => DiagnosticKind::WindowingError,
             SemaError::ConflictingNullability { .. } => DiagnosticKind::ConflictingNullability,
         }
     }
@@ -7512,6 +7514,9 @@ impl fmt::Display for ErrorMessage<'_> {
             }
             SemaError::PartitionedInheritanceChild => {
                 f.write_str("cannot create a partitioned table as an inheritance child")
+            }
+            SemaError::RangeOffsetOrderBy => {
+                f.write_str("`range` with an offset requires exactly one `order by` column")
             }
             SemaError::ConflictingNullability { column, table } => write!(
                 f,

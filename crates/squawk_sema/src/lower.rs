@@ -37576,6 +37576,37 @@ impl Lowerer {
         let Some(frame_clause) = window_spec.frame_clause() else {
             return clauses;
         };
+        let order_by_count = match window_spec.order_by_clause() {
+            Some(order_by) => Some(
+                order_by
+                    .sort_by_list()
+                    .map_or(0, |list| list.sort_bys().count()),
+            ),
+            None if clauses.order_by => None,
+            None => Some(0),
+        };
+        let has_offset = match frame_clause.frame_extent() {
+            Some(ast::FrameExtent::FrameBetween(between)) => [between.start(), between.end()]
+                .into_iter()
+                .flatten()
+                .any(|bound| {
+                    matches!(
+                        bound,
+                        ast::FrameBound::ExprPreceding(_) | ast::FrameBound::ExprFollowing(_)
+                    )
+                }),
+            Some(ast::FrameExtent::FrameBound(bound)) => matches!(
+                bound,
+                ast::FrameBound::ExprPreceding(_) | ast::FrameBound::ExprFollowing(_)
+            ),
+            None => false,
+        };
+        if let Some(ast::FrameUnits::FrameRange(_)) = frame_clause.frame_units()
+            && has_offset
+            && order_by_count.is_some_and(|count| count != 1)
+        {
+            self.push_error(frame_clause.syntax(), SemaError::RangeOffsetOrderBy);
+        }
         let (context, offset_target) = match frame_clause.frame_units() {
             Some(ast::FrameUnits::FrameRange(_)) => (
                 ExprContext::WindowRange,
