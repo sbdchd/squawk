@@ -27385,18 +27385,25 @@ impl Lowerer {
         access_method: AccessMethodId,
     ) {
         let name = self.index.access_methods[access_method].name;
-        let (multicolumn, ordering) = match self.index.names.resolve(name) {
-            "btree" => (true, true),
-            "hash" | "spgist" => (false, false),
-            "gist" | "gin" | "brin" => (true, false),
-            _ => (true, true),
-        };
+        let capabilities =
+            AccessMethodCapabilities::for_access_method(self.index.names.resolve(name));
+        if !capabilities.include
+            && let Some(include_clause) = create_index.index_include_clause()
+        {
+            self.push_error(
+                include_clause.syntax(),
+                SemaError::AccessMethodUnsupported {
+                    access_method: name,
+                    feature: IndexFeature::IncludedColumns,
+                },
+            );
+        }
         let items = create_index
             .partition_item_list()
             .into_iter()
             .flat_map(|list| list.partition_items());
         for (position, item) in items.enumerate() {
-            if position == 1 && !multicolumn {
+            if position == 1 && !capabilities.multicolumn {
                 self.push_error(
                     item.syntax(),
                     SemaError::AccessMethodUnsupported {
@@ -27405,7 +27412,7 @@ impl Lowerer {
                     },
                 );
             }
-            if ordering {
+            if capabilities.ordering {
                 continue;
             }
             if let Some(sort_order) = item.sort_order() {
@@ -43283,6 +43290,44 @@ impl PositionalParams {
             PositionalParams::Unavailable
         } else {
             PositionalParams::External
+        }
+    }
+}
+
+struct AccessMethodCapabilities {
+    multicolumn: bool,
+    ordering: bool,
+    include: bool,
+}
+
+impl AccessMethodCapabilities {
+    fn for_access_method(name: &str) -> AccessMethodCapabilities {
+        match name {
+            "hash" => AccessMethodCapabilities {
+                multicolumn: false,
+                ordering: false,
+                include: false,
+            },
+            "spgist" => AccessMethodCapabilities {
+                multicolumn: false,
+                ordering: false,
+                include: true,
+            },
+            "gist" => AccessMethodCapabilities {
+                multicolumn: true,
+                ordering: false,
+                include: true,
+            },
+            "gin" | "brin" => AccessMethodCapabilities {
+                multicolumn: true,
+                ordering: false,
+                include: false,
+            },
+            _ => AccessMethodCapabilities {
+                multicolumn: true,
+                ordering: true,
+                include: true,
+            },
         }
     }
 }

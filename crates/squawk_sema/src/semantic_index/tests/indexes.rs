@@ -1054,3 +1054,24 @@ create index on t (a) include (b);
       ╰╴                                 ━━━━━━━━━━━
     "#);
 }
+
+#[test]
+fn access_method_included_columns() {
+    assert_snapshot!(check("
+create table t (a int, arr int[]);
+
+create index i on t using hash (a) include (a);
+create index on t using gin (arr) include (a);
+
+create index on t using btree (a) include (arr);
+"), @"
+    error: access method `hash` does not support included columns
+      ╭▸ 
+    4 │ create index i on t using hash (a) include (a);
+      ╰╴                                   ━━━━━━━━━━━
+    error: access method `gin` does not support included columns
+      ╭▸ 
+    5 │ create index on t using gin (arr) include (a);
+      ╰╴                                  ━━━━━━━━━━━
+    ");
+}

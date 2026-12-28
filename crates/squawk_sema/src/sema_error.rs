@@ -7534,6 +7534,7 @@ impl fmt::Display for TypeModifierPart {
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub(crate) enum IndexFeature {
+    IncludedColumns,
     Multicolumn,
     Ordering,
     NullsOrdering,
@@ -7542,6 +7543,7 @@ pub(crate) enum IndexFeature {
 impl fmt::Display for IndexFeature {
     fn fmt(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {
         f.write_str(match self {
+            IndexFeature::IncludedColumns => "included columns",
             IndexFeature::Multicolumn => "multicolumn indexes",
             IndexFeature::Ordering => "`asc`/`desc` options",
             IndexFeature::NullsOrdering => "`nulls first`/`nulls last` options",
