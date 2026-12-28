@@ -467,3 +467,26 @@ create schema
        ╰╴                  ━━━━━
     ");
 }
+
+#[test]
+fn set_schema_to_toast_schema() {
+    assert_snapshot!(check("
+create table t (a int);
+create function f() returns int language sql as 'select 1';
+
+alter table t set schema pg_toast;
+alter function f() set schema pg_toast;
+
+alter table t set schema public;
+select a from t;
+"), @"
+    error: cannot move objects into `pg_toast`
+      ╭▸ 
+    5 │ alter table t set schema pg_toast;
+      ╰╴                         ━━━━━━━━
+    error: cannot move objects into `pg_toast`
+      ╭▸ 
+    6 │ alter function f() set schema pg_toast;
+      ╰╴                              ━━━━━━━━
+    ");
+}

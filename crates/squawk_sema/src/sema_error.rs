@@ -1460,6 +1460,7 @@ pub(crate) enum SemaError {
         subcommand: AlterTableSubcommand,
     },
     SharedTablespace,
+    ToastSchemaMove,
     ConflictingNullability {
         column: Name,
         table: Name,
@@ -3289,6 +3290,7 @@ impl SemaError {
             SemaError::MaterializedViewAlterAction { .. } => DiagnosticKind::WrongRelationKind,
             SemaError::RepeatedSubcommand { .. } => DiagnosticKind::InvalidArgument,
             SemaError::SharedTablespace => DiagnosticKind::InvalidArgument,
+            SemaError::ToastSchemaMove => DiagnosticKind::InvalidArgument,
             SemaError::ConflictingNullability { .. } => DiagnosticKind::ConflictingNullability,
         }
     }
@@ -7086,6 +7088,7 @@ impl fmt::Display for ErrorMessage<'_> {
                 write!(f, "`{subcommand}` can only be specified once")
             }
             SemaError::SharedTablespace => f.write_str("only shared system catalogs can be placed in `pg_global`"),
+            SemaError::ToastSchemaMove => f.write_str("cannot move objects into `pg_toast`"),
             SemaError::ConflictingNullability { column, table } => write!(
                 f,
                 "conflicting `null`/`not null` declarations for column `{}.{}`",

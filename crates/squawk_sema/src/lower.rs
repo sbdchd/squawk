@@ -20108,7 +20108,12 @@ impl Lowerer {
     }
 
     fn lower_set_schema_ref(&mut self, schema_ref: &ast::SchemaRef) -> Option<Name> {
-        let name = self.lower_schema_ref(schema_ref.syntax(), &schema_ref.text());
+        let text = schema_ref.text();
+        let name = self.lower_schema_ref(schema_ref.syntax(), &text);
+        if text == "pg_toast" {
+            self.push_error(schema_ref.syntax(), SemaError::ToastSchemaMove);
+            return None;
+        }
         self.find_schema(name).map(|_| name)
     }
 
