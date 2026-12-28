@@ -15035,6 +15035,7 @@ impl Lowerer {
             return;
         };
         self.reserve_constraint_names(&args);
+        self.check_not_null_names(&args);
         self.merge_index_constraints(&args);
         self.with_table_scope(
             QueryKind::Constraint,
@@ -15301,6 +15302,64 @@ impl Lowerer {
             &constraint,
             ConstraintContext::CreateTable,
         );
+    }
+
+    fn check_not_null_names(&mut self, args: &ast::TableArgList) {
+        let mut names: SmallVec<[NotNullName; 4]> = smallvec![];
+        for arg in args.args() {
+            let not_nulls: SmallVec<[(Option<Name>, ast::NotNullConstraint); 2]> = match arg {
+                ast::TableArg::Column(column) => {
+                    let column_name = column.name().map(|name| self.intern(&name.text()));
+                    column
+                        .clauses()
+                        .filter_map(|clause| match clause {
+                            ast::ColumnClause::ColumnConstraint(
+                                ast::ColumnConstraint::NotNullConstraint(not_null),
+                            ) => Some((column_name, not_null)),
+                            ast::ColumnClause::ColumnConstraint(_)
+                            | ast::ColumnClause::AlterOptionList(_)
+                            | ast::ColumnClause::Collate(_)
+                            | ast::ColumnClause::CompressionMethod(_)
+                            | ast::ColumnClause::Storage(_)
+                            | ast::ColumnClause::WithOptions(_) => None,
+                        })
+                        .collect()
+                }
+                ast::TableArg::TableConstraint(ast::TableConstraint::NotNullConstraint(
+                    not_null,
+                )) => {
+                    let column = not_null
+                        .column_name_ref()
+                        .map(|column| self.intern(&column.text()));
+                    smallvec![(column, not_null)]
+                }
+                ast::TableArg::TableConstraint(_) | ast::TableArg::LikeClause(_) => continue,
+            };
+            for (column, not_null) in not_nulls {
+                let Some(column) = column else {
+                    continue;
+                };
+                let Some(constraint_name) = not_null
+                    .constraint_name_clause()
+                    .and_then(|clause| clause.constraint_name())
+                else {
+                    continue;
+                };
+                let name = self.intern(&constraint_name.text());
+                match names.iter().find(|seen| seen.column == column) {
+                    Some(seen) if seen.name != name => {
+                        let error = SemaError::ConflictingNotNullNames {
+                            column,
+                            first: seen.name,
+                            second: name,
+                        };
+                        self.push_error(constraint_name.syntax(), error);
+                    }
+                    Some(_) => {}
+                    None => names.push(NotNullName { column, name }),
+                }
+            }
+        }
     }
 
     fn reserve_constraint_names(&mut self, args: &ast::TableArgList) {
@@ -42700,6 +42759,11 @@ fn negated_integer_type(value: u64) -> BuiltinTy {
     } else {
         BuiltinTy::Numeric
     }
+}
+
+struct NotNullName {
+    column: Name,
+    name: Name,
 }
 
 fn materialized_view_unsupported_action(

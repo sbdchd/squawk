@@ -1772,3 +1772,23 @@ create table c3 (id int4range, valid_at daterange,
       ╰╴                                                                                          ━━━━━━━━━━━━━━━━━━
     ");
 }
+
+#[test]
+fn conflicting_not_null_names() {
+    assert_snapshot!(check("
+create table t (a int constraint c1 not null constraint c2 not null);
+create table u (a int not null, constraint c3 not null a, constraint c4 not null a);
+
+create table v (a int constraint c5 not null, constraint c5 not null a);
+create table w (a int not null, b int, constraint c6 not null a, constraint c7 not null b);
+"), @"
+    error: column `a` has not-null constraints named both `c1` and `c2`
+      ╭▸ 
+    2 │ create table t (a int constraint c1 not null constraint c2 not null);
+      ╰╴                                                        ━━
+    error: column `a` has not-null constraints named both `c3` and `c4`
+      ╭▸ 
+    3 │ create table u (a int not null, constraint c3 not null a, constraint c4 not null a);
+      ╰╴                                                                     ━━
+    ");
+}

@@ -1485,6 +1485,11 @@ pub(crate) enum SemaError {
     SystemColumnName {
         name: Name,
     },
+    ConflictingNotNullNames {
+        column: Name,
+        first: Name,
+        second: Name,
+    },
     ConflictingNullability {
         column: Name,
         table: Name,
@@ -3346,6 +3351,7 @@ impl SemaError {
             SemaError::TypeModifierOutOfRange { .. } => DiagnosticKind::InvalidTypeModifier,
             SemaError::RepeatedColumnClause { .. } => DiagnosticKind::InvalidTableDefinition,
             SemaError::SystemColumnName { .. } => DiagnosticKind::DuplicateColumn,
+            SemaError::ConflictingNotNullNames { .. } => DiagnosticKind::DuplicateConstraint,
             SemaError::ConflictingNullability { .. } => DiagnosticKind::ConflictingNullability,
         }
     }
@@ -7170,6 +7176,13 @@ impl fmt::Display for ErrorMessage<'_> {
             SemaError::TypeModifierOutOfRange { ty, part, min, max } => write!(f, "{part} for type `{ty}` must be between {min} and {max}"),
             SemaError::RepeatedColumnClause { column, kind } => write!(f, "column `{}` has multiple {}", n(column), kind.plural()),
             SemaError::SystemColumnName { name } => write!(f, "column name `{}` conflicts with a system column", n(name)),
+            SemaError::ConflictingNotNullNames { column, first, second } => write!(
+                f,
+                "column `{}` has not-null constraints named both `{}` and `{}`",
+                n(column),
+                n(first),
+                n(second)
+            ),
             SemaError::ConflictingNullability { column, table } => write!(
                 f,
                 "conflicting `null`/`not null` declarations for column `{}.{}`",
