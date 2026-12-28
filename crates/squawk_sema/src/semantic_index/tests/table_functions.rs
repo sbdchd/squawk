@@ -817,3 +817,19 @@ select a from t tablesample bernoulli (0.5);
       ╰╴                                                    ━━━━
     ");
 }
+
+#[test]
+fn tablesample_arg_count() {
+    assert_snapshot!(check("
+create table t (a int);
+
+select * from t tablesample system (10, 20);
+
+select * from t tablesample bernoulli (10);
+"), @"
+    error: tablesample method `system` takes 1 argument but 2 arguments were supplied
+      ╭▸ 
+    4 │ select * from t tablesample system (10, 20);
+      ╰╴                                   ━━━━━━━━
+    ");
+}

@@ -24106,6 +24106,15 @@ impl Lowerer {
             resolution,
         );
         if function.is_some_and(|function| self.is_builtin_tablesample_method(function)) {
+            if arg_tys.len() != 1
+                && let Some(arg_list) = call.arg_list()
+            {
+                let error = SemaError::TablesampleArgCount {
+                    method: name,
+                    found: arg_tys.len(),
+                };
+                self.push_error(arg_list.syntax(), error);
+            }
             for (expr, ty) in call
                 .arg_list()
                 .iter()

@@ -1516,6 +1516,10 @@ pub(crate) enum SemaError {
         repeatable: bool,
     },
     SamplePercentageOutOfRange,
+    TablesampleArgCount {
+        method: Name,
+        found: usize,
+    },
     ConflictingNullability {
         column: Name,
         table: Name,
@@ -3391,6 +3395,7 @@ impl SemaError {
             SemaError::NullWithTiesCount => DiagnosticKind::InvalidArgument,
             SemaError::TablesampleNullArg { .. } => DiagnosticKind::InvalidArgument,
             SemaError::SamplePercentageOutOfRange => DiagnosticKind::ValueOutOfRange,
+            SemaError::TablesampleArgCount { .. } => DiagnosticKind::ArgumentCountMismatch,
             SemaError::ConflictingNullability { .. } => DiagnosticKind::ConflictingNullability,
         }
     }
@@ -7280,6 +7285,12 @@ impl fmt::Display for ErrorMessage<'_> {
                 f.write_str("`tablesample` argument cannot be `null`")
             },
             SemaError::SamplePercentageOutOfRange => f.write_str("sample percentage must be between 0 and 100"),
+            SemaError::TablesampleArgCount { method, found } => write!(
+                f,
+                "tablesample method `{}` takes 1 argument but {found} {} supplied",
+                n(method),
+                plural_supplied(found)
+            ),
             SemaError::ConflictingNullability { column, table } => write!(
                 f,
                 "conflicting `null`/`not null` declarations for column `{}.{}`",
