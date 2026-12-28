@@ -23025,6 +23025,12 @@ impl Lowerer {
                     }
                 }
                 ast::SetColumn::SetMultipleColumns(multiple) => {
+                    if let Some(list) = multiple.set_expr_list()
+                        && list.row_token().is_none()
+                        && list.set_exprs().nth(1).is_none()
+                    {
+                        self.push_error(list.syntax(), SemaError::MultiColumnSetSource);
+                    }
                     let mut set_exprs = multiple
                         .set_expr_list()
                         .into_iter()

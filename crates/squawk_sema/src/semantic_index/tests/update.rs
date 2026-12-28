@@ -480,3 +480,37 @@ update t set a.* = row(1);
       ╰╴              ━━
     ");
 }
+
+#[test]
+fn multi_column_set_source() {
+    assert_snapshot!(check("
+create table t (a int primary key, b int, c int);
+
+update t set (b, c) = (1);
+update t set (b) = (1);
+insert into t values (1, 1, 1) on conflict (a) do update set (b, c) = (1);
+
+update t set (b) = row(1);
+update t set (b, c) = (1, 2);
+update t set (b, c) = (select 1, 2);
+"), @"
+    error: source for a multiple-column assignment must be a subquery or `row(...)`
+      ╭▸ 
+    4 │ update t set (b, c) = (1);
+      │                       ━━━
+      │
+      ╰ help: write the value as `row(...)`
+    error: source for a multiple-column assignment must be a subquery or `row(...)`
+      ╭▸ 
+    5 │ update t set (b) = (1);
+      │                    ━━━
+      │
+      ╰ help: write the value as `row(...)`
+    error: source for a multiple-column assignment must be a subquery or `row(...)`
+      ╭▸ 
+    6 │ insert into t values (1, 1, 1) on conflict (a) do update set (b, c) = (1);
+      │                                                                       ━━━
+      │
+      ╰ help: write the value as `row(...)`
+    ");
+}

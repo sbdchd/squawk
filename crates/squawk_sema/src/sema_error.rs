@@ -1490,6 +1490,7 @@ pub(crate) enum SemaError {
         first: Name,
         second: Name,
     },
+    MultiColumnSetSource,
     ConflictingNullability {
         column: Name,
         table: Name,
@@ -3353,6 +3354,7 @@ impl SemaError {
             SemaError::RepeatedColumnClause { .. } => DiagnosticKind::InvalidTableDefinition,
             SemaError::SystemColumnName { .. } => DiagnosticKind::DuplicateColumn,
             SemaError::ConflictingNotNullNames { .. } => DiagnosticKind::DuplicateConstraint,
+            SemaError::MultiColumnSetSource => DiagnosticKind::FeatureNotSupported,
             SemaError::ConflictingNullability { .. } => DiagnosticKind::ConflictingNullability,
         }
     }
@@ -3886,6 +3888,7 @@ impl SemaError {
 
     pub(crate) fn help(&self, errors: &Errors) -> Option<&'static str> {
         match *self {
+            SemaError::MultiColumnSetSource => Some("write the value as `row(...)`"),
             SemaError::IdentityColumnType { .. } => Some("use `smallint`, `integer`, or `bigint`"),
             SemaError::DuplicateOutputColumn { .. } => Some("give each output column a distinct name"),
             SemaError::StatisticsTargetTooLow { .. } => {
@@ -7188,6 +7191,7 @@ impl fmt::Display for ErrorMessage<'_> {
                 n(first),
                 n(second)
             ),
+            SemaError::MultiColumnSetSource => f.write_str("source for a multiple-column assignment must be a subquery or `row(...)`"),
             SemaError::ConflictingNullability { column, table } => write!(
                 f,
                 "conflicting `null`/`not null` declarations for column `{}.{}`",
