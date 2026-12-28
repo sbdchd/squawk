@@ -15601,6 +15601,40 @@ impl Lowerer {
             .any(|reserved| reserved.pass < pass && self.index.names.resolve(reserved.name) == name)
     }
 
+    fn check_generated_partition_key(&mut self, node: &SyntaxNode, refs: RefId) {
+        let Some(create_table) = ast::CreateTable::cast(node.clone()) else {
+            return;
+        };
+        let generated_columns = self.stored_generated_columns(&create_table);
+        for id in self.index.references.range_from(refs) {
+            let reference = &self.index.references[id];
+            if matches!(reference.resolution, Resolution::Column { .. })
+                && generated_columns.contains(&reference.name)
+            {
+                let column = reference.name;
+                self.push_error_at(reference.range, SemaError::GeneratedPartitionKey { column });
+                return;
+            }
+        }
+    }
+
+    fn stored_generated_columns(&mut self, create_table: &ast::CreateTable) -> SmallVec<[Name; 4]> {
+        let mut columns = smallvec![];
+        for arg in create_table
+            .table_arg_list()
+            .into_iter()
+            .flat_map(|list| list.args())
+        {
+            if let ast::TableArg::Column(column) = arg
+                && is_stored_generated(&column)
+                && let Some(name) = column.name()
+            {
+                columns.push(self.intern(&name.text()));
+            }
+        }
+        columns
+    }
+
     fn lower_partition_by(
         &mut self,
         table: TableId,
@@ -15647,6 +15681,7 @@ impl Lowerer {
                 }
             }
         });
+        self.check_generated_partition_key(node, refs);
         if let Some(key_types) = key_types {
             self.partition_key_types.insert(table, key_types);
         }
@@ -43518,6 +43553,22 @@ fn constant_i128(expr: &ast::Expr) -> Option<i128> {
         return constant_i128(&prefix.expr()?).map(|value| -value);
     }
     None
+}
+
+fn is_stored_generated(column: &ast::Column) -> bool {
+    column.clauses().any(|clause| {
+        if let ast::ColumnClause::ColumnConstraint(ast::ColumnConstraint::GeneratedConstraint(
+            constraint,
+        )) = clause
+        {
+            matches!(
+                constraint.generated_as(),
+                Some(ast::GeneratedAs::GeneratedStored(_))
+            )
+        } else {
+            false
+        }
+    })
 }
 
 fn is_null_literal(expr: &ast::Expr) -> bool {

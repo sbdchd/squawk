@@ -936,3 +936,22 @@ create table p2 partition of p for values from (minvalue) to (1);
       ╰ help: use `minvalue` or `maxvalue` for an unbounded range
     ");
 }
+
+#[test]
+fn generated_partition_key() {
+    assert_snapshot!(check("
+create table t1 (a int, b int generated always as (a * 2) stored) partition by range (b);
+create table t2 (a int, b int generated always as (a * 2) stored) partition by range ((b + 1));
+
+create table t3 (a int, b int generated always as (a * 2) stored) partition by list (a);
+"), @"
+    error: cannot use generated column `b` in a partition key
+      ╭▸ 
+    2 │ create table t1 (a int, b int generated always as (a * 2) stored) partition by range (b);
+      ╰╴                                                                                      ━
+    error: cannot use generated column `b` in a partition key
+      ╭▸ 
+    3 │ create table t2 (a int, b int generated always as (a * 2) stored) partition by range ((b + 1));
+      ╰╴                                                                                       ━
+    ");
+}

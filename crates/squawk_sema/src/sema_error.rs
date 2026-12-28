@@ -1576,6 +1576,9 @@ pub(crate) enum SemaError {
     SequenceType,
     SequenceNameOption,
     NullRangeBound,
+    GeneratedPartitionKey {
+        column: Name,
+    },
     ConflictingNullability {
         column: Name,
         table: Name,
@@ -3463,7 +3466,9 @@ impl SemaError {
             SemaError::OutParamDefault => DiagnosticKind::InvalidFunctionDefinition,
             SemaError::ProcedureAttribute => DiagnosticKind::InvalidFunctionDefinition,
             SemaError::RowsWithoutSet => DiagnosticKind::InvalidFunctionDefinition,
-            SemaError::NonPositiveFunctionEstimate { .. } => DiagnosticKind::InvalidFunctionDefinition,
+            SemaError::NonPositiveFunctionEstimate { .. } => {
+                DiagnosticKind::InvalidFunctionDefinition
+            }
             SemaError::InvalidParallelOption => DiagnosticKind::InvalidFunctionDefinition,
             SemaError::SequenceMinAboveMax { .. } => DiagnosticKind::InvalidArgument,
             SemaError::SequenceValueOutOfTypeRange { .. } => DiagnosticKind::ValueOutOfRange,
@@ -3473,6 +3478,7 @@ impl SemaError {
             SemaError::SequenceType => DiagnosticKind::TypeMismatch,
             SemaError::SequenceNameOption => DiagnosticKind::InvalidArgument,
             SemaError::NullRangeBound => DiagnosticKind::InvalidArgument,
+            SemaError::GeneratedPartitionKey { .. } => DiagnosticKind::InvalidTableDefinition,
             SemaError::ConflictingNullability { .. } => DiagnosticKind::ConflictingNullability,
         }
     }
@@ -4006,12 +4012,22 @@ impl SemaError {
 
     pub(crate) fn help(&self, errors: &Errors) -> Option<&'static str> {
         match *self {
-            SemaError::NullRangeBound => Some("use `minvalue` or `maxvalue` for an unbounded range"),
-            SemaError::InvalidEscapeString => Some("the escape string must be empty or a single character"),
-            SemaError::QualifiedLockTarget { .. } => Some("use the table name or alias without a qualifier"),
+            SemaError::NullRangeBound => {
+                Some("use `minvalue` or `maxvalue` for an unbounded range")
+            }
+            SemaError::InvalidEscapeString => {
+                Some("the escape string must be empty or a single character")
+            }
+            SemaError::QualifiedLockTarget { .. } => {
+                Some("use the table name or alias without a qualifier")
+            }
             SemaError::AmbiguousTableReference { .. } => Some("give the tables distinct aliases"),
-            SemaError::CteWithoutReturning { .. } => Some("add a `returning` clause to the `with` query"),
-            SemaError::NestedDataModifyingCte => Some("move this `with` query to the outermost statement"),
+            SemaError::CteWithoutReturning { .. } => {
+                Some("add a `returning` clause to the `with` query")
+            }
+            SemaError::NestedDataModifyingCte => {
+                Some("move this `with` query to the outermost statement")
+            }
             SemaError::UnreachableMergeClause => Some(
                 "move this clause before the unconditional clause or add a condition to that clause",
             ),
@@ -7351,26 +7367,48 @@ impl fmt::Display for ErrorMessage<'_> {
                     f.write_str("cannot set an array element to `default`")
                 }
             }
-            SemaError::NestedDataModifyingCte => f.write_str("`with` queries that modify data must be at the top level"),
-            SemaError::NegativeLimit { context } => write!(f, "{} must not be negative", context.label()),
-            SemaError::CteWithoutReturning { name } => write!(f, "`with` query `{}` does not have a `returning` clause", n(name)),
-            SemaError::DuplicateUsingColumn { name } => write!(f, "column `{}` appears more than once in `using`", n(name)),
-            SemaError::AmbiguousTableReference { name } => write!(f, "table reference `{}` is ambiguous", n(name)),
-            SemaError::QualifiedLockTarget { strength } => write!(f, "`{}` must name unqualified tables", strength.as_str()),
-            SemaError::NullWithTiesCount => f.write_str("row count cannot be `null` with `with ties`"),
-            SemaError::TablesampleNullArg { repeatable } => if repeatable {
-                f.write_str("`repeatable` argument cannot be `null`")
-            } else {
-                f.write_str("`tablesample` argument cannot be `null`")
-            },
-            SemaError::SamplePercentageOutOfRange => f.write_str("sample percentage must be between 0 and 100"),
+            SemaError::NestedDataModifyingCte => {
+                f.write_str("`with` queries that modify data must be at the top level")
+            }
+            SemaError::NegativeLimit { context } => {
+                write!(f, "{} must not be negative", context.label())
+            }
+            SemaError::CteWithoutReturning { name } => write!(
+                f,
+                "`with` query `{}` does not have a `returning` clause",
+                n(name)
+            ),
+            SemaError::DuplicateUsingColumn { name } => {
+                write!(f, "column `{}` appears more than once in `using`", n(name))
+            }
+            SemaError::AmbiguousTableReference { name } => {
+                write!(f, "table reference `{}` is ambiguous", n(name))
+            }
+            SemaError::QualifiedLockTarget { strength } => {
+                write!(f, "`{}` must name unqualified tables", strength.as_str())
+            }
+            SemaError::NullWithTiesCount => {
+                f.write_str("row count cannot be `null` with `with ties`")
+            }
+            SemaError::TablesampleNullArg { repeatable } => {
+                if repeatable {
+                    f.write_str("`repeatable` argument cannot be `null`")
+                } else {
+                    f.write_str("`tablesample` argument cannot be `null`")
+                }
+            }
+            SemaError::SamplePercentageOutOfRange => {
+                f.write_str("sample percentage must be between 0 and 100")
+            }
             SemaError::TablesampleArgCount { method, found } => write!(
                 f,
                 "tablesample method `{}` takes 1 argument but {found} {} supplied",
                 n(method),
                 plural_supplied(found)
             ),
-            SemaError::MultipleDefaultNamespaces => f.write_str("only one default namespace is allowed"),
+            SemaError::MultipleDefaultNamespaces => {
+                f.write_str("only one default namespace is allowed")
+            }
             SemaError::ExplicitCollationConflict { first, second } => write!(
                 f,
                 "collation mismatch between explicit collations `{}` and `{}`",
@@ -7379,31 +7417,87 @@ impl fmt::Display for ErrorMessage<'_> {
             ),
             SemaError::InvalidEscapeString => f.write_str("invalid escape string"),
             SemaError::ZeroLengthRowComparison => f.write_str("cannot compare rows of zero length"),
-            SemaError::AccessMethodUnsupported { access_method, feature } => write!(f, "access method `{}` does not support {feature}", n(access_method)),
-            SemaError::TooManyIndexColumns { found } => write!(f, "an index can have at most 32 columns but {found} were given"),
-            SemaError::IncludedColumnOption { option } => write!(f, "included columns do not support {option}"),
-            SemaError::ParamAfterDefault { out } => if out {
-                f.write_str("procedure `out` parameters cannot appear after one with a default value")
-            } else {
-                f.write_str("input parameters after one with a default value must also have defaults")
-            },
-            SemaError::OutParamDefault => f.write_str("only input parameters can have default values"),
-            SemaError::ProcedureAttribute => f.write_str("procedures do not support this attribute"),
-            SemaError::RowsWithoutSet => f.write_str("`rows` is not applicable when the function does not return a set"),
-            SemaError::NonPositiveFunctionEstimate { option } => write!(f, "`{option}` must be positive"),
-            SemaError::InvalidParallelOption => f.write_str("`parallel` must be `safe`, `restricted`, or `unsafe`"),
-            SemaError::SequenceMinAboveMax { min, max } => write!(f, "`minvalue` ({min}) must be less than `maxvalue` ({max})"),
-            SemaError::SequenceValueOutOfTypeRange { option, value, ty } => write!(f, "`{option}` ({value}) is out of range for sequence type `{ty}`"),
-            SemaError::SequenceStartOutOfRange { start, bound, above } => if above {
-                write!(f, "`start` value ({start}) cannot be greater than `maxvalue` ({bound})")
-            } else {
-                write!(f, "`start` value ({start}) cannot be less than `minvalue` ({bound})")
-            },
+            SemaError::AccessMethodUnsupported {
+                access_method,
+                feature,
+            } => write!(
+                f,
+                "access method `{}` does not support {feature}",
+                n(access_method)
+            ),
+            SemaError::TooManyIndexColumns { found } => write!(
+                f,
+                "an index can have at most 32 columns, found {found}"
+            ),
+            SemaError::IncludedColumnOption { option } => {
+                write!(f, "included columns do not support {option}")
+            }
+            SemaError::ParamAfterDefault { out } => {
+                if out {
+                    f.write_str(
+                        "procedure `out` parameters cannot appear after one with a default value",
+                    )
+                } else {
+                    f.write_str(
+                        "input parameters after one with a default value must also have defaults",
+                    )
+                }
+            }
+            SemaError::OutParamDefault => {
+                f.write_str("only input parameters can have default values")
+            }
+            SemaError::ProcedureAttribute { attribute } => {
+                write!(f, "procedures do not support `{attribute}`")
+            }
+            SemaError::RowsWithoutSet => {
+                f.write_str("`rows` is not applicable when the function does not return a set")
+            }
+            SemaError::NonPositiveFunctionEstimate { option } => {
+                write!(f, "`{option}` must be positive")
+            }
+            SemaError::InvalidParallelOption => {
+                f.write_str("`parallel` must be `safe`, `restricted`, or `unsafe`")
+            }
+            SemaError::SequenceMinAboveMax { min, max } => {
+                write!(f, "`minvalue` ({min}) must be less than `maxvalue` ({max})")
+            }
+            SemaError::SequenceValueOutOfTypeRange { option, value, ty } => write!(
+                f,
+                "`{option}` ({value}) is out of range for sequence type `{ty}`"
+            ),
+            SemaError::SequenceStartOutOfRange {
+                start,
+                bound,
+                above,
+            } => {
+                if above {
+                    write!(
+                        f,
+                        "`start` value ({start}) cannot be greater than `maxvalue` ({bound})"
+                    )
+                } else {
+                    write!(
+                        f,
+                        "`start` value ({start}) cannot be less than `minvalue` ({bound})"
+                    )
+                }
+            }
             SemaError::SequenceZeroIncrement => f.write_str("`increment` must not be zero"),
-            SemaError::SequenceCacheNotPositive { value } => write!(f, "`cache` ({value}) must be greater than zero"),
-            SemaError::SequenceType => f.write_str("sequence type must be `smallint`, `integer`, or `bigint`"),
-            SemaError::SequenceNameOption => f.write_str("`sequence name` is only allowed in identity column options"),
+            SemaError::SequenceCacheNotPositive { value } => {
+                write!(f, "`cache` ({value}) must be greater than zero")
+            }
+            SemaError::SequenceType => {
+                f.write_str("sequence type must be `smallint`, `integer`, or `bigint`")
+            }
+            SemaError::SequenceNameOption => {
+                f.write_str("`sequence name` is only allowed in identity column options")
+            }
             SemaError::NullRangeBound => f.write_str("cannot specify `null` in a range bound"),
+            SemaError::GeneratedPartitionKey { column } => write!(
+                f,
+                "cannot use generated column `{}` in a partition key",
+                n(column)
+            ),
             SemaError::ConflictingNullability { column, table } => write!(
                 f,
                 "conflicting `null`/`not null` declarations for column `{}.{}`",
