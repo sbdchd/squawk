@@ -2,7 +2,7 @@
 source: crates/squawk_syntax/src/test.rs
 input_file: crates/squawk_syntax/test_data/validation/type_modifiers.sql
 ---
-SOURCE_FILE@0..1018
+SOURCE_FILE@0..1228
   COMMENT@0..5 "-- ok"
   WHITESPACE@5..6 "\n"
   SELECT@6..32
@@ -901,7 +901,173 @@ SOURCE_FILE@0..1018
             R_PAREN@1014..1015 ")"
       R_PAREN@1015..1016 ")"
     SEMICOLON@1016..1017 ";"
-  WHITESPACE@1017..1018 "\n"
+  WHITESPACE@1017..1019 "\n\n"
+  COMMENT@1019..1052 "-- length types take  ..."
+  WHITESPACE@1052..1053 "\n"
+  CREATE_TABLE@1053..1086
+    CREATE_KW@1053..1059 "create"
+    WHITESPACE@1059..1060 " "
+    TABLE_KW@1060..1065 "table"
+    WHITESPACE@1065..1066 " "
+    TABLE_NAME@1066..1067
+      PATH@1066..1067
+        PATH_SEGMENT@1066..1067
+          IDENT@1066..1067 "t"
+    WHITESPACE@1067..1068 " "
+    TABLE_ARG_LIST@1068..1085
+      L_PAREN@1068..1069 "("
+      COLUMN@1069..1084
+        COLUMN_NAME@1069..1070
+          IDENT@1069..1070 "a"
+        WHITESPACE@1070..1071 " "
+        VARCHAR_TYPE@1071..1084
+          VARCHAR_KW@1071..1078 "varchar"
+          ARG_LIST@1078..1084
+            L_PAREN@1078..1079 "("
+            ARG@1079..1080
+              LITERAL@1079..1080
+                INT_NUMBER@1079..1080 "1"
+            COMMA@1080..1081 ","
+            WHITESPACE@1081..1082 " "
+            ARG@1082..1083
+              LITERAL@1082..1083
+                INT_NUMBER@1082..1083 "2"
+            R_PAREN@1083..1084 ")"
+      R_PAREN@1084..1085 ")"
+    SEMICOLON@1085..1086 ";"
+  WHITESPACE@1086..1087 "\n"
+  CREATE_TABLE@1087..1130
+    CREATE_KW@1087..1093 "create"
+    WHITESPACE@1093..1094 " "
+    TABLE_KW@1094..1099 "table"
+    WHITESPACE@1099..1100 " "
+    TABLE_NAME@1100..1101
+      PATH@1100..1101
+        PATH_SEGMENT@1100..1101
+          IDENT@1100..1101 "t"
+    WHITESPACE@1101..1102 " "
+    TABLE_ARG_LIST@1102..1129
+      L_PAREN@1102..1103 "("
+      COLUMN@1103..1128
+        COLUMN_NAME@1103..1104
+          IDENT@1103..1104 "a"
+        WHITESPACE@1104..1105 " "
+        VARCHAR_TYPE@1105..1128
+          CHARACTER_KW@1105..1114 "character"
+          WHITESPACE@1114..1115 " "
+          VARYING_KW@1115..1122 "varying"
+          ARG_LIST@1122..1128
+            L_PAREN@1122..1123 "("
+            ARG@1123..1124
+              LITERAL@1123..1124
+                INT_NUMBER@1123..1124 "1"
+            COMMA@1124..1125 ","
+            WHITESPACE@1125..1126 " "
+            ARG@1126..1127
+              LITERAL@1126..1127
+                INT_NUMBER@1126..1127 "2"
+            R_PAREN@1127..1128 ")"
+      R_PAREN@1128..1129 ")"
+    SEMICOLON@1129..1130 ";"
+  WHITESPACE@1130..1131 "\n"
+  CREATE_TABLE@1131..1164
+    CREATE_KW@1131..1137 "create"
+    WHITESPACE@1137..1138 " "
+    TABLE_KW@1138..1143 "table"
+    WHITESPACE@1143..1144 " "
+    TABLE_NAME@1144..1145
+      PATH@1144..1145
+        PATH_SEGMENT@1144..1145
+          IDENT@1144..1145 "t"
+    WHITESPACE@1145..1146 " "
+    TABLE_ARG_LIST@1146..1163
+      L_PAREN@1146..1147 "("
+      COLUMN@1147..1162
+        COLUMN_NAME@1147..1148
+          IDENT@1147..1148 "a"
+        WHITESPACE@1148..1149 " "
+        CHARACTER_TYPE@1149..1162
+          CHAR_KW@1149..1153 "char"
+          ARG_LIST@1153..1162
+            L_PAREN@1153..1154 "("
+            ARG@1154..1155
+              LITERAL@1154..1155
+                INT_NUMBER@1154..1155 "1"
+            COMMA@1155..1156 ","
+            WHITESPACE@1156..1157 " "
+            ARG@1157..1158
+              LITERAL@1157..1158
+                INT_NUMBER@1157..1158 "2"
+            COMMA@1158..1159 ","
+            WHITESPACE@1159..1160 " "
+            ARG@1160..1161
+              LITERAL@1160..1161
+                INT_NUMBER@1160..1161 "3"
+            R_PAREN@1161..1162 ")"
+      R_PAREN@1162..1163 ")"
+    SEMICOLON@1163..1164 ";"
+  WHITESPACE@1164..1165 "\n"
+  CREATE_TABLE@1165..1202
+    CREATE_KW@1165..1171 "create"
+    WHITESPACE@1171..1172 " "
+    TABLE_KW@1172..1177 "table"
+    WHITESPACE@1177..1178 " "
+    TABLE_NAME@1178..1179
+      PATH@1178..1179
+        PATH_SEGMENT@1178..1179
+          IDENT@1178..1179 "t"
+    WHITESPACE@1179..1180 " "
+    TABLE_ARG_LIST@1180..1201
+      L_PAREN@1180..1181 "("
+      COLUMN@1181..1200
+        COLUMN_NAME@1181..1182
+          IDENT@1181..1182 "a"
+        WHITESPACE@1182..1183 " "
+        BIT_VARYING_TYPE@1183..1200
+          BIT_KW@1183..1186 "bit"
+          WHITESPACE@1186..1187 " "
+          VARYING_KW@1187..1194 "varying"
+          ARG_LIST@1194..1200
+            L_PAREN@1194..1195 "("
+            ARG@1195..1196
+              LITERAL@1195..1196
+                INT_NUMBER@1195..1196 "1"
+            COMMA@1196..1197 ","
+            WHITESPACE@1197..1198 " "
+            ARG@1198..1199
+              LITERAL@1198..1199
+                INT_NUMBER@1198..1199 "2"
+            R_PAREN@1199..1200 ")"
+      R_PAREN@1200..1201 ")"
+    SEMICOLON@1201..1202 ";"
+  WHITESPACE@1202..1203 "\n"
+  SELECT@1203..1227
+    SELECT_CLAUSE@1203..1226
+      SELECT_KW@1203..1209 "select"
+      WHITESPACE@1209..1210 " "
+      TARGET_LIST@1210..1226
+        TARGET@1210..1226
+          CAST_EXPR@1210..1226
+            LITERAL@1210..1213
+              STRING@1210..1213 "'a'"
+            COLON_COLON@1213..1215
+              COLON@1213..1214 ":"
+              COLON@1214..1215 ":"
+            CHARACTER_TYPE@1215..1226
+              NCHAR_KW@1215..1220 "nchar"
+              ARG_LIST@1220..1226
+                L_PAREN@1220..1221 "("
+                ARG@1221..1222
+                  LITERAL@1221..1222
+                    INT_NUMBER@1221..1222 "1"
+                COMMA@1222..1223 ","
+                WHITESPACE@1223..1224 " "
+                ARG@1224..1225
+                  LITERAL@1224..1225
+                    INT_NUMBER@1224..1225 "2"
+                R_PAREN@1225..1226 ")"
+    SEMICOLON@1226..1227 ";"
+  WHITESPACE@1227..1228 "\n"
 
 error[syntax-error]: type modifier cannot have parameter name
    ╭▸ 
@@ -1011,3 +1177,27 @@ error[syntax-error]: `float` precision must be between 1 and 53
    ╭▸ 
 42 │ create table t (a float(60));
    ╰╴                        ━━
+error[syntax-error]: expected at most 1 type modifier
+   ╭▸ 
+45 │ create table t (a varchar(1, 2));
+   ╰╴                             ━
+error[syntax-error]: expected at most 1 type modifier
+   ╭▸ 
+46 │ create table t (a character varying(1, 2));
+   ╰╴                                       ━
+error[syntax-error]: expected at most 1 type modifier
+   ╭▸ 
+47 │ create table t (a char(1, 2, 3));
+   ╰╴                          ━
+error[syntax-error]: expected at most 1 type modifier
+   ╭▸ 
+47 │ create table t (a char(1, 2, 3));
+   ╰╴                             ━
+error[syntax-error]: expected at most 1 type modifier
+   ╭▸ 
+48 │ create table t (a bit varying(1, 2));
+   ╰╴                                 ━
+error[syntax-error]: expected at most 1 type modifier
+   ╭▸ 
+49 │ select 'a'::nchar(1, 2);
+   ╰╴                     ━

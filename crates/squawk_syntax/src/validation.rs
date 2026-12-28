@@ -345,7 +345,10 @@ pub(crate) fn validate_with(
                         validate_dotted_name(path.segments().count(), path.syntax(), errors);
                     }
                 },
-                ast::Type(it) => validate_type_modifiers(&it, errors),
+                ast::Type(it) => {
+                    validate_type_modifiers(&it, errors);
+                    validate_length_type_modifiers(&it, errors);
+                },
                 _ => (),
             }
         }
@@ -2325,6 +2328,28 @@ fn validate_type_modifiers(ty: &ast::Type, acc: &mut Vec<SyntaxError>) {
                 expr.syntax().text_range(),
             ));
         }
+    }
+}
+
+fn validate_length_type_modifiers(ty: &ast::Type, acc: &mut Vec<SyntaxError>) {
+    let arg_list = match ty {
+        ast::Type::BitType(it) => it.arg_list(),
+        ast::Type::BitVaryingType(it) => it.arg_list(),
+        ast::Type::CharacterType(it) => it.arg_list(),
+        ast::Type::VarcharType(it) => it.arg_list(),
+        ast::Type::ArrayType(_)
+        | ast::Type::DoubleType(_)
+        | ast::Type::IntervalType(_)
+        | ast::Type::PathType(_)
+        | ast::Type::SetofType(_)
+        | ast::Type::TimeType(_)
+        | ast::Type::TimestampType(_) => None,
+    };
+    for arg in arg_list.iter().flat_map(|arg_list| arg_list.args()).skip(1) {
+        acc.push(SyntaxError::new(
+            "expected at most 1 type modifier",
+            arg.syntax().text_range(),
+        ));
     }
 }
 
