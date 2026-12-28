@@ -1,0 +1,99 @@
+---
+source: crates/squawk_syntax/src/test.rs
+input_file: crates/squawk_syntax/test_data/validation/column_collate.sql
+---
+SOURCE_FILE@0..124
+  CREATE_TABLE@0..52
+    CREATE_KW@0..6 "create"
+    WHITESPACE@6..7 " "
+    TABLE_KW@7..12 "table"
+    WHITESPACE@12..13 " "
+    TABLE_NAME@13..14
+      PATH@13..14
+        PATH_SEGMENT@13..14
+          IDENT@13..14 "t"
+    WHITESPACE@14..15 " "
+    TABLE_ARG_LIST@15..51
+      L_PAREN@15..16 "("
+      COLUMN@16..50
+        COLUMN_NAME@16..17
+          IDENT@16..17 "a"
+        WHITESPACE@17..18 " "
+        PATH_TYPE@18..22
+          PATH_REF@18..22
+            PATH_SEGMENT_REF@18..22
+              TEXT_KW@18..22 "text"
+        WHITESPACE@22..23 " "
+        COLLATE@23..34
+          COLLATE_KW@23..30 "collate"
+          WHITESPACE@30..31 " "
+          COLLATION_REF@31..34
+            PATH_REF@31..34
+              PATH_SEGMENT_REF@31..34
+                IDENT@31..34 "\"C\""
+        WHITESPACE@34..35 " "
+        COLLATE@35..50
+          COLLATE_KW@35..42 "collate"
+          WHITESPACE@42..43 " "
+          COLLATION_REF@43..50
+            PATH_REF@43..50
+              PATH_SEGMENT_REF@43..50
+                IDENT@43..50 "\"POSIX\""
+      R_PAREN@50..51 ")"
+    SEMICOLON@51..52 ";"
+  WHITESPACE@52..54 "\n\n"
+  ALTER_TABLE@54..123
+    ALTER_KW@54..59 "alter"
+    WHITESPACE@59..60 " "
+    TABLE_KW@60..65 "table"
+    WHITESPACE@65..66 " "
+    TABLE_RELATION_NAME@66..67
+      TABLE_NAME_REF@66..67
+        PATH_REF@66..67
+          PATH_SEGMENT_REF@66..67
+            IDENT@66..67 "t"
+    WHITESPACE@67..68 " "
+    ADD_COLUMN@68..122
+      ADD_KW@68..71 "add"
+      WHITESPACE@71..72 " "
+      COLUMN_KW@72..78 "column"
+      WHITESPACE@78..79 " "
+      COLUMN_NAME@79..80
+        IDENT@79..80 "b"
+      WHITESPACE@80..81 " "
+      PATH_TYPE@81..85
+        PATH_REF@81..85
+          PATH_SEGMENT_REF@81..85
+            TEXT_KW@81..85 "text"
+      WHITESPACE@85..86 " "
+      COLLATE@86..97
+        COLLATE_KW@86..93 "collate"
+        WHITESPACE@93..94 " "
+        COLLATION_REF@94..97
+          PATH_REF@94..97
+            PATH_SEGMENT_REF@94..97
+              IDENT@94..97 "\"C\""
+      WHITESPACE@97..98 " "
+      NOT_NULL_CONSTRAINT@98..106
+        NOT_KW@98..101 "not"
+        WHITESPACE@101..102 " "
+        NULL_KW@102..106 "null"
+      WHITESPACE@106..107 " "
+      COLLATE@107..122
+        COLLATE_KW@107..114 "collate"
+        WHITESPACE@114..115 " "
+        COLLATION_REF@115..122
+          PATH_REF@115..122
+            PATH_SEGMENT_REF@115..122
+              IDENT@115..122 "\"POSIX\""
+    SEMICOLON@122..123 ";"
+  WHITESPACE@123..124 "\n"
+
+error[syntax-error]: multiple `collate` clauses are not allowed
+  ╭▸ 
+1 │ create table t (a text collate "C" collate "POSIX");
+  ╰╴                                   ━━━━━━━━━━━━━━━
+error[syntax-error]: multiple `collate` clauses are not allowed
+  ╭▸ 
+3 │ alter table t add column b text collate "C" not null collate "POSIX";
+  ╰╴                                                     ━━━━━━━━━━━━━━━

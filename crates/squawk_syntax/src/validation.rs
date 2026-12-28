@@ -312,6 +312,8 @@ pub(crate) fn validate_with(
                 ast::CreateUser(it) => validate_new_role(it.role(), errors),
                 ast::RoleRef(it) => validate_role_ref_group(&it, errors),
                 ast::ObjectRole(it) => validate_object_role(&it, errors),
+                ast::Column(it) => validate_column_collations(it.clauses(), errors),
+                ast::AddColumn(it) => validate_column_collations(it.clauses(), errors),
                 ast::MatchPartial(it) => errors.push(SyntaxError::new(
                     "`match partial` is not supported",
                     it.syntax().text_range(),
@@ -1176,6 +1178,28 @@ fn validate_relation_name_ref(name_ref: &ast::RelationNameRef, acc: &mut Vec<Syn
         return;
     }
     validate_reserved_first_token(name_ref.syntax(), acc);
+}
+
+fn validate_column_collations(
+    clauses: ast::AstChildren<ast::ColumnClause>,
+    acc: &mut Vec<SyntaxError>,
+) {
+    for collate in clauses
+        .filter_map(|clause| match clause {
+            ast::ColumnClause::Collate(collate) => Some(collate),
+            ast::ColumnClause::AlterOptionList(_)
+            | ast::ColumnClause::ColumnConstraint(_)
+            | ast::ColumnClause::CompressionMethod(_)
+            | ast::ColumnClause::Storage(_)
+            | ast::ColumnClause::WithOptions(_) => None,
+        })
+        .skip(1)
+    {
+        acc.push(SyntaxError::new(
+            "multiple `collate` clauses are not allowed",
+            collate.syntax().text_range(),
+        ));
+    }
 }
 
 fn validate_object_role(it: &ast::ObjectRole, acc: &mut Vec<SyntaxError>) {
