@@ -1559,6 +1559,11 @@ pub(crate) enum SemaError {
         min: i64,
         max: i64,
     },
+    SequenceValueOutOfTypeRange {
+        option: SequenceBound,
+        value: i64,
+        ty: SequenceIntType,
+    },
     ConflictingNullability {
         column: Name,
         table: Name,
@@ -3449,6 +3454,7 @@ impl SemaError {
             SemaError::NonPositiveFunctionEstimate { .. } => DiagnosticKind::InvalidFunctionDefinition,
             SemaError::InvalidParallelOption => DiagnosticKind::InvalidFunctionDefinition,
             SemaError::SequenceMinAboveMax { .. } => DiagnosticKind::InvalidArgument,
+            SemaError::SequenceValueOutOfTypeRange { .. } => DiagnosticKind::ValueOutOfRange,
             SemaError::ConflictingNullability { .. } => DiagnosticKind::ConflictingNullability,
         }
     }
@@ -7368,6 +7374,7 @@ impl fmt::Display for ErrorMessage<'_> {
             SemaError::NonPositiveFunctionEstimate { option } => write!(f, "`{option}` must be positive"),
             SemaError::InvalidParallelOption => f.write_str("`parallel` must be `safe`, `restricted`, or `unsafe`"),
             SemaError::SequenceMinAboveMax { min, max } => write!(f, "`minvalue` ({min}) must be less than `maxvalue` ({max})"),
+            SemaError::SequenceValueOutOfTypeRange { option, value, ty } => write!(f, "`{option}` ({value}) is out of range for sequence type `{ty}`"),
             SemaError::ConflictingNullability { column, table } => write!(
                 f,
                 "conflicting `null`/`not null` declarations for column `{}.{}`",
@@ -7652,6 +7659,36 @@ impl fmt::Display for FunctionEstimate {
         f.write_str(match self {
             FunctionEstimate::Rows => "rows",
             FunctionEstimate::Cost => "cost",
+        })
+    }
+}
+
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub(crate) enum SequenceBound {
+    MaxValue,
+}
+
+impl fmt::Display for SequenceBound {
+    fn fmt(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {
+        f.write_str(match self {
+            SequenceBound::MaxValue => "maxvalue",
+        })
+    }
+}
+
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub(crate) enum SequenceIntType {
+    Int2,
+    Int4,
+    Int8,
+}
+
+impl fmt::Display for SequenceIntType {
+    fn fmt(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {
+        f.write_str(match self {
+            SequenceIntType::Int2 => "int2",
+            SequenceIntType::Int4 => "int4",
+            SequenceIntType::Int8 => "int8",
         })
     }
 }

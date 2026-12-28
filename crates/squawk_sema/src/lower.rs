@@ -100,12 +100,12 @@ use crate::{
         OpCallee, OpClause, OpNeed, OpReplacement, OperandName, OrdinalityColumnDefListFix,
         OutsideSearchPath, PartitionedPublicationOption, PolicyClause, PolicyCommand,
         PublishedAction, Quantifier, ReadOnlyVolatility, RoutineAttribute, RowParens, SemaError,
-        SetReturningConstruct, SharedObjectType, Similar, SimilarColumn, SimilarType,
-        SystemColumnUsage, TransactionBlockStatement, TransactionModeAfterQuery,
-        TransactionParameter, TransactionStatement, TriggerFunctionKind, TruncateCascade,
-        TsvectorTriggerColumn, TyName, TypeDependentFailure, TypeDependentName, TypeModifierPart,
-        TypeUserName, UniqueKind, UnsupportedRuleKind, UserMappingState, ViewColumnRename,
-        ViewNotUpdatable, WindowClause, WriteStatement,
+        SequenceBound, SequenceIntType, SetReturningConstruct, SharedObjectType, Similar,
+        SimilarColumn, SimilarType, SystemColumnUsage, TransactionBlockStatement,
+        TransactionModeAfterQuery, TransactionParameter, TransactionStatement, TriggerFunctionKind,
+        TruncateCascade, TsvectorTriggerColumn, TyName, TypeDependentFailure, TypeDependentName,
+        TypeModifierPart, TypeUserName, UniqueKind, UnsupportedRuleKind, UserMappingState,
+        ViewColumnRename, ViewNotUpdatable, WindowClause, WriteStatement,
     },
     semantic_index::{ColumnsVersion, IndexData, NameVersion, ObjectName, ObjectNameVersion},
 };
@@ -3670,8 +3670,14 @@ impl Lowerer {
         let mut increment: i128 = 1;
         let mut min = None;
         let mut max = None;
+        let mut sequence_type = SequenceType::Bigint;
         for option in options {
             match option {
+                ast::SequenceOption::OptionAsType(option) => {
+                    if let Some(ty) = option.ty() {
+                        sequence_type = SequenceType::from_ast(&ty);
+                    }
+                }
                 ast::SequenceOption::OptionIncrement(option) => {
                     if let Some(constant) = ConstantOption::new(option.expr()) {
                         increment = constant.value;
@@ -3685,8 +3691,7 @@ impl Lowerer {
                 }
                 ast::SequenceOption::OptionNoMinValue(_) => min = None,
                 ast::SequenceOption::OptionNoMaxValue(_) => max = None,
-                ast::SequenceOption::OptionAsType(_)
-                | ast::SequenceOption::OptionCache(_)
+                ast::SequenceOption::OptionCache(_)
                 | ast::SequenceOption::OptionCycle(_)
                 | ast::SequenceOption::OptionLogged(_)
                 | ast::SequenceOption::OptionNoCycle(_)
@@ -3697,15 +3702,30 @@ impl Lowerer {
                 | ast::SequenceOption::OptionUnlogged(_) => {}
             }
         }
+        let Some(range) = sequence_type.range() else {
+            return;
+        };
+        if let Some(max) = &max
+            && !range.contains(max.value)
+            && let Ok(value) = i64::try_from(max.value)
+        {
+            let error = SemaError::SequenceValueOutOfTypeRange {
+                option: SequenceBound::MaxValue,
+                value,
+                ty: range.ty,
+            };
+            self.push_error(max.expr.syntax(), error);
+            return;
+        }
         let ascending = increment > 0;
         let min_value = match &min {
             Some(min) => min.value,
             None if ascending => 1,
-            None => i128::from(i64::MIN),
+            None => range.min,
         };
         let max_value = match &max {
             Some(max) => max.value,
-            None if ascending => i128::from(i64::MAX),
+            None if ascending => range.max,
             None => -1,
         };
         if min_value < max_value {
@@ -43530,6 +43550,79 @@ impl AccessMethodCapabilities {
                 include: true,
             },
         }
+    }
+}
+
+#[derive(Clone, Copy)]
+struct SequenceRange {
+    ty: SequenceIntType,
+    min: i128,
+    max: i128,
+}
+
+impl SequenceRange {
+    fn contains(self, value: i128) -> bool {
+        (self.min..=self.max).contains(&value)
+    }
+}
+
+#[derive(Clone, Copy)]
+enum SequenceType {
+    Smallint,
+    Integer,
+    Bigint,
+    Other,
+}
+
+impl SequenceType {
+    fn from_ast(ty: &ast::Type) -> SequenceType {
+        let ast::Type::PathType(path_type) = ty else {
+            return SequenceType::Other;
+        };
+        if path_type.arg_list().is_some() {
+            return SequenceType::Other;
+        }
+        let Some(path) = path_type.path_ref() else {
+            return SequenceType::Other;
+        };
+        if path
+            .qualifier()
+            .and_then(|qualifier| qualifier.segment())
+            .is_some_and(|qualifier| qualifier.text() != "pg_catalog")
+        {
+            return SequenceType::Other;
+        }
+        let name = path_type
+            .keyword_type_name()
+            .map(str::to_owned)
+            .or_else(|| path.segment().map(|segment| segment.text().to_string()));
+        match name.as_deref() {
+            Some("int2" | "smallint") => SequenceType::Smallint,
+            Some("int4" | "int" | "integer") => SequenceType::Integer,
+            Some("int8" | "bigint") => SequenceType::Bigint,
+            Some(_) | None => SequenceType::Other,
+        }
+    }
+
+    fn range(self) -> Option<SequenceRange> {
+        Some(match self {
+            SequenceType::Smallint => SequenceRange {
+                ty: SequenceIntType::Int2,
+                min: i128::from(i16::MIN),
+                max: i128::from(i16::MAX),
+            },
+            SequenceType::Integer => SequenceRange {
+                ty: SequenceIntType::Int4,
+                min: i128::from(i32::MIN),
+                max: i128::from(i32::MAX),
+            },
+            SequenceType::Bigint => SequenceRange {
+                ty: SequenceIntType::Int8,
+                min: i128::from(i64::MIN),
+                max: i128::from(i64::MAX),
+            },
+            SequenceType::Other => return None,
+        })
     }
 }
 

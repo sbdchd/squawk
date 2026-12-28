@@ -815,6 +815,7 @@ fn sequence_option_values() {
     assert_snapshot!(check("
 create sequence s1 minvalue 10 maxvalue 5;
 create sequence s2 increment by -1 minvalue 20;
+create sequence s5 as smallint maxvalue 40000;
 
 create sequence s3 minvalue 1 maxvalue 5;
 create sequence s4 increment by -1;
@@ -827,5 +828,9 @@ create sequence s4 increment by -1;
       ╭▸ 
     3 │ create sequence s2 increment by -1 minvalue 20;
       ╰╴                                            ━━
+    error: `maxvalue` (40000) is out of range for sequence type `int2`
+      ╭▸ 
+    4 │ create sequence s5 as smallint maxvalue 40000;
+      ╰╴                                        ━━━━━
     ");
 }
