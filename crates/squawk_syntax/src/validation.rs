@@ -2301,6 +2301,7 @@ fn validate_tail_clauses(
 }
 
 #[derive(Default)]
+#[allow(clippy::struct_excessive_bools)]
 struct SelectOptions {
     order_by: bool,
     limit: bool,
