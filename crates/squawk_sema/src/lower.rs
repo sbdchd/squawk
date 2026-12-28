@@ -28356,6 +28356,24 @@ impl Lowerer {
                 },
             );
         }
+        for table in create_trigger
+            .referencing()
+            .into_iter()
+            .flat_map(|referencing| referencing.referencing_tables())
+        {
+            if let ast::ReferencingTable::NewTable(new_table) = &table
+                && !events.insert
+                && !events.update
+                && events.delete
+            {
+                self.push_error(
+                    new_table.syntax(),
+                    SemaError::TriggerDefinition {
+                        problem: TriggerDefinitionProblem::NewTableEvent,
+                    },
+                );
+            }
+        }
     }
 
     fn lower_create_trigger(&mut self, create_trigger: &ast::CreateTrigger) {

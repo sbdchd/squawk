@@ -7624,6 +7624,7 @@ pub(crate) enum TriggerDefinitionProblem {
     TruncateForEachRow,
     TransitionTablesNotAfter,
     TransitionTablesMultipleEvents,
+    NewTableEvent,
 }
 
 impl fmt::Display for TriggerDefinitionProblem {
@@ -7637,6 +7638,9 @@ impl fmt::Display for TriggerDefinitionProblem {
             }
             TriggerDefinitionProblem::TransitionTablesMultipleEvents => {
                 "transition tables cannot be used with triggers on more than one event"
+            }
+            TriggerDefinitionProblem::NewTableEvent => {
+                "`new table` can only be used with `insert` or `update` triggers"
             }
         })
     }
