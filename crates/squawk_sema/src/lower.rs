@@ -3382,16 +3382,35 @@ impl Lowerer {
                 continue;
             };
             match constraint {
-                ast::ColumnConstraint::DefaultConstraint(_) => default = true,
+                ast::ColumnConstraint::DefaultConstraint(constraint) => {
+                    if default {
+                        self.push_error(
+                            constraint.syntax(),
+                            SemaError::RepeatedColumnClause {
+                                column,
+                                kind: ColumnClauseKind::Default,
+                            },
+                        );
+                    }
+                    default = true;
+                }
                 ast::ColumnConstraint::GeneratedConstraint(constraint) => {
-                    match constraint.generated_as() {
+                    let (seen, kind) = match constraint.generated_as() {
                         Some(ast::GeneratedAs::GeneratedIdentity(_)) => {
-                            identity.get_or_insert(constraint);
+                            (&mut identity, ColumnClauseKind::Identity)
                         }
                         Some(ast::GeneratedAs::GeneratedStored(_)) => {
-                            generated.get_or_insert(constraint);
+                            (&mut generated, ColumnClauseKind::Generated)
                         }
-                        None => {}
+                        None => continue,
+                    };
+                    if seen.is_some() {
+                        self.push_error(
+                            constraint.syntax(),
+                            SemaError::RepeatedColumnClause { column, kind },
+                        );
+                    } else {
+                        *seen = Some(constraint);
                     }
                 }
                 ast::ColumnConstraint::CheckConstraint(_)

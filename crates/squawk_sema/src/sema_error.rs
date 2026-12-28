@@ -1478,6 +1478,10 @@ pub(crate) enum SemaError {
         min: i64,
         max: i64,
     },
+    RepeatedColumnClause {
+        column: Name,
+        kind: ColumnClauseKind,
+    },
     ConflictingNullability {
         column: Name,
         table: Name,
@@ -1702,6 +1706,14 @@ pub(crate) enum ColumnClauseKind {
 }
 
 impl ColumnClauseKind {
+    fn plural(self) -> &'static str {
+        match self {
+            ColumnClauseKind::Default => "defaults",
+            ColumnClauseKind::Identity => "identity specifications",
+            ColumnClauseKind::Generated => "generation expressions",
+        }
+    }
+
     fn with_article(self) -> &'static str {
         match self {
             ColumnClauseKind::Default => "a default",
@@ -3329,6 +3341,7 @@ impl SemaError {
             SemaError::DuplicateOutputColumn { .. } => DiagnosticKind::DuplicateColumn,
             SemaError::IdentityColumnType { .. } => DiagnosticKind::TypeMismatch,
             SemaError::TypeModifierOutOfRange { .. } => DiagnosticKind::InvalidTypeModifier,
+            SemaError::RepeatedColumnClause { .. } => DiagnosticKind::InvalidTableDefinition,
             SemaError::ConflictingNullability { .. } => DiagnosticKind::ConflictingNullability,
         }
     }
@@ -7151,6 +7164,7 @@ impl fmt::Display for ErrorMessage<'_> {
             SemaError::DuplicateOutputColumn { name } => write!(f, "column `{}` is specified more than once", n(name)),
             SemaError::IdentityColumnType { column } => write!(f, "identity column `{}` must have an integer type", n(column)),
             SemaError::TypeModifierOutOfRange { ty, part, min, max } => write!(f, "{part} for type `{ty}` must be between {min} and {max}"),
+            SemaError::RepeatedColumnClause { column, kind } => write!(f, "column `{}` has multiple {}", n(column), kind.plural()),
             SemaError::ConflictingNullability { column, table } => write!(
                 f,
                 "conflicting `null`/`not null` declarations for column `{}.{}`",
