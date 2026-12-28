@@ -579,6 +579,9 @@ pub(crate) enum SemaError {
     MergeWhenSystemColumn {
         column: Name,
     },
+    SerialArray {
+        name: Name,
+    },
     SystemColumnNotAllowed {
         column: Name,
         usage: SystemColumnUsage,
@@ -2878,9 +2881,9 @@ impl SemaError {
             }
             SemaError::ExtensionMemberDrop { .. } => DiagnosticKind::DependentObjectsStillExist,
             SemaError::ArrayTypeDrop { .. } => DiagnosticKind::DependentObjectsStillExist,
-            SemaError::ArrayTypeAlter { .. } | SemaError::ArrayTypePrivileges { .. } => {
-                DiagnosticKind::WrongTypeKind
-            }
+            SemaError::ArrayTypeAlter { .. }
+            | SemaError::ArrayTypePrivileges { .. }
+            | SemaError::SerialArray { .. } => DiagnosticKind::WrongTypeKind,
             SemaError::TypeInUse { .. } => DiagnosticKind::FeatureNotSupported,
             SemaError::PublicationDropColumnList
             | SemaError::PublicationDropWhere
@@ -5323,6 +5326,9 @@ impl fmt::Display for ErrorMessage<'_> {
                 "cannot use system column `{}` in a `merge` `when` condition",
                 n(column)
             ),
+            SemaError::SerialArray { name } => {
+                write!(f, "arrays of `{}` are not supported", n(name))
+            }
             SemaError::SystemColumnNotAllowed { column, usage } => {
                 let column = n(column);
                 match usage {

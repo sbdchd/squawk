@@ -18915,6 +18915,22 @@ impl Lowerer {
     }
 
     fn lower_column_type(&mut self, ty: &ast::Type) -> Option<Ty> {
+        if let ast::Type::ArrayType(array) = ty {
+            let mut element = array.ty();
+            while let Some(ast::Type::ArrayType(inner)) = &element {
+                element = inner.ty();
+            }
+            if let Some(element) = element
+                && element.serial_type_name().is_some()
+                && let Some(segment) = element.path_ref().and_then(|path| path.segment())
+            {
+                let error = SemaError::SerialArray {
+                    name: self.intern(&segment.text()),
+                };
+                self.push_error(ty.syntax(), error);
+                return None;
+            }
+        }
         if let Some(name) = ty.serial_type_name()
             && let Some(segment) = ty.path_ref().and_then(|path| path.segment())
         {

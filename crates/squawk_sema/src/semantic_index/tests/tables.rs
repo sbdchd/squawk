@@ -2159,3 +2159,20 @@ create publication pub for table t (ctid);
        ╰╴                                    ━━━━
     ");
 }
+
+#[test]
+fn serial_array() {
+    assert_snapshot!(check("
+create table t (a serial[]);
+create table u (a bigserial[][]);
+"), @"
+    error: arrays of `serial` are not supported
+      ╭▸ 
+    2 │ create table t (a serial[]);
+      ╰╴                  ━━━━━━━━
+    error: arrays of `bigserial` are not supported
+      ╭▸ 
+    3 │ create table u (a bigserial[][]);
+      ╰╴                  ━━━━━━━━━━━━━
+    ");
+}
