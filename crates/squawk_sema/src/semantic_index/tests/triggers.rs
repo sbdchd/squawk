@@ -596,6 +596,7 @@ create function f() returns trigger language plpgsql as $$ begin return new; end
 
 create trigger tr1 before truncate on t for each row execute function f();
 create trigger tr2 before insert on t referencing new table as nt for each row execute function f();
+create trigger tr3 after insert or update on t referencing new table as nt for each row execute function f();
 "), @"
     error: `truncate` triggers cannot be `for each row`
       ╭▸ 
@@ -605,5 +606,9 @@ create trigger tr2 before insert on t referencing new table as nt for each row e
       ╭▸ 
     7 │ create trigger tr2 before insert on t referencing new table as nt for each row execute function f();
       ╰╴                                      ━━━━━━━━━━━━━━━━━━━━━━━━━━━
+    error: transition tables cannot be used with triggers on more than one event
+      ╭▸ 
+    8 │ create trigger tr3 after insert or update on t referencing new table as nt for each row execute function f();
+      ╰╴                                               ━━━━━━━━━━━━━━━━━━━━━━━━━━━
     ");
 }

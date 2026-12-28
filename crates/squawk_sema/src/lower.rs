@@ -28346,6 +28346,16 @@ impl Lowerer {
                 },
             );
         }
+        if events.count() > 1
+            && let Some(referencing) = create_trigger.referencing()
+        {
+            self.push_error(
+                referencing.syntax(),
+                SemaError::TriggerDefinition {
+                    problem: TriggerDefinitionProblem::TransitionTablesMultipleEvents,
+                },
+            );
+        }
     }
 
     fn lower_create_trigger(&mut self, create_trigger: &ast::CreateTrigger) {
@@ -44087,6 +44097,13 @@ impl TriggerEvents {
             }
         }
         events
+    }
+
+    fn count(&self) -> usize {
+        [self.insert, self.update, self.delete, self.truncate]
+            .into_iter()
+            .filter(|event| *event)
+            .count()
     }
 }
 

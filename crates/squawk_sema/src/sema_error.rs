@@ -7623,6 +7623,7 @@ impl fmt::Display for ErrorMessage<'_> {
 pub(crate) enum TriggerDefinitionProblem {
     TruncateForEachRow,
     TransitionTablesNotAfter,
+    TransitionTablesMultipleEvents,
 }
 
 impl fmt::Display for TriggerDefinitionProblem {
@@ -7633,6 +7634,9 @@ impl fmt::Display for TriggerDefinitionProblem {
             }
             TriggerDefinitionProblem::TransitionTablesNotAfter => {
                 "transition tables can only be used with `after` triggers"
+            }
+            TriggerDefinitionProblem::TransitionTablesMultipleEvents => {
+                "transition tables cannot be used with triggers on more than one event"
             }
         })
     }
