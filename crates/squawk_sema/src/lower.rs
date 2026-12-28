@@ -2724,6 +2724,10 @@ impl Lowerer {
             return;
         };
         let name = self.intern(&name_node.text());
+        if self.table_has_system_column(table, name) {
+            self.push_error(name_node.syntax(), SemaError::SystemColumnName { name });
+            return;
+        }
         if self.columns_contain(columns.range, name) {
             self.report_duplicate_column(self.index.tables[table].name, name_node.syntax(), name);
             return;
@@ -15042,6 +15046,15 @@ impl Lowerer {
                         ast::TableArg::Column(column) => {
                             let column_name = column.name().map(|name| this.intern(&name.text()));
                             if let Some(column_name) = column_name
+                                && let Some(name) = column.name()
+                                && this.table_has_system_column(table, column_name)
+                            {
+                                this.push_error(
+                                    name.syntax(),
+                                    SemaError::SystemColumnName { name: column_name },
+                                );
+                            }
+                            if let Some(column_name) = column_name
                                 && let Some(ty) = column.ty()
                             {
                                 this.lower_serial_column(table, column_name, &ty, column.syntax());
@@ -26960,7 +26973,9 @@ impl Lowerer {
             && !self.report_table_member_of_itself(add_column.ty(), ty, table)
         {
             let columns = self.index.tables[table].columns;
-            if self.columns_contain(columns.range, name) {
+            if self.table_has_system_column(table, name) {
+                self.push_error(column_name.syntax(), SemaError::SystemColumnName { name });
+            } else if self.columns_contain(columns.range, name) {
                 if add_column.if_not_exists().is_some() {
                     return;
                 }

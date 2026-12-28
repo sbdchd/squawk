@@ -1482,6 +1482,9 @@ pub(crate) enum SemaError {
         column: Name,
         kind: ColumnClauseKind,
     },
+    SystemColumnName {
+        name: Name,
+    },
     ConflictingNullability {
         column: Name,
         table: Name,
@@ -3342,6 +3345,7 @@ impl SemaError {
             SemaError::IdentityColumnType { .. } => DiagnosticKind::TypeMismatch,
             SemaError::TypeModifierOutOfRange { .. } => DiagnosticKind::InvalidTypeModifier,
             SemaError::RepeatedColumnClause { .. } => DiagnosticKind::InvalidTableDefinition,
+            SemaError::SystemColumnName { .. } => DiagnosticKind::DuplicateColumn,
             SemaError::ConflictingNullability { .. } => DiagnosticKind::ConflictingNullability,
         }
     }
@@ -7165,6 +7169,7 @@ impl fmt::Display for ErrorMessage<'_> {
             SemaError::IdentityColumnType { column } => write!(f, "identity column `{}` must have an integer type", n(column)),
             SemaError::TypeModifierOutOfRange { ty, part, min, max } => write!(f, "{part} for type `{ty}` must be between {min} and {max}"),
             SemaError::RepeatedColumnClause { column, kind } => write!(f, "column `{}` has multiple {}", n(column), kind.plural()),
+            SemaError::SystemColumnName { name } => write!(f, "column name `{}` conflicts with a system column", n(name)),
             SemaError::ConflictingNullability { column, table } => write!(
                 f,
                 "conflicting `null`/`not null` declarations for column `{}.{}`",

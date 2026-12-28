@@ -2320,3 +2320,29 @@ create table t4 (a serial default 1);
       ╰╴                          ━━━━━━━━━
     ");
 }
+
+#[test]
+fn system_column_names() {
+    assert_snapshot!(check("
+create table t (tableoid int);
+create table u (a int);
+alter table u add column ctid int;
+alter table u rename column a to xmin;
+
+create view v as select 1 as cmin;
+alter view v rename column cmin to cmax;
+"), @"
+    error: column name `tableoid` conflicts with a system column
+      ╭▸ 
+    2 │ create table t (tableoid int);
+      ╰╴                ━━━━━━━━
+    error: column name `ctid` conflicts with a system column
+      ╭▸ 
+    4 │ alter table u add column ctid int;
+      ╰╴                         ━━━━
+    error: column name `xmin` conflicts with a system column
+      ╭▸ 
+    5 │ alter table u rename column a to xmin;
+      ╰╴                                 ━━━━
+    ");
+}
