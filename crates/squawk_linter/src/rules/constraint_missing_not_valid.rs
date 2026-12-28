@@ -42,7 +42,6 @@ fn not_valid_validate_in_transaction(
                             .constraint_name_ref()
                             .and_then(|constraint| constraint.path_ref())
                             .and_then(|path| path.segment())
-                            && inside_transaction
                             && not_valid_constraints.contains(&TableConstraint {
                                 table: table_name.clone(),
                                 constraint: Name::from_node(&constraint_name),
@@ -359,6 +358,32 @@ ALTER TABLE "app_email" VALIDATE CONSTRAINT "fk_user";
 COMMIT;
         "#;
         assert_snapshot!(lint_errors(sql, Rule::ConstraintMissingNotValid));
+    }
+
+    #[test]
+    fn not_valid_validate_same_statement_err() {
+        let sql = r#"
+ALTER TABLE t
+  ADD CONSTRAINT c CHECK (a > 0) NOT VALID,
+  VALIDATE CONSTRAINT c;
+"#;
+        assert_snapshot!(lint_errors(sql, Rule::ConstraintMissingNotValid), @"
+        warning[constraint-missing-not-valid]: using `not valid` and `validate constraint` in the same transaction will block all reads while the constraint is validated
+          ╭▸ 
+        4 │   VALIDATE CONSTRAINT c;
+          │   ━━━━━━━━━━━━━━━━━━━━━
+          │
+          ╰ help: add constraint as `not valid` in one transaction and `validate constraint` in a separate transaction
+        ");
+    }
+
+    #[test]
+    fn not_valid_validate_separate_statements_ok() {
+        let sql = r#"
+ALTER TABLE t ADD CONSTRAINT c CHECK (a > 0) NOT VALID;
+ALTER TABLE t VALIDATE CONSTRAINT c;
+"#;
+        lint_ok(sql, Rule::ConstraintMissingNotValid);
     }
 
     #[test]
