@@ -986,3 +986,35 @@ select nextval('i');
        ╰ note: this operation is not supported for indexes
     ");
 }
+
+#[test]
+fn access_method_capabilities() {
+    assert_snapshot!(check("
+create table t (a int, b int, arr int[]);
+
+create index on t using hash (a, b);
+create index on t using gin (arr desc);
+create index on t using hash (a nulls first);
+create index on t (a, a, a, a, a, a, a, a, a, a, a, a, a, a, a, a, a, a, a, a, a, a, a, a, a, a, a, a, a, a, a, a, a);
+
+create index on t using btree (a desc nulls first, b);
+create index on t using gin (arr);
+"), @"
+    error: access method `hash` does not support multicolumn indexes
+      ╭▸ 
+    4 │ create index on t using hash (a, b);
+      ╰╴                                 ━
+    error: access method `gin` does not support `asc`/`desc` options
+      ╭▸ 
+    5 │ create index on t using gin (arr desc);
+      ╰╴                                 ━━━━
+    error: access method `hash` does not support `nulls first`/`nulls last` options
+      ╭▸ 
+    6 │ create index on t using hash (a nulls first);
+      ╰╴                                ━━━━━━━━━━━
+    error: an index can have at most 32 columns, found 33
+      ╭▸ 
+    7 │ create index on t (a, a, a, a, a, a, a, a, a, a, a, a, a, a, a, a, a, a, a, a, a, a, a, a, a, a, a, a, a, a, a, a, a);
+      ╰╴                  ━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━
+    ");
+}

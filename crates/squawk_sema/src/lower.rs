@@ -93,12 +93,12 @@ use crate::{
         Comparison, CompoundOp, ConflictAction, ConflictRuleEvent, ConflictTargetKey,
         DefaultChange, DirectArgs, DocumentTest, DomainConstraint, DropRelation, ErrorArg,
         ErrorArgs, ErrorCandidate, ErrorCandidates, ErrorParam, ErrorReturnType, ForeignKeyPair,
-        GeneratedKind, IndexOwner, InfiniteBound, LenError, LenUnit, LockLocation, LockStrength,
-        LockedSource, LockingConflict, LookupKind, MAX_STATISTICS_COLUMNS, MaterializedViewAction,
-        MismatchSource, MissingOpField, MissingOpType, ModifiedType, NumericOverflow, ObjectKind,
-        OpCallee, OpClause, OpNeed, OpReplacement, OperandName, OrdinalityColumnDefListFix,
-        OutsideSearchPath, PartitionedPublicationOption, PolicyClause, PolicyCommand,
-        PublishedAction, Quantifier, ReadOnlyVolatility, RowParens, SemaError,
+        GeneratedKind, IndexFeature, IndexOwner, InfiniteBound, LenError, LenUnit, LockLocation,
+        LockStrength, LockedSource, LockingConflict, LookupKind, MAX_STATISTICS_COLUMNS,
+        MaterializedViewAction, MismatchSource, MissingOpField, MissingOpType, ModifiedType,
+        NumericOverflow, ObjectKind, OpCallee, OpClause, OpNeed, OpReplacement, OperandName,
+        OrdinalityColumnDefListFix, OutsideSearchPath, PartitionedPublicationOption, PolicyClause,
+        PolicyCommand, PublishedAction, Quantifier, ReadOnlyVolatility, RowParens, SemaError,
         SetReturningConstruct, SharedObjectType, Similar, SimilarColumn, SimilarType,
         SystemColumnUsage, TransactionBlockStatement, TransactionModeAfterQuery,
         TransactionParameter, TransactionStatement, TriggerFunctionKind, TruncateCascade,
@@ -27379,6 +27379,70 @@ impl Lowerer {
         }
     }
 
+    fn check_index_capabilities(
+        &mut self,
+        create_index: &ast::CreateIndex,
+        access_method: AccessMethodId,
+    ) {
+        let name = self.index.access_methods[access_method].name;
+        let (multicolumn, ordering) = match self.index.names.resolve(name) {
+            "btree" => (true, true),
+            "hash" | "spgist" => (false, false),
+            "gist" | "gin" | "brin" => (true, false),
+            _ => (true, true),
+        };
+        let items = create_index
+            .partition_item_list()
+            .into_iter()
+            .flat_map(|list| list.partition_items());
+        for (position, item) in items.enumerate() {
+            if position == 1 && !multicolumn {
+                self.push_error(
+                    item.syntax(),
+                    SemaError::AccessMethodUnsupported {
+                        access_method: name,
+                        feature: IndexFeature::Multicolumn,
+                    },
+                );
+            }
+            if ordering {
+                continue;
+            }
+            if let Some(sort_order) = item.sort_order() {
+                self.push_error(
+                    sort_order.syntax(),
+                    SemaError::AccessMethodUnsupported {
+                        access_method: name,
+                        feature: IndexFeature::Ordering,
+                    },
+                );
+            }
+            if let Some(nulls_order) = item.nulls_order() {
+                self.push_error(
+                    nulls_order.syntax(),
+                    SemaError::AccessMethodUnsupported {
+                        access_method: name,
+                        feature: IndexFeature::NullsOrdering,
+                    },
+                );
+            }
+        }
+        let count = |list: Option<ast::PartitionItemList>| {
+            list.map_or(0, |list| list.partition_items().count())
+        };
+        let found = count(create_index.partition_item_list())
+            + count(
+                create_index
+                    .index_include_clause()
+                    .and_then(|include| include.partition_item_list()),
+            );
+        if found > 32
+            && let Some(list) = create_index.partition_item_list()
+        {
+            self.push_error(list.syntax(), SemaError::TooManyIndexColumns { found });
+        }
+    }
+
     fn lower_create_index(&mut self, create_index: &ast::CreateIndex) {
         let refs = self.index.references.next_idx();
         let start = self.index.indexes.next_idx();
@@ -27394,6 +27458,9 @@ impl Lowerer {
         {
             self.lower_tablespace_ref(&tablespace, IfMissing::Error);
             self.check_shared_tablespace(&tablespace);
+        }
+        if let Some(access_method) = access_method {
+            self.check_index_capabilities(create_index, access_method);
         }
         let query = self.alloc_query(QueryKind::Index, create_index.syntax());
         self.push_scope(query);

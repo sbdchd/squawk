@@ -1533,6 +1533,13 @@ pub(crate) enum SemaError {
     },
     InvalidEscapeString,
     ZeroLengthRowComparison,
+    AccessMethodUnsupported {
+        access_method: Name,
+        feature: IndexFeature,
+    },
+    TooManyIndexColumns {
+        found: usize,
+    },
     ConflictingNullability {
         column: Name,
         table: Name,
@@ -3413,6 +3420,8 @@ impl SemaError {
             SemaError::ExplicitCollationConflict { .. } => DiagnosticKind::TypeMismatch,
             SemaError::InvalidEscapeString => DiagnosticKind::InvalidArgument,
             SemaError::ZeroLengthRowComparison => DiagnosticKind::FeatureNotSupported,
+            SemaError::AccessMethodUnsupported { .. } => DiagnosticKind::FeatureNotSupported,
+            SemaError::TooManyIndexColumns { .. } => DiagnosticKind::ValueOutOfRange,
             SemaError::ConflictingNullability { .. } => DiagnosticKind::ConflictingNullability,
         }
     }
@@ -7318,6 +7327,8 @@ impl fmt::Display for ErrorMessage<'_> {
             ),
             SemaError::InvalidEscapeString => f.write_str("invalid escape string"),
             SemaError::ZeroLengthRowComparison => f.write_str("cannot compare rows of zero length"),
+            SemaError::AccessMethodUnsupported { access_method, feature } => write!(f, "access method `{}` does not support {feature}", n(access_method)),
+            SemaError::TooManyIndexColumns { found } => write!(f, "an index can have at most 32 columns but {found} were given"),
             SemaError::ConflictingNullability { column, table } => write!(
                 f,
                 "conflicting `null`/`not null` declarations for column `{}.{}`",
@@ -7512,6 +7523,23 @@ impl fmt::Display for TypeModifierPart {
             TypeModifierPart::Length => "length",
             TypeModifierPart::Precision => "precision",
             TypeModifierPart::Scale => "scale",
+        })
+    }
+}
+
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub(crate) enum IndexFeature {
+    Multicolumn,
+    Ordering,
+    NullsOrdering,
+}
+
+impl fmt::Display for IndexFeature {
+    fn fmt(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {
+        f.write_str(match self {
+            IndexFeature::Multicolumn => "multicolumn indexes",
+            IndexFeature::Ordering => "`asc`/`desc` options",
+            IndexFeature::NullsOrdering => "`nulls first`/`nulls last` options",
         })
     }
 }
