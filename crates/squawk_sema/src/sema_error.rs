@@ -7625,6 +7625,7 @@ pub(crate) enum TriggerDefinitionProblem {
     TransitionTablesNotAfter,
     TransitionTablesMultipleEvents,
     NewTableEvent,
+    OldTableEvent,
 }
 
 impl fmt::Display for TriggerDefinitionProblem {
@@ -7641,6 +7642,9 @@ impl fmt::Display for TriggerDefinitionProblem {
             }
             TriggerDefinitionProblem::NewTableEvent => {
                 "`new table` can only be used with `insert` or `update` triggers"
+            }
+            TriggerDefinitionProblem::OldTableEvent => {
+                "`old table` can only be used with `delete` or `update` triggers"
             }
         })
     }

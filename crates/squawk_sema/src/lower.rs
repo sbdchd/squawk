@@ -28373,6 +28373,18 @@ impl Lowerer {
                     },
                 );
             }
+            if let ast::ReferencingTable::OldTable(old_table) = &table
+                && !events.delete
+                && !events.update
+                && events.insert
+            {
+                self.push_error(
+                    old_table.syntax(),
+                    SemaError::TriggerDefinition {
+                        problem: TriggerDefinitionProblem::OldTableEvent,
+                    },
+                );
+            }
         }
     }
 
