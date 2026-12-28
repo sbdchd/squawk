@@ -7666,12 +7666,14 @@ impl fmt::Display for FunctionEstimate {
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub(crate) enum SequenceBound {
     MaxValue,
+    MinValue,
 }
 
 impl fmt::Display for SequenceBound {
     fn fmt(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {
         f.write_str(match self {
             SequenceBound::MaxValue => "maxvalue",
+            SequenceBound::MinValue => "minvalue",
         })
     }
 }

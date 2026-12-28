@@ -816,6 +816,7 @@ fn sequence_option_values() {
 create sequence s1 minvalue 10 maxvalue 5;
 create sequence s2 increment by -1 minvalue 20;
 create sequence s5 as smallint maxvalue 40000;
+create sequence s6 as smallint minvalue -40000;
 
 create sequence s3 minvalue 1 maxvalue 5;
 create sequence s4 increment by -1;
@@ -832,5 +833,9 @@ create sequence s4 increment by -1;
       ╭▸ 
     4 │ create sequence s5 as smallint maxvalue 40000;
       ╰╴                                        ━━━━━
+    error: `minvalue` (-40000) is out of range for sequence type `int2`
+      ╭▸ 
+    5 │ create sequence s6 as smallint minvalue -40000;
+      ╰╴                                        ━━━━━━
     ");
 }

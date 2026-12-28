@@ -3717,6 +3717,18 @@ impl Lowerer {
             self.push_error(max.expr.syntax(), error);
             return;
         }
+        if let Some(min) = &min
+            && !range.contains(min.value)
+            && let Ok(value) = i64::try_from(min.value)
+        {
+            let error = SemaError::SequenceValueOutOfTypeRange {
+                option: SequenceBound::MinValue,
+                value,
+                ty: range.ty,
+            };
+            self.push_error(min.expr.syntax(), error);
+            return;
+        }
         let ascending = increment > 0;
         let min_value = match &min {
             Some(min) => min.value,
