@@ -21041,6 +21041,13 @@ impl Lowerer {
                     this.lower_group_by(&group_by, &columns, &mut grouped);
                 }
             });
+            let sets = list
+                .group_bys()
+                .map(|group_by| grouping_set_count(&group_by))
+                .try_fold(1u64, |total, count| total.checked_mul(count?));
+            if sets.is_none_or(|sets| sets > 4096) {
+                self.push_error(list.syntax(), SemaError::TooManyGroupingSets);
+            }
             if list
                 .group_bys()
                 .all(|group_by| matches!(group_by, ast::GroupBy::GroupingExpr(_)))
@@ -31905,6 +31912,11 @@ impl Lowerer {
                 if !context.allows_aggregates() {
                     self.push_error(call.syntax(), SemaError::MisplacedGrouping { context });
                 }
+                if let Some(arg_list) = call.arg_list()
+                    && arg_list.args().count() >= 32
+                {
+                    self.push_error(arg_list.syntax(), SemaError::TooManyGroupingArgs);
+                }
                 self.builtin_ty(BuiltinTy::Int4)
             }
             ast::FunctionLikeKeyword::MergeAction => self.builtin_ty(BuiltinTy::Text),
@@ -37368,6 +37380,20 @@ impl Lowerer {
                 }
             }
             ast::GroupBy::GroupingCube(cube) => {
+                let found = cube.exprs().count();
+                if found > 12
+                    && let Some(first) = cube.exprs().next()
+                    && let Some(last) = cube.exprs().last()
+                {
+                    let range = first
+                        .syntax()
+                        .text_range()
+                        .cover(last.syntax().text_range());
+                    self.push_error_at(
+                        InIrFile::new(self.file_id, range),
+                        SemaError::CubeTooLarge { found },
+                    );
+                }
                 for expr in cube.exprs() {
                     self.lower_grouping_expr(&expr, outputs, grouped);
                 }
@@ -43660,6 +43686,20 @@ fn constant_i128(expr: &ast::Expr) -> Option<i128> {
         return constant_i128(&prefix.expr()?).map(|value| -value);
     }
     None
+}
+
+fn grouping_set_count(group_by: &ast::GroupBy) -> Option<u64> {
+    match group_by {
+        ast::GroupBy::GroupingExpr(_) => Some(1),
+        ast::GroupBy::GroupingRollup(rollup) => u64::try_from(rollup.exprs().count() + 1).ok(),
+        ast::GroupBy::GroupingCube(cube) => {
+            1u64.checked_shl(u32::try_from(cube.exprs().count().min(12)).ok()?)
+        }
+        ast::GroupBy::GroupingSets(sets) => sets
+            .group_bys()
+            .map(|group_by| grouping_set_count(&group_by))
+            .try_fold(0u64, |total, count| total.checked_add(count?)),
+    }
 }
 
 fn is_stored_generated(column: &ast::Column) -> bool {

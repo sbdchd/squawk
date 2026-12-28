@@ -1586,6 +1586,11 @@ pub(crate) enum SemaError {
     NegativeFrameOffset,
     FrameOffsetColumn,
     GroupsWithoutOrderBy,
+    TooManyGroupingArgs,
+    CubeTooLarge {
+        found: usize,
+    },
+    TooManyGroupingSets,
     ConflictingNullability {
         column: Name,
         table: Name,
@@ -3493,6 +3498,9 @@ impl SemaError {
             SemaError::NegativeFrameOffset => DiagnosticKind::WindowingError,
             SemaError::FrameOffsetColumn => DiagnosticKind::WindowingError,
             SemaError::GroupsWithoutOrderBy => DiagnosticKind::WindowingError,
+            SemaError::TooManyGroupingArgs => DiagnosticKind::GroupingError,
+            SemaError::CubeTooLarge { .. } => DiagnosticKind::GroupingError,
+            SemaError::TooManyGroupingSets => DiagnosticKind::GroupingError,
             SemaError::ConflictingNullability { .. } => DiagnosticKind::ConflictingNullability,
         }
     }
@@ -5058,6 +5066,9 @@ impl SemaError {
                 "expected a string type, `bytea`, `json`, or `jsonb`, found `{}`",
                 message.ty(found)
             )),
+            SemaError::TooManyGroupingSets => {
+                Cow::Borrowed("at most 4096 grouping sets are allowed")
+            }
             SemaError::JsonExistsColumnType { ty } => Cow::Owned(format!(
                 "`true` and `false` cannot be converted to `{}`",
                 message.ty(ty)
@@ -7529,6 +7540,13 @@ impl fmt::Display for ErrorMessage<'_> {
             SemaError::GroupsWithoutOrderBy => {
                 f.write_str("`groups` mode requires an `order by` clause")
             }
+            SemaError::TooManyGroupingArgs => {
+                f.write_str("`grouping` must have fewer than 32 arguments")
+            }
+            SemaError::CubeTooLarge { found } => {
+                write!(f, "`cube` can have at most 12 elements, found {found}")
+            }
+            SemaError::TooManyGroupingSets => f.write_str("too many grouping sets"),
             SemaError::ConflictingNullability { column, table } => write!(
                 f,
                 "conflicting `null`/`not null` declarations for column `{}.{}`",
