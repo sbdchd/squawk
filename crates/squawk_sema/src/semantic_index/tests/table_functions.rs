@@ -785,3 +785,35 @@ from xmltable(
        ╰ note: expected `date`, found `int4`
     ");
 }
+
+#[test]
+fn tablesample_constant_args() {
+    assert_snapshot!(check("
+create table t (a int);
+
+select a from t tablesample bernoulli (101);
+select a from t tablesample bernoulli (-1);
+select a from t tablesample system (null);
+select a from t tablesample system (10) repeatable (null);
+
+select a from t tablesample system (100) repeatable (1);
+select a from t tablesample bernoulli (0.5);
+"), @"
+    error: sample percentage must be between 0 and 100
+      ╭▸ 
+    4 │ select a from t tablesample bernoulli (101);
+      ╰╴                                       ━━━
+    error: sample percentage must be between 0 and 100
+      ╭▸ 
+    5 │ select a from t tablesample bernoulli (-1);
+      ╰╴                                       ━━
+    error: `tablesample` argument cannot be `null`
+      ╭▸ 
+    6 │ select a from t tablesample system (null);
+      ╰╴                                    ━━━━
+    error: `repeatable` argument cannot be `null`
+      ╭▸ 
+    7 │ select a from t tablesample system (10) repeatable (null);
+      ╰╴                                                    ━━━━
+    ");
+}

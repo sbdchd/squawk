@@ -1512,6 +1512,10 @@ pub(crate) enum SemaError {
         strength: LockStrength,
     },
     NullWithTiesCount,
+    TablesampleNullArg {
+        repeatable: bool,
+    },
+    SamplePercentageOutOfRange,
     ConflictingNullability {
         column: Name,
         table: Name,
@@ -3385,6 +3389,8 @@ impl SemaError {
             SemaError::AmbiguousTableReference { .. } => DiagnosticKind::AmbiguousColumn,
             SemaError::QualifiedLockTarget { .. } => DiagnosticKind::InvalidArgument,
             SemaError::NullWithTiesCount => DiagnosticKind::InvalidArgument,
+            SemaError::TablesampleNullArg { .. } => DiagnosticKind::InvalidArgument,
+            SemaError::SamplePercentageOutOfRange => DiagnosticKind::ValueOutOfRange,
             SemaError::ConflictingNullability { .. } => DiagnosticKind::ConflictingNullability,
         }
     }
@@ -7268,6 +7274,12 @@ impl fmt::Display for ErrorMessage<'_> {
             SemaError::AmbiguousTableReference { name } => write!(f, "table reference `{}` is ambiguous", n(name)),
             SemaError::QualifiedLockTarget { strength } => write!(f, "`{}` must name unqualified tables", strength.as_str()),
             SemaError::NullWithTiesCount => f.write_str("row count cannot be `null` with `with ties`"),
+            SemaError::TablesampleNullArg { repeatable } => if repeatable {
+                f.write_str("`repeatable` argument cannot be `null`")
+            } else {
+                f.write_str("`tablesample` argument cannot be `null`")
+            },
+            SemaError::SamplePercentageOutOfRange => f.write_str("sample percentage must be between 0 and 100"),
             SemaError::ConflictingNullability { column, table } => write!(
                 f,
                 "conflicting `null`/`not null` declarations for column `{}.{}`",

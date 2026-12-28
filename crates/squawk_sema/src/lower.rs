@@ -24036,12 +24036,24 @@ impl Lowerer {
         for arg in call.arg_list().iter().flat_map(|list| list.args()) {
             if let Some(expr) = arg.func_arg_expr().and_then(|expr| expr.expr()) {
                 arg_tys.push(self.lower_tablesample_arg(&expr));
+                if is_null_literal(&expr) {
+                    self.push_error(
+                        expr.syntax(),
+                        SemaError::TablesampleNullArg { repeatable: false },
+                    );
+                }
             }
         }
         if let Some(expr) = tablesample
             .repeatable_clause()
             .and_then(|repeatable| repeatable.expr())
         {
+            if is_null_literal(&expr) {
+                self.push_error(
+                    expr.syntax(),
+                    SemaError::TablesampleNullArg { repeatable: true },
+                );
+            }
             let ty = self.lower_tablesample_arg(&expr);
             self.check_keyword_arg(
                 ArgKeyword::Repeatable,
@@ -24109,6 +24121,11 @@ impl Lowerer {
                     CastContext::Assignment,
                 );
                 self.check_unknown_literal_expr(LiteralTarget::Float(FloatType::Float4), &expr);
+                if let Some(value) = constant_number(&expr)
+                    && !(0.0..=100.0).contains(&value)
+                {
+                    self.push_error(expr.syntax(), SemaError::SamplePercentageOutOfRange);
+                }
             }
         }
     }
@@ -42987,6 +43004,33 @@ fn negated_integer_type(value: u64) -> BuiltinTy {
     } else {
         BuiltinTy::Numeric
     }
+}
+
+fn is_null_literal(expr: &ast::Expr) -> bool {
+    matches!(
+        expr.unparen(),
+        ast::Expr::Literal(literal) if matches!(literal.kind(), Some(ast::LitKind::Null(_)))
+    )
+}
+
+fn constant_number(expr: &ast::Expr) -> Option<f64> {
+    let expr = expr.unparen();
+    if let ast::Expr::Literal(literal) = &expr
+        && let Some(ast::LitKind::IntNumber(token) | ast::LitKind::NumericNumber(token)) =
+            literal.kind()
+    {
+        return token.text().parse().ok();
+    }
+    if let ast::Expr::PrefixExpr(prefix) = &expr {
+        let value = constant_number(&prefix.expr()?)?;
+        if let Some(ast::PrefixOp::Minus(_)) = prefix.op() {
+            return Some(-value);
+        }
+        if let Some(ast::PrefixOp::Plus(_)) = prefix.op() {
+            return Some(value);
+        }
+    }
+    None
 }
 
 fn bigint_out_of_range(literal: &ast::Literal) -> Option<SyntaxToken> {
