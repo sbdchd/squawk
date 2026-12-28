@@ -1581,6 +1581,7 @@ pub(crate) enum SemaError {
     },
     IdentityOnPartition,
     NoInheritOnPartitioned,
+    PartitionedInheritanceChild,
     ConflictingNullability {
         column: Name,
         table: Name,
@@ -3483,6 +3484,7 @@ impl SemaError {
             SemaError::GeneratedPartitionKey { .. } => DiagnosticKind::InvalidTableDefinition,
             SemaError::IdentityOnPartition => DiagnosticKind::FeatureNotSupported,
             SemaError::NoInheritOnPartitioned => DiagnosticKind::InvalidTableDefinition,
+            SemaError::PartitionedInheritanceChild => DiagnosticKind::InvalidTableDefinition,
             SemaError::ConflictingNullability { .. } => DiagnosticKind::ConflictingNullability,
         }
     }
@@ -7504,6 +7506,7 @@ impl fmt::Display for ErrorMessage<'_> {
             ),
             SemaError::IdentityOnPartition => f.write_str("identity columns are not supported on partitions"),
             SemaError::NoInheritOnPartitioned => f.write_str("constraints on partitioned tables cannot be `no inherit`"),
+            SemaError::PartitionedInheritanceChild => f.write_str("cannot create a partitioned table as an inheritance child"),
             SemaError::ConflictingNullability { column, table } => write!(
                 f,
                 "conflicting `null`/`not null` declarations for column `{}.{}`",

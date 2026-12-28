@@ -990,3 +990,16 @@ create table r (a int, check (a > 0) no inherit);
       ╰╴                      ━━━━━━━━━━━━━━━━━━━
     ");
 }
+
+#[test]
+fn partitioned_inheritance_child() {
+    assert_snapshot!(check("
+create table p (a int);
+create table c (a int) inherits (p) partition by range (a);
+"), @"
+    error: cannot create a partitioned table as an inheritance child
+      ╭▸ 
+    3 │ create table c (a int) inherits (p) partition by range (a);
+      ╰╴                                    ━━━━━━━━━━━━━━━━━━━━━━
+    ");
+}

@@ -15209,6 +15209,11 @@ impl Lowerer {
         }
         self.index.tables.set_of_type(table, typed_table_of);
         let is_partitioned = partition_by.is_some();
+        if let Some(partition_by) = &partition_by
+            && create_table.inherits().is_some()
+        {
+            self.push_error(partition_by.syntax(), SemaError::PartitionedInheritanceChild);
+        }
         if let Some(partition_by) = partition_by {
             self.index.tables.set_partitioned(table);
             self.lower_partition_by(table, create_table.syntax(), &partition_by);
