@@ -1532,6 +1532,7 @@ pub(crate) enum SemaError {
         second: CollationName,
     },
     InvalidEscapeString,
+    ZeroLengthRowComparison,
     ConflictingNullability {
         column: Name,
         table: Name,
@@ -3411,6 +3412,7 @@ impl SemaError {
             SemaError::MultipleDefaultNamespaces => DiagnosticKind::InvalidArgument,
             SemaError::ExplicitCollationConflict { .. } => DiagnosticKind::TypeMismatch,
             SemaError::InvalidEscapeString => DiagnosticKind::InvalidArgument,
+            SemaError::ZeroLengthRowComparison => DiagnosticKind::FeatureNotSupported,
             SemaError::ConflictingNullability { .. } => DiagnosticKind::ConflictingNullability,
         }
     }
@@ -7315,6 +7317,7 @@ impl fmt::Display for ErrorMessage<'_> {
                 self.qualified(second.schema, second.name)
             ),
             SemaError::InvalidEscapeString => f.write_str("invalid escape string"),
+            SemaError::ZeroLengthRowComparison => f.write_str("cannot compare rows of zero length"),
             SemaError::ConflictingNullability { column, table } => write!(
                 f,
                 "conflicting `null`/`not null` declarations for column `{}.{}`",

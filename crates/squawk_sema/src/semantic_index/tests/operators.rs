@@ -813,3 +813,22 @@ select b not ilike 'a' escape '#' from t;
       ╰ help: the escape string must be empty or a single character
     ");
 }
+
+#[test]
+fn zero_length_row_comparison() {
+    assert_snapshot!(check("
+select row() = row();
+select row() < row();
+
+select row(1) = row(1);
+"), @"
+    error: cannot compare rows of zero length
+      ╭▸ 
+    2 │ select row() = row();
+      ╰╴               ━━━━━
+    error: cannot compare rows of zero length
+      ╭▸ 
+    3 │ select row() < row();
+      ╰╴               ━━━━━
+    ");
+}

@@ -31135,6 +31135,8 @@ impl Lowerer {
                 rhs.syntax(),
                 SemaError::RowLengthMismatch { expected, found },
             );
+        } else if expected == 0 {
+            self.push_error(rhs.syntax(), SemaError::ZeroLengthRowComparison);
         }
     }
 
