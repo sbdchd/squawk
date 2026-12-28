@@ -1456,6 +1456,9 @@ pub(crate) enum SemaError {
     MaterializedViewAlterAction {
         action: MaterializedViewAction,
     },
+    RepeatedSubcommand {
+        subcommand: AlterTableSubcommand,
+    },
     ConflictingNullability {
         column: Name,
         table: Name,
@@ -3283,6 +3286,7 @@ impl SemaError {
             SemaError::UnknownCompressionMethod { .. } => DiagnosticKind::InvalidArgument,
             SemaError::StatisticsTargetTooLow { .. } => DiagnosticKind::ValueOutOfRange,
             SemaError::MaterializedViewAlterAction { .. } => DiagnosticKind::WrongRelationKind,
+            SemaError::RepeatedSubcommand { .. } => DiagnosticKind::InvalidArgument,
             SemaError::ConflictingNullability { .. } => DiagnosticKind::ConflictingNullability,
         }
     }
@@ -7061,11 +7065,24 @@ impl fmt::Display for ErrorMessage<'_> {
                 "referential action cannot change generated column `{}`",
                 n(column)
             ),
-            SemaError::WithoutOverlapsSingleColumn => f.write_str("`without overlaps` requires at least one other key column"),
-            SemaError::PeriodForeignKeyAction => f.write_str("foreign keys using `period` only support `no action`"),
-            SemaError::UnknownCompressionMethod { name } => write!(f, "unknown compression method `{}`", n(name)),
-            SemaError::StatisticsTargetTooLow { value } => write!(f, "statistics target `{value}` is too low"),
-            SemaError::MaterializedViewAlterAction => f.write_str("materialized views do not support this action"),
+            SemaError::WithoutOverlapsSingleColumn => {
+                f.write_str("`without overlaps` requires at least one other key column")
+            }
+            SemaError::PeriodForeignKeyAction => {
+                f.write_str("foreign keys using `period` only support `no action`")
+            }
+            SemaError::UnknownCompressionMethod { name } => {
+                write!(f, "unknown compression method `{}`", n(name))
+            }
+            SemaError::StatisticsTargetTooLow { value } => {
+                write!(f, "statistics target `{value}` is too low")
+            }
+            SemaError::MaterializedViewAlterAction { action } => {
+                write!(f, "materialized views do not support `{action}`")
+            }
+            SemaError::RepeatedSubcommand { subcommand } => {
+                write!(f, "`{subcommand}` can only be specified once")
+            }
             SemaError::ConflictingNullability { column, table } => write!(
                 f,
                 "conflicting `null`/`not null` declarations for column `{}.{}`",
@@ -7207,6 +7224,21 @@ impl fmt::Display for MaterializedViewAction {
             MaterializedViewAction::SetWithoutOids => "set without oids",
             MaterializedViewAction::SplitPartition => "split partition",
             MaterializedViewAction::ValidateConstraint => "validate constraint",
+        })
+    }
+}
+
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub(crate) enum AlterTableSubcommand {
+    SetTablespace,
+    SetAccessMethod,
+}
+
+impl fmt::Display for AlterTableSubcommand {
+    fn fmt(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {
+        f.write_str(match self {
+            AlterTableSubcommand::SetTablespace => "set tablespace",
+            AlterTableSubcommand::SetAccessMethod => "set access method",
         })
     }
 }

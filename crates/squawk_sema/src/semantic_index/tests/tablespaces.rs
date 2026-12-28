@@ -133,3 +133,24 @@ create table w (a int) tablespace ts3;
        ╰╴                                  ━━━
     ");
 }
+
+#[test]
+fn repeated_set_tablespace() {
+    assert_snapshot!(check("
+create table t (a int);
+
+alter table t set tablespace pg_default, set tablespace pg_default;
+alter table t set access method heap, set access method heap;
+
+alter table t set tablespace pg_default, set access method heap;
+"), @"
+    error: `set tablespace` can only be specified once
+      ╭▸ 
+    4 │ alter table t set tablespace pg_default, set tablespace pg_default;
+      ╰╴                                         ━━━━━━━━━━━━━━━━━━━━━━━━━
+    error: `set access method` can only be specified once
+      ╭▸ 
+    5 │ alter table t set access method heap, set access method heap;
+      ╰╴                                      ━━━━━━━━━━━━━━━━━━━━━━
+    ");
+}

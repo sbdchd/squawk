@@ -87,17 +87,18 @@ use crate::{
         WindowId,
     },
     sema_error::{
-        AlteredType, AmbiguousCandidates, ArgKeyword, ArgLabel, AssignmentCast, AssignmentKind,
-        CandidateReason, CascadeEdit, ColumnDefListReason, ColumnDependent, ColumnDependentKind,
-        ColumnListKind, ColumnTypeName, Comparison, CompoundOp, ConflictAction, ConflictRuleEvent,
-        ConflictTargetKey, DefaultChange, DirectArgs, DocumentTest, DomainConstraint, DropRelation,
-        ErrorArg, ErrorArgs, ErrorCandidate, ErrorCandidates, ErrorParam, ErrorReturnType,
-        ForeignKeyPair, GeneratedKind, IndexOwner, InfiniteBound, LenError, LenUnit, LockLocation,
-        LockStrength, LockedSource, LockingConflict, LookupKind, MAX_STATISTICS_COLUMNS,
-        MaterializedViewAction, MismatchSource, MissingOpField, MissingOpType, NumericOverflow,
-        ObjectKind, OpCallee, OpClause, OpNeed, OpReplacement, OperandName,
-        OrdinalityColumnDefListFix, OutsideSearchPath, PartitionedPublicationOption, PolicyClause,
-        PolicyCommand, PublishedAction, Quantifier, ReadOnlyVolatility, RowParens, SemaError,
+        AlterTableSubcommand, AlteredType, AmbiguousCandidates, ArgKeyword, ArgLabel,
+        AssignmentCast, AssignmentKind, CandidateReason, CascadeEdit, ColumnDefListReason,
+        ColumnDependent, ColumnDependentKind, ColumnListKind, ColumnTypeName, Comparison,
+        CompoundOp, ConflictAction, ConflictRuleEvent, ConflictTargetKey, DefaultChange,
+        DirectArgs, DocumentTest, DomainConstraint, DropRelation, ErrorArg, ErrorArgs,
+        ErrorCandidate, ErrorCandidates, ErrorParam, ErrorReturnType, ForeignKeyPair,
+        GeneratedKind, IndexOwner, InfiniteBound, LenError, LenUnit, LockLocation, LockStrength,
+        LockedSource, LockingConflict, LookupKind, MAX_STATISTICS_COLUMNS, MaterializedViewAction,
+        MismatchSource, MissingOpField, MissingOpType, NumericOverflow, ObjectKind, OpCallee,
+        OpClause, OpNeed, OpReplacement, OperandName, OrdinalityColumnDefListFix,
+        OutsideSearchPath, PartitionedPublicationOption, PolicyClause, PolicyCommand,
+        PublishedAction, Quantifier, ReadOnlyVolatility, RowParens, SemaError,
         SetReturningConstruct, SharedObjectType, Similar, SimilarColumn, SimilarType,
         SystemColumnUsage, TransactionBlockStatement, TransactionModeAfterQuery,
         TransactionParameter, TransactionStatement, TriggerFunctionKind, TruncateCascade,
@@ -25730,6 +25731,24 @@ impl Lowerer {
             Some(table) => self.index.tables[table].columns,
             None => self.unknown_columns(),
         };
+        let mut tablespace = false;
+        let mut access_method = false;
+        for action in actions.clone() {
+            let (seen, subcommand) = if let ast::AlterTableAction::SetTablespace(_) = action {
+                (&mut tablespace, AlterTableSubcommand::SetTablespace)
+            } else if let ast::AlterTableAction::SetAccessMethod(_) = action {
+                (&mut access_method, AlterTableSubcommand::SetAccessMethod)
+            } else {
+                continue;
+            };
+            if *seen {
+                self.push_error(
+                    action.syntax(),
+                    SemaError::RepeatedSubcommand { subcommand },
+                );
+            }
+            *seen = true;
+        }
         let mut dropped = vec![];
         for action in actions.clone() {
             let drop_column = match action {
