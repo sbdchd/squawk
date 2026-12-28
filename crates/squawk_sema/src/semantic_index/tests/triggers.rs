@@ -604,6 +604,7 @@ create trigger tr7 after update of a on t referencing old table as ot for each r
 create trigger tr8 instead of insert on v for each statement execute function f();
 create trigger tr9 instead of insert on v for each row when (true) execute function f();
 create trigger tr10 instead of update of a on v for each row execute function f();
+create trigger tr11 after update on t referencing old table as x new table as x for each row execute function f();
 "), @"
     error: `truncate` triggers cannot be `for each row`
       ╭▸ 
@@ -645,5 +646,9 @@ create trigger tr10 instead of update of a on v for each row execute function f(
        ╭▸ 
     15 │ create trigger tr10 instead of update of a on v for each row execute function f();
        ╰╴                               ━━━━━━━━━━━
+    error: `old table` and `new table` cannot have the same name
+       ╭▸ 
+    16 │ create trigger tr11 after update on t referencing old table as x new table as x for each row execute function f();
+       ╰╴                                                                              ━
     ");
 }

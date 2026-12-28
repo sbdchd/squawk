@@ -28448,6 +28448,36 @@ impl Lowerer {
                 },
             );
         }
+        let mut old_name = None;
+        let mut new_name = None;
+        for table in create_trigger
+            .referencing()
+            .into_iter()
+            .flat_map(|referencing| referencing.referencing_tables())
+        {
+            let name = match &table {
+                ast::ReferencingTable::OldTable(it) => it.transition_relation_name(),
+                ast::ReferencingTable::NewTable(it) => it.transition_relation_name(),
+            };
+            let Some(name) = name else {
+                continue;
+            };
+            let text = ast::normalize_name_node(name.syntax()).into_owned();
+            match &table {
+                ast::ReferencingTable::OldTable(_) => old_name = Some((text, name)),
+                ast::ReferencingTable::NewTable(_) => new_name = Some((text, name)),
+            }
+        }
+        if let (Some((old, _)), Some((new, name))) = (&old_name, &new_name)
+            && old == new
+        {
+            self.push_error(
+                name.syntax(),
+                SemaError::TriggerDefinition {
+                    problem: TriggerDefinitionProblem::SameTransitionTableName,
+                },
+            );
+        }
     }
 
     fn lower_create_trigger(&mut self, create_trigger: &ast::CreateTrigger) {

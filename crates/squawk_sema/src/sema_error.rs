@@ -7631,6 +7631,7 @@ pub(crate) enum TriggerDefinitionProblem {
     InsteadOfForEachStatement,
     InsteadOfWhen,
     InsteadOfColumnList,
+    SameTransitionTableName,
 }
 
 impl fmt::Display for TriggerDefinitionProblem {
@@ -7665,6 +7666,9 @@ impl fmt::Display for TriggerDefinitionProblem {
             }
             TriggerDefinitionProblem::InsteadOfColumnList => {
                 "`instead of` triggers cannot have column lists"
+            }
+            TriggerDefinitionProblem::SameTransitionTableName => {
+                "`old table` and `new table` cannot have the same name"
             }
         })
     }
