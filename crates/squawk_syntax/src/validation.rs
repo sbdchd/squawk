@@ -1217,15 +1217,16 @@ fn validate_column_collations(
 
 fn validate_xml_column_options(list: &ast::XmlColumnOptionList, acc: &mut Vec<SyntaxError>) {
     let mut default = false;
+    let mut path = false;
     for option in list.xml_column_options() {
         let (seen, message) = match &option {
             ast::XmlColumnOption::OptionDefault(_) => {
                 (&mut default, "only one `default` value is allowed")
             }
+            ast::XmlColumnOption::OptionPath(_) => (&mut path, "only one `path` value is allowed"),
             ast::XmlColumnOption::OptionIdent(_)
             | ast::XmlColumnOption::OptionNotNull(_)
-            | ast::XmlColumnOption::OptionNull(_)
-            | ast::XmlColumnOption::OptionPath(_) => continue,
+            | ast::XmlColumnOption::OptionNull(_) => continue,
         };
         if *seen {
             acc.push(SyntaxError::new(message, option.syntax().text_range()));

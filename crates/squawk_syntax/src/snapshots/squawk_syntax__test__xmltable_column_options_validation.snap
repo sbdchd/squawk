@@ -2,7 +2,7 @@
 source: crates/squawk_syntax/src/test.rs
 input_file: crates/squawk_syntax/test_data/validation/xmltable_column_options.sql
 ---
-SOURCE_FILE@0..79
+SOURCE_FILE@0..157
   SELECT@0..78
     SELECT_CLAUSE@0..8
       SELECT_KW@0..6 "select"
@@ -54,9 +54,65 @@ SOURCE_FILE@0..79
                     INT_NUMBER@75..76 "2"
           R_PAREN@76..77 ")"
     SEMICOLON@77..78 ";"
-  WHITESPACE@78..79 "\n"
+  WHITESPACE@78..80 "\n\n"
+  SELECT@80..156
+    SELECT_CLAUSE@80..88
+      SELECT_KW@80..86 "select"
+      WHITESPACE@86..87 " "
+      TARGET_LIST@87..88
+        TARGET@87..88
+          STAR@87..88 "*"
+    WHITESPACE@88..89 " "
+    FROM_CLAUSE@89..155
+      FROM_KW@89..93 "from"
+      WHITESPACE@93..94 " "
+      XML_TABLE_FROM_ITEM@94..155
+        XML_TABLE@94..155
+          XMLTABLE_KW@94..102 "xmltable"
+          L_PAREN@102..103 "("
+          XML_ROW_PASSING_CLAUSE@103..122
+            LITERAL@103..107
+              STRING@103..107 "'/a'"
+            WHITESPACE@107..108 " "
+            PASSING_KW@108..115 "passing"
+            WHITESPACE@115..116 " "
+            XML_PASSING_DOC@116..122
+              LITERAL@116..122
+                STRING@116..122 "'<a/>'"
+          WHITESPACE@122..123 " "
+          XML_TABLE_COLUMN_LIST@123..154
+            COLUMNS_KW@123..130 "columns"
+            WHITESPACE@130..131 " "
+            XML_TABLE_COLUMN@131..154
+              COLUMN_NAME@131..132
+                IDENT@131..132 "x"
+              WHITESPACE@132..133 " "
+              PATH_TYPE@133..136
+                PATH_REF@133..136
+                  PATH_SEGMENT_REF@133..136
+                    INT_KW@133..136 "int"
+              WHITESPACE@136..137 " "
+              XML_COLUMN_OPTION_LIST@137..154
+                OPTION_PATH@137..145
+                  PATH_KW@137..141 "path"
+                  WHITESPACE@141..142 " "
+                  LITERAL@142..145
+                    STRING@142..145 "'a'"
+                WHITESPACE@145..146 " "
+                OPTION_PATH@146..154
+                  PATH_KW@146..150 "path"
+                  WHITESPACE@150..151 " "
+                  LITERAL@151..154
+                    STRING@151..154 "'b'"
+          R_PAREN@154..155 ")"
+    SEMICOLON@155..156 ";"
+  WHITESPACE@156..157 "\n"
 
 error[syntax-error]: only one `default` value is allowed
   ╭▸ 
 1 │ select * from xmltable('/a' passing '<a/>' columns x int default 1 default 2);
   ╰╴                                                                   ━━━━━━━━━
+error[syntax-error]: only one `path` value is allowed
+  ╭▸ 
+3 │ select * from xmltable('/a' passing '<a/>' columns x int path 'a' path 'b');
+  ╰╴                                                                  ━━━━━━━━
