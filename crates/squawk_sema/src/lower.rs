@@ -96,13 +96,14 @@ use crate::{
         LockStrength, LockedSource, LockingConflict, LookupKind, MAX_STATISTICS_COLUMNS,
         MismatchSource, MissingOpField, MissingOpType, NumericOverflow, ObjectKind, OpCallee,
         OpClause, OpNeed, OpReplacement, OperandName, OrdinalityColumnDefListFix,
-        OutsideSearchPath, PartitionedPublicationOption, PublishedAction, Quantifier,
-        ReadOnlyVolatility, RowParens, SemaError, SetReturningConstruct, SharedObjectType, Similar,
-        SimilarColumn, SimilarType, SystemColumnUsage, TransactionBlockStatement,
-        TransactionModeAfterQuery, TransactionParameter, TransactionStatement, TriggerFunctionKind,
-        TruncateCascade, TsvectorTriggerColumn, TyName, TypeDependentFailure, TypeDependentName,
-        TypeUserName, UniqueKind, UnsupportedRuleKind, UserMappingState, ViewColumnRename,
-        ViewNotUpdatable, WindowClause, WriteStatement,
+        OutsideSearchPath, PartitionedPublicationOption, PolicyClause, PolicyCommand,
+        PublishedAction, Quantifier, ReadOnlyVolatility, RowParens, SemaError,
+        SetReturningConstruct, SharedObjectType, Similar, SimilarColumn, SimilarType,
+        SystemColumnUsage, TransactionBlockStatement, TransactionModeAfterQuery,
+        TransactionParameter, TransactionStatement, TriggerFunctionKind, TruncateCascade,
+        TsvectorTriggerColumn, TyName, TypeDependentFailure, TypeDependentName, TypeUserName,
+        UniqueKind, UnsupportedRuleKind, UserMappingState, ViewColumnRename, ViewNotUpdatable,
+        WindowClause, WriteStatement,
     },
     semantic_index::{ColumnsVersion, IndexData, NameVersion, ObjectName, ObjectNameVersion},
 };
@@ -7145,6 +7146,7 @@ impl Lowerer {
             create_policy.using_expr_clause(),
             create_policy.with_check_expr_clause(),
         );
+        self.check_policy_clauses(create_policy);
         if let (Some(table), Some(name)) = (table, create_policy.policy()) {
             let name_node = name.syntax();
             let policy_name = self.intern(&name.text());
@@ -7156,6 +7158,40 @@ impl Lowerer {
             self.record_policy_reads(policy, table, expr_refs);
         }
         self.depend_on_refs(refs, self.index.policies.range_from(start), Object::Policy);
+    }
+
+    fn check_policy_clauses(&mut self, create_policy: &ast::CreatePolicy) {
+        let Some(command) = create_policy
+            .policy_command()
+            .and_then(|command| command.command())
+        else {
+            return;
+        };
+        let (command, using_allowed, with_check_allowed) = match command {
+            ast::PolicyCommandKind::PolicyCommandAll(_)
+            | ast::PolicyCommandKind::PolicyCommandUpdate(_) => return,
+            ast::PolicyCommandKind::PolicyCommandInsert(_) => (PolicyCommand::Insert, false, true),
+            ast::PolicyCommandKind::PolicyCommandSelect(_) => (PolicyCommand::Select, true, false),
+            ast::PolicyCommandKind::PolicyCommandDelete(_) => (PolicyCommand::Delete, true, false),
+        };
+        if !using_allowed && let Some(using) = create_policy.using_expr_clause() {
+            self.push_error(
+                using.syntax(),
+                SemaError::PolicyClauseNotAllowed {
+                    clause: PolicyClause::Using,
+                    command,
+                },
+            );
+        }
+        if !with_check_allowed && let Some(with_check) = create_policy.with_check_expr_clause() {
+            self.push_error(
+                with_check.syntax(),
+                SemaError::PolicyClauseNotAllowed {
+                    clause: PolicyClause::WithCheck,
+                    command,
+                },
+            );
+        }
     }
 
     fn record_policy_reads(&mut self, policy: PolicyId, table: TableId, refs: RefId) {

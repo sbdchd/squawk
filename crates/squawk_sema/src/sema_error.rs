@@ -1438,6 +1438,10 @@ pub(crate) enum SemaError {
     SetActionColumnNotInKey {
         name: Name,
     },
+    PolicyClauseNotAllowed {
+        clause: PolicyClause,
+        command: PolicyCommand,
+    },
     ConflictingNullability {
         column: Name,
         table: Name,
@@ -3258,6 +3262,7 @@ impl SemaError {
             SemaError::ForeignKeyColumnCount { .. } => DiagnosticKind::InvalidForeignKey,
             SemaError::DuplicateKeyColumn { .. } => DiagnosticKind::DuplicateColumn,
             SemaError::SetActionColumnNotInKey { .. } => DiagnosticKind::InvalidForeignKey,
+            SemaError::PolicyClauseNotAllowed { .. } => DiagnosticKind::InvalidArgument,
             SemaError::ConflictingNullability { .. } => DiagnosticKind::ConflictingNullability,
         }
     }
@@ -7028,6 +7033,7 @@ impl fmt::Display for ErrorMessage<'_> {
             ),
             SemaError::DuplicateKeyColumn { name, kind } => write!(f, "column `{}` appears more than once in {kind}", n(name)),
             SemaError::SetActionColumnNotInKey { name } => write!(f, "column `{}` is not part of the foreign key", n(name)),
+            SemaError::PolicyClauseNotAllowed { clause, command } => write!(f, "`{clause}` is not allowed in policies for `{command}`"),
             SemaError::ConflictingNullability { column, table } => write!(
                 f,
                 "conflicting `null`/`not null` declarations for column `{}.{}`",
@@ -7035,5 +7041,37 @@ impl fmt::Display for ErrorMessage<'_> {
                 n(column)
             ),
         }
+    }
+}
+
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub(crate) enum PolicyClause {
+    Using,
+    WithCheck,
+}
+
+impl fmt::Display for PolicyClause {
+    fn fmt(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {
+        f.write_str(match self {
+            PolicyClause::Using => "using",
+            PolicyClause::WithCheck => "with check",
+        })
+    }
+}
+
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub(crate) enum PolicyCommand {
+    Insert,
+    Select,
+    Delete,
+}
+
+impl fmt::Display for PolicyCommand {
+    fn fmt(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {
+        f.write_str(match self {
+            PolicyCommand::Insert => "insert",
+            PolicyCommand::Select => "select",
+            PolicyCommand::Delete => "delete",
+        })
     }
 }

@@ -194,3 +194,32 @@ create policy pw on w using (a > 0);
       ╰ help: read the data through a `security definer` function instead
     ");
 }
+
+#[test]
+fn policy_clauses_for_command() {
+    assert_snapshot!(check("
+create table t (a int);
+
+create policy p1 on t for insert using (a > 0);
+create policy p2 on t for select with check (a > 0);
+create policy p3 on t for delete with check (a > 0);
+
+create policy p4 on t for insert with check (a > 0);
+create policy p5 on t for select using (a > 0);
+create policy p6 on t for update using (a > 0) with check (a > 0);
+create policy p7 on t using (a > 0) with check (a > 0);
+"), @"
+    error: `using` is not allowed in policies for `insert`
+      ╭▸ 
+    4 │ create policy p1 on t for insert using (a > 0);
+      ╰╴                                 ━━━━━━━━━━━━━
+    error: `with check` is not allowed in policies for `select`
+      ╭▸ 
+    5 │ create policy p2 on t for select with check (a > 0);
+      ╰╴                                 ━━━━━━━━━━━━━━━━━━
+    error: `with check` is not allowed in policies for `delete`
+      ╭▸ 
+    6 │ create policy p3 on t for delete with check (a > 0);
+      ╰╴                                 ━━━━━━━━━━━━━━━━━━
+    ");
+}
