@@ -1575,6 +1575,7 @@ pub(crate) enum SemaError {
     },
     SequenceType,
     SequenceNameOption,
+    NullRangeBound,
     ConflictingNullability {
         column: Name,
         table: Name,
@@ -3471,6 +3472,7 @@ impl SemaError {
             SemaError::SequenceCacheNotPositive { .. } => DiagnosticKind::InvalidArgument,
             SemaError::SequenceType => DiagnosticKind::TypeMismatch,
             SemaError::SequenceNameOption => DiagnosticKind::InvalidArgument,
+            SemaError::NullRangeBound => DiagnosticKind::InvalidArgument,
             SemaError::ConflictingNullability { .. } => DiagnosticKind::ConflictingNullability,
         }
     }
@@ -4004,6 +4006,7 @@ impl SemaError {
 
     pub(crate) fn help(&self, errors: &Errors) -> Option<&'static str> {
         match *self {
+            SemaError::NullRangeBound => Some("use `minvalue` or `maxvalue` for an unbounded range"),
             SemaError::InvalidEscapeString => Some("the escape string must be empty or a single character"),
             SemaError::QualifiedLockTarget { .. } => Some("use the table name or alias without a qualifier"),
             SemaError::AmbiguousTableReference { .. } => Some("give the tables distinct aliases"),
@@ -7400,6 +7403,7 @@ impl fmt::Display for ErrorMessage<'_> {
             SemaError::SequenceCacheNotPositive { value } => write!(f, "`cache` ({value}) must be greater than zero"),
             SemaError::SequenceType => f.write_str("sequence type must be `smallint`, `integer`, or `bigint`"),
             SemaError::SequenceNameOption => f.write_str("`sequence name` is only allowed in identity column options"),
+            SemaError::NullRangeBound => f.write_str("cannot specify `null` in a range bound"),
             SemaError::ConflictingNullability { column, table } => write!(
                 f,
                 "conflicting `null`/`not null` declarations for column `{}.{}`",

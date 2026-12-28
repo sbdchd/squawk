@@ -918,3 +918,21 @@ alter table v drop column x;
        ╰╴                          ━
     ");
 }
+
+#[test]
+fn null_range_bound() {
+    assert_snapshot!(check("
+create table p (a int) partition by range (a);
+
+create table p1 partition of p for values from (null) to (1);
+
+create table p2 partition of p for values from (minvalue) to (1);
+"), @"
+    error: cannot specify `null` in a range bound
+      ╭▸ 
+    4 │ create table p1 partition of p for values from (null) to (1);
+      │                                                 ━━━━
+      │
+      ╰ help: use `minvalue` or `maxvalue` for an unbounded range
+    ");
+}

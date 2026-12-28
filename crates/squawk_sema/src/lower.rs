@@ -15824,6 +15824,9 @@ impl Lowerer {
         let mut infinite = None;
         let mut reported = false;
         for expr in exprs {
+            if is_null_literal(&expr) {
+                self.push_error(expr.syntax(), SemaError::NullRangeBound);
+            }
             let keyword = expr
                 .as_name_ref()
                 .and_then(|name_ref| name_ref.range_bound_keyword());
