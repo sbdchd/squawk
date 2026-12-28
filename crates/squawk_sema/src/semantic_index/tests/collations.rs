@@ -422,3 +422,28 @@ create collation h (
        ╰╴             ━━━━━━━
     ");
 }
+
+#[test]
+fn explicit_collation_conflict() {
+    assert_snapshot!(check(r#"
+select 'a' collate "C" < 'b' collate "POSIX";
+select 'a' collate "C" || 'b' collate "POSIX";
+select ('a' collate "C" || 'x') = 'b' collate "POSIX";
+
+select 'a' collate "C" < 'b' collate pg_catalog."C";
+select 'a' collate "C" < 'b';
+"#), @r#"
+    error: collation mismatch between explicit collations `C` and `POSIX`
+      ╭▸ 
+    2 │ select 'a' collate "C" < 'b' collate "POSIX";
+      ╰╴                         ━━━━━━━━━━━━━━━━━━━
+    error: collation mismatch between explicit collations `C` and `POSIX`
+      ╭▸ 
+    3 │ select 'a' collate "C" || 'b' collate "POSIX";
+      ╰╴                          ━━━━━━━━━━━━━━━━━━━
+    error: collation mismatch between explicit collations `C` and `POSIX`
+      ╭▸ 
+    4 │ select ('a' collate "C" || 'x') = 'b' collate "POSIX";
+      ╰╴                                  ━━━━━━━━━━━━━━━━━━━
+    "#);
+}

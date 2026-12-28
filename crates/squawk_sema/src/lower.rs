@@ -88,7 +88,7 @@ use crate::{
     },
     sema_error::{
         AlterTableSubcommand, AlteredType, AmbiguousCandidates, ArgKeyword, ArgLabel,
-        AssignmentCast, AssignmentKind, CandidateReason, CascadeEdit, ColumnClauseKind,
+        AssignmentCast, AssignmentKind, CandidateReason, CascadeEdit, CollationName, ColumnClauseKind,
         ColumnDefListReason, ColumnDependent, ColumnDependentKind, ColumnListKind, ColumnTypeName,
         Comparison, CompoundOp, ConflictAction, ConflictRuleEvent, ConflictTargetKey,
         DefaultChange, DirectArgs, DocumentTest, DomainConstraint, DropRelation, ErrorArg,
@@ -30340,6 +30340,17 @@ impl Lowerer {
         collation
     }
 
+    fn collation_name(&mut self, collate: &ast::Collate) -> Option<CollationName> {
+        let path = collate.collation_ref()?.path_ref()?;
+        let name = self.intern(&path.segment()?.text());
+        let schema = path
+            .qualifier()
+            .and_then(|qualifier| qualifier.segment())
+            .map(|schema| self.intern(&schema.text()))
+            .filter(|&schema| schema != self.known.pg_catalog);
+        Some(CollationName { schema, name })
+    }
+
     fn find_collation_in(&self, schema: Name, name: Name) -> Option<CollationId> {
         self.live_named(
             &self.index.collations,
@@ -36091,6 +36102,19 @@ impl Lowerer {
                 }
                 let lhs = bin.lhs();
                 let rhs = bin.rhs();
+                if let Some(lhs) = lhs.as_ref().and_then(explicit_collation)
+                    && let Some(rhs) = rhs.as_ref().and_then(explicit_collation)
+                {
+                    let first = self.collation_name(&lhs);
+                    let second = self.collation_name(&rhs);
+                    if let Some(first) = first
+                        && let Some(second) = second
+                        && first != second
+                    {
+                        let error = SemaError::ExplicitCollationConflict { first, second };
+                        self.push_error(rhs.syntax(), error);
+                    }
+                }
                 let operand_calls = self.calls.checkpoint();
                 let lhs_ty = lhs.as_ref().and_then(|lhs| self.lower_expr(lhs));
                 let left = expr_arg_type(lhs.as_ref(), lhs_ty);
@@ -43031,6 +43055,34 @@ fn negated_integer_type(value: u64) -> BuiltinTy {
         BuiltinTy::Int8
     } else {
         BuiltinTy::Numeric
+    }
+}
+
+fn explicit_collation(expr: &ast::Expr) -> Option<ast::Collate> {
+    match expr.unparen() {
+        ast::Expr::Collate(collate) => Some(collate),
+        ast::Expr::BinExpr(bin) => {
+            if let Some(lhs) = bin.lhs()
+                && let Some(collate) = explicit_collation(&lhs)
+            {
+                return Some(collate);
+            }
+            explicit_collation(&bin.rhs()?)
+        }
+        ast::Expr::ArrayExpr(_)
+        | ast::Expr::BetweenExpr(_)
+        | ast::Expr::CallExpr(_)
+        | ast::Expr::CaseExpr(_)
+        | ast::Expr::CastExpr(_)
+        | ast::Expr::FieldExpr(_)
+        | ast::Expr::IndexExpr(_)
+        | ast::Expr::Literal(_)
+        | ast::Expr::NameRef(_)
+        | ast::Expr::ParenExpr(_)
+        | ast::Expr::PostfixExpr(_)
+        | ast::Expr::PrefixExpr(_)
+        | ast::Expr::SliceExpr(_)
+        | ast::Expr::TupleExpr(_) => None,
     }
 }
 

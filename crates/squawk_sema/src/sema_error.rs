@@ -52,6 +52,12 @@ pub(crate) enum Similar {
 }
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub(crate) struct CollationName {
+    pub(crate) schema: Option<Name>,
+    pub(crate) name: Name,
+}
+
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub(crate) struct TyName {
     pub(crate) name: Name,
     pub(crate) array: bool,
@@ -1521,6 +1527,10 @@ pub(crate) enum SemaError {
         found: usize,
     },
     MultipleDefaultNamespaces,
+    ExplicitCollationConflict {
+        first: CollationName,
+        second: CollationName,
+    },
     ConflictingNullability {
         column: Name,
         table: Name,
@@ -3398,6 +3408,7 @@ impl SemaError {
             SemaError::SamplePercentageOutOfRange => DiagnosticKind::ValueOutOfRange,
             SemaError::TablesampleArgCount { .. } => DiagnosticKind::ArgumentCountMismatch,
             SemaError::MultipleDefaultNamespaces => DiagnosticKind::InvalidArgument,
+            SemaError::ExplicitCollationConflict { .. } => DiagnosticKind::TypeMismatch,
             SemaError::ConflictingNullability { .. } => DiagnosticKind::ConflictingNullability,
         }
     }
@@ -7294,6 +7305,12 @@ impl fmt::Display for ErrorMessage<'_> {
                 plural_supplied(found)
             ),
             SemaError::MultipleDefaultNamespaces => f.write_str("only one default namespace is allowed"),
+            SemaError::ExplicitCollationConflict { first, second } => write!(
+                f,
+                "collation mismatch between explicit collations `{}` and `{}`",
+                self.qualified(first.schema, first.name),
+                self.qualified(second.schema, second.name)
+            ),
             SemaError::ConflictingNullability { column, table } => write!(
                 f,
                 "conflicting `null`/`not null` declarations for column `{}.{}`",
