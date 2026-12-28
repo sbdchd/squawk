@@ -323,20 +323,32 @@ pub(crate) fn validate_with(
                 ast::Select(it) => {
                     validate_select(&it, errors);
                     validate_tail_clauses(it.tail_clauses(), errors);
+                    validate_with_ties(&ast::SelectVariant::Select(it), errors);
                 },
                 ast::SelectClause(it) => validate_select_clause(&it, errors),
                 ast::SelectInto(it) => {
                     validate_select_into(&it, errors);
                     validate_tail_clauses(it.tail_clauses(), errors);
+                    validate_with_ties(&ast::SelectVariant::SelectInto(it), errors);
                 },
-                ast::CompoundSelect(it) => validate_tail_clauses(it.tail_clauses(), errors),
+                ast::CompoundSelect(it) => {
+                    validate_tail_clauses(it.tail_clauses(), errors);
+                    validate_with_ties(&ast::SelectVariant::CompoundSelect(it), errors);
+                },
                 ast::ParenSelect(it) => {
                     validate_tail_clauses(it.tail_clauses(), errors);
                     validate_paren_select_options(&it, errors);
+                    validate_with_ties(&ast::SelectVariant::ParenSelect(it), errors);
                 },
                 ast::PlpgsqlExpr(it) => validate_tail_clauses(it.tail_clauses(), errors),
-                ast::Table(it) => validate_tail_clauses(it.tail_clauses(), errors),
-                ast::Values(it) => validate_tail_clauses(it.tail_clauses(), errors),
+                ast::Table(it) => {
+                    validate_tail_clauses(it.tail_clauses(), errors);
+                    validate_with_ties(&ast::SelectVariant::Table(it), errors);
+                },
+                ast::Values(it) => {
+                    validate_tail_clauses(it.tail_clauses(), errors);
+                    validate_with_ties(&ast::SelectVariant::Values(it), errors);
+                },
                 ast::SliceExpr(it) => validate_indirection_base(it.base(), errors),
                 ast::AlterSetStatistics(it) => validate_alter_set_statistics(&it, errors),
                 ast::SetTimeZone(it) => validate_set_time_zone(&it, errors),
@@ -2263,6 +2275,36 @@ fn select_options(select: &ast::SelectVariant) -> SelectOptions {
         }
     }
     options
+}
+
+fn validate_with_ties(select: &ast::SelectVariant, acc: &mut Vec<SyntaxError>) {
+    let tail_clauses = match select {
+        ast::SelectVariant::Select(it) => it.tail_clauses(),
+        ast::SelectVariant::SelectInto(it) => it.tail_clauses(),
+        ast::SelectVariant::CompoundSelect(it) => it.tail_clauses(),
+        ast::SelectVariant::Table(it) => it.tail_clauses(),
+        ast::SelectVariant::Values(it) => it.tail_clauses(),
+        ast::SelectVariant::ParenSelect(it) => it.tail_clauses(),
+    };
+    let Some(with_ties) = tail_clauses.into_iter().find_map(|clause| match clause {
+        ast::SelectTailClause::FetchClause(fetch) => match fetch.fetch_quantity()? {
+            ast::FetchQuantity::WithTies(with_ties) => Some(with_ties),
+            ast::FetchQuantity::FetchOnly(_) => None,
+        },
+        ast::SelectTailClause::LimitClause(_)
+        | ast::SelectTailClause::LockingClause(_)
+        | ast::SelectTailClause::OffsetClause(_)
+        | ast::SelectTailClause::OrderByClause(_) => None,
+    }) else {
+        return;
+    };
+    let options = select_options(select);
+    if !options.order_by {
+        acc.push(SyntaxError::new(
+            "`with ties` requires an `order by` clause",
+            with_ties.syntax().text_range(),
+        ));
+    }
 }
 
 fn select_has_with(select: &ast::SelectVariant) -> bool {

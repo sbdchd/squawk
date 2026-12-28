@@ -24,6 +24,7 @@ offset 2 rows;
 select 1
 union
 select 2
+order by 1
 fetch first 5 rows with ties;
 
 select 1

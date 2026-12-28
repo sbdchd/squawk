@@ -1,6 +1,6 @@
 with cte as (select 1) select x from cte where x > 0 group by x having count(*) > 0 window win as (partition by x) order by x for update limit 10 offset 2 rows;
 
-select x from foo fetch first 5 rows with ties;
+select x from foo order by x fetch first 5 rows with ties;
 
 select *
 from pg_proc p
@@ -72,7 +72,7 @@ with a_very_long_common_table_expression_name as (select a_very_long_source_colu
 
 with /* before recursive */ recursive /* before cte */ cte /* before columns */ (/* before column */ x /* before columns close */) /* before as */ as /* before materialized */ materialized /* before query open */ (/* before query */ select 1 /* before query close */) /* before outer select */ select /* before target */ x /* before from */ from /* before relation */ cte /* before where */ where /* before where expression */ x > 0 /* before group */ group /* before by */ by /* before group expression */ x /* before having */ having /* before having expression */ count(*) > 0 /* before window */ window /* before window name */ win /* before window as */ as /* before window open */ (/* before partition */ partition /* before partition by */ by /* before partition expression */ x /* before window close */) /* before order */ order /* before order by */ by /* before order expression */ x /* before desc */ desc /* before locking */ for /* before lock strength */ update /* before locking of */ of /* before locked relation */ cte /* before lock wait */ nowait /* before limit */ limit /* before limit value */ 10 /* before offset */ offset /* before offset value */ 2 /* before rows */ rows /* before semicolon */;
 
-select x /* before fetch */ fetch /* before first */ first /* before quantity */ 5 /* before rows */ rows /* before with ties */ with /* before ties */ ties;
+select x order by x /* before fetch */ fetch /* before first */ first /* before quantity */ 5 /* before rows */ rows /* before with ties */ with /* before ties */ ties;
 
 select ''::text as five, unique1, unique2, stringu1 from onek order by unique1 /* before offset */ offset 990 /* before limit */ limit 5;
 
