@@ -24963,6 +24963,18 @@ impl Lowerer {
         {
             self.lower_pending_cte(&pending);
         }
+        if let Some(cte) = cte
+            && let Some(query) = self.index.ctes[cte].query
+            && let Query { kind, columns, .. } = &self.index.queries[query]
+            && matches!(
+                kind,
+                QueryKind::Delete | QueryKind::Insert | QueryKind::Merge | QueryKind::Update
+            )
+            && columns.complete
+            && columns.range.is_empty()
+        {
+            self.push_error(segment.syntax(), SemaError::CteWithoutReturning { name });
+        }
         let (kind, resolution, columns) = if let Some(cte) = cte {
             *self.cte_refs.entry(cte).or_default() += 1;
             (

@@ -1499,6 +1499,9 @@ pub(crate) enum SemaError {
     NegativeLimit {
         context: ExprContext,
     },
+    CteWithoutReturning {
+        name: Name,
+    },
     ConflictingNullability {
         column: Name,
         table: Name,
@@ -3367,6 +3370,7 @@ impl SemaError {
             SemaError::DefaultIntoAccessor { .. } => DiagnosticKind::InvalidArgument,
             SemaError::NestedDataModifyingCte => DiagnosticKind::FeatureNotSupported,
             SemaError::NegativeLimit { .. } => DiagnosticKind::ValueOutOfRange,
+            SemaError::CteWithoutReturning { .. } => DiagnosticKind::MissingReturning,
             SemaError::ConflictingNullability { .. } => DiagnosticKind::ConflictingNullability,
         }
     }
@@ -3900,6 +3904,7 @@ impl SemaError {
 
     pub(crate) fn help(&self, errors: &Errors) -> Option<&'static str> {
         match *self {
+            SemaError::CteWithoutReturning { .. } => Some("add a `returning` clause to the `with` query"),
             SemaError::NestedDataModifyingCte => Some("move this `with` query to the outermost statement"),
             SemaError::UnreachableMergeClause => Some(
                 "move this clause before the unconditional clause or add a condition to that clause",
@@ -7242,6 +7247,7 @@ impl fmt::Display for ErrorMessage<'_> {
             }
             SemaError::NestedDataModifyingCte => f.write_str("`with` queries that modify data must be at the top level"),
             SemaError::NegativeLimit { context } => write!(f, "{} must not be negative", context.label()),
+            SemaError::CteWithoutReturning { name } => write!(f, "`with` query `{}` does not have a `returning` clause", n(name)),
             SemaError::ConflictingNullability { column, table } => write!(
                 f,
                 "conflicting `null`/`not null` declarations for column `{}.{}`",

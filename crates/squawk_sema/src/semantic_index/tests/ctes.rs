@@ -840,3 +840,36 @@ explain with d as (delete from t returning a) select * from d;
       ╰ help: move this `with` query to the outermost statement
     ");
 }
+
+#[test]
+fn cte_without_returning() {
+    assert_snapshot!(check("
+create table t (a int, b text);
+
+with w as (insert into t values (1)) select * from w;
+with w as (delete from t) select count(*) from w;
+with w as (insert into t values (1)) select * from t where a in (select a from w);
+
+with w as (insert into t values (1) returning a) select * from w;
+with w as (insert into t values (1)) select 1;
+"), @"
+    error: `with` query `w` does not have a `returning` clause
+      ╭▸ 
+    4 │ with w as (insert into t values (1)) select * from w;
+      │                                                    ━
+      │
+      ╰ help: add a `returning` clause to the `with` query
+    error: `with` query `w` does not have a `returning` clause
+      ╭▸ 
+    5 │ with w as (delete from t) select count(*) from w;
+      │                                                ━
+      │
+      ╰ help: add a `returning` clause to the `with` query
+    error: `with` query `w` does not have a `returning` clause
+      ╭▸ 
+    6 │ with w as (insert into t values (1)) select * from t where a in (select a from w);
+      │                                                                                ━
+      │
+      ╰ help: add a `returning` clause to the `with` query
+    ");
+}
