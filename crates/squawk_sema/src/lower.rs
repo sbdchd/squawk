@@ -28644,6 +28644,35 @@ impl Lowerer {
         let conditional = create_rule
             .rule_on()
             .is_some_and(|rule_on| rule_on.where_clause().is_some());
+        let instead = create_rule
+            .rule_do()
+            .is_some_and(|rule_do| rule_do.instead_token().is_some());
+        let actions: SmallVec<[ast::RuleStmt; 2]> = match create_rule
+            .rule_do()
+            .and_then(|rule_do| rule_do.rule_action())
+        {
+            Some(ast::RuleAction::RuleStmt(stmt)) => smallvec![stmt],
+            Some(ast::RuleAction::RuleStmtList(list)) => list.rule_stmts().collect(),
+            Some(ast::RuleAction::Nothing(_)) | None => smallvec![],
+        };
+        for stmt in &actions {
+            let returning = match stmt {
+                ast::RuleStmt::Insert(it) => it.returning_clause(),
+                ast::RuleStmt::Update(it) => it.returning_clause(),
+                ast::RuleStmt::Delete(it) => it.returning_clause(),
+                ast::RuleStmt::EmptyStmt(_)
+                | ast::RuleStmt::Notify(_)
+                | ast::RuleStmt::SelectVariant(_) => None,
+            };
+            if let Some(returning) = returning
+                && (!instead || conditional)
+            {
+                let error = SemaError::RuleReturning {
+                    conditional: instead,
+                };
+                self.push_error(returning.syntax(), error);
+            }
+        }
         let mut details = RuleDetails::default();
         let outer_nesting = std::mem::replace(&mut self.nesting, Nesting::RuleAction);
         match create_rule

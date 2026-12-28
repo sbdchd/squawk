@@ -802,3 +802,25 @@ create rule r2 as on insert to t do instead select 1 union select 2;
       ╰╴                                                            ━━━━━━━━━━━━━━━━━━━━━━━
     ");
 }
+
+#[test]
+fn rule_returning() {
+    assert_snapshot!(check("
+create table t (a int);
+create table l (a int);
+
+create rule r1 as on insert to t do also insert into l values (new.a) returning *;
+create rule r2 as on insert to t where new.a > 0 do instead insert into l values (new.a) returning *;
+
+create rule r3 as on insert to t do instead insert into l values (new.a) returning *;
+"), @"
+    error: `returning` is only supported in `do instead` rules
+      ╭▸ 
+    5 │ create rule r1 as on insert to t do also insert into l values (new.a) returning *;
+      ╰╴                                                                      ━━━━━━━━━━━
+    error: `returning` is not supported in conditional rules
+      ╭▸ 
+    6 │ create rule r2 as on insert to t where new.a > 0 do instead insert into l values (new.a) returning *;
+      ╰╴                                                                                         ━━━━━━━━━━━
+    ");
+}

@@ -1599,6 +1599,9 @@ pub(crate) enum SemaError {
         event: RelationEvent,
     },
     ConditionalRuleSetOperation,
+    RuleReturning {
+        conditional: bool,
+    },
     ConflictingNullability {
         column: Name,
         table: Name,
@@ -3518,6 +3521,7 @@ impl SemaError {
             SemaError::DataModifyingCteInView { .. } => DiagnosticKind::FeatureNotSupported,
             SemaError::RuleRelationNotAvailable { .. } => DiagnosticKind::InvalidColumnReference,
             SemaError::ConditionalRuleSetOperation => DiagnosticKind::FeatureNotSupported,
+            SemaError::RuleReturning { .. } => DiagnosticKind::FeatureNotSupported,
             SemaError::ConflictingNullability { .. } => DiagnosticKind::ConflictingNullability,
         }
     }
@@ -7575,6 +7579,13 @@ impl fmt::Display for ErrorMessage<'_> {
             }
             SemaError::ConditionalRuleSetOperation => {
                 f.write_str("conditional rules cannot use `union`, `intersect`, or `except`")
+            }
+            SemaError::RuleReturning { conditional } => {
+                if conditional {
+                    f.write_str("`returning` is not supported in conditional rules")
+                } else {
+                    f.write_str("`returning` is only supported in `do instead` rules")
+                }
             }
             SemaError::ConflictingNullability { column, table } => write!(
                 f,
