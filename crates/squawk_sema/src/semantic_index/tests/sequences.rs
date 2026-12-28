@@ -352,7 +352,7 @@ select nextval('nope'::text), nextval(s);
       ╭▸ 
     8 │ select nextval('nope'), currval('nope.s'), setval('t', 1), nextval('app.my seq');
       ╰╴                                      ━
-    error: cannot find relation `t`
+    error: `t` is not a sequence
       ╭▸ 
     8 │ select nextval('nope'), currval('nope.s'), setval('t', 1), nextval('app.my seq');
       ╰╴                                                   ━

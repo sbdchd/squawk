@@ -335,3 +335,21 @@ alter domain f add check (value > 0);
       ╰ note: values of the domain stored inside another type cannot be checked
     ");
 }
+
+#[test]
+fn table_altered_as_domain() {
+    assert_snapshot!(check("
+create table t (a int);
+alter domain t set not null;
+drop domain t;
+"), @"
+    error: `t` is not a domain
+      ╭▸ 
+    3 │ alter domain t set not null;
+      ╰╴             ━
+    error: `t` is not a domain
+      ╭▸ 
+    4 │ drop domain t;
+      ╰╴            ━
+    ");
+}

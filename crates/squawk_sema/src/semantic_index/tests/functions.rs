@@ -644,15 +644,10 @@ drop function nope;
       ╭▸ 
     7 │ drop function f(int);
       ╰╴              ━
-    error: cannot find function `p()`
+    error: `p` is a procedure, not a function
       ╭▸ 
     9 │ drop function p();
-      │               ━
-      ╰╴
-    help: a function with a similar name exists
-      ╭╴
-    9 │ drop function pi();
-      ╰╴               +
+      ╰╴              ━
     error: cannot find function `nope`
        ╭▸ 
     10 │ drop function nope;
@@ -705,16 +700,10 @@ select f();
 drop routine if exists f;
 drop procedure if exists p;
 "), @"
-    error: cannot find procedure `f()`
+    error: `f` is a function, not a procedure
       ╭▸ 
     4 │ drop procedure f();
-      │                ━
-      ╰╴
-    help: a procedure with a similar name exists
-      ╭╴
-    4 - drop procedure f();
-    4 + drop procedure p();
-      ╰╴
+      ╰╴               ━
     error: cannot find procedure `p(int4)`
       ╭▸ 
     6 │ call p(1);
@@ -2574,5 +2563,34 @@ select g();
       │        ━━━
       │
       ╰ note: the body of function `f` refers to it
+    ");
+}
+
+#[test]
+fn wrong_routine_kind() {
+    assert_snapshot!(check("
+create function f(int) returns int
+  language sql
+  as $$ select 1 $$;
+drop procedure f;
+
+create procedure p()
+  language sql
+  as $$ select 1 $$;
+alter function p() rename to q;
+alter function p rename to q;
+"), @"
+    error: `f` is a function, not a procedure
+      ╭▸ 
+    5 │ drop procedure f;
+      ╰╴               ━
+    error: `p` is a procedure, not a function
+       ╭▸ 
+    10 │ alter function p() rename to q;
+       ╰╴               ━
+    error: `p` is a procedure, not a function
+       ╭▸ 
+    11 │ alter function p rename to q;
+       ╰╴               ━
     ");
 }

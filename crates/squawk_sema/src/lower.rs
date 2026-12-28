@@ -13936,6 +13936,16 @@ impl Lowerer {
                             if matches!(if_missing, IfMissing::Error)
                                 && arg_types.iter().all(Option::is_some) =>
                         {
+                            if let Some(found) = self.find_function_with_arg_types(
+                                schema,
+                                name,
+                                RoutineKind::Routine,
+                                &arg_types,
+                            ) {
+                                return self.report_wrong_routine_kind(
+                                    &segment, schema, name, kind, found,
+                                );
+                            }
                             let start = self.index.errors.args.next_idx();
                             for ty in arg_types.iter().flatten() {
                                 let ty = OperandName::Ty(self.index.ty_name(*ty));
@@ -13980,6 +13990,13 @@ impl Lowerer {
                 {
                     return self
                         .aggregate_dropped_as_function(&segment, schema, name, aggregate, drop);
+                }
+                if resolution.is_none()
+                    && matches!(if_missing, IfMissing::Error)
+                    && let Some(Resolution::Function(found)) =
+                        self.find_unique_function(schema, name, RoutineKind::Routine)
+                {
+                    return self.report_wrong_routine_kind(&segment, schema, name, kind, found);
                 }
                 resolution
             }
@@ -14034,6 +14051,30 @@ impl Lowerer {
             (any_kind || function.kind == FunctionKind::Procedure)
                 && self.has_all_arg_types(function, arg_types)
         })
+    }
+
+    fn report_wrong_routine_kind(
+        &mut self,
+        segment: &ast::PathSegmentRef,
+        schema: Option<Name>,
+        name: Name,
+        expected: RoutineKind,
+        found: FunctionId,
+    ) -> Option<FunctionId> {
+        let error = SemaError::WrongRoutineKind {
+            schema,
+            name,
+            expected,
+            found: self.index.functions[found].kind,
+        };
+        self.push_error(segment.syntax(), error);
+        self.add_ref(
+            name,
+            ReferenceKind::Function(RoutineKind::Routine),
+            segment.syntax(),
+            Resolution::Function(found),
+        );
+        None
     }
 
     fn aggregate_dropped_as_function(
@@ -19058,24 +19099,24 @@ impl Lowerer {
         let found = self
             .search_path(schema, Lookup::Type)
             .find_map(|schema| self.find_type_in(schema, name));
-        let resolution = match found {
-            Some(ty) => Resolution::Type(ty),
-            None if kind.is_none() => {
-                match self
-                    .search_path(schema, Lookup::Type)
-                    .find_map(|schema| self.find_row_type_table(schema, name))
-                {
-                    Some(table) => Resolution::Table(table),
-                    None if self
+        let row_type_table = match found {
+            Some(_) => None,
+            None => self
+                .search_path(schema, Lookup::Type)
+                .find_map(|schema| self.find_row_type_table(schema, name)),
+        };
+        let resolution = match (found, row_type_table) {
+            (Some(ty), _) => Resolution::Type(ty),
+            (None, Some(table)) => Resolution::Table(table),
+            (None, None)
+                if kind.is_none()
+                    && self
                         .search_path(schema, Lookup::Type)
                         .any(|schema| self.find_array_owner(schema, name).is_some()) =>
-                    {
-                        Resolution::Unknown
-                    }
-                    None => if_missing.resolution(),
-                }
+            {
+                Resolution::Unknown
             }
-            None => if_missing.resolution(),
+            (None, None) => if_missing.resolution(),
         };
         self.add_ref_from(
             name,
@@ -19086,6 +19127,16 @@ impl Lowerer {
                 candidates: TypeCandidates::Types(kind),
             },
         );
+        if let Some(kind) = kind
+            && row_type_table.is_some()
+        {
+            let error = SemaError::WrongTypeKind {
+                name,
+                expected: kind,
+            };
+            self.push_error(segment.syntax(), error);
+            return None;
+        }
         let ty = found?;
         if let Some(kind) = kind
             && self.index.types[ty].kind != kind
@@ -25131,7 +25182,6 @@ impl Lowerer {
         let schema = self.lower_schema_qualifier_or(path.qualifier(), if_missing);
         let found = self.find_table(schema, name);
         if found.is_none()
-            && matches!(lookup, TableLookup::CopyTo | TableLookup::CopyFrom)
             && let Some(index) = self.find_index(schema, name)
         {
             self.add_ref(
@@ -28017,8 +28067,14 @@ impl Lowerer {
     fn lower_drop_index(&mut self, drop_index: &ast::DropIndex) {
         let if_missing = IfMissing::from_if_exists(drop_index.if_exists().as_ref());
         let mut targets: SmallVec<[IndexId; 4]> = SmallVec::new();
+        let keyword_range = drop_index
+            .index_token()
+            .filter(|_| drop_index.index_refs().nth(1).is_none())
+            .map(|token| self.token_range(&token));
         for path in drop_index.index_refs().filter_map(|index| index.path_ref()) {
-            let Some(index) = self.lower_index_ref(&path, if_missing) else {
+            let Some(index) =
+                self.resolve_index_ref(&path, if_missing, Some(DropRelation { keyword_range }))
+            else {
                 continue;
             };
             if let Some(owner) = self.index_owner(index) {
@@ -29310,10 +29366,37 @@ impl Lowerer {
     }
 
     fn lower_index_ref(&mut self, path: &ast::PathRef, if_missing: IfMissing) -> Option<IndexId> {
+        self.resolve_index_ref(path, if_missing, None)
+    }
+
+    fn resolve_index_ref(
+        &mut self,
+        path: &ast::PathRef,
+        if_missing: IfMissing,
+        drop: Option<DropRelation>,
+    ) -> Option<IndexId> {
         let segment = path.segment()?;
         let name = self.intern(&segment.text());
         let schema = self.lower_schema_qualifier_or(path.qualifier(), if_missing);
         let index = self.find_index(schema, name);
+        if index.is_none()
+            && let Some(drop) = drop
+            && let Some(table) = self.find_table(schema, name)
+        {
+            self.add_ref(
+                name,
+                ReferenceKind::Table,
+                segment.syntax(),
+                Resolution::Table(table),
+            );
+            let error = SemaError::NotAnIndex {
+                name,
+                kind: self.index.tables[table].kind,
+                drop,
+            };
+            self.push_error(segment.syntax(), error);
+            return None;
+        }
         let resolution = index.map_or(if_missing.resolution(), Resolution::Index);
         self.add_ref(name, ReferenceKind::Index, segment.syntax(), resolution);
         index
@@ -39080,19 +39163,46 @@ impl Lowerer {
             );
             schema
         });
-        let name_range = name.range;
+        let name_range = decoded.source_range(name.range);
         let name = self.intern(&name.name);
-        let sequence = self
-            .find_table(schema, name)
-            .filter(|table| self.index.tables[*table].kind == TableKind::Sequence);
-        let resolution = sequence.map_or(Resolution::Unresolved, Resolution::Table);
+        if let Some(table) = self.find_table(schema, name) {
+            self.add_ref_at(
+                name,
+                ReferenceKind::Table,
+                name_range,
+                Resolution::Table(table),
+            );
+            let kind = self.index.tables[table].kind;
+            if kind != TableKind::Sequence {
+                let error = SemaError::WrongRelationKind {
+                    name,
+                    expected: TableLookup::Sequence,
+                    kind,
+                    drop: None,
+                };
+                self.push_error_at(InIrFile::new(self.file_id, name_range), error);
+                return None;
+            }
+            return Some(table);
+        }
+        if let Some(index) = self.find_index(schema, name) {
+            self.add_ref_at(
+                name,
+                ReferenceKind::Table,
+                name_range,
+                Resolution::Index(index),
+            );
+            let error = SemaError::CannotOpenIndex { name };
+            self.push_error_at(InIrFile::new(self.file_id, name_range), error);
+            return None;
+        }
         self.add_ref_at(
             name,
             ReferenceKind::Table,
-            decoded.source_range(name_range),
-            resolution,
+            name_range,
+            Resolution::Unresolved,
         );
-        sequence
+        None
     }
 
     fn check_sequence_state(

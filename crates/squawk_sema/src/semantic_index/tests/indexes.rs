@@ -925,3 +925,64 @@ drop index i, i;
 create index j on t (a);
 "), @"no diagnostics");
 }
+
+#[test]
+fn wrong_relation_kind() {
+    assert_snapshot!(check("
+create table t (a int);
+create index i on t (a);
+
+drop index t;
+drop index if exists t;
+select nextval('t');
+
+begin;
+lock table i;
+commit;
+comment on column i.a is 'x';
+select nextval('i');
+"), @"
+    error: `t` is not an index
+      ╭▸ 
+    5 │ drop index t;
+      │            ━
+      ╰╴
+    help: use `drop table` to drop a table
+      ╭╴
+    5 - drop index t;
+    5 + drop table t;
+      ╰╴
+    error: `t` is not an index
+      ╭▸ 
+    6 │ drop index if exists t;
+      │                      ━
+      ╰╴
+    help: use `drop table` to drop a table
+      ╭╴
+    6 - drop index if exists t;
+    6 + drop table if exists t;
+      ╰╴
+    error: `t` is not a sequence
+      ╭▸ 
+    7 │ select nextval('t');
+      ╰╴                ━
+    error: `i` is an index
+       ╭▸ 
+    10 │ lock table i;
+       │            ━
+       │
+       ╰ note: this operation is not supported for indexes
+    error: `i` is an index
+       ╭▸ 
+    12 │ comment on column i.a is 'x';
+       │                   ━
+       │
+       ╰ note: this operation is not supported for indexes
+    error: `i` is an index
+       ╭▸ 
+    13 │ select nextval('i');
+       │                 ━
+       │
+       ╰ note: this operation is not supported for indexes
+    ");
+}

@@ -5,8 +5,8 @@ use crate::arena::IdxRange;
 use crate::builtin_ty::BuiltinTy;
 use crate::interner::{Interner, Name};
 use crate::ir::{
-    AccessMethodKind, IntervalTypeModifier, ParamMode, ReferenceKind, Resolution, ReturnKind,
-    RoutineKind, RuleEvent, TableKind, TextSearchKind, TypeKind, TypeModifier,
+    AccessMethodKind, FunctionKind, IntervalTypeModifier, ParamMode, ReferenceKind, Resolution,
+    ReturnKind, RoutineKind, RuleEvent, TableKind, TextSearchKind, TypeKind, TypeModifier,
 };
 use squawk_diagnostics::{Edit, Fix};
 use squawk_rowan::{TextRange, TextSize};
@@ -929,6 +929,12 @@ pub(crate) enum SemaError {
         args: ErrorArgs,
         call_range: Option<TextRange>,
     },
+    WrongRoutineKind {
+        schema: Option<Name>,
+        name: Name,
+        expected: RoutineKind,
+        found: FunctionKind,
+    },
     AggregateDroppedAsFunction {
         schema: Option<Name>,
         name: Name,
@@ -1113,6 +1119,11 @@ pub(crate) enum SemaError {
     },
     CannotOpenIndex {
         name: Name,
+    },
+    NotAnIndex {
+        name: Name,
+        kind: TableKind,
+        drop: DropRelation,
     },
     ParameterlessAggregate {
         name: Name,
@@ -3057,6 +3068,7 @@ impl SemaError {
             SemaError::ProcedureCalledAsFunction { .. }
             | SemaError::FunctionCalledAsProcedure { .. }
             | SemaError::AggregateDroppedAsFunction { .. }
+            | SemaError::WrongRoutineKind { .. }
             | SemaError::ParameterlessAggregate { .. }
             | SemaError::MissingWithinGroup { .. } => DiagnosticKind::WrongRoutineKind,
             SemaError::UnresolvedQualifiedColumn { .. }
@@ -3122,6 +3134,7 @@ impl SemaError {
             | SemaError::CannotCopy { .. }
             | SemaError::TruncateOnlyPartitioned { .. }
             | SemaError::CannotOpenIndex { .. }
+            | SemaError::NotAnIndex { .. }
             | SemaError::CannotCreateIndex { .. } => DiagnosticKind::WrongRelationKind,
             SemaError::NotIdentityColumn { .. } => DiagnosticKind::NotIdentityColumn,
             SemaError::IdentityColumnDefault { .. } | SemaError::GeneratedColumnDefault { .. } => {
@@ -3428,6 +3441,14 @@ impl SemaError {
                     Some(DropRelation {
                         keyword_range: Some(keyword_range),
                     }),
+                ..
+            }
+            | SemaError::NotAnIndex {
+                kind,
+                drop:
+                    DropRelation {
+                        keyword_range: Some(keyword_range),
+                    },
                 ..
             } => Suggestion {
                 message: drop_hint(kind).into(),
@@ -3890,6 +3911,13 @@ impl SemaError {
                     Some(DropRelation {
                         keyword_range: None,
                     }),
+                ..
+            }
+            | SemaError::NotAnIndex {
+                kind,
+                drop: DropRelation {
+                    keyword_range: None,
+                },
                 ..
             } => Some(drop_hint(kind)),
             SemaError::CannotCopy {
@@ -6314,6 +6342,30 @@ impl fmt::Display for ErrorMessage<'_> {
             SemaError::CannotRenameInheritedConstraint { name } => {
                 write!(f, "cannot rename inherited constraint `{}`", n(name))
             }
+            SemaError::WrongRoutineKind {
+                schema,
+                name,
+                expected,
+                found,
+            } => {
+                let found = match found {
+                    FunctionKind::Function => "a function",
+                    FunctionKind::Aggregate => "an aggregate",
+                    FunctionKind::Procedure => "a procedure",
+                };
+                let expected = match expected {
+                    RoutineKind::Function => "a function",
+                    RoutineKind::Aggregate => "an aggregate",
+                    RoutineKind::Procedure => "a procedure",
+                    RoutineKind::Routine => "a routine",
+                };
+                match schema {
+                    Some(schema) => {
+                        write!(f, "`{}.{}` is {found}, not {expected}", n(schema), n(name))
+                    }
+                    None => write!(f, "`{}` is {found}, not {expected}", n(name)),
+                }
+            }
             SemaError::AggregateDroppedAsFunction { schema, name, .. } => match schema {
                 Some(schema) => write!(f, "`{}.{}` is an aggregate", n(schema), n(name)),
                 None => write!(f, "`{}` is an aggregate", n(name)),
@@ -6609,6 +6661,9 @@ impl fmt::Display for ErrorMessage<'_> {
             }
             SemaError::CannotOpenIndex { name } => {
                 write!(f, "`{}` is an index", n(name))
+            }
+            SemaError::NotAnIndex { name, .. } => {
+                write!(f, "`{}` is not an index", n(name))
             }
             SemaError::ParameterlessAggregate { name, .. } => write!(
                 f,

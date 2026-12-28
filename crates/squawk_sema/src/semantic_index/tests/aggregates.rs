@@ -240,7 +240,7 @@ drop aggregate add(int, int);
       ╭▸ 
     8 │ drop aggregate s(int);
       ╰╴               ━
-    error: cannot find aggregate `add(int4, int4)`
+    error: `add` is a function, not an aggregate
        ╭▸ 
     10 │ drop aggregate add(int, int);
        ╰╴               ━━━
@@ -275,7 +275,7 @@ alter aggregate add(int, int) rename to y;
        ╭▸ 
     10 │ alter aggregate x.t(int) owner to nope;
        ╰╴                                  ━━━━
-    error: cannot find aggregate `add(int4, int4)`
+    error: `add` is a function, not an aggregate
        ╭▸ 
     11 │ alter aggregate add(int, int) rename to y;
        ╰╴                ━━━
@@ -1043,15 +1043,10 @@ revoke execute on function agg1 from public;
 grant execute on function p(int) to public;
 drop function agg1(int);
 "), @"
-    error: cannot find function `p(int4)`
+    error: `p` is a procedure, not a function
        ╭▸ 
     11 │ grant execute on function p(int) to public;
-       │                           ━
-       ╰╴
-    help: a function with a similar name exists
-       ╭╴
-    11 │ grant execute on function pi(int) to public;
-       ╰╴                           +
+       ╰╴                          ━
     error: `agg1` is an aggregate
        ╭▸ 
     12 │ drop function agg1(int);
