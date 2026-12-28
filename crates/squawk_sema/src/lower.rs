@@ -39832,10 +39832,20 @@ impl Lowerer {
                 let source = &self.index.sources[*id];
                 source.name == Some(name)
                     && source.alias_ptr.is_none()
-                    && matches!(
-                        source.kind,
-                        SourceKind::Table(table) if self.index.tables[table].schema == schema
-                    )
+                    && match source.kind {
+                        SourceKind::Table(table) => self.index.tables[table].schema == schema,
+                        SourceKind::External => true,
+                        SourceKind::Cte(_)
+                        | SourceKind::Subquery(_)
+                        | SourceKind::Function(_)
+                        | SourceKind::Join
+                        | SourceKind::UsingAlias
+                        | SourceKind::Returning(_)
+                        | SourceKind::Excluded(_)
+                        | SourceKind::RuleRelation(_)
+                        | SourceKind::ElementVariable
+                        | SourceKind::Other => false,
+                    }
             })
         })
     }

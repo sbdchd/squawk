@@ -1599,6 +1599,48 @@ where s.u.a = public.u.b;
 }
 
 #[test]
+fn schema_qualified_column_unresolved_table() {
+    assert_snapshot!(check("
+select s.cpu.pc from s.cpu;
+
+create schema s;
+select s.cpu.pc from s.cpu;
+
+insert into s.t values (1) returning s.t.*;
+update s.t set a = 1 returning s.t.a;
+
+create table s.u (a int);
+insert into s.u values (1) returning s.u.*;
+update s.u set a = 1 returning s.u.a;
+"), @"
+    error: cannot find schema `s`
+      ╭▸ 
+    2 │ select s.cpu.pc from s.cpu;
+      ╰╴       ━
+    error: cannot find schema `s`
+      ╭▸ 
+    2 │ select s.cpu.pc from s.cpu;
+      ╰╴                     ━
+    error: cannot find relation `cpu`
+      ╭▸ 
+    2 │ select s.cpu.pc from s.cpu;
+      ╰╴                       ━━━
+    error: cannot find relation `cpu`
+      ╭▸ 
+    5 │ select s.cpu.pc from s.cpu;
+      ╰╴                       ━━━
+    error: cannot find relation `t`
+      ╭▸ 
+    7 │ insert into s.t values (1) returning s.t.*;
+      ╰╴              ━
+    error: cannot find relation `t`
+      ╭▸ 
+    8 │ update s.t set a = 1 returning s.t.a;
+      ╰╴         ━
+    ");
+}
+
+#[test]
 fn select_into_before_set_operation() {
     assert_snapshot!(check("
 select 1 a into t union select 2;
