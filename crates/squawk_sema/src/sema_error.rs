@@ -1469,6 +1469,9 @@ pub(crate) enum SemaError {
     DuplicateOutputColumn {
         name: Name,
     },
+    IdentityColumnType {
+        column: Name,
+    },
     ConflictingNullability {
         column: Name,
         table: Name,
@@ -3318,6 +3321,7 @@ impl SemaError {
             SemaError::ToastSchemaMove => DiagnosticKind::InvalidArgument,
             SemaError::ConflictingColumnClauses { .. } => DiagnosticKind::InvalidTableDefinition,
             SemaError::DuplicateOutputColumn { .. } => DiagnosticKind::DuplicateColumn,
+            SemaError::IdentityColumnType { .. } => DiagnosticKind::TypeMismatch,
             SemaError::ConflictingNullability { .. } => DiagnosticKind::ConflictingNullability,
         }
     }
@@ -3851,6 +3855,7 @@ impl SemaError {
 
     pub(crate) fn help(&self, errors: &Errors) -> Option<&'static str> {
         match *self {
+            SemaError::IdentityColumnType { .. } => Some("use `smallint`, `integer`, or `bigint`"),
             SemaError::DuplicateOutputColumn { .. } => Some("give each output column a distinct name"),
             SemaError::StatisticsTargetTooLow { .. } => {
                 Some("use a value of at least -1, where -1 means the default target")
@@ -7137,6 +7142,7 @@ impl fmt::Display for ErrorMessage<'_> {
                 second.with_article()
             ),
             SemaError::DuplicateOutputColumn { name } => write!(f, "column `{}` is specified more than once", n(name)),
+            SemaError::IdentityColumnType { column } => write!(f, "identity column `{}` must have an integer type", n(column)),
             SemaError::ConflictingNullability { column, table } => write!(
                 f,
                 "conflicting `null`/`not null` declarations for column `{}.{}`",

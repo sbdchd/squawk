@@ -3314,12 +3314,23 @@ impl Lowerer {
         let (Some(table), Some(column)) = (table, column) else {
             return;
         };
-        let Some(column_ptr) = self
+        let Some(Column {
+            ptr: column_ptr,
+            ty,
+            ..
+        }) = self
             .find_table_column(table, column)
-            .map(|id| self.index.columns[id].ptr)
+            .map(|id| self.index.columns[id])
         else {
             return;
         };
+        if let Some(ty) = ty
+            && ![BuiltinTy::Int2, BuiltinTy::Int4, BuiltinTy::Int8]
+                .into_iter()
+                .any(|builtin| self.builtin_ty(builtin) == Some(ty))
+        {
+            self.push_error(node, SemaError::IdentityColumnType { column });
+        }
         let schema = self.index.tables[table].schema;
         let sequence = match sequence_path {
             Some(path) => {
