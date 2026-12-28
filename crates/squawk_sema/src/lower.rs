@@ -38869,6 +38869,18 @@ impl Lowerer {
             }
             return;
         }
+        if let ast::Expr::TupleExpr(_) = expr.unparen()
+            && let Some(found) = found
+            && let Some(expected) = self.builtin_ty(BuiltinTy::Bool)
+        {
+            let error = SemaError::KeywordArgTypeMismatch {
+                keyword: ArgKeyword::Condition(condition),
+                expected: self.index.ty_name(expected),
+                found: self.index.ty_name(found),
+            };
+            self.push_error(expr.syntax(), error);
+            return;
+        }
         self.check_keyword_arg(
             ArgKeyword::Condition(condition),
             expr,
