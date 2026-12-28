@@ -28437,6 +28437,17 @@ impl Lowerer {
                 },
             );
         }
+        if instead_of
+            && column_list
+            && let Some(events) = create_trigger.trigger_event_list()
+        {
+            self.push_error(
+                events.syntax(),
+                SemaError::TriggerDefinition {
+                    problem: TriggerDefinitionProblem::InsteadOfColumnList,
+                },
+            );
+        }
     }
 
     fn lower_create_trigger(&mut self, create_trigger: &ast::CreateTrigger) {
