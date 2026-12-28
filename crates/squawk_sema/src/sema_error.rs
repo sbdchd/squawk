@@ -1511,6 +1511,7 @@ pub(crate) enum SemaError {
     QualifiedLockTarget {
         strength: LockStrength,
     },
+    NullWithTiesCount,
     ConflictingNullability {
         column: Name,
         table: Name,
@@ -3383,6 +3384,7 @@ impl SemaError {
             SemaError::DuplicateUsingColumn { .. } => DiagnosticKind::DuplicateColumn,
             SemaError::AmbiguousTableReference { .. } => DiagnosticKind::AmbiguousColumn,
             SemaError::QualifiedLockTarget { .. } => DiagnosticKind::InvalidArgument,
+            SemaError::NullWithTiesCount => DiagnosticKind::InvalidArgument,
             SemaError::ConflictingNullability { .. } => DiagnosticKind::ConflictingNullability,
         }
     }
@@ -7265,6 +7267,7 @@ impl fmt::Display for ErrorMessage<'_> {
             SemaError::DuplicateUsingColumn { name } => write!(f, "column `{}` appears more than once in `using`", n(name)),
             SemaError::AmbiguousTableReference { name } => write!(f, "table reference `{}` is ambiguous", n(name)),
             SemaError::QualifiedLockTarget { strength } => write!(f, "`{}` must name unqualified tables", strength.as_str()),
+            SemaError::NullWithTiesCount => f.write_str("row count cannot be `null` with `with ties`"),
             SemaError::ConflictingNullability { column, table } => write!(
                 f,
                 "conflicting `null`/`not null` declarations for column `{}.{}`",

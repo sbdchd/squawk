@@ -2059,3 +2059,17 @@ select a from t for update of t;
       ╰ help: use the table name or alias without a qualifier
     ");
 }
+
+#[test]
+fn null_with_ties_count() {
+    assert_snapshot!(check("
+select 1 order by 1 fetch first null rows with ties;
+
+select 1 order by 1 fetch first null rows only;
+"), @"
+    error: row count cannot be `null` with `with ties`
+      ╭▸ 
+    2 │ select 1 order by 1 fetch first null rows with ties;
+      ╰╴                                ━━━━
+    ");
+}

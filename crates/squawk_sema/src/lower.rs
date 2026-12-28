@@ -35385,6 +35385,12 @@ impl Lowerer {
             ast::SelectTailClause::FetchClause(fetch) => {
                 if let Some(expr) = fetch.expr() {
                     self.lower_limit_expr(ExprContext::Limit, &expr, query);
+                    if let Some(ast::FetchQuantity::WithTies(_)) = fetch.fetch_quantity()
+                        && let ast::Expr::Literal(literal) = expr.unparen()
+                        && let Some(ast::LitKind::Null(_)) = literal.kind()
+                    {
+                        self.push_error(expr.syntax(), SemaError::NullWithTiesCount);
+                    }
                 }
             }
             ast::SelectTailClause::LockingClause(locking) => {
