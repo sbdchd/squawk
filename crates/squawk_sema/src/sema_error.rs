@@ -1598,6 +1598,7 @@ pub(crate) enum SemaError {
         relation: TransitionRelation,
         event: RelationEvent,
     },
+    ConditionalRuleSetOperation,
     ConflictingNullability {
         column: Name,
         table: Name,
@@ -3516,6 +3517,7 @@ impl SemaError {
             SemaError::TooManyGroupingSets => DiagnosticKind::GroupingError,
             SemaError::DataModifyingCteInView { .. } => DiagnosticKind::FeatureNotSupported,
             SemaError::RuleRelationNotAvailable { .. } => DiagnosticKind::InvalidColumnReference,
+            SemaError::ConditionalRuleSetOperation => DiagnosticKind::FeatureNotSupported,
             SemaError::ConflictingNullability { .. } => DiagnosticKind::ConflictingNullability,
         }
     }
@@ -7570,6 +7572,9 @@ impl fmt::Display for ErrorMessage<'_> {
             },
             SemaError::RuleRelationNotAvailable { relation, event } => {
                 write!(f, "`on {event}` rules cannot use `{relation}`")
+            }
+            SemaError::ConditionalRuleSetOperation => {
+                f.write_str("conditional rules cannot use `union`, `intersect`, or `except`")
             }
             SemaError::ConflictingNullability { column, table } => write!(
                 f,

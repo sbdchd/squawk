@@ -786,3 +786,19 @@ create rule r3 as on update to t do also insert into l values (new.a + old.a);
       ╰╴                                                                     ━━━
     "#);
 }
+
+#[test]
+fn conditional_rule_set_operation() {
+    assert_snapshot!(check("
+create table t (a int);
+
+create rule r1 as on insert to t where new.a > 0 do instead select 1 union select 2;
+
+create rule r2 as on insert to t do instead select 1 union select 2;
+"), @"
+    error: conditional rules cannot use `union`, `intersect`, or `except`
+      ╭▸ 
+    4 │ create rule r1 as on insert to t where new.a > 0 do instead select 1 union select 2;
+      ╰╴                                                            ━━━━━━━━━━━━━━━━━━━━━━━
+    ");
+}

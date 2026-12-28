@@ -28746,6 +28746,11 @@ impl Lowerer {
         if !matches!(stmt, ast::RuleStmt::EmptyStmt(_)) {
             details.actions += 1;
         }
+        if conditional
+            && let ast::RuleStmt::SelectVariant(ast::SelectVariant::CompoundSelect(compound)) = stmt
+        {
+            self.push_error(compound.syntax(), SemaError::ConditionalRuleSetOperation);
+        }
         let with_clause = match stmt {
             ast::RuleStmt::Delete(delete) => delete.with_clause(),
             ast::RuleStmt::Insert(insert) => insert.with_clause(),
