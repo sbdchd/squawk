@@ -14943,9 +14943,13 @@ impl Lowerer {
                                             constraint.into(),
                                         );
                                     }
+                                    ast::ColumnClause::CompressionMethod(method) => {
+                                        if let Some(name) = method.compression_method_name() {
+                                            this.check_compression_method(&name);
+                                        }
+                                    }
                                     ast::ColumnClause::AlterOptionList(_)
                                     | ast::ColumnClause::Collate(_)
-                                    | ast::ColumnClause::CompressionMethod(_)
                                     | ast::ColumnClause::Storage(_)
                                     | ast::ColumnClause::WithOptions(_) => {}
                                 }
@@ -26557,17 +26561,42 @@ impl Lowerer {
                 }
             }
             Some(ast::AlterColumnOption::ResetOptions(reset)) => self.check_reset_options(&reset),
+            Some(ast::AlterColumnOption::SetCompression(set_compression)) => {
+                if let Some(name) = set_compression.compression_method_name() {
+                    self.check_compression_method(&name);
+                }
+            }
+            Some(ast::AlterColumnOption::SetStatistics(set_statistics)) => {
+                if let Some(expr) = set_statistics.expr()
+                    && let Some(value) = type_modifier_value(&expr)
+                    && value < -1
+                {
+                    self.push_error(expr.syntax(), SemaError::StatisticsTargetTooLow { value });
+                }
+            }
             Some(
                 ast::AlterColumnOption::Inherit(_)
                 | ast::AlterColumnOption::NoInherit(_)
                 | ast::AlterColumnOption::Restart(_)
-                | ast::AlterColumnOption::SetCompression(_)
                 | ast::AlterColumnOption::SetOptions(_)
                 | ast::AlterColumnOption::SetOptionsList(_)
-                | ast::AlterColumnOption::SetStatistics(_)
                 | ast::AlterColumnOption::SetStorage(_),
             )
             | None => {}
+        }
+    }
+
+    fn check_compression_method(&mut self, method: &ast::CompressionMethodName) {
+        if method.default_token().is_some() {
+            return;
+        }
+        let name = ast::normalize_name_node(method.syntax());
+        if name != "pglz" && name != "lz4" {
+            let name = self.intern(&name);
+            self.push_error(
+                method.syntax(),
+                SemaError::UnknownCompressionMethod { name },
+            );
         }
     }
 
@@ -26695,6 +26724,13 @@ impl Lowerer {
             && self.report_row_type_in_use(table, add_column.syntax())
         {
             return;
+        }
+        for clause in add_column.clauses() {
+            if let ast::ColumnClause::CompressionMethod(method) = clause
+                && let Some(name) = method.compression_method_name()
+            {
+                self.check_compression_method(&name);
+            }
         }
         let ty = add_column.ty().and_then(|ty| self.lower_column_type(&ty));
         let column_type = self.column_type(ty, add_column.ty(), add_column.collate());

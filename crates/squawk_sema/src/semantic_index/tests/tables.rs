@@ -2176,3 +2176,42 @@ create table u (a bigserial[][]);
       ╰╴                  ━━━━━━━━━━━━━
     ");
 }
+
+#[test]
+fn compression_method_and_statistics_target() {
+    assert_snapshot!(check(r#"
+create table t (a text compression bogus, b text compression default, c text compression "pglz");
+alter table t alter column a set compression nope;
+alter table t add column d text compression nope;
+alter table t alter column a set compression lz4;
+
+alter table t alter column a set statistics -5;
+alter table t alter column a set statistics -1;
+alter table t alter column a set statistics 10000;
+"#), @r#"
+    error: unknown compression method `bogus`
+      ╭▸ 
+    2 │ create table t (a text compression bogus, b text compression default, c text compression "pglz");
+      │                                    ━━━━━
+      │
+      ╰ help: valid compression methods are `pglz`, `lz4`, and `default`
+    error: unknown compression method `nope`
+      ╭▸ 
+    3 │ alter table t alter column a set compression nope;
+      │                                              ━━━━
+      │
+      ╰ help: valid compression methods are `pglz`, `lz4`, and `default`
+    error: unknown compression method `nope`
+      ╭▸ 
+    4 │ alter table t add column d text compression nope;
+      │                                             ━━━━
+      │
+      ╰ help: valid compression methods are `pglz`, `lz4`, and `default`
+    error: statistics target `-5` is too low
+      ╭▸ 
+    7 │ alter table t alter column a set statistics -5;
+      │                                             ━━
+      │
+      ╰ help: use a value of at least -1, where -1 means the default target
+    "#);
+}

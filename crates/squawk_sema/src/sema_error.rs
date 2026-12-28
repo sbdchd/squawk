@@ -1447,6 +1447,12 @@ pub(crate) enum SemaError {
     },
     WithoutOverlapsSingleColumn,
     PeriodForeignKeyAction,
+    UnknownCompressionMethod {
+        name: Name,
+    },
+    StatisticsTargetTooLow {
+        value: i64,
+    },
     ConflictingNullability {
         column: Name,
         table: Name,
@@ -3271,6 +3277,8 @@ impl SemaError {
             SemaError::GeneratedColumnForeignKeyAction { .. } => DiagnosticKind::InvalidForeignKey,
             SemaError::WithoutOverlapsSingleColumn => DiagnosticKind::InvalidTableDefinition,
             SemaError::PeriodForeignKeyAction => DiagnosticKind::FeatureNotSupported,
+            SemaError::UnknownCompressionMethod { .. } => DiagnosticKind::InvalidArgument,
+            SemaError::StatisticsTargetTooLow { .. } => DiagnosticKind::ValueOutOfRange,
             SemaError::ConflictingNullability { .. } => DiagnosticKind::ConflictingNullability,
         }
     }
@@ -3804,6 +3812,8 @@ impl SemaError {
 
     pub(crate) fn help(&self, errors: &Errors) -> Option<&'static str> {
         match *self {
+            SemaError::StatisticsTargetTooLow { .. } => Some("use a value of at least -1, where -1 means the default target"),
+            SemaError::UnknownCompressionMethod { .. } => Some("valid compression methods are `pglz`, `lz4`, and `default`"),
             SemaError::SetActionColumnNotInKey { .. } => Some("only columns of the foreign key can be set by a referential action"),
             SemaError::RepackColumnsWithoutAnalyze => {
                 Some("add `analyze` to the options, like `repack (analyze) t (a)`")
@@ -7049,6 +7059,8 @@ impl fmt::Display for ErrorMessage<'_> {
             ),
             SemaError::WithoutOverlapsSingleColumn => f.write_str("`without overlaps` requires at least one other key column"),
             SemaError::PeriodForeignKeyAction => f.write_str("foreign keys using `period` only support `no action`"),
+            SemaError::UnknownCompressionMethod { name } => write!(f, "unknown compression method `{}`", n(name)),
+            SemaError::StatisticsTargetTooLow { value } => write!(f, "statistics target `{value}` is too low"),
             SemaError::ConflictingNullability { column, table } => write!(
                 f,
                 "conflicting `null`/`not null` declarations for column `{}.{}`",
