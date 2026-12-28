@@ -214,14 +214,9 @@ pub(crate) fn validate_with(
                         ));
                     }
                 },
-                ast::FromAlias(it) => validate_from_alias(&it, errors),
+                ast::FromItem(it) => validate_from_item(&it, errors),
                 ast::FuncOptionList(it) => validate_func_option_list(&it, errors),
-                ast::FunctionFromItem(it) => {
-                    validate_function_only(it.only_token(), errors);
-                    validate_from_function(it.call_expr(), errors);
-                },
                 ast::RowsFromArg(it) => validate_from_function(it.call_expr(), errors),
-                ast::ExprFromItem(it) => validate_function_only(it.only_token(), errors),
                 ast::FunctionSig(it) => validate_param_defaults(it.param_list(), errors),
                 ast::PathType(it) => {
                     validate_path_type(&it, errors);
@@ -258,7 +253,6 @@ pub(crate) fn validate_with(
                 ast::Literal(it) => validate_literal(&it, errors),
                 ast::NameRef(it) => validate_name_ref(&it, errors),
                 ast::NonStandardParam(it) => validate_non_standard_param(&it, errors),
-                ast::ParenFromItem(it) => validate_paren_from_item(&it, errors),
                 ast::PartitionItem(it) => {
                     validate_index_elem(it.expr(), errors);
                     if let Some(ast::SortOrder::SortUsing(sort_using)) = it.sort_order() {
@@ -273,7 +267,6 @@ pub(crate) fn validate_with(
                 },
                 ast::ConflictIndexItem(it) => validate_index_elem(it.expr(), errors),
                 ast::PartitionForValuesWith(it) => validate_hash_partition_bounds(&it, errors),
-                ast::RelationFromItem(it) => validate_relation_from_item(&it, errors),
                 ast::RelationNameRef(it) => {
                     validate_relation_name_ref(&it, errors);
                     if let Some(path) = it.path_ref() {
@@ -389,13 +382,49 @@ fn validate_except_table_clause(clause: &ast::ExceptTableClause, acc: &mut Vec<S
     }
 }
 
-fn validate_from_alias(alias: &ast::FromAlias, acc: &mut Vec<SyntaxError>) {
-    if alias.name().is_some()
-        || alias
-            .syntax()
-            .parent()
-            .is_some_and(|parent| parent.kind() == FROM_TABLE)
+fn validate_from_item(item: &ast::FromItem, acc: &mut Vec<SyntaxError>) {
+    let allows_column_defs = match item {
+        ast::FromItem::FunctionFromItem(it) => {
+            validate_function_only(it.only_token(), acc);
+            validate_from_function(it.call_expr(), acc);
+            true
+        }
+        ast::FromItem::ExprFromItem(it) => {
+            validate_function_only(it.only_token(), acc);
+            true
+        }
+        ast::FromItem::RowsFromItem(_) => true,
+        ast::FromItem::RelationFromItem(it) => {
+            validate_relation_from_item(it, acc);
+            false
+        }
+        ast::FromItem::ParenFromItem(it) => {
+            validate_paren_from_item(it, acc);
+            false
+        }
+        ast::FromItem::GraphTableFromItem(_)
+        | ast::FromItem::JsonTableFromItem(_)
+        | ast::FromItem::XmlTableFromItem(_) => false,
+    };
+    if let Some(alias) = item.alias() {
+        validate_from_alias(&alias, allows_column_defs, acc);
+    }
+}
+
+fn validate_from_alias(
+    alias: &ast::FromAlias,
+    allows_column_defs: bool,
+    acc: &mut Vec<SyntaxError>,
+) {
+    if !allows_column_defs
+        && let Some(ast::FromAliasColumns::ColumnDefList(columns)) = alias.columns()
     {
+        acc.push(SyntaxError::new(
+            "column definition lists are only allowed for functions",
+            columns.syntax().text_range(),
+        ));
+    }
+    if alias.name().is_some() {
         return;
     }
     match alias.columns() {
