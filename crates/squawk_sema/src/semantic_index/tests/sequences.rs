@@ -820,6 +820,7 @@ create sequence s6 as smallint minvalue -40000;
 create sequence s7 start with 0 minvalue 1;
 create sequence s8 minvalue 1 maxvalue 5 start with 6;
 create sequence s9 increment by 0;
+create sequence s10 cache 0;
 
 create sequence s3 minvalue 1 maxvalue 5;
 create sequence s4 increment by -1;
@@ -852,5 +853,9 @@ create sequence s4 increment by -1;
       ╭▸ 
     8 │ create sequence s9 increment by 0;
       ╰╴                                ━
+    error: `cache` (0) must be greater than zero
+      ╭▸ 
+    9 │ create sequence s10 cache 0;
+      ╰╴                          ━
     ");
 }

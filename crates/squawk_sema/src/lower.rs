@@ -3700,10 +3700,21 @@ impl Lowerer {
                 ast::SequenceOption::OptionMaxValue(option) => {
                     max = ConstantOption::new(option.expr());
                 }
+                ast::SequenceOption::OptionCache(option) => {
+                    if let Some(expr) = option.expr()
+                        && let Some(value) = constant_i128(&expr)
+                        && value < 1
+                        && let Ok(value) = i64::try_from(value)
+                    {
+                        self.push_error(
+                            expr.syntax(),
+                            SemaError::SequenceCacheNotPositive { value },
+                        );
+                    }
+                }
                 ast::SequenceOption::OptionNoMinValue(_) => min = None,
                 ast::SequenceOption::OptionNoMaxValue(_) => max = None,
-                ast::SequenceOption::OptionCache(_)
-                | ast::SequenceOption::OptionCycle(_)
+                ast::SequenceOption::OptionCycle(_)
                 | ast::SequenceOption::OptionLogged(_)
                 | ast::SequenceOption::OptionNoCycle(_)
                 | ast::SequenceOption::OptionOwnedBy(_)
