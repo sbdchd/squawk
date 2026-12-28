@@ -161,19 +161,20 @@ select public.foo(42);
 #[test]
 fn with_search_path() {
     assert_snapshot!(check_inlay_hints(r#"
+create schema myschema;
 set search_path to myschema;
 create function foo(val int) returns int as 'select $1' language sql;
 select foo(100);
 "#), @"
     labels:
       ╭▸ 
-    4 │ select foo(val: 100);
+    5 │ select foo(val: 100);
       │            ───── 1. label
       ╰╴
     targets:
-      ╭▸ file0.sql:3:21
+      ╭▸ file0.sql:4:21
       │
-    3 │ create function foo(val int) returns int as 'select $1' language sql;
+    4 │ create function foo(val int) returns int as 'select $1' language sql;
       ╰╴                    ─── 1. target
     ");
 }
