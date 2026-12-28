@@ -3671,8 +3671,12 @@ impl Lowerer {
         let mut min = None;
         let mut max = None;
         let mut sequence_type = SequenceType::Bigint;
+        let mut start = None;
         for option in options {
             match option {
+                ast::SequenceOption::OptionStart(option) => {
+                    start = ConstantOption::new(option.expr());
+                }
                 ast::SequenceOption::OptionAsType(option) => {
                     if let Some(ty) = option.ty() {
                         sequence_type = SequenceType::from_ast(&ty);
@@ -3698,7 +3702,6 @@ impl Lowerer {
                 | ast::SequenceOption::OptionOwnedBy(_)
                 | ast::SequenceOption::OptionRestart(_)
                 | ast::SequenceOption::OptionSequenceName(_)
-                | ast::SequenceOption::OptionStart(_)
                 | ast::SequenceOption::OptionUnlogged(_) => {}
             }
         }
@@ -3740,25 +3743,32 @@ impl Lowerer {
             None if ascending => range.max,
             None => -1,
         };
-        if min_value < max_value {
+        if min_value >= max_value
+            && let Some(explicit) = min.as_ref().or(max.as_ref())
+            && let Ok(min_bound) = i64::try_from(min_value)
+            && let Ok(max_bound) = i64::try_from(max_value)
+        {
+            self.push_error(
+                explicit.expr.syntax(),
+                SemaError::SequenceMinAboveMax {
+                    min: min_bound,
+                    max: max_bound,
+                },
+            );
             return;
         }
-        let Some(explicit) = min.as_ref().or(max.as_ref()) else {
-            return;
-        };
-        let Ok(min_value) = i64::try_from(min_value) else {
-            return;
-        };
-        let Ok(max_value) = i64::try_from(max_value) else {
-            return;
-        };
-        self.push_error(
-            explicit.expr.syntax(),
-            SemaError::SequenceMinAboveMax {
-                min: min_value,
-                max: max_value,
-            },
-        );
+        if let Some(start) = &start
+            && start.value < min_value
+            && let Ok(start_value) = i64::try_from(start.value)
+            && let Ok(bound) = i64::try_from(min_value)
+        {
+            let error = SemaError::SequenceStartOutOfRange {
+                start: start_value,
+                bound,
+                above: false,
+            };
+            self.push_error(start.expr.syntax(), error);
+        }
     }
 
     fn lower_sequence_option(&mut self, option: &ast::SequenceOption) -> Option<OwnedBy> {

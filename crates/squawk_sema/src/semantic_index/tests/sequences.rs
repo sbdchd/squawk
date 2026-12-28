@@ -817,6 +817,7 @@ create sequence s1 minvalue 10 maxvalue 5;
 create sequence s2 increment by -1 minvalue 20;
 create sequence s5 as smallint maxvalue 40000;
 create sequence s6 as smallint minvalue -40000;
+create sequence s7 start with 0 minvalue 1;
 
 create sequence s3 minvalue 1 maxvalue 5;
 create sequence s4 increment by -1;
@@ -837,5 +838,9 @@ create sequence s4 increment by -1;
       ╭▸ 
     5 │ create sequence s6 as smallint minvalue -40000;
       ╰╴                                        ━━━━━━
+    error: `start` value (0) cannot be less than `minvalue` (1)
+      ╭▸ 
+    6 │ create sequence s7 start with 0 minvalue 1;
+      ╰╴                              ━
     ");
 }

@@ -1564,6 +1564,11 @@ pub(crate) enum SemaError {
         value: i64,
         ty: SequenceIntType,
     },
+    SequenceStartOutOfRange {
+        start: i64,
+        bound: i64,
+        above: bool,
+    },
     ConflictingNullability {
         column: Name,
         table: Name,
@@ -3455,6 +3460,7 @@ impl SemaError {
             SemaError::InvalidParallelOption => DiagnosticKind::InvalidFunctionDefinition,
             SemaError::SequenceMinAboveMax { .. } => DiagnosticKind::InvalidArgument,
             SemaError::SequenceValueOutOfTypeRange { .. } => DiagnosticKind::ValueOutOfRange,
+            SemaError::SequenceStartOutOfRange { .. } => DiagnosticKind::ValueOutOfRange,
             SemaError::ConflictingNullability { .. } => DiagnosticKind::ConflictingNullability,
         }
     }
@@ -7375,6 +7381,11 @@ impl fmt::Display for ErrorMessage<'_> {
             SemaError::InvalidParallelOption => f.write_str("`parallel` must be `safe`, `restricted`, or `unsafe`"),
             SemaError::SequenceMinAboveMax { min, max } => write!(f, "`minvalue` ({min}) must be less than `maxvalue` ({max})"),
             SemaError::SequenceValueOutOfTypeRange { option, value, ty } => write!(f, "`{option}` ({value}) is out of range for sequence type `{ty}`"),
+            SemaError::SequenceStartOutOfRange { start, bound, above } => if above {
+                write!(f, "`start` value ({start}) cannot be greater than `maxvalue` ({bound})")
+            } else {
+                write!(f, "`start` value ({start}) cannot be less than `minvalue` ({bound})")
+            },
             SemaError::ConflictingNullability { column, table } => write!(
                 f,
                 "conflicting `null`/`not null` declarations for column `{}.{}`",
