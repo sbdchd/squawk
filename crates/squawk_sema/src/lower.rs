@@ -94,10 +94,10 @@ use crate::{
         ErrorArg, ErrorArgs, ErrorCandidate, ErrorCandidates, ErrorParam, ErrorReturnType,
         ForeignKeyPair, GeneratedKind, IndexOwner, InfiniteBound, LenError, LenUnit, LockLocation,
         LockStrength, LockedSource, LockingConflict, LookupKind, MAX_STATISTICS_COLUMNS,
-        MismatchSource, MissingOpField, MissingOpType, NumericOverflow, ObjectKind, OpCallee,
-        OpClause, OpNeed, OpReplacement, OperandName, OrdinalityColumnDefListFix,
-        OutsideSearchPath, PartitionedPublicationOption, PolicyClause, PolicyCommand,
-        PublishedAction, Quantifier, ReadOnlyVolatility, RowParens, SemaError,
+        MaterializedViewAction, MismatchSource, MissingOpField, MissingOpType, NumericOverflow,
+        ObjectKind, OpCallee, OpClause, OpNeed, OpReplacement, OperandName,
+        OrdinalityColumnDefListFix, OutsideSearchPath, PartitionedPublicationOption, PolicyClause,
+        PolicyCommand, PublishedAction, Quantifier, ReadOnlyVolatility, RowParens, SemaError,
         SetReturningConstruct, SharedObjectType, Similar, SimilarColumn, SimilarType,
         SystemColumnUsage, TransactionBlockStatement, TransactionModeAfterQuery,
         TransactionParameter, TransactionStatement, TriggerFunctionKind, TruncateCascade,
@@ -2623,7 +2623,16 @@ impl Lowerer {
                         self.lower_extension_ref(&extension, IfMissing::Error);
                     }
                 }
-                ast::AlterMaterializedViewAction::AlterTableAction(_) => {}
+                ast::AlterMaterializedViewAction::AlterTableAction(action) => {
+                    if let Some(unsupported) = materialized_view_unsupported_action(&action) {
+                        self.push_error(
+                            action.syntax(),
+                            SemaError::MaterializedViewAlterAction {
+                                action: unsupported,
+                            },
+                        );
+                    }
+                }
             }
         }
         let table_actions = alter_view.action().filter_map(|action| match action {
@@ -42470,6 +42479,100 @@ fn negated_integer_type(value: u64) -> BuiltinTy {
     } else {
         BuiltinTy::Numeric
     }
+}
+
+fn materialized_view_unsupported_action(
+    action: &ast::AlterTableAction,
+) -> Option<MaterializedViewAction> {
+    Some(match action {
+        ast::AlterTableAction::AlterColumn(alter_column) => match alter_column.option()? {
+            ast::AlterColumnOption::ResetOptions(_)
+            | ast::AlterColumnOption::SetCompression(_)
+            | ast::AlterColumnOption::SetOptions(_)
+            | ast::AlterColumnOption::SetStatistics(_)
+            | ast::AlterColumnOption::SetStorage(_) => return None,
+            ast::AlterColumnOption::AddGenerated(_) => {
+                MaterializedViewAction::AlterColumnAddGenerated
+            }
+            ast::AlterColumnOption::DropDefault(_) => {
+                MaterializedViewAction::AlterColumnDropDefault
+            }
+            ast::AlterColumnOption::DropExpression(_) => {
+                MaterializedViewAction::AlterColumnDropExpression
+            }
+            ast::AlterColumnOption::DropIdentity(_) => {
+                MaterializedViewAction::AlterColumnDropIdentity
+            }
+            ast::AlterColumnOption::DropNotNull(_) => {
+                MaterializedViewAction::AlterColumnDropNotNull
+            }
+            ast::AlterColumnOption::Inherit(_) => MaterializedViewAction::AlterColumnInherit,
+            ast::AlterColumnOption::NoInherit(_) => MaterializedViewAction::AlterColumnNoInherit,
+            ast::AlterColumnOption::Restart(_) => MaterializedViewAction::AlterColumnRestart,
+            ast::AlterColumnOption::SetDefault(_) => MaterializedViewAction::AlterColumnSetDefault,
+            ast::AlterColumnOption::SetExpression(_) => {
+                MaterializedViewAction::AlterColumnSetExpression
+            }
+            ast::AlterColumnOption::SetGenerated(_)
+            | ast::AlterColumnOption::SetGeneratedOptions(_) => {
+                MaterializedViewAction::AlterColumnSetGenerated
+            }
+            ast::AlterColumnOption::SetNotNull(_) => MaterializedViewAction::AlterColumnSetNotNull,
+            ast::AlterColumnOption::SetOptionsList(_) => {
+                MaterializedViewAction::AlterColumnSetOptions
+            }
+            ast::AlterColumnOption::SetSequenceOption(_) => MaterializedViewAction::AlterColumnSet,
+            ast::AlterColumnOption::SetType(_) => MaterializedViewAction::AlterColumnType,
+        },
+        ast::AlterTableAction::ClusterOn(_)
+        | ast::AlterTableAction::OwnerTo(_)
+        | ast::AlterTableAction::RenameColumn(_)
+        | ast::AlterTableAction::ReplicaIdentity(_)
+        | ast::AlterTableAction::ResetOptions(_)
+        | ast::AlterTableAction::SetAccessMethod(_)
+        | ast::AlterTableAction::SetOptions(_)
+        | ast::AlterTableAction::SetSchema(_)
+        | ast::AlterTableAction::SetTablespace(_)
+        | ast::AlterTableAction::SetWithoutCluster(_)
+        | ast::AlterTableAction::TableRenameTo(_) => return None,
+        ast::AlterTableAction::AddColumn(_) => MaterializedViewAction::AddColumn,
+        ast::AlterTableAction::AddConstraint(_) => MaterializedViewAction::AddConstraint,
+        ast::AlterTableAction::AlterConstraint(_) => MaterializedViewAction::AlterConstraint,
+        ast::AlterTableAction::AlterOptionList(_) | ast::AlterTableAction::OptionItemList(_) => {
+            MaterializedViewAction::Options
+        }
+        ast::AlterTableAction::AttachPartition(_) => MaterializedViewAction::AttachPartition,
+        ast::AlterTableAction::DetachPartition(_) => MaterializedViewAction::DetachPartition,
+        ast::AlterTableAction::DisableRls(_) => MaterializedViewAction::DisableRls,
+        ast::AlterTableAction::DisableRule(_) => MaterializedViewAction::DisableRule,
+        ast::AlterTableAction::DisableTrigger(_) => MaterializedViewAction::DisableTrigger,
+        ast::AlterTableAction::DropColumn(_) => MaterializedViewAction::DropColumn,
+        ast::AlterTableAction::DropConstraint(_) => MaterializedViewAction::DropConstraint,
+        ast::AlterTableAction::EnableAlwaysRule(_) => MaterializedViewAction::EnableAlwaysRule,
+        ast::AlterTableAction::EnableAlwaysTrigger(_) => {
+            MaterializedViewAction::EnableAlwaysTrigger
+        }
+        ast::AlterTableAction::EnableReplicaRule(_) => MaterializedViewAction::EnableReplicaRule,
+        ast::AlterTableAction::EnableReplicaTrigger(_) => {
+            MaterializedViewAction::EnableReplicaTrigger
+        }
+        ast::AlterTableAction::EnableRls(_) => MaterializedViewAction::EnableRls,
+        ast::AlterTableAction::EnableRule(_) => MaterializedViewAction::EnableRule,
+        ast::AlterTableAction::EnableTrigger(_) => MaterializedViewAction::EnableTrigger,
+        ast::AlterTableAction::ForceRls(_) => MaterializedViewAction::ForceRls,
+        ast::AlterTableAction::InheritTable(_) => MaterializedViewAction::Inherit,
+        ast::AlterTableAction::MergePartitions(_) => MaterializedViewAction::MergePartitions,
+        ast::AlterTableAction::NoForceRls(_) => MaterializedViewAction::NoForceRls,
+        ast::AlterTableAction::NoInheritTable(_) => MaterializedViewAction::NoInherit,
+        ast::AlterTableAction::NotOf(_) => MaterializedViewAction::NotOf,
+        ast::AlterTableAction::OfType(_) => MaterializedViewAction::Of,
+        ast::AlterTableAction::RenameConstraint(_) => MaterializedViewAction::RenameConstraint,
+        ast::AlterTableAction::SetLogged(_) => MaterializedViewAction::SetLogged,
+        ast::AlterTableAction::SetUnlogged(_) => MaterializedViewAction::SetUnlogged,
+        ast::AlterTableAction::SetWithoutOids(_) => MaterializedViewAction::SetWithoutOids,
+        ast::AlterTableAction::SplitPartition(_) => MaterializedViewAction::SplitPartition,
+        ast::AlterTableAction::ValidateConstraint(_) => MaterializedViewAction::ValidateConstraint,
+    })
 }
 
 fn type_modifier_value(expr: &ast::Expr) -> Option<i64> {

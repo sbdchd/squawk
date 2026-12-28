@@ -1501,3 +1501,31 @@ select * from n;
       ╰ help: run `refresh materialized view` first
     ");
 }
+
+#[test]
+fn materialized_view_unsupported_alter_actions() {
+    assert_snapshot!(check("
+create materialized view m as select 1 a;
+
+alter materialized view m alter column a type int8;
+alter materialized view m alter column a set default 1;
+alter materialized view m alter column a set not null;
+
+alter materialized view m alter column a set statistics 100;
+alter materialized view m alter column a set storage plain;
+alter materialized view m set (fillfactor = 50), set without cluster;
+"), @"
+    error: materialized views do not support `alter column ... type`
+      ╭▸ 
+    4 │ alter materialized view m alter column a type int8;
+      ╰╴                          ━━━━━━━━━━━━━━━━━━━━━━━━
+    error: materialized views do not support `alter column ... set default`
+      ╭▸ 
+    5 │ alter materialized view m alter column a set default 1;
+      ╰╴                          ━━━━━━━━━━━━━━━━━━━━━━━━━━━━
+    error: materialized views do not support `alter column ... set not null`
+      ╭▸ 
+    6 │ alter materialized view m alter column a set not null;
+      ╰╴                          ━━━━━━━━━━━━━━━━━━━━━━━━━━━
+    ");
+}
