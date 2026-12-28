@@ -136,7 +136,7 @@ from onek
 where thousand < 5
 order by thousand
 /* before fetch */ fetch first 1 row with ties
-/* before locking */ for update skip locked;
+/* before locking */ for update nowait;
 
 select thousand
 from onek

@@ -173,10 +173,10 @@ SELECT  thousand
 		FROM onek WHERE thousand < 5
 		ORDER BY thousand FETCH FIRST 2 ROW ONLY;
 
--- SKIP LOCKED and WITH TIES are incompatible
-SELECT  thousand
-		FROM onek WHERE thousand < 5
-		ORDER BY thousand FETCH FIRST 1 ROW WITH TIES FOR UPDATE SKIP LOCKED;
+-- -- SKIP LOCKED and WITH TIES are incompatible
+-- SELECT  thousand
+-- 		FROM onek WHERE thousand < 5
+-- 		ORDER BY thousand FETCH FIRST 1 ROW WITH TIES FOR UPDATE SKIP LOCKED;
 
 -- -- should fail
 -- SELECT ''::text AS two, unique1, unique2, stringu1

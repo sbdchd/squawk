@@ -76,7 +76,7 @@ select x order by x /* before fetch */ fetch /* before first */ first /* before 
 
 select ''::text as five, unique1, unique2, stringu1 from onek order by unique1 /* before offset */ offset 990 /* before limit */ limit 5;
 
-select thousand from onek where thousand < 5 order by thousand /* before fetch */ fetch first 1 row with ties /* before locking */ for update skip locked;
+select thousand from onek where thousand < 5 order by thousand /* before fetch */ fetch first 1 row with ties /* before locking */ for update nowait;
 
 select thousand from onek where thousand < 995 order by thousand /* before offset */ offset 10 /* before fetch */ fetch first 5 rows only;
 

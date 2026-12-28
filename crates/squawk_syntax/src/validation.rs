@@ -2242,6 +2242,7 @@ struct SelectOptions {
     order_by: bool,
     limit: bool,
     offset: bool,
+    skip_locked: bool,
 }
 
 impl SelectOptions {
@@ -2253,7 +2254,11 @@ impl SelectOptions {
                     self.limit = true;
                 }
                 ast::SelectTailClause::OffsetClause(_) => self.offset = true,
-                ast::SelectTailClause::LockingClause(_) => {}
+                ast::SelectTailClause::LockingClause(locking) => {
+                    if let Some(ast::LockWait::SkipLocked(_)) = locking.lock_wait() {
+                        self.skip_locked = true;
+                    }
+                }
             }
         }
     }
@@ -2302,6 +2307,12 @@ fn validate_with_ties(select: &ast::SelectVariant, acc: &mut Vec<SyntaxError>) {
     if !options.order_by {
         acc.push(SyntaxError::new(
             "`with ties` requires an `order by` clause",
+            with_ties.syntax().text_range(),
+        ));
+    }
+    if options.skip_locked {
+        acc.push(SyntaxError::new(
+            "`with ties` cannot be used with `skip locked`",
             with_ties.syntax().text_range(),
         ));
     }

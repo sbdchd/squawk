@@ -2,7 +2,7 @@
 source: crates/squawk_syntax/src/test.rs
 input_file: crates/squawk_syntax/test_data/validation/with_ties.sql
 ---
-SOURCE_FILE@0..219
+SOURCE_FILE@0..299
   SELECT@0..45
     SELECT_CLAUSE@0..8
       SELECT_KW@0..6 "select"
@@ -62,106 +62,161 @@ SOURCE_FILE@0..219
         TIES_KW@79..83 "ties"
     SEMICOLON@83..84 ";"
   WHITESPACE@84..86 "\n\n"
-  PAREN_SELECT@86..143
-    L_PAREN@86..87 "("
-    SELECT@87..113
-      SELECT_CLAUSE@87..95
-        SELECT_KW@87..93 "select"
-        WHITESPACE@93..94 " "
-        TARGET_LIST@94..95
-          TARGET@94..95
-            NAME_REF@94..95
-              IDENT@94..95 "a"
-      WHITESPACE@95..96 " "
-      FROM_CLAUSE@96..102
-        FROM_KW@96..100 "from"
-        WHITESPACE@100..101 " "
-        RELATION_FROM_ITEM@101..102
-          RELATION_NAME_REF@101..102
-            PATH_REF@101..102
-              PATH_SEGMENT_REF@101..102
-                IDENT@101..102 "t"
-      WHITESPACE@102..103 " "
-      ORDER_BY_CLAUSE@103..113
-        ORDER_KW@103..108 "order"
-        WHITESPACE@108..109 " "
-        BY_KW@109..111 "by"
-        WHITESPACE@111..112 " "
-        SORT_BY_LIST@112..113
-          SORT_BY@112..113
-            NAME_REF@112..113
-              IDENT@112..113 "a"
-    R_PAREN@113..114 ")"
-    WHITESPACE@114..115 " "
-    FETCH_CLAUSE@115..142
-      FETCH_KW@115..120 "fetch"
-      WHITESPACE@120..121 " "
-      FIRST_KW@121..126 "first"
+  SELECT@86..164
+    SELECT_CLAUSE@86..94
+      SELECT_KW@86..92 "select"
+      WHITESPACE@92..93 " "
+      TARGET_LIST@93..94
+        TARGET@93..94
+          NAME_REF@93..94
+            IDENT@93..94 "a"
+    WHITESPACE@94..95 " "
+    FROM_CLAUSE@95..101
+      FROM_KW@95..99 "from"
+      WHITESPACE@99..100 " "
+      RELATION_FROM_ITEM@100..101
+        RELATION_NAME_REF@100..101
+          PATH_REF@100..101
+            PATH_SEGMENT_REF@100..101
+              IDENT@100..101 "t"
+    WHITESPACE@101..102 " "
+    ORDER_BY_CLAUSE@102..112
+      ORDER_KW@102..107 "order"
+      WHITESPACE@107..108 " "
+      BY_KW@108..110 "by"
+      WHITESPACE@110..111 " "
+      SORT_BY_LIST@111..112
+        SORT_BY@111..112
+          NAME_REF@111..112
+            IDENT@111..112 "a"
+    WHITESPACE@112..113 " "
+    FETCH_CLAUSE@113..140
+      FETCH_KW@113..118 "fetch"
+      WHITESPACE@118..119 " "
+      FIRST_KW@119..124 "first"
+      WHITESPACE@124..125 " "
+      LITERAL@125..126
+        INT_NUMBER@125..126 "1"
       WHITESPACE@126..127 " "
-      LITERAL@127..128
-        INT_NUMBER@127..128 "1"
-      WHITESPACE@128..129 " "
-      ROW_KW@129..132 "row"
-      WHITESPACE@132..133 " "
-      WITH_TIES@133..142
-        WITH_KW@133..137 "with"
-        WHITESPACE@137..138 " "
-        TIES_KW@138..142 "ties"
-    SEMICOLON@142..143 ";"
-  WHITESPACE@143..145 "\n\n"
-  SELECT@145..218
-    SELECT_CLAUSE@145..153
-      SELECT_KW@145..151 "select"
+      ROW_KW@127..130 "row"
+      WHITESPACE@130..131 " "
+      WITH_TIES@131..140
+        WITH_KW@131..135 "with"
+        WHITESPACE@135..136 " "
+        TIES_KW@136..140 "ties"
+    WHITESPACE@140..141 " "
+    LOCKING_CLAUSE@141..163
+      FOR_KW@141..144 "for"
+      WHITESPACE@144..145 " "
+      FOR_UPDATE@145..151
+        UPDATE_KW@145..151 "update"
       WHITESPACE@151..152 " "
-      TARGET_LIST@152..153
-        TARGET@152..153
-          NAME_REF@152..153
-            IDENT@152..153 "a"
-    WHITESPACE@153..154 " "
-    FROM_CLAUSE@154..160
-      FROM_KW@154..158 "from"
-      WHITESPACE@158..159 " "
-      RELATION_FROM_ITEM@159..160
-        RELATION_NAME_REF@159..160
-          PATH_REF@159..160
-            PATH_SEGMENT_REF@159..160
-              IDENT@159..160 "t"
-    WHITESPACE@160..161 " "
-    ORDER_BY_CLAUSE@161..171
-      ORDER_KW@161..166 "order"
-      WHITESPACE@166..167 " "
-      BY_KW@167..169 "by"
-      WHITESPACE@169..170 " "
-      SORT_BY_LIST@170..171
-        SORT_BY@170..171
-          NAME_REF@170..171
-            IDENT@170..171 "a"
-    WHITESPACE@171..172 " "
-    FETCH_CLAUSE@172..199
-      FETCH_KW@172..177 "fetch"
-      WHITESPACE@177..178 " "
-      FIRST_KW@178..183 "first"
-      WHITESPACE@183..184 " "
-      LITERAL@184..185
-        INT_NUMBER@184..185 "1"
-      WHITESPACE@185..186 " "
-      ROW_KW@186..189 "row"
-      WHITESPACE@189..190 " "
-      WITH_TIES@190..199
-        WITH_KW@190..194 "with"
-        WHITESPACE@194..195 " "
-        TIES_KW@195..199 "ties"
-    WHITESPACE@199..200 " "
-    LOCKING_CLAUSE@200..217
-      FOR_KW@200..203 "for"
-      WHITESPACE@203..204 " "
-      FOR_UPDATE@204..210
-        UPDATE_KW@204..210 "update"
-      WHITESPACE@210..211 " "
-      NOWAIT@211..217
-        NOWAIT_KW@211..217 "nowait"
-    SEMICOLON@217..218 ";"
-  WHITESPACE@218..219 "\n"
+      SKIP_LOCKED@152..163
+        SKIP_KW@152..156 "skip"
+        WHITESPACE@156..157 " "
+        LOCKED_KW@157..163 "locked"
+    SEMICOLON@163..164 ";"
+  WHITESPACE@164..166 "\n\n"
+  PAREN_SELECT@166..223
+    L_PAREN@166..167 "("
+    SELECT@167..193
+      SELECT_CLAUSE@167..175
+        SELECT_KW@167..173 "select"
+        WHITESPACE@173..174 " "
+        TARGET_LIST@174..175
+          TARGET@174..175
+            NAME_REF@174..175
+              IDENT@174..175 "a"
+      WHITESPACE@175..176 " "
+      FROM_CLAUSE@176..182
+        FROM_KW@176..180 "from"
+        WHITESPACE@180..181 " "
+        RELATION_FROM_ITEM@181..182
+          RELATION_NAME_REF@181..182
+            PATH_REF@181..182
+              PATH_SEGMENT_REF@181..182
+                IDENT@181..182 "t"
+      WHITESPACE@182..183 " "
+      ORDER_BY_CLAUSE@183..193
+        ORDER_KW@183..188 "order"
+        WHITESPACE@188..189 " "
+        BY_KW@189..191 "by"
+        WHITESPACE@191..192 " "
+        SORT_BY_LIST@192..193
+          SORT_BY@192..193
+            NAME_REF@192..193
+              IDENT@192..193 "a"
+    R_PAREN@193..194 ")"
+    WHITESPACE@194..195 " "
+    FETCH_CLAUSE@195..222
+      FETCH_KW@195..200 "fetch"
+      WHITESPACE@200..201 " "
+      FIRST_KW@201..206 "first"
+      WHITESPACE@206..207 " "
+      LITERAL@207..208
+        INT_NUMBER@207..208 "1"
+      WHITESPACE@208..209 " "
+      ROW_KW@209..212 "row"
+      WHITESPACE@212..213 " "
+      WITH_TIES@213..222
+        WITH_KW@213..217 "with"
+        WHITESPACE@217..218 " "
+        TIES_KW@218..222 "ties"
+    SEMICOLON@222..223 ";"
+  WHITESPACE@223..225 "\n\n"
+  SELECT@225..298
+    SELECT_CLAUSE@225..233
+      SELECT_KW@225..231 "select"
+      WHITESPACE@231..232 " "
+      TARGET_LIST@232..233
+        TARGET@232..233
+          NAME_REF@232..233
+            IDENT@232..233 "a"
+    WHITESPACE@233..234 " "
+    FROM_CLAUSE@234..240
+      FROM_KW@234..238 "from"
+      WHITESPACE@238..239 " "
+      RELATION_FROM_ITEM@239..240
+        RELATION_NAME_REF@239..240
+          PATH_REF@239..240
+            PATH_SEGMENT_REF@239..240
+              IDENT@239..240 "t"
+    WHITESPACE@240..241 " "
+    ORDER_BY_CLAUSE@241..251
+      ORDER_KW@241..246 "order"
+      WHITESPACE@246..247 " "
+      BY_KW@247..249 "by"
+      WHITESPACE@249..250 " "
+      SORT_BY_LIST@250..251
+        SORT_BY@250..251
+          NAME_REF@250..251
+            IDENT@250..251 "a"
+    WHITESPACE@251..252 " "
+    FETCH_CLAUSE@252..279
+      FETCH_KW@252..257 "fetch"
+      WHITESPACE@257..258 " "
+      FIRST_KW@258..263 "first"
+      WHITESPACE@263..264 " "
+      LITERAL@264..265
+        INT_NUMBER@264..265 "1"
+      WHITESPACE@265..266 " "
+      ROW_KW@266..269 "row"
+      WHITESPACE@269..270 " "
+      WITH_TIES@270..279
+        WITH_KW@270..274 "with"
+        WHITESPACE@274..275 " "
+        TIES_KW@275..279 "ties"
+    WHITESPACE@279..280 " "
+    LOCKING_CLAUSE@280..297
+      FOR_KW@280..283 "for"
+      WHITESPACE@283..284 " "
+      FOR_UPDATE@284..290
+        UPDATE_KW@284..290 "update"
+      WHITESPACE@290..291 " "
+      NOWAIT@291..297
+        NOWAIT_KW@291..297 "nowait"
+    SEMICOLON@297..298 ";"
+  WHITESPACE@298..299 "\n"
 
 error[syntax-error]: `with ties` requires an `order by` clause
   ╭▸ 
@@ -171,3 +226,7 @@ error[syntax-error]: `with ties` requires an `order by` clause
   ╭▸ 
 3 │ select 1 fetch first 1 row with ties;
   ╰╴                           ━━━━━━━━━
+error[syntax-error]: `with ties` cannot be used with `skip locked`
+  ╭▸ 
+5 │ select a from t order by a fetch first 1 row with ties for update skip locked;
+  ╰╴                                             ━━━━━━━━━
