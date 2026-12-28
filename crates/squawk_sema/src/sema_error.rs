@@ -1492,6 +1492,9 @@ pub(crate) enum SemaError {
     },
     MultiColumnSetSource,
     UnreachableMergeClause,
+    DefaultIntoAccessor {
+        field: bool,
+    },
     ConflictingNullability {
         column: Name,
         table: Name,
@@ -3357,6 +3360,7 @@ impl SemaError {
             SemaError::ConflictingNotNullNames { .. } => DiagnosticKind::DuplicateConstraint,
             SemaError::MultiColumnSetSource => DiagnosticKind::FeatureNotSupported,
             SemaError::UnreachableMergeClause => DiagnosticKind::InvalidArgument,
+            SemaError::DefaultIntoAccessor { .. } => DiagnosticKind::InvalidArgument,
             SemaError::ConflictingNullability { .. } => DiagnosticKind::ConflictingNullability,
         }
     }
@@ -3890,10 +3894,14 @@ impl SemaError {
 
     pub(crate) fn help(&self, errors: &Errors) -> Option<&'static str> {
         match *self {
-            SemaError::UnreachableMergeClause => Some("move this clause before the unconditional clause or add a condition to that clause"),
+            SemaError::UnreachableMergeClause => Some(
+                "move this clause before the unconditional clause or add a condition to that clause",
+            ),
             SemaError::MultiColumnSetSource => Some("write the value as `row(...)`"),
             SemaError::IdentityColumnType { .. } => Some("use `smallint`, `integer`, or `bigint`"),
-            SemaError::DuplicateOutputColumn { .. } => Some("give each output column a distinct name"),
+            SemaError::DuplicateOutputColumn { .. } => {
+                Some("give each output column a distinct name")
+            }
             SemaError::StatisticsTargetTooLow { .. } => {
                 Some("use a value of at least -1, where -1 means the default target")
             }
@@ -7182,20 +7190,49 @@ impl fmt::Display for ErrorMessage<'_> {
                 first.with_article(),
                 second.with_article()
             ),
-            SemaError::DuplicateOutputColumn { name } => write!(f, "column `{}` is specified more than once", n(name)),
-            SemaError::IdentityColumnType { column } => write!(f, "identity column `{}` must have an integer type", n(column)),
-            SemaError::TypeModifierOutOfRange { ty, part, min, max } => write!(f, "{part} for type `{ty}` must be between {min} and {max}"),
-            SemaError::RepeatedColumnClause { column, kind } => write!(f, "column `{}` has multiple {}", n(column), kind.plural()),
-            SemaError::SystemColumnName { name } => write!(f, "column name `{}` conflicts with a system column", n(name)),
-            SemaError::ConflictingNotNullNames { column, first, second } => write!(
+            SemaError::DuplicateOutputColumn { name } => {
+                write!(f, "column `{}` is specified more than once", n(name))
+            }
+            SemaError::IdentityColumnType { column } => write!(
+                f,
+                "identity column `{}` must have an integer type",
+                n(column)
+            ),
+            SemaError::TypeModifierOutOfRange { ty, part, min, max } => {
+                write!(f, "{part} for type `{ty}` must be between {min} and {max}")
+            }
+            SemaError::RepeatedColumnClause { column, kind } => {
+                write!(f, "column `{}` has multiple {}", n(column), kind.plural())
+            }
+            SemaError::SystemColumnName { name } => write!(
+                f,
+                "column name `{}` conflicts with a system column",
+                n(name)
+            ),
+            SemaError::ConflictingNotNullNames {
+                column,
+                first,
+                second,
+            } => write!(
                 f,
                 "column `{}` has not-null constraints named both `{}` and `{}`",
                 n(column),
                 n(first),
                 n(second)
             ),
-            SemaError::MultiColumnSetSource => f.write_str("source for a multiple-column assignment must be a subquery or `row(...)`"),
-            SemaError::UnreachableMergeClause => f.write_str("unreachable `when` clause after an unconditional `when` clause"),
+            SemaError::MultiColumnSetSource => f.write_str(
+                "source for a multiple-column assignment must be a subquery or `row(...)`",
+            ),
+            SemaError::UnreachableMergeClause => {
+                f.write_str("unreachable `when` clause after an unconditional `when` clause")
+            }
+            SemaError::DefaultIntoAccessor { field } => {
+                if field {
+                    f.write_str("cannot set a subfield to `default`")
+                } else {
+                    f.write_str("cannot set an array element to `default`")
+                }
+            }
             SemaError::ConflictingNullability { column, table } => write!(
                 f,
                 "conflicting `null`/`not null` declarations for column `{}.{}`",

@@ -21976,6 +21976,17 @@ impl Lowerer {
                 self.lower_column_target(ExprContext::Insert, target, &column_target);
             }
         }
+        if let Some((_, ast::SelectVariant::Values(values))) = &source
+            && let Some(list) = insert.column_target_list()
+        {
+            for row in values.row_list().into_iter().flat_map(|list| list.rows()) {
+                for (column_target, expr) in list.column_targets().zip(row.exprs()) {
+                    if expr.is_default() {
+                        self.check_default_into_accessor(&column_target, expr.syntax());
+                    }
+                }
+            }
+        }
         if let Some((query, source)) = &source {
             self.check_insert_arity(insert, target, *query, source);
             if let Some(target) = target
@@ -22279,6 +22290,21 @@ impl Lowerer {
         } else {
             self.check_assignment_ty(assignment, ty, source.syntax(), None);
         }
+    }
+
+    fn check_default_into_accessor(
+        &mut self,
+        column_target: &ast::ColumnTarget,
+        node: &SyntaxNode,
+    ) {
+        let Some(accessor) = column_target.accessors().next() else {
+            return;
+        };
+        let field = match accessor {
+            ast::Accessor::FieldAccessor(_) => true,
+            ast::Accessor::IndexAccessor(_) | ast::Accessor::SliceAccessor(_) => false,
+        };
+        self.push_error(node, SemaError::DefaultIntoAccessor { field });
     }
 
     fn insert_targets(

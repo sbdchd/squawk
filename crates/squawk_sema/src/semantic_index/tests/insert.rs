@@ -1882,3 +1882,26 @@ insert into t1 values (1) returning xmin;
       ╰ note: inserts into a partitioned table can only return the system columns `ctid` and `tableoid`
     ");
 }
+
+#[test]
+fn default_into_accessor() {
+    assert_snapshot!(check("
+create type ct as (x int);
+create table t (c int[], k ct);
+
+insert into t (c[1]) values (default);
+insert into t (k.x) values (default);
+
+insert into t (c, k) values (default, default);
+update t set c = default;
+"), @"
+    error: cannot set an array element to `default`
+      ╭▸ 
+    5 │ insert into t (c[1]) values (default);
+      ╰╴                             ━━━━━━━
+    error: cannot set a subfield to `default`
+      ╭▸ 
+    6 │ insert into t (k.x) values (default);
+      ╰╴                            ━━━━━━━
+    ");
+}
