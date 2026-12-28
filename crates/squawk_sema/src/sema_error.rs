@@ -1496,6 +1496,9 @@ pub(crate) enum SemaError {
         field: bool,
     },
     NestedDataModifyingCte,
+    NegativeLimit {
+        context: ExprContext,
+    },
     ConflictingNullability {
         column: Name,
         table: Name,
@@ -3363,6 +3366,7 @@ impl SemaError {
             SemaError::UnreachableMergeClause => DiagnosticKind::InvalidArgument,
             SemaError::DefaultIntoAccessor { .. } => DiagnosticKind::InvalidArgument,
             SemaError::NestedDataModifyingCte => DiagnosticKind::FeatureNotSupported,
+            SemaError::NegativeLimit { .. } => DiagnosticKind::ValueOutOfRange,
             SemaError::ConflictingNullability { .. } => DiagnosticKind::ConflictingNullability,
         }
     }
@@ -7237,6 +7241,7 @@ impl fmt::Display for ErrorMessage<'_> {
                 }
             }
             SemaError::NestedDataModifyingCte => f.write_str("`with` queries that modify data must be at the top level"),
+            SemaError::NegativeLimit { context } => write!(f, "{} must not be negative", context.label()),
             SemaError::ConflictingNullability { column, table } => write!(
                 f,
                 "conflicting `null`/`not null` declarations for column `{}.{}`",

@@ -35398,6 +35398,19 @@ impl Lowerer {
         if let Some(range) = column {
             self.push_error_at(range, SemaError::MisplacedColumnReference { context });
         }
+        if let ast::Expr::PrefixExpr(prefix) = expr.unparen()
+            && let Some(ast::PrefixOp::Minus(_)) = prefix.op()
+            && let Some(ast::Expr::Literal(literal)) = prefix.expr()
+            && let Some(ast::LitKind::IntNumber(token) | ast::LitKind::NumericNumber(token)) =
+                literal.kind()
+            && token
+                .text()
+                .bytes()
+                .take_while(|byte| !matches!(byte, b'e' | b'E'))
+                .any(|byte| matches!(byte, b'1'..=b'9'))
+        {
+            self.push_error(expr.syntax(), SemaError::NegativeLimit { context });
+        }
         if let Some(ty) = self.builtin_ty(BuiltinTy::Int8) {
             self.record_unknown_literal(expr, ty);
         }

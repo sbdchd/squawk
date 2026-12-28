@@ -1952,3 +1952,33 @@ create table t (a int check (u.x > 0));
       ╰╴                             ━
     ");
 }
+
+#[test]
+fn negative_limit() {
+    assert_snapshot!(check("
+select 1 limit -1;
+select 1 offset -1;
+select 1 fetch first -1 rows only;
+select 1 limit (-2.5);
+
+select 1 limit -0;
+select 1 offset 0 limit 1;
+"), @"
+    error: `limit` must not be negative
+      ╭▸ 
+    2 │ select 1 limit -1;
+      ╰╴               ━━
+    error: `offset` must not be negative
+      ╭▸ 
+    3 │ select 1 offset -1;
+      ╰╴                ━━
+    error: `limit` must not be negative
+      ╭▸ 
+    4 │ select 1 fetch first -1 rows only;
+      ╰╴                     ━━
+    error: `limit` must not be negative
+      ╭▸ 
+    5 │ select 1 limit (-2.5);
+      ╰╴               ━━━━━━
+    ");
+}
