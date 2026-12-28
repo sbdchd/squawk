@@ -21878,11 +21878,16 @@ impl Lowerer {
         match action {
             ast::MergeAction::MergeInsert(insert) => {
                 if let Some(target) = target {
+                    let mut seen = smallvec![];
                     for column_target in insert
                         .column_target_list()
                         .into_iter()
                         .flat_map(|list| list.column_targets())
                     {
+                        if let Some(name) = self.duplicate_target(&mut seen, &column_target) {
+                            let error = SemaError::DuplicateColumnInList { name };
+                            self.push_error(column_target.syntax(), error);
+                        }
                         self.lower_column_target(ExprContext::Insert, target, &column_target);
                     }
                 }

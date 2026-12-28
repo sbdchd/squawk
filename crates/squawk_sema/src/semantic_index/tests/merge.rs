@@ -445,3 +445,19 @@ when not matched then
        ╰ help: add `instead of` triggers for every action, or for none
     ");
 }
+
+#[test]
+fn merge_insert_duplicate_column() {
+    assert_snapshot!(check("
+create table t (a int primary key, b int);
+
+merge into t using (select 1 x) s on t.a = s.x when not matched then insert (a, a) values (1, 2);
+
+merge into t using (select 1 x) s on t.a = s.x when not matched then insert (a, b) values (1, 2);
+"), @"
+    error: column `a` specified more than once
+      ╭▸ 
+    4 │ merge into t using (select 1 x) s on t.a = s.x when not matched then insert (a, a) values (1, 2);
+      ╰╴                                                                                ━
+    ");
+}
