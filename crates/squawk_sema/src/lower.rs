@@ -28280,6 +28280,28 @@ impl Lowerer {
 
     fn check_trigger_when(&mut self, create_trigger: &ast::CreateTrigger, refs: RefId) {
         let events = TriggerEvents::from_ast(create_trigger);
+        if !matches!(
+            create_trigger.trigger_level(),
+            Some(ast::TriggerLevel::ForEachRow(_))
+        ) {
+            if let Some(range) = self
+                .index
+                .references
+                .range_from(refs)
+                .into_iter()
+                .map(|id| &self.index.references[id])
+                .find(|reference| {
+                    matches!(
+                        reference.resolution,
+                        Resolution::Source(_) | Resolution::Column { .. }
+                    )
+                })
+                .map(|reference| reference.range)
+            {
+                self.push_error_at(range, SemaError::StatementTriggerWhenColumns);
+            }
+            return;
+        }
         let old = self.intern("old");
         if events.insert
             && let Some(range) = self.find_source_reference(refs, old)

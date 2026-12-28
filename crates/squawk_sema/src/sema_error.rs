@@ -1606,6 +1606,7 @@ pub(crate) enum SemaError {
         event: RelationEvent,
         relation: TransitionRelation,
     },
+    StatementTriggerWhenColumns,
     ConflictingNullability {
         column: Name,
         table: Name,
@@ -3527,6 +3528,7 @@ impl SemaError {
             SemaError::ConditionalRuleSetOperation => DiagnosticKind::FeatureNotSupported,
             SemaError::RuleReturning { .. } => DiagnosticKind::FeatureNotSupported,
             SemaError::TriggerWhenRelation { .. } => DiagnosticKind::InvalidColumnReference,
+            SemaError::StatementTriggerWhenColumns => DiagnosticKind::InvalidColumnReference,
             SemaError::ConflictingNullability { .. } => DiagnosticKind::ConflictingNullability,
         }
     }
@@ -4060,6 +4062,9 @@ impl SemaError {
 
     pub(crate) fn help(&self, errors: &Errors) -> Option<&'static str> {
         match *self {
+            SemaError::StatementTriggerWhenColumns => {
+                Some("use `for each row` to reference `old` or `new`")
+            }
             SemaError::NullRangeBound => {
                 Some("use `minvalue` or `maxvalue` for an unbounded range")
             }
@@ -7596,6 +7601,9 @@ impl fmt::Display for ErrorMessage<'_> {
                 f,
                 "`{event}` trigger's `when` condition cannot reference `{relation}` values"
             ),
+            SemaError::StatementTriggerWhenColumns => {
+                f.write_str("statement trigger's `when` condition cannot reference column values")
+            }
             SemaError::ConflictingNullability { column, table } => write!(
                 f,
                 "conflicting `null`/`not null` declarations for column `{}.{}`",
