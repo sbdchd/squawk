@@ -19937,7 +19937,8 @@ impl Lowerer {
             if schema == self.known.dollar_user {
                 self.current_user_schema()
             } else {
-                (schema != self.known.pg_temp).then_some(schema)
+                (schema != self.known.pg_temp && self.find_schema(schema).is_some())
+                    .then_some(schema)
             }
         })
     }

@@ -273,10 +273,12 @@ table t$0;"
             apply_code_action(
                 add_schema,
                 "
+create schema myschema;
 set search_path to myschema;
 create table t$0(a text, b int);"
             ),
             @"
+        create schema myschema;
         set search_path to myschema;
         create table myschema.t(a text, b int);
         "
