@@ -256,6 +256,7 @@ impl Lowerer {
             positioned_cursors: FxHashSet::default(),
             used_sequences: FxHashSet::default(),
             stmt_kind: StmtKind::Utility,
+            query_placement: QueryPlacement::TopLevel,
             positional_params: PositionalParams::External,
             view_bases: FxHashMap::default(),
             view_base_columns: FxHashMap::default(),
@@ -730,6 +731,7 @@ pub(crate) struct Lowerer {
     positioned_cursors: FxHashSet<CursorId>,
     used_sequences: FxHashSet<TableId>,
     stmt_kind: StmtKind,
+    query_placement: QueryPlacement,
     positional_params: PositionalParams,
     view_bases: FxHashMap<TableId, TableId>,
     view_base_columns: FxHashMap<TableId, SmallVec<[Option<Name>; 4]>>,
@@ -752,6 +754,12 @@ pub(crate) struct Lowerer {
     builtin_types: BuiltinTypes,
     transforms: FxHashMap<TransformKey, TransformId>,
     substituted_columns: FxHashMap<SubstitutedColumnsKey, IdxRange<Column>>,
+}
+
+#[derive(Clone, Copy)]
+enum QueryPlacement {
+    TopLevel,
+    Nested,
 }
 
 #[derive(Clone, Copy, PartialEq, Eq)]
@@ -1917,6 +1925,7 @@ impl Lowerer {
     }
 
     fn begin_stmt(&mut self, stmt: &ast::Stmt) {
+        self.query_placement = QueryPlacement::TopLevel;
         self.record_search_path(stmt.syntax().text_range().start());
         self.calls.clear();
     }
@@ -20610,10 +20619,12 @@ impl Lowerer {
         paren: &ast::ParenSelect,
         recursive_cte: Option<RecursiveCte>,
     ) -> QueryId {
+        let placement = self.enter_query();
         let mark = self.ctes.mark();
         if let Some(with_clause) = paren.with_clause() {
-            self.lower_with(&with_clause, self.scopes.depth().child());
+            self.lower_with(&with_clause, self.scopes.depth().child(), placement);
         }
+        self.query_placement = placement;
         let id = match paren.select() {
             Some(inner) => self.lower_cte_query(inner, recursive_cte),
             None => self.alloc_query(QueryKind::Select, paren.syntax()),
@@ -20624,9 +20635,10 @@ impl Lowerer {
     }
 
     fn lower_select(&mut self, ptr: InIrFile<SyntaxNodePtr>, parts: SelectParts) -> QueryId {
+        let placement = self.enter_query();
         let mark = self.ctes.mark();
         if let Some(with_clause) = parts.with_clause {
-            self.lower_with(&with_clause, self.scopes.depth().child());
+            self.lower_with(&with_clause, self.scopes.depth().child(), placement);
         }
 
         let id = self.alloc_query_ptr(QueryKind::Select, ptr);
@@ -20755,9 +20767,10 @@ impl Lowerer {
         compound: &ast::CompoundSelect,
         recursive_cte: Option<RecursiveCte>,
     ) -> QueryId {
+        let placement = self.enter_query();
         let mark = self.ctes.mark();
         if let Some(with_clause) = compound.with_clause() {
-            self.lower_with(&with_clause, self.scopes.depth());
+            self.lower_with(&with_clause, self.scopes.depth(), placement);
         }
         let lhs = compound.lhs().map(|lhs| self.lower_query(lhs));
         if let (Some(recursive), Some(lhs)) = (recursive_cte, lhs)
@@ -21115,9 +21128,10 @@ impl Lowerer {
     }
 
     fn lower_values(&mut self, values: &ast::Values) -> QueryId {
+        let placement = self.enter_query();
         let mark = self.ctes.mark();
         if let Some(with_clause) = values.with_clause() {
-            self.lower_with(&with_clause, self.scopes.depth().child());
+            self.lower_with(&with_clause, self.scopes.depth().child(), placement);
         }
         let first_len = values
             .row_list()
@@ -21334,9 +21348,10 @@ impl Lowerer {
     }
 
     fn lower_table_query(&mut self, table: &ast::Table) -> QueryId {
+        let placement = self.enter_query();
         let mark = self.ctes.mark();
         if let Some(with_clause) = table.with_clause() {
-            self.lower_with(&with_clause, self.scopes.depth().child());
+            self.lower_with(&with_clause, self.scopes.depth().child(), placement);
         }
         let id = self.alloc_query(QueryKind::Table, table.syntax());
         if let Some(path) = table
@@ -21423,9 +21438,10 @@ impl Lowerer {
     }
 
     fn lower_delete(&mut self, delete: &ast::Delete, ctx: DmlContext) -> QueryId {
+        let placement = self.enter_query();
         let mark = self.ctes.mark();
         if let Some(with_clause) = delete.with_clause() {
-            self.lower_with(&with_clause, self.scopes.depth().child());
+            self.lower_with(&with_clause, self.scopes.depth().child(), placement);
         }
 
         let id = self.alloc_query(QueryKind::Delete, delete.syntax());
@@ -21473,9 +21489,10 @@ impl Lowerer {
     }
 
     fn lower_update(&mut self, update: &ast::Update, ctx: DmlContext) -> QueryId {
+        let placement = self.enter_query();
         let mark = self.ctes.mark();
         if let Some(with_clause) = update.with_clause() {
-            self.lower_with(&with_clause, self.scopes.depth().child());
+            self.lower_with(&with_clause, self.scopes.depth().child(), placement);
         }
 
         let id = self.alloc_query(QueryKind::Update, update.syntax());
@@ -21787,9 +21804,10 @@ impl Lowerer {
     }
 
     fn lower_merge(&mut self, merge: &ast::Merge) -> QueryId {
+        let placement = self.enter_query();
         let mark = self.ctes.mark();
         if let Some(with_clause) = merge.with_clause() {
-            self.lower_with(&with_clause, self.scopes.depth().child());
+            self.lower_with(&with_clause, self.scopes.depth().child(), placement);
         }
 
         self.check_unreachable_merge_clauses(merge);
@@ -21937,9 +21955,10 @@ impl Lowerer {
     }
 
     fn lower_insert(&mut self, insert: &ast::Insert, ctx: DmlContext) -> QueryId {
+        let placement = self.enter_query();
         let mark = self.ctes.mark();
         if let Some(with_clause) = insert.with_clause() {
-            self.lower_with(&with_clause, self.scopes.depth().child());
+            self.lower_with(&with_clause, self.scopes.depth().child(), placement);
         }
 
         let id = self.alloc_query(QueryKind::Insert, insert.syntax());
@@ -23620,8 +23639,18 @@ impl Lowerer {
         });
     }
 
-    fn lower_with(&mut self, with_clause: &ast::WithClause, depth: QueryDepth) {
+    fn enter_query(&mut self) -> QueryPlacement {
+        std::mem::replace(&mut self.query_placement, QueryPlacement::Nested)
+    }
+
+    fn lower_with(
+        &mut self,
+        with_clause: &ast::WithClause,
+        depth: QueryDepth,
+        placement: QueryPlacement,
+    ) {
         self.check_duplicate_ctes(with_clause);
+        self.check_nested_data_modifying_ctes(with_clause, placement);
         if with_clause.recursive_token().is_some() {
             self.lower_recursive_with(with_clause, depth);
             return;
@@ -23664,6 +23693,28 @@ impl Lowerer {
         for id in ids {
             if let Some(pending) = self.ctes.take_pending(id) {
                 self.lower_pending_cte(&pending);
+            }
+        }
+    }
+
+    fn check_nested_data_modifying_ctes(
+        &mut self,
+        with_clause: &ast::WithClause,
+        placement: QueryPlacement,
+    ) {
+        let error = match placement {
+            QueryPlacement::TopLevel => return,
+            QueryPlacement::Nested => SemaError::NestedDataModifyingCte,
+        };
+        for with_table in with_clause.with_tables() {
+            if let Some(
+                ast::WithQuery::Delete(_)
+                | ast::WithQuery::Insert(_)
+                | ast::WithQuery::Merge(_)
+                | ast::WithQuery::Update(_),
+            ) = with_table.query()
+            {
+                self.push_error(with_table.syntax(), error);
             }
         }
     }
@@ -28321,6 +28372,7 @@ impl Lowerer {
     }
 
     fn lower_rule_stmt(&mut self, stmt: &ast::RuleStmt) -> Option<QueryId> {
+        self.query_placement = QueryPlacement::TopLevel;
         match stmt {
             ast::RuleStmt::Delete(delete) => Some(self.lower_delete(delete, DmlContext::Statement)),
             ast::RuleStmt::Insert(insert) => Some(self.lower_insert(insert, DmlContext::Statement)),

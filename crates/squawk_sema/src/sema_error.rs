@@ -1495,6 +1495,7 @@ pub(crate) enum SemaError {
     DefaultIntoAccessor {
         field: bool,
     },
+    NestedDataModifyingCte,
     ConflictingNullability {
         column: Name,
         table: Name,
@@ -3361,6 +3362,7 @@ impl SemaError {
             SemaError::MultiColumnSetSource => DiagnosticKind::FeatureNotSupported,
             SemaError::UnreachableMergeClause => DiagnosticKind::InvalidArgument,
             SemaError::DefaultIntoAccessor { .. } => DiagnosticKind::InvalidArgument,
+            SemaError::NestedDataModifyingCte => DiagnosticKind::FeatureNotSupported,
             SemaError::ConflictingNullability { .. } => DiagnosticKind::ConflictingNullability,
         }
     }
@@ -3894,6 +3896,7 @@ impl SemaError {
 
     pub(crate) fn help(&self, errors: &Errors) -> Option<&'static str> {
         match *self {
+            SemaError::NestedDataModifyingCte => Some("move this `with` query to the outermost statement"),
             SemaError::UnreachableMergeClause => Some(
                 "move this clause before the unconditional clause or add a condition to that clause",
             ),
@@ -7233,6 +7236,7 @@ impl fmt::Display for ErrorMessage<'_> {
                     f.write_str("cannot set an array element to `default`")
                 }
             }
+            SemaError::NestedDataModifyingCte => f.write_str("`with` queries that modify data must be at the top level"),
             SemaError::ConflictingNullability { column, table } => write!(
                 f,
                 "conflicting `null`/`not null` declarations for column `{}.{}`",

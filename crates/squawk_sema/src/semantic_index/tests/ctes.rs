@@ -806,3 +806,37 @@ select a from t group by a;
       ╰ note: type `d` has no hashable equality operator
     ");
 }
+
+#[test]
+fn nested_data_modifying_cte() {
+    assert_snapshot!(check("
+create table t (a int);
+
+select * from (with d as (delete from t returning a) select * from d) s;
+select (with d as (delete from t returning a) select a from d);
+insert into t with d as (delete from t returning a) select * from d;
+
+with d as (delete from t returning a) select * from d;
+with d as (delete from t returning a) insert into t select * from d;
+explain with d as (delete from t returning a) select * from d;
+"), @"
+    error: `with` queries that modify data must be at the top level
+      ╭▸ 
+    4 │ select * from (with d as (delete from t returning a) select * from d) s;
+      │                     ━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━
+      │
+      ╰ help: move this `with` query to the outermost statement
+    error: `with` queries that modify data must be at the top level
+      ╭▸ 
+    5 │ select (with d as (delete from t returning a) select a from d);
+      │              ━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━
+      │
+      ╰ help: move this `with` query to the outermost statement
+    error: `with` queries that modify data must be at the top level
+      ╭▸ 
+    6 │ insert into t with d as (delete from t returning a) select * from d;
+      │                    ━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━
+      │
+      ╰ help: move this `with` query to the outermost statement
+    ");
+}
