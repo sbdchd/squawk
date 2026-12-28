@@ -312,6 +312,7 @@ pub(crate) fn validate_with(
                 ast::CreateUser(it) => validate_new_role(it.role(), errors),
                 ast::RoleRef(it) => validate_role_ref_group(&it, errors),
                 ast::ObjectRole(it) => validate_object_role(&it, errors),
+                ast::XmlColumnOptionList(it) => validate_xml_column_options(&it, errors),
                 ast::Column(it) => validate_column_collations(it.clauses(), errors),
                 ast::AddColumn(it) => validate_column_collations(it.clauses(), errors),
                 ast::MatchPartial(it) => errors.push(SyntaxError::new(
@@ -1211,6 +1212,25 @@ fn validate_column_collations(
             "multiple `collate` clauses are not allowed",
             collate.syntax().text_range(),
         ));
+    }
+}
+
+fn validate_xml_column_options(list: &ast::XmlColumnOptionList, acc: &mut Vec<SyntaxError>) {
+    let mut default = false;
+    for option in list.xml_column_options() {
+        let (seen, message) = match &option {
+            ast::XmlColumnOption::OptionDefault(_) => {
+                (&mut default, "only one `default` value is allowed")
+            }
+            ast::XmlColumnOption::OptionIdent(_)
+            | ast::XmlColumnOption::OptionNotNull(_)
+            | ast::XmlColumnOption::OptionNull(_)
+            | ast::XmlColumnOption::OptionPath(_) => continue,
+        };
+        if *seen {
+            acc.push(SyntaxError::new(message, option.syntax().text_range()));
+        }
+        *seen = true;
     }
 }
 

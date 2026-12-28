@@ -1,0 +1,62 @@
+---
+source: crates/squawk_syntax/src/test.rs
+input_file: crates/squawk_syntax/test_data/validation/xmltable_column_options.sql
+---
+SOURCE_FILE@0..79
+  SELECT@0..78
+    SELECT_CLAUSE@0..8
+      SELECT_KW@0..6 "select"
+      WHITESPACE@6..7 " "
+      TARGET_LIST@7..8
+        TARGET@7..8
+          STAR@7..8 "*"
+    WHITESPACE@8..9 " "
+    FROM_CLAUSE@9..77
+      FROM_KW@9..13 "from"
+      WHITESPACE@13..14 " "
+      XML_TABLE_FROM_ITEM@14..77
+        XML_TABLE@14..77
+          XMLTABLE_KW@14..22 "xmltable"
+          L_PAREN@22..23 "("
+          XML_ROW_PASSING_CLAUSE@23..42
+            LITERAL@23..27
+              STRING@23..27 "'/a'"
+            WHITESPACE@27..28 " "
+            PASSING_KW@28..35 "passing"
+            WHITESPACE@35..36 " "
+            XML_PASSING_DOC@36..42
+              LITERAL@36..42
+                STRING@36..42 "'<a/>'"
+          WHITESPACE@42..43 " "
+          XML_TABLE_COLUMN_LIST@43..76
+            COLUMNS_KW@43..50 "columns"
+            WHITESPACE@50..51 " "
+            XML_TABLE_COLUMN@51..76
+              COLUMN_NAME@51..52
+                IDENT@51..52 "x"
+              WHITESPACE@52..53 " "
+              PATH_TYPE@53..56
+                PATH_REF@53..56
+                  PATH_SEGMENT_REF@53..56
+                    INT_KW@53..56 "int"
+              WHITESPACE@56..57 " "
+              XML_COLUMN_OPTION_LIST@57..76
+                OPTION_DEFAULT@57..66
+                  DEFAULT_KW@57..64 "default"
+                  WHITESPACE@64..65 " "
+                  LITERAL@65..66
+                    INT_NUMBER@65..66 "1"
+                WHITESPACE@66..67 " "
+                OPTION_DEFAULT@67..76
+                  DEFAULT_KW@67..74 "default"
+                  WHITESPACE@74..75 " "
+                  LITERAL@75..76
+                    INT_NUMBER@75..76 "2"
+          R_PAREN@76..77 ")"
+    SEMICOLON@77..78 ";"
+  WHITESPACE@78..79 "\n"
+
+error[syntax-error]: only one `default` value is allowed
+  ╭▸ 
+1 │ select * from xmltable('/a' passing '<a/>' columns x int default 1 default 2);
+  ╰╴                                                                   ━━━━━━━━━
