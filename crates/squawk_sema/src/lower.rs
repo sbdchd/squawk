@@ -99,12 +99,13 @@ use crate::{
         MissingOpType, ModifiedType, NumericOverflow, ObjectKind, OpCallee, OpClause, OpNeed,
         OpReplacement, OperandName, OrdinalityColumnDefListFix, OutsideSearchPath,
         PartitionedPublicationOption, PolicyClause, PolicyCommand, PublishedAction, Quantifier,
-        ReadOnlyVolatility, RowParens, SemaError, SetReturningConstruct, SharedObjectType, Similar,
-        SimilarColumn, SimilarType, SystemColumnUsage, TransactionBlockStatement,
-        TransactionModeAfterQuery, TransactionParameter, TransactionStatement, TriggerFunctionKind,
-        TruncateCascade, TsvectorTriggerColumn, TyName, TypeDependentFailure, TypeDependentName,
-        TypeModifierPart, TypeUserName, UniqueKind, UnsupportedRuleKind, UserMappingState,
-        ViewColumnRename, ViewNotUpdatable, WindowClause, WriteStatement,
+        ReadOnlyVolatility, RoutineAttribute, RowParens, SemaError, SetReturningConstruct,
+        SharedObjectType, Similar, SimilarColumn, SimilarType, SystemColumnUsage,
+        TransactionBlockStatement, TransactionModeAfterQuery, TransactionParameter,
+        TransactionStatement, TriggerFunctionKind, TruncateCascade, TsvectorTriggerColumn, TyName,
+        TypeDependentFailure, TypeDependentName, TypeModifierPart, TypeUserName, UniqueKind,
+        UnsupportedRuleKind, UserMappingState, ViewColumnRename, ViewNotUpdatable, WindowClause,
+        WriteStatement,
     },
     semantic_index::{ColumnsVersion, IndexData, NameVersion, ObjectName, ObjectNameVersion},
 };
@@ -19850,6 +19851,41 @@ impl Lowerer {
         };
         if let Some(param_list) = create_procedure.param_list() {
             self.check_param_defaults(&param_list, true);
+        }
+        for option in create_procedure
+            .option_list()
+            .into_iter()
+            .flat_map(|list| list.options())
+        {
+            let attribute = match &option {
+                ast::FuncOption::CalledOnNullInputFuncOption(_) => {
+                    RoutineAttribute::CalledOnNullInput
+                }
+                ast::FuncOption::CostFuncOption(_) => RoutineAttribute::Cost,
+                ast::FuncOption::LeakproofFuncOption(_) => RoutineAttribute::Leakproof,
+                ast::FuncOption::NotLeakproofFuncOption(_) => RoutineAttribute::NotLeakproof,
+                ast::FuncOption::ParallelFuncOption(_) => RoutineAttribute::Parallel,
+                ast::FuncOption::ReturnsNullOnNullInputFuncOption(_) => {
+                    RoutineAttribute::ReturnsNullOnNullInput
+                }
+                ast::FuncOption::RowsFuncOption(_) => RoutineAttribute::Rows,
+                ast::FuncOption::StrictFuncOption(_) => RoutineAttribute::Strict,
+                ast::FuncOption::SupportFuncOption(_) => RoutineAttribute::Support,
+                ast::FuncOption::VolatilityFuncOption(volatility) => match volatility {
+                    ast::VolatilityFuncOption::Immutable(_) => RoutineAttribute::Immutable,
+                    ast::VolatilityFuncOption::Stable(_) => RoutineAttribute::Stable,
+                    ast::VolatilityFuncOption::Volatile(_) => RoutineAttribute::Volatile,
+                },
+                ast::FuncOption::WindowFuncOption(_) => RoutineAttribute::Window,
+                ast::FuncOption::AsFuncOption(_)
+                | ast::FuncOption::LanguageFuncOption(_)
+                | ast::FuncOption::ResetFuncOption(_)
+                | ast::FuncOption::SecurityDefinerFuncOption(_)
+                | ast::FuncOption::SecurityInvokerFuncOption(_)
+                | ast::FuncOption::SetFuncOption(_)
+                | ast::FuncOption::TransformFuncOption(_) => continue,
+            };
+            self.push_error(option.syntax(), SemaError::ProcedureAttribute { attribute });
         }
         let params = self.alloc_params(create_procedure.param_list());
         let Some(id) = self.alloc_function(

@@ -2633,3 +2633,26 @@ create function g(inout a int default 1) language sql as $$ select 1 $$;
       ╰╴                             ━━━
     ");
 }
+
+#[test]
+fn procedure_attributes() {
+    assert_snapshot!(check("
+create procedure p1() language sql strict as $$ select 1 $$;
+create procedure p2() language sql immutable cost 10 as $$ select 1 $$;
+
+create procedure p3() language sql security definer set search_path = public as $$ select 1 $$;
+"), @"
+    error: procedures do not support `strict`
+      ╭▸ 
+    2 │ create procedure p1() language sql strict as $$ select 1 $$;
+      ╰╴                                   ━━━━━━
+    error: procedures do not support `immutable`
+      ╭▸ 
+    3 │ create procedure p2() language sql immutable cost 10 as $$ select 1 $$;
+      ╰╴                                   ━━━━━━━━━
+    error: procedures do not support `cost`
+      ╭▸ 
+    3 │ create procedure p2() language sql immutable cost 10 as $$ select 1 $$;
+      ╰╴                                             ━━━━━━━
+    ");
+}

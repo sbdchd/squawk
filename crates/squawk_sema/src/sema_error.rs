@@ -1547,6 +1547,9 @@ pub(crate) enum SemaError {
         out: bool,
     },
     OutParamDefault,
+    ProcedureAttribute {
+        attribute: RoutineAttribute,
+    },
     ConflictingNullability {
         column: Name,
         table: Name,
@@ -3432,6 +3435,7 @@ impl SemaError {
             SemaError::IncludedColumnOption { .. } => DiagnosticKind::FeatureNotSupported,
             SemaError::ParamAfterDefault { .. } => DiagnosticKind::InvalidFunctionDefinition,
             SemaError::OutParamDefault => DiagnosticKind::InvalidFunctionDefinition,
+            SemaError::ProcedureAttribute => DiagnosticKind::InvalidFunctionDefinition,
             SemaError::ConflictingNullability { .. } => DiagnosticKind::ConflictingNullability,
         }
     }
@@ -7346,6 +7350,7 @@ impl fmt::Display for ErrorMessage<'_> {
                 f.write_str("input parameters after one with a default value must also have defaults")
             },
             SemaError::OutParamDefault => f.write_str("only input parameters can have default values"),
+            SemaError::ProcedureAttribute => f.write_str("procedures do not support this attribute"),
             SemaError::ConflictingNullability { column, table } => write!(
                 f,
                 "conflicting `null`/`not null` declarations for column `{}.{}`",
@@ -7578,6 +7583,43 @@ impl fmt::Display for IncludedColumnProperty {
             IncludedColumnProperty::Collations => "collations",
             IncludedColumnProperty::OperatorClasses => "operator classes",
             IncludedColumnProperty::OrderingOptions => "ordering options",
+        })
+    }
+}
+
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub(crate) enum RoutineAttribute {
+    CalledOnNullInput,
+    Cost,
+    Leakproof,
+    NotLeakproof,
+    Parallel,
+    ReturnsNullOnNullInput,
+    Rows,
+    Strict,
+    Support,
+    Immutable,
+    Stable,
+    Volatile,
+    Window,
+}
+
+impl fmt::Display for RoutineAttribute {
+    fn fmt(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {
+        f.write_str(match self {
+            RoutineAttribute::CalledOnNullInput => "called on null input",
+            RoutineAttribute::Cost => "cost",
+            RoutineAttribute::Leakproof => "leakproof",
+            RoutineAttribute::NotLeakproof => "not leakproof",
+            RoutineAttribute::Parallel => "parallel",
+            RoutineAttribute::ReturnsNullOnNullInput => "returns null on null input",
+            RoutineAttribute::Rows => "rows",
+            RoutineAttribute::Strict => "strict",
+            RoutineAttribute::Support => "support",
+            RoutineAttribute::Immutable => "immutable",
+            RoutineAttribute::Stable => "stable",
+            RoutineAttribute::Volatile => "volatile",
+            RoutineAttribute::Window => "window",
         })
     }
 }
