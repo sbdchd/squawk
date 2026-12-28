@@ -2346,3 +2346,51 @@ alter view v rename column cmin to cmax;
       ╰╴                                 ━━━━
     ");
 }
+
+#[test]
+fn positional_params_in_ddl() {
+    assert_snapshot!(check("
+create table t (a int, b int);
+
+create table u1 (a int default $1);
+create table u2 (a int, check ($1 is not null));
+create index on t (a) where $1 is not null;
+create domain d as int check ($1 is not null);
+alter table t alter column a set default $1;
+create function f(x int default $1) returns int language sql as 'select 1';
+create view v as select $1;
+
+create function g(int) returns int language sql begin atomic select $1; end;
+prepare p(int) as select $1;
+select $1;
+"), @"
+    error: cannot find parameter `$1`
+      ╭▸ 
+    4 │ create table u1 (a int default $1);
+      ╰╴                               ━━
+    error: cannot find parameter `$1`
+      ╭▸ 
+    5 │ create table u2 (a int, check ($1 is not null));
+      ╰╴                               ━━
+    error: cannot find parameter `$1`
+      ╭▸ 
+    6 │ create index on t (a) where $1 is not null;
+      ╰╴                            ━━
+    error: cannot find parameter `$1`
+      ╭▸ 
+    7 │ create domain d as int check ($1 is not null);
+      ╰╴                              ━━
+    error: cannot find parameter `$1`
+      ╭▸ 
+    8 │ alter table t alter column a set default $1;
+      ╰╴                                         ━━
+    error: cannot find parameter `$1`
+      ╭▸ 
+    9 │ create function f(x int default $1) returns int language sql as 'select 1';
+      ╰╴                                ━━
+    error: cannot find parameter `$1`
+       ╭▸ 
+    10 │ create view v as select $1;
+       ╰╴                        ━━
+    ");
+}

@@ -256,6 +256,7 @@ impl Lowerer {
             positioned_cursors: FxHashSet::default(),
             used_sequences: FxHashSet::default(),
             stmt_kind: StmtKind::Utility,
+            positional_params: PositionalParams::External,
             view_bases: FxHashMap::default(),
             view_base_columns: FxHashMap::default(),
             insert_values: vec![],
@@ -729,6 +730,7 @@ pub(crate) struct Lowerer {
     positioned_cursors: FxHashSet<CursorId>,
     used_sequences: FxHashSet<TableId>,
     stmt_kind: StmtKind,
+    positional_params: PositionalParams,
     view_bases: FxHashMap<TableId, TableId>,
     view_base_columns: FxHashMap<TableId, SmallVec<[Option<Name>; 4]>>,
     insert_values: Vec<InsertValue>,
@@ -1942,9 +1944,14 @@ impl Lowerer {
     }
 
     fn lower_stmt(&mut self, stmt: &ast::Stmt) {
-        let outer = std::mem::replace(&mut self.stmt_kind, stmt_kind(stmt));
+        let outer_kind = std::mem::replace(&mut self.stmt_kind, stmt_kind(stmt));
+        let outer_params = std::mem::replace(
+            &mut self.positional_params,
+            PositionalParams::for_stmt(stmt),
+        );
         self.lower_stmt_inner(stmt);
-        self.stmt_kind = outer;
+        self.stmt_kind = outer_kind;
+        self.positional_params = outer_params;
     }
 
     fn lower_stmt_inner(&mut self, stmt: &ast::Stmt) {
@@ -40037,12 +40044,18 @@ impl Lowerer {
                 .iter()
                 .nth(index)
                 .map_or(Resolution::Unknown, Resolution::Param),
-            None => self.index.functions[self.function?]
-                .params
-                .iter()
-                .filter(|id| self.index.params[*id].mode != ParamMode::Out)
-                .nth(index)
-                .map_or(Resolution::Unresolved, Resolution::Param),
+            None => match self.function {
+                Some(function) => self.index.functions[function]
+                    .params
+                    .iter()
+                    .filter(|id| self.index.params[*id].mode != ParamMode::Out)
+                    .nth(index)
+                    .map_or(Resolution::Unresolved, Resolution::Param),
+                None if self.positional_params == PositionalParams::Unavailable => {
+                    Resolution::Unresolved
+                }
+                None => return None,
+            },
         };
         let Some(ast::LitKind::PositionalParam(token)) = literal.kind() else {
             return None;
@@ -42772,6 +42785,38 @@ fn negated_integer_type(value: u64) -> BuiltinTy {
         BuiltinTy::Int8
     } else {
         BuiltinTy::Numeric
+    }
+}
+
+#[derive(Clone, Copy, PartialEq, Eq)]
+enum PositionalParams {
+    External,
+    Unavailable,
+}
+
+impl PositionalParams {
+    fn for_stmt(stmt: &ast::Stmt) -> PositionalParams {
+        if matches!(
+            stmt,
+            ast::Stmt::AlterDomain(_)
+                | ast::Stmt::AlterPolicy(_)
+                | ast::Stmt::AlterTable(_)
+                | ast::Stmt::CreateDomain(_)
+                | ast::Stmt::CreateForeignTable(_)
+                | ast::Stmt::CreateFunction(_)
+                | ast::Stmt::CreateIndex(_)
+                | ast::Stmt::CreateMaterializedView(_)
+                | ast::Stmt::CreatePolicy(_)
+                | ast::Stmt::CreateProcedure(_)
+                | ast::Stmt::CreateStatistics(_)
+                | ast::Stmt::CreateTable(_)
+                | ast::Stmt::CreateTrigger(_)
+                | ast::Stmt::CreateView(_)
+        ) {
+            PositionalParams::Unavailable
+        } else {
+            PositionalParams::External
+        }
     }
 }
 
