@@ -2,7 +2,7 @@
 source: crates/squawk_syntax/src/test.rs
 input_file: crates/squawk_syntax/test_data/validation/call_variadic_arg.sql
 ---
-SOURCE_FILE@0..329
+SOURCE_FILE@0..556
   COMMENT@0..5 "-- ok"
   WHITESPACE@5..6 "\n"
   SELECT@6..41
@@ -254,6 +254,157 @@ SOURCE_FILE@0..329
               R_PAREN@326..327 ")"
     SEMICOLON@327..328 ";"
   WHITESPACE@328..329 "\n"
+  SELECT@329..364
+    SELECT_CLAUSE@329..363
+      SELECT_KW@329..335 "select"
+      WHITESPACE@335..336 " "
+      TARGET_LIST@336..363
+        TARGET@336..363
+          CALL_EXPR@336..363
+            NAME_REF@336..344
+              COALESCE_KW@336..344 "coalesce"
+            ARG_LIST@344..363
+              L_PAREN@344..345 "("
+              ARG@345..362
+                VARIADIC_KW@345..353 "variadic"
+                WHITESPACE@353..354 " "
+                ARRAY_EXPR@354..362
+                  ARRAY_KW@354..359 "array"
+                  L_BRACK@359..360 "["
+                  LITERAL@360..361
+                    INT_NUMBER@360..361 "1"
+                  R_BRACK@361..362 "]"
+              R_PAREN@362..363 ")"
+    SEMICOLON@363..364 ";"
+  WHITESPACE@364..365 "\n"
+  SELECT@365..400
+    SELECT_CLAUSE@365..399
+      SELECT_KW@365..371 "select"
+      WHITESPACE@371..372 " "
+      TARGET_LIST@372..399
+        TARGET@372..399
+          CALL_EXPR@372..399
+            NAME_REF@372..380
+              GREATEST_KW@372..380 "greatest"
+            ARG_LIST@380..399
+              L_PAREN@380..381 "("
+              ARG@381..398
+                VARIADIC_KW@381..389 "variadic"
+                WHITESPACE@389..390 " "
+                ARRAY_EXPR@390..398
+                  ARRAY_KW@390..395 "array"
+                  L_BRACK@395..396 "["
+                  LITERAL@396..397
+                    INT_NUMBER@396..397 "1"
+                  R_BRACK@397..398 "]"
+              R_PAREN@398..399 ")"
+    SEMICOLON@399..400 ";"
+  WHITESPACE@400..401 "\n"
+  SELECT@401..433
+    SELECT_CLAUSE@401..432
+      SELECT_KW@401..407 "select"
+      WHITESPACE@407..408 " "
+      TARGET_LIST@408..432
+        TARGET@408..432
+          CALL_EXPR@408..432
+            NAME_REF@408..413
+              LEAST_KW@408..413 "least"
+            ARG_LIST@413..432
+              L_PAREN@413..414 "("
+              ARG@414..431
+                VARIADIC_KW@414..422 "variadic"
+                WHITESPACE@422..423 " "
+                ARRAY_EXPR@423..431
+                  ARRAY_KW@423..428 "array"
+                  L_BRACK@428..429 "["
+                  LITERAL@429..430
+                    INT_NUMBER@429..430 "1"
+                  R_BRACK@430..431 "]"
+              R_PAREN@431..432 ")"
+    SEMICOLON@432..433 ";"
+  WHITESPACE@433..434 "\n"
+  SELECT@434..480
+    SELECT_CLAUSE@434..479
+      SELECT_KW@434..440 "select"
+      WHITESPACE@440..441 " "
+      TARGET_LIST@441..479
+        TARGET@441..479
+          CALL_EXPR@441..479
+            NAME_REF@441..450
+              XMLCONCAT_KW@441..450 "xmlconcat"
+            ARG_LIST@450..479
+              L_PAREN@450..451 "("
+              ARG@451..478
+                VARIADIC_KW@451..459 "variadic"
+                WHITESPACE@459..460 " "
+                ARRAY_EXPR@460..478
+                  ARRAY_KW@460..465 "array"
+                  L_BRACK@465..466 "["
+                  CAST_EXPR@466..477
+                    LITERAL@466..472
+                      STRING@466..472 "'<a/>'"
+                    COLON_COLON@472..474
+                      COLON@472..473 ":"
+                      COLON@473..474 ":"
+                    PATH_TYPE@474..477
+                      PATH_REF@474..477
+                        PATH_SEGMENT_REF@474..477
+                          XML_KW@474..477 "xml"
+                  R_BRACK@477..478 "]"
+              R_PAREN@478..479 ")"
+    SEMICOLON@479..480 ";"
+  WHITESPACE@480..481 "\n"
+  SELECT@481..517
+    SELECT_CLAUSE@481..516
+      SELECT_KW@481..487 "select"
+      WHITESPACE@487..488 " "
+      TARGET_LIST@488..516
+        TARGET@488..516
+          CALL_EXPR@488..516
+            NAME_REF@488..494
+              NULLIF_KW@488..494 "nullif"
+            ARG_LIST@494..516
+              L_PAREN@494..495 "("
+              ARG@495..496
+                LITERAL@495..496
+                  INT_NUMBER@495..496 "1"
+              COMMA@496..497 ","
+              WHITESPACE@497..498 " "
+              ARG@498..515
+                VARIADIC_KW@498..506 "variadic"
+                WHITESPACE@506..507 " "
+                ARRAY_EXPR@507..515
+                  ARRAY_KW@507..512 "array"
+                  L_BRACK@512..513 "["
+                  LITERAL@513..514
+                    INT_NUMBER@513..514 "1"
+                  R_BRACK@514..515 "]"
+              R_PAREN@515..516 ")"
+    SEMICOLON@516..517 ";"
+  WHITESPACE@517..518 "\n"
+  SELECT@518..555
+    SELECT_CLAUSE@518..554
+      SELECT_KW@518..524 "select"
+      WHITESPACE@524..525 " "
+      TARGET_LIST@525..554
+        TARGET@525..554
+          CALL_EXPR@525..554
+            NAME_REF@525..535
+              IDENT@525..535 "\"coalesce\""
+            ARG_LIST@535..554
+              L_PAREN@535..536 "("
+              ARG@536..553
+                VARIADIC_KW@536..544 "variadic"
+                WHITESPACE@544..545 " "
+                ARRAY_EXPR@545..553
+                  ARRAY_KW@545..550 "array"
+                  L_BRACK@550..551 "["
+                  LITERAL@551..552
+                    INT_NUMBER@551..552 "1"
+                  R_BRACK@552..553 "]"
+              R_PAREN@553..554 ")"
+    SEMICOLON@554..555 ";"
+  WHITESPACE@555..556 "\n"
 
 error[syntax-error]: `variadic` argument must be the last argument
   ╭▸ 
@@ -275,3 +426,23 @@ error[syntax-error]: `variadic` argument must be the last argument
    ╭▸ 
 11 │ select f(variadic x, variadic y, z);
    ╰╴                     ━━━━━━━━
+error[syntax-error]: `coalesce` does not accept `variadic` arguments
+   ╭▸ 
+12 │ select coalesce(variadic array[1]);
+   ╰╴                ━━━━━━━━
+error[syntax-error]: `greatest` does not accept `variadic` arguments
+   ╭▸ 
+13 │ select greatest(variadic array[1]);
+   ╰╴                ━━━━━━━━
+error[syntax-error]: `least` does not accept `variadic` arguments
+   ╭▸ 
+14 │ select least(variadic array[1]);
+   ╰╴             ━━━━━━━━
+error[syntax-error]: `xmlconcat` does not accept `variadic` arguments
+   ╭▸ 
+15 │ select xmlconcat(variadic array['<a/>'::xml]);
+   ╰╴                 ━━━━━━━━
+error[syntax-error]: `nullif` does not accept `variadic` arguments
+   ╭▸ 
+16 │ select nullif(1, variadic array[1]);
+   ╰╴                 ━━━━━━━━

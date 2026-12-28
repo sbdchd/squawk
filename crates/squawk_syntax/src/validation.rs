@@ -1816,6 +1816,18 @@ fn validate_call_expr(call_expr: &ast::CallExpr, acc: &mut Vec<SyntaxError>) {
             arg_list.args().count()
         }
     });
+    if matches!(
+        token.kind(),
+        COALESCE_KW | GREATEST_KW | GROUPING_KW | LEAST_KW | NULLIF_KW | XMLCONCAT_KW
+    ) && let Some(arg_list) = call_expr.arg_list()
+    {
+        for variadic in arg_list.args().filter_map(|arg| arg.variadic_token()) {
+            acc.push(SyntaxError::new(
+                format!("`{}` does not accept `variadic` arguments", token.text()),
+                variadic.text_range(),
+            ));
+        }
+    }
     let message = match token.kind() {
         NULLIF_KW if arg_count != 2 => format!(
             "`nullif` takes 2 arguments but {arg_count} {} supplied",
