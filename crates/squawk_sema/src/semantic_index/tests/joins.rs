@@ -664,3 +664,25 @@ select * from t join u using (a, b);
       ╰╴                                 ━
     ");
 }
+
+#[test]
+fn join_using_alias_repeats_table_name() {
+    assert_snapshot!(check("
+create table t (a int);
+create table u (a int);
+
+select * from t join u using (a) as t;
+select * from t, t x join u using (a) as t;
+
+select * from t join u using (a) as j;
+"), @"
+    error: table `t` specified more than once
+      ╭▸ 
+    5 │ select * from t join u using (a) as t;
+      ╰╴                                    ━
+    error: table `t` specified more than once
+      ╭▸ 
+    6 │ select * from t, t x join u using (a) as t;
+      ╰╴                                         ━
+    ");
+}

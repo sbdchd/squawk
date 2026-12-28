@@ -24447,6 +24447,17 @@ impl Lowerer {
             .filter(|ty| self.ty_columns(*ty).is_some())
     }
 
+    fn unaliased_sources_named(&self, name: Name) -> impl Iterator<Item = &Source> {
+        let scope = self.scope();
+        let query = &self.index.queries[scope.query];
+        query
+            .positions_from(scope.alias_boundary)
+            .iter()
+            .filter(move |&pos| !query.is_aliased(pos))
+            .map(move |pos| &self.index.sources[query.source_at(pos)])
+            .filter(move |source| source.name == Some(name) && !source.kind.is_qualified_only())
+    }
+
     fn check_duplicate_source(
         &mut self,
         name: Option<Name>,
@@ -24457,16 +24468,7 @@ impl Lowerer {
         let Some(name) = name else {
             return;
         };
-        let scope = self.scope();
-        let query = &self.index.queries[scope.query];
-        let duplicate = query.positions().iter().any(|pos| {
-            if pos < scope.alias_boundary || query.is_aliased(pos) {
-                return false;
-            }
-            let prev = &self.index.sources[query.source_at(pos)];
-            if prev.name != Some(name) || prev.kind.is_qualified_only() {
-                return false;
-            }
+        let duplicate = self.unaliased_sources_named(name).any(|prev| {
             let different_unaliased_tables = match (prev.kind, kind) {
                 (SourceKind::Table(a), SourceKind::Table(b)) => {
                     a != b && prev.alias_ptr.is_none() && !aliased
@@ -34266,7 +34268,10 @@ impl Lowerer {
         {
             let name = self.intern(&column_ref.text());
             if seen.contains(&name) {
-                self.push_error(column_ref.syntax(), SemaError::DuplicateUsingColumn { name });
+                self.push_error(
+                    column_ref.syntax(),
+                    SemaError::DuplicateUsingColumn { name },
+                );
                 continue;
             }
             seen.push(name);
@@ -34339,8 +34344,12 @@ impl Lowerer {
         let Some(alias) = alias else {
             return;
         };
+        let name = self.intern(&alias.text());
+        if self.unaliased_sources_named(name).next().is_some() {
+            self.push_error(alias.syntax(), SemaError::DuplicateSource { name });
+        }
         let source = Source {
-            name: Some(self.intern(&alias.text())),
+            name: Some(name),
             kind: SourceKind::UsingAlias,
             ptr: self.ptr(using_clause.syntax()),
             alias_ptr: Some(self.ast_ptr(&alias)),
@@ -40730,7 +40739,10 @@ impl Lowerer {
             None => self.resolve_source(name),
         };
         if schema.is_none() && self.source_name_is_ambiguous(name) {
-            self.push_error(qualifier.syntax(), SemaError::AmbiguousTableReference { name });
+            self.push_error(
+                qualifier.syntax(),
+                SemaError::AmbiguousTableReference { name },
+            );
         }
         let resolution = source.map_or(Resolution::Unresolved, Resolution::Source);
         self.add_ref_from(name, qualifier.syntax(), resolution, ref_source);
