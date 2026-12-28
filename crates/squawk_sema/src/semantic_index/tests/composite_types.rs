@@ -1049,3 +1049,27 @@ select record_eq(row(1), row(1)), hash_record(row(1));
        ╰ note: field `a` of type `c` has type `json`, which has no hashable equality operator
     ");
 }
+
+#[test]
+fn typed_table_suggests_composite_types() {
+    assert_snapshot!(check("
+create type c as (a int);
+create table t of int;
+create table t2 of cc;
+"), @"
+    error: cannot find type `int`
+      ╭▸ 
+    3 │ create table t of int;
+      ╰╴                  ━━━
+    error: cannot find type `cc`
+      ╭▸ 
+    4 │ create table t2 of cc;
+      │                    ━━
+      ╰╴
+    help: a type with a similar name exists
+      ╭╴
+    4 - create table t2 of cc;
+    4 + create table t2 of c;
+      ╰╴
+    ");
+}

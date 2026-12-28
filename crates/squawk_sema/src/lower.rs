@@ -14673,7 +14673,12 @@ impl Lowerer {
             .and_then(|of_type| of_type.type_name_ref())
             .and_then(|name| name.path_ref())
         {
-            match self.lower_type_path_ref(&path, IfMissing::Error, None) {
+            match self.resolve_type_path_ref(
+                &path,
+                IfMissing::Error,
+                None,
+                TypeCandidates::Composite,
+            ) {
                 Some(ty) => match self.index.types[ty].columns {
                     Some(columns) => {
                         complete &= columns.complete;
@@ -19166,6 +19171,16 @@ impl Lowerer {
         if_missing: IfMissing,
         kind: Option<TypeKind>,
     ) -> Option<TypeId> {
+        self.resolve_type_path_ref(path, if_missing, kind, TypeCandidates::Types(kind))
+    }
+
+    fn resolve_type_path_ref(
+        &mut self,
+        path: &ast::PathRef,
+        if_missing: IfMissing,
+        kind: Option<TypeKind>,
+        candidates: TypeCandidates,
+    ) -> Option<TypeId> {
         let segment = path.segment()?;
         let name = self.intern(&segment.text());
         let schema = self.lower_schema_qualifier_or(path.qualifier(), if_missing);
@@ -19195,10 +19210,7 @@ impl Lowerer {
             name,
             segment.syntax(),
             resolution,
-            RefSource::Type {
-                schema,
-                candidates: TypeCandidates::Types(kind),
-            },
+            RefSource::Type { schema, candidates },
         );
         if let Some(kind) = kind
             && row_type_table.is_some()
@@ -40177,7 +40189,9 @@ impl Lowerer {
         let (kind, type_names) = match candidates {
             TypeCandidates::TypeName => (None, true),
             TypeCandidates::Types(kind) => (kind, false),
+            TypeCandidates::Composite => (None, false),
         };
+        let composite = matches!(candidates, TypeCandidates::Composite);
         let keywords = (type_names && schema.is_none())
             .then_some(ast::KEYWORD_TYPE_NAMES)
             .into_iter()
@@ -40190,6 +40204,7 @@ impl Lowerer {
                 let types = self.index.types.in_schema(schema).filter_map(move |id| {
                     let ty = &self.index.types[id];
                     (kind.is_none_or(|kind| ty.kind == kind)
+                        && (!composite || ty.columns.is_some())
                         && ty.category != Some(TypeCategory::Array)
                         && self.visible(ty.schema, ty.ptr.file_id)
                         && !self.dropped.types.contains(&id))

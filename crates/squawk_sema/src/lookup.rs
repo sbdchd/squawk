@@ -143,6 +143,7 @@ impl RefSource {
 pub(crate) enum TypeCandidates {
     TypeName,
     Types(Option<TypeKind>),
+    Composite,
 }
 
 #[derive(Clone, Copy)]
