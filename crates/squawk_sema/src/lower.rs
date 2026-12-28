@@ -28411,6 +28411,24 @@ impl Lowerer {
                 },
             );
         }
+        let instead_of = matches!(
+            create_trigger.timing(),
+            Some(ast::Timing::TimingInsteadOf(_))
+        );
+        if instead_of
+            && !matches!(
+                create_trigger.trigger_level(),
+                Some(ast::TriggerLevel::ForEachRow(_))
+            )
+            && let Some(timing) = create_trigger.timing()
+        {
+            self.push_error(
+                timing.syntax(),
+                SemaError::TriggerDefinition {
+                    problem: TriggerDefinitionProblem::InsteadOfForEachStatement,
+                },
+            );
+        }
     }
 
     fn lower_create_trigger(&mut self, create_trigger: &ast::CreateTrigger) {

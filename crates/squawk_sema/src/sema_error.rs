@@ -7628,6 +7628,7 @@ pub(crate) enum TriggerDefinitionProblem {
     OldTableEvent,
     TruncateTransitionTables,
     TransitionTablesColumnList,
+    InsteadOfForEachStatement,
 }
 
 impl fmt::Display for TriggerDefinitionProblem {
@@ -7653,6 +7654,9 @@ impl fmt::Display for TriggerDefinitionProblem {
             }
             TriggerDefinitionProblem::TransitionTablesColumnList => {
                 "transition tables cannot be used with column-specific triggers"
+            }
+            TriggerDefinitionProblem::InsteadOfForEachStatement => {
+                "`instead of` triggers must be `for each row`"
             }
         })
     }
