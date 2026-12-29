@@ -27903,15 +27903,37 @@ impl Lowerer {
                 let ty = set_type.ty().and_then(|ty| self.lower_type(&ty));
                 let column_type = self.column_type(ty, set_type.ty(), set_type.collate());
                 if let Some(expr) = set_type.using_expr().and_then(|using| using.expr()) {
+                    let mut using_ty = None;
                     self.with_table_columns_scope(
                         QueryKind::Constraint,
                         table,
                         original,
                         node,
                         |this| {
-                            this.lower_expr_in(ExprContext::Transform, &expr);
+                            using_ty = this.lower_expr_in(ExprContext::Transform, &expr);
                         },
                     );
+                    if let Some(target) = ty {
+                        if is_unknown_expr(&expr) {
+                            if let Some(literal_target) =
+                                self.literal_target(target, column_type.modifier)
+                            {
+                                self.check_unknown_literal_expr(literal_target, &expr);
+                            }
+                        } else if let Some(found) = using_ty
+                            && self
+                                .types()
+                                .coercion(found, target, CastContext::Assignment)
+                                == Coercion::No
+                        {
+                            let error = SemaError::UsingResultType {
+                                column,
+                                found: self.index.ty_name(found),
+                                expected: self.index.ty_name(target),
+                            };
+                            self.push_error(expr.syntax(), error);
+                        }
+                    }
                 }
                 if let Some(table) = table
                     && self.index.tables.is_local(table)

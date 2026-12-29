@@ -1732,6 +1732,11 @@ pub(crate) enum SemaError {
     ForeignKeyPeriodNotRange {
         column: Name,
     },
+    UsingResultType {
+        column: Name,
+        found: TyName,
+        expected: TyName,
+    },
     UnknownOption {
         name: Name,
     },
@@ -3712,6 +3717,7 @@ impl SemaError {
             SemaError::WithoutOverlapsNotRange { .. } => DiagnosticKind::TypeMismatch,
             SemaError::ForeignKeyPeriodMismatch { .. } => DiagnosticKind::InvalidForeignKey,
             SemaError::ForeignKeyPeriodNotRange { .. } => DiagnosticKind::InvalidForeignKey,
+            SemaError::UsingResultType { .. } => DiagnosticKind::TypeMismatch,
             SemaError::UnknownOption { .. } => DiagnosticKind::InvalidArgument,
             SemaError::ConflictingNullability { .. } => DiagnosticKind::ConflictingNullability,
         }
@@ -7992,6 +7998,17 @@ impl fmt::Display for ErrorMessage<'_> {
                 f,
                 "foreign key `period` column `{}` is not a range or multirange type",
                 n(column)
+            ),
+            SemaError::UsingResultType {
+                column,
+                found,
+                expected,
+            } => write!(
+                f,
+                "result of `using` for column `{}` cannot be cast automatically from `{}` to `{}`",
+                n(column),
+                self.ty(found),
+                self.ty(expected)
             ),
             SemaError::UnknownOption { name } => write!(f, "unknown option `{}`", n(name)),
             SemaError::ConflictingNullability { column, table } => write!(

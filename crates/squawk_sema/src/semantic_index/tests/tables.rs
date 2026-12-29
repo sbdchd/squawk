@@ -2449,3 +2449,53 @@ create table t6 (a int unique, b int generated always as (a * 2) virtual);
       ╰╴                                                               ━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━
     ");
 }
+
+#[test]
+fn alter_column_type_using_result() {
+    assert_snapshot!(check("
+create type e as enum ('x');
+create domain dom as int;
+create table t1 (a int, b text);
+alter table t1 alter column a type int using b;
+create table t2 (a int, d date);
+alter table t2 alter column a type int8 using d;
+create table t3 (c int[]);
+alter table t3 alter column c type int using c;
+create table t4 (b text);
+alter table t4 alter column b type e using b;
+create table t5 (a int, b text);
+alter table t5 alter column a type dom using b;
+create table t6 (b text);
+alter table t6 alter column b type int using 'x';
+
+create table t7 (a int, b text, d date);
+alter table t7 alter column a type int8 using a;
+alter table t7 alter column b type int using b::int;
+alter table t7 alter column d type text using d;
+"), @"
+    error: result of `using` for column `a` cannot be cast automatically from `text` to `int4`
+      ╭▸ 
+    5 │ alter table t1 alter column a type int using b;
+      ╰╴                                             ━
+    error: result of `using` for column `a` cannot be cast automatically from `date` to `int8`
+      ╭▸ 
+    7 │ alter table t2 alter column a type int8 using d;
+      ╰╴                                              ━
+    error: result of `using` for column `c` cannot be cast automatically from `int4[]` to `int4`
+      ╭▸ 
+    9 │ alter table t3 alter column c type int using c;
+      ╰╴                                             ━
+    error: result of `using` for column `b` cannot be cast automatically from `text` to `e`
+       ╭▸ 
+    11 │ alter table t4 alter column b type e using b;
+       ╰╴                                           ━
+    error: result of `using` for column `a` cannot be cast automatically from `text` to `dom`
+       ╭▸ 
+    13 │ alter table t5 alter column a type dom using b;
+       ╰╴                                             ━
+    error: invalid input value `x` for type `int4`
+       ╭▸ 
+    15 │ alter table t6 alter column b type int using 'x';
+       ╰╴                                             ━━━
+    ");
+}
