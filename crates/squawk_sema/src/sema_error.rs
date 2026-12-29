@@ -1649,6 +1649,10 @@ pub(crate) enum SemaError {
         found: usize,
     },
     MultipleDefaultNamespaces,
+    ImplicitCollationConflict {
+        first: Name,
+        second: Name,
+    },
     ExplicitCollationConflict {
         first: CollationName,
         second: CollationName,
@@ -3877,7 +3881,8 @@ impl SemaError {
             SemaError::SamplePercentageOutOfRange => DiagnosticKind::ValueOutOfRange,
             SemaError::TablesampleArgCount { .. } => DiagnosticKind::ArgumentCountMismatch,
             SemaError::MultipleDefaultNamespaces => DiagnosticKind::InvalidArgument,
-            SemaError::ExplicitCollationConflict { .. } => DiagnosticKind::TypeMismatch,
+            SemaError::ExplicitCollationConflict { .. }
+            | SemaError::ImplicitCollationConflict { .. } => DiagnosticKind::TypeMismatch,
             SemaError::InvalidEscapeString => DiagnosticKind::InvalidArgument,
             SemaError::ZeroLengthRowComparison => DiagnosticKind::FeatureNotSupported,
             SemaError::AccessMethodUnsupported { .. } => DiagnosticKind::FeatureNotSupported,
@@ -4537,6 +4542,9 @@ impl SemaError {
             SemaError::PartitionedDefaultTablespace => Some("remove the `tablespace` clause"),
             SemaError::TemporaryRelationSchema => Some("remove the schema qualifier"),
             SemaError::NoClusteredIndex { .. } => Some("specify an index with `using`"),
+            SemaError::ImplicitCollationConflict { .. } => {
+                Some("use `collate` to choose a collation explicitly")
+            }
             SemaError::NotOrderingOperator { .. } => {
                 Some("ordering operators must be the `<` or `>` member of a btree operator family")
             }
@@ -8166,6 +8174,12 @@ impl fmt::Display for ErrorMessage<'_> {
             SemaError::MultipleDefaultNamespaces => {
                 f.write_str("only one default namespace is allowed")
             }
+            SemaError::ImplicitCollationConflict { first, second } => write!(
+                f,
+                "collation mismatch between implicit collations `{}` and `{}`",
+                n(first),
+                n(second)
+            ),
             SemaError::ExplicitCollationConflict { first, second } => write!(
                 f,
                 "collation mismatch between explicit collations `{}` and `{}`",

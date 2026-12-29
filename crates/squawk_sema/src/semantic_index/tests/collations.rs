@@ -447,3 +447,80 @@ select 'a' collate "C" < 'b';
       ╰╴                                  ━━━━━━━━━━━━━━━━━━━
     "#);
 }
+
+#[test]
+fn implicit_collation_conflict_in_keys() {
+    assert_snapshot!(check(r#"
+create table t (x text collate "C", y text collate "POSIX");
+
+select x from t order by x || y;
+select x || y as z from t order by z;
+select x from t order by coalesce(x, y);
+select x || y from t group by x || y;
+select distinct x || y from t;
+select row_number() over (partition by x || y) from t;
+select array_agg(x order by x || y) from t;
+select count(distinct x || y) from t;
+select x from t union select y from t;
+select x from t intersect select y from t;
+
+select x || y from t;
+select x from t order by x || y collate "C";
+select x from t union all select y from t;
+"#), @"
+    error: collation mismatch between implicit collations `C` and `POSIX`
+      ╭▸ 
+    4 │ select x from t order by x || y;
+      │                          ━━━━━━
+      │
+      ╰ help: use `collate` to choose a collation explicitly
+    error: collation mismatch between implicit collations `C` and `POSIX`
+      ╭▸ 
+    6 │ select x from t order by coalesce(x, y);
+      │                          ━━━━━━━━━━━━━━
+      │
+      ╰ help: use `collate` to choose a collation explicitly
+    error: collation mismatch between implicit collations `C` and `POSIX`
+      ╭▸ 
+    7 │ select x || y from t group by x || y;
+      │                               ━━━━━━
+      │
+      ╰ help: use `collate` to choose a collation explicitly
+    error: collation mismatch between implicit collations `C` and `POSIX`
+      ╭▸ 
+    8 │ select distinct x || y from t;
+      │                 ━━━━━━
+      │
+      ╰ help: use `collate` to choose a collation explicitly
+    error: collation mismatch between implicit collations `C` and `POSIX`
+      ╭▸ 
+    9 │ select row_number() over (partition by x || y) from t;
+      │                                        ━━━━━━
+      │
+      ╰ help: use `collate` to choose a collation explicitly
+    error: collation mismatch between implicit collations `C` and `POSIX`
+       ╭▸ 
+    10 │ select array_agg(x order by x || y) from t;
+       │                             ━━━━━━
+       │
+       ╰ help: use `collate` to choose a collation explicitly
+    error: collation mismatch between implicit collations `C` and `POSIX`
+       ╭▸ 
+    11 │ select count(distinct x || y) from t;
+       │                       ━━━━━━
+       │
+       ╰ help: use `collate` to choose a collation explicitly
+    error: collation mismatch between implicit collations `C` and `POSIX`
+       ╭▸ 
+    12 │ select x from t union select y from t;
+       │                 ━━━━━
+       │
+       ╰ help: use `collate` to choose a collation explicitly
+    error: collation mismatch between implicit collations `C` and `POSIX`
+       ╭▸ 
+    13 │ select x from t intersect select y from t;
+       │                 ━━━━━━━━━
+       │
+       ╰ help: use `collate` to choose a collation explicitly
+    ");
+}

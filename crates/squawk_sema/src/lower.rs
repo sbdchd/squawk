@@ -21909,6 +21909,11 @@ impl Lowerer {
             .and_then(|select_clause| select_clause.target_list())
             .map(|list| list.syntax().text_range());
         let calls = self.calls.checkpoint();
+        let target_refs = self.index.references.next_idx();
+        let target_list = parts
+            .select_clause
+            .as_ref()
+            .and_then(|select_clause| select_clause.target_list());
         let columns = self.lower_target_list(
             id,
             parts
@@ -21918,6 +21923,19 @@ impl Lowerer {
             parts.unknown_outputs,
         );
         self.index.queries[id].columns = columns;
+        if distinct.is_some()
+            && distinct_on.is_none()
+            && let Some(target_list) = &target_list
+            && target_list.targets().count() == columns.range.len()
+        {
+            for (target, column) in target_list.targets().zip(columns.range) {
+                if let Some(expr) = target.expr()
+                    && let Some(ty) = self.index.columns[column].ty
+                {
+                    self.report_collation_conflict(ty, &expr, target_refs);
+                }
+            }
+        }
         for expr in distinct_on.iter().flat_map(ast::DistinctOn::exprs) {
             if let Some(ty) =
                 self.lower_expr_with_outputs(&expr, &columns, OutputClause::DistinctOn)
@@ -22093,8 +22111,10 @@ impl Lowerer {
                         });
                     }
                     columns = Some(self.index.queries[lhs].columns);
-                } else if let Some(resolved) = columns {
-                    self.check_compound_equality(compound, resolved);
+                } else if let Some(resolved) = columns
+                    && self.check_compound_equality(compound, resolved)
+                {
+                    self.check_compound_collations(compound, lhs, rhs_query, &lhs_node, &rhs);
                 }
             }
         }
@@ -22134,8 +22154,9 @@ impl Lowerer {
                     expr.unparen(),
                     ast::Expr::NameRef(_) | ast::Expr::Literal(_)
                 ) {
+                    let refs = self.index.references.next_idx();
                     let ty = self.lower_expr_with_outputs(&expr, &columns, OutputClause::OrderBy);
-                    self.check_sort_by(&sort_by, &expr, ty);
+                    self.check_sort_by(&sort_by, &expr, ty, refs);
                 } else {
                     self.push_error(expr.syntax(), SemaError::CompoundOrderByExpr);
                 }
@@ -22165,6 +22186,54 @@ impl Lowerer {
             return false;
         }
         true
+    }
+
+    fn check_compound_collations(
+        &mut self,
+        compound: &ast::CompoundSelect,
+        lhs: QueryId,
+        rhs: QueryId,
+        lhs_node: &ast::SelectVariant,
+        rhs_node: &ast::SelectVariant,
+    ) {
+        let default = self.intern("default");
+        let default = self.find_collation_in(self.known.pg_catalog, default);
+        let lhs_columns = self.index.queries[lhs].columns;
+        let rhs_columns = self.index.queries[rhs].columns;
+        for (position, (left, right)) in lhs_columns
+            .range
+            .iter()
+            .zip(rhs_columns.range.iter())
+            .enumerate()
+        {
+            let (ColumnCollation::Known(first), ColumnCollation::Known(second)) = (
+                self.index.columns[left].collation,
+                self.index.columns[right].collation,
+            ) else {
+                continue;
+            };
+            if first == second || Some(first) == default || Some(second) == default {
+                continue;
+            }
+            let explicit = [lhs_node, rhs_node].iter().any(|node| {
+                matches!(
+                    node.nth_output_expr(position).map(|expr| expr.unparen()),
+                    Some(ast::Expr::Collate(_)) | None
+                )
+            });
+            if explicit {
+                continue;
+            }
+            let error = SemaError::ImplicitCollationConflict {
+                first: self.index.collations[first].name,
+                second: self.index.collations[second].name,
+            };
+            let node = compound
+                .op()
+                .map_or_else(|| compound.syntax().clone(), |op| op.syntax().clone());
+            self.push_error(&node, error);
+            return;
+        }
     }
 
     fn columns_missing_op(&mut self, columns: Columns, clause: OpClause) -> Option<SemaError> {
@@ -38596,35 +38665,114 @@ impl Lowerer {
         operands: impl IntoIterator<Item = ast::Expr>,
         refs: RefId,
     ) -> ColumnCollation {
+        self.derive_collation(ty, operands, refs).collation
+    }
+
+    fn expr_collation_conflict(
+        &mut self,
+        ty: Ty,
+        expr: &ast::Expr,
+        refs: RefId,
+    ) -> Option<CollationConflict> {
+        if self.index.is_collatable(ty) == Some(false) {
+            return None;
+        }
+        let derived = match expr.unparen() {
+            ast::Expr::CallExpr(call) => {
+                if call.function_like_keyword().is_none()
+                    && self.called_function(&call, refs).is_none()
+                {
+                    return None;
+                }
+                self.derive_collation(
+                    ty,
+                    call.arg_list()
+                        .into_iter()
+                        .flat_map(|list| list.args())
+                        .filter_map(|arg| arg.expr()),
+                    refs,
+                )
+            }
+            ast::Expr::BinExpr(bin) => {
+                self.derive_collation(ty, bin.lhs().into_iter().chain(bin.rhs()), refs)
+            }
+            ast::Expr::PrefixExpr(prefix) => self.derive_collation(ty, prefix.expr(), refs),
+            ast::Expr::PostfixExpr(postfix) => self.derive_collation(ty, postfix.expr(), refs),
+            ast::Expr::CaseExpr(case) => self.derive_collation(
+                ty,
+                case.when_clause_list()
+                    .into_iter()
+                    .flat_map(|list| list.when_clauses())
+                    .filter_map(|when| when.then())
+                    .chain(case.else_clause().and_then(|clause| clause.expr())),
+                refs,
+            ),
+            ast::Expr::ArrayExpr(_)
+            | ast::Expr::BetweenExpr(_)
+            | ast::Expr::CastExpr(_)
+            | ast::Expr::Collate(_)
+            | ast::Expr::FieldExpr(_)
+            | ast::Expr::IndexExpr(_)
+            | ast::Expr::Literal(_)
+            | ast::Expr::NameRef(_)
+            | ast::Expr::ParenExpr(_)
+            | ast::Expr::SliceExpr(_)
+            | ast::Expr::TupleExpr(_) => return None,
+        };
+        derived.conflict
+    }
+
+    fn report_collation_conflict(&mut self, ty: Ty, expr: &ast::Expr, refs: RefId) {
+        if let Some(CollationConflict { first, second }) =
+            self.expr_collation_conflict(ty, expr, refs)
+        {
+            let error = SemaError::ImplicitCollationConflict {
+                first: self.index.collations[first].name,
+                second: self.index.collations[second].name,
+            };
+            self.push_error(expr.syntax(), error);
+        }
+    }
+
+    fn derive_collation(
+        &mut self,
+        ty: Ty,
+        operands: impl IntoIterator<Item = ast::Expr>,
+        refs: RefId,
+    ) -> DerivedCollation {
+        let unknown = DerivedCollation {
+            collation: ColumnCollation::Unknown,
+            conflict: None,
+        };
         let default = self.intern("default");
         let default = self.find_collation_in(self.known.pg_catalog, default);
         let mut explicit = None;
         let mut implicit = None;
-        let mut conflict = false;
+        let mut conflict = None;
         for operand in operands {
             let operand = operand.unparen();
             let collation = match &operand {
                 ast::Expr::Collate(_) => match self.operand_collation(&operand, refs) {
                     ColumnCollation::Known(collation) => {
                         if explicit.is_some_and(|explicit| explicit != collation) {
-                            return ColumnCollation::Unknown;
+                            return unknown;
                         }
                         explicit = Some(collation);
                         continue;
                     }
                     ColumnCollation::NotCollatable => continue,
-                    ColumnCollation::Unknown => return ColumnCollation::Unknown,
+                    ColumnCollation::Unknown => return unknown,
                 },
                 ast::Expr::NameRef(_) | ast::Expr::FieldExpr(_) => {
                     match self.operand_collation(&operand, refs) {
                         ColumnCollation::Known(collation) => collation,
                         ColumnCollation::NotCollatable => continue,
-                        ColumnCollation::Unknown => return ColumnCollation::Unknown,
+                        ColumnCollation::Unknown => return unknown,
                     }
                 }
                 ast::Expr::Literal(literal) => {
                     if literal.positional_param_index().is_some() {
-                        return ColumnCollation::Unknown;
+                        return unknown;
                     }
                     continue;
                 }
@@ -38639,24 +38787,38 @@ impl Lowerer {
                 | ast::Expr::PostfixExpr(_)
                 | ast::Expr::PrefixExpr(_)
                 | ast::Expr::SliceExpr(_)
-                | ast::Expr::TupleExpr(_) => return ColumnCollation::Unknown,
+                | ast::Expr::TupleExpr(_) => return unknown,
             };
             match implicit {
                 None => implicit = Some(collation),
                 Some(current) if current == collation || Some(collation) == default => {}
                 Some(current) if Some(current) == default => implicit = Some(collation),
-                Some(_) => conflict = true,
+                Some(current) => {
+                    conflict.get_or_insert(CollationConflict {
+                        first: current,
+                        second: collation,
+                    });
+                }
             }
         }
         if let Some(explicit) = explicit {
-            return ColumnCollation::Known(explicit);
+            return DerivedCollation {
+                collation: ColumnCollation::Known(explicit),
+                conflict: None,
+            };
         }
-        if conflict {
-            return ColumnCollation::Unknown;
+        if conflict.is_some() {
+            return DerivedCollation {
+                collation: ColumnCollation::Unknown,
+                conflict,
+            };
         }
-        match implicit {
-            Some(collation) => ColumnCollation::Known(collation),
-            None => self.type_collation(ty),
+        DerivedCollation {
+            collation: match implicit {
+                Some(collation) => ColumnCollation::Known(collation),
+                None => self.type_collation(ty),
+            },
+            conflict: None,
         }
     }
 
@@ -38847,9 +39009,10 @@ impl Lowerer {
                     .flat_map(|list| list.sort_bys())
                 {
                     if let Some(expr) = sort_by.expr() {
+                        let refs = self.index.references.next_idx();
                         let ty =
                             self.lower_expr_with_outputs(&expr, outputs, OutputClause::OrderBy);
-                        self.check_sort_by(&sort_by, &expr, ty);
+                        self.check_sort_by(&sort_by, &expr, ty, refs);
                     }
                 }
             }
@@ -40364,7 +40527,9 @@ impl Lowerer {
             }
             return;
         }
+        let refs = self.index.references.next_idx();
         if let Some(ty) = self.lower_expr_with_outputs(expr, outputs, OutputClause::GroupBy) {
+            self.report_collation_conflict(ty, expr, refs);
             self.check_op_support(ty, OpClause::GroupBy, expr.syntax());
             grouped.push(ty);
         }
@@ -40399,15 +40564,23 @@ impl Lowerer {
 
     fn lower_sort_by(&mut self, sort_by: &ast::SortBy) -> Option<Ty> {
         let expr = sort_by.expr()?;
+        let refs = self.index.references.next_idx();
         let ty = self.lower_expr(&expr);
-        self.check_sort_by(sort_by, &expr, ty);
+        self.check_sort_by(sort_by, &expr, ty, refs);
         ty
     }
 
-    fn check_sort_by(&mut self, sort_by: &ast::SortBy, expr: &ast::Expr, ty: Option<Ty>) {
+    fn check_sort_by(
+        &mut self,
+        sort_by: &ast::SortBy,
+        expr: &ast::Expr,
+        ty: Option<Ty>,
+        refs: RefId,
+    ) {
         let Some(ty) = ty else {
             return;
         };
+        self.report_collation_conflict(ty, expr, refs);
         let Some(ast::SortOrder::SortUsing(using)) = sort_by.sort_order() else {
             self.check_op_support(ty, OpClause::OrderBy, expr.syntax());
             return;
@@ -40670,7 +40843,9 @@ impl Lowerer {
                 .iter()
                 .flat_map(|partition_by| partition_by.exprs())
             {
+                let refs = this.index.references.next_idx();
                 if let Some(ty) = this.lower_expr(&expr) {
+                    this.report_collation_conflict(ty, &expr, refs);
                     this.check_op_support(ty, OpClause::PartitionBy, expr.syntax());
                 }
             }
@@ -41682,8 +41857,9 @@ impl Lowerer {
         {
             let ty = match sort_by.expr() {
                 Some(expr) => {
+                    let refs = self.index.references.next_idx();
                     let ty = self.lower_expr(&expr);
-                    self.check_sort_by(&sort_by, &expr, ty);
+                    self.check_sort_by(&sort_by, &expr, ty, refs);
                     match ty {
                         _ if is_unknown_expr(&expr) => ArgType::UnknownLiteral,
                         Some(ty) => ArgType::Known(ty),
@@ -41839,6 +42015,7 @@ impl Lowerer {
                 .zip(arg_list.args().filter_map(|arg| arg.expr()))
             {
                 if let ArgType::Known(ty) = arg.ty {
+                    self.report_collation_conflict(ty, &expr, refs);
                     self.check_op_support(ty, OpClause::DistinctAggregate, expr.syntax());
                 }
             }
@@ -46633,6 +46810,17 @@ struct BaseTypeOptions {
     delimiter: char,
     storage: TypeStorage,
     typmod_in: TypmodIn,
+}
+
+struct DerivedCollation {
+    collation: ColumnCollation,
+    conflict: Option<CollationConflict>,
+}
+
+#[derive(Clone, Copy)]
+struct CollationConflict {
+    first: CollationId,
+    second: CollationId,
 }
 
 enum InsertRows {
