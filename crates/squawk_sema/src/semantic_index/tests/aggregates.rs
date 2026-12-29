@@ -1307,6 +1307,8 @@ fn aggregate_definitions() {
     assert_snapshot!(check("
 create aggregate a1(int) (sfunc = int4pl);
 create aggregate a2(int) (stype = int);
+create aggregate a3(int) (sfunc = int4pl, stype = int, msfunc = int4pl);
+create aggregate a4(int) (sfunc = int4pl, stype = int, mstype = int);
 
 create aggregate ok1(int) (sfunc = int4pl, stype = int);
 "), @"
@@ -1318,5 +1320,13 @@ create aggregate ok1(int) (sfunc = int4pl, stype = int);
       ╭▸ 
     3 │ create aggregate a2(int) (stype = int);
       ╰╴                         ━━━━━━━━━━━━━
+    error: `msfunc` is specified without `mstype`
+      ╭▸ 
+    4 │ create aggregate a3(int) (sfunc = int4pl, stype = int, msfunc = int4pl);
+      ╰╴                                                       ━━━━━━━━━━━━━━━
+    error: `mstype` is specified without `msfunc`
+      ╭▸ 
+    5 │ create aggregate a4(int) (sfunc = int4pl, stype = int, mstype = int);
+      ╰╴                                                       ━━━━━━━━━━━━
     ");
 }

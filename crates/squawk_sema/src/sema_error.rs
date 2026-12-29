@@ -8011,6 +8011,8 @@ impl fmt::Display for RecursiveCteProblem {
 pub(crate) enum AggregateDefinitionProblem {
     MissingStype,
     MissingSfunc,
+    MsfuncWithoutMstype,
+    MstypeWithoutMsfunc,
 }
 
 impl fmt::Display for AggregateDefinitionProblem {
@@ -8018,6 +8020,12 @@ impl fmt::Display for AggregateDefinitionProblem {
         f.write_str(match self {
             AggregateDefinitionProblem::MissingStype => "aggregate is missing `stype`",
             AggregateDefinitionProblem::MissingSfunc => "aggregate is missing `sfunc`",
+            AggregateDefinitionProblem::MsfuncWithoutMstype => {
+                "`msfunc` is specified without `mstype`"
+            }
+            AggregateDefinitionProblem::MstypeWithoutMsfunc => {
+                "`mstype` is specified without `msfunc`"
+            }
         })
     }
 }

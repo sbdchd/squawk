@@ -3994,6 +3994,17 @@ impl Lowerer {
                 AggregateDefinitionProblem::MissingSfunc,
             ));
         }
+        match (option("msfunc"), option("mstype")) {
+            (Some(msfunc), None) => errors.push((
+                msfunc.syntax().clone(),
+                AggregateDefinitionProblem::MsfuncWithoutMstype,
+            )),
+            (None, Some(mstype)) => errors.push((
+                mstype.syntax().clone(),
+                AggregateDefinitionProblem::MstypeWithoutMsfunc,
+            )),
+            (Some(_), Some(_)) | (None, None) => {}
+        }
         for (node, problem) in errors {
             self.push_error(&node, SemaError::AggregateDefinition { problem });
         }
