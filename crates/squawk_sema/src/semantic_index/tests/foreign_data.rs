@@ -3,6 +3,21 @@ use insta::assert_snapshot;
 use super::check;
 
 #[test]
+fn drop_missing_user_mapping() {
+    assert_snapshot!(check("
+create foreign data wrapper w;
+create server srv foreign data wrapper w;
+drop user mapping for current_user server srv;
+drop user mapping if exists for current_user server srv;
+"), @"
+    error: user mapping for `current_user` does not exist for server `srv`
+      ╭▸ 
+    4 │ drop user mapping for current_user server srv;
+      ╰╴                      ━━━━━━━━━━━━
+    ");
+}
+
+#[test]
 fn duplicate_current_user_mapping() {
     assert_snapshot!(check("
 create foreign data wrapper w;
