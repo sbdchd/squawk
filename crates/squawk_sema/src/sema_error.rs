@@ -1810,6 +1810,9 @@ pub(crate) enum SemaError {
     SequenceType,
     SequenceNameOption,
     NullRangeBound,
+    CopyGeneratedColumn {
+        column: Name,
+    },
     RefreshConcurrentlyWithNoData,
     RefreshConcurrentlyUnpopulated {
         name: Name,
@@ -4340,6 +4343,7 @@ impl SemaError {
             SemaError::SequenceType => DiagnosticKind::TypeMismatch,
             SemaError::SequenceNameOption => DiagnosticKind::InvalidArgument,
             SemaError::NullRangeBound => DiagnosticKind::InvalidArgument,
+            SemaError::CopyGeneratedColumn { .. } => DiagnosticKind::GeneratedColumnWrite,
             SemaError::RefreshConcurrentlyWithNoData
             | SemaError::RefreshConcurrentlyUnpopulated { .. } => DiagnosticKind::InvalidArgument,
             SemaError::NoScrollBackward { .. } => DiagnosticKind::InvalidArgument,
@@ -5109,6 +5113,7 @@ impl SemaError {
             SemaError::NullRangeBound => {
                 Some("use `minvalue` or `maxvalue` for an unbounded range")
             }
+            SemaError::CopyGeneratedColumn { .. } => Some("remove the column from the column list"),
             SemaError::RefreshConcurrentlyUnpopulated { .. } => {
                 Some("refresh it without `concurrently` first")
             }
@@ -9032,6 +9037,9 @@ impl fmt::Display for ErrorMessage<'_> {
                 f.write_str("`sequence name` is only allowed in identity column options")
             }
             SemaError::NullRangeBound => f.write_str("cannot specify `null` in a range bound"),
+            SemaError::CopyGeneratedColumn { column } => {
+                write!(f, "cannot use generated column `{}` in `copy`", n(column))
+            }
             SemaError::RefreshConcurrentlyWithNoData => {
                 f.write_str("cannot use `concurrently` with `with no data`")
             }

@@ -3,6 +3,33 @@ use insta::assert_snapshot;
 use super::check;
 
 #[test]
+fn copy_generated_column() {
+    assert_snapshot!(check("
+create table t (
+  a int,
+  b int generated always as (a) stored
+);
+copy t (a, b) from stdin;
+copy t (b) to stdout;
+copy t (a) from stdin;
+copy t from stdin;
+"), @"
+    error: cannot use generated column `b` in `copy`
+      ╭▸ 
+    6 │ copy t (a, b) from stdin;
+      │            ━
+      │
+      ╰ help: remove the column from the column list
+    error: cannot use generated column `b` in `copy`
+      ╭▸ 
+    7 │ copy t (b) to stdout;
+      │         ━
+      │
+      ╰ help: remove the column from the column list
+    ");
+}
+
+#[test]
 fn copy_wrong_relation_kind() {
     assert_snapshot!(check("
 create table t (a int);

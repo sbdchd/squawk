@@ -34681,6 +34681,14 @@ impl Lowerer {
             } else {
                 seen.push(name);
             }
+            if let Some(table) = table
+                && self.generated_column_kind(table, name).is_some()
+            {
+                self.push_error(
+                    column_ref.syntax(),
+                    SemaError::CopyGeneratedColumn { column: name },
+                );
+            }
         }
         for column_ref in copy
             .copy_legacy_options()
