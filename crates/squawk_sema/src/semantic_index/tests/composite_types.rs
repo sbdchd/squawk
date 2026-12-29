@@ -157,6 +157,7 @@ alter type t add attribute b int;
 alter table y not of;
 alter type t add attribute b int;
 select b from y;
+alter table y add column b int;
 begin;
 alter table y of t;
 rollback;

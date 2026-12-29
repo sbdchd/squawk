@@ -1082,6 +1082,24 @@ pub(crate) enum SemaError {
         name: Name,
         expected: TypeKind,
     },
+    NotTypedTable {
+        table: Name,
+    },
+    OfTypeMissingColumn {
+        column: Name,
+    },
+    OfTypeExtraColumn {
+        column: Name,
+    },
+    OfTypeColumnName {
+        found: Name,
+        expected: Name,
+    },
+    OfTypeColumnType {
+        column: Name,
+        found: ColumnTypeName,
+        expected: ColumnTypeName,
+    },
     TypedTableAlter {
         name: Name,
         cascade: Option<CascadeEdit>,
@@ -3561,6 +3579,11 @@ impl SemaError {
             | SemaError::WrongTypeKind { .. }
             | SemaError::TableRowTypeAlteredAsType { .. } => DiagnosticKind::WrongTypeKind,
             SemaError::TypedTableAlter { .. } => DiagnosticKind::TypedTableAlter,
+            SemaError::NotTypedTable { .. } => DiagnosticKind::WrongRelationKind,
+            SemaError::OfTypeMissingColumn { .. }
+            | SemaError::OfTypeExtraColumn { .. }
+            | SemaError::OfTypeColumnName { .. }
+            | SemaError::OfTypeColumnType { .. } => DiagnosticKind::TypeMismatch,
             SemaError::InvalidDomainConstraint { .. } => DiagnosticKind::InvalidDomainConstraint,
             SemaError::CompoundTypeMismatch { .. }
             | SemaError::CommonTypeMismatch { .. }
@@ -7338,6 +7361,36 @@ impl fmt::Display for ErrorMessage<'_> {
                 };
                 write!(f, "`{}` is not {article} {expected}", n(name))
             }
+            SemaError::NotTypedTable { table } => {
+                write!(f, "table `{}` is not a typed table", n(table))
+            }
+            SemaError::OfTypeMissingColumn { column } => write!(
+                f,
+                "table does not match the type because it is missing column `{}`",
+                n(column)
+            ),
+            SemaError::OfTypeExtraColumn { column } => write!(
+                f,
+                "table does not match the type because it has extra column `{}`",
+                n(column)
+            ),
+            SemaError::OfTypeColumnName { found, expected } => write!(
+                f,
+                "table column `{}` does not match type column `{}`",
+                n(found),
+                n(expected)
+            ),
+            SemaError::OfTypeColumnType {
+                column,
+                found,
+                expected,
+            } => write!(
+                f,
+                "column `{}` has type `{}` but the type requires `{}`",
+                n(column),
+                self.column_ty(found),
+                self.column_ty(expected)
+            ),
             SemaError::TypedTableAlter { name, .. } => write!(
                 f,
                 "cannot alter type `{}` because it is the type of a typed table",

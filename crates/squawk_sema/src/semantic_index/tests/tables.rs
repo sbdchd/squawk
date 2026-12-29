@@ -2780,3 +2780,61 @@ alter table p alter column b drop expression;
       ╰ help: drop the expression from the parent table instead
     ");
 }
+
+#[test]
+fn alter_table_of_type_and_not_of() {
+    assert_snapshot!(check("
+create type c as (a int);
+create table t (a text);
+alter table t of c;
+
+create table u (a int);
+alter table u not of;
+
+create type c3 as (a int, b int);
+create table t3 (a int);
+alter table t3 of c3;
+
+create type c4 as (a int);
+create table t4 (a int, b int);
+alter table t4 of c4;
+
+create type c5 as (a int, b int);
+create table t5 (b int, a int);
+alter table t5 of c5;
+
+create type c6 as (a varchar(10));
+create table t6 (a varchar(20));
+alter table t6 of c6;
+
+create type c7 as (a int, b text);
+create table t7 (a int, b text);
+alter table t7 of c7;
+alter table t7 not of;
+"), @"
+    error: column `a` has type `text` but the type requires `int4`
+      ╭▸ 
+    4 │ alter table t of c;
+      ╰╴              ━━━━
+    error: table `u` is not a typed table
+      ╭▸ 
+    7 │ alter table u not of;
+      ╰╴              ━━━━━━
+    error: table does not match the type because it is missing column `b`
+       ╭▸ 
+    11 │ alter table t3 of c3;
+       ╰╴               ━━━━━
+    error: table does not match the type because it has extra column `b`
+       ╭▸ 
+    15 │ alter table t4 of c4;
+       ╰╴               ━━━━━
+    error: table column `b` does not match type column `a`
+       ╭▸ 
+    19 │ alter table t5 of c5;
+       ╰╴               ━━━━━
+    error: column `a` has type `varchar(20)` but the type requires `varchar(10)`
+       ╭▸ 
+    23 │ alter table t6 of c6;
+       ╰╴               ━━━━━
+    ");
+}

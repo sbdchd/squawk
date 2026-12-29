@@ -19070,6 +19070,49 @@ impl Lowerer {
         None
     }
 
+    fn of_type_mismatch(&self, table: TableId, ty: TypeId) -> Option<SemaError> {
+        let table_columns = self.index.tables[table].columns;
+        let type_columns = self.index.types[ty].columns?;
+        if !table_columns.complete || !type_columns.complete {
+            return None;
+        }
+        let mut table_iter = table_columns.range.iter();
+        for type_column in type_columns.range {
+            let type_column = self.index.columns[type_column];
+            let expected = type_column.name?;
+            let Some(table_column) = table_iter.next() else {
+                return Some(SemaError::OfTypeMissingColumn { column: expected });
+            };
+            let table_column = self.index.columns[table_column];
+            let found = table_column.name?;
+            if found != expected {
+                return Some(SemaError::OfTypeColumnName { found, expected });
+            }
+            let modifiers_differ = table_column.modifier != type_column.modifier
+                && table_column.modifier != TypeModifier::Unknown
+                && type_column.modifier != TypeModifier::Unknown;
+            if let (Some(found_ty), Some(expected_ty)) = (table_column.ty, type_column.ty)
+                && (found_ty != expected_ty || modifiers_differ)
+            {
+                return Some(SemaError::OfTypeColumnType {
+                    column: found,
+                    found: ColumnTypeName {
+                        ty: self.index.ty_name(found_ty),
+                        modifier: table_column.modifier,
+                    },
+                    expected: ColumnTypeName {
+                        ty: self.index.ty_name(expected_ty),
+                        modifier: type_column.modifier,
+                    },
+                });
+            }
+        }
+        let extra = table_iter.next()?;
+        Some(SemaError::OfTypeExtraColumn {
+            column: self.index.columns[extra].name?,
+        })
+    }
+
     fn set_table_of_type(&mut self, table: TableId, ty: Option<TypeId>) {
         if !self.index.tables.is_local(table) {
             return;
@@ -27584,12 +27627,25 @@ impl Lowerer {
                     if let Some(table) = table
                         && let Some(ty) = ty
                     {
+                        if let Some(error) = self.of_type_mismatch(table, ty) {
+                            self.push_error(of_type.syntax(), error);
+                            continue;
+                        }
                         self.set_table_of_type(table, Some(ty));
                     }
                     continue;
                 }
-                ast::AlterTableAction::NotOf(_) => {
+                ast::AlterTableAction::NotOf(not_of) => {
                     if let Some(table) = table {
+                        if self.index.tables[table].of_type.is_none()
+                            && self.index.tables.is_local(table)
+                        {
+                            let error = SemaError::NotTypedTable {
+                                table: self.index.tables[table].name,
+                            };
+                            self.push_error(not_of.syntax(), error);
+                            continue;
+                        }
                         self.set_table_of_type(table, None);
                     }
                     continue;
