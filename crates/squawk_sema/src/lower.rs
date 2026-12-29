@@ -12682,6 +12682,7 @@ impl Lowerer {
             Some(ast::CreateSchemaTarget::NamedSchema(named)) => {
                 let name = named.schema().map(|schema| {
                     let name = self.intern(&schema.text());
+                    self.check_reserved_schema_name(name, schema.syntax());
                     self.alloc_schema(if_exists, create_schema, schema.syntax(), name);
                     name
                 });
@@ -12784,8 +12785,17 @@ impl Lowerer {
         }
     }
 
+    fn check_reserved_schema_name(&mut self, name: Name, node: &SyntaxNode) {
+        if self.file_id != FileId::Builtins.into()
+            && self.index.names.resolve(name).starts_with("pg_")
+        {
+            self.push_error(node, SemaError::ReservedSchemaName { name });
+        }
+    }
+
     fn rename_schema(&mut self, schema: SchemaId, name_node: &impl NameLike) {
         let name = self.intern_schema(&name_node.text());
+        self.check_reserved_schema_name(name, name_node.syntax());
         if self.find_schema(name).is_some() {
             self.report_duplicate(ObjectKind::Schema, name_node.syntax(), name);
             return;

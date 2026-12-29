@@ -516,3 +516,27 @@ create temp table v (a int);
       ╰ help: remove the schema qualifier
     ");
 }
+
+#[test]
+fn reserved_schema_names() {
+    assert_snapshot!(check("
+create schema pg_zz;
+create schema s;
+alter schema s rename to pg_yy;
+
+create schema pgx;
+"), @"
+    error: schema name `pg_zz` is reserved
+      ╭▸ 
+    2 │ create schema pg_zz;
+      │               ━━━━━
+      │
+      ╰ help: schema names starting with `pg_` are reserved for system schemas
+    error: schema name `pg_yy` is reserved
+      ╭▸ 
+    4 │ alter schema s rename to pg_yy;
+      │                          ━━━━━
+      │
+      ╰ help: schema names starting with `pg_` are reserved for system schemas
+    ");
+}

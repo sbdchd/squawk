@@ -1676,6 +1676,9 @@ pub(crate) enum SemaError {
     DataModifyingCteInCursor,
     CopyRelativePath,
     CopyQueryWithoutReturning,
+    ReservedSchemaName {
+        name: Name,
+    },
     UnknownOption {
         name: Name,
     },
@@ -3634,6 +3637,7 @@ impl SemaError {
             SemaError::DataModifyingCteInCursor => DiagnosticKind::FeatureNotSupported,
             SemaError::CopyRelativePath => DiagnosticKind::InvalidArgument,
             SemaError::CopyQueryWithoutReturning => DiagnosticKind::MissingReturning,
+            SemaError::ReservedSchemaName { .. } => DiagnosticKind::InvalidSchemaDefinition,
             SemaError::UnknownOption { .. } => DiagnosticKind::InvalidArgument,
             SemaError::ConflictingNullability { .. } => DiagnosticKind::ConflictingNullability,
         }
@@ -4168,6 +4172,9 @@ impl SemaError {
 
     pub(crate) fn help(&self, errors: &Errors) -> Option<&'static str> {
         match *self {
+            SemaError::ReservedSchemaName { .. } => {
+                Some("schema names starting with `pg_` are reserved for system schemas")
+            }
             SemaError::CopyRelativePath => {
                 Some("use an absolute path, or `stdout` to write through the client")
             }
@@ -7828,6 +7835,9 @@ impl fmt::Display for ErrorMessage<'_> {
             }
             SemaError::CopyQueryWithoutReturning => {
                 f.write_str("`copy` query must have a `returning` clause")
+            }
+            SemaError::ReservedSchemaName { name } => {
+                write!(f, "schema name `{}` is reserved", n(name))
             }
             SemaError::UnknownOption { name } => write!(f, "unknown option `{}`", n(name)),
             SemaError::ConflictingNullability { column, table } => write!(
