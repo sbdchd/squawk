@@ -1807,6 +1807,9 @@ pub(crate) enum SemaError {
     SequenceType,
     SequenceNameOption,
     NullRangeBound,
+    JsonTableFormatType {
+        ty: TyName,
+    },
     JsonInputType {
         problem: JsonInputProblem,
         ty: TyName,
@@ -4289,6 +4292,7 @@ impl SemaError {
             SemaError::SequenceType => DiagnosticKind::TypeMismatch,
             SemaError::SequenceNameOption => DiagnosticKind::InvalidArgument,
             SemaError::NullRangeBound => DiagnosticKind::InvalidArgument,
+            SemaError::JsonTableFormatType { .. } => DiagnosticKind::TypeMismatch,
             SemaError::JsonInputType { .. } => DiagnosticKind::TypeMismatch,
             SemaError::JsonDefaultExpression(_) => DiagnosticKind::InvalidArgument,
             SemaError::IsJsonInputType { .. } => DiagnosticKind::TypeMismatch,
@@ -5048,6 +5052,9 @@ impl SemaError {
             }
             SemaError::NullRangeBound => {
                 Some("use `minvalue` or `maxvalue` for an unbounded range")
+            }
+            SemaError::JsonTableFormatType { .. } => {
+                Some("`format json` columns must be a string, `json`, `jsonb`, or `bytea` type")
             }
             SemaError::JsonInputType {
                 problem: JsonInputProblem::Encoding,
@@ -8961,6 +8968,11 @@ impl fmt::Display for ErrorMessage<'_> {
                 f.write_str("`sequence name` is only allowed in identity column options")
             }
             SemaError::NullRangeBound => f.write_str("cannot specify `null` in a range bound"),
+            SemaError::JsonTableFormatType { ty } => write!(
+                f,
+                "cannot use `format json` with column type `{}`",
+                self.ty(ty)
+            ),
             SemaError::JsonInputType { problem, ty } => write!(
                 f,
                 "cannot use type `{}` with {}",

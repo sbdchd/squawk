@@ -3,6 +3,26 @@ use insta::assert_snapshot;
 use super::check;
 
 #[test]
+fn json_table_format_json_type() {
+    assert_snapshot!(check("
+select * from json_table('{}', '$' columns (a int format json path '$'));
+select *
+from json_table(
+  '{}',
+  '$'
+  columns (a text format json path '$', b jsonb format json path '$')
+);
+"), @"
+    error: cannot use `format json` with column type `int4`
+      ╭▸ 
+    2 │ select * from json_table('{}', '$' columns (a int format json path '$'));
+      │                                                   ━━━━━━━━━━━
+      │
+      ╰ help: `format json` columns must be a string, `json`, `jsonb`, or `bytea` type
+    ");
+}
+
+#[test]
 fn json_input_format_types() {
     assert_snapshot!(check("
 select json_object('a': 1 format json);

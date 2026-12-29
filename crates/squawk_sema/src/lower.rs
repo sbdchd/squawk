@@ -28229,6 +28229,15 @@ impl Lowerer {
                 }
                 ast::JsonTableColumn::JsonTableValueColumn(column) => {
                     let ty = column.ty().and_then(|ty| self.lower_type(&ty));
+                    if let Some(format) = column.json_format_clause()
+                        && let Some(found) = ty
+                        && !self.is_json_input_type(found)
+                    {
+                        let error = SemaError::JsonTableFormatType {
+                            ty: self.index.ty_name(found),
+                        };
+                        self.push_error(format.syntax(), error);
+                    }
                     self.lower_json_behavior(
                         column
                             .json_on_empty_clause()
