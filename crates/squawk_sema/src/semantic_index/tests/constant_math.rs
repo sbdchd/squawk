@@ -3,6 +3,33 @@ use insta::assert_snapshot;
 use super::check;
 
 #[test]
+fn acosh_domain() {
+    assert_snapshot!(check("
+select acosh(0);
+select acosh(0.5);
+select acosh(-1);
+
+select acosh(1);
+select acosh('Infinity'::float8);
+select acosh('NaN'::float8);
+select acosh(null::float8);
+"), @"
+    error: invalid arguments to `acosh`: value must be at least 1
+      ╭▸ 
+    2 │ select acosh(0);
+      ╰╴             ━
+    error: invalid arguments to `acosh`: value must be at least 1
+      ╭▸ 
+    3 │ select acosh(0.5);
+      ╰╴             ━━━
+    error: invalid arguments to `acosh`: value must be at least 1
+      ╭▸ 
+    4 │ select acosh(-1);
+      ╰╴             ━━
+    ");
+}
+
+#[test]
 fn atanh_domain() {
     assert_snapshot!(check("
 select atanh(2);

@@ -10501,6 +10501,7 @@ impl fmt::Display for PowerDomainProblem {
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub(crate) enum ConstantArgumentProblem {
     NegativeSquareRoot,
+    BelowOne,
     OutsideUnitRange,
     LogarithmOfZero,
     LogarithmOfNegative,
@@ -10513,6 +10514,7 @@ impl fmt::Display for ConstantArgumentProblem {
             ConstantArgumentProblem::NegativeSquareRoot => {
                 "square root requires a nonnegative value"
             }
+            ConstantArgumentProblem::BelowOne => "value must be at least 1",
             ConstantArgumentProblem::OutsideUnitRange => "value must be between -1 and 1",
             ConstantArgumentProblem::LogarithmOfZero => "logarithm is undefined at zero",
             ConstantArgumentProblem::LogarithmOfNegative => "logarithm requires a positive value",
