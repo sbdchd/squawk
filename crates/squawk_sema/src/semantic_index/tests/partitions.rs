@@ -3,6 +3,34 @@ use insta::assert_snapshot;
 use super::check;
 
 #[test]
+fn identity_write_into_partition() {
+    assert_snapshot!(check("
+create table p (
+  a int generated always as identity,
+  b int
+)
+  partition by list (b);
+create table p1
+  partition of p
+  for values in (1);
+insert into p1 (a, b) values (1, 1);
+"), @"
+    error: column `a` can only be set to `default`
+       ╭▸ 
+    10 │ insert into p1 (a, b) values (1, 1);
+       │                 ━
+       │
+       ├ note: `a` is an identity column defined as `generated always`
+       ╰ help: use `overriding system value` to insert an explicit value
+    help: use `default` to assign the generated value
+       ╭╴
+    10 - insert into p1 (a, b) values (1, 1);
+    10 + insert into p1 (a, b) values (default, 1);
+       ╰╴
+    ");
+}
+
+#[test]
 fn foreign_partition_unique_index() {
     assert_snapshot!(check("
 create foreign data wrapper w;

@@ -30724,7 +30724,12 @@ impl Lowerer {
     }
 
     fn identity_kind_of(&self, table: TableId, column: Name) -> Option<IdentityKind> {
-        let sequence = self.identity_sequence(table, column)?;
+        let sequence = self.identity_sequence(table, column).or_else(|| {
+            self.inheritances
+                .partition_ancestors(table, |parent| self.is_live_child(parent))
+                .into_iter()
+                .find_map(|ancestor| self.identity_sequence(ancestor, column))
+        })?;
         self.index.tables[sequence].sequence_owner?.identity
     }
 
