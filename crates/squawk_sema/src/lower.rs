@@ -35345,6 +35345,44 @@ impl Lowerer {
         Ok(resolution)
     }
 
+    fn resolved_operator_operands(
+        &self,
+        operator: OperatorId,
+        left: ArgType,
+        right: ArgType,
+    ) -> ResolvedOperands {
+        let unresolved = ResolvedOperands {
+            left: None,
+            right: None,
+        };
+        let Some(function) = self.index.operators[operator].function else {
+            return unresolved;
+        };
+        let operator = &self.index.operators[operator];
+        let args: SmallVec<[CallArg; 2]> = [(operator.left, left), (operator.right, right)]
+            .into_iter()
+            .filter(|(operand, _)| *operand != Operand::None)
+            .map(|(_, ty)| CallArg::positional(ty))
+            .collect();
+        let Some(params) = self
+            .types()
+            .arg_types(&self.index.functions[function], &args)
+        else {
+            return unresolved;
+        };
+        match (operator.left, params.as_slice()) {
+            (Operand::None, [right]) => ResolvedOperands {
+                left: None,
+                right: *right,
+            },
+            (_, [left, right]) => ResolvedOperands {
+                left: *left,
+                right: *right,
+            },
+            _ => unresolved,
+        }
+    }
+
     fn case_operand_equality(&self, operand: Ty, condition: ArgType) -> Option<Operands> {
         let name = self.index.names.lookup("=")?;
         let Resolution::Operator(operator) =
@@ -39873,20 +39911,35 @@ impl Lowerer {
                 let mut anonymous_left = false;
                 let mut anonymous_right = false;
                 if let Some(operator) = operator {
+                    let resolved = self.resolved_operator_operands(operator, left, right);
                     let operator = &self.index.operators[operator];
                     let operands = Operands {
                         left: operator.left,
                         right: operator.right,
                     };
-                    for (expr, operand, anonymous) in [
-                        (lhs.as_ref(), operands.left, &mut anonymous_left),
-                        (rhs.as_ref(), operands.right, &mut anonymous_right),
+                    for (expr, operand, resolved, anonymous) in [
+                        (
+                            lhs.as_ref(),
+                            operands.left,
+                            resolved.left,
+                            &mut anonymous_left,
+                        ),
+                        (
+                            rhs.as_ref(),
+                            operands.right,
+                            resolved.right,
+                            &mut anonymous_right,
+                        ),
                     ] {
                         let Some(expr) = expr else {
                             continue;
                         };
                         let Operand::Ty(ty) = operand else {
                             continue;
+                        };
+                        let ty = match resolved {
+                            Some(resolved) if self.types().is_pseudo(ty) => resolved,
+                            Some(_) | None => ty,
                         };
                         if self.check_anon_record_literal(expr, ty) {
                             *anonymous = true;
@@ -46880,6 +46933,11 @@ struct BaseTypeOptions {
     delimiter: char,
     storage: TypeStorage,
     typmod_in: TypmodIn,
+}
+
+struct ResolvedOperands {
+    left: Option<Ty>,
+    right: Option<Ty>,
 }
 
 struct DerivedCollation {

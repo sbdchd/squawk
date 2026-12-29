@@ -1068,14 +1068,17 @@ impl<'a> TypeSystem<'a> {
                 _ if solution.uncertain => None,
                 Pseudo::AnyElement | Pseudo::AnyNonArray | Pseudo::AnyEnum => solution.element,
                 Pseudo::AnyCompatible | Pseudo::AnyCompatibleNonArray => solution.compatible,
-                Pseudo::Any
-                | Pseudo::Record
-                | Pseudo::AnyArray
-                | Pseudo::AnyRange
-                | Pseudo::AnyMultirange
-                | Pseudo::AnyCompatibleArray
-                | Pseudo::AnyCompatibleRange
-                | Pseudo::AnyCompatibleMultirange => None,
+                Pseudo::AnyArray => solution
+                    .array
+                    .or_else(|| solution.element.map(|element| element.array())),
+                Pseudo::AnyRange => solution.range,
+                Pseudo::AnyMultirange => solution.multirange,
+                Pseudo::AnyCompatibleArray => {
+                    solution.compatible.map(|compatible| compatible.array())
+                }
+                Pseudo::AnyCompatibleRange => solution.compatible_range,
+                Pseudo::AnyCompatibleMultirange => solution.compatible_multirange,
+                Pseudo::Any | Pseudo::Record => None,
             };
         }
         Some(bound.params)

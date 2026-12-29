@@ -774,3 +774,43 @@ select g('2020-01-01'::date);
       ╰ note: expected `date`, found `int4`
     ");
 }
+
+#[test]
+fn untyped_literals_bound_to_container_params() {
+    assert_snapshot!(check("
+select array[1, 2] @> '{x}';
+select array_cat(array[1], '{x}');
+select int4range(1, 2) + '1';
+select int4range(1, 2) * '1';
+select int4range(1, 2) @> '1';
+select range_merge(int4range(1, 2), 'bad');
+
+select array[1, 2] @> '{1}';
+select int4range(1, 2) + '[1,3)';
+"), @"
+    error: invalid input value `x` for type `int4`
+      ╭▸ 
+    2 │ select array[1, 2] @> '{x}';
+      ╰╴                        ━
+    error: invalid input value `x` for type `int4`
+      ╭▸ 
+    3 │ select array_cat(array[1], '{x}');
+      ╰╴                             ━
+    error: expected `[` or `(` at start of range value
+      ╭▸ 
+    4 │ select int4range(1, 2) + '1';
+      ╰╴                          ━
+    error: expected `[` or `(` at start of range value
+      ╭▸ 
+    5 │ select int4range(1, 2) * '1';
+      ╰╴                          ━
+    error: expected `[` or `(` at start of range value
+      ╭▸ 
+    6 │ select int4range(1, 2) @> '1';
+      ╰╴                           ━
+    error: expected `[` or `(` at start of range value
+      ╭▸ 
+    7 │ select range_merge(int4range(1, 2), 'bad');
+      ╰╴                                     ━━━
+    ");
+}
