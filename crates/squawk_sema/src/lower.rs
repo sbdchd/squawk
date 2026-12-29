@@ -43447,6 +43447,7 @@ impl Lowerer {
         self.check_aggregate_call(call, function, refs, calls);
         if let Some(function) = function {
             self.check_plain_function_aggregate_syntax(call, function);
+            self.check_percentile_fraction(call, function);
         }
         if call.over_clause().is_some()
             && let Some(arg_list) = call.arg_list()
@@ -43959,6 +43960,43 @@ impl Lowerer {
             .and(call.arg_list())
             .map(|list| list.syntax().text_range());
         self.check_aggregate(call.syntax(), kind, refs, calls, direct_args);
+    }
+
+    fn check_percentile_fraction(&mut self, call: &ast::CallExpr, function: FunctionId) {
+        if !matches!(
+            self.builtin_function_name(function),
+            Some("percentile_cont" | "percentile_disc")
+        ) {
+            return;
+        }
+        let Some(arg) = call
+            .arg_list()
+            .and_then(|list| list.args().next())
+            .and_then(|arg| arg.expr())
+        else {
+            return;
+        };
+        match arg.unparen() {
+            ast::Expr::ArrayExpr(array) => {
+                for fraction in array.exprs() {
+                    self.check_percentile_value(&fraction);
+                }
+            }
+            arg => self.check_percentile_value(&arg),
+        }
+    }
+
+    fn check_percentile_value(&mut self, fraction: &ast::Expr) {
+        let fraction = fraction.unparen();
+        if let Some(constant) = numeric_constant(&fraction)
+            && let Ok(value) = constant.token.text().parse::<f64>()
+            && !(0.0..=1.0).contains(&if constant.negative { -value } else { value })
+        {
+            let error = SemaError::PercentileOutOfRange {
+                value: self.intern(&constant.text()),
+            };
+            self.push_error(fraction.syntax(), error);
+        }
     }
 
     fn check_plain_function_aggregate_syntax(

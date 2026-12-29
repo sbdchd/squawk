@@ -3,6 +3,33 @@ use insta::assert_snapshot;
 use super::check;
 
 #[test]
+fn percentile_out_of_range() {
+    assert_snapshot!(check("
+create table t (a int);
+select percentile_cont(1.5) within group (order by a) from t;
+select percentile_disc(-0.1) within group (order by a) from t;
+select percentile_cont(array[0.5, 2]) within group (order by a) from t;
+select
+  percentile_cont(0.5) within group (order by a),
+  percentile_cont(1) within group (order by a)
+from t;
+"), @"
+    error: percentile `1.5` is not between 0 and 1
+      ╭▸ 
+    3 │ select percentile_cont(1.5) within group (order by a) from t;
+      ╰╴                       ━━━
+    error: percentile `-0.1` is not between 0 and 1
+      ╭▸ 
+    4 │ select percentile_disc(-0.1) within group (order by a) from t;
+      ╰╴                       ━━━━
+    error: percentile `2` is not between 0 and 1
+      ╭▸ 
+    5 │ select percentile_cont(array[0.5, 2]) within group (order by a) from t;
+      ╰╴                                  ━
+    ");
+}
+
+#[test]
 fn aggregate_syntax_on_plain_function() {
     assert_snapshot!(check("
 select lower('a' order by 1);

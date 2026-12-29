@@ -1772,6 +1772,9 @@ pub(crate) enum SemaError {
     SequenceType,
     SequenceNameOption,
     NullRangeBound,
+    PercentileOutOfRange {
+        value: Name,
+    },
     FilterOnWindowFunction {
         function: Name,
     },
@@ -4155,6 +4158,7 @@ impl SemaError {
             SemaError::SequenceType => DiagnosticKind::TypeMismatch,
             SemaError::SequenceNameOption => DiagnosticKind::InvalidArgument,
             SemaError::NullRangeBound => DiagnosticKind::InvalidArgument,
+            SemaError::PercentileOutOfRange { .. } => DiagnosticKind::ValueOutOfRange,
             SemaError::FilterOnWindowFunction { .. } => DiagnosticKind::WindowingError,
             SemaError::AggregateClauseOnPlainFunction { .. } => DiagnosticKind::WrongRoutineKind,
             SemaError::ForeignPartitionUniqueIndex { .. } => DiagnosticKind::WrongRelationKind,
@@ -8755,6 +8759,9 @@ impl fmt::Display for ErrorMessage<'_> {
                 f.write_str("`sequence name` is only allowed in identity column options")
             }
             SemaError::NullRangeBound => f.write_str("cannot specify `null` in a range bound"),
+            SemaError::PercentileOutOfRange { value } => {
+                write!(f, "percentile `{}` is not between 0 and 1", n(value))
+            }
             SemaError::FilterOnWindowFunction { function } => write!(
                 f,
                 "cannot use `filter` with `{}` because it is not an aggregate function",
