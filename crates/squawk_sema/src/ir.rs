@@ -325,6 +325,7 @@ pub struct EventTrigger {
 pub struct Language {
     pub name: Name,
     pub(crate) inline: bool,
+    pub(crate) trusted: bool,
     #[expect(dead_code)]
     pub(crate) ptr: InIrFile<SyntaxNodePtr>,
     pub name_ptr: InIrFile<SyntaxNodePtr>,

@@ -1807,6 +1807,9 @@ pub(crate) enum SemaError {
     SequenceType,
     SequenceNameOption,
     NullRangeBound,
+    UntrustedLanguagePrivilege {
+        language: Name,
+    },
     CircularRoleMembership {
         role: Name,
         member: Name,
@@ -4302,6 +4305,7 @@ impl SemaError {
             SemaError::SequenceType => DiagnosticKind::TypeMismatch,
             SemaError::SequenceNameOption => DiagnosticKind::InvalidArgument,
             SemaError::NullRangeBound => DiagnosticKind::InvalidArgument,
+            SemaError::UntrustedLanguagePrivilege { .. } => DiagnosticKind::InvalidArgument,
             SemaError::CircularRoleMembership { .. } => DiagnosticKind::InvalidArgument,
             SemaError::RoleOwnsObjects { .. } => DiagnosticKind::DependentObjectsStillExist,
             SemaError::JsonReturningPseudo { .. } => DiagnosticKind::TypeMismatch,
@@ -5065,6 +5069,9 @@ impl SemaError {
             }
             SemaError::NullRangeBound => {
                 Some("use `minvalue` or `maxvalue` for an unbounded range")
+            }
+            SemaError::UntrustedLanguagePrivilege { .. } => {
+                Some("only superusers can use untrusted languages")
             }
             SemaError::RoleOwnsObjects { .. } => Some("use `reassign owned` or `drop owned` first"),
             SemaError::JsonTableFormatType { .. } => {
@@ -8982,6 +8989,11 @@ impl fmt::Display for ErrorMessage<'_> {
                 f.write_str("`sequence name` is only allowed in identity column options")
             }
             SemaError::NullRangeBound => f.write_str("cannot specify `null` in a range bound"),
+            SemaError::UntrustedLanguagePrivilege { language } => write!(
+                f,
+                "cannot grant or revoke privileges on untrusted language `{}`",
+                n(language)
+            ),
             SemaError::CircularRoleMembership { role, member } if role == member => {
                 write!(f, "cannot grant role `{}` to itself", n(role))
             }

@@ -1521,6 +1521,12 @@ impl LoweredCall {
     }
 }
 
+#[derive(Clone, Copy)]
+struct LanguageFlags {
+    inline: bool,
+    trusted: bool,
+}
+
 #[derive(Clone, Copy, PartialEq, Eq)]
 struct RoleMembership {
     role: RoleId,
@@ -12922,11 +12928,16 @@ impl Lowerer {
             self.lower_function_path_ref(&path, Some(&[oid]));
         }
         if let Some(language) = create_language.language() {
+            let trusted = create_language.trusted_token().is_some()
+                || (self.file_id == FileId::Builtins.into() && language.text() == "sql");
             self.alloc_language(
                 IfExists::from_or_replace(create_language.or_replace().as_ref()),
                 create_language.syntax(),
                 &language,
-                create_language.inline_clause().is_some(),
+                LanguageFlags {
+                    inline: create_language.inline_clause().is_some(),
+                    trusted,
+                },
             );
         }
         self.depend_on_refs(
@@ -12955,13 +12966,16 @@ impl Lowerer {
                         return;
                     }
                     let moved = self.index.languages.next_idx();
-                    let inline = self.index.languages[language].inline;
+                    let flags = LanguageFlags {
+                        inline: self.index.languages[language].inline,
+                        trusted: self.index.languages[language].trusted,
+                    };
                     self.drop_language(language);
                     self.alloc_language(
                         IfExists::Error,
                         alter_language.syntax(),
                         &new_language,
-                        inline,
+                        flags,
                     );
                     self.record_moves(
                         Object::Language(language),
@@ -13109,8 +13123,9 @@ impl Lowerer {
         if_exists: IfExists,
         node: &SyntaxNode,
         name_node: &impl NameLike,
-        inline: bool,
+        flags: LanguageFlags,
     ) {
+        let LanguageFlags { inline, trusted } = flags;
         let name = self.intern(&name_node.text());
         if let Some(existing) = self.find_language(name) {
             match if_exists {
@@ -13123,6 +13138,7 @@ impl Lowerer {
         let id = self.index.languages.alloc(Language {
             name,
             inline,
+            trusted,
             ptr: self.ptr(node),
             name_ptr: self.ptr(name_node.syntax()),
         });
@@ -34118,7 +34134,14 @@ impl Lowerer {
             }
             ast::PrivilegeObjects::PrivilegeLanguage(objects) => {
                 for language_ref in objects.language_refs() {
-                    self.lower_language_ref(&language_ref, if_missing);
+                    if let Some(language) = self.lower_language_ref(&language_ref, if_missing)
+                        && !self.index.languages[language].trusted
+                    {
+                        let error = SemaError::UntrustedLanguagePrivilege {
+                            language: self.index.languages[language].name,
+                        };
+                        self.push_error(language_ref.syntax(), error);
+                    }
                 }
             }
             ast::PrivilegeObjects::PrivilegeLargeObject(_)
