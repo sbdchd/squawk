@@ -3,6 +3,37 @@ use insta::assert_snapshot;
 use super::check;
 
 #[test]
+fn json_behavior_default_type() {
+    assert_snapshot!(check("
+select json_value('{}'::jsonb, '$' returning int default 'x' on empty);
+select json_value('{}'::jsonb, '$' returning int default point(1, 1) on empty);
+select json_query('{}'::jsonb, '$' returning int default 'y' on error);
+select *
+from json_table('{}', '$' columns (a int path '$' default 'z' on empty));
+select
+  json_value('{}'::jsonb, '$' returning int default '1' on empty),
+  json_value('{}'::jsonb, '$' default 'x' on empty);
+"), @"
+    error: invalid input value `x` for type `int4`
+      ╭▸ 
+    2 │ select json_value('{}'::jsonb, '$' returning int default 'x' on empty);
+      ╰╴                                                         ━━━
+    error: cannot cast type `point` to type `int4`
+      ╭▸ 
+    3 │ select json_value('{}'::jsonb, '$' returning int default point(1, 1) on empty);
+      ╰╴                                                         ━━━━━━━━━━━
+    error: invalid input value `y` for type `int4`
+      ╭▸ 
+    4 │ select json_query('{}'::jsonb, '$' returning int default 'y' on error);
+      ╰╴                                                         ━━━
+    error: invalid input value `z` for type `int4`
+      ╭▸ 
+    6 │ from json_table('{}', '$' columns (a int path '$' default 'z' on empty));
+      ╰╴                                                          ━━━
+    ");
+}
+
+#[test]
 fn is_json_input_type() {
     assert_snapshot!(check("
 select 1 is json;

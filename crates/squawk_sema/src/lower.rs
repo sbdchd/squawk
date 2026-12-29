@@ -28210,7 +28210,7 @@ impl Lowerer {
                         };
                         self.push_error(ty_node.syntax(), error);
                     }
-                    self.lower_json_behavior(on_error);
+                    self.lower_json_behavior(on_error, None);
                     if let Some(column_name) = column.column_name() {
                         columns.push(Column {
                             ty,
@@ -28232,11 +28232,13 @@ impl Lowerer {
                         column
                             .json_on_empty_clause()
                             .and_then(|clause| clause.json_behavior()),
+                        ty,
                     );
                     self.lower_json_behavior(
                         column
                             .json_on_error_clause()
                             .and_then(|clause| clause.json_behavior()),
+                        ty,
                     );
                     if let Some(column_name) = column.column_name() {
                         columns.push(Column {
@@ -43393,6 +43395,7 @@ impl Lowerer {
                 json_exists
                     .json_on_error_clause()
                     .and_then(|clause| clause.json_behavior()),
+                None,
             );
             return Some(LoweredCall::typed(self.builtin_ty(BuiltinTy::Bool)));
         }
@@ -43490,18 +43493,20 @@ impl Lowerer {
                 JsonBehaviorClause::OnError,
                 JsonBehaviorFunction::Query,
             );
+            let ty =
+                self.lower_json_returning(json_query.json_returning_clause(), BuiltinTy::Jsonb);
             self.lower_json_behavior(
                 json_query
                     .json_on_empty_clause()
                     .and_then(|clause| clause.json_behavior()),
+                ty,
             );
             self.lower_json_behavior(
                 json_query
                     .json_on_error_clause()
                     .and_then(|clause| clause.json_behavior()),
+                ty,
             );
-            let ty =
-                self.lower_json_returning(json_query.json_returning_clause(), BuiltinTy::Jsonb);
             return Some(LoweredCall::typed(ty));
         }
         if let Some(json_value) = call.json_value_fn() {
@@ -43525,15 +43530,18 @@ impl Lowerer {
                 JsonBehaviorClause::OnError,
                 JsonBehaviorFunction::Value,
             );
+            let ty = self.lower_json_returning(json_value.json_returning_clause(), BuiltinTy::Text);
             self.lower_json_behavior(
                 json_value
                     .json_on_empty_clause()
                     .and_then(|clause| clause.json_behavior()),
+                ty,
             );
             self.lower_json_behavior(
                 json_value
                     .json_on_error_clause()
                     .and_then(|clause| clause.json_behavior()),
+                ty,
             );
             if let Some(format) = json_value
                 .json_returning_clause()
@@ -43541,7 +43549,6 @@ impl Lowerer {
             {
                 self.push_error(format.syntax(), SemaError::JsonValueReturningFormat);
             }
-            let ty = self.lower_json_returning(json_value.json_returning_clause(), BuiltinTy::Text);
             return Some(LoweredCall::typed(ty));
         }
         if let Some(json_scalar) = call.json_scalar_fn() {
@@ -43943,9 +43950,27 @@ impl Lowerer {
         }
     }
 
-    fn lower_json_behavior(&mut self, behavior: Option<ast::JsonBehavior>) {
-        if let Some(ast::JsonBehavior::JsonBehaviorDefault(default)) = behavior {
-            self.lower_exprs(default.expr());
+    fn lower_json_behavior(&mut self, behavior: Option<ast::JsonBehavior>, target: Option<Ty>) {
+        let Some(ast::JsonBehavior::JsonBehaviorDefault(default)) = behavior else {
+            return;
+        };
+        let Some(expr) = default.expr() else {
+            return;
+        };
+        let ty = self.lower_expr(&expr);
+        let Some(target) = target else {
+            return;
+        };
+        if let Some(literal) = unknown_literal(&expr) {
+            self.check_unknown_literal(target, TypeModifier::Unspecified, &literal);
+        } else if let Some(ty) = ty
+            && self.types().coercion(ty, target, CastContext::Explicit) == Coercion::No
+        {
+            let error = SemaError::CannotCast {
+                source: self.index.ty_name(ty),
+                target: self.index.ty_name(target),
+            };
+            self.push_error(expr.syntax(), error);
         }
     }
 
