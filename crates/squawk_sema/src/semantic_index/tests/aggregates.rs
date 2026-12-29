@@ -3,6 +3,74 @@ use insta::assert_snapshot;
 use super::check;
 
 #[test]
+fn create_aggregate_function_checks() {
+    assert_snapshot!(check("
+create function s(int, int) returns bigint
+  language sql
+  as $$ select 1::bigint $$;
+create aggregate a(int) (
+  sfunc = s,
+  stype = int
+);
+
+create function s2(bigint, int) returns bigint
+  language sql
+  strict
+  as $$ select $1 + $2 $$;
+create aggregate a2(int) (
+  sfunc = s2,
+  stype = bigint
+);
+create aggregate a2b(int) (
+  sfunc = s2,
+  stype = bigint,
+  initcond = '0'
+);
+
+create function s3(anyelement, int) returns anyelement
+  language sql
+  as $$ select $1 $$;
+create aggregate a3(int) (
+  sfunc = s3,
+  stype = anyelement
+);
+
+create function fin(int) returns setof int
+  language sql
+  as $$ select $1 $$;
+create aggregate a4(int) (
+  sfunc = int4pl,
+  stype = int,
+  finalfunc = fin
+);
+
+create aggregate ok(int) (
+  sfunc = int4pl,
+  stype = int
+);
+"), @"
+    error: transition function `s` returns `int8`, but the state type is `int4`
+      ╭▸ 
+    6 │   sfunc = s,
+      ╰╴          ━
+    error: strict transition function `s2` has no `initcond`, but the state type differs from the input type
+       ╭▸ 
+    15 │   sfunc = s2,
+       │           ━━
+       │
+       ╰ help: add an `initcond`
+    error: cannot determine the transition type from the aggregate inputs
+       ╭▸ 
+    29 │   stype = anyelement
+       ╰╴  ━━━━━━━━━━━━━━━━━━
+    error: final function `fin` cannot return a set
+       ╭▸ 
+    38 │   finalfunc = fin
+       ╰╴              ━━━
+    ");
+}
+
+#[test]
 fn percentile_out_of_range() {
     assert_snapshot!(check("
 create table t (a int);

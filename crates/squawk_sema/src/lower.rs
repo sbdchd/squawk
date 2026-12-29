@@ -256,6 +256,7 @@ impl Lowerer {
             role_memberships: vec![],
             column_storage: FxHashMap::default(),
             column_compression: FxHashMap::default(),
+            strict_functions: FxHashSet::default(),
             policy_roles: FxHashMap::default(),
             policy_reads: FxHashMap::default(),
             generated_column_deps: vec![],
@@ -749,6 +750,7 @@ pub(crate) struct Lowerer {
     role_memberships: Vec<RoleMembership>,
     column_storage: FxHashMap<ColumnKey, Name>,
     column_compression: FxHashMap<ColumnKey, Name>,
+    strict_functions: FxHashSet<FunctionId>,
     policy_roles: FxHashMap<PolicyId, SmallVec<[Name; 2]>>,
     policy_reads: FxHashMap<PolicyId, SmallVec<[TableId; 2]>>,
     generated_column_deps: Vec<GeneratedColumnDep>,
@@ -4596,6 +4598,18 @@ impl Lowerer {
             (Some(_), Some(_)) | (None, None) => {}
         }
         let inputs = aggregated.unwrap_or(direct);
+        if let Some(ty) = stype
+            && self.types().is_polymorphic(ty)
+            && !inputs
+                .iter()
+                .flatten()
+                .any(|input| self.types().is_polymorphic(*input))
+            && let Some(option) = serial_option("stype")
+        {
+            self.push_error(option.syntax(), SemaError::AggregateTransitionType);
+            return None;
+        }
+        let has_initcond = serial_option("initcond").is_some();
         let internal = self.builtin_ty(BuiltinTy::Internal);
         let bytea = self.builtin_ty(BuiltinTy::Bytea);
         let (final_inputs, final_extra_inputs) = match aggregated {
@@ -4658,6 +4672,48 @@ impl Lowerer {
                         function: self.index.functions[function].name,
                         expected: self.index.ty_name(expected),
                         found: self.index.ty_name(found),
+                    };
+                    self.push_error(path.syntax(), error);
+                }
+                if name == "sfunc"
+                    && let Resolution::Function(function) = resolution
+                    && let Some(expected) = stype
+                    && !self.types().is_polymorphic(expected)
+                {
+                    let args: SmallVec<[CallArg; 4]> = std::iter::once(state)
+                        .chain(rest.iter().copied())
+                        .map(|ty| CallArg::positional(ty.map_or(ArgType::Untyped, ArgType::Known)))
+                        .collect();
+                    let found = self
+                        .types()
+                        .return_type(&self.index.functions[function], &args)
+                        .or(self.index.functions[function].ret);
+                    if let Some(found) = found
+                        && found != expected
+                    {
+                        let error = SemaError::TransitionReturnType {
+                            function: self.index.functions[function].name,
+                            expected: self.index.ty_name(expected),
+                            found: self.index.ty_name(found),
+                        };
+                        self.push_error(path.syntax(), error);
+                    } else if self.strict_functions.contains(&function)
+                        && !has_initcond
+                        && let [Some(input), ..] = inputs
+                        && !self.types().is_binary_coercible(*input, expected)
+                    {
+                        let error = SemaError::StrictTransitionWithoutInitcond {
+                            function: self.index.functions[function].name,
+                        };
+                        self.push_error(path.syntax(), error);
+                    }
+                }
+                if name == "finalfunc"
+                    && let Resolution::Function(function) = resolution
+                    && self.index.functions[function].returns == ReturnKind::Set
+                {
+                    let error = SemaError::FinalFunctionReturnsSet {
+                        function: self.index.functions[function].name,
                     };
                     self.push_error(path.syntax(), error);
                 }
@@ -49537,6 +49593,34 @@ impl Lowerer {
                     ast::VolatilityFuncOption::Volatile(_) => Volatility::Volatile,
                 }),
         });
+        if ast::CreateFunction::cast(node.clone())
+            .and_then(|create_function| create_function.option_list())
+            .and_then(|options| {
+                options.options().fold(None, |strict, option| match option {
+                    ast::FuncOption::StrictFuncOption(_)
+                    | ast::FuncOption::ReturnsNullOnNullInputFuncOption(_) => Some(true),
+                    ast::FuncOption::CalledOnNullInputFuncOption(_) => Some(false),
+                    ast::FuncOption::AsFuncOption(_)
+                    | ast::FuncOption::CostFuncOption(_)
+                    | ast::FuncOption::LanguageFuncOption(_)
+                    | ast::FuncOption::LeakproofFuncOption(_)
+                    | ast::FuncOption::NotLeakproofFuncOption(_)
+                    | ast::FuncOption::ParallelFuncOption(_)
+                    | ast::FuncOption::ResetFuncOption(_)
+                    | ast::FuncOption::RowsFuncOption(_)
+                    | ast::FuncOption::SecurityDefinerFuncOption(_)
+                    | ast::FuncOption::SecurityInvokerFuncOption(_)
+                    | ast::FuncOption::SetFuncOption(_)
+                    | ast::FuncOption::SupportFuncOption(_)
+                    | ast::FuncOption::TransformFuncOption(_)
+                    | ast::FuncOption::VolatilityFuncOption(_)
+                    | ast::FuncOption::WindowFuncOption(_) => strict,
+                })
+            })
+            .unwrap_or(false)
+        {
+            self.strict_functions.insert(id);
+        }
         self.index.set_param_function(params, id);
         if let Some(columns) = columns {
             self.index

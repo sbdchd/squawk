@@ -1852,6 +1852,18 @@ pub(crate) enum SemaError {
     SequenceType,
     SequenceNameOption,
     NullRangeBound,
+    AggregateTransitionType,
+    TransitionReturnType {
+        function: Name,
+        expected: TyName,
+        found: TyName,
+    },
+    StrictTransitionWithoutInitcond {
+        function: Name,
+    },
+    FinalFunctionReturnsSet {
+        function: Name,
+    },
     ForeignTableRowSecurity {
         table: Name,
     },
@@ -4464,6 +4476,10 @@ impl SemaError {
             SemaError::SequenceType => DiagnosticKind::TypeMismatch,
             SemaError::SequenceNameOption => DiagnosticKind::InvalidArgument,
             SemaError::NullRangeBound => DiagnosticKind::InvalidArgument,
+            SemaError::AggregateTransitionType
+            | SemaError::TransitionReturnType { .. }
+            | SemaError::StrictTransitionWithoutInitcond { .. }
+            | SemaError::FinalFunctionReturnsSet { .. } => DiagnosticKind::InvalidArgument,
             SemaError::ForeignTableRowSecurity { .. } => DiagnosticKind::WrongRelationKind,
             SemaError::TemporaryTableInPublication { .. } => DiagnosticKind::WrongRelationKind,
             SemaError::PublicationMembership { .. } => DiagnosticKind::InvalidArgument,
@@ -5678,6 +5694,7 @@ impl SemaError {
             SemaError::DuplicateJsonKey { .. } => {
                 Some("remove the duplicate key or drop `with unique keys`")
             }
+            SemaError::StrictTransitionWithoutInitcond { .. } => Some("add an `initcond`"),
             SemaError::UnresolvedOperator {
                 lookup: LookupKind::Call,
                 castable: true,
@@ -9192,6 +9209,28 @@ impl fmt::Display for ErrorMessage<'_> {
                 f.write_str("`sequence name` is only allowed in identity column options")
             }
             SemaError::NullRangeBound => f.write_str("cannot specify `null` in a range bound"),
+            SemaError::AggregateTransitionType => {
+                f.write_str("cannot determine the transition type from the aggregate inputs")
+            }
+            SemaError::TransitionReturnType {
+                function,
+                expected,
+                found,
+            } => write!(
+                f,
+                "transition function `{}` returns `{}`, but the state type is `{}`",
+                n(function),
+                self.ty(found),
+                self.ty(expected)
+            ),
+            SemaError::StrictTransitionWithoutInitcond { function } => write!(
+                f,
+                "strict transition function `{}` has no `initcond`, but the state type differs from the input type",
+                n(function)
+            ),
+            SemaError::FinalFunctionReturnsSet { function } => {
+                write!(f, "final function `{}` cannot return a set", n(function))
+            }
             SemaError::ForeignTableRowSecurity { table } => write!(
                 f,
                 "cannot change row-level security of foreign table `{}`",
