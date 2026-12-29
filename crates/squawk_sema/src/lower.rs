@@ -27674,10 +27674,12 @@ impl Lowerer {
                         self.push_error(action.syntax(), error);
                     }
                     if let Some(table) = table {
-                        self.index.tables.set_unlogged(
-                            table,
-                            matches!(action, ast::AlterTableAction::SetUnlogged(_)),
-                        );
+                        let to_logged = matches!(action, ast::AlterTableAction::SetLogged(_));
+                        if let Some(error) = self.persistence_change_conflict(table, to_logged) {
+                            self.push_error(action.syntax(), error);
+                            continue;
+                        }
+                        self.index.tables.set_unlogged(table, !to_logged);
                     }
                     if let ast::AlterTableAction::SetUnlogged(_) = action
                         && let Some(table) = table
@@ -31734,6 +31736,37 @@ impl Lowerer {
             return true;
         }
         false
+    }
+
+    fn persistence_change_conflict(&self, table: TableId, to_logged: bool) -> Option<SemaError> {
+        self.foreign_keys.iter().find_map(|foreign_key| {
+            let referencing = &foreign_key.referencing;
+            if self.dropped.constraints.contains(&referencing.constraint) {
+                return None;
+            }
+            let other = if to_logged {
+                (referencing.table == table).then_some(foreign_key.table)?
+            } else {
+                (foreign_key.table == table).then_some(referencing.table)?
+            };
+            if other == table || self.dropped.tables.contains(&other) {
+                return None;
+            }
+            let name = self.index.tables[table].name;
+            let other_name = self.index.tables[other].name;
+            let other_is_permanent = self.table_persistence(other) == TablePersistence::Permanent;
+            match (to_logged, other_is_permanent) {
+                (true, false) => Some(SemaError::LoggedReferencesUnlogged {
+                    table: name,
+                    referenced: other_name,
+                }),
+                (false, true) => Some(SemaError::UnloggedReferencedByLogged {
+                    table: name,
+                    referencing: other_name,
+                }),
+                (true, true) | (false, false) => None,
+            }
+        })
     }
 
     fn primary_key_index(&self, table: TableId) -> Option<IndexId> {

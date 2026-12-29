@@ -1842,6 +1842,14 @@ pub(crate) enum SemaError {
     TemporaryTableLogged {
         table: Name,
     },
+    LoggedReferencesUnlogged {
+        table: Name,
+        referenced: Name,
+    },
+    UnloggedReferencedByLogged {
+        table: Name,
+        referencing: Name,
+    },
     IndexOnSystemColumn,
     PreparedStatementNotSelect {
         name: Name,
@@ -3527,7 +3535,11 @@ impl SemaError {
             | SemaError::RecursiveCteTypeMismatch { .. } => DiagnosticKind::TypeMismatch,
             SemaError::OverlappingPartition { .. }
             | SemaError::IdentityColumnWithChildren { .. }
-            | SemaError::TemporaryTableLogged { .. } => DiagnosticKind::InvalidTableDefinition,
+            | SemaError::TemporaryTableLogged { .. }
+            | SemaError::LoggedReferencesUnlogged { .. }
+            | SemaError::UnloggedReferencedByLogged { .. } => {
+                DiagnosticKind::InvalidTableDefinition
+            }
             SemaError::BoundAfterInfinite { .. } => DiagnosticKind::TypeMismatch,
             SemaError::AlterColumnTypeWithoutUsing { .. }
             | SemaError::CannotCast { .. }
@@ -6970,6 +6982,18 @@ impl fmt::Display for ErrorMessage<'_> {
                 f,
                 "cannot change the logged status of temporary table `{}`",
                 n(table)
+            ),
+            SemaError::LoggedReferencesUnlogged { table, referenced } => write!(
+                f,
+                "cannot change table `{}` to logged because it references unlogged table `{}`",
+                n(table),
+                n(referenced)
+            ),
+            SemaError::UnloggedReferencedByLogged { table, referencing } => write!(
+                f,
+                "cannot change table `{}` to unlogged because logged table `{}` references it",
+                n(table),
+                n(referencing)
             ),
             SemaError::IdentityColumnWithChildren { table } => write!(
                 f,

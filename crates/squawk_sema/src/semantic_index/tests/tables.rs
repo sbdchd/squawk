@@ -2696,3 +2696,33 @@ alter table t alter column f set storage extended;
        ╰ help: only `plain` storage is supported for this type
     ");
 }
+
+#[test]
+fn set_logged_with_foreign_keys_across_persistence() {
+    assert_snapshot!(check("
+create unlogged table u1 (a int primary key);
+create unlogged table t1 (a int references u1);
+alter table t1 set logged;
+
+create table l2 (a int primary key);
+create table t2 (a int references l2);
+alter table l2 set unlogged;
+
+create unlogged table t3 (a int primary key, b int references t3);
+alter table t3 set logged;
+
+create unlogged table u4 (a int primary key);
+create unlogged table t4 (a int references u4);
+alter table u4 set logged;
+alter table t4 set logged;
+"), @"
+    error: cannot change table `t1` to logged because it references unlogged table `u1`
+      ╭▸ 
+    4 │ alter table t1 set logged;
+      ╰╴               ━━━━━━━━━━
+    error: cannot change table `l2` to unlogged because logged table `t2` references it
+      ╭▸ 
+    8 │ alter table l2 set unlogged;
+      ╰╴               ━━━━━━━━━━━━
+    ");
+}
