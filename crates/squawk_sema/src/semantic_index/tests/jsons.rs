@@ -3,6 +3,24 @@ use insta::assert_snapshot;
 use super::check;
 
 #[test]
+fn json_returning_pseudo_type() {
+    assert_snapshot!(check("
+select json_value('{}'::jsonb, '$' returning anyelement);
+select json_query('{}'::jsonb, '$' returning record);
+select json_value('{}'::jsonb, '$' returning int);
+"), @"
+    error: SQL/JSON functions cannot return pseudo-type `anyelement`
+      ╭▸ 
+    2 │ select json_value('{}'::jsonb, '$' returning anyelement);
+      ╰╴                                             ━━━━━━━━━━
+    error: SQL/JSON functions cannot return pseudo-type `record`
+      ╭▸ 
+    3 │ select json_query('{}'::jsonb, '$' returning record);
+      ╰╴                                             ━━━━━━
+    ");
+}
+
+#[test]
 fn json_table_format_json_type() {
     assert_snapshot!(check("
 select * from json_table('{}', '$' columns (a int format json path '$'));

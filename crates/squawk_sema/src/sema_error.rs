@@ -1807,6 +1807,9 @@ pub(crate) enum SemaError {
     SequenceType,
     SequenceNameOption,
     NullRangeBound,
+    JsonReturningPseudo {
+        ty: TyName,
+    },
     JsonTableFormatType {
         ty: TyName,
     },
@@ -4292,6 +4295,7 @@ impl SemaError {
             SemaError::SequenceType => DiagnosticKind::TypeMismatch,
             SemaError::SequenceNameOption => DiagnosticKind::InvalidArgument,
             SemaError::NullRangeBound => DiagnosticKind::InvalidArgument,
+            SemaError::JsonReturningPseudo { .. } => DiagnosticKind::TypeMismatch,
             SemaError::JsonTableFormatType { .. } => DiagnosticKind::TypeMismatch,
             SemaError::JsonInputType { .. } => DiagnosticKind::TypeMismatch,
             SemaError::JsonDefaultExpression(_) => DiagnosticKind::InvalidArgument,
@@ -8968,6 +8972,11 @@ impl fmt::Display for ErrorMessage<'_> {
                 f.write_str("`sequence name` is only allowed in identity column options")
             }
             SemaError::NullRangeBound => f.write_str("cannot specify `null` in a range bound"),
+            SemaError::JsonReturningPseudo { ty } => write!(
+                f,
+                "SQL/JSON functions cannot return pseudo-type `{}`",
+                self.ty(ty)
+            ),
             SemaError::JsonTableFormatType { ty } => write!(
                 f,
                 "cannot use `format json` with column type `{}`",

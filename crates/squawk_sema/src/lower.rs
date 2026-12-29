@@ -43735,6 +43735,13 @@ impl Lowerer {
                     self.push_error(setof.syntax(), SemaError::JsonReturningSetof);
                 }
                 let ty = self.lower_type(&ty_node)?;
+                if self.types().is_pseudo(ty) {
+                    let error = SemaError::JsonReturningPseudo {
+                        ty: self.index.ty_name(ty),
+                    };
+                    self.push_error(ty_node.syntax(), error);
+                    return None;
+                }
                 if let Some(format) = returning.json_format_clause() {
                     self.check_json_output_format(&format, ty);
                 }
