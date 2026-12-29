@@ -3,6 +3,26 @@ use insta::assert_snapshot;
 use super::check;
 
 #[test]
+fn only_foreign_key_on_partitioned() {
+    assert_snapshot!(check("
+create table x (a int primary key);
+create table p (a int) partition by list (a);
+alter table only p add foreign key (a) references x;
+alter table p add foreign key (a) references x;
+
+create table t (a int);
+alter table only t add foreign key (a) references x;
+"), @"
+    error: cannot add a foreign key to only partitioned table `p`
+      ╭▸ 
+    4 │ alter table only p add foreign key (a) references x;
+      │                        ━━━━━━━━━━━━━━━━━━━━━━━━━━━━
+      │
+      ╰ help: remove `only`
+    ");
+}
+
+#[test]
 fn drop_column_only_partitioned() {
     assert_snapshot!(check("
 create table p (

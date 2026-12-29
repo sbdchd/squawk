@@ -29769,6 +29769,22 @@ impl Lowerer {
             if let ast::AlterTableAction::AddConstraint(add_constraint) = &action
                 && let Some(constraint) = add_constraint.constraint()
             {
+                if !recurse
+                    && let Some(table) = table
+                    && self.index.tables[table].partitioned
+                    && matches!(
+                        constraint,
+                        ast::Constraint::ForeignKeyConstraint(_)
+                            | ast::Constraint::ReferencesConstraint(_)
+                    )
+                {
+                    self.push_error(
+                        constraint.syntax(),
+                        SemaError::OnlyForeignKeyOnPartitioned {
+                            table: self.index.tables[table].name,
+                        },
+                    );
+                }
                 self.with_table_scope(QueryKind::Constraint, table, node, |this| {
                     this.lower_constraint(table, None, &constraint, ConstraintContext::AlterTable);
                 });

@@ -1750,6 +1750,9 @@ pub(crate) enum SemaError {
     SequenceType,
     SequenceNameOption,
     NullRangeBound,
+    OnlyForeignKeyOnPartitioned {
+        table: Name,
+    },
     DropColumnOnlyPartitioned {
         table: Name,
     },
@@ -4091,7 +4094,10 @@ impl SemaError {
             SemaError::NotPartitioned { .. } => DiagnosticKind::WrongRelationKind,
             SemaError::HashDefaultPartition => DiagnosticKind::InvalidTableDefinition,
             SemaError::AddColumnToPartition { .. }
-            | SemaError::DropColumnOnlyPartitioned { .. } => DiagnosticKind::InvalidTableDefinition,
+            | SemaError::DropColumnOnlyPartitioned { .. }
+            | SemaError::OnlyForeignKeyOnPartitioned { .. } => {
+                DiagnosticKind::InvalidTableDefinition
+            }
             SemaError::PartitionMissingColumn { .. } | SemaError::PartitionExtraColumn { .. } => {
                 DiagnosticKind::InvalidTableDefinition
             }
@@ -4803,7 +4809,8 @@ impl SemaError {
             SemaError::ListPartitionMultipleColumns => {
                 Some("use `range` or `hash` partitioning for multiple columns")
             }
-            SemaError::DropColumnOnlyPartitioned { .. } => Some("remove `only`"),
+            SemaError::DropColumnOnlyPartitioned { .. }
+            | SemaError::OnlyForeignKeyOnPartitioned { .. } => Some("remove `only`"),
             SemaError::AddColumnToPartition { .. } => {
                 Some("add the column to the partitioned table instead")
             }
@@ -8700,6 +8707,11 @@ impl fmt::Display for ErrorMessage<'_> {
                 n(partition),
                 self.column_ty(found),
                 self.column_ty(expected)
+            ),
+            SemaError::OnlyForeignKeyOnPartitioned { table } => write!(
+                f,
+                "cannot add a foreign key to only partitioned table `{}`",
+                n(table)
             ),
             SemaError::DropColumnOnlyPartitioned { table } => write!(
                 f,
