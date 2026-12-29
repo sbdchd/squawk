@@ -3,6 +3,28 @@ use insta::assert_snapshot;
 use super::check;
 
 #[test]
+fn foreign_table_row_security() {
+    assert_snapshot!(check("
+create foreign data wrapper w;
+create server srv foreign data wrapper w;
+create foreign table ft (a int) server srv;
+alter table ft enable row level security;
+alter foreign table ft force row level security;
+create table t (a int);
+alter table t enable row level security;
+"), @"
+    error: cannot change row-level security of foreign table `ft`
+      ╭▸ 
+    5 │ alter table ft enable row level security;
+      ╰╴               ━━━━━━━━━━━━━━━━━━━━━━━━━
+    error: cannot change row-level security of foreign table `ft`
+      ╭▸ 
+    6 │ alter foreign table ft force row level security;
+      ╰╴                       ━━━━━━━━━━━━━━━━━━━━━━━━
+    ");
+}
+
+#[test]
 fn foreign_table() {
     assert_snapshot!(check("
 create function h() returns fdw_handler

@@ -30614,8 +30614,18 @@ impl Lowerer {
                 | ast::AlterTableAction::DisableRls(_)
                 | ast::AlterTableAction::EnableRls(_)
                 | ast::AlterTableAction::ForceRls(_)
-                | ast::AlterTableAction::NoForceRls(_)
-                | ast::AlterTableAction::OptionItemList(_)
+                | ast::AlterTableAction::NoForceRls(_) => {
+                    if let Some(table) = table
+                        && self.index.tables[table].kind == TableKind::ForeignTable
+                    {
+                        let error = SemaError::ForeignTableRowSecurity {
+                            table: self.index.tables[table].name,
+                        };
+                        self.push_error(action.syntax(), error);
+                    }
+                    continue;
+                }
+                ast::AlterTableAction::OptionItemList(_)
                 | ast::AlterTableAction::SetOptions(_)
                 | ast::AlterTableAction::SetWithoutOids(_) => continue,
                 ast::AlterTableAction::ResetOptions(reset) => {
