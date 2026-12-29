@@ -15528,6 +15528,14 @@ impl Lowerer {
         drop_behavior: Option<&ast::DropBehavior>,
     ) {
         for (path, function) in targets {
+            if self.index.functions[*function].ptr.file_id == FileId::Builtins.into() {
+                let error = SemaError::BuiltinObjectDrop {
+                    object: ObjectKind::Function,
+                    name: self.index.functions[*function].name,
+                };
+                self.push_error(path.syntax(), error);
+                continue;
+            }
             self.drop_routine(path, *function, drop_behavior);
         }
     }

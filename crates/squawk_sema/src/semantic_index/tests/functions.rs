@@ -3,6 +3,27 @@ use insta::assert_snapshot;
 use super::check;
 
 #[test]
+fn drop_builtin_function() {
+    assert_snapshot!(check("
+drop function pg_catalog.now();
+drop function lower(text);
+create function f() returns int
+  language sql
+  as 'select 1';
+drop function f();
+"), @"
+    error: cannot drop built-in function `now`
+      ╭▸ 
+    2 │ drop function pg_catalog.now();
+      ╰╴              ━━━━━━━━━━━━━━
+    error: cannot drop built-in function `lower`
+      ╭▸ 
+    3 │ drop function lower(text);
+      ╰╴              ━━━━━
+    ");
+}
+
+#[test]
 fn substring_overlay_literals() {
     assert_snapshot!(check("
 select substring('abc' from 'x' for 2);
