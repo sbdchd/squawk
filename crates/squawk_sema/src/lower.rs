@@ -37471,6 +37471,29 @@ impl Lowerer {
             }
             return;
         }
+        let float_multiply = match self.builtin_function_name(function) {
+            Some("float4mul") => Some(FloatType::Float4),
+            Some("float8mul" | "float48mul" | "float84mul") => Some(FloatType::Float8),
+            Some(_) | None => None,
+        };
+        if let Some(ty) = float_multiply {
+            if let Some(lhs) = bin.lhs()
+                && let Some(left) = self.constant_float_operand(&lhs)
+                && let Some(rhs) = bin.rhs()
+                && let Some(right) = self.constant_float_operand(&rhs)
+            {
+                let result = left * right;
+                #[allow(clippy::cast_possible_truncation)]
+                let result = match ty {
+                    FloatType::Float4 => f64::from(result as f32),
+                    FloatType::Float8 => result,
+                };
+                if result.is_infinite() && left.is_finite() && right.is_finite() {
+                    self.push_error(bin.syntax(), SemaError::FloatArithmeticOverflow);
+                }
+            }
+            return;
+        }
         if matches!(
             self.builtin_function_name(function),
             Some("float4div" | "float8div" | "float48div" | "float84div")

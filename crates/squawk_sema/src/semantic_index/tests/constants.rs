@@ -3,6 +3,29 @@ use insta::assert_snapshot;
 use super::check;
 
 #[test]
+fn float_multiplication_overflow() {
+    assert_snapshot!(check("
+select 1e308::float8 * 10;
+select 3e38::float4 * 10::float4;
+
+select 1e307::float8 * 10;
+select 3e38::float4 * 10::float8;
+select 'Infinity'::float8 * 10;
+select 'NaN'::float8 * 10;
+select null::float8 * 10;
+"), @"
+    error: floating-point overflow
+      ╭▸ 
+    2 │ select 1e308::float8 * 10;
+      ╰╴       ━━━━━━━━━━━━━━━━━━
+    error: floating-point overflow
+      ╭▸ 
+    3 │ select 3e38::float4 * 10::float4;
+      ╰╴       ━━━━━━━━━━━━━━━━━━━━━━━━━
+    ");
+}
+
+#[test]
 fn integer_gcd_overflow() {
     assert_snapshot!(check("
 select gcd(-2147483648, 0);
