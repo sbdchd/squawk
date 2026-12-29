@@ -3,6 +3,25 @@ use insta::assert_snapshot;
 use super::check;
 
 #[test]
+fn add_column_to_partition() {
+    assert_snapshot!(check("
+create table p (a int) partition by list (a);
+create table p1
+  partition of p
+  for values in (1);
+alter table p1 add column b int;
+alter table p add column c int;
+"), @"
+    error: cannot add a column to partition `p1`
+      ╭▸ 
+    6 │ alter table p1 add column b int;
+      │                ━━━━━━━━━━━━━━━━
+      │
+      ╰ help: add the column to the partitioned table instead
+    ");
+}
+
+#[test]
 fn mutable_partition_key() {
     assert_snapshot!(check("
 create table t (a int) partition by list ((random()));

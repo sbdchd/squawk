@@ -29730,6 +29730,18 @@ impl Lowerer {
                 {
                     continue;
                 }
+                if let Some(table) = table
+                    && self
+                        .inheritances
+                        .partition_parent(table, |parent| self.is_live_child(parent))
+                        .is_some()
+                {
+                    let error = SemaError::AddColumnToPartition {
+                        table: self.index.tables[table].name,
+                    };
+                    self.push_error(add_column.syntax(), error);
+                    continue;
+                }
                 if recurse && let Some(table) = table {
                     self.check_identity_with_children(table, &add_column);
                 }

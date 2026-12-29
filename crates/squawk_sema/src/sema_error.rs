@@ -1750,6 +1750,9 @@ pub(crate) enum SemaError {
     SequenceType,
     SequenceNameOption,
     NullRangeBound,
+    AddColumnToPartition {
+        table: Name,
+    },
     HashDefaultPartition,
     PartitionMissingColumn {
         partition: Name,
@@ -4084,6 +4087,7 @@ impl SemaError {
             SemaError::NullRangeBound => DiagnosticKind::InvalidArgument,
             SemaError::NotPartitioned { .. } => DiagnosticKind::WrongRelationKind,
             SemaError::HashDefaultPartition => DiagnosticKind::InvalidTableDefinition,
+            SemaError::AddColumnToPartition { .. } => DiagnosticKind::InvalidTableDefinition,
             SemaError::PartitionMissingColumn { .. } | SemaError::PartitionExtraColumn { .. } => {
                 DiagnosticKind::InvalidTableDefinition
             }
@@ -4794,6 +4798,9 @@ impl SemaError {
             }
             SemaError::ListPartitionMultipleColumns => {
                 Some("use `range` or `hash` partitioning for multiple columns")
+            }
+            SemaError::AddColumnToPartition { .. } => {
+                Some("add the column to the partitioned table instead")
             }
             SemaError::HashModulusNotFactor { .. } => {
                 Some("each modulus must be a factor of the next larger modulus")
@@ -8689,6 +8696,9 @@ impl fmt::Display for ErrorMessage<'_> {
                 self.column_ty(found),
                 self.column_ty(expected)
             ),
+            SemaError::AddColumnToPartition { table } => {
+                write!(f, "cannot add a column to partition `{}`", n(table))
+            }
             SemaError::HashDefaultPartition => {
                 f.write_str("a hash-partitioned table cannot have a default partition")
             }
