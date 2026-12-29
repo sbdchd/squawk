@@ -2042,6 +2042,9 @@ pub(crate) enum SemaError {
         statement: WriteStatement,
         volatility: ReadOnlyVolatility,
     },
+    SqlFunctionReturnType {
+        ty: TyName,
+    },
     UndeterminedPolymorphicResult {
         ty: TyName,
     },
@@ -3962,7 +3965,9 @@ impl SemaError {
             SemaError::IncludedColumnOption { .. } => DiagnosticKind::FeatureNotSupported,
             SemaError::ParamAfterDefault { .. } => DiagnosticKind::InvalidFunctionDefinition,
             SemaError::OutParamDefault => DiagnosticKind::InvalidFunctionDefinition,
-            SemaError::DirectTriggerCall => DiagnosticKind::FeatureNotSupported,
+            SemaError::SqlFunctionReturnType { .. } | SemaError::DirectTriggerCall => {
+                DiagnosticKind::FeatureNotSupported
+            }
             SemaError::MissingRoutineBody
             | SemaError::MultipleRoutineBodyStrings { .. }
             | SemaError::UnknownInternalFunction { .. }
@@ -7145,6 +7150,9 @@ impl fmt::Display for ErrorMessage<'_> {
                 self.ty(found),
                 self.ty(expected)
             ),
+            SemaError::SqlFunctionReturnType { ty } => {
+                write!(f, "functions cannot return type `{}`", self.ty(ty))
+            }
             SemaError::UndeterminedPolymorphicResult { ty } => write!(
                 f,
                 "result type `{}` cannot be determined from the input parameters",

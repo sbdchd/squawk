@@ -20913,6 +20913,7 @@ impl Lowerer {
                 .is_some_and(|options| is_language(&options, "sql"))
         {
             self.report_sql_function_shell_types(id, ret_ty.as_ref());
+            self.check_sql_function_types(id, &path);
         }
         if create_function.ret_type().is_none()
             && self.index.functions[id].params.iter().all(|param| {
@@ -20952,6 +20953,19 @@ impl Lowerer {
             create_function.body(),
             create_function.sql_body(),
         );
+    }
+
+    fn check_sql_function_types(&mut self, id: FunctionId, path: &ast::Path) {
+        if let Some(ret) = self.index.functions[id].ret
+            && Some(ret) == self.builtin_ty(BuiltinTy::Trigger)
+        {
+            self.push_error(
+                path.syntax(),
+                SemaError::SqlFunctionReturnType {
+                    ty: self.index.ty_name(ret),
+                },
+            );
+        }
     }
 
     fn check_polymorphic_result(&mut self, id: FunctionId, path: &ast::Path) {

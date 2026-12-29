@@ -3,6 +3,31 @@ use insta::assert_snapshot;
 use super::check;
 
 #[test]
+fn sql_trigger_result() {
+    assert_snapshot!(check("
+create function f() returns trigger
+  language sql
+  as 'select null';
+create function inline_trigger() returns trigger
+  language sql
+  return null;
+
+create function ok() returns trigger
+  language plpgsql
+  as 'begin return new; end';
+"), @"
+    error: functions cannot return type `trigger`
+      ╭▸ 
+    2 │ create function f() returns trigger
+      ╰╴                ━
+    error: functions cannot return type `trigger`
+      ╭▸ 
+    5 │ create function inline_trigger() returns trigger
+      ╰╴                ━━━━━━━━━━━━━━
+    ");
+}
+
+#[test]
 fn polymorphic_result_parameters() {
     assert_snapshot!(check("
 create function f1() returns anyelement
