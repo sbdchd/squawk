@@ -3,6 +3,21 @@ use insta::assert_snapshot;
 use super::check;
 
 #[test]
+fn range_subtype_btree() {
+    assert_snapshot!(check("
+create type r as range (subtype = point);
+create type r2 as range (subtype = int);
+"), @"
+    error: type `point` has no default operator class for access method `btree`
+      ╭▸ 
+    2 │ create type r as range (subtype = point);
+      │                                   ━━━━━
+      │
+      ╰ help: specify an operator class
+    ");
+}
+
+#[test]
 fn multirange_type_name_string() {
     assert_snapshot!(check(r#"
 create type floatrange as range (subtype = float8, multirange_type_name = 'MyMulti');

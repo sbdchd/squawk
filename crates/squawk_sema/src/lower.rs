@@ -18178,6 +18178,8 @@ impl Lowerer {
                 multirange_name = Some(MultirangeName::Default);
                 let mut canonical = None;
                 let mut subtype_diff = None;
+                let mut subtype_node = None;
+                let mut opclass = None;
                 for option in range
                     .attribute_list()
                     .into_iter()
@@ -18190,6 +18192,7 @@ impl Lowerer {
                     let ty = option.attribute_value().and_then(|value| value.func_type());
                     match name.as_ref() {
                         "subtype" => {
+                            subtype_node = ty.as_ref().map(|ty| ty.syntax().clone());
                             subtype = ty.and_then(|ty| self.lower_func_type(&ty));
                         }
                         "multirange_type_name" => {
@@ -18230,11 +18233,11 @@ impl Lowerer {
                                 && let Some(path) = path_type.path_ref()
                             {
                                 let access_method = self.builtin_am(BuiltinAm::Btree);
-                                self.lower_operator_class_ref(
+                                opclass = Some(self.lower_operator_class_ref(
                                     &path,
                                     access_method,
                                     IfMissing::Error,
-                                );
+                                ));
                             }
                         }
                         name => {
@@ -18257,6 +18260,13 @@ impl Lowerer {
                 }
                 if let Some(path) = subtype_diff {
                     self.lower_function_path_ref(&path, Some(&[subtype, subtype]));
+                }
+                if opclass.is_none()
+                    && let Some(ty) = subtype
+                    && let Some(node) = &subtype_node
+                    && let Some(access_method) = self.builtin_am(BuiltinAm::Btree)
+                {
+                    self.check_default_operator_class(access_method, ty, node);
                 }
             }
             Some(ast::CreateTypeKind::BaseType(base_type)) => {
