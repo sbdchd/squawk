@@ -94,14 +94,14 @@ use crate::{
         ConflictAction, ConflictRuleEvent, ConflictTargetKey, ConstraintKindName, CursorOptionName,
         CycleColumn, DefaultChange, DirectArgs, DocumentTest, DomainConstraint,
         DomainConstraintProblem, DropRelation, ErrorArg, ErrorArgs, ErrorCandidate,
-        ErrorCandidates, ErrorParam, ErrorReturnType, ForeignKeyPair, FunctionEstimate,
-        GeneratedKind, IncludedColumnProperty, IndexFeature, IndexOwner, InfiniteBound,
-        JsonBehaviorClause, JsonBehaviorFunction, LenError, LenUnit, LockLocation, LockStrength,
-        LockedSource, LockingConflict, LookupKind, MAX_STATISTICS_COLUMNS, MaterializedViewAction,
-        MismatchSource, MissingOpField, MissingOpType, ModifiedType, NumericOverflow, ObjectKind,
-        OpCallee, OpClause, OpNeed, OpReplacement, OperandName, OrdinalityColumnDefListFix,
-        OutsideSearchPath, PartitionedPublicationOption, PolicyClause, PolicyCommand,
-        PublicationTableClause, PublishedAction, Quantifier, ReadOnlyVolatility,
+        ErrorCandidates, ErrorParam, ErrorReturnType, ExpectedConstraint, ForeignKeyPair,
+        FunctionEstimate, GeneratedKind, IncludedColumnProperty, IndexFeature, IndexOwner,
+        InfiniteBound, JsonBehaviorClause, JsonBehaviorFunction, LenError, LenUnit, LockLocation,
+        LockStrength, LockedSource, LockingConflict, LookupKind, MAX_STATISTICS_COLUMNS,
+        MaterializedViewAction, MismatchSource, MissingOpField, MissingOpType, ModifiedType,
+        NumericOverflow, ObjectKind, OpCallee, OpClause, OpNeed, OpReplacement, OperandName,
+        OrdinalityColumnDefListFix, OutsideSearchPath, PartitionedPublicationOption, PolicyClause,
+        PolicyCommand, PublicationTableClause, PublishedAction, Quantifier, ReadOnlyVolatility,
         RecursiveCteProblem, RelationEvent, RoleOptionName, RoutineAttribute, RowParens, SemaError,
         SequenceBound, SequenceIntType, SetReturningConstruct, SharedObjectType, Similar,
         SimilarColumn, SimilarType, SpecialRoleContext, SystemColumnUsage, TablePersistence,
@@ -27233,6 +27233,7 @@ impl Lowerer {
                             IfMissing::Error,
                         )
                     {
+                        self.check_alter_constraint_kind(constraint, &alter_constraint, &name_ref);
                         self.alter_constraint_triggers(constraint, &alter_constraint);
                     }
                     continue;
@@ -31290,6 +31291,42 @@ impl Lowerer {
                 cascade,
             },
         );
+    }
+
+    fn check_alter_constraint_kind(
+        &mut self,
+        constraint: ConstraintId,
+        alter_constraint: &ast::AlterConstraint,
+        name_ref: &ast::ConstraintNameRef,
+    ) {
+        let Constraint { kind, name, .. } = self.index.constraints[constraint];
+        for option in alter_constraint.constraint_options() {
+            let expected = match option {
+                ast::ConstraintOption::DeferrableConstraintOption(_)
+                | ast::ConstraintOption::NotDeferrableConstraintOption(_)
+                | ast::ConstraintOption::InitiallyImmediateConstraintOption(_)
+                | ast::ConstraintOption::InitiallyDeferredConstraintOption(_) => {
+                    (kind != ConstraintKind::ForeignKey).then_some(ExpectedConstraint::ForeignKey)
+                }
+                ast::ConstraintOption::Inherit(_) | ast::ConstraintOption::NoInherit(_) => {
+                    (!matches!(kind, ConstraintKind::NotNull { .. }))
+                        .then_some(ExpectedConstraint::NotNull)
+                }
+                ast::ConstraintOption::Enforced(_) | ast::ConstraintOption::NotEnforced(_) => {
+                    (!matches!(kind, ConstraintKind::ForeignKey | ConstraintKind::Check))
+                        .then_some(ExpectedConstraint::ForeignKeyOrCheck)
+                }
+                ast::ConstraintOption::NotValid(_) => None,
+            };
+            let Some(expected) = expected else {
+                continue;
+            };
+            self.push_error(
+                name_ref.syntax(),
+                SemaError::AlterConstraintKind { name, expected },
+            );
+            return;
+        }
     }
 
     fn alter_constraint_triggers(

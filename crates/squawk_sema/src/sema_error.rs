@@ -1703,6 +1703,10 @@ pub(crate) enum SemaError {
         referencing: TablePersistence,
         allowed: AllowedPersistence,
     },
+    AlterConstraintKind {
+        name: Name,
+        expected: ExpectedConstraint,
+    },
     UnknownOption {
         name: Name,
     },
@@ -3670,6 +3674,7 @@ impl SemaError {
             SemaError::OperatorMissingFunction { .. } => DiagnosticKind::InvalidFunctionDefinition,
             SemaError::CannotValidateConstraint { .. } => DiagnosticKind::WrongRelationKind,
             SemaError::ForeignKeyPersistence { .. } => DiagnosticKind::InvalidForeignKey,
+            SemaError::AlterConstraintKind { .. } => DiagnosticKind::WrongRelationKind,
             SemaError::UnknownOption { .. } => DiagnosticKind::InvalidArgument,
             SemaError::ConflictingNullability { .. } => DiagnosticKind::ConflictingNullability,
         }
@@ -7903,6 +7908,9 @@ impl fmt::Display for ErrorMessage<'_> {
                 f,
                 "constraints on {referencing} tables may reference only {allowed} tables"
             ),
+            SemaError::AlterConstraintKind { name, expected } => {
+                write!(f, "constraint `{}` is not {expected}", n(name))
+            }
             SemaError::UnknownOption { name } => write!(f, "unknown option `{}`", n(name)),
             SemaError::ConflictingNullability { column, table } => write!(
                 f,
@@ -8612,6 +8620,23 @@ impl fmt::Display for AllowedPersistence {
             AllowedPersistence::Permanent => "permanent",
             AllowedPersistence::PermanentOrUnlogged => "permanent or unlogged",
             AllowedPersistence::Temporary => "temporary",
+        })
+    }
+}
+
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub(crate) enum ExpectedConstraint {
+    ForeignKey,
+    NotNull,
+    ForeignKeyOrCheck,
+}
+
+impl fmt::Display for ExpectedConstraint {
+    fn fmt(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {
+        f.write_str(match self {
+            ExpectedConstraint::ForeignKey => "a foreign key constraint",
+            ExpectedConstraint::NotNull => "a not-null constraint",
+            ExpectedConstraint::ForeignKeyOrCheck => "a foreign key or check constraint",
         })
     }
 }

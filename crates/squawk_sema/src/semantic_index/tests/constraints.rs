@@ -1867,3 +1867,20 @@ create temp table c6 (a int references p);
        ╰╴                                           ━━
     ");
 }
+
+#[test]
+fn alter_constraint_kind() {
+    assert_snapshot!(check("
+create table p (a int primary key);
+create table t (a int references p, constraint c check (a > 0));
+alter table t alter constraint c deferrable;
+
+alter table t alter constraint t_a_fkey deferrable initially deferred;
+alter table t alter constraint c not enforced;
+"), @"
+    error: constraint `c` is not a foreign key constraint
+      ╭▸ 
+    4 │ alter table t alter constraint c deferrable;
+      ╰╴                               ━
+    ");
+}
