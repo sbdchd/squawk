@@ -46293,6 +46293,8 @@ impl Lowerer {
                     problem,
                 };
                 self.push_error(expr.syntax(), error);
+            } else if self.builtin_function_name(function) == Some("factorial") && value > 32177.0 {
+                self.push_error(expr.syntax(), SemaError::NumericArithmeticOverflow);
             } else if self.builtin_function_name(function) == Some("exp")
                 && self.index.functions[function].ret == self.builtin_ty(BuiltinTy::Float8)
                 && value.is_finite()

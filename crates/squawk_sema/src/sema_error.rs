@@ -2329,6 +2329,7 @@ pub(crate) enum SemaError {
         problem: ConstantArgumentProblem,
     },
     FloatArithmeticOverflow,
+    NumericArithmeticOverflow,
     FloatArithmeticUnderflow,
     IntegerArithmeticOutOfRange {
         ty: IntType,
@@ -4698,6 +4699,7 @@ impl SemaError {
             | SemaError::PowerDomain { .. }
             | SemaError::ConstantFunctionArgument { .. } => DiagnosticKind::InvalidArgument,
             SemaError::FloatArithmeticOverflow
+            | SemaError::NumericArithmeticOverflow
             | SemaError::FloatArithmeticUnderflow
             | SemaError::IntegerArithmeticOutOfRange { .. } => DiagnosticKind::ValueOutOfRange,
             SemaError::CannotValidateConstraint { .. } => DiagnosticKind::WrongRelationKind,
@@ -10184,6 +10186,7 @@ impl fmt::Display for ErrorMessage<'_> {
             SemaError::PowerDomain { problem } => write!(f, "invalid power expression: {problem}"),
             SemaError::ConstantFunctionArgument { function, problem } => write!(f, "invalid arguments to `{}`: {problem}", n(function)),
             SemaError::FloatArithmeticOverflow => f.write_str("floating-point overflow"),
+            SemaError::NumericArithmeticOverflow => f.write_str("numeric arithmetic result is out of range"),
             SemaError::FloatArithmeticUnderflow => f.write_str("floating-point underflow"),
             SemaError::IntegerArithmeticOutOfRange { ty } => write!(f, "`{ty}` arithmetic result is out of range"),
             SemaError::CannotValidateConstraint { name } => {

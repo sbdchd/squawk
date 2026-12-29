@@ -3,6 +3,27 @@ use insta::assert_snapshot;
 use super::check;
 
 #[test]
+fn factorial_overflow() {
+    assert_snapshot!(check("
+select factorial(100000);
+select factorial(32178);
+
+select factorial(32177);
+select factorial(20);
+select factorial(null::int8);
+"), @"
+    error: numeric arithmetic result is out of range
+      ╭▸ 
+    2 │ select factorial(100000);
+      ╰╴                 ━━━━━━
+    error: numeric arithmetic result is out of range
+      ╭▸ 
+    3 │ select factorial(32178);
+      ╰╴                 ━━━━━
+    ");
+}
+
+#[test]
 fn negative_factorial() {
     assert_snapshot!(check("
 select factorial(-1);
