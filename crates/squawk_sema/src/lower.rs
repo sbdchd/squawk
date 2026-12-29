@@ -99,23 +99,24 @@ use crate::{
         DropRelation, EqualityConstruct, ErrorArg, ErrorArgs, ErrorCandidate, ErrorCandidates,
         ErrorParam, ErrorReturnType, ExpectedConstraint, ForeignKeyPair, FunctionEstimate,
         GeneratedKind, IdentityChange, IdentityConflict, IncludedColumnProperty, IndexFeature,
-        IndexOwner, InfiniteBound, JoinSide, JsonBehaviorClause, JsonBehaviorFunction, LenError,
-        LenUnit, LockLocation, LockStrength, LockedSource, LockingConflict, LookupKind,
-        MAX_STATISTICS_COLUMNS, MaterializedViewAction, MismatchSource, MissingOpField,
-        MissingOpType, ModifiedType, MutableCallee, MutableVolatility, NullSource, NumericOverflow,
-        ObjectKind, OpCallee, OpClause, OpNeed, OpReplacement, OperandName,
-        OrdinalityColumnDefListFix, OutsideSearchPath, PartitionedPublicationOption, PolicyClause,
-        PolicyCommand, PublicationTableClause, PublishedAction, Quantifier, RangeBoundClause,
-        ReadOnlyVolatility, RecursiveCteProblem, RelationEvent, RoleOptionName, RoutineAttribute,
-        RowParens, SelectRuleShape, SemaError, SequenceBound, SetReturningConstruct,
-        SharedObjectType, Similar, SimilarColumn, SimilarType, SpecialRoleContext,
-        SystemColumnUsage, TablePersistence, ToastedStorage, TransactionBlockStatement,
-        TransactionModeAfterQuery, TransactionParameter, TransactionStatement, TransitionRelation,
-        TriggerDefinitionProblem, TriggerFunctionKind, TriggerRelationReason, TruncateCascade,
-        TsvectorTriggerColumn, TyName, TypeDependentFailure, TypeDependentName, TypeModifierPart,
-        TypeUserName, TypedTableChange, UnchangeableRelation, UniqueKind, UnsuitableIndexReason,
-        UnsupportedRuleKind, UserMappingState, ViewColumnRename, ViewKind, ViewNotUpdatable,
-        WindowClause, WriteStatement,
+        IndexOwner, InfiniteBound, JoinSide, JsonBehaviorClause, JsonBehaviorFunction,
+        JsonDefaultProblem, LenError, LenUnit, LockLocation, LockStrength, LockedSource,
+        LockingConflict, LookupKind, MAX_STATISTICS_COLUMNS, MaterializedViewAction,
+        MismatchSource, MissingOpField, MissingOpType, ModifiedType, MutableCallee,
+        MutableVolatility, NullSource, NumericOverflow, ObjectKind, OpCallee, OpClause, OpNeed,
+        OpReplacement, OperandName, OrdinalityColumnDefListFix, OutsideSearchPath,
+        PartitionedPublicationOption, PolicyClause, PolicyCommand, PublicationTableClause,
+        PublishedAction, Quantifier, RangeBoundClause, ReadOnlyVolatility, RecursiveCteProblem,
+        RelationEvent, RoleOptionName, RoutineAttribute, RowParens, SelectRuleShape, SemaError,
+        SequenceBound, SetReturningConstruct, SharedObjectType, Similar, SimilarColumn,
+        SimilarType, SpecialRoleContext, SystemColumnUsage, TablePersistence, ToastedStorage,
+        TransactionBlockStatement, TransactionModeAfterQuery, TransactionParameter,
+        TransactionStatement, TransitionRelation, TriggerDefinitionProblem, TriggerFunctionKind,
+        TriggerRelationReason, TruncateCascade, TsvectorTriggerColumn, TyName,
+        TypeDependentFailure, TypeDependentName, TypeModifierPart, TypeUserName, TypedTableChange,
+        UnchangeableRelation, UniqueKind, UnsuitableIndexReason, UnsupportedRuleKind,
+        UserMappingState, ViewColumnRename, ViewKind, ViewNotUpdatable, WindowClause,
+        WriteStatement,
     },
     semantic_index::{ColumnsVersion, IndexData, NameVersion, ObjectName, ObjectNameVersion},
 };
@@ -43950,6 +43951,46 @@ impl Lowerer {
         }
     }
 
+    fn json_default_expr_error(
+        &self,
+        expr: &ast::Expr,
+        refs: RefId,
+        calls: CallsCheckpoint,
+    ) -> Option<SemaError> {
+        let unparen = expr.unparen();
+        let mut column_ref = false;
+        let mut aggregate = false;
+        for id in self.index.references.range_from(refs) {
+            let resolution = self.index.references[id].resolution;
+            column_ref |= matches!(
+                resolution,
+                Resolution::Column { .. } | Resolution::Source(_)
+            );
+            if let Resolution::Function(function) = resolution {
+                aggregate |= self.index.functions[function].kind == FunctionKind::Aggregate;
+            }
+        }
+        let bare_column =
+            matches!(unparen, ast::Expr::NameRef(_) | ast::Expr::FieldExpr(_)) && column_ref;
+        let aggregate_call = matches!(unparen, ast::Expr::CallExpr(_)) && aggregate;
+        let invalid_kind = unparen.subquery().is_some()
+            || matches!(unparen, ast::Expr::CaseExpr(_))
+            || bare_column
+            || aggregate_call;
+        if invalid_kind {
+            return Some(SemaError::JsonDefaultExpression(JsonDefaultProblem::Kind));
+        }
+        if column_ref {
+            return Some(SemaError::JsonDefaultExpression(
+                JsonDefaultProblem::ColumnReference,
+            ));
+        }
+        if self.contained_set_returning(calls).next().is_some() {
+            return Some(SemaError::JsonDefaultExpression(JsonDefaultProblem::Set));
+        }
+        None
+    }
+
     fn lower_json_behavior(&mut self, behavior: Option<ast::JsonBehavior>, target: Option<Ty>) {
         let Some(ast::JsonBehavior::JsonBehaviorDefault(default)) = behavior else {
             return;
@@ -43957,7 +43998,13 @@ impl Lowerer {
         let Some(expr) = default.expr() else {
             return;
         };
+        let refs = self.index.references.next_idx();
+        let calls = self.calls.checkpoint();
         let ty = self.lower_expr(&expr);
+        if let Some(error) = self.json_default_expr_error(&expr, refs, calls) {
+            self.push_error(expr.syntax(), error);
+            return;
+        }
         let Some(target) = target else {
             return;
         };

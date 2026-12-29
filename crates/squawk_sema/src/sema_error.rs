@@ -442,6 +442,13 @@ pub(crate) enum NumericOverflow {
 }
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub(crate) enum JsonDefaultProblem {
+    Kind,
+    ColumnReference,
+    Set,
+}
+
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub(crate) enum TriggerRelationReason {
     NoTriggers,
     InsteadOf,
@@ -1793,6 +1800,7 @@ pub(crate) enum SemaError {
     SequenceType,
     SequenceNameOption,
     NullRangeBound,
+    JsonDefaultExpression(JsonDefaultProblem),
     IsJsonInputType {
         ty: TyName,
     },
@@ -4270,6 +4278,7 @@ impl SemaError {
             SemaError::SequenceType => DiagnosticKind::TypeMismatch,
             SemaError::SequenceNameOption => DiagnosticKind::InvalidArgument,
             SemaError::NullRangeBound => DiagnosticKind::InvalidArgument,
+            SemaError::JsonDefaultExpression(_) => DiagnosticKind::InvalidArgument,
             SemaError::IsJsonInputType { .. } => DiagnosticKind::TypeMismatch,
             SemaError::VectorIndexDimensions { .. } => DiagnosticKind::InvalidArgument,
             SemaError::VectorDimensionsDiffer { .. } => DiagnosticKind::InvalidArgument,
@@ -8936,6 +8945,15 @@ impl fmt::Display for ErrorMessage<'_> {
                 f.write_str("`sequence name` is only allowed in identity column options")
             }
             SemaError::NullRangeBound => f.write_str("cannot specify `null` in a range bound"),
+            SemaError::JsonDefaultExpression(problem) => f.write_str(match problem {
+                JsonDefaultProblem::Kind => {
+                    "`default` must be a constant, a non-aggregate function call, or an operator expression"
+                }
+                JsonDefaultProblem::ColumnReference => {
+                    "`default` expression cannot reference columns"
+                }
+                JsonDefaultProblem::Set => "`default` expression cannot return a set",
+            }),
             SemaError::IsJsonInputType { ty } => {
                 write!(
                     f,

@@ -3,6 +3,60 @@ use insta::assert_snapshot;
 use super::check;
 
 #[test]
+fn json_behavior_default_expression() {
+    assert_snapshot!(check("
+create table t (
+  a int,
+  j jsonb
+);
+select json_value('{}'::jsonb, '$' returning int default (select 1) on empty);
+select json_value(j, '$' returning int default a on empty) from t;
+select json_value(
+  '{}'::jsonb,
+  '$'
+  returning int
+  default generate_series(1, 2) on empty
+);
+select json_value(j, '$' returning int default a + 1 on empty) from t;
+select json_value('{}'::jsonb, '$' returning int default count(*) on empty);
+select json_value(
+  '{}'::jsonb,
+  '$'
+  returning text
+  default case when true then 'a' end on empty
+);
+select
+  json_value('{}'::jsonb, '$' returning int default 1 + 2 on empty),
+  json_value('{}'::jsonb, '$' returning int default (1)::int on empty);
+"), @"
+    error: `default` must be a constant, a non-aggregate function call, or an operator expression
+      ╭▸ 
+    6 │ select json_value('{}'::jsonb, '$' returning int default (select 1) on empty);
+      ╰╴                                                         ━━━━━━━━━━
+    error: `default` must be a constant, a non-aggregate function call, or an operator expression
+      ╭▸ 
+    7 │ select json_value(j, '$' returning int default a on empty) from t;
+      ╰╴                                               ━
+    error: `default` expression cannot return a set
+       ╭▸ 
+    12 │   default generate_series(1, 2) on empty
+       ╰╴          ━━━━━━━━━━━━━━━━━━━━━
+    error: `default` expression cannot reference columns
+       ╭▸ 
+    14 │ select json_value(j, '$' returning int default a + 1 on empty) from t;
+       ╰╴                                               ━━━━━
+    error: `default` must be a constant, a non-aggregate function call, or an operator expression
+       ╭▸ 
+    15 │ select json_value('{}'::jsonb, '$' returning int default count(*) on empty);
+       ╰╴                                                         ━━━━━━━━
+    error: `default` must be a constant, a non-aggregate function call, or an operator expression
+       ╭▸ 
+    20 │   default case when true then 'a' end on empty
+       ╰╴          ━━━━━━━━━━━━━━━━━━━━━━━━━━━
+    ");
+}
+
+#[test]
 fn json_behavior_default_type() {
     assert_snapshot!(check("
 select json_value('{}'::jsonb, '$' returning int default 'x' on empty);
