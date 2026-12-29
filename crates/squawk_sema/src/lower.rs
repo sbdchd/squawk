@@ -25294,7 +25294,14 @@ impl Lowerer {
         list: &ast::JsonTableColumnList,
         seen: &mut SmallVec<[Name; 8]>,
     ) {
+        let mut ordinality = false;
         for column in list.json_table_columns() {
+            if let ast::JsonTableColumn::JsonTableOrdinalityColumn(it) = &column {
+                if ordinality {
+                    self.push_error(it.syntax(), SemaError::MultipleOrdinalityColumns);
+                }
+                ordinality = true;
+            }
             let (node, text) = match &column {
                 ast::JsonTableColumn::JsonTableExistsColumn(it) => {
                     let Some(name) = it.column_name() else {

@@ -619,3 +619,17 @@ select json_array(select 1);
       ╰╴                  ━━━━━━━━━━━━━
     ");
 }
+
+#[test]
+fn json_table_multiple_ordinality() {
+    assert_snapshot!(check("
+select * from json_table('[1]'::jsonb, '$[*]' columns (n for ordinality, m for ordinality));
+
+select * from json_table('[1]'::jsonb, '$[*]' columns (n for ordinality, nested '$' columns (m for ordinality)));
+"), @"
+    error: only one `for ordinality` column is allowed
+      ╭▸ 
+    2 │ select * from json_table('[1]'::jsonb, '$[*]' columns (n for ordinality, m for ordinality));
+      ╰╴                                                                         ━━━━━━━━━━━━━━━━
+    ");
+}

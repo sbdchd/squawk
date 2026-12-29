@@ -1640,6 +1640,7 @@ pub(crate) enum SemaError {
         function: JsonBehaviorFunction,
     },
     JsonQuotesWithWrapper,
+    MultipleOrdinalityColumns,
     UnknownOption {
         name: Name,
     },
@@ -3579,6 +3580,7 @@ impl SemaError {
             SemaError::DuplicateJsonTableName { .. } => DiagnosticKind::DuplicateColumn,
             SemaError::InvalidJsonBehavior { .. } => DiagnosticKind::InvalidArgument,
             SemaError::JsonQuotesWithWrapper => DiagnosticKind::InvalidArgument,
+            SemaError::MultipleOrdinalityColumns => DiagnosticKind::InvalidArgument,
             SemaError::UnknownOption { .. } => DiagnosticKind::InvalidArgument,
             SemaError::ConflictingNullability { .. } => DiagnosticKind::ConflictingNullability,
         }
@@ -7702,6 +7704,9 @@ impl fmt::Display for ErrorMessage<'_> {
             }
             SemaError::JsonQuotesWithWrapper => {
                 f.write_str("`quotes` behavior cannot be specified with `with wrapper`")
+            }
+            SemaError::MultipleOrdinalityColumns => {
+                f.write_str("only one `for ordinality` column is allowed")
             }
             SemaError::UnknownOption { name } => write!(f, "unknown option `{}`", n(name)),
             SemaError::ConflictingNullability { column, table } => write!(
