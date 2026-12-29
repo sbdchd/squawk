@@ -1104,6 +1104,10 @@ pub(crate) enum SemaError {
     NotTypedTable {
         table: Name,
     },
+    MutableGenerationExpression {
+        callee: MutableCallee,
+        volatility: MutableVolatility,
+    },
     DefaultCannotBeCast {
         column: Name,
         ty: TyName,
@@ -2825,6 +2829,27 @@ pub(crate) enum TsvectorTriggerColumn {
 }
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub(crate) enum MutableCallee {
+    Function(Name),
+    Operator(Name),
+}
+
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub(crate) enum MutableVolatility {
+    Stable,
+    Volatile,
+}
+
+impl fmt::Display for MutableVolatility {
+    fn fmt(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {
+        f.write_str(match self {
+            MutableVolatility::Stable => "stable",
+            MutableVolatility::Volatile => "volatile",
+        })
+    }
+}
+
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub(crate) enum ReadOnlyVolatility {
     Immutable,
     Stable,
@@ -3609,6 +3634,7 @@ impl SemaError {
             SemaError::NotTypedTable { .. } => DiagnosticKind::WrongRelationKind,
             SemaError::TypedTableColumnChange { .. } => DiagnosticKind::WrongRelationKind,
             SemaError::DefaultCannotBeCast { .. } => DiagnosticKind::TypeMismatch,
+            SemaError::MutableGenerationExpression { .. } => DiagnosticKind::InvalidTableDefinition,
             SemaError::OfTypeMissingColumn { .. }
             | SemaError::OfTypeExtraColumn { .. }
             | SemaError::OfTypeColumnName { .. }
@@ -4416,6 +4442,9 @@ impl SemaError {
             SemaError::PartitionedDefaultTablespace => Some("remove the `tablespace` clause"),
             SemaError::TemporaryRelationSchema => Some("remove the schema qualifier"),
             SemaError::NoClusteredIndex { .. } => Some("specify an index with `using`"),
+            SemaError::MutableGenerationExpression { .. } => {
+                Some("generation expressions can only call immutable functions")
+            }
             SemaError::DefaultCannotBeCast { .. } => {
                 Some("drop the default first with `alter column ... drop default`")
             }
@@ -7396,6 +7425,22 @@ impl fmt::Display for ErrorMessage<'_> {
                 };
                 write!(f, "`{}` is not {article} {expected}", n(name))
             }
+            SemaError::MutableGenerationExpression {
+                callee: MutableCallee::Function(function),
+                volatility,
+            } => write!(
+                f,
+                "generation expression calls {volatility} function `{}`",
+                n(function)
+            ),
+            SemaError::MutableGenerationExpression {
+                callee: MutableCallee::Operator(operator),
+                volatility,
+            } => write!(
+                f,
+                "generation expression uses {volatility} operator `{}`",
+                n(operator)
+            ),
             SemaError::DefaultCannotBeCast { column, ty } => write!(
                 f,
                 "default of column `{}` cannot be cast automatically to `{}`",

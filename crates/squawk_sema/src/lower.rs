@@ -83,8 +83,8 @@ use crate::{
         Subscript, Subscription, SubscriptionId, Substitution, SystemColumn, Table, TableId,
         TableKind, Tablespace, TablespaceId, TextSearch, TextSearchId, TextSearchKind, Transaction,
         TransactionId, Transform, TransformId, TransformKey, Trigger, TriggerId, TriggerLevel, Ty,
-        Type, TypeCategory, TypeId, TypeKind, TypeModifier, TypeStorage, UserMapping, Window,
-        WindowClauses, WindowId,
+        Type, TypeCategory, TypeId, TypeKind, TypeModifier, TypeStorage, UserMapping, Volatility,
+        Window, WindowClauses, WindowId,
     },
     sema_error::{
         AggregateDefinitionProblem, AllowedPersistence, AlterTableSubcommand, AlteredType,
@@ -99,14 +99,14 @@ use crate::{
         IndexFeature, IndexOwner, InfiniteBound, JsonBehaviorClause, JsonBehaviorFunction,
         LenError, LenUnit, LockLocation, LockStrength, LockedSource, LockingConflict, LookupKind,
         MAX_STATISTICS_COLUMNS, MaterializedViewAction, MismatchSource, MissingOpField,
-        MissingOpType, ModifiedType, NumericOverflow, ObjectKind, OpCallee, OpClause, OpNeed,
-        OpReplacement, OperandName, OrdinalityColumnDefListFix, OutsideSearchPath,
-        PartitionedPublicationOption, PolicyClause, PolicyCommand, PublicationTableClause,
-        PublishedAction, Quantifier, ReadOnlyVolatility, RecursiveCteProblem, RelationEvent,
-        RoleOptionName, RoutineAttribute, RowParens, SemaError, SequenceBound, SequenceIntType,
-        SetReturningConstruct, SharedObjectType, Similar, SimilarColumn, SimilarType,
-        SpecialRoleContext, SystemColumnUsage, TablePersistence, ToastedStorage,
-        TransactionBlockStatement, TransactionModeAfterQuery, TransactionParameter,
+        MissingOpType, ModifiedType, MutableCallee, MutableVolatility, NumericOverflow, ObjectKind,
+        OpCallee, OpClause, OpNeed, OpReplacement, OperandName, OrdinalityColumnDefListFix,
+        OutsideSearchPath, PartitionedPublicationOption, PolicyClause, PolicyCommand,
+        PublicationTableClause, PublishedAction, Quantifier, ReadOnlyVolatility,
+        RecursiveCteProblem, RelationEvent, RoleOptionName, RoutineAttribute, RowParens, SemaError,
+        SequenceBound, SequenceIntType, SetReturningConstruct, SharedObjectType, Similar,
+        SimilarColumn, SimilarType, SpecialRoleContext, SystemColumnUsage, TablePersistence,
+        ToastedStorage, TransactionBlockStatement, TransactionModeAfterQuery, TransactionParameter,
         TransactionStatement, TransitionRelation, TriggerDefinitionProblem, TriggerFunctionKind,
         TruncateCascade, TsvectorTriggerColumn, TyName, TypeDependentFailure, TypeDependentName,
         TypeModifierPart, TypeUserName, TypedTableChange, UniqueKind, UnsuitableIndexReason,
@@ -5619,6 +5619,38 @@ impl Lowerer {
         }
     }
 
+    fn mutable_call(&self, refs: RefId) -> Option<MutableCall> {
+        self.index
+            .references
+            .range_from(refs)
+            .iter()
+            .find_map(|id| {
+                let reference = &self.index.references[id];
+                let (function, callee) = match reference.resolution {
+                    Resolution::Function(function) => (
+                        function,
+                        MutableCallee::Function(self.index.functions[function].name),
+                    ),
+                    Resolution::Operator(operator) => {
+                        let operator = &self.index.operators[operator];
+                        (operator.function?, MutableCallee::Operator(operator.name))
+                    }
+                    _ => return None,
+                };
+                let volatility = self.index.functions[function].volatility;
+                let volatility = match volatility {
+                    Volatility::Immutable => return None,
+                    Volatility::Stable => MutableVolatility::Stable,
+                    Volatility::Volatile => MutableVolatility::Volatile,
+                };
+                Some(MutableCall {
+                    range: reference.range,
+                    callee,
+                    volatility,
+                })
+            })
+    }
+
     fn lower_column_expr(
         &mut self,
         table: Option<TableId>,
@@ -5633,6 +5665,18 @@ impl Lowerer {
         };
         let errors = self.index.errors.checkpoint();
         let ty = self.lower_in_catalog(|this| this.lower_expr_in(context, expr));
+        if let ColumnExprKind::Generated { .. } = kind
+            && !self.index.errors.any_since(errors)
+            && let Some(call) = self.mutable_call(refs)
+        {
+            self.push_error_at(
+                call.range,
+                SemaError::MutableGenerationExpression {
+                    callee: call.callee,
+                    volatility: call.volatility,
+                },
+            );
+        }
         let (Some(table), Some(column)) = (table, column) else {
             return;
         };
@@ -15179,6 +15223,7 @@ impl Lowerer {
             columns,
             native,
             final_modifies_state,
+            volatility,
             ..
         } = self.index.functions[function];
         if self
@@ -15209,6 +15254,7 @@ impl Lowerer {
             columns,
             native,
             final_modifies_state,
+            volatility,
         });
         self.index.set_param_function(params, id);
         if let Some(columns) = columns {
@@ -17764,6 +17810,7 @@ impl Lowerer {
             columns: None,
             native: false,
             final_modifies_state: false,
+            volatility: Volatility::Immutable,
         });
         self.index.set_param_function(params, function);
         self.dependencies
@@ -44624,6 +44671,14 @@ impl Lowerer {
                 .and_then(|create_function| create_function.option_list())
                 .is_some_and(|options| is_native_language(&options)),
             final_modifies_state: false,
+            volatility: ast::CreateFunction::cast(node.clone())
+                .and_then(|create_function| create_function.option_list())
+                .and_then(|options| options.volatility())
+                .map_or(Volatility::Volatile, |volatility| match volatility {
+                    ast::VolatilityFuncOption::Immutable(_) => Volatility::Immutable,
+                    ast::VolatilityFuncOption::Stable(_) => Volatility::Stable,
+                    ast::VolatilityFuncOption::Volatile(_) => Volatility::Volatile,
+                }),
         });
         self.index.set_param_function(params, id);
         if let Some(columns) = columns {
@@ -45663,6 +45718,12 @@ struct BaseTypeOptions {
     delimiter: char,
     storage: TypeStorage,
     typmod_in: TypmodIn,
+}
+
+struct MutableCall {
+    range: IrFileRange,
+    callee: MutableCallee,
+    volatility: MutableVolatility,
 }
 
 #[derive(Clone, Copy)]

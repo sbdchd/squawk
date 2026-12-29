@@ -981,6 +981,14 @@ pub struct Function {
     pub columns: Option<Columns>,
     pub(crate) native: bool,
     pub(crate) final_modifies_state: bool,
+    pub(crate) volatility: Volatility,
+}
+
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub(crate) enum Volatility {
+    Immutable,
+    Stable,
+    Volatile,
 }
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]

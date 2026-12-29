@@ -2900,3 +2900,43 @@ alter table v alter column a type text;
       ╰ help: drop the default first with `alter column ... drop default`
     ");
 }
+
+#[test]
+fn mutable_generation_expression() {
+    assert_snapshot!(check("
+create table t1 (a float8 generated always as (random()) stored);
+create table t2 (a timestamptz generated always as (now()) stored);
+create table t3 (a text, b text generated always as (lower(a)) stored);
+create table t4 (a timestamptz, b timestamptz generated always as (a + interval '1 day') stored);
+
+create function f(int) returns int language sql as 'select $1';
+create function g(int) returns int language sql immutable as 'select $1';
+create table t5 (a int, b int generated always as (f(a)) stored);
+create table t6 (a int, b int generated always as (g(a)) stored);
+"), @"
+    error: generation expression calls volatile function `random`
+      ╭▸ 
+    2 │ create table t1 (a float8 generated always as (random()) stored);
+      │                                                ━━━━━━
+      │
+      ╰ help: generation expressions can only call immutable functions
+    error: generation expression calls stable function `now`
+      ╭▸ 
+    3 │ create table t2 (a timestamptz generated always as (now()) stored);
+      │                                                     ━━━
+      │
+      ╰ help: generation expressions can only call immutable functions
+    error: generation expression uses stable operator `+`
+      ╭▸ 
+    5 │ create table t4 (a timestamptz, b timestamptz generated always as (a + interval '1 day') stored);
+      │                                                                      ━
+      │
+      ╰ help: generation expressions can only call immutable functions
+    error: generation expression calls volatile function `f`
+      ╭▸ 
+    9 │ create table t5 (a int, b int generated always as (f(a)) stored);
+      │                                                    ━
+      │
+      ╰ help: generation expressions can only call immutable functions
+    ");
+}
