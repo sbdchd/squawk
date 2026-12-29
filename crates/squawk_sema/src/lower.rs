@@ -88,26 +88,27 @@ use crate::{
     },
     sema_error::{
         AlterTableSubcommand, AlteredType, AmbiguousCandidates, ArgKeyword, ArgLabel,
-        AssignmentCast, AssignmentKind, CandidateReason, CascadeEdit, CollationName, ColumnClauseKind,
-        ColumnDefListReason, ColumnDependent, ColumnDependentKind, ColumnListKind, ColumnTypeName,
-        Comparison, CompoundOp, ConflictAction, ConflictRuleEvent, ConflictTargetKey, CycleColumn,
-        DefaultChange, DirectArgs, DocumentTest, DomainConstraint, DomainConstraintProblem,
-        DropRelation, ErrorArg, ErrorArgs, ErrorCandidate, ErrorCandidates, ErrorParam,
-        ErrorReturnType, ForeignKeyPair, FunctionEstimate, GeneratedKind, IncludedColumnProperty,
-        IndexFeature, IndexOwner, InfiniteBound, JsonBehaviorClause, JsonBehaviorFunction,
-        LenError, LenUnit, LockLocation, LockStrength, LockedSource, LockingConflict, LookupKind,
-        MAX_STATISTICS_COLUMNS, MaterializedViewAction, MismatchSource, MissingOpField,
-        MissingOpType, ModifiedType, NumericOverflow, ObjectKind, OpCallee, OpClause, OpNeed,
-        OpReplacement, OperandName, OrdinalityColumnDefListFix, OutsideSearchPath,
-        PartitionedPublicationOption, PolicyClause, PolicyCommand, PublishedAction, Quantifier,
-        ReadOnlyVolatility, RecursiveCteProblem, RelationEvent, RoutineAttribute, RowParens,
-        SemaError, SequenceBound, SequenceIntType, SetReturningConstruct, SharedObjectType,
-        Similar, SimilarColumn, SimilarType, SystemColumnUsage, TransactionBlockStatement,
-        TransactionModeAfterQuery, TransactionParameter, TransactionStatement, TransitionRelation,
-        TriggerDefinitionProblem, TriggerFunctionKind, TruncateCascade, TsvectorTriggerColumn,
-        TyName, TypeDependentFailure, TypeDependentName, TypeModifierPart, TypeUserName,
-        UniqueKind, UnsupportedRuleKind, UserMappingState, ViewColumnRename, ViewKind, ViewNotUpdatable,
-        WindowClause, WriteStatement,
+        AssignmentCast, AssignmentKind, CandidateReason, CascadeEdit, CollationName,
+        ColumnClauseKind, ColumnDefListReason, ColumnDependent, ColumnDependentKind,
+        ColumnListKind, ColumnTypeName, Comparison, CompoundOp, ConflictAction, ConflictRuleEvent,
+        ConflictTargetKey, CycleColumn, DefaultChange, DirectArgs, DocumentTest, DomainConstraint,
+        DomainConstraintProblem, DropRelation, ErrorArg, ErrorArgs, ErrorCandidate,
+        ErrorCandidates, ErrorParam, ErrorReturnType, ForeignKeyPair, FunctionEstimate,
+        GeneratedKind, IncludedColumnProperty, IndexFeature, IndexOwner, InfiniteBound,
+        JsonBehaviorClause, JsonBehaviorFunction, LenError, LenUnit, LockLocation, LockStrength,
+        LockedSource, LockingConflict, LookupKind, MAX_STATISTICS_COLUMNS, MaterializedViewAction,
+        MismatchSource, MissingOpField, MissingOpType, ModifiedType, NumericOverflow, ObjectKind,
+        OpCallee, OpClause, OpNeed, OpReplacement, OperandName, OrdinalityColumnDefListFix,
+        OutsideSearchPath, PartitionedPublicationOption, PolicyClause, PolicyCommand,
+        PublishedAction, Quantifier, ReadOnlyVolatility, RecursiveCteProblem, RelationEvent,
+        RoleOptionName, RoutineAttribute, RowParens, SemaError, SequenceBound, SequenceIntType,
+        SetReturningConstruct, SharedObjectType, Similar, SimilarColumn, SimilarType,
+        SystemColumnUsage, TransactionBlockStatement, TransactionModeAfterQuery,
+        TransactionParameter, TransactionStatement, TransitionRelation, TriggerDefinitionProblem,
+        TriggerFunctionKind, TruncateCascade, TsvectorTriggerColumn, TyName, TypeDependentFailure,
+        TypeDependentName, TypeModifierPart, TypeUserName, UniqueKind, UnsupportedRuleKind,
+        UserMappingState, ViewColumnRename, ViewKind, ViewNotUpdatable, WindowClause,
+        WriteStatement,
     },
     semantic_index::{ColumnsVersion, IndexData, NameVersion, ObjectName, ObjectNameVersion},
 };
@@ -7084,7 +7085,18 @@ impl Lowerer {
     }
 
     fn lower_role_options(&mut self, options: &ast::RoleOptionList) {
+        let mut seen: SmallVec<[RoleOptionName; 4]> = smallvec![];
         for option in options.role_options() {
+            if let Some(key) = role_option_key(&option) {
+                if seen.contains(&key) {
+                    self.push_error(
+                        option.syntax(),
+                        SemaError::ConflictingRoleOption { option: key },
+                    );
+                } else {
+                    seen.push(key);
+                }
+            }
             let list = match option {
                 ast::RoleOption::RoleOptionAdmin(admin) => admin.role_ref_list(),
                 ast::RoleOption::RoleOptionInGroup(in_group) => in_group.role_ref_list(),
@@ -44667,6 +44679,38 @@ fn xml_implicit_name(expr: &ast::Expr) -> Option<ast::NameRef> {
         return field.field();
     }
     None
+}
+
+fn role_option_key(option: &ast::RoleOption) -> Option<RoleOptionName> {
+    Some(match option {
+        ast::RoleOption::RoleOptionAdmin(_) => RoleOptionName::Admin,
+        ast::RoleOption::RoleOptionConnectionLimit(_) => RoleOptionName::ConnectionLimit,
+        ast::RoleOption::RoleOptionEncryptedPassword(_)
+        | ast::RoleOption::RoleOptionPassword(_) => RoleOptionName::Password,
+        ast::RoleOption::RoleOptionInGroup(_) | ast::RoleOption::RoleOptionInRole(_) => {
+            RoleOptionName::InRole
+        }
+        ast::RoleOption::RoleOptionInherit(_) => RoleOptionName::Inherit,
+        ast::RoleOption::RoleOptionRole(_) | ast::RoleOption::RoleOptionUser(_) => {
+            RoleOptionName::Role
+        }
+        ast::RoleOption::RoleOptionSysid(_) => RoleOptionName::Sysid,
+        ast::RoleOption::RoleOptionValidUntil(_) => RoleOptionName::ValidUntil,
+        ast::RoleOption::RoleOptionGeneric(generic) => {
+            let text = generic.syntax().text().to_string().to_ascii_lowercase();
+            let text = text.trim();
+            match text.strip_prefix("no").unwrap_or(text) {
+                "superuser" => RoleOptionName::Superuser,
+                "createdb" => RoleOptionName::Createdb,
+                "createrole" => RoleOptionName::Createrole,
+                "inherit" => RoleOptionName::Inherit,
+                "login" => RoleOptionName::Login,
+                "replication" => RoleOptionName::Replication,
+                "bypassrls" => RoleOptionName::Bypassrls,
+                _ => return None,
+            }
+        }
+    })
 }
 
 fn is_stored_generated(column: &ast::Column) -> bool {

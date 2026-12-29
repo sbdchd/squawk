@@ -1657,6 +1657,9 @@ pub(crate) enum SemaError {
     ReservedRoleName {
         name: Name,
     },
+    ConflictingRoleOption {
+        option: RoleOptionName,
+    },
     UnknownOption {
         name: Name,
     },
@@ -3604,6 +3607,7 @@ impl SemaError {
             SemaError::DuplicateXmlAttribute { .. } => DiagnosticKind::DuplicateColumn,
             SemaError::UnnamedXmlValue { .. } => DiagnosticKind::InvalidArgument,
             SemaError::ReservedRoleName { .. } => DiagnosticKind::InvalidArgument,
+            SemaError::ConflictingRoleOption { .. } => DiagnosticKind::InvalidArgument,
             SemaError::UnknownOption { .. } => DiagnosticKind::InvalidArgument,
             SemaError::ConflictingNullability { .. } => DiagnosticKind::ConflictingNullability,
         }
@@ -7764,6 +7768,9 @@ impl fmt::Display for ErrorMessage<'_> {
             SemaError::ReservedRoleName { name } => {
                 write!(f, "role name `{}` is reserved", n(name))
             }
+            SemaError::ConflictingRoleOption { option } => {
+                write!(f, "role option `{option}` is specified more than once")
+            }
             SemaError::UnknownOption { name } => write!(f, "unknown option `{}`", n(name)),
             SemaError::ConflictingNullability { column, table } => write!(
                 f,
@@ -8277,6 +8284,45 @@ impl fmt::Display for JsonBehaviorFunction {
             JsonBehaviorFunction::Exists => "json_exists",
             JsonBehaviorFunction::Query => "json_query",
             JsonBehaviorFunction::Value => "json_value",
+        })
+    }
+}
+
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub(crate) enum RoleOptionName {
+    Admin,
+    ConnectionLimit,
+    Password,
+    InRole,
+    Inherit,
+    Role,
+    Sysid,
+    ValidUntil,
+    Superuser,
+    Createdb,
+    Createrole,
+    Login,
+    Replication,
+    Bypassrls,
+}
+
+impl fmt::Display for RoleOptionName {
+    fn fmt(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {
+        f.write_str(match self {
+            RoleOptionName::Admin => "admin",
+            RoleOptionName::ConnectionLimit => "connection limit",
+            RoleOptionName::Password => "password",
+            RoleOptionName::InRole => "in role",
+            RoleOptionName::Inherit => "inherit",
+            RoleOptionName::Role => "role",
+            RoleOptionName::Sysid => "sysid",
+            RoleOptionName::ValidUntil => "valid until",
+            RoleOptionName::Superuser => "superuser",
+            RoleOptionName::Createdb => "createdb",
+            RoleOptionName::Createrole => "createrole",
+            RoleOptionName::Login => "login",
+            RoleOptionName::Replication => "replication",
+            RoleOptionName::Bypassrls => "bypassrls",
         })
     }
 }

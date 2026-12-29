@@ -17,6 +17,10 @@ create group a;
       ╭▸ 
     3 │ create user b in role a, missing1;
       ╰╴                         ━━━━━━━━
+    error: role option `role` is specified more than once
+      ╭▸ 
+    4 │ create group c with user b admin a role missing2;
+      ╰╴                                   ━━━━━━━━━━━━━
     error: cannot find role `missing2`
       ╭▸ 
     4 │ create group c with user b admin a role missing2;
@@ -620,5 +624,34 @@ create role pgx;
       │                        ━━━━
       │
       ╰ help: role names starting with `pg_` are reserved for system roles
+    ");
+}
+
+#[test]
+fn conflicting_role_options() {
+    assert_snapshot!(check("
+create role r1 login nologin;
+create role r2 superuser nosuperuser;
+create role r3 inherit noinherit;
+create role r4 password 'a' encrypted password 'b';
+
+create role r5 login superuser createdb nobypassrls inherit;
+"), @"
+    error: role option `login` is specified more than once
+      ╭▸ 
+    2 │ create role r1 login nologin;
+      ╰╴                     ━━━━━━━
+    error: role option `superuser` is specified more than once
+      ╭▸ 
+    3 │ create role r2 superuser nosuperuser;
+      ╰╴                         ━━━━━━━━━━━
+    error: role option `inherit` is specified more than once
+      ╭▸ 
+    4 │ create role r3 inherit noinherit;
+      ╰╴                       ━━━━━━━━━
+    error: role option `password` is specified more than once
+      ╭▸ 
+    5 │ create role r4 password 'a' encrypted password 'b';
+      ╰╴                            ━━━━━━━━━━━━━━━━━━━━━━
     ");
 }
