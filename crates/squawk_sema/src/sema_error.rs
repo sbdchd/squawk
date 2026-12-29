@@ -1810,6 +1810,9 @@ pub(crate) enum SemaError {
     SequenceType,
     SequenceNameOption,
     NullRangeBound,
+    VirtualColumnUserFunction {
+        function: Name,
+    },
     IndexOnVirtualColumn {
         column: Name,
     },
@@ -4355,6 +4358,7 @@ impl SemaError {
             SemaError::SequenceType => DiagnosticKind::TypeMismatch,
             SemaError::SequenceNameOption => DiagnosticKind::InvalidArgument,
             SemaError::NullRangeBound => DiagnosticKind::InvalidArgument,
+            SemaError::VirtualColumnUserFunction { .. } => DiagnosticKind::FeatureNotSupported,
             SemaError::IndexOnVirtualColumn { .. } => DiagnosticKind::FeatureNotSupported,
             SemaError::ColumnCommentRelationKind { .. } => DiagnosticKind::WrongRelationKind,
             SemaError::ExtensionMembership { .. } => DiagnosticKind::InvalidArgument,
@@ -5128,6 +5132,7 @@ impl SemaError {
             SemaError::NullRangeBound => {
                 Some("use `minvalue` or `maxvalue` for an unbounded range")
             }
+            SemaError::VirtualColumnUserFunction { .. } => Some("make the column `stored`"),
             SemaError::IndexOnVirtualColumn { .. } => {
                 Some("make the column `stored`, or index its generation expression")
             }
@@ -9055,6 +9060,11 @@ impl fmt::Display for ErrorMessage<'_> {
                 f.write_str("`sequence name` is only allowed in identity column options")
             }
             SemaError::NullRangeBound => f.write_str("cannot specify `null` in a range bound"),
+            SemaError::VirtualColumnUserFunction { function } => write!(
+                f,
+                "virtual generation expression cannot call user-defined function `{}`",
+                n(function)
+            ),
             SemaError::IndexOnVirtualColumn { column } => write!(
                 f,
                 "cannot index virtual generated column `{}`",

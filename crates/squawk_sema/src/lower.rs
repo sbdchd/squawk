@@ -6035,6 +6035,27 @@ impl Lowerer {
                     volatility: call.volatility,
                 },
             );
+        } else if let ColumnExprKind::Generated {
+            kind: GeneratedKind::Virtual,
+        } = kind
+            && !self.index.errors.any_since(errors)
+            && let Some((function, range)) =
+                self.index
+                    .references
+                    .range_from(refs)
+                    .iter()
+                    .find_map(|id| {
+                        let reference = &self.index.references[id];
+                        if let Resolution::Function(function) = reference.resolution
+                            && self.index.functions.is_local(function)
+                        {
+                            Some((self.index.functions[function].name, reference.range))
+                        } else {
+                            None
+                        }
+                    })
+        {
+            self.push_error_at(range, SemaError::VirtualColumnUserFunction { function });
         }
         let (Some(table), Some(column)) = (table, column) else {
             return;

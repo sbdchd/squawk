@@ -3,6 +3,35 @@ use insta::assert_snapshot;
 use super::check;
 
 #[test]
+fn virtual_column_user_function() {
+    assert_snapshot!(check("
+create function f(int) returns int
+  language sql
+  immutable
+  as $$ select $1 $$;
+create table t (
+  a int,
+  b int generated always as (f(a)) virtual
+);
+create table u (
+  a int,
+  b int generated always as (f(a)) stored
+);
+create table v (
+  a int,
+  b int generated always as (abs(a)) virtual
+);
+"), @"
+    error: virtual generation expression cannot call user-defined function `f`
+      ╭▸ 
+    8 │   b int generated always as (f(a)) virtual
+      │                              ━
+      │
+      ╰ help: make the column `stored`
+    ");
+}
+
+#[test]
 fn typed_table_of_invalid_type() {
     assert_snapshot!(check("
 create table x (a int);
