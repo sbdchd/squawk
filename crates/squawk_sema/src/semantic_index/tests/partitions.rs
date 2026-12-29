@@ -3,6 +3,30 @@ use insta::assert_snapshot;
 use super::check;
 
 #[test]
+fn foreign_partition_unique_index() {
+    assert_snapshot!(check("
+create foreign data wrapper w;
+create server srv foreign data wrapper w;
+create table p (a int primary key) partition by list (a);
+create foreign table p1
+  partition of p
+  for values in (1)
+  server srv;
+
+create table q (a int) partition by list (a);
+create foreign table q1
+  partition of q
+  for values in (1)
+  server srv;
+"), @"
+    error: cannot create a foreign partition of `p` because it has a unique index
+      ╭▸ 
+    6 │   partition of p
+      ╰╴  ━━━━━━━━━━━━━━
+    ");
+}
+
+#[test]
 fn attach_partition_kind() {
     assert_snapshot!(check("
 create table p (a int) partition by list (a);

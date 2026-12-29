@@ -1764,6 +1764,9 @@ pub(crate) enum SemaError {
     SequenceType,
     SequenceNameOption,
     NullRangeBound,
+    ForeignPartitionUniqueIndex {
+        parent: Name,
+    },
     AttachPartitionKind {
         partition: Name,
         reason: AttachPartitionReason,
@@ -4136,6 +4139,7 @@ impl SemaError {
             SemaError::SequenceType => DiagnosticKind::TypeMismatch,
             SemaError::SequenceNameOption => DiagnosticKind::InvalidArgument,
             SemaError::NullRangeBound => DiagnosticKind::InvalidArgument,
+            SemaError::ForeignPartitionUniqueIndex { .. } => DiagnosticKind::WrongRelationKind,
             SemaError::AttachPartitionKind { .. } => DiagnosticKind::WrongRelationKind,
             SemaError::PartitionIdentityChange { .. }
             | SemaError::OnlyPartitionedIdentity { .. }
@@ -8728,6 +8732,11 @@ impl fmt::Display for ErrorMessage<'_> {
                 f.write_str("`sequence name` is only allowed in identity column options")
             }
             SemaError::NullRangeBound => f.write_str("cannot specify `null` in a range bound"),
+            SemaError::ForeignPartitionUniqueIndex { parent } => write!(
+                f,
+                "cannot create a foreign partition of `{}` because it has a unique index",
+                n(parent)
+            ),
             SemaError::AttachPartitionKind { partition, reason } => write!(
                 f,
                 "cannot attach {} `{}` as a partition",

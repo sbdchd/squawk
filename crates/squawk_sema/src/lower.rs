@@ -15747,6 +15747,9 @@ impl Lowerer {
             InheritanceKind::Inherits
         };
         let is_partition = partition_of.is_some();
+        let partition_of_node = partition_of
+            .as_ref()
+            .map(|partition_of| partition_of.syntax().clone());
         let is_typed = of_type.is_some();
         for parent in partition_of
             .and_then(|partition_of| partition_of.table_name_ref())
@@ -15927,6 +15930,23 @@ impl Lowerer {
                 .add_dependency(Object::Table(table), Object::AccessMethod(access_method));
         }
         for &parent in &parents {
+            if kind == TableKind::ForeignTable
+                && inheritance_kind == InheritanceKind::Partition
+                && let Some(node) = &partition_of_node
+                && self
+                    .index
+                    .indexes
+                    .on_table(parent)
+                    .into_iter()
+                    .any(|index| {
+                        self.index.indexes[index].unique && !self.dropped.indexes.contains(&index)
+                    })
+            {
+                let error = SemaError::ForeignPartitionUniqueIndex {
+                    parent: self.index.tables[parent].name,
+                };
+                self.push_error(node, error);
+            }
             self.add_inheritance(parent, table, inheritance_kind);
             self.copy_generated_columns(parent, table);
             if inheritance_kind == InheritanceKind::Partition {
