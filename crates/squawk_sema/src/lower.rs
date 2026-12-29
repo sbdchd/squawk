@@ -97,18 +97,18 @@ use crate::{
         CursorOptionName, CycleColumn, DefaultChange, DirectArgs, DocumentTest, DomainConstraint,
         DomainConstraintProblem, DropNotNullReason, DropRelation, EqualityConstruct, ErrorArg,
         ErrorArgs, ErrorCandidate, ErrorCandidates, ErrorParam, ErrorReturnType,
-        ExpectedConstraint, ForeignKeyPair, FunctionEstimate, GeneratedKind, IdentityConflict,
-        IncludedColumnProperty, IndexFeature, IndexOwner, InfiniteBound, JoinSide,
-        JsonBehaviorClause, JsonBehaviorFunction, LenError, LenUnit, LockLocation, LockStrength,
-        LockedSource, LockingConflict, LookupKind, MAX_STATISTICS_COLUMNS, MaterializedViewAction,
-        MismatchSource, MissingOpField, MissingOpType, ModifiedType, MutableCallee,
-        MutableVolatility, NullSource, NumericOverflow, ObjectKind, OpCallee, OpClause, OpNeed,
-        OpReplacement, OperandName, OrdinalityColumnDefListFix, OutsideSearchPath,
-        PartitionedPublicationOption, PolicyClause, PolicyCommand, PublicationTableClause,
-        PublishedAction, Quantifier, RangeBoundClause, ReadOnlyVolatility, RecursiveCteProblem,
-        RelationEvent, RoleOptionName, RoutineAttribute, RowParens, SemaError, SequenceBound,
-        SetReturningConstruct, SharedObjectType, Similar, SimilarColumn, SimilarType,
-        SpecialRoleContext, SystemColumnUsage, TablePersistence, ToastedStorage,
+        ExpectedConstraint, ForeignKeyPair, FunctionEstimate, GeneratedKind, IdentityChange,
+        IdentityConflict, IncludedColumnProperty, IndexFeature, IndexOwner, InfiniteBound,
+        JoinSide, JsonBehaviorClause, JsonBehaviorFunction, LenError, LenUnit, LockLocation,
+        LockStrength, LockedSource, LockingConflict, LookupKind, MAX_STATISTICS_COLUMNS,
+        MaterializedViewAction, MismatchSource, MissingOpField, MissingOpType, ModifiedType,
+        MutableCallee, MutableVolatility, NullSource, NumericOverflow, ObjectKind, OpCallee,
+        OpClause, OpNeed, OpReplacement, OperandName, OrdinalityColumnDefListFix,
+        OutsideSearchPath, PartitionedPublicationOption, PolicyClause, PolicyCommand,
+        PublicationTableClause, PublishedAction, Quantifier, RangeBoundClause, ReadOnlyVolatility,
+        RecursiveCteProblem, RelationEvent, RoleOptionName, RoutineAttribute, RowParens, SemaError,
+        SequenceBound, SetReturningConstruct, SharedObjectType, Similar, SimilarColumn,
+        SimilarType, SpecialRoleContext, SystemColumnUsage, TablePersistence, ToastedStorage,
         TransactionBlockStatement, TransactionModeAfterQuery, TransactionParameter,
         TransactionStatement, TransitionRelation, TriggerDefinitionProblem, TriggerFunctionKind,
         TruncateCascade, TsvectorTriggerColumn, TyName, TypeDependentFailure, TypeDependentName,
@@ -30232,6 +30232,29 @@ impl Lowerer {
                 }
             }
             Some(ast::AlterColumnOption::AddGenerated(add_generated)) => {
+                if let Some(table) = table
+                    && self.report_partition_identity_change(
+                        table,
+                        recurse,
+                        IdentityChange::Add,
+                        add_generated.syntax(),
+                    )
+                {
+                    return;
+                }
+                if let Some(table) = table
+                    && self.index.tables[table].constraints_complete
+                    && self.inheritances.parents(table).is_empty()
+                    && self.columns_contain(self.index.tables[table].columns.range, column)
+                    && self.identity_sequence(table, column).is_none()
+                    && !self.column_has_not_null(table, column)
+                {
+                    self.push_error(
+                        add_generated.syntax(),
+                        SemaError::IdentityNullableColumn { column },
+                    );
+                    return;
+                }
                 if let Some(table) = table {
                     let reason = if self.identity_sequence(table, column).is_some() {
                         Some(IdentityConflict::AlreadyIdentity)
@@ -30263,6 +30286,16 @@ impl Lowerer {
                 }
             }
             Some(ast::AlterColumnOption::SetSequenceOption(set_option)) => {
+                if let Some(table) = table
+                    && self.report_partition_identity_change(
+                        table,
+                        recurse,
+                        IdentityChange::Change,
+                        set_option.syntax(),
+                    )
+                {
+                    return;
+                }
                 if let Some(option) = set_option.sequence_option() {
                     self.lower_sequence_option(&option);
                     if let Some(table) = table {
@@ -30271,13 +30304,25 @@ impl Lowerer {
                 }
             }
             Some(ast::AlterColumnOption::Restart(restart)) => {
-                if let Some(table) = table {
+                if let Some(table) = table
+                    && !self.report_partition_identity_change(
+                        table,
+                        recurse,
+                        IdentityChange::Change,
+                        restart.syntax(),
+                    )
+                {
                     self.check_identity_restart(table, column, &restart);
                 }
             }
             Some(ast::AlterColumnOption::SetGeneratedOptions(options)) => {
                 if let Some(table) = table
-                    && self.report_not_identity_column(table, column, &column_ref)
+                    && (self.report_partition_identity_change(
+                        table,
+                        recurse,
+                        IdentityChange::Change,
+                        options.syntax(),
+                    ) || self.report_not_identity_column(table, column, &column_ref))
                 {
                     return;
                 }
@@ -30308,7 +30353,12 @@ impl Lowerer {
             }
             Some(ast::AlterColumnOption::SetGenerated(set_generated)) => {
                 if let Some(table) = table
-                    && self.report_not_identity_column(table, column, &column_ref)
+                    && (self.report_partition_identity_change(
+                        table,
+                        recurse,
+                        IdentityChange::Change,
+                        set_generated.syntax(),
+                    ) || self.report_not_identity_column(table, column, &column_ref))
                 {
                     return;
                 }
@@ -30322,6 +30372,14 @@ impl Lowerer {
                 let Some(table) = table else {
                     return;
                 };
+                if self.report_partition_identity_change(
+                    table,
+                    recurse,
+                    IdentityChange::Drop,
+                    drop_identity.syntax(),
+                ) {
+                    return;
+                }
                 match self.identity_sequence(table, column) {
                     Some(sequence) => self.drop_table(sequence),
                     None if drop_identity.if_exists().is_none()
@@ -30669,6 +30727,44 @@ impl Lowerer {
             };
             self.push_error(identity.syntax(), error);
         }
+    }
+
+    fn report_partition_identity_change(
+        &mut self,
+        table: TableId,
+        recurse: bool,
+        change: IdentityChange,
+        node: &SyntaxNode,
+    ) -> bool {
+        let error = if self
+            .inheritances
+            .partition_parent(table, |parent| self.is_live_child(parent))
+            .is_some()
+        {
+            SemaError::PartitionIdentityChange {
+                table: self.index.tables[table].name,
+                change,
+            }
+        } else if change == IdentityChange::Add && !recurse && self.index.tables[table].partitioned
+        {
+            SemaError::OnlyPartitionedIdentity {
+                table: self.index.tables[table].name,
+            }
+        } else {
+            return false;
+        };
+        self.push_error(node, error);
+        true
+    }
+
+    fn column_has_not_null(&self, table: TableId, column: Name) -> bool {
+        let kind = ConstraintKind::NotNull { column };
+        self.index
+            .constraints
+            .owned_by(ConstraintOwner::Table(table))
+            .any(|id| {
+                self.index.constraints[id].kind == kind && !self.dropped.constraints.contains(&id)
+            })
     }
 
     fn is_temp_table(&self, table: TableId) -> bool {
@@ -33843,6 +33939,20 @@ impl Lowerer {
         table: TableId,
         partition: TableId,
     ) -> bool {
+        let identity = self.index.tables[partition]
+            .columns
+            .range
+            .iter()
+            .filter_map(|id| self.index.columns[id].name)
+            .find(|column| self.identity_sequence(partition, *column).is_some());
+        if let Some(column) = identity {
+            let error = SemaError::AttachIdentityColumn {
+                partition: self.index.tables[partition].name,
+                column,
+            };
+            self.push_error(node, error);
+            return true;
+        }
         if self
             .inheritances
             .partition_parent(partition, |parent| self.is_live_child(parent))

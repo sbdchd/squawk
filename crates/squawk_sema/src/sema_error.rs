@@ -441,6 +441,13 @@ pub(crate) enum NumericOverflow {
 }
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub(crate) enum IdentityChange {
+    Add,
+    Change,
+    Drop,
+}
+
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub(crate) enum RangeBoundClause {
     From,
     To,
@@ -1750,6 +1757,20 @@ pub(crate) enum SemaError {
     SequenceType,
     SequenceNameOption,
     NullRangeBound,
+    PartitionIdentityChange {
+        table: Name,
+        change: IdentityChange,
+    },
+    OnlyPartitionedIdentity {
+        table: Name,
+    },
+    IdentityNullableColumn {
+        column: Name,
+    },
+    AttachIdentityColumn {
+        partition: Name,
+        column: Name,
+    },
     NotPartitionOf {
         partition: Name,
         parent: Name,
@@ -4104,6 +4125,10 @@ impl SemaError {
             SemaError::SequenceType => DiagnosticKind::TypeMismatch,
             SemaError::SequenceNameOption => DiagnosticKind::InvalidArgument,
             SemaError::NullRangeBound => DiagnosticKind::InvalidArgument,
+            SemaError::PartitionIdentityChange { .. }
+            | SemaError::OnlyPartitionedIdentity { .. }
+            | SemaError::AttachIdentityColumn { .. } => DiagnosticKind::InvalidTableDefinition,
+            SemaError::IdentityNullableColumn { .. } => DiagnosticKind::InvalidTableDefinition,
             SemaError::NotPartitionOf { .. } => DiagnosticKind::WrongRelationKind,
             SemaError::AlreadyPartition { .. } => DiagnosticKind::InvalidTableDefinition,
             SemaError::PartitionPersistenceMismatch { .. } => {
@@ -4823,6 +4848,13 @@ impl SemaError {
             }
             SemaError::NullRangeBound => {
                 Some("use `minvalue` or `maxvalue` for an unbounded range")
+            }
+            SemaError::OnlyPartitionedIdentity { .. } => Some("remove `only`"),
+            SemaError::PartitionIdentityChange { .. } => {
+                Some("change the identity column on the partitioned table instead")
+            }
+            SemaError::IdentityNullableColumn { .. } => {
+                Some("add `set not null` to the column first")
             }
             SemaError::AlreadyPartition { .. } => Some("detach it from its current parent first"),
             SemaError::ListPartitionMultipleColumns => {
@@ -8684,6 +8716,39 @@ impl fmt::Display for ErrorMessage<'_> {
                 f.write_str("`sequence name` is only allowed in identity column options")
             }
             SemaError::NullRangeBound => f.write_str("cannot specify `null` in a range bound"),
+            SemaError::PartitionIdentityChange { table, change } => match change {
+                IdentityChange::Add => write!(
+                    f,
+                    "cannot add identity to a column of partition `{}`",
+                    n(table)
+                ),
+                IdentityChange::Change => {
+                    write!(
+                        f,
+                        "cannot change identity column of partition `{}`",
+                        n(table)
+                    )
+                }
+                IdentityChange::Drop => write!(
+                    f,
+                    "cannot drop identity from a column of partition `{}`",
+                    n(table)
+                ),
+            },
+            SemaError::OnlyPartitionedIdentity { table } => write!(
+                f,
+                "cannot add identity to a column of only partitioned table `{}`",
+                n(table)
+            ),
+            SemaError::IdentityNullableColumn { column } => {
+                write!(f, "cannot add identity to nullable column `{}`", n(column))
+            }
+            SemaError::AttachIdentityColumn { partition, column } => write!(
+                f,
+                "cannot attach table `{}` because it has identity column `{}`",
+                n(partition),
+                n(column)
+            ),
             SemaError::NotPartitionOf { partition, parent } => write!(
                 f,
                 "table `{}` is not a partition of `{}`",
