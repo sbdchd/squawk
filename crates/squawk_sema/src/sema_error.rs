@@ -1625,6 +1625,7 @@ pub(crate) enum SemaError {
         first: CycleColumn,
         second: CycleColumn,
     },
+    RecursiveMergeWith,
     UnknownOption {
         name: Name,
     },
@@ -3556,6 +3557,7 @@ impl SemaError {
             SemaError::RecursiveCte { .. } => DiagnosticKind::FeatureNotSupported,
             SemaError::MutualRecursion => DiagnosticKind::FeatureNotSupported,
             SemaError::SearchCycleColumnConflict { .. } => DiagnosticKind::DuplicateColumn,
+            SemaError::RecursiveMergeWith => DiagnosticKind::FeatureNotSupported,
             SemaError::UnknownOption { .. } => DiagnosticKind::InvalidArgument,
             SemaError::ConflictingNullability { .. } => DiagnosticKind::ConflictingNullability,
         }
@@ -7648,6 +7650,9 @@ impl fmt::Display for ErrorMessage<'_> {
                 f,
                 "{first} column and {second} column have the same name"
             ),
+            SemaError::RecursiveMergeWith => {
+                f.write_str("`with recursive` is not supported for `merge`")
+            }
             SemaError::UnknownOption { name } => write!(f, "unknown option `{}`", n(name)),
             SemaError::ConflictingNullability { column, table } => write!(
                 f,

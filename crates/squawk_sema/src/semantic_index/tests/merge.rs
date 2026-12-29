@@ -485,3 +485,21 @@ merge into t using (select 1 a) s on t.a = s.a
       ╰ help: move this clause before the unconditional clause or add a condition to that clause
     ");
 }
+
+#[test]
+fn recursive_merge_with() {
+    assert_snapshot!(check("
+create table t (a int);
+
+with recursive r(n) as (select 1)
+merge into t using r on t.a = r.n when matched then delete;
+
+with r(n) as (select 1)
+merge into t using r on t.a = r.n when matched then delete;
+"), @"
+    error: `with recursive` is not supported for `merge`
+      ╭▸ 
+    4 │ with recursive r(n) as (select 1)
+      ╰╴     ━━━━━━━━━
+    ");
+}

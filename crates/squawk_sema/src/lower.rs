@@ -22186,6 +22186,15 @@ impl Lowerer {
     fn lower_merge(&mut self, merge: &ast::Merge) -> QueryId {
         let placement = self.enter_query();
         let mark = self.ctes.mark();
+        if let Some(recursive) = merge
+            .with_clause()
+            .and_then(|with_clause| with_clause.recursive_token())
+        {
+            self.push_error_at(
+                InIrFile::new(self.file_id, recursive.text_range()),
+                SemaError::RecursiveMergeWith,
+            );
+        }
         if let Some(with_clause) = merge.with_clause() {
             self.lower_with(&with_clause, self.scopes.depth().child(), placement);
         }
