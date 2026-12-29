@@ -1635,6 +1635,10 @@ pub(crate) enum SemaError {
     DuplicateJsonTableName {
         name: Name,
     },
+    InvalidJsonBehavior {
+        clause: JsonBehaviorClause,
+        function: JsonBehaviorFunction,
+    },
     UnknownOption {
         name: Name,
     },
@@ -3572,6 +3576,7 @@ impl SemaError {
             SemaError::PartitionedDefaultTablespace => DiagnosticKind::FeatureNotSupported,
             SemaError::TypedTableColumnClause { .. } => DiagnosticKind::FeatureNotSupported,
             SemaError::DuplicateJsonTableName { .. } => DiagnosticKind::DuplicateColumn,
+            SemaError::InvalidJsonBehavior { .. } => DiagnosticKind::InvalidArgument,
             SemaError::UnknownOption { .. } => DiagnosticKind::InvalidArgument,
             SemaError::ConflictingNullability { .. } => DiagnosticKind::ConflictingNullability,
         }
@@ -7690,6 +7695,9 @@ impl fmt::Display for ErrorMessage<'_> {
                 "duplicate `json_table` column or path name `{}`",
                 n(name)
             ),
+            SemaError::InvalidJsonBehavior { clause, function } => {
+                write!(f, "invalid `{clause}` behavior for `{function}`")
+            }
             SemaError::UnknownOption { name } => write!(f, "unknown option `{}`", n(name)),
             SemaError::ConflictingNullability { column, table } => write!(
                 f,
@@ -8171,6 +8179,38 @@ impl fmt::Display for CycleColumn {
             CycleColumn::SearchSequence => "search sequence",
             CycleColumn::CycleMark => "cycle mark",
             CycleColumn::CyclePath => "cycle path",
+        })
+    }
+}
+
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub(crate) enum JsonBehaviorClause {
+    OnError,
+    OnEmpty,
+}
+
+impl fmt::Display for JsonBehaviorClause {
+    fn fmt(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {
+        f.write_str(match self {
+            JsonBehaviorClause::OnError => "on error",
+            JsonBehaviorClause::OnEmpty => "on empty",
+        })
+    }
+}
+
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub(crate) enum JsonBehaviorFunction {
+    Exists,
+    Query,
+    Value,
+}
+
+impl fmt::Display for JsonBehaviorFunction {
+    fn fmt(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {
+        f.write_str(match self {
+            JsonBehaviorFunction::Exists => "json_exists",
+            JsonBehaviorFunction::Query => "json_query",
+            JsonBehaviorFunction::Value => "json_value",
         })
     }
 }

@@ -94,19 +94,20 @@ use crate::{
         DefaultChange, DirectArgs, DocumentTest, DomainConstraint, DomainConstraintProblem,
         DropRelation, ErrorArg, ErrorArgs, ErrorCandidate, ErrorCandidates, ErrorParam,
         ErrorReturnType, ForeignKeyPair, FunctionEstimate, GeneratedKind, IncludedColumnProperty,
-        IndexFeature, IndexOwner, InfiniteBound, LenError, LenUnit, LockLocation, LockStrength,
-        LockedSource, LockingConflict, LookupKind, MAX_STATISTICS_COLUMNS, MaterializedViewAction,
-        MismatchSource, MissingOpField, MissingOpType, ModifiedType, NumericOverflow, ObjectKind,
-        OpCallee, OpClause, OpNeed, OpReplacement, OperandName, OrdinalityColumnDefListFix,
-        OutsideSearchPath, PartitionedPublicationOption, PolicyClause, PolicyCommand,
-        PublishedAction, Quantifier, ReadOnlyVolatility, RecursiveCteProblem, RelationEvent,
-        RoutineAttribute, RowParens, SemaError, SequenceBound, SequenceIntType,
-        SetReturningConstruct, SharedObjectType, Similar, SimilarColumn, SimilarType,
-        SystemColumnUsage, TransactionBlockStatement, TransactionModeAfterQuery,
-        TransactionParameter, TransactionStatement, TransitionRelation, TriggerDefinitionProblem,
-        TriggerFunctionKind, TruncateCascade, TsvectorTriggerColumn, TyName, TypeDependentFailure,
-        TypeDependentName, TypeModifierPart, TypeUserName, UniqueKind, UnsupportedRuleKind,
-        UserMappingState, ViewColumnRename, ViewKind, ViewNotUpdatable, WindowClause, WriteStatement,
+        IndexFeature, IndexOwner, InfiniteBound, JsonBehaviorClause, JsonBehaviorFunction,
+        LenError, LenUnit, LockLocation, LockStrength, LockedSource, LockingConflict, LookupKind,
+        MAX_STATISTICS_COLUMNS, MaterializedViewAction, MismatchSource, MissingOpField,
+        MissingOpType, ModifiedType, NumericOverflow, ObjectKind, OpCallee, OpClause, OpNeed,
+        OpReplacement, OperandName, OrdinalityColumnDefListFix, OutsideSearchPath,
+        PartitionedPublicationOption, PolicyClause, PolicyCommand, PublishedAction, Quantifier,
+        ReadOnlyVolatility, RecursiveCteProblem, RelationEvent, RoutineAttribute, RowParens,
+        SemaError, SequenceBound, SequenceIntType, SetReturningConstruct, SharedObjectType,
+        Similar, SimilarColumn, SimilarType, SystemColumnUsage, TransactionBlockStatement,
+        TransactionModeAfterQuery, TransactionParameter, TransactionStatement, TransitionRelation,
+        TriggerDefinitionProblem, TriggerFunctionKind, TruncateCascade, TsvectorTriggerColumn,
+        TyName, TypeDependentFailure, TypeDependentName, TypeModifierPart, TypeUserName,
+        UniqueKind, UnsupportedRuleKind, UserMappingState, ViewColumnRename, ViewKind, ViewNotUpdatable,
+        WindowClause, WriteStatement,
     },
     semantic_index::{ColumnsVersion, IndexData, NameVersion, ObjectName, ObjectNameVersion},
 };
@@ -38559,6 +38560,13 @@ impl Lowerer {
                 json_exists.path(),
             );
             self.lower_json_passing(json_exists.json_passing_clause());
+            self.check_json_behavior(
+                json_exists
+                    .json_on_error_clause()
+                    .and_then(|clause| clause.json_behavior()),
+                JsonBehaviorClause::OnError,
+                JsonBehaviorFunction::Exists,
+            );
             self.lower_json_behavior(
                 json_exists
                     .json_on_error_clause()
@@ -38605,6 +38613,20 @@ impl Lowerer {
                 json_query.path(),
             );
             self.lower_json_passing(json_query.json_passing_clause());
+            self.check_json_behavior(
+                json_query
+                    .json_on_empty_clause()
+                    .and_then(|clause| clause.json_behavior()),
+                JsonBehaviorClause::OnEmpty,
+                JsonBehaviorFunction::Query,
+            );
+            self.check_json_behavior(
+                json_query
+                    .json_on_error_clause()
+                    .and_then(|clause| clause.json_behavior()),
+                JsonBehaviorClause::OnError,
+                JsonBehaviorFunction::Query,
+            );
             self.lower_json_behavior(
                 json_query
                     .json_on_empty_clause()
@@ -38626,6 +38648,20 @@ impl Lowerer {
                 json_value.path(),
             );
             self.lower_json_passing(json_value.json_passing_clause());
+            self.check_json_behavior(
+                json_value
+                    .json_on_empty_clause()
+                    .and_then(|clause| clause.json_behavior()),
+                JsonBehaviorClause::OnEmpty,
+                JsonBehaviorFunction::Value,
+            );
+            self.check_json_behavior(
+                json_value
+                    .json_on_error_clause()
+                    .and_then(|clause| clause.json_behavior()),
+                JsonBehaviorClause::OnError,
+                JsonBehaviorFunction::Value,
+            );
             self.lower_json_behavior(
                 json_value
                     .json_on_empty_clause()
@@ -38946,6 +38982,36 @@ impl Lowerer {
             .flat_map(|clause| clause.json_passing_args())
         {
             self.lower_exprs(arg.expr());
+        }
+    }
+
+    fn check_json_behavior(
+        &mut self,
+        behavior: Option<ast::JsonBehavior>,
+        clause: JsonBehaviorClause,
+        function: JsonBehaviorFunction,
+    ) {
+        let Some(behavior) = behavior else {
+            return;
+        };
+        let allowed = match &behavior {
+            ast::JsonBehavior::JsonBehaviorError(_) => true,
+            ast::JsonBehavior::JsonBehaviorTrue(_)
+            | ast::JsonBehavior::JsonBehaviorFalse(_)
+            | ast::JsonBehavior::JsonBehaviorUnknown(_) => function == JsonBehaviorFunction::Exists,
+            ast::JsonBehavior::JsonBehaviorNull(_) | ast::JsonBehavior::JsonBehaviorDefault(_) => {
+                function != JsonBehaviorFunction::Exists
+            }
+            ast::JsonBehavior::JsonBehaviorEmptyArray(_)
+            | ast::JsonBehavior::JsonBehaviorEmptyObject(_) => {
+                function == JsonBehaviorFunction::Query
+            }
+        };
+        if !allowed {
+            self.push_error(
+                behavior.syntax(),
+                SemaError::InvalidJsonBehavior { clause, function },
+            );
         }
     }
 

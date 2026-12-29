@@ -559,3 +559,29 @@ select * from json_table('{}'::jsonb, '$' as p columns (a int, nested '$' as q c
       ╰╴                                                                      ━
     ");
 }
+
+#[test]
+fn invalid_json_behavior() {
+    assert_snapshot!(check("
+select json_value('{}'::jsonb, '$' empty array on error);
+select json_exists('{}'::jsonb, '$' default 1 on error);
+select json_query('{}'::jsonb, '$' true on error);
+
+select json_value('{}'::jsonb, '$' default 1 on empty null on error);
+select json_exists('{}'::jsonb, '$' unknown on error);
+select json_query('{}'::jsonb, '$' empty object on empty empty array on error);
+"), @"
+    error: invalid `on error` behavior for `json_value`
+      ╭▸ 
+    2 │ select json_value('{}'::jsonb, '$' empty array on error);
+      ╰╴                                   ━━━━━━━━━━━
+    error: invalid `on error` behavior for `json_exists`
+      ╭▸ 
+    3 │ select json_exists('{}'::jsonb, '$' default 1 on error);
+      ╰╴                                    ━━━━━━━━━
+    error: invalid `on error` behavior for `json_query`
+      ╭▸ 
+    4 │ select json_query('{}'::jsonb, '$' true on error);
+      ╰╴                                   ━━━━
+    ");
+}
