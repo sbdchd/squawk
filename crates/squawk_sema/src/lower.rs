@@ -91,8 +91,8 @@ use crate::{
     sema_error::{
         AggregateClause, AggregateDefinitionProblem, AllowedPersistence, AlterTableSubcommand,
         AlteredType, AmbiguousCandidates, ArgKeyword, ArgLabel, AssignmentCast, AssignmentKind,
-        AttachPartitionReason, BodyLanguage, CandidateReason, CascadeEdit, CollationName,
-        ColumnClauseKind, ColumnDefListReason, ColumnDependent, ColumnDependentKind,
+        AttachPartitionReason, BodyLanguage, CandidateReason, CascadeEdit, CastProblem,
+        CollationName, ColumnClauseKind, ColumnDefListReason, ColumnDependent, ColumnDependentKind,
         ColumnListKind, ColumnTypeName, Comparison, CompoundOp, ConflictAction, ConflictRuleEvent,
         ConflictTargetKey, ConstraintKindName, CursorOptionName, CycleColumn, DefaultChange,
         DirectArgs, DocumentTest, DomainConstraint, DomainConstraintProblem, DropNotNullReason,
@@ -15243,6 +15243,11 @@ impl Lowerer {
         let Some(types) = types else {
             return;
         };
+        if let Some(ast::CastMethod::WithFunction(_)) = create_cast.cast_method()
+            && function.is_none()
+        {
+            return;
+        }
         if let Some(cast_sig) = create_cast.cast_sig() {
             if let Some(lhs) = cast_sig.lhs()
                 && self.report_shell_type(types.source, lhs.syntax())
@@ -15254,6 +15259,27 @@ impl Lowerer {
             {
                 return;
             }
+        }
+        if let Some(problem) = self.cast_definition_problem(types, method, function) {
+            let node = match (problem, create_cast.cast_method()) {
+                (
+                    CastProblem::ArgCount
+                    | CastProblem::SourceArg
+                    | CastProblem::SecondArg
+                    | CastProblem::ThirdArg
+                    | CastProblem::ReturnType
+                    | CastProblem::ReturnsSet,
+                    Some(method),
+                ) => method.syntax().clone(),
+                _ => create_cast.syntax().clone(),
+            };
+            let error = SemaError::InvalidCastDefinition {
+                source: self.index.ty_name(types.source),
+                target: self.index.ty_name(types.target),
+                problem,
+            };
+            self.push_error(&node, error);
+            return;
         }
         let context = match create_cast.cast_context() {
             Some(ast::CastContext::AsImplicit(_)) => CastContext::Implicit,
@@ -15269,6 +15295,83 @@ impl Lowerer {
             ptr: InIrFile::new(self.file_id, AstPtr::new(create_cast)),
         });
         self.depend_on_refs(refs, self.index.casts.range_from(start), Object::Cast);
+    }
+
+    fn cast_definition_problem(
+        &self,
+        types: CastTypes,
+        method: CastMethod,
+        function: Option<FunctionId>,
+    ) -> Option<CastProblem> {
+        let CastTypes { source, target } = types;
+        if self.file_id == FileId::Builtins.into() {
+            return None;
+        }
+        let ty_types = self.types();
+        let compatible = |from: Ty, to: Ty| {
+            from == to
+                || ty_types.is_binary_coercible(from, to)
+                || ty_types.coercion(from, to, CastContext::Implicit) != Coercion::No
+        };
+        match method {
+            CastMethod::Function => {
+                if let Some(function) = function {
+                    let function = &self.index.functions[function];
+                    let inputs: SmallVec<[Option<Ty>; 3]> = self
+                        .input_params(function.params)
+                        .map(|param| self.index.params[param].ty)
+                        .collect();
+                    if !(1..=3).contains(&inputs.len()) {
+                        return Some(CastProblem::ArgCount);
+                    }
+                    if let Some(input) = inputs[0]
+                        && !compatible(source, input)
+                    {
+                        return Some(CastProblem::SourceArg);
+                    }
+                    if let Some(Some(second)) = inputs.get(1)
+                        && self.builtin_ty(BuiltinTy::Int4) != Some(*second)
+                    {
+                        return Some(CastProblem::SecondArg);
+                    }
+                    if let Some(Some(third)) = inputs.get(2)
+                        && self.builtin_ty(BuiltinTy::Bool) != Some(*third)
+                    {
+                        return Some(CastProblem::ThirdArg);
+                    }
+                    if function.returns == ReturnKind::Set {
+                        return Some(CastProblem::ReturnsSet);
+                    }
+                    if let Some(ret) = function.ret
+                        && !compatible(ret, target)
+                    {
+                        return Some(CastProblem::ReturnType);
+                    }
+                }
+            }
+            CastMethod::Binary => {
+                if source == target {
+                    return Some(CastProblem::SameType);
+                }
+                if ty_types.is_pseudo(source) || ty_types.is_pseudo(target) {
+                    return Some(CastProblem::PseudoType);
+                }
+                let is_composite = |ty: Ty| match self.index.base_type(ty) {
+                    Some(Ty::Type(id)) => self.index.types[id].columns.is_some(),
+                    Some(Ty::Table(_) | Ty::Cte(_)) => true,
+                    Some(Ty::Array(_)) | None => false,
+                };
+                if is_composite(source) || is_composite(target) {
+                    return Some(CastProblem::Composite);
+                }
+                let is_enum = |ty: Ty| matches!(ty, Ty::Type(id) if self.index.types[id].kind == TypeKind::Enum);
+                if is_enum(source) || is_enum(target) {
+                    return Some(CastProblem::Enum);
+                }
+            }
+            CastMethod::InOut => {}
+        }
+        self.find_cast(types).map(|_| CastProblem::Exists)
     }
 
     fn lower_drop_cast(&mut self, drop_cast: &ast::DropCast) {

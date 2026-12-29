@@ -445,6 +445,21 @@ pub(crate) enum NumericOverflow {
 }
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub(crate) enum CastProblem {
+    ArgCount,
+    SourceArg,
+    SecondArg,
+    ThirdArg,
+    ReturnType,
+    ReturnsSet,
+    SameType,
+    PseudoType,
+    Composite,
+    Enum,
+    Exists,
+}
+
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub(crate) enum PublicationFilterProblem {
     Aggregate(Name),
     Mutable(Name),
@@ -1852,6 +1867,11 @@ pub(crate) enum SemaError {
     SequenceType,
     SequenceNameOption,
     NullRangeBound,
+    InvalidCastDefinition {
+        source: TyName,
+        target: TyName,
+        problem: CastProblem,
+    },
     AggregateTransitionType,
     TransitionReturnType {
         function: Name,
@@ -4476,6 +4496,11 @@ impl SemaError {
             SemaError::SequenceType => DiagnosticKind::TypeMismatch,
             SemaError::SequenceNameOption => DiagnosticKind::InvalidArgument,
             SemaError::NullRangeBound => DiagnosticKind::InvalidArgument,
+            SemaError::InvalidCastDefinition {
+                problem: CastProblem::Exists,
+                ..
+            } => DiagnosticKind::InvalidArgument,
+            SemaError::InvalidCastDefinition { .. } => DiagnosticKind::TypeMismatch,
             SemaError::AggregateTransitionType
             | SemaError::TransitionReturnType { .. }
             | SemaError::StrictTransitionWithoutInitcond { .. }
@@ -9209,6 +9234,47 @@ impl fmt::Display for ErrorMessage<'_> {
                 f.write_str("`sequence name` is only allowed in identity column options")
             }
             SemaError::NullRangeBound => f.write_str("cannot specify `null` in a range bound"),
+            SemaError::InvalidCastDefinition {
+                source,
+                target,
+                problem,
+            } => {
+                let (source, target) = (self.ty(source), self.ty(target));
+                match problem {
+                    CastProblem::Exists => {
+                        write!(f, "cast from type `{source}` to type `{target}` already exists")
+                    }
+                    CastProblem::ArgCount => {
+                        f.write_str("cast function must take one to three arguments")
+                    }
+                    CastProblem::SourceArg => write!(
+                        f,
+                        "cast function's first argument must match source type `{source}`"
+                    ),
+                    CastProblem::SecondArg => {
+                        f.write_str("cast function's second argument must be type `int4`")
+                    }
+                    CastProblem::ThirdArg => {
+                        f.write_str("cast function's third argument must be type `bool`")
+                    }
+                    CastProblem::ReturnType => write!(
+                        f,
+                        "cast function must return target type `{target}`"
+                    ),
+                    CastProblem::ReturnsSet => f.write_str("cast function cannot return a set"),
+                    CastProblem::SameType => {
+                        f.write_str("cast source and target types are the same")
+                    }
+                    CastProblem::PseudoType => write!(
+                        f,
+                        "cannot create a binary cast between `{source}` and pseudo-type `{target}`"
+                    ),
+                    CastProblem::Composite => {
+                        f.write_str("composite types are not binary-compatible")
+                    }
+                    CastProblem::Enum => f.write_str("enum types are not binary-compatible"),
+                }
+            }
             SemaError::AggregateTransitionType => {
                 f.write_str("cannot determine the transition type from the aggregate inputs")
             }

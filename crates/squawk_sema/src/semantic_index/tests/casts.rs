@@ -3,6 +3,107 @@ use insta::assert_snapshot;
 use super::check;
 
 #[test]
+fn create_cast_definitions() {
+    assert_snapshot!(check("
+create type c as (
+  x int
+);
+create function to_c(text) returns c
+  language sql
+  as $$ select row(1)::c $$;
+create cast (int as c) with function to_c(text);
+
+create function f4(int, int, bool, int) returns c
+  language sql
+  as 'select null::c';
+create cast (int as c) with function f4(int, int, bool, int);
+create function f2(int, text) returns c
+  language sql
+  as 'select null::c';
+create cast (int as c) with function f2(int, text);
+create function f_returns_int(int) returns int
+  language sql
+  as 'select 1';
+create cast (int as c) with function f_returns_int(int);
+create function f_returns_setof(int) returns setof c
+  language sql
+  as 'select null::c';
+create cast (int as c) with function f_returns_setof(int);
+
+create cast (int4 as oid) without function;
+create cast (varchar as text) with inout;
+create function g(int) returns point
+  language sql
+  as 'select null::point';
+create cast (int as point) with function g(int);
+create cast (int as point) with function g(int);
+
+create cast (int as int) without function;
+create cast (int as anyelement) without function;
+create type c2 as (
+  x int
+);
+create cast (c as c2) without function;
+create type e1 as enum (
+  'a'
+);
+create type e2 as enum (
+  'a'
+);
+create cast (e1 as e2) without function;
+"), @"
+    error: cast function's first argument must match source type `int4`
+      ╭▸ 
+    8 │ create cast (int as c) with function to_c(text);
+      ╰╴                       ━━━━━━━━━━━━━━━━━━━━━━━━
+    error: cast function must take one to three arguments
+       ╭▸ 
+    13 │ create cast (int as c) with function f4(int, int, bool, int);
+       ╰╴                       ━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━
+    error: cast function's second argument must be type `int4`
+       ╭▸ 
+    17 │ create cast (int as c) with function f2(int, text);
+       ╰╴                       ━━━━━━━━━━━━━━━━━━━━━━━━━━━
+    error: cast function must return target type `c`
+       ╭▸ 
+    21 │ create cast (int as c) with function f_returns_int(int);
+       ╰╴                       ━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━
+    error: cast function cannot return a set
+       ╭▸ 
+    25 │ create cast (int as c) with function f_returns_setof(int);
+       ╰╴                       ━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━
+    error: cast from type `int4` to type `oid` already exists
+       ╭▸ 
+    27 │ create cast (int4 as oid) without function;
+       ╰╴━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━
+    error: cast from type `varchar` to type `text` already exists
+       ╭▸ 
+    28 │ create cast (varchar as text) with inout;
+       ╰╴━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━
+    error: cast from type `int4` to type `point` already exists
+       ╭▸ 
+    33 │ create cast (int as point) with function g(int);
+       ╰╴━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━
+    error: cast source and target types are the same
+       ╭▸ 
+    35 │ create cast (int as int) without function;
+       ╰╴━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━
+    error: cannot create a binary cast between `int4` and pseudo-type `anyelement`
+       ╭▸ 
+    36 │ create cast (int as anyelement) without function;
+       ╰╴━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━
+    error: composite types are not binary-compatible
+       ╭▸ 
+    40 │ create cast (c as c2) without function;
+       ╰╴━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━
+    error: enum types are not binary-compatible
+       ╭▸ 
+    47 │ create cast (e1 as e2) without function;
+       ╰╴━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━
+    ");
+}
+
+#[test]
 fn function_style_cast_literals() {
     assert_snapshot!(check(r#"
 select int4('x');
@@ -251,6 +352,10 @@ drop cast if exists (int as nope);
       ╭▸ 
     6 │ create cast (int as text) with function f(int, int);
       ╰╴                                        ━
+    error: cast from type `int4` to type `text` already exists
+      ╭▸ 
+    8 │ create cast (int as text) without function;
+      ╰╴━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━
     error: cannot find type `nope`
       ╭▸ 
     9 │ drop cast (int as nope);
