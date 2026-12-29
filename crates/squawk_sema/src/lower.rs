@@ -16635,6 +16635,12 @@ impl Lowerer {
             .flat_map(|list| list.partition_items())
             .map(|item| self.name_ref_name(&item.expr()?.as_name_ref()?))
             .collect();
+        if strategy == Some(ast::PartitionStrategyKind::List)
+            && let Some(list) = partition_by.partition_item_list()
+            && list.partition_items().nth(1).is_some()
+        {
+            self.push_error(list.syntax(), SemaError::ListPartitionMultipleColumns);
+        }
         let refs = self.index.references.next_idx();
         let mut key_types = Some(SmallVec::new());
         let mut keys = SmallVec::new();
@@ -16658,6 +16664,9 @@ impl Lowerer {
                     let refs = this.index.references.next_idx();
                     let ty = this.lower_expr_in(ExprContext::PartitionKey, &expr);
                     key.ty = ty;
+                    if this.check_partition_key_expr(&item, &expr, ty, refs, access_method) {
+                        return None;
+                    }
                     let ty = ty?;
                     if this.expr_collation(ty, &expr, refs) == ColumnCollation::Indeterminate {
                         this.push_error(
@@ -16700,6 +16709,50 @@ impl Lowerer {
             }
         };
         self.partition_keys.insert(table, key);
+    }
+
+    fn check_partition_key_expr(
+        &mut self,
+        item: &ast::PartitionItem,
+        expr: &ast::Expr,
+        ty: Option<Ty>,
+        refs: RefId,
+        access_method: Option<AccessMethodId>,
+    ) -> bool {
+        let mut has_column = false;
+        for id in self.index.references.range_from(refs) {
+            let reference = &self.index.references[id];
+            if let Resolution::SystemColumn { .. } = reference.resolution {
+                let error = SemaError::SystemColumnNotAllowed {
+                    column: reference.name,
+                    usage: SystemColumnUsage::PartitionKey,
+                };
+                self.push_error_at(reference.range, error);
+                return true;
+            }
+            has_column |= matches!(
+                reference.resolution,
+                Resolution::Column { .. } | Resolution::Source(_)
+            );
+        }
+        let Some(ty) = ty else {
+            return false;
+        };
+        if self.is_stored_pseudo_type(ty) || self.builtin_ty(BuiltinTy::Unknown) == Some(ty) {
+            let ty = self.index.ty_name(ty);
+            self.push_error(expr.syntax(), SemaError::PseudoTypePartitionKey { ty });
+            return true;
+        }
+        if !has_column && self.mutable_call(refs).is_none() {
+            self.push_error(expr.syntax(), SemaError::ConstantPartitionKey);
+            return true;
+        }
+        if item.op_class_ref().is_none()
+            && let Some(access_method) = access_method
+        {
+            self.check_default_operator_class(access_method, ty, expr.syntax());
+        }
+        false
     }
 
     fn check_partition_bound(

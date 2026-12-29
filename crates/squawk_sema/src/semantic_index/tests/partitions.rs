@@ -3,6 +3,70 @@ use insta::assert_snapshot;
 use super::check;
 
 #[test]
+fn partition_key_checks() {
+    assert_snapshot!(check("
+create table p1 (
+  a int,
+  b int
+)
+  partition by list (a, b);
+create table p2 (a point) partition by range (a);
+create table p3 (a int) partition by range (xmin);
+create table p4 (a int) partition by range ((1));
+create table p5 (a int) partition by list ((null::anyelement));
+create table p6 (a int) partition by list ((a + xmin::text::int));
+create table p7 (a bit) partition by hash (a);
+
+create table ok1 (
+  a int,
+  b text
+)
+  partition by range (a, (lower(b)));
+create table ok2 (a int) partition by hash (a);
+create table ok3 (
+  a int,
+  b int
+)
+  partition by list ((a + b));
+"), @"
+    error: `list` partitioning cannot use more than one column
+      ╭▸ 
+    6 │   partition by list (a, b);
+      │                     ━━━━━━
+      │
+      ╰ help: use `range` or `hash` partitioning for multiple columns
+    error: type `point` has no default operator class for access method `btree`
+      ╭▸ 
+    7 │ create table p2 (a point) partition by range (a);
+      │                                               ━
+      │
+      ╰ help: specify an operator class
+    error: cannot use system column `xmin` in a partition key
+      ╭▸ 
+    8 │ create table p3 (a int) partition by range (xmin);
+      ╰╴                                            ━━━━
+    error: cannot use a constant expression as a partition key
+      ╭▸ 
+    9 │ create table p4 (a int) partition by range ((1));
+      ╰╴                                            ━━━
+    error: partition key cannot have pseudo-type `anyelement`
+       ╭▸ 
+    10 │ create table p5 (a int) partition by list ((null::anyelement));
+       ╰╴                                           ━━━━━━━━━━━━━━━━━━
+    error: cannot use system column `xmin` in a partition key
+       ╭▸ 
+    11 │ create table p6 (a int) partition by list ((a + xmin::text::int));
+       ╰╴                                                ━━━━
+    error: type `bit` has no default operator class for access method `hash`
+       ╭▸ 
+    12 │ create table p7 (a bit) partition by hash (a);
+       │                                            ━
+       │
+       ╰ help: specify an operator class
+    ");
+}
+
+#[test]
 fn partition_bound_type_mismatch() {
     assert_snapshot!(check("
 create table p (a int) partition by list (a);

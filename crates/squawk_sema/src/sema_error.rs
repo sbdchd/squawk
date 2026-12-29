@@ -1746,6 +1746,11 @@ pub(crate) enum SemaError {
     SequenceType,
     SequenceNameOption,
     NullRangeBound,
+    ListPartitionMultipleColumns,
+    ConstantPartitionKey,
+    PseudoTypePartitionKey {
+        ty: TyName,
+    },
     PartitionBoundStrategyMismatch {
         strategy: ast::PartitionStrategyKind,
     },
@@ -2679,6 +2684,7 @@ pub(crate) enum SystemColumnUsage {
     ForeignKey,
     PublicationColumnList,
     CheckConstraint,
+    PartitionKey,
 }
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
@@ -4036,6 +4042,9 @@ impl SemaError {
             SemaError::SequenceType => DiagnosticKind::TypeMismatch,
             SemaError::SequenceNameOption => DiagnosticKind::InvalidArgument,
             SemaError::NullRangeBound => DiagnosticKind::InvalidArgument,
+            SemaError::ListPartitionMultipleColumns
+            | SemaError::ConstantPartitionKey
+            | SemaError::PseudoTypePartitionKey { .. } => DiagnosticKind::InvalidTableDefinition,
             SemaError::PartitionBoundStrategyMismatch { .. } => {
                 DiagnosticKind::InvalidTableDefinition
             }
@@ -4730,6 +4739,9 @@ impl SemaError {
             }
             SemaError::NullRangeBound => {
                 Some("use `minvalue` or `maxvalue` for an unbounded range")
+            }
+            SemaError::ListPartitionMultipleColumns => {
+                Some("use `range` or `hash` partitioning for multiple columns")
             }
             SemaError::PartitionBoundStrategyMismatch { strategy } => Some(match strategy {
                 ast::PartitionStrategyKind::List => "use `for values in (...)`",
@@ -6409,6 +6421,9 @@ impl fmt::Display for ErrorMessage<'_> {
                         f,
                         "cannot use system column `{column}` in a check constraint"
                     ),
+                    SystemColumnUsage::PartitionKey => {
+                        write!(f, "cannot use system column `{column}` in a partition key")
+                    }
                 }
             }
             SemaError::ViewBaseColumnAssignedTwice { column, .. } => {
@@ -8554,6 +8569,15 @@ impl fmt::Display for ErrorMessage<'_> {
                 f.write_str("`sequence name` is only allowed in identity column options")
             }
             SemaError::NullRangeBound => f.write_str("cannot specify `null` in a range bound"),
+            SemaError::ListPartitionMultipleColumns => {
+                f.write_str("`list` partitioning cannot use more than one column")
+            }
+            SemaError::ConstantPartitionKey => {
+                f.write_str("cannot use a constant expression as a partition key")
+            }
+            SemaError::PseudoTypePartitionKey { ty } => {
+                write!(f, "partition key cannot have pseudo-type `{}`", self.ty(ty))
+            }
             SemaError::PartitionBoundStrategyMismatch { strategy } => {
                 let strategy = match strategy {
                     ast::PartitionStrategyKind::List => "list",
