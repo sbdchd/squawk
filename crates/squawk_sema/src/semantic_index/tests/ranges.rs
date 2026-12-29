@@ -3,6 +3,36 @@ use insta::assert_snapshot;
 use super::check;
 
 #[test]
+fn range_subtype_diff_and_opclass() {
+    assert_snapshot!(check("
+create function diff(int, int) returns int
+  language sql
+  immutable
+  as $$ select $1 - $2 $$;
+create type r1 as range (subtype = int, subtype_diff = diff);
+create type r2 as range (subtype = int, subtype_opclass = text_ops);
+create function diff8(int, int) returns float8
+  language sql
+  immutable
+  as $$ select ($1 - $2)::float8 $$;
+create type r3 as range (
+  subtype = int,
+  subtype_diff = diff8,
+  subtype_opclass = int4_ops
+);
+"), @"
+    error: range subtype diff function `diff` must return `float8`, found `int4`
+      ╭▸ 
+    6 │ create type r1 as range (subtype = int, subtype_diff = diff);
+      ╰╴                                                       ━━━━
+    error: operator class `text_ops` does not accept type `int4`
+      ╭▸ 
+    7 │ create type r2 as range (subtype = int, subtype_opclass = text_ops);
+      ╰╴                                   ━━━
+    ");
+}
+
+#[test]
 fn range_subtype_unusable() {
     assert_snapshot!(check(r#"
 create type r1 as range (subtype = anyelement);

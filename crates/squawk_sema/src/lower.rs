@@ -18260,8 +18260,24 @@ impl Lowerer {
                         None => self.push_error(path.syntax(), SemaError::MissingShellType),
                     }
                 }
-                if let Some(path) = subtype_diff {
-                    self.lower_function_path_ref(&path, Some(&[subtype, subtype]));
+                if let Some(path) = subtype_diff
+                    && let Some(function) =
+                        self.lower_function_path_ref(&path, Some(&[subtype, subtype]))
+                    && let Some(ret) = self.index.functions[function].ret
+                    && let Some(float8) = self.builtin_ty(BuiltinTy::Float8)
+                    && ret != float8
+                {
+                    let error = SemaError::RangeSubtypeDiffReturnType {
+                        function: self.index.functions[function].name,
+                        found: self.index.ty_name(ret),
+                    };
+                    self.push_error(path.syntax(), error);
+                }
+                if let Some(Some(class)) = opclass
+                    && let Some(ty) = subtype
+                    && let Some(node) = &subtype_node
+                {
+                    self.check_operator_class(class, ty, node);
                 }
                 if let Some(ty) = subtype
                     && let Some(node) = &subtype_node
@@ -38166,6 +38182,20 @@ impl Lowerer {
         }
         !types.rejects_arg(ArgType::Known(referenced_ty), input)
             && !types.rejects_arg(ArgType::Known(ty), input)
+    }
+
+    fn check_operator_class(&mut self, class: OperatorClassId, ty: Ty, node: &SyntaxNode) {
+        if let Some(input) = self.index.operator_classes[class].ty
+            && !self.types().is_binary_coercible(ty, input)
+        {
+            self.push_error(
+                node,
+                SemaError::OperatorClassTypeMismatch {
+                    class: self.index.operator_classes[class].name,
+                    ty: self.index.ty_name(ty),
+                },
+            );
+        }
     }
 
     fn check_default_operator_class(

@@ -1462,6 +1462,10 @@ pub(crate) enum SemaError {
     VariadicNotArray {
         found: TyName,
     },
+    OperatorClassTypeMismatch {
+        class: Name,
+        ty: TyName,
+    },
     IndeterminateColumnCollation {
         name: Name,
     },
@@ -1789,6 +1793,10 @@ pub(crate) enum SemaError {
     SequenceType,
     SequenceNameOption,
     NullRangeBound,
+    RangeSubtypeDiffReturnType {
+        function: Name,
+        found: TyName,
+    },
     RangeSubtypePseudo {
         ty: TyName,
     },
@@ -4127,6 +4135,7 @@ impl SemaError {
             | SemaError::VariadicParameterType { .. }
             | SemaError::ParamDefaultType { .. }
             | SemaError::SqlFunctionResult { .. }
+            | SemaError::OperatorClassTypeMismatch { .. }
             | SemaError::IndeterminateColumnCollation { .. }
             | SemaError::IndeterminateExpressionCollation { .. } => DiagnosticKind::TypeMismatch,
             SemaError::KeywordArgTypeMismatch { .. } => DiagnosticKind::TypeMismatch,
@@ -4226,6 +4235,7 @@ impl SemaError {
             SemaError::SequenceType => DiagnosticKind::TypeMismatch,
             SemaError::SequenceNameOption => DiagnosticKind::InvalidArgument,
             SemaError::NullRangeBound => DiagnosticKind::InvalidArgument,
+            SemaError::RangeSubtypeDiffReturnType { .. } => DiagnosticKind::TypeMismatch,
             SemaError::RangeSubtypePseudo { .. } => DiagnosticKind::TypeMismatch,
             SemaError::RangeCollationNotSupported { .. } => DiagnosticKind::TypeMismatch,
             SemaError::RowTypeDrop { .. } => DiagnosticKind::DependentObjectsStillExist,
@@ -8474,6 +8484,12 @@ impl fmt::Display for ErrorMessage<'_> {
             SemaError::IndeterminateExpressionCollation { context } => {
                 write!(f, "cannot determine a collation for {}", context.label())
             }
+            SemaError::OperatorClassTypeMismatch { class, ty } => write!(
+                f,
+                "operator class `{}` does not accept type `{}`",
+                n(class),
+                self.ty(ty)
+            ),
             SemaError::NoDefaultOperatorClass { ty, access_method } => write!(
                 f,
                 "type `{}` has no default operator class for access method `{}`",
@@ -8862,6 +8878,12 @@ impl fmt::Display for ErrorMessage<'_> {
                 f.write_str("`sequence name` is only allowed in identity column options")
             }
             SemaError::NullRangeBound => f.write_str("cannot specify `null` in a range bound"),
+            SemaError::RangeSubtypeDiffReturnType { function, found } => write!(
+                f,
+                "range subtype diff function `{}` must return `float8`, found `{}`",
+                n(function),
+                self.ty(found)
+            ),
             SemaError::RangeSubtypePseudo { ty } => {
                 write!(f, "range subtype cannot be pseudo-type `{}`", self.ty(ty))
             }
