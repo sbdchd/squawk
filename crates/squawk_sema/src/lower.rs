@@ -16080,12 +16080,30 @@ impl Lowerer {
                 complete = false;
                 continue;
             };
-            if !is_partition && self.index.tables[parent].partitioned {
-                let error = SemaError::InheritPrecondition {
-                    table: self.index.tables[parent].name,
-                    problem: InheritProblem::Partitioned,
+            if !is_partition {
+                let problem = if self.index.tables[parent].partitioned {
+                    Some(InheritProblem::Partitioned)
+                } else if self
+                    .inheritances
+                    .partition_parent(parent, |grandparent| self.is_live_child(grandparent))
+                    .is_some()
+                {
+                    Some(InheritProblem::Partition)
+                } else if self.is_temp_table(parent)
+                    && Persistence::from_ast(create_table.persistence().as_ref())
+                        != Persistence::Temp
+                {
+                    Some(InheritProblem::Temporary)
+                } else {
+                    None
                 };
-                self.push_error(path.syntax(), error);
+                if let Some(problem) = problem {
+                    let error = SemaError::InheritPrecondition {
+                        table: self.index.tables[parent].name,
+                        problem,
+                    };
+                    self.push_error(path.syntax(), error);
+                }
             }
             if parents.contains(&parent) {
                 let error = SemaError::RepeatedParent {

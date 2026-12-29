@@ -3,6 +3,30 @@ use insta::assert_snapshot;
 use super::check;
 
 #[test]
+fn inherit_from_partition_or_temp() {
+    assert_snapshot!(check("
+create table p (a int) partition by list (a);
+create table p1
+  partition of p
+  for values in (1);
+create table c () inherits (p1);
+
+create temp table tp (a int);
+create table c2 () inherits (tp);
+create temp table c3 () inherits (tp);
+"), @"
+    error: cannot inherit from partition `p1`
+      ╭▸ 
+    6 │ create table c () inherits (p1);
+      ╰╴                            ━━
+    error: cannot inherit from temporary table `tp`
+      ╭▸ 
+    9 │ create table c2 () inherits (tp);
+      ╰╴                             ━━
+    ");
+}
+
+#[test]
 fn only_parent_changes() {
     assert_snapshot!(check("
 create table p (

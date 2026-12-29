@@ -455,6 +455,7 @@ pub(crate) enum OnlyParentChange {
 pub(crate) enum InheritProblem {
     Partitioned,
     Partition,
+    Temporary,
     NotParent(Name),
     MissingColumn(Name),
     NotNull(Name),
@@ -9191,6 +9192,9 @@ impl fmt::Display for ErrorMessage<'_> {
                 ),
                 InheritProblem::Partition => {
                     write!(f, "cannot inherit from partition `{}`", n(table))
+                }
+                InheritProblem::Temporary => {
+                    write!(f, "cannot inherit from temporary table `{}`", n(table))
                 }
                 InheritProblem::NotNull(column) => write!(
                     f,
