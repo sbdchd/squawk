@@ -1073,3 +1073,17 @@ create table t2 of cc;
       ╰╴
     ");
 }
+
+#[test]
+fn duplicate_composite_attribute() {
+    assert_snapshot!(check("
+create type c as (x int, x text);
+
+create type d as (x int, y text);
+"), @"
+    error: column `x` specified more than once
+      ╭▸ 
+    2 │ create type c as (x int, x text);
+      ╰╴                         ━
+    ");
+}

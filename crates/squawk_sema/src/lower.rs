@@ -16921,8 +16921,22 @@ impl Lowerer {
                         collation,
                     } = self.column_type(ty, field.ty(), field.collate());
                     if let Some(name) = field.name() {
+                        let column_name = self.intern(&name.text());
+                        if self
+                            .index
+                            .columns
+                            .range_from(start)
+                            .iter()
+                            .any(|id| self.index.columns[id].name == Some(column_name))
+                        {
+                            self.push_error(
+                                name.syntax(),
+                                SemaError::DuplicateColumnInList { name: column_name },
+                            );
+                            continue;
+                        }
                         let column = Column {
-                            name: Some(self.intern(&name.text())),
+                            name: Some(column_name),
                             ptr: self.ptr(name.syntax()),
                             ty,
                             modifier,
