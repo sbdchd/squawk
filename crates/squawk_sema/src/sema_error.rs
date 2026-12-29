@@ -1836,6 +1836,9 @@ pub(crate) enum SemaError {
     SequenceType,
     SequenceNameOption,
     NullRangeBound,
+    NoInheritNotNullConflict {
+        column: Name,
+    },
     InheritPrecondition {
         table: Name,
         problem: InheritProblem,
@@ -4424,6 +4427,7 @@ impl SemaError {
             SemaError::SequenceType => DiagnosticKind::TypeMismatch,
             SemaError::SequenceNameOption => DiagnosticKind::InvalidArgument,
             SemaError::NullRangeBound => DiagnosticKind::InvalidArgument,
+            SemaError::NoInheritNotNullConflict { .. } => DiagnosticKind::InvalidTableDefinition,
             SemaError::InheritPrecondition { .. } => DiagnosticKind::InvalidTableDefinition,
             SemaError::DropInheritedConstraint { .. } => DiagnosticKind::InvalidTableDefinition,
             SemaError::GenerationMismatch { .. } => DiagnosticKind::InvalidTableDefinition,
@@ -9144,6 +9148,11 @@ impl fmt::Display for ErrorMessage<'_> {
                 f.write_str("`sequence name` is only allowed in identity column options")
             }
             SemaError::NullRangeBound => f.write_str("cannot specify `null` in a range bound"),
+            SemaError::NoInheritNotNullConflict { column } => write!(
+                f,
+                "cannot declare `not null no inherit` on column `{}` because the parent makes it not null",
+                n(column)
+            ),
             SemaError::InheritPrecondition { table, problem } => match problem {
                 InheritProblem::Partitioned => {
                     write!(f, "cannot inherit from partitioned table `{}`", n(table))

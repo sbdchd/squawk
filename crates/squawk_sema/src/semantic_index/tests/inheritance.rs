@@ -3,6 +3,23 @@ use insta::assert_snapshot;
 use super::check;
 
 #[test]
+fn not_null_no_inherit_conflict() {
+    assert_snapshot!(check("
+create table p (
+  a int not null,
+  b int
+);
+create table c (a int not null no inherit) inherits (p);
+create table d (b int not null no inherit) inherits (p);
+"), @"
+    error: cannot declare `not null no inherit` on column `a` because the parent makes it not null
+      ╭▸ 
+    6 │ create table c (a int not null no inherit) inherits (p);
+      ╰╴             ━
+    ");
+}
+
+#[test]
 fn inherit_definition_checks() {
     assert_snapshot!(check(r#"
 create table p1 (a int not null);

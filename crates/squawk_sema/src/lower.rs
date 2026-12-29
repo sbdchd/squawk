@@ -936,6 +936,7 @@ struct LocalColumnClauses {
     default: SmallVec<[Name; 4]>,
     generated: SmallVec<[Name; 4]>,
     identity: SmallVec<[Name; 4]>,
+    no_inherit_not_null: SmallVec<[Name; 4]>,
 }
 
 struct ParentColumnAttrs {
@@ -31787,6 +31788,7 @@ impl Lowerer {
             default: smallvec![],
             generated: smallvec![],
             identity: smallvec![],
+            no_inherit_not_null: smallvec![],
         };
         for column in create_table
             .table_arg_list()
@@ -31817,9 +31819,15 @@ impl Lowerer {
                         }
                     },
                     ast::ColumnClause::ColumnConstraint(
+                        ast::ColumnConstraint::NotNullConstraint(not_null),
+                    ) => {
+                        if ast::Constraint::NotNullConstraint(not_null).is_no_inherit() {
+                            local.no_inherit_not_null.push(name);
+                        }
+                    }
+                    ast::ColumnClause::ColumnConstraint(
                         ast::ColumnConstraint::CheckConstraint(_)
                         | ast::ColumnConstraint::ExcludeConstraint(_)
-                        | ast::ColumnConstraint::NotNullConstraint(_)
                         | ast::ColumnConstraint::NullConstraint(_)
                         | ast::ColumnConstraint::PrimaryKeyConstraint(_)
                         | ast::ColumnConstraint::ReferencesConstraint(_)
@@ -31880,6 +31888,13 @@ impl Lowerer {
         let mut parent = self.parent_column_attrs(parents, column);
         let inherits_generated = parent.generated;
 
+        if local.no_inherit_not_null.contains(&column)
+            && parents
+                .iter()
+                .any(|&parent| self.column_has_not_null(parent, column))
+        {
+            errors.push(SemaError::NoInheritNotNullConflict { column });
+        }
         if parent.present && !inherits_generated && local.generated.contains(&column) {
             errors.push(SemaError::GenerationMismatch {
                 column,
