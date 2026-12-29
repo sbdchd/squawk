@@ -2499,3 +2499,25 @@ alter table t7 alter column d type text using d;
        ╰╴                                             ━━━
     ");
 }
+
+#[test]
+fn drop_not_null_required() {
+    assert_snapshot!(check("
+create table t (a int primary key);
+alter table t alter column a drop not null;
+create table u (a int generated always as identity);
+alter table u alter column a drop not null;
+
+create table v (a int not null);
+alter table v alter column a drop not null;
+"), @"
+    error: cannot drop not null from column `a` because it is in a primary key
+      ╭▸ 
+    3 │ alter table t alter column a drop not null;
+      ╰╴                             ━━━━━━━━━━━━━
+    error: cannot drop not null from column `a` because it is an identity column
+      ╭▸ 
+    5 │ alter table u alter column a drop not null;
+      ╰╴                             ━━━━━━━━━━━━━
+    ");
+}

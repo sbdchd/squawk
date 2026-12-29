@@ -93,23 +93,24 @@ use crate::{
         ColumnDependentKind, ColumnListKind, ColumnTypeName, Comparison, CompoundOp,
         ConflictAction, ConflictRuleEvent, ConflictTargetKey, ConstraintKindName, CursorOptionName,
         CycleColumn, DefaultChange, DirectArgs, DocumentTest, DomainConstraint,
-        DomainConstraintProblem, DropRelation, ErrorArg, ErrorArgs, ErrorCandidate,
-        ErrorCandidates, ErrorParam, ErrorReturnType, ExpectedConstraint, ForeignKeyPair,
-        FunctionEstimate, GeneratedKind, IncludedColumnProperty, IndexFeature, IndexOwner,
-        InfiniteBound, JsonBehaviorClause, JsonBehaviorFunction, LenError, LenUnit, LockLocation,
-        LockStrength, LockedSource, LockingConflict, LookupKind, MAX_STATISTICS_COLUMNS,
-        MaterializedViewAction, MismatchSource, MissingOpField, MissingOpType, ModifiedType,
-        NumericOverflow, ObjectKind, OpCallee, OpClause, OpNeed, OpReplacement, OperandName,
-        OrdinalityColumnDefListFix, OutsideSearchPath, PartitionedPublicationOption, PolicyClause,
-        PolicyCommand, PublicationTableClause, PublishedAction, Quantifier, ReadOnlyVolatility,
-        RecursiveCteProblem, RelationEvent, RoleOptionName, RoutineAttribute, RowParens, SemaError,
-        SequenceBound, SequenceIntType, SetReturningConstruct, SharedObjectType, Similar,
-        SimilarColumn, SimilarType, SpecialRoleContext, SystemColumnUsage, TablePersistence,
-        TransactionBlockStatement, TransactionModeAfterQuery, TransactionParameter,
-        TransactionStatement, TransitionRelation, TriggerDefinitionProblem, TriggerFunctionKind,
-        TruncateCascade, TsvectorTriggerColumn, TyName, TypeDependentFailure, TypeDependentName,
-        TypeModifierPart, TypeUserName, UniqueKind, UnsupportedRuleKind, UserMappingState,
-        ViewColumnRename, ViewKind, ViewNotUpdatable, WindowClause, WriteStatement,
+        DomainConstraintProblem, DropNotNullReason, DropRelation, ErrorArg, ErrorArgs,
+        ErrorCandidate, ErrorCandidates, ErrorParam, ErrorReturnType, ExpectedConstraint,
+        ForeignKeyPair, FunctionEstimate, GeneratedKind, IncludedColumnProperty, IndexFeature,
+        IndexOwner, InfiniteBound, JsonBehaviorClause, JsonBehaviorFunction, LenError, LenUnit,
+        LockLocation, LockStrength, LockedSource, LockingConflict, LookupKind,
+        MAX_STATISTICS_COLUMNS, MaterializedViewAction, MismatchSource, MissingOpField,
+        MissingOpType, ModifiedType, NumericOverflow, ObjectKind, OpCallee, OpClause, OpNeed,
+        OpReplacement, OperandName, OrdinalityColumnDefListFix, OutsideSearchPath,
+        PartitionedPublicationOption, PolicyClause, PolicyCommand, PublicationTableClause,
+        PublishedAction, Quantifier, ReadOnlyVolatility, RecursiveCteProblem, RelationEvent,
+        RoleOptionName, RoutineAttribute, RowParens, SemaError, SequenceBound, SequenceIntType,
+        SetReturningConstruct, SharedObjectType, Similar, SimilarColumn, SimilarType,
+        SpecialRoleContext, SystemColumnUsage, TablePersistence, TransactionBlockStatement,
+        TransactionModeAfterQuery, TransactionParameter, TransactionStatement, TransitionRelation,
+        TriggerDefinitionProblem, TriggerFunctionKind, TruncateCascade, TsvectorTriggerColumn,
+        TyName, TypeDependentFailure, TypeDependentName, TypeModifierPart, TypeUserName,
+        UniqueKind, UnsupportedRuleKind, UserMappingState, ViewColumnRename, ViewKind,
+        ViewNotUpdatable, WindowClause, WriteStatement,
     },
     semantic_index::{ColumnsVersion, IndexData, NameVersion, ObjectName, ObjectNameVersion},
 };
@@ -28034,6 +28035,25 @@ impl Lowerer {
                 let Some(table) = table else {
                     return;
                 };
+                let in_primary_key = self
+                    .inherited_primary_key(table)
+                    .and_then(|constraint| self.index.constraints[constraint].index)
+                    .and_then(|index| self.index.indexes.key(index))
+                    .is_some_and(|mut key| key.any(|name| name == column));
+                let reason = if in_primary_key {
+                    Some(DropNotNullReason::PrimaryKey)
+                } else if self.identity_sequence(table, column).is_some() {
+                    Some(DropNotNullReason::Identity)
+                } else {
+                    None
+                };
+                if let Some(reason) = reason {
+                    self.push_error(
+                        drop_not_null.syntax(),
+                        SemaError::DropNotNullRequired { column, reason },
+                    );
+                    return;
+                }
                 if let Some(&ReplicaIdentity::Index(index)) = self.replica_identities.get(&table)
                     && !self.dropped.indexes.contains(&index)
                     && self.index_key_contains(index, column)

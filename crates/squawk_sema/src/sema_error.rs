@@ -1737,6 +1737,10 @@ pub(crate) enum SemaError {
         found: TyName,
         expected: TyName,
     },
+    DropNotNullRequired {
+        column: Name,
+        reason: DropNotNullReason,
+    },
     UnknownOption {
         name: Name,
     },
@@ -3718,6 +3722,7 @@ impl SemaError {
             SemaError::ForeignKeyPeriodMismatch { .. } => DiagnosticKind::InvalidForeignKey,
             SemaError::ForeignKeyPeriodNotRange { .. } => DiagnosticKind::InvalidForeignKey,
             SemaError::UsingResultType { .. } => DiagnosticKind::TypeMismatch,
+            SemaError::DropNotNullRequired { .. } => DiagnosticKind::InvalidTableDefinition,
             SemaError::UnknownOption { .. } => DiagnosticKind::InvalidArgument,
             SemaError::ConflictingNullability { .. } => DiagnosticKind::ConflictingNullability,
         }
@@ -8010,6 +8015,11 @@ impl fmt::Display for ErrorMessage<'_> {
                 self.ty(found),
                 self.ty(expected)
             ),
+            SemaError::DropNotNullRequired { column, reason } => write!(
+                f,
+                "cannot drop not null from column `{}` because it is {reason}",
+                n(column)
+            ),
             SemaError::UnknownOption { name } => write!(f, "unknown option `{}`", n(name)),
             SemaError::ConflictingNullability { column, table } => write!(
                 f,
@@ -8171,6 +8181,21 @@ impl fmt::Display for AggregateDefinitionProblem {
             AggregateDefinitionProblem::MstypeWithoutMsfunc => {
                 "`mstype` is specified without `msfunc`"
             }
+        })
+    }
+}
+
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub(crate) enum DropNotNullReason {
+    PrimaryKey,
+    Identity,
+}
+
+impl fmt::Display for DropNotNullReason {
+    fn fmt(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {
+        f.write_str(match self {
+            DropNotNullReason::PrimaryKey => "in a primary key",
+            DropNotNullReason::Identity => "an identity column",
         })
     }
 }
