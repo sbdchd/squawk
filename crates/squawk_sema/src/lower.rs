@@ -38777,6 +38777,21 @@ impl Lowerer {
         {
             self.check_unknown_literal_as(expr, ty);
         }
+        if let Some(expr) = expr
+            && self.evaluation == Evaluation::Always
+            && let Some(operator) = lowered.operator
+            && let Some(function) = self.index.operators[operator].function
+            && self.builtin_function_name(function) == Some("dsqrt")
+            && self
+                .constant_float_operand(expr)
+                .is_some_and(|value| value < 0.0)
+        {
+            let error = SemaError::ConstantFunctionArgument {
+                function: self.index.operators[operator].name,
+                problem: ConstantArgumentProblem::NegativeSquareRoot,
+            };
+            self.push_error(expr.syntax(), error);
+        }
         lowered.ty
     }
 

@@ -3,6 +3,29 @@ use insta::assert_snapshot;
 use super::check;
 
 #[test]
+fn square_root_operator_domain() {
+    assert_snapshot!(check("
+select |/ -1;
+select operator(pg_catalog.|/) (-2)::float8;
+
+select |/ 0;
+select |/ 1;
+select |/ 'NaN'::float8;
+select |/ null::float8;
+select coalesce(1, |/ -1);
+"), @"
+    error: invalid arguments to `|/`: square root requires a nonnegative value
+      ╭▸ 
+    2 │ select |/ -1;
+      ╰╴          ━━
+    error: invalid arguments to `|/`: square root requires a nonnegative value
+      ╭▸ 
+    3 │ select operator(pg_catalog.|/) (-2)::float8;
+      ╰╴                               ━━━━━━━━━━━━
+    ");
+}
+
+#[test]
 fn factorial_overflow() {
     assert_snapshot!(check("
 select factorial(100000);
