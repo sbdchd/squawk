@@ -23195,6 +23195,7 @@ impl Lowerer {
                 }
                 if let Some(table) = self.target_table(target) {
                     self.check_merge_insert_arity(table, insert);
+                    self.check_merge_insert_generated(table, insert);
                     let rows = match (insert.values(), insert.default_values()) {
                         (Some(values), _) => Some(InsertRows::Values(values)),
                         (None, Some(_)) => Some(InsertRows::DefaultValues),
@@ -23234,6 +23235,52 @@ impl Lowerer {
                 }
             }
             ast::MergeAction::MergeDelete(_) | ast::MergeAction::MergeDoNothing(_) => {}
+        }
+    }
+
+    fn check_merge_insert_generated(&mut self, table: TableId, insert: &ast::MergeInsert) {
+        if self.index.tables[table].kind != TableKind::Table {
+            return;
+        }
+        let Some(targets) = self.insert_targets(insert.column_target_list(), table) else {
+            return;
+        };
+        let Some(row) = insert
+            .values()
+            .and_then(|values| values.row_list())
+            .and_then(|list| list.rows().next())
+        else {
+            return;
+        };
+        let overriding = insert.overriding_clause().is_some();
+        for (position, expr) in row.exprs().enumerate() {
+            let Some(&Some(column)) = targets.get(position) else {
+                continue;
+            };
+            if expr.is_default() {
+                continue;
+            }
+            let identity = self.identity_kind_of(table, column) == Some(IdentityKind::Always);
+            let generated = !identity
+                && self
+                    .column_exprs
+                    .get(ColumnKey { table, column })
+                    .is_some_and(|expression| {
+                        matches!(expression.kind, ColumnExprKind::Generated { .. })
+                    });
+            if !(identity && !overriding || generated) {
+                continue;
+            }
+            let error = SemaError::GeneratedColumnInsert {
+                column,
+                identity,
+                value: Some(self.node_range(expr.syntax())),
+            };
+            let node = insert
+                .column_target_list()
+                .and_then(|list| list.column_targets().nth(position))
+                .map_or_else(|| expr.syntax().clone(), |target| target.syntax().clone());
+            self.push_error(&node, error);
         }
     }
 

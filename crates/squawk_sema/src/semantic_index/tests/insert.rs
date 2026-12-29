@@ -2044,3 +2044,38 @@ merge into t using (select 1 a) s on t.a = s.a when not matched then insert valu
       ╰╴                                                                                ━
     ");
 }
+
+#[test]
+fn merge_insert_into_generated_columns() {
+    assert_snapshot!(check("
+create table t (a int primary key, c int generated always as identity, g int generated always as (a + 1) stored);
+merge into t using (select 1 x) s on t.a = s.x when not matched then insert (a, c) values (1, 2);
+merge into t using (select 1 x) s on t.a = s.x when not matched then insert (a, g) values (1, 2);
+merge into t using (select 1 x) s on t.a = s.x when not matched then insert (a, c) overriding system value values (1, 2);
+merge into t using (select 1 x) s on t.a = s.x when not matched then insert (a, c) values (1, default);
+"), @"
+    error: column `c` can only be set to `default`
+      ╭▸ 
+    3 │ merge into t using (select 1 x) s on t.a = s.x when not matched then insert (a, c) values (1, 2);
+      │                                                                                 ━
+      │
+      ├ note: `c` is an identity column defined as `generated always`
+      ╰ help: use `overriding system value` to insert an explicit value
+    help: use `default` to assign the generated value
+      ╭╴
+    3 - merge into t using (select 1 x) s on t.a = s.x when not matched then insert (a, c) values (1, 2);
+    3 + merge into t using (select 1 x) s on t.a = s.x when not matched then insert (a, c) values (1, default);
+      ╰╴
+    error: column `g` can only be set to `default`
+      ╭▸ 
+    4 │ merge into t using (select 1 x) s on t.a = s.x when not matched then insert (a, g) values (1, 2);
+      │                                                                                 ━
+      │
+      ╰ note: `g` is a generated column
+    help: use `default` to assign the generated value
+      ╭╴
+    4 - merge into t using (select 1 x) s on t.a = s.x when not matched then insert (a, g) values (1, 2);
+    4 + merge into t using (select 1 x) s on t.a = s.x when not matched then insert (a, g) values (1, default);
+      ╰╴
+    ");
+}
