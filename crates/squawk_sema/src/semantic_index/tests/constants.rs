@@ -3,6 +3,27 @@ use insta::assert_snapshot;
 use super::check;
 
 #[test]
+fn bigint_addition_overflow() {
+    assert_snapshot!(check("
+select 9223372036854775807 + 1;
+select -9223372036854775808 + -1;
+
+select 9223372036854775807 + 0;
+select -9223372036854775808 + 0;
+select 9223372036854775807::numeric + 1;
+"), @"
+    error: `int8` arithmetic result is out of range
+      ╭▸ 
+    2 │ select 9223372036854775807 + 1;
+      ╰╴       ━━━━━━━━━━━━━━━━━━━━━━━
+    error: `int8` arithmetic result is out of range
+      ╭▸ 
+    3 │ select -9223372036854775808 + -1;
+      ╰╴       ━━━━━━━━━━━━━━━━━━━━━━━━━
+    ");
+}
+
+#[test]
 fn integer_addition_overflow() {
     assert_snapshot!(check("
 select 2147483647 + 1;

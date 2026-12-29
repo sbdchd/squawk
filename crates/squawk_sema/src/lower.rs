@@ -37337,7 +37337,9 @@ impl Lowerer {
             let value = self.constant_integer_operand(&cast.expr()?)?;
             return (min..=max).contains(&value).then_some(value);
         }
-        constant_integer(&expr)
+        constant_i128(&expr)
+            .and_then(|value| i64::try_from(value).ok())
+            .or_else(|| constant_integer(&expr))
     }
 
     fn constant_numeric_is_zero(&mut self, expr: &ast::Expr) -> Option<bool> {
@@ -37435,6 +37437,7 @@ impl Lowerer {
         }
         let integer_add = match self.builtin_function_name(function) {
             Some("int4pl") => Some(IntType::Int4),
+            Some("int8pl" | "int84pl" | "int48pl" | "int82pl" | "int28pl") => Some(IntType::Int8),
             Some(_) | None => None,
         };
         if let Some(ty) = integer_add {
