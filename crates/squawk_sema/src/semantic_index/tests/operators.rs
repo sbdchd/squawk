@@ -1003,3 +1003,30 @@ select row(null::json) = row(null::json);
       ╰ help: consider adding explicit type casts
     ");
 }
+
+#[test]
+fn prefix_operator_untyped_literal() {
+    assert_snapshot!(check("
+select |/ 'x';
+select ||/ 'x';
+
+create function f(int) returns int language sql as 'select 1';
+create operator === (function = f, rightarg = int);
+select === 'x';
+
+select |/ '4';
+"), @"
+    error: invalid input value `x` for type `float8`
+      ╭▸ 
+    2 │ select |/ 'x';
+      ╰╴          ━━━
+    error: invalid input value `x` for type `float8`
+      ╭▸ 
+    3 │ select ||/ 'x';
+      ╰╴           ━━━
+    error: invalid input value `x` for type `int4`
+      ╭▸ 
+    7 │ select === 'x';
+      ╰╴           ━━━
+    ");
+}

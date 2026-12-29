@@ -35040,19 +35040,31 @@ impl Lowerer {
         self.index.columns[columns.start()].ty
     }
 
-    fn lower_prefix_operator(&mut self, op: &ast::PrefixOp, operand: ArgType) -> Option<Ty> {
+    fn lower_prefix_operator(
+        &mut self,
+        op: &ast::PrefixOp,
+        operand: ArgType,
+        expr: Option<&ast::Expr>,
+    ) -> Option<Ty> {
         let right = Some(operand);
-        match op {
+        let lowered = match op {
             ast::PrefixOp::Minus(token) | ast::PrefixOp::Plus(token) => {
                 self.add_expr_operator_ref(token.text_range(), None, token.text(), None, right)
-                    .ty
             }
-            ast::PrefixOp::CustomOp(custom_op) => self.lower_custom_op(custom_op, None, right).ty,
+            ast::PrefixOp::CustomOp(custom_op) => self.lower_custom_op(custom_op, None, right),
             ast::PrefixOp::OperatorCall(operator_call) => {
-                self.lower_operator_call(operator_call, None, right).ty
+                self.lower_operator_call(operator_call, None, right)
             }
-            ast::PrefixOp::Not(_) => self.builtin_ty(BuiltinTy::Bool),
+            ast::PrefixOp::Not(_) => return self.builtin_ty(BuiltinTy::Bool),
+        };
+        if operand == ArgType::UnknownLiteral
+            && let Some(expr) = expr
+            && let Some(operator) = lowered.operator
+            && let Operand::Ty(ty) = self.index.operators[operator].right
+        {
+            self.check_unknown_literal_as(expr, ty);
         }
+        lowered.ty
     }
 
     fn lower_custom_op(
@@ -40203,7 +40215,11 @@ impl Lowerer {
                 if let (ast::PrefixOp::Not(_), Some(expr)) = (&op, &expr) {
                     self.check_condition(ConditionKind::Not, expr, ty);
                 }
-                return self.lower_prefix_operator(&op, expr_arg_type(expr.as_ref(), ty));
+                return self.lower_prefix_operator(
+                    &op,
+                    expr_arg_type(expr.as_ref(), ty),
+                    expr.as_ref(),
+                );
             }
             ast::Expr::SliceExpr(_) => return self.lower_subscripts(expr),
             ast::Expr::TupleExpr(tuple) => {
