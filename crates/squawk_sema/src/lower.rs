@@ -7351,6 +7351,22 @@ impl Lowerer {
         self.push_error(literal.syntax(), error);
     }
 
+    fn is_undeduced_prepare_param(&self, expr: &ast::Expr) -> bool {
+        let ast::Expr::Literal(literal) = expr.unparen() else {
+            return false;
+        };
+        let Some(index) = literal.positional_param_index() else {
+            return false;
+        };
+        let Some(types) = &self.prepare_param_types else {
+            return false;
+        };
+        matches!(
+            types.get(index),
+            Some(PrepareParam::Referenced { ty: None })
+        )
+    }
+
     fn deduced_param_type(&self, literal: &ast::Literal) -> Option<Ty> {
         let index = literal.positional_param_index()?;
         match self.prepare_param_types.as_ref()?.get(index)? {
@@ -36492,7 +36508,22 @@ impl Lowerer {
             },
         };
         let name = self.intern(&symbol);
+        self.deduce_row_params(lhs, rhs);
+        self.deduce_row_params(rhs, lhs);
         self.check_row_operators(bin.syntax(), name, lhs, rhs);
+    }
+
+    fn deduce_row_params(&mut self, typed: &ast::TupleExpr, params: &ast::TupleExpr) {
+        let Some(RecordColumns::Known(columns)) =
+            self.record_columns.get(&self.ptr(typed.syntax())).copied()
+        else {
+            return;
+        };
+        for (column, expr) in columns.range.iter().zip(params.exprs()) {
+            if let Some(ty) = self.index.columns[column].ty {
+                self.deduce_param_type(&expr, ty);
+            }
+        }
     }
 
     fn check_row_operators(
@@ -37030,8 +37061,39 @@ impl Lowerer {
         let ty = common.resolve(&self.types());
         if let Some(ty) = ty {
             self.check_unknown_literal_args(call, ty);
+            if let Some(arg_list) = call.arg_list() {
+                for arg in arg_list.args() {
+                    if let Some(expr) = arg.expr() {
+                        self.deduce_param_type(&expr, ty);
+                    }
+                }
+            }
         }
+        self.deduce_untyped_call_args(call, args);
         ty
+    }
+
+    fn deduce_untyped_call_args(&mut self, call: &ast::CallExpr, args: &[CallArg]) {
+        if !args.iter().any(|arg| arg.ty == ArgType::Untyped) {
+            return;
+        }
+        let mut typed = CommonType::empty();
+        for arg in args.iter().filter(|arg| arg.ty != ArgType::Untyped) {
+            typed.push(&self.types(), arg.ty, None);
+        }
+        let Some(deduced) = typed.resolve(&self.types()) else {
+            return;
+        };
+        let Some(arg_list) = call.arg_list() else {
+            return;
+        };
+        for (arg, node) in args.iter().zip(arg_list.args()) {
+            if arg.ty == ArgType::Untyped
+                && let Some(expr) = node.expr()
+            {
+                self.deduce_param_type(&expr, deduced);
+            }
+        }
     }
 
     fn push_common_type(
@@ -42068,6 +42130,46 @@ impl Lowerer {
                 {
                     return self.builtin_ty(BuiltinTy::Bool);
                 }
+                let deduces_params = match &op {
+                    Some(
+                        ast::BinOp::And(_)
+                        | ast::BinOp::Or(_)
+                        | ast::BinOp::Is(_)
+                        | ast::BinOp::IsNot(_),
+                    )
+                    | None => false,
+                    Some(_) => true,
+                };
+                if deduces_params
+                    && left == ArgType::Untyped
+                    && let ArgType::Known(ty) = right
+                    && let Some(lhs) = &lhs
+                {
+                    self.deduce_param_type(lhs, ty);
+                }
+                if deduces_params
+                    && right == ArgType::Untyped
+                    && let ArgType::Known(ty) = left
+                    && let Some(rhs) = &rhs
+                {
+                    self.deduce_param_type(rhs, ty);
+                }
+                let left = if left == ArgType::Untyped
+                    && let Some(lhs) = &lhs
+                    && self.is_undeduced_prepare_param(lhs)
+                {
+                    ArgType::UnknownLiteral
+                } else {
+                    left
+                };
+                let right = if right == ArgType::Untyped
+                    && let Some(rhs) = &rhs
+                    && self.is_undeduced_prepare_param(rhs)
+                {
+                    ArgType::UnknownLiteral
+                } else {
+                    right
+                };
                 let LoweredOperator { ty, operator } = op
                     .as_ref()
                     .map(|op| self.lower_bin_operator(op, left, right))
@@ -42119,6 +42221,9 @@ impl Lowerer {
                             Some(resolved) if self.types().is_pseudo(ty) => resolved,
                             Some(_) | None => ty,
                         };
+                        if !self.types().is_pseudo(ty) {
+                            self.deduce_param_type(expr, ty);
+                        }
                         if self.check_anon_record_literal(expr, ty) {
                             *anonymous = true;
                         } else if !comparison && let Some(literal) = unknown_literal(expr) {
@@ -44793,6 +44898,9 @@ impl Lowerer {
             let (Some(expr), Some(param)) = (expr, param) else {
                 continue;
             };
+            if !self.types().is_pseudo(param) {
+                self.deduce_param_type(&expr, param);
+            }
             if self.check_anon_record_literal(&expr, param) {
                 continue;
             }
@@ -45517,6 +45625,12 @@ impl Lowerer {
                             ArgType::UnknownLiteral
                         }
                         Some(ty) => ArgType::Known(ty),
+                        None if arg_expr
+                            .expr()
+                            .is_some_and(|expr| self.is_undeduced_prepare_param(&expr)) =>
+                        {
+                            ArgType::UnknownLiteral
+                        }
                         None => ArgType::Untyped,
                     }
                 }

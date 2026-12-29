@@ -3,6 +3,105 @@ use insta::assert_snapshot;
 use super::check;
 
 #[test]
+fn untyped_param_deduction() {
+    assert_snapshot!(check("
+create table t (
+  a int,
+  b text,
+  c int[],
+  d date
+);
+
+prepare p1 as
+  select * from t where a = $1 and b = $1;
+prepare p2 as
+  select * from t where a = $1 and d = $1;
+prepare p3 as
+  select $1 + 1, $1 + now();
+prepare p4 as
+  select * from t where c = $1 and a = $1;
+prepare p5 as
+  select * from t where b = $1 limit $1;
+prepare p6 as
+  select coalesce($1, 1), coalesce($1, 'x'::text);
+prepare p7 as
+  select length($1), abs($1);
+prepare p8 as
+  select * from t where (a, b) = ($1, $1);
+prepare p9 as
+  select $1 + $2;
+
+prepare ok1 as
+  select * from t where a = $1 and a > $1;
+prepare ok2 as
+  select length($1), upper($1);
+"), @"
+    error: cannot find operator `text = int4`
+       ╭▸ 
+    10 │   select * from t where a = $1 and b = $1;
+       │                                      ━
+       │
+       ╰ help: consider adding explicit type casts
+    error: cannot find operator `date = int4`
+       ╭▸ 
+    12 │   select * from t where a = $1 and d = $1;
+       │                                      ━
+       │
+       ╰ help: consider adding explicit type casts
+    error: cannot find operator `int4 + timestamptz`
+       ╭▸ 
+    14 │   select $1 + 1, $1 + now();
+       │                     ━
+       │
+       ╰ help: consider adding explicit type casts
+    error: cannot find operator `int4 = int4[]`
+       ╭▸ 
+    16 │   select * from t where c = $1 and a = $1;
+       │                                      ━
+       │
+       ╰ help: consider adding explicit type casts
+    error: `limit` must be of type `int8`, found `text`
+       ╭▸ 
+    18 │   select * from t where b = $1 limit $1;
+       ╰╴                                     ━━
+    error: mismatched types in `coalesce`
+       ╭▸ 
+    20 │   select coalesce($1, 1), coalesce($1, 'x'::text);
+       │                                        ━━━━━━━━━
+       │
+       ╰ note: expected `int4`, found `text`
+    error: cannot find function `abs(text)`
+       ╭▸ 
+    22 │   select length($1), abs($1);
+       │                      ━━━
+       │
+       ├ note: `abs(float8)` expects `float8` for argument `$1`, found `text`
+       ├ note: `abs(int4)` expects `int4` for argument `$1`, found `text`
+       ├ note: `abs(numeric)` expects `numeric` for argument `$1`, found `text`
+       ├ note: `abs(float4)` expects `float4` for argument `$1`, found `text`
+       ├ note: `abs(int2)` expects `int2` for argument `$1`, found `text`
+       ├ note: and 1 other candidate
+       ╰ help: consider adding explicit type casts
+    error: mismatched types for parameter `$1`
+       ╭▸ 
+    24 │   select * from t where (a, b) = ($1, $1);
+       │                                       ━━
+       │
+       ╰ note: `$1` is used as both `int4` and `text`
+    error: operator `unknown + unknown` is ambiguous
+       ╭▸ 
+    26 │   select $1 + $2;
+       │             ━
+       ╰╴
+    help: use `||` to concatenate strings
+       ╭╴
+    26 -   select $1 + $2;
+    26 +   select $1 || $2;
+       ╰╴
+    ");
+}
+
+#[test]
 fn execute_arguments() {
     assert_snapshot!(check("
 prepare q(int) as
