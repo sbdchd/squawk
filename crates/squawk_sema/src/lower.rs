@@ -32387,6 +32387,19 @@ impl Lowerer {
             ));
         }
         if let Some(table) = table
+            && let Some(rule_on) = create_rule.rule_on()
+            && !matches!(
+                self.index.tables[table].kind,
+                TableKind::Table | TableKind::View
+            )
+        {
+            let error = SemaError::RelationCannotHaveRules {
+                table: self.index.tables[table].name,
+                kind: self.index.tables[table].kind,
+            };
+            self.push_error(rule_on.syntax(), error);
+        }
+        if let Some(table) = table
             && event == Some(RuleEvent::Select)
             && self.index.tables[table].kind == TableKind::Table
             && let Some(rule_on) = create_rule.rule_on()

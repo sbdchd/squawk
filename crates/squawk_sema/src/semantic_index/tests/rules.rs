@@ -3,6 +3,46 @@ use insta::assert_snapshot;
 use super::check;
 
 #[test]
+fn rules_on_unsupported_relations() {
+    assert_snapshot!(check("
+create materialized view m as
+  select 1 as a;
+create rule r1 as on insert
+  to m
+  do nothing;
+create sequence s;
+create rule r2 as on insert
+  to s
+  do nothing;
+create foreign data wrapper w;
+create server srv foreign data wrapper w;
+create foreign table ft (a int) server srv;
+create rule r3 as on insert
+  to ft
+  do nothing;
+"), @"
+    error: materialized view `m` cannot have rules
+      ╭▸ 
+    4 │   create rule r1 as on insert
+      │ ┏━━━━━━━━━━━━━━━━━━━┛
+    5 │ ┃   to m
+      ╰╴┗━━━━━━┛
+    error: sequence `s` cannot have rules
+      ╭▸ 
+    8 │   create rule r2 as on insert
+      │ ┏━━━━━━━━━━━━━━━━━━━┛
+    9 │ ┃   to s
+      ╰╴┗━━━━━━┛
+    error: foreign table `ft` cannot have rules
+       ╭▸ 
+    14 │   create rule r3 as on insert
+       │ ┏━━━━━━━━━━━━━━━━━━━┛
+    15 │ ┃   to ft
+       ╰╴┗━━━━━━━┛
+    ");
+}
+
+#[test]
 fn select_rule_on_table() {
     assert_snapshot!(check("
 create table t (a int);

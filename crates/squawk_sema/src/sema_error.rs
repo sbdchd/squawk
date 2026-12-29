@@ -1772,6 +1772,10 @@ pub(crate) enum SemaError {
     SequenceType,
     SequenceNameOption,
     NullRangeBound,
+    RelationCannotHaveRules {
+        table: Name,
+        kind: TableKind,
+    },
     SelectRuleOnTable {
         table: Name,
     },
@@ -4174,6 +4178,7 @@ impl SemaError {
             SemaError::SequenceType => DiagnosticKind::TypeMismatch,
             SemaError::SequenceNameOption => DiagnosticKind::InvalidArgument,
             SemaError::NullRangeBound => DiagnosticKind::InvalidArgument,
+            SemaError::RelationCannotHaveRules { .. } => DiagnosticKind::WrongRelationKind,
             SemaError::SelectRuleOnTable { .. } => DiagnosticKind::WrongRelationKind,
             SemaError::MergeWithRules { .. } => DiagnosticKind::FeatureNotSupported,
             SemaError::ViewNotWritable { .. } | SemaError::ViewColumnNotWritable { .. } => {
@@ -8788,6 +8793,9 @@ impl fmt::Display for ErrorMessage<'_> {
                 f.write_str("`sequence name` is only allowed in identity column options")
             }
             SemaError::NullRangeBound => f.write_str("cannot specify `null` in a range bound"),
+            SemaError::RelationCannotHaveRules { table, kind } => {
+                write!(f, "{} `{}` cannot have rules", kind.label(), n(table))
+            }
             SemaError::SelectRuleOnTable { table } => {
                 write!(f, "table `{}` cannot have `on select` rules", n(table))
             }
