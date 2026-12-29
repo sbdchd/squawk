@@ -3,6 +3,39 @@ use insta::assert_snapshot;
 use super::check;
 
 #[test]
+fn publication_row_filter_expressions() {
+    assert_snapshot!(check("
+create table t (a int primary key);
+create function user_defined_fn(int) returns bool
+  language sql
+  immutable
+  as $$ select true $$;
+create publication p1 for table t where (count(*) > 0);
+create publication p2 for table t where (a > random());
+create publication p3 for table t where (user_defined_fn(a));
+create publication p4 for table t where (xmin::text = '1');
+create publication ok for table t where (a > 0 and abs(a) < 10);
+"), @"
+    error: publication row filters cannot use aggregate function `count`
+      ╭▸ 
+    7 │ create publication p1 for table t where (count(*) > 0);
+      ╰╴                                         ━━━━━
+    error: publication row filters can only call immutable functions, not `random`
+      ╭▸ 
+    8 │ create publication p2 for table t where (a > random());
+      ╰╴                                             ━━━━━━
+    error: publication row filters cannot call user-defined function `user_defined_fn`
+      ╭▸ 
+    9 │ create publication p3 for table t where (user_defined_fn(a));
+      ╰╴                                         ━━━━━━━━━━━━━━━
+    error: publication row filters cannot reference system column `xmin`
+       ╭▸ 
+    10 │ create publication p4 for table t where (xmin::text = '1');
+       ╰╴                                         ━━━━
+    ");
+}
+
+#[test]
 fn virtual_column_in_publication() {
     assert_snapshot!(check("
 create table t (

@@ -107,13 +107,14 @@ use crate::{
         MutableVolatility, NullSource, NumericOverflow, ObjectKind, OnlyParentChange, OpCallee,
         OpClause, OpNeed, OpReplacement, OperandName, OrdinalityColumnDefListFix,
         OutsideSearchPath, PartitionedPublicationOption, PolicyClause, PolicyCommand,
-        PublicationTableClause, PublishedAction, Quantifier, RangeBoundClause, ReadOnlyVolatility,
-        RecursiveCteProblem, RelationEvent, RoleOptionName, RoutineAttribute, RowParens,
-        SelectRuleShape, SemaError, SequenceBound, SetReturningConstruct, SharedObjectType,
-        Similar, SimilarColumn, SimilarType, SpecialRoleContext, SystemColumnUsage,
-        TablePersistence, ToastedStorage, TransactionBlockStatement, TransactionModeAfterQuery,
-        TransactionParameter, TransactionStatement, TransitionRelation, TriggerDefinitionProblem,
-        TriggerFunctionKind, TriggerRelationReason, TruncateCascade, TsvectorTriggerColumn, TyName,
+        PublicationFilterProblem, PublicationTableClause, PublishedAction, Quantifier,
+        RangeBoundClause, ReadOnlyVolatility, RecursiveCteProblem, RelationEvent, RoleOptionName,
+        RoutineAttribute, RowParens, SelectRuleShape, SemaError, SequenceBound,
+        SetReturningConstruct, SharedObjectType, Similar, SimilarColumn, SimilarType,
+        SpecialRoleContext, SystemColumnUsage, TablePersistence, ToastedStorage,
+        TransactionBlockStatement, TransactionModeAfterQuery, TransactionParameter,
+        TransactionStatement, TransitionRelation, TriggerDefinitionProblem, TriggerFunctionKind,
+        TriggerRelationReason, TruncateCascade, TsvectorTriggerColumn, TyName,
         TypeDependentFailure, TypeDependentName, TypeModifierPart, TypeUserName, TypedTableChange,
         UnchangeableRelation, UniqueKind, UnsuitableIndexReason, UnsupportedRuleKind,
         UserMappingState, ViewColumnRename, ViewKind, ViewNotUpdatable, WindowClause,
@@ -11797,6 +11798,7 @@ impl Lowerer {
                     .and_then(|clause| clause.expr())
                 {
                     let refs = self.index.references.next_idx();
+                    let errors = self.index.errors.checkpoint();
                     self.with_table_scope(
                         QueryKind::Publication,
                         table,
@@ -11805,6 +11807,9 @@ impl Lowerer {
                             this.lower_condition(ConditionKind::PublicationWhere, &expr);
                         },
                     );
+                    if !self.index.errors.any_since(errors) {
+                        self.check_publication_filter(refs);
+                    }
                     for reference in self.index.references.range_from(refs) {
                         if let Resolution::Column { column, .. } =
                             self.index.references[reference].resolution
@@ -32153,6 +32158,39 @@ impl Lowerer {
                 continue;
             };
             self.push_error(action.syntax(), SemaError::OnlyParentChange { change });
+        }
+    }
+
+    fn check_publication_filter(&mut self, refs: RefId) {
+        for id in self.index.references.range_from(refs) {
+            let reference = &self.index.references[id];
+            let range = reference.range;
+            if let Some(problem) = self.publication_filter_problem(reference) {
+                self.push_error_at(range, SemaError::PublicationFilter { problem });
+                return;
+            }
+        }
+    }
+
+    fn publication_filter_problem(
+        &self,
+        reference: &Reference,
+    ) -> Option<PublicationFilterProblem> {
+        if let Resolution::SystemColumn { .. } = reference.resolution {
+            return Some(PublicationFilterProblem::SystemColumn(reference.name));
+        }
+        let Resolution::Function(function) = reference.resolution else {
+            return None;
+        };
+        let function = &self.index.functions[function];
+        if function.kind == FunctionKind::Aggregate {
+            Some(PublicationFilterProblem::Aggregate(function.name))
+        } else if function.volatility != Volatility::Immutable {
+            Some(PublicationFilterProblem::Mutable(function.name))
+        } else if function.ptr.file_id != FileId::Builtins.into() {
+            Some(PublicationFilterProblem::UserDefined(function.name))
+        } else {
+            None
         }
     }
 

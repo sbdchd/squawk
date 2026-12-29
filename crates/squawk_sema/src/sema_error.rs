@@ -445,6 +445,14 @@ pub(crate) enum NumericOverflow {
 }
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub(crate) enum PublicationFilterProblem {
+    Aggregate(Name),
+    Mutable(Name),
+    UserDefined(Name),
+    SystemColumn(Name),
+}
+
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub(crate) enum OnlyParentChange {
     AddColumn,
     ColumnType,
@@ -1844,6 +1852,9 @@ pub(crate) enum SemaError {
     SequenceType,
     SequenceNameOption,
     NullRangeBound,
+    PublicationFilter {
+        problem: PublicationFilterProblem,
+    },
     ChangeInheritance {
         table: Name,
         partition: bool,
@@ -4442,6 +4453,7 @@ impl SemaError {
             SemaError::SequenceType => DiagnosticKind::TypeMismatch,
             SemaError::SequenceNameOption => DiagnosticKind::InvalidArgument,
             SemaError::NullRangeBound => DiagnosticKind::InvalidArgument,
+            SemaError::PublicationFilter { .. } => DiagnosticKind::InvalidArgument,
             SemaError::ChangeInheritance { .. } => DiagnosticKind::WrongRelationKind,
             SemaError::OnlyParentChange { .. } => DiagnosticKind::InvalidTableDefinition,
             SemaError::NoInheritNotNullConflict { .. } => DiagnosticKind::InvalidTableDefinition,
@@ -9166,6 +9178,28 @@ impl fmt::Display for ErrorMessage<'_> {
                 f.write_str("`sequence name` is only allowed in identity column options")
             }
             SemaError::NullRangeBound => f.write_str("cannot specify `null` in a range bound"),
+            SemaError::PublicationFilter { problem } => match problem {
+                PublicationFilterProblem::Aggregate(function) => write!(
+                    f,
+                    "publication row filters cannot use aggregate function `{}`",
+                    n(function)
+                ),
+                PublicationFilterProblem::Mutable(function) => write!(
+                    f,
+                    "publication row filters can only call immutable functions, not `{}`",
+                    n(function)
+                ),
+                PublicationFilterProblem::UserDefined(function) => write!(
+                    f,
+                    "publication row filters cannot call user-defined function `{}`",
+                    n(function)
+                ),
+                PublicationFilterProblem::SystemColumn(column) => write!(
+                    f,
+                    "publication row filters cannot reference system column `{}`",
+                    n(column)
+                ),
+            },
             SemaError::ChangeInheritance { table, partition } => write!(
                 f,
                 "cannot change inheritance of {} `{}`",
