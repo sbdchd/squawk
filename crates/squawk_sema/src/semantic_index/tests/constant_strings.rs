@@ -3,6 +3,43 @@ use insta::assert_snapshot;
 use super::check;
 
 #[test]
+fn get_bit_index() {
+    assert_snapshot!(check("
+select get_bit(b'101', 5);
+select get_bit(x'f', 4);
+select get_bit(b'101'::bit(8), 8);
+select get_bit(b'101'::varbit(2), 2);
+select get_bit('x'::bytea, 8);
+
+select get_bit(b'101', 2);
+select get_bit(b'101'::bit(8), 7);
+select get_bit('x'::bytea, 7);
+select get_bit(null::varbit, 5);
+"), @"
+    error: invalid arguments to `get_bit`: bit index is outside the value
+      ╭▸ 
+    2 │ select get_bit(b'101', 5);
+      ╰╴                       ━
+    error: invalid arguments to `get_bit`: bit index is outside the value
+      ╭▸ 
+    3 │ select get_bit(x'f', 4);
+      ╰╴                     ━
+    error: invalid arguments to `get_bit`: bit index is outside the value
+      ╭▸ 
+    4 │ select get_bit(b'101'::bit(8), 8);
+      ╰╴                               ━
+    error: invalid arguments to `get_bit`: bit index is outside the value
+      ╭▸ 
+    5 │ select get_bit(b'101'::varbit(2), 2);
+      ╰╴                                  ━
+    error: invalid arguments to `get_bit`: bit index is outside the value
+      ╭▸ 
+    6 │ select get_bit('x'::bytea, 8);
+      ╰╴                           ━
+    ");
+}
+
+#[test]
 fn set_bytea_bit_index() {
     assert_snapshot!(check("
 select set_bit('x'::bytea, 100, 1);

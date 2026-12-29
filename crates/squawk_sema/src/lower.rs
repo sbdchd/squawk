@@ -46650,6 +46650,43 @@ impl Lowerer {
         bytea::decoded_len(value.text()).ok()
     }
 
+    fn constant_bit_length(&mut self, expr: &ast::Expr) -> Option<usize> {
+        let expr = expr.unparen();
+        if let ast::Expr::CastExpr(cast) = &expr {
+            let ty_node = cast.ty()?;
+            let varying = if matches!(ty_node, ast::Type::BitType(_)) {
+                false
+            } else if matches!(ty_node, ast::Type::BitVaryingType(_)) {
+                true
+            } else {
+                let ty = self.peek_type(&ty_node)?;
+                match self.builtin_type_name(ty)? {
+                    "bit" => false,
+                    "varbit" => true,
+                    _ => return None,
+                }
+            };
+            let length = if let Some(expr) = cast.expr() {
+                self.constant_bit_length(&expr)?
+            } else {
+                literal_bit_length(&cast.literal()?)?
+            };
+            return match builtin_type_modifier(if varying { "varbit" } else { "bit" }, &ty_node) {
+                TypeModifier::Length(limit) if limit > 0 => {
+                    let limit = usize::try_from(limit).ok()?;
+                    Some(if varying { length.min(limit) } else { limit })
+                }
+                TypeModifier::Unspecified => Some(if varying { length } else { 1 }),
+                TypeModifier::Length(_)
+                | TypeModifier::Unknown
+                | TypeModifier::Numeric(_)
+                | TypeModifier::Precision(_)
+                | TypeModifier::Interval(_) => None,
+            };
+        }
+        literal_bit_length(&expr.as_literal()?)
+    }
+
     fn check_constant_binary_value_args(
         &mut self,
         function: FunctionId,
@@ -46657,7 +46694,7 @@ impl Lowerer {
     ) -> bool {
         if !matches!(
             self.builtin_function_name(function),
-            Some("get_byte" | "set_byte" | "set_bit")
+            Some("get_byte" | "set_byte" | "get_bit" | "set_bit")
         ) {
             return false;
         }
@@ -46675,14 +46712,27 @@ impl Lowerer {
                 return true;
             }
         }
-        let bit = self.builtin_function_name(function) == Some("set_bit");
-        let length = self.constant_bytea_length(&value).and_then(|length| {
-            if bit {
-                length.checked_mul(8)
-            } else {
-                Some(length)
-            }
-        });
+        let bit = matches!(
+            self.builtin_function_name(function),
+            Some("get_bit" | "set_bit")
+        );
+        let bytea = self.index.functions[function]
+            .params
+            .iter()
+            .next()
+            .and_then(|param| self.index.params[param].ty)
+            == self.builtin_ty(BuiltinTy::Bytea);
+        let length = if bit && !bytea {
+            self.constant_bit_length(&value)
+        } else {
+            self.constant_bytea_length(&value).and_then(|length| {
+                if bit {
+                    length.checked_mul(8)
+                } else {
+                    Some(length)
+                }
+            })
+        };
         if exprs.next().is_none()
             && let Some(length) = length
             && let Some(index_value) = self.constant_integer_operand(&index)
@@ -52606,6 +52656,26 @@ fn row_operator_name(op: &ast::BinOp) -> Option<Cow<'_, str>> {
         | ast::BinOp::IsNotDistinctFrom(_) => Some(Cow::Borrowed("=")),
         _ => op.operator_symbol(),
     }
+}
+
+fn literal_bit_length(literal: &ast::Literal) -> Option<usize> {
+    if !literal.is_string()
+        && !matches!(
+            literal.kind(),
+            Some(ast::LitKind::BitString(_) | ast::LitKind::HexString(_))
+        )
+    {
+        return None;
+    }
+    let value = literal.decoded_value()?;
+    let text = value.text();
+    if matches!(literal.kind(), Some(ast::LitKind::HexString(_))) {
+        if text.bytes().all(|byte| byte.is_ascii_hexdigit()) {
+            return text.len().checked_mul(4);
+        }
+        return None;
+    }
+    bit::parse_bit(text).ok()
 }
 
 fn constant_number(expr: &ast::Expr) -> Option<f64> {
