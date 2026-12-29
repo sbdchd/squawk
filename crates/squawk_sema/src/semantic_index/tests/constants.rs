@@ -3,6 +3,42 @@ use insta::assert_snapshot;
 use super::check;
 
 #[test]
+fn mod_by_zero() {
+    assert_snapshot!(check("
+select mod(1, 0);
+select mod(1::int2, 0::int2);
+select mod(1::int8, 0::int8);
+select mod(1.5, 0.0);
+
+select mod(1, 2);
+select mod(null, 0);
+select mod(1.5, 1e-1000);
+
+create function public.mod(int, int) returns int
+  language sql
+  return 1;
+select public.mod(1, 0);
+"), @"
+    error: division by zero
+      ╭▸ 
+    2 │ select mod(1, 0);
+      ╰╴              ━
+    error: division by zero
+      ╭▸ 
+    3 │ select mod(1::int2, 0::int2);
+      ╰╴                    ━━━━━━━
+    error: division by zero
+      ╭▸ 
+    4 │ select mod(1::int8, 0::int8);
+      ╰╴                    ━━━━━━━
+    error: division by zero
+      ╭▸ 
+    5 │ select mod(1.5, 0.0);
+      ╰╴                ━━━
+    ");
+}
+
+#[test]
 fn div_by_zero() {
     assert_snapshot!(check("
 select div(1, 0);

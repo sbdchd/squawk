@@ -46200,7 +46200,7 @@ impl Lowerer {
     }
 
     fn check_constant_call(&mut self, function: FunctionId, call: &ast::CallExpr) {
-        if self.builtin_function_name(function) != Some("div") {
+        if !matches!(self.builtin_function_name(function), Some("div" | "mod")) {
             return;
         }
         let Some(list) = call.arg_list() else {
