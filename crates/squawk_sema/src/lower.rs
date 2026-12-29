@@ -1954,9 +1954,35 @@ impl Lowerer {
         self.find_table(schema, name)
     }
 
+    fn partitioned_maintenance(&mut self, stmt: &ast::Stmt) -> Option<TransactionBlockStatement> {
+        let (path, statement) = if let ast::Stmt::Cluster(cluster) = stmt {
+            (
+                cluster.table_name_ref()?.path_ref()?,
+                TransactionBlockStatement::ClusterPartitioned,
+            )
+        } else if let ast::Stmt::Reindex(reindex) = stmt
+            && let Some(ast::ReindexTarget::ReindexTargetTable(table)) = reindex.reindex_target()
+        {
+            (
+                table.table_name_ref()?.path_ref()?,
+                TransactionBlockStatement::ReindexPartitioned,
+            )
+        } else {
+            return None;
+        };
+        let schema = path
+            .qualifier()
+            .and_then(|qualifier| qualifier.segment())
+            .map(|segment| self.intern_schema(&segment.text()));
+        let name = self.intern(&path.segment()?.text());
+        let table = self.find_table(schema, name)?;
+        self.index.tables[table].partitioned.then_some(statement)
+    }
+
     fn check_transaction_block(&mut self, stmt: &ast::Stmt) -> TransactionBlockCheck {
         if self.txn.open.is_some()
-            && let Some(statement) = outside_transaction_statement(stmt)
+            && let Some(statement) =
+                outside_transaction_statement(stmt).or_else(|| self.partitioned_maintenance(stmt))
         {
             self.push_error(
                 stmt.syntax(),
@@ -51462,6 +51488,60 @@ fn outside_transaction_statement(stmt: &ast::Stmt) -> Option<TransactionBlockSta
         && let Some(ast::DiscardTarget::DiscardAll(_)) = discard.discard_target()
     {
         TransactionBlockStatement::DiscardAll
+    } else if let ast::Stmt::Cluster(cluster) = stmt
+        && cluster.table_name_ref().is_none()
+        && cluster.cluster_legacy().is_none()
+    {
+        TransactionBlockStatement::ClusterAll
+    } else if let ast::Stmt::Reindex(reindex) = stmt
+        && let Some(target) = reindex.reindex_target()
+    {
+        match target {
+            ast::ReindexTarget::ReindexTargetDatabase(_)
+            | ast::ReindexTarget::ReindexTargetSchema(_)
+            | ast::ReindexTarget::ReindexTargetSystem(_) => TransactionBlockStatement::ReindexMany,
+            ast::ReindexTarget::ReindexTargetIndex(index)
+                if index.concurrently_token().is_some() =>
+            {
+                TransactionBlockStatement::ReindexConcurrently
+            }
+            ast::ReindexTarget::ReindexTargetTable(table)
+                if table.concurrently_token().is_some() =>
+            {
+                TransactionBlockStatement::ReindexConcurrently
+            }
+            ast::ReindexTarget::ReindexTargetIndex(_)
+            | ast::ReindexTarget::ReindexTargetTable(_) => return None,
+        }
+    } else if let ast::Stmt::AlterTable(alter_table) = stmt
+        && alter_table.actions().any(|action| {
+            matches!(
+                action,
+                ast::AlterTableAction::DetachPartition(detach)
+                    if matches!(
+                        detach.detach_partition_option(),
+                        Some(ast::DetachPartitionOption::DetachConcurrently(_))
+                    )
+            )
+        })
+    {
+        TransactionBlockStatement::DetachPartitionConcurrently
+    } else if let ast::Stmt::CreateSubscription(create_subscription) = stmt
+        && !create_subscription
+            .with_params()
+            .and_then(|params| params.attribute_list())
+            .into_iter()
+            .flat_map(|list| list.attribute_options())
+            .any(|option| {
+                option.name().is_some_and(|name| {
+                    matches!(
+                        ast::normalize_name_node(name.syntax()).as_ref(),
+                        "connect" | "create_slot"
+                    )
+                }) && !attribute_bool(&option)
+            })
+    {
+        TransactionBlockStatement::CreateSubscription
     } else {
         return None;
     };

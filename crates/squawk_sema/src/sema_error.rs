@@ -3170,6 +3170,13 @@ pub(crate) enum TransactionBlockStatement {
     ReleaseSavepoint,
     RollbackToSavepoint,
     DeclareCursor,
+    ClusterAll,
+    ClusterPartitioned,
+    ReindexMany,
+    ReindexConcurrently,
+    ReindexPartitioned,
+    DetachPartitionConcurrently,
+    CreateSubscription,
 }
 
 impl fmt::Display for TransactionBlockStatement {
@@ -3191,6 +3198,17 @@ impl fmt::Display for TransactionBlockStatement {
             TransactionBlockStatement::ReleaseSavepoint => "release savepoint",
             TransactionBlockStatement::RollbackToSavepoint => "rollback to savepoint",
             TransactionBlockStatement::DeclareCursor => "declare cursor",
+            TransactionBlockStatement::ClusterAll => "cluster",
+            TransactionBlockStatement::ClusterPartitioned => "cluster on a partitioned table",
+            TransactionBlockStatement::ReindexMany => "reindex database, schema, or system",
+            TransactionBlockStatement::ReindexConcurrently => "reindex concurrently",
+            TransactionBlockStatement::ReindexPartitioned => "reindex on a partitioned table",
+            TransactionBlockStatement::DetachPartitionConcurrently => {
+                "detach partition concurrently"
+            }
+            TransactionBlockStatement::CreateSubscription => {
+                "create subscription with create_slot = true"
+            }
         })
     }
 }
