@@ -445,6 +445,13 @@ pub(crate) enum NumericOverflow {
 }
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub(crate) enum OperatorOptionProblem {
+    OwnNegator,
+    NeedsBoolean,
+    NeedsBinary,
+}
+
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub(crate) enum CastProblem {
     ArgCount,
     SourceArg,
@@ -1867,6 +1874,10 @@ pub(crate) enum SemaError {
     SequenceType,
     SequenceNameOption,
     NullRangeBound,
+    OperatorOption {
+        option: Name,
+        problem: OperatorOptionProblem,
+    },
     InvalidCastDefinition {
         source: TyName,
         target: TyName,
@@ -4496,6 +4507,7 @@ impl SemaError {
             SemaError::SequenceType => DiagnosticKind::TypeMismatch,
             SemaError::SequenceNameOption => DiagnosticKind::InvalidArgument,
             SemaError::NullRangeBound => DiagnosticKind::InvalidArgument,
+            SemaError::OperatorOption { .. } => DiagnosticKind::InvalidArgument,
             SemaError::InvalidCastDefinition {
                 problem: CastProblem::Exists,
                 ..
@@ -9234,6 +9246,17 @@ impl fmt::Display for ErrorMessage<'_> {
                 f.write_str("`sequence name` is only allowed in identity column options")
             }
             SemaError::NullRangeBound => f.write_str("cannot specify `null` in a range bound"),
+            SemaError::OperatorOption { option, problem } => match problem {
+                OperatorOptionProblem::OwnNegator => {
+                    f.write_str("operator cannot be its own negator")
+                }
+                OperatorOptionProblem::NeedsBoolean => {
+                    write!(f, "only boolean operators can use `{}`", n(option))
+                }
+                OperatorOptionProblem::NeedsBinary => {
+                    write!(f, "only binary operators can use `{}`", n(option))
+                }
+            },
             SemaError::InvalidCastDefinition {
                 source,
                 target,

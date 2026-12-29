@@ -105,11 +105,11 @@ use crate::{
         LockingConflict, LookupKind, MAX_STATISTICS_COLUMNS, MaterializedViewAction,
         MismatchSource, MissingOpField, MissingOpType, ModifiedType, MutableCallee,
         MutableVolatility, NullSource, NumericOverflow, ObjectKind, OnlyParentChange, OpCallee,
-        OpClause, OpNeed, OpReplacement, OperandName, OrdinalityColumnDefListFix,
-        OutsideSearchPath, PartitionedPublicationOption, PolicyClause, PolicyCommand,
-        PublicationFilterProblem, PublicationTableClause, PublishedAction, Quantifier,
-        RangeBoundClause, ReadOnlyVolatility, RecursiveCteProblem, RelationEvent, RoleOptionName,
-        RoutineAttribute, RowParens, SelectRuleShape, SemaError, SequenceBound,
+        OpClause, OpNeed, OpReplacement, OperandName, OperatorOptionProblem,
+        OrdinalityColumnDefListFix, OutsideSearchPath, PartitionedPublicationOption, PolicyClause,
+        PolicyCommand, PublicationFilterProblem, PublicationTableClause, PublishedAction,
+        Quantifier, RangeBoundClause, ReadOnlyVolatility, RecursiveCteProblem, RelationEvent,
+        RoleOptionName, RoutineAttribute, RowParens, SelectRuleShape, SemaError, SequenceBound,
         SetReturningConstruct, SharedObjectType, Similar, SimilarColumn, SimilarType,
         SpecialRoleContext, SystemColumnUsage, TablePersistence, ToastedStorage,
         TransactionBlockStatement, TransactionModeAfterQuery, TransactionParameter,
@@ -14964,7 +14964,20 @@ impl Lowerer {
                         value.func_type()
                         && let Some(path) = path_type.path_ref()
                     {
-                        self.lower_function_path_ref(&path, None);
+                        let internal = self.builtin_ty(BuiltinTy::Internal);
+                        let oid = self.builtin_ty(BuiltinTy::Oid);
+                        let signature: SmallVec<[Option<Ty>; 5]> = if name == "restrict" {
+                            smallvec![internal, oid, internal, self.builtin_ty(BuiltinTy::Int4)]
+                        } else {
+                            smallvec![
+                                internal,
+                                oid,
+                                internal,
+                                self.builtin_ty(BuiltinTy::Int2),
+                                internal
+                            ]
+                        };
+                        self.lower_function_path_ref(&path, Some(&signature));
                     }
                 }
                 "commutator" => {
@@ -14974,6 +14987,35 @@ impl Lowerer {
                 "negator" => negator = self.lower_operator_attribute_ref(&value, left, right),
                 _ => {}
             }
+        }
+        let boolean = function
+            .and_then(|function| self.index.functions[function].ret)
+            .is_none_or(|ret| self.builtin_ty(BuiltinTy::Bool) == Some(ret));
+        let binary = left != Operand::None && right != Operand::None;
+        for option in attributes.attribute_options() {
+            let Some(name) = option.name() else {
+                continue;
+            };
+            let name = name.text();
+            let problem = match name.as_ref() {
+                "negator"
+                    if option
+                        .attribute_value()
+                        .is_some_and(|value| self.refers_to_operator(&value, own)) =>
+                {
+                    OperatorOptionProblem::OwnNegator
+                }
+                "negator" | "restrict" | "join" if !boolean => OperatorOptionProblem::NeedsBoolean,
+                "hashes" | "merges" if !binary => OperatorOptionProblem::NeedsBinary,
+                "hashes" | "merges" if !boolean => OperatorOptionProblem::NeedsBoolean,
+                "commutator" if !binary => OperatorOptionProblem::NeedsBinary,
+                _ => continue,
+            };
+            let error = SemaError::OperatorOption {
+                option: self.intern(&name),
+                problem,
+            };
+            self.push_error(option.syntax(), error);
         }
         OperatorAttributes {
             function,

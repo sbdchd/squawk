@@ -3,6 +3,158 @@ use insta::assert_snapshot;
 use super::check;
 
 #[test]
+fn create_operator_qualified_negator() {
+    assert_snapshot!(check("
+create schema other;
+create function e(int, int) returns bool
+  language sql
+  as 'select true';
+
+create operator === (
+  function = e,
+  leftarg = int,
+  rightarg = int,
+  negator = operator(public.===)
+);
+
+create operator ==== (
+  function = e,
+  leftarg = int,
+  rightarg = int,
+  negator = operator(other.====)
+);
+"), @"
+    error: operator cannot be its own negator
+       ╭▸ 
+    11 │   negator = operator(public.===)
+       ╰╴  ━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━
+    ");
+}
+
+#[test]
+fn create_operator_options() {
+    assert_snapshot!(check("
+create function e(int, int) returns bool
+  language sql
+  as 'select true';
+create function i(int, int) returns int
+  language sql
+  as 'select 1';
+create function u(int) returns int
+  language sql
+  as 'select 1';
+create operator === (
+  function = e,
+  leftarg = int,
+  rightarg = int,
+  negator = ===
+);
+create operator ==== (
+  function = i,
+  leftarg = int,
+  rightarg = int,
+  negator = !==
+);
+create operator ##### (
+  function = i,
+  leftarg = int,
+  rightarg = int,
+  hashes
+);
+create operator ###### (
+  function = i,
+  leftarg = int,
+  rightarg = int,
+  merges
+);
+create operator #### (
+  function = i,
+  leftarg = int,
+  rightarg = int,
+  restrict = eqsel
+);
+create operator ### (
+  function = i,
+  leftarg = int,
+  rightarg = int,
+  join = eqjoinsel
+);
+create operator @@@ (
+  function = u,
+  rightarg = int,
+  commutator = @@@
+);
+create operator @@@@ (
+  function = u,
+  rightarg = int,
+  hashes
+);
+create operator &&& (
+  function = e,
+  leftarg = int,
+  rightarg = int,
+  restrict = int4eq
+);
+create operator &&&& (
+  function = e,
+  leftarg = int,
+  rightarg = int,
+  join = eqsel
+);
+create operator <<<< (
+  function = e,
+  leftarg = int,
+  rightarg = int,
+  restrict = eqsel,
+  join = eqjoinsel,
+  hashes,
+  merges
+);
+"), @"
+    error: operator cannot be its own negator
+       ╭▸ 
+    15 │   negator = ===
+       ╰╴  ━━━━━━━━━━━━━
+    error: only boolean operators can use `negator`
+       ╭▸ 
+    21 │   negator = !==
+       ╰╴  ━━━━━━━━━━━━━
+    error: only boolean operators can use `hashes`
+       ╭▸ 
+    27 │   hashes
+       ╰╴  ━━━━━━
+    error: only boolean operators can use `merges`
+       ╭▸ 
+    33 │   merges
+       ╰╴  ━━━━━━
+    error: only boolean operators can use `restrict`
+       ╭▸ 
+    39 │   restrict = eqsel
+       ╰╴  ━━━━━━━━━━━━━━━━
+    error: only boolean operators can use `join`
+       ╭▸ 
+    45 │   join = eqjoinsel
+       ╰╴  ━━━━━━━━━━━━━━━━
+    error: only binary operators can use `commutator`
+       ╭▸ 
+    50 │   commutator = @@@
+       ╰╴  ━━━━━━━━━━━━━━━━
+    error: only binary operators can use `hashes`
+       ╭▸ 
+    55 │   hashes
+       ╰╴  ━━━━━━
+    error: cannot find function `int4eq`
+       ╭▸ 
+    61 │   restrict = int4eq
+       ╰╴             ━━━━━━
+    error: cannot find function `eqsel`
+       ╭▸ 
+    67 │   join = eqsel
+       ╰╴         ━━━━━
+    ");
+}
+
+#[test]
 fn operator_created_and_dropped() {
     assert_snapshot!(check("
 create function f(int, int) returns bool as 'select true' language sql;
