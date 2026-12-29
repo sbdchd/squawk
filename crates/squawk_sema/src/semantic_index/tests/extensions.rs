@@ -3,6 +3,29 @@ use insta::assert_snapshot;
 use super::check;
 
 #[test]
+fn extension_membership() {
+    assert_snapshot!(check("
+create extension hstore;
+alter extension hstore add function akeys(hstore);
+create function some_user_fn() returns int
+  language sql
+  as $$ select 1 $$;
+alter extension hstore drop function some_user_fn();
+alter extension hstore add function some_user_fn();
+alter extension hstore drop function some_user_fn();
+"), @"
+    error: `function akeys(hstore)` is already a member of extension `hstore`
+      ╭▸ 
+    3 │ alter extension hstore add function akeys(hstore);
+      ╰╴                           ━━━━━━━━━━━━━━━━━━━━━━
+    error: `function some_user_fn()` is not a member of extension `hstore`
+      ╭▸ 
+    7 │ alter extension hstore drop function some_user_fn();
+      ╰╴                            ━━━━━━━━━━━━━━━━━━━━━━━
+    ");
+}
+
+#[test]
 fn pgvector_dimensions() {
     assert_snapshot!(check("
 create extension vector;
@@ -198,6 +221,10 @@ alter extension nope add table t;
       ╭▸ 
     6 │ alter extension citext add table nope;
       ╰╴                                 ━━━━
+    error: `function f(int)` is not a member of extension `citext`
+      ╭▸ 
+    7 │ alter extension citext drop function f(int);
+      ╰╴                            ━━━━━━━━━━━━━━━
     error: cannot find function `f(text)`
       ╭▸ 
     8 │ alter extension citext drop function f(text);

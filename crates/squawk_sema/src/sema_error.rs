@@ -1810,6 +1810,11 @@ pub(crate) enum SemaError {
     SequenceType,
     SequenceNameOption,
     NullRangeBound,
+    ExtensionMembership {
+        member: Name,
+        extension: Name,
+        already: bool,
+    },
     CopyGeneratedColumn {
         column: Name,
     },
@@ -4343,6 +4348,7 @@ impl SemaError {
             SemaError::SequenceType => DiagnosticKind::TypeMismatch,
             SemaError::SequenceNameOption => DiagnosticKind::InvalidArgument,
             SemaError::NullRangeBound => DiagnosticKind::InvalidArgument,
+            SemaError::ExtensionMembership { .. } => DiagnosticKind::InvalidArgument,
             SemaError::CopyGeneratedColumn { .. } => DiagnosticKind::GeneratedColumnWrite,
             SemaError::RefreshConcurrentlyWithNoData
             | SemaError::RefreshConcurrentlyUnpopulated { .. } => DiagnosticKind::InvalidArgument,
@@ -9037,6 +9043,17 @@ impl fmt::Display for ErrorMessage<'_> {
                 f.write_str("`sequence name` is only allowed in identity column options")
             }
             SemaError::NullRangeBound => f.write_str("cannot specify `null` in a range bound"),
+            SemaError::ExtensionMembership {
+                member,
+                extension,
+                already,
+            } => write!(
+                f,
+                "`{}` is {} a member of extension `{}`",
+                n(member),
+                if already { "already" } else { "not" },
+                n(extension)
+            ),
             SemaError::CopyGeneratedColumn { column } => {
                 write!(f, "cannot use generated column `{}` in `copy`", n(column))
             }

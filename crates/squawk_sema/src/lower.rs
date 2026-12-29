@@ -7055,13 +7055,15 @@ impl Lowerer {
         }
     }
 
-    fn remove_dependency(&mut self, dependent: Object, referenced: Object) {
-        if self.dependencies.remove_dependency(dependent, referenced) {
+    fn remove_dependency(&mut self, dependent: Object, referenced: Object) -> bool {
+        let removed = self.dependencies.remove_dependency(dependent, referenced);
+        if removed {
             self.txn.on_rollback(Undo::RemoveDependency {
                 dependent,
                 referenced,
             });
         }
+        removed
     }
 
     fn is_loose_family_member(&self, object: Object) -> bool {
@@ -14226,20 +14228,42 @@ impl Lowerer {
                 }
             }
             Some(ast::AlterExtensionAction::AlterExtensionAdd(add)) => {
-                if let Some(member) = add.extension_member_object()
-                    && let Some(member) = self.lower_extension_member(member)
+                if let Some(member_node) = add.extension_member_object()
+                    && let Some(member) = self.lower_extension_member(member_node.clone())
                     && let Some(extension) = extension
                 {
-                    self.dependencies
-                        .add_dependency(member, Object::Extension(extension));
+                    let owner = self.dependencies.referenced_by(member).find_map(|object| {
+                        if let Object::Extension(owner) = object {
+                            Some(owner)
+                        } else {
+                            None
+                        }
+                    });
+                    if let Some(owner) = owner {
+                        let error = SemaError::ExtensionMembership {
+                            member: self.intern(&member_node.syntax().text().to_string()),
+                            extension: self.index.extensions[owner].name,
+                            already: true,
+                        };
+                        self.push_error(member_node.syntax(), error);
+                    } else {
+                        self.dependencies
+                            .add_dependency(member, Object::Extension(extension));
+                    }
                 }
             }
             Some(ast::AlterExtensionAction::AlterExtensionDrop(drop)) => {
-                if let Some(member) = drop.extension_member_object()
-                    && let Some(member) = self.lower_extension_member(member)
+                if let Some(member_node) = drop.extension_member_object()
+                    && let Some(member) = self.lower_extension_member(member_node.clone())
                     && let Some(extension) = extension
+                    && !self.remove_dependency(member, Object::Extension(extension))
                 {
-                    self.remove_dependency(member, Object::Extension(extension));
+                    let error = SemaError::ExtensionMembership {
+                        member: self.intern(&member_node.syntax().text().to_string()),
+                        extension: self.index.extensions[extension].name,
+                        already: false,
+                    };
+                    self.push_error(member_node.syntax(), error);
                 }
             }
             Some(ast::AlterExtensionAction::AlterExtensionUpdate(_)) | None => {}
