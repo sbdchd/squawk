@@ -33,6 +33,45 @@ create access method btree type index handler h;
 }
 
 #[test]
+fn access_method_handler_return_type() {
+    assert_snapshot!(check("
+create access method bad_index
+  type index
+  handler heap_tableam_handler;
+create access method bad_table
+  type table
+  handler bthandler;
+
+create function wrong_handler(internal) returns int
+  language c
+  as 'handler';
+create access method bad_custom
+  type index
+  handler wrong_handler;
+
+create access method good_index
+  type index
+  handler bthandler;
+create access method good_table
+  type table
+  handler heap_tableam_handler;
+"), @"
+    error: access method handler `heap_tableam_handler` must return `index_am_handler`, found `table_am_handler`
+      ╭▸ 
+    4 │   handler heap_tableam_handler;
+      ╰╴          ━━━━━━━━━━━━━━━━━━━━
+    error: access method handler `bthandler` must return `table_am_handler`, found `index_am_handler`
+      ╭▸ 
+    7 │   handler bthandler;
+      ╰╴          ━━━━━━━━━
+    error: access method handler `wrong_handler` must return `index_am_handler`, found `int4`
+       ╭▸ 
+    14 │   handler wrong_handler;
+       ╰╴          ━━━━━━━━━━━━━
+    ");
+}
+
+#[test]
 fn drop_access_method() {
     assert_snapshot!(check("
 create function h(internal) returns index_am_handler language c as 'h';

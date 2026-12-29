@@ -2048,6 +2048,11 @@ pub(crate) enum SemaError {
     PseudoTypeDomain {
         ty: TyName,
     },
+    AccessMethodHandlerReturnType {
+        function: Name,
+        expected: BuiltinTy,
+        found: TyName,
+    },
     RangeSubtypeDiffReturnType {
         function: Name,
         found: TyName,
@@ -4569,7 +4574,8 @@ impl SemaError {
                 DiagnosticKind::InvalidDomainConstraint
             }
             SemaError::PseudoTypeDomain { .. } => DiagnosticKind::TypeMismatch,
-            SemaError::RangeSubtypeDiffReturnType { .. } => DiagnosticKind::TypeMismatch,
+            SemaError::AccessMethodHandlerReturnType { .. }
+            | SemaError::RangeSubtypeDiffReturnType { .. } => DiagnosticKind::TypeMismatch,
             SemaError::RangeSubtypePseudo { .. } => DiagnosticKind::TypeMismatch,
             SemaError::RangeCollationNotSupported { .. } => DiagnosticKind::TypeMismatch,
             SemaError::RowTypeDrop { .. } => DiagnosticKind::DependentObjectsStillExist,
@@ -9680,6 +9686,12 @@ impl fmt::Display for ErrorMessage<'_> {
             SemaError::PseudoTypeDomain { ty } => {
                 write!(f, "domain cannot be based on pseudo-type `{}`", self.ty(ty))
             }
+            SemaError::AccessMethodHandlerReturnType { function, expected, found } => write!(
+                f,
+                "access method handler `{}` must return `{expected}`, found `{}`",
+                n(function),
+                self.ty(found)
+            ),
             SemaError::RangeSubtypeDiffReturnType { function, found } => write!(
                 f,
                 "range subtype diff function `{}` must return `float8`, found `{}`",

@@ -8556,19 +8556,35 @@ impl Lowerer {
     fn lower_create_access_method(&mut self, create_access_method: &ast::CreateAccessMethod) {
         let refs = self.index.references.next_idx();
         let start = self.index.access_methods.next_idx();
+        let kind = match create_access_method.access_method_type() {
+            Some(ast::AccessMethodType::AccessMethodTypeTable(_)) => AccessMethodKind::Table,
+            Some(ast::AccessMethodType::AccessMethodTypeIndex(_)) => AccessMethodKind::Index,
+            None => return,
+        };
         if let Some(path) = create_access_method
             .handler_clause()
             .and_then(|handler| handler.function_name_ref())
             .and_then(|function| function.path_ref())
         {
             let internal = self.builtin_ty(BuiltinTy::Internal);
-            self.lower_function_path_ref(&path, Some(&[internal]));
+            if let Some(function) = self.lower_function_path_ref(&path, Some(&[internal])) {
+                let expected = match kind {
+                    AccessMethodKind::Table => BuiltinTy::TableAmHandler,
+                    AccessMethodKind::Index => BuiltinTy::IndexAmHandler,
+                };
+                if let Some(ret) = self.index.functions[function].ret
+                    && let Some(expected_ty) = self.builtin_ty(expected)
+                    && ret != expected_ty
+                {
+                    let error = SemaError::AccessMethodHandlerReturnType {
+                        function: self.index.functions[function].name,
+                        expected,
+                        found: self.index.ty_name(ret),
+                    };
+                    self.push_error(path.syntax(), error);
+                }
+            }
         }
-        let kind = match create_access_method.access_method_type() {
-            Some(ast::AccessMethodType::AccessMethodTypeTable(_)) => AccessMethodKind::Table,
-            Some(ast::AccessMethodType::AccessMethodTypeIndex(_)) => AccessMethodKind::Index,
-            None => return,
-        };
         let Some(access_method) = create_access_method.access_method() else {
             return;
         };
