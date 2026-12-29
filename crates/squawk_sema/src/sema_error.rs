@@ -1746,6 +1746,21 @@ pub(crate) enum SemaError {
     SequenceType,
     SequenceNameOption,
     NullRangeBound,
+    PartitionMissingColumn {
+        partition: Name,
+        column: Name,
+    },
+    PartitionExtraColumn {
+        partition: Name,
+        parent: Name,
+        column: Name,
+    },
+    PartitionColumnType {
+        partition: Name,
+        column: Name,
+        found: ColumnTypeName,
+        expected: ColumnTypeName,
+    },
     HashRemainderTooLarge {
         modulus: u64,
         remainder: u64,
@@ -4055,6 +4070,10 @@ impl SemaError {
             SemaError::SequenceNameOption => DiagnosticKind::InvalidArgument,
             SemaError::NullRangeBound => DiagnosticKind::InvalidArgument,
             SemaError::NotPartitioned { .. } => DiagnosticKind::WrongRelationKind,
+            SemaError::PartitionMissingColumn { .. } | SemaError::PartitionExtraColumn { .. } => {
+                DiagnosticKind::InvalidTableDefinition
+            }
+            SemaError::PartitionColumnType { .. } => DiagnosticKind::TypeMismatch,
             SemaError::HashRemainderTooLarge { .. } | SemaError::HashModulusNotFactor { .. } => {
                 DiagnosticKind::InvalidTableDefinition
             }
@@ -8600,6 +8619,36 @@ impl fmt::Display for ErrorMessage<'_> {
                 f,
                 "hash partition modulus {modulus} and modulus {existing_modulus} of partition `{}` do not divide each other",
                 n(existing)
+            ),
+            SemaError::PartitionMissingColumn { partition, column } => write!(
+                f,
+                "partition `{}` is missing column `{}`",
+                n(partition),
+                n(column)
+            ),
+            SemaError::PartitionExtraColumn {
+                partition,
+                parent,
+                column,
+            } => write!(
+                f,
+                "partition `{}` has column `{}`, which is not in `{}`",
+                n(partition),
+                n(column),
+                n(parent)
+            ),
+            SemaError::PartitionColumnType {
+                partition,
+                column,
+                found,
+                expected,
+            } => write!(
+                f,
+                "column `{}` of partition `{}` has type `{}` but the parent requires `{}`",
+                n(column),
+                n(partition),
+                self.column_ty(found),
+                self.column_ty(expected)
             ),
             SemaError::NotPartitioned { table } => {
                 write!(f, "table `{}` is not partitioned", n(table))

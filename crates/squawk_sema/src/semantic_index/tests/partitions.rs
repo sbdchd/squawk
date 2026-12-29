@@ -3,6 +3,62 @@ use insta::assert_snapshot;
 use super::check;
 
 #[test]
+fn attach_partition_column_mismatch() {
+    assert_snapshot!(check("
+create table p (
+  a int,
+  b int
+)
+  partition by list (a);
+create table c (a int);
+alter table p attach partition c for values in (1);
+
+create table q (a int) partition by list (a);
+create table d (
+  a int,
+  b int
+);
+alter table q attach partition d for values in (1);
+
+create table e (a bigint);
+alter table q attach partition e for values in (1);
+
+create table r (
+  a int,
+  b varchar(10)
+)
+  partition by list (a);
+create table f (
+  b varchar(20),
+  a int
+);
+alter table r attach partition f for values in (1);
+create table g (
+  b varchar(10),
+  a int
+);
+alter table r attach partition g for values in (1);
+"), @"
+    error: partition `c` is missing column `b`
+      ╭▸ 
+    8 │ alter table p attach partition c for values in (1);
+      ╰╴                               ━
+    error: partition `d` has column `b`, which is not in `q`
+       ╭▸ 
+    15 │ alter table q attach partition d for values in (1);
+       ╰╴                               ━
+    error: column `a` of partition `e` has type `int8` but the parent requires `int4`
+       ╭▸ 
+    18 │ alter table q attach partition e for values in (1);
+       ╰╴                               ━
+    error: column `b` of partition `f` has type `varchar(20)` but the parent requires `varchar(10)`
+       ╭▸ 
+    29 │ alter table r attach partition f for values in (1);
+       ╰╴                               ━
+    ");
+}
+
+#[test]
 fn hash_partition_bounds() {
     assert_snapshot!(check("
 create table p (a int) partition by hash (a);

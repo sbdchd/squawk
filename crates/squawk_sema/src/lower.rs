@@ -19710,6 +19710,58 @@ impl Lowerer {
         true
     }
 
+    fn partition_column_mismatch(&self, parent: TableId, partition: TableId) -> Option<SemaError> {
+        let parent_columns = self.index.tables[parent].columns;
+        let partition_columns = self.index.tables[partition].columns;
+        if !parent_columns.complete || !partition_columns.complete {
+            return None;
+        }
+        let partition_name = self.index.tables[partition].name;
+        for parent_column in parent_columns.range {
+            let parent_column = self.index.columns[parent_column];
+            let Some(column) = parent_column.name else {
+                continue;
+            };
+            let Some(partition_column) = self.find_table_column(partition, column) else {
+                return Some(SemaError::PartitionMissingColumn {
+                    partition: partition_name,
+                    column,
+                });
+            };
+            let partition_column = self.index.columns[partition_column];
+            let modifiers_differ = partition_column.modifier != parent_column.modifier
+                && partition_column.modifier != TypeModifier::Unknown
+                && parent_column.modifier != TypeModifier::Unknown;
+            if let (Some(found_ty), Some(expected_ty)) = (partition_column.ty, parent_column.ty)
+                && (found_ty != expected_ty || modifiers_differ)
+            {
+                return Some(SemaError::PartitionColumnType {
+                    partition: partition_name,
+                    column,
+                    found: ColumnTypeName {
+                        ty: self.index.ty_name(found_ty),
+                        modifier: partition_column.modifier,
+                    },
+                    expected: ColumnTypeName {
+                        ty: self.index.ty_name(expected_ty),
+                        modifier: parent_column.modifier,
+                    },
+                });
+            }
+        }
+        let extra = partition_columns.range.iter().find_map(|id| {
+            let column = self.index.columns[id].name?;
+            self.find_table_column(parent, column)
+                .is_none()
+                .then_some(column)
+        })?;
+        Some(SemaError::PartitionExtraColumn {
+            partition: partition_name,
+            parent: self.index.tables[parent].name,
+            column: extra,
+        })
+    }
+
     fn of_type_mismatch(&self, table: TableId, ty: TypeId) -> Option<SemaError> {
         let table_columns = self.index.tables[table].columns;
         let type_columns = self.index.types[ty].columns?;
@@ -33664,6 +33716,10 @@ impl Lowerer {
         table: TableId,
         partition: TableId,
     ) -> bool {
+        if let Some(error) = self.partition_column_mismatch(table, partition) {
+            self.push_error(node, error);
+            return true;
+        }
         let referencing = self.foreign_keys.iter().find(|foreign_key| {
             foreign_key.table == partition
                 && foreign_key.referencing.table == table
