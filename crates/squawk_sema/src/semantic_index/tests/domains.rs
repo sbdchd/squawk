@@ -3,6 +3,38 @@ use insta::assert_snapshot;
 use super::check;
 
 #[test]
+fn domain_default_type() {
+    assert_snapshot!(check("
+create domain d0 as int default 'x'::text;
+create domain d1 as int default 'x';
+create domain d2 as int default 1;
+create domain d3 as text default 1;
+alter domain d2 set default now();
+"), @"
+    error: mismatched types for default of domain `d0`
+      ╭▸ 
+    2 │ create domain d0 as int default 'x'::text;
+      │                                 ━━━━━━━━━
+      │
+      ╰ note: expected `int4`, found `text`
+    help: cast the expression to the column's type
+      ╭╴
+    2 │ create domain d0 as int default 'x'::text::int4;
+      ╰╴                                         ++++++
+    error: invalid input value `x` for type `int4`
+      ╭▸ 
+    3 │ create domain d1 as int default 'x';
+      ╰╴                                ━━━
+    error: mismatched types for default of domain `d2`
+      ╭▸ 
+    6 │ alter domain d2 set default now();
+      │                             ━━━━━
+      │
+      ╰ note: expected `int4`, found `timestamptz`
+    ");
+}
+
+#[test]
 fn domain_args_use_base_type() {
     assert_snapshot!(check("
 create domain posint as int;

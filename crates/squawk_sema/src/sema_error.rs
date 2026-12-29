@@ -242,6 +242,7 @@ pub(crate) enum AssignmentKind {
     Default,
     Generated,
     PartitionBound,
+    DomainDefault,
 }
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
@@ -7557,12 +7558,13 @@ impl fmt::Display for ErrorMessage<'_> {
             ),
             SemaError::AssignmentTypeMismatch { column, kind, .. } => write!(
                 f,
-                "mismatched types for {}column `{}`",
+                "mismatched types for {} `{}`",
                 match kind {
-                    AssignmentKind::Value => "",
-                    AssignmentKind::Default => "default of ",
-                    AssignmentKind::Generated => "generation expression of ",
-                    AssignmentKind::PartitionBound => "partition bound of ",
+                    AssignmentKind::Value => "column",
+                    AssignmentKind::Default => "default of column",
+                    AssignmentKind::Generated => "generation expression of column",
+                    AssignmentKind::PartitionBound => "partition bound of column",
+                    AssignmentKind::DomainDefault => "default of domain",
                 },
                 n(column)
             ),

@@ -20571,10 +20571,23 @@ impl Lowerer {
 
     fn lower_domain_default(&mut self, domain: Option<TypeId>, expr: &ast::Expr) {
         let refs = self.index.references.next_idx();
-        self.lower_in_catalog(|this| this.lower_expr_in(ExprContext::Default, expr));
+        let errors = self.index.errors.checkpoint();
+        let ty = self.lower_in_catalog(|this| this.lower_expr_in(ExprContext::Default, expr));
         let Some(domain) = domain else {
             return;
         };
+        if !self.index.errors.any_since(errors)
+            && let Some(target) = self.index.types[domain].base
+        {
+            let assignment = Assignment {
+                column: self.index.types[domain].name,
+                target,
+                modifier: self.index.types[domain].modifier,
+                value: expr_arg_type(Some(expr), ty),
+                kind: AssignmentKind::DomainDefault,
+            };
+            self.check_assignment(assignment, expr);
+        }
         self.clear_domain_default(domain);
         self.domain_defaults.insert(domain);
         for reference in self.index.references.range_from(refs) {
@@ -25464,7 +25477,8 @@ impl Lowerer {
                 AssignmentKind::Value => self.check_literal_length(target, modifier, &literal),
                 AssignmentKind::Default
                 | AssignmentKind::Generated
-                | AssignmentKind::PartitionBound => {}
+                | AssignmentKind::PartitionBound
+                | AssignmentKind::DomainDefault => {}
             }
         }
         let ty = match value {
