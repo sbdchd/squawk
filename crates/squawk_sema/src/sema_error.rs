@@ -1772,6 +1772,9 @@ pub(crate) enum SemaError {
     SequenceType,
     SequenceNameOption,
     NullRangeBound,
+    SelectRuleOnTable {
+        table: Name,
+    },
     MergeWithRules {
         table: Name,
     },
@@ -4171,6 +4174,7 @@ impl SemaError {
             SemaError::SequenceType => DiagnosticKind::TypeMismatch,
             SemaError::SequenceNameOption => DiagnosticKind::InvalidArgument,
             SemaError::NullRangeBound => DiagnosticKind::InvalidArgument,
+            SemaError::SelectRuleOnTable { .. } => DiagnosticKind::WrongRelationKind,
             SemaError::MergeWithRules { .. } => DiagnosticKind::FeatureNotSupported,
             SemaError::ViewNotWritable { .. } | SemaError::ViewColumnNotWritable { .. } => {
                 DiagnosticKind::WrongRelationKind
@@ -4904,6 +4908,7 @@ impl SemaError {
             SemaError::NullRangeBound => {
                 Some("use `minvalue` or `maxvalue` for an unbounded range")
             }
+            SemaError::SelectRuleOnTable { .. } => Some("use a view instead"),
             SemaError::ViewNotWritable { .. } => {
                 Some("add an `instead of` trigger or an unconditional `do instead` rule")
             }
@@ -8783,6 +8788,9 @@ impl fmt::Display for ErrorMessage<'_> {
                 f.write_str("`sequence name` is only allowed in identity column options")
             }
             SemaError::NullRangeBound => f.write_str("cannot specify `null` in a range bound"),
+            SemaError::SelectRuleOnTable { table } => {
+                write!(f, "table `{}` cannot have `on select` rules", n(table))
+            }
             SemaError::MergeWithRules { table } => {
                 write!(f, "cannot `merge` into `{}` because it has rules", n(table))
             }

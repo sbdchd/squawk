@@ -3,6 +3,25 @@ use insta::assert_snapshot;
 use super::check;
 
 #[test]
+fn select_rule_on_table() {
+    assert_snapshot!(check("
+create table t (a int);
+create rule r as on select
+  to t
+  do instead select 1 as a;
+"), @"
+    error: table `t` cannot have `on select` rules
+      ╭▸ 
+    3 │   create rule r as on select
+      │ ┏━━━━━━━━━━━━━━━━━━┛
+    4 │ ┃   to t
+      │ ┗━━━━━━┛
+      │
+      ╰ help: use a view instead
+    ");
+}
+
+#[test]
 fn create_rule() {
     assert_snapshot!(check("
 create table t (a int, b int);

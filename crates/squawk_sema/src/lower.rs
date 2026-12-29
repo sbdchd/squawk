@@ -32386,6 +32386,16 @@ impl Lowerer {
                 SourcePosition::new(4),
             ));
         }
+        if let Some(table) = table
+            && event == Some(RuleEvent::Select)
+            && self.index.tables[table].kind == TableKind::Table
+            && let Some(rule_on) = create_rule.rule_on()
+        {
+            let error = SemaError::SelectRuleOnTable {
+                table: self.index.tables[table].name,
+            };
+            self.push_error(rule_on.syntax(), error);
+        }
         let conditional = create_rule
             .rule_on()
             .is_some_and(|rule_on| rule_on.where_clause().is_some());
