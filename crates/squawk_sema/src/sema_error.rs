@@ -1673,6 +1673,7 @@ pub(crate) enum SemaError {
     LockingCursorOption {
         option: CursorOptionName,
     },
+    DataModifyingCteInCursor,
     UnknownOption {
         name: Name,
     },
@@ -3628,6 +3629,7 @@ impl SemaError {
             SemaError::InvalidConnectionLimit { .. } => DiagnosticKind::ValueOutOfRange,
             SemaError::SpecialRoleSpecifier { .. } => DiagnosticKind::InvalidArgument,
             SemaError::LockingCursorOption { .. } => DiagnosticKind::FeatureNotSupported,
+            SemaError::DataModifyingCteInCursor => DiagnosticKind::FeatureNotSupported,
             SemaError::UnknownOption { .. } => DiagnosticKind::InvalidArgument,
             SemaError::ConflictingNullability { .. } => DiagnosticKind::ConflictingNullability,
         }
@@ -7810,6 +7812,9 @@ impl fmt::Display for ErrorMessage<'_> {
             }
             SemaError::LockingCursorOption { option } => {
                 write!(f, "`{option}` cursors cannot use locking clauses")
+            }
+            SemaError::DataModifyingCteInCursor => {
+                f.write_str("cursors cannot contain data-modifying `with` queries")
             }
             SemaError::UnknownOption { name } => write!(f, "unknown option `{}`", n(name)),
             SemaError::ConflictingNullability { column, table } => write!(

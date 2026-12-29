@@ -765,6 +765,7 @@ enum QueryPlacement {
     TopLevel,
     Nested,
     View { kind: ViewKind },
+    Cursor,
 }
 
 #[derive(Clone, Copy, PartialEq, Eq)]
@@ -1938,6 +1939,8 @@ impl Lowerer {
             QueryPlacement::View {
                 kind: ViewKind::Materialized,
             }
+        } else if matches!(stmt, ast::Stmt::Declare(_)) {
+            QueryPlacement::Cursor
         } else {
             QueryPlacement::TopLevel
         };
@@ -24362,6 +24365,7 @@ impl Lowerer {
             QueryPlacement::TopLevel => return,
             QueryPlacement::Nested => SemaError::NestedDataModifyingCte,
             QueryPlacement::View { kind } => SemaError::DataModifyingCteInView { kind },
+            QueryPlacement::Cursor => SemaError::DataModifyingCteInCursor,
         };
         for with_table in with_clause.with_tables() {
             if let Some(

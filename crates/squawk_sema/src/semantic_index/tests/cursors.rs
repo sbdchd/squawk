@@ -120,3 +120,19 @@ declare c5 scroll cursor with hold for select * from t;
       ╰╴                                                  ━━━━━━━━━━
     ");
 }
+
+#[test]
+fn data_modifying_cte_in_cursor() {
+    assert_snapshot!(check("
+create table t (a int);
+
+declare c cursor for with d as (delete from t returning a) select * from d;
+
+declare e cursor for with d as (select a from t) select * from d;
+"), @"
+    error: cursors cannot contain data-modifying `with` queries
+      ╭▸ 
+    4 │ declare c cursor for with d as (delete from t returning a) select * from d;
+      ╰╴                          ━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━
+    ");
+}
