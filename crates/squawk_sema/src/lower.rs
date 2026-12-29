@@ -392,6 +392,9 @@ enum LiteralTarget {
     Json(JsonType),
     Bit,
     Bytea,
+    Vector {
+        dimensions: Option<i32>,
+    },
     Range {
         subtype: Option<Ty>,
     },
@@ -18706,6 +18709,17 @@ impl Lowerer {
             Ty::Array(element) => return self.array_literal_target(element.into(), modifier),
             Ty::Table(_) | Ty::Cte(_) => return None,
         };
+        if self.is_vector_type(id) {
+            let dimensions = match modifier {
+                TypeModifier::Length(dimensions) => Some(dimensions),
+                TypeModifier::Unknown
+                | TypeModifier::Unspecified
+                | TypeModifier::Numeric(_)
+                | TypeModifier::Precision(_)
+                | TypeModifier::Interval(_) => None,
+            };
+            return Some(LiteralTarget::Vector { dimensions });
+        }
         let ty = &self.index.types[id];
         if ty.kind == TypeKind::Enum {
             return Some(LiteralTarget::Enum(id));
@@ -18759,6 +18773,14 @@ impl Lowerer {
         let ty = &self.index.types[id];
         if ty.kind == TypeKind::Domain {
             return TypeModifier::Unspecified;
+        }
+        if self.is_vector_type(id) {
+            return match ast_ty.arg_list() {
+                Some(args) => single_arg(&args)
+                    .and_then(|arg| i32::try_from(type_modifier_value(&arg)?).ok())
+                    .map_or(TypeModifier::Unknown, TypeModifier::Length),
+                None => TypeModifier::Unspecified,
+            };
         }
         if let Some(name) = self.builtin_type_name(id) {
             builtin_type_modifier(name, &ast_ty)
@@ -18848,6 +18870,7 @@ impl Lowerer {
             | LiteralTarget::Json(_)
             | LiteralTarget::Bit
             | LiteralTarget::Bytea
+            | LiteralTarget::Vector { .. }
             | LiteralTarget::Range { .. }
             | LiteralTarget::Multirange { .. }
             | LiteralTarget::Array { .. } => self.check_literal_value(target, literal),
@@ -18934,6 +18957,9 @@ impl Lowerer {
             LiteralTarget::Json(ty) => errors.extend(self.json_text_error(ty, text)),
             LiteralTarget::Bit => errors.extend(self.bit_text_error(text)),
             LiteralTarget::Bytea => errors.extend(self.bytea_text_error(text)),
+            LiteralTarget::Vector { dimensions } => {
+                errors.extend(self.vector_text_error(dimensions, text));
+            }
             LiteralTarget::Range { subtype } => {
                 let target = self.range_bound_target(subtype);
                 for event in range::parse_range(text) {
@@ -19038,6 +19064,97 @@ impl Lowerer {
             },
         };
         Some(LiteralError::whole(error))
+    }
+
+    fn vector_text_error(&mut self, expected: Option<i32>, text: &str) -> Option<LiteralError> {
+        let Some(found) = vector_dimensions(text) else {
+            return Some(LiteralError::whole(SemaError::InvalidVectorValue {
+                value: self.intern(text),
+            }));
+        };
+        let expected = usize::try_from(expected?).ok()?;
+        (expected != found).then_some(LiteralError::whole(SemaError::VectorDimensionMismatch {
+            expected,
+            found,
+        }))
+    }
+
+    fn vector_constant_dimensions(&self, expr: &ast::Expr, ty: Ty) -> Option<usize> {
+        let Ty::Type(id) = ty else {
+            return None;
+        };
+        if !self.is_vector_type(id) {
+            return None;
+        }
+        let ast::Expr::CastExpr(cast) = expr.unparen() else {
+            return None;
+        };
+        let literal = cast.expr()?.unparen().as_literal()?;
+        if !literal.is_string() {
+            return None;
+        }
+        vector_dimensions(&literal.string_value()?)
+    }
+
+    fn check_vector_index_dimensions(
+        &mut self,
+        access_method: AccessMethodId,
+        expr: &ast::Expr,
+        ty: Ty,
+        refs: RefId,
+    ) {
+        let Ty::Type(id) = ty else {
+            return;
+        };
+        if !self.is_vector_type(id) {
+            return;
+        }
+        let access_method_name = self.index.access_methods[access_method].name;
+        if !matches!(
+            self.index.names.resolve(access_method_name),
+            "hnsw" | "ivfflat"
+        ) {
+            return;
+        }
+        let Some(column) = self
+            .index
+            .references
+            .range_from(refs)
+            .iter()
+            .find_map(|id| {
+                if let Resolution::Column { column, .. } = self.index.references[id].resolution {
+                    Some(column)
+                } else {
+                    None
+                }
+            })
+        else {
+            return;
+        };
+        let error = match self.index.columns[column].modifier {
+            TypeModifier::Unspecified => SemaError::VectorIndexDimensions {
+                access_method: access_method_name,
+                dimensions: None,
+            },
+            TypeModifier::Length(dimensions) if dimensions > 2000 => {
+                SemaError::VectorIndexDimensions {
+                    access_method: access_method_name,
+                    dimensions: Some(dimensions),
+                }
+            }
+            TypeModifier::Length(_)
+            | TypeModifier::Unknown
+            | TypeModifier::Numeric(_)
+            | TypeModifier::Precision(_)
+            | TypeModifier::Interval(_) => return,
+        };
+        self.push_error(expr.syntax(), error);
+    }
+
+    fn is_vector_type(&self, id: TypeId) -> bool {
+        let ty = &self.index.types[id];
+        ty.ptr.file_id == FileId::Extension(BundledExtension::Vector).into()
+            && self.index.names.resolve(ty.name) == "vector"
     }
 
     fn uuid_text_error(&mut self, text: &str) -> Option<LiteralError> {
@@ -21066,7 +21183,11 @@ impl Lowerer {
     }
 
     fn check_type_modifier_range(&mut self, ty: TypeId, args: &ast::ArgList) {
-        let Some(name) = self.builtin_type_name(ty) else {
+        let name = if self.is_vector_type(ty) {
+            "vector"
+        } else if let Some(name) = self.builtin_type_name(ty) {
+            name
+        } else {
             return;
         };
         let Some(modifiers) = TypeModifiers::for_type(name) else {
@@ -31577,12 +31698,15 @@ impl Lowerer {
                         self.push_error(expr.syntax(), error);
                         continue;
                     }
-                    if is_key
-                        && op_class.is_none()
-                        && let Some(ty) = ty
-                        && let Some(access_method) = access_method
-                    {
-                        self.check_default_operator_class(access_method, ty, expr.syntax());
+                    if is_key && let Some(ty) = ty {
+                        if let Some(access_method) = access_method {
+                            self.check_vector_index_dimensions(access_method, &expr, ty, refs);
+                        }
+                        if op_class.is_none()
+                            && let Some(access_method) = access_method
+                        {
+                            self.check_default_operator_class(access_method, ty, expr.syntax());
+                        }
                     }
                 }
             }
@@ -41672,6 +41796,17 @@ impl Lowerer {
                     ArgType::Known(ty) => Some(ty),
                     ArgType::UnknownLiteral | ArgType::Untyped => None,
                 };
+                if let (Some(lhs), Some(rhs), Some(lhs_ty), Some(rhs_ty)) =
+                    (&lhs, &rhs, lhs_ty, rhs_ty)
+                    && let Some(left) = self.vector_constant_dimensions(lhs, lhs_ty)
+                    && let Some(right) = self.vector_constant_dimensions(rhs, rhs_ty)
+                    && left != right
+                {
+                    self.push_error(
+                        expr.syntax(),
+                        SemaError::VectorDimensionsDiffer { left, right },
+                    );
+                }
                 if let Some(condition) = bool_test {
                     self.check_contained_set_returning(
                         operand_calls,
@@ -42919,6 +43054,7 @@ impl Lowerer {
             | LiteralTarget::Json(_)
             | LiteralTarget::Bit
             | LiteralTarget::Bytea
+            | LiteralTarget::Vector { .. }
             | LiteralTarget::Range { .. }
             | LiteralTarget::Multirange { .. }
             | LiteralTarget::Array { .. } => None,
@@ -49190,6 +49326,19 @@ fn builtin_type_modifier(name: &str, ty: &ast::Type) -> TypeModifier {
     }
 }
 
+fn vector_dimensions(text: &str) -> Option<usize> {
+    let inner = text.trim().strip_prefix('[')?.strip_suffix(']')?;
+    let mut count = 0;
+    for element in inner.split(',') {
+        let value: f32 = element.trim().parse().ok()?;
+        if !value.is_finite() {
+            return None;
+        }
+        count += 1;
+    }
+    Some(count)
+}
+
 fn single_arg(args: &ast::ArgList) -> Option<ast::Expr> {
     let mut args = args.args();
     let expr = args.next()?.expr()?;
@@ -50041,6 +50190,12 @@ const NUMERIC_PRECISION_SCALE: &[TypeModifierRange] = &[
     },
 ];
 
+const VECTOR_DIMENSIONS: &[TypeModifierRange] = &[TypeModifierRange {
+    part: TypeModifierPart::Dimensions,
+    min: 1,
+    max: 16000,
+}];
+
 struct TypeModifiers {
     ty: ModifiedType,
     ranges: &'static [TypeModifierRange],
@@ -50068,6 +50223,10 @@ impl TypeModifiers {
             "numeric" => TypeModifiers {
                 ty: ModifiedType::Numeric,
                 ranges: NUMERIC_PRECISION_SCALE,
+            },
+            "vector" => TypeModifiers {
+                ty: ModifiedType::Vector,
+                ranges: VECTOR_DIMENSIONS,
             },
             _ => return None,
         })

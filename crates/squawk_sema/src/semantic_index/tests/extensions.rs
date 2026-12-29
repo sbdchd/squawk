@@ -3,6 +3,69 @@ use insta::assert_snapshot;
 use super::check;
 
 #[test]
+fn pgvector_dimensions() {
+    assert_snapshot!(check("
+create extension vector;
+
+create table t (e vector(3));
+insert into t values ('[1,2]');
+insert into t values ('[1,x,3]');
+update t set e = '[1,2,3,4]';
+select '[1,2]'::vector(3);
+select '[1,2]'::vector <-> '[1,2,3]'::vector;
+
+create table t0 (e vector(0));
+
+create table tbig (e vector(20000));
+
+create table u (e vector(3000));
+create index on u using hnsw (e vector_l2_ops);
+
+create table nodim (e vector);
+create index on nodim using hnsw (e vector_l2_ops);
+"), @"
+    error: expected 3 dimensions, found 2
+      ╭▸ 
+    5 │ insert into t values ('[1,2]');
+      ╰╴                      ━━━━━━━
+    error: invalid input value `[1,x,3]` for type `vector`
+      ╭▸ 
+    6 │ insert into t values ('[1,x,3]');
+      ╰╴                      ━━━━━━━━━
+    error: expected 3 dimensions, found 4
+      ╭▸ 
+    7 │ update t set e = '[1,2,3,4]';
+      ╰╴                 ━━━━━━━━━━━
+    error: expected 3 dimensions, found 2
+      ╭▸ 
+    8 │ select '[1,2]'::vector(3);
+      ╰╴       ━━━━━━━
+    error: vectors have different dimensions: 2 and 3
+      ╭▸ 
+    9 │ select '[1,2]'::vector <-> '[1,2,3]'::vector;
+      ╰╴       ━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━
+    error: dimensions for type `vector` must be between 1 and 16000
+       ╭▸ 
+    11 │ create table t0 (e vector(0));
+       ╰╴                          ━
+    error: dimensions for type `vector` must be between 1 and 16000
+       ╭▸ 
+    13 │ create table tbig (e vector(20000));
+       ╰╴                            ━━━━━
+    error: `hnsw` index column has 3000 dimensions, but at most 2000 are supported
+       ╭▸ 
+    16 │ create index on u using hnsw (e vector_l2_ops);
+       ╰╴                              ━
+    error: `hnsw` index column must have a fixed number of dimensions
+       ╭▸ 
+    19 │ create index on nodim using hnsw (e vector_l2_ops);
+       │                                   ━
+       │
+       ╰ help: declare the column as `vector(n)`
+    ");
+}
+
+#[test]
 fn extension_missing() {
     assert_snapshot!(check("
 create extension e1 schema nope;

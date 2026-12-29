@@ -1793,6 +1793,21 @@ pub(crate) enum SemaError {
     SequenceType,
     SequenceNameOption,
     NullRangeBound,
+    VectorIndexDimensions {
+        access_method: Name,
+        dimensions: Option<i32>,
+    },
+    VectorDimensionsDiffer {
+        left: usize,
+        right: usize,
+    },
+    InvalidVectorValue {
+        value: Name,
+    },
+    VectorDimensionMismatch {
+        expected: usize,
+        found: usize,
+    },
     OfTypeNotComposite {
         ty: Name,
     },
@@ -4252,6 +4267,11 @@ impl SemaError {
             SemaError::SequenceType => DiagnosticKind::TypeMismatch,
             SemaError::SequenceNameOption => DiagnosticKind::InvalidArgument,
             SemaError::NullRangeBound => DiagnosticKind::InvalidArgument,
+            SemaError::VectorIndexDimensions { .. } => DiagnosticKind::InvalidArgument,
+            SemaError::VectorDimensionsDiffer { .. } => DiagnosticKind::InvalidArgument,
+            SemaError::InvalidVectorValue { .. } | SemaError::VectorDimensionMismatch { .. } => {
+                DiagnosticKind::InvalidLiteral
+            }
             SemaError::OfTypeNotComposite { .. } | SemaError::OfTypeRowType { .. } => {
                 DiagnosticKind::WrongTypeKind
             }
@@ -5004,6 +5024,9 @@ impl SemaError {
             SemaError::NullRangeBound => {
                 Some("use `minvalue` or `maxvalue` for an unbounded range")
             }
+            SemaError::VectorIndexDimensions {
+                dimensions: None, ..
+            } => Some("declare the column as `vector(n)`"),
             SemaError::OfTypeRowType { .. } => {
                 Some("use `create type ... as (...)` to create a standalone composite type")
             }
@@ -8909,6 +8932,31 @@ impl fmt::Display for ErrorMessage<'_> {
                 f.write_str("`sequence name` is only allowed in identity column options")
             }
             SemaError::NullRangeBound => f.write_str("cannot specify `null` in a range bound"),
+            SemaError::VectorIndexDimensions {
+                access_method,
+                dimensions: None,
+            } => write!(
+                f,
+                "`{}` index column must have a fixed number of dimensions",
+                n(access_method)
+            ),
+            SemaError::VectorIndexDimensions {
+                access_method,
+                dimensions: Some(dimensions),
+            } => write!(
+                f,
+                "`{}` index column has {dimensions} dimensions, but at most 2000 are supported",
+                n(access_method)
+            ),
+            SemaError::VectorDimensionsDiffer { left, right } => {
+                write!(f, "vectors have different dimensions: {left} and {right}")
+            }
+            SemaError::InvalidVectorValue { value } => {
+                write!(f, "invalid input value `{}` for type `vector`", n(value))
+            }
+            SemaError::VectorDimensionMismatch { expected, found } => {
+                write!(f, "expected {expected} dimensions, found {found}")
+            }
             SemaError::OfTypeNotComposite { ty } => {
                 write!(f, "type `{}` is not a composite type", n(ty))
             }
@@ -9915,6 +9963,7 @@ pub(crate) enum ModifiedType {
     Bit,
     Varbit,
     Numeric,
+    Vector,
 }
 
 impl fmt::Display for ModifiedType {
@@ -9925,6 +9974,7 @@ impl fmt::Display for ModifiedType {
             ModifiedType::Bit => "bit",
             ModifiedType::Varbit => "varbit",
             ModifiedType::Numeric => "numeric",
+            ModifiedType::Vector => "vector",
         })
     }
 }
@@ -9934,6 +9984,7 @@ pub(crate) enum TypeModifierPart {
     Length,
     Precision,
     Scale,
+    Dimensions,
 }
 
 impl fmt::Display for TypeModifierPart {
@@ -9942,6 +9993,7 @@ impl fmt::Display for TypeModifierPart {
             TypeModifierPart::Length => "length",
             TypeModifierPart::Precision => "precision",
             TypeModifierPart::Scale => "scale",
+            TypeModifierPart::Dimensions => "dimensions",
         })
     }
 }
