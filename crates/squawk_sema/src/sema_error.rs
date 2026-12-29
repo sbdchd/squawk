@@ -1750,6 +1750,9 @@ pub(crate) enum SemaError {
     SequenceType,
     SequenceNameOption,
     NullRangeBound,
+    DropColumnOnlyPartitioned {
+        table: Name,
+    },
     AddColumnToPartition {
         table: Name,
     },
@@ -4087,7 +4090,8 @@ impl SemaError {
             SemaError::NullRangeBound => DiagnosticKind::InvalidArgument,
             SemaError::NotPartitioned { .. } => DiagnosticKind::WrongRelationKind,
             SemaError::HashDefaultPartition => DiagnosticKind::InvalidTableDefinition,
-            SemaError::AddColumnToPartition { .. } => DiagnosticKind::InvalidTableDefinition,
+            SemaError::AddColumnToPartition { .. }
+            | SemaError::DropColumnOnlyPartitioned { .. } => DiagnosticKind::InvalidTableDefinition,
             SemaError::PartitionMissingColumn { .. } | SemaError::PartitionExtraColumn { .. } => {
                 DiagnosticKind::InvalidTableDefinition
             }
@@ -4799,6 +4803,7 @@ impl SemaError {
             SemaError::ListPartitionMultipleColumns => {
                 Some("use `range` or `hash` partitioning for multiple columns")
             }
+            SemaError::DropColumnOnlyPartitioned { .. } => Some("remove `only`"),
             SemaError::AddColumnToPartition { .. } => {
                 Some("add the column to the partitioned table instead")
             }
@@ -8695,6 +8700,11 @@ impl fmt::Display for ErrorMessage<'_> {
                 n(partition),
                 self.column_ty(found),
                 self.column_ty(expected)
+            ),
+            SemaError::DropColumnOnlyPartitioned { table } => write!(
+                f,
+                "cannot drop a column from only partitioned table `{}` while it has partitions",
+                n(table)
             ),
             SemaError::AddColumnToPartition { table } => {
                 write!(f, "cannot add a column to partition `{}`", n(table))

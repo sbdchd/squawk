@@ -29155,6 +29155,22 @@ impl Lowerer {
                     ) {
                         continue;
                     }
+                    if !recurse
+                        && let Some(table) = table
+                        && self.index.tables[table].partitioned
+                        && self.inheritances.children(table).iter().any(|inheritance| {
+                            inheritance.kind == InheritanceKind::Partition
+                                && self.is_live_child(inheritance.child)
+                        })
+                    {
+                        self.push_error(
+                            drop_column.syntax(),
+                            SemaError::DropColumnOnlyPartitioned {
+                                table: self.index.tables[table].name,
+                            },
+                        );
+                        continue;
+                    }
                     drop_column
                 }
                 ast::AlterTableAction::SetTablespace(set_tablespace) => {

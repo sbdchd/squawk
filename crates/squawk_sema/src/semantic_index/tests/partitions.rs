@@ -3,6 +3,37 @@ use insta::assert_snapshot;
 use super::check;
 
 #[test]
+fn drop_column_only_partitioned() {
+    assert_snapshot!(check("
+create table p (
+  a int,
+  b int,
+  c int
+)
+  partition by list (a);
+create table p1
+  partition of p
+  for values in (1);
+alter table only p drop column b;
+alter table p drop column c;
+
+create table q (
+  a int,
+  b int
+)
+  partition by list (a);
+alter table only q drop column b;
+"), @"
+    error: cannot drop a column from only partitioned table `p` while it has partitions
+       ╭▸ 
+    11 │ alter table only p drop column b;
+       │                    ━━━━━━━━━━━━━
+       │
+       ╰ help: remove `only`
+    ");
+}
+
+#[test]
 fn add_column_to_partition() {
     assert_snapshot!(check("
 create table p (a int) partition by list (a);
