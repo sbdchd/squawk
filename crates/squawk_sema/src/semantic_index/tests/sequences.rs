@@ -3,6 +3,22 @@ use insta::assert_snapshot;
 use super::check;
 
 #[test]
+fn sequence_restart_above_maximum() {
+    assert_snapshot!(check("
+create sequence s minvalue 1 maxvalue 5;
+alter sequence s restart with 6;
+
+alter sequence s maxvalue 10;
+alter sequence s restart with 6;
+"), @"
+    error: `restart` value (6) cannot be greater than `maxvalue` (5)
+      ╭▸ 
+    3 │ alter sequence s restart with 6;
+      ╰╴                              ━
+    ");
+}
+
+#[test]
 fn sequence_restart_below_minimum() {
     assert_snapshot!(check("
 create sequence s minvalue 1 maxvalue 5;
