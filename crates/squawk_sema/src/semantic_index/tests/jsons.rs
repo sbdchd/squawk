@@ -686,3 +686,17 @@ select json('{"a":1,"b":{"a":2}}' with unique keys);
       ╰ help: remove the duplicate key or drop `with unique keys`
     "#);
 }
+
+#[test]
+fn json_value_returning_format() {
+    assert_snapshot!(check("
+select json_value('{}'::jsonb, '$' returning text format json);
+
+select json_value('{}'::jsonb, '$' returning text);
+"), @"
+    error: cannot specify `format json` in the `returning` clause of `json_value`
+      ╭▸ 
+    2 │ select json_value('{}'::jsonb, '$' returning text format json);
+      ╰╴                                                  ━━━━━━━━━━━
+    ");
+}

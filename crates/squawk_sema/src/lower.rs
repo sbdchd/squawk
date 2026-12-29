@@ -38734,6 +38734,12 @@ impl Lowerer {
                     .json_on_error_clause()
                     .and_then(|clause| clause.json_behavior()),
             );
+            if let Some(format) = json_value
+                .json_returning_clause()
+                .and_then(|returning| returning.json_format_clause())
+            {
+                self.push_error(format.syntax(), SemaError::JsonValueReturningFormat);
+            }
             let ty = self.lower_json_returning(json_value.json_returning_clause(), BuiltinTy::Text);
             return Some(LoweredCall::typed(ty));
         }

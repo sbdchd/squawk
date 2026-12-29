@@ -1647,6 +1647,7 @@ pub(crate) enum SemaError {
     DuplicateJsonKey {
         key: Name,
     },
+    JsonValueReturningFormat,
     UnknownOption {
         name: Name,
     },
@@ -3590,6 +3591,7 @@ impl SemaError {
             SemaError::MultipleOrdinalityColumns => DiagnosticKind::InvalidArgument,
             SemaError::NullJsonObjectKey => DiagnosticKind::InvalidArgument,
             SemaError::DuplicateJsonKey { .. } => DiagnosticKind::InvalidArgument,
+            SemaError::JsonValueReturningFormat => DiagnosticKind::InvalidArgument,
             SemaError::UnknownOption { .. } => DiagnosticKind::InvalidArgument,
             SemaError::ConflictingNullability { .. } => DiagnosticKind::ConflictingNullability,
         }
@@ -7721,6 +7723,9 @@ impl fmt::Display for ErrorMessage<'_> {
             SemaError::DuplicateJsonKey { key } => {
                 write!(f, "duplicate json object key `{}`", n(key))
             }
+            SemaError::JsonValueReturningFormat => f.write_str(
+                "cannot specify `format json` in the `returning` clause of `json_value`",
+            ),
             SemaError::UnknownOption { name } => write!(f, "unknown option `{}`", n(name)),
             SemaError::ConflictingNullability { column, table } => write!(
                 f,
