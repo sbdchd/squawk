@@ -18006,6 +18006,10 @@ impl Lowerer {
             if self.report_catalog_creation(schema, name, segment.syntax()) {
                 return;
             }
+            if self.relation_exists(schema, name) {
+                self.report_duplicate(ObjectKind::Relation, segment.syntax(), name);
+                return;
+            }
         }
         let range = match self
             .find_shell_type(&path)

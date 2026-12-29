@@ -101,7 +101,7 @@ create type t as (a int);
       ╭▸ 
     5 │ create table e (a int);
       ╰╴             ━
-    error: type `t` already exists
+    error: relation `t` already exists
       ╭▸ 
     7 │ create type t as (a int);
       ╰╴            ━

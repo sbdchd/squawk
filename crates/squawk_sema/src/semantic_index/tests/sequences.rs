@@ -3,6 +3,26 @@ use insta::assert_snapshot;
 use super::check;
 
 #[test]
+fn composite_type_sequence_name_collision() {
+    assert_snapshot!(check("
+create sequence s;
+create type s as (
+  a int
+);
+
+drop sequence s;
+create type s as (
+  a int
+);
+"), @"
+    error: relation `s` already exists
+      ╭▸ 
+    3 │ create type s as (
+      ╰╴            ━
+    ");
+}
+
+#[test]
 fn temporary_sequence_logged_status() {
     assert_snapshot!(check("
 create temp sequence s;
