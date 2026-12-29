@@ -3,6 +3,64 @@ use insta::assert_snapshot;
 use super::check;
 
 #[test]
+fn inherit_definition_checks() {
+    assert_snapshot!(check(r#"
+create table p1 (a int not null);
+create table c1 (a int);
+alter table c1 inherit p1;
+
+create table p2 (a int);
+create table c2 (a int generated always as (1) stored);
+alter table c2 inherit p2;
+
+create table p4 (
+  a int,
+  constraint ck check (a > 0)
+);
+create table c4 (a int);
+alter table c4 inherit p4;
+
+create table p5 (a text collate "C");
+create table c5 (a text collate "POSIX");
+alter table c5 inherit p5;
+
+create table pp (a int) partition by list (a);
+create table pp1
+  partition of pp
+  for values in (1);
+create table c6 (a int);
+alter table c6 inherit pp1;
+
+create table ok (
+  a int not null,
+  constraint ck check (a > 0)
+);
+alter table ok inherit p4;
+"#), @"
+    error: cannot inherit from `p1` because column `a` must be not null
+      ╭▸ 
+    4 │ alter table c1 inherit p1;
+      ╰╴                       ━━
+    error: cannot inherit from `p2` because column `a` is generated in the child
+      ╭▸ 
+    8 │ alter table c2 inherit p2;
+      ╰╴                       ━━
+    error: cannot inherit from `p4` because the child is missing check constraint `ck`
+       ╭▸ 
+    15 │ alter table c4 inherit p4;
+       ╰╴                       ━━
+    error: column `a` has collation `POSIX`, but the inherited column has collation `C`
+       ╭▸ 
+    19 │ alter table c5 inherit p5;
+       ╰╴                       ━━
+    error: cannot inherit from partition `pp1`
+       ╭▸ 
+    26 │ alter table c6 inherit pp1;
+       ╰╴                       ━━━
+    ");
+}
+
+#[test]
 fn inherit_preconditions() {
     assert_snapshot!(check("
 create table p (

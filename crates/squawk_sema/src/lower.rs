@@ -31927,15 +31927,73 @@ impl Lowerer {
         if !parent_columns.complete || !self.index.tables[child].columns.complete {
             return None;
         }
-        let missing = parent_columns
+        if self
+            .inheritances
+            .partition_parent(parent, |grandparent| self.is_live_child(grandparent))
+            .is_some()
+        {
+            return Some(SemaError::InheritPrecondition {
+                table,
+                problem: InheritProblem::Partition,
+            });
+        }
+        for column in parent_columns
             .range
             .iter()
             .filter_map(|id| self.index.columns[id].name)
-            .find(|column| self.find_table_column(child, *column).is_none())?;
-        Some(SemaError::InheritPrecondition {
-            table,
-            problem: InheritProblem::MissingColumn(missing),
-        })
+        {
+            if self.find_table_column(child, column).is_none() {
+                return Some(SemaError::InheritPrecondition {
+                    table,
+                    problem: InheritProblem::MissingColumn(column),
+                });
+            }
+            if self.column_has_not_null(parent, column) && !self.column_has_not_null(child, column)
+            {
+                return Some(SemaError::InheritPrecondition {
+                    table,
+                    problem: InheritProblem::NotNull(column),
+                });
+            }
+            if self.generated_column_kind(child, column).is_some()
+                && self.generated_column_kind(parent, column).is_none()
+            {
+                return Some(SemaError::InheritPrecondition {
+                    table,
+                    problem: InheritProblem::ChildGenerated(column),
+                });
+            }
+        }
+        for constraint in self
+            .index
+            .constraints
+            .owned_by(ConstraintOwner::Table(parent))
+        {
+            let parent_constraint = &self.index.constraints[constraint];
+            if parent_constraint.kind != ConstraintKind::Check
+                || parent_constraint.no_inherit
+                || self.dropped.constraints.contains(&constraint)
+            {
+                continue;
+            }
+            let name = parent_constraint.name;
+            let has_child_constraint = self
+                .index
+                .constraints
+                .owned_by(ConstraintOwner::Table(child))
+                .any(|id| {
+                    self.index.constraints[id].name == name
+                        && self.index.constraints[id].kind == ConstraintKind::Check
+                        && !self.dropped.constraints.contains(&id)
+                });
+            if !has_child_constraint {
+                return Some(SemaError::InheritPrecondition {
+                    table,
+                    problem: InheritProblem::MissingCheck(name),
+                });
+            }
+        }
+        None
     }
 
     fn inherited_column_conflict(&self, found: Column, expected: Column) -> Option<SemaError> {

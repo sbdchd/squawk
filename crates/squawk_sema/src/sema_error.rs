@@ -447,8 +447,12 @@ pub(crate) enum NumericOverflow {
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub(crate) enum InheritProblem {
     Partitioned,
+    Partition,
     NotParent(Name),
     MissingColumn(Name),
+    NotNull(Name),
+    ChildGenerated(Name),
+    MissingCheck(Name),
 }
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
@@ -9152,6 +9156,27 @@ impl fmt::Display for ErrorMessage<'_> {
                     "cannot inherit from `{}` because the child is missing column `{}`",
                     n(table),
                     n(column)
+                ),
+                InheritProblem::Partition => {
+                    write!(f, "cannot inherit from partition `{}`", n(table))
+                }
+                InheritProblem::NotNull(column) => write!(
+                    f,
+                    "cannot inherit from `{}` because column `{}` must be not null",
+                    n(table),
+                    n(column)
+                ),
+                InheritProblem::ChildGenerated(column) => write!(
+                    f,
+                    "cannot inherit from `{}` because column `{}` is generated in the child",
+                    n(table),
+                    n(column)
+                ),
+                InheritProblem::MissingCheck(constraint) => write!(
+                    f,
+                    "cannot inherit from `{}` because the child is missing check constraint `{}`",
+                    n(table),
+                    n(constraint)
                 ),
             },
             SemaError::DropInheritedConstraint { constraint, table } => write!(
