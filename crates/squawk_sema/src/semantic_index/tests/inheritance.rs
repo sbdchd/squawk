@@ -3,6 +3,71 @@ use insta::assert_snapshot;
 use super::check;
 
 #[test]
+fn inheritance_merge_conflicts() {
+    assert_snapshot!(check(r#"
+create table p1 (
+  a int,
+  b text collate "C"
+);
+create table p2 (
+  a text,
+  b text collate "POSIX"
+);
+
+create table c1 () inherits (p1, p2);
+
+create table c2 (b text collate "POSIX") inherits (p1);
+
+create table c3 (
+  a int8,
+  b text collate "C"
+);
+alter table c3 inherit p1;
+
+create table c4 (
+  a varchar(4),
+  b text collate "C"
+);
+create table p3 (a varchar(3));
+alter table c4 inherit p3;
+
+create table c5 (z text) inherits (p1);
+alter table p1 add column z int;
+
+create table ok (
+  a int,
+  b text collate "C"
+)
+  inherits (p1);
+"#), @r#"
+    error: column `a` has type `int4`, but the inherited column has type `text`
+       ╭▸ 
+    11 │ create table c1 () inherits (p1, p2);
+       ╰╴                                 ━━
+    error: column `b` has collation `C`, but the inherited column has collation `POSIX`
+       ╭▸ 
+    11 │ create table c1 () inherits (p1, p2);
+       ╰╴                                 ━━
+    error: column `b` has collation `POSIX`, but the inherited column has collation `C`
+       ╭▸ 
+    13 │ create table c2 (b text collate "POSIX") inherits (p1);
+       ╰╴                 ━
+    error: column `a` has type `int8`, but the inherited column has type `int4`
+       ╭▸ 
+    19 │ alter table c3 inherit p1;
+       ╰╴                       ━━
+    error: column `a` has type `varchar(4)`, but the inherited column has type `varchar(3)`
+       ╭▸ 
+    26 │ alter table c4 inherit p3;
+       ╰╴                       ━━
+    error: column `z` has type `text`, but the inherited column has type `int4`
+       ╭▸ 
+    29 │ alter table p1 add column z int;
+       ╰╴                          ━
+    "#);
+}
+
+#[test]
 fn alter_inherited_column_type() {
     assert_snapshot!(check("
 create table p (a int);

@@ -16090,11 +16090,20 @@ impl Lowerer {
             complete &= parent_columns.complete;
             for id in parent_columns.range {
                 let column = self.index.columns[id];
-                if column
+                let existing = column
                     .name
-                    .is_none_or(|name| self.find_column_from(start, name).is_none())
-                {
-                    self.index.columns.alloc(column);
+                    .and_then(|name| self.find_column_from(start, name));
+                match existing {
+                    Some(existing) => {
+                        if let Some(error) =
+                            self.inherited_column_conflict(self.index.columns[existing], column)
+                        {
+                            self.push_error(path.syntax(), error);
+                        }
+                    }
+                    None => {
+                        self.index.columns.alloc(column);
+                    }
                 }
             }
         }
@@ -16172,22 +16181,9 @@ impl Lowerer {
                             && let Some(inherited) = self
                                 .find_column_from(start, name)
                                 .filter(|id| *id < inherited_end)
-                                .map(|id| self.index.columns[id])
-                            && let (Some(found), Some(expected)) = (def.ty, inherited.ty)
-                            && (found != expected
-                                || def.modifier.conflicts_with(inherited.modifier))
+                            && let Some(error) =
+                                self.inherited_column_conflict(def, self.index.columns[inherited])
                         {
-                            let error = SemaError::InheritedColumnTypeConflict {
-                                column: name,
-                                found: ColumnTypeName {
-                                    ty: self.index.ty_name(found),
-                                    modifier: def.modifier,
-                                },
-                                expected: ColumnTypeName {
-                                    ty: self.index.ty_name(expected),
-                                    modifier: inherited.modifier,
-                                },
-                            };
                             self.push_error(column_name.syntax(), error);
                         }
                         if let Some(name) = def.name
@@ -30212,6 +30208,24 @@ impl Lowerer {
                         && let Some(table) = table
                         && !self.report_circular_inheritance(path.syntax(), parent, table)
                     {
+                        let conflict =
+                            self.index.tables[parent]
+                                .columns
+                                .range
+                                .iter()
+                                .find_map(|id| {
+                                    let parent_column = self.index.columns[id];
+                                    let child =
+                                        self.find_table_column(table, parent_column.name?)?;
+                                    self.inherited_column_conflict(
+                                        self.index.columns[child],
+                                        parent_column,
+                                    )
+                                });
+                        if let Some(error) = conflict {
+                            self.push_error(path.syntax(), error);
+                            continue;
+                        }
                         self.add_inheritance(parent, table, InheritanceKind::Inherits);
                     }
                     continue;
@@ -31553,6 +31567,9 @@ impl Lowerer {
                 column.set_type(column_type);
                 self.alloc_column_def(column);
                 self.set_table_columns(table, self.index.columns.range_from(start));
+                if let Some(error) = self.descendant_column_conflict(table, column) {
+                    self.push_error(column_name.syntax(), error);
+                }
                 self.add_inherited_column(table, column);
                 if let Some(ty) = add_column.ty() {
                     self.lower_serial_column(table, name, &ty, add_column.syntax());
@@ -31634,6 +31651,47 @@ impl Lowerer {
             .owned_by(ConstraintOwner::Table(table))
             .any(|id| {
                 self.index.constraints[id].kind == kind && !self.dropped.constraints.contains(&id)
+            })
+    }
+
+    fn inherited_column_conflict(&self, found: Column, expected: Column) -> Option<SemaError> {
+        let column = found.name?;
+        if let (Some(found_ty), Some(expected_ty)) = (found.ty, expected.ty)
+            && (found_ty != expected_ty || found.modifier.conflicts_with(expected.modifier))
+        {
+            return Some(SemaError::InheritedColumnTypeConflict {
+                column,
+                found: ColumnTypeName {
+                    ty: self.index.ty_name(found_ty),
+                    modifier: found.modifier,
+                },
+                expected: ColumnTypeName {
+                    ty: self.index.ty_name(expected_ty),
+                    modifier: expected.modifier,
+                },
+            });
+        }
+        if let (ColumnCollation::Known(found), ColumnCollation::Known(expected)) =
+            (found.collation, expected.collation)
+            && found != expected
+        {
+            return Some(SemaError::InheritedCollationConflict {
+                column,
+                found: self.index.collations[found].name,
+                expected: self.index.collations[expected].name,
+            });
+        }
+        None
+    }
+
+    fn descendant_column_conflict(&self, table: TableId, column: Column) -> Option<SemaError> {
+        let name = column.name?;
+        self.inheritances
+            .descendants(table, |child| self.is_live_child(child))
+            .into_iter()
+            .find_map(|child| {
+                let existing = self.find_table_column(child, name)?;
+                self.inherited_column_conflict(self.index.columns[existing], column)
             })
     }
 

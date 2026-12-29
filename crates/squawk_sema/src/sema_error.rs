@@ -1810,6 +1810,11 @@ pub(crate) enum SemaError {
     SequenceType,
     SequenceNameOption,
     NullRangeBound,
+    InheritedCollationConflict {
+        column: Name,
+        found: Name,
+        expected: Name,
+    },
     InheritedColumnChange {
         column: Name,
         drop: bool,
@@ -4374,6 +4379,7 @@ impl SemaError {
             SemaError::SequenceType => DiagnosticKind::TypeMismatch,
             SemaError::SequenceNameOption => DiagnosticKind::InvalidArgument,
             SemaError::NullRangeBound => DiagnosticKind::InvalidArgument,
+            SemaError::InheritedCollationConflict { .. } => DiagnosticKind::TypeMismatch,
             SemaError::InheritedColumnChange { .. } => DiagnosticKind::InvalidTableDefinition,
             SemaError::InheritedColumnTypeConflict { .. } => DiagnosticKind::TypeMismatch,
             SemaError::VirtualColumnInPublication { .. } => DiagnosticKind::FeatureNotSupported,
@@ -9084,6 +9090,17 @@ impl fmt::Display for ErrorMessage<'_> {
                 f.write_str("`sequence name` is only allowed in identity column options")
             }
             SemaError::NullRangeBound => f.write_str("cannot specify `null` in a range bound"),
+            SemaError::InheritedCollationConflict {
+                column,
+                found,
+                expected,
+            } => write!(
+                f,
+                "column `{}` has collation `{}`, but the inherited column has collation `{}`",
+                n(column),
+                n(found),
+                n(expected)
+            ),
             SemaError::InheritedColumnChange { column, drop } => write!(
                 f,
                 "cannot {} inherited column `{}`",
