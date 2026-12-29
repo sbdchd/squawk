@@ -37433,6 +37433,28 @@ impl Lowerer {
         if self.evaluation == Evaluation::Conditional {
             return;
         }
+        let integer_add = match self.builtin_function_name(function) {
+            Some("int4pl") => Some(IntType::Int4),
+            Some(_) | None => None,
+        };
+        if let Some(ty) = integer_add {
+            if let Some(lhs) = bin.lhs()
+                && let Some(left) = self.constant_integer_operand(&lhs)
+                && let Some(rhs) = bin.rhs()
+                && let Some(right) = self.constant_integer_operand(&rhs)
+            {
+                let value = i128::from(left) + i128::from(right);
+                let overflow = match ty {
+                    IntType::Int2 => i16::try_from(value).is_err(),
+                    IntType::Int4 => i32::try_from(value).is_err(),
+                    IntType::Int8 => i64::try_from(value).is_err(),
+                };
+                if overflow {
+                    self.push_error(bin.syntax(), SemaError::IntegerArithmeticOutOfRange { ty });
+                }
+            }
+            return;
+        }
         if matches!(
             self.builtin_function_name(function),
             Some("float4div" | "float8div" | "float48div" | "float84div")

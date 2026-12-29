@@ -2321,6 +2321,9 @@ pub(crate) enum SemaError {
         name: Name,
     },
     DivisionByZero,
+    IntegerArithmeticOutOfRange {
+        ty: IntType,
+    },
     CannotValidateConstraint {
         name: Name,
     },
@@ -4683,6 +4686,7 @@ impl SemaError {
             SemaError::AggregateDefinition { .. } => DiagnosticKind::InvalidFunctionDefinition,
             SemaError::OperatorMissingFunction { .. } => DiagnosticKind::InvalidFunctionDefinition,
             SemaError::DivisionByZero => DiagnosticKind::InvalidArgument,
+            SemaError::IntegerArithmeticOutOfRange { .. } => DiagnosticKind::ValueOutOfRange,
             SemaError::CannotValidateConstraint { .. } => DiagnosticKind::WrongRelationKind,
             SemaError::ForeignKeyPersistence { .. } => DiagnosticKind::InvalidForeignKey,
             SemaError::AlterConstraintKind { .. } => DiagnosticKind::WrongRelationKind,
@@ -10164,6 +10168,7 @@ impl fmt::Display for ErrorMessage<'_> {
                 write!(f, "operator `{}` is missing `function`", n(name))
             }
             SemaError::DivisionByZero => f.write_str("division by zero"),
+            SemaError::IntegerArithmeticOutOfRange { ty } => write!(f, "`{ty}` arithmetic result is out of range"),
             SemaError::CannotValidateConstraint { name } => {
                 write!(f, "cannot validate constraint `{}`", n(name))
             }

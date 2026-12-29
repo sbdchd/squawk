@@ -3,6 +3,28 @@ use insta::assert_snapshot;
 use super::check;
 
 #[test]
+fn integer_addition_overflow() {
+    assert_snapshot!(check("
+select 2147483647 + 1;
+select -2147483648 + -1;
+
+select 2147483647 + 0;
+select -2147483648 + 0;
+select null::int + 2147483647;
+select case when false then 2147483647 + 1 else 0 end;
+"), @"
+    error: `int4` arithmetic result is out of range
+      ╭▸ 
+    2 │ select 2147483647 + 1;
+      ╰╴       ━━━━━━━━━━━━━━
+    error: `int4` arithmetic result is out of range
+      ╭▸ 
+    3 │ select -2147483648 + -1;
+      ╰╴       ━━━━━━━━━━━━━━━━
+    ");
+}
+
+#[test]
 fn short_circuited_constants() {
     assert_snapshot!(check("
 select case when false then 1 / 0 else 1 end;
