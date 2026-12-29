@@ -3,6 +3,35 @@ use insta::assert_snapshot;
 use super::check;
 
 #[test]
+fn drop_role_owning_objects() {
+    assert_snapshot!(check("
+create role r;
+create table t (a int);
+alter table t owner to r;
+drop role r;
+
+create role r2;
+create table t2 (a int);
+alter table t2 owner to r2;
+drop owned by r2;
+drop role r2;
+
+create role r3;
+create table t3 (a int);
+alter table t3 owner to r3;
+drop table t3;
+drop role r3;
+"), @"
+    error: cannot drop role `r` because it owns objects
+      ╭▸ 
+    5 │ drop role r;
+      │           ━
+      │
+      ╰ help: use `reassign owned` or `drop owned` first
+    ");
+}
+
+#[test]
 fn create_role() {
     assert_snapshot!(check(r#"
 create role a;

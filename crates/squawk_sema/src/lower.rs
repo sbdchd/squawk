@@ -7750,7 +7750,7 @@ impl Lowerer {
         if_missing: IfMissing,
         role_refs: ast::AstChildren<ast::RoleRef>,
     ) {
-        let roles: SmallVec<[RoleId; 4]> = role_refs
+        let roles: SmallVec<[(ast::RoleRef, RoleId); 4]> = role_refs
             .filter_map(|role_ref| {
                 if is_special_role_ref(&role_ref) {
                     self.push_error(
@@ -7761,10 +7761,20 @@ impl Lowerer {
                     );
                     return None;
                 }
-                self.lower_role_ref(&role_ref, if_missing)
+                let role = self.lower_role_ref(&role_ref, if_missing)?;
+                Some((role_ref, role))
             })
             .collect();
-        for role in roles {
+        for (role_ref, role) in roles {
+            let name = self.index.roles[role].name;
+            if self
+                .object_owners
+                .iter()
+                .any(|(object, owner)| *owner == name && !self.is_dropped(*object))
+            {
+                self.push_error(role_ref.syntax(), SemaError::RoleOwnsObjects { role: name });
+                continue;
+            }
             self.drop_role(role);
         }
     }

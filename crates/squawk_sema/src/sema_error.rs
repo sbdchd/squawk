@@ -1807,6 +1807,9 @@ pub(crate) enum SemaError {
     SequenceType,
     SequenceNameOption,
     NullRangeBound,
+    RoleOwnsObjects {
+        role: Name,
+    },
     JsonReturningPseudo {
         ty: TyName,
     },
@@ -4295,6 +4298,7 @@ impl SemaError {
             SemaError::SequenceType => DiagnosticKind::TypeMismatch,
             SemaError::SequenceNameOption => DiagnosticKind::InvalidArgument,
             SemaError::NullRangeBound => DiagnosticKind::InvalidArgument,
+            SemaError::RoleOwnsObjects { .. } => DiagnosticKind::DependentObjectsStillExist,
             SemaError::JsonReturningPseudo { .. } => DiagnosticKind::TypeMismatch,
             SemaError::JsonTableFormatType { .. } => DiagnosticKind::TypeMismatch,
             SemaError::JsonInputType { .. } => DiagnosticKind::TypeMismatch,
@@ -5057,6 +5061,7 @@ impl SemaError {
             SemaError::NullRangeBound => {
                 Some("use `minvalue` or `maxvalue` for an unbounded range")
             }
+            SemaError::RoleOwnsObjects { .. } => Some("use `reassign owned` or `drop owned` first"),
             SemaError::JsonTableFormatType { .. } => {
                 Some("`format json` columns must be a string, `json`, `jsonb`, or `bytea` type")
             }
@@ -8972,6 +8977,9 @@ impl fmt::Display for ErrorMessage<'_> {
                 f.write_str("`sequence name` is only allowed in identity column options")
             }
             SemaError::NullRangeBound => f.write_str("cannot specify `null` in a range bound"),
+            SemaError::RoleOwnsObjects { role } => {
+                write!(f, "cannot drop role `{}` because it owns objects", n(role))
+            }
             SemaError::JsonReturningPseudo { ty } => write!(
                 f,
                 "SQL/JSON functions cannot return pseudo-type `{}`",
