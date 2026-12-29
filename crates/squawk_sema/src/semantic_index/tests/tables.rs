@@ -3030,3 +3030,17 @@ create table ok (a cstring[], b int);
        ╰ note: pseudo-types can only be used for function arguments and return types
     ");
 }
+
+#[test]
+fn whole_row_generation_expression() {
+    assert_snapshot!(check("
+create table t (a int, b text generated always as (t::text) stored);
+"), @"
+    error: generation expressions cannot reference the whole row
+      ╭▸ 
+    2 │ create table t (a int, b text generated always as (t::text) stored);
+      │                                                    ━
+      │
+      ╰ help: reference the individual columns instead
+    ");
+}

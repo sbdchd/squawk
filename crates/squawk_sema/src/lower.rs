@@ -5666,6 +5666,16 @@ impl Lowerer {
         let errors = self.index.errors.checkpoint();
         let ty = self.lower_in_catalog(|this| this.lower_expr_in(context, expr));
         if let ColumnExprKind::Generated { .. } = kind
+            && let Some(whole_row) = self
+                .index
+                .references
+                .range_from(refs)
+                .iter()
+                .find(|id| self.stmt.whole_row_refs.contains(id))
+        {
+            let range = self.index.references[whole_row].range;
+            self.push_error_at(range, SemaError::WholeRowGeneratedColumn);
+        } else if let ColumnExprKind::Generated { .. } = kind
             && !self.index.errors.any_since(errors)
             && let Some(call) = self.mutable_call(refs)
         {

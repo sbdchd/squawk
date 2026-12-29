@@ -1278,6 +1278,7 @@ pub(crate) enum SemaError {
     DeferrableConflictArbiter,
     ConflictConstraintWithoutIndex,
     WholeRowConflictTarget,
+    WholeRowGeneratedColumn,
     ConflictOnSystemCatalog,
     ExclusionConflictArbiter {
         action: ConflictAction,
@@ -3432,6 +3433,7 @@ impl SemaError {
             }
             SemaError::ViewBaseColumnAssignedTwice { .. } => DiagnosticKind::DuplicateAssignment,
             SemaError::LikeWholeRowIndex { .. } => DiagnosticKind::FeatureNotSupported,
+            SemaError::WholeRowGeneratedColumn => DiagnosticKind::InvalidTableDefinition,
             SemaError::TemporarySchemaMove => DiagnosticKind::FeatureNotSupported,
             SemaError::ReplicaIdentityNotNull { .. } => DiagnosticKind::InvalidTableDefinition,
             SemaError::ResetOptionValue => DiagnosticKind::InvalidArgument,
@@ -4669,6 +4671,7 @@ impl SemaError {
                 Some("use a language with an inline handler, like `plpgsql`")
             }
             SemaError::WholeRowConflictTarget => Some("list the columns of a unique index instead"),
+            SemaError::WholeRowGeneratedColumn => Some("reference the individual columns instead"),
             SemaError::UsingIndexInCreateTable => {
                 Some("add the constraint with `alter table` after creating the table")
             }
@@ -6151,6 +6154,9 @@ impl fmt::Display for ErrorMessage<'_> {
             }
             SemaError::ViewBaseColumnAssignedTwice { column, .. } => {
                 write!(f, "base column `{}` assigned more than once", n(column))
+            }
+            SemaError::WholeRowGeneratedColumn => {
+                f.write_str("generation expressions cannot reference the whole row")
             }
             SemaError::LikeWholeRowIndex { index, table } => write!(
                 f,
