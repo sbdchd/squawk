@@ -3,6 +3,46 @@ use insta::assert_snapshot;
 use super::check;
 
 #[test]
+fn unquoted_polymorphic_body() {
+    assert_snapshot!(check("
+create function f(anyelement) returns int
+  language sql
+  return 1;
+create function g(anycompatible) returns int
+  language sql
+  begin atomic
+    select 1;
+  end;
+create procedure p(anyelement)
+  language sql
+  begin atomic
+    select 1;
+  end;
+
+create function ok(anyelement) returns int
+  language sql
+  as 'select 1';
+"), @"
+    error: unquoted function bodies cannot have polymorphic parameters
+      ╭▸ 
+    4 │   return 1;
+      ╰╴  ━━━━━━━━
+    error: unquoted function bodies cannot have polymorphic parameters
+      ╭▸ 
+    7 │ ┏   begin atomic
+    8 │ ┃     select 1;
+    9 │ ┃   end;
+      ╰╴┗━━━━━┛
+    error: unquoted procedure bodies cannot have polymorphic parameters
+       ╭▸ 
+    12 │ ┏   begin atomic
+    13 │ ┃     select 1;
+    14 │ ┃   end;
+       ╰╴┗━━━━━┛
+    ");
+}
+
+#[test]
 fn sql_trigger_parameter_and_unknown_result() {
     assert_snapshot!(check("
 create function f(trigger) returns int

@@ -2042,6 +2042,9 @@ pub(crate) enum SemaError {
         statement: WriteStatement,
         volatility: ReadOnlyVolatility,
     },
+    UnquotedPolymorphicBody {
+        kind: FunctionKind,
+    },
     UnsafeInternalResult,
     SqlFunctionParameterType {
         ty: TyName,
@@ -3969,7 +3972,8 @@ impl SemaError {
             SemaError::IncludedColumnOption { .. } => DiagnosticKind::FeatureNotSupported,
             SemaError::ParamAfterDefault { .. } => DiagnosticKind::InvalidFunctionDefinition,
             SemaError::OutParamDefault => DiagnosticKind::InvalidFunctionDefinition,
-            SemaError::UnsafeInternalResult
+            SemaError::UnquotedPolymorphicBody { .. }
+            | SemaError::UnsafeInternalResult
             | SemaError::SqlFunctionParameterType { .. }
             | SemaError::SqlFunctionReturnType { .. }
             | SemaError::DirectTriggerCall => DiagnosticKind::FeatureNotSupported,
@@ -7154,6 +7158,14 @@ impl fmt::Display for ErrorMessage<'_> {
                 "parameter default has type `{}`, expected `{}`",
                 self.ty(found),
                 self.ty(expected)
+            ),
+            SemaError::UnquotedPolymorphicBody { kind } => write!(
+                f,
+                "unquoted {} bodies cannot have polymorphic parameters",
+                match kind {
+                    FunctionKind::Procedure => "procedure",
+                    FunctionKind::Function | FunctionKind::Aggregate => "function",
+                }
             ),
             SemaError::UnsafeInternalResult => f.write_str(
                 "a result of type `internal` requires an input parameter of type `internal`",

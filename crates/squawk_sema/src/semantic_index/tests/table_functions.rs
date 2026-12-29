@@ -719,6 +719,10 @@ select * from cast(generate_series(1, 2) as int);
 select (a::record[])[1].a from (select array[(1, 'x')::pair] as a) s;
 select * from (select array[(1, 'x')::pair] as a) s, unnest(a::record[]) as u;
 "), @"
+    error: unquoted function bodies cannot have polymorphic parameters
+       ╭▸ 
+    10 │   return x;
+       ╰╴  ━━━━━━━━
     error: a column definition list is redundant for a function with `out` parameters
        ╭▸ 
     20 │ select * from treat(null::regclass as pg_partition_tree) as t (a int);

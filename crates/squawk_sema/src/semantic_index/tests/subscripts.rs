@@ -57,6 +57,14 @@ create function g(x anynonarray) returns int language sql return 1;
 create table t (a int2vector, b oidvector);
 select f(a), f(b), g(a), g(b) from t;
 "), @"
+    error: unquoted function bodies cannot have polymorphic parameters
+      ╭▸ 
+    2 │ create function f(x anyarray) returns int language sql return 1;
+      ╰╴                                                       ━━━━━━━━
+    error: unquoted function bodies cannot have polymorphic parameters
+      ╭▸ 
+    3 │ create function g(x anynonarray) returns int language sql return 1;
+      ╰╴                                                          ━━━━━━━━
     error: mismatched types for argument `$1` of `g`
       ╭▸ 
     5 │ select f(a), f(b), g(a), g(b) from t;
@@ -123,6 +131,10 @@ create function f(x anyarray) returns int language sql return 1;
 create table t (p point);
 select f(p) from t;
 "), @"
+    error: unquoted function bodies cannot have polymorphic parameters
+      ╭▸ 
+    2 │ create function f(x anyarray) returns int language sql return 1;
+      ╰╴                                                       ━━━━━━━━
     error: mismatched types for argument `$1` of `f`
       ╭▸ 
     4 │ select f(p) from t;
@@ -261,6 +273,10 @@ create function g(x int) returns int language sql return 1;
 create table u (a t);
 select f(a), g(a[0]) from u;
 "), @"
+    error: unquoted function bodies cannot have polymorphic parameters
+      ╭▸ 
+    4 │ create function f(x anyarray) returns int language sql return 1;
+      ╰╴                                                       ━━━━━━━━
     error: mismatched types for argument `$1` of `f`
       ╭▸ 
     7 │ select f(a), g(a[0]) from u;

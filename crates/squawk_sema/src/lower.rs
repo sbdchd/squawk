@@ -21298,6 +21298,14 @@ impl Lowerer {
         let outer_polymorphic = std::mem::replace(&mut self.polymorphic_body, polymorphic);
         let has_body = body.is_some();
         if let Some(body) = body {
+            if polymorphic {
+                self.push_error(
+                    body.syntax(),
+                    SemaError::UnquotedPolymorphicBody {
+                        kind: self.index.functions[id].kind,
+                    },
+                );
+            }
             let range = body.syntax().text_range();
             let session_path = self.search_path.current.clone();
             self.lower_in_catalog(|this| {
