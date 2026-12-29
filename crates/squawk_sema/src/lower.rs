@@ -37319,10 +37319,14 @@ impl Lowerer {
         let expr = expr.unparen();
         if let ast::Expr::CastExpr(cast) = &expr {
             let ty = self.peek_type(&cast.ty()?)?;
-            if self.builtin_type_name(ty) == Some("int8") {
-                return self.constant_integer_operand(&cast.expr()?);
-            }
-            return None;
+            let (min, max) = match self.builtin_type_name(ty)? {
+                "int2" => (i64::from(i16::MIN), i64::from(i16::MAX)),
+                "int4" => (i64::from(i32::MIN), i64::from(i32::MAX)),
+                "int8" => (i64::MIN, i64::MAX),
+                _ => return None,
+            };
+            let value = self.constant_integer_operand(&cast.expr()?)?;
+            return (min..=max).contains(&value).then_some(value);
         }
         constant_integer(&expr)
     }
@@ -37330,7 +37334,17 @@ impl Lowerer {
     fn check_constant_binary(&mut self, bin: &ast::BinExpr, function: FunctionId) {
         if !matches!(
             self.builtin_function_name(function),
-            Some("int4div" | "int8div" | "int84div" | "int48div")
+            Some(
+                "int2div"
+                    | "int4div"
+                    | "int8div"
+                    | "int24div"
+                    | "int42div"
+                    | "int28div"
+                    | "int82div"
+                    | "int84div"
+                    | "int48div"
+            )
         ) {
             return;
         }
