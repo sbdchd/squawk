@@ -2042,6 +2042,10 @@ pub(crate) enum SemaError {
         statement: WriteStatement,
         volatility: ReadOnlyVolatility,
     },
+    UnsafeInternalResult,
+    SqlFunctionParameterType {
+        ty: TyName,
+    },
     SqlFunctionReturnType {
         ty: TyName,
     },
@@ -3965,9 +3969,10 @@ impl SemaError {
             SemaError::IncludedColumnOption { .. } => DiagnosticKind::FeatureNotSupported,
             SemaError::ParamAfterDefault { .. } => DiagnosticKind::InvalidFunctionDefinition,
             SemaError::OutParamDefault => DiagnosticKind::InvalidFunctionDefinition,
-            SemaError::SqlFunctionReturnType { .. } | SemaError::DirectTriggerCall => {
-                DiagnosticKind::FeatureNotSupported
-            }
+            SemaError::UnsafeInternalResult
+            | SemaError::SqlFunctionParameterType { .. }
+            | SemaError::SqlFunctionReturnType { .. }
+            | SemaError::DirectTriggerCall => DiagnosticKind::FeatureNotSupported,
             SemaError::MissingRoutineBody
             | SemaError::MultipleRoutineBodyStrings { .. }
             | SemaError::UnknownInternalFunction { .. }
@@ -7149,6 +7154,14 @@ impl fmt::Display for ErrorMessage<'_> {
                 "parameter default has type `{}`, expected `{}`",
                 self.ty(found),
                 self.ty(expected)
+            ),
+            SemaError::UnsafeInternalResult => f.write_str(
+                "a result of type `internal` requires an input parameter of type `internal`",
+            ),
+            SemaError::SqlFunctionParameterType { ty } => write!(
+                f,
+                "functions cannot have parameters of type `{}`",
+                self.ty(ty)
             ),
             SemaError::SqlFunctionReturnType { ty } => {
                 write!(f, "functions cannot return type `{}`", self.ty(ty))

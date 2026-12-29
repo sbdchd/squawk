@@ -3,6 +3,52 @@ use insta::assert_snapshot;
 use super::check;
 
 #[test]
+fn sql_pseudo_types() {
+    assert_snapshot!(check("
+create function f1(a cstring) returns int
+  language sql
+  as 'select 1';
+create function f2() returns cstring
+  language sql
+  as 'select null';
+create function f3() returns language_handler
+  language sql
+  as 'select null';
+create function f4() returns internal
+  language sql
+  as 'select null';
+
+create function ok() returns void
+  language sql
+  as 'select 1';
+create function poly(anyelement) returns anyelement
+  language sql
+  as 'select $1';
+"), @"
+    error: functions cannot have parameters of type `cstring`
+      ╭▸ 
+    2 │ create function f1(a cstring) returns int
+      ╰╴                   ━━━━━━━━━
+    error: functions cannot return type `cstring`
+      ╭▸ 
+    5 │ create function f2() returns cstring
+      ╰╴                ━━
+    error: functions cannot return type `language_handler`
+      ╭▸ 
+    8 │ create function f3() returns language_handler
+      ╰╴                ━━
+    error: a result of type `internal` requires an input parameter of type `internal`
+       ╭▸ 
+    11 │ create function f4() returns internal
+       ╰╴                ━━
+    error: functions cannot return type `internal`
+       ╭▸ 
+    11 │ create function f4() returns internal
+       ╰╴                ━━
+    ");
+}
+
+#[test]
 fn sql_trigger_result() {
     assert_snapshot!(check("
 create function f() returns trigger

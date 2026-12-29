@@ -598,6 +598,10 @@ create function h(x internal) returns int
     3 - select internal('x'::text);
     3 + select interval('x'::text);
       ╰╴
+    error: functions cannot have parameters of type `internal`
+       ╭▸ 
+    16 │ create function h(x internal) returns int
+       ╰╴                  ━━━━━━━━━━
     error: mismatched types for argument `$1` of `g`
        ╭▸ 
     18 │   return g(x);

@@ -20906,7 +20906,7 @@ impl Lowerer {
         ) else {
             return;
         };
-        self.check_polymorphic_result(id, &path);
+        self.check_function_result_dependencies(id, &path);
         if create_function.sql_body().is_some()
             || create_function
                 .option_list()
@@ -20956,8 +20956,13 @@ impl Lowerer {
     }
 
     fn check_sql_function_types(&mut self, id: FunctionId, path: &ast::Path) {
+        if self.is_catalog_stub() {
+            return;
+        }
         if let Some(ret) = self.index.functions[id].ret
-            && Some(ret) == self.builtin_ty(BuiltinTy::Trigger)
+            && self.is_stored_pseudo_type(ret)
+            && !matches!(self.ty_builtin_name(ret), Some("record" | "void"))
+            && (!self.types().is_polymorphic(ret) || self.types().is_any(ret))
         {
             self.push_error(
                 path.syntax(),
@@ -20966,9 +20971,34 @@ impl Lowerer {
                 },
             );
         }
+        for param in self.index.functions[id].params {
+            let Param { ty, mode, ptr, .. } = self.index.params[param];
+            if let Some(ty) = ty
+                && self.is_stored_pseudo_type(ty)
+                && (!self.types().is_polymorphic(ty) || self.types().is_any(ty))
+                && !(mode == ParamMode::Out && self.is_record(Some(ty)))
+            {
+                self.push_error_ptr(
+                    ptr,
+                    SemaError::SqlFunctionParameterType {
+                        ty: self.index.ty_name(ty),
+                    },
+                );
+            }
+        }
     }
 
-    fn check_polymorphic_result(&mut self, id: FunctionId, path: &ast::Path) {
+    fn is_catalog_stub(&self) -> bool {
+        matches!(
+            self.file_id,
+            IrFileId::File(FileId::Builtins | FileId::Extension(_))
+        )
+    }
+
+    fn check_function_result_dependencies(&mut self, id: FunctionId, path: &ast::Path) {
+        if self.is_catalog_stub() {
+            return;
+        }
         let function = &self.index.functions[id];
         let types = self.types();
         let invalid = function
@@ -20989,6 +21019,22 @@ impl Lowerer {
                     ty: self.index.ty_name(ty),
                 },
             );
+        }
+        let internal = self.builtin_ty(BuiltinTy::Internal);
+        let function = &self.index.functions[id];
+        if let Some(internal) = internal
+            && (function.ret == Some(internal)
+                || function.columns.is_some_and(|columns| {
+                    columns
+                        .range
+                        .iter()
+                        .any(|column| self.index.columns[column].ty == Some(internal))
+                }))
+            && !self
+                .input_params(function.params)
+                .any(|param| self.index.params[param].ty == Some(internal))
+        {
+            self.push_error(path.syntax(), SemaError::UnsafeInternalResult);
         }
     }
 

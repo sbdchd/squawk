@@ -813,6 +813,10 @@ create function takes_comps(x comp[]) returns int
 select takes_records(array[row(1)::comp]);
 select takes_comps(array[row(1)]);
 "), @"
+    error: functions cannot have parameters of type `record[]`
+      ╭▸ 
+    5 │ create function takes_records(x record[]) returns int
+      ╰╴                              ━━━━━━━━━━
     error: mismatched types for argument `$1` of `takes_comps`
        ╭▸ 
     13 │ select takes_comps(array[row(1)]);

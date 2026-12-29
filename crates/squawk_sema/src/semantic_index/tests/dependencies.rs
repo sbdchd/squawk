@@ -124,6 +124,14 @@ drop extension e;
 drop transform for int language plpython3u;
 alter extension nope add transform for int language plpython3u;
 "), @"
+    error: functions cannot return type `internal`
+      ╭▸ 
+    3 │ create function from_int(internal) returns internal language sql return null;
+      ╰╴                ━━━━━━━━
+    error: functions cannot have parameters of type `internal`
+      ╭▸ 
+    3 │ create function from_int(internal) returns internal language sql return null;
+      ╰╴                         ━━━━━━━━
     error: cannot find transform for type `int4` and language `plpython3u`
       ╭▸ 
     8 │ drop transform for int language plpython3u;
