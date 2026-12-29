@@ -7066,8 +7066,21 @@ impl Lowerer {
         if let Some(role) = role
             && role.kind() == Some(ast::RoleKind::Name)
         {
+            if self.report_reserved_role_name(&role) {
+                return;
+            }
             self.alloc_role(node, &role);
         }
+    }
+
+    fn report_reserved_role_name(&mut self, role: &ast::Role) -> bool {
+        let text = role.text();
+        if self.file_id == FileId::Builtins.into() || !text.starts_with("pg_") {
+            return false;
+        }
+        let name = self.intern(&text);
+        self.push_error(role.syntax(), SemaError::ReservedRoleName { name });
+        true
     }
 
     fn lower_role_options(&mut self, options: &ast::RoleOptionList) {
@@ -7169,6 +7182,9 @@ impl Lowerer {
             return;
         };
         if new_role.kind() != Some(ast::RoleKind::Name) {
+            return;
+        }
+        if self.report_reserved_role_name(&new_role) {
             return;
         }
         let new_name = self.intern(&new_role.text());

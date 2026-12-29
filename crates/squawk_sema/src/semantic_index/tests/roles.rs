@@ -147,10 +147,12 @@ create role a in role pg_read_all_data, pg_write_all_data;
 alter database postgres owner to pg_database_owner;
 create role pg_monitor;
 "), @"
-    error: role `pg_monitor` already exists
+    error: role name `pg_monitor` is reserved
       ╭▸ 
     4 │ create role pg_monitor;
-      ╰╴            ━━━━━━━━━━
+      │             ━━━━━━━━━━
+      │
+      ╰ help: role names starting with `pg_` are reserved for system roles
     ");
 }
 
@@ -594,5 +596,29 @@ grant usage on type c to public;
       │                      ━━
       │
       ╰ note: set the privileges of type `c` instead
+    ");
+}
+
+#[test]
+fn reserved_role_names() {
+    assert_snapshot!(check("
+create role pg_zz;
+create role r;
+alter role r rename to pg_r;
+
+create role pgx;
+"), @"
+    error: role name `pg_zz` is reserved
+      ╭▸ 
+    2 │ create role pg_zz;
+      │             ━━━━━
+      │
+      ╰ help: role names starting with `pg_` are reserved for system roles
+    error: role name `pg_r` is reserved
+      ╭▸ 
+    4 │ alter role r rename to pg_r;
+      │                        ━━━━
+      │
+      ╰ help: role names starting with `pg_` are reserved for system roles
     ");
 }

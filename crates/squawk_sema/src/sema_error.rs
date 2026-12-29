@@ -1654,6 +1654,9 @@ pub(crate) enum SemaError {
     UnnamedXmlValue {
         attribute: bool,
     },
+    ReservedRoleName {
+        name: Name,
+    },
     UnknownOption {
         name: Name,
     },
@@ -3600,6 +3603,7 @@ impl SemaError {
             SemaError::JsonValueReturningFormat => DiagnosticKind::InvalidArgument,
             SemaError::DuplicateXmlAttribute { .. } => DiagnosticKind::DuplicateColumn,
             SemaError::UnnamedXmlValue { .. } => DiagnosticKind::InvalidArgument,
+            SemaError::ReservedRoleName { .. } => DiagnosticKind::InvalidArgument,
             SemaError::UnknownOption { .. } => DiagnosticKind::InvalidArgument,
             SemaError::ConflictingNullability { .. } => DiagnosticKind::ConflictingNullability,
         }
@@ -4134,6 +4138,9 @@ impl SemaError {
 
     pub(crate) fn help(&self, errors: &Errors) -> Option<&'static str> {
         match *self {
+            SemaError::ReservedRoleName { .. } => {
+                Some("role names starting with `pg_` are reserved for system roles")
+            }
             SemaError::UnnamedXmlValue { .. } => Some("name the value with `as`"),
             SemaError::PartitionedDefaultTablespace => Some("remove the `tablespace` clause"),
             SemaError::TemporaryRelationSchema => Some("remove the schema qualifier"),
@@ -7408,15 +7415,24 @@ impl fmt::Display for ErrorMessage<'_> {
                 n(name),
                 kind.return_type()
             ),
-            SemaError::ForeignKeyColumnCount { referencing, referenced } => write!(
+            SemaError::ForeignKeyColumnCount {
+                referencing,
+                referenced,
+            } => write!(
                 f,
                 "foreign key has {referencing} referencing {} but {referenced} referenced {}",
                 plural_columns(referencing),
                 plural_columns(referenced)
             ),
-            SemaError::DuplicateKeyColumn { name, kind } => write!(f, "column `{}` appears more than once in {kind}", n(name)),
-            SemaError::SetActionColumnNotInKey { name } => write!(f, "column `{}` is not part of the foreign key", n(name)),
-            SemaError::PolicyClauseNotAllowed { clause, command } => write!(f, "`{clause}` is not allowed in policies for `{command}`"),
+            SemaError::DuplicateKeyColumn { name, kind } => {
+                write!(f, "column `{}` appears more than once in {kind}", n(name))
+            }
+            SemaError::SetActionColumnNotInKey { name } => {
+                write!(f, "column `{}` is not part of the foreign key", n(name))
+            }
+            SemaError::PolicyClauseNotAllowed { clause, command } => {
+                write!(f, "`{clause}` is not allowed in policies for `{command}`")
+            }
             SemaError::GeneratedColumnForeignKeyAction { column } => write!(
                 f,
                 "referential action cannot change generated column `{}`",
@@ -7556,10 +7572,9 @@ impl fmt::Display for ErrorMessage<'_> {
                 "access method `{}` does not support {feature}",
                 n(access_method)
             ),
-            SemaError::TooManyIndexColumns { found } => write!(
-                f,
-                "an index can have at most 32 columns, found {found}"
-            ),
+            SemaError::TooManyIndexColumns { found } => {
+                write!(f, "an index can have at most 32 columns, found {found}")
+            }
             SemaError::IncludedColumnOption { option } => {
                 write!(f, "included columns do not support {option}")
             }
@@ -7654,7 +7669,9 @@ impl fmt::Display for ErrorMessage<'_> {
             }
             SemaError::TooManyGroupingSets => f.write_str("too many grouping sets"),
             SemaError::DataModifyingCteInView { kind } => match kind {
-                ViewKind::Plain => f.write_str("views cannot contain data-modifying `with` queries"),
+                ViewKind::Plain => {
+                    f.write_str("views cannot contain data-modifying `with` queries")
+                }
                 ViewKind::Materialized => {
                     f.write_str("materialized views cannot contain data-modifying `with` queries")
                 }
@@ -7691,10 +7708,9 @@ impl fmt::Display for ErrorMessage<'_> {
             SemaError::MutualRecursion => {
                 f.write_str("mutual recursion between `with` queries is not supported")
             }
-            SemaError::SearchCycleColumnConflict { first, second } => write!(
-                f,
-                "{first} column and {second} column have the same name"
-            ),
+            SemaError::SearchCycleColumnConflict { first, second } => {
+                write!(f, "{first} column and {second} column have the same name")
+            }
             SemaError::RecursiveMergeWith => {
                 f.write_str("`with recursive` is not supported for `merge`")
             }
@@ -7744,6 +7760,9 @@ impl fmt::Display for ErrorMessage<'_> {
                 } else {
                     f.write_str("unnamed xml element value must be a column reference")
                 }
+            }
+            SemaError::ReservedRoleName { name } => {
+                write!(f, "role name `{}` is reserved", n(name))
             }
             SemaError::UnknownOption { name } => write!(f, "unknown option `{}`", n(name)),
             SemaError::ConflictingNullability { column, table } => write!(
