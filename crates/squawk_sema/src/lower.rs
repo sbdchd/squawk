@@ -4025,6 +4025,16 @@ impl Lowerer {
                 AggregateDefinitionProblem::RedundantBasetype,
             ));
         }
+        for name in ["finalfunc_modify", "mfinalfunc_modify"] {
+            if let Some(modify) = option(name)
+                && finalfunc_modify(&modify).is_none()
+            {
+                errors.push((
+                    modify.syntax().clone(),
+                    AggregateDefinitionProblem::InvalidFinalfuncModify,
+                ));
+            }
+        }
         match (option("msfunc"), option("mstype")) {
             (Some(msfunc), None) => errors.push((
                 msfunc.syntax().clone(),
@@ -45156,6 +45166,42 @@ fn virtual_constraint_kind(constraint: &ast::Constraint) -> Option<ConstraintKin
     }
 }
 
+#[derive(Clone, Copy, PartialEq, Eq)]
+enum FinalfuncModify {
+    ReadOnly,
+    Shareable,
+    ReadWrite,
+}
+
+impl FinalfuncModify {
+    fn from_word(word: &str) -> Option<Self> {
+        if word.eq_ignore_ascii_case("read_only") {
+            Some(Self::ReadOnly)
+        } else if word.eq_ignore_ascii_case("shareable") {
+            Some(Self::Shareable)
+        } else if word.eq_ignore_ascii_case("read_write") {
+            Some(Self::ReadWrite)
+        } else {
+            None
+        }
+    }
+}
+
+fn finalfunc_modify(option: &ast::AttributeOption) -> Option<FinalfuncModify> {
+    let value = option.attribute_value()?;
+    if let Some(literal) = value.literal() {
+        return FinalfuncModify::from_word(&literal.string_value()?);
+    }
+    if let Some(ast::FuncType::Type(ast::Type::PathType(path_type))) = value.func_type()
+        && let Some(path) = path_type.path_ref()
+        && path.qualifier().is_none()
+        && let Some(segment) = path.segment()
+    {
+        return FinalfuncModify::from_word(&segment.text());
+    }
+    None
+}
+
 fn is_stored_generated(column: &ast::Column) -> bool {
     column.clauses().any(|clause| {
         if let ast::ColumnClause::ColumnConstraint(ast::ColumnConstraint::GeneratedConstraint(
@@ -45683,26 +45729,11 @@ fn final_modifies_state(attributes: &ast::AttributeList) -> bool {
         if !name.text().eq_ignore_ascii_case("finalfunc_modify") {
             continue;
         }
-        if let Some(value) = option.attribute_value()
-            && is_read_write(&value)
-        {
+        if finalfunc_modify(&option) == Some(FinalfuncModify::ReadWrite) {
             return true;
         }
     }
     false
-}
-
-fn is_read_write(value: &ast::AttributeValue) -> bool {
-    match value.func_type() {
-        Some(ast::FuncType::Type(ty)) => ty
-            .path_ref()
-            .and_then(|path| path.segment())
-            .is_some_and(|segment| segment.text().eq_ignore_ascii_case("read_write")),
-        Some(ast::FuncType::PercentType(_)) | None => value
-            .literal()
-            .and_then(|literal| literal.string_value())
-            .is_some_and(|word| word.eq_ignore_ascii_case("read_write")),
-    }
 }
 
 fn adds_stored_value(add_column: &ast::AddColumn) -> bool {

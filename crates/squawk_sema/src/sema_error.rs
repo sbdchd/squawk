@@ -8014,6 +8014,7 @@ pub(crate) enum AggregateDefinitionProblem {
     SortopArgCount,
     HypotheticalNotOrderedSet,
     RedundantBasetype,
+    InvalidFinalfuncModify,
     MsfuncWithoutMstype,
     MstypeWithoutMsfunc,
 }
@@ -8031,6 +8032,9 @@ impl fmt::Display for AggregateDefinitionProblem {
             }
             AggregateDefinitionProblem::RedundantBasetype => {
                 "`basetype` is redundant with the aggregate argument list"
+            }
+            AggregateDefinitionProblem::InvalidFinalfuncModify => {
+                "`finalfunc_modify` must be `read_only`, `shareable`, or `read_write`"
             }
             AggregateDefinitionProblem::MsfuncWithoutMstype => {
                 "`msfunc` is specified without `mstype`"

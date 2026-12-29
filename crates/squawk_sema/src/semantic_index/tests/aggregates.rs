@@ -1313,8 +1313,9 @@ create function s3(int, int, int) returns int language sql as $$ select 1 $$;
 create aggregate a5(int, int) (sfunc = s3, stype = int, sortop = <);
 create aggregate a6(int) (sfunc = int4pl, stype = int, hypothetical);
 create aggregate a7(int) (basetype = int, sfunc = int4pl, stype = int);
+create aggregate a8(int) (sfunc = int4pl, stype = int, finalfunc_modify = nope);
 
-create aggregate ok1(int) (sfunc = int4pl, stype = int);
+create aggregate ok1(int) (sfunc = int4pl, stype = int, finalfunc_modify = read_write);
 create aggregate ok2(int) (sfunc = int4larger, stype = int, sortop = >);
 "), @"
     error: aggregate is missing `stype`
@@ -1345,5 +1346,9 @@ create aggregate ok2(int) (sfunc = int4larger, stype = int, sortop = >);
       ╭▸ 
     9 │ create aggregate a7(int) (basetype = int, sfunc = int4pl, stype = int);
       ╰╴                          ━━━━━━━━━━━━━━
+    error: `finalfunc_modify` must be `read_only`, `shareable`, or `read_write`
+       ╭▸ 
+    10 │ create aggregate a8(int) (sfunc = int4pl, stype = int, finalfunc_modify = nope);
+       ╰╴                                                       ━━━━━━━━━━━━━━━━━━━━━━━
     ");
 }
