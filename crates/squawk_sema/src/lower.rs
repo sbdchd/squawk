@@ -2478,6 +2478,16 @@ impl Lowerer {
         );
     }
 
+    fn row_type_owner(&mut self, path: &ast::PathRef) -> Option<TableId> {
+        let schema = path
+            .qualifier()
+            .and_then(|qualifier| qualifier.segment())
+            .map(|segment| self.intern_schema(&segment.text()));
+        let name = self.intern(&path.segment()?.text());
+        self.find_table(schema, name)
+            .filter(|table| self.index.tables[*table].kind.row_type() == RowType::Present)
+    }
+
     fn lower_drop_domain(&mut self, drop_domain: &ast::DropDomain) {
         self.drop_type_refs(
             drop_domain.types(),
@@ -2504,6 +2514,15 @@ impl Lowerer {
                 targets.push((path, ty));
             } else if let Some(element) = self.array_type_owner_name(&path) {
                 self.push_error(path.syntax(), SemaError::ArrayTypeDrop { element });
+                return;
+            } else if kind.is_none()
+                && let Some(table) = self.row_type_owner(&path)
+            {
+                let error = SemaError::RowTypeDrop {
+                    table: self.index.tables[table].name,
+                    kind: self.index.tables[table].kind,
+                };
+                self.push_error(path.syntax(), error);
                 return;
             }
         }

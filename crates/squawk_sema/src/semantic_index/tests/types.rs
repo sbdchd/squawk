@@ -3,6 +3,40 @@ use insta::assert_snapshot;
 use super::{build_index, check};
 
 #[test]
+fn drop_relation_row_type() {
+    assert_snapshot!(check("
+create table t (a int);
+drop type t;
+create view v as
+  select 1 a;
+drop type v;
+create materialized view m as
+  select 1 a;
+drop type public.m;
+drop type if exists nope;
+"), @"
+    error: cannot drop type `t` because table `t` requires it
+      ╭▸ 
+    3 │ drop type t;
+      │           ━
+      │
+      ╰ help: drop the relation instead
+    error: cannot drop type `v` because view `v` requires it
+      ╭▸ 
+    6 │ drop type v;
+      │           ━
+      │
+      ╰ help: drop the relation instead
+    error: cannot drop type `m` because materialized view `m` requires it
+      ╭▸ 
+    9 │ drop type public.m;
+      │           ━━━━━━━━
+      │
+      ╰ help: drop the relation instead
+    ");
+}
+
+#[test]
 fn unresolved_type() {
     assert_snapshot!(check("
 create type mood as enum ('a');

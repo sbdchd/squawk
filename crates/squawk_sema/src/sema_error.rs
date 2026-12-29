@@ -1789,6 +1789,10 @@ pub(crate) enum SemaError {
     SequenceType,
     SequenceNameOption,
     NullRangeBound,
+    RowTypeDrop {
+        table: Name,
+        kind: TableKind,
+    },
     BeforeTriggerWhenGenerated {
         column: Name,
     },
@@ -4216,6 +4220,7 @@ impl SemaError {
             SemaError::SequenceType => DiagnosticKind::TypeMismatch,
             SemaError::SequenceNameOption => DiagnosticKind::InvalidArgument,
             SemaError::NullRangeBound => DiagnosticKind::InvalidArgument,
+            SemaError::RowTypeDrop { .. } => DiagnosticKind::DependentObjectsStillExist,
             SemaError::BeforeTriggerWhenGenerated { .. } => DiagnosticKind::InvalidColumnReference,
             SemaError::TriggerRelationKind { .. } => DiagnosticKind::WrongRelationKind,
             SemaError::SelectRuleShape { .. } => DiagnosticKind::FeatureNotSupported,
@@ -4956,6 +4961,7 @@ impl SemaError {
             SemaError::NullRangeBound => {
                 Some("use `minvalue` or `maxvalue` for an unbounded range")
             }
+            SemaError::RowTypeDrop { .. } => Some("drop the relation instead"),
             SemaError::BeforeTriggerWhenGenerated { .. } => {
                 Some("generated columns are computed after `before` triggers run")
             }
@@ -8848,6 +8854,12 @@ impl fmt::Display for ErrorMessage<'_> {
                 f.write_str("`sequence name` is only allowed in identity column options")
             }
             SemaError::NullRangeBound => f.write_str("cannot specify `null` in a range bound"),
+            SemaError::RowTypeDrop { table, kind } => write!(
+                f,
+                "cannot drop type `{0}` because {1} `{0}` requires it",
+                n(table),
+                kind.label()
+            ),
             SemaError::BeforeTriggerWhenGenerated { column } => write!(
                 f,
                 "`before` trigger `when` condition cannot reference generated column `new.{}`",
