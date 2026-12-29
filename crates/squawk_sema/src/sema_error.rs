@@ -1639,6 +1639,7 @@ pub(crate) enum SemaError {
         clause: JsonBehaviorClause,
         function: JsonBehaviorFunction,
     },
+    JsonQuotesWithWrapper,
     UnknownOption {
         name: Name,
     },
@@ -3577,6 +3578,7 @@ impl SemaError {
             SemaError::TypedTableColumnClause { .. } => DiagnosticKind::FeatureNotSupported,
             SemaError::DuplicateJsonTableName { .. } => DiagnosticKind::DuplicateColumn,
             SemaError::InvalidJsonBehavior { .. } => DiagnosticKind::InvalidArgument,
+            SemaError::JsonQuotesWithWrapper => DiagnosticKind::InvalidArgument,
             SemaError::UnknownOption { .. } => DiagnosticKind::InvalidArgument,
             SemaError::ConflictingNullability { .. } => DiagnosticKind::ConflictingNullability,
         }
@@ -7697,6 +7699,9 @@ impl fmt::Display for ErrorMessage<'_> {
             ),
             SemaError::InvalidJsonBehavior { clause, function } => {
                 write!(f, "invalid `{clause}` behavior for `{function}`")
+            }
+            SemaError::JsonQuotesWithWrapper => {
+                f.write_str("`quotes` behavior cannot be specified with `with wrapper`")
             }
             SemaError::UnknownOption { name } => write!(f, "unknown option `{}`", n(name)),
             SemaError::ConflictingNullability { column, table } => write!(

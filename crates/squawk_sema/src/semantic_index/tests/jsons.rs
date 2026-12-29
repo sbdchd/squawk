@@ -585,3 +585,18 @@ select json_query('{}'::jsonb, '$' empty object on empty empty array on error);
       ╰╴                                   ━━━━
     ");
 }
+
+#[test]
+fn json_query_quotes_with_wrapper() {
+    assert_snapshot!(check(r#"
+select json_query('"a"'::jsonb, '$' with wrapper omit quotes);
+
+select json_query('"a"'::jsonb, '$' without wrapper omit quotes);
+select json_query('"a"'::jsonb, '$' with wrapper);
+"#), @r#"
+    error: `quotes` behavior cannot be specified with `with wrapper`
+      ╭▸ 
+    2 │ select json_query('"a"'::jsonb, '$' with wrapper omit quotes);
+      ╰╴                                                 ━━━━━━━━━━━
+    "#);
+}

@@ -38613,6 +38613,14 @@ impl Lowerer {
                 json_query.path(),
             );
             self.lower_json_passing(json_query.json_passing_clause());
+            if let Some(
+                ast::JsonWrapperBehaviorClause::JsonWithConditionalWrapper(_)
+                | ast::JsonWrapperBehaviorClause::JsonWithUnconditionalWrapper(_),
+            ) = json_query.json_wrapper_behavior_clause()
+                && let Some(quotes) = json_query.json_quotes_clause()
+            {
+                self.push_error(quotes.syntax(), SemaError::JsonQuotesWithWrapper);
+            }
             self.check_json_behavior(
                 json_query
                     .json_on_empty_clause()
