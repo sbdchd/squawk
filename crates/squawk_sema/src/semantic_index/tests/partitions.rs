@@ -3,6 +3,35 @@ use insta::assert_snapshot;
 use super::check;
 
 #[test]
+fn alter_partition_key_column_type() {
+    assert_snapshot!(check("
+create table p (
+  a int,
+  b int
+)
+  partition by range (a);
+alter table p alter column a type bigint;
+alter table p alter column b type bigint;
+
+create table q (
+  a int,
+  b int
+)
+  partition by list ((a + b));
+alter table q alter column b type bigint;
+"), @"
+    error: cannot change type of column `p.a` because it is part of the partition key
+      ╭▸ 
+    7 │ alter table p alter column a type bigint;
+      ╰╴                             ━━━━━━━━━━━
+    error: cannot change type of column `q.b` because it is part of the partition key
+       ╭▸ 
+    15 │ alter table q alter column b type bigint;
+       ╰╴                             ━━━━━━━━━━━
+    ");
+}
+
+#[test]
 fn attach_partition_column_mismatch() {
     assert_snapshot!(check("
 create table p (

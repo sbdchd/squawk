@@ -2224,6 +2224,10 @@ pub(crate) enum SemaError {
         column: Name,
         table: Name,
     },
+    AlterPartitionKeyColumnType {
+        column: Name,
+        table: Name,
+    },
     AlterColumnTypeWithDependents {
         column: Name,
         dependent: ColumnDependent,
@@ -3732,7 +3736,10 @@ impl SemaError {
             }
             SemaError::UniqueMissingPartitionColumn { .. }
             | SemaError::UniqueOnExpressionPartitionKey { .. }
-            | SemaError::DropPartitionKeyColumn { .. } => DiagnosticKind::InvalidTableDefinition,
+            | SemaError::DropPartitionKeyColumn { .. }
+            | SemaError::AlterPartitionKeyColumnType { .. } => {
+                DiagnosticKind::InvalidTableDefinition
+            }
             SemaError::GeneratedColumnInsert { .. } | SemaError::GeneratedColumnUpdate { .. } => {
                 DiagnosticKind::GeneratedColumnWrite
             }
@@ -7448,6 +7455,12 @@ impl fmt::Display for ErrorMessage<'_> {
             SemaError::DropPartitionKeyColumn { column, table } => write!(
                 f,
                 "cannot drop column `{}.{}` because it is part of the partition key",
+                n(table),
+                n(column)
+            ),
+            SemaError::AlterPartitionKeyColumnType { column, table } => write!(
+                f,
+                "cannot change type of column `{}.{}` because it is part of the partition key",
                 n(table),
                 n(column)
             ),
