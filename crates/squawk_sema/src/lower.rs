@@ -11239,22 +11239,47 @@ impl Lowerer {
                 let via_root = self.publication_via_root(publication);
                 let members = self.lower_publication_objects(add.publication_objects(), via_root);
                 if let Some(publication) = publication {
+                    if let Some(table) =
+                        self.publication_membership_change(publication, &members, true)
+                    {
+                        let error = SemaError::PublicationMembership {
+                            table,
+                            publication: self.index.publications[publication].name,
+                            already: true,
+                        };
+                        self.push_error(add.syntax(), error);
+                    }
                     self.add_publication_tables(publication, members);
                 }
             }
             Some(ast::AlterPublicationAction::DropPublicationObjects(drop)) => {
+                let mut invalid = false;
                 for object in drop.publication_objects() {
                     if let ast::PublicationObject::PublicationObjectTable(table) = object {
                         if let Some(list) = table.column_ref_list() {
                             self.push_error(list.syntax(), SemaError::PublicationDropColumnList);
+                            invalid = true;
                         }
                         if let Some(clause) = table.where_condition_clause() {
                             self.push_error(clause.syntax(), SemaError::PublicationDropWhere);
+                            invalid = true;
                         }
                     }
                 }
                 let members = self.lower_publication_objects(drop.publication_objects(), true);
-                if let Some(publication) = publication {
+                if let Some(publication) = publication
+                    && !invalid
+                {
+                    if let Some(table) =
+                        self.publication_membership_change(publication, &members, false)
+                    {
+                        let error = SemaError::PublicationMembership {
+                            table,
+                            publication: self.index.publications[publication].name,
+                            already: false,
+                        };
+                        self.push_error(drop.syntax(), error);
+                    }
                     let undo = self.publications.remove_tables(|entry| {
                         entry.publication == publication
                             && members.iter().any(|member| member.target == entry.target)
@@ -11366,6 +11391,25 @@ impl Lowerer {
         for publication in targets {
             self.drop_publication(publication);
         }
+    }
+
+    fn publication_membership_change(
+        &self,
+        publication: PublicationId,
+        members: &[PublicationMember],
+        adding: bool,
+    ) -> Option<Name> {
+        members.iter().find_map(|member| {
+            let PublicationTarget::Table(table) = member.target else {
+                return None;
+            };
+            let present = self
+                .publications
+                .tables
+                .iter()
+                .any(|entry| entry.publication == publication && entry.target == member.target);
+            (present == adding).then_some(self.index.tables[table].name)
+        })
     }
 
     fn add_publication_tables(

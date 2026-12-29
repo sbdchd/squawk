@@ -1852,6 +1852,11 @@ pub(crate) enum SemaError {
     SequenceType,
     SequenceNameOption,
     NullRangeBound,
+    PublicationMembership {
+        table: Name,
+        publication: Name,
+        already: bool,
+    },
     PublicationFilter {
         problem: PublicationFilterProblem,
     },
@@ -4453,6 +4458,7 @@ impl SemaError {
             SemaError::SequenceType => DiagnosticKind::TypeMismatch,
             SemaError::SequenceNameOption => DiagnosticKind::InvalidArgument,
             SemaError::NullRangeBound => DiagnosticKind::InvalidArgument,
+            SemaError::PublicationMembership { .. } => DiagnosticKind::InvalidArgument,
             SemaError::PublicationFilter { .. } => DiagnosticKind::InvalidArgument,
             SemaError::ChangeInheritance { .. } => DiagnosticKind::WrongRelationKind,
             SemaError::OnlyParentChange { .. } => DiagnosticKind::InvalidTableDefinition,
@@ -9178,6 +9184,17 @@ impl fmt::Display for ErrorMessage<'_> {
                 f.write_str("`sequence name` is only allowed in identity column options")
             }
             SemaError::NullRangeBound => f.write_str("cannot specify `null` in a range bound"),
+            SemaError::PublicationMembership {
+                table,
+                publication,
+                already,
+            } => write!(
+                f,
+                "table `{}` is {} a member of publication `{}`",
+                n(table),
+                if already { "already" } else { "not" },
+                n(publication)
+            ),
             SemaError::PublicationFilter { problem } => match problem {
                 PublicationFilterProblem::Aggregate(function) => write!(
                     f,

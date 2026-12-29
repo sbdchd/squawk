@@ -3,6 +3,28 @@ use insta::assert_snapshot;
 use super::check;
 
 #[test]
+fn alter_publication_membership() {
+    assert_snapshot!(check("
+create table t (a int primary key);
+create table u (a int primary key);
+create publication p for table t;
+alter publication p add table t;
+alter publication p drop table u;
+alter publication p add table u;
+alter publication p drop table t;
+"), @"
+    error: table `t` is already a member of publication `p`
+      ╭▸ 
+    5 │ alter publication p add table t;
+      ╰╴                    ━━━━━━━━━━━
+    error: table `u` is not a member of publication `p`
+      ╭▸ 
+    6 │ alter publication p drop table u;
+      ╰╴                    ━━━━━━━━━━━━
+    ");
+}
+
+#[test]
 fn publication_row_filter_expressions() {
     assert_snapshot!(check("
 create table t (a int primary key);
@@ -130,6 +152,10 @@ alter publication p add table t;
        ╭▸ 
     14 │ alter publication p rename to p2;
        ╰╴                              ━━
+    error: table `t` is already a member of publication `p3`
+       ╭▸ 
+    16 │ alter publication p3 add table t;
+       ╰╴                     ━━━━━━━━━━━
     error: cannot find publication `p`
        ╭▸ 
     17 │ alter publication p add table t;
