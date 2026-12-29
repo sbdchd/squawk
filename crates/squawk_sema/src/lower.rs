@@ -277,6 +277,7 @@ impl Lowerer {
             index_key_classes: IndexKeyClasses::default(),
             whole_row_checks: FxHashSet::default(),
             whole_row_indexes: FxHashSet::default(),
+            unclusterable_indexes: FxHashMap::default(),
             clustered_indexes: FxHashMap::default(),
             domain_defaults: FxHashSet::default(),
             attribute_deps: vec![],
@@ -757,6 +758,7 @@ pub(crate) struct Lowerer {
     index_key_classes: IndexKeyClasses,
     whole_row_checks: FxHashSet<ConstraintId>,
     whole_row_indexes: FxHashSet<IndexId>,
+    unclusterable_indexes: FxHashMap<IndexId, Name>,
     clustered_indexes: FxHashMap<TableId, IndexId>,
     domain_defaults: FxHashSet<TypeId>,
     attribute_deps: Vec<AttributeDep>,
@@ -29137,6 +29139,14 @@ impl Lowerer {
         if !created.is_empty() && self.refs_use_whole_row(refs) {
             self.whole_row_indexes.insert(created.start());
         }
+        if let Some(access_method) = access_method {
+            let name = self.index.access_methods[access_method].name;
+            if !matches!(self.index.names.resolve(name), "btree" | "gist") {
+                for index in created {
+                    self.unclusterable_indexes.insert(index, name);
+                }
+            }
+        }
         if !created.is_empty() && key_classes.iter().any(Option::is_some) {
             self.index_key_classes.insert(created.start(), key_classes);
         }
@@ -32035,6 +32045,14 @@ impl Lowerer {
             let error = SemaError::IndexNotOnTable {
                 index: index_data.name,
                 table: self.index.tables[table].name,
+            };
+            self.push_error(node, error);
+            return;
+        }
+        if let Some(&access_method) = self.unclusterable_indexes.get(&index) {
+            let error = SemaError::UnclusterableIndex {
+                index: index_data.name,
+                access_method,
             };
             self.push_error(node, error);
             return;

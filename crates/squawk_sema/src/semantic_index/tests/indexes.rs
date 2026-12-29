@@ -1186,6 +1186,10 @@ cluster i on t;
 
 cluster t;
 
+create index h on t using hash (a);
+cluster t using h;
+alter table t cluster on h;
+
 create index b on t (a);
 cluster t using b;
 cluster t;
@@ -1215,15 +1219,23 @@ cluster u;
       │         ━
       │
       ╰ help: specify an index with `using`
+    error: cannot cluster on index `h` because access method `hash` does not support clustering
+       ╭▸ 
+    12 │ cluster t using h;
+       ╰╴                ━
+    error: cannot cluster on index `h` because access method `hash` does not support clustering
+       ╭▸ 
+    13 │ alter table t cluster on h;
+       ╰╴                         ━
     error: table `t` has no previously clustered index
        ╭▸ 
-    15 │ cluster t;
+    19 │ cluster t;
        │         ━
        │
        ╰ help: specify an index with `using`
     error: table `u` has no previously clustered index
        ╭▸ 
-    20 │ cluster u;
+    24 │ cluster u;
        │         ━
        │
        ╰ help: specify an index with `using`

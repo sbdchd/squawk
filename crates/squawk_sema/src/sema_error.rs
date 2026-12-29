@@ -1246,6 +1246,10 @@ pub(crate) enum SemaError {
         index: Name,
         table: Name,
     },
+    UnclusterableIndex {
+        index: Name,
+        access_method: Name,
+    },
     NoClusteredIndex {
         table: Name,
     },
@@ -3606,6 +3610,7 @@ impl SemaError {
             SemaError::UniqueIndexNotSupported { .. } => DiagnosticKind::UniqueIndexNotSupported,
             SemaError::IndexNotOnTable { .. } => DiagnosticKind::WrongRelationKind,
             SemaError::NoClusteredIndex { .. } => DiagnosticKind::UnresolvedIndex,
+            SemaError::UnclusterableIndex { .. } => DiagnosticKind::FeatureNotSupported,
             SemaError::InvalidOrdinal { .. } | SemaError::NonIntegerConstant { .. } => {
                 DiagnosticKind::InvalidOrdinal
             }
@@ -7477,6 +7482,15 @@ impl fmt::Display for ErrorMessage<'_> {
                 "index `{}` is not an index on table `{}`",
                 n(index),
                 n(table)
+            ),
+            SemaError::UnclusterableIndex {
+                index,
+                access_method,
+            } => write!(
+                f,
+                "cannot cluster on index `{}` because access method `{}` does not support clustering",
+                n(index),
+                n(access_method)
             ),
             SemaError::NoClusteredIndex { table } => {
                 write!(f, "table `{}` has no previously clustered index", n(table))
