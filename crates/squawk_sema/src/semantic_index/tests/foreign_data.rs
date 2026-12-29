@@ -3,6 +3,28 @@ use insta::assert_snapshot;
 use super::check;
 
 #[test]
+fn drop_wrapper_with_servers() {
+    assert_snapshot!(check("
+create foreign data wrapper w;
+create server srv foreign data wrapper w;
+drop foreign data wrapper w;
+drop foreign data wrapper w cascade;
+create foreign data wrapper w2;
+drop foreign data wrapper w2;
+"), @"
+    error: cannot drop foreign-data wrapper `w` because other objects depend on it
+      ╭▸ 
+    4 │ drop foreign data wrapper w;
+      │                           ━
+      ╰╴
+    help: use `cascade` to drop the dependent objects too
+      ╭╴
+    4 │ drop foreign data wrapper w cascade;
+      ╰╴                            +++++++
+    ");
+}
+
+#[test]
 fn drop_missing_user_mapping() {
     assert_snapshot!(check("
 create foreign data wrapper w;

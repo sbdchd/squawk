@@ -8761,6 +8761,22 @@ impl Lowerer {
             if let Some(wrapper) = self.lower_foreign_data_wrapper_ref(&wrapper_ref, if_missing)
                 && !targets.contains(&wrapper)
             {
+                if !cascade
+                    && !self
+                        .dependents(Object::ForeignDataWrapper(wrapper))
+                        .is_empty()
+                {
+                    let error = SemaError::DependentObjects {
+                        object: ObjectKind::ForeignDataWrapper,
+                        name: self.index.foreign_data_wrappers[wrapper].name,
+                        cascade: self.cascade_edit(
+                            wrapper_ref.syntax(),
+                            drop_wrapper.drop_behavior().as_ref(),
+                        ),
+                    };
+                    self.push_error(wrapper_ref.syntax(), error);
+                    continue;
+                }
                 targets.push(wrapper);
             }
         }
