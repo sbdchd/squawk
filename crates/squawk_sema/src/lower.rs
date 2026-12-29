@@ -29468,6 +29468,24 @@ impl Lowerer {
                         )
                         && let Some(table) = table
                     {
+                        let finalize = matches!(
+                            detach.detach_partition_option(),
+                            Some(ast::DetachPartitionOption::DetachFinalize(_))
+                        );
+                        if !finalize
+                            && self.index.tables.is_local(table)
+                            && !self.inheritances.children(table).iter().any(|inheritance| {
+                                inheritance.kind == InheritanceKind::Partition
+                                    && inheritance.child == partition
+                            })
+                        {
+                            let error = SemaError::NotPartitionOf {
+                                partition: self.index.tables[partition].name,
+                                parent: self.index.tables[table].name,
+                            };
+                            self.push_error(path.syntax(), error);
+                            continue;
+                        }
                         self.remove_inheritance(table, partition, InheritanceKind::Partition);
                         for index in self.index.indexes.on_table(partition) {
                             if self.index.indexes[index].parent.is_some_and(|parent| {

@@ -1750,6 +1750,10 @@ pub(crate) enum SemaError {
     SequenceType,
     SequenceNameOption,
     NullRangeBound,
+    NotPartitionOf {
+        partition: Name,
+        parent: Name,
+    },
     AlreadyPartition {
         partition: Name,
     },
@@ -4100,6 +4104,7 @@ impl SemaError {
             SemaError::SequenceType => DiagnosticKind::TypeMismatch,
             SemaError::SequenceNameOption => DiagnosticKind::InvalidArgument,
             SemaError::NullRangeBound => DiagnosticKind::InvalidArgument,
+            SemaError::NotPartitionOf { .. } => DiagnosticKind::WrongRelationKind,
             SemaError::AlreadyPartition { .. } => DiagnosticKind::InvalidTableDefinition,
             SemaError::PartitionPersistenceMismatch { .. } => {
                 DiagnosticKind::InvalidTableDefinition
@@ -8679,6 +8684,12 @@ impl fmt::Display for ErrorMessage<'_> {
                 f.write_str("`sequence name` is only allowed in identity column options")
             }
             SemaError::NullRangeBound => f.write_str("cannot specify `null` in a range bound"),
+            SemaError::NotPartitionOf { partition, parent } => write!(
+                f,
+                "table `{}` is not a partition of `{}`",
+                n(partition),
+                n(parent)
+            ),
             SemaError::AlreadyPartition { partition } => {
                 write!(f, "table `{}` is already a partition", n(partition))
             }

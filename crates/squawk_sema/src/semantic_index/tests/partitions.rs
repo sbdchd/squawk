@@ -3,6 +3,30 @@ use insta::assert_snapshot;
 use super::check;
 
 #[test]
+fn detach_non_partition() {
+    assert_snapshot!(check("
+create table p (a int) partition by list (a);
+create table c (a int);
+alter table p detach partition c;
+
+create table p1
+  partition of p
+  for values in (1);
+alter table p detach partition p1;
+alter table p detach partition p1;
+"), @"
+    error: table `c` is not a partition of `p`
+      ╭▸ 
+    4 │ alter table p detach partition c;
+      ╰╴                               ━
+    error: table `p1` is not a partition of `p`
+       ╭▸ 
+    10 │ alter table p detach partition p1;
+       ╰╴                               ━━
+    ");
+}
+
+#[test]
 fn attach_existing_partition() {
     assert_snapshot!(check("
 create table p (a int) partition by list (a);
