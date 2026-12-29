@@ -1699,6 +1699,10 @@ pub(crate) enum SemaError {
     CannotValidateConstraint {
         name: Name,
     },
+    ForeignKeyPersistence {
+        referencing: TablePersistence,
+        allowed: AllowedPersistence,
+    },
     UnknownOption {
         name: Name,
     },
@@ -3665,6 +3669,7 @@ impl SemaError {
             SemaError::AggregateDefinition { .. } => DiagnosticKind::InvalidFunctionDefinition,
             SemaError::OperatorMissingFunction { .. } => DiagnosticKind::InvalidFunctionDefinition,
             SemaError::CannotValidateConstraint { .. } => DiagnosticKind::WrongRelationKind,
+            SemaError::ForeignKeyPersistence { .. } => DiagnosticKind::InvalidForeignKey,
             SemaError::UnknownOption { .. } => DiagnosticKind::InvalidArgument,
             SemaError::ConflictingNullability { .. } => DiagnosticKind::ConflictingNullability,
         }
@@ -7891,6 +7896,13 @@ impl fmt::Display for ErrorMessage<'_> {
             SemaError::CannotValidateConstraint { name } => {
                 write!(f, "cannot validate constraint `{}`", n(name))
             }
+            SemaError::ForeignKeyPersistence {
+                referencing,
+                allowed,
+            } => write!(
+                f,
+                "constraints on {referencing} tables may reference only {allowed} tables"
+            ),
             SemaError::UnknownOption { name } => write!(f, "unknown option `{}`", n(name)),
             SemaError::ConflictingNullability { column, table } => write!(
                 f,
@@ -8548,6 +8560,58 @@ impl fmt::Display for PublicationTableClause {
         f.write_str(match self {
             PublicationTableClause::ColumnLists => "column lists",
             PublicationTableClause::Where => "`where` clauses",
+        })
+    }
+}
+
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub(crate) enum TablePersistence {
+    Permanent,
+    Unlogged,
+    Temporary,
+}
+
+impl fmt::Display for TablePersistence {
+    fn fmt(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {
+        f.write_str(match self {
+            TablePersistence::Permanent => "permanent",
+            TablePersistence::Unlogged => "unlogged",
+            TablePersistence::Temporary => "temporary",
+        })
+    }
+}
+
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub(crate) enum AllowedPersistence {
+    Permanent,
+    PermanentOrUnlogged,
+    Temporary,
+}
+
+impl AllowedPersistence {
+    pub(crate) fn for_referencing(referencing: TablePersistence) -> AllowedPersistence {
+        match referencing {
+            TablePersistence::Permanent => AllowedPersistence::Permanent,
+            TablePersistence::Unlogged => AllowedPersistence::PermanentOrUnlogged,
+            TablePersistence::Temporary => AllowedPersistence::Temporary,
+        }
+    }
+
+    pub(crate) fn permits(self, referenced: TablePersistence) -> bool {
+        match self {
+            AllowedPersistence::Permanent => referenced == TablePersistence::Permanent,
+            AllowedPersistence::PermanentOrUnlogged => referenced != TablePersistence::Temporary,
+            AllowedPersistence::Temporary => referenced == TablePersistence::Temporary,
+        }
+    }
+}
+
+impl fmt::Display for AllowedPersistence {
+    fn fmt(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {
+        f.write_str(match self {
+            AllowedPersistence::Permanent => "permanent",
+            AllowedPersistence::PermanentOrUnlogged => "permanent or unlogged",
+            AllowedPersistence::Temporary => "temporary",
         })
     }
 }

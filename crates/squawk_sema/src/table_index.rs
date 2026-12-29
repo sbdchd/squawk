@@ -190,6 +190,12 @@ impl TableIndex {
         self.tables.local_mut(id).partitioned = true;
     }
 
+    pub(crate) fn set_unlogged(&mut self, id: TableId, unlogged: bool) {
+        if self.tables.is_local(id) {
+            self.tables.local_mut(id).unlogged = unlogged;
+        }
+    }
+
     pub(crate) fn shrink_to_fit(&mut self) {
         self.tables.shrink_to_fit();
         self.by_owner.shrink_to_fit();

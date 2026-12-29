@@ -87,29 +87,29 @@ use crate::{
         WindowId,
     },
     sema_error::{
-        AggregateDefinitionProblem, AlterTableSubcommand, AlteredType, AmbiguousCandidates,
-        ArgKeyword, ArgLabel, AssignmentCast, AssignmentKind, CandidateReason, CascadeEdit,
-        CollationName, ColumnClauseKind, ColumnDefListReason, ColumnDependent, ColumnDependentKind,
-        ColumnListKind, ColumnTypeName, Comparison, CompoundOp, ConflictAction, ConflictRuleEvent,
-        ConflictTargetKey, ConstraintKindName, CursorOptionName, CycleColumn, DefaultChange,
-        DirectArgs, DocumentTest, DomainConstraint, DomainConstraintProblem, DropRelation,
-        ErrorArg, ErrorArgs, ErrorCandidate, ErrorCandidates, ErrorParam, ErrorReturnType,
-        ForeignKeyPair, FunctionEstimate, GeneratedKind, IncludedColumnProperty, IndexFeature,
-        IndexOwner, InfiniteBound, JsonBehaviorClause, JsonBehaviorFunction, LenError, LenUnit,
-        LockLocation, LockStrength, LockedSource, LockingConflict, LookupKind,
-        MAX_STATISTICS_COLUMNS, MaterializedViewAction, MismatchSource, MissingOpField,
-        MissingOpType, ModifiedType, NumericOverflow, ObjectKind, OpCallee, OpClause, OpNeed,
-        OpReplacement, OperandName, OrdinalityColumnDefListFix, OutsideSearchPath,
-        PartitionedPublicationOption, PolicyClause, PolicyCommand, PublicationTableClause,
-        PublishedAction, Quantifier, ReadOnlyVolatility, RecursiveCteProblem, RelationEvent,
-        RoleOptionName, RoutineAttribute, RowParens, SemaError, SequenceBound, SequenceIntType,
-        SetReturningConstruct, SharedObjectType, Similar, SimilarColumn, SimilarType,
-        SpecialRoleContext, SystemColumnUsage, TransactionBlockStatement,
-        TransactionModeAfterQuery, TransactionParameter, TransactionStatement, TransitionRelation,
-        TriggerDefinitionProblem, TriggerFunctionKind, TruncateCascade, TsvectorTriggerColumn,
-        TyName, TypeDependentFailure, TypeDependentName, TypeModifierPart, TypeUserName,
-        UniqueKind, UnsupportedRuleKind, UserMappingState, ViewColumnRename, ViewKind,
-        ViewNotUpdatable, WindowClause, WriteStatement,
+        AggregateDefinitionProblem, AllowedPersistence, AlterTableSubcommand, AlteredType,
+        AmbiguousCandidates, ArgKeyword, ArgLabel, AssignmentCast, AssignmentKind, CandidateReason,
+        CascadeEdit, CollationName, ColumnClauseKind, ColumnDefListReason, ColumnDependent,
+        ColumnDependentKind, ColumnListKind, ColumnTypeName, Comparison, CompoundOp,
+        ConflictAction, ConflictRuleEvent, ConflictTargetKey, ConstraintKindName, CursorOptionName,
+        CycleColumn, DefaultChange, DirectArgs, DocumentTest, DomainConstraint,
+        DomainConstraintProblem, DropRelation, ErrorArg, ErrorArgs, ErrorCandidate,
+        ErrorCandidates, ErrorParam, ErrorReturnType, ForeignKeyPair, FunctionEstimate,
+        GeneratedKind, IncludedColumnProperty, IndexFeature, IndexOwner, InfiniteBound,
+        JsonBehaviorClause, JsonBehaviorFunction, LenError, LenUnit, LockLocation, LockStrength,
+        LockedSource, LockingConflict, LookupKind, MAX_STATISTICS_COLUMNS, MaterializedViewAction,
+        MismatchSource, MissingOpField, MissingOpType, ModifiedType, NumericOverflow, ObjectKind,
+        OpCallee, OpClause, OpNeed, OpReplacement, OperandName, OrdinalityColumnDefListFix,
+        OutsideSearchPath, PartitionedPublicationOption, PolicyClause, PolicyCommand,
+        PublicationTableClause, PublishedAction, Quantifier, ReadOnlyVolatility,
+        RecursiveCteProblem, RelationEvent, RoleOptionName, RoutineAttribute, RowParens, SemaError,
+        SequenceBound, SequenceIntType, SetReturningConstruct, SharedObjectType, Similar,
+        SimilarColumn, SimilarType, SpecialRoleContext, SystemColumnUsage, TablePersistence,
+        TransactionBlockStatement, TransactionModeAfterQuery, TransactionParameter,
+        TransactionStatement, TransitionRelation, TriggerDefinitionProblem, TriggerFunctionKind,
+        TruncateCascade, TsvectorTriggerColumn, TyName, TypeDependentFailure, TypeDependentName,
+        TypeModifierPart, TypeUserName, UniqueKind, UnsupportedRuleKind, UserMappingState,
+        ViewColumnRename, ViewKind, ViewNotUpdatable, WindowClause, WriteStatement,
     },
     semantic_index::{ColumnsVersion, IndexData, NameVersion, ObjectName, ObjectNameVersion},
 };
@@ -3560,6 +3560,7 @@ impl Lowerer {
                 columns,
                 constraints_complete: true,
                 partitioned: false,
+                unlogged: false,
                 sequence_owner: None,
                 of_type: None,
                 array_name: None,
@@ -15465,6 +15466,9 @@ impl Lowerer {
         }
         self.index.tables.set_of_type(table, typed_table_of);
         let is_partitioned = partition_by.is_some();
+        if let Some(ast::Persistence::Unlogged(_)) = create_table.persistence() {
+            self.index.tables.set_unlogged(table, true);
+        }
         if is_partitioned
             && let Some(tablespace) = &tablespace
             && ast::normalize_name_node(tablespace.syntax()) == "pg_default"
@@ -27492,6 +27496,12 @@ impl Lowerer {
                         };
                         self.push_error(action.syntax(), error);
                     }
+                    if let Some(table) = table {
+                        self.index.tables.set_unlogged(
+                            table,
+                            matches!(action, ast::AlterTableAction::SetUnlogged(_)),
+                        );
+                    }
                     if let ast::AlterTableAction::SetUnlogged(_) = action
                         && let Some(table) = table
                         && let Some(publication) = self.published_by(table)
@@ -34289,6 +34299,16 @@ impl Lowerer {
         }
     }
 
+    fn table_persistence(&self, table: TableId) -> TablePersistence {
+        if self.index.tables[table].schema == self.known.pg_temp {
+            TablePersistence::Temporary
+        } else if self.index.tables[table].unlogged {
+            TablePersistence::Unlogged
+        } else {
+            TablePersistence::Permanent
+        }
+    }
+
     fn check_foreign_key(&mut self, foreign_key: &ForeignKey) {
         let &ForeignKey {
             table,
@@ -34296,6 +34316,18 @@ impl Lowerer {
             ptr,
             ref referencing,
         } = foreign_key;
+        let referencing_persistence = self.table_persistence(referencing.table);
+        let allowed = AllowedPersistence::for_referencing(referencing_persistence);
+        if !allowed.permits(self.table_persistence(table)) {
+            self.push_error_ptr(
+                ptr,
+                SemaError::ForeignKeyPersistence {
+                    referencing: referencing_persistence,
+                    allowed,
+                },
+            );
+            return;
+        }
         if !self.keys_known(table) {
             return;
         }
@@ -43258,6 +43290,7 @@ impl Lowerer {
                 columns,
                 constraints_complete: true,
                 partitioned: false,
+                unlogged: false,
                 sequence_owner: None,
                 of_type: None,
                 array_name,

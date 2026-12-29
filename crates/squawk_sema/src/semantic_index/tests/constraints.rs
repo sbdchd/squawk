@@ -1830,3 +1830,40 @@ alter table t validate constraint k;
       ╰ help: only foreign key, check, and not-null constraints can be validated
     ");
 }
+
+#[test]
+fn foreign_key_persistence() {
+    assert_snapshot!(check("
+create temp table p (a int primary key);
+create table t (a int references p);
+
+create unlogged table p2 (a int primary key);
+create table t2 (a int references p2);
+
+create table p3 (a int primary key);
+create temp table c3 (a int references p3);
+
+create temp table p4 (a int primary key);
+create unlogged table c4 (a int references p4);
+
+create unlogged table c5 (a int references p3);
+create temp table c6 (a int references p);
+"), @"
+    error: constraints on permanent tables may reference only permanent tables
+      ╭▸ 
+    3 │ create table t (a int references p);
+      ╰╴                                 ━
+    error: constraints on permanent tables may reference only permanent tables
+      ╭▸ 
+    6 │ create table t2 (a int references p2);
+      ╰╴                                  ━━
+    error: constraints on temporary tables may reference only temporary tables
+      ╭▸ 
+    9 │ create temp table c3 (a int references p3);
+      ╰╴                                       ━━
+    error: constraints on unlogged tables may reference only permanent or unlogged tables
+       ╭▸ 
+    12 │ create unlogged table c4 (a int references p4);
+       ╰╴                                           ━━
+    ");
+}
