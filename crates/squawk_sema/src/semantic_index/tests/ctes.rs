@@ -898,3 +898,32 @@ with recursive r(n) as (select 1) select * from r;
       ╰╴                        ━━━━━━━━━━━━━━━━━━━
     ");
 }
+
+#[test]
+fn recursive_reference_position() {
+    assert_snapshot!(check("
+with recursive r(n) as (select 1 union all select (select n from r)) select * from r;
+with recursive r(n) as (select 1 union all select r.n from r, r r2) select * from r;
+with recursive r(n) as (select 1 union all select r.n from generate_series(1, 2) g left join r on true) select * from r;
+with recursive r(n) as (select n from r union all select 1) select * from r;
+
+with recursive r(n) as (select 1 union all select r.n from r left join generate_series(1, 2) g on true where r.n < 3) select * from r;
+"), @"
+    error: recursive query `r` must not be referenced within a subquery
+      ╭▸ 
+    2 │ with recursive r(n) as (select 1 union all select (select n from r)) select * from r;
+      ╰╴                                                                 ━
+    error: recursive query `r` must not be referenced more than once
+      ╭▸ 
+    3 │ with recursive r(n) as (select 1 union all select r.n from r, r r2) select * from r;
+      ╰╴                                                              ━━━━
+    error: recursive query `r` must not be referenced within an outer join
+      ╭▸ 
+    4 │ with recursive r(n) as (select 1 union all select r.n from generate_series(1, 2) g left join r on true) select * from r;
+      ╰╴                                                                                             ━
+    error: recursive query `r` must not be referenced within its non-recursive term
+      ╭▸ 
+    5 │ with recursive r(n) as (select n from r union all select 1) select * from r;
+      ╰╴                                      ━
+    ");
+}

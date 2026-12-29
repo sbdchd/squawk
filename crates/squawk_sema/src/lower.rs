@@ -24060,14 +24060,41 @@ impl Lowerer {
                 continue;
             }
             let name = self.intern(&text);
-            let union = recursive_union(&query).is_some();
-            if !union {
+            let Some(union) = recursive_union(&query) else {
                 self.push_error(
                     query.syntax(),
                     SemaError::RecursiveCte {
                         name,
                         problem: RecursiveCteProblem::Form,
                     },
+                );
+                continue;
+            };
+            if let Some(lhs) = union.lhs()
+                && let Some(reference) = self_reference_items(&lhs, &text).next()
+            {
+                self.push_error(
+                    reference.syntax(),
+                    SemaError::RecursiveCte {
+                        name,
+                        problem: RecursiveCteProblem::NonRecursiveReference,
+                    },
+                );
+            }
+            let Some(rhs) = union.rhs() else {
+                continue;
+            };
+            for (position, reference) in self_references(&rhs, &text).iter().enumerate() {
+                let problem = if position > 0 {
+                    RecursiveCteProblem::MultipleReferences
+                } else if let Some(problem) = reference.problem {
+                    problem
+                } else {
+                    continue;
+                };
+                self.push_error(
+                    reference.item.syntax(),
+                    SemaError::RecursiveCte { name, problem },
                 );
             }
         }
@@ -44095,6 +44122,11 @@ fn recursive_union(query: &ast::WithQuery) -> Option<ast::CompoundSelect> {
     matches!(compound.op(), Some(ast::CompoundOp::Union(_))).then_some(compound)
 }
 
+struct SelfReference {
+    item: ast::RelationFromItem,
+    problem: Option<RecursiveCteProblem>,
+}
+
 fn is_self_reference(item: &ast::RelationFromItem, name: &str) -> bool {
     item.relation_name_ref()
         .and_then(|name_ref| name_ref.path_ref())
@@ -44102,6 +44134,56 @@ fn is_self_reference(item: &ast::RelationFromItem, name: &str) -> bool {
             path.qualifier().is_none()
                 && path.segment().is_some_and(|segment| segment.text() == name)
         })
+}
+
+fn is_query_node(node: &SyntaxNode) -> bool {
+    let kind = node.kind();
+    ast::Select::can_cast(kind)
+        || ast::SelectInto::can_cast(kind)
+        || ast::CompoundSelect::can_cast(kind)
+        || ast::Values::can_cast(kind)
+        || ast::WithTable::can_cast(kind)
+}
+
+fn is_outer_join_side(node: &SyntaxNode, child: &SyntaxNode) -> bool {
+    if let Some(join) = ast::Join::cast(node.clone()) {
+        return matches!(
+            join.join_type(),
+            Some(ast::JoinType::JoinLeft(_) | ast::JoinType::JoinFull(_))
+        );
+    }
+    if let Some(join_expr) = ast::JoinExpr::cast(node.clone())
+        && join_expr
+            .from_list_item()
+            .is_some_and(|left| left.syntax() == child)
+    {
+        return matches!(
+            join_expr.join().and_then(|join| join.join_type()),
+            Some(ast::JoinType::JoinRight(_) | ast::JoinType::JoinFull(_))
+        );
+    }
+    false
+}
+
+fn self_reference_problem(
+    item: &ast::RelationFromItem,
+    root: &SyntaxNode,
+    root_query: &SyntaxNode,
+) -> Option<RecursiveCteProblem> {
+    let mut child = item.syntax().clone();
+    for node in item.syntax().ancestors().skip(1) {
+        if is_outer_join_side(&node, &child) {
+            return Some(RecursiveCteProblem::OuterJoin);
+        }
+        if is_query_node(&node) && &node != root_query {
+            return Some(RecursiveCteProblem::Subquery);
+        }
+        if &node == root {
+            break;
+        }
+        child = node;
+    }
+    None
 }
 
 fn self_reference_items(
@@ -44113,6 +44195,17 @@ fn self_reference_items(
         .descendants()
         .filter_map(ast::RelationFromItem::cast)
         .filter(move |item| is_self_reference(item, name))
+}
+
+fn self_references(query: &ast::SelectVariant, name: &str) -> SmallVec<[SelfReference; 1]> {
+    let root = query.syntax();
+    let root_query = query.unparen();
+    self_reference_items(query, name)
+        .map(|item| SelfReference {
+            problem: self_reference_problem(&item, root, root_query.syntax()),
+            item,
+        })
+        .collect()
 }
 
 fn is_stored_generated(column: &ast::Column) -> bool {

@@ -7738,6 +7738,10 @@ impl fmt::Display for DomainConstraintProblem {
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub(crate) enum RecursiveCteProblem {
     Form,
+    NonRecursiveReference,
+    MultipleReferences,
+    Subquery,
+    OuterJoin,
 }
 
 impl fmt::Display for RecursiveCteProblem {
@@ -7746,6 +7750,12 @@ impl fmt::Display for RecursiveCteProblem {
             RecursiveCteProblem::Form => {
                 "must be a `union` of a non-recursive term and a recursive term"
             }
+            RecursiveCteProblem::NonRecursiveReference => {
+                "must not be referenced within its non-recursive term"
+            }
+            RecursiveCteProblem::MultipleReferences => "must not be referenced more than once",
+            RecursiveCteProblem::Subquery => "must not be referenced within a subquery",
+            RecursiveCteProblem::OuterJoin => "must not be referenced within an outer join",
         })
     }
 }
