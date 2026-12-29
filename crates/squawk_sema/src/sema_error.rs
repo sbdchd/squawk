@@ -1749,6 +1749,10 @@ pub(crate) enum SemaError {
         index: Name,
         reason: UnsuitableIndexReason,
     },
+    AddIdentityConflict {
+        column: Name,
+        reason: IdentityConflict,
+    },
     UnknownOption {
         name: Name,
     },
@@ -3736,6 +3740,7 @@ impl SemaError {
             SemaError::DropNotNullRequired { .. } => DiagnosticKind::InvalidTableDefinition,
             SemaError::UnsuitableConstraintIndex { .. } => DiagnosticKind::WrongRelationKind,
             SemaError::UnsuitableReplicaIdentityIndex { .. } => DiagnosticKind::WrongRelationKind,
+            SemaError::AddIdentityConflict { .. } => DiagnosticKind::InvalidTableDefinition,
             SemaError::UnknownOption { .. } => DiagnosticKind::InvalidArgument,
             SemaError::ConflictingNullability { .. } => DiagnosticKind::ConflictingNullability,
         }
@@ -8048,6 +8053,11 @@ impl fmt::Display for ErrorMessage<'_> {
                 "index `{}` cannot be used as replica identity because it {reason}",
                 n(index)
             ),
+            SemaError::AddIdentityConflict { column, reason } => write!(
+                f,
+                "cannot add an identity to column `{}` because it {reason}",
+                n(column)
+            ),
             SemaError::UnknownOption { name } => write!(f, "unknown option `{}`", n(name)),
             SemaError::ConflictingNullability { column, table } => write!(
                 f,
@@ -8253,6 +8263,21 @@ impl fmt::Display for UnsuitableIndexReason {
             }
             UnsuitableIndexReason::OtherTable => "belongs to a different table",
             UnsuitableIndexReason::NullsNotDistinct => "uses `nulls not distinct`",
+        })
+    }
+}
+
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub(crate) enum IdentityConflict {
+    AlreadyIdentity,
+    HasDefault,
+}
+
+impl fmt::Display for IdentityConflict {
+    fn fmt(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {
+        f.write_str(match self {
+            IdentityConflict::AlreadyIdentity => "is already an identity column",
+            IdentityConflict::HasDefault => "already has a default value",
         })
     }
 }

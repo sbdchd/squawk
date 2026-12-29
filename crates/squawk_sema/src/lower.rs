@@ -95,9 +95,9 @@ use crate::{
         CycleColumn, DefaultChange, DirectArgs, DocumentTest, DomainConstraint,
         DomainConstraintProblem, DropNotNullReason, DropRelation, ErrorArg, ErrorArgs,
         ErrorCandidate, ErrorCandidates, ErrorParam, ErrorReturnType, ExpectedConstraint,
-        ForeignKeyPair, FunctionEstimate, GeneratedKind, IncludedColumnProperty, IndexFeature,
-        IndexOwner, InfiniteBound, JsonBehaviorClause, JsonBehaviorFunction, LenError, LenUnit,
-        LockLocation, LockStrength, LockedSource, LockingConflict, LookupKind,
+        ForeignKeyPair, FunctionEstimate, GeneratedKind, IdentityConflict, IncludedColumnProperty,
+        IndexFeature, IndexOwner, InfiniteBound, JsonBehaviorClause, JsonBehaviorFunction,
+        LenError, LenUnit, LockLocation, LockStrength, LockedSource, LockingConflict, LookupKind,
         MAX_STATISTICS_COLUMNS, MaterializedViewAction, MismatchSource, MissingOpField,
         MissingOpType, ModifiedType, NumericOverflow, ObjectKind, OpCallee, OpClause, OpNeed,
         OpReplacement, OperandName, OrdinalityColumnDefListFix, OutsideSearchPath,
@@ -28164,6 +28164,26 @@ impl Lowerer {
                 }
             }
             Some(ast::AlterColumnOption::AddGenerated(add_generated)) => {
+                if let Some(table) = table {
+                    let reason = if self.identity_sequence(table, column).is_some() {
+                        Some(IdentityConflict::AlreadyIdentity)
+                    } else if self
+                        .column_exprs
+                        .get(ColumnKey { table, column })
+                        .is_some_and(|expr| matches!(expr.kind, ColumnExprKind::Default))
+                    {
+                        Some(IdentityConflict::HasDefault)
+                    } else {
+                        None
+                    };
+                    if let Some(reason) = reason {
+                        self.push_error(
+                            add_generated.syntax(),
+                            SemaError::AddIdentityConflict { column, reason },
+                        );
+                        return;
+                    }
+                }
                 if let Some(when) = add_generated.generated_when() {
                     self.lower_identity(
                         table,
@@ -28180,6 +28200,11 @@ impl Lowerer {
                 }
             }
             Some(ast::AlterColumnOption::SetGeneratedOptions(options)) => {
+                if let Some(table) = table
+                    && self.report_not_identity_column(table, column, &column_ref)
+                {
+                    return;
+                }
                 for option in options.set_generated_options() {
                     match option {
                         ast::SetGeneratedOption::SetSequenceOption(set_option) => {
@@ -28199,6 +28224,11 @@ impl Lowerer {
                 }
             }
             Some(ast::AlterColumnOption::SetGenerated(set_generated)) => {
+                if let Some(table) = table
+                    && self.report_not_identity_column(table, column, &column_ref)
+                {
+                    return;
+                }
                 if let Some(table) = table
                     && let Some(when) = set_generated.generated_when()
                 {
@@ -28262,6 +28292,26 @@ impl Lowerer {
                 SemaError::UnknownCompressionMethod { name },
             );
         }
+    }
+
+    fn report_not_identity_column(
+        &mut self,
+        table: TableId,
+        column: Name,
+        column_ref: &ast::ColumnNameRef,
+    ) -> bool {
+        if self.identity_sequence(table, column).is_some()
+            || !self.index.tables[table].constraints_complete
+            || !self.columns_contain(self.index.tables[table].columns.range, column)
+        {
+            return false;
+        }
+        let error = SemaError::NotIdentityColumn {
+            column,
+            relation: self.index.tables[table].name,
+        };
+        self.push_error(column_ref.syntax(), error);
+        true
     }
 
     fn set_identity_kind(&mut self, table: TableId, column: Name, kind: IdentityKind) {
