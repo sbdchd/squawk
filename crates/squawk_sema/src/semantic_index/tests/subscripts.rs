@@ -7,7 +7,7 @@ fn insert_column_target_subscripts() {
     assert_snapshot!(check("
 create table t(a int unique, d int[]);
 insert into t(d[a], d[x:1]) values (1, 2);
-insert into t values (1, '{}') on conflict (a) do update set d[excluded.a] = 1, d[1:y] = 2;
+insert into t values (1, '{}') on conflict (a) do update set d[excluded.a] = 1, d[1:y] = array[2];
 "), @"
     error: cannot find column `a`
       ╭▸ 
@@ -19,13 +19,13 @@ insert into t values (1, '{}') on conflict (a) do update set d[excluded.a] = 1, 
       ╰╴                      ━
     error: cannot find column `y`
       ╭▸ 
-    4 │ insert into t values (1, '{}') on conflict (a) do update set d[excluded.a] = 1, d[1:y] = 2;
+    4 │ insert into t values (1, '{}') on conflict (a) do update set d[excluded.a] = 1, d[1:y] = array[2];
       │                                                                                     ━
       ╰╴
     help: a column with a similar name exists
       ╭╴
-    4 - insert into t values (1, '{}') on conflict (a) do update set d[excluded.a] = 1, d[1:y] = 2;
-    4 + insert into t values (1, '{}') on conflict (a) do update set d[excluded.a] = 1, d[1:t.a] = 2;
+    4 - insert into t values (1, '{}') on conflict (a) do update set d[excluded.a] = 1, d[1:y] = array[2];
+    4 + insert into t values (1, '{}') on conflict (a) do update set d[excluded.a] = 1, d[1:t.a] = array[2];
       ╰╴
     ");
 }
@@ -34,17 +34,17 @@ insert into t values (1, '{}') on conflict (a) do update set d[excluded.a] = 1, 
 fn update_column_target_subscripts() {
     assert_snapshot!(check("
 create table t(a int, d int[]);
-update t set d[a] = 1, d[x:1] = 2;
+update t set d[a] = 1, d[x:1] = array[2];
 "), @"
     error: cannot find column `x`
       ╭▸ 
-    3 │ update t set d[a] = 1, d[x:1] = 2;
+    3 │ update t set d[a] = 1, d[x:1] = array[2];
       │                          ━
       ╰╴
     help: a column with a similar name exists
       ╭╴
-    3 - update t set d[a] = 1, d[x:1] = 2;
-    3 + update t set d[a] = 1, d[a:1] = 2;
+    3 - update t set d[a] = 1, d[x:1] = array[2];
+    3 + update t set d[a] = 1, d[a:1] = array[2];
       ╰╴
     ");
 }

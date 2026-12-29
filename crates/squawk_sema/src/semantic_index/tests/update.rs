@@ -540,3 +540,62 @@ update t set a = 1 returning with (old as o, new as n) o.a, n.a;
       ╰╴                                          ━
     ");
 }
+
+#[test]
+fn subscript_and_field_assignment_types() {
+    assert_snapshot!(check("
+create table t (a int[]);
+update t set a[1] = 'x'::text;
+update t set a[1] = true;
+update t set a[1] = 'x';
+update t set a[1:2] = array[1, 2];
+update t set a[1] = 1;
+
+create type c as (x int);
+create table u (c c);
+update u set c.x = '1'::text;
+update u set c.x = point(1, 1);
+update u set c.x = 1;
+"), @"
+    error: mismatched types for column `a`
+      ╭▸ 
+    3 │ update t set a[1] = 'x'::text;
+      │                     ━━━━━━━━━
+      │
+      ╰ note: expected `int4`, found `text`
+    help: cast the expression to the column's type
+      ╭╴
+    3 │ update t set a[1] = 'x'::text::int4;
+      ╰╴                             ++++++
+    error: mismatched types for column `a`
+      ╭▸ 
+    4 │ update t set a[1] = true;
+      │                     ━━━━
+      │
+      ╰ note: expected `int4`, found `bool`
+    help: cast the expression to the column's type
+      ╭╴
+    4 │ update t set a[1] = true::int4;
+      ╰╴                        ++++++
+    error: invalid input value `x` for type `int4`
+      ╭▸ 
+    5 │ update t set a[1] = 'x';
+      ╰╴                    ━━━
+    error: mismatched types for column `c`
+       ╭▸ 
+    11 │ update u set c.x = '1'::text;
+       │                    ━━━━━━━━━
+       │
+       ╰ note: expected `int4`, found `text`
+    help: cast the expression to the column's type
+       ╭╴
+    11 │ update u set c.x = '1'::text::int4;
+       ╰╴                            ++++++
+    error: mismatched types for column `c`
+       ╭▸ 
+    12 │ update u set c.x = point(1, 1);
+       │                    ━━━━━━━━━━━
+       │
+       ╰ note: expected `int4`, found `point`
+    ");
+}

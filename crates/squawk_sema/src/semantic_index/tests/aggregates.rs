@@ -472,7 +472,7 @@ fn aggregate_not_allowed_in_targets() {
     assert_snapshot!(check("
 create table t (a int primary key default 0, b int[]);
 insert into t (b[count(*)]) values (array[1]);
-update t set b[count(*)] = array[1];
+update t set b[count(*)] = 1;
 merge into t using t u on t.a = u.a when matched then update set b[count(*)] = 1;
 merge into t using t u on t.a = u.a when not matched then insert (b[count(*)]) values (1);
 insert into t values (1) on conflict (a) do update set b[count(*)] = 1;
@@ -485,7 +485,7 @@ insert into t values (1) on conflict (a) where count(*) > 1 do nothing;
       ╰╴                 ━━━━━━━━
     error: aggregates are not allowed in `update`
       ╭▸ 
-    4 │ update t set b[count(*)] = array[1];
+    4 │ update t set b[count(*)] = 1;
       ╰╴               ━━━━━━━━
     error: aggregates are not allowed in `update`
       ╭▸ 

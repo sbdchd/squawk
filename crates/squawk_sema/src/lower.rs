@@ -24880,12 +24880,41 @@ impl Lowerer {
         column_target: &ast::ColumnTarget,
         value: ArgType,
     ) -> Option<Assignment> {
-        if column_target.accessors().next().is_some() {
-            return None;
-        }
         let column = self.intern(&column_target.name()?.text());
         let id = self.find_table_column(table, column)?;
-        self.column_assignment(column, id, value, AssignmentKind::Value)
+        let assignment = self.column_assignment(column, id, value, AssignmentKind::Value)?;
+        if column_target.accessors().next().is_none() {
+            return Some(assignment);
+        }
+        let mut target = assignment.target;
+        let mut modifier = assignment.modifier;
+        let mut subscript = None;
+        for accessor in column_target.accessors() {
+            match accessor {
+                ast::Accessor::IndexAccessor(_) => {
+                    subscript.get_or_insert(false);
+                }
+                ast::Accessor::SliceAccessor(_) => subscript = Some(true),
+                ast::Accessor::FieldAccessor(field) => {
+                    if let Some(slice) = subscript.take() {
+                        target = self.subscripted(target, slice)?;
+                    }
+                    let name = self.intern(&field.composite_field_ref()?.text());
+                    let columns = *self.ty_columns(target)?;
+                    let field = self.index.columns[self.find_column_in(columns.range, name)?];
+                    target = field.ty?;
+                    modifier = field.modifier;
+                }
+            }
+        }
+        if let Some(slice) = subscript {
+            target = self.subscripted(target, slice)?;
+        }
+        Some(Assignment {
+            target,
+            modifier,
+            ..assignment
+        })
     }
 
     fn check_duplicate_assignment(
