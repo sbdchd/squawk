@@ -3,6 +3,33 @@ use insta::assert_snapshot;
 use super::check;
 
 #[test]
+fn identity_column_write_through_view() {
+    assert_snapshot!(check("
+create table t (
+  a int generated always as identity,
+  b int
+);
+create view v as
+  select a, b from t;
+insert into v (a, b) values (1, 2);
+insert into v (a, b) overriding system value values (1, 2);
+"), @"
+    error: column `a` can only be set to `default`
+      ╭▸ 
+    8 │ insert into v (a, b) values (1, 2);
+      │                ━
+      │
+      ├ note: `a` is an identity column defined as `generated always`
+      ╰ help: use `overriding system value` to insert an explicit value
+    help: use `default` to assign the generated value
+      ╭╴
+    8 - insert into v (a, b) values (1, 2);
+    8 + insert into v (a, b) values (default, 2);
+      ╰╴
+    ");
+}
+
+#[test]
 fn generated_column_write_through_view_and_merge() {
     assert_snapshot!(check("
 create table t (
