@@ -53,12 +53,12 @@ impl ExprContext {
         match self {
             ExprContext::Unrestricted
             | ExprContext::GroupBy
-            | ExprContext::WindowDefinition
             | ExprContext::ValuesSingle
             | ExprContext::Insert
             | ExprContext::FromFunction
             | ExprContext::FromSubquery => true,
             ExprContext::Where
+            | ExprContext::WindowDefinition
             | ExprContext::JoinCondition
             | ExprContext::Having
             | ExprContext::Filter

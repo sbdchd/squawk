@@ -116,6 +116,10 @@ select a from t where (select generate_series(1, 1)) > 0;
        ╭▸ 
     32 │ create index on t ((generate_series(1, a)));
        ╰╴                    ━━━━━━━━━━━━━━━━━━━━━
+    error: set-returning functions are not allowed in window definitions
+       ╭▸ 
+    40 │ select count(*) over (partition by generate_series(1, 2)) from t;
+       ╰╴                                   ━━━━━━━━━━━━━━━━━━━━━
     ");
 }
 
@@ -183,6 +187,10 @@ select greatest(generate_series(1, 2), 0) from t;
        │                                      ━━━━━━━━━━━━━━━━━━━━━
        │
        ╰ help: move the set-returning function into a `lateral` `from` item
+    error: set-returning functions are not allowed in window definitions
+       ╭▸ 
+    17 │ select count(*) over (partition by generate_series(1, 2)) from t;
+       ╰╴                                   ━━━━━━━━━━━━━━━━━━━━━
     ");
 }
 

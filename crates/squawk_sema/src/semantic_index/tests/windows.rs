@@ -3,6 +3,29 @@ use insta::assert_snapshot;
 use super::check;
 
 #[test]
+fn set_returning_in_window_definition() {
+    assert_snapshot!(check("
+create table t (a int);
+select sum(a) over (partition by generate_series(1, 2)) from t;
+select sum(a) over (order by generate_series(1, 2)) from t;
+select sum(a) over w from t window w as (order by generate_series(1, 2));
+"), @"
+    error: set-returning functions are not allowed in window definitions
+      ╭▸ 
+    3 │ select sum(a) over (partition by generate_series(1, 2)) from t;
+      ╰╴                                 ━━━━━━━━━━━━━━━━━━━━━
+    error: set-returning functions are not allowed in window definitions
+      ╭▸ 
+    4 │ select sum(a) over (order by generate_series(1, 2)) from t;
+      ╰╴                             ━━━━━━━━━━━━━━━━━━━━━
+    error: set-returning functions are not allowed in window definitions
+      ╭▸ 
+    5 │ select sum(a) over w from t window w as (order by generate_series(1, 2));
+      ╰╴                                                  ━━━━━━━━━━━━━━━━━━━━━
+    ");
+}
+
+#[test]
 fn filter_on_window_function() {
     assert_snapshot!(check("
 select row_number() filter (where true) over () from generate_series(1, 2) g;
