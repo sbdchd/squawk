@@ -30860,6 +30860,16 @@ impl Lowerer {
                     return;
                 }
                 if let Some(table) = table
+                    && self.has_inherited_column(table, column)
+                {
+                    let error = SemaError::InheritedColumnChange {
+                        column,
+                        drop: false,
+                    };
+                    self.push_error(set_type.syntax(), error);
+                    return;
+                }
+                if let Some(table) = table
                     && let Some(using) = set_type.using_expr()
                     && self.generated_column_kind(table, column).is_some()
                 {

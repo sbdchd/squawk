@@ -3,6 +3,24 @@ use insta::assert_snapshot;
 use super::check;
 
 #[test]
+fn alter_inherited_column_type() {
+    assert_snapshot!(check("
+create table p (a int);
+create table c (b int) inherits (p);
+alter table c alter column a type bigint;
+alter table c alter column b type bigint;
+alter table p alter column a type bigint;
+"), @"
+    error: cannot alter inherited column `a`
+      ╭▸ 
+    4 │ alter table c alter column a type bigint;
+      │                              ━━━━━━━━━━━
+      │
+      ╰ help: change the column on the parent table instead
+    ");
+}
+
+#[test]
 fn drop_inherited_column() {
     assert_snapshot!(check("
 create table p (
