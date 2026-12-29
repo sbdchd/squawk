@@ -832,3 +832,17 @@ select row(1) = row(1);
       ╰╴               ━━━━━
     ");
 }
+
+#[test]
+fn operator_missing_function() {
+    assert_snapshot!(check("
+create operator ### (leftarg = int, rightarg = int);
+
+create operator #### (leftarg = int, rightarg = int, function = int4pl);
+"), @"
+    error: operator `###` is missing `function`
+      ╭▸ 
+    2 │ create operator ### (leftarg = int, rightarg = int);
+      ╰╴                ━━━
+    ");
+}

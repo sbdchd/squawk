@@ -1693,6 +1693,9 @@ pub(crate) enum SemaError {
     AggregateDefinition {
         problem: AggregateDefinitionProblem,
     },
+    OperatorMissingFunction {
+        name: Name,
+    },
     UnknownOption {
         name: Name,
     },
@@ -3657,6 +3660,7 @@ impl SemaError {
             SemaError::PublicationColumnListWithSchema => DiagnosticKind::InvalidArgument,
             SemaError::ForeignTableConstraint { .. } => DiagnosticKind::FeatureNotSupported,
             SemaError::AggregateDefinition { .. } => DiagnosticKind::InvalidFunctionDefinition,
+            SemaError::OperatorMissingFunction { .. } => DiagnosticKind::InvalidFunctionDefinition,
             SemaError::UnknownOption { .. } => DiagnosticKind::InvalidArgument,
             SemaError::ConflictingNullability { .. } => DiagnosticKind::ConflictingNullability,
         }
@@ -7874,6 +7878,9 @@ impl fmt::Display for ErrorMessage<'_> {
                 write!(f, "{constraint} are not supported on foreign tables")
             }
             SemaError::AggregateDefinition { problem } => write!(f, "{problem}"),
+            SemaError::OperatorMissingFunction { name } => {
+                write!(f, "operator `{}` is missing `function`", n(name))
+            }
             SemaError::UnknownOption { name } => write!(f, "unknown option `{}`", n(name)),
             SemaError::ConflictingNullability { column, table } => write!(
                 f,

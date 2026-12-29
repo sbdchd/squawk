@@ -13793,6 +13793,18 @@ impl Lowerer {
             self.push_error(op.syntax(), error);
             return;
         }
+        if !create_operator
+            .attribute_list()
+            .iter()
+            .flat_map(|list| list.attribute_options())
+            .any(|option| {
+                option
+                    .name()
+                    .is_some_and(|name| matches!(name.text().as_ref(), "function" | "procedure"))
+            })
+        {
+            self.push_error(op.syntax(), SemaError::OperatorMissingFunction { name });
+        }
         if self
             .find_operator_with_operands(Some(schema), name, left, right)
             .is_some()
