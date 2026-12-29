@@ -20906,6 +20906,7 @@ impl Lowerer {
         ) else {
             return;
         };
+        self.check_polymorphic_result(id, &path);
         if create_function.sql_body().is_some()
             || create_function
                 .option_list()
@@ -20951,6 +20952,30 @@ impl Lowerer {
             create_function.body(),
             create_function.sql_body(),
         );
+    }
+
+    fn check_polymorphic_result(&mut self, id: FunctionId, path: &ast::Path) {
+        let function = &self.index.functions[id];
+        let types = self.types();
+        let invalid = function
+            .ret
+            .into_iter()
+            .chain(
+                function
+                    .columns
+                    .into_iter()
+                    .flat_map(|columns| columns.range)
+                    .filter_map(|column| self.index.columns[column].ty),
+            )
+            .find(|ty| !types.polymorphic_result_determined(function, *ty));
+        if let Some(ty) = invalid {
+            self.push_error(
+                path.syntax(),
+                SemaError::UndeterminedPolymorphicResult {
+                    ty: self.index.ty_name(ty),
+                },
+            );
+        }
     }
 
     fn report_sql_function_shell_types(

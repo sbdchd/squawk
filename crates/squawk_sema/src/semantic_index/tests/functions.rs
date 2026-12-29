@@ -3,6 +3,51 @@ use insta::assert_snapshot;
 use super::check;
 
 #[test]
+fn polymorphic_result_parameters() {
+    assert_snapshot!(check("
+create function f1() returns anyelement
+  language sql
+  as 'select 1';
+create function f2(anycompatible) returns anyelement
+  language sql
+  as 'select $1';
+create function f3(anyelement) returns anyrange
+  language sql
+  as 'select null';
+create function f4(anycompatible) returns anycompatiblerange
+  language sql
+  as 'select null';
+
+create function ok1(anyarray) returns anyelement
+  language sql
+  as 'select null';
+create function ok2(anymultirange) returns anyrange
+  language sql
+  as 'select null';
+create function ok3(anycompatiblerange) returns anycompatible
+  language sql
+  as 'select null';
+"), @"
+    error: result type `anyelement` cannot be determined from the input parameters
+      ╭▸ 
+    2 │ create function f1() returns anyelement
+      ╰╴                ━━
+    error: result type `anyelement` cannot be determined from the input parameters
+      ╭▸ 
+    5 │ create function f2(anycompatible) returns anyelement
+      ╰╴                ━━
+    error: result type `anyrange` cannot be determined from the input parameters
+      ╭▸ 
+    8 │ create function f3(anyelement) returns anyrange
+      ╰╴                ━━
+    error: result type `anycompatiblerange` cannot be determined from the input parameters
+       ╭▸ 
+    11 │ create function f4(anycompatible) returns anycompatiblerange
+       ╰╴                ━━
+    ");
+}
+
+#[test]
 fn replace_routine_kind() {
     assert_snapshot!(check("
 create function f() returns int

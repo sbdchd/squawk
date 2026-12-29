@@ -2042,6 +2042,9 @@ pub(crate) enum SemaError {
         statement: WriteStatement,
         volatility: ReadOnlyVolatility,
     },
+    UndeterminedPolymorphicResult {
+        ty: TyName,
+    },
     DirectTriggerCall,
     MissingRoutineBody,
     MultipleRoutineBodyStrings {
@@ -3883,7 +3886,8 @@ impl SemaError {
             | SemaError::UndeterminedParamType { .. }
             | SemaError::PolymorphicDefaultTypeMismatch { .. } => DiagnosticKind::TypeMismatch,
             SemaError::NoDefaultOperatorClass { .. } => DiagnosticKind::MissingDefaultOperatorClass,
-            SemaError::VariadicParameterType { .. }
+            SemaError::UndeterminedPolymorphicResult { .. }
+            | SemaError::VariadicParameterType { .. }
             | SemaError::ParamDefaultType { .. }
             | SemaError::SqlFunctionResult { .. }
             | SemaError::IndeterminateColumnCollation { .. }
@@ -7140,6 +7144,11 @@ impl fmt::Display for ErrorMessage<'_> {
                 "parameter default has type `{}`, expected `{}`",
                 self.ty(found),
                 self.ty(expected)
+            ),
+            SemaError::UndeterminedPolymorphicResult { ty } => write!(
+                f,
+                "result type `{}` cannot be determined from the input parameters",
+                self.ty(ty)
             ),
             SemaError::DirectTriggerCall => {
                 f.write_str("trigger functions cannot be called directly")

@@ -1042,6 +1042,43 @@ impl<'a> TypeSystem<'a> {
         }
     }
 
+    pub(crate) fn polymorphic_result_determined(&self, function: &Function, result: Ty) -> bool {
+        let inputs: &[Pseudo] = match self.pseudo(result) {
+            Some(Pseudo::AnyRange | Pseudo::AnyMultirange) => {
+                &[Pseudo::AnyRange, Pseudo::AnyMultirange]
+            }
+            Some(Pseudo::AnyCompatibleRange | Pseudo::AnyCompatibleMultirange) => {
+                &[Pseudo::AnyCompatibleRange, Pseudo::AnyCompatibleMultirange]
+            }
+            Some(Pseudo::AnyElement | Pseudo::AnyArray | Pseudo::AnyNonArray | Pseudo::AnyEnum) => {
+                &[
+                    Pseudo::AnyElement,
+                    Pseudo::AnyArray,
+                    Pseudo::AnyNonArray,
+                    Pseudo::AnyEnum,
+                    Pseudo::AnyRange,
+                    Pseudo::AnyMultirange,
+                ]
+            }
+            Some(
+                Pseudo::AnyCompatible | Pseudo::AnyCompatibleArray | Pseudo::AnyCompatibleNonArray,
+            ) => &[
+                Pseudo::AnyCompatible,
+                Pseudo::AnyCompatibleArray,
+                Pseudo::AnyCompatibleNonArray,
+                Pseudo::AnyCompatibleRange,
+                Pseudo::AnyCompatibleMultirange,
+            ],
+            Some(Pseudo::Any | Pseudo::Record) | None => return true,
+        };
+        self.inputs(function).any(|param| {
+            param
+                .ty
+                .and_then(|ty| self.pseudo(ty))
+                .is_some_and(|pseudo| inputs.contains(&pseudo))
+        })
+    }
+
     pub(crate) fn polymorphic_inputs_all_unknown(
         &self,
         function: &Function,
