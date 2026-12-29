@@ -20438,8 +20438,17 @@ impl Lowerer {
                 }
             }
             Some(ast::AlterDomainAction::ValidateConstraint(validate)) => {
-                if let Some(name_ref) = validate.constraint_name_ref() {
-                    self.lower_constraint_ref(owner, &name_ref, IfMissing::Error);
+                if let Some(name_ref) = validate.constraint_name_ref()
+                    && let Some(constraint) =
+                        self.lower_constraint_ref(owner, &name_ref, IfMissing::Error)
+                    && self.index.constraints[constraint].kind != ConstraintKind::Check
+                    && let Some(domain) = domain
+                {
+                    let error = SemaError::ValidateNonCheckDomainConstraint {
+                        constraint: self.index.constraints[constraint].name,
+                        domain: self.index.types[domain].name,
+                    };
+                    self.push_error(name_ref.syntax(), error);
                 }
             }
             Some(ast::AlterDomainAction::SetDefault(set_default)) => {

@@ -3,6 +3,20 @@ use insta::assert_snapshot;
 use super::check;
 
 #[test]
+fn validate_domain_not_null() {
+    assert_snapshot!(check("
+create domain d as int not null constraint c check (value > 0);
+alter domain d validate constraint d_not_null;
+alter domain d validate constraint c;
+"), @"
+    error: cannot validate constraint `d_not_null` of domain `d` because it is not a check constraint
+      ╭▸ 
+    3 │ alter domain d validate constraint d_not_null;
+      ╰╴                                   ━━━━━━━━━━
+    ");
+}
+
+#[test]
 fn pseudo_type_domain() {
     assert_snapshot!(check("
 create domain d as anyelement;

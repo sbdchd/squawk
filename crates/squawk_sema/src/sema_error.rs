@@ -1793,6 +1793,10 @@ pub(crate) enum SemaError {
     SequenceType,
     SequenceNameOption,
     NullRangeBound,
+    ValidateNonCheckDomainConstraint {
+        constraint: Name,
+        domain: Name,
+    },
     PseudoTypeDomain {
         ty: TyName,
     },
@@ -4238,6 +4242,9 @@ impl SemaError {
             SemaError::SequenceType => DiagnosticKind::TypeMismatch,
             SemaError::SequenceNameOption => DiagnosticKind::InvalidArgument,
             SemaError::NullRangeBound => DiagnosticKind::InvalidArgument,
+            SemaError::ValidateNonCheckDomainConstraint { .. } => {
+                DiagnosticKind::InvalidDomainConstraint
+            }
             SemaError::PseudoTypeDomain { .. } => DiagnosticKind::TypeMismatch,
             SemaError::RangeSubtypeDiffReturnType { .. } => DiagnosticKind::TypeMismatch,
             SemaError::RangeSubtypePseudo { .. } => DiagnosticKind::TypeMismatch,
@@ -8882,6 +8889,12 @@ impl fmt::Display for ErrorMessage<'_> {
                 f.write_str("`sequence name` is only allowed in identity column options")
             }
             SemaError::NullRangeBound => f.write_str("cannot specify `null` in a range bound"),
+            SemaError::ValidateNonCheckDomainConstraint { constraint, domain } => write!(
+                f,
+                "cannot validate constraint `{}` of domain `{}` because it is not a check constraint",
+                n(constraint),
+                n(domain)
+            ),
             SemaError::PseudoTypeDomain { ty } => {
                 write!(f, "domain cannot be based on pseudo-type `{}`", self.ty(ty))
             }
