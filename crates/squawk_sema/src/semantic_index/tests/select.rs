@@ -2093,3 +2093,27 @@ select xmlelement(name x, xmlattributes(1 as a, 2 as b));
       ╰╴                                                  ━
     ");
 }
+
+#[test]
+fn unnamed_xml_values() {
+    assert_snapshot!(check("
+select xmlforest(1 + 1);
+select xmlelement(name x, xmlattributes(1 + 1));
+
+create table t (a int);
+select xmlforest(a, t.a as b, 1 as c), xmlelement(name x, xmlattributes(a)) from t;
+"), @"
+    error: unnamed xml element value must be a column reference
+      ╭▸ 
+    2 │ select xmlforest(1 + 1);
+      │                  ━━━━━
+      │
+      ╰ help: name the value with `as`
+    error: unnamed xml attribute value must be a column reference
+      ╭▸ 
+    3 │ select xmlelement(name x, xmlattributes(1 + 1));
+      │                                         ━━━━━
+      │
+      ╰ help: name the value with `as`
+    ");
+}

@@ -38773,8 +38773,17 @@ impl Lowerer {
                         let interned = self.intern(&ast::normalize_name_node(name.syntax()));
                         Some((name.syntax().clone(), interned))
                     }
-                    (None, Some(expr)) => xml_implicit_name(&expr)
-                        .map(|name_ref| (expr.syntax().clone(), self.intern(&name_ref.text()))),
+                    (None, Some(expr)) => {
+                        if let Some(name_ref) = xml_implicit_name(&expr) {
+                            Some((expr.syntax().clone(), self.intern(&name_ref.text())))
+                        } else {
+                            self.push_error(
+                                expr.syntax(),
+                                SemaError::UnnamedXmlValue { attribute: true },
+                            );
+                            None
+                        }
+                    }
                     (None, None) => None,
                 };
                 if let Some((node, name)) = named {
@@ -38811,6 +38820,15 @@ impl Lowerer {
                 .into_iter()
                 .flat_map(|list| list.expr_as_element_tags())
             {
+                if tag.tag().is_none()
+                    && let Some(expr) = tag.expr()
+                    && xml_implicit_name(&expr).is_none()
+                {
+                    self.push_error(
+                        expr.syntax(),
+                        SemaError::UnnamedXmlValue { attribute: false },
+                    );
+                }
                 self.lower_exprs(tag.expr());
             }
             return Some(LoweredCall::typed(self.builtin_ty(BuiltinTy::Xml)));

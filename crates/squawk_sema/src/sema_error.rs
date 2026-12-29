@@ -1651,6 +1651,9 @@ pub(crate) enum SemaError {
     DuplicateXmlAttribute {
         name: Name,
     },
+    UnnamedXmlValue {
+        attribute: bool,
+    },
     UnknownOption {
         name: Name,
     },
@@ -3596,6 +3599,7 @@ impl SemaError {
             SemaError::DuplicateJsonKey { .. } => DiagnosticKind::InvalidArgument,
             SemaError::JsonValueReturningFormat => DiagnosticKind::InvalidArgument,
             SemaError::DuplicateXmlAttribute { .. } => DiagnosticKind::DuplicateColumn,
+            SemaError::UnnamedXmlValue { .. } => DiagnosticKind::InvalidArgument,
             SemaError::UnknownOption { .. } => DiagnosticKind::InvalidArgument,
             SemaError::ConflictingNullability { .. } => DiagnosticKind::ConflictingNullability,
         }
@@ -4130,6 +4134,7 @@ impl SemaError {
 
     pub(crate) fn help(&self, errors: &Errors) -> Option<&'static str> {
         match *self {
+            SemaError::UnnamedXmlValue { .. } => Some("name the value with `as`"),
             SemaError::PartitionedDefaultTablespace => Some("remove the `tablespace` clause"),
             SemaError::TemporaryRelationSchema => Some("remove the schema qualifier"),
             SemaError::StatementTriggerWhenColumns => {
@@ -7732,6 +7737,13 @@ impl fmt::Display for ErrorMessage<'_> {
             ),
             SemaError::DuplicateXmlAttribute { name } => {
                 write!(f, "xml attribute name `{}` appears more than once", n(name))
+            }
+            SemaError::UnnamedXmlValue { attribute } => {
+                if attribute {
+                    f.write_str("unnamed xml attribute value must be a column reference")
+                } else {
+                    f.write_str("unnamed xml element value must be a column reference")
+                }
             }
             SemaError::UnknownOption { name } => write!(f, "unknown option `{}`", n(name)),
             SemaError::ConflictingNullability { column, table } => write!(
