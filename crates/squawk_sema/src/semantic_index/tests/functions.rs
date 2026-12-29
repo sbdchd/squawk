@@ -3,6 +3,37 @@ use insta::assert_snapshot;
 use super::check;
 
 #[test]
+fn variadic_parameter_type() {
+    assert_snapshot!(check("
+create function f(variadic a int) returns int
+  language sql
+  as 'select 1';
+create procedure p(variadic a text)
+  language sql
+  as 'select 1';
+
+create function ok(variadic a int[]) returns int
+  language sql
+  as 'select 1';
+create function poly(variadic a anyarray) returns int
+  language sql
+  as 'select 1';
+create function compatible(variadic a anycompatiblearray) returns int
+  language sql
+  as 'select 1';
+"), @"
+    error: variadic parameter must have an array type, found `int4`
+      ╭▸ 
+    2 │ create function f(variadic a int) returns int
+      ╰╴                  ━━━━━━━━━━━━━━
+    error: variadic parameter must have an array type, found `text`
+      ╭▸ 
+    5 │ create procedure p(variadic a text)
+      ╰╴                   ━━━━━━━━━━━━━━━
+    ");
+}
+
+#[test]
 fn parameter_default_type() {
     assert_snapshot!(check("
 create function f(a int default 'x'::text) returns int

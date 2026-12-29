@@ -2045,6 +2045,9 @@ pub(crate) enum SemaError {
     SqlFunctionResult {
         expected: TyName,
     },
+    VariadicParameterType {
+        ty: TyName,
+    },
     ParamDefaultType {
         expected: TyName,
         found: TyName,
@@ -3872,7 +3875,8 @@ impl SemaError {
             | SemaError::UndeterminedParamType { .. }
             | SemaError::PolymorphicDefaultTypeMismatch { .. } => DiagnosticKind::TypeMismatch,
             SemaError::NoDefaultOperatorClass { .. } => DiagnosticKind::MissingDefaultOperatorClass,
-            SemaError::ParamDefaultType { .. }
+            SemaError::VariadicParameterType { .. }
+            | SemaError::ParamDefaultType { .. }
             | SemaError::SqlFunctionResult { .. }
             | SemaError::IndeterminateColumnCollation { .. }
             | SemaError::IndeterminateExpressionCollation { .. } => DiagnosticKind::TypeMismatch,
@@ -7113,6 +7117,11 @@ impl fmt::Display for ErrorMessage<'_> {
                 "cannot find column `{}` in table `{}`",
                 n(column),
                 n(table)
+            ),
+            SemaError::VariadicParameterType { ty } => write!(
+                f,
+                "variadic parameter must have an array type, found `{}`",
+                self.ty(ty)
             ),
             SemaError::ParamDefaultType { expected, found } => write!(
                 f,

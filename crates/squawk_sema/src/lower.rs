@@ -21830,6 +21830,21 @@ impl Lowerer {
             Some(ast::ParamMode::ParamVariadic(_)) => ParamMode::Variadic,
         };
         let ty = param.func_type().and_then(|ty| self.lower_func_type(&ty));
+        if mode == ParamMode::Variadic
+            && let Some(ty) = ty
+            && self.index.element_type(ty).is_none()
+            && !matches!(
+                self.ty_builtin_name(ty),
+                Some("any" | "anyarray" | "anycompatiblearray")
+            )
+        {
+            self.push_error(
+                param.syntax(),
+                SemaError::VariadicParameterType {
+                    ty: self.index.ty_name(ty),
+                },
+            );
+        }
         let default = param.param_default();
         let default_ty = default
             .as_ref()
@@ -44474,6 +44489,13 @@ impl Lowerer {
             }
             Ty::Table(_) | Ty::Cte(_) | Ty::Array(ElementTy::Table(_) | ElementTy::Cte(_)) => None,
         }
+    }
+
+    fn ty_builtin_name(&self, ty: Ty) -> Option<&str> {
+        let Ty::Type(id) = self.index.base_type(ty)? else {
+            return None;
+        };
+        self.builtin_type_name(id)
     }
 
     fn builtin_type_name(&self, ty: TypeId) -> Option<&str> {
