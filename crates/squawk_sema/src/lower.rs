@@ -30130,11 +30130,13 @@ impl Lowerer {
             }
             None => {
                 if let Some(ast::Privileges::RevokeCommandList(commands)) = privileges {
-                    for role_ref in commands
-                        .revoke_commands()
-                        .filter_map(|command| command.role_ref())
-                    {
-                        self.lower_role_ref(&role_ref, IfMissing::Error);
+                    for command in commands.revoke_commands() {
+                        if let Some(columns) = command.column_ref_list() {
+                            self.push_error(columns.syntax(), SemaError::RoleGrantColumns);
+                        }
+                        if let Some(role_ref) = command.role_ref() {
+                            self.lower_role_ref(&role_ref, IfMissing::Error);
+                        }
                     }
                 }
             }

@@ -704,3 +704,19 @@ grant select on t to r with grant option;
       ╰╴                     ━━━━━━
     ");
 }
+
+#[test]
+fn role_grant_columns() {
+    assert_snapshot!(check("
+create role r;
+
+grant r (a) to current_user;
+
+grant r to current_user;
+"), @"
+    error: column names cannot be used when granting or revoking roles
+      ╭▸ 
+    4 │ grant r (a) to current_user;
+      ╰╴        ━━━
+    ");
+}
