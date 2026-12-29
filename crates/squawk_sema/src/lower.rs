@@ -46181,6 +46181,7 @@ impl Lowerer {
             let problem = match self.builtin_function_name(function) {
                 Some("sqrt") if value < 0.0 => Some(ConstantArgumentProblem::NegativeSquareRoot),
                 Some("ln") if value == 0.0 => Some(ConstantArgumentProblem::LogarithmOfZero),
+                Some("ln") if value < 0.0 => Some(ConstantArgumentProblem::LogarithmOfNegative),
                 Some(_) | None => None,
             };
             if let Some(problem) = problem {

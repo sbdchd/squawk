@@ -3,6 +3,32 @@ use insta::assert_snapshot;
 use super::check;
 
 #[test]
+fn natural_logarithm_of_negative_constant() {
+    assert_snapshot!(check("
+select ln(-1);
+select ln((-1)::float8);
+select ln('-Infinity'::float8);
+
+select ln(0.1);
+select ln(a) from (values (-1)) t (a);
+select case when false then ln(-1) else 0 end;
+"), @"
+    error: invalid arguments to `ln`: logarithm requires a positive value
+      ╭▸ 
+    2 │ select ln(-1);
+      ╰╴          ━━
+    error: invalid arguments to `ln`: logarithm requires a positive value
+      ╭▸ 
+    3 │ select ln((-1)::float8);
+      ╰╴          ━━━━━━━━━━━━
+    error: invalid arguments to `ln`: logarithm requires a positive value
+      ╭▸ 
+    4 │ select ln('-Infinity'::float8);
+      ╰╴          ━━━━━━━━━━━━━━━━━━━
+    ");
+}
+
+#[test]
 fn natural_logarithm_of_zero() {
     assert_snapshot!(check("
 select ln(0);
