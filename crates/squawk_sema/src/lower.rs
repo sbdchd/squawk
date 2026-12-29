@@ -27353,8 +27353,11 @@ impl Lowerer {
                     continue;
                 }
                 ast::AlterTableAction::ClusterOn(cluster_on) => {
-                    if let Some(path) = cluster_on.index_ref().and_then(|index| index.path_ref()) {
-                        self.lower_index_ref(&path, IfMissing::Error);
+                    if let Some(path) = cluster_on.index_ref().and_then(|index| index.path_ref())
+                        && let Some(index) = self.lower_index_ref(&path, IfMissing::Error)
+                        && let Some(table) = table
+                    {
+                        self.cluster_on(table, index, path.syntax());
                     }
                     continue;
                 }
@@ -31961,34 +31964,55 @@ impl Lowerer {
 
     fn lower_cluster(&mut self, cluster: &ast::Cluster) {
         if let Some(legacy) = cluster.cluster_legacy() {
-            if let Some(path) = legacy.index_ref().and_then(|index| index.path_ref()) {
-                self.lower_index_ref(&path, IfMissing::Error);
-            }
-            if let Some(path) = legacy
+            let index_path = legacy.index_ref().and_then(|index| index.path_ref());
+            let index = index_path
+                .as_ref()
+                .and_then(|path| self.lower_index_ref(path, IfMissing::Error));
+            let table = legacy
                 .on_path()
                 .and_then(|on_path| on_path.table_name_ref())
                 .and_then(|table| table.path_ref())
+                .and_then(|path| {
+                    self.lower_table_ref(
+                        &path,
+                        IfMissing::Error,
+                        TableLookup::TableOrMaterializedView,
+                    )
+                });
+            if let Some(table) = table
+                && let Some(index) = index
+                && let Some(path) = index_path
             {
-                self.lower_table_ref(
-                    &path,
-                    IfMissing::Error,
-                    TableLookup::TableOrMaterializedView,
-                );
+                self.cluster_on(table, index, path.syntax());
             }
         }
-        if let Some(path) = cluster.table_name_ref().and_then(|table| table.path_ref()) {
-            self.lower_table_ref(
-                &path,
-                IfMissing::Error,
-                TableLookup::TableOrMaterializedView,
-            );
-        }
-        if let Some(path) = cluster
+        let table_path = cluster.table_name_ref().and_then(|table| table.path_ref());
+        let table = table_path.as_ref().and_then(|path| {
+            self.lower_table_ref(path, IfMissing::Error, TableLookup::TableOrMaterializedView)
+        });
+        let index_path = cluster
             .cluster_using_index()
             .and_then(|using| using.index_ref())
-            .and_then(|index| index.path_ref())
+            .and_then(|index| index.path_ref());
+        let index = index_path
+            .as_ref()
+            .and_then(|path| self.lower_index_ref(path, IfMissing::Error));
+        if let Some(table) = table
+            && let Some(index) = index
+            && let Some(path) = index_path
         {
-            self.lower_index_ref(&path, IfMissing::Error);
+            self.cluster_on(table, index, path.syntax());
+        }
+    }
+
+    fn cluster_on(&mut self, table: TableId, index: IndexId, node: &SyntaxNode) {
+        let index_data = &self.index.indexes[index];
+        if index_data.table != Some(table) {
+            let error = SemaError::IndexNotOnTable {
+                index: index_data.name,
+                table: self.index.tables[table].name,
+            };
+            self.push_error(node, error);
         }
     }
 

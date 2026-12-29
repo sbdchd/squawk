@@ -88,7 +88,12 @@ create temp table t(a int);
 create index idx on t(a);
 create table u(a int);
 cluster u using idx;
-"), @"no diagnostics");
+"), @"
+    error: index `idx` is not an index on table `u`
+      ╭▸ 
+    5 │ cluster u using idx;
+      ╰╴                ━━━
+    ");
 }
 
 #[test]
@@ -1166,5 +1171,30 @@ alter table t9 replica identity using index t9_pkey;
        ╭▸ 
     15 │ alter table t8 replica identity using index t8_a_key;
        ╰╴                                ━━━━━━━━━━━━━━━━━━━━
+    ");
+}
+
+#[test]
+fn cluster_index_checks() {
+    assert_snapshot!(check("
+create table t (a int);
+create table u (a int);
+create index i on u (a);
+cluster t using i;
+alter table t cluster on i;
+cluster i on t;
+"), @"
+    error: index `i` is not an index on table `t`
+      ╭▸ 
+    5 │ cluster t using i;
+      ╰╴                ━
+    error: index `i` is not an index on table `t`
+      ╭▸ 
+    6 │ alter table t cluster on i;
+      ╰╴                         ━
+    error: index `i` is not an index on table `t`
+      ╭▸ 
+    7 │ cluster i on t;
+      ╰╴        ━
     ");
 }

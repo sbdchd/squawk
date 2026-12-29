@@ -1242,6 +1242,10 @@ pub(crate) enum SemaError {
     RefreshConcurrentlyWithoutUniqueIndex {
         name: Name,
     },
+    IndexNotOnTable {
+        index: Name,
+        table: Name,
+    },
     UniqueIndexNotSupported {
         access_method: Name,
     },
@@ -3597,6 +3601,7 @@ impl SemaError {
                 DiagnosticKind::MissingUniqueIndex
             }
             SemaError::UniqueIndexNotSupported { .. } => DiagnosticKind::UniqueIndexNotSupported,
+            SemaError::IndexNotOnTable { .. } => DiagnosticKind::WrongRelationKind,
             SemaError::InvalidOrdinal { .. } | SemaError::NonIntegerConstant { .. } => {
                 DiagnosticKind::InvalidOrdinal
             }
@@ -7461,6 +7466,12 @@ impl fmt::Display for ErrorMessage<'_> {
                 f,
                 "cannot refresh materialized view `{}` concurrently",
                 n(name)
+            ),
+            SemaError::IndexNotOnTable { index, table } => write!(
+                f,
+                "index `{}` is not an index on table `{}`",
+                n(index),
+                n(table)
             ),
             SemaError::UniqueIndexNotSupported { access_method } => write!(
                 f,
