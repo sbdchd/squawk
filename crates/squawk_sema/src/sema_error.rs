@@ -2321,6 +2321,10 @@ pub(crate) enum SemaError {
         name: Name,
     },
     DivisionByZero,
+    ConstantFunctionArgument {
+        function: Name,
+        problem: ConstantArgumentProblem,
+    },
     FloatArithmeticOverflow,
     FloatArithmeticUnderflow,
     IntegerArithmeticOutOfRange {
@@ -4687,7 +4691,9 @@ impl SemaError {
             SemaError::ForeignTableConstraint { .. } => DiagnosticKind::FeatureNotSupported,
             SemaError::AggregateDefinition { .. } => DiagnosticKind::InvalidFunctionDefinition,
             SemaError::OperatorMissingFunction { .. } => DiagnosticKind::InvalidFunctionDefinition,
-            SemaError::DivisionByZero => DiagnosticKind::InvalidArgument,
+            SemaError::DivisionByZero | SemaError::ConstantFunctionArgument { .. } => {
+                DiagnosticKind::InvalidArgument
+            }
             SemaError::FloatArithmeticOverflow
             | SemaError::FloatArithmeticUnderflow
             | SemaError::IntegerArithmeticOutOfRange { .. } => DiagnosticKind::ValueOutOfRange,
@@ -10172,6 +10178,7 @@ impl fmt::Display for ErrorMessage<'_> {
                 write!(f, "operator `{}` is missing `function`", n(name))
             }
             SemaError::DivisionByZero => f.write_str("division by zero"),
+            SemaError::ConstantFunctionArgument { function, problem } => write!(f, "invalid arguments to `{}`: {problem}", n(function)),
             SemaError::FloatArithmeticOverflow => f.write_str("floating-point overflow"),
             SemaError::FloatArithmeticUnderflow => f.write_str("floating-point underflow"),
             SemaError::IntegerArithmeticOutOfRange { ty } => write!(f, "`{ty}` arithmetic result is out of range"),
@@ -10465,6 +10472,21 @@ impl fmt::Display for AggregateDefinitionProblem {
             }
             AggregateDefinitionProblem::MstypeWithoutMsfunc => {
                 "`mstype` is specified without `msfunc`"
+            }
+        })
+    }
+}
+
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub(crate) enum ConstantArgumentProblem {
+    NegativeSquareRoot,
+}
+
+impl fmt::Display for ConstantArgumentProblem {
+    fn fmt(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {
+        f.write_str(match self {
+            ConstantArgumentProblem::NegativeSquareRoot => {
+                "square root requires a nonnegative value"
             }
         })
     }

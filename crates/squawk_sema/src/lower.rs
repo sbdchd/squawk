@@ -94,27 +94,27 @@ use crate::{
         AttachPartitionReason, BodyLanguage, CandidateReason, CascadeEdit, CastProblem,
         CollationName, ColumnClauseKind, ColumnDefListReason, ColumnDependent, ColumnDependentKind,
         ColumnListKind, ColumnTypeName, Comparison, CompoundOp, ConflictAction, ConflictRuleEvent,
-        ConflictTargetKey, ConstraintKindName, CursorOptionName, CycleColumn, DefaultChange,
-        DirectArgs, DocumentTest, DomainConstraint, DomainConstraintProblem, DropNotNullReason,
-        DropRelation, EqualityConstruct, ErrorArg, ErrorArgs, ErrorCandidate, ErrorCandidates,
-        ErrorParam, ErrorReturnType, ExpectedConstraint, ForeignKeyPair, FunctionEstimate,
-        GeneratedKind, GenerationMismatch, IdentityChange, IdentityConflict,
-        IncludedColumnProperty, IndexFeature, IndexOwner, InfiniteBound, InheritConflict,
-        InheritProblem, JoinSide, JsonBehaviorClause, JsonBehaviorFunction, JsonDefaultProblem,
-        JsonInputProblem, LenError, LenUnit, LockLocation, LockStrength, LockedSource,
-        LockingConflict, LookupKind, MAX_STATISTICS_COLUMNS, MaterializedViewAction,
-        MismatchSource, MissingOpField, MissingOpType, ModifiedType, MutableCallee,
-        MutableVolatility, NullSource, NumericOverflow, ObjectKind, OnlyParentChange, OpCallee,
-        OpClause, OpNeed, OpReplacement, OperandName, OperatorOptionProblem,
-        OrdinalityColumnDefListFix, OutsideSearchPath, PartitionedPublicationOption, PolicyClause,
-        PolicyCommand, PublicationFilterProblem, PublicationTableClause, PublishedAction,
-        Quantifier, RangeBoundClause, ReadOnlyVolatility, RecursiveCteProblem, RelationEvent,
-        RoleOptionName, RoutineAttribute, RowParens, SelectRuleShape, SemaError, SequenceBound,
-        SetReturningConstruct, SharedObjectType, Similar, SimilarColumn, SimilarType,
-        SpecialRoleContext, SystemColumnUsage, TablePersistence, ToastedStorage,
-        TransactionBlockStatement, TransactionModeAfterQuery, TransactionParameter,
-        TransactionStatement, TransitionRelation, TriggerDefinitionProblem, TriggerFunctionKind,
-        TriggerRelationReason, TruncateCascade, TsvectorTriggerColumn, TyName,
+        ConflictTargetKey, ConstantArgumentProblem, ConstraintKindName, CursorOptionName,
+        CycleColumn, DefaultChange, DirectArgs, DocumentTest, DomainConstraint,
+        DomainConstraintProblem, DropNotNullReason, DropRelation, EqualityConstruct, ErrorArg,
+        ErrorArgs, ErrorCandidate, ErrorCandidates, ErrorParam, ErrorReturnType,
+        ExpectedConstraint, ForeignKeyPair, FunctionEstimate, GeneratedKind, GenerationMismatch,
+        IdentityChange, IdentityConflict, IncludedColumnProperty, IndexFeature, IndexOwner,
+        InfiniteBound, InheritConflict, InheritProblem, JoinSide, JsonBehaviorClause,
+        JsonBehaviorFunction, JsonDefaultProblem, JsonInputProblem, LenError, LenUnit,
+        LockLocation, LockStrength, LockedSource, LockingConflict, LookupKind,
+        MAX_STATISTICS_COLUMNS, MaterializedViewAction, MismatchSource, MissingOpField,
+        MissingOpType, ModifiedType, MutableCallee, MutableVolatility, NullSource, NumericOverflow,
+        ObjectKind, OnlyParentChange, OpCallee, OpClause, OpNeed, OpReplacement, OperandName,
+        OperatorOptionProblem, OrdinalityColumnDefListFix, OutsideSearchPath,
+        PartitionedPublicationOption, PolicyClause, PolicyCommand, PublicationFilterProblem,
+        PublicationTableClause, PublishedAction, Quantifier, RangeBoundClause, ReadOnlyVolatility,
+        RecursiveCteProblem, RelationEvent, RoleOptionName, RoutineAttribute, RowParens,
+        SelectRuleShape, SemaError, SequenceBound, SetReturningConstruct, SharedObjectType,
+        Similar, SimilarColumn, SimilarType, SpecialRoleContext, SystemColumnUsage,
+        TablePersistence, ToastedStorage, TransactionBlockStatement, TransactionModeAfterQuery,
+        TransactionParameter, TransactionStatement, TransitionRelation, TriggerDefinitionProblem,
+        TriggerFunctionKind, TriggerRelationReason, TruncateCascade, TsvectorTriggerColumn, TyName,
         TypeDependentFailure, TypeDependentName, TypeModifierPart, TypeUserName, TypedTableChange,
         UnchangeableRelation, UniqueKind, UnsuitableIndexReason, UnsupportedRuleKind,
         UserMappingState, ViewColumnRename, ViewKind, ViewNotUpdatable, WindowClause,
@@ -46171,8 +46171,33 @@ impl Lowerer {
         Some(self.index.range(range).value)
     }
 
+    fn check_constant_unary_math(&mut self, function: FunctionId, call: &ast::CallExpr) -> bool {
+        if !matches!(self.builtin_function_name(function), Some("sqrt")) {
+            return false;
+        }
+        if let Some(expr) = call.arg_list().and_then(|args| single_arg(&args))
+            && let Some(value) = self.constant_float_operand(&expr)
+        {
+            let problem = match self.builtin_function_name(function) {
+                Some("sqrt") if value < 0.0 => Some(ConstantArgumentProblem::NegativeSquareRoot),
+                Some(_) | None => None,
+            };
+            if let Some(problem) = problem {
+                let error = SemaError::ConstantFunctionArgument {
+                    function: self.index.functions[function].name,
+                    problem,
+                };
+                self.push_error(expr.syntax(), error);
+            }
+        }
+        true
+    }
+
     fn check_constant_call(&mut self, function: FunctionId, call: &ast::CallExpr) {
         if self.evaluation == Evaluation::Conditional {
+            return;
+        }
+        if self.check_constant_unary_math(function, call) {
             return;
         }
         if self.builtin_function_name(function) == Some("abs") {

@@ -10,6 +10,7 @@ mod collations;
 mod comments;
 mod composite_types;
 mod conditions;
+mod constant_math;
 mod constants;
 mod constraints;
 mod conversions;
