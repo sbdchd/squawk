@@ -3044,3 +3044,83 @@ create table t (a int, b text generated always as (t::text) stored);
       ╰ help: reference the individual columns instead
     ");
 }
+
+#[test]
+fn insert_null_into_not_null_column() {
+    assert_snapshot!(check("
+create table t (a int not null, b int);
+create table pk (a int primary key, b int);
+create domain d as int not null;
+create table td (a d, b int);
+
+insert into t values (null, 1);
+insert into t (b) values (1);
+insert into t default values;
+insert into t values (default, 1);
+insert into t (a, b) values (1, 1), (null, 2);
+insert into t select null, 1;
+insert into pk (b) values (1);
+insert into td values (null);
+insert into td (b) values (1);
+select null::d;
+merge into t using (select 1 x) s on false when not matched then insert (b) values (1);
+merge into t using (select 1 x) s on false when not matched then insert values (null, 1);
+
+create table ok (a int not null default 1, b serial, c int generated always as identity, e int);
+insert into ok (e) values (1);
+insert into ok values (default, default, default, null);
+insert into t (a) select null from ok;
+create domain dd as int not null default 0;
+create table tdd (a dd, b int);
+insert into tdd (b) values (1);
+"), @"
+    error: `null` is always inserted into not-null column `a`
+      ╭▸ 
+    7 │ insert into t values (null, 1);
+      ╰╴                      ━━━━
+    error: null is always left in omitted not-null column `a`
+      ╭▸ 
+    8 │ insert into t (b) values (1);
+      ╰╴            ━
+    error: null is always left in omitted not-null column `a`
+      ╭▸ 
+    9 │ insert into t default values;
+      ╰╴            ━
+    error: a null default is always inserted into not-null column `a`
+       ╭▸ 
+    10 │ insert into t values (default, 1);
+       ╰╴                      ━━━━━━━
+    error: `null` is always inserted into not-null column `a`
+       ╭▸ 
+    11 │ insert into t (a, b) values (1, 1), (null, 2);
+       ╰╴                                     ━━━━
+    error: `null` is always inserted into not-null column `a`
+       ╭▸ 
+    12 │ insert into t select null, 1;
+       ╰╴                     ━━━━
+    error: null is always left in omitted not-null column `a`
+       ╭▸ 
+    13 │ insert into pk (b) values (1);
+       ╰╴            ━━
+    error: `null` is always inserted into column `a`, but domain `d` does not allow null
+       ╭▸ 
+    14 │ insert into td values (null);
+       ╰╴                       ━━━━
+    error: null is always left in omitted column `a`, but domain `d` does not allow null
+       ╭▸ 
+    15 │ insert into td (b) values (1);
+       ╰╴            ━━
+    error: domain `d` does not allow null
+       ╭▸ 
+    16 │ select null::d;
+       ╰╴       ━━━━━━━
+    error: null is always left in omitted not-null column `a`
+       ╭▸ 
+    17 │ merge into t using (select 1 x) s on false when not matched then insert (b) values (1);
+       ╰╴                                                                 ━━━━━━━━━━━━━━━━━━━━━
+    error: `null` is always inserted into not-null column `a`
+       ╭▸ 
+    18 │ merge into t using (select 1 x) s on false when not matched then insert values (null, 1);
+       ╰╴                                                                                ━━━━
+    ");
+}

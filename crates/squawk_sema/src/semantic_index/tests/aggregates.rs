@@ -470,7 +470,7 @@ select sum(sum(1) + sum(2)) from t;
 #[test]
 fn aggregate_not_allowed_in_targets() {
     assert_snapshot!(check("
-create table t (a int primary key, b int[]);
+create table t (a int primary key default 0, b int[]);
 insert into t (b[count(*)]) values (array[1]);
 update t set b[count(*)] = array[1];
 merge into t using t u on t.a = u.a when matched then update set b[count(*)] = 1;

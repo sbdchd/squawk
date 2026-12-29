@@ -416,7 +416,7 @@ fn on_conflict_on_deferrable_constraint() {
     assert_snapshot!(check("
 create table t (
   a int,
-  b int,
+  b int default 0,
   c int,
   constraint t_a unique (a) deferrable,
   constraint t_b primary key (b) deferrable initially deferred,
@@ -471,7 +471,7 @@ create table p (id int primary key);
 create table t (
   a int primary key,
   b int,
-  c int not null,
+  c int not null default 0,
   constraint t_b check (b > 0),
   constraint t_fk foreign key (b) references p
 );
@@ -829,7 +829,7 @@ create table u (
 
 create table p (
   a int unique,
-  b int
+  b int default 0
 );
 
 alter table p add primary key (b);

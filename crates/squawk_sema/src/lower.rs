@@ -99,10 +99,10 @@ use crate::{
         IndexFeature, IndexOwner, InfiniteBound, JsonBehaviorClause, JsonBehaviorFunction,
         LenError, LenUnit, LockLocation, LockStrength, LockedSource, LockingConflict, LookupKind,
         MAX_STATISTICS_COLUMNS, MaterializedViewAction, MismatchSource, MissingOpField,
-        MissingOpType, ModifiedType, MutableCallee, MutableVolatility, NumericOverflow, ObjectKind,
-        OpCallee, OpClause, OpNeed, OpReplacement, OperandName, OrdinalityColumnDefListFix,
-        OutsideSearchPath, PartitionedPublicationOption, PolicyClause, PolicyCommand,
-        PublicationTableClause, PublishedAction, Quantifier, ReadOnlyVolatility,
+        MissingOpType, ModifiedType, MutableCallee, MutableVolatility, NullSource, NumericOverflow,
+        ObjectKind, OpCallee, OpClause, OpNeed, OpReplacement, OperandName,
+        OrdinalityColumnDefListFix, OutsideSearchPath, PartitionedPublicationOption, PolicyClause,
+        PolicyCommand, PublicationTableClause, PublishedAction, Quantifier, ReadOnlyVolatility,
         RecursiveCteProblem, RelationEvent, RoleOptionName, RoutineAttribute, RowParens, SemaError,
         SequenceBound, SequenceIntType, SetReturningConstruct, SharedObjectType, Similar,
         SimilarColumn, SimilarType, SpecialRoleContext, SystemColumnUsage, TablePersistence,
@@ -23179,6 +23179,21 @@ impl Lowerer {
                         self.lower_column_target(ExprContext::Insert, target, &column_target);
                     }
                 }
+                if let Some(table) = self.target_table(target) {
+                    let rows = match (insert.values(), insert.default_values()) {
+                        (Some(values), _) => Some(InsertRows::Values(values)),
+                        (None, Some(_)) => Some(InsertRows::DefaultValues),
+                        (None, None) => None,
+                    };
+                    if let Some(rows) = rows {
+                        self.check_insert_nulls(
+                            table,
+                            insert.column_target_list().as_ref(),
+                            &rows,
+                            insert.syntax(),
+                        );
+                    }
+                }
                 let targets = self.target_table(target).and_then(|table| {
                     let targets = self.insert_targets(insert.column_target_list(), table)?;
                     Some((table, targets))
@@ -23257,6 +23272,40 @@ impl Lowerer {
                         self.check_default_into_accessor(&column_target, expr.syntax());
                     }
                 }
+            }
+        }
+        if let Some(target) = target
+            && let SourceKind::Table(table) = self.index.sources[target].kind
+        {
+            let rows = match insert.insert_source() {
+                Some(ast::InsertSource::DefaultValues(_)) => Some(InsertRows::DefaultValues),
+                Some(ast::InsertSource::SelectVariant(query)) => match query {
+                    ast::SelectVariant::Values(values) => Some(InsertRows::Values(values)),
+                    ast::SelectVariant::Select(select)
+                        if select.from_clause().is_none()
+                            && select.where_clause().is_none()
+                            && select.having_clause().is_none()
+                            && select.tail_clauses().next().is_none() =>
+                    {
+                        Some(InsertRows::Select(select))
+                    }
+                    ast::SelectVariant::Select(_)
+                    | ast::SelectVariant::CompoundSelect(_)
+                    | ast::SelectVariant::ParenSelect(_)
+                    | ast::SelectVariant::SelectInto(_)
+                    | ast::SelectVariant::Table(_) => None,
+                },
+                None => None,
+            };
+            if let Some(rows) = rows
+                && let Some(relation) = insert.relation_name_ref()
+            {
+                self.check_insert_nulls(
+                    table,
+                    insert.column_target_list().as_ref(),
+                    &rows,
+                    relation.syntax(),
+                );
             }
         }
         if let Some((query, source)) = &source {
@@ -23437,6 +23486,219 @@ impl Lowerer {
                 }
             }
         }
+    }
+
+    fn check_insert_nulls(
+        &mut self,
+        table: TableId,
+        list: Option<&ast::ColumnTargetList>,
+        rows: &InsertRows,
+        node: &SyntaxNode,
+    ) {
+        if !self.insert_nulls_checkable(table) {
+            return;
+        }
+        let Some(targets) = self.insert_null_targets(table, list, rows) else {
+            return;
+        };
+        self.check_omitted_not_null_columns(table, &targets, node);
+        match rows {
+            InsertRows::DefaultValues => {}
+            InsertRows::Values(values) => {
+                for row in values.row_list().into_iter().flat_map(|list| list.rows()) {
+                    for (position, expr) in row.exprs().enumerate() {
+                        self.check_inserted_null(table, &targets, position, &expr);
+                    }
+                }
+            }
+            InsertRows::Select(select) => {
+                for (position, target) in insert_select_targets(select).enumerate() {
+                    if let Some(expr) = target.expr() {
+                        self.check_inserted_null(table, &targets, position, &expr);
+                    }
+                }
+            }
+        }
+    }
+
+    fn insert_nulls_checkable(&self, table: TableId) -> bool {
+        let tables = &self.index.tables;
+        tables[table].kind == TableKind::Table
+            && tables.is_local(table)
+            && tables[table].constraints_complete
+            && self.index.triggers.get(table).next().is_none()
+            && self.index.rules.get(table).next().is_none()
+    }
+
+    fn insert_null_targets(
+        &mut self,
+        table: TableId,
+        list: Option<&ast::ColumnTargetList>,
+        rows: &InsertRows,
+    ) -> Option<SmallVec<[Option<Name>; 8]>> {
+        match (list, rows) {
+            (_, InsertRows::DefaultValues) => Some(smallvec![]),
+            (Some(list), _) => Some(
+                list.column_targets()
+                    .map(|target| {
+                        if target.accessors().next().is_some() {
+                            return None;
+                        }
+                        target.name().map(|name| self.intern(&name.text()))
+                    })
+                    .collect(),
+            ),
+            (None, _) => {
+                let width = insert_row_width(rows)?;
+                let columns = self.index.tables[table].columns;
+                if !columns.complete {
+                    return None;
+                }
+                Some(
+                    columns
+                        .range
+                        .iter()
+                        .take(width)
+                        .map(|id| self.index.columns[id].name)
+                        .collect(),
+                )
+            }
+        }
+    }
+
+    fn check_omitted_not_null_columns(
+        &mut self,
+        table: TableId,
+        targets: &[Option<Name>],
+        node: &SyntaxNode,
+    ) {
+        let columns = self.index.tables[table].columns;
+        if !columns.complete {
+            return;
+        }
+        for id in columns.range {
+            let Some(column) = self.index.columns[id].name else {
+                continue;
+            };
+            if targets.contains(&Some(column)) || self.column_gets_default(table, column) {
+                continue;
+            }
+            if let Some(error) = self.null_rejection(table, column, NullSource::Omitted) {
+                self.push_error(node, error);
+                return;
+            }
+        }
+    }
+
+    fn check_inserted_null(
+        &mut self,
+        table: TableId,
+        targets: &[Option<Name>],
+        position: usize,
+        expr: &ast::Expr,
+    ) {
+        let Some(&Some(column)) = targets.get(position) else {
+            return;
+        };
+        let source = if is_null_literal(expr) {
+            NullSource::Null
+        } else if expr.is_default() && !self.column_gets_default(table, column) {
+            NullSource::Default
+        } else {
+            return;
+        };
+        if let Some(error) = self.null_rejection(table, column, source) {
+            self.push_error(expr.syntax(), error);
+        }
+    }
+
+    fn column_gets_default(&self, table: TableId, column: Name) -> bool {
+        if self.column_owns_sequence(table, column)
+            || self.column_exprs.get(ColumnKey { table, column }).is_some()
+        {
+            return true;
+        }
+        let Some(mut ty) = self
+            .find_table_column(table, column)
+            .and_then(|id| self.index.columns[id].ty)
+        else {
+            return true;
+        };
+        while let Ty::Type(id) = ty
+            && self.index.types[id].kind == TypeKind::Domain
+        {
+            if self.domain_defaults.contains(&id) {
+                return true;
+            }
+            let Some(base) = self.index.types[id].base else {
+                return true;
+            };
+            ty = base;
+        }
+        false
+    }
+
+    fn column_owns_sequence(&self, table: TableId, column: Name) -> bool {
+        self.index
+            .tables
+            .owned_sequences(table)
+            .into_iter()
+            .any(|id| {
+                self.index.tables[id]
+                    .sequence_owner
+                    .is_some_and(|owner| owner.column == column)
+                    && !self.dropped.tables.contains(&id)
+            })
+    }
+
+    fn not_null_domain(&self, mut ty: Ty) -> Option<TypeId> {
+        while let Ty::Type(id) = ty
+            && self.index.types[id].kind == TypeKind::Domain
+        {
+            if self
+                .find_domain_not_null_constraint(ConstraintOwner::Domain(id))
+                .is_some()
+            {
+                return Some(id);
+            }
+            ty = self.index.types[id].base?;
+        }
+        None
+    }
+
+    fn null_rejection(
+        &self,
+        table: TableId,
+        column: Name,
+        source: NullSource,
+    ) -> Option<SemaError> {
+        if self.column_rejects_null(table, column) {
+            return Some(SemaError::NullIntoNotNullColumn { column, source });
+        }
+        let ty = self.index.columns[self.find_table_column(table, column)?].ty?;
+        let domain = self.not_null_domain(ty)?;
+        Some(SemaError::NullIntoNotNullColumnDomain {
+            column,
+            domain: self.index.types[domain].name,
+            source,
+        })
+    }
+
+    fn column_rejects_null(&self, table: TableId, column: Name) -> bool {
+        let kind = ConstraintKind::NotNull { column };
+        let has_constraint = self
+            .index
+            .constraints
+            .owned_by(ConstraintOwner::Table(table))
+            .any(|id| {
+                self.index.constraints[id].kind == kind && !self.dropped.constraints.contains(&id)
+            });
+        has_constraint
+            || self
+                .inherited_primary_key(table)
+                .and_then(|constraint| self.index.constraints[constraint].index)
+                .and_then(|index| self.index.indexes.key(index))
+                .is_some_and(|mut key| key.any(|name| name == column))
     }
 
     fn check_insert_assignments(
@@ -39135,6 +39397,18 @@ impl Lowerer {
                     self.report_shell_type(ty, ty_node.syntax());
                     Some(ty)
                 });
+                if let Some(target) = ty
+                    && let Some(expr) = cast.expr()
+                    && is_null_literal(&expr)
+                    && let Some(domain) = self.not_null_domain(target)
+                {
+                    self.push_error(
+                        cast.syntax(),
+                        SemaError::NullIntoNotNullDomain {
+                            domain: self.index.types[domain].name,
+                        },
+                    );
+                }
                 let source = if let Some(expr) = cast.expr() {
                     if is_array_literal(&expr) {
                         self.array_cast = self.array_cast_target(ty);
@@ -45873,6 +46147,12 @@ struct BaseTypeOptions {
     typmod_in: TypmodIn,
 }
 
+enum InsertRows {
+    DefaultValues,
+    Values(ast::Values),
+    Select(ast::Select),
+}
+
 struct MutableCall {
     range: IrFileRange,
     callee: MutableCallee,
@@ -46535,6 +46815,28 @@ fn is_stored_generated(column: &ast::Column) -> bool {
             false
         }
     })
+}
+
+fn insert_row_width(rows: &InsertRows) -> Option<usize> {
+    match rows {
+        InsertRows::DefaultValues => Some(0),
+        InsertRows::Values(values) => values
+            .row_list()
+            .and_then(|list| list.rows().next())
+            .map(|row| row.exprs().count()),
+        InsertRows::Select(select) => select
+            .select_clause()
+            .and_then(|clause| clause.target_list())
+            .map(|list| list.targets().count()),
+    }
+}
+
+fn insert_select_targets(select: &ast::Select) -> impl Iterator<Item = ast::Target> {
+    select
+        .select_clause()
+        .and_then(|clause| clause.target_list())
+        .into_iter()
+        .flat_map(|list| list.targets())
 }
 
 fn is_null_literal(expr: &ast::Expr) -> bool {

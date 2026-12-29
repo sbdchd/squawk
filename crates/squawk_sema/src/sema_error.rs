@@ -1104,6 +1104,18 @@ pub(crate) enum SemaError {
     NotTypedTable {
         table: Name,
     },
+    NullIntoNotNullColumn {
+        column: Name,
+        source: NullSource,
+    },
+    NullIntoNotNullColumnDomain {
+        column: Name,
+        domain: Name,
+        source: NullSource,
+    },
+    NullIntoNotNullDomain {
+        domain: Name,
+    },
     MutableGenerationExpression {
         callee: MutableCallee,
         volatility: MutableVolatility,
@@ -2836,6 +2848,23 @@ pub(crate) enum TsvectorTriggerColumn {
 }
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub(crate) enum NullSource {
+    Null,
+    Default,
+    Omitted,
+}
+
+impl NullSource {
+    fn subject(self) -> &'static str {
+        match self {
+            NullSource::Null => "`null` is always inserted into",
+            NullSource::Default => "a null default is always inserted into",
+            NullSource::Omitted => "null is always left in omitted",
+        }
+    }
+}
+
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub(crate) enum MutableCallee {
     Function(Name),
     Operator(Name),
@@ -3643,6 +3672,9 @@ impl SemaError {
             SemaError::TypedTableColumnChange { .. } => DiagnosticKind::WrongRelationKind,
             SemaError::DefaultCannotBeCast { .. } => DiagnosticKind::TypeMismatch,
             SemaError::MutableGenerationExpression { .. } => DiagnosticKind::InvalidTableDefinition,
+            SemaError::NullIntoNotNullColumn { .. }
+            | SemaError::NullIntoNotNullColumnDomain { .. }
+            | SemaError::NullIntoNotNullDomain { .. } => DiagnosticKind::TypeMismatch,
             SemaError::OfTypeMissingColumn { .. }
             | SemaError::OfTypeExtraColumn { .. }
             | SemaError::OfTypeColumnName { .. }
@@ -7444,6 +7476,26 @@ impl fmt::Display for ErrorMessage<'_> {
                     | TypeKind::Multirange => "a",
                 };
                 write!(f, "`{}` is not {article} {expected}", n(name))
+            }
+            SemaError::NullIntoNotNullColumn { column, source } => write!(
+                f,
+                "{} not-null column `{}`",
+                source.subject(),
+                n(column)
+            ),
+            SemaError::NullIntoNotNullColumnDomain {
+                column,
+                domain,
+                source,
+            } => write!(
+                f,
+                "{} column `{}`, but domain `{}` does not allow null",
+                source.subject(),
+                n(column),
+                n(domain)
+            ),
+            SemaError::NullIntoNotNullDomain { domain } => {
+                write!(f, "domain `{}` does not allow null", n(domain))
             }
             SemaError::MutableGenerationExpression {
                 callee: MutableCallee::Function(function),
