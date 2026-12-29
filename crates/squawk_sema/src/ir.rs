@@ -1082,6 +1082,7 @@ pub struct Savepoint {
 pub struct Cursor {
     pub name: Name,
     pub hold: bool,
+    pub(crate) no_scroll: bool,
     #[expect(dead_code)]
     pub(crate) ptr: InIrFile<AstPtr<ast::Declare>>,
     pub name_ptr: InIrFile<AstPtr<ast::Cursor>>,

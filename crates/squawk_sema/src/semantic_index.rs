@@ -84,6 +84,7 @@ pub enum DiagnosticKind {
     UnresolvedPreparedTransaction,
     UnresolvedPreparedStatement,
     DuplicatePreparedStatement,
+    DuplicateCursor,
     DependentObjectsStillExist,
     RequiredBySystem,
     TypedTableAlter,

@@ -1970,7 +1970,10 @@ impl Lowerer {
                 stmt.syntax(),
                 SemaError::StatementOutsideTransactionBlock { statement },
             );
-            if statement != TransactionBlockStatement::LockTable {
+            if !matches!(
+                statement,
+                TransactionBlockStatement::LockTable | TransactionBlockStatement::DeclareCursor
+            ) {
                 return TransactionBlockCheck::SkipStatement;
             }
         }
@@ -7128,10 +7131,17 @@ impl Lowerer {
             return;
         };
         let name = self.intern(&cursor.text());
+        if self.cursors.contains_key(&name) {
+            self.report_duplicate(ObjectKind::Cursor, cursor.syntax(), name);
+        }
         let hold = matches!(declare.cursor_hold(), Some(ast::CursorHold::WithHold(_)));
+        let no_scroll = declare
+            .options()
+            .any(|option| matches!(option, ast::CursorOption::NoScroll(_)));
         let id = self.index.cursors.alloc(Cursor {
             name,
             hold,
+            no_scroll,
             ptr: self.ast_ptr(declare),
             name_ptr: self.ast_ptr(&cursor),
         });
@@ -7210,6 +7220,15 @@ impl Lowerer {
         if let Some(cursor_ref) = fetch.cursor_ref()
             && let Some(cursor) = self.lower_cursor_ref(&cursor_ref)
         {
+            if self.index.cursors[cursor].no_scroll
+                && let Some(action) = fetch.cursor_action()
+                && is_backward_cursor_action(&action)
+            {
+                let error = SemaError::NoScrollBackward {
+                    cursor: self.index.cursors[cursor].name,
+                };
+                self.push_error(action.syntax(), error);
+            }
             self.positioned_cursors.insert(cursor);
         }
     }
@@ -51369,6 +51388,26 @@ fn modifies_database(stmt: &ast::Stmt) -> bool {
     }
 }
 
+fn is_backward_cursor_action(action: &ast::CursorAction) -> bool {
+    let negative = |expr: Option<ast::Expr>| {
+        matches!(
+            expr,
+            Some(ast::Expr::PrefixExpr(prefix)) if matches!(prefix.op(), Some(ast::PrefixOp::Minus(_)))
+        )
+    };
+    match action {
+        ast::CursorAction::Backward(_) | ast::CursorAction::Prior(_) => true,
+        ast::CursorAction::Relative(relative) => negative(relative.expr()),
+        ast::CursorAction::Expr(expr) => negative(Some(expr.clone())),
+        ast::CursorAction::Absolute(_)
+        | ast::CursorAction::All(_)
+        | ast::CursorAction::First(_)
+        | ast::CursorAction::Forward(_)
+        | ast::CursorAction::Last(_)
+        | ast::CursorAction::Next(_) => false,
+    }
+}
+
 fn inside_transaction_statement(stmt: &ast::Stmt) -> Option<TransactionBlockStatement> {
     let statement = if matches!(stmt, ast::Stmt::Lock(_)) {
         TransactionBlockStatement::LockTable
@@ -51381,6 +51420,10 @@ fn inside_transaction_statement(stmt: &ast::Stmt) -> Option<TransactionBlockStat
         ast::Stmt::Rollback(ast::Rollback::RollbackToSavepoint(_))
     ) {
         TransactionBlockStatement::RollbackToSavepoint
+    } else if let ast::Stmt::Declare(declare) = stmt
+        && !matches!(declare.cursor_hold(), Some(ast::CursorHold::WithHold(_)))
+    {
+        TransactionBlockStatement::DeclareCursor
     } else {
         return None;
     };

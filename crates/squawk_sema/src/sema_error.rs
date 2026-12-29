@@ -343,6 +343,7 @@ pub(crate) enum ObjectKind {
     Collation,
     Extension,
     PreparedStatement,
+    Cursor,
     EnumLabel,
     Function,
     TextSearch(TextSearchKind),
@@ -376,6 +377,7 @@ impl fmt::Display for ObjectKind {
             ObjectKind::Collation => "collation",
             ObjectKind::Extension => "extension",
             ObjectKind::PreparedStatement => "prepared statement",
+            ObjectKind::Cursor => "cursor",
             ObjectKind::EnumLabel => "enum label",
             ObjectKind::Function => "function",
             ObjectKind::TextSearch(kind) => return write!(f, "{kind}"),
@@ -411,6 +413,7 @@ impl ObjectKind {
             ObjectKind::Collation => DiagnosticKind::DuplicateCollation,
             ObjectKind::Extension => DiagnosticKind::DuplicateExtension,
             ObjectKind::PreparedStatement => DiagnosticKind::DuplicatePreparedStatement,
+            ObjectKind::Cursor => DiagnosticKind::DuplicateCursor,
             ObjectKind::EnumLabel => DiagnosticKind::DuplicateEnumLabel,
             ObjectKind::Function => DiagnosticKind::DuplicateFunction,
             ObjectKind::TextSearch(_) => DiagnosticKind::DuplicateTextSearch,
@@ -1807,6 +1810,9 @@ pub(crate) enum SemaError {
     SequenceType,
     SequenceNameOption,
     NullRangeBound,
+    NoScrollBackward {
+        cursor: Name,
+    },
     ExecuteArgCount {
         prepared: Name,
         expected: usize,
@@ -3163,6 +3169,7 @@ pub(crate) enum TransactionBlockStatement {
     Savepoint,
     ReleaseSavepoint,
     RollbackToSavepoint,
+    DeclareCursor,
 }
 
 impl fmt::Display for TransactionBlockStatement {
@@ -3183,6 +3190,7 @@ impl fmt::Display for TransactionBlockStatement {
             TransactionBlockStatement::Savepoint => "savepoint",
             TransactionBlockStatement::ReleaseSavepoint => "release savepoint",
             TransactionBlockStatement::RollbackToSavepoint => "rollback to savepoint",
+            TransactionBlockStatement::DeclareCursor => "declare cursor",
         })
     }
 }
@@ -4310,6 +4318,7 @@ impl SemaError {
             SemaError::SequenceType => DiagnosticKind::TypeMismatch,
             SemaError::SequenceNameOption => DiagnosticKind::InvalidArgument,
             SemaError::NullRangeBound => DiagnosticKind::InvalidArgument,
+            SemaError::NoScrollBackward { .. } => DiagnosticKind::InvalidArgument,
             SemaError::ExecuteArgCount { .. } => DiagnosticKind::ArgumentCountMismatch,
             SemaError::UntrustedLanguagePrivilege { .. } => DiagnosticKind::InvalidArgument,
             SemaError::CircularRoleMembership { .. } => DiagnosticKind::InvalidArgument,
@@ -5076,6 +5085,7 @@ impl SemaError {
             SemaError::NullRangeBound => {
                 Some("use `minvalue` or `maxvalue` for an unbounded range")
             }
+            SemaError::NoScrollBackward { .. } => Some("declare the cursor with `scroll`"),
             SemaError::UntrustedLanguagePrivilege { .. } => {
                 Some("only superusers can use untrusted languages")
             }
@@ -8995,6 +9005,9 @@ impl fmt::Display for ErrorMessage<'_> {
                 f.write_str("`sequence name` is only allowed in identity column options")
             }
             SemaError::NullRangeBound => f.write_str("cannot specify `null` in a range bound"),
+            SemaError::NoScrollBackward { cursor } => {
+                write!(f, "`no scroll` cursor `{}` can only scan forward", n(cursor))
+            }
             SemaError::ExecuteArgCount {
                 prepared,
                 expected,
