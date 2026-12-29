@@ -30120,6 +30120,20 @@ impl Lowerer {
                 | ast::AlterTableAction::AlterColumn(_) => continue,
                 ast::AlterTableAction::DropConstraint(drop_constraint) => {
                     if let Some(name_ref) = drop_constraint.constraint_name_ref()
+                        && let Some(table) = table
+                        && let Some(segment) = name_ref.path_ref().and_then(|path| path.segment())
+                    {
+                        let name = self.intern(&segment.text());
+                        if self.is_inherited_constraint(table, name) {
+                            let error = SemaError::DropInheritedConstraint {
+                                constraint: name,
+                                table: self.index.tables[table].name,
+                            };
+                            self.push_error(name_ref.syntax(), error);
+                            continue;
+                        }
+                    }
+                    if let Some(name_ref) = drop_constraint.constraint_name_ref()
                         && let Some(constraint) = self.lower_constraint_ref(
                             table.map(ConstraintOwner::Table),
                             &name_ref,
@@ -31915,6 +31929,33 @@ impl Lowerer {
                 let existing = self.find_table_column(child, name)?;
                 self.inherited_column_conflict(self.index.columns[existing], column)
             })
+    }
+
+    fn is_inherited_constraint(&self, table: TableId, name: Name) -> bool {
+        let local = self
+            .index
+            .constraints
+            .owned_by(ConstraintOwner::Table(table))
+            .any(|id| {
+                self.index.constraints[id].name == name && !self.dropped.constraints.contains(&id)
+            });
+        if local {
+            return false;
+        }
+        self.inheritances.parents(table).iter().any(|inheritance| {
+            self.is_live_child(inheritance.parent)
+                && self
+                    .index
+                    .constraints
+                    .owned_by(ConstraintOwner::Table(inheritance.parent))
+                    .any(|id| {
+                        let parent = &self.index.constraints[id];
+                        parent.name == name
+                            && parent.kind == ConstraintKind::Check
+                            && !parent.no_inherit
+                            && !self.dropped.constraints.contains(&id)
+                    })
+        })
     }
 
     fn has_inherited_column(&self, table: TableId, column: Name) -> bool {

@@ -1825,6 +1825,10 @@ pub(crate) enum SemaError {
     SequenceType,
     SequenceNameOption,
     NullRangeBound,
+    DropInheritedConstraint {
+        constraint: Name,
+        table: Name,
+    },
     GenerationMismatch {
         column: Name,
         mismatch: GenerationMismatch,
@@ -4405,6 +4409,7 @@ impl SemaError {
             SemaError::SequenceType => DiagnosticKind::TypeMismatch,
             SemaError::SequenceNameOption => DiagnosticKind::InvalidArgument,
             SemaError::NullRangeBound => DiagnosticKind::InvalidArgument,
+            SemaError::DropInheritedConstraint { .. } => DiagnosticKind::InvalidTableDefinition,
             SemaError::GenerationMismatch { .. } => DiagnosticKind::InvalidTableDefinition,
             SemaError::RepeatedParent { .. } | SemaError::InheritMergeConflict { .. } => {
                 DiagnosticKind::InvalidTableDefinition
@@ -5187,6 +5192,9 @@ impl SemaError {
             }
             SemaError::NullRangeBound => {
                 Some("use `minvalue` or `maxvalue` for an unbounded range")
+            }
+            SemaError::DropInheritedConstraint { .. } => {
+                Some("drop the constraint from the parent table instead")
             }
             SemaError::InheritedColumnChange { .. } => {
                 Some("change the column on the parent table instead")
@@ -9120,6 +9128,12 @@ impl fmt::Display for ErrorMessage<'_> {
                 f.write_str("`sequence name` is only allowed in identity column options")
             }
             SemaError::NullRangeBound => f.write_str("cannot specify `null` in a range bound"),
+            SemaError::DropInheritedConstraint { constraint, table } => write!(
+                f,
+                "cannot drop inherited constraint `{}` of `{}`",
+                n(constraint),
+                n(table)
+            ),
             SemaError::GenerationMismatch { column, mismatch } => match mismatch {
                 GenerationMismatch::ChildGenerated => write!(
                     f,

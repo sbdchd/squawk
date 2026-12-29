@@ -105,7 +105,14 @@ create table c() inherits (p);
 create table l(like p including all);
 alter table c drop constraint p_a_check;
 alter table l drop constraint p_a_check;
-"), @"no diagnostics");
+"), @"
+    error: cannot drop inherited constraint `p_a_check` of `c`
+      ╭▸ 
+    5 │ alter table c drop constraint p_a_check;
+      │                               ━━━━━━━━━
+      │
+      ╰ help: drop the constraint from the parent table instead
+    ");
 }
 
 #[test]

@@ -3,6 +3,32 @@ use insta::assert_snapshot;
 use super::check;
 
 #[test]
+fn drop_inherited_constraint() {
+    assert_snapshot!(check("
+create table p (
+  a int,
+  constraint c check (a > 0),
+  constraint d check (a > 1) no inherit
+);
+create table ch (
+  b int,
+  constraint e check (b > 0)
+)
+  inherits (p);
+alter table ch drop constraint c;
+alter table ch drop constraint e;
+alter table p drop constraint c;
+"), @"
+    error: cannot drop inherited constraint `c` of `ch`
+       ╭▸ 
+    12 │ alter table ch drop constraint c;
+       │                                ━
+       │
+       ╰ help: drop the constraint from the parent table instead
+    ");
+}
+
+#[test]
 fn generation_mismatch() {
     assert_snapshot!(check("
 create table p1 (
