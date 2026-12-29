@@ -1807,6 +1807,10 @@ pub(crate) enum SemaError {
     SequenceType,
     SequenceNameOption,
     NullRangeBound,
+    CircularRoleMembership {
+        role: Name,
+        member: Name,
+    },
     RoleOwnsObjects {
         role: Name,
     },
@@ -4298,6 +4302,7 @@ impl SemaError {
             SemaError::SequenceType => DiagnosticKind::TypeMismatch,
             SemaError::SequenceNameOption => DiagnosticKind::InvalidArgument,
             SemaError::NullRangeBound => DiagnosticKind::InvalidArgument,
+            SemaError::CircularRoleMembership { .. } => DiagnosticKind::InvalidArgument,
             SemaError::RoleOwnsObjects { .. } => DiagnosticKind::DependentObjectsStillExist,
             SemaError::JsonReturningPseudo { .. } => DiagnosticKind::TypeMismatch,
             SemaError::JsonTableFormatType { .. } => DiagnosticKind::TypeMismatch,
@@ -8977,6 +8982,17 @@ impl fmt::Display for ErrorMessage<'_> {
                 f.write_str("`sequence name` is only allowed in identity column options")
             }
             SemaError::NullRangeBound => f.write_str("cannot specify `null` in a range bound"),
+            SemaError::CircularRoleMembership { role, member } if role == member => {
+                write!(f, "cannot grant role `{}` to itself", n(role))
+            }
+            SemaError::CircularRoleMembership { role, member } => write!(
+                f,
+                "cannot grant role `{}` to `{}` because `{}` is already a member of `{}`",
+                n(role),
+                n(member),
+                n(role),
+                n(member)
+            ),
             SemaError::RoleOwnsObjects { role } => {
                 write!(f, "cannot drop role `{}` because it owns objects", n(role))
             }

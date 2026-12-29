@@ -251,6 +251,7 @@ impl Lowerer {
             prepared_select_into: FxHashMap::default(),
             prepared_non_select: FxHashSet::default(),
             object_owners: FxHashMap::default(),
+            role_memberships: vec![],
             policy_roles: FxHashMap::default(),
             policy_reads: FxHashMap::default(),
             generated_column_deps: vec![],
@@ -741,6 +742,7 @@ pub(crate) struct Lowerer {
     prepared_select_into: FxHashMap<PreparedStatementId, ast::SelectInto>,
     prepared_non_select: FxHashSet<PreparedStatementId>,
     object_owners: FxHashMap<Object, Name>,
+    role_memberships: Vec<RoleMembership>,
     policy_roles: FxHashMap<PolicyId, SmallVec<[Name; 2]>>,
     policy_reads: FxHashMap<PolicyId, SmallVec<[TableId; 2]>>,
     generated_column_deps: Vec<GeneratedColumnDep>,
@@ -1517,6 +1519,12 @@ impl LoweredCall {
             ty,
         }
     }
+}
+
+#[derive(Clone, Copy, PartialEq, Eq)]
+struct RoleMembership {
+    role: RoleId,
+    member: RoleId,
 }
 
 #[derive(Clone, Copy)]
@@ -33669,7 +33677,76 @@ impl Lowerer {
         }
     }
 
+    fn role_grant_pairs(
+        &mut self,
+        privileges: Option<&ast::Privileges>,
+        grantees: Option<&ast::RoleRefList>,
+    ) -> SmallVec<[(RoleMembership, ast::RoleRef); 2]> {
+        let mut pairs = smallvec![];
+        let Some(ast::Privileges::RevokeCommandList(commands)) = privileges else {
+            return pairs;
+        };
+        for command in commands.revoke_commands() {
+            let Some(role) = command
+                .role_ref()
+                .and_then(|role_ref| self.role_ref_id(&role_ref))
+            else {
+                continue;
+            };
+            for grantee in grantees.into_iter().flat_map(|list| list.role_refs()) {
+                if let Some(member) = self.role_ref_id(&grantee) {
+                    pairs.push((RoleMembership { role, member }, grantee));
+                }
+            }
+        }
+        pairs
+    }
+
+    fn role_ref_id(&mut self, role_ref: &ast::RoleRef) -> Option<RoleId> {
+        let Some(ast::RoleRefValue::RoleNameRef(name_ref)) = role_ref.role_ref_value() else {
+            return None;
+        };
+        let name = self.intern(&name_ref.text());
+        self.find_role(name)
+    }
+
+    fn is_role_member(&self, member: RoleId, role: RoleId) -> bool {
+        let mut pending: SmallVec<[RoleId; 4]> = smallvec![member];
+        let mut seen: SmallVec<[RoleId; 4]> = smallvec![];
+        while let Some(current) = pending.pop() {
+            if current == role {
+                return true;
+            }
+            if seen.contains(&current) {
+                continue;
+            }
+            seen.push(current);
+            pending.extend(
+                self.role_memberships
+                    .iter()
+                    .filter(|membership| membership.member == current)
+                    .map(|membership| membership.role),
+            );
+        }
+        false
+    }
+
     fn lower_grant(&mut self, grant: &ast::Grant) {
+        if grant.on_privilege_objects_clause().is_none() {
+            for (membership, grantee) in
+                self.role_grant_pairs(grant.privileges().as_ref(), grant.role_ref_list().as_ref())
+            {
+                if self.is_role_member(membership.role, membership.member) {
+                    let error = SemaError::CircularRoleMembership {
+                        role: self.index.roles[membership.role].name,
+                        member: self.index.roles[membership.member].name,
+                    };
+                    self.push_error(grantee.syntax(), error);
+                } else if !self.role_memberships.contains(&membership) {
+                    self.role_memberships.push(membership);
+                }
+            }
+        }
         if grant.on_privilege_objects_clause().is_some()
             && grant
                 .grant_with_clause()
@@ -33715,6 +33792,15 @@ impl Lowerer {
     }
 
     fn lower_revoke(&mut self, revoke: &ast::Revoke) {
+        if revoke.on_privilege_objects_clause().is_none() {
+            for (membership, _) in self.role_grant_pairs(
+                revoke.privileges().as_ref(),
+                revoke.role_ref_list().as_ref(),
+            ) {
+                self.role_memberships
+                    .retain(|existing| *existing != membership);
+            }
+        }
         let table = self.lower_privileges(
             revoke.privileges(),
             revoke.on_privilege_objects_clause(),

@@ -3,6 +3,38 @@ use insta::assert_snapshot;
 use super::check;
 
 #[test]
+fn circular_role_membership() {
+    assert_snapshot!(check("
+create role r;
+grant r to r;
+
+create role a;
+create role b;
+create role c;
+grant a to b;
+grant b to a;
+grant b to c;
+grant c to a;
+
+revoke a from b;
+grant b to a;
+"), @"
+    error: cannot grant role `r` to itself
+      ╭▸ 
+    3 │ grant r to r;
+      ╰╴           ━
+    error: cannot grant role `b` to `a` because `b` is already a member of `a`
+      ╭▸ 
+    9 │ grant b to a;
+      ╰╴           ━
+    error: cannot grant role `c` to `a` because `c` is already a member of `a`
+       ╭▸ 
+    11 │ grant c to a;
+       ╰╴           ━
+    ");
+}
+
+#[test]
 fn drop_role_owning_objects() {
     assert_snapshot!(check("
 create role r;
