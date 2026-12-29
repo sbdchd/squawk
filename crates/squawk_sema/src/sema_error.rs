@@ -2042,6 +2042,7 @@ pub(crate) enum SemaError {
         statement: WriteStatement,
         volatility: ReadOnlyVolatility,
     },
+    DirectTriggerCall,
     MissingRoutineBody,
     MultipleRoutineBodyStrings {
         language: BodyLanguage,
@@ -3957,6 +3958,7 @@ impl SemaError {
             SemaError::IncludedColumnOption { .. } => DiagnosticKind::FeatureNotSupported,
             SemaError::ParamAfterDefault { .. } => DiagnosticKind::InvalidFunctionDefinition,
             SemaError::OutParamDefault => DiagnosticKind::InvalidFunctionDefinition,
+            SemaError::DirectTriggerCall => DiagnosticKind::FeatureNotSupported,
             SemaError::MissingRoutineBody
             | SemaError::MultipleRoutineBodyStrings { .. }
             | SemaError::UnknownInternalFunction { .. }
@@ -7139,6 +7141,9 @@ impl fmt::Display for ErrorMessage<'_> {
                 self.ty(found),
                 self.ty(expected)
             ),
+            SemaError::DirectTriggerCall => {
+                f.write_str("trigger functions cannot be called directly")
+            }
             SemaError::MissingRoutineBody => f.write_str("routine definition is missing a body"),
             SemaError::MultipleRoutineBodyStrings { language } => {
                 write!(f, "language `{language}` requires a single body string")

@@ -42601,6 +42601,13 @@ impl Lowerer {
     }
 
     fn check_call_args(&mut self, function: FunctionId, call: &ast::CallExpr, args: &[CallArg]) {
+        if let Some(ret) = self.index.functions[function].ret
+            && [BuiltinTy::Trigger, BuiltinTy::EventTrigger]
+                .into_iter()
+                .any(|ty| self.builtin_ty(ty) == Some(ret))
+        {
+            self.push_error(call.syntax(), SemaError::DirectTriggerCall);
+        }
         if !self.in_polymorphic_body()
             && self
                 .types()

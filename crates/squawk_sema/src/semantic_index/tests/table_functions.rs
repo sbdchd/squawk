@@ -421,10 +421,22 @@ select trg();
       ╭▸ 
     4 │ select * from trg();
       ╰╴              ━━━━━
+    error: trigger functions cannot be called directly
+      ╭▸ 
+    4 │ select * from trg();
+      ╰╴              ━━━━━
     error: function `trg` in `from` has unsupported return type `trigger`
       ╭▸ 
     5 │ select * from rows from (trg());
       ╰╴                         ━━━━━
+    error: trigger functions cannot be called directly
+      ╭▸ 
+    5 │ select * from rows from (trg());
+      ╰╴                         ━━━━━
+    error: trigger functions cannot be called directly
+      ╭▸ 
+    8 │ select trg();
+      ╰╴       ━━━━━
     ");
 }
 

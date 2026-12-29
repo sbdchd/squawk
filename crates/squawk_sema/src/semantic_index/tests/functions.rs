@@ -3,6 +3,38 @@ use insta::assert_snapshot;
 use super::check;
 
 #[test]
+fn direct_trigger_function_call() {
+    assert_snapshot!(check("
+create function tf() returns trigger
+  language plpgsql
+  as 'begin return new; end';
+select tf();
+
+create function ef() returns event_trigger
+  language plpgsql
+  as 'begin end';
+select ef();
+
+create table t (a int);
+create trigger tr
+  before insert
+  on t
+  for each row
+  execute function tf();
+create event trigger et on ddl_command_start execute function ef();
+"), @"
+    error: trigger functions cannot be called directly
+      ╭▸ 
+    5 │ select tf();
+      ╰╴       ━━━━
+    error: trigger functions cannot be called directly
+       ╭▸ 
+    10 │ select ef();
+       ╰╴       ━━━━
+    ");
+}
+
+#[test]
 fn routine_body_definition() {
     assert_snapshot!(check("
 create function f1() returns int
