@@ -89,8 +89,8 @@ use crate::{
         Window, WindowClauses, WindowId,
     },
     sema_error::{
-        AggregateDefinitionProblem, AllowedPersistence, AlterTableSubcommand, AlteredType,
-        AmbiguousCandidates, ArgKeyword, ArgLabel, AssignmentCast, AssignmentKind,
+        AggregateClause, AggregateDefinitionProblem, AllowedPersistence, AlterTableSubcommand,
+        AlteredType, AmbiguousCandidates, ArgKeyword, ArgLabel, AssignmentCast, AssignmentKind,
         AttachPartitionReason, BodyLanguage, CandidateReason, CascadeEdit, CollationName,
         ColumnClauseKind, ColumnDefListReason, ColumnDependent, ColumnDependentKind,
         ColumnListKind, ColumnTypeName, Comparison, CompoundOp, ConflictAction, ConflictRuleEvent,
@@ -43433,6 +43433,9 @@ impl Lowerer {
             self.calls.discard_aggregates(filter_calls);
         }
         self.check_aggregate_call(call, function, refs, calls);
+        if let Some(function) = function {
+            self.check_plain_function_aggregate_syntax(call, function);
+        }
         if call.over_clause().is_some()
             && let Some(arg_list) = call.arg_list()
         {
@@ -43943,6 +43946,46 @@ impl Lowerer {
             .and(call.arg_list())
             .map(|list| list.syntax().text_range());
         self.check_aggregate(call.syntax(), kind, refs, calls, direct_args);
+    }
+
+    fn check_plain_function_aggregate_syntax(
+        &mut self,
+        call: &ast::CallExpr,
+        function: FunctionId,
+    ) {
+        let Function {
+            kind: FunctionKind::Function,
+            window: false,
+            name,
+            ..
+        } = self.index.functions[function]
+        else {
+            return;
+        };
+        let arg_list = call.arg_list();
+        let (clause, node) = if let Some(ast::AllOrDistinct::Distinct(distinct)) =
+            arg_list.as_ref().and_then(|list| list.all_or_distinct())
+        {
+            (AggregateClause::Distinct, distinct.syntax().clone())
+        } else if let Some(order_by) = arg_list
+            .as_ref()
+            .and_then(|list| list.args().find_map(|arg| arg.order_by_clause()))
+        {
+            (AggregateClause::OrderBy, order_by.syntax().clone())
+        } else if let Some(filter) = call.filter_clause() {
+            (AggregateClause::Filter, filter.syntax().clone())
+        } else if let Some(over) = call.over_clause() {
+            (AggregateClause::Over, over.syntax().clone())
+        } else {
+            return;
+        };
+        self.push_error(
+            &node,
+            SemaError::AggregateClauseOnPlainFunction {
+                function: name,
+                clause,
+            },
+        );
     }
 
     fn check_window_without_over(

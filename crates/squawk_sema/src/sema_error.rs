@@ -441,6 +441,14 @@ pub(crate) enum NumericOverflow {
 }
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub(crate) enum AggregateClause {
+    Distinct,
+    OrderBy,
+    Filter,
+    Over,
+}
+
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub(crate) enum AttachPartitionReason {
     Typed,
     InheritanceChild,
@@ -1764,6 +1772,10 @@ pub(crate) enum SemaError {
     SequenceType,
     SequenceNameOption,
     NullRangeBound,
+    AggregateClauseOnPlainFunction {
+        function: Name,
+        clause: AggregateClause,
+    },
     ForeignPartitionUniqueIndex {
         parent: Name,
     },
@@ -4139,6 +4151,7 @@ impl SemaError {
             SemaError::SequenceType => DiagnosticKind::TypeMismatch,
             SemaError::SequenceNameOption => DiagnosticKind::InvalidArgument,
             SemaError::NullRangeBound => DiagnosticKind::InvalidArgument,
+            SemaError::AggregateClauseOnPlainFunction { .. } => DiagnosticKind::WrongRoutineKind,
             SemaError::ForeignPartitionUniqueIndex { .. } => DiagnosticKind::WrongRelationKind,
             SemaError::AttachPartitionKind { .. } => DiagnosticKind::WrongRelationKind,
             SemaError::PartitionIdentityChange { .. }
@@ -8732,6 +8745,20 @@ impl fmt::Display for ErrorMessage<'_> {
                 f.write_str("`sequence name` is only allowed in identity column options")
             }
             SemaError::NullRangeBound => f.write_str("cannot specify `null` in a range bound"),
+            SemaError::AggregateClauseOnPlainFunction { function, clause } => {
+                let clause = match clause {
+                    AggregateClause::Distinct => "distinct",
+                    AggregateClause::OrderBy => "order by",
+                    AggregateClause::Filter => "filter",
+                    AggregateClause::Over => "over",
+                };
+                write!(
+                    f,
+                    "cannot use `{clause}` with `{}` because it is not an aggregate{} function",
+                    n(function),
+                    if clause == "over" { " or window" } else { "" }
+                )
+            }
             SemaError::ForeignPartitionUniqueIndex { parent } => write!(
                 f,
                 "cannot create a foreign partition of `{}` because it has a unique index",

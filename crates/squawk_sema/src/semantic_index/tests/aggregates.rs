@@ -3,6 +3,37 @@ use insta::assert_snapshot;
 use super::check;
 
 #[test]
+fn aggregate_syntax_on_plain_function() {
+    assert_snapshot!(check("
+select lower('a' order by 1);
+select lower(distinct 'a');
+select lower('a') filter (where true);
+select lower('a') over ();
+
+select count(distinct 1);
+select sum(1) over ();
+select row_number() over ();
+"), @"
+    error: cannot use `order by` with `lower` because it is not an aggregate function
+      ╭▸ 
+    2 │ select lower('a' order by 1);
+      ╰╴                 ━━━━━━━━━━
+    error: cannot use `distinct` with `lower` because it is not an aggregate function
+      ╭▸ 
+    3 │ select lower(distinct 'a');
+      ╰╴             ━━━━━━━━
+    error: cannot use `filter` with `lower` because it is not an aggregate function
+      ╭▸ 
+    4 │ select lower('a') filter (where true);
+      ╰╴                  ━━━━━━━━━━━━━━━━━━━
+    error: cannot use `over` with `lower` because it is not an aggregate or window function
+      ╭▸ 
+    5 │ select lower('a') over ();
+      ╰╴                  ━━━━━━━
+    ");
+}
+
+#[test]
 fn create_aggregate_attributes() {
     assert_snapshot!(check("
 create function add(int, int) returns int language sql return $1 + $2;
