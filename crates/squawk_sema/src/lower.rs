@@ -38762,11 +38762,28 @@ impl Lowerer {
             return Some(LoweredCall::typed(ty));
         }
         if let Some(xml_element) = call.xml_element_fn() {
+            let mut seen: SmallVec<[Name; 4]> = smallvec![];
             for attr in xml_element
                 .expr_as_xml_attr_list()
                 .into_iter()
                 .flat_map(|list| list.expr_as_xml_attrs())
             {
+                let named = match (attr.attr(), attr.expr()) {
+                    (Some(name), _) => {
+                        let interned = self.intern(&ast::normalize_name_node(name.syntax()));
+                        Some((name.syntax().clone(), interned))
+                    }
+                    (None, Some(expr)) => xml_implicit_name(&expr)
+                        .map(|name_ref| (expr.syntax().clone(), self.intern(&name_ref.text()))),
+                    (None, None) => None,
+                };
+                if let Some((node, name)) = named {
+                    if seen.contains(&name) {
+                        self.push_error(&node, SemaError::DuplicateXmlAttribute { name });
+                    } else {
+                        seen.push(name);
+                    }
+                }
                 self.lower_exprs(attr.expr());
             }
             self.lower_exprs(xml_element.exprs());
@@ -44606,6 +44623,16 @@ impl CteGraph {
             .iter()
             .any(|&other| other != index && self.reaches(other, index))
     }
+}
+
+fn xml_implicit_name(expr: &ast::Expr) -> Option<ast::NameRef> {
+    if let ast::Expr::NameRef(name_ref) = expr {
+        return Some(name_ref.clone());
+    }
+    if let ast::Expr::FieldExpr(field) = expr {
+        return field.field();
+    }
+    None
 }
 
 fn is_stored_generated(column: &ast::Column) -> bool {

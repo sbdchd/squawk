@@ -2073,3 +2073,23 @@ select 1 order by 1 fetch first null rows only;
       ╰╴                                ━━━━
     ");
 }
+
+#[test]
+fn duplicate_xml_attributes() {
+    assert_snapshot!(check("
+select xmlelement(name x, xmlattributes(1 as a, 2 as a));
+create table t (a int);
+select xmlelement(name x, xmlattributes(t.a, 2 as a)) from t;
+
+select xmlelement(name x, xmlattributes(1 as a, 2 as b));
+"), @"
+    error: xml attribute name `a` appears more than once
+      ╭▸ 
+    2 │ select xmlelement(name x, xmlattributes(1 as a, 2 as a));
+      ╰╴                                                     ━
+    error: xml attribute name `a` appears more than once
+      ╭▸ 
+    4 │ select xmlelement(name x, xmlattributes(t.a, 2 as a)) from t;
+      ╰╴                                                  ━
+    ");
+}

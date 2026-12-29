@@ -1648,6 +1648,9 @@ pub(crate) enum SemaError {
         key: Name,
     },
     JsonValueReturningFormat,
+    DuplicateXmlAttribute {
+        name: Name,
+    },
     UnknownOption {
         name: Name,
     },
@@ -3592,6 +3595,7 @@ impl SemaError {
             SemaError::NullJsonObjectKey => DiagnosticKind::InvalidArgument,
             SemaError::DuplicateJsonKey { .. } => DiagnosticKind::InvalidArgument,
             SemaError::JsonValueReturningFormat => DiagnosticKind::InvalidArgument,
+            SemaError::DuplicateXmlAttribute { .. } => DiagnosticKind::DuplicateColumn,
             SemaError::UnknownOption { .. } => DiagnosticKind::InvalidArgument,
             SemaError::ConflictingNullability { .. } => DiagnosticKind::ConflictingNullability,
         }
@@ -7726,6 +7730,9 @@ impl fmt::Display for ErrorMessage<'_> {
             SemaError::JsonValueReturningFormat => f.write_str(
                 "cannot specify `format json` in the `returning` clause of `json_value`",
             ),
+            SemaError::DuplicateXmlAttribute { name } => {
+                write!(f, "xml attribute name `{}` appears more than once", n(name))
+            }
             SemaError::UnknownOption { name } => write!(f, "unknown option `{}`", n(name)),
             SemaError::ConflictingNullability { column, table } => write!(
                 f,
