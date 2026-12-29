@@ -17166,6 +17166,28 @@ impl Lowerer {
             })
             .and_then(|dependent| self.column_dependent(dependent))
             .or_else(|| self.generated_dependent(table, column))
+            .or_else(|| self.publication_filter_dependent(table, column))
+    }
+
+    fn publication_filter_dependent(
+        &self,
+        table: TableId,
+        column: Name,
+    ) -> Option<ColumnDependent> {
+        let entry = self.publications.tables.iter().find(|entry| {
+            entry.target == PublicationTarget::Table(table)
+                && (entry.filter_columns.contains(&column)
+                    || entry.filtered
+                        && entry
+                            .columns
+                            .as_ref()
+                            .is_some_and(|columns| columns.contains(&column)))
+                && !self.is_dropped(Object::Publication(entry.publication))
+        })?;
+        Some(ColumnDependent {
+            kind: ColumnDependentKind::Publication,
+            name: self.index.publications[entry.publication].name,
+        })
     }
 
     fn view_replace_rejected(

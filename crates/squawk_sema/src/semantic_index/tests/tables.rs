@@ -2726,3 +2726,31 @@ alter table t4 set logged;
       ╰╴               ━━━━━━━━━━━━
     ");
 }
+
+#[test]
+fn alter_column_type_used_by_publication_filter() {
+    assert_snapshot!(check("
+create table t (a int primary key, b int, c int);
+create publication pub for table t (a, b) where (a > 0);
+alter table t alter column a type bigint;
+alter table t alter column b type bigint;
+alter table t alter column c type bigint;
+
+create table u (a int primary key, b int);
+create publication pub2 for table u (a, b);
+alter table u alter column b type bigint;
+"), @"
+    error: cannot alter type of column `a` because other objects depend on it
+      ╭▸ 
+    4 │ alter table t alter column a type bigint;
+      │                            ━
+      │
+      ╰ note: publication `pub` depends on column `a`
+    error: cannot alter type of column `b` because other objects depend on it
+      ╭▸ 
+    5 │ alter table t alter column b type bigint;
+      │                            ━
+      │
+      ╰ note: publication `pub` depends on column `b`
+    ");
+}
