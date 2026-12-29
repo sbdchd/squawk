@@ -2838,3 +2838,43 @@ alter table t7 not of;
        ╰╴               ━━━━━
     ");
 }
+
+#[test]
+fn change_columns_of_typed_table() {
+    assert_snapshot!(check("
+create type c as (a int, b int);
+create table t of c;
+
+alter table t add column x int;
+alter table t alter column a type bigint;
+alter table t drop column b;
+alter table t rename column a to z;
+
+alter table t alter column a set not null;
+"), @"
+    error: cannot add a column to typed table `t`
+      ╭▸ 
+    5 │ alter table t add column x int;
+      │               ━━━━━━━━━━━━━━━━
+      │
+      ╰ help: typed tables take their columns from their type; alter the type instead
+    error: cannot change a column type of typed table `t`
+      ╭▸ 
+    6 │ alter table t alter column a type bigint;
+      │                              ━━━━━━━━━━━
+      │
+      ╰ help: typed tables take their columns from their type; alter the type instead
+    error: cannot drop a column from typed table `t`
+      ╭▸ 
+    7 │ alter table t drop column b;
+      │               ━━━━━━━━━━━━━
+      │
+      ╰ help: typed tables take their columns from their type; alter the type instead
+    error: cannot rename a column of typed table `t`
+      ╭▸ 
+    8 │ alter table t rename column a to z;
+      │               ━━━━━━━━━━━━━━━━━━━━
+      │
+      ╰ help: typed tables take their columns from their type; alter the type instead
+    ");
+}

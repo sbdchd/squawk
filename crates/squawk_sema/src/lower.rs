@@ -109,9 +109,9 @@ use crate::{
         TransactionBlockStatement, TransactionModeAfterQuery, TransactionParameter,
         TransactionStatement, TransitionRelation, TriggerDefinitionProblem, TriggerFunctionKind,
         TruncateCascade, TsvectorTriggerColumn, TyName, TypeDependentFailure, TypeDependentName,
-        TypeModifierPart, TypeUserName, UniqueKind, UnsuitableIndexReason, UnsupportedRuleKind,
-        UserMappingState, ViewColumnRename, ViewKind, ViewNotUpdatable, WindowClause,
-        WriteStatement,
+        TypeModifierPart, TypeUserName, TypedTableChange, UniqueKind, UnsuitableIndexReason,
+        UnsupportedRuleKind, UserMappingState, ViewColumnRename, ViewKind, ViewNotUpdatable,
+        WindowClause, WriteStatement,
     },
     semantic_index::{ColumnsVersion, IndexData, NameVersion, ObjectName, ObjectNameVersion},
 };
@@ -19070,6 +19070,26 @@ impl Lowerer {
         None
     }
 
+    fn report_typed_table_change(
+        &mut self,
+        table: Option<TableId>,
+        node: &SyntaxNode,
+        change: TypedTableChange,
+    ) -> bool {
+        let Some(table) = table else {
+            return false;
+        };
+        if self.index.tables[table].of_type.is_none() {
+            return false;
+        }
+        let error = SemaError::TypedTableColumnChange {
+            table: self.index.tables[table].name,
+            change,
+        };
+        self.push_error(node, error);
+        true
+    }
+
     fn of_type_mismatch(&self, table: TableId, ty: TypeId) -> Option<SemaError> {
         let table_columns = self.index.tables[table].columns;
         let type_columns = self.index.types[ty].columns?;
@@ -27430,7 +27450,16 @@ impl Lowerer {
         let mut dropped = vec![];
         for action in actions.clone() {
             let drop_column = match action {
-                ast::AlterTableAction::DropColumn(drop_column) => drop_column,
+                ast::AlterTableAction::DropColumn(drop_column) => {
+                    if self.report_typed_table_change(
+                        table,
+                        drop_column.syntax(),
+                        TypedTableChange::Drop,
+                    ) {
+                        continue;
+                    }
+                    drop_column
+                }
                 ast::AlterTableAction::SetTablespace(set_tablespace) => {
                     self.lower_relation_set_tablespace(&set_tablespace);
                     continue;
@@ -27703,6 +27732,13 @@ impl Lowerer {
                     continue;
                 }
                 ast::AlterTableAction::RenameColumn(rename) => {
+                    if self.report_typed_table_change(
+                        table,
+                        rename.syntax(),
+                        TypedTableChange::Rename,
+                    ) {
+                        continue;
+                    }
                     if let Some(column_ref) = rename.column_name_ref()
                         && !self.report_system_column_use(
                             table,
@@ -27969,6 +28005,10 @@ impl Lowerer {
         let indexes = self.index.indexes.next_idx();
         for action in actions.clone() {
             if let ast::AlterTableAction::AddColumn(add_column) = action {
+                if self.report_typed_table_change(table, add_column.syntax(), TypedTableChange::Add)
+                {
+                    continue;
+                }
                 if recurse && let Some(table) = table {
                     self.check_identity_with_children(table, &add_column);
                 }
@@ -28126,6 +28166,13 @@ impl Lowerer {
         let column = self.lower_constraint_column_ref(table, &column_ref);
         match alter_column.option() {
             Some(ast::AlterColumnOption::SetType(set_type)) => {
+                if self.report_typed_table_change(
+                    table,
+                    set_type.syntax(),
+                    TypedTableChange::SetType,
+                ) {
+                    return;
+                }
                 if let Some(table) = table
                     && let Some(using) = set_type.using_expr()
                     && self.generated_column_kind(table, column).is_some()

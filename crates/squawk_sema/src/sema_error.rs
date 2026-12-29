@@ -64,6 +64,25 @@ pub(crate) struct TyName {
 }
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub(crate) enum TypedTableChange {
+    Add,
+    SetType,
+    Drop,
+    Rename,
+}
+
+impl TypedTableChange {
+    fn text(self) -> &'static str {
+        match self {
+            TypedTableChange::Add => "add a column to",
+            TypedTableChange::SetType => "change a column type of",
+            TypedTableChange::Drop => "drop a column from",
+            TypedTableChange::Rename => "rename a column of",
+        }
+    }
+}
+
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub(crate) struct ColumnTypeName {
     pub(crate) ty: TyName,
     pub(crate) modifier: TypeModifier,
@@ -1084,6 +1103,10 @@ pub(crate) enum SemaError {
     },
     NotTypedTable {
         table: Name,
+    },
+    TypedTableColumnChange {
+        table: Name,
+        change: TypedTableChange,
     },
     OfTypeMissingColumn {
         column: Name,
@@ -3580,6 +3603,7 @@ impl SemaError {
             | SemaError::TableRowTypeAlteredAsType { .. } => DiagnosticKind::WrongTypeKind,
             SemaError::TypedTableAlter { .. } => DiagnosticKind::TypedTableAlter,
             SemaError::NotTypedTable { .. } => DiagnosticKind::WrongRelationKind,
+            SemaError::TypedTableColumnChange { .. } => DiagnosticKind::WrongRelationKind,
             SemaError::OfTypeMissingColumn { .. }
             | SemaError::OfTypeExtraColumn { .. }
             | SemaError::OfTypeColumnName { .. }
@@ -4387,6 +4411,9 @@ impl SemaError {
             SemaError::PartitionedDefaultTablespace => Some("remove the `tablespace` clause"),
             SemaError::TemporaryRelationSchema => Some("remove the schema qualifier"),
             SemaError::NoClusteredIndex { .. } => Some("specify an index with `using`"),
+            SemaError::TypedTableColumnChange { .. } => {
+                Some("typed tables take their columns from their type; alter the type instead")
+            }
             SemaError::DropExpressionOnly { .. } => {
                 Some("remove `only` to drop the expression from the child tables too")
             }
@@ -7360,6 +7387,9 @@ impl fmt::Display for ErrorMessage<'_> {
                     | TypeKind::Multirange => "a",
                 };
                 write!(f, "`{}` is not {article} {expected}", n(name))
+            }
+            SemaError::TypedTableColumnChange { table, change } => {
+                write!(f, "cannot {} typed table `{}`", change.text(), n(table))
             }
             SemaError::NotTypedTable { table } => {
                 write!(f, "table `{}` is not a typed table", n(table))
