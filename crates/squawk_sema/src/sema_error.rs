@@ -1810,6 +1810,10 @@ pub(crate) enum SemaError {
     SequenceType,
     SequenceNameOption,
     NullRangeBound,
+    RefreshConcurrentlyWithNoData,
+    RefreshConcurrentlyUnpopulated {
+        name: Name,
+    },
     NoScrollBackward {
         cursor: Name,
     },
@@ -4336,6 +4340,8 @@ impl SemaError {
             SemaError::SequenceType => DiagnosticKind::TypeMismatch,
             SemaError::SequenceNameOption => DiagnosticKind::InvalidArgument,
             SemaError::NullRangeBound => DiagnosticKind::InvalidArgument,
+            SemaError::RefreshConcurrentlyWithNoData
+            | SemaError::RefreshConcurrentlyUnpopulated { .. } => DiagnosticKind::InvalidArgument,
             SemaError::NoScrollBackward { .. } => DiagnosticKind::InvalidArgument,
             SemaError::ExecuteArgCount { .. } => DiagnosticKind::ArgumentCountMismatch,
             SemaError::UntrustedLanguagePrivilege { .. } => DiagnosticKind::InvalidArgument,
@@ -5102,6 +5108,9 @@ impl SemaError {
             }
             SemaError::NullRangeBound => {
                 Some("use `minvalue` or `maxvalue` for an unbounded range")
+            }
+            SemaError::RefreshConcurrentlyUnpopulated { .. } => {
+                Some("refresh it without `concurrently` first")
             }
             SemaError::NoScrollBackward { .. } => Some("declare the cursor with `scroll`"),
             SemaError::UntrustedLanguagePrivilege { .. } => {
@@ -9023,6 +9032,14 @@ impl fmt::Display for ErrorMessage<'_> {
                 f.write_str("`sequence name` is only allowed in identity column options")
             }
             SemaError::NullRangeBound => f.write_str("cannot specify `null` in a range bound"),
+            SemaError::RefreshConcurrentlyWithNoData => {
+                f.write_str("cannot use `concurrently` with `with no data`")
+            }
+            SemaError::RefreshConcurrentlyUnpopulated { name } => write!(
+                f,
+                "cannot refresh materialized view `{}` concurrently because it is not populated",
+                n(name)
+            ),
             SemaError::NoScrollBackward { cursor } => {
                 write!(f, "`no scroll` cursor `{}` can only scan forward", n(cursor))
             }

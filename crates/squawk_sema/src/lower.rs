@@ -3387,6 +3387,23 @@ impl Lowerer {
             return;
         };
         let view = self.lower_table_ref(&path, IfMissing::Error, TableLookup::MaterializedView);
+        if let Some(concurrently) = refresh.concurrently_token() {
+            if let Some(ast::DataOption::WithNoData(no_data)) = refresh.data_option() {
+                self.push_error(no_data.syntax(), SemaError::RefreshConcurrentlyWithNoData);
+                return;
+            }
+            if let Some(view) = view
+                && self.unpopulated_views.contains(&view)
+            {
+                let error = SemaError::RefreshConcurrentlyUnpopulated {
+                    name: self.index.tables[view].name,
+                };
+                self.push_error_at(
+                    InIrFile::new(self.file_id, concurrently.text_range()),
+                    error,
+                );
+            }
+        }
         if let Some(view) = view {
             let populated = !matches!(refresh.data_option(), Some(ast::DataOption::WithNoData(_)));
             let was_populated = if populated {

@@ -3,6 +3,32 @@ use insta::assert_snapshot;
 use super::check;
 
 #[test]
+fn refresh_concurrently_unpopulated() {
+    assert_snapshot!(check("
+create table t (a int);
+create materialized view m as
+  select a from t
+  with no data;
+create unique index on m (a);
+refresh materialized view concurrently m;
+refresh materialized view concurrently m with no data;
+refresh materialized view m;
+refresh materialized view concurrently m;
+"), @"
+    error: cannot refresh materialized view `m` concurrently because it is not populated
+      ╭▸ 
+    7 │ refresh materialized view concurrently m;
+      │                           ━━━━━━━━━━━━
+      │
+      ╰ help: refresh it without `concurrently` first
+    error: cannot use `concurrently` with `with no data`
+      ╭▸ 
+    8 │ refresh materialized view concurrently m with no data;
+      ╰╴                                         ━━━━━━━━━━━━
+    ");
+}
+
+#[test]
 fn temp_view_in_permanent_schema() {
     assert_snapshot!(check("
 create temp table t (a int);
