@@ -3,6 +3,40 @@ use insta::assert_snapshot;
 use super::check;
 
 #[test]
+fn execute_arguments() {
+    assert_snapshot!(check("
+prepare q(int) as
+  select $1;
+execute q(1, 2);
+prepare q2(int, int) as
+  select $1 + $2;
+execute q2(1);
+execute q('x'::text);
+execute q('abc');
+execute q(1);
+execute q2(1, 2);
+execute q('5');
+"), @"
+    error: prepared statement `q` takes 1 parameter, but 2 were supplied
+      ╭▸ 
+    4 │ execute q(1, 2);
+      ╰╴         ━━━━━━
+    error: prepared statement `q2` takes 2 parameters, but 1 was supplied
+      ╭▸ 
+    7 │ execute q2(1);
+      ╰╴          ━━━
+    error: cannot cast type `text` to type `int4`
+      ╭▸ 
+    8 │ execute q('x'::text);
+      ╰╴          ━━━━━━━━━
+    error: invalid input value `abc` for type `int4`
+      ╭▸ 
+    9 │ execute q('abc');
+      ╰╴          ━━━━━
+    ");
+}
+
+#[test]
 fn unresolved_prepared_statement() {
     assert_snapshot!(check("
 create table t (a int);

@@ -1105,6 +1105,8 @@ pub struct PreparedTransaction {
 pub struct PreparedStatement {
     pub name: Name,
     pub columns: Columns,
+    pub(crate) params: IdxRange<Param>,
+    pub(crate) param_count: usize,
     #[expect(dead_code)]
     pub(crate) ptr: InIrFile<AstPtr<ast::Prepare>>,
     pub name_ptr: InIrFile<AstPtr<ast::PreparedStatement>>,

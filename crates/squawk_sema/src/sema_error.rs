@@ -1807,6 +1807,11 @@ pub(crate) enum SemaError {
     SequenceType,
     SequenceNameOption,
     NullRangeBound,
+    ExecuteArgCount {
+        prepared: Name,
+        expected: usize,
+        found: usize,
+    },
     UntrustedLanguagePrivilege {
         language: Name,
     },
@@ -4305,6 +4310,7 @@ impl SemaError {
             SemaError::SequenceType => DiagnosticKind::TypeMismatch,
             SemaError::SequenceNameOption => DiagnosticKind::InvalidArgument,
             SemaError::NullRangeBound => DiagnosticKind::InvalidArgument,
+            SemaError::ExecuteArgCount { .. } => DiagnosticKind::ArgumentCountMismatch,
             SemaError::UntrustedLanguagePrivilege { .. } => DiagnosticKind::InvalidArgument,
             SemaError::CircularRoleMembership { .. } => DiagnosticKind::InvalidArgument,
             SemaError::RoleOwnsObjects { .. } => DiagnosticKind::DependentObjectsStillExist,
@@ -8989,6 +8995,17 @@ impl fmt::Display for ErrorMessage<'_> {
                 f.write_str("`sequence name` is only allowed in identity column options")
             }
             SemaError::NullRangeBound => f.write_str("cannot specify `null` in a range bound"),
+            SemaError::ExecuteArgCount {
+                prepared,
+                expected,
+                found,
+            } => write!(
+                f,
+                "prepared statement `{}` takes {expected} parameter{}, but {found} {} supplied",
+                n(prepared),
+                if expected == 1 { "" } else { "s" },
+                if found == 1 { "was" } else { "were" }
+            ),
             SemaError::UntrustedLanguagePrivilege { language } => write!(
                 f,
                 "cannot grant or revoke privileges on untrusted language `{}`",

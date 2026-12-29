@@ -7260,9 +7260,18 @@ impl Lowerer {
             self.check_undetermined_params(&types, prepared.syntax());
         }
         let name = self.intern(&prepared.text());
+        let referenced = prepare
+            .stmt()
+            .into_iter()
+            .flat_map(|stmt| stmt.syntax().descendants().filter_map(ast::Literal::cast))
+            .filter_map(|literal| Some(literal.positional_param_index()? + 1))
+            .max()
+            .unwrap_or(0);
         let id = self.index.prepared_statements.alloc(PreparedStatement {
             name,
             columns,
+            params,
+            param_count: params.len().max(referenced),
             ptr: self.ast_ptr(prepare),
             name_ptr: self.ast_ptr(&prepared),
         });
@@ -7366,14 +7375,51 @@ impl Lowerer {
     }
 
     fn lower_execute(&mut self, execute: &ast::Execute) -> Option<PreparedStatementId> {
+        let mut args: SmallVec<[(ast::Expr, Option<Ty>); 4]> = smallvec![];
         for arg in execute.arg_list().into_iter().flat_map(|list| list.args()) {
-            if let Some(expr) = arg.func_arg_expr() {
+            if let Some(ast::FuncArgExpr::Expr(expr)) = arg.func_arg_expr() {
+                let ty = self.with_expr_context(ExprContext::ExecuteParameter, |this| {
+                    this.lower_expr(&expr)
+                });
+                args.push((expr, ty));
+            } else if let Some(expr) = arg.func_arg_expr() {
                 self.with_expr_context(ExprContext::ExecuteParameter, |this| {
                     this.lower_func_arg_expr(&expr);
                 });
             }
         }
-        self.lower_prepared_statement_ref(&execute.prepared_statement_ref()?)
+        let prepared = self.lower_prepared_statement_ref(&execute.prepared_statement_ref()?)?;
+        let params = self.index.prepared_statements[prepared].params;
+        let param_count = self.index.prepared_statements[prepared].param_count;
+        if args.len() != param_count {
+            let node = execute
+                .arg_list()
+                .map_or_else(|| execute.syntax().clone(), |list| list.syntax().clone());
+            let error = SemaError::ExecuteArgCount {
+                prepared: self.index.prepared_statements[prepared].name,
+                expected: param_count,
+                found: args.len(),
+            };
+            self.push_error(&node, error);
+            return Some(prepared);
+        }
+        for ((expr, ty), param) in args.iter().zip(params) {
+            let Some(target) = self.index.params[param].ty else {
+                continue;
+            };
+            if let Some(literal) = unknown_literal(expr) {
+                self.check_unknown_literal(target, TypeModifier::Unspecified, &literal);
+            } else if let Some(ty) = *ty
+                && self.types().coercion(ty, target, CastContext::Assignment) == Coercion::No
+            {
+                let error = SemaError::CannotCast {
+                    source: self.index.ty_name(ty),
+                    target: self.index.ty_name(target),
+                };
+                self.push_error(expr.syntax(), error);
+            }
+        }
+        Some(prepared)
     }
 
     fn lower_deallocate(&mut self, deallocate: &ast::Deallocate) {
