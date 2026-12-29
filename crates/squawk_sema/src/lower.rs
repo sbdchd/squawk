@@ -14989,9 +14989,10 @@ impl Lowerer {
         let access_method = using_method.and_then(|using_method| {
             self.lower_using_method(&using_method, AccessMethodKind::Table)
         });
-        if let Some(tablespace) = tablespace.and_then(|clause| clause.tablespace_ref()) {
-            self.lower_tablespace_ref(&tablespace, IfMissing::Error);
-            self.check_shared_tablespace(&tablespace);
+        let tablespace = tablespace.and_then(|clause| clause.tablespace_ref());
+        if let Some(tablespace) = &tablespace {
+            self.lower_tablespace_ref(tablespace, IfMissing::Error);
+            self.check_shared_tablespace(tablespace);
         }
         let Some(path) = create_table.table_name().and_then(|name| name.path()) else {
             return;
@@ -15236,6 +15237,12 @@ impl Lowerer {
         }
         self.index.tables.set_of_type(table, typed_table_of);
         let is_partitioned = partition_by.is_some();
+        if is_partitioned
+            && let Some(tablespace) = &tablespace
+            && ast::normalize_name_node(tablespace.syntax()) == "pg_default"
+        {
+            self.push_error(tablespace.syntax(), SemaError::PartitionedDefaultTablespace);
+        }
         if let Some(partition_by) = &partition_by
             && create_table.inherits().is_some()
         {

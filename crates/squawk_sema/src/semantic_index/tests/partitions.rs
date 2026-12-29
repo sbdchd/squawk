@@ -1003,3 +1003,19 @@ create table c (a int) inherits (p) partition by range (a);
       ╰╴                                    ━━━━━━━━━━━━━━━━━━━━━━
     ");
 }
+
+#[test]
+fn partitioned_default_tablespace() {
+    assert_snapshot!(check("
+create table p (a int) partition by list (a) tablespace pg_default;
+
+create table q (a int) tablespace pg_default;
+"), @"
+    error: cannot specify the default tablespace for a partitioned table
+      ╭▸ 
+    2 │ create table p (a int) partition by list (a) tablespace pg_default;
+      │                                                         ━━━━━━━━━━
+      │
+      ╰ help: remove the `tablespace` clause
+    ");
+}

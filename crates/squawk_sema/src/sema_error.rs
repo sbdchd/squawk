@@ -1628,6 +1628,7 @@ pub(crate) enum SemaError {
     RecursiveMergeWith,
     TemporaryRelationSchema,
     OnCommitPermanent,
+    PartitionedDefaultTablespace,
     UnknownOption {
         name: Name,
     },
@@ -3562,6 +3563,7 @@ impl SemaError {
             SemaError::RecursiveMergeWith => DiagnosticKind::FeatureNotSupported,
             SemaError::TemporaryRelationSchema => DiagnosticKind::InvalidSchemaDefinition,
             SemaError::OnCommitPermanent => DiagnosticKind::InvalidTableDefinition,
+            SemaError::PartitionedDefaultTablespace => DiagnosticKind::FeatureNotSupported,
             SemaError::UnknownOption { .. } => DiagnosticKind::InvalidArgument,
             SemaError::ConflictingNullability { .. } => DiagnosticKind::ConflictingNullability,
         }
@@ -4096,6 +4098,7 @@ impl SemaError {
 
     pub(crate) fn help(&self, errors: &Errors) -> Option<&'static str> {
         match *self {
+            SemaError::PartitionedDefaultTablespace => Some("remove the `tablespace` clause"),
             SemaError::TemporaryRelationSchema => Some("remove the schema qualifier"),
             SemaError::StatementTriggerWhenColumns => {
                 Some("use `for each row` to reference `old` or `new`")
@@ -7663,6 +7666,9 @@ impl fmt::Display for ErrorMessage<'_> {
             }
             SemaError::OnCommitPermanent => {
                 f.write_str("`on commit` can only be used on temporary tables")
+            }
+            SemaError::PartitionedDefaultTablespace => {
+                f.write_str("cannot specify the default tablespace for a partitioned table")
             }
             SemaError::UnknownOption { name } => write!(f, "unknown option `{}`", n(name)),
             SemaError::ConflictingNullability { column, table } => write!(
