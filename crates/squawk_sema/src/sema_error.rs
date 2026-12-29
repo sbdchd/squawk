@@ -241,6 +241,7 @@ pub(crate) enum AssignmentKind {
     Value,
     Default,
     Generated,
+    PartitionBound,
 }
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
@@ -7291,6 +7292,7 @@ impl fmt::Display for ErrorMessage<'_> {
                     AssignmentKind::Value => "",
                     AssignmentKind::Default => "default of ",
                     AssignmentKind::Generated => "generation expression of ",
+                    AssignmentKind::PartitionBound => "partition bound of ",
                 },
                 n(column)
             ),

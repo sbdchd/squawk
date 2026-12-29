@@ -3,6 +3,94 @@ use insta::assert_snapshot;
 use super::check;
 
 #[test]
+fn partition_bound_type_mismatch() {
+    assert_snapshot!(check("
+create table p (a int) partition by list (a);
+create table p1
+  partition of p
+  for values in (now());
+create table p2
+  partition of p
+  for values in (true);
+create table p3
+  partition of p
+  for values in (1.5, '3', length('ab'));
+
+create table q (a int) partition by range (a);
+create table q1
+  partition of q
+  for values from ('x'::text) to (3);
+create table q2
+  partition of q
+  for values from (minvalue) to (3);
+create table q3
+  partition of q
+  for values from ('x') to ('y');
+
+create table r (a uuid) partition by list (a);
+create table r1
+  partition of r
+  for values in ('nope');
+
+create table s (a int) partition by list (a);
+create table s1
+  partition of s
+  for values in ('x');
+create table s2 (a int);
+alter table s attach partition s2 for values in (now());
+"), @"
+    error: mismatched types for partition bound of column `a`
+      ╭▸ 
+    5 │   for values in (now());
+      │                  ━━━━━
+      │
+      ╰ note: expected `int4`, found `timestamptz`
+    error: mismatched types for partition bound of column `a`
+      ╭▸ 
+    8 │   for values in (true);
+      │                  ━━━━
+      │
+      ╰ note: expected `int4`, found `bool`
+    help: cast the expression to the column's type
+      ╭╴
+    8 │   for values in (true::int4);
+      ╰╴                     ++++++
+    error: mismatched types for partition bound of column `a`
+       ╭▸ 
+    16 │   for values from ('x'::text) to (3);
+       │                    ━━━━━━━━━
+       │
+       ╰ note: expected `int4`, found `text`
+    help: cast the expression to the column's type
+       ╭╴
+    16 │   for values from ('x'::text::int4) to (3);
+       ╰╴                            ++++++
+    error: invalid input value `x` for type `int4`
+       ╭▸ 
+    22 │   for values from ('x') to ('y');
+       ╰╴                   ━━━
+    error: invalid input value `y` for type `int4`
+       ╭▸ 
+    22 │   for values from ('x') to ('y');
+       ╰╴                            ━━━
+    error: invalid input value `nope` for type `uuid`
+       ╭▸ 
+    27 │   for values in ('nope');
+       ╰╴                 ━━━━━━
+    error: invalid input value `x` for type `int4`
+       ╭▸ 
+    32 │   for values in ('x');
+       ╰╴                 ━━━
+    error: mismatched types for partition bound of column `a`
+       ╭▸ 
+    34 │ alter table s attach partition s2 for values in (now());
+       │                                                  ━━━━━
+       │
+       ╰ note: expected `int4`, found `timestamptz`
+    ");
+}
+
+#[test]
 fn partition_bound_strategy_mismatch() {
     assert_snapshot!(check("
 create table p (a int) partition by list (a);

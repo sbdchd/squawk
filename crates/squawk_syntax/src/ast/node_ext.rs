@@ -2889,6 +2889,60 @@ impl ast::PartitionForValuesFrom {
     }
 }
 
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum PartitionBoundList {
+    In,
+    From,
+    To,
+}
+
+pub struct PartitionBoundExpr {
+    pub list: PartitionBoundList,
+    pub key_position: usize,
+    pub expr: ast::Expr,
+}
+
+impl ast::PartitionType {
+    pub fn exprs(&self) -> impl Iterator<Item = PartitionBoundExpr> {
+        let (values, from, to) = match self {
+            ast::PartitionType::PartitionForValuesIn(values_in) => {
+                (Some(values_in.exprs()), None, None)
+            }
+            ast::PartitionType::PartitionForValuesFrom(from_to) => (
+                None,
+                from_to.from().map(|from| from.exprs()),
+                from_to.to().map(|to| to.exprs()),
+            ),
+            ast::PartitionType::PartitionForValuesWith(_)
+            | ast::PartitionType::PartitionDefault(_) => (None, None, None),
+        };
+        let values = values.into_iter().flatten().map(|expr| PartitionBoundExpr {
+            list: PartitionBoundList::In,
+            key_position: 0,
+            expr,
+        });
+        let from = from
+            .into_iter()
+            .flatten()
+            .enumerate()
+            .map(|(key_position, expr)| PartitionBoundExpr {
+                list: PartitionBoundList::From,
+                key_position,
+                expr,
+            });
+        let to = to
+            .into_iter()
+            .flatten()
+            .enumerate()
+            .map(|(key_position, expr)| PartitionBoundExpr {
+                list: PartitionBoundList::To,
+                key_position,
+                expr,
+            });
+        values.chain(from).chain(to)
+    }
+}
+
 impl ast::PortionFromTo {
     #[inline]
     pub fn from(&self) -> Option<ast::Expr> {

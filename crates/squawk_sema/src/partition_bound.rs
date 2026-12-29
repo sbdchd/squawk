@@ -6,11 +6,26 @@ use squawk_syntax::ast;
 
 use crate::arena::IdxRange;
 use crate::interner::{Interner, Name};
+use crate::ir::{Ty, TypeModifier};
+use crate::type_system::ArgType;
 
-#[derive(Clone, Copy)]
+#[derive(Clone)]
 pub(crate) struct PartitionScheme {
     pub(crate) strategy: ast::PartitionStrategyKind,
-    pub(crate) key_count: usize,
+    pub(crate) keys: SmallVec<[PartitionKeyColumn; 2]>,
+}
+
+pub(crate) struct PartitionBoundValue {
+    pub(crate) key_position: usize,
+    pub(crate) expr: ast::Expr,
+    pub(crate) value: ArgType,
+}
+
+#[derive(Clone, Copy)]
+pub(crate) struct PartitionKeyColumn {
+    pub(crate) column: Option<Name>,
+    pub(crate) ty: Option<Ty>,
+    pub(crate) modifier: TypeModifier,
 }
 
 #[derive(Clone, Copy)]

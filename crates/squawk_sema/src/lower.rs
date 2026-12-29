@@ -35,8 +35,9 @@ use crate::ir::{ArrayOwner, RowType, SubscriptResults};
 use crate::keyed_index::{GraphElementIndex, Keyed, KeyedIndex};
 use crate::lookup::{Lookup, RefSource, RelationLookup, TableLookup, TypeCandidates};
 use crate::partition_bound::{
-    BoundKeyType, ListValue, PartitionBound, PartitionKey, PartitionScheme, RangeValue, date_value,
-    partition_bounds_overlap, range_value, range_values, range_values_cmp,
+    BoundKeyType, ListValue, PartitionBound, PartitionBoundValue, PartitionKey, PartitionKeyColumn,
+    PartitionScheme, RangeValue, date_value, partition_bounds_overlap, range_value, range_values,
+    range_values_cmp,
 };
 use crate::publications::{
     PublicationEntry, PublicationOptions, PublicationState, PublicationTarget, PublicationUndo,
@@ -15722,9 +15723,8 @@ impl Lowerer {
                 return;
             }
         }
-        if let Some(partition_type) = partition_type {
-            self.lower_partition_type(partition_type);
-        }
+        let bound_values =
+            partition_type.map(|partition_type| self.lower_partition_type(partition_type));
         let access_method = using_method.and_then(|using_method| {
             self.lower_using_method(&using_method, AccessMethodKind::Table)
         });
@@ -15895,10 +15895,11 @@ impl Lowerer {
             }
         }
         if let Some(partition_type) = partition_type
+            && let Some(bound_values) = &bound_values
             && let [parent] = parents[..]
             && inheritance_kind == InheritanceKind::Partition
         {
-            self.check_partition_bound(parent, table, partition_type);
+            self.check_partition_bound(parent, table, partition_type, bound_values);
         }
         for LikeSource { like, source } in &like_sources {
             let (like, source) = (like, *source);
@@ -16623,18 +16624,6 @@ impl Lowerer {
             .partition_strategy()
             .and_then(|strategy| strategy.kind());
         let hash = strategy == Some(ast::PartitionStrategyKind::Hash);
-        if let Some(strategy) = strategy {
-            let key_count = partition_by
-                .partition_item_list()
-                .map_or(0, |list| list.partition_items().count());
-            self.partition_schemes.insert(
-                table,
-                PartitionScheme {
-                    strategy,
-                    key_count,
-                },
-            );
-        }
         let access_method = self.builtin_am(if hash {
             BuiltinAm::Hash
         } else {
@@ -16648,15 +16637,28 @@ impl Lowerer {
             .collect();
         let refs = self.index.references.next_idx();
         let mut key_types = Some(SmallVec::new());
+        let mut keys = SmallVec::new();
         self.with_table_scope(QueryKind::Constraint, Some(table), node, |this| {
             for item in partition_by
                 .partition_item_list()
                 .into_iter()
                 .flat_map(|list| list.partition_items())
             {
+                let column = item
+                    .expr()
+                    .and_then(|expr| this.name_ref_name(&expr.as_name_ref()?));
+                let column_id = column.and_then(|column| this.find_table_column(table, column));
+                let mut key = PartitionKeyColumn {
+                    column,
+                    ty: None,
+                    modifier: column_id
+                        .map_or(TypeModifier::Unknown, |id| this.index.columns[id].modifier),
+                };
                 let key_type = item.expr().and_then(|expr| {
                     let refs = this.index.references.next_idx();
-                    let ty = this.lower_expr_in(ExprContext::PartitionKey, &expr)?;
+                    let ty = this.lower_expr_in(ExprContext::PartitionKey, &expr);
+                    key.ty = ty;
+                    let ty = ty?;
                     if this.expr_collation(ty, &expr, refs) == ColumnCollation::Indeterminate {
                         this.push_error(
                             expr.syntax(),
@@ -16667,6 +16669,7 @@ impl Lowerer {
                     }
                     this.bound_key_type(ty)
                 });
+                keys.push(key);
                 if let Some(path) = item.op_class_ref().and_then(|op_class| op_class.path_ref()) {
                     this.lower_operator_class_ref(&path, access_method, IfMissing::Error);
                 }
@@ -16684,6 +16687,10 @@ impl Lowerer {
         if let Some(key_types) = key_types {
             self.partition_key_types.insert(table, key_types);
         }
+        if let Some(strategy) = strategy {
+            self.partition_schemes
+                .insert(table, PartitionScheme { strategy, keys });
+        }
         let key = match columns {
             Some(columns) => PartitionKey::Columns(self.index.indexes.alloc_key(columns)),
             None => {
@@ -16700,12 +16707,19 @@ impl Lowerer {
         parent: TableId,
         partition: TableId,
         partition_type: &ast::PartitionType,
+        bound_values: &[PartitionBoundValue],
     ) {
-        if let Some(&scheme) = self.partition_schemes.get(&parent)
-            && let Some(error) = partition_bound_mismatch(scheme, partition_type)
-        {
-            self.push_error(partition_type.syntax(), error);
-            return;
+        if let Some(scheme) = self.partition_schemes.get(&parent) {
+            if let Some(error) = partition_bound_mismatch(scheme, partition_type) {
+                self.push_error(partition_type.syntax(), error);
+                return;
+            }
+            let keys = scheme.keys.clone();
+            let errors = self.index.errors.checkpoint();
+            self.check_partition_bound_types(&keys, bound_values);
+            if self.index.errors.any_since(errors) {
+                return;
+            }
         }
         let Some(bound) = self.partition_bound(parent, partition_type) else {
             return;
@@ -16746,6 +16760,30 @@ impl Lowerer {
             return;
         }
         self.partition_bounds.insert(partition, bound);
+    }
+
+    fn check_partition_bound_types(
+        &mut self,
+        keys: &[PartitionKeyColumn],
+        bound_values: &[PartitionBoundValue],
+    ) {
+        for bound in bound_values {
+            if let Some(&PartitionKeyColumn {
+                column: Some(column),
+                ty: Some(target),
+                modifier,
+            }) = keys.get(bound.key_position)
+            {
+                let assignment = Assignment {
+                    column,
+                    target,
+                    modifier,
+                    value: bound.value,
+                    kind: AssignmentKind::PartitionBound,
+                };
+                self.check_assignment(assignment, &bound.expr);
+            }
+        }
     }
 
     fn partition_bound(
@@ -16852,64 +16890,74 @@ impl Lowerer {
         }
     }
 
-    fn lower_partition_type(&mut self, partition_type: &ast::PartitionType) {
+    fn lower_partition_type(
+        &mut self,
+        partition_type: &ast::PartitionType,
+    ) -> SmallVec<[PartitionBoundValue; 4]> {
         self.with_expr_context(ExprContext::PartitionBound, |this| {
-            this.lower_partition_bound(partition_type);
-        });
+            this.lower_partition_bound(partition_type)
+        })
     }
 
-    fn lower_partition_bound(&mut self, partition_type: &ast::PartitionType) {
-        match partition_type {
-            ast::PartitionType::PartitionForValuesFrom(from_to) => {
-                for exprs in [
-                    from_to.from().map(|from| from.exprs()),
-                    from_to.to().map(|to| to.exprs()),
-                ]
-                .into_iter()
-                .flatten()
-                {
-                    self.lower_range_bound_exprs(exprs);
-                }
-            }
-            ast::PartitionType::PartitionForValuesIn(values_in) => {
-                self.lower_exprs(values_in.exprs());
-            }
-            ast::PartitionType::PartitionForValuesWith(_)
-            | ast::PartitionType::PartitionDefault(_) => {}
-        }
-    }
-
-    fn lower_range_bound_exprs(&mut self, exprs: ast::AstChildren<ast::Expr>) {
+    fn lower_partition_bound(
+        &mut self,
+        partition_type: &ast::PartitionType,
+    ) -> SmallVec<[PartitionBoundValue; 4]> {
+        let mut values = smallvec![];
+        let mut current_list = None;
         let mut infinite = None;
         let mut reported = false;
-        for expr in exprs {
-            if is_null_literal(&expr) {
-                self.push_error(expr.syntax(), SemaError::NullRangeBound);
+        for ast::PartitionBoundExpr {
+            list,
+            key_position,
+            expr,
+        } in partition_type.exprs()
+        {
+            let range = match list {
+                ast::PartitionBoundList::In => false,
+                ast::PartitionBoundList::From | ast::PartitionBoundList::To => true,
+            };
+            if current_list != Some(list) {
+                current_list = Some(list);
+                infinite = None;
+                reported = false;
             }
-            let keyword = expr
-                .as_name_ref()
-                .and_then(|name_ref| name_ref.range_bound_keyword());
-            let kind = keyword.map(|keyword| match keyword {
-                ast::RangeBoundKeyword::MinValue => InfiniteBound::MinValue,
-                ast::RangeBoundKeyword::MaxValue => InfiniteBound::MaxValue,
+            if range {
+                if is_null_literal(&expr) {
+                    self.push_error(expr.syntax(), SemaError::NullRangeBound);
+                }
+                let keyword = expr
+                    .as_name_ref()
+                    .and_then(|name_ref| name_ref.range_bound_keyword());
+                let kind = keyword.map(|keyword| match keyword {
+                    ast::RangeBoundKeyword::MinValue => InfiniteBound::MinValue,
+                    ast::RangeBoundKeyword::MaxValue => InfiniteBound::MaxValue,
+                });
+                if let Some(previous) = infinite
+                    && kind != Some(previous)
+                    && !reported
+                {
+                    reported = true;
+                    self.push_error(
+                        expr.syntax(),
+                        SemaError::BoundAfterInfinite { infinite: previous },
+                    );
+                }
+                if infinite.is_none() {
+                    infinite = kind;
+                }
+                if keyword.is_some() {
+                    continue;
+                }
+            }
+            let ty = self.lower_expr(&expr);
+            values.push(PartitionBoundValue {
+                key_position,
+                value: expr_arg_type(Some(&expr), ty),
+                expr,
             });
-            if let Some(previous) = infinite
-                && kind != Some(previous)
-                && !reported
-            {
-                reported = true;
-                self.push_error(
-                    expr.syntax(),
-                    SemaError::BoundAfterInfinite { infinite: previous },
-                );
-            }
-            if infinite.is_none() {
-                infinite = kind;
-            }
-            if keyword.is_none() {
-                self.lower_expr(&expr);
-            }
         }
+        values
     }
 
     fn add_table_column(
@@ -25061,7 +25109,9 @@ impl Lowerer {
             self.check_unknown_literal(target, modifier, &literal);
             match kind {
                 AssignmentKind::Value => self.check_literal_length(target, modifier, &literal),
-                AssignmentKind::Default | AssignmentKind::Generated => {}
+                AssignmentKind::Default
+                | AssignmentKind::Generated
+                | AssignmentKind::PartitionBound => {}
             }
         }
         let ty = match value {
@@ -29184,9 +29234,14 @@ impl Lowerer {
                         attached = Some(partition);
                     }
                     if let Some(partition_type) = attach.partition_type() {
-                        self.lower_partition_type(&partition_type);
+                        let bound_values = self.lower_partition_type(&partition_type);
                         if let (Some(table), Some(partition)) = (table, attached) {
-                            self.check_partition_bound(table, partition, &partition_type);
+                            self.check_partition_bound(
+                                table,
+                                partition,
+                                &partition_type,
+                                &bound_values,
+                            );
                         }
                     }
                     continue;
@@ -29563,7 +29618,7 @@ impl Lowerer {
             .flat_map(|list| list.partitions())
         {
             if let Some(partition_type) = partition.partition_type() {
-                self.lower_partition_type(&partition_type);
+                let _ = self.lower_partition_type(&partition_type);
             }
             let Some(path) = partition.table_name_ref().and_then(|name| name.path_ref()) else {
                 continue;
@@ -48370,7 +48425,7 @@ fn known_or_unknown(arg: ArgType, unknown: Ty) -> Option<Ty> {
 }
 
 fn partition_bound_mismatch(
-    scheme: PartitionScheme,
+    scheme: &PartitionScheme,
     partition_type: &ast::PartitionType,
 ) -> Option<SemaError> {
     let matches = match (scheme.strategy, partition_type) {
@@ -48392,10 +48447,10 @@ fn partition_bound_mismatch(
                     continue;
                 };
                 let found = values.count();
-                if found != scheme.key_count {
+                if found != scheme.keys.len() {
                     return Some(SemaError::RangeBoundValueCount {
                         clause,
-                        expected: scheme.key_count,
+                        expected: scheme.keys.len(),
                         found,
                     });
                 }
