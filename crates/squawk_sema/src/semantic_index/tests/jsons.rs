@@ -3,6 +3,27 @@ use insta::assert_snapshot;
 use super::check;
 
 #[test]
+fn json_constructor_returning_type() {
+    assert_snapshot!(check("
+select json_array(1 returning int);
+select json_object('a': 1 returning point);
+select
+  json_array(1 returning text),
+  json_array(1 returning jsonb),
+  json_array(1 returning bytea);
+"), @"
+    error: cannot cast type `json` to type `int4`
+      ╭▸ 
+    2 │ select json_array(1 returning int);
+      ╰╴                              ━━━
+    error: cannot cast type `json` to type `point`
+      ╭▸ 
+    3 │ select json_object('a': 1 returning point);
+      ╰╴                                    ━━━━━
+    ");
+}
+
+#[test]
 fn invalid_json_cast() {
     assert_snapshot!(check(r#"
 select '{"a": 1,}'::json, ''::jsonb, '[1 2]'::json, '{"a": tru}'::jsonb;

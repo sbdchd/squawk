@@ -43871,7 +43871,19 @@ impl Lowerer {
         } else {
             BuiltinTy::Json
         };
-        self.lower_json_returning(returning, default)
+        let ty = self.lower_json_returning(returning.clone(), default)?;
+        if let Some(node) = returning.and_then(|returning| returning.ty())
+            && let Some(source) = self.builtin_ty(default)
+            && self.builtin_ty(BuiltinTy::Bytea) != Some(ty)
+            && self.types().coercion(source, ty, CastContext::Explicit) == Coercion::No
+        {
+            let error = SemaError::CannotCast {
+                source: self.index.ty_name(source),
+                target: self.index.ty_name(ty),
+            };
+            self.push_error(node.syntax(), error);
+        }
+        Some(ty)
     }
 
     fn lower_json_passing(&mut self, passing: Option<ast::JsonPassingClause>) {
