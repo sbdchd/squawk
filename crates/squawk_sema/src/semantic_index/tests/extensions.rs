@@ -233,6 +233,10 @@ alter extension nope add table t;
       ╭▸ 
     9 │ alter extension citext add schema nope;
       ╰╴                                  ━━━━
+    error: cannot find cast from type `int4` to type `text`
+       ╭▸ 
+    11 │ alter extension citext add cast (int as text);
+       ╰╴                                ━━━━━━━━━━━━━
     error: cannot find extension `nope`
        ╭▸ 
     12 │ alter extension nope add table t;

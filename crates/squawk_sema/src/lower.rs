@@ -34378,7 +34378,15 @@ impl Lowerer {
             ast::CommentObject::ObjectCast(object) => {
                 let cast_sig = object.cast_sig()?;
                 let types = self.lower_cast_sig(&cast_sig, if_missing)?;
-                self.find_cast(types).map(Object::Cast)
+                let cast = self.find_cast(types);
+                if cast.is_none() && matches!(if_missing, IfMissing::Error) {
+                    let error = SemaError::UnresolvedCast {
+                        source: self.index.ty_name(types.source),
+                        target: self.index.ty_name(types.target),
+                    };
+                    self.push_error(cast_sig.syntax(), error);
+                }
+                cast.map(Object::Cast)
             }
             ast::CommentObject::ObjectCollation(object) => {
                 let path = object.collation_ref()?.path_ref()?;
