@@ -3,6 +3,116 @@ use insta::assert_snapshot;
 use super::check;
 
 #[test]
+fn trigger_relation_kinds() {
+    assert_snapshot!(check("
+create table t (a int);
+create view v as
+  select a from t;
+create table p (a int) partition by list (a);
+create table g (
+  a int,
+  b int generated always as (a + 1) stored
+);
+create function f() returns trigger
+  language plpgsql
+  as $$ begin return new; end $$;
+
+create trigger tr1
+  instead of insert
+  on t
+  for each row
+  execute function f();
+create trigger tr2
+  before insert
+  on v
+  for each row
+  execute function f();
+create trigger tr3
+  before insert
+  on g
+  for each row
+  when (new.b > 0)
+  execute function f();
+create trigger tr4
+  after insert
+  on p
+  referencing new table as nt
+  for each row
+  execute function f();
+create materialized view m as
+  select 1 as a;
+create trigger tr5
+  after insert
+  on m
+  for each statement
+  execute function f();
+create sequence s;
+create trigger tr6
+  after insert
+  on s
+  for each statement
+  execute function f();
+create trigger tr7
+  after truncate
+  on v
+  for each statement
+  execute function f();
+
+create trigger ok1
+  instead of insert
+  on v
+  for each row
+  execute function f();
+create trigger ok2
+  before insert
+  on v
+  for each statement
+  execute function f();
+create trigger ok3
+  after insert
+  on g
+  for each row
+  when (new.b > 0)
+  execute function f();
+create trigger ok4
+  after insert
+  on p
+  referencing new table as nt
+  for each statement
+  execute function f();
+"), @"
+    error: table `t` cannot have `instead of` triggers
+       ╭▸ 
+    16 │   on t
+       ╰╴  ━━━━
+    error: view `v` cannot have row-level `before` or `after` triggers
+       ╭▸ 
+    21 │   on v
+       │   ━━━━
+       │
+       ╰ help: use an `instead of` trigger or a statement-level trigger
+    error: partitioned table `p` cannot have row-level triggers with transition tables
+       ╭▸ 
+    32 │   on p
+       │   ━━━━
+       │
+       ╰ help: use `for each statement`
+    error: materialized view `m` cannot have triggers
+       ╭▸ 
+    40 │   on m
+       ╰╴  ━━━━
+    error: sequence `s` cannot have triggers
+       ╭▸ 
+    46 │   on s
+       ╰╴  ━━━━
+    error: view `v` cannot have `truncate` triggers
+       ╭▸ 
+    51 │   on v
+       ╰╴  ━━━━
+    ");
+}
+
+#[test]
 fn create_trigger() {
     assert_snapshot!(check("
 create table t (a int, b int);

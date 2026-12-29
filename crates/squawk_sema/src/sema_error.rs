@@ -441,6 +441,15 @@ pub(crate) enum NumericOverflow {
 }
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub(crate) enum TriggerRelationReason {
+    NoTriggers,
+    InsteadOf,
+    RowBeforeAfter,
+    Truncate,
+    RowTransitionTables,
+}
+
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub(crate) enum SelectRuleShape {
     Condition,
     MultipleActions,
@@ -1779,6 +1788,12 @@ pub(crate) enum SemaError {
     SequenceType,
     SequenceNameOption,
     NullRangeBound,
+    TriggerRelationKind {
+        table: Name,
+        kind: TableKind,
+        partitioned: bool,
+        reason: TriggerRelationReason,
+    },
     SelectRuleShape {
         shape: SelectRuleShape,
     },
@@ -4197,6 +4212,7 @@ impl SemaError {
             SemaError::SequenceType => DiagnosticKind::TypeMismatch,
             SemaError::SequenceNameOption => DiagnosticKind::InvalidArgument,
             SemaError::NullRangeBound => DiagnosticKind::InvalidArgument,
+            SemaError::TriggerRelationKind { .. } => DiagnosticKind::WrongRelationKind,
             SemaError::SelectRuleShape { .. } => DiagnosticKind::FeatureNotSupported,
             SemaError::SelectRuleColumnCount { .. } => DiagnosticKind::ColumnCountMismatch,
             SemaError::SelectRuleColumnType { .. } => DiagnosticKind::TypeMismatch,
@@ -4935,6 +4951,14 @@ impl SemaError {
             SemaError::NullRangeBound => {
                 Some("use `minvalue` or `maxvalue` for an unbounded range")
             }
+            SemaError::TriggerRelationKind {
+                reason: TriggerRelationReason::RowBeforeAfter,
+                ..
+            } => Some("use an `instead of` trigger or a statement-level trigger"),
+            SemaError::TriggerRelationKind {
+                reason: TriggerRelationReason::RowTransitionTables,
+                ..
+            } => Some("use `for each statement`"),
             SemaError::SelectRuleOnTable { .. } => Some("use a view instead"),
             SemaError::ViewNotWritable { .. } => {
                 Some("add an `instead of` trigger or an unconditional `do instead` rule")
@@ -8815,6 +8839,32 @@ impl fmt::Display for ErrorMessage<'_> {
                 f.write_str("`sequence name` is only allowed in identity column options")
             }
             SemaError::NullRangeBound => f.write_str("cannot specify `null` in a range bound"),
+            SemaError::TriggerRelationKind {
+                table,
+                kind,
+                partitioned,
+                reason,
+            } => write!(
+                f,
+                "{} `{}` cannot have {}",
+                if partitioned {
+                    "partitioned table"
+                } else {
+                    kind.label()
+                },
+                n(table),
+                match reason {
+                    TriggerRelationReason::NoTriggers => "triggers",
+                    TriggerRelationReason::InsteadOf => "`instead of` triggers",
+                    TriggerRelationReason::RowBeforeAfter => {
+                        "row-level `before` or `after` triggers"
+                    }
+                    TriggerRelationReason::Truncate => "`truncate` triggers",
+                    TriggerRelationReason::RowTransitionTables => {
+                        "row-level triggers with transition tables"
+                    }
+                }
+            ),
             SemaError::SelectRuleShape { shape } => f.write_str(match shape {
                 SelectRuleShape::Condition => "`on select` rules cannot have a `where` condition",
                 SelectRuleShape::MultipleActions => {

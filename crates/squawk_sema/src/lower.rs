@@ -111,9 +111,9 @@ use crate::{
         SharedObjectType, Similar, SimilarColumn, SimilarType, SpecialRoleContext,
         SystemColumnUsage, TablePersistence, ToastedStorage, TransactionBlockStatement,
         TransactionModeAfterQuery, TransactionParameter, TransactionStatement, TransitionRelation,
-        TriggerDefinitionProblem, TriggerFunctionKind, TruncateCascade, TsvectorTriggerColumn,
-        TyName, TypeDependentFailure, TypeDependentName, TypeModifierPart, TypeUserName,
-        TypedTableChange, UnchangeableRelation, UniqueKind, UnsuitableIndexReason,
+        TriggerDefinitionProblem, TriggerFunctionKind, TriggerRelationReason, TruncateCascade,
+        TsvectorTriggerColumn, TyName, TypeDependentFailure, TypeDependentName, TypeModifierPart,
+        TypeUserName, TypedTableChange, UnchangeableRelation, UniqueKind, UnsuitableIndexReason,
         UnsupportedRuleKind, UserMappingState, ViewColumnRename, ViewKind, ViewNotUpdatable,
         WindowClause, WriteStatement,
     },
@@ -32032,6 +32032,7 @@ impl Lowerer {
             if let SourceKind::Table(id) = kind {
                 table = Some(id);
                 self.report_system_catalog(id, on_relation.syntax());
+                self.check_trigger_relation(create_trigger, id, &on_relation);
             }
             for name in ["old", "new"] {
                 let name = self.intern(name);
@@ -32125,6 +32126,53 @@ impl Lowerer {
             );
         }
         self.depend_on_refs(refs, self.index.triggers.range_from(start), Object::Trigger);
+    }
+
+    fn check_trigger_relation(
+        &mut self,
+        create_trigger: &ast::CreateTrigger,
+        table: TableId,
+        on_relation: &ast::OnRelation,
+    ) {
+        let kind = self.index.tables[table].kind;
+        let row = matches!(
+            create_trigger.trigger_level(),
+            Some(ast::TriggerLevel::ForEachRow(_))
+        );
+        let instead_of = matches!(
+            create_trigger.timing(),
+            Some(ast::Timing::TimingInsteadOf(_))
+        );
+        let truncate = create_trigger
+            .trigger_event_list()
+            .into_iter()
+            .flat_map(|list| list.trigger_events())
+            .any(|event| matches!(event, ast::TriggerEvent::TriggerEventTruncate(_)));
+        let reason = match kind {
+            TableKind::MaterializedView | TableKind::Sequence | TableKind::PropertyGraph => {
+                TriggerRelationReason::NoTriggers
+            }
+            TableKind::Table | TableKind::ForeignTable if instead_of => {
+                TriggerRelationReason::InsteadOf
+            }
+            TableKind::Table
+                if row
+                    && create_trigger.referencing().is_some()
+                    && self.index.tables[table].partitioned =>
+            {
+                TriggerRelationReason::RowTransitionTables
+            }
+            TableKind::View if truncate => TriggerRelationReason::Truncate,
+            TableKind::View if row && !instead_of => TriggerRelationReason::RowBeforeAfter,
+            TableKind::Table | TableKind::ForeignTable | TableKind::View => return,
+        };
+        let error = SemaError::TriggerRelationKind {
+            table: self.index.tables[table].name,
+            kind,
+            partitioned: self.index.tables[table].partitioned,
+            reason,
+        };
+        self.push_error(on_relation.syntax(), error);
     }
 
     fn alloc_trigger(
