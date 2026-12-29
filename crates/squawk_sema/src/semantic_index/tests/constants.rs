@@ -3,6 +3,17 @@ use insta::assert_snapshot;
 use super::check;
 
 #[test]
+fn short_circuited_constants() {
+    assert_snapshot!(check("
+select case when false then 1 / 0 else 1 end;
+select coalesce(1, 1 / 0);
+select coalesce(1, div(1, 0));
+select false and 1 / 0 > 0;
+select true or 1 / 0 > 0;
+"), @"no diagnostics");
+}
+
+#[test]
 fn mod_by_zero() {
     assert_snapshot!(check("
 select mod(1, 0);

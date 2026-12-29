@@ -203,6 +203,7 @@ impl Lowerer {
             json_paths: vec![],
             from_subqueries: vec![],
             expr_context: ExprContext::Unrestricted,
+            evaluation: Evaluation::Always,
             calls: Calls::default(),
             array_cast: ArrayCast::None,
             foreign_keys: vec![],
@@ -697,6 +698,7 @@ pub(crate) struct Lowerer {
     json_paths: Vec<JsonPathId>,
     from_subqueries: Vec<FromSubquery>,
     expr_context: ExprContext,
+    evaluation: Evaluation,
     calls: Calls,
     array_cast: ArrayCast,
     foreign_keys: Vec<ForeignKey>,
@@ -940,6 +942,12 @@ struct LocalColumnClauses {
     generated: SmallVec<[Name; 4]>,
     identity: SmallVec<[Name; 4]>,
     no_inherit_not_null: SmallVec<[Name; 4]>,
+}
+
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+enum Evaluation {
+    Always,
+    Conditional,
 }
 
 struct ParentColumnAttrs {
@@ -16198,7 +16206,7 @@ impl Lowerer {
             args,
             named: named_args,
         } = self.with_expr_context(ExprContext::CallArgument, |this| {
-            this.lower_call_args(call.arg_list())
+            this.lower_call_args(call.arg_list(), None)
         });
         let procedure = call
             .procedure_name_ref()
@@ -29518,8 +29526,9 @@ impl Lowerer {
         name_ref: &ast::NameRef,
     ) -> FunctionSource {
         let calls = self.calls.checkpoint();
-        let CallArgs { args, .. } =
-            self.with_from_function(|this| this.lower_call_args(call.arg_list()));
+        let CallArgs { args, .. } = self.with_from_function(|this| {
+            this.lower_call_args(call.arg_list(), call.function_like_keyword())
+        });
         self.check_from_set_returning(calls, None);
         let name = self.intern(BuiltinFn::Unnest.name());
         let mut resolutions: SmallVec<[Resolution; 4]> = smallvec![];
@@ -37421,6 +37430,9 @@ impl Lowerer {
     }
 
     fn check_constant_binary(&mut self, bin: &ast::BinExpr, function: FunctionId) {
+        if self.evaluation == Evaluation::Conditional {
+            return;
+        }
         if matches!(
             self.builtin_function_name(function),
             Some("float4div" | "float8div" | "float48div" | "float84div")
@@ -43396,6 +43408,10 @@ impl Lowerer {
                     }
                 }
                 let operand_calls = self.calls.checkpoint();
+                let evaluation = self.evaluation;
+                if let Some(ast::BinOp::And(_) | ast::BinOp::Or(_)) = op {
+                    self.evaluation = Evaluation::Conditional;
+                }
                 let lhs_ty = lhs.as_ref().and_then(|lhs| self.lower_expr(lhs));
                 let left = expr_arg_type(lhs.as_ref(), lhs_ty);
                 let bool_test = op
@@ -43407,6 +43423,7 @@ impl Lowerer {
                     Some(rhs) => self.lower_bin_rhs(op.as_ref(), lhs.as_ref(), rhs, left),
                     None => ArgType::Untyped,
                 };
+                self.evaluation = evaluation;
                 let rhs_ty = match right {
                     ArgType::Known(ty) => Some(ty),
                     ArgType::UnknownLiteral | ArgType::Untyped => None,
@@ -43651,115 +43668,7 @@ impl Lowerer {
                 return ty;
             }
             ast::Expr::CaseExpr(case) => {
-                let calls = self.calls.checkpoint();
-                self.lower_case_keywords(case);
-                let operand = case.expr();
-                let operand_ty = match &operand {
-                    Some(operand) => {
-                        let ty = self.lower_expr(operand);
-                        if is_unknown_expr(operand) {
-                            self.builtin_ty(BuiltinTy::Text)
-                        } else {
-                            ty
-                        }
-                    }
-                    None => None,
-                };
-                let mut results: SmallVec<[CaseResult; 4]> = smallvec![];
-                for when in case
-                    .when_clause_list()
-                    .into_iter()
-                    .flat_map(|list| list.when_clauses())
-                {
-                    if let Some(condition) = when.condition() {
-                        if operand.is_some() {
-                            let ty = self.lower_expr(&condition);
-                            if let Some(operand_ty) = operand_ty {
-                                let declared = self.case_operand_equality(
-                                    operand_ty,
-                                    expr_arg_type(Some(&condition), ty),
-                                );
-                                if let Some(target) = self.comparison_literal_ty(
-                                    declared.map(|declared| declared.right),
-                                    declared.map(|declared| declared.left),
-                                    operand_ty,
-                                ) {
-                                    self.lower_literal_comparison(target, &condition);
-                                }
-                                if let Some(ty) = ty
-                                    && !is_unknown_expr(&condition)
-                                {
-                                    self.check_case_operand_comparison(operand_ty, ty, &condition);
-                                }
-                            }
-                        } else {
-                            self.lower_condition(ConditionKind::CaseWhen, &condition);
-                        }
-                    }
-                    if let Some(then) = when.then() {
-                        let ty = self.lower_expr(&then);
-                        results.push(CaseResult {
-                            ty: expr_arg_type(Some(&then), ty),
-                            expr: then,
-                        });
-                    }
-                }
-                let else_expr = case.else_clause().and_then(|clause| clause.expr());
-                let else_result = match &else_expr {
-                    Some(expr) => {
-                        let ty = self.lower_expr(expr);
-                        expr_arg_type(Some(expr), ty)
-                    }
-                    None => ArgType::UnknownLiteral,
-                };
-                let mut common = CommonType::empty();
-                let else_range = else_expr
-                    .as_ref()
-                    .map(|expr| self.node_range(expr.syntax()));
-                common.push(&self.types(), else_result, else_range);
-                let mut only_else = matches!(else_result, ArgType::Known(_));
-                for CaseResult {
-                    ty: result,
-                    expr: then,
-                } in results
-                {
-                    let range = self.node_range(then.syntax());
-                    if let Some(TypeMismatch { left, right }) =
-                        common.push(&self.types(), result, Some(range))
-                    {
-                        match &else_expr {
-                            Some(else_expr) if only_else => self.push_common_type_mismatch(
-                                MismatchSource::Case,
-                                TypeMismatch {
-                                    left: right,
-                                    right: left,
-                                },
-                                else_expr.syntax(),
-                            ),
-                            Some(_) | None => self.push_common_type_mismatch(
-                                MismatchSource::Case,
-                                TypeMismatch { left, right },
-                                then.syntax(),
-                            ),
-                        }
-                    }
-                    only_else &= !matches!(result, ArgType::Known(_));
-                }
-                self.verify_common_type(&common, MismatchSource::Case);
-                self.check_contained_set_returning(calls, SetReturningConstruct::Case);
-                let ty = common.resolve(&self.types());
-                if let Some(ty) = ty {
-                    for expr in case
-                        .when_clause_list()
-                        .into_iter()
-                        .flat_map(|list| list.when_clauses())
-                        .filter_map(|when| when.then())
-                        .chain(case.else_clause().and_then(|clause| clause.expr()))
-                    {
-                        self.check_unknown_literal_as(&expr, ty);
-                    }
-                }
-                return ty;
+                return self.with_conditional(|this| this.lower_case_expr(case));
             }
             ast::Expr::CastExpr(cast) => {
                 if cast.kind() == Some(ast::CastKind::Treat) {
@@ -45814,7 +45723,7 @@ impl Lowerer {
         let CallArgs {
             mut args,
             named: named_args,
-        } = self.lower_call_args(call.arg_list());
+        } = self.lower_call_args(call.arg_list(), call.function_like_keyword());
         if let CallProjection::RowSource(source) = projection
             && let [arg] = args.as_mut_slice()
             && arg.ty == ArgType::Untyped
@@ -46200,6 +46109,9 @@ impl Lowerer {
     }
 
     fn check_constant_call(&mut self, function: FunctionId, call: &ast::CallExpr) {
+        if self.evaluation == Evaluation::Conditional {
+            return;
+        }
         if !matches!(self.builtin_function_name(function), Some("div" | "mod")) {
             return;
         }
@@ -46910,6 +46822,123 @@ impl Lowerer {
             .unwrap_or(ExprContext::Unrestricted)
     }
 
+    fn lower_case_expr(&mut self, case: &ast::CaseExpr) -> Option<Ty> {
+        let calls = self.calls.checkpoint();
+        self.lower_case_keywords(case);
+        let operand = case.expr();
+        let operand_ty = match &operand {
+            Some(operand) => {
+                let ty = self.lower_expr(operand);
+                if is_unknown_expr(operand) {
+                    self.builtin_ty(BuiltinTy::Text)
+                } else {
+                    ty
+                }
+            }
+            None => None,
+        };
+        let mut results: SmallVec<[CaseResult; 4]> = smallvec![];
+        for when in case
+            .when_clause_list()
+            .into_iter()
+            .flat_map(|list| list.when_clauses())
+        {
+            if let Some(condition) = when.condition() {
+                if operand.is_some() {
+                    let ty = self.lower_expr(&condition);
+                    if let Some(operand_ty) = operand_ty {
+                        let declared = self
+                            .case_operand_equality(operand_ty, expr_arg_type(Some(&condition), ty));
+                        if let Some(target) = self.comparison_literal_ty(
+                            declared.map(|declared| declared.right),
+                            declared.map(|declared| declared.left),
+                            operand_ty,
+                        ) {
+                            self.lower_literal_comparison(target, &condition);
+                        }
+                        if let Some(ty) = ty
+                            && !is_unknown_expr(&condition)
+                        {
+                            self.check_case_operand_comparison(operand_ty, ty, &condition);
+                        }
+                    }
+                } else {
+                    self.lower_condition(ConditionKind::CaseWhen, &condition);
+                }
+            }
+            if let Some(then) = when.then() {
+                let ty = self.lower_expr(&then);
+                results.push(CaseResult {
+                    ty: expr_arg_type(Some(&then), ty),
+                    expr: then,
+                });
+            }
+        }
+        let else_expr = case.else_clause().and_then(|clause| clause.expr());
+        let else_result = match &else_expr {
+            Some(expr) => {
+                let ty = self.lower_expr(expr);
+                expr_arg_type(Some(expr), ty)
+            }
+            None => ArgType::UnknownLiteral,
+        };
+        let mut common = CommonType::empty();
+        let else_range = else_expr
+            .as_ref()
+            .map(|expr| self.node_range(expr.syntax()));
+        common.push(&self.types(), else_result, else_range);
+        let mut only_else = matches!(else_result, ArgType::Known(_));
+        for CaseResult {
+            ty: result,
+            expr: then,
+        } in results
+        {
+            let range = self.node_range(then.syntax());
+            if let Some(TypeMismatch { left, right }) =
+                common.push(&self.types(), result, Some(range))
+            {
+                match &else_expr {
+                    Some(else_expr) if only_else => self.push_common_type_mismatch(
+                        MismatchSource::Case,
+                        TypeMismatch {
+                            left: right,
+                            right: left,
+                        },
+                        else_expr.syntax(),
+                    ),
+                    Some(_) | None => self.push_common_type_mismatch(
+                        MismatchSource::Case,
+                        TypeMismatch { left, right },
+                        then.syntax(),
+                    ),
+                }
+            }
+            only_else &= !matches!(result, ArgType::Known(_));
+        }
+        self.verify_common_type(&common, MismatchSource::Case);
+        self.check_contained_set_returning(calls, SetReturningConstruct::Case);
+        let ty = common.resolve(&self.types());
+        if let Some(ty) = ty {
+            for expr in case
+                .when_clause_list()
+                .into_iter()
+                .flat_map(|list| list.when_clauses())
+                .filter_map(|when| when.then())
+                .chain(case.else_clause().and_then(|clause| clause.expr()))
+            {
+                self.check_unknown_literal_as(&expr, ty);
+            }
+        }
+        ty
+    }
+
+    fn with_conditional<T>(&mut self, f: impl FnOnce(&mut Self) -> T) -> T {
+        let prev = std::mem::replace(&mut self.evaluation, Evaluation::Conditional);
+        let result = f(self);
+        self.evaluation = prev;
+        result
+    }
+
     fn with_expr_context<T>(&mut self, context: ExprContext, f: impl FnOnce(&mut Self) -> T) -> T {
         let prev = std::mem::replace(&mut self.expr_context, context);
         let result = f(self);
@@ -46991,10 +47020,18 @@ impl Lowerer {
         );
     }
 
-    fn lower_call_args(&mut self, arg_list: Option<ast::ArgList>) -> CallArgs {
+    fn lower_call_args(
+        &mut self,
+        arg_list: Option<ast::ArgList>,
+        keyword: Option<ast::FunctionLikeKeyword>,
+    ) -> CallArgs {
         let mut args: SmallVec<[CallArg; 4]> = SmallVec::new();
         let mut named_args = vec![];
-        for arg in arg_list.into_iter().flat_map(|list| list.args()) {
+        for (index, arg) in arg_list
+            .into_iter()
+            .flat_map(|list| list.args())
+            .enumerate()
+        {
             let arg_expr = arg.func_arg_expr();
             let param_name_ref = match &arg_expr {
                 Some(ast::FuncArgExpr::NamedArg(named_arg)) => named_arg.name(),
@@ -47010,7 +47047,11 @@ impl Lowerer {
             });
             let ty = match arg_expr.as_ref() {
                 Some(arg_expr) => {
-                    let ty = self.lower_func_arg_expr(arg_expr);
+                    let ty = if keyword == Some(ast::FunctionLikeKeyword::Coalesce) && index > 0 {
+                        self.with_conditional(|this| this.lower_func_arg_expr(arg_expr))
+                    } else {
+                        self.lower_func_arg_expr(arg_expr)
+                    };
                     match ty {
                         _ if arg_expr.expr().is_some_and(|expr| is_unknown_expr(&expr)) => {
                             ArgType::UnknownLiteral
