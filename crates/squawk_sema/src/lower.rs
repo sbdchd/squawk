@@ -37388,6 +37388,9 @@ impl Lowerer {
                     | "int82div"
                     | "int84div"
                     | "int48div"
+                    | "int2mod"
+                    | "int4mod"
+                    | "int8mod"
             )
         ) {
             return;

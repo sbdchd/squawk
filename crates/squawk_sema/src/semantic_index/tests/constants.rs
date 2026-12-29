@@ -3,6 +3,31 @@ use insta::assert_snapshot;
 use super::check;
 
 #[test]
+fn integer_remainder_by_zero() {
+    assert_snapshot!(check("
+select 1 % 0;
+select 1::int2 % 0::int2;
+select 1::int8 % 0::int8;
+
+select 1 % 2;
+select null::int % 0;
+"), @"
+    error: division by zero
+      ╭▸ 
+    2 │ select 1 % 0;
+      ╰╴       ━━━━━
+    error: division by zero
+      ╭▸ 
+    3 │ select 1::int2 % 0::int2;
+      ╰╴       ━━━━━━━━━━━━━━━━━
+    error: division by zero
+      ╭▸ 
+    4 │ select 1::int8 % 0::int8;
+      ╰╴       ━━━━━━━━━━━━━━━━━
+    ");
+}
+
+#[test]
 fn numeric_remainder_by_zero() {
     assert_snapshot!(check("
 select 1::numeric % 0;
