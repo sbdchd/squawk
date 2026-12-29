@@ -46165,7 +46165,10 @@ impl Lowerer {
             }
             return;
         }
-        if !matches!(self.builtin_function_name(function), Some("div" | "mod")) {
+        if !matches!(
+            self.builtin_function_name(function),
+            Some("div" | "mod" | "gcd")
+        ) {
             return;
         }
         let Some(list) = call.arg_list() else {
@@ -46182,9 +46185,31 @@ impl Lowerer {
         {
             return;
         }
-        if let Some(ast::FuncArgExpr::Expr(lhs)) = lhs.func_arg_expr()
-            && let Some(ast::FuncArgExpr::Expr(rhs)) = rhs.func_arg_expr()
-            && self.constant_numeric_is_zero(&lhs).is_some()
+        let (Some(ast::FuncArgExpr::Expr(lhs)), Some(ast::FuncArgExpr::Expr(rhs))) =
+            (lhs.func_arg_expr(), rhs.func_arg_expr())
+        else {
+            return;
+        };
+        if self.builtin_function_name(function) == Some("gcd") {
+            if let Some(ret) = self.index.functions[function].ret
+                && let Some(left) = self.constant_integer_operand(&lhs)
+                && let Some(right) = self.constant_integer_operand(&rhs)
+            {
+                let mut left = left.unsigned_abs();
+                let mut right = right.unsigned_abs();
+                while right != 0 {
+                    (left, right) = (right, left % right);
+                }
+                let ty = match self.ty_builtin_name(ret) {
+                    Some("int4") if i32::try_from(left).is_err() => IntType::Int4,
+                    Some("int8") if i64::try_from(left).is_err() => IntType::Int8,
+                    Some(_) | None => return,
+                };
+                self.push_error(call.syntax(), SemaError::IntegerArithmeticOutOfRange { ty });
+            }
+            return;
+        }
+        if self.constant_numeric_is_zero(&lhs).is_some()
             && self.constant_numeric_is_zero(&rhs) == Some(true)
         {
             self.push_error(rhs.syntax(), SemaError::DivisionByZero);

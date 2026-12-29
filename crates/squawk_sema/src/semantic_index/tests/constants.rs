@@ -3,6 +3,38 @@ use insta::assert_snapshot;
 use super::check;
 
 #[test]
+fn integer_gcd_overflow() {
+    assert_snapshot!(check("
+select gcd(-2147483648, 0);
+select gcd(0, -2147483648);
+select gcd(-2147483648, -2147483648);
+select gcd(-9223372036854775808, 0);
+
+select gcd(-2147483648, 2);
+select gcd(0, 0);
+select gcd((-2147483648)::numeric, 0);
+select gcd(null::int, 0);
+"), @"
+    error: `int4` arithmetic result is out of range
+      ╭▸ 
+    2 │ select gcd(-2147483648, 0);
+      ╰╴       ━━━━━━━━━━━━━━━━━━━
+    error: `int4` arithmetic result is out of range
+      ╭▸ 
+    3 │ select gcd(0, -2147483648);
+      ╰╴       ━━━━━━━━━━━━━━━━━━━
+    error: `int4` arithmetic result is out of range
+      ╭▸ 
+    4 │ select gcd(-2147483648, -2147483648);
+      ╰╴       ━━━━━━━━━━━━━━━━━━━━━━━━━━━━━
+    error: `int8` arithmetic result is out of range
+      ╭▸ 
+    5 │ select gcd(-9223372036854775808, 0);
+      ╰╴       ━━━━━━━━━━━━━━━━━━━━━━━━━━━━
+    ");
+}
+
+#[test]
 fn integer_abs_overflow() {
     assert_snapshot!(check("
 select abs(-2147483648);
