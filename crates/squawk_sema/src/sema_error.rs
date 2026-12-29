@@ -1044,7 +1044,9 @@ pub(crate) enum SemaError {
     InvalidByteaEscape,
     InvalidJsonValue {
         ty: JsonType,
-        escape: Option<Name>,
+    },
+    InvalidJsonSurrogate {
+        escape: Name,
     },
     UnsupportedJsonEscape,
     InvalidLiteralSyntax {
@@ -1642,6 +1644,9 @@ pub(crate) enum SemaError {
     JsonQuotesWithWrapper,
     MultipleOrdinalityColumns,
     NullJsonObjectKey,
+    DuplicateJsonKey {
+        key: Name,
+    },
     UnknownOption {
         name: Name,
     },
@@ -3376,6 +3381,7 @@ impl SemaError {
             | SemaError::OddHexDigits
             | SemaError::InvalidByteaEscape
             | SemaError::InvalidJsonValue { .. }
+            | SemaError::InvalidJsonSurrogate { .. }
             | SemaError::UnsupportedJsonEscape
             | SemaError::InvalidLiteralSyntax { .. }
             | SemaError::RangeBoundsOutOfOrder => DiagnosticKind::InvalidLiteral,
@@ -3583,6 +3589,7 @@ impl SemaError {
             SemaError::JsonQuotesWithWrapper => DiagnosticKind::InvalidArgument,
             SemaError::MultipleOrdinalityColumns => DiagnosticKind::InvalidArgument,
             SemaError::NullJsonObjectKey => DiagnosticKind::InvalidArgument,
+            SemaError::DuplicateJsonKey { .. } => DiagnosticKind::InvalidArgument,
             SemaError::UnknownOption { .. } => DiagnosticKind::InvalidArgument,
             SemaError::ConflictingNullability { .. } => DiagnosticKind::ConflictingNullability,
         }
@@ -4463,6 +4470,9 @@ impl SemaError {
             }
             SemaError::OrdinalityColumnDefList { fix: None } => {
                 Some("put the column definition list inside `rows from`")
+            }
+            SemaError::DuplicateJsonKey { .. } => {
+                Some("remove the duplicate key or drop `with unique keys`")
             }
             SemaError::UnresolvedOperator {
                 lookup: LookupKind::Call,
@@ -6932,15 +6942,12 @@ impl fmt::Display for ErrorMessage<'_> {
                 f.write_str("hexadecimal `bytea` value has an odd number of digits")
             }
             SemaError::InvalidByteaEscape => f.write_str("invalid escape in `bytea` value"),
-            SemaError::InvalidJsonValue { ty, escape: None } => {
+            SemaError::InvalidJsonValue { ty } => {
                 write!(f, "invalid JSON syntax for type `{ty}`")
             }
-            SemaError::InvalidJsonValue {
-                ty,
-                escape: Some(escape),
-            } => write!(
+            SemaError::InvalidJsonSurrogate { escape } => write!(
                 f,
-                "invalid Unicode surrogate `{}` for type `{ty}`",
+                "invalid Unicode surrogate `{}` for type `jsonb`",
                 n(escape)
             ),
             SemaError::UnsupportedJsonEscape => {
@@ -7711,6 +7718,9 @@ impl fmt::Display for ErrorMessage<'_> {
                 f.write_str("only one `for ordinality` column is allowed")
             }
             SemaError::NullJsonObjectKey => f.write_str("`null` is not allowed as an object key"),
+            SemaError::DuplicateJsonKey { key } => {
+                write!(f, "duplicate json object key `{}`", n(key))
+            }
             SemaError::UnknownOption { name } => write!(f, "unknown option `{}`", n(name)),
             SemaError::ConflictingNullability { column, table } => write!(
                 f,

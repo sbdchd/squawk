@@ -1,6 +1,7 @@
 use std::fmt::Write;
 
 use annotate_snippets::{AnnotationKind, Level, Renderer, Snippet, renderer::DecorStyle};
+use text_size::TextRange;
 
 use crate::input_error::InputError;
 use crate::parser::Event;
@@ -55,4 +56,15 @@ pub(crate) fn render(
         out.push('\n');
     }
     out
+}
+
+pub(crate) fn render_range(text: &str, range: TextRange, message: &str) -> String {
+    let group = Level::ERROR.primary_title(message).element(
+        Snippet::source(text)
+            .fold(true)
+            .annotation(AnnotationKind::Primary.span(range.into())),
+    );
+    Renderer::plain()
+        .decor_style(DecorStyle::Unicode)
+        .render(&[group])
 }

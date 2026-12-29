@@ -17777,13 +17777,16 @@ impl Lowerer {
     fn json_text_error(&mut self, ty: JsonType, text: &str) -> Option<LiteralError> {
         let error = match json::check_json(text, ty) {
             Ok(()) => return None,
-            Err(JsonInputError::InvalidSyntax { range }) => {
-                let escape = range.map(|range| self.intern(&text[range]));
-                LiteralError {
-                    range,
-                    error: SemaError::InvalidJsonValue { ty, escape },
-                }
-            }
+            Err(JsonInputError::InvalidSyntax { range }) => LiteralError {
+                range,
+                error: SemaError::InvalidJsonValue { ty },
+            },
+            Err(JsonInputError::InvalidSurrogate { range }) => LiteralError::at(
+                range,
+                SemaError::InvalidJsonSurrogate {
+                    escape: self.intern(&text[range]),
+                },
+            ),
             Err(JsonInputError::UnsupportedEscape { range }) => {
                 LiteralError::at(range, SemaError::UnsupportedJsonEscape)
             }
@@ -38593,6 +38596,23 @@ impl Lowerer {
             return Some(LoweredCall::typed(self.builtin_ty(BuiltinTy::Bool)));
         }
         if let Some(json_fn) = call.json_fn() {
+            if let Some(ast::JsonKeysUniqueClause::JsonWithUniqueKeys(_)) =
+                json_fn.json_keys_unique_clause()
+                && let Some(ast::Expr::Literal(literal)) = json_fn.expr()
+                && let Some(value) = literal.decoded_value()
+                && let Some(duplicate) = squawk_literal::json::duplicate_key(value.text())
+            {
+                let error = SemaError::DuplicateJsonKey {
+                    key: self.intern(&duplicate.key),
+                };
+                match duplicate.range {
+                    Some(range) => self.push_error_at(
+                        InIrFile::new(self.file_id, value.source_range(range)),
+                        error,
+                    ),
+                    None => self.push_error(literal.syntax(), error),
+                }
+            }
             self.lower_exprs(json_fn.expr());
             return Some(LoweredCall::typed(self.builtin_ty(BuiltinTy::Json)));
         }
@@ -38617,7 +38637,23 @@ impl Lowerer {
                 ));
             }
             let mut has_jsonb = false;
+            let unique = matches!(
+                json_object.json_keys_unique_clause(),
+                Some(ast::JsonKeysUniqueClause::JsonWithUniqueKeys(_))
+            );
+            let mut keys: SmallVec<[String; 4]> = smallvec![];
             for key_value in json_object.json_key_values() {
+                if unique
+                    && let Some(ast::Expr::Literal(literal)) = key_value.expr()
+                    && let Some(key) = literal.string_value()
+                {
+                    if keys.contains(&key) {
+                        let key = self.intern(&key);
+                        self.push_error(literal.syntax(), SemaError::DuplicateJsonKey { key });
+                    } else {
+                        keys.push(key);
+                    }
+                }
                 has_jsonb |= self.lower_json_key_value(&key_value);
             }
             let ty = self

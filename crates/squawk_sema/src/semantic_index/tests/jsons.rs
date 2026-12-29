@@ -10,7 +10,7 @@ select '{"a": 1,}'::json, ''::jsonb, '[1 2]'::json, '{"a": tru}'::jsonb;
     error: invalid JSON syntax for type `json`
       ╭▸ 
     2 │ select '{"a": 1,}'::json, ''::jsonb, '[1 2]'::json, '{"a": tru}'::jsonb;
-      ╰╴       ━━━━━━━━━━━
+      ╰╴                ━
     error: invalid JSON syntax for type `jsonb`
       ╭▸ 
     2 │ select '{"a": 1,}'::json, ''::jsonb, '[1 2]'::json, '{"a": tru}'::jsonb;
@@ -18,11 +18,11 @@ select '{"a": 1,}'::json, ''::jsonb, '[1 2]'::json, '{"a": tru}'::jsonb;
     error: invalid JSON syntax for type `json`
       ╭▸ 
     2 │ select '{"a": 1,}'::json, ''::jsonb, '[1 2]'::json, '{"a": tru}'::jsonb;
-      ╰╴                                     ━━━━━━━
+      ╰╴                                         ━
     error: invalid JSON syntax for type `jsonb`
       ╭▸ 
     2 │ select '{"a": 1,}'::json, ''::jsonb, '[1 2]'::json, '{"a": tru}'::jsonb;
-      ╰╴                                                    ━━━━━━━━━━━━
+      ╰╴                                                              ━
     "#);
 }
 
@@ -100,7 +100,7 @@ where b = '[1,]' or b in ('{}', 'x');
     error: invalid JSON syntax for type `json`
       ╭▸ 
     7 │ insert into t values ('{', '["\u0000"]');
-      ╰╴                      ━━━
+      ╰╴                       ━
     error: unsupported Unicode escape `\u0000` for type `jsonb`
       ╭▸ 
     7 │ insert into t values ('{', '["\u0000"]');
@@ -108,11 +108,11 @@ where b = '[1,]' or b in ('{}', 'x');
     error: invalid JSON syntax for type `jsonb`
        ╭▸ 
     10 │ where b = '[1,]' or b in ('{}', 'x');
-       ╰╴          ━━━━━━
+       ╰╴              ━
     error: invalid JSON syntax for type `jsonb`
        ╭▸ 
     10 │ where b = '[1,]' or b in ('{}', 'x');
-       ╰╴                                ━━━
+       ╰╴                                 ━
     "#);
 }
 
@@ -646,4 +646,43 @@ select json_object('a' : null);
     2 │ select json_object(null : 2);
       ╰╴                   ━━━━
     ");
+}
+
+#[test]
+fn duplicate_json_keys_with_unique_keys() {
+    assert_snapshot!(check(r#"
+select json_object('a': 1, 'a': 2 with unique keys);
+select json('{"a":1,"a":2}' with unique keys);
+select json('{"b":{"a":1,"a":2}}' with unique keys);
+select json(E'{\"\x62\":1,\n\"b\":2}' with unique keys);
+
+select json_object('a': 1, 'a': 2);
+select json('{"a":1,"a":2}');
+select json('{"a":1,"b":{"a":2}}' with unique keys);
+"#), @r#"
+    error: duplicate json object key `a`
+      ╭▸ 
+    2 │ select json_object('a': 1, 'a': 2 with unique keys);
+      │                            ━━━
+      │
+      ╰ help: remove the duplicate key or drop `with unique keys`
+    error: duplicate json object key `a`
+      ╭▸ 
+    3 │ select json('{"a":1,"a":2}' with unique keys);
+      │                     ━━━
+      │
+      ╰ help: remove the duplicate key or drop `with unique keys`
+    error: duplicate json object key `a`
+      ╭▸ 
+    4 │ select json('{"b":{"a":1,"a":2}}' with unique keys);
+      │                          ━━━
+      │
+      ╰ help: remove the duplicate key or drop `with unique keys`
+    error: duplicate json object key `b`
+      ╭▸ 
+    5 │ select json(E'{\"\x62\":1,\n\"b\":2}' with unique keys);
+      │                             ━━━━━
+      │
+      ╰ help: remove the duplicate key or drop `with unique keys`
+    "#);
 }
