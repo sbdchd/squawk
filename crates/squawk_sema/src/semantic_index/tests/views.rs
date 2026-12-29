@@ -3,6 +3,101 @@ use insta::assert_snapshot;
 use super::check;
 
 #[test]
+fn generated_column_write_through_view_and_merge() {
+    assert_snapshot!(check("
+create table t (
+  a int,
+  b int generated always as (a + 1) stored
+);
+create view v as
+  select * from t;
+
+merge into t
+using (select 1 x) s on false
+when not matched then
+  insert values (1, 2);
+insert into v values (1, 2);
+update v set b = 2;
+insert into t values (1, 2);
+
+create view v2 as
+  select t.* from t;
+insert into v2 (a, b) values (1, 2);
+create view v3 as
+  select b as c, a from v;
+update v3 set c = 1;
+update v3 set a = 1;
+"), @"
+    error: column `b` can only be set to `default`
+       ╭▸ 
+    12 │   insert values (1, 2);
+       │                     ━
+       │
+       ╰ note: `b` is a generated column
+    help: use `default` to assign the generated value
+       ╭╴
+    12 -   insert values (1, 2);
+    12 +   insert values (1, default);
+       ╰╴
+    error: column `b` can only be set to `default`
+       ╭▸ 
+    13 │ insert into v values (1, 2);
+       │                          ━
+       │
+       ╰ note: `b` is a generated column
+    help: use `default` to assign the generated value
+       ╭╴
+    13 - insert into v values (1, 2);
+    13 + insert into v values (1, default);
+       ╰╴
+    error: column `b` can only be set to `default`
+       ╭▸ 
+    14 │ update v set b = 2;
+       │              ━
+       │
+       ╰ note: `b` is a generated column
+    help: use `default` to assign the generated value
+       ╭╴
+    14 - update v set b = 2;
+    14 + update v set b = default;
+       ╰╴
+    error: column `b` can only be set to `default`
+       ╭▸ 
+    15 │ insert into t values (1, 2);
+       │                          ━
+       │
+       ╰ note: `b` is a generated column
+    help: use `default` to assign the generated value
+       ╭╴
+    15 - insert into t values (1, 2);
+    15 + insert into t values (1, default);
+       ╰╴
+    error: column `b` can only be set to `default`
+       ╭▸ 
+    19 │ insert into v2 (a, b) values (1, 2);
+       │                    ━
+       │
+       ╰ note: `b` is a generated column
+    help: use `default` to assign the generated value
+       ╭╴
+    19 - insert into v2 (a, b) values (1, 2);
+    19 + insert into v2 (a, b) values (1, default);
+       ╰╴
+    error: column `c` can only be set to `default`
+       ╭▸ 
+    22 │ update v3 set c = 1;
+       │               ━
+       │
+       ╰ note: `c` is a generated column
+    help: use `default` to assign the generated value
+       ╭╴
+    22 - update v3 set c = 1;
+    22 + update v3 set c = default;
+       ╰╴
+    ");
+}
+
+#[test]
 fn non_updatable_view_writes() {
     assert_snapshot!(check("
 create table t (a int);

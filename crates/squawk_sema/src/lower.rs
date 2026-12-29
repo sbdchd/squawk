@@ -17357,7 +17357,7 @@ impl Lowerer {
                 ViewUpdate::Updatable(base) => {
                     self.non_updatable_views.remove(&table);
                     self.view_bases.insert(table, base);
-                    if let Some(columns) = self.view_base_column_names(&query_node) {
+                    if let Some(columns) = self.view_base_column_names(&query_node, base) {
                         self.view_base_columns.insert(table, columns);
                     }
                 }
@@ -17434,14 +17434,29 @@ impl Lowerer {
     fn view_base_column_names(
         &mut self,
         node: &ast::SelectVariant,
+        base: TableId,
     ) -> Option<SmallVec<[Option<Name>; 4]>> {
         let ast::SelectVariant::Select(select) = node else {
             return None;
         };
         let mut columns = SmallVec::new();
         for target in select.select_clause()?.target_list()?.targets() {
-            if target.star_token().is_some() {
-                return None;
+            let qualified_star = matches!(
+                target.expr(),
+                Some(ast::Expr::FieldExpr(field)) if field.star_token().is_some()
+            );
+            if target.star_token().is_some() || qualified_star {
+                let base_columns = self.index.tables[base].columns;
+                if !base_columns.complete {
+                    return None;
+                }
+                columns.extend(
+                    base_columns
+                        .range
+                        .iter()
+                        .map(|id| self.index.columns[id].name),
+                );
+                continue;
             }
             let name = target
                 .expr()?
@@ -24624,7 +24639,10 @@ impl Lowerer {
         query: QueryId,
         source: &ast::SelectVariant,
     ) {
-        if self.index.tables[table].kind != TableKind::Table {
+        if !matches!(
+            self.index.tables[table].kind,
+            TableKind::Table | TableKind::View
+        ) {
             return;
         }
         let overriding = insert.overriding_clause().is_some();
@@ -25556,11 +25574,19 @@ impl Lowerer {
         values: &InsertValues,
         node: Option<&SyntaxNode>,
     ) {
-        let identity = self.identity_kind_of(table, column) == Some(IdentityKind::Always);
+        let Some((table, base_column)) =
+            self.writable_base_column(table, column, RuleEvent::Insert)
+        else {
+            return;
+        };
+        let identity = self.identity_kind_of(table, base_column) == Some(IdentityKind::Always);
         let generated = !identity
             && self
                 .column_exprs
-                .get(ColumnKey { table, column })
+                .get(ColumnKey {
+                    table,
+                    column: base_column,
+                })
                 .is_some_and(|expression| {
                     matches!(expression.kind, ColumnExprKind::Generated { .. })
                 });
@@ -25592,6 +25618,37 @@ impl Lowerer {
         self.push_error(node.unwrap_or(&value), error);
     }
 
+    fn writable_base_column(
+        &self,
+        mut table: TableId,
+        mut column: Name,
+        event: RuleEvent,
+    ) -> Option<(TableId, Name)> {
+        for _ in 0..MAX_VIEW_DEPTH {
+            match self.index.tables[table].kind {
+                TableKind::View => {
+                    if self.view_redirects(table, event) {
+                        return None;
+                    }
+                    let base_columns = self.view_base_columns.get(&table)?;
+                    let position = self.index.tables[table]
+                        .columns
+                        .range
+                        .iter()
+                        .position(|id| self.index.columns[id].name == Some(column))?;
+                    column = (*base_columns.get(position)?)?;
+                    table = *self.view_bases.get(&table)?;
+                }
+                TableKind::Table
+                | TableKind::ForeignTable
+                | TableKind::MaterializedView
+                | TableKind::Sequence
+                | TableKind::PropertyGraph => return Some((table, column)),
+            }
+        }
+        None
+    }
+
     fn check_generated_column_update(
         &mut self,
         table: TableId,
@@ -25602,10 +25659,18 @@ impl Lowerer {
             return;
         };
         let column = self.intern(&name.text());
-        let identity = self.identity_kind_of(table, column) == Some(IdentityKind::Always);
+        let Some((table, base_column)) =
+            self.writable_base_column(table, column, RuleEvent::Update)
+        else {
+            return;
+        };
+        let identity = self.identity_kind_of(table, base_column) == Some(IdentityKind::Always);
         let generated = self
             .column_exprs
-            .get(ColumnKey { table, column })
+            .get(ColumnKey {
+                table,
+                column: base_column,
+            })
             .is_some_and(|expression| matches!(expression.kind, ColumnExprKind::Generated { .. }));
         if identity || generated {
             self.push_error(
@@ -49172,6 +49237,8 @@ fn partition_bound_mismatch(
         strategy: scheme.strategy,
     })
 }
+
+const MAX_VIEW_DEPTH: usize = 64;
 
 fn is_stored_generated(column: &ast::Column) -> bool {
     column.clauses().any(|clause| {
