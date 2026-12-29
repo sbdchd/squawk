@@ -33810,6 +33810,17 @@ impl Lowerer {
         table: TableId,
         partition: TableId,
     ) -> bool {
+        if self
+            .inheritances
+            .partition_parent(partition, |parent| self.is_live_child(parent))
+            .is_some()
+        {
+            let error = SemaError::AlreadyPartition {
+                partition: self.index.tables[partition].name,
+            };
+            self.push_error(node, error);
+            return true;
+        }
         let temp_partition = self.is_temp_table(partition);
         if temp_partition != self.is_temp_table(table) {
             let error = SemaError::PartitionPersistenceMismatch {

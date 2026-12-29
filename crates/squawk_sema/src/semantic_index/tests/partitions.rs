@@ -3,6 +3,28 @@ use insta::assert_snapshot;
 use super::check;
 
 #[test]
+fn attach_existing_partition() {
+    assert_snapshot!(check("
+create table p (a int) partition by list (a);
+create table p1
+  partition of p
+  for values in (1);
+create table q (a int) partition by list (a);
+alter table q attach partition p1 for values in (2);
+
+alter table p detach partition p1;
+alter table q attach partition p1 for values in (2);
+"), @"
+    error: table `p1` is already a partition
+      ╭▸ 
+    7 │ alter table q attach partition p1 for values in (2);
+      │                                ━━
+      │
+      ╰ help: detach it from its current parent first
+    ");
+}
+
+#[test]
 fn partition_persistence_mismatch() {
     assert_snapshot!(check("
 create table p (a int) partition by list (a);

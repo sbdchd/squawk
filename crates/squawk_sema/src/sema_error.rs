@@ -1750,6 +1750,9 @@ pub(crate) enum SemaError {
     SequenceType,
     SequenceNameOption,
     NullRangeBound,
+    AlreadyPartition {
+        partition: Name,
+    },
     PartitionPersistenceMismatch {
         partition: Name,
         parent: Name,
@@ -4097,6 +4100,7 @@ impl SemaError {
             SemaError::SequenceType => DiagnosticKind::TypeMismatch,
             SemaError::SequenceNameOption => DiagnosticKind::InvalidArgument,
             SemaError::NullRangeBound => DiagnosticKind::InvalidArgument,
+            SemaError::AlreadyPartition { .. } => DiagnosticKind::InvalidTableDefinition,
             SemaError::PartitionPersistenceMismatch { .. } => {
                 DiagnosticKind::InvalidTableDefinition
             }
@@ -4815,6 +4819,7 @@ impl SemaError {
             SemaError::NullRangeBound => {
                 Some("use `minvalue` or `maxvalue` for an unbounded range")
             }
+            SemaError::AlreadyPartition { .. } => Some("detach it from its current parent first"),
             SemaError::ListPartitionMultipleColumns => {
                 Some("use `range` or `hash` partitioning for multiple columns")
             }
@@ -8674,6 +8679,9 @@ impl fmt::Display for ErrorMessage<'_> {
                 f.write_str("`sequence name` is only allowed in identity column options")
             }
             SemaError::NullRangeBound => f.write_str("cannot specify `null` in a range bound"),
+            SemaError::AlreadyPartition { partition } => {
+                write!(f, "table `{}` is already a partition", n(partition))
+            }
             SemaError::HashRemainderTooLarge { modulus, remainder } => write!(
                 f,
                 "hash partition remainder {remainder} must be less than its modulus {modulus}"
