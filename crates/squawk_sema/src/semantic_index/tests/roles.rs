@@ -670,3 +670,20 @@ alter default privileges grant usage on schemas to public;
       ╰╴                         ━━━━━━━━━━━
     ");
 }
+
+#[test]
+fn role_grant_to_public() {
+    assert_snapshot!(check("
+create role r;
+create table t (a int);
+
+grant r to public;
+
+grant select on t to public;
+"), @"
+    error: cannot grant role membership to `public`
+      ╭▸ 
+    5 │ grant r to public;
+      ╰╴           ━━━━━━
+    ");
+}

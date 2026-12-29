@@ -30088,6 +30088,7 @@ impl Lowerer {
         granted_by: Option<ast::GrantedByClause>,
     ) -> Option<TableId> {
         let mut granted_table = None;
+        let role_grant = on_clause.is_none();
         match on_clause.and_then(|clause| clause.privilege_objects()) {
             Some(objects) => {
                 let table = self.lower_privilege_objects(&objects);
@@ -30121,6 +30122,14 @@ impl Lowerer {
             }
         }
         for role_ref in grantees.into_iter().flat_map(|list| list.role_refs()) {
+            if role_grant
+                && let Some(ast::RoleRefValue::RoleNameRef(name_ref)) = role_ref.role_ref_value()
+                && !name_ref.is_quoted()
+                && name_ref.text() == "public"
+            {
+                self.push_error(role_ref.syntax(), SemaError::RoleGrantToPublic);
+                continue;
+            }
             self.lower_grantee_role_ref(&role_ref);
         }
         if let Some(role_ref) = granted_by.and_then(|clause| clause.role_ref()) {

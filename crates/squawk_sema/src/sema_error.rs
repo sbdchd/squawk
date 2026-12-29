@@ -1661,6 +1661,7 @@ pub(crate) enum SemaError {
         option: RoleOptionName,
     },
     InSchemaWithSchemas,
+    RoleGrantToPublic,
     UnknownOption {
         name: Name,
     },
@@ -3610,6 +3611,7 @@ impl SemaError {
             SemaError::ReservedRoleName { .. } => DiagnosticKind::InvalidArgument,
             SemaError::ConflictingRoleOption { .. } => DiagnosticKind::InvalidArgument,
             SemaError::InSchemaWithSchemas => DiagnosticKind::InvalidArgument,
+            SemaError::RoleGrantToPublic => DiagnosticKind::UnresolvedRole,
             SemaError::UnknownOption { .. } => DiagnosticKind::InvalidArgument,
             SemaError::ConflictingNullability { .. } => DiagnosticKind::ConflictingNullability,
         }
@@ -7776,6 +7778,7 @@ impl fmt::Display for ErrorMessage<'_> {
             SemaError::InSchemaWithSchemas => {
                 f.write_str("cannot use `in schema` with privileges on `schemas`")
             }
+            SemaError::RoleGrantToPublic => f.write_str("cannot grant role membership to `public`"),
             SemaError::UnknownOption { name } => write!(f, "unknown option `{}`", n(name)),
             SemaError::ConflictingNullability { column, table } => write!(
                 f,
