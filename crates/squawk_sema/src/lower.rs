@@ -139,6 +139,11 @@ enum OpSupport {
     Unknown,
 }
 
+struct ConstantArg {
+    expr: ast::Expr,
+    value: i64,
+}
+
 #[derive(Clone, Copy)]
 struct MissingSupport {
     ty: Ty,
@@ -46701,17 +46706,20 @@ impl Lowerer {
         let (Some(Some(value)), Some(Some(index))) = (exprs.next(), exprs.next()) else {
             return true;
         };
-        if matches!(
+        let replacement = if matches!(
             self.builtin_function_name(function),
             Some("set_byte" | "set_bit")
         ) {
             let Some(Some(byte)) = exprs.next() else {
                 return true;
             };
-            if self.constant_integer_operand(&byte).is_none() {
+            let Some(value) = self.constant_integer_operand(&byte) else {
                 return true;
-            }
-        }
+            };
+            Some(ConstantArg { expr: byte, value })
+        } else {
+            None
+        };
         let bit = matches!(
             self.builtin_function_name(function),
             Some("get_bit" | "set_bit")
@@ -46736,19 +46744,32 @@ impl Lowerer {
         if exprs.next().is_none()
             && let Some(length) = length
             && let Some(index_value) = self.constant_integer_operand(&index)
-            && usize::try_from(index_value)
+        {
+            let invalid = if usize::try_from(index_value)
                 .ok()
                 .is_none_or(|index| index >= length)
-        {
-            let error = SemaError::ConstantFunctionArgument {
-                function: self.index.functions[function].name,
-                problem: if bit {
+            {
+                let problem = if bit {
                     ConstantArgumentProblem::BitIndexOutOfRange
                 } else {
                     ConstantArgumentProblem::ByteIndexOutOfRange
-                },
+                };
+                Some((&index, problem))
+            } else if bit
+                && let Some(replacement) = &replacement
+                && !matches!(replacement.value, 0 | 1)
+            {
+                Some((&replacement.expr, ConstantArgumentProblem::InvalidBitValue))
+            } else {
+                None
             };
-            self.push_error(index.syntax(), error);
+            if let Some((expr, problem)) = invalid {
+                let error = SemaError::ConstantFunctionArgument {
+                    function: self.index.functions[function].name,
+                    problem,
+                };
+                self.push_error(expr.syntax(), error);
+            }
         }
         true
     }

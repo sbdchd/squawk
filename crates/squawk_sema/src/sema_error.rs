@@ -10524,6 +10524,7 @@ pub(crate) enum ConstantArgumentProblem {
     NegativeSubstringLength,
     BitIndexOutOfRange,
     ByteIndexOutOfRange,
+    InvalidBitValue,
 }
 
 impl fmt::Display for ConstantArgumentProblem {
@@ -10559,6 +10560,7 @@ impl fmt::Display for ConstantArgumentProblem {
             }
             ConstantArgumentProblem::BitIndexOutOfRange => "bit index is outside the value",
             ConstantArgumentProblem::ByteIndexOutOfRange => "byte index is outside the value",
+            ConstantArgumentProblem::InvalidBitValue => "bit value must be 0 or 1",
         })
     }
 }

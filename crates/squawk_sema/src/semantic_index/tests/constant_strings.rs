@@ -3,6 +3,34 @@ use insta::assert_snapshot;
 use super::check;
 
 #[test]
+fn set_bit_value() {
+    assert_snapshot!(check("
+select set_bit(b'1', 0, 2);
+select set_bit(b'1', 0, -1);
+select set_bit('x'::bytea, 0, 2);
+
+select set_bit(b'1', 0, 0);
+select set_bit(b'1', 0, 1);
+select set_byte('x'::bytea, 0, 2);
+select set_bit(null::varbit, 0, 2);
+select set_bit(b'1', null::int, 2);
+"), @"
+    error: invalid arguments to `set_bit`: bit value must be 0 or 1
+      ╭▸ 
+    2 │ select set_bit(b'1', 0, 2);
+      ╰╴                        ━
+    error: invalid arguments to `set_bit`: bit value must be 0 or 1
+      ╭▸ 
+    3 │ select set_bit(b'1', 0, -1);
+      ╰╴                        ━━
+    error: invalid arguments to `set_bit`: bit value must be 0 or 1
+      ╭▸ 
+    4 │ select set_bit('x'::bytea, 0, 2);
+      ╰╴                              ━
+    ");
+}
+
+#[test]
 fn get_bit_index() {
     assert_snapshot!(check("
 select get_bit(b'101', 5);
