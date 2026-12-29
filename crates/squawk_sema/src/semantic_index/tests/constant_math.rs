@@ -3,6 +3,32 @@ use insta::assert_snapshot;
 use super::check;
 
 #[test]
+fn width_bucket_nan_bounds() {
+    assert_snapshot!(check("
+select width_bucket(1.0::float8, 'nan'::float8, 2, 5);
+select width_bucket(1.0::float8, 0, 'NaN'::float8, 5);
+select width_bucket(1::numeric, 'NaN'::numeric, 2, 5);
+
+select width_bucket(1.0::float8, 0, 2, 5);
+select width_bucket(null::float8, 'NaN'::float8, 2, 5);
+select width_bucket(1.0::float8, 'NaN'::float8, 2, null::int);
+"), @"
+    error: invalid arguments to `width_bucket`: lower and upper bounds must not be NaN
+      ╭▸ 
+    2 │ select width_bucket(1.0::float8, 'nan'::float8, 2, 5);
+      ╰╴                                 ━━━━━━━━━━━━━
+    error: invalid arguments to `width_bucket`: lower and upper bounds must not be NaN
+      ╭▸ 
+    3 │ select width_bucket(1.0::float8, 0, 'NaN'::float8, 5);
+      ╰╴                                    ━━━━━━━━━━━━━
+    error: invalid arguments to `width_bucket`: lower and upper bounds must not be NaN
+      ╭▸ 
+    4 │ select width_bucket(1::numeric, 'NaN'::numeric, 2, 5);
+      ╰╴                                ━━━━━━━━━━━━━━
+    ");
+}
+
+#[test]
 fn width_bucket_nonpositive_count() {
     assert_snapshot!(check("
 select width_bucket(1, 1, 2, 0);

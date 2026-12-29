@@ -37417,7 +37417,16 @@ impl Lowerer {
                 "numeric"
                     if builtin_type_modifier("numeric", &ty_node) == TypeModifier::Unspecified =>
                 {
-                    return self.constant_float_operand(&cast.expr()?);
+                    let operand = cast.expr()?.unparen();
+                    if let Some(text) = operand
+                        .as_literal()
+                        .and_then(|literal| literal.string_value())
+                    {
+                        numeric::check_numeric(&text, None).ok()?;
+                        float::check_float(&text, FloatType::Float8).ok()?;
+                        return text.trim().parse().ok();
+                    }
+                    return self.constant_float_operand(&operand);
                 }
                 "float4" => FloatType::Float4,
                 "float8" => FloatType::Float8,
@@ -46349,6 +46358,21 @@ impl Lowerer {
                 problem: ConstantArgumentProblem::NonPositiveBucketCount,
             };
             self.push_error(count.syntax(), error);
+            return true;
+        }
+        let nan_bound = if self.constant_float_operand(&lower).is_some_and(f64::is_nan) {
+            Some(&lower)
+        } else if self.constant_float_operand(&upper).is_some_and(f64::is_nan) {
+            Some(&upper)
+        } else {
+            None
+        };
+        if let Some(bound) = nan_bound {
+            let error = SemaError::ConstantFunctionArgument {
+                function: self.index.functions[function].name,
+                problem: ConstantArgumentProblem::NanBounds,
+            };
+            self.push_error(bound.syntax(), error);
             return true;
         }
         let numeric = self.index.functions[function]

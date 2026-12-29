@@ -10505,6 +10505,7 @@ impl fmt::Display for PowerDomainProblem {
 pub(crate) enum ConstantArgumentProblem {
     NegativeSquareRoot,
     NonPositiveBucketCount,
+    NanBounds,
     EqualBounds,
     NegativeFactorial,
     BelowOne,
@@ -10523,6 +10524,7 @@ impl fmt::Display for ConstantArgumentProblem {
             ConstantArgumentProblem::NonPositiveBucketCount => {
                 "bucket count must be greater than zero"
             }
+            ConstantArgumentProblem::NanBounds => "lower and upper bounds must not be NaN",
             ConstantArgumentProblem::EqualBounds => "lower and upper bounds must be different",
             ConstantArgumentProblem::NegativeFactorial => {
                 "factorial requires a nonnegative integer"
