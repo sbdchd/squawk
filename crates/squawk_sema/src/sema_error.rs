@@ -1707,6 +1707,9 @@ pub(crate) enum SemaError {
         name: Name,
         expected: ExpectedConstraint,
     },
+    ConstraintNotDeferrable {
+        name: Name,
+    },
     UnknownOption {
         name: Name,
     },
@@ -3675,6 +3678,7 @@ impl SemaError {
             SemaError::CannotValidateConstraint { .. } => DiagnosticKind::WrongRelationKind,
             SemaError::ForeignKeyPersistence { .. } => DiagnosticKind::InvalidForeignKey,
             SemaError::AlterConstraintKind { .. } => DiagnosticKind::WrongRelationKind,
+            SemaError::ConstraintNotDeferrable { .. } => DiagnosticKind::WrongRelationKind,
             SemaError::UnknownOption { .. } => DiagnosticKind::InvalidArgument,
             SemaError::ConflictingNullability { .. } => DiagnosticKind::ConflictingNullability,
         }
@@ -7910,6 +7914,9 @@ impl fmt::Display for ErrorMessage<'_> {
             ),
             SemaError::AlterConstraintKind { name, expected } => {
                 write!(f, "constraint `{}` is not {expected}", n(name))
+            }
+            SemaError::ConstraintNotDeferrable { name } => {
+                write!(f, "constraint `{}` is not deferrable", n(name))
             }
             SemaError::UnknownOption { name } => write!(f, "unknown option `{}`", n(name)),
             SemaError::ConflictingNullability { column, table } => write!(

@@ -219,6 +219,7 @@ impl Lowerer {
             inheritances: InheritanceGraph::default(),
             column_exprs: ColumnExprs::default(),
             partition_keys: FxHashMap::default(),
+            deferrable_constraints: FxHashSet::default(),
             column_deps: vec![],
             stmt: StmtScratch::default(),
             schema_foreign_keys: None,
@@ -694,6 +695,7 @@ pub(crate) struct Lowerer {
     inheritances: InheritanceGraph,
     column_exprs: ColumnExprs,
     partition_keys: FxHashMap<TableId, PartitionKey>,
+    deferrable_constraints: FxHashSet<ConstraintId>,
     column_deps: Vec<ColumnDep>,
     stmt: StmtScratch,
     schema_foreign_keys: Option<Vec<SchemaForeignKey>>,
@@ -27234,6 +27236,15 @@ impl Lowerer {
                         )
                     {
                         self.check_alter_constraint_kind(constraint, &alter_constraint, &name_ref);
+                        for option in alter_constraint.constraint_options() {
+                            if let ast::ConstraintOption::DeferrableConstraintOption(_) = option {
+                                self.deferrable_constraints.insert(constraint);
+                            } else if let ast::ConstraintOption::NotDeferrableConstraintOption(_) =
+                                option
+                            {
+                                self.deferrable_constraints.remove(&constraint);
+                            }
+                        }
                         self.alter_constraint_triggers(constraint, &alter_constraint);
                     }
                     continue;
@@ -34134,6 +34145,12 @@ impl Lowerer {
             name,
             None,
         );
+        if foreign_key
+            .constraint_options()
+            .any(|option| option.is_deferrable())
+        {
+            self.deferrable_constraints.insert(constraint);
+        }
         if let Some(referenced) = referenced
             && let Some(table_name_ref) = table_name_ref
         {
@@ -34203,6 +34220,12 @@ impl Lowerer {
             name,
             None,
         );
+        if references
+            .constraint_options()
+            .any(|option| option.is_deferrable())
+        {
+            self.deferrable_constraints.insert(constraint);
+        }
         if let Some(referenced) = referenced
             && let Some(node) = column_ref
                 .as_ref()
@@ -35541,12 +35564,33 @@ impl Lowerer {
                         })
                 })
                 .unwrap_or(Resolution::Unresolved);
+            if let Resolution::Constraint(constraint) = resolution
+                && !self.is_deferrable_constraint(constraint)
+            {
+                self.push_error(
+                    segment.syntax(),
+                    SemaError::ConstraintNotDeferrable { name },
+                );
+            }
             self.add_ref(
                 name,
                 ReferenceKind::Constraint,
                 segment.syntax(),
                 resolution,
             );
+        }
+    }
+
+    fn is_deferrable_constraint(&self, constraint: ConstraintId) -> bool {
+        let Constraint { kind, index, .. } = self.index.constraints[constraint];
+        match kind {
+            ConstraintKind::PrimaryKey | ConstraintKind::Unique | ConstraintKind::Exclude => {
+                index.is_none_or(|index| self.index.indexes[index].deferrable)
+            }
+            ConstraintKind::ForeignKey => self.deferrable_constraints.contains(&constraint),
+            ConstraintKind::Check
+            | ConstraintKind::NotNull { .. }
+            | ConstraintKind::DomainNotNull => false,
         }
     }
 

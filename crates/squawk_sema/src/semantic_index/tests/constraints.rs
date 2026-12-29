@@ -1884,3 +1884,25 @@ alter table t alter constraint c not enforced;
       ╰╴                               ━
     ");
 }
+
+#[test]
+fn set_constraints_not_deferrable() {
+    assert_snapshot!(check("
+create table p (a int primary key);
+create table t (a int references p deferrable, b int, constraint c unique (b), constraint d unique (a) deferrable, constraint k check (b > 0));
+begin;
+set constraints c deferred;
+set constraints k immediate;
+
+set constraints d, t_a_fkey deferred;
+"), @"
+    error: constraint `c` is not deferrable
+      ╭▸ 
+    5 │ set constraints c deferred;
+      ╰╴                ━
+    error: constraint `k` is not deferrable
+      ╭▸ 
+    6 │ set constraints k immediate;
+      ╰╴                ━
+    ");
+}
