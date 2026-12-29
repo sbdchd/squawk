@@ -277,6 +277,7 @@ impl Lowerer {
             index_key_classes: IndexKeyClasses::default(),
             whole_row_checks: FxHashSet::default(),
             whole_row_indexes: FxHashSet::default(),
+            clustered_indexes: FxHashMap::default(),
             domain_defaults: FxHashSet::default(),
             attribute_deps: vec![],
             table_grants: vec![],
@@ -756,6 +757,7 @@ pub(crate) struct Lowerer {
     index_key_classes: IndexKeyClasses,
     whole_row_checks: FxHashSet<ConstraintId>,
     whole_row_indexes: FxHashSet<IndexId>,
+    clustered_indexes: FxHashMap<TableId, IndexId>,
     domain_defaults: FxHashSet<TypeId>,
     attribute_deps: Vec<AttributeDep>,
     table_grants: Vec<TableGrant>,
@@ -27361,6 +27363,12 @@ impl Lowerer {
                     }
                     continue;
                 }
+                ast::AlterTableAction::SetWithoutCluster(_) => {
+                    if let Some(table) = table {
+                        self.clustered_indexes.remove(&table);
+                    }
+                    continue;
+                }
                 ast::AlterTableAction::ReplicaIdentity(replica_identity) => {
                     let identity = match replica_identity.replica_identity_option() {
                         Some(ast::ReplicaIdentityOption::UsingIndexName(using)) => {
@@ -27683,7 +27691,6 @@ impl Lowerer {
                 | ast::AlterTableAction::NoForceRls(_)
                 | ast::AlterTableAction::OptionItemList(_)
                 | ast::AlterTableAction::SetOptions(_)
-                | ast::AlterTableAction::SetWithoutCluster(_)
                 | ast::AlterTableAction::SetWithoutOids(_) => continue,
                 ast::AlterTableAction::ResetOptions(reset) => {
                     self.check_reset_options(&reset);
@@ -31997,11 +32004,28 @@ impl Lowerer {
         let index = index_path
             .as_ref()
             .and_then(|path| self.lower_index_ref(path, IfMissing::Error));
-        if let Some(table) = table
-            && let Some(index) = index
-            && let Some(path) = index_path
-        {
-            self.cluster_on(table, index, path.syntax());
+        let Some(table) = table else {
+            return;
+        };
+        match (index, index_path) {
+            (Some(index), Some(path)) => self.cluster_on(table, index, path.syntax()),
+            (None, Some(_)) => {}
+            (_, None) => {
+                let clustered = self
+                    .clustered_indexes
+                    .get(&table)
+                    .is_some_and(|index| !self.dropped.indexes.contains(index));
+                if !clustered
+                    && !self.index.tables[table].partitioned
+                    && self.index.tables.is_local(table)
+                    && let Some(path) = table_path
+                {
+                    let error = SemaError::NoClusteredIndex {
+                        table: self.index.tables[table].name,
+                    };
+                    self.push_error(path.syntax(), error);
+                }
+            }
         }
     }
 
@@ -32013,7 +32037,9 @@ impl Lowerer {
                 table: self.index.tables[table].name,
             };
             self.push_error(node, error);
+            return;
         }
+        self.clustered_indexes.insert(table, index);
     }
 
     fn lower_index_ref(&mut self, path: &ast::PathRef, if_missing: IfMissing) -> Option<IndexId> {

@@ -1246,6 +1246,9 @@ pub(crate) enum SemaError {
         index: Name,
         table: Name,
     },
+    NoClusteredIndex {
+        table: Name,
+    },
     UniqueIndexNotSupported {
         access_method: Name,
     },
@@ -3602,6 +3605,7 @@ impl SemaError {
             }
             SemaError::UniqueIndexNotSupported { .. } => DiagnosticKind::UniqueIndexNotSupported,
             SemaError::IndexNotOnTable { .. } => DiagnosticKind::WrongRelationKind,
+            SemaError::NoClusteredIndex { .. } => DiagnosticKind::UnresolvedIndex,
             SemaError::InvalidOrdinal { .. } | SemaError::NonIntegerConstant { .. } => {
                 DiagnosticKind::InvalidOrdinal
             }
@@ -4330,6 +4334,7 @@ impl SemaError {
             SemaError::UnnamedXmlValue { .. } => Some("name the value with `as`"),
             SemaError::PartitionedDefaultTablespace => Some("remove the `tablespace` clause"),
             SemaError::TemporaryRelationSchema => Some("remove the schema qualifier"),
+            SemaError::NoClusteredIndex { .. } => Some("specify an index with `using`"),
             SemaError::UnsupportedColumnStorage { .. } => {
                 Some("only `plain` storage is supported for this type")
             }
@@ -7473,6 +7478,9 @@ impl fmt::Display for ErrorMessage<'_> {
                 n(index),
                 n(table)
             ),
+            SemaError::NoClusteredIndex { table } => {
+                write!(f, "table `{}` has no previously clustered index", n(table))
+            }
             SemaError::UniqueIndexNotSupported { access_method } => write!(
                 f,
                 "access method `{}` does not support unique indexes",

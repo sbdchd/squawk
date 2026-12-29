@@ -1183,6 +1183,19 @@ create index i on u (a);
 cluster t using i;
 alter table t cluster on i;
 cluster i on t;
+
+cluster t;
+
+create index b on t (a);
+cluster t using b;
+cluster t;
+alter table t set without cluster;
+cluster t;
+
+alter table u cluster on i;
+cluster u;
+drop index i;
+cluster u;
 "), @"
     error: index `i` is not an index on table `t`
       ╭▸ 
@@ -1196,5 +1209,23 @@ cluster i on t;
       ╭▸ 
     7 │ cluster i on t;
       ╰╴        ━
+    error: table `t` has no previously clustered index
+      ╭▸ 
+    9 │ cluster t;
+      │         ━
+      │
+      ╰ help: specify an index with `using`
+    error: table `t` has no previously clustered index
+       ╭▸ 
+    15 │ cluster t;
+       │         ━
+       │
+       ╰ help: specify an index with `using`
+    error: table `u` has no previously clustered index
+       ╭▸ 
+    20 │ cluster u;
+       │         ━
+       │
+       ╰ help: specify an index with `using`
     ");
 }
