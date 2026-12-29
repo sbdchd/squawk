@@ -3,6 +3,28 @@ use insta::assert_snapshot;
 use super::check;
 
 #[test]
+fn asin_domain() {
+    assert_snapshot!(check("
+select asin(-2);
+select asin(2);
+
+select asin(-1);
+select asin(1);
+select asin('NaN'::float8);
+select asin(null::float8);
+"), @"
+    error: invalid arguments to `asin`: value must be between -1 and 1
+      ╭▸ 
+    2 │ select asin(-2);
+      ╰╴            ━━
+    error: invalid arguments to `asin`: value must be between -1 and 1
+      ╭▸ 
+    3 │ select asin(2);
+      ╰╴            ━
+    ");
+}
+
+#[test]
 fn acos_domain() {
     assert_snapshot!(check("
 select acos(2);
