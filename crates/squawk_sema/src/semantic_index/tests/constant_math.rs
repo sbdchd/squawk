@@ -3,6 +3,33 @@ use insta::assert_snapshot;
 use super::check;
 
 #[test]
+fn acos_domain() {
+    assert_snapshot!(check("
+select acos(2);
+select acos(-2);
+select acos('Infinity'::float8);
+
+select acos(-1);
+select acos(1);
+select acos('NaN'::float8);
+select acos(null::float8);
+"), @"
+    error: invalid arguments to `acos`: value must be between -1 and 1
+      ╭▸ 
+    2 │ select acos(2);
+      ╰╴            ━
+    error: invalid arguments to `acos`: value must be between -1 and 1
+      ╭▸ 
+    3 │ select acos(-2);
+      ╰╴            ━━
+    error: invalid arguments to `acos`: value must be between -1 and 1
+      ╭▸ 
+    4 │ select acos('Infinity'::float8);
+      ╰╴            ━━━━━━━━━━━━━━━━━━
+    ");
+}
+
+#[test]
 fn logarithm_with_base_one() {
     assert_snapshot!(check("
 select log(1, 10);
