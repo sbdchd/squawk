@@ -14543,6 +14543,18 @@ impl Lowerer {
         let Some(types) = types else {
             return;
         };
+        if let Some(cast_sig) = create_cast.cast_sig() {
+            if let Some(lhs) = cast_sig.lhs()
+                && self.report_shell_type(types.source, lhs.syntax())
+            {
+                return;
+            }
+            if let Some(rhs) = cast_sig.rhs()
+                && self.report_shell_type(types.target, rhs.syntax())
+            {
+                return;
+            }
+        }
         let context = match create_cast.cast_context() {
             Some(ast::CastContext::AsImplicit(_)) => CastContext::Implicit,
             Some(ast::CastContext::AsAssignment(_)) => CastContext::Assignment,
@@ -19624,7 +19636,11 @@ impl Lowerer {
 
     fn lower_create_domain(&mut self, create_domain: &ast::CreateDomain) {
         let refs = self.index.references.next_idx();
-        let base = create_domain.ty().and_then(|ty| self.lower_type(&ty));
+        let base = create_domain.ty().and_then(|ty_node| {
+            let ty = self.lower_type(&ty_node)?;
+            self.report_shell_type(ty, ty_node.syntax());
+            Some(ty)
+        });
         let base = self.column_type(base, create_domain.ty(), create_domain.collate());
         let domain = create_domain
             .domain()
@@ -20849,7 +20865,7 @@ impl Lowerer {
             Some(ast::FuncType::Type(ty)) => Some(ty),
             Some(ast::FuncType::PercentType(_)) | None => None,
         };
-        if let Some(ast::Type::PathType(path_type)) = ret_ty
+        if let Some(ast::Type::PathType(path_type)) = &ret_ty
             && path_type.keyword_type_name().is_none()
             && let Some(type_path) = path_type.path_ref()
             && create_function
@@ -20868,6 +20884,13 @@ impl Lowerer {
         ) else {
             return;
         };
+        if create_function.sql_body().is_some()
+            || create_function
+                .option_list()
+                .is_some_and(|options| is_language(&options, "sql"))
+        {
+            self.report_sql_function_shell_types(id, ret_ty.as_ref());
+        }
         if create_function.ret_type().is_none()
             && self.index.functions[id].params.iter().all(|param| {
                 match self.index.params[param].mode {
@@ -20906,6 +20929,24 @@ impl Lowerer {
             create_function.body(),
             create_function.sql_body(),
         );
+    }
+
+    fn report_sql_function_shell_types(
+        &mut self,
+        function: FunctionId,
+        ret_ty: Option<&ast::Type>,
+    ) {
+        for param in self.index.functions[function].params {
+            let Param { ty, ptr, .. } = self.index.params[param];
+            if let Some(error) = ty.and_then(|ty| self.shell_type_error(ty)) {
+                self.push_error_ptr(ptr, error);
+            }
+        }
+        if let Some(ret) = self.index.functions[function].ret
+            && let Some(ret_ty) = ret_ty
+        {
+            self.report_shell_type(ret, ret_ty.syntax());
+        }
     }
 
     fn check_routine_language(
@@ -27025,6 +27066,9 @@ impl Lowerer {
         let (Some(ty), Some(ty_node)) = (ty, ty_node) else {
             return false;
         };
+        if self.report_shell_type(ty, ty_node.syntax()) {
+            return true;
+        }
         let pseudo =
             self.is_stored_pseudo_type(ty) || self.builtin_ty(BuiltinTy::Unknown) == Some(ty);
         if pseudo {
@@ -27032,6 +27076,39 @@ impl Lowerer {
             self.push_error(ty_node.syntax(), SemaError::PseudoTypeColumn { name, ty });
         }
         pseudo
+    }
+
+    fn report_shell_type(&mut self, ty: Ty, node: &SyntaxNode) -> bool {
+        let Some(error) = self.shell_type_error(ty) else {
+            return false;
+        };
+        self.push_error(node, error);
+        true
+    }
+
+    fn shell_type_error(&self, ty: Ty) -> Option<SemaError> {
+        if matches!(
+            self.file_id,
+            IrFileId::File(FileId::Builtins | FileId::Extension(_))
+        ) {
+            return None;
+        }
+        let (id, array) = match ty {
+            Ty::Type(id) => (id, false),
+            Ty::Array(ElementTy::Type(id)) => (id, true),
+            Ty::Array(ElementTy::Table(_) | ElementTy::Cte(_)) | Ty::Table(_) | Ty::Cte(_) => {
+                return None;
+            }
+        };
+        if self.index.types[id].kind != TypeKind::Shell {
+            return None;
+        }
+        let ty = self.index.ty_name(Ty::Type(id));
+        Some(if array {
+            SemaError::ShellArrayType { ty }
+        } else {
+            SemaError::ShellType { ty }
+        })
     }
 
     fn is_stored_pseudo_type(&mut self, ty: Ty) -> bool {
@@ -39043,7 +39120,11 @@ impl Lowerer {
                 if cast.kind() == Some(ast::CastKind::Treat) {
                     return self.lower_treat(cast);
                 }
-                let ty = cast.ty().and_then(|ty| self.lower_type(&ty));
+                let ty = cast.ty().and_then(|ty_node| {
+                    let ty = self.lower_type(&ty_node)?;
+                    self.report_shell_type(ty, ty_node.syntax());
+                    Some(ty)
+                });
                 let source = if let Some(expr) = cast.expr() {
                     if is_array_literal(&expr) {
                         self.array_cast = self.array_cast_target(ty);

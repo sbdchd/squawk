@@ -111,8 +111,8 @@ select f(1), f(1.5);
 #[test]
 fn user_defined_cast() {
     assert_snapshot!(check("
-create type a;
-create type b;
+create type a as (x int);
+create type b as (y int);
 create function to_b(a) returns b language sql return null;
 create function f(b) returns int language sql return 1;
 create table t (x a);
@@ -149,8 +149,8 @@ select f(x) from t;
 #[test]
 fn rollback_cast() {
     assert_snapshot!(check("
-create type a;
-create type b;
+create type a as (x int);
+create type b as (y int);
 create function to_b(a) returns b language sql return null;
 create function f(b) returns int language sql return 1;
 create table t (x a);

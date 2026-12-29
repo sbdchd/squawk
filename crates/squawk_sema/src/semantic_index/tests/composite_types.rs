@@ -1109,3 +1109,77 @@ create table t3 of c (a default 1);
       ╰╴                        ━━━━━━━━━━━━━━━━━━━━━━━━━━━━
     ");
 }
+
+#[test]
+fn shell_type_requires_complete_type() {
+    assert_snapshot!(check("
+create type sh;
+
+create table t1 (a sh);
+create table t2 (a sh[]);
+select null::sh;
+select null::sh[];
+create type c as (a sh);
+create domain d as sh;
+create function f(sh) returns int language sql as 'select 1';
+create function g() returns sh language sql as 'select null';
+create cast (int as sh) with inout;
+
+create function sh_in(cstring) returns sh language c as 'x', 'y';
+"), @"
+    error: type `sh` is only a shell
+      ╭▸ 
+    4 │ create table t1 (a sh);
+      │                    ━━
+      │
+      ╰ help: finish defining the type with `create type ... (input = ..., output = ...)`
+    error: type `sh[]` does not exist
+      ╭▸ 
+    5 │ create table t2 (a sh[]);
+      │                    ━━━━
+      │
+      ╰ help: the array type is only created once the shell type is fully defined
+    error: type `sh` is only a shell
+      ╭▸ 
+    6 │ select null::sh;
+      │              ━━
+      │
+      ╰ help: finish defining the type with `create type ... (input = ..., output = ...)`
+    error: type `sh[]` does not exist
+      ╭▸ 
+    7 │ select null::sh[];
+      │              ━━━━
+      │
+      ╰ help: the array type is only created once the shell type is fully defined
+    error: type `sh` is only a shell
+      ╭▸ 
+    8 │ create type c as (a sh);
+      │                     ━━
+      │
+      ╰ help: finish defining the type with `create type ... (input = ..., output = ...)`
+    error: type `sh` is only a shell
+      ╭▸ 
+    9 │ create domain d as sh;
+      │                    ━━
+      │
+      ╰ help: finish defining the type with `create type ... (input = ..., output = ...)`
+    error: type `sh` is only a shell
+       ╭▸ 
+    10 │ create function f(sh) returns int language sql as 'select 1';
+       │                   ━━
+       │
+       ╰ help: finish defining the type with `create type ... (input = ..., output = ...)`
+    error: type `sh` is only a shell
+       ╭▸ 
+    11 │ create function g() returns sh language sql as 'select null';
+       │                             ━━
+       │
+       ╰ help: finish defining the type with `create type ... (input = ..., output = ...)`
+    error: type `sh` is only a shell
+       ╭▸ 
+    12 │ create cast (int as sh) with inout;
+       │                     ━━
+       │
+       ╰ help: finish defining the type with `create type ... (input = ..., output = ...)`
+    ");
+}

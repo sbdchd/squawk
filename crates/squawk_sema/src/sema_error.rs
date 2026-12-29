@@ -1171,6 +1171,12 @@ pub(crate) enum SemaError {
         row_parens: Option<RowParens>,
     },
     MissingShellType,
+    ShellType {
+        ty: TyName,
+    },
+    ShellArrayType {
+        ty: TyName,
+    },
     WrongRelationKind {
         name: Name,
         expected: TableLookup,
@@ -3660,6 +3666,8 @@ impl SemaError {
             | SemaError::RowLengthMismatch { .. }
             | SemaError::SubqueryColumnCount { .. } => DiagnosticKind::ColumnCountMismatch,
             SemaError::MissingShellType => DiagnosticKind::MissingShellType,
+            SemaError::ShellType { .. } => DiagnosticKind::WrongTypeKind,
+            SemaError::ShellArrayType { .. } => DiagnosticKind::UnresolvedType,
             SemaError::WrongRelationKind { .. }
             | SemaError::PreparedStatementNotSelect { .. }
             | SemaError::CompositeTypeAlteredAsTable { .. }
@@ -4442,6 +4450,12 @@ impl SemaError {
             SemaError::PartitionedDefaultTablespace => Some("remove the `tablespace` clause"),
             SemaError::TemporaryRelationSchema => Some("remove the schema qualifier"),
             SemaError::NoClusteredIndex { .. } => Some("specify an index with `using`"),
+            SemaError::ShellType { .. } => {
+                Some("finish defining the type with `create type ... (input = ..., output = ...)`")
+            }
+            SemaError::ShellArrayType { .. } => {
+                Some("the array type is only created once the shell type is fully defined")
+            }
             SemaError::MutableGenerationExpression { .. } => {
                 Some("generation expressions can only call immutable functions")
             }
@@ -7818,6 +7832,12 @@ impl fmt::Display for ErrorMessage<'_> {
             }
             SemaError::TypeModifierNotAllowed { ty } => {
                 write!(f, "type `{}` does not accept a type modifier", self.ty(ty))
+            }
+            SemaError::ShellType { ty } => {
+                write!(f, "type `{}` is only a shell", self.ty(ty))
+            }
+            SemaError::ShellArrayType { ty } => {
+                write!(f, "type `{}[]` does not exist", self.ty(ty))
             }
             SemaError::ShellTypeModifier { ty } => {
                 write!(

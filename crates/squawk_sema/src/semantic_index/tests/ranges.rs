@@ -43,7 +43,7 @@ create type r2 as range (subtype = int, subtype_diff = nope);
 create type r3 as range (subtype = numeric, subtype_diff = diff);
 create type r4 as range (subtype = int, subtype_opclass = nope_ops);
 create type r5;
-create function canon(r5) returns r5 language sql as 'select null';
+create function canon(r5) returns r5 language c as 'canon', 'canon';
 create type r5 as range (subtype = int, canonical = canon);
 create type r6 as range (subtype = int, canonical = canon);
 "), @"
