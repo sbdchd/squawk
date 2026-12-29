@@ -4007,6 +4007,16 @@ impl Lowerer {
                 AggregateDefinitionProblem::SortopArgCount,
             ));
         }
+        if let Some(hypothetical) = option("hypothetical")
+            && create_aggregate
+                .param_list()
+                .is_none_or(|list| list.aggregate_order_by().is_none())
+        {
+            errors.push((
+                hypothetical.syntax().clone(),
+                AggregateDefinitionProblem::HypotheticalNotOrderedSet,
+            ));
+        }
         match (option("msfunc"), option("mstype")) {
             (Some(msfunc), None) => errors.push((
                 msfunc.syntax().clone(),
