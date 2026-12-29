@@ -1905,3 +1905,63 @@ update t set c = default;
       ╰╴                            ━━━━━━━
     ");
 }
+
+#[test]
+fn constant_overflows_column_type() {
+    assert_snapshot!(check("
+create table t (a int2, b int4, c numeric(3, 1), d varchar(2), e bit varying(2), f int2[]);
+
+insert into t (a) values (40000);
+update t set a = 40000;
+insert into t (b) values (3000000000);
+insert into t (c) values (100);
+insert into t (d) values ('abc'::text);
+insert into t (e) values (B'101');
+insert into t (f) values (array[40000]);
+
+insert into t (a, b, c, d, e, f) values (-32768, 1, 99.9, 'ab', B'10', array[1]);
+"), @"
+    error: value `40000` is out of range for type `int2`
+      ╭▸ 
+    4 │ insert into t (a) values (40000);
+      │                           ━━━━━
+      │
+      ╰ note: `int2` values range from -32768 to 32767
+    error: value `40000` is out of range for type `int2`
+      ╭▸ 
+    5 │ update t set a = 40000;
+      │                  ━━━━━
+      │
+      ╰ note: `int2` values range from -32768 to 32767
+    error: value `3000000000` is out of range for type `int4`
+      ╭▸ 
+    6 │ insert into t (b) values (3000000000);
+      │                           ━━━━━━━━━━
+      │
+      ╰ note: `int4` values range from -2147483648 to 2147483647
+    error: value `100` is out of range for type `numeric(3, 1)`
+      ╭▸ 
+    7 │ insert into t (c) values (100);
+      │                           ━━━
+      │
+      ╰ note: a field with precision 3 and scale 1 must round to an absolute value less than `10^2`
+    error: value is too long for type `varchar(2)`
+      ╭▸ 
+    8 │ insert into t (d) values ('abc'::text);
+      │                           ━━━━━
+      │
+      ╰ note: the value has 3 characters
+    error: value is too long for type `varbit(2)`
+      ╭▸ 
+    9 │ insert into t (e) values (B'101');
+      │                           ━━━━━━
+      │
+      ╰ note: the value has 3 bits
+    error: value `40000` is out of range for type `int2`
+       ╭▸ 
+    10 │ insert into t (f) values (array[40000]);
+       │                                 ━━━━━
+       │
+       ╰ note: `int2` values range from -32768 to 32767
+    ");
+}

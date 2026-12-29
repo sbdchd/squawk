@@ -24174,7 +24174,7 @@ impl Lowerer {
         let Some(base @ Ty::Type(id)) = self.index.base_type(target) else {
             return;
         };
-        if !lit.is_string() {
+        if !lit.is_string() && !matches!(lit.kind(), Some(ast::LitKind::BitString(_))) {
             return;
         }
         let Some(name) = self.builtin_type_name(id) else {
@@ -24248,8 +24248,64 @@ impl Lowerer {
             }
             ArgType::UnknownLiteral => return,
         };
+        if kind == AssignmentKind::Value {
+            self.check_constant_fits(target, modifier, expr);
+        }
         let parens = !expr.binds_tighter_than_cast();
         self.check_assignment_ty(assignment, ty, expr.syntax(), Some(parens));
+    }
+
+    fn check_constant_fits(&mut self, target: Ty, modifier: TypeModifier, expr: &ast::Expr) {
+        let expr = expr.unparen();
+        match &expr {
+            ast::Expr::ArrayExpr(array) => {
+                if let Some(Ty::Array(element)) = self.index.base_type(target) {
+                    for element_expr in array.exprs() {
+                        self.check_constant_fits(element.into(), modifier, &element_expr);
+                    }
+                }
+                return;
+            }
+            ast::Expr::CastExpr(cast) => {
+                if cast.kind() != Some(ast::CastKind::Treat)
+                    && let Some(ast::Expr::Literal(literal)) = cast.expr().map(|e| e.unparen())
+                    && literal.is_string()
+                {
+                    self.check_literal_length(target, modifier, &literal);
+                }
+                return;
+            }
+            ast::Expr::Literal(literal)
+                if matches!(literal.kind(), Some(ast::LitKind::BitString(_))) =>
+            {
+                self.check_literal_length(target, modifier, literal);
+                return;
+            }
+            _ => {}
+        }
+        let Some(constant) = numeric_constant(&expr) else {
+            return;
+        };
+        let text = constant.text();
+        let modifier = match modifier {
+            TypeModifier::Unknown | TypeModifier::Unspecified => {
+                self.index.domain_type_modifier(target)
+            }
+            TypeModifier::Numeric(_)
+            | TypeModifier::Length(_)
+            | TypeModifier::Precision(_)
+            | TypeModifier::Interval(_) => modifier,
+        };
+        let literal_target = match self.literal_target(target, modifier) {
+            Some(target @ LiteralTarget::Int(_)) if !text.contains(['.', 'e', 'E']) => target,
+            Some(target @ LiteralTarget::Numeric(_)) => target,
+            Some(_) | None => return,
+        };
+        let mut errors = vec![];
+        self.literal_text_errors(literal_target, &text, &mut errors);
+        for LiteralError { error, .. } in errors {
+            self.push_error(expr.syntax(), error);
+        }
     }
 
     fn check_assignment_ty(
@@ -47232,6 +47288,48 @@ impl TypeModifiers {
             _ => return None,
         })
     }
+}
+
+struct NumericConstant {
+    negative: bool,
+    token: SyntaxToken,
+}
+
+impl NumericConstant {
+    fn text(&self) -> Cow<'_, str> {
+        if self.negative {
+            Cow::Owned(format!("-{}", self.token.text()))
+        } else {
+            Cow::Borrowed(self.token.text())
+        }
+    }
+}
+
+fn numeric_constant(expr: &ast::Expr) -> Option<NumericConstant> {
+    let (negative, literal) = match expr {
+        ast::Expr::PrefixExpr(prefix) if matches!(prefix.op(), Some(ast::PrefixOp::Minus(_))) => {
+            (true, prefix.expr()?.unparen().as_literal()?)
+        }
+        _ => (false, expr.as_literal()?),
+    };
+    let token = match literal.kind()? {
+        ast::LitKind::IntNumber(token) | ast::LitKind::NumericNumber(token) => token,
+        ast::LitKind::BitString(_)
+        | ast::LitKind::HexString(_)
+        | ast::LitKind::Default(_)
+        | ast::LitKind::DollarQuotedString(_)
+        | ast::LitKind::EscString(_)
+        | ast::LitKind::False(_)
+        | ast::LitKind::NationalString(_)
+        | ast::LitKind::Null(_)
+        | ast::LitKind::Off(_)
+        | ast::LitKind::On(_)
+        | ast::LitKind::PositionalParam(_)
+        | ast::LitKind::String(_)
+        | ast::LitKind::True(_)
+        | ast::LitKind::UnicodeEscString(_) => return None,
+    };
+    Some(NumericConstant { negative, token })
 }
 
 fn type_modifier_value(expr: &ast::Expr) -> Option<i64> {
