@@ -3,6 +3,29 @@ use insta::assert_snapshot;
 use super::check;
 
 #[test]
+fn atanh_domain() {
+    assert_snapshot!(check("
+select atanh(2);
+select atanh(-2);
+
+select atanh(-1);
+select atanh(1);
+select atanh(0);
+select atanh('NaN'::float8);
+select atanh(null::float8);
+"), @"
+    error: invalid arguments to `atanh`: value must be between -1 and 1
+      ╭▸ 
+    2 │ select atanh(2);
+      ╰╴             ━
+    error: invalid arguments to `atanh`: value must be between -1 and 1
+      ╭▸ 
+    3 │ select atanh(-2);
+      ╰╴             ━━
+    ");
+}
+
+#[test]
 fn asin_domain() {
     assert_snapshot!(check("
 select asin(-2);
