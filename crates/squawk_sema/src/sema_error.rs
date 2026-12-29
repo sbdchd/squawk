@@ -1741,6 +1741,10 @@ pub(crate) enum SemaError {
         column: Name,
         reason: DropNotNullReason,
     },
+    UnsuitableConstraintIndex {
+        index: Name,
+        reason: UnsuitableIndexReason,
+    },
     UnknownOption {
         name: Name,
     },
@@ -3726,6 +3730,7 @@ impl SemaError {
             SemaError::ForeignKeyPeriodNotRange { .. } => DiagnosticKind::InvalidForeignKey,
             SemaError::UsingResultType { .. } => DiagnosticKind::TypeMismatch,
             SemaError::DropNotNullRequired { .. } => DiagnosticKind::InvalidTableDefinition,
+            SemaError::UnsuitableConstraintIndex { .. } => DiagnosticKind::WrongRelationKind,
             SemaError::UnknownOption { .. } => DiagnosticKind::InvalidArgument,
             SemaError::ConflictingNullability { .. } => DiagnosticKind::ConflictingNullability,
         }
@@ -8028,6 +8033,11 @@ impl fmt::Display for ErrorMessage<'_> {
                 "cannot drop not null from column `{}` because it is {reason}",
                 n(column)
             ),
+            SemaError::UnsuitableConstraintIndex { index, reason } => write!(
+                f,
+                "index `{}` cannot be used for this constraint because it {reason}",
+                n(index)
+            ),
             SemaError::UnknownOption { name } => write!(f, "unknown option `{}`", n(name)),
             SemaError::ConflictingNullability { column, table } => write!(
                 f,
@@ -8204,6 +8214,31 @@ impl fmt::Display for DropNotNullReason {
         f.write_str(match self {
             DropNotNullReason::PrimaryKey => "in a primary key",
             DropNotNullReason::Identity => "an identity column",
+        })
+    }
+}
+
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub(crate) enum UnsuitableIndexReason {
+    NotUnique,
+    Partial,
+    Expressions,
+    Partitioned,
+    OtherTable,
+    NullsNotDistinct,
+}
+
+impl fmt::Display for UnsuitableIndexReason {
+    fn fmt(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {
+        f.write_str(match self {
+            UnsuitableIndexReason::NotUnique => "is not unique",
+            UnsuitableIndexReason::Partial => "is partial",
+            UnsuitableIndexReason::Expressions => "contains expressions",
+            UnsuitableIndexReason::Partitioned => {
+                "is on a partitioned table, which does not support `using index`"
+            }
+            UnsuitableIndexReason::OtherTable => "belongs to a different table",
+            UnsuitableIndexReason::NullsNotDistinct => "uses `nulls not distinct`",
         })
     }
 }

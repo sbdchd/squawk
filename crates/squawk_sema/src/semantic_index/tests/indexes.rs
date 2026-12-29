@@ -1075,3 +1075,52 @@ create index on t using btree (a) include (arr);
       ╰╴                                  ━━━━━━━━━━━
     ");
 }
+
+#[test]
+fn unsuitable_constraint_index() {
+    assert_snapshot!(check("
+create table t (a int);
+create table u (a int);
+create index i1 on t (a);
+alter table t add primary key using index i1;
+create unique index i2 on t (a) where a > 0;
+alter table t add primary key using index i2;
+create unique index i3 on t (a) nulls not distinct;
+alter table t add primary key using index i3;
+create unique index i4 on t ((a + 1));
+alter table t add unique using index i4;
+create unique index i5 on u (a);
+alter table t add unique using index i5;
+create table p (a int) partition by list (a);
+create unique index pi on p (a);
+alter table p add constraint pu unique using index pi;
+
+create unique index i6 on t (a);
+alter table t add primary key using index i6;
+"), @"
+    error: index `i1` cannot be used for this constraint because it is not unique
+      ╭▸ 
+    5 │ alter table t add primary key using index i1;
+      ╰╴                              ━━━━━━━━━━━━━━
+    error: index `i2` cannot be used for this constraint because it is partial
+      ╭▸ 
+    7 │ alter table t add primary key using index i2;
+      ╰╴                              ━━━━━━━━━━━━━━
+    error: index `i3` cannot be used for this constraint because it uses `nulls not distinct`
+      ╭▸ 
+    9 │ alter table t add primary key using index i3;
+      ╰╴                              ━━━━━━━━━━━━━━
+    error: index `i4` cannot be used for this constraint because it contains expressions
+       ╭▸ 
+    11 │ alter table t add unique using index i4;
+       ╰╴                         ━━━━━━━━━━━━━━
+    error: index `i5` cannot be used for this constraint because it belongs to a different table
+       ╭▸ 
+    13 │ alter table t add unique using index i5;
+       ╰╴                         ━━━━━━━━━━━━━━
+    error: index `pi` cannot be used for this constraint because it is on a partitioned table, which does not support `using index`
+       ╭▸ 
+    16 │ alter table p add constraint pu unique using index pi;
+       ╰╴                                       ━━━━━━━━━━━━━━
+    ");
+}

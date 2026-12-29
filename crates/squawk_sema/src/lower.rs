@@ -109,8 +109,8 @@ use crate::{
         TransactionModeAfterQuery, TransactionParameter, TransactionStatement, TransitionRelation,
         TriggerDefinitionProblem, TriggerFunctionKind, TruncateCascade, TsvectorTriggerColumn,
         TyName, TypeDependentFailure, TypeDependentName, TypeModifierPart, TypeUserName,
-        UniqueKind, UnsupportedRuleKind, UserMappingState, ViewColumnRename, ViewKind,
-        ViewNotUpdatable, WindowClause, WriteStatement,
+        UniqueKind, UnsuitableIndexReason, UnsupportedRuleKind, UserMappingState, ViewColumnRename,
+        ViewKind, ViewNotUpdatable, WindowClause, WriteStatement,
     },
     semantic_index::{ColumnsVersion, IndexData, NameVersion, ObjectName, ObjectNameVersion},
 };
@@ -223,6 +223,7 @@ impl Lowerer {
             deferrable_constraints: FxHashSet::default(),
             not_valid_constraints: FxHashSet::default(),
             temporal_constraints: FxHashSet::default(),
+            nulls_not_distinct_indexes: FxHashSet::default(),
             column_deps: vec![],
             stmt: StmtScratch::default(),
             schema_foreign_keys: None,
@@ -701,6 +702,7 @@ pub(crate) struct Lowerer {
     deferrable_constraints: FxHashSet<ConstraintId>,
     not_valid_constraints: FxHashSet<ConstraintId>,
     temporal_constraints: FxHashSet<ConstraintId>,
+    nulls_not_distinct_indexes: FxHashSet<IndexId>,
     column_deps: Vec<ColumnDep>,
     stmt: StmtScratch,
     schema_foreign_keys: Option<Vec<SchemaForeignKey>>,
@@ -28958,6 +28960,11 @@ impl Lowerer {
             }
         }
         let created = self.index.indexes.range_from(start);
+        if let Some(ast::NullsDistinctOption::NullsNotDistinct(_)) =
+            create_index.nulls_distinct_option()
+        {
+            self.nulls_not_distinct_indexes.extend(created);
+        }
         if !created.is_empty() && self.refs_use_whole_row(refs) {
             self.whole_row_indexes.insert(created.start());
         }
@@ -32438,6 +32445,11 @@ impl Lowerer {
         let index = primary_key
             .using_index()
             .and_then(|using| self.lower_using_index(table, &using, context));
+        if let (Some(table), Some(index), Some(using)) = (table, index, primary_key.using_index())
+            && self.check_constraint_index(table, index, UniqueKind::PrimaryKey, using.syntax())
+        {
+            return;
+        }
         let Some(table) = table else {
             return;
         };
@@ -32544,6 +32556,11 @@ impl Lowerer {
         let index = unique
             .using_index()
             .and_then(|using| self.lower_using_index(table, &using, context));
+        if let (Some(table), Some(index), Some(using)) = (table, index, unique.using_index())
+            && self.check_constraint_index(table, index, UniqueKind::Unique, using.syntax())
+        {
+            return;
+        }
         let Some(table) = table else {
             return;
         };
@@ -35651,6 +35668,50 @@ impl Lowerer {
             columns.push(self.lower_constraint_column_ref(table, &column_ref));
         }
         IndexColumns { columns, key_len }
+    }
+
+    fn check_constraint_index(
+        &mut self,
+        table: TableId,
+        index: IndexId,
+        kind: UniqueKind,
+        node: &SyntaxNode,
+    ) -> bool {
+        let Index {
+            name,
+            table: index_table,
+            key,
+            unique,
+            partial,
+            ..
+        } = self.index.indexes[index];
+        let reason = if self.index.tables[table].partitioned {
+            Some(UnsuitableIndexReason::Partitioned)
+        } else if index_table != Some(table) {
+            Some(UnsuitableIndexReason::OtherTable)
+        } else if !unique {
+            Some(UnsuitableIndexReason::NotUnique)
+        } else if partial {
+            Some(UnsuitableIndexReason::Partial)
+        } else if matches!(key, Some(IndexKey::WithExprs(_))) {
+            Some(UnsuitableIndexReason::Expressions)
+        } else if kind == UniqueKind::PrimaryKey && self.nulls_not_distinct_indexes.contains(&index)
+        {
+            Some(UnsuitableIndexReason::NullsNotDistinct)
+        } else {
+            None
+        };
+        let Some(reason) = reason else {
+            return false;
+        };
+        self.push_error(
+            node,
+            SemaError::UnsuitableConstraintIndex {
+                index: name,
+                reason,
+            },
+        );
+        true
     }
 
     fn lower_using_index(
