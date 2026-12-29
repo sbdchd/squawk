@@ -3,6 +3,28 @@ use insta::assert_snapshot;
 use super::check;
 
 #[test]
+fn floating_point_power_overflow() {
+    assert_snapshot!(check("
+select 10 ^ 1000;
+select power(10::float8, 1000);
+
+select 10 ^ 100;
+select power(10::numeric, 1000);
+select 'Infinity'::float8 ^ 2;
+select 10::float8 ^ 'NaN'::float8;
+"), @"
+    error: floating-point overflow
+      ╭▸ 
+    2 │ select 10 ^ 1000;
+      ╰╴       ━━━━━━━━━
+    error: floating-point overflow
+      ╭▸ 
+    3 │ select power(10::float8, 1000);
+      ╰╴       ━━━━━━━━━━━━━━━━━━━━━━━
+    ");
+}
+
+#[test]
 fn negative_power_of_zero() {
     assert_snapshot!(check("
 select 0 ^ -1;

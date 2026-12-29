@@ -37432,7 +37432,13 @@ impl Lowerer {
         Some(value)
     }
 
-    fn check_constant_power(&mut self, node: &SyntaxNode, base: &ast::Expr, exponent: &ast::Expr) {
+    fn check_constant_power(
+        &mut self,
+        node: &SyntaxNode,
+        function: FunctionId,
+        base: &ast::Expr,
+        exponent: &ast::Expr,
+    ) {
         let (Some(base), Some(exponent)) = (
             self.constant_float_operand(base),
             self.constant_float_operand(exponent),
@@ -37448,6 +37454,12 @@ impl Lowerer {
         };
         if let Some(problem) = problem {
             self.push_error(node, SemaError::PowerDomain { problem });
+        } else if self.index.functions[function].ret == self.builtin_ty(BuiltinTy::Float8)
+            && base.is_finite()
+            && exponent.is_finite()
+            && base.powf(exponent).is_infinite()
+        {
+            self.push_error(node, SemaError::FloatArithmeticOverflow);
         }
     }
 
@@ -37462,7 +37474,7 @@ impl Lowerer {
             if let Some(base) = bin.lhs()
                 && let Some(exponent) = bin.rhs()
             {
-                self.check_constant_power(bin.syntax(), &base, &exponent);
+                self.check_constant_power(bin.syntax(), function, &base, &exponent);
             }
             return;
         }
@@ -46281,7 +46293,7 @@ impl Lowerer {
             return;
         };
         if matches!(self.builtin_function_name(function), Some("power" | "pow")) {
-            self.check_constant_power(call.syntax(), &lhs, &rhs);
+            self.check_constant_power(call.syntax(), function, &lhs, &rhs);
             return;
         }
         if self.builtin_function_name(function) == Some("gcd") {
