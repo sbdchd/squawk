@@ -1793,6 +1793,13 @@ pub(crate) enum SemaError {
     SequenceType,
     SequenceNameOption,
     NullRangeBound,
+    OfTypeNotComposite {
+        ty: Name,
+    },
+    OfTypeRowType {
+        table: Name,
+        kind: TableKind,
+    },
     PartitionedPersistence {
         table: Option<Name>,
     },
@@ -4245,6 +4252,9 @@ impl SemaError {
             SemaError::SequenceType => DiagnosticKind::TypeMismatch,
             SemaError::SequenceNameOption => DiagnosticKind::InvalidArgument,
             SemaError::NullRangeBound => DiagnosticKind::InvalidArgument,
+            SemaError::OfTypeNotComposite { .. } | SemaError::OfTypeRowType { .. } => {
+                DiagnosticKind::WrongTypeKind
+            }
             SemaError::PartitionedPersistence { .. } => DiagnosticKind::InvalidTableDefinition,
             SemaError::ValidateNonCheckDomainConstraint { .. } => {
                 DiagnosticKind::InvalidDomainConstraint
@@ -4993,6 +5003,9 @@ impl SemaError {
             }
             SemaError::NullRangeBound => {
                 Some("use `minvalue` or `maxvalue` for an unbounded range")
+            }
+            SemaError::OfTypeRowType { .. } => {
+                Some("use `create type ... as (...)` to create a standalone composite type")
             }
             SemaError::PartitionedPersistence { table: Some(_) } => {
                 Some("change the partitions instead")
@@ -8896,6 +8909,15 @@ impl fmt::Display for ErrorMessage<'_> {
                 f.write_str("`sequence name` is only allowed in identity column options")
             }
             SemaError::NullRangeBound => f.write_str("cannot specify `null` in a range bound"),
+            SemaError::OfTypeNotComposite { ty } => {
+                write!(f, "type `{}` is not a composite type", n(ty))
+            }
+            SemaError::OfTypeRowType { table, kind } => write!(
+                f,
+                "cannot use the row type of {1} `{0}` as a table type",
+                n(table),
+                kind.label()
+            ),
             SemaError::PartitionedPersistence { table: None } => {
                 f.write_str("partitioned tables cannot be unlogged")
             }

@@ -15847,9 +15847,26 @@ impl Lowerer {
                         self.index.columns.alloc_copies(columns.range);
                         typed_table_of = Some(ty);
                     }
-                    None => complete = false,
+                    None => {
+                        if self.index.types[ty].kind != TypeKind::Shell {
+                            let error = SemaError::OfTypeNotComposite {
+                                ty: self.index.types[ty].name,
+                            };
+                            self.push_error(path.syntax(), error);
+                        }
+                        complete = false;
+                    }
                 },
-                None => complete = false,
+                None => {
+                    if let Some(table) = self.row_type_owner(&path) {
+                        let error = SemaError::OfTypeRowType {
+                            table: self.index.tables[table].name,
+                            kind: self.index.tables[table].kind,
+                        };
+                        self.push_error(path.syntax(), error);
+                    }
+                    complete = false;
+                }
             }
         }
         let inherited_end = self.index.columns.next_idx();

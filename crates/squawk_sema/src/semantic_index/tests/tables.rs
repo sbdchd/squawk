@@ -3,6 +3,49 @@ use insta::assert_snapshot;
 use super::check;
 
 #[test]
+fn typed_table_of_invalid_type() {
+    assert_snapshot!(check("
+create table x (a int);
+create table t
+  of x;
+
+create table t1
+  of int4;
+create table t2
+  of text;
+create type e as enum (
+  'a'
+);
+create table t3
+  of e;
+create type c as (
+  a int
+);
+create table t4
+  of c;
+"), @"
+    error: cannot use the row type of table `x` as a table type
+      ╭▸ 
+    4 │   of x;
+      │      ━
+      │
+      ╰ help: use `create type ... as (...)` to create a standalone composite type
+    error: type `int4` is not a composite type
+      ╭▸ 
+    7 │   of int4;
+      ╰╴     ━━━━
+    error: type `text` is not a composite type
+      ╭▸ 
+    9 │   of text;
+      ╰╴     ━━━━
+    error: type `e` is not a composite type
+       ╭▸ 
+    14 │   of e;
+       ╰╴     ━
+    ");
+}
+
+#[test]
 fn create_table_columns() {
     assert_snapshot!(check("
 create table users (id int, name text);
