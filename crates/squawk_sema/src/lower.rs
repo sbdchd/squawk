@@ -29969,6 +29969,24 @@ impl Lowerer {
     }
 
     fn lower_grant(&mut self, grant: &ast::Grant) {
+        if grant.on_privilege_objects_clause().is_some()
+            && grant
+                .grant_with_clause()
+                .is_some_and(|clause| clause.grant_option().is_some())
+            && let Some(public) = grant
+                .role_ref_list()
+                .into_iter()
+                .flat_map(|list| list.role_refs())
+                .find(|role_ref| {
+                    matches!(
+                        role_ref.role_ref_value(),
+                        Some(ast::RoleRefValue::RoleNameRef(name_ref))
+                            if !name_ref.is_quoted() && name_ref.text() == "public"
+                    )
+                })
+        {
+            self.push_error(public.syntax(), SemaError::GrantOptionToPublic);
+        }
         let table = self.lower_privileges(
             grant.privileges(),
             grant.on_privilege_objects_clause(),

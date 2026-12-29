@@ -687,3 +687,20 @@ grant select on t to public;
       ╰╴           ━━━━━━
     ");
 }
+
+#[test]
+fn grant_option_to_public() {
+    assert_snapshot!(check("
+create table t (a int);
+create role r;
+
+grant select on t to public with grant option;
+
+grant select on t to r with grant option;
+"), @"
+    error: grant options can only be granted to roles, not `public`
+      ╭▸ 
+    5 │ grant select on t to public with grant option;
+      ╰╴                     ━━━━━━
+    ");
+}
