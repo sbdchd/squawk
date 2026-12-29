@@ -104,16 +104,16 @@ use crate::{
         JsonInputProblem, LenError, LenUnit, LockLocation, LockStrength, LockedSource,
         LockingConflict, LookupKind, MAX_STATISTICS_COLUMNS, MaterializedViewAction,
         MismatchSource, MissingOpField, MissingOpType, ModifiedType, MutableCallee,
-        MutableVolatility, NullSource, NumericOverflow, ObjectKind, OpCallee, OpClause, OpNeed,
-        OpReplacement, OperandName, OrdinalityColumnDefListFix, OutsideSearchPath,
-        PartitionedPublicationOption, PolicyClause, PolicyCommand, PublicationTableClause,
-        PublishedAction, Quantifier, RangeBoundClause, ReadOnlyVolatility, RecursiveCteProblem,
-        RelationEvent, RoleOptionName, RoutineAttribute, RowParens, SelectRuleShape, SemaError,
-        SequenceBound, SetReturningConstruct, SharedObjectType, Similar, SimilarColumn,
-        SimilarType, SpecialRoleContext, SystemColumnUsage, TablePersistence, ToastedStorage,
-        TransactionBlockStatement, TransactionModeAfterQuery, TransactionParameter,
-        TransactionStatement, TransitionRelation, TriggerDefinitionProblem, TriggerFunctionKind,
-        TriggerRelationReason, TruncateCascade, TsvectorTriggerColumn, TyName,
+        MutableVolatility, NullSource, NumericOverflow, ObjectKind, OnlyParentChange, OpCallee,
+        OpClause, OpNeed, OpReplacement, OperandName, OrdinalityColumnDefListFix,
+        OutsideSearchPath, PartitionedPublicationOption, PolicyClause, PolicyCommand,
+        PublicationTableClause, PublishedAction, Quantifier, RangeBoundClause, ReadOnlyVolatility,
+        RecursiveCteProblem, RelationEvent, RoleOptionName, RoutineAttribute, RowParens,
+        SelectRuleShape, SemaError, SequenceBound, SetReturningConstruct, SharedObjectType,
+        Similar, SimilarColumn, SimilarType, SpecialRoleContext, SystemColumnUsage,
+        TablePersistence, ToastedStorage, TransactionBlockStatement, TransactionModeAfterQuery,
+        TransactionParameter, TransactionStatement, TransitionRelation, TriggerDefinitionProblem,
+        TriggerFunctionKind, TriggerRelationReason, TruncateCascade, TsvectorTriggerColumn, TyName,
         TypeDependentFailure, TypeDependentName, TypeModifierPart, TypeUserName, TypedTableChange,
         UnchangeableRelation, UniqueKind, UnsuitableIndexReason, UnsupportedRuleKind,
         UserMappingState, ViewColumnRename, ViewKind, ViewNotUpdatable, WindowClause,
@@ -30025,6 +30025,16 @@ impl Lowerer {
             Some(table) => self.index.tables[table].columns,
             None => self.unknown_columns(),
         };
+        if !recurse
+            && let Some(table) = table
+            && self
+                .inheritances
+                .children(table)
+                .iter()
+                .any(|inheritance| self.is_live_child(inheritance.child))
+        {
+            self.check_only_parent_actions(table, actions.clone());
+        }
         let mut tablespace = false;
         let mut access_method = false;
         for action in actions.clone() {
@@ -31141,6 +31151,11 @@ impl Lowerer {
                     Some(DropNotNullReason::PrimaryKey)
                 } else if self.identity_sequence(table, column).is_some() {
                     Some(DropNotNullReason::Identity)
+                } else if self.inheritances.parents(table).iter().any(|inheritance| {
+                    self.is_live_child(inheritance.parent)
+                        && self.column_has_not_null(inheritance.parent, column)
+                }) {
+                    Some(DropNotNullReason::ParentNotNull)
                 } else {
                     None
                 };
@@ -32077,6 +32092,36 @@ impl Lowerer {
                             && !self.dropped.constraints.contains(&id)
                     })
         })
+    }
+
+    fn check_only_parent_actions(
+        &mut self,
+        table: TableId,
+        actions: impl Iterator<Item = ast::AlterTableAction>,
+    ) {
+        for action in actions {
+            let change = if let ast::AlterTableAction::AddColumn(_) = &action {
+                OnlyParentChange::AddColumn
+            } else if let ast::AlterTableAction::AlterColumn(alter_column) = &action
+                && let Some(ast::AlterColumnOption::SetType(_)) = alter_column.option()
+            {
+                OnlyParentChange::ColumnType
+            } else if let ast::AlterTableAction::AlterColumn(alter_column) = &action
+                && let Some(ast::AlterColumnOption::SetNotNull(_)) = alter_column.option()
+                && self.index.tables[table].partitioned
+            {
+                OnlyParentChange::Constraint
+            } else if let ast::AlterTableAction::AddConstraint(add_constraint) = &action
+                && let Some(constraint @ ast::Constraint::CheckConstraint(_)) =
+                    add_constraint.constraint()
+                && !constraint.is_no_inherit()
+            {
+                OnlyParentChange::Constraint
+            } else {
+                continue;
+            };
+            self.push_error(action.syntax(), SemaError::OnlyParentChange { change });
+        }
     }
 
     fn has_inherited_column(&self, table: TableId, column: Name) -> bool {

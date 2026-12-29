@@ -3,6 +3,80 @@ use insta::assert_snapshot;
 use super::check;
 
 #[test]
+fn only_parent_changes() {
+    assert_snapshot!(check("
+create table p (
+  a int,
+  b int
+);
+create table c () inherits (p);
+alter table only p add column z int;
+alter table only p alter column a type int8;
+alter table only p add constraint ck check (a > 0);
+alter table only p add constraint ck2 check (a > 0) no inherit;
+
+create table pp (
+  a int,
+  b int
+)
+  partition by list (a);
+create table pc
+  partition of pp
+  for values in (1);
+alter table only pp add constraint ck check (b > 0);
+alter table only pp alter column b set not null;
+
+create table pn (
+  a int,
+  b int not null
+)
+  partition by list (a);
+create table pnc
+  partition of pn
+  for values in (1);
+alter table pnc alter column b drop not null;
+
+create table lone (a int);
+alter table only lone add column z int;
+"), @"
+    error: cannot add a column to only the parent table while it has children
+      ╭▸ 
+    7 │ alter table only p add column z int;
+      │                    ━━━━━━━━━━━━━━━━
+      │
+      ╰ help: remove `only`
+    error: cannot change an inherited column type on only the parent table while it has children
+      ╭▸ 
+    8 │ alter table only p alter column a type int8;
+      │                    ━━━━━━━━━━━━━━━━━━━━━━━━
+      │
+      ╰ help: remove `only`
+    error: cannot add an inherited constraint to only the parent table while it has children
+      ╭▸ 
+    9 │ alter table only p add constraint ck check (a > 0);
+      │                    ━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━
+      │
+      ╰ help: remove `only`
+    error: cannot add an inherited constraint to only the parent table while it has children
+       ╭▸ 
+    20 │ alter table only pp add constraint ck check (b > 0);
+       │                     ━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━
+       │
+       ╰ help: remove `only`
+    error: cannot add an inherited constraint to only the parent table while it has children
+       ╭▸ 
+    21 │ alter table only pp alter column b set not null;
+       │                     ━━━━━━━━━━━━━━━━━━━━━━━━━━━
+       │
+       ╰ help: remove `only`
+    error: cannot drop not null from column `b` because it is not null in a parent table
+       ╭▸ 
+    31 │ alter table pnc alter column b drop not null;
+       ╰╴                               ━━━━━━━━━━━━━
+    ");
+}
+
+#[test]
 fn not_null_no_inherit_conflict() {
     assert_snapshot!(check("
 create table p (

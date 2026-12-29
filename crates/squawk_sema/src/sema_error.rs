@@ -445,6 +445,13 @@ pub(crate) enum NumericOverflow {
 }
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub(crate) enum OnlyParentChange {
+    AddColumn,
+    ColumnType,
+    Constraint,
+}
+
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub(crate) enum InheritProblem {
     Partitioned,
     Partition,
@@ -1836,6 +1843,9 @@ pub(crate) enum SemaError {
     SequenceType,
     SequenceNameOption,
     NullRangeBound,
+    OnlyParentChange {
+        change: OnlyParentChange,
+    },
     NoInheritNotNullConflict {
         column: Name,
     },
@@ -4427,6 +4437,7 @@ impl SemaError {
             SemaError::SequenceType => DiagnosticKind::TypeMismatch,
             SemaError::SequenceNameOption => DiagnosticKind::InvalidArgument,
             SemaError::NullRangeBound => DiagnosticKind::InvalidArgument,
+            SemaError::OnlyParentChange { .. } => DiagnosticKind::InvalidTableDefinition,
             SemaError::NoInheritNotNullConflict { .. } => DiagnosticKind::InvalidTableDefinition,
             SemaError::InheritPrecondition { .. } => DiagnosticKind::InvalidTableDefinition,
             SemaError::DropInheritedConstraint { .. } => DiagnosticKind::InvalidTableDefinition,
@@ -5213,6 +5224,7 @@ impl SemaError {
             SemaError::NullRangeBound => {
                 Some("use `minvalue` or `maxvalue` for an unbounded range")
             }
+            SemaError::OnlyParentChange { .. } => Some("remove `only`"),
             SemaError::DropInheritedConstraint { .. } => {
                 Some("drop the constraint from the parent table instead")
             }
@@ -9148,6 +9160,17 @@ impl fmt::Display for ErrorMessage<'_> {
                 f.write_str("`sequence name` is only allowed in identity column options")
             }
             SemaError::NullRangeBound => f.write_str("cannot specify `null` in a range bound"),
+            SemaError::OnlyParentChange { change } => f.write_str(match change {
+                OnlyParentChange::AddColumn => {
+                    "cannot add a column to only the parent table while it has children"
+                }
+                OnlyParentChange::ColumnType => {
+                    "cannot change an inherited column type on only the parent table while it has children"
+                }
+                OnlyParentChange::Constraint => {
+                    "cannot add an inherited constraint to only the parent table while it has children"
+                }
+            }),
             SemaError::NoInheritNotNullConflict { column } => write!(
                 f,
                 "cannot declare `not null no inherit` on column `{}` because the parent makes it not null",
@@ -10201,6 +10224,7 @@ impl fmt::Display for AggregateDefinitionProblem {
 pub(crate) enum DropNotNullReason {
     PrimaryKey,
     Identity,
+    ParentNotNull,
 }
 
 impl fmt::Display for DropNotNullReason {
@@ -10208,6 +10232,7 @@ impl fmt::Display for DropNotNullReason {
         f.write_str(match self {
             DropNotNullReason::PrimaryKey => "in a primary key",
             DropNotNullReason::Identity => "an identity column",
+            DropNotNullReason::ParentNotNull => "not null in a parent table",
         })
     }
 }
