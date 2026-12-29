@@ -3,6 +3,33 @@ use insta::assert_snapshot;
 use super::check;
 
 #[test]
+fn common_logarithm_domain() {
+    assert_snapshot!(check("
+select log(0);
+select log(0::float8);
+select log(-1);
+
+select log(10);
+select log(null::numeric);
+select log('NaN'::float8);
+select log(2, 10);
+"), @"
+    error: invalid arguments to `log`: logarithm is undefined at zero
+      ╭▸ 
+    2 │ select log(0);
+      ╰╴           ━
+    error: invalid arguments to `log`: logarithm is undefined at zero
+      ╭▸ 
+    3 │ select log(0::float8);
+      ╰╴           ━━━━━━━━━
+    error: invalid arguments to `log`: logarithm requires a positive value
+      ╭▸ 
+    4 │ select log(-1);
+      ╰╴           ━━
+    ");
+}
+
+#[test]
 fn natural_logarithm_of_negative_constant() {
     assert_snapshot!(check("
 select ln(-1);
