@@ -44958,15 +44958,16 @@ impl Lowerer {
             let args = match substring_fn.substring_args() {
                 Some(ast::SubstringArgs::SubstringExprs(exprs)) => {
                     let lowered = self.lower_func_arg_exprs(exprs.func_arg_exprs());
-                    let call = self.lower_special_call(
+                    let lowered = self.lower_special_call(
                         BuiltinFn::Substring,
                         lowered,
                         substring_fn.substring_token()?.text_range(),
                     );
                     let exprs: SmallVec<[Option<ast::Expr>; 4]> =
                         exprs.func_arg_exprs().map(|arg| arg.expr()).collect();
-                    self.check_special_call_literals(&call, &exprs);
-                    return Some(call);
+                    self.check_special_call_literals(&lowered, &exprs);
+                    self.check_constant_substring(&lowered, call);
+                    return Some(lowered);
                 }
                 Some(ast::SubstringArgs::SubstringForFrom(args)) => {
                     let string = self.lower_positional_arg(args.string());
@@ -45000,16 +45001,17 @@ impl Lowerer {
                     if let Some(count) = args.count() {
                         lowered.push(self.lower_positional_arg(Some(count)));
                     }
-                    let call = self.lower_special_call(
+                    let lowered = self.lower_special_call(
                         BuiltinFn::Substring,
                         lowered,
                         substring_fn.substring_token()?.text_range(),
                     );
                     self.check_special_call_literals(
-                        &call,
+                        &lowered,
                         &[args.string(), args.start(), args.count()],
                     );
-                    return Some(call);
+                    self.check_constant_substring(&lowered, call);
+                    return Some(lowered);
                 }
                 Some(ast::SubstringArgs::SubstringSimilarEscape(args)) => {
                     if let Some(expr) = args.escape() {
@@ -45024,7 +45026,9 @@ impl Lowerer {
                 None => smallvec![],
             };
             let token = substring_fn.substring_token()?;
-            return Some(self.lower_special_call(BuiltinFn::Substring, args, token.text_range()));
+            let lowered = self.lower_special_call(BuiltinFn::Substring, args, token.text_range());
+            self.check_constant_substring(&lowered, call);
+            return Some(lowered);
         }
         if let Some(trim_fn) = call.trim_fn() {
             let function = match trim_fn.trim_side() {
@@ -46484,7 +46488,10 @@ impl Lowerer {
         function: FunctionId,
         mut exprs: impl Iterator<Item = Option<ast::Expr>>,
     ) -> bool {
-        if self.builtin_function_name(function) != Some("substr") {
+        if !matches!(
+            self.builtin_function_name(function),
+            Some("substr" | "substring")
+        ) {
             return false;
         }
         let (Some(Some(string)), Some(Some(start)), Some(Some(length))) =
@@ -46506,6 +46513,57 @@ impl Lowerer {
             self.push_error(length.syntax(), error);
         }
         true
+    }
+
+    fn check_constant_substring(&mut self, lowered: &LoweredCall, call: &ast::CallExpr) {
+        if self.evaluation == Evaluation::Conditional {
+            return;
+        }
+        let Some(Callee {
+            resolution: Resolution::Function(function),
+            ..
+        }) = lowered.callee
+        else {
+            return;
+        };
+        let Some(substring) = call.substring_fn() else {
+            return;
+        };
+        match substring.substring_args() {
+            Some(ast::SubstringArgs::SubstringExprs(args)) => {
+                self.check_constant_string_args(
+                    function,
+                    args.func_arg_exprs().map(|arg| arg.expr()),
+                );
+            }
+            Some(ast::SubstringArgs::SubstringFromFor(args)) => {
+                self.check_constant_string_args(
+                    function,
+                    [args.string(), args.start(), args.count()].into_iter(),
+                );
+            }
+            Some(ast::SubstringArgs::SubstringForFrom(args)) => {
+                if args.start().is_some() {
+                    self.check_constant_string_args(
+                        function,
+                        [args.string(), args.start(), args.count()].into_iter(),
+                    );
+                } else if let Some(string) = args.string()
+                    && self.constant_string_literal(&string).is_some()
+                    && let Some(count) = args.count()
+                    && self
+                        .constant_integer_operand(&count)
+                        .is_some_and(|count| count < 0)
+                {
+                    let error = SemaError::ConstantFunctionArgument {
+                        function: self.index.functions[function].name,
+                        problem: ConstantArgumentProblem::NegativeSubstringLength,
+                    };
+                    self.push_error(count.syntax(), error);
+                }
+            }
+            Some(ast::SubstringArgs::SubstringSimilarEscape(_)) | None => {}
+        }
     }
 
     fn check_constant_call(&mut self, function: FunctionId, call: &ast::CallExpr) {

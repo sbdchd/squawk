@@ -3,6 +3,38 @@ use insta::assert_snapshot;
 use super::check;
 
 #[test]
+fn negative_substring_length() {
+    assert_snapshot!(check("
+select substring('x' from 1 for -1);
+select substring('x' for -1 from 1);
+select substring('x' for -1);
+select substring('x', 1, -1);
+
+select substring('x' from 1 for 0);
+select substring(null::text from 1 for -1);
+select substring('x' from null::int for -1);
+select coalesce('x', substring('x' from 1 for -1));
+"), @"
+    error: invalid arguments to `substring`: substring length must not be negative
+      ╭▸ 
+    2 │ select substring('x' from 1 for -1);
+      ╰╴                                ━━
+    error: invalid arguments to `substring`: substring length must not be negative
+      ╭▸ 
+    3 │ select substring('x' for -1 from 1);
+      ╰╴                         ━━
+    error: invalid arguments to `substring`: substring length must not be negative
+      ╭▸ 
+    4 │ select substring('x' for -1);
+      ╰╴                         ━━
+    error: invalid arguments to `substring`: substring length must not be negative
+      ╭▸ 
+    5 │ select substring('x', 1, -1);
+      ╰╴                         ━━
+    ");
+}
+
+#[test]
 fn negative_substr_length() {
     assert_snapshot!(check("
 select substr('x', 1, -1);
