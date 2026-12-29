@@ -3,6 +3,23 @@ use insta::assert_snapshot;
 use super::check;
 
 #[test]
+fn sql_trigger_parameter_and_unknown_result() {
+    assert_snapshot!(check("
+create function f(trigger) returns int
+  language sql
+  as 'select 1';
+create function g() returns unknown
+  language sql
+  as 'select ''x''';
+"), @"
+    error: functions cannot have parameters of type `trigger`
+      ╭▸ 
+    2 │ create function f(trigger) returns int
+      ╰╴                  ━━━━━━━
+    ");
+}
+
+#[test]
 fn sql_pseudo_types() {
     assert_snapshot!(check("
 create function f1(a cstring) returns int
