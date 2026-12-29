@@ -9124,12 +9124,24 @@ impl Lowerer {
             Some(ast::RoleRefValue::RoleNameRef(name_ref)) => self.intern(&name_ref.text()),
             Some(
                 ast::RoleRefValue::RoleRefCurrentRole(_) | ast::RoleRefValue::RoleRefCurrentUser(_),
-            ) => self.current_user()?,
-            Some(ast::RoleRefValue::RoleRefSessionUser(_)) => self.identity.current.session_user?,
-            None if role.user_token().is_some() => self.current_user()?,
+            ) => self.current_user_or_placeholder(),
+            Some(ast::RoleRefValue::RoleRefSessionUser(_)) => {
+                match self.identity.current.session_user {
+                    Some(session_user) => session_user,
+                    None => self.intern("session_user"),
+                }
+            }
+            None if role.user_token().is_some() => self.current_user_or_placeholder(),
             None => return None,
         };
         Some(UserMapping { server, role })
+    }
+
+    fn current_user_or_placeholder(&mut self) -> Name {
+        match self.current_user() {
+            Some(user) => user,
+            None => self.intern("current_user"),
+        }
     }
 
     fn report_user_mapping(

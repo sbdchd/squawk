@@ -3,6 +3,26 @@ use insta::assert_snapshot;
 use super::check;
 
 #[test]
+fn duplicate_current_user_mapping() {
+    assert_snapshot!(check("
+create foreign data wrapper w;
+create server srv foreign data wrapper w;
+create user mapping for current_user server srv;
+create user mapping for current_user server srv;
+create user mapping for user server srv;
+"), @"
+    error: user mapping for `current_user` already exists for server `srv`
+      ╭▸ 
+    5 │ create user mapping for current_user server srv;
+      ╰╴                        ━━━━━━━━━━━━
+    error: user mapping for `current_user` already exists for server `srv`
+      ╭▸ 
+    6 │ create user mapping for user server srv;
+      ╰╴                        ━━━━
+    ");
+}
+
+#[test]
 fn foreign_table_row_security() {
     assert_snapshot!(check("
 create foreign data wrapper w;
@@ -262,6 +282,10 @@ drop user mapping for r server s;
 drop user mapping if exists for public server missing;
 drop user mapping for r server missing;
 "), @"
+    error: user mapping for `current_user` already exists for server `s`
+      ╭▸ 
+    8 │ create user mapping for user server s;
+      ╰╴                        ━━━━
     error: cannot find role `missing_role`
       ╭▸ 
     9 │ create user mapping for missing_role server s;
@@ -581,6 +605,10 @@ drop user mapping for public server t;
       ╭▸ 
     6 │ create user mapping for public server s;
       ╰╴                        ━━━━━━
+    error: user mapping for `current_user` does not exist for server `s`
+      ╭▸ 
+    7 │ alter user mapping for current_user
+      ╰╴                       ━━━━━━━━━━━━
     error: user mapping for `r` does not exist for server `t`
        ╭▸ 
     14 │ alter user mapping for r
