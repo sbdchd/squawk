@@ -3,6 +3,34 @@ use insta::assert_snapshot;
 use super::check;
 
 #[test]
+fn merge_with_rules() {
+    assert_snapshot!(check("
+create table t (a int);
+create table l (a int);
+create rule r as on update
+  to t
+  do also insert into l values (new.a);
+merge into t
+using (select 1 a) s on t.a = s.a
+when matched then
+  update set a = 2;
+
+create table u (a int);
+create view v as
+  select a from u;
+merge into v
+using (select 1 a) s on v.a = s.a
+when matched then
+  update set a = 2;
+"), @"
+    error: cannot `merge` into `t` because it has rules
+      ╭▸ 
+    7 │ merge into t
+      ╰╴           ━
+    ");
+}
+
+#[test]
 fn merge() {
     assert_snapshot!(check("
 create table t(a int, b int);

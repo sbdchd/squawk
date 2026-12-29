@@ -1772,6 +1772,9 @@ pub(crate) enum SemaError {
     SequenceType,
     SequenceNameOption,
     NullRangeBound,
+    MergeWithRules {
+        table: Name,
+    },
     ViewNotWritable {
         view: Name,
         event: RuleEvent,
@@ -4168,6 +4171,7 @@ impl SemaError {
             SemaError::SequenceType => DiagnosticKind::TypeMismatch,
             SemaError::SequenceNameOption => DiagnosticKind::InvalidArgument,
             SemaError::NullRangeBound => DiagnosticKind::InvalidArgument,
+            SemaError::MergeWithRules { .. } => DiagnosticKind::FeatureNotSupported,
             SemaError::ViewNotWritable { .. } | SemaError::ViewColumnNotWritable { .. } => {
                 DiagnosticKind::WrongRelationKind
             }
@@ -8779,6 +8783,9 @@ impl fmt::Display for ErrorMessage<'_> {
                 f.write_str("`sequence name` is only allowed in identity column options")
             }
             SemaError::NullRangeBound => f.write_str("cannot specify `null` in a range bound"),
+            SemaError::MergeWithRules { table } => {
+                write!(f, "cannot `merge` into `{}` because it has rules", n(table))
+            }
             SemaError::ViewNotWritable { view, event, .. } => {
                 write!(f, "cannot {} view `{}`", dml_verb(event), n(view))
             }

@@ -24163,6 +24163,16 @@ impl Lowerer {
                 relation_name.syntax(),
             );
             self.report_unchangeable_target(source, relation_name.syntax());
+            if let SourceKind::Table(table) = self.index.sources[source].kind
+                && [RuleEvent::Insert, RuleEvent::Update, RuleEvent::Delete]
+                    .into_iter()
+                    .any(|event| self.active_rules(table, event).next().is_some())
+            {
+                let error = SemaError::MergeWithRules {
+                    table: self.index.tables[table].name,
+                };
+                self.push_error(relation_name.syntax(), error);
+            }
             source
         });
         let target_sources = SourceRange::up_to(self.next_source_position());
