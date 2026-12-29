@@ -1610,6 +1610,9 @@ pub(crate) enum SemaError {
     TriggerDefinition {
         problem: TriggerDefinitionProblem,
     },
+    DomainConstraint {
+        problem: DomainConstraintProblem,
+    },
     ConflictingNullability {
         column: Name,
         table: Name,
@@ -3533,6 +3536,7 @@ impl SemaError {
             SemaError::TriggerWhenRelation { .. } => DiagnosticKind::InvalidColumnReference,
             SemaError::StatementTriggerWhenColumns => DiagnosticKind::InvalidColumnReference,
             SemaError::TriggerDefinition { .. } => DiagnosticKind::InvalidFunctionDefinition,
+            SemaError::DomainConstraint { .. } => DiagnosticKind::InvalidDomainConstraint,
             SemaError::ConflictingNullability { .. } => DiagnosticKind::ConflictingNullability,
         }
     }
@@ -7609,6 +7613,7 @@ impl fmt::Display for ErrorMessage<'_> {
                 f.write_str("statement trigger's `when` condition cannot reference column values")
             }
             SemaError::TriggerDefinition { problem } => write!(f, "{problem}"),
+            SemaError::DomainConstraint { problem } => write!(f, "{problem}"),
             SemaError::ConflictingNullability { column, table } => write!(
                 f,
                 "conflicting `null`/`not null` declarations for column `{}.{}`",
@@ -7678,6 +7683,29 @@ impl fmt::Display for TriggerDefinitionProblem {
             TriggerDefinitionProblem::SameTransitionTableName => {
                 "`old table` and `new table` cannot have the same name"
             }
+        })
+    }
+}
+
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub(crate) enum DomainConstraintProblem {
+    CheckNoInherit,
+    NotNullNoInherit,
+    MultipleDefaults,
+    RedundantNotNull,
+}
+
+impl fmt::Display for DomainConstraintProblem {
+    fn fmt(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {
+        f.write_str(match self {
+            DomainConstraintProblem::CheckNoInherit => {
+                "check constraints for domains cannot be `no inherit`"
+            }
+            DomainConstraintProblem::NotNullNoInherit => {
+                "not-null constraints for domains cannot be `no inherit`"
+            }
+            DomainConstraintProblem::MultipleDefaults => "domains cannot have multiple defaults",
+            DomainConstraintProblem::RedundantNotNull => "redundant `not null` constraint",
         })
     }
 }

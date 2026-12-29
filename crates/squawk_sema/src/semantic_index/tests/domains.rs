@@ -353,3 +353,32 @@ drop domain t;
       ╰╴            ━
     ");
 }
+
+#[test]
+fn domain_constraint_clauses() {
+    assert_snapshot!(check("
+create domain d1 as int check (value > 0) no inherit;
+create domain d2 as int not null no inherit;
+create domain d3 as int default 1 default 2;
+create domain d4 as int not null not null;
+
+create domain d5 as int not null default 1 check (value > 0);
+"), @"
+    error: check constraints for domains cannot be `no inherit`
+      ╭▸ 
+    2 │ create domain d1 as int check (value > 0) no inherit;
+      ╰╴                        ━━━━━━━━━━━━━━━━━━━━━━━━━━━━
+    error: not-null constraints for domains cannot be `no inherit`
+      ╭▸ 
+    3 │ create domain d2 as int not null no inherit;
+      ╰╴                        ━━━━━━━━━━━━━━━━━━━
+    error: domains cannot have multiple defaults
+      ╭▸ 
+    4 │ create domain d3 as int default 1 default 2;
+      ╰╴                                  ━━━━━━━━━
+    error: redundant `not null` constraint
+      ╭▸ 
+    5 │ create domain d4 as int not null not null;
+      ╰╴                                 ━━━━━━━━
+    ");
+}

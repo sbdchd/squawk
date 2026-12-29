@@ -91,11 +91,11 @@ use crate::{
         AssignmentCast, AssignmentKind, CandidateReason, CascadeEdit, CollationName, ColumnClauseKind,
         ColumnDefListReason, ColumnDependent, ColumnDependentKind, ColumnListKind, ColumnTypeName,
         Comparison, CompoundOp, ConflictAction, ConflictRuleEvent, ConflictTargetKey,
-        DefaultChange, DirectArgs, DocumentTest, DomainConstraint, DropRelation, ErrorArg,
-        ErrorArgs, ErrorCandidate, ErrorCandidates, ErrorParam, ErrorReturnType, ForeignKeyPair,
-        FunctionEstimate, GeneratedKind, IncludedColumnProperty, IndexFeature, IndexOwner,
-        InfiniteBound, LenError, LenUnit, LockLocation, LockStrength, LockedSource,
-        LockingConflict, LookupKind, MAX_STATISTICS_COLUMNS, MaterializedViewAction,
+        DefaultChange, DirectArgs, DocumentTest, DomainConstraint, DomainConstraintProblem,
+        DropRelation, ErrorArg, ErrorArgs, ErrorCandidate, ErrorCandidates, ErrorParam,
+        ErrorReturnType, ForeignKeyPair, FunctionEstimate, GeneratedKind, IncludedColumnProperty,
+        IndexFeature, IndexOwner, InfiniteBound, LenError, LenUnit, LockLocation, LockStrength,
+        LockedSource, LockingConflict, LookupKind, MAX_STATISTICS_COLUMNS, MaterializedViewAction,
         MismatchSource, MissingOpField, MissingOpType, ModifiedType, NumericOverflow, ObjectKind,
         OpCallee, OpClause, OpNeed, OpReplacement, OperandName, OrdinalityColumnDefListFix,
         OutsideSearchPath, PartitionedPublicationOption, PolicyClause, PolicyCommand,
@@ -18814,14 +18814,54 @@ impl Lowerer {
             self.index.types.set_base(domain, base);
             self.depend_on_refs(refs, IdxRange::single(domain), Object::Type);
         }
+        let mut default = false;
+        let mut not_null = false;
         for qualifier in create_domain.domain_qualifiers() {
             match qualifier {
                 ast::DomainQualifier::Collate(_) => {}
                 ast::DomainQualifier::Constraint(constraint) => {
+                    self.check_domain_constraint(&constraint, &mut default, &mut not_null);
                     self.lower_domain_constraint(domain, &constraint);
                 }
             }
         }
+    }
+
+    fn check_domain_constraint(
+        &mut self,
+        constraint: &ast::Constraint,
+        default: &mut bool,
+        not_null: &mut bool,
+    ) {
+        let problem = match constraint {
+            ast::Constraint::CheckConstraint(_) if constraint.is_no_inherit() => {
+                DomainConstraintProblem::CheckNoInherit
+            }
+            ast::Constraint::NotNullConstraint(_) if constraint.is_no_inherit() => {
+                DomainConstraintProblem::NotNullNoInherit
+            }
+            ast::Constraint::DefaultConstraint(_) => {
+                if !std::mem::replace(default, true) {
+                    return;
+                }
+                DomainConstraintProblem::MultipleDefaults
+            }
+            ast::Constraint::NotNullConstraint(_) => {
+                if !std::mem::replace(not_null, true) {
+                    return;
+                }
+                DomainConstraintProblem::RedundantNotNull
+            }
+            ast::Constraint::CheckConstraint(_)
+            | ast::Constraint::ExcludeConstraint(_)
+            | ast::Constraint::ForeignKeyConstraint(_)
+            | ast::Constraint::GeneratedConstraint(_)
+            | ast::Constraint::NullConstraint(_)
+            | ast::Constraint::PrimaryKeyConstraint(_)
+            | ast::Constraint::ReferencesConstraint(_)
+            | ast::Constraint::UniqueConstraint(_) => return,
+        };
+        self.push_error(constraint.syntax(), SemaError::DomainConstraint { problem });
     }
 
     fn lower_alter_domain(&mut self, alter_domain: &ast::AlterDomain) {
