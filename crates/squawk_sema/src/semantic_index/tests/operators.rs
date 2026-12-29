@@ -975,3 +975,31 @@ select '1' in (1, 'x'::text);
       ╰╴       ━━━
     ");
 }
+
+#[test]
+fn row_comparison_type_without_operator() {
+    assert_snapshot!(check("
+select (point(1, 1), 1) < (point(1, 1), 2);
+select row(null::point) = row(null::point);
+select row(null::json) = row(null::json);
+"), @"
+    error: cannot find operator `point < point`
+      ╭▸ 
+    2 │ select (point(1, 1), 1) < (point(1, 1), 2);
+      │        ━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━
+      │
+      ╰ help: consider adding explicit type casts
+    error: cannot find operator `point = point`
+      ╭▸ 
+    3 │ select row(null::point) = row(null::point);
+      │        ━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━
+      │
+      ╰ help: consider adding explicit type casts
+    error: cannot find operator `json = json`
+      ╭▸ 
+    4 │ select row(null::json) = row(null::json);
+      │        ━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━
+      │
+      ╰ help: consider adding explicit type casts
+    ");
+}
