@@ -490,3 +490,29 @@ select a from t;
       ╰╴                              ━━━━━━━━
     ");
 }
+
+#[test]
+fn temporary_relation_schema() {
+    assert_snapshot!(check("
+create schema s;
+
+create temp table s.t (a int);
+create temp table public.t (a int);
+
+create temp table pg_temp.u (a int);
+create temp table v (a int);
+"), @"
+    error: cannot create a temporary relation in a non-temporary schema
+      ╭▸ 
+    4 │ create temp table s.t (a int);
+      │                   ━
+      │
+      ╰ help: remove the schema qualifier
+    error: cannot create a temporary relation in a non-temporary schema
+      ╭▸ 
+    5 │ create temp table public.t (a int);
+      │                   ━━━━━━
+      │
+      ╰ help: remove the schema qualifier
+    ");
+}

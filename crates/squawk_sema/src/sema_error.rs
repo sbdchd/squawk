@@ -1626,6 +1626,7 @@ pub(crate) enum SemaError {
         second: CycleColumn,
     },
     RecursiveMergeWith,
+    TemporaryRelationSchema,
     UnknownOption {
         name: Name,
     },
@@ -3558,6 +3559,7 @@ impl SemaError {
             SemaError::MutualRecursion => DiagnosticKind::FeatureNotSupported,
             SemaError::SearchCycleColumnConflict { .. } => DiagnosticKind::DuplicateColumn,
             SemaError::RecursiveMergeWith => DiagnosticKind::FeatureNotSupported,
+            SemaError::TemporaryRelationSchema => DiagnosticKind::InvalidSchemaDefinition,
             SemaError::UnknownOption { .. } => DiagnosticKind::InvalidArgument,
             SemaError::ConflictingNullability { .. } => DiagnosticKind::ConflictingNullability,
         }
@@ -4092,6 +4094,7 @@ impl SemaError {
 
     pub(crate) fn help(&self, errors: &Errors) -> Option<&'static str> {
         match *self {
+            SemaError::TemporaryRelationSchema => Some("remove the schema qualifier"),
             SemaError::StatementTriggerWhenColumns => {
                 Some("use `for each row` to reference `old` or `new`")
             }
@@ -7652,6 +7655,9 @@ impl fmt::Display for ErrorMessage<'_> {
             ),
             SemaError::RecursiveMergeWith => {
                 f.write_str("`with recursive` is not supported for `merge`")
+            }
+            SemaError::TemporaryRelationSchema => {
+                f.write_str("cannot create a temporary relation in a non-temporary schema")
             }
             SemaError::UnknownOption { name } => write!(f, "unknown option `{}`", n(name)),
             SemaError::ConflictingNullability { column, table } => write!(

@@ -14964,6 +14964,15 @@ impl Lowerer {
     ) {
         if let Some(path) = create_table.table_name().and_then(|name| name.path()) {
             let persistence = Persistence::from_ast(create_table.persistence().as_ref());
+            if persistence == Persistence::Temp
+                && let Some(qualifier) = path.qualifier()
+                && qualifier.qualifier().is_none()
+                && qualifier
+                    .segment()
+                    .is_some_and(|segment| !segment.text().starts_with("pg_temp"))
+            {
+                self.push_error(qualifier.syntax(), SemaError::TemporaryRelationSchema);
+            }
             if self.skips_existing_relation(if_exists, persistence, &path) {
                 return;
             }
