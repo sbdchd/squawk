@@ -361,6 +361,7 @@ create domain d1 as int check (value > 0) no inherit;
 create domain d2 as int not null no inherit;
 create domain d3 as int default 1 default 2;
 create domain d4 as int not null not null;
+create domain d6 as int not null null;
 
 create domain d5 as int not null default 1 check (value > 0);
 "), @"
@@ -380,5 +381,9 @@ create domain d5 as int not null default 1 check (value > 0);
       ╭▸ 
     5 │ create domain d4 as int not null not null;
       ╰╴                                 ━━━━━━━━
+    error: conflicting `null` and `not null` constraints
+      ╭▸ 
+    6 │ create domain d6 as int not null null;
+      ╰╴                                 ━━━━
     ");
 }

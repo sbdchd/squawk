@@ -18820,25 +18820,19 @@ impl Lowerer {
             self.index.types.set_base(domain, base);
             self.depend_on_refs(refs, IdxRange::single(domain), Object::Type);
         }
-        let mut default = false;
-        let mut not_null = false;
+        let mut seen = DomainClauses::default();
         for qualifier in create_domain.domain_qualifiers() {
             match qualifier {
                 ast::DomainQualifier::Collate(_) => {}
                 ast::DomainQualifier::Constraint(constraint) => {
-                    self.check_domain_constraint(&constraint, &mut default, &mut not_null);
+                    self.check_domain_constraint(&constraint, &mut seen);
                     self.lower_domain_constraint(domain, &constraint);
                 }
             }
         }
     }
 
-    fn check_domain_constraint(
-        &mut self,
-        constraint: &ast::Constraint,
-        default: &mut bool,
-        not_null: &mut bool,
-    ) {
+    fn check_domain_constraint(&mut self, constraint: &ast::Constraint, seen: &mut DomainClauses) {
         let problem = match constraint {
             ast::Constraint::CheckConstraint(_) if constraint.is_no_inherit() => {
                 DomainConstraintProblem::CheckNoInherit
@@ -18847,22 +18841,31 @@ impl Lowerer {
                 DomainConstraintProblem::NotNullNoInherit
             }
             ast::Constraint::DefaultConstraint(_) => {
-                if !std::mem::replace(default, true) {
+                if !std::mem::replace(&mut seen.default, true) {
                     return;
                 }
                 DomainConstraintProblem::MultipleDefaults
             }
             ast::Constraint::NotNullConstraint(_) => {
-                if !std::mem::replace(not_null, true) {
+                if seen.null {
+                    DomainConstraintProblem::ConflictingNullability
+                } else if !std::mem::replace(&mut seen.not_null, true) {
+                    return;
+                } else {
+                    DomainConstraintProblem::RedundantNotNull
+                }
+            }
+            ast::Constraint::NullConstraint(_) => {
+                seen.null = true;
+                if !seen.not_null {
                     return;
                 }
-                DomainConstraintProblem::RedundantNotNull
+                DomainConstraintProblem::ConflictingNullability
             }
             ast::Constraint::CheckConstraint(_)
             | ast::Constraint::ExcludeConstraint(_)
             | ast::Constraint::ForeignKeyConstraint(_)
             | ast::Constraint::GeneratedConstraint(_)
-            | ast::Constraint::NullConstraint(_)
             | ast::Constraint::PrimaryKeyConstraint(_)
             | ast::Constraint::ReferencesConstraint(_)
             | ast::Constraint::UniqueConstraint(_) => return,
@@ -44282,6 +44285,13 @@ impl TriggerEvents {
             .filter(|event| *event)
             .count()
     }
+}
+
+#[derive(Default)]
+struct DomainClauses {
+    default: bool,
+    not_null: bool,
+    null: bool,
 }
 
 struct NotNullName {

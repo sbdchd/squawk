@@ -7700,6 +7700,7 @@ pub(crate) enum DomainConstraintProblem {
     CheckNoInherit,
     NotNullNoInherit,
     MultipleDefaults,
+    ConflictingNullability,
     RedundantNotNull,
 }
 
@@ -7713,6 +7714,9 @@ impl fmt::Display for DomainConstraintProblem {
                 "not-null constraints for domains cannot be `no inherit`"
             }
             DomainConstraintProblem::MultipleDefaults => "domains cannot have multiple defaults",
+            DomainConstraintProblem::ConflictingNullability => {
+                "conflicting `null` and `not null` constraints"
+            }
             DomainConstraintProblem::RedundantNotNull => "redundant `not null` constraint",
         })
     }
