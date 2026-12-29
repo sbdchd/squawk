@@ -1746,6 +1746,9 @@ pub(crate) enum SemaError {
     SequenceType,
     SequenceNameOption,
     NullRangeBound,
+    NotPartitioned {
+        table: Name,
+    },
     ListPartitionMultipleColumns,
     ConstantPartitionKey,
     PseudoTypePartitionKey {
@@ -4042,6 +4045,7 @@ impl SemaError {
             SemaError::SequenceType => DiagnosticKind::TypeMismatch,
             SemaError::SequenceNameOption => DiagnosticKind::InvalidArgument,
             SemaError::NullRangeBound => DiagnosticKind::InvalidArgument,
+            SemaError::NotPartitioned { .. } => DiagnosticKind::WrongRelationKind,
             SemaError::ListPartitionMultipleColumns
             | SemaError::ConstantPartitionKey
             | SemaError::PseudoTypePartitionKey { .. } => DiagnosticKind::InvalidTableDefinition,
@@ -8569,6 +8573,9 @@ impl fmt::Display for ErrorMessage<'_> {
                 f.write_str("`sequence name` is only allowed in identity column options")
             }
             SemaError::NullRangeBound => f.write_str("cannot specify `null` in a range bound"),
+            SemaError::NotPartitioned { table } => {
+                write!(f, "table `{}` is not partitioned", n(table))
+            }
             SemaError::ListPartitionMultipleColumns => {
                 f.write_str("`list` partitioning cannot use more than one column")
             }

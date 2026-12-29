@@ -15770,6 +15770,12 @@ impl Lowerer {
                 complete = false;
                 continue;
             };
+            if is_partition && !self.index.tables[parent].partitioned {
+                let error = SemaError::NotPartitioned {
+                    table: self.index.tables[parent].name,
+                };
+                self.push_error(path.syntax(), error);
+            }
             parents.push(parent);
             let parent_columns = &self.index.tables[parent].columns;
             complete &= parent_columns.complete;
@@ -29271,6 +29277,18 @@ impl Lowerer {
                     continue;
                 }
                 ast::AlterTableAction::AttachPartition(attach) => {
+                    if let Some(table) = table
+                        && !self.index.tables[table].partitioned
+                    {
+                        let error = SemaError::NotPartitioned {
+                            table: self.index.tables[table].name,
+                        };
+                        self.push_error(attach.syntax(), error);
+                        if let Some(partition_type) = attach.partition_type() {
+                            let _ = self.lower_partition_type(&partition_type);
+                        }
+                        continue;
+                    }
                     let mut attached = None;
                     if let Some(path) = attach.table_name_ref().and_then(|name| name.path_ref())
                         && let Some(partition) = self.lower_table_ref(

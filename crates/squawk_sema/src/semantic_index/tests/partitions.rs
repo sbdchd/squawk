@@ -3,6 +3,27 @@ use insta::assert_snapshot;
 use super::check;
 
 #[test]
+fn partition_of_unpartitioned_table() {
+    assert_snapshot!(check("
+create table p (a int);
+create table c (a int);
+create table p1
+  partition of p
+  for values from (0) to (1);
+alter table p attach partition c for values in (1);
+"), @"
+    error: table `p` is not partitioned
+      ╭▸ 
+    5 │   partition of p
+      ╰╴               ━
+    error: table `p` is not partitioned
+      ╭▸ 
+    7 │ alter table p attach partition c for values in (1);
+      ╰╴              ━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━
+    ");
+}
+
+#[test]
 fn partition_key_checks() {
     assert_snapshot!(check("
 create table p1 (
