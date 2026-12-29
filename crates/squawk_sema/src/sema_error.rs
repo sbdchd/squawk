@@ -1745,6 +1745,10 @@ pub(crate) enum SemaError {
         index: Name,
         reason: UnsuitableIndexReason,
     },
+    UnsuitableReplicaIdentityIndex {
+        index: Name,
+        reason: UnsuitableIndexReason,
+    },
     UnknownOption {
         name: Name,
     },
@@ -3731,6 +3735,7 @@ impl SemaError {
             SemaError::UsingResultType { .. } => DiagnosticKind::TypeMismatch,
             SemaError::DropNotNullRequired { .. } => DiagnosticKind::InvalidTableDefinition,
             SemaError::UnsuitableConstraintIndex { .. } => DiagnosticKind::WrongRelationKind,
+            SemaError::UnsuitableReplicaIdentityIndex { .. } => DiagnosticKind::WrongRelationKind,
             SemaError::UnknownOption { .. } => DiagnosticKind::InvalidArgument,
             SemaError::ConflictingNullability { .. } => DiagnosticKind::ConflictingNullability,
         }
@@ -8038,6 +8043,11 @@ impl fmt::Display for ErrorMessage<'_> {
                 "index `{}` cannot be used for this constraint because it {reason}",
                 n(index)
             ),
+            SemaError::UnsuitableReplicaIdentityIndex { index, reason } => write!(
+                f,
+                "index `{}` cannot be used as replica identity because it {reason}",
+                n(index)
+            ),
             SemaError::UnknownOption { name } => write!(f, "unknown option `{}`", n(name)),
             SemaError::ConflictingNullability { column, table } => write!(
                 f,
@@ -8223,6 +8233,8 @@ pub(crate) enum UnsuitableIndexReason {
     NotUnique,
     Partial,
     Expressions,
+    Deferrable,
+    NullableColumn,
     Partitioned,
     OtherTable,
     NullsNotDistinct,
@@ -8234,6 +8246,8 @@ impl fmt::Display for UnsuitableIndexReason {
             UnsuitableIndexReason::NotUnique => "is not unique",
             UnsuitableIndexReason::Partial => "is partial",
             UnsuitableIndexReason::Expressions => "contains expressions",
+            UnsuitableIndexReason::Deferrable => "is not immediate",
+            UnsuitableIndexReason::NullableColumn => "has a nullable column",
             UnsuitableIndexReason::Partitioned => {
                 "is on a partitioned table, which does not support `using index`"
             }

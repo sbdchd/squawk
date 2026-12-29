@@ -27325,6 +27325,9 @@ impl Lowerer {
                             else {
                                 continue;
                             };
+                            if self.report_replica_identity_index(index, using.syntax()) {
+                                continue;
+                            }
                             Some(ReplicaIdentity::Index(index))
                         }
                         Some(ast::ReplicaIdentityOption::ReplicaIdentityDefault(_)) => None,
@@ -35668,6 +35671,57 @@ impl Lowerer {
             columns.push(self.lower_constraint_column_ref(table, &column_ref));
         }
         IndexColumns { columns, key_len }
+    }
+
+    fn report_replica_identity_index(&mut self, index: IndexId, node: &SyntaxNode) -> bool {
+        let Index {
+            name,
+            table,
+            key,
+            unique,
+            partial,
+            deferrable,
+            ..
+        } = self.index.indexes[index];
+        let nullable_column = || {
+            let table = table?;
+            let key = self.index.indexes.key(index)?;
+            let names: SmallVec<[Name; 4]> = key.collect();
+            names.into_iter().find(|&column| {
+                !self
+                    .index
+                    .constraints
+                    .owned_by(ConstraintOwner::Table(table))
+                    .any(|id| {
+                        self.index.constraints[id].kind == ConstraintKind::NotNull { column }
+                            && !self.dropped.constraints.contains(&id)
+                    })
+            })
+        };
+        let reason = if !unique {
+            Some(UnsuitableIndexReason::NotUnique)
+        } else if partial {
+            Some(UnsuitableIndexReason::Partial)
+        } else if matches!(key, Some(IndexKey::WithExprs(_))) {
+            Some(UnsuitableIndexReason::Expressions)
+        } else if deferrable {
+            Some(UnsuitableIndexReason::Deferrable)
+        } else if nullable_column().is_some() {
+            Some(UnsuitableIndexReason::NullableColumn)
+        } else {
+            None
+        };
+        let Some(reason) = reason else {
+            return false;
+        };
+        self.push_error(
+            node,
+            SemaError::UnsuitableReplicaIdentityIndex {
+                index: name,
+                reason,
+            },
+        );
+        true
     }
 
     fn check_constraint_index(

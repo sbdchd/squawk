@@ -1124,3 +1124,47 @@ alter table t add primary key using index i6;
        ╰╴                                       ━━━━━━━━━━━━━━
     ");
 }
+
+#[test]
+fn unsuitable_replica_identity_index() {
+    assert_snapshot!(check("
+create table t1 (a int);
+create index i1 on t1 (a);
+alter table t1 replica identity using index i1;
+create table t2 (a int);
+create unique index i2 on t2 (a);
+alter table t2 replica identity using index i2;
+create table t6 (a int);
+create unique index i6 on t6 (a) where a > 0;
+alter table t6 replica identity using index i6;
+create table t7 (a int not null);
+create unique index i7 on t7 ((a + 1));
+alter table t7 replica identity using index i7;
+create table t8 (a int not null, unique (a) deferrable);
+alter table t8 replica identity using index t8_a_key;
+
+create table t9 (a int primary key);
+alter table t9 replica identity using index t9_pkey;
+"), @"
+    error: index `i1` cannot be used as replica identity because it is not unique
+      ╭▸ 
+    4 │ alter table t1 replica identity using index i1;
+      ╰╴                                ━━━━━━━━━━━━━━
+    error: index `i2` cannot be used as replica identity because it has a nullable column
+      ╭▸ 
+    7 │ alter table t2 replica identity using index i2;
+      ╰╴                                ━━━━━━━━━━━━━━
+    error: index `i6` cannot be used as replica identity because it is partial
+       ╭▸ 
+    10 │ alter table t6 replica identity using index i6;
+       ╰╴                                ━━━━━━━━━━━━━━
+    error: index `i7` cannot be used as replica identity because it contains expressions
+       ╭▸ 
+    13 │ alter table t7 replica identity using index i7;
+       ╰╴                                ━━━━━━━━━━━━━━
+    error: index `t8_a_key` cannot be used as replica identity because it is not immediate
+       ╭▸ 
+    15 │ alter table t8 replica identity using index t8_a_key;
+       ╰╴                                ━━━━━━━━━━━━━━━━━━━━
+    ");
+}
