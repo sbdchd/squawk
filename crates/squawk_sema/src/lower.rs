@@ -3601,6 +3601,18 @@ impl Lowerer {
                 identity: None,
             }),
         );
+        let id = ColumnExprId(self.next_column_expr);
+        self.next_column_expr += 1;
+        self.set_column_expr(
+            table,
+            column,
+            Some(ColumnExpr {
+                id,
+                kind: ColumnExprKind::Default,
+            }),
+        );
+        self.dependencies
+            .add_dependency(Object::ColumnExpr(id), Object::Table(sequence));
         self.add_not_null_constraint(table, column, node, None);
     }
 
@@ -3747,33 +3759,18 @@ impl Lowerer {
     }
 
     fn lower_drop_sequence(&mut self, drop_sequence: &ast::DropSequence) {
-        let if_missing = IfMissing::from_if_exists(drop_sequence.if_exists().as_ref());
-        let keyword_range = drop_sequence
-            .sequence_token()
-            .filter(|_| drop_sequence.sequence_refs().nth(1).is_none())
-            .map(|token| self.token_range(&token));
-        let mut sequences: SmallVec<[TableId; 4]> = SmallVec::new();
-        for path in drop_sequence
-            .sequence_refs()
-            .filter_map(|sequence| sequence.path_ref())
-        {
-            if let Some(sequence) =
-                self.lower_drop_table_ref(&path, if_missing, TableLookup::Sequence, keyword_range)
-            {
-                sequences.push(sequence);
-            }
-        }
-        let cascade = matches!(
-            drop_sequence.drop_behavior(),
-            Some(ast::DropBehavior::Cascade(_))
+        self.drop_relation_refs(
+            drop_sequence
+                .sequence_refs()
+                .filter_map(|sequence| sequence.path_ref()),
+            IfMissing::from_if_exists(drop_sequence.if_exists().as_ref()),
+            TableLookup::Sequence,
+            drop_sequence.drop_behavior().as_ref(),
+            drop_sequence
+                .sequence_token()
+                .filter(|_| drop_sequence.sequence_refs().nth(1).is_none())
+                .map(|token| self.token_range(&token)),
         );
-        for sequence in sequences {
-            if cascade {
-                self.drop_object(Object::Table(sequence));
-            } else {
-                self.drop_table(sequence);
-            }
-        }
     }
 
     fn type_is_known(&mut self, ty: &ast::Type) -> bool {

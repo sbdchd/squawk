@@ -3,6 +3,43 @@ use insta::assert_snapshot;
 use super::check;
 
 #[test]
+fn drop_sequence_with_defaults() {
+    assert_snapshot!(check("
+create table t (a serial);
+drop sequence t_a_seq;
+
+create sequence s;
+create table u (a int default nextval('s'));
+drop sequence s;
+
+alter table t alter column a drop default;
+drop sequence t_a_seq;
+
+drop sequence s cascade;
+select a from u;
+"), @"
+    error: cannot drop sequence `t_a_seq` because other objects depend on it
+      ╭▸ 
+    3 │ drop sequence t_a_seq;
+      │               ━━━━━━━
+      ╰╴
+    help: use `cascade` to drop the dependent objects too
+      ╭╴
+    3 │ drop sequence t_a_seq cascade;
+      ╰╴                      +++++++
+    error: cannot drop sequence `s` because other objects depend on it
+      ╭▸ 
+    7 │ drop sequence s;
+      │               ━
+      ╰╴
+    help: use `cascade` to drop the dependent objects too
+      ╭╴
+    7 │ drop sequence s cascade;
+      ╰╴                +++++++
+    ");
+}
+
+#[test]
 fn identity_and_altered_sequence_options() {
     assert_snapshot!(check("
 create table t1 (
