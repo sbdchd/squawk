@@ -440,6 +440,12 @@ pub(crate) enum NumericOverflow {
 }
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub(crate) enum RangeBoundClause {
+    From,
+    To,
+}
+
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub(crate) enum SemaError {
     RepackColumnsWithoutAnalyze,
     NoCreationSchema,
@@ -1739,6 +1745,14 @@ pub(crate) enum SemaError {
     SequenceType,
     SequenceNameOption,
     NullRangeBound,
+    PartitionBoundStrategyMismatch {
+        strategy: ast::PartitionStrategyKind,
+    },
+    RangeBoundValueCount {
+        clause: RangeBoundClause,
+        expected: usize,
+        found: usize,
+    },
     GeneratedPartitionKey {
         column: Name,
     },
@@ -4021,6 +4035,10 @@ impl SemaError {
             SemaError::SequenceType => DiagnosticKind::TypeMismatch,
             SemaError::SequenceNameOption => DiagnosticKind::InvalidArgument,
             SemaError::NullRangeBound => DiagnosticKind::InvalidArgument,
+            SemaError::PartitionBoundStrategyMismatch { .. } => {
+                DiagnosticKind::InvalidTableDefinition
+            }
+            SemaError::RangeBoundValueCount { .. } => DiagnosticKind::InvalidTableDefinition,
             SemaError::GeneratedPartitionKey { .. } => DiagnosticKind::InvalidTableDefinition,
             SemaError::IdentityOnPartition => DiagnosticKind::FeatureNotSupported,
             SemaError::NoInheritOnPartitioned => DiagnosticKind::InvalidTableDefinition,
@@ -4712,6 +4730,13 @@ impl SemaError {
             SemaError::NullRangeBound => {
                 Some("use `minvalue` or `maxvalue` for an unbounded range")
             }
+            SemaError::PartitionBoundStrategyMismatch { strategy } => Some(match strategy {
+                ast::PartitionStrategyKind::List => "use `for values in (...)`",
+                ast::PartitionStrategyKind::Range => "use `for values from (...) to (...)`",
+                ast::PartitionStrategyKind::Hash => {
+                    "use `for values with (modulus ..., remainder ...)`"
+                }
+            }),
             SemaError::InvalidEscapeString => {
                 Some("the escape string must be empty or a single character")
             }
@@ -8527,6 +8552,30 @@ impl fmt::Display for ErrorMessage<'_> {
                 f.write_str("`sequence name` is only allowed in identity column options")
             }
             SemaError::NullRangeBound => f.write_str("cannot specify `null` in a range bound"),
+            SemaError::PartitionBoundStrategyMismatch { strategy } => {
+                let strategy = match strategy {
+                    ast::PartitionStrategyKind::List => "list",
+                    ast::PartitionStrategyKind::Range => "range",
+                    ast::PartitionStrategyKind::Hash => "hash",
+                };
+                write!(f, "invalid bound for a `{strategy}` partition")
+            }
+            SemaError::RangeBoundValueCount {
+                clause,
+                expected,
+                found,
+            } => {
+                let clause = match clause {
+                    RangeBoundClause::From => "from",
+                    RangeBoundClause::To => "to",
+                };
+                let s = if expected == 1 { "" } else { "s" };
+                write!(
+                    f,
+                    "`{clause}` has {found} value{}, but the partition key has {expected} column{s}",
+                    if found == 1 { "" } else { "s" }
+                )
+            }
             SemaError::GeneratedPartitionKey { column } => write!(
                 f,
                 "cannot use generated column `{}` in a partition key",

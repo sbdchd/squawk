@@ -3,6 +3,86 @@ use insta::assert_snapshot;
 use super::check;
 
 #[test]
+fn partition_bound_strategy_mismatch() {
+    assert_snapshot!(check("
+create table p (a int) partition by list (a);
+create table p1
+  partition of p
+  for values from (0) to (1);
+create table p2
+  partition of p
+  for values with (modulus 2, remainder 0);
+create table p3
+  partition of p
+  for values in (1);
+
+create table r (
+  a int,
+  b int
+)
+  partition by range (a, b);
+create table r1
+  partition of r
+  for values from (0) to (1);
+create table r2
+  partition of r
+  for values from (0, 0) to (1, 1, 1);
+create table r3
+  partition of r
+  for values in (1);
+create table r4
+  partition of r
+  for values from (0, 0) to (1, 1);
+
+create table h (a int) partition by hash (a);
+create table h1
+  partition of h
+  for values in (1);
+create table c (a int);
+alter table h attach partition c for values from (1) to (2);
+"), @"
+    error: invalid bound for a `list` partition
+      ╭▸ 
+    5 │   for values from (0) to (1);
+      │   ━━━━━━━━━━━━━━━━━━━━━━━━━━
+      │
+      ╰ help: use `for values in (...)`
+    error: invalid bound for a `list` partition
+      ╭▸ 
+    8 │   for values with (modulus 2, remainder 0);
+      │   ━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━
+      │
+      ╰ help: use `for values in (...)`
+    error: `from` has 1 value, but the partition key has 2 columns
+       ╭▸ 
+    20 │   for values from (0) to (1);
+       ╰╴  ━━━━━━━━━━━━━━━━━━━━━━━━━━
+    error: `to` has 3 values, but the partition key has 2 columns
+       ╭▸ 
+    23 │   for values from (0, 0) to (1, 1, 1);
+       ╰╴  ━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━
+    error: invalid bound for a `range` partition
+       ╭▸ 
+    26 │   for values in (1);
+       │   ━━━━━━━━━━━━━━━━━
+       │
+       ╰ help: use `for values from (...) to (...)`
+    error: invalid bound for a `hash` partition
+       ╭▸ 
+    34 │   for values in (1);
+       │   ━━━━━━━━━━━━━━━━━
+       │
+       ╰ help: use `for values with (modulus ..., remainder ...)`
+    error: invalid bound for a `hash` partition
+       ╭▸ 
+    36 │ alter table h attach partition c for values from (1) to (2);
+       │                                  ━━━━━━━━━━━━━━━━━━━━━━━━━━
+       │
+       ╰ help: use `for values with (modulus ..., remainder ...)`
+    ");
+}
+
+#[test]
 fn empty_partition_range() {
     assert_snapshot!(check("
 create table p (a int) partition by range (a);

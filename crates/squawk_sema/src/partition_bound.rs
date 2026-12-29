@@ -8,6 +8,12 @@ use crate::arena::IdxRange;
 use crate::interner::{Interner, Name};
 
 #[derive(Clone, Copy)]
+pub(crate) struct PartitionScheme {
+    pub(crate) strategy: ast::PartitionStrategyKind,
+    pub(crate) key_count: usize,
+}
+
+#[derive(Clone, Copy)]
 pub(crate) enum PartitionKey {
     Columns(IdxRange<Name>),
     Expressions(IdxRange<Name>),

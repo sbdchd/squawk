@@ -35,7 +35,7 @@ use crate::ir::{ArrayOwner, RowType, SubscriptResults};
 use crate::keyed_index::{GraphElementIndex, Keyed, KeyedIndex};
 use crate::lookup::{Lookup, RefSource, RelationLookup, TableLookup, TypeCandidates};
 use crate::partition_bound::{
-    BoundKeyType, ListValue, PartitionBound, PartitionKey, RangeValue, date_value,
+    BoundKeyType, ListValue, PartitionBound, PartitionKey, PartitionScheme, RangeValue, date_value,
     partition_bounds_overlap, range_value, range_values, range_values_cmp,
 };
 use crate::publications::{
@@ -104,8 +104,8 @@ use crate::{
         MutableVolatility, NullSource, NumericOverflow, ObjectKind, OpCallee, OpClause, OpNeed,
         OpReplacement, OperandName, OrdinalityColumnDefListFix, OutsideSearchPath,
         PartitionedPublicationOption, PolicyClause, PolicyCommand, PublicationTableClause,
-        PublishedAction, Quantifier, ReadOnlyVolatility, RecursiveCteProblem, RelationEvent,
-        RoleOptionName, RoutineAttribute, RowParens, SemaError, SequenceBound,
+        PublishedAction, Quantifier, RangeBoundClause, ReadOnlyVolatility, RecursiveCteProblem,
+        RelationEvent, RoleOptionName, RoutineAttribute, RowParens, SemaError, SequenceBound,
         SetReturningConstruct, SharedObjectType, Similar, SimilarColumn, SimilarType,
         SpecialRoleContext, SystemColumnUsage, TablePersistence, ToastedStorage,
         TransactionBlockStatement, TransactionModeAfterQuery, TransactionParameter,
@@ -278,6 +278,7 @@ impl Lowerer {
             insert_values: vec![],
             partition_bounds: FxHashMap::default(),
             partition_key_types: FxHashMap::default(),
+            partition_schemes: FxHashMap::default(),
             index_key_classes: IndexKeyClasses::default(),
             whole_row_checks: FxHashSet::default(),
             whole_row_indexes: FxHashSet::default(),
@@ -764,6 +765,7 @@ pub(crate) struct Lowerer {
     insert_values: Vec<InsertValue>,
     partition_bounds: FxHashMap<TableId, PartitionBound>,
     partition_key_types: FxHashMap<TableId, SmallVec<[BoundKeyType; 2]>>,
+    partition_schemes: FxHashMap<TableId, PartitionScheme>,
     index_key_classes: IndexKeyClasses,
     whole_row_checks: FxHashSet<ConstraintId>,
     whole_row_indexes: FxHashSet<IndexId>,
@@ -16617,10 +16619,22 @@ impl Lowerer {
         node: &SyntaxNode,
         partition_by: &ast::PartitionBy,
     ) {
-        let hash = partition_by
+        let strategy = partition_by
             .partition_strategy()
-            .and_then(|strategy| strategy.kind())
-            == Some(ast::PartitionStrategyKind::Hash);
+            .and_then(|strategy| strategy.kind());
+        let hash = strategy == Some(ast::PartitionStrategyKind::Hash);
+        if let Some(strategy) = strategy {
+            let key_count = partition_by
+                .partition_item_list()
+                .map_or(0, |list| list.partition_items().count());
+            self.partition_schemes.insert(
+                table,
+                PartitionScheme {
+                    strategy,
+                    key_count,
+                },
+            );
+        }
         let access_method = self.builtin_am(if hash {
             BuiltinAm::Hash
         } else {
@@ -16687,6 +16701,12 @@ impl Lowerer {
         partition: TableId,
         partition_type: &ast::PartitionType,
     ) {
+        if let Some(&scheme) = self.partition_schemes.get(&parent)
+            && let Some(error) = partition_bound_mismatch(scheme, partition_type)
+        {
+            self.push_error(partition_type.syntax(), error);
+            return;
+        }
         let Some(bound) = self.partition_bound(parent, partition_type) else {
             return;
         };
@@ -48347,6 +48367,60 @@ fn known_or_unknown(arg: ArgType, unknown: Ty) -> Option<Ty> {
         ArgType::UnknownLiteral => Some(unknown),
         ArgType::Untyped => None,
     }
+}
+
+fn partition_bound_mismatch(
+    scheme: PartitionScheme,
+    partition_type: &ast::PartitionType,
+) -> Option<SemaError> {
+    let matches = match (scheme.strategy, partition_type) {
+        (_, ast::PartitionType::PartitionDefault(_))
+        | (ast::PartitionStrategyKind::List, ast::PartitionType::PartitionForValuesIn(_))
+        | (ast::PartitionStrategyKind::Hash, ast::PartitionType::PartitionForValuesWith(_)) => true,
+        (
+            ast::PartitionStrategyKind::Range,
+            ast::PartitionType::PartitionForValuesFrom(from_to),
+        ) => {
+            for (clause, values) in [
+                (
+                    RangeBoundClause::From,
+                    from_to.from().map(|from| from.exprs()),
+                ),
+                (RangeBoundClause::To, from_to.to().map(|to| to.exprs())),
+            ] {
+                let Some(values) = values else {
+                    continue;
+                };
+                let found = values.count();
+                if found != scheme.key_count {
+                    return Some(SemaError::RangeBoundValueCount {
+                        clause,
+                        expected: scheme.key_count,
+                        found,
+                    });
+                }
+            }
+            true
+        }
+        (
+            ast::PartitionStrategyKind::List,
+            ast::PartitionType::PartitionForValuesFrom(_)
+            | ast::PartitionType::PartitionForValuesWith(_),
+        )
+        | (
+            ast::PartitionStrategyKind::Range,
+            ast::PartitionType::PartitionForValuesIn(_)
+            | ast::PartitionType::PartitionForValuesWith(_),
+        )
+        | (
+            ast::PartitionStrategyKind::Hash,
+            ast::PartitionType::PartitionForValuesIn(_)
+            | ast::PartitionType::PartitionForValuesFrom(_),
+        ) => false,
+    };
+    (!matches).then_some(SemaError::PartitionBoundStrategyMismatch {
+        strategy: scheme.strategy,
+    })
 }
 
 fn is_stored_generated(column: &ast::Column) -> bool {
