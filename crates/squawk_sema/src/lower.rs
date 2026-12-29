@@ -37436,7 +37436,8 @@ impl Lowerer {
             return;
         }
         let integer_add = match self.builtin_function_name(function) {
-            Some("int4pl") => Some(IntType::Int4),
+            Some("int2pl") => Some(IntType::Int2),
+            Some("int4pl" | "int24pl" | "int42pl") => Some(IntType::Int4),
             Some("int8pl" | "int84pl" | "int48pl" | "int82pl" | "int28pl") => Some(IntType::Int8),
             Some(_) | None => None,
         };

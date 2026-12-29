@@ -3,6 +3,27 @@ use insta::assert_snapshot;
 use super::check;
 
 #[test]
+fn smallint_addition_overflow() {
+    assert_snapshot!(check("
+select 32767::int2 + 1::int2;
+select (-32768)::int2 + (-1)::int2;
+
+select 32767::int2 + 0::int2;
+select 32767::int2 + 1;
+select null::int2 + 32767::int2;
+"), @"
+    error: `int2` arithmetic result is out of range
+      ╭▸ 
+    2 │ select 32767::int2 + 1::int2;
+      ╰╴       ━━━━━━━━━━━━━━━━━━━━━
+    error: `int2` arithmetic result is out of range
+      ╭▸ 
+    3 │ select (-32768)::int2 + (-1)::int2;
+      ╰╴       ━━━━━━━━━━━━━━━━━━━━━━━━━━━
+    ");
+}
+
+#[test]
 fn bigint_addition_overflow() {
     assert_snapshot!(check("
 select 9223372036854775807 + 1;
