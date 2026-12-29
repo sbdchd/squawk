@@ -1793,6 +1793,9 @@ pub(crate) enum SemaError {
     SequenceType,
     SequenceNameOption,
     NullRangeBound,
+    PseudoTypeDomain {
+        ty: TyName,
+    },
     RangeSubtypeDiffReturnType {
         function: Name,
         found: TyName,
@@ -4235,6 +4238,7 @@ impl SemaError {
             SemaError::SequenceType => DiagnosticKind::TypeMismatch,
             SemaError::SequenceNameOption => DiagnosticKind::InvalidArgument,
             SemaError::NullRangeBound => DiagnosticKind::InvalidArgument,
+            SemaError::PseudoTypeDomain { .. } => DiagnosticKind::TypeMismatch,
             SemaError::RangeSubtypeDiffReturnType { .. } => DiagnosticKind::TypeMismatch,
             SemaError::RangeSubtypePseudo { .. } => DiagnosticKind::TypeMismatch,
             SemaError::RangeCollationNotSupported { .. } => DiagnosticKind::TypeMismatch,
@@ -8878,6 +8882,9 @@ impl fmt::Display for ErrorMessage<'_> {
                 f.write_str("`sequence name` is only allowed in identity column options")
             }
             SemaError::NullRangeBound => f.write_str("cannot specify `null` in a range bound"),
+            SemaError::PseudoTypeDomain { ty } => {
+                write!(f, "domain cannot be based on pseudo-type `{}`", self.ty(ty))
+            }
             SemaError::RangeSubtypeDiffReturnType { function, found } => write!(
                 f,
                 "range subtype diff function `{}` must return `float8`, found `{}`",

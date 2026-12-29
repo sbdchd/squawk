@@ -3,6 +3,24 @@ use insta::assert_snapshot;
 use super::check;
 
 #[test]
+fn pseudo_type_domain() {
+    assert_snapshot!(check("
+create domain d as anyelement;
+create domain d2 as record;
+create domain d3 as int;
+"), @"
+    error: domain cannot be based on pseudo-type `anyelement`
+      ╭▸ 
+    2 │ create domain d as anyelement;
+      ╰╴                   ━━━━━━━━━━
+    error: domain cannot be based on pseudo-type `record`
+      ╭▸ 
+    3 │ create domain d2 as record;
+      ╰╴                    ━━━━━━
+    ");
+}
+
+#[test]
 fn domain_default_type() {
     assert_snapshot!(check("
 create domain d0 as int default 'x'::text;

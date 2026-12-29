@@ -20322,7 +20322,14 @@ impl Lowerer {
         let refs = self.index.references.next_idx();
         let base = create_domain.ty().and_then(|ty_node| {
             let ty = self.lower_type(&ty_node)?;
-            self.report_shell_type(ty, ty_node.syntax());
+            if self.report_shell_type(ty, ty_node.syntax()) {
+                return Some(ty);
+            }
+            if self.types().is_pseudo(ty) {
+                let ty = self.index.ty_name(ty);
+                self.push_error(ty_node.syntax(), SemaError::PseudoTypeDomain { ty });
+                return None;
+            }
             Some(ty)
         });
         let base = self.column_type(base, create_domain.ty(), create_domain.collate());
