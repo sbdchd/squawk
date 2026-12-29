@@ -17326,12 +17326,17 @@ impl Lowerer {
         let name = self.intern(&segment.text());
         self.report_duplicate_output_columns(columns);
         self.report_output_column_types(columns);
+        let temp = persistence == Persistence::Temp || self.refs_use_temp_relation(refs);
         let schema = match path.qualifier() {
-            None if persistence == Persistence::Temp || self.refs_use_temp_relation(refs) => {
-                self.known.pg_temp
-            }
+            None if temp => self.known.pg_temp,
             _ => self.creation_schema(&path),
         };
+        if temp
+            && schema != self.known.pg_temp
+            && let Some(qualifier) = path.qualifier()
+        {
+            self.push_error(qualifier.syntax(), SemaError::TemporaryRelationSchema);
+        }
         let if_exists = IfExists::from_or_replace(create_view.or_replace().as_ref());
         let replaced = self
             .find_table(Some(schema), name)

@@ -3,6 +3,34 @@ use insta::assert_snapshot;
 use super::check;
 
 #[test]
+fn temp_view_in_permanent_schema() {
+    assert_snapshot!(check("
+create temp table t (a int);
+create view public.v as
+  select a from t;
+create view pg_temp.v2 as
+  select a from t;
+create view v3 as
+  select a from t;
+create temp view public.v4 as
+  select 1 a;
+"), @"
+    error: cannot create a temporary relation in a non-temporary schema
+      ╭▸ 
+    3 │ create view public.v as
+      │             ━━━━━━
+      │
+      ╰ help: remove the schema qualifier
+    error: cannot create a temporary relation in a non-temporary schema
+      ╭▸ 
+    9 │ create temp view public.v4 as
+      │                  ━━━━━━
+      │
+      ╰ help: remove the schema qualifier
+    ");
+}
+
+#[test]
 fn view_base_column_updated_twice() {
     assert_snapshot!(check("
 create table t (a int);
