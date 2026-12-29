@@ -29934,6 +29934,26 @@ impl Lowerer {
                 }
             }
         }
+        let target = match alter_default_privileges.action() {
+            Some(ast::AlterDefaultPrivilegesAction::GrantDefaultPrivileges(grant)) => {
+                grant.privilege_target()
+            }
+            Some(ast::AlterDefaultPrivilegesAction::RevokeDefaultPrivileges(revoke)) => {
+                revoke.privilege_target()
+            }
+            None => None,
+        };
+        if let Some(ast::PrivilegeTarget::PrivilegeTargetSchemas(_)) = target
+            && let Some(in_schemas) =
+                alter_default_privileges
+                    .options()
+                    .find_map(|option| match option {
+                        ast::DefaultPrivilegesOption::InSchemas(in_schemas) => Some(in_schemas),
+                        ast::DefaultPrivilegesOption::ForRoles(_) => None,
+                    })
+        {
+            self.push_error(in_schemas.syntax(), SemaError::InSchemaWithSchemas);
+        }
         let grantees = match alter_default_privileges.action() {
             Some(ast::AlterDefaultPrivilegesAction::GrantDefaultPrivileges(grant)) => {
                 grant.role_ref_list()

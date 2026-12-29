@@ -655,3 +655,18 @@ create role r5 login superuser createdb nobypassrls inherit;
       ╰╴                            ━━━━━━━━━━━━━━━━━━━━━━
     ");
 }
+
+#[test]
+fn default_privileges_in_schema_on_schemas() {
+    assert_snapshot!(check("
+create schema s;
+alter default privileges in schema s grant usage on schemas to public;
+
+alter default privileges grant usage on schemas to public;
+"), @"
+    error: cannot use `in schema` with privileges on `schemas`
+      ╭▸ 
+    3 │ alter default privileges in schema s grant usage on schemas to public;
+      ╰╴                         ━━━━━━━━━━━
+    ");
+}

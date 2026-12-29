@@ -1660,6 +1660,7 @@ pub(crate) enum SemaError {
     ConflictingRoleOption {
         option: RoleOptionName,
     },
+    InSchemaWithSchemas,
     UnknownOption {
         name: Name,
     },
@@ -3608,6 +3609,7 @@ impl SemaError {
             SemaError::UnnamedXmlValue { .. } => DiagnosticKind::InvalidArgument,
             SemaError::ReservedRoleName { .. } => DiagnosticKind::InvalidArgument,
             SemaError::ConflictingRoleOption { .. } => DiagnosticKind::InvalidArgument,
+            SemaError::InSchemaWithSchemas => DiagnosticKind::InvalidArgument,
             SemaError::UnknownOption { .. } => DiagnosticKind::InvalidArgument,
             SemaError::ConflictingNullability { .. } => DiagnosticKind::ConflictingNullability,
         }
@@ -7770,6 +7772,9 @@ impl fmt::Display for ErrorMessage<'_> {
             }
             SemaError::ConflictingRoleOption { option } => {
                 write!(f, "role option `{option}` is specified more than once")
+            }
+            SemaError::InSchemaWithSchemas => {
+                f.write_str("cannot use `in schema` with privileges on `schemas`")
             }
             SemaError::UnknownOption { name } => write!(f, "unknown option `{}`", n(name)),
             SemaError::ConflictingNullability { column, table } => write!(
