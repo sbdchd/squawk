@@ -3,6 +3,28 @@ use insta::assert_snapshot;
 use super::check;
 
 #[test]
+fn fractional_exponent_operator() {
+    assert_snapshot!(check("
+select (-1) ^ 0.5;
+select (-2)::float8 ^ 0.25;
+
+select (-2) ^ 2;
+select (-2) ^ 3;
+select null::numeric ^ 0.5;
+select (-1)::float8 ^ 'NaN'::float8;
+"), @"
+    error: invalid power expression: a fractional exponent requires a nonnegative base
+      ╭▸ 
+    2 │ select (-1) ^ 0.5;
+      ╰╴       ━━━━━━━━━━
+    error: invalid power expression: a fractional exponent requires a nonnegative base
+      ╭▸ 
+    3 │ select (-2)::float8 ^ 0.25;
+      ╰╴       ━━━━━━━━━━━━━━━━━━━
+    ");
+}
+
+#[test]
 fn fractional_power_of_negative_constant() {
     assert_snapshot!(check("
 select power(-1, 0.5);

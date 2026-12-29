@@ -37452,6 +37452,17 @@ impl Lowerer {
         if self.evaluation == Evaluation::Conditional {
             return;
         }
+        if matches!(
+            self.builtin_function_name(function),
+            Some("dpow" | "numeric_power")
+        ) {
+            if let Some(base) = bin.lhs()
+                && let Some(exponent) = bin.rhs()
+            {
+                self.check_constant_power(bin.syntax(), &base, &exponent);
+            }
+            return;
+        }
         let integer_arithmetic = match self.builtin_function_name(function) {
             Some("int2pl" | "int2mul") => Some(IntType::Int2),
             Some("int4pl" | "int24pl" | "int42pl" | "int4mul" | "int24mul" | "int42mul") => {
