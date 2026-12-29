@@ -1674,6 +1674,7 @@ pub(crate) enum SemaError {
         option: CursorOptionName,
     },
     DataModifyingCteInCursor,
+    CopyRelativePath,
     UnknownOption {
         name: Name,
     },
@@ -3630,6 +3631,7 @@ impl SemaError {
             SemaError::SpecialRoleSpecifier { .. } => DiagnosticKind::InvalidArgument,
             SemaError::LockingCursorOption { .. } => DiagnosticKind::FeatureNotSupported,
             SemaError::DataModifyingCteInCursor => DiagnosticKind::FeatureNotSupported,
+            SemaError::CopyRelativePath => DiagnosticKind::InvalidArgument,
             SemaError::UnknownOption { .. } => DiagnosticKind::InvalidArgument,
             SemaError::ConflictingNullability { .. } => DiagnosticKind::ConflictingNullability,
         }
@@ -4164,6 +4166,9 @@ impl SemaError {
 
     pub(crate) fn help(&self, errors: &Errors) -> Option<&'static str> {
         match *self {
+            SemaError::CopyRelativePath => {
+                Some("use an absolute path, or `stdout` to write through the client")
+            }
             SemaError::InvalidConnectionLimit { .. } => Some("use -1 for no limit"),
             SemaError::ReservedRoleName { .. } => {
                 Some("role names starting with `pg_` are reserved for system roles")
@@ -7815,6 +7820,9 @@ impl fmt::Display for ErrorMessage<'_> {
             }
             SemaError::DataModifyingCteInCursor => {
                 f.write_str("cursors cannot contain data-modifying `with` queries")
+            }
+            SemaError::CopyRelativePath => {
+                f.write_str("relative paths are not allowed for `copy to` a file")
             }
             SemaError::UnknownOption { name } => write!(f, "unknown option `{}`", n(name)),
             SemaError::ConflictingNullability { column, table } => write!(

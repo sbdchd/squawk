@@ -190,3 +190,23 @@ copy (insert into t values (1) returning a) to stdout;
        ╰ note: `do also` rules are not supported for `copy`
     ");
 }
+
+#[test]
+fn copy_to_relative_path() {
+    assert_snapshot!(check("
+create table t (a int);
+
+copy t to 'relative.csv';
+
+copy t to '/tmp/absolute.csv';
+copy t from 'relative.csv';
+copy t to program 'gzip > out.gz';
+"), @"
+    error: relative paths are not allowed for `copy to` a file
+      ╭▸ 
+    4 │ copy t to 'relative.csv';
+      │           ━━━━━━━━━━━━━━
+      │
+      ╰ help: use an absolute path, or `stdout` to write through the client
+    ");
+}
