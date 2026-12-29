@@ -19,6 +19,10 @@ pub fn decoded_len(text: &str) -> Result<usize, ByteaInputError> {
     }
 }
 
+pub fn hex_decoded_len(text: &str) -> Result<usize, ByteaInputError> {
+    check_hex(text, 0)
+}
+
 fn char_range(text: &str, offset: usize) -> TextRange {
     let c = text[offset..].chars().next().unwrap_or_default();
     TextRange::at(TextSize::try_from(offset).unwrap(), TextSize::of(c))

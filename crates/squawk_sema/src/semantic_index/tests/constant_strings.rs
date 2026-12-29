@@ -3,6 +3,34 @@ use insta::assert_snapshot;
 use super::check;
 
 #[test]
+fn decode_invalid_hex() {
+    assert_snapshot!(check("
+select decode('x', 'hex');
+select decode('a', 'hex');
+select decode('1 2', 'hex');
+
+select decode('12 34', 'hex');
+select decode('ab', 'HEX');
+select decode('', 'hex');
+select decode(null::text, 'hex');
+select decode('x', null::text);
+"), @"
+    error: invalid arguments to `decode`: input is not valid hexadecimal text
+      ╭▸ 
+    2 │ select decode('x', 'hex');
+      ╰╴              ━━━
+    error: invalid arguments to `decode`: input is not valid hexadecimal text
+      ╭▸ 
+    3 │ select decode('a', 'hex');
+      ╰╴              ━━━
+    error: invalid arguments to `decode`: input is not valid hexadecimal text
+      ╭▸ 
+    4 │ select decode('1 2', 'hex');
+      ╰╴              ━━━━━
+    ");
+}
+
+#[test]
 fn bitwise_operand_lengths() {
     assert_snapshot!(check("
 select b'101' & b'1';

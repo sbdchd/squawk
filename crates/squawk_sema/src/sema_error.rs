@@ -10531,6 +10531,7 @@ pub(crate) enum ConstantArgumentProblem {
     BitIndexOutOfRange,
     ByteIndexOutOfRange,
     InvalidBitValue,
+    InvalidHex,
 }
 
 impl fmt::Display for ConstantArgumentProblem {
@@ -10567,6 +10568,7 @@ impl fmt::Display for ConstantArgumentProblem {
             ConstantArgumentProblem::BitIndexOutOfRange => "bit index is outside the value",
             ConstantArgumentProblem::ByteIndexOutOfRange => "byte index is outside the value",
             ConstantArgumentProblem::InvalidBitValue => "bit value must be 0 or 1",
+            ConstantArgumentProblem::InvalidHex => "input is not valid hexadecimal text",
         })
     }
 }

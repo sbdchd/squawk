@@ -46791,6 +46791,36 @@ impl Lowerer {
         true
     }
 
+    fn check_constant_encoding_args(
+        &mut self,
+        function: FunctionId,
+        mut exprs: impl Iterator<Item = Option<ast::Expr>>,
+    ) -> bool {
+        if self.builtin_function_name(function) != Some("decode") {
+            return false;
+        }
+        let (Some(Some(input)), Some(Some(format))) = (exprs.next(), exprs.next()) else {
+            return true;
+        };
+        if exprs.next().is_some() {
+            return true;
+        }
+        if let Some(input_literal) = self.constant_string_literal(&input)
+            && let Some(text) = input_literal.decoded_value()
+            && let Some(format) = self.constant_string_literal(&format)
+            && let Some(format) = format.decoded_value()
+            && format.text().eq_ignore_ascii_case("hex")
+            && bytea::hex_decoded_len(text.text()).is_err()
+        {
+            let error = SemaError::ConstantFunctionArgument {
+                function: self.index.functions[function].name,
+                problem: ConstantArgumentProblem::InvalidHex,
+            };
+            self.push_error(input.syntax(), error);
+        }
+        true
+    }
+
     fn check_constant_call(&mut self, function: FunctionId, call: &ast::CallExpr) {
         if self.evaluation == Evaluation::Conditional {
             return;
@@ -46807,6 +46837,7 @@ impl Lowerer {
             };
             if self.check_constant_string_args(function, exprs())
                 || self.check_constant_binary_value_args(function, exprs())
+                || self.check_constant_encoding_args(function, exprs())
             {
                 return;
             }
