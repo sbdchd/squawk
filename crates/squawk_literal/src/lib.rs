@@ -5,6 +5,7 @@ mod array_shape;
 pub mod bit;
 pub mod bool;
 pub mod bytea;
+pub mod encoding;
 pub mod float;
 pub mod input_error;
 pub mod int;

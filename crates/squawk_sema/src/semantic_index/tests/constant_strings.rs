@@ -3,6 +3,34 @@ use insta::assert_snapshot;
 use super::check;
 
 #[test]
+fn decode_invalid_base64() {
+    assert_snapshot!(check("
+select decode('a', 'base64');
+select decode('YQ', 'base64');
+select decode('=AAA', 'base64');
+
+select decode('YQ==', 'base64');
+select decode('YR==', 'base64');
+select decode('YQ', 'base64url');
+select decode('YWJj', 'BASE64');
+select decode(null::text, 'base64');
+"), @"
+    error: invalid arguments to `decode`: input is not valid base64 text
+      ╭▸ 
+    2 │ select decode('a', 'base64');
+      ╰╴              ━━━
+    error: invalid arguments to `decode`: input is not valid base64 text
+      ╭▸ 
+    3 │ select decode('YQ', 'base64');
+      ╰╴              ━━━━
+    error: invalid arguments to `decode`: input is not valid base64 text
+      ╭▸ 
+    4 │ select decode('=AAA', 'base64');
+      ╰╴              ━━━━━━
+    ");
+}
+
+#[test]
 fn decode_invalid_hex() {
     assert_snapshot!(check("
 select decode('x', 'hex');

@@ -51,6 +51,7 @@ use squawk_literal::array::{self, ArrayEvent};
 use squawk_literal::bit::{self, BitInputError};
 use squawk_literal::bool;
 use squawk_literal::bytea::{self, ByteaInputError};
+use squawk_literal::encoding::{self, Base64Kind};
 use squawk_literal::float::{self, FloatInputError, FloatType};
 use squawk_literal::input_error::InputError;
 use squawk_literal::int::{self, IntInputError, IntType};
@@ -46809,14 +46810,29 @@ impl Lowerer {
             && let Some(text) = input_literal.decoded_value()
             && let Some(format) = self.constant_string_literal(&format)
             && let Some(format) = format.decoded_value()
-            && format.text().eq_ignore_ascii_case("hex")
-            && bytea::hex_decoded_len(text.text()).is_err()
         {
-            let error = SemaError::ConstantFunctionArgument {
-                function: self.index.functions[function].name,
-                problem: ConstantArgumentProblem::InvalidHex,
+            let problem = if format.text().eq_ignore_ascii_case("hex")
+                && bytea::hex_decoded_len(text.text()).is_err()
+            {
+                Some(ConstantArgumentProblem::InvalidHex)
+            } else if format.text().eq_ignore_ascii_case("base64")
+                && !encoding::check_base64(text.text(), Base64Kind::Standard)
+            {
+                Some(ConstantArgumentProblem::InvalidBase64)
+            } else if format.text().eq_ignore_ascii_case("base64url")
+                && !encoding::check_base64(text.text(), Base64Kind::Url)
+            {
+                Some(ConstantArgumentProblem::InvalidBase64Url)
+            } else {
+                None
             };
-            self.push_error(input.syntax(), error);
+            if let Some(problem) = problem {
+                let error = SemaError::ConstantFunctionArgument {
+                    function: self.index.functions[function].name,
+                    problem,
+                };
+                self.push_error(input.syntax(), error);
+            }
         }
         true
     }
