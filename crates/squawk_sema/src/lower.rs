@@ -15842,6 +15842,21 @@ impl Lowerer {
                     let column_ty = self.column_type(ty, column.ty(), column.collate());
                     if let Some(column_name) = column.name() {
                         let name = self.intern(&column_name.text());
+                        if (is_partition || is_typed)
+                            && complete
+                            && column.ty().is_none()
+                            && self
+                                .find_column_from(start, name)
+                                .is_none_or(|id| id >= inherited_end)
+                        {
+                            self.add_ref(
+                                name,
+                                ReferenceKind::Column,
+                                column_name.syntax(),
+                                Resolution::Unresolved,
+                            );
+                            continue;
+                        }
                         self.report_pseudo_column(ty, name, column.ty());
                         let mut def = self.column_def(&column_name);
                         def.set_type(column_ty);

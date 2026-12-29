@@ -3,6 +3,36 @@ use insta::assert_snapshot;
 use super::check;
 
 #[test]
+fn partition_column_options_missing_column() {
+    assert_snapshot!(check("
+create table p (a int) partition by list (a);
+create table c
+  partition of p (b default 1)
+  for values in (1);
+create table d
+  partition of p (a default 1)
+  for values in (2);
+
+create type ty as (
+  a int
+);
+create table t
+  of ty (b default 1);
+create table u
+  of ty (a default 1);
+"), @"
+    error: cannot find column `b`
+      ╭▸ 
+    4 │   partition of p (b default 1)
+      ╰╴                  ━
+    error: cannot find column `b`
+       ╭▸ 
+    14 │   of ty (b default 1);
+       ╰╴         ━
+    ");
+}
+
+#[test]
 fn detach_non_partition() {
     assert_snapshot!(check("
 create table p (a int) partition by list (a);
