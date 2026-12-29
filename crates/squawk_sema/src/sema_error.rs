@@ -1852,6 +1852,9 @@ pub(crate) enum SemaError {
     SequenceType,
     SequenceNameOption,
     NullRangeBound,
+    TemporaryTableInPublication {
+        table: Name,
+    },
     PublicationMembership {
         table: Name,
         publication: Name,
@@ -4458,6 +4461,7 @@ impl SemaError {
             SemaError::SequenceType => DiagnosticKind::TypeMismatch,
             SemaError::SequenceNameOption => DiagnosticKind::InvalidArgument,
             SemaError::NullRangeBound => DiagnosticKind::InvalidArgument,
+            SemaError::TemporaryTableInPublication { .. } => DiagnosticKind::WrongRelationKind,
             SemaError::PublicationMembership { .. } => DiagnosticKind::InvalidArgument,
             SemaError::PublicationFilter { .. } => DiagnosticKind::InvalidArgument,
             SemaError::ChangeInheritance { .. } => DiagnosticKind::WrongRelationKind,
@@ -9184,6 +9188,11 @@ impl fmt::Display for ErrorMessage<'_> {
                 f.write_str("`sequence name` is only allowed in identity column options")
             }
             SemaError::NullRangeBound => f.write_str("cannot specify `null` in a range bound"),
+            SemaError::TemporaryTableInPublication { table } => write!(
+                f,
+                "cannot add temporary table `{}` to a publication",
+                n(table)
+            ),
             SemaError::PublicationMembership {
                 table,
                 publication,

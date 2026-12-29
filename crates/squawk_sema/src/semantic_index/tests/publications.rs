@@ -3,6 +3,26 @@ use insta::assert_snapshot;
 use super::check;
 
 #[test]
+fn temporary_table_in_publication() {
+    assert_snapshot!(check("
+create temp table t (a int);
+create publication p for table t;
+create table u (a int);
+create publication q for table u;
+alter publication q add table t;
+"), @"
+    error: cannot add temporary table `t` to a publication
+      ╭▸ 
+    3 │ create publication p for table t;
+      ╰╴                               ━
+    error: cannot add temporary table `t` to a publication
+      ╭▸ 
+    6 │ alter publication q add table t;
+      ╰╴                              ━
+    ");
+}
+
+#[test]
 fn alter_publication_membership() {
     assert_snapshot!(check("
 create table t (a int primary key);

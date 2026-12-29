@@ -11787,6 +11787,15 @@ impl Lowerer {
                     .and_then(|path| {
                         self.lower_table_ref(&path, IfMissing::Error, TableLookup::Table)
                     });
+                if let Some(table) = table
+                    && self.is_temp_table(table)
+                    && let Some(name) = table_object.table_name_ref()
+                {
+                    let error = SemaError::TemporaryTableInPublication {
+                        table: self.index.tables[table].name,
+                    };
+                    self.push_error(name.syntax(), error);
+                }
                 if !via_root
                     && let Some(table) = table
                     && self.index.tables[table].partitioned
