@@ -3,6 +3,28 @@ use insta::assert_snapshot;
 use super::check;
 
 #[test]
+fn temporary_sequence_logged_status() {
+    assert_snapshot!(check("
+create temp sequence s;
+alter sequence s set logged;
+alter sequence s set unlogged;
+
+create sequence permanent;
+alter sequence permanent set logged;
+alter sequence permanent set unlogged;
+"), @"
+    error: cannot change the logged status of temporary sequence `s`
+      ╭▸ 
+    3 │ alter sequence s set logged;
+      ╰╴                 ━━━━━━━━━━
+    error: cannot change the logged status of temporary sequence `s`
+      ╭▸ 
+    4 │ alter sequence s set unlogged;
+      ╰╴                 ━━━━━━━━━━━━
+    ");
+}
+
+#[test]
 fn owned_sequence_schema_move() {
     assert_snapshot!(check("
 create table t (a serial);

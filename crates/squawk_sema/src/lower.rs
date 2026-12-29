@@ -3787,7 +3787,19 @@ impl Lowerer {
                             self.lower_table_owner_to(sequence, &owner_to);
                         }
                         ast::AlterSequenceCmd::SetLogged(_)
-                        | ast::AlterSequenceCmd::SetUnlogged(_) => {}
+                        | ast::AlterSequenceCmd::SetUnlogged(_) => {
+                            if let Some(sequence) = sequence
+                                && self.index.tables[sequence].schema == self.known.pg_temp
+                            {
+                                self.push_error(
+                                    cmd.syntax(),
+                                    SemaError::TemporaryRelationLogged {
+                                        name: self.index.tables[sequence].name,
+                                        kind: TableKind::Sequence,
+                                    },
+                                );
+                            }
+                        }
                     }
                 }
             }
@@ -29255,8 +29267,9 @@ impl Lowerer {
                     if let Some(table) = table
                         && self.index.tables[table].schema == self.known.pg_temp
                     {
-                        let error = SemaError::TemporaryTableLogged {
-                            table: self.index.tables[table].name,
+                        let error = SemaError::TemporaryRelationLogged {
+                            name: self.index.tables[table].name,
+                            kind: self.index.tables[table].kind,
                         };
                         self.push_error(action.syntax(), error);
                     }

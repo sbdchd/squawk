@@ -2002,8 +2002,9 @@ pub(crate) enum SemaError {
     IdentityColumnWithChildren {
         table: Name,
     },
-    TemporaryTableLogged {
-        table: Name,
+    TemporaryRelationLogged {
+        name: Name,
+        kind: TableKind,
     },
     LoggedReferencesUnlogged {
         table: Name,
@@ -3827,7 +3828,7 @@ impl SemaError {
             | SemaError::RecursiveCteTypeMismatch { .. } => DiagnosticKind::TypeMismatch,
             SemaError::OverlappingPartition { .. }
             | SemaError::IdentityColumnWithChildren { .. }
-            | SemaError::TemporaryTableLogged { .. }
+            | SemaError::TemporaryRelationLogged { .. }
             | SemaError::LoggedReferencesUnlogged { .. }
             | SemaError::UnloggedReferencedByLogged { .. } => {
                 DiagnosticKind::InvalidTableDefinition
@@ -7428,10 +7429,11 @@ impl fmt::Display for ErrorMessage<'_> {
                 n(constraint),
                 n(table)
             ),
-            SemaError::TemporaryTableLogged { table } => write!(
+            SemaError::TemporaryRelationLogged { name, kind } => write!(
                 f,
-                "cannot change the logged status of temporary table `{}`",
-                n(table)
+                "cannot change the logged status of temporary {} `{}`",
+                kind.label(),
+                n(name)
             ),
             SemaError::LoggedReferencesUnlogged { table, referenced } => write!(
                 f,
