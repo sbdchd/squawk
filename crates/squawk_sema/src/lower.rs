@@ -37331,7 +37331,48 @@ impl Lowerer {
         constant_integer(&expr)
     }
 
+    fn constant_numeric_is_zero(&mut self, expr: &ast::Expr) -> Option<bool> {
+        let expr = expr.unparen();
+        if let ast::Expr::CastExpr(cast) = &expr {
+            let ty_node = cast.ty()?;
+            let ty = self.peek_type(&ty_node)?;
+            if self.builtin_type_name(ty) == Some("numeric")
+                && builtin_type_modifier("numeric", &ty_node) == TypeModifier::Unspecified
+            {
+                return self.constant_numeric_is_zero(&cast.expr()?);
+            }
+            return self.constant_integer_operand(&expr).map(|value| value == 0);
+        }
+        if let ast::Expr::PrefixExpr(prefix) = &expr
+            && matches!(
+                prefix.op(),
+                Some(ast::PrefixOp::Plus(_) | ast::PrefixOp::Minus(_))
+            )
+        {
+            return self.constant_numeric_is_zero(&prefix.expr()?);
+        }
+        let literal = expr.as_literal()?;
+        if let Some(ast::LitKind::IntNumber(token) | ast::LitKind::NumericNumber(token)) =
+            literal.kind()
+        {
+            numeric::check_numeric(token.text(), None).ok()?;
+            let mantissa = token.text().split(['e', 'E']).next()?;
+            return Some(!mantissa.bytes().any(|byte| matches!(byte, b'1'..=b'9')));
+        }
+        None
+    }
+
     fn check_constant_binary(&mut self, bin: &ast::BinExpr, function: FunctionId) {
+        if self.builtin_function_name(function) == Some("numeric_div") {
+            if let Some(lhs) = bin.lhs()
+                && self.constant_numeric_is_zero(&lhs).is_some()
+                && let Some(rhs) = bin.rhs()
+                && self.constant_numeric_is_zero(&rhs) == Some(true)
+            {
+                self.push_error(bin.syntax(), SemaError::DivisionByZero);
+            }
+            return;
+        }
         if !matches!(
             self.builtin_function_name(function),
             Some(
