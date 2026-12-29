@@ -3,6 +3,30 @@ use insta::assert_snapshot;
 use super::check;
 
 #[test]
+fn is_json_input_type() {
+    assert_snapshot!(check("
+select 1 is json;
+select 1 is not json object;
+select
+  '{}'::jsonb is json,
+  '{}'::json is json,
+  'x'::bytea is json,
+  'a'::varchar is json,
+  'x' is json,
+  null is json;
+"), @"
+    error: cannot use type `int4` in an `is json` predicate
+      ╭▸ 
+    2 │ select 1 is json;
+      ╰╴       ━
+    error: cannot use type `int4` in an `is json` predicate
+      ╭▸ 
+    3 │ select 1 is not json object;
+      ╰╴       ━
+    ");
+}
+
+#[test]
 fn json_constructor_returning_type() {
     assert_snapshot!(check("
 select json_array(1 returning int);

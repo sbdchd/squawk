@@ -42300,10 +42300,21 @@ impl Lowerer {
                     | ast::PostfixOp::IsNotJsonArray(_)
                     | ast::PostfixOp::IsNotJsonObject(_)
                     | ast::PostfixOp::IsNotJsonScalar(_)
-                    | ast::PostfixOp::IsNotJsonValue(_)
-                    | ast::PostfixOp::IsNull(_)
-                    | ast::PostfixOp::NotNull(_),
+                    | ast::PostfixOp::IsNotJsonValue(_),
                 ) => {
+                    if let Some(expr) = postfix.expr()
+                        && let Some(ty) = self.lower_expr(&expr)
+                        && !is_unknown_expr(&expr)
+                        && !self.is_json_input_type(ty)
+                    {
+                        let error = SemaError::IsJsonInputType {
+                            ty: self.index.ty_name(ty),
+                        };
+                        self.push_error(expr.syntax(), error);
+                    }
+                    return self.builtin_ty(BuiltinTy::Bool);
+                }
+                Some(ast::PostfixOp::IsNull(_) | ast::PostfixOp::NotNull(_)) => {
                     self.lower_exprs(postfix.expr());
                     return self.builtin_ty(BuiltinTy::Bool);
                 }
@@ -43859,6 +43870,13 @@ impl Lowerer {
 
     fn is_jsonb(&mut self, ty: Ty) -> bool {
         self.builtin_ty(BuiltinTy::Jsonb) == Some(ty)
+    }
+
+    fn is_json_input_type(&self, ty: Ty) -> bool {
+        [BuiltinTy::Json, BuiltinTy::Jsonb, BuiltinTy::Bytea]
+            .into_iter()
+            .any(|builtin| self.builtin_ty(builtin) == Some(ty))
+            || self.types().is_string(ArgType::Known(ty))
     }
 
     fn lower_json_constructor_returning(

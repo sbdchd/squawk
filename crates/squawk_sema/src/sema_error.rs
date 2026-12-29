@@ -1793,6 +1793,9 @@ pub(crate) enum SemaError {
     SequenceType,
     SequenceNameOption,
     NullRangeBound,
+    IsJsonInputType {
+        ty: TyName,
+    },
     VectorIndexDimensions {
         access_method: Name,
         dimensions: Option<i32>,
@@ -4267,6 +4270,7 @@ impl SemaError {
             SemaError::SequenceType => DiagnosticKind::TypeMismatch,
             SemaError::SequenceNameOption => DiagnosticKind::InvalidArgument,
             SemaError::NullRangeBound => DiagnosticKind::InvalidArgument,
+            SemaError::IsJsonInputType { .. } => DiagnosticKind::TypeMismatch,
             SemaError::VectorIndexDimensions { .. } => DiagnosticKind::InvalidArgument,
             SemaError::VectorDimensionsDiffer { .. } => DiagnosticKind::InvalidArgument,
             SemaError::InvalidVectorValue { .. } | SemaError::VectorDimensionMismatch { .. } => {
@@ -8932,6 +8936,13 @@ impl fmt::Display for ErrorMessage<'_> {
                 f.write_str("`sequence name` is only allowed in identity column options")
             }
             SemaError::NullRangeBound => f.write_str("cannot specify `null` in a range bound"),
+            SemaError::IsJsonInputType { ty } => {
+                write!(
+                    f,
+                    "cannot use type `{}` in an `is json` predicate",
+                    self.ty(ty)
+                )
+            }
             SemaError::VectorIndexDimensions {
                 access_method,
                 dimensions: None,
