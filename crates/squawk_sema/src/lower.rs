@@ -15517,6 +15517,8 @@ impl Lowerer {
                     let ty = column.ty().and_then(|ty| self.lower_column_type(&ty));
                     let column_ty = self.column_type(ty, column.ty(), column.collate());
                     if let Some(column_name) = column.name() {
+                        let name = self.intern(&column_name.text());
+                        self.report_pseudo_column(ty, name, column.ty());
                         let mut def = self.column_def(&column_name);
                         def.set_type(column_ty);
                         if let Some(name) = def.name
@@ -17540,6 +17542,7 @@ impl Lowerer {
                     } = self.column_type(ty, field.ty(), field.collate());
                     if let Some(name) = field.name() {
                         let column_name = self.intern(&name.text());
+                        self.report_pseudo_column(ty, column_name, field.ty());
                         if self
                             .index
                             .columns
@@ -18923,6 +18926,10 @@ impl Lowerer {
             ast::AlterTypeAttributeAction::AddAttribute(add) => {
                 let column_ty = add.ty().and_then(|column_ty| self.lower_type(&column_ty));
                 let column_type = self.column_type(column_ty, add.ty(), add.collate());
+                if let Some(field) = add.composite_field() {
+                    let name = self.intern(&field.text());
+                    self.report_pseudo_column(column_ty, name, add.ty());
+                }
                 if let (Some(ty), Some(field)) = (ty, add.composite_field())
                     && !self.report_type_member_of_itself(add.ty(), column_ty, ty)
                     && let Some(tables) = self.typed_tables_to_alter(
@@ -18976,6 +18983,10 @@ impl Lowerer {
                     .and_then(|field| self.lower_type_attribute_ref(ty, &field, IfMissing::Error));
                 let column_ty = alter.ty().and_then(|column_ty| self.lower_type(&column_ty));
                 let column_type = self.column_type(column_ty, alter.ty(), alter.collate());
+                if let Some(field) = alter.composite_field_ref() {
+                    let name = self.intern(&field.text());
+                    self.report_pseudo_column(column_ty, name, alter.ty());
+                }
                 if let (Some(ty), Some(column)) = (ty, column)
                     && let Some(name) = self.index.columns[column].name
                     && !self.report_type_member_of_itself(alter.ty(), column_ty, ty)
@@ -27002,6 +27013,32 @@ impl Lowerer {
             .any(|builtin| self.builtin_ty(builtin) == Some(element))
     }
 
+    fn report_pseudo_column(
+        &mut self,
+        ty: Option<Ty>,
+        name: Name,
+        ty_node: Option<ast::Type>,
+    ) -> bool {
+        let (Some(ty), Some(ty_node)) = (ty, ty_node) else {
+            return false;
+        };
+        let pseudo = match ty {
+            Ty::Type(id) => {
+                self.index.types[id].category == Some(TypeCategory::Pseudo)
+                    || self.builtin_ty(BuiltinTy::Unknown) == Some(ty)
+            }
+            Ty::Array(ElementTy::Type(id)) => {
+                self.builtin_ty(BuiltinTy::Record) == Some(Ty::Type(id))
+            }
+            Ty::Array(ElementTy::Table(_) | ElementTy::Cte(_)) | Ty::Table(_) | Ty::Cte(_) => false,
+        };
+        if pseudo {
+            let ty = self.index.ty_name(ty);
+            self.push_error(ty_node.syntax(), SemaError::PseudoTypeColumn { name, ty });
+        }
+        pseudo
+    }
+
     fn is_pseudo_column_type(&mut self, ty: Ty) -> bool {
         let record = self.builtin_ty(BuiltinTy::Record);
         Some(ty) != record
@@ -28296,6 +28333,9 @@ impl Lowerer {
                 }
                 let ty = set_type.ty().and_then(|ty| self.lower_type(&ty));
                 let column_type = self.column_type(ty, set_type.ty(), set_type.collate());
+                if self.report_pseudo_column(ty, column, set_type.ty()) {
+                    return;
+                }
                 if let Some(expr) = set_type.using_expr().and_then(|using| using.expr()) {
                     let mut using_ty = None;
                     self.with_table_columns_scope(
@@ -28841,6 +28881,10 @@ impl Lowerer {
         }
         let ty = add_column.ty().and_then(|ty| self.lower_column_type(&ty));
         let column_type = self.column_type(ty, add_column.ty(), add_column.collate());
+        if let Some(column_name) = &column_name {
+            let name = self.intern(&column_name.text());
+            self.report_pseudo_column(ty, name, add_column.ty());
+        }
         let name = column_name
             .as_ref()
             .map(|column_name| self.intern(&column_name.text()));

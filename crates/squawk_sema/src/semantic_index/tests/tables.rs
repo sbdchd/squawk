@@ -2940,3 +2940,93 @@ create table t6 (a int, b int generated always as (g(a)) stored);
       ╰ help: generation expressions can only call immutable functions
     ");
 }
+
+#[test]
+fn pseudo_type_columns() {
+    assert_snapshot!(check("
+create table t1 (a anyelement);
+create table t2 (a void);
+create table t3 (a record);
+create table t4 (a unknown);
+create table t5 (a cstring);
+create table t6 (a record[]);
+create type c as (a anyelement);
+
+create table t (a int);
+alter table t add column b record;
+alter table t alter column a type void;
+
+create type d as (a int);
+alter type d add attribute b anyelement;
+alter type d alter attribute a type record;
+
+create table ok (a cstring[], b int);
+"), @"
+    error: column `a` cannot have pseudo-type `anyelement`
+      ╭▸ 
+    2 │ create table t1 (a anyelement);
+      │                    ━━━━━━━━━━
+      │
+      ╰ note: pseudo-types can only be used for function arguments and return types
+    error: column `a` cannot have pseudo-type `void`
+      ╭▸ 
+    3 │ create table t2 (a void);
+      │                    ━━━━
+      │
+      ╰ note: pseudo-types can only be used for function arguments and return types
+    error: column `a` cannot have pseudo-type `record`
+      ╭▸ 
+    4 │ create table t3 (a record);
+      │                    ━━━━━━
+      │
+      ╰ note: pseudo-types can only be used for function arguments and return types
+    error: column `a` cannot have pseudo-type `unknown`
+      ╭▸ 
+    5 │ create table t4 (a unknown);
+      │                    ━━━━━━━
+      │
+      ╰ note: pseudo-types can only be used for function arguments and return types
+    error: column `a` cannot have pseudo-type `cstring`
+      ╭▸ 
+    6 │ create table t5 (a cstring);
+      │                    ━━━━━━━
+      │
+      ╰ note: pseudo-types can only be used for function arguments and return types
+    error: column `a` cannot have pseudo-type `record[]`
+      ╭▸ 
+    7 │ create table t6 (a record[]);
+      │                    ━━━━━━━━
+      │
+      ╰ note: pseudo-types can only be used for function arguments and return types
+    error: column `a` cannot have pseudo-type `anyelement`
+      ╭▸ 
+    8 │ create type c as (a anyelement);
+      │                     ━━━━━━━━━━
+      │
+      ╰ note: pseudo-types can only be used for function arguments and return types
+    error: column `b` cannot have pseudo-type `record`
+       ╭▸ 
+    11 │ alter table t add column b record;
+       │                            ━━━━━━
+       │
+       ╰ note: pseudo-types can only be used for function arguments and return types
+    error: column `a` cannot have pseudo-type `void`
+       ╭▸ 
+    12 │ alter table t alter column a type void;
+       │                                   ━━━━
+       │
+       ╰ note: pseudo-types can only be used for function arguments and return types
+    error: column `b` cannot have pseudo-type `anyelement`
+       ╭▸ 
+    15 │ alter type d add attribute b anyelement;
+       │                              ━━━━━━━━━━
+       │
+       ╰ note: pseudo-types can only be used for function arguments and return types
+    error: column `a` cannot have pseudo-type `record`
+       ╭▸ 
+    16 │ alter type d alter attribute a type record;
+       │                                     ━━━━━━
+       │
+       ╰ note: pseudo-types can only be used for function arguments and return types
+    ");
+}
