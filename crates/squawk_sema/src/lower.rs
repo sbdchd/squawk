@@ -15626,6 +15626,28 @@ impl Lowerer {
                     _ => None,
                 }
             });
+        if let Some(procedure) = procedure
+            && let Some(params) = self
+                .types()
+                .arg_types(&self.index.functions[procedure], &args)
+        {
+            let exprs = call
+                .arg_list()
+                .into_iter()
+                .flat_map(|list| list.args())
+                .map(|arg| match arg.func_arg_expr() {
+                    Some(ast::FuncArgExpr::Expr(expr)) => Some(expr),
+                    Some(ast::FuncArgExpr::NamedArg(named_arg)) => named_arg.expr(),
+                    None => None,
+                });
+            for (expr, param) in exprs.zip(params) {
+                if let (Some(expr), Some(param)) = (expr, param)
+                    && let Some(literal) = unknown_literal(&expr)
+                {
+                    self.check_unknown_literal(param, TypeModifier::Unspecified, &literal);
+                }
+            }
+        }
         self.lower_named_args(procedure, named_args);
     }
 

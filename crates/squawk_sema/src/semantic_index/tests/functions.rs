@@ -3,6 +3,27 @@ use insta::assert_snapshot;
 use super::check;
 
 #[test]
+fn call_argument_literals() {
+    assert_snapshot!(check("
+create procedure p(x int)
+  language sql
+  as $$ select 1 $$;
+call p('x');
+call p(x => 'y');
+call p('1');
+"), @"
+    error: invalid input value `x` for type `int4`
+      ╭▸ 
+    5 │ call p('x');
+      ╰╴       ━━━
+    error: invalid input value `y` for type `int4`
+      ╭▸ 
+    6 │ call p(x => 'y');
+      ╰╴            ━━━
+    ");
+}
+
+#[test]
 fn event_trigger_support_context() {
     assert_snapshot!(check("
 select * from pg_event_trigger_ddl_commands();
