@@ -1772,6 +1772,9 @@ pub(crate) enum SemaError {
     SequenceType,
     SequenceNameOption,
     NullRangeBound,
+    FilterOnWindowFunction {
+        function: Name,
+    },
     AggregateClauseOnPlainFunction {
         function: Name,
         clause: AggregateClause,
@@ -4151,6 +4154,7 @@ impl SemaError {
             SemaError::SequenceType => DiagnosticKind::TypeMismatch,
             SemaError::SequenceNameOption => DiagnosticKind::InvalidArgument,
             SemaError::NullRangeBound => DiagnosticKind::InvalidArgument,
+            SemaError::FilterOnWindowFunction { .. } => DiagnosticKind::WindowingError,
             SemaError::AggregateClauseOnPlainFunction { .. } => DiagnosticKind::WrongRoutineKind,
             SemaError::ForeignPartitionUniqueIndex { .. } => DiagnosticKind::WrongRelationKind,
             SemaError::AttachPartitionKind { .. } => DiagnosticKind::WrongRelationKind,
@@ -8745,6 +8749,11 @@ impl fmt::Display for ErrorMessage<'_> {
                 f.write_str("`sequence name` is only allowed in identity column options")
             }
             SemaError::NullRangeBound => f.write_str("cannot specify `null` in a range bound"),
+            SemaError::FilterOnWindowFunction { function } => write!(
+                f,
+                "cannot use `filter` with `{}` because it is not an aggregate function",
+                n(function)
+            ),
             SemaError::AggregateClauseOnPlainFunction { function, clause } => {
                 let clause = match clause {
                     AggregateClause::Distinct => "distinct",

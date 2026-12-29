@@ -3,6 +3,19 @@ use insta::assert_snapshot;
 use super::check;
 
 #[test]
+fn filter_on_window_function() {
+    assert_snapshot!(check("
+select row_number() filter (where true) over () from generate_series(1, 2) g;
+select sum(g) filter (where true) over () from generate_series(1, 2) g;
+"), @"
+    error: cannot use `filter` with `row_number` because it is not an aggregate function
+      ╭▸ 
+    2 │ select row_number() filter (where true) over () from generate_series(1, 2) g;
+      ╰╴                    ━━━━━━━━━━━━━━━━━━━
+    ");
+}
+
+#[test]
 fn window_clause() {
     assert_snapshot!(check("
 create table t(a int, b int);

@@ -43955,13 +43955,22 @@ impl Lowerer {
     ) {
         let Function {
             kind: FunctionKind::Function,
-            window: false,
+            window,
             name,
             ..
         } = self.index.functions[function]
         else {
             return;
         };
+        if window {
+            if let Some(filter) = call.filter_clause() {
+                self.push_error(
+                    filter.syntax(),
+                    SemaError::FilterOnWindowFunction { function: name },
+                );
+            }
+            return;
+        }
         let arg_list = call.arg_list();
         let (clause, node) = if let Some(ast::AllOrDistinct::Distinct(distinct)) =
             arg_list.as_ref().and_then(|list| list.all_or_distinct())
