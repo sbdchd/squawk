@@ -47531,6 +47531,15 @@ impl Lowerer {
             MultirangeName::String(name) => (range_schema, self.intern(&name)),
             MultirangeName::Default => (range_schema, self.intern_multirange_name(range_name)),
         };
+        if self.find_type_in(schema, name).is_some() || self.relation_exists(schema, name) {
+            self.push_error_ptr(
+                name_ptr,
+                SemaError::Duplicate {
+                    object: ObjectKind::Type,
+                    name,
+                },
+            );
+        }
         let array_name = self.new_array_name(schema, name, true);
         self.index.types.alloc(
             Type {

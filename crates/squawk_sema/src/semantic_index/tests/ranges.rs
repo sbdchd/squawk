@@ -3,6 +3,30 @@ use insta::assert_snapshot;
 use super::check;
 
 #[test]
+fn range_multirange_name_taken() {
+    assert_snapshot!(check("
+create type r_multirange as enum (
+  'a'
+);
+create type r as range (subtype = int);
+create type taken as enum (
+  'a'
+);
+create type r2 as range (subtype = int, multirange_type_name = taken);
+create type r3 as range (subtype = int);
+"), @"
+    error: type `r_multirange` already exists
+      ╭▸ 
+    5 │ create type r as range (subtype = int);
+      ╰╴            ━
+    error: type `taken` already exists
+      ╭▸ 
+    9 │ create type r2 as range (subtype = int, multirange_type_name = taken);
+      ╰╴            ━━
+    ");
+}
+
+#[test]
 fn range_subtype_diff_and_opclass() {
     assert_snapshot!(check("
 create function diff(int, int) returns int
