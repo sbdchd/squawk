@@ -29300,16 +29300,29 @@ impl Lowerer {
         let Some(key_len) = self.index.indexes.key_len(index) else {
             return;
         };
-        if let Some(include) = self.index_include_columns.get(&index)
-            && let Some(&Some(column)) = position
-                .checked_sub(key_len)
-                .and_then(|position| include.get(position))
-        {
-            let index = self.index.indexes[index].name;
-            self.push_error(
-                literal.syntax(),
-                SemaError::IncludedColumnStatistics { column, index },
-            );
+        let Some(include) = self.index_include_columns.get(&index) else {
+            return;
+        };
+        let Some(include_position) = position.checked_sub(key_len) else {
+            return;
+        };
+        match include.get(include_position) {
+            Some(&Some(column)) => {
+                let index = self.index.indexes[index].name;
+                self.push_error(
+                    literal.syntax(),
+                    SemaError::IncludedColumnStatistics { column, index },
+                );
+            }
+            Some(None) => {}
+            None => {
+                let error = SemaError::IndexColumnNumberOutOfRange {
+                    number: position + 1,
+                    index: self.index.indexes[index].name,
+                    columns: key_len + include.len(),
+                };
+                self.push_error(literal.syntax(), error);
+            }
         }
     }
 

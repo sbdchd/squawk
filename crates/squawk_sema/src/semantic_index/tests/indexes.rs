@@ -1263,3 +1263,28 @@ alter index i alter column 1 set statistics 10;
       ╰╴                           ━
     ");
 }
+
+#[test]
+fn alter_index_column_number_out_of_range() {
+    assert_snapshot!(check("
+create table t (a int, b int);
+create index i on t ((a + 1));
+alter index i alter column 2 set statistics 10;
+
+create index j on t ((a + 1)) include (b);
+alter index j alter column 3 set statistics 10;
+"), @"
+    error: index `i` has no column number 2
+      ╭▸ 
+    4 │ alter index i alter column 2 set statistics 10;
+      │                            ━
+      │
+      ╰ note: index `i` has 1 column
+    error: index `j` has no column number 3
+      ╭▸ 
+    7 │ alter index j alter column 3 set statistics 10;
+      │                            ━
+      │
+      ╰ note: index `j` has 2 columns
+    ");
+}

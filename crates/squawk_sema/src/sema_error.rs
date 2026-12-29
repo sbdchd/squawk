@@ -1393,6 +1393,11 @@ pub(crate) enum SemaError {
     VirtualColumnStatistics {
         column: Name,
     },
+    IndexColumnNumberOutOfRange {
+        number: usize,
+        index: Name,
+        columns: usize,
+    },
     MisplacedMergeAction,
     TriggerReturnType {
         name: Name,
@@ -3457,6 +3462,7 @@ impl SemaError {
             | SemaError::IndexColumnStatistics { .. }
             | SemaError::IncludedColumnStatistics { .. }
             | SemaError::VirtualColumnStatistics { .. } => DiagnosticKind::FeatureNotSupported,
+            SemaError::IndexColumnNumberOutOfRange { .. } => DiagnosticKind::UnresolvedColumn,
             SemaError::MisplacedMergeAction => DiagnosticKind::MisplacedMergeAction,
             SemaError::Duplicate { object, .. }
             | SemaError::DuplicateInSchema { object, .. }
@@ -5413,6 +5419,11 @@ impl SemaError {
             SemaError::TooManyGroupingSets => {
                 Cow::Borrowed("at most 4096 grouping sets are allowed")
             }
+            SemaError::IndexColumnNumberOutOfRange { index, columns, .. } => Cow::Owned(format!(
+                "index `{}` has {columns} {}",
+                names.resolve(index),
+                if columns == 1 { "column" } else { "columns" }
+            )),
             SemaError::JsonExistsColumnType { ty } => Cow::Owned(format!(
                 "`true` and `false` cannot be converted to `{}`",
                 message.ty(ty)
@@ -6934,6 +6945,9 @@ impl fmt::Display for ErrorMessage<'_> {
                 n(column),
                 n(index)
             ),
+            SemaError::IndexColumnNumberOutOfRange { number, index, .. } => {
+                write!(f, "index `{}` has no column number {number}", n(index))
+            }
             SemaError::VirtualColumnStatistics { column } => write!(
                 f,
                 "cannot alter statistics on virtual generated column `{}`",
