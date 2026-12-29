@@ -87,9 +87,9 @@ use crate::{
         WindowId,
     },
     sema_error::{
-        AlterTableSubcommand, AlteredType, AmbiguousCandidates, ArgKeyword, ArgLabel,
-        AssignmentCast, AssignmentKind, CandidateReason, CascadeEdit, CollationName,
-        ColumnClauseKind, ColumnDefListReason, ColumnDependent, ColumnDependentKind,
+        AggregateDefinitionProblem, AlterTableSubcommand, AlteredType, AmbiguousCandidates,
+        ArgKeyword, ArgLabel, AssignmentCast, AssignmentKind, CandidateReason, CascadeEdit,
+        CollationName, ColumnClauseKind, ColumnDefListReason, ColumnDependent, ColumnDependentKind,
         ColumnListKind, ColumnTypeName, Comparison, CompoundOp, ConflictAction, ConflictRuleEvent,
         ConflictTargetKey, ConstraintKindName, CursorOptionName, CycleColumn, DefaultChange,
         DirectArgs, DocumentTest, DomainConstraint, DomainConstraintProblem, DropRelation,
@@ -3970,8 +3970,38 @@ impl Lowerer {
             .filter(|ty| self.index.types[*ty].columns.is_some())
     }
 
+    fn check_aggregate_definition(&mut self, create_aggregate: &ast::CreateAggregate) {
+        let Some(attributes) = create_aggregate.attribute_list() else {
+            return;
+        };
+        let option = |name: &str| {
+            attributes.attribute_options().find(|option| {
+                option
+                    .name()
+                    .is_some_and(|option| option.text().eq_ignore_ascii_case(name))
+            })
+        };
+        let mut errors: SmallVec<[(SyntaxNode, AggregateDefinitionProblem); 2]> = smallvec![];
+        if option("stype").or_else(|| option("stype1")).is_none() {
+            errors.push((
+                attributes.syntax().clone(),
+                AggregateDefinitionProblem::MissingStype,
+            ));
+        }
+        if option("sfunc").or_else(|| option("sfunc1")).is_none() {
+            errors.push((
+                attributes.syntax().clone(),
+                AggregateDefinitionProblem::MissingSfunc,
+            ));
+        }
+        for (node, problem) in errors {
+            self.push_error(&node, SemaError::AggregateDefinition { problem });
+        }
+    }
+
     fn lower_create_aggregate(&mut self, create_aggregate: &ast::CreateAggregate) {
         let refs = self.index.references.next_idx();
+        self.check_aggregate_definition(create_aggregate);
         let start = self.index.functions.next_idx();
         let param_list = create_aggregate.param_list();
         let attributes = create_aggregate.attribute_list();

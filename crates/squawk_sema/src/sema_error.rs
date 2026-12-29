@@ -1690,6 +1690,9 @@ pub(crate) enum SemaError {
     ForeignTableConstraint {
         constraint: ConstraintKindName,
     },
+    AggregateDefinition {
+        problem: AggregateDefinitionProblem,
+    },
     UnknownOption {
         name: Name,
     },
@@ -3653,6 +3656,7 @@ impl SemaError {
             SemaError::RepeatedPublicationTable { .. } => DiagnosticKind::InvalidArgument,
             SemaError::PublicationColumnListWithSchema => DiagnosticKind::InvalidArgument,
             SemaError::ForeignTableConstraint { .. } => DiagnosticKind::FeatureNotSupported,
+            SemaError::AggregateDefinition { .. } => DiagnosticKind::InvalidFunctionDefinition,
             SemaError::UnknownOption { .. } => DiagnosticKind::InvalidArgument,
             SemaError::ConflictingNullability { .. } => DiagnosticKind::ConflictingNullability,
         }
@@ -7869,6 +7873,7 @@ impl fmt::Display for ErrorMessage<'_> {
             SemaError::ForeignTableConstraint { constraint } => {
                 write!(f, "{constraint} are not supported on foreign tables")
             }
+            SemaError::AggregateDefinition { problem } => write!(f, "{problem}"),
             SemaError::UnknownOption { name } => write!(f, "unknown option `{}`", n(name)),
             SemaError::ConflictingNullability { column, table } => write!(
                 f,
@@ -7991,6 +7996,21 @@ impl fmt::Display for RecursiveCteProblem {
             RecursiveCteProblem::MultipleReferences => "must not be referenced more than once",
             RecursiveCteProblem::Subquery => "must not be referenced within a subquery",
             RecursiveCteProblem::OuterJoin => "must not be referenced within an outer join",
+        })
+    }
+}
+
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub(crate) enum AggregateDefinitionProblem {
+    MissingStype,
+    MissingSfunc,
+}
+
+impl fmt::Display for AggregateDefinitionProblem {
+    fn fmt(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {
+        f.write_str(match self {
+            AggregateDefinitionProblem::MissingStype => "aggregate is missing `stype`",
+            AggregateDefinitionProblem::MissingSfunc => "aggregate is missing `sfunc`",
         })
     }
 }

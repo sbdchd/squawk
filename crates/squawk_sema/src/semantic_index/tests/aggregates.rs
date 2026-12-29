@@ -1301,3 +1301,22 @@ create aggregate b(int) (
        ╰╴  ━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━
     ");
 }
+
+#[test]
+fn aggregate_definitions() {
+    assert_snapshot!(check("
+create aggregate a1(int) (sfunc = int4pl);
+create aggregate a2(int) (stype = int);
+
+create aggregate ok1(int) (sfunc = int4pl, stype = int);
+"), @"
+    error: aggregate is missing `stype`
+      ╭▸ 
+    2 │ create aggregate a1(int) (sfunc = int4pl);
+      ╰╴                         ━━━━━━━━━━━━━━━━
+    error: aggregate is missing `sfunc`
+      ╭▸ 
+    3 │ create aggregate a2(int) (stype = int);
+      ╰╴                         ━━━━━━━━━━━━━
+    ");
+}
