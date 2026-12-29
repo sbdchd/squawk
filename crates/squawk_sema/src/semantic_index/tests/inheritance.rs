@@ -3,6 +3,41 @@ use insta::assert_snapshot;
 use super::check;
 
 #[test]
+fn inheritance_merge_definitions() {
+    assert_snapshot!(check("
+create table p (a int);
+create table c () inherits (p, p);
+
+create table g1 (a int generated always as (1) stored);
+create table g (a int generated always as identity) inherits (g1);
+
+create table h1 (a text compression pglz);
+create table h (a text compression lz4) inherits (h1);
+
+create table i1 (a text storage external);
+create table i2 (a text storage plain);
+create table i () inherits (i1, i2);
+"), @"
+    error: table `p` is inherited from more than once
+      ╭▸ 
+    3 │ create table c () inherits (p, p);
+      ╰╴                               ━
+    error: column `a` inherits from a generated column but is declared as an identity column
+      ╭▸ 
+    6 │ create table g (a int generated always as identity) inherits (g1);
+      ╰╴             ━
+    error: column `a` has conflicting compression methods
+      ╭▸ 
+    9 │ create table h (a text compression lz4) inherits (h1);
+      ╰╴             ━
+    error: column `a` inherits conflicting storage settings
+       ╭▸ 
+    13 │ create table i () inherits (i1, i2);
+       ╰╴             ━
+    ");
+}
+
+#[test]
 fn inheritance_merge_conflicts() {
     assert_snapshot!(check(r#"
 create table p1 (

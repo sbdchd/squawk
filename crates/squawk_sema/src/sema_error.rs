@@ -445,6 +445,13 @@ pub(crate) enum NumericOverflow {
 }
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub(crate) enum InheritConflict {
+    GeneratedIdentity,
+    Storage,
+    Compression,
+}
+
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub(crate) enum JsonInputProblem {
     Format,
     UniqueKeys,
@@ -1810,6 +1817,13 @@ pub(crate) enum SemaError {
     SequenceType,
     SequenceNameOption,
     NullRangeBound,
+    RepeatedParent {
+        table: Name,
+    },
+    InheritMergeConflict {
+        column: Name,
+        conflict: InheritConflict,
+    },
     InheritedCollationConflict {
         column: Name,
         found: Name,
@@ -4379,6 +4393,9 @@ impl SemaError {
             SemaError::SequenceType => DiagnosticKind::TypeMismatch,
             SemaError::SequenceNameOption => DiagnosticKind::InvalidArgument,
             SemaError::NullRangeBound => DiagnosticKind::InvalidArgument,
+            SemaError::RepeatedParent { .. } | SemaError::InheritMergeConflict { .. } => {
+                DiagnosticKind::InvalidTableDefinition
+            }
             SemaError::InheritedCollationConflict { .. } => DiagnosticKind::TypeMismatch,
             SemaError::InheritedColumnChange { .. } => DiagnosticKind::InvalidTableDefinition,
             SemaError::InheritedColumnTypeConflict { .. } => DiagnosticKind::TypeMismatch,
@@ -9090,6 +9107,26 @@ impl fmt::Display for ErrorMessage<'_> {
                 f.write_str("`sequence name` is only allowed in identity column options")
             }
             SemaError::NullRangeBound => f.write_str("cannot specify `null` in a range bound"),
+            SemaError::RepeatedParent { table } => {
+                write!(f, "table `{}` is inherited from more than once", n(table))
+            }
+            SemaError::InheritMergeConflict { column, conflict } => match conflict {
+                InheritConflict::GeneratedIdentity => write!(
+                    f,
+                    "column `{}` inherits from a generated column but is declared as an identity column",
+                    n(column)
+                ),
+                InheritConflict::Storage => write!(
+                    f,
+                    "column `{}` inherits conflicting storage settings",
+                    n(column)
+                ),
+                InheritConflict::Compression => write!(
+                    f,
+                    "column `{}` has conflicting compression methods",
+                    n(column)
+                ),
+            },
             SemaError::InheritedCollationConflict {
                 column,
                 found,

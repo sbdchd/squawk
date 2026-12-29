@@ -99,24 +99,24 @@ use crate::{
         DropRelation, EqualityConstruct, ErrorArg, ErrorArgs, ErrorCandidate, ErrorCandidates,
         ErrorParam, ErrorReturnType, ExpectedConstraint, ForeignKeyPair, FunctionEstimate,
         GeneratedKind, IdentityChange, IdentityConflict, IncludedColumnProperty, IndexFeature,
-        IndexOwner, InfiniteBound, JoinSide, JsonBehaviorClause, JsonBehaviorFunction,
-        JsonDefaultProblem, JsonInputProblem, LenError, LenUnit, LockLocation, LockStrength,
-        LockedSource, LockingConflict, LookupKind, MAX_STATISTICS_COLUMNS, MaterializedViewAction,
-        MismatchSource, MissingOpField, MissingOpType, ModifiedType, MutableCallee,
-        MutableVolatility, NullSource, NumericOverflow, ObjectKind, OpCallee, OpClause, OpNeed,
-        OpReplacement, OperandName, OrdinalityColumnDefListFix, OutsideSearchPath,
-        PartitionedPublicationOption, PolicyClause, PolicyCommand, PublicationTableClause,
-        PublishedAction, Quantifier, RangeBoundClause, ReadOnlyVolatility, RecursiveCteProblem,
-        RelationEvent, RoleOptionName, RoutineAttribute, RowParens, SelectRuleShape, SemaError,
-        SequenceBound, SetReturningConstruct, SharedObjectType, Similar, SimilarColumn,
-        SimilarType, SpecialRoleContext, SystemColumnUsage, TablePersistence, ToastedStorage,
-        TransactionBlockStatement, TransactionModeAfterQuery, TransactionParameter,
-        TransactionStatement, TransitionRelation, TriggerDefinitionProblem, TriggerFunctionKind,
-        TriggerRelationReason, TruncateCascade, TsvectorTriggerColumn, TyName,
-        TypeDependentFailure, TypeDependentName, TypeModifierPart, TypeUserName, TypedTableChange,
-        UnchangeableRelation, UniqueKind, UnsuitableIndexReason, UnsupportedRuleKind,
-        UserMappingState, ViewColumnRename, ViewKind, ViewNotUpdatable, WindowClause,
-        WriteStatement,
+        IndexOwner, InfiniteBound, InheritConflict, JoinSide, JsonBehaviorClause,
+        JsonBehaviorFunction, JsonDefaultProblem, JsonInputProblem, LenError, LenUnit,
+        LockLocation, LockStrength, LockedSource, LockingConflict, LookupKind,
+        MAX_STATISTICS_COLUMNS, MaterializedViewAction, MismatchSource, MissingOpField,
+        MissingOpType, ModifiedType, MutableCallee, MutableVolatility, NullSource, NumericOverflow,
+        ObjectKind, OpCallee, OpClause, OpNeed, OpReplacement, OperandName,
+        OrdinalityColumnDefListFix, OutsideSearchPath, PartitionedPublicationOption, PolicyClause,
+        PolicyCommand, PublicationTableClause, PublishedAction, Quantifier, RangeBoundClause,
+        ReadOnlyVolatility, RecursiveCteProblem, RelationEvent, RoleOptionName, RoutineAttribute,
+        RowParens, SelectRuleShape, SemaError, SequenceBound, SetReturningConstruct,
+        SharedObjectType, Similar, SimilarColumn, SimilarType, SpecialRoleContext,
+        SystemColumnUsage, TablePersistence, ToastedStorage, TransactionBlockStatement,
+        TransactionModeAfterQuery, TransactionParameter, TransactionStatement, TransitionRelation,
+        TriggerDefinitionProblem, TriggerFunctionKind, TriggerRelationReason, TruncateCascade,
+        TsvectorTriggerColumn, TyName, TypeDependentFailure, TypeDependentName, TypeModifierPart,
+        TypeUserName, TypedTableChange, UnchangeableRelation, UniqueKind, UnsuitableIndexReason,
+        UnsupportedRuleKind, UserMappingState, ViewColumnRename, ViewKind, ViewNotUpdatable,
+        WindowClause, WriteStatement,
     },
     semantic_index::{ColumnsVersion, IndexData, NameVersion, ObjectName, ObjectNameVersion},
 };
@@ -252,6 +252,8 @@ impl Lowerer {
             prepared_non_select: FxHashSet::default(),
             object_owners: FxHashMap::default(),
             role_memberships: vec![],
+            column_storage: FxHashMap::default(),
+            column_compression: FxHashMap::default(),
             policy_roles: FxHashMap::default(),
             policy_reads: FxHashMap::default(),
             generated_column_deps: vec![],
@@ -743,6 +745,8 @@ pub(crate) struct Lowerer {
     prepared_non_select: FxHashSet<PreparedStatementId>,
     object_owners: FxHashMap<Object, Name>,
     role_memberships: Vec<RoleMembership>,
+    column_storage: FxHashMap<ColumnKey, Name>,
+    column_compression: FxHashMap<ColumnKey, Name>,
     policy_roles: FxHashMap<PolicyId, SmallVec<[Name; 2]>>,
     policy_reads: FxHashMap<PolicyId, SmallVec<[TableId; 2]>>,
     generated_column_deps: Vec<GeneratedColumnDep>,
@@ -925,6 +929,18 @@ struct FilterOutsideReplicaIdentity {
 struct AllPublicationObjects {
     tables: bool,
     except: SmallVec<[TableId; 2]>,
+}
+
+struct LocalColumnClauses {
+    default: SmallVec<[Name; 4]>,
+    generated: SmallVec<[Name; 4]>,
+    identity: SmallVec<[Name; 4]>,
+}
+
+struct ParentColumnAttrs {
+    generated: bool,
+    storages: SmallVec<[Name; 2]>,
+    compressions: SmallVec<[Name; 2]>,
 }
 
 struct RowTypeDep {
@@ -16061,6 +16077,13 @@ impl Lowerer {
                 complete = false;
                 continue;
             };
+            if parents.contains(&parent) {
+                let error = SemaError::RepeatedParent {
+                    table: self.index.tables[parent].name,
+                };
+                self.push_error(path.syntax(), error);
+                continue;
+            }
             if is_partition && !self.index.tables[parent].partitioned {
                 let error = SemaError::NotPartitioned {
                     table: self.index.tables[parent].name,
@@ -16251,6 +16274,10 @@ impl Lowerer {
         {
             self.dependencies
                 .add_dependency(Object::Table(table), Object::AccessMethod(access_method));
+        }
+        self.record_column_storage(table, create_table);
+        if inheritance_kind == InheritanceKind::Inherits {
+            self.check_inheritance_merge(table, &parents, create_table, path.syntax());
         }
         for &parent in &parents {
             if kind == TableKind::ForeignTable
@@ -31652,6 +31679,188 @@ impl Lowerer {
             .any(|id| {
                 self.index.constraints[id].kind == kind && !self.dropped.constraints.contains(&id)
             })
+    }
+
+    fn record_column_storage(&mut self, table: TableId, create_table: &impl ast::HasCreateTable) {
+        for column in create_table
+            .table_arg_list()
+            .into_iter()
+            .flat_map(|list| list.args())
+            .filter_map(|arg| match arg {
+                ast::TableArg::Column(column) => Some(column),
+                ast::TableArg::LikeClause(_) | ast::TableArg::TableConstraint(_) => None,
+            })
+        {
+            let Some(name) = column.name() else {
+                continue;
+            };
+            let key = ColumnKey {
+                table,
+                column: self.intern(&name.text()),
+            };
+            for clause in column.clauses() {
+                match clause {
+                    ast::ColumnClause::Storage(storage) => {
+                        if let Some(mode) = storage.storage_mode() {
+                            let mode =
+                                self.intern(&mode.syntax().text().to_string().to_ascii_lowercase());
+                            self.column_storage.insert(key, mode);
+                        }
+                    }
+                    ast::ColumnClause::CompressionMethod(compression) => {
+                        if let Some(method) = compression.compression_method_name() {
+                            let method = self.intern(&ast::normalize_name_node(method.syntax()));
+                            self.column_compression.insert(key, method);
+                        }
+                    }
+                    ast::ColumnClause::AlterOptionList(_)
+                    | ast::ColumnClause::Collate(_)
+                    | ast::ColumnClause::WithOptions(_)
+                    | ast::ColumnClause::ColumnConstraint(_) => {}
+                }
+            }
+        }
+    }
+
+    fn check_inheritance_merge(
+        &mut self,
+        table: TableId,
+        parents: &[TableId],
+        create_table: &impl ast::HasCreateTable,
+        node: &SyntaxNode,
+    ) {
+        let local = self.local_column_clauses(create_table);
+        let mut errors: SmallVec<[SemaError; 2]> = smallvec![];
+        for id in self.index.tables[table].columns.range {
+            if let Some(column) = self.index.columns[id].name {
+                self.check_inherited_column(table, parents, column, &local, &mut errors);
+            }
+        }
+        for error in errors {
+            self.push_error(node, error);
+        }
+    }
+
+    fn local_column_clauses(
+        &mut self,
+        create_table: &impl ast::HasCreateTable,
+    ) -> LocalColumnClauses {
+        let mut local = LocalColumnClauses {
+            default: smallvec![],
+            generated: smallvec![],
+            identity: smallvec![],
+        };
+        for column in create_table
+            .table_arg_list()
+            .into_iter()
+            .flat_map(|list| list.args())
+            .filter_map(|arg| match arg {
+                ast::TableArg::Column(column) => Some(column),
+                ast::TableArg::LikeClause(_) | ast::TableArg::TableConstraint(_) => None,
+            })
+        {
+            let Some(name) = column.name() else {
+                continue;
+            };
+            let name = self.intern(&name.text());
+            for clause in column.clauses() {
+                match clause {
+                    ast::ColumnClause::ColumnConstraint(
+                        ast::ColumnConstraint::DefaultConstraint(_),
+                    ) => local.default.push(name),
+                    ast::ColumnClause::ColumnConstraint(
+                        ast::ColumnConstraint::GeneratedConstraint(generated),
+                    ) => match generated.generated_as() {
+                        Some(ast::GeneratedAs::GeneratedIdentity(_)) => {
+                            local.identity.push(name);
+                        }
+                        Some(ast::GeneratedAs::GeneratedStored(_)) | None => {
+                            local.generated.push(name);
+                        }
+                    },
+                    ast::ColumnClause::ColumnConstraint(
+                        ast::ColumnConstraint::CheckConstraint(_)
+                        | ast::ColumnConstraint::ExcludeConstraint(_)
+                        | ast::ColumnConstraint::NotNullConstraint(_)
+                        | ast::ColumnConstraint::NullConstraint(_)
+                        | ast::ColumnConstraint::PrimaryKeyConstraint(_)
+                        | ast::ColumnConstraint::ReferencesConstraint(_)
+                        | ast::ColumnConstraint::UniqueConstraint(_),
+                    )
+                    | ast::ColumnClause::AlterOptionList(_)
+                    | ast::ColumnClause::Collate(_)
+                    | ast::ColumnClause::CompressionMethod(_)
+                    | ast::ColumnClause::Storage(_)
+                    | ast::ColumnClause::WithOptions(_) => {}
+                }
+            }
+        }
+        local
+    }
+
+    fn parent_column_attrs(&self, parents: &[TableId], column: Name) -> ParentColumnAttrs {
+        let mut attrs = ParentColumnAttrs {
+            generated: false,
+            storages: smallvec![],
+            compressions: smallvec![],
+        };
+        for &parent in parents {
+            if self.find_table_column(parent, column).is_none() {
+                continue;
+            }
+            let key = ColumnKey {
+                table: parent,
+                column,
+            };
+            if let Some(ColumnExpr {
+                kind: ColumnExprKind::Generated { .. },
+                ..
+            }) = self.column_exprs.get(key)
+            {
+                attrs.generated = true;
+            }
+            if let Some(&storage) = self.column_storage.get(&key) {
+                attrs.storages.push(storage);
+            }
+            if let Some(&compression) = self.column_compression.get(&key) {
+                attrs.compressions.push(compression);
+            }
+        }
+        attrs
+    }
+
+    fn check_inherited_column(
+        &self,
+        table: TableId,
+        parents: &[TableId],
+        column: Name,
+        local: &LocalColumnClauses,
+        errors: &mut SmallVec<[SemaError; 2]>,
+    ) {
+        let mut parent = self.parent_column_attrs(parents, column);
+        let inherits_generated = parent.generated;
+
+        if inherits_generated && local.identity.contains(&column) {
+            errors.push(SemaError::InheritMergeConflict {
+                column,
+                conflict: InheritConflict::GeneratedIdentity,
+            });
+        }
+        if values_conflict(&parent.storages) {
+            errors.push(SemaError::InheritMergeConflict {
+                column,
+                conflict: InheritConflict::Storage,
+            });
+        }
+        if let Some(&own) = self.column_compression.get(&ColumnKey { table, column }) {
+            parent.compressions.push(own);
+        }
+        if values_conflict(&parent.compressions) {
+            errors.push(SemaError::InheritMergeConflict {
+                column,
+                conflict: InheritConflict::Compression,
+            });
+        }
     }
 
     fn inherited_column_conflict(&self, found: Column, expected: Column) -> Option<SemaError> {
@@ -50680,6 +50889,10 @@ fn partition_bound_mismatch(
 }
 
 const MAX_VIEW_DEPTH: usize = 64;
+
+fn values_conflict<T: PartialEq>(values: &[T]) -> bool {
+    values.windows(2).any(|pair| pair[0] != pair[1])
+}
 
 fn is_stored_generated(column: &ast::Column) -> bool {
     column.clauses().any(|clause| {
