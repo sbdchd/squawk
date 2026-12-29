@@ -23871,6 +23871,18 @@ impl Lowerer {
             if Some(ty) == self.builtin_ty(BuiltinTy::Text) {
                 self.check_output_literal_lengths(assignment, source, position);
             }
+            if self.is_record_to_composite(ty, assignment.target) {
+                let node = source
+                    .nth_output_expr(position)
+                    .or_else(|| source.leftmost_output_expr(position))
+                    .map_or_else(|| source.syntax().clone(), |expr| expr.syntax().clone());
+                let error = SemaError::CannotCast {
+                    source: self.index.ty_name(ty),
+                    target: self.index.ty_name(assignment.target),
+                };
+                self.push_error(&node, error);
+                continue;
+            }
             self.check_output_assignment(assignment, ty, source, position);
         }
     }
@@ -24175,6 +24187,12 @@ impl Lowerer {
         true
     }
 
+    fn is_record_to_composite(&self, source: Ty, target: Ty) -> bool {
+        self.types().is_record(source)
+            && !self.types().is_record(target)
+            && self.ty_columns(target).is_some()
+    }
+
     fn is_record_value_to_composite(&self, expr: &ast::Expr, source: Ty, target: Ty) -> bool {
         if !self.types().is_record(source) || self.types().is_record(target) {
             return false;
@@ -24357,6 +24375,16 @@ impl Lowerer {
         };
         if kind == AssignmentKind::Value {
             self.check_constant_fits(target, modifier, expr);
+        }
+        if !matches!(unparen, ast::Expr::TupleExpr(_))
+            && self.is_record_value_to_composite(expr, ty, target)
+        {
+            let error = SemaError::CannotCast {
+                source: self.index.ty_name(ty),
+                target: self.index.ty_name(target),
+            };
+            self.push_error(expr.syntax(), error);
+            return;
         }
         let parens = !expr.binds_tighter_than_cast();
         self.check_assignment_ty(assignment, ty, expr.syntax(), Some(parens));
@@ -41790,7 +41818,7 @@ impl Lowerer {
             .into_iter()
             .flat_map(|list| list.sort_bys())
             .map(|sort_by| sort_by.expr());
-        for (expr, param) in direct_args.chain(within_args).zip(params) {
+        for ((expr, param), arg) in direct_args.chain(within_args).zip(params).zip(args) {
             let (Some(expr), Some(param)) = (expr, param) else {
                 continue;
             };
@@ -41800,6 +41828,14 @@ impl Lowerer {
                 && self.ty_columns(param).is_some()
             {
                 self.check_row_cast(&tuple, param, expr.syntax(), CastContext::Implicit);
+            } else if let ArgType::Known(ty) = arg.ty
+                && self.is_record_value_to_composite(&expr, ty, param)
+            {
+                let error = SemaError::CannotCast {
+                    source: self.index.ty_name(ty),
+                    target: self.index.ty_name(param),
+                };
+                self.push_error(expr.syntax(), error);
             }
         }
     }

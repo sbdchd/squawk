@@ -2079,3 +2079,66 @@ merge into t using (select 1 x) s on t.a = s.x when not matched then insert (a, 
       ╰╴
     ");
 }
+
+#[test]
+fn record_value_into_composite() {
+    assert_snapshot!(check("
+create type c as (p int, q text);
+create table k (k c);
+
+insert into k select row(1, 'x');
+insert into k select (1, 'x');
+insert into k select row(1, 'x') union all select row(2, 'y');
+insert into k select r from (select row(1, 'x'::text) r) s;
+with w as (select row(1, 'x'::text) r) insert into k select r from w;
+insert into k select null::record;
+update k set k = (select row(1, 'x'::text));
+update k set k = s.r from (select row(1, 'x'::text) r) s;
+
+create function g(c) returns int language sql as 'select 1';
+select g(r) from (select row(1, 'x'::text) r) s;
+
+insert into k values (row(1, 'x'));
+update k set k = row(1, 'x');
+insert into k select k from k;
+select g(row(1, 'x'));
+select g(k) from k;
+"), @"
+    error: cannot cast type `record` to type `c`
+      ╭▸ 
+    5 │ insert into k select row(1, 'x');
+      ╰╴                     ━━━━━━━━━━━
+    error: cannot cast type `record` to type `c`
+      ╭▸ 
+    6 │ insert into k select (1, 'x');
+      ╰╴                     ━━━━━━━━
+    error: cannot cast type `record` to type `c`
+      ╭▸ 
+    7 │ insert into k select row(1, 'x') union all select row(2, 'y');
+      ╰╴                     ━━━━━━━━━━━
+    error: cannot cast type `record` to type `c`
+      ╭▸ 
+    8 │ insert into k select r from (select row(1, 'x'::text) r) s;
+      ╰╴                     ━
+    error: cannot cast type `record` to type `c`
+      ╭▸ 
+    9 │ with w as (select row(1, 'x'::text) r) insert into k select r from w;
+      ╰╴                                                            ━
+    error: cannot cast type `record` to type `c`
+       ╭▸ 
+    10 │ insert into k select null::record;
+       ╰╴                     ━━━━━━━━━━━━
+    error: cannot cast type `record` to type `c`
+       ╭▸ 
+    11 │ update k set k = (select row(1, 'x'::text));
+       ╰╴                 ━━━━━━━━━━━━━━━━━━━━━━━━━━
+    error: cannot cast type `record` to type `c`
+       ╭▸ 
+    12 │ update k set k = s.r from (select row(1, 'x'::text) r) s;
+       ╰╴                 ━━━
+    error: cannot cast type `record` to type `c`
+       ╭▸ 
+    15 │ select g(r) from (select row(1, 'x'::text) r) s;
+       ╰╴         ━
+    ");
+}
