@@ -433,3 +433,17 @@ select '{x, [1,y), [5,1) [2,z)} junk'::int4multirange;
       ╰╴                                ━━━━
     ");
 }
+
+#[test]
+fn unknown_range_type_attribute() {
+    assert_snapshot!(check("
+create type r as range (subtype = int4, nope = 1);
+
+create type r2 as range (subtype = int8, multirange_type_name = r2_multi);
+"), @"
+    error: unknown option `nope`
+      ╭▸ 
+    2 │ create type r as range (subtype = int4, nope = 1);
+      ╰╴                                        ━━━━━━━━
+    ");
+}

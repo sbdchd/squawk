@@ -16980,7 +16980,10 @@ impl Lowerer {
                                 );
                             }
                         }
-                        _ => {}
+                        name => {
+                            let name = self.intern(name);
+                            self.push_error(option.syntax(), SemaError::UnknownOption { name });
+                        }
                     }
                 }
                 if let Some(path) = canonical {

@@ -1616,6 +1616,9 @@ pub(crate) enum SemaError {
     EnumLabelTooLong {
         length: usize,
     },
+    UnknownOption {
+        name: Name,
+    },
     ConflictingNullability {
         column: Name,
         table: Name,
@@ -3541,6 +3544,7 @@ impl SemaError {
             SemaError::TriggerDefinition { .. } => DiagnosticKind::InvalidFunctionDefinition,
             SemaError::DomainConstraint { .. } => DiagnosticKind::InvalidDomainConstraint,
             SemaError::EnumLabelTooLong { .. } => DiagnosticKind::InvalidArgument,
+            SemaError::UnknownOption { .. } => DiagnosticKind::InvalidArgument,
             SemaError::ConflictingNullability { .. } => DiagnosticKind::ConflictingNullability,
         }
     }
@@ -7622,6 +7626,7 @@ impl fmt::Display for ErrorMessage<'_> {
                 f,
                 "enum label is {length} bytes long, but the limit is 63 bytes"
             ),
+            SemaError::UnknownOption { name } => write!(f, "unknown option `{}`", n(name)),
             SemaError::ConflictingNullability { column, table } => write!(
                 f,
                 "conflicting `null`/`not null` declarations for column `{}.{}`",
