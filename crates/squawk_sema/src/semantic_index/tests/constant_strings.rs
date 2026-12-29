@@ -3,6 +3,27 @@ use insta::assert_snapshot;
 use super::check;
 
 #[test]
+fn chr_negative() {
+    assert_snapshot!(check("
+select chr(-1);
+select chr(-2147483648);
+
+select chr(1);
+select chr(null::int);
+select coalesce('x', chr(-1));
+"), @"
+    error: invalid arguments to `chr`: character code must be positive
+      ╭▸ 
+    2 │ select chr(-1);
+      ╰╴           ━━
+    error: invalid arguments to `chr`: character code must be positive
+      ╭▸ 
+    3 │ select chr(-2147483648);
+      ╰╴           ━━━━━━━━━━━
+    ");
+}
+
+#[test]
 fn chr_nul() {
     assert_snapshot!(check("
 select chr(0);

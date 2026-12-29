@@ -10510,6 +10510,7 @@ pub(crate) enum ConstantArgumentProblem {
     NegativeFactorial,
     BelowOne,
     NulCharacter,
+    NegativeCharacterCode,
     NanTimestamp,
     OutsideUnitRange,
     LogarithmOfZero,
@@ -10533,6 +10534,7 @@ impl fmt::Display for ConstantArgumentProblem {
             }
             ConstantArgumentProblem::BelowOne => "value must be at least 1",
             ConstantArgumentProblem::NulCharacter => "NUL is not allowed in text",
+            ConstantArgumentProblem::NegativeCharacterCode => "character code must be positive",
             ConstantArgumentProblem::NanTimestamp => "timestamp input must not be NaN",
             ConstantArgumentProblem::OutsideUnitRange => "value must be between -1 and 1",
             ConstantArgumentProblem::LogarithmOfZero => "logarithm is undefined at zero",
