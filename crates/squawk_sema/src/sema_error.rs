@@ -1144,6 +1144,10 @@ pub(crate) enum SemaError {
         callee: MutableCallee,
         volatility: MutableVolatility,
     },
+    MutablePartitionKey {
+        callee: MutableCallee,
+        volatility: MutableVolatility,
+    },
     DefaultCannotBeCast {
         column: Name,
         ty: TyName,
@@ -3871,7 +3875,8 @@ impl SemaError {
             SemaError::DefaultCannotBeCast { .. } => DiagnosticKind::TypeMismatch,
             SemaError::MutableGenerationExpression { .. }
             | SemaError::MutableIndexExpression { .. }
-            | SemaError::MutableIndexPredicate { .. } => DiagnosticKind::InvalidTableDefinition,
+            | SemaError::MutableIndexPredicate { .. }
+            | SemaError::MutablePartitionKey { .. } => DiagnosticKind::InvalidTableDefinition,
             SemaError::FieldOfNonComposite { .. } => DiagnosticKind::WrongTypeKind,
             SemaError::UnchangeableRelation { .. } => DiagnosticKind::WrongRelationKind,
             SemaError::NullIntoNotNullColumn { .. }
@@ -4762,6 +4767,9 @@ impl SemaError {
             }
             SemaError::MutableIndexPredicate { .. } => {
                 Some("index predicates can only call immutable functions")
+            }
+            SemaError::MutablePartitionKey { .. } => {
+                Some("partition key expressions can only call immutable functions")
             }
             SemaError::DefaultCannotBeCast { .. } => {
                 Some("drop the default first with `alter column ... drop default`")
@@ -7874,6 +7882,22 @@ impl fmt::Display for ErrorMessage<'_> {
             } => write!(
                 f,
                 "index predicate uses {volatility} operator `{}`",
+                n(operator)
+            ),
+            SemaError::MutablePartitionKey {
+                callee: MutableCallee::Function(function),
+                volatility,
+            } => write!(
+                f,
+                "partition key expression calls {volatility} function `{}`",
+                n(function)
+            ),
+            SemaError::MutablePartitionKey {
+                callee: MutableCallee::Operator(operator),
+                volatility,
+            } => write!(
+                f,
+                "partition key expression uses {volatility} operator `{}`",
                 n(operator)
             ),
             SemaError::MutableIndexExpression {

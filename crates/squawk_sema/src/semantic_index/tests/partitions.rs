@@ -3,6 +3,28 @@ use insta::assert_snapshot;
 use super::check;
 
 #[test]
+fn mutable_partition_key() {
+    assert_snapshot!(check("
+create table t (a int) partition by list ((random()));
+create table u (a timestamptz) partition by list ((a < now()));
+create table v (a text) partition by list ((lower(a)));
+"), @"
+    error: partition key expression calls volatile function `random`
+      ╭▸ 
+    2 │ create table t (a int) partition by list ((random()));
+      │                                            ━━━━━━
+      │
+      ╰ help: partition key expressions can only call immutable functions
+    error: partition key expression calls stable function `now`
+      ╭▸ 
+    3 │ create table u (a timestamptz) partition by list ((a < now()));
+      │                                                        ━━━
+      │
+      ╰ help: partition key expressions can only call immutable functions
+    ");
+}
+
+#[test]
 fn hash_default_partition() {
     assert_snapshot!(check("
 create table p (a int) partition by hash (a);

@@ -16668,9 +16668,12 @@ impl Lowerer {
                 };
                 let key_type = item.expr().and_then(|expr| {
                     let refs = this.index.references.next_idx();
+                    let errors = this.index.errors.checkpoint();
                     let ty = this.lower_expr_in(ExprContext::PartitionKey, &expr);
                     key.ty = ty;
-                    if this.check_partition_key_expr(&item, &expr, ty, refs, access_method) {
+                    if this.index.errors.any_since(errors)
+                        || this.check_partition_key_expr(&item, &expr, ty, refs, access_method)
+                    {
                         return None;
                     }
                     let ty = ty?;
@@ -16749,7 +16752,17 @@ impl Lowerer {
             self.push_error(expr.syntax(), SemaError::PseudoTypePartitionKey { ty });
             return true;
         }
-        if !has_column && self.mutable_call(refs).is_none() {
+        if let Some(call) = self.mutable_call(refs) {
+            self.push_error_at(
+                call.range,
+                SemaError::MutablePartitionKey {
+                    callee: call.callee,
+                    volatility: call.volatility,
+                },
+            );
+            return true;
+        }
+        if !has_column {
             self.push_error(expr.syntax(), SemaError::ConstantPartitionKey);
             return true;
         }
