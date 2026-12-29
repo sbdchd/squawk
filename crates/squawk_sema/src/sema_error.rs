@@ -1746,6 +1746,15 @@ pub(crate) enum SemaError {
     SequenceType,
     SequenceNameOption,
     NullRangeBound,
+    HashRemainderTooLarge {
+        modulus: u64,
+        remainder: u64,
+    },
+    HashModulusNotFactor {
+        modulus: u64,
+        existing: Name,
+        existing_modulus: u64,
+    },
     NotPartitioned {
         table: Name,
     },
@@ -4046,6 +4055,9 @@ impl SemaError {
             SemaError::SequenceNameOption => DiagnosticKind::InvalidArgument,
             SemaError::NullRangeBound => DiagnosticKind::InvalidArgument,
             SemaError::NotPartitioned { .. } => DiagnosticKind::WrongRelationKind,
+            SemaError::HashRemainderTooLarge { .. } | SemaError::HashModulusNotFactor { .. } => {
+                DiagnosticKind::InvalidTableDefinition
+            }
             SemaError::ListPartitionMultipleColumns
             | SemaError::ConstantPartitionKey
             | SemaError::PseudoTypePartitionKey { .. } => DiagnosticKind::InvalidTableDefinition,
@@ -4746,6 +4758,9 @@ impl SemaError {
             }
             SemaError::ListPartitionMultipleColumns => {
                 Some("use `range` or `hash` partitioning for multiple columns")
+            }
+            SemaError::HashModulusNotFactor { .. } => {
+                Some("each modulus must be a factor of the next larger modulus")
             }
             SemaError::PartitionBoundStrategyMismatch { strategy } => Some(match strategy {
                 ast::PartitionStrategyKind::List => "use `for values in (...)`",
@@ -8573,6 +8588,19 @@ impl fmt::Display for ErrorMessage<'_> {
                 f.write_str("`sequence name` is only allowed in identity column options")
             }
             SemaError::NullRangeBound => f.write_str("cannot specify `null` in a range bound"),
+            SemaError::HashRemainderTooLarge { modulus, remainder } => write!(
+                f,
+                "hash partition remainder {remainder} must be less than its modulus {modulus}"
+            ),
+            SemaError::HashModulusNotFactor {
+                modulus,
+                existing,
+                existing_modulus,
+            } => write!(
+                f,
+                "hash partition modulus {modulus} and modulus {existing_modulus} of partition `{}` do not divide each other",
+                n(existing)
+            ),
             SemaError::NotPartitioned { table } => {
                 write!(f, "table `{}` is not partitioned", n(table))
             }

@@ -16795,6 +16795,49 @@ impl Lowerer {
             );
             return;
         }
+        if let PartitionBound::Hash { modulus, remainder } = bound {
+            if remainder >= modulus {
+                self.push_error(
+                    partition_type.syntax(),
+                    SemaError::HashRemainderTooLarge { modulus, remainder },
+                );
+                return;
+            }
+            let conflict = self
+                .inheritances
+                .children(parent)
+                .iter()
+                .filter(|inheritance| {
+                    inheritance.kind == InheritanceKind::Partition
+                        && inheritance.child != partition
+                        && self.is_live_child(inheritance.child)
+                })
+                .find_map(
+                    |inheritance| match self.partition_bounds.get(&inheritance.child) {
+                        Some(&PartitionBound::Hash {
+                            modulus: existing, ..
+                        }) if existing % modulus != 0 && modulus % existing != 0 => {
+                            Some((inheritance.child, existing))
+                        }
+                        Some(
+                            PartitionBound::Hash { .. }
+                            | PartitionBound::Default
+                            | PartitionBound::List(_)
+                            | PartitionBound::Range { .. },
+                        )
+                        | None => None,
+                    },
+                );
+            if let Some((existing, existing_modulus)) = conflict {
+                let error = SemaError::HashModulusNotFactor {
+                    modulus,
+                    existing: self.index.tables[existing].name,
+                    existing_modulus,
+                };
+                self.push_error(partition_type.syntax(), error);
+                return;
+            }
+        }
         let existing = self
             .inheritances
             .children(parent)

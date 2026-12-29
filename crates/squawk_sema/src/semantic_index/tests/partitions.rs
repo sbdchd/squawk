@@ -3,6 +3,41 @@ use insta::assert_snapshot;
 use super::check;
 
 #[test]
+fn hash_partition_bounds() {
+    assert_snapshot!(check("
+create table p (a int) partition by hash (a);
+create table p0
+  partition of p
+  for values with (modulus 2, remainder 2);
+
+create table q (a int) partition by hash (a);
+create table q1
+  partition of q
+  for values with (modulus 2, remainder 0);
+create table q2
+  partition of q
+  for values with (modulus 3, remainder 1);
+create table q3
+  partition of q
+  for values with (modulus 4, remainder 1);
+create table q4
+  partition of q
+  for values with (modulus 8, remainder 3);
+"), @"
+    error: hash partition remainder 2 must be less than its modulus 2
+      ╭▸ 
+    5 │   for values with (modulus 2, remainder 2);
+      ╰╴  ━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━
+    error: hash partition modulus 3 and modulus 2 of partition `q1` do not divide each other
+       ╭▸ 
+    13 │   for values with (modulus 3, remainder 1);
+       │   ━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━
+       │
+       ╰ help: each modulus must be a factor of the next larger modulus
+    ");
+}
+
+#[test]
 fn partition_of_unpartitioned_table() {
     assert_snapshot!(check("
 create table p (a int);
