@@ -3,6 +3,33 @@ use insta::assert_snapshot;
 use super::check;
 
 #[test]
+fn float_division_by_zero() {
+    assert_snapshot!(check("
+select 1::float8 / 0;
+select 1::float4 / -0.0::float4;
+select 1::float4 / 0::float8;
+
+select 1::float8 / 2;
+select 'NaN'::float8 / 0;
+select null::float8 / 0;
+select 1::float8 / 1e-300;
+"), @"
+    error: division by zero
+      ╭▸ 
+    2 │ select 1::float8 / 0;
+      ╰╴       ━━━━━━━━━━━━━
+    error: division by zero
+      ╭▸ 
+    3 │ select 1::float4 / -0.0::float4;
+      ╰╴       ━━━━━━━━━━━━━━━━━━━━━━━━
+    error: division by zero
+      ╭▸ 
+    4 │ select 1::float4 / 0::float8;
+      ╰╴       ━━━━━━━━━━━━━━━━━━━━━
+    ");
+}
+
+#[test]
 fn integer_remainder_by_zero() {
     assert_snapshot!(check("
 select 1 % 0;

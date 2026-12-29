@@ -37362,7 +37362,80 @@ impl Lowerer {
         None
     }
 
+    #[allow(clippy::cast_precision_loss, clippy::cast_possible_truncation)]
+    fn constant_float_operand(&mut self, expr: &ast::Expr) -> Option<f64> {
+        let expr = expr.unparen();
+        if let ast::Expr::CastExpr(cast) = &expr {
+            let ty = self.peek_type(&cast.ty()?)?;
+            let float_ty = match self.builtin_type_name(ty)? {
+                "float4" => FloatType::Float4,
+                "float8" => FloatType::Float8,
+                "int2" | "int4" | "int8" => {
+                    return self
+                        .constant_integer_operand(&expr)
+                        .map(|value| value as f64);
+                }
+                _ => return None,
+            };
+            let operand = cast.expr()?.unparen();
+            let value = if let Some(text) = operand
+                .as_literal()
+                .and_then(|literal| literal.string_value())
+            {
+                float::check_float(&text, float_ty).ok()?;
+                text.parse::<f64>().ok()?
+            } else {
+                self.constant_float_operand(&operand)?
+            };
+            return match float_ty {
+                FloatType::Float4 => {
+                    let rounded = f64::from(value as f32);
+                    if (rounded.is_infinite() && value.is_finite())
+                        || (rounded == 0.0 && value != 0.0)
+                    {
+                        None
+                    } else {
+                        Some(rounded)
+                    }
+                }
+                FloatType::Float8 => Some(value),
+            };
+        }
+        if let ast::Expr::PrefixExpr(prefix) = &expr {
+            let value = self.constant_float_operand(&prefix.expr()?)?;
+            return match prefix.op()? {
+                ast::PrefixOp::Minus(_) => Some(-value),
+                ast::PrefixOp::Plus(_) => Some(value),
+                ast::PrefixOp::Not(_)
+                | ast::PrefixOp::CustomOp(_)
+                | ast::PrefixOp::OperatorCall(_) => None,
+            };
+        }
+        let value = constant_number(&expr)?;
+        if !value.is_finite()
+            || (value == 0.0 && self.constant_numeric_is_zero(&expr) != Some(true))
+        {
+            return None;
+        }
+        Some(value)
+    }
+
     fn check_constant_binary(&mut self, bin: &ast::BinExpr, function: FunctionId) {
+        if matches!(
+            self.builtin_function_name(function),
+            Some("float4div" | "float8div" | "float48div" | "float84div")
+        ) {
+            if let Some(lhs) = bin.lhs()
+                && self
+                    .constant_float_operand(&lhs)
+                    .is_some_and(|value| !value.is_nan())
+                && let Some(rhs) = bin.rhs()
+                && self.constant_float_operand(&rhs) == Some(0.0)
+            {
+                self.push_error(bin.syntax(), SemaError::DivisionByZero);
+            }
+            return;
+        }
         if matches!(
             self.builtin_function_name(function),
             Some("numeric_div" | "numeric_mod")
