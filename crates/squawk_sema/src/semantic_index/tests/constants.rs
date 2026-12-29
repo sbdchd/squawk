@@ -3,6 +3,32 @@ use insta::assert_snapshot;
 use super::check;
 
 #[test]
+fn div_by_zero() {
+    assert_snapshot!(check("
+select div(1, 0);
+select div(1.5, -0.0);
+
+select div(1, 2);
+select div(null, 0);
+select div(1, 1e-1000);
+
+create function public.div(int, int) returns int
+  language sql
+  return 1;
+select public.div(1, 0);
+"), @"
+    error: division by zero
+      ╭▸ 
+    2 │ select div(1, 0);
+      ╰╴              ━
+    error: division by zero
+      ╭▸ 
+    3 │ select div(1.5, -0.0);
+      ╰╴                ━━━━
+    ");
+}
+
+#[test]
 fn float_division_by_zero() {
     assert_snapshot!(check("
 select 1::float8 / 0;

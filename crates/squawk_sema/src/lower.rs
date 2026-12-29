@@ -44812,11 +44812,19 @@ impl Lowerer {
             };
             let expr = self.lower_positional_arg(extract_fn.expr());
             let token = extract_fn.extract_token()?;
-            return Some(self.lower_special_call(
+            let lowered = self.lower_special_call(
                 BuiltinFn::Extract,
                 smallvec![field, expr],
                 token.text_range(),
-            ));
+            );
+            if let Some(Callee {
+                resolution: Resolution::Function(function),
+                ..
+            }) = lowered.callee
+            {
+                self.check_constant_call(function, call);
+            }
+            return Some(lowered);
         }
         if let Some(position_fn) = call.position_fn() {
             let substring = self.lower_positional_arg(position_fn.pos());
@@ -45896,6 +45904,7 @@ impl Lowerer {
         };
         if let Some(function) = function {
             self.check_call_args(function, call, &args);
+            self.check_constant_call(function, call);
             self.check_variadic_any_arg(function, call, &args);
             self.check_populate_record_arg(function, call, &args);
             self.check_element_comparison(function, call, &args);
@@ -46188,6 +46197,33 @@ impl Lowerer {
         let end = arg_list.args().nth(direct)?.syntax().text_range().start();
         let range = InIrFile::new(self.file_id, TextRange::new(start, end));
         Some(self.index.range(range).value)
+    }
+
+    fn check_constant_call(&mut self, function: FunctionId, call: &ast::CallExpr) {
+        if self.builtin_function_name(function) != Some("div") {
+            return;
+        }
+        let Some(list) = call.arg_list() else {
+            return;
+        };
+        let mut args = list.args();
+        let Some(lhs) = args.next() else {
+            return;
+        };
+        let Some(rhs) = args.next() else {
+            return;
+        };
+        if args.next().is_some() || lhs.variadic_token().is_some() || rhs.variadic_token().is_some()
+        {
+            return;
+        }
+        if let Some(ast::FuncArgExpr::Expr(lhs)) = lhs.func_arg_expr()
+            && let Some(ast::FuncArgExpr::Expr(rhs)) = rhs.func_arg_expr()
+            && self.constant_numeric_is_zero(&lhs).is_some()
+            && self.constant_numeric_is_zero(&rhs) == Some(true)
+        {
+            self.push_error(rhs.syntax(), SemaError::DivisionByZero);
+        }
     }
 
     fn check_call_args(&mut self, function: FunctionId, call: &ast::CallExpr, args: &[CallArg]) {
