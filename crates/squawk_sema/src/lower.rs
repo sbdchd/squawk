@@ -99,24 +99,25 @@ use crate::{
         DropRelation, EqualityConstruct, ErrorArg, ErrorArgs, ErrorCandidate, ErrorCandidates,
         ErrorParam, ErrorReturnType, ExpectedConstraint, ForeignKeyPair, FunctionEstimate,
         GeneratedKind, GenerationMismatch, IdentityChange, IdentityConflict,
-        IncludedColumnProperty, IndexFeature, IndexOwner, InfiniteBound, InheritConflict, JoinSide,
-        JsonBehaviorClause, JsonBehaviorFunction, JsonDefaultProblem, JsonInputProblem, LenError,
-        LenUnit, LockLocation, LockStrength, LockedSource, LockingConflict, LookupKind,
-        MAX_STATISTICS_COLUMNS, MaterializedViewAction, MismatchSource, MissingOpField,
-        MissingOpType, ModifiedType, MutableCallee, MutableVolatility, NullSource, NumericOverflow,
-        ObjectKind, OpCallee, OpClause, OpNeed, OpReplacement, OperandName,
-        OrdinalityColumnDefListFix, OutsideSearchPath, PartitionedPublicationOption, PolicyClause,
-        PolicyCommand, PublicationTableClause, PublishedAction, Quantifier, RangeBoundClause,
-        ReadOnlyVolatility, RecursiveCteProblem, RelationEvent, RoleOptionName, RoutineAttribute,
-        RowParens, SelectRuleShape, SemaError, SequenceBound, SetReturningConstruct,
-        SharedObjectType, Similar, SimilarColumn, SimilarType, SpecialRoleContext,
-        SystemColumnUsage, TablePersistence, ToastedStorage, TransactionBlockStatement,
-        TransactionModeAfterQuery, TransactionParameter, TransactionStatement, TransitionRelation,
-        TriggerDefinitionProblem, TriggerFunctionKind, TriggerRelationReason, TruncateCascade,
-        TsvectorTriggerColumn, TyName, TypeDependentFailure, TypeDependentName, TypeModifierPart,
-        TypeUserName, TypedTableChange, UnchangeableRelation, UniqueKind, UnsuitableIndexReason,
-        UnsupportedRuleKind, UserMappingState, ViewColumnRename, ViewKind, ViewNotUpdatable,
-        WindowClause, WriteStatement,
+        IncludedColumnProperty, IndexFeature, IndexOwner, InfiniteBound, InheritConflict,
+        InheritProblem, JoinSide, JsonBehaviorClause, JsonBehaviorFunction, JsonDefaultProblem,
+        JsonInputProblem, LenError, LenUnit, LockLocation, LockStrength, LockedSource,
+        LockingConflict, LookupKind, MAX_STATISTICS_COLUMNS, MaterializedViewAction,
+        MismatchSource, MissingOpField, MissingOpType, ModifiedType, MutableCallee,
+        MutableVolatility, NullSource, NumericOverflow, ObjectKind, OpCallee, OpClause, OpNeed,
+        OpReplacement, OperandName, OrdinalityColumnDefListFix, OutsideSearchPath,
+        PartitionedPublicationOption, PolicyClause, PolicyCommand, PublicationTableClause,
+        PublishedAction, Quantifier, RangeBoundClause, ReadOnlyVolatility, RecursiveCteProblem,
+        RelationEvent, RoleOptionName, RoutineAttribute, RowParens, SelectRuleShape, SemaError,
+        SequenceBound, SetReturningConstruct, SharedObjectType, Similar, SimilarColumn,
+        SimilarType, SpecialRoleContext, SystemColumnUsage, TablePersistence, ToastedStorage,
+        TransactionBlockStatement, TransactionModeAfterQuery, TransactionParameter,
+        TransactionStatement, TransitionRelation, TriggerDefinitionProblem, TriggerFunctionKind,
+        TriggerRelationReason, TruncateCascade, TsvectorTriggerColumn, TyName,
+        TypeDependentFailure, TypeDependentName, TypeModifierPart, TypeUserName, TypedTableChange,
+        UnchangeableRelation, UniqueKind, UnsuitableIndexReason, UnsupportedRuleKind,
+        UserMappingState, ViewColumnRename, ViewKind, ViewNotUpdatable, WindowClause,
+        WriteStatement,
     },
     semantic_index::{ColumnsVersion, IndexData, NameVersion, ObjectName, ObjectNameVersion},
 };
@@ -16078,6 +16079,13 @@ impl Lowerer {
                 complete = false;
                 continue;
             };
+            if !is_partition && self.index.tables[parent].partitioned {
+                let error = SemaError::InheritPrecondition {
+                    table: self.index.tables[parent].name,
+                    problem: InheritProblem::Partitioned,
+                };
+                self.push_error(path.syntax(), error);
+            }
             if parents.contains(&parent) {
                 let error = SemaError::RepeatedParent {
                     table: self.index.tables[parent].name,
@@ -30248,6 +30256,10 @@ impl Lowerer {
                         && let Some(table) = table
                         && !self.report_circular_inheritance(path.syntax(), parent, table)
                     {
+                        if let Some(error) = self.inherit_precondition_error(parent, table) {
+                            self.push_error(path.syntax(), error);
+                            continue;
+                        }
                         let conflict =
                             self.index.tables[parent]
                                 .columns
@@ -30279,6 +30291,19 @@ impl Lowerer {
                         )
                         && let Some(table) = table
                     {
+                        if self.index.tables.is_local(table)
+                            && !self.inheritances.parents(table).iter().any(|inheritance| {
+                                inheritance.parent == parent
+                                    && inheritance.kind == InheritanceKind::Inherits
+                            })
+                        {
+                            let error = SemaError::InheritPrecondition {
+                                table: self.index.tables[parent].name,
+                                problem: InheritProblem::NotParent(self.index.tables[table].name),
+                            };
+                            self.push_error(path.syntax(), error);
+                            continue;
+                        }
                         self.remove_inheritance(parent, table, InheritanceKind::Inherits);
                     }
                     continue;
@@ -31888,6 +31913,29 @@ impl Lowerer {
                 conflict: InheritConflict::Compression,
             });
         }
+    }
+
+    fn inherit_precondition_error(&self, parent: TableId, child: TableId) -> Option<SemaError> {
+        let table = self.index.tables[parent].name;
+        if self.index.tables[parent].partitioned {
+            return Some(SemaError::InheritPrecondition {
+                table,
+                problem: InheritProblem::Partitioned,
+            });
+        }
+        let parent_columns = self.index.tables[parent].columns;
+        if !parent_columns.complete || !self.index.tables[child].columns.complete {
+            return None;
+        }
+        let missing = parent_columns
+            .range
+            .iter()
+            .filter_map(|id| self.index.columns[id].name)
+            .find(|column| self.find_table_column(child, *column).is_none())?;
+        Some(SemaError::InheritPrecondition {
+            table,
+            problem: InheritProblem::MissingColumn(missing),
+        })
     }
 
     fn inherited_column_conflict(&self, found: Column, expected: Column) -> Option<SemaError> {

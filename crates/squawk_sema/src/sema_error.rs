@@ -445,6 +445,13 @@ pub(crate) enum NumericOverflow {
 }
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub(crate) enum InheritProblem {
+    Partitioned,
+    NotParent(Name),
+    MissingColumn(Name),
+}
+
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub(crate) enum GenerationMismatch {
     ChildGenerated,
     ChildDefault,
@@ -1825,6 +1832,10 @@ pub(crate) enum SemaError {
     SequenceType,
     SequenceNameOption,
     NullRangeBound,
+    InheritPrecondition {
+        table: Name,
+        problem: InheritProblem,
+    },
     DropInheritedConstraint {
         constraint: Name,
         table: Name,
@@ -4409,6 +4420,7 @@ impl SemaError {
             SemaError::SequenceType => DiagnosticKind::TypeMismatch,
             SemaError::SequenceNameOption => DiagnosticKind::InvalidArgument,
             SemaError::NullRangeBound => DiagnosticKind::InvalidArgument,
+            SemaError::InheritPrecondition { .. } => DiagnosticKind::InvalidTableDefinition,
             SemaError::DropInheritedConstraint { .. } => DiagnosticKind::InvalidTableDefinition,
             SemaError::GenerationMismatch { .. } => DiagnosticKind::InvalidTableDefinition,
             SemaError::RepeatedParent { .. } | SemaError::InheritMergeConflict { .. } => {
@@ -9128,6 +9140,20 @@ impl fmt::Display for ErrorMessage<'_> {
                 f.write_str("`sequence name` is only allowed in identity column options")
             }
             SemaError::NullRangeBound => f.write_str("cannot specify `null` in a range bound"),
+            SemaError::InheritPrecondition { table, problem } => match problem {
+                InheritProblem::Partitioned => {
+                    write!(f, "cannot inherit from partitioned table `{}`", n(table))
+                }
+                InheritProblem::NotParent(child) => {
+                    write!(f, "table `{}` is not a parent of `{}`", n(table), n(child))
+                }
+                InheritProblem::MissingColumn(column) => write!(
+                    f,
+                    "cannot inherit from `{}` because the child is missing column `{}`",
+                    n(table),
+                    n(column)
+                ),
+            },
             SemaError::DropInheritedConstraint { constraint, table } => write!(
                 f,
                 "cannot drop inherited constraint `{}` of `{}`",

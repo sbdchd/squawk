@@ -3,6 +3,49 @@ use insta::assert_snapshot;
 use super::check;
 
 #[test]
+fn inherit_preconditions() {
+    assert_snapshot!(check("
+create table p (
+  a int,
+  b int
+);
+create table c (a int);
+alter table c inherit p;
+
+create table q (a int) partition by range (a);
+alter table c inherit q;
+create table c2 () inherits (q);
+
+create table r (a int);
+alter table c no inherit r;
+
+create table ok (
+  a int,
+  b int
+);
+alter table ok inherit p;
+alter table ok no inherit p;
+"), @"
+    error: cannot inherit from `p` because the child is missing column `b`
+      ╭▸ 
+    7 │ alter table c inherit p;
+      ╰╴                      ━
+    error: cannot inherit from partitioned table `q`
+       ╭▸ 
+    10 │ alter table c inherit q;
+       ╰╴                      ━
+    error: cannot inherit from partitioned table `q`
+       ╭▸ 
+    11 │ create table c2 () inherits (q);
+       ╰╴                             ━
+    error: table `r` is not a parent of `c`
+       ╭▸ 
+    14 │ alter table c no inherit r;
+       ╰╴                         ━
+    ");
+}
+
+#[test]
 fn drop_inherited_constraint() {
     assert_snapshot!(check("
 create table p (
