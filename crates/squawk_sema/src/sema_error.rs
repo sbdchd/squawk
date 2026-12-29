@@ -1789,6 +1789,12 @@ pub(crate) enum SemaError {
     SequenceType,
     SequenceNameOption,
     NullRangeBound,
+    RangeSubtypePseudo {
+        ty: TyName,
+    },
+    RangeCollationNotSupported {
+        ty: TyName,
+    },
     RowTypeDrop {
         table: Name,
         kind: TableKind,
@@ -4220,6 +4226,8 @@ impl SemaError {
             SemaError::SequenceType => DiagnosticKind::TypeMismatch,
             SemaError::SequenceNameOption => DiagnosticKind::InvalidArgument,
             SemaError::NullRangeBound => DiagnosticKind::InvalidArgument,
+            SemaError::RangeSubtypePseudo { .. } => DiagnosticKind::TypeMismatch,
+            SemaError::RangeCollationNotSupported { .. } => DiagnosticKind::TypeMismatch,
             SemaError::RowTypeDrop { .. } => DiagnosticKind::DependentObjectsStillExist,
             SemaError::BeforeTriggerWhenGenerated { .. } => DiagnosticKind::InvalidColumnReference,
             SemaError::TriggerRelationKind { .. } => DiagnosticKind::WrongRelationKind,
@@ -8854,6 +8862,14 @@ impl fmt::Display for ErrorMessage<'_> {
                 f.write_str("`sequence name` is only allowed in identity column options")
             }
             SemaError::NullRangeBound => f.write_str("cannot specify `null` in a range bound"),
+            SemaError::RangeSubtypePseudo { ty } => {
+                write!(f, "range subtype cannot be pseudo-type `{}`", self.ty(ty))
+            }
+            SemaError::RangeCollationNotSupported { ty } => write!(
+                f,
+                "range collation specified, but subtype `{}` does not support collations",
+                self.ty(ty)
+            ),
             SemaError::RowTypeDrop { table, kind } => write!(
                 f,
                 "cannot drop type `{0}` because {1} `{0}` requires it",

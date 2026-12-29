@@ -18180,6 +18180,7 @@ impl Lowerer {
                 let mut subtype_diff = None;
                 let mut subtype_node = None;
                 let mut opclass = None;
+                let mut collation_node = None;
                 for option in range
                     .attribute_list()
                     .into_iter()
@@ -18211,6 +18212,7 @@ impl Lowerer {
                             }
                         }
                         "collation" => {
+                            collation_node = Some(option.syntax().clone());
                             if let Some(ast::FuncType::Type(ast::Type::PathType(path_type))) = ty
                                 && let Some(path) = path_type.path_ref()
                             {
@@ -18260,6 +18262,21 @@ impl Lowerer {
                 }
                 if let Some(path) = subtype_diff {
                     self.lower_function_path_ref(&path, Some(&[subtype, subtype]));
+                }
+                if let Some(ty) = subtype
+                    && let Some(node) = &subtype_node
+                    && self.types().is_pseudo(ty)
+                {
+                    let ty = self.index.ty_name(ty);
+                    self.push_error(node, SemaError::RangeSubtypePseudo { ty });
+                    subtype = None;
+                }
+                if let Some(ty) = subtype
+                    && let Some(node) = &collation_node
+                    && self.index.is_collatable(ty) == Some(false)
+                {
+                    let ty = self.index.ty_name(ty);
+                    self.push_error(node, SemaError::RangeCollationNotSupported { ty });
                 }
                 if opclass.is_none()
                     && let Some(ty) = subtype

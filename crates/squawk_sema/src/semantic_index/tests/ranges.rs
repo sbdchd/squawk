@@ -3,6 +3,24 @@ use insta::assert_snapshot;
 use super::check;
 
 #[test]
+fn range_subtype_unusable() {
+    assert_snapshot!(check(r#"
+create type r1 as range (subtype = anyelement);
+create type r2 as range (subtype = int, collation = "C");
+create type r3 as range (subtype = text, collation = "C");
+"#), @r#"
+    error: range subtype cannot be pseudo-type `anyelement`
+      ╭▸ 
+    2 │ create type r1 as range (subtype = anyelement);
+      ╰╴                                   ━━━━━━━━━━
+    error: range collation specified, but subtype `int4` does not support collations
+      ╭▸ 
+    3 │ create type r2 as range (subtype = int, collation = "C");
+      ╰╴                                        ━━━━━━━━━━━━━━━
+    "#);
+}
+
+#[test]
 fn range_subtype_btree() {
     assert_snapshot!(check("
 create type r as range (subtype = point);
