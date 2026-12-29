@@ -1723,6 +1723,9 @@ pub(crate) enum SemaError {
         column: Name,
         operator: Name,
     },
+    WithoutOverlapsNotRange {
+        column: Name,
+    },
     UnknownOption {
         name: Name,
     },
@@ -3700,6 +3703,7 @@ impl SemaError {
             SemaError::PartitionKeyNonEqualityExclusion { .. } => {
                 DiagnosticKind::InvalidTableDefinition
             }
+            SemaError::WithoutOverlapsNotRange { .. } => DiagnosticKind::TypeMismatch,
             SemaError::UnknownOption { .. } => DiagnosticKind::InvalidArgument,
             SemaError::ConflictingNullability { .. } => DiagnosticKind::ConflictingNullability,
         }
@@ -7963,6 +7967,11 @@ impl fmt::Display for ErrorMessage<'_> {
                 "cannot match partition key column `{}` using non-equality operator `{}`",
                 n(column),
                 n(operator)
+            ),
+            SemaError::WithoutOverlapsNotRange { column } => write!(
+                f,
+                "column `{}` in `without overlaps` is not a range or multirange type",
+                n(column)
             ),
             SemaError::UnknownOption { name } => write!(f, "unknown option `{}`", n(name)),
             SemaError::ConflictingNullability { column, table } => write!(

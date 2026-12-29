@@ -2002,3 +2002,18 @@ create table t (
        ╰ help: exclusion constraints require commutative operators
     ");
 }
+
+#[test]
+fn without_overlaps_not_range() {
+    assert_snapshot!(check("
+create extension btree_gist;
+create table t (id int, valid_at int, primary key (id, valid_at without overlaps));
+
+create table u (id int, valid_at daterange, primary key (id, valid_at without overlaps));
+"), @"
+    error: column `valid_at` in `without overlaps` is not a range or multirange type
+      ╭▸ 
+    3 │ create table t (id int, valid_at int, primary key (id, valid_at without overlaps));
+      ╰╴                                      ━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━
+    ");
+}

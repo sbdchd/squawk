@@ -34830,6 +34830,20 @@ impl Lowerer {
             return;
         };
         let range = self.index.tables[table].columns.range;
+        if without_overlaps
+            && let Some(&column) = columns.last()
+            && let Some(ty) = self
+                .find_column_in(range, column)
+                .and_then(|id| self.index.columns[id].ty)
+            && let Some(Ty::Type(id)) = self.index.base_type(ty)
+            && !matches!(
+                self.index.types[id].kind,
+                TypeKind::Range | TypeKind::Multirange
+            )
+        {
+            self.push_error(node, SemaError::WithoutOverlapsNotRange { column });
+            return;
+        }
         for column in columns {
             if let Some(ty) = self
                 .find_column_in(range, *column)
