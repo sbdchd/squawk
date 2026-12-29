@@ -3,6 +3,37 @@ use insta::assert_snapshot;
 use super::check;
 
 #[test]
+fn foreign_table_utility_without_handler() {
+    assert_snapshot!(check("
+create foreign data wrapper w;
+create server srv foreign data wrapper w;
+create foreign table ft (a int) server srv;
+truncate ft;
+analyze ft;
+copy ft from stdin;
+"), @"
+    error: cannot use foreign table `ft` because foreign-data wrapper `w` has no handler
+      ╭▸ 
+    5 │ truncate ft;
+      │          ━━
+      │
+      ╰ help: add one with `alter foreign data wrapper ... handler`
+    error: cannot use foreign table `ft` because foreign-data wrapper `w` has no handler
+      ╭▸ 
+    6 │ analyze ft;
+      │         ━━
+      │
+      ╰ help: add one with `alter foreign data wrapper ... handler`
+    error: cannot use foreign table `ft` because foreign-data wrapper `w` has no handler
+      ╭▸ 
+    7 │ copy ft from stdin;
+      │      ━━
+      │
+      ╰ help: add one with `alter foreign data wrapper ... handler`
+    ");
+}
+
+#[test]
 fn drop_wrapper_with_servers() {
     assert_snapshot!(check("
 create foreign data wrapper w;

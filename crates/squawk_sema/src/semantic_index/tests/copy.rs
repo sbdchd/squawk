@@ -62,6 +62,12 @@ copy public.i (a) from stdin;
        ╭▸ 
     13 │ copy s to stdout;
        ╰╴     ━
+    error: cannot use foreign table `ft` because foreign-data wrapper `w` has no handler
+       ╭▸ 
+    15 │ copy ft from stdin;
+       │      ━━
+       │
+       ╰ help: add one with `alter foreign data wrapper ... handler`
     error: cannot copy to view `v`
        ╭▸ 
     16 │ copy v from stdin;

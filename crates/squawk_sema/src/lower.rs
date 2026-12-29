@@ -8856,11 +8856,17 @@ impl Lowerer {
     }
 
     fn check_foreign_table_handler(&mut self, table: TableId, node: &SyntaxNode) {
-        if self.index.tables[table].kind != TableKind::ForeignTable
-            || self.function.is_some()
+        if self.function.is_some()
             || self.nesting != Nesting::TopLevel
             || self.stmt_kind != StmtKind::Query
         {
+            return;
+        }
+        self.report_foreign_table_handler(table, node);
+    }
+
+    fn report_foreign_table_handler(&mut self, table: TableId, node: &SyntaxNode) {
+        if self.index.tables[table].kind != TableKind::ForeignTable {
             return;
         }
         let Some(server) = self
@@ -35489,6 +35495,12 @@ impl Lowerer {
             .table_name_ref()
             .and_then(|name| name.path_ref())
             .and_then(|path| self.lower_table_ref(&path, IfMissing::Error, lookup));
+        if lookup == TableLookup::CopyFrom
+            && let Some(table) = table
+            && let Some(name) = copy_table.table_name_ref()
+        {
+            self.report_foreign_table_handler(table, name.syntax());
+        }
         let mut seen: SmallVec<[Name; 4]> = smallvec![];
         for column_ref in copy_table
             .column_ref_list()
@@ -35642,6 +35654,7 @@ impl Lowerer {
             if self.report_system_catalog(table, path.syntax()) {
                 return;
             }
+            self.report_foreign_table_handler(table, path.syntax());
             if targets.iter().any(|target| target.table == table) {
                 continue;
             }
@@ -36018,6 +36031,23 @@ impl Lowerer {
     fn lower_analyze(&mut self, analyze: &ast::Analyze) {
         if let Some(list) = analyze.table_and_columns_list() {
             self.lower_maintenance_list(&list);
+            for path in list.table_and_columnss().filter_map(|table_and_columns| {
+                table_and_columns
+                    .table_relation_name()
+                    .and_then(|name| name.table_name_ref()?.path_ref())
+            }) {
+                let schema = path
+                    .qualifier()
+                    .and_then(|qualifier| qualifier.segment())
+                    .map(|segment| self.intern_schema(&segment.text()));
+                let Some(segment) = path.segment() else {
+                    continue;
+                };
+                let name = self.intern(&segment.text());
+                if let Some(table) = self.find_table(schema, name) {
+                    self.report_foreign_table_handler(table, path.syntax());
+                }
+            }
         }
     }
 
