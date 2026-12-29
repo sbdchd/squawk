@@ -26031,6 +26031,29 @@ impl Lowerer {
         }
     }
 
+    fn check_tablesample_source(&mut self, kind: SourceKind, tablesample: &ast::TablesampleClause) {
+        let unsupported = match kind {
+            SourceKind::Table(table) => match self.index.tables[table].kind {
+                TableKind::Table | TableKind::MaterializedView | TableKind::ForeignTable => false,
+                TableKind::View | TableKind::Sequence | TableKind::PropertyGraph => true,
+            },
+            SourceKind::Cte(_) => true,
+            SourceKind::Returning(_)
+            | SourceKind::Excluded(_)
+            | SourceKind::RuleRelation(_)
+            | SourceKind::External
+            | SourceKind::Subquery(_)
+            | SourceKind::Function(_)
+            | SourceKind::Join
+            | SourceKind::UsingAlias
+            | SourceKind::ElementVariable
+            | SourceKind::Other => false,
+        };
+        if unsupported {
+            self.push_error(tablesample.syntax(), SemaError::TablesampleSource);
+        }
+    }
+
     fn is_builtin_tablesample_method(&self, function: FunctionId) -> bool {
         matches!(
             self.builtin_function_name(function),
@@ -26057,6 +26080,9 @@ impl Lowerer {
                         let source = self.lower_relation_ref(&path);
                         if let SourceKind::Table(table) = source.kind {
                             self.check_foreign_table_handler(table, path.syntax());
+                        }
+                        if let Some(tablesample) = relation.tablesample_clause() {
+                            self.check_tablesample_source(source.kind, &tablesample);
                         }
                         source
                     }

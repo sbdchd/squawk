@@ -1618,6 +1618,7 @@ pub(crate) enum SemaError {
     CteWithoutReturning {
         name: Name,
     },
+    TablesampleSource,
     NotOrderingOperator {
         name: Name,
     },
@@ -3867,6 +3868,7 @@ impl SemaError {
             SemaError::DuplicateUsingColumn { .. } => DiagnosticKind::DuplicateColumn,
             SemaError::UsingColumnMissing { .. } => DiagnosticKind::UnresolvedColumn,
             SemaError::NotOrderingOperator { .. } => DiagnosticKind::UnresolvedOperator,
+            SemaError::TablesampleSource => DiagnosticKind::WrongRelationKind,
             SemaError::UsingColumnAmbiguous { .. } => DiagnosticKind::AmbiguousColumn,
             SemaError::AmbiguousTableReference { .. } => DiagnosticKind::AmbiguousColumn,
             SemaError::QualifiedLockTarget { .. } => DiagnosticKind::InvalidArgument,
@@ -8122,6 +8124,9 @@ impl fmt::Display for ErrorMessage<'_> {
                 "column `{}` in `using` appears more than once in the {side} side of the join",
                 n(name)
             ),
+            SemaError::TablesampleSource => {
+                f.write_str("`tablesample` can only be applied to tables and materialized views")
+            }
             SemaError::NotOrderingOperator { name } => {
                 write!(f, "operator `{}` is not a valid ordering operator", n(name))
             }

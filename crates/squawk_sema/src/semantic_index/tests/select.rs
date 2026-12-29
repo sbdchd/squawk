@@ -2170,3 +2170,24 @@ select g from generate_series(1, 3) g order by g using operator(pg_catalog.<);
       ╰ help: ordering operators must be the `<` or `>` member of a btree operator family
     ");
 }
+
+#[test]
+fn tablesample_on_view_or_cte() {
+    assert_snapshot!(check("
+create view v as select 1 as a;
+select * from v tablesample system (10);
+with c as (select 1) select * from c tablesample system (10);
+
+create table t (a int);
+select * from t tablesample system (10);
+"), @"
+    error: `tablesample` can only be applied to tables and materialized views
+      ╭▸ 
+    3 │ select * from v tablesample system (10);
+      ╰╴                ━━━━━━━━━━━━━━━━━━━━━━━
+    error: `tablesample` can only be applied to tables and materialized views
+      ╭▸ 
+    4 │ with c as (select 1) select * from c tablesample system (10);
+      ╰╴                                     ━━━━━━━━━━━━━━━━━━━━━━━
+    ");
+}
