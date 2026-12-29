@@ -96,17 +96,18 @@ use crate::{
         DomainConstraintProblem, DropNotNullReason, DropRelation, ErrorArg, ErrorArgs,
         ErrorCandidate, ErrorCandidates, ErrorParam, ErrorReturnType, ExpectedConstraint,
         ForeignKeyPair, FunctionEstimate, GeneratedKind, IdentityConflict, IncludedColumnProperty,
-        IndexFeature, IndexOwner, InfiniteBound, JsonBehaviorClause, JsonBehaviorFunction,
-        LenError, LenUnit, LockLocation, LockStrength, LockedSource, LockingConflict, LookupKind,
-        MAX_STATISTICS_COLUMNS, MaterializedViewAction, MismatchSource, MissingOpField,
-        MissingOpType, ModifiedType, MutableCallee, MutableVolatility, NullSource, NumericOverflow,
-        ObjectKind, OpCallee, OpClause, OpNeed, OpReplacement, OperandName,
-        OrdinalityColumnDefListFix, OutsideSearchPath, PartitionedPublicationOption, PolicyClause,
-        PolicyCommand, PublicationTableClause, PublishedAction, Quantifier, ReadOnlyVolatility,
-        RecursiveCteProblem, RelationEvent, RoleOptionName, RoutineAttribute, RowParens, SemaError,
-        SequenceBound, SequenceIntType, SetReturningConstruct, SharedObjectType, Similar,
-        SimilarColumn, SimilarType, SpecialRoleContext, SystemColumnUsage, TablePersistence,
-        ToastedStorage, TransactionBlockStatement, TransactionModeAfterQuery, TransactionParameter,
+        IndexFeature, IndexOwner, InfiniteBound, JoinSide, JsonBehaviorClause,
+        JsonBehaviorFunction, LenError, LenUnit, LockLocation, LockStrength, LockedSource,
+        LockingConflict, LookupKind, MAX_STATISTICS_COLUMNS, MaterializedViewAction,
+        MismatchSource, MissingOpField, MissingOpType, ModifiedType, MutableCallee,
+        MutableVolatility, NullSource, NumericOverflow, ObjectKind, OpCallee, OpClause, OpNeed,
+        OpReplacement, OperandName, OrdinalityColumnDefListFix, OutsideSearchPath,
+        PartitionedPublicationOption, PolicyClause, PolicyCommand, PublicationTableClause,
+        PublishedAction, Quantifier, ReadOnlyVolatility, RecursiveCteProblem, RelationEvent,
+        RoleOptionName, RoutineAttribute, RowParens, SemaError, SequenceBound, SequenceIntType,
+        SetReturningConstruct, SharedObjectType, Similar, SimilarColumn, SimilarType,
+        SpecialRoleContext, SystemColumnUsage, TablePersistence, ToastedStorage,
+        TransactionBlockStatement, TransactionModeAfterQuery, TransactionParameter,
         TransactionStatement, TransitionRelation, TriggerDefinitionProblem, TriggerFunctionKind,
         TruncateCascade, TsvectorTriggerColumn, TyName, TypeDependentFailure, TypeDependentName,
         TypeModifierPart, TypeUserName, TypedTableChange, UnchangeableRelation, UniqueKind,
@@ -505,6 +506,7 @@ enum JoinKind {
 struct MergedColumn {
     resolution: Resolution,
     inputs: Option<MergeInputs>,
+    missing: Option<JoinSide>,
 }
 
 #[derive(Clone, Copy)]
@@ -37596,7 +37598,17 @@ impl Lowerer {
                 continue;
             }
             seen.push(name);
-            let MergedColumn { resolution, inputs } = self.merge_column(name, start, mid, kind);
+            let MergedColumn {
+                resolution,
+                inputs,
+                missing,
+            } = self.merge_column(name, start, mid, kind);
+            if let Some(side) = missing {
+                self.push_error(
+                    column_ref.syntax(),
+                    SemaError::UsingColumnMissing { name, side },
+                );
+            }
             if let Some(inputs) = inputs {
                 self.check_using_operator(inputs, column_ref.syntax().text_range());
             }
@@ -37877,26 +37889,36 @@ impl Lowerer {
                         column,
                     },
                     inputs: Some(MergeInputs { left, right }),
+                    missing: None,
                 }
             }
-            (ColumnLookup::Found(resolution), _) | (_, ColumnLookup::Found(resolution)) => {
-                MergedColumn {
-                    resolution,
-                    inputs: None,
-                }
-            }
+            (ColumnLookup::Found(resolution), right) => MergedColumn {
+                resolution,
+                inputs: None,
+                missing: matches!(right, ColumnLookup::Missing { complete: true })
+                    .then_some(JoinSide::Right),
+            },
+            (left, ColumnLookup::Found(resolution)) => MergedColumn {
+                resolution,
+                inputs: None,
+                missing: matches!(left, ColumnLookup::Missing { complete: true })
+                    .then_some(JoinSide::Left),
+            },
             (ColumnLookup::Ambiguous, _) | (_, ColumnLookup::Ambiguous) => MergedColumn {
                 resolution: Resolution::Ambiguous,
                 inputs: None,
+                missing: None,
             },
             (ColumnLookup::Missing { complete: false }, _)
             | (_, ColumnLookup::Missing { complete: false }) => MergedColumn {
                 resolution: Resolution::Unknown,
                 inputs: None,
+                missing: None,
             },
             (ColumnLookup::Missing { .. }, ColumnLookup::Missing { .. }) => MergedColumn {
                 resolution: Resolution::Unresolved,
                 inputs: None,
+                missing: None,
             },
         }
     }

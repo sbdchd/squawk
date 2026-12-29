@@ -1614,6 +1614,10 @@ pub(crate) enum SemaError {
     CteWithoutReturning {
         name: Name,
     },
+    UsingColumnMissing {
+        name: Name,
+        side: JoinSide,
+    },
     DuplicateUsingColumn {
         name: Name,
     },
@@ -2857,6 +2861,21 @@ pub(crate) enum TsvectorTriggerColumn {
 }
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub(crate) enum JoinSide {
+    Left,
+    Right,
+}
+
+impl fmt::Display for JoinSide {
+    fn fmt(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {
+        f.write_str(match self {
+            JoinSide::Left => "left",
+            JoinSide::Right => "right",
+        })
+    }
+}
+
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub(crate) enum UnchangeableRelation {
     Sequence,
     MaterializedView,
@@ -3834,6 +3853,7 @@ impl SemaError {
             SemaError::NegativeLimit { .. } => DiagnosticKind::ValueOutOfRange,
             SemaError::CteWithoutReturning { .. } => DiagnosticKind::MissingReturning,
             SemaError::DuplicateUsingColumn { .. } => DiagnosticKind::DuplicateColumn,
+            SemaError::UsingColumnMissing { .. } => DiagnosticKind::UnresolvedColumn,
             SemaError::AmbiguousTableReference { .. } => DiagnosticKind::AmbiguousColumn,
             SemaError::QualifiedLockTarget { .. } => DiagnosticKind::InvalidArgument,
             SemaError::NullWithTiesCount => DiagnosticKind::InvalidArgument,
@@ -8072,6 +8092,11 @@ impl fmt::Display for ErrorMessage<'_> {
             SemaError::CteWithoutReturning { name } => write!(
                 f,
                 "`with` query `{}` does not have a `returning` clause",
+                n(name)
+            ),
+            SemaError::UsingColumnMissing { name, side } => write!(
+                f,
+                "column `{}` in `using` does not exist in the {side} side of the join",
                 n(name)
             ),
             SemaError::DuplicateUsingColumn { name } => {

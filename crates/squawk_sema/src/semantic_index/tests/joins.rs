@@ -686,3 +686,27 @@ select * from t join u using (a) as j;
       ╰╴                                         ━
     ");
 }
+
+#[test]
+fn using_column_missing_on_one_side() {
+    assert_snapshot!(check("
+create table t (a int);
+create table u (b int, c int);
+select * from t join u using (a);
+select * from t join u using (c);
+select * from t join u using (z);
+"), @"
+    error: column `a` in `using` does not exist in the right side of the join
+      ╭▸ 
+    4 │ select * from t join u using (a);
+      ╰╴                              ━
+    error: column `c` in `using` does not exist in the left side of the join
+      ╭▸ 
+    5 │ select * from t join u using (c);
+      ╰╴                              ━
+    error: cannot find column `z`
+      ╭▸ 
+    6 │ select * from t join u using (z);
+      ╰╴                              ━
+    ");
+}
