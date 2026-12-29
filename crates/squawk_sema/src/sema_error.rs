@@ -8118,6 +8118,7 @@ impl fmt::Display for RelationEvent {
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub(crate) enum CycleColumn {
+    SearchSequence,
     CycleMark,
     CyclePath,
 }
@@ -8125,6 +8126,7 @@ pub(crate) enum CycleColumn {
 impl fmt::Display for CycleColumn {
     fn fmt(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {
         f.write_str(match self {
+            CycleColumn::SearchSequence => "search sequence",
             CycleColumn::CycleMark => "cycle mark",
             CycleColumn::CyclePath => "cycle path",
         })

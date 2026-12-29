@@ -24088,6 +24088,29 @@ impl Lowerer {
                 },
             );
         }
+        let Some(search) = with_table
+            .search_clause()
+            .and_then(|search| search.set_column())
+            .and_then(|column| column.column_name_ref())
+        else {
+            return;
+        };
+        for (column, second) in [
+            (mark, CycleColumn::CycleMark),
+            (path, CycleColumn::CyclePath),
+        ] {
+            if let Some(column) = column
+                && column.text() == search.text()
+            {
+                self.push_error(
+                    column.syntax(),
+                    SemaError::SearchCycleColumnConflict {
+                        first: CycleColumn::SearchSequence,
+                        second,
+                    },
+                );
+            }
+        }
     }
 
     fn check_recursive_ctes(&mut self, with_clause: &ast::WithClause) {

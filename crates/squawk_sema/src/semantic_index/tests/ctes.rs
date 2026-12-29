@@ -957,6 +957,10 @@ select * from b;
 fn search_cycle_column_conflicts() {
     assert_snapshot!(check("
 with recursive w(n) as (select 1 union all select n + 1 from w where n < 3) cycle n set m using m select * from w;
+with recursive r(n) as (select 1 union all select n + 1 from r where n < 3)
+  search depth first by n set x
+  cycle n set x using p
+select * from r;
 
 with recursive w(n) as (select 1 union all select n + 1 from w where n < 3) cycle n set m using p select * from w;
 "), @"
@@ -964,5 +968,9 @@ with recursive w(n) as (select 1 union all select n + 1 from w where n < 3) cycl
       ╭▸ 
     2 │ with recursive w(n) as (select 1 union all select n + 1 from w where n < 3) cycle n set m using m select * from w;
       ╰╴                                                                                                ━
+    error: search sequence column and cycle mark column have the same name
+      ╭▸ 
+    5 │   cycle n set x using p
+      ╰╴              ━
     ");
 }
