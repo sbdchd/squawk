@@ -3,6 +3,33 @@ use insta::assert_snapshot;
 use super::check;
 
 #[test]
+fn unlogged_partitioned_table() {
+    assert_snapshot!(check("
+create unlogged table p (a int) partition by range (a);
+create table p2 (a int) partition by range (a);
+alter table p2 set unlogged;
+alter table p2 set logged;
+"), @"
+    error: partitioned tables cannot be unlogged
+      ╭▸ 
+    2 │ create unlogged table p (a int) partition by range (a);
+      ╰╴       ━━━━━━━━
+    error: cannot change whether partitioned table `p2` is logged
+      ╭▸ 
+    4 │ alter table p2 set unlogged;
+      │                ━━━━━━━━━━━━
+      │
+      ╰ help: change the partitions instead
+    error: cannot change whether partitioned table `p2` is logged
+      ╭▸ 
+    5 │ alter table p2 set logged;
+      │                ━━━━━━━━━━
+      │
+      ╰ help: change the partitions instead
+    ");
+}
+
+#[test]
 fn identity_write_into_partition() {
     assert_snapshot!(check("
 create table p (

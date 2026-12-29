@@ -16059,7 +16059,13 @@ impl Lowerer {
         }
         self.index.tables.set_of_type(table, typed_table_of);
         let is_partitioned = partition_by.is_some();
-        if let Some(ast::Persistence::Unlogged(_)) = create_table.persistence() {
+        if let Some(ast::Persistence::Unlogged(unlogged)) = create_table.persistence() {
+            if is_partitioned {
+                self.push_error(
+                    unlogged.syntax(),
+                    SemaError::PartitionedPersistence { table: None },
+                );
+            }
             self.index.tables.set_unlogged(table, true);
         }
         if is_partitioned
@@ -29996,6 +30002,15 @@ impl Lowerer {
                     continue;
                 }
                 ast::AlterTableAction::SetLogged(_) | ast::AlterTableAction::SetUnlogged(_) => {
+                    if let Some(table) = table
+                        && self.index.tables[table].partitioned
+                    {
+                        let error = SemaError::PartitionedPersistence {
+                            table: Some(self.index.tables[table].name),
+                        };
+                        self.push_error(action.syntax(), error);
+                        continue;
+                    }
                     if let Some(table) = table
                         && self.index.tables[table].schema == self.known.pg_temp
                     {

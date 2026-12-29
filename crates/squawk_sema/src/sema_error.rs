@@ -1793,6 +1793,9 @@ pub(crate) enum SemaError {
     SequenceType,
     SequenceNameOption,
     NullRangeBound,
+    PartitionedPersistence {
+        table: Option<Name>,
+    },
     ValidateNonCheckDomainConstraint {
         constraint: Name,
         domain: Name,
@@ -4242,6 +4245,7 @@ impl SemaError {
             SemaError::SequenceType => DiagnosticKind::TypeMismatch,
             SemaError::SequenceNameOption => DiagnosticKind::InvalidArgument,
             SemaError::NullRangeBound => DiagnosticKind::InvalidArgument,
+            SemaError::PartitionedPersistence { .. } => DiagnosticKind::InvalidTableDefinition,
             SemaError::ValidateNonCheckDomainConstraint { .. } => {
                 DiagnosticKind::InvalidDomainConstraint
             }
@@ -4989,6 +4993,9 @@ impl SemaError {
             }
             SemaError::NullRangeBound => {
                 Some("use `minvalue` or `maxvalue` for an unbounded range")
+            }
+            SemaError::PartitionedPersistence { table: Some(_) } => {
+                Some("change the partitions instead")
             }
             SemaError::RowTypeDrop { .. } => Some("drop the relation instead"),
             SemaError::BeforeTriggerWhenGenerated { .. } => {
@@ -8889,6 +8896,14 @@ impl fmt::Display for ErrorMessage<'_> {
                 f.write_str("`sequence name` is only allowed in identity column options")
             }
             SemaError::NullRangeBound => f.write_str("cannot specify `null` in a range bound"),
+            SemaError::PartitionedPersistence { table: None } => {
+                f.write_str("partitioned tables cannot be unlogged")
+            }
+            SemaError::PartitionedPersistence { table: Some(table) } => write!(
+                f,
+                "cannot change whether partitioned table `{}` is logged",
+                n(table)
+            ),
             SemaError::ValidateNonCheckDomainConstraint { constraint, domain } => write!(
                 f,
                 "cannot validate constraint `{}` of domain `{}` because it is not a check constraint",
