@@ -258,6 +258,10 @@ update t set p.x = 1, p.z = 2, q.z = 3, a[1].z = 4;
       ╭▸ 
     4 │ update t set p.x = 1, p.z = 2, q.z = 3, a[1].z = 4;
       ╰╴                        ━
+    error: cannot assign to field `z` of column `a` because its type `int4` is not a composite type
+      ╭▸ 
+    4 │ update t set p.x = 1, p.z = 2, q.z = 3, a[1].z = 4;
+      ╰╴                                            ━━
     ");
 }
 
@@ -597,5 +601,23 @@ update u set c.x = 1;
        │                    ━━━━━━━━━━━
        │
        ╰ note: expected `int4`, found `point`
+    ");
+}
+
+#[test]
+fn field_assignment_on_non_composite_column() {
+    assert_snapshot!(check("
+create table t (a int);
+update t set a.x = 1;
+insert into t (a.b) values (1);
+"), @"
+    error: cannot assign to field `x` of column `a` because its type `int4` is not a composite type
+      ╭▸ 
+    3 │ update t set a.x = 1;
+      ╰╴              ━━
+    error: cannot assign to field `b` of column `a` because its type `int4` is not a composite type
+      ╭▸ 
+    4 │ insert into t (a.b) values (1);
+      ╰╴                ━━
     ");
 }

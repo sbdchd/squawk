@@ -25078,6 +25078,20 @@ impl Lowerer {
                     if let Some(slice) = subscript.take() {
                         ty = ty.and_then(|ty| self.subscripted(ty, slice));
                     }
+                    if let Some(current) = ty
+                        && let Some(field_ref) = field.composite_field_ref()
+                        && self.ty_columns(current).is_none()
+                        && !self.is_record(Some(current))
+                        && matches!(self.index.base_type(current), Some(Ty::Type(id)) if self.index.types[id].kind != TypeKind::Shell)
+                    {
+                        let error = SemaError::FieldOfNonComposite {
+                            field: self.intern(&field_ref.text()),
+                            column: self.intern(&column_ref.text()),
+                            ty: self.index.ty_name(current),
+                        };
+                        self.push_error(field.syntax(), error);
+                        return;
+                    }
                     ty = field
                         .composite_field_ref()
                         .and_then(|field_ref| self.add_field_ref(ty, &field_ref));

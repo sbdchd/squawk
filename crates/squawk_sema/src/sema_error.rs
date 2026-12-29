@@ -1104,6 +1104,11 @@ pub(crate) enum SemaError {
     NotTypedTable {
         table: Name,
     },
+    FieldOfNonComposite {
+        field: Name,
+        column: Name,
+        ty: TyName,
+    },
     NullIntoNotNullColumn {
         column: Name,
         source: NullSource,
@@ -3672,6 +3677,7 @@ impl SemaError {
             SemaError::TypedTableColumnChange { .. } => DiagnosticKind::WrongRelationKind,
             SemaError::DefaultCannotBeCast { .. } => DiagnosticKind::TypeMismatch,
             SemaError::MutableGenerationExpression { .. } => DiagnosticKind::InvalidTableDefinition,
+            SemaError::FieldOfNonComposite { .. } => DiagnosticKind::WrongTypeKind,
             SemaError::NullIntoNotNullColumn { .. }
             | SemaError::NullIntoNotNullColumnDomain { .. }
             | SemaError::NullIntoNotNullDomain { .. } => DiagnosticKind::TypeMismatch,
@@ -7477,6 +7483,13 @@ impl fmt::Display for ErrorMessage<'_> {
                 };
                 write!(f, "`{}` is not {article} {expected}", n(name))
             }
+            SemaError::FieldOfNonComposite { field, column, ty } => write!(
+                f,
+                "cannot assign to field `{}` of column `{}` because its type `{}` is not a composite type",
+                n(field),
+                n(column),
+                self.ty(ty)
+            ),
             SemaError::NullIntoNotNullColumn { column, source } => write!(
                 f,
                 "{} not-null column `{}`",
