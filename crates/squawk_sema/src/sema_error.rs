@@ -1386,6 +1386,13 @@ pub(crate) enum SemaError {
         column: Name,
         index: Name,
     },
+    IncludedColumnStatistics {
+        column: Name,
+        index: Name,
+    },
+    VirtualColumnStatistics {
+        column: Name,
+    },
     MisplacedMergeAction,
     TriggerReturnType {
         name: Name,
@@ -3447,7 +3454,9 @@ impl SemaError {
             | SemaError::UnsupportedJsonEncoding
             | SemaError::OrderedSetVariadicNotAny
             | SemaError::CompoundOrderByExpr
-            | SemaError::IndexColumnStatistics { .. } => DiagnosticKind::FeatureNotSupported,
+            | SemaError::IndexColumnStatistics { .. }
+            | SemaError::IncludedColumnStatistics { .. }
+            | SemaError::VirtualColumnStatistics { .. } => DiagnosticKind::FeatureNotSupported,
             SemaError::MisplacedMergeAction => DiagnosticKind::MisplacedMergeAction,
             SemaError::Duplicate { object, .. }
             | SemaError::DuplicateInSchema { object, .. }
@@ -6918,6 +6927,17 @@ impl fmt::Display for ErrorMessage<'_> {
                 "cannot alter statistics on non-expression column `{}` of index `{}`",
                 n(column),
                 n(index)
+            ),
+            SemaError::IncludedColumnStatistics { column, index } => write!(
+                f,
+                "cannot alter statistics on included column `{}` of index `{}`",
+                n(column),
+                n(index)
+            ),
+            SemaError::VirtualColumnStatistics { column } => write!(
+                f,
+                "cannot alter statistics on virtual generated column `{}`",
+                n(column)
             ),
             SemaError::CannotCast { source, target } => write!(
                 f,

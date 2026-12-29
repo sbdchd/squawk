@@ -107,6 +107,13 @@ impl IndexIndex {
         }
     }
 
+    pub(crate) fn key_len(&self, id: IndexId) -> Option<usize> {
+        match self.indexes[id].key? {
+            IndexKey::Columns(key) => Some(key.len()),
+            IndexKey::WithExprs(key) => Some(key.len()),
+        }
+    }
+
     pub(crate) fn key_column(&self, id: IndexId, position: usize) -> Option<Name> {
         match self.indexes[id].key? {
             IndexKey::Columns(key) => key.iter().nth(position).map(|column| self.keys[column]),

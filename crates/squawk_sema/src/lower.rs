@@ -279,6 +279,7 @@ impl Lowerer {
             whole_row_checks: FxHashSet::default(),
             whole_row_indexes: FxHashSet::default(),
             unclusterable_indexes: FxHashMap::default(),
+            index_include_columns: FxHashMap::default(),
             clustered_indexes: FxHashMap::default(),
             domain_defaults: FxHashSet::default(),
             attribute_deps: vec![],
@@ -761,6 +762,7 @@ pub(crate) struct Lowerer {
     whole_row_checks: FxHashSet<ConstraintId>,
     whole_row_indexes: FxHashSet<IndexId>,
     unclusterable_indexes: FxHashMap<IndexId, Name>,
+    index_include_columns: FxHashMap<IndexId, SmallVec<[Option<Name>; 2]>>,
     clustered_indexes: FxHashMap<TableId, IndexId>,
     domain_defaults: FxHashSet<TypeId>,
     attribute_deps: Vec<AttributeDep>,
@@ -28404,6 +28406,15 @@ impl Lowerer {
                 }
             }
             Some(ast::AlterColumnOption::SetStatistics(set_statistics)) => {
+                if let Some(table) = table
+                    && self.generated_column_kind(table, column) == Some(GeneratedKind::Virtual)
+                {
+                    self.push_error(
+                        column_ref.syntax(),
+                        SemaError::VirtualColumnStatistics { column },
+                    );
+                    return;
+                }
                 if let Some(expr) = set_statistics.expr()
                     && let Some(value) = type_modifier_value(&expr)
                     && value < -1
@@ -29188,6 +29199,16 @@ impl Lowerer {
         if !created.is_empty() && self.refs_use_whole_row(refs) {
             self.whole_row_indexes.insert(created.start());
         }
+        if !created.is_empty() {
+            let include: SmallVec<[Option<Name>; 2]> = create_index
+                .index_include_clause()
+                .and_then(|include| include.partition_item_list())
+                .into_iter()
+                .flat_map(|list| list.partition_items())
+                .map(|item| self.name_ref_name(&item.expr()?.as_name_ref()?))
+                .collect();
+            self.index_include_columns.insert(created.start(), include);
+        }
         if let Some(access_method) = access_method {
             let name = self.index.access_methods[access_method].name;
             if !matches!(self.index.names.resolve(name), "btree" | "gist") {
@@ -29273,6 +29294,21 @@ impl Lowerer {
             self.push_error(
                 literal.syntax(),
                 SemaError::IndexColumnStatistics { column, index },
+            );
+            return;
+        }
+        let Some(key_len) = self.index.indexes.key_len(index) else {
+            return;
+        };
+        if let Some(include) = self.index_include_columns.get(&index)
+            && let Some(&Some(column)) = position
+                .checked_sub(key_len)
+                .and_then(|position| include.get(position))
+        {
+            let index = self.index.indexes[index].name;
+            self.push_error(
+                literal.syntax(),
+                SemaError::IncludedColumnStatistics { column, index },
             );
         }
     }

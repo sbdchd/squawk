@@ -1241,3 +1241,25 @@ cluster u;
        ╰ help: specify an index with `using`
     ");
 }
+
+#[test]
+fn set_statistics_on_virtual_or_included_columns() {
+    assert_snapshot!(check("
+create table t (a int, b int generated always as (a + 1) virtual);
+alter table t alter column b set statistics 10;
+
+create table u (a int, b int);
+create index i on u ((a + 1)) include (b);
+alter index i alter column 2 set statistics 10;
+alter index i alter column 1 set statistics 10;
+"), @"
+    error: cannot alter statistics on virtual generated column `b`
+      ╭▸ 
+    3 │ alter table t alter column b set statistics 10;
+      ╰╴                           ━
+    error: cannot alter statistics on included column `b` of index `i`
+      ╭▸ 
+    7 │ alter index i alter column 2 set statistics 10;
+      ╰╴                           ━
+    ");
+}
