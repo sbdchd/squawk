@@ -37522,6 +37522,23 @@ impl Lowerer {
         }
         if matches!(
             self.builtin_function_name(function),
+            Some("bitand" | "bitor" | "bitxor")
+        ) {
+            if let Some(lhs) = bin.lhs()
+                && let Some(left) = self.constant_bit_length(&lhs)
+                && let Some(rhs) = bin.rhs()
+                && let Some(right) = self.constant_bit_length(&rhs)
+                && left != right
+            {
+                self.push_error(
+                    bin.syntax(),
+                    SemaError::BitwiseLengthMismatch { left, right },
+                );
+            }
+            return;
+        }
+        if matches!(
+            self.builtin_function_name(function),
             Some("dpow" | "numeric_power")
         ) {
             if let Some(base) = bin.lhs()

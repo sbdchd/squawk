@@ -2321,6 +2321,10 @@ pub(crate) enum SemaError {
         name: Name,
     },
     DivisionByZero,
+    BitwiseLengthMismatch {
+        left: usize,
+        right: usize,
+    },
     StringResultTooLarge,
     PowerDomain {
         problem: PowerDomainProblem,
@@ -4696,6 +4700,7 @@ impl SemaError {
             SemaError::ForeignTableConstraint { .. } => DiagnosticKind::FeatureNotSupported,
             SemaError::AggregateDefinition { .. } => DiagnosticKind::InvalidFunctionDefinition,
             SemaError::OperatorMissingFunction { .. } => DiagnosticKind::InvalidFunctionDefinition,
+            SemaError::BitwiseLengthMismatch { .. } => DiagnosticKind::TypeMismatch,
             SemaError::DivisionByZero
             | SemaError::PowerDomain { .. }
             | SemaError::ConstantFunctionArgument { .. } => DiagnosticKind::InvalidArgument,
@@ -10185,6 +10190,7 @@ impl fmt::Display for ErrorMessage<'_> {
                 write!(f, "operator `{}` is missing `function`", n(name))
             }
             SemaError::DivisionByZero => f.write_str("division by zero"),
+            SemaError::BitwiseLengthMismatch { left, right } => write!(f, "bitwise operands have different lengths: {left} and {right} bits"),
             SemaError::StringResultTooLarge => f.write_str("requested text size exceeds the allocation limit"),
             SemaError::PowerDomain { problem } => write!(f, "invalid power expression: {problem}"),
             SemaError::ConstantFunctionArgument { function, problem } => write!(f, "invalid arguments to `{}`: {problem}", n(function)),

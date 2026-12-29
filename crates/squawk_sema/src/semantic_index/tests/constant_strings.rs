@@ -3,6 +3,32 @@ use insta::assert_snapshot;
 use super::check;
 
 #[test]
+fn bitwise_operand_lengths() {
+    assert_snapshot!(check("
+select b'101' & b'1';
+select b'1' | b'11';
+select x'f' # b'1';
+
+select b'101' & b'111';
+select b'101'::bit(4) & b'1'::bit(4);
+select null::bit & b'1';
+"), @"
+    error: bitwise operands have different lengths: 3 and 1 bits
+      ╭▸ 
+    2 │ select b'101' & b'1';
+      ╰╴       ━━━━━━━━━━━━━
+    error: bitwise operands have different lengths: 1 and 2 bits
+      ╭▸ 
+    3 │ select b'1' | b'11';
+      ╰╴       ━━━━━━━━━━━━
+    error: bitwise operands have different lengths: 4 and 1 bits
+      ╭▸ 
+    4 │ select x'f' # b'1';
+      ╰╴       ━━━━━━━━━━━
+    ");
+}
+
+#[test]
 fn set_bit_value() {
     assert_snapshot!(check("
 select set_bit(b'1', 0, 2);
