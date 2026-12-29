@@ -1,4 +1,4 @@
-use std::{borrow::Cow, collections::hash_map::Entry};
+use std::{borrow::Cow, cmp::Ordering, collections::hash_map::Entry};
 
 use la_arena::Idx;
 use rustc_hash::{FxBuildHasher, FxHashMap, FxHashSet};
@@ -1287,6 +1287,11 @@ impl DefaultMatches {
         self.first.get_or_insert(class);
         self.count += 1;
     }
+}
+
+struct ConstantDecimal {
+    token: SyntaxToken,
+    negative: bool,
 }
 
 #[derive(Clone, Copy)]
@@ -46263,6 +46268,102 @@ impl Lowerer {
         Some(self.index.range(range).value)
     }
 
+    fn constant_decimal(&mut self, expr: &ast::Expr) -> Option<ConstantDecimal> {
+        let expr = expr.unparen();
+        if let ast::Expr::PrefixExpr(prefix) = &expr {
+            let mut decimal = self.constant_decimal(&prefix.expr()?)?;
+            match prefix.op()? {
+                ast::PrefixOp::Plus(_) => {}
+                ast::PrefixOp::Minus(_) => decimal.negative = !decimal.negative,
+                ast::PrefixOp::Not(_)
+                | ast::PrefixOp::CustomOp(_)
+                | ast::PrefixOp::OperatorCall(_) => return None,
+            }
+            return Some(decimal);
+        }
+        if let ast::Expr::CastExpr(cast) = &expr {
+            let ty_node = cast.ty()?;
+            let ty = self.peek_type(&ty_node)?;
+            match self.builtin_type_name(ty)? {
+                "numeric"
+                    if builtin_type_modifier("numeric", &ty_node) == TypeModifier::Unspecified => {}
+                "int2" | "int4" | "int8" => {
+                    self.constant_integer_operand(&expr)?;
+                }
+                _ => return None,
+            }
+            return self.constant_decimal(&cast.expr()?);
+        }
+        let literal = expr.as_literal()?;
+        if let Some(ast::LitKind::IntNumber(token) | ast::LitKind::NumericNumber(token)) =
+            literal.kind()
+        {
+            return Some(ConstantDecimal {
+                token,
+                negative: false,
+            });
+        }
+        None
+    }
+
+    fn constant_numeric_equal(&mut self, left: &ast::Expr, right: &ast::Expr) -> Option<bool> {
+        let left = self.constant_decimal(left)?;
+        let right = self.constant_decimal(right)?;
+        let equal =
+            numeric::compare_finite(left.token.text(), right.token.text())? == Ordering::Equal;
+        if equal && left.negative != right.negative {
+            return Some(numeric::compare_finite(left.token.text(), "0")? == Ordering::Equal);
+        }
+        Some(equal)
+    }
+
+    fn check_constant_width_bucket(&mut self, function: FunctionId, call: &ast::CallExpr) -> bool {
+        if self.builtin_function_name(function) != Some("width_bucket") {
+            return false;
+        }
+        let Some(list) = call.arg_list() else {
+            return true;
+        };
+        let mut args = list.args();
+        let (Some(operand), Some(lower), Some(upper), Some(count)) = (
+            args.next().and_then(|arg| arg.expr()),
+            args.next().and_then(|arg| arg.expr()),
+            args.next().and_then(|arg| arg.expr()),
+            args.next().and_then(|arg| arg.expr()),
+        ) else {
+            return true;
+        };
+        if args.next().is_some()
+            || self.constant_float_operand(&operand).is_none()
+            || self.constant_float_operand(&lower).is_none()
+            || self.constant_float_operand(&upper).is_none()
+            || self.constant_integer_operand(&count).is_none()
+        {
+            return true;
+        }
+        let numeric = self.index.functions[function]
+            .params
+            .iter()
+            .next()
+            .and_then(|param| self.index.params[param].ty)
+            == self.builtin_ty(BuiltinTy::Numeric);
+        let equal = if numeric {
+            self.constant_numeric_equal(&lower, &upper)
+        } else {
+            self.constant_float_operand(&lower)
+                .zip(self.constant_float_operand(&upper))
+                .map(|(lower, upper)| lower.partial_cmp(&upper) == Some(Ordering::Equal))
+        };
+        if equal == Some(true) {
+            let error = SemaError::ConstantFunctionArgument {
+                function: self.index.functions[function].name,
+                problem: ConstantArgumentProblem::EqualBounds,
+            };
+            self.push_error(upper.syntax(), error);
+        }
+        true
+    }
+
     fn check_constant_unary_math(&mut self, function: FunctionId, call: &ast::CallExpr) -> bool {
         if !matches!(
             self.builtin_function_name(function),
@@ -46325,7 +46426,9 @@ impl Lowerer {
         if self.evaluation == Evaluation::Conditional {
             return;
         }
-        if self.check_constant_unary_math(function, call) {
+        if self.check_constant_width_bucket(function, call)
+            || self.check_constant_unary_math(function, call)
+        {
             return;
         }
         if self.builtin_function_name(function) == Some("abs") {

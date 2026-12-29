@@ -3,6 +3,35 @@ use insta::assert_snapshot;
 use super::check;
 
 #[test]
+fn width_bucket_equal_bounds() {
+    assert_snapshot!(check("
+select width_bucket(1, 1, 1, 1);
+select width_bucket(1::numeric, 1.5, 1.50, 1);
+select width_bucket(1, -0.0, 0.0, 1);
+
+select width_bucket(1, 1, 2, 1);
+select width_bucket(1::numeric, 1.000000000000000001, 1.000000000000000002, 1);
+select width_bucket(1::numeric, -1, 1, 2);
+select width_bucket(null::numeric, 1, 1, 1);
+select width_bucket(1, 1, 1, null::int);
+select width_bucket(1, array[1, 2]);
+"), @"
+    error: invalid arguments to `width_bucket`: lower and upper bounds must be different
+      ╭▸ 
+    2 │ select width_bucket(1, 1, 1, 1);
+      ╰╴                          ━
+    error: invalid arguments to `width_bucket`: lower and upper bounds must be different
+      ╭▸ 
+    3 │ select width_bucket(1::numeric, 1.5, 1.50, 1);
+      ╰╴                                     ━━━━
+    error: invalid arguments to `width_bucket`: lower and upper bounds must be different
+      ╭▸ 
+    4 │ select width_bucket(1, -0.0, 0.0, 1);
+      ╰╴                             ━━━
+    ");
+}
+
+#[test]
 fn square_root_operator_domain() {
     assert_snapshot!(check("
 select |/ -1;

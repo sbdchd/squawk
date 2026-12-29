@@ -139,7 +139,12 @@ pub fn round_to_i128(text: &str) -> Option<i128> {
     Some(value)
 }
 
-pub fn is_one(text: &str) -> Option<bool> {
+struct SignedDecimal<'a> {
+    negative: bool,
+    decimal: Decimal<'a>,
+}
+
+fn finite_decimal(text: &str) -> Option<SignedDecimal<'_>> {
     let text = text.trim_matches(is_whitespace).as_bytes();
     let (negative, unsigned) = match text {
         [b'-', rest @ ..] => (true, rest),
@@ -150,6 +155,50 @@ pub fn is_one(text: &str) -> Option<bool> {
     if !is_blank(rest) || decimal.check_format().is_err() {
         return None;
     }
+    Some(SignedDecimal { negative, decimal })
+}
+
+pub fn compare_finite(left: &str, right: &str) -> Option<Ordering> {
+    let left = finite_decimal(left)?;
+    let right = finite_decimal(right)?;
+    let mut left_digits = left
+        .decimal
+        .digits()
+        .filter(|(_, digit)| *digit != 0)
+        .peekable();
+    let mut right_digits = right
+        .decimal
+        .digits()
+        .filter(|(_, digit)| *digit != 0)
+        .peekable();
+    let left_negative = left.negative && left_digits.peek().is_some();
+    let right_negative = right.negative && right_digits.peek().is_some();
+    if left_negative != right_negative {
+        return Some(if left_negative {
+            Ordering::Less
+        } else {
+            Ordering::Greater
+        });
+    }
+    loop {
+        let order = match (left_digits.next(), right_digits.next()) {
+            (Some(left), Some(right)) => left.cmp(&right),
+            (Some(_), None) => Ordering::Greater,
+            (None, Some(_)) => Ordering::Less,
+            (None, None) => return Some(Ordering::Equal),
+        };
+        if order != Ordering::Equal {
+            return Some(if left_negative {
+                order.reverse()
+            } else {
+                order
+            });
+        }
+    }
+}
+
+pub fn is_one(text: &str) -> Option<bool> {
+    let SignedDecimal { negative, decimal } = finite_decimal(text)?;
     if negative {
         return Some(false);
     }
@@ -432,6 +481,26 @@ mod tests {
         NUMERIC_MAX_DECIMAL_BITS, NUMERIC_MAX_DECIMAL_DIGITS, NumericInputError,
         NumericTypeModifier, check_numeric, round_to_i128,
     };
+
+    #[test]
+    fn compare_finite_decimals() {
+        use std::cmp::Ordering::{Equal, Greater, Less};
+
+        assert_eq!(super::compare_finite("1", "1.00"), Some(Equal));
+        assert_eq!(super::compare_finite("-0", "+0.0"), Some(Equal));
+        assert_eq!(super::compare_finite("0.1e1", "1"), Some(Equal));
+        assert_eq!(
+            super::compare_finite("1.000000000000000001", "1.000000000000000002"),
+            Some(Less)
+        );
+        assert_eq!(super::compare_finite("1.001", "1.0001"), Some(Greater));
+        assert_eq!(super::compare_finite("-1.001", "-1.0001"), Some(Less));
+        assert_eq!(super::compare_finite("0", "-0.001"), Some(Greater));
+        assert_eq!(super::compare_finite("0", "0.001"), Some(Less));
+        assert_eq!(super::compare_finite("-1", "1"), Some(Less));
+        assert_eq!(super::compare_finite("NaN", "1"), None);
+        assert_eq!(super::compare_finite("1x", "1"), None);
+    }
 
     #[test]
     fn exactly_one() {
