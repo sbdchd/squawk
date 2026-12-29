@@ -98,10 +98,10 @@ use crate::{
         DirectArgs, DocumentTest, DomainConstraint, DomainConstraintProblem, DropNotNullReason,
         DropRelation, EqualityConstruct, ErrorArg, ErrorArgs, ErrorCandidate, ErrorCandidates,
         ErrorParam, ErrorReturnType, ExpectedConstraint, ForeignKeyPair, FunctionEstimate,
-        GeneratedKind, IdentityChange, IdentityConflict, IncludedColumnProperty, IndexFeature,
-        IndexOwner, InfiniteBound, InheritConflict, JoinSide, JsonBehaviorClause,
-        JsonBehaviorFunction, JsonDefaultProblem, JsonInputProblem, LenError, LenUnit,
-        LockLocation, LockStrength, LockedSource, LockingConflict, LookupKind,
+        GeneratedKind, GenerationMismatch, IdentityChange, IdentityConflict,
+        IncludedColumnProperty, IndexFeature, IndexOwner, InfiniteBound, InheritConflict, JoinSide,
+        JsonBehaviorClause, JsonBehaviorFunction, JsonDefaultProblem, JsonInputProblem, LenError,
+        LenUnit, LockLocation, LockStrength, LockedSource, LockingConflict, LookupKind,
         MAX_STATISTICS_COLUMNS, MaterializedViewAction, MismatchSource, MissingOpField,
         MissingOpType, ModifiedType, MutableCallee, MutableVolatility, NullSource, NumericOverflow,
         ObjectKind, OpCallee, OpClause, OpNeed, OpReplacement, OperandName,
@@ -938,6 +938,7 @@ struct LocalColumnClauses {
 }
 
 struct ParentColumnAttrs {
+    present: bool,
     generated: bool,
     storages: SmallVec<[Name; 2]>,
     compressions: SmallVec<[Name; 2]>,
@@ -16276,9 +16277,7 @@ impl Lowerer {
                 .add_dependency(Object::Table(table), Object::AccessMethod(access_method));
         }
         self.record_column_storage(table, create_table);
-        if inheritance_kind == InheritanceKind::Inherits {
-            self.check_inheritance_merge(table, &parents, create_table, path.syntax());
-        }
+        self.check_inheritance_merge(table, &parents, create_table, path.syntax());
         for &parent in &parents {
             if kind == TableKind::ForeignTable
                 && inheritance_kind == InheritanceKind::Partition
@@ -31800,6 +31799,7 @@ impl Lowerer {
 
     fn parent_column_attrs(&self, parents: &[TableId], column: Name) -> ParentColumnAttrs {
         let mut attrs = ParentColumnAttrs {
+            present: false,
             generated: false,
             storages: smallvec![],
             compressions: smallvec![],
@@ -31808,6 +31808,7 @@ impl Lowerer {
             if self.find_table_column(parent, column).is_none() {
                 continue;
             }
+            attrs.present = true;
             let key = ColumnKey {
                 table: parent,
                 column,
@@ -31840,6 +31841,18 @@ impl Lowerer {
         let mut parent = self.parent_column_attrs(parents, column);
         let inherits_generated = parent.generated;
 
+        if parent.present && !inherits_generated && local.generated.contains(&column) {
+            errors.push(SemaError::GenerationMismatch {
+                column,
+                mismatch: GenerationMismatch::ChildGenerated,
+            });
+        }
+        if inherits_generated && local.default.contains(&column) {
+            errors.push(SemaError::GenerationMismatch {
+                column,
+                mismatch: GenerationMismatch::ChildDefault,
+            });
+        }
         if inherits_generated && local.identity.contains(&column) {
             errors.push(SemaError::InheritMergeConflict {
                 column,
@@ -35457,6 +35470,27 @@ impl Lowerer {
             let error = SemaError::AlreadyPartition {
                 partition: self.index.tables[partition].name,
             };
+            self.push_error(node, error);
+            return true;
+        }
+        let generation = self.index.tables[table]
+            .columns
+            .range
+            .iter()
+            .filter_map(|id| self.index.columns[id].name)
+            .find_map(|column| {
+                self.find_table_column(partition, column)?;
+                let parent_kind = self.generated_column_kind(table, column);
+                let child_kind = self.generated_column_kind(partition, column);
+                let mismatch = match (parent_kind, child_kind) {
+                    (Some(_), None) => GenerationMismatch::ChildNotGenerated,
+                    (None, Some(_)) => GenerationMismatch::ChildGenerated,
+                    (Some(parent), Some(child)) if parent != child => GenerationMismatch::Kind,
+                    (Some(_), Some(_)) | (None, None) => return None,
+                };
+                Some(SemaError::GenerationMismatch { column, mismatch })
+            });
+        if let Some(error) = generation {
             self.push_error(node, error);
             return true;
         }

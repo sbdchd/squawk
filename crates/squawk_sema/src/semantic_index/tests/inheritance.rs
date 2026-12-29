@@ -3,6 +3,75 @@ use insta::assert_snapshot;
 use super::check;
 
 #[test]
+fn generation_mismatch() {
+    assert_snapshot!(check("
+create table p1 (
+  a int,
+  b int
+);
+create table c1 (
+  a int,
+  b int generated always as (a + 1) stored
+)
+  inherits (p1);
+
+create table p2 (
+  a int,
+  b int generated always as (a + 1) stored
+)
+  partition by list (a);
+create table c2
+  partition of p2 (b default 1)
+  for values in (1);
+
+create table p3 (
+  a int,
+  b int generated always as (a + 1) stored
+)
+  partition by list (a);
+create table c3 (
+  a int,
+  b int
+);
+alter table p3 attach partition c3 for values in (1);
+
+create table p4 (
+  a int,
+  b int generated always as (a + 1) virtual
+)
+  partition by list (a);
+create table c4 (
+  a int,
+  b int generated always as (a + 1) stored
+);
+alter table p4 attach partition c4 for values in (1);
+
+create table c5 (
+  a int,
+  b int generated always as (a + 1) stored
+);
+alter table p3 attach partition c5 for values in (2);
+"), @"
+    error: column `b` is generated in the child but not in the parent
+      ╭▸ 
+    6 │ create table c1 (
+      ╰╴             ━━
+    error: column `b` inherits from a generated column but specifies a default
+       ╭▸ 
+    17 │ create table c2
+       ╰╴             ━━
+    error: column `b` must be a generated column in the child
+       ╭▸ 
+    30 │ alter table p3 attach partition c3 for values in (1);
+       ╰╴                                ━━
+    error: column `b` inherits from a generated column of a different kind
+       ╭▸ 
+    41 │ alter table p4 attach partition c4 for values in (1);
+       ╰╴                                ━━
+    ");
+}
+
+#[test]
 fn inheritance_merge_definitions() {
     assert_snapshot!(check("
 create table p (a int);

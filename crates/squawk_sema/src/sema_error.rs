@@ -445,6 +445,14 @@ pub(crate) enum NumericOverflow {
 }
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub(crate) enum GenerationMismatch {
+    ChildGenerated,
+    ChildDefault,
+    ChildNotGenerated,
+    Kind,
+}
+
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub(crate) enum InheritConflict {
     GeneratedIdentity,
     Storage,
@@ -1817,6 +1825,10 @@ pub(crate) enum SemaError {
     SequenceType,
     SequenceNameOption,
     NullRangeBound,
+    GenerationMismatch {
+        column: Name,
+        mismatch: GenerationMismatch,
+    },
     RepeatedParent {
         table: Name,
     },
@@ -4393,6 +4405,7 @@ impl SemaError {
             SemaError::SequenceType => DiagnosticKind::TypeMismatch,
             SemaError::SequenceNameOption => DiagnosticKind::InvalidArgument,
             SemaError::NullRangeBound => DiagnosticKind::InvalidArgument,
+            SemaError::GenerationMismatch { .. } => DiagnosticKind::InvalidTableDefinition,
             SemaError::RepeatedParent { .. } | SemaError::InheritMergeConflict { .. } => {
                 DiagnosticKind::InvalidTableDefinition
             }
@@ -9107,6 +9120,28 @@ impl fmt::Display for ErrorMessage<'_> {
                 f.write_str("`sequence name` is only allowed in identity column options")
             }
             SemaError::NullRangeBound => f.write_str("cannot specify `null` in a range bound"),
+            SemaError::GenerationMismatch { column, mismatch } => match mismatch {
+                GenerationMismatch::ChildGenerated => write!(
+                    f,
+                    "column `{}` is generated in the child but not in the parent",
+                    n(column)
+                ),
+                GenerationMismatch::ChildDefault => write!(
+                    f,
+                    "column `{}` inherits from a generated column but specifies a default",
+                    n(column)
+                ),
+                GenerationMismatch::ChildNotGenerated => write!(
+                    f,
+                    "column `{}` must be a generated column in the child",
+                    n(column)
+                ),
+                GenerationMismatch::Kind => write!(
+                    f,
+                    "column `{}` inherits from a generated column of a different kind",
+                    n(column)
+                ),
+            },
             SemaError::RepeatedParent { table } => {
                 write!(f, "table `{}` is inherited from more than once", n(table))
             }
