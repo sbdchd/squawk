@@ -27234,12 +27234,28 @@ impl Lowerer {
                     continue;
                 }
                 ast::AlterTableAction::ValidateConstraint(validate_constraint) => {
-                    if let Some(name_ref) = validate_constraint.constraint_name_ref() {
-                        self.lower_constraint_ref(
+                    if let Some(name_ref) = validate_constraint.constraint_name_ref()
+                        && let Some(constraint) = self.lower_constraint_ref(
                             table.map(ConstraintOwner::Table),
                             &name_ref,
                             IfMissing::Error,
-                        );
+                        )
+                    {
+                        let Constraint { kind, name, .. } = self.index.constraints[constraint];
+                        match kind {
+                            ConstraintKind::Check
+                            | ConstraintKind::ForeignKey
+                            | ConstraintKind::NotNull { .. } => {}
+                            ConstraintKind::PrimaryKey
+                            | ConstraintKind::Unique
+                            | ConstraintKind::Exclude
+                            | ConstraintKind::DomainNotNull => {
+                                self.push_error(
+                                    name_ref.syntax(),
+                                    SemaError::CannotValidateConstraint { name },
+                                );
+                            }
+                        }
                     }
                     continue;
                 }

@@ -1811,3 +1811,22 @@ create table u (a int, check (tableoid > 0));
       ╰╴                         ━━━━
     ");
 }
+
+#[test]
+fn validate_unsupported_constraint() {
+    assert_snapshot!(check("
+create table t (a int);
+alter table t add constraint c unique (a);
+alter table t validate constraint c;
+
+alter table t add constraint k check (a > 0) not valid;
+alter table t validate constraint k;
+"), @"
+    error: cannot validate constraint `c`
+      ╭▸ 
+    4 │ alter table t validate constraint c;
+      │                                   ━
+      │
+      ╰ help: only foreign key, check, and not-null constraints can be validated
+    ");
+}

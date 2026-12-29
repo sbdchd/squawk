@@ -1696,6 +1696,9 @@ pub(crate) enum SemaError {
     OperatorMissingFunction {
         name: Name,
     },
+    CannotValidateConstraint {
+        name: Name,
+    },
     UnknownOption {
         name: Name,
     },
@@ -3661,6 +3664,7 @@ impl SemaError {
             SemaError::ForeignTableConstraint { .. } => DiagnosticKind::FeatureNotSupported,
             SemaError::AggregateDefinition { .. } => DiagnosticKind::InvalidFunctionDefinition,
             SemaError::OperatorMissingFunction { .. } => DiagnosticKind::InvalidFunctionDefinition,
+            SemaError::CannotValidateConstraint { .. } => DiagnosticKind::WrongRelationKind,
             SemaError::UnknownOption { .. } => DiagnosticKind::InvalidArgument,
             SemaError::ConflictingNullability { .. } => DiagnosticKind::ConflictingNullability,
         }
@@ -4195,6 +4199,9 @@ impl SemaError {
 
     pub(crate) fn help(&self, errors: &Errors) -> Option<&'static str> {
         match *self {
+            SemaError::CannotValidateConstraint { .. } => {
+                Some("only foreign key, check, and not-null constraints can be validated")
+            }
             SemaError::ReservedSchemaName { .. } => {
                 Some("schema names starting with `pg_` are reserved for system schemas")
             }
@@ -7880,6 +7887,9 @@ impl fmt::Display for ErrorMessage<'_> {
             SemaError::AggregateDefinition { problem } => write!(f, "{problem}"),
             SemaError::OperatorMissingFunction { name } => {
                 write!(f, "operator `{}` is missing `function`", n(name))
+            }
+            SemaError::CannotValidateConstraint { name } => {
+                write!(f, "cannot validate constraint `{}`", n(name))
             }
             SemaError::UnknownOption { name } => write!(f, "unknown option `{}`", n(name)),
             SemaError::ConflictingNullability { column, table } => write!(
