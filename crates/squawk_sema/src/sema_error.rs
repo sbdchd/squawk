@@ -2261,6 +2261,9 @@ pub(crate) enum TypeDependentFailure {
     OperatorClass {
         class: Name,
     },
+    Function {
+        name: Name,
+    },
 }
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
@@ -5130,6 +5133,11 @@ impl SemaError {
                         message.ty(left),
                         names.resolve(name),
                         message.ty(right)
+                    ),
+                    TypeDependentFailure::Function { name } => format!(
+                        "{dependent} would need a function `{}` that accepts type `{}`, which does not exist",
+                        names.resolve(name),
+                        message.ty(ty)
                     ),
                     TypeDependentFailure::NoDefaultOperatorClass { access_method } => format!(
                         "{dependent} needs a default `{}` operator class, but type `{}` has none",

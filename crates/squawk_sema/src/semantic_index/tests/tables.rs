@@ -2538,3 +2538,46 @@ alter table t alter column b type bigint;
       ╰ note: generated column `b` depends on column `a`
     ");
 }
+
+#[test]
+fn alter_type_rechecks_dependent_expressions() {
+    assert_snapshot!(check("
+create table t1 (a text check (a ~ 'x'));
+alter table t1 alter column a type int using 1;
+create table t2 (a text check (length(a) > 0));
+alter table t2 alter column a type int using 1;
+create table t3 (a text);
+create index on t3 (upper(a));
+alter table t3 alter column a type int using 1;
+create table t4 (a int, exclude using btree ((a + 1) with =));
+alter table t4 alter column a type text;
+
+create table t5 (a text check (length(a) > 0));
+alter table t5 alter column a type varchar(10);
+"), @"
+    error: cannot change type of column `a` to `int4`
+      ╭▸ 
+    3 │ alter table t1 alter column a type int using 1;
+      │                                    ━━━
+      │
+      ╰ note: check constraint `t1_a_check` would need operator `int4 ~ unknown`, which does not exist
+    error: cannot change type of column `a` to `int4`
+      ╭▸ 
+    5 │ alter table t2 alter column a type int using 1;
+      │                                    ━━━
+      │
+      ╰ note: check constraint `t2_a_check` would need a function `length` that accepts type `int4`, which does not exist
+    error: cannot change type of column `a` to `int4`
+      ╭▸ 
+    8 │ alter table t3 alter column a type int using 1;
+      │                                    ━━━
+      │
+      ╰ note: index `t3_upper_idx` would need a function `upper` that accepts type `int4`, which does not exist
+    error: cannot change type of column `a` to `text`
+       ╭▸ 
+    10 │ alter table t4 alter column a type text;
+       │                                    ━━━━
+       │
+       ╰ note: exclusion constraint `t4_expr_excl` would need operator `text + int4`, which does not exist
+    ");
+}

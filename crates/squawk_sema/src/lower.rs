@@ -9803,9 +9803,9 @@ impl Lowerer {
                     .map_or(InferredType::Opaque, InferredType::Known))
             }
             ast::Expr::BinExpr(bin) => self.infer_dependent_bin_expr_type(change, bin),
+            ast::Expr::CallExpr(call) => self.infer_dependent_call_type(change, call),
             ast::Expr::ArrayExpr(_)
             | ast::Expr::BetweenExpr(_)
-            | ast::Expr::CallExpr(_)
             | ast::Expr::CaseExpr(_)
             | ast::Expr::CastExpr(_)
             | ast::Expr::Collate(_)
@@ -9816,6 +9816,75 @@ impl Lowerer {
             | ast::Expr::SliceExpr(_)
             | ast::Expr::TupleExpr(_) => Ok(InferredType::Opaque),
         }
+    }
+
+    fn infer_dependent_call_type(
+        &self,
+        change: ColumnTypeChange<'_>,
+        call: &ast::CallExpr,
+    ) -> Result<InferredType, TypeDependentFailure> {
+        let Some(ast::Expr::NameRef(name_ref)) = call.expr() else {
+            return Ok(InferredType::Opaque);
+        };
+        if call.function_like_keyword().is_some() || call.within_clause().is_some() {
+            return Ok(InferredType::Opaque);
+        }
+        let Some(name) = self.index.names.lookup(&name_ref.text()) else {
+            return Ok(InferredType::Opaque);
+        };
+        let Some(arg_types) = self.infer_dependent_arg_types(change, call)? else {
+            return Ok(InferredType::Opaque);
+        };
+        if !arg_types.contains(&change.ty) || self.find_function_by(None, name, |_| true).is_none()
+        {
+            return Ok(InferredType::Opaque);
+        }
+        let found = self.find_function_by(None, name, |function| {
+            self.could_accept_args(function, &arg_types)
+        });
+        match found {
+            Some(_) => Ok(InferredType::Opaque),
+            None => Err(TypeDependentFailure::Function { name }),
+        }
+    }
+
+    fn infer_dependent_arg_types(
+        &self,
+        change: ColumnTypeChange<'_>,
+        call: &ast::CallExpr,
+    ) -> Result<Option<SmallVec<[Ty; 4]>>, TypeDependentFailure> {
+        let mut arg_types = smallvec![];
+        for arg in call.arg_list().into_iter().flat_map(|list| list.args()) {
+            let (Some(ast::FuncArgExpr::Expr(expr)), None) =
+                (arg.func_arg_expr(), arg.variadic_token())
+            else {
+                return Ok(None);
+            };
+            match self.infer_dependent_expr_type(change, &expr)? {
+                InferredType::Known(ty) => arg_types.push(ty),
+                InferredType::UnknownLiteral | InferredType::Opaque => return Ok(None),
+            }
+        }
+        Ok(Some(arg_types))
+    }
+
+    fn could_accept_args(&self, function: &Function, arg_types: &[Ty]) -> bool {
+        let inputs = || {
+            self.input_params(function.params)
+                .map(|id| &self.index.params[id])
+        };
+        if inputs().any(|param| {
+            param.has_default || param.mode == ParamMode::Variadic || param.ty.is_none()
+        }) {
+            return true;
+        }
+        let types = self.types();
+        inputs().count() == arg_types.len()
+            && inputs().zip(arg_types).all(|(param, &arg)| {
+                param
+                    .ty
+                    .is_some_and(|param| !types.rejects_arg(ArgType::Known(arg), param))
+            })
     }
 
     fn infer_dependent_bin_expr_type(
@@ -9834,6 +9903,7 @@ impl Lowerer {
             Some(rhs) => self.infer_dependent_expr_type(change, &rhs)?,
             None => InferredType::Opaque,
         };
+        let custom_op_name;
         let name = match &op {
             ast::BinOp::Caret(token)
             | ast::BinOp::Eq(token)
@@ -9853,11 +9923,14 @@ impl Lowerer {
             },
             ast::BinOp::Like(_) => "~~",
             ast::BinOp::Ilike(_) => "~~*",
+            ast::BinOp::CustomOp(custom) => {
+                custom_op_name = custom.operator_text();
+                &custom_op_name
+            }
             ast::BinOp::And(_)
             | ast::BinOp::AtTimeZone(_)
             | ast::BinOp::ColonColon(_)
             | ast::BinOp::ColonEq(_)
-            | ast::BinOp::CustomOp(_)
             | ast::BinOp::Escape(_)
             | ast::BinOp::FatArrow(_)
             | ast::BinOp::In(_)
@@ -9892,7 +9965,12 @@ impl Lowerer {
                 .map_or(InferredType::Opaque, InferredType::Known));
         }
         if let Resolution::Unresolved = resolution
-            && let (ArgType::Known(left), ArgType::Known(right)) = (left, right)
+            && let Some(unknown) = self.builtin_ty(BuiltinTy::Unknown)
+            && let (Some(left), Some(right)) = (
+                known_or_unknown(left, unknown),
+                known_or_unknown(right, unknown),
+            )
+            && (left != unknown || right != unknown)
         {
             return Err(TypeDependentFailure::Operator {
                 name,
@@ -34110,7 +34188,10 @@ impl Lowerer {
             let ty = self.lower_expr_in(ExprContext::IndexExpression, &expr);
             match key_column {
                 Some(column) => key_columns.push(column),
-                None => self.push_column_names(expr_refs, &mut expr_columns),
+                None => {
+                    self.push_column_names(expr_refs, &mut expr_columns);
+                    keys.push(TypeDependentKind::expr(expr.clone()));
+                }
             }
             if op_class.is_none()
                 && let Some(ty) = ty
@@ -45559,6 +45640,14 @@ fn finalfunc_modify(option: &ast::AttributeOption) -> Option<FinalfuncModify> {
         return FinalfuncModify::from_word(&segment.text());
     }
     None
+}
+
+fn known_or_unknown(arg: ArgType, unknown: Ty) -> Option<Ty> {
+    match arg {
+        ArgType::Known(ty) => Some(ty),
+        ArgType::UnknownLiteral => Some(unknown),
+        ArgType::Untyped => None,
+    }
 }
 
 fn is_stored_generated(column: &ast::Column) -> bool {
