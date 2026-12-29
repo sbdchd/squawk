@@ -1616,6 +1616,10 @@ pub(crate) enum SemaError {
     EnumLabelTooLong {
         length: usize,
     },
+    RecursiveCte {
+        name: Name,
+        problem: RecursiveCteProblem,
+    },
     UnknownOption {
         name: Name,
     },
@@ -3544,6 +3548,7 @@ impl SemaError {
             SemaError::TriggerDefinition { .. } => DiagnosticKind::InvalidFunctionDefinition,
             SemaError::DomainConstraint { .. } => DiagnosticKind::InvalidDomainConstraint,
             SemaError::EnumLabelTooLong { .. } => DiagnosticKind::InvalidArgument,
+            SemaError::RecursiveCte { .. } => DiagnosticKind::FeatureNotSupported,
             SemaError::UnknownOption { .. } => DiagnosticKind::InvalidArgument,
             SemaError::ConflictingNullability { .. } => DiagnosticKind::ConflictingNullability,
         }
@@ -7626,6 +7631,9 @@ impl fmt::Display for ErrorMessage<'_> {
                 f,
                 "enum label is {length} bytes long, but the limit is 63 bytes"
             ),
+            SemaError::RecursiveCte { name, problem } => {
+                write!(f, "recursive query `{}` {problem}", n(name))
+            }
             SemaError::UnknownOption { name } => write!(f, "unknown option `{}`", n(name)),
             SemaError::ConflictingNullability { column, table } => write!(
                 f,
@@ -7723,6 +7731,21 @@ impl fmt::Display for DomainConstraintProblem {
                 "conflicting `null` and `not null` constraints"
             }
             DomainConstraintProblem::RedundantNotNull => "redundant `not null` constraint",
+        })
+    }
+}
+
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub(crate) enum RecursiveCteProblem {
+    Form,
+}
+
+impl fmt::Display for RecursiveCteProblem {
+    fn fmt(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {
+        f.write_str(match self {
+            RecursiveCteProblem::Form => {
+                "must be a `union` of a non-recursive term and a recursive term"
+            }
         })
     }
 }

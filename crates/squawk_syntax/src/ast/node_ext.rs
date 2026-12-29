@@ -3050,6 +3050,17 @@ impl ast::ParenSelect {
 }
 
 impl ast::SelectVariant {
+    #[must_use]
+    pub fn unparen(&self) -> ast::SelectVariant {
+        let mut select = self.clone();
+        while let ast::SelectVariant::ParenSelect(paren) = &select
+            && let Some(inner) = paren.select()
+        {
+            select = inner;
+        }
+        select
+    }
+
     pub fn leftmost_output_expr(&self, position: usize) -> Option<ast::Expr> {
         match self {
             ast::SelectVariant::CompoundSelect(compound) => {

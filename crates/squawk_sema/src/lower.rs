@@ -99,14 +99,14 @@ use crate::{
         MismatchSource, MissingOpField, MissingOpType, ModifiedType, NumericOverflow, ObjectKind,
         OpCallee, OpClause, OpNeed, OpReplacement, OperandName, OrdinalityColumnDefListFix,
         OutsideSearchPath, PartitionedPublicationOption, PolicyClause, PolicyCommand,
-        PublishedAction, Quantifier, ReadOnlyVolatility, RelationEvent, RoutineAttribute,
-        RowParens, SemaError, SequenceBound, SequenceIntType, SetReturningConstruct,
-        SharedObjectType, Similar, SimilarColumn, SimilarType, SystemColumnUsage,
-        TransactionBlockStatement, TransactionModeAfterQuery, TransactionParameter,
-        TransactionStatement, TransitionRelation, TriggerDefinitionProblem, TriggerFunctionKind,
-        TruncateCascade, TsvectorTriggerColumn, TyName, TypeDependentFailure, TypeDependentName,
-        TypeModifierPart, TypeUserName, UniqueKind, UnsupportedRuleKind, UserMappingState,
-        ViewColumnRename, ViewKind, ViewNotUpdatable, WindowClause, WriteStatement,
+        PublishedAction, Quantifier, ReadOnlyVolatility, RecursiveCteProblem, RelationEvent,
+        RoutineAttribute, RowParens, SemaError, SequenceBound, SequenceIntType,
+        SetReturningConstruct, SharedObjectType, Similar, SimilarColumn, SimilarType,
+        SystemColumnUsage, TransactionBlockStatement, TransactionModeAfterQuery,
+        TransactionParameter, TransactionStatement, TransitionRelation, TriggerDefinitionProblem,
+        TriggerFunctionKind, TruncateCascade, TsvectorTriggerColumn, TyName, TypeDependentFailure,
+        TypeDependentName, TypeModifierPart, TypeUserName, UniqueKind, UnsupportedRuleKind,
+        UserMappingState, ViewColumnRename, ViewKind, ViewNotUpdatable, WindowClause, WriteStatement,
     },
     semantic_index::{ColumnsVersion, IndexData, NameVersion, ObjectName, ObjectNameVersion},
 };
@@ -24050,8 +24050,32 @@ impl Lowerer {
         self.future_ctes.pop();
     }
 
+    fn check_recursive_ctes(&mut self, with_clause: &ast::WithClause) {
+        for with_table in with_clause.with_tables() {
+            let (Some(cte_name), Some(query)) = (with_table.name(), with_table.query()) else {
+                continue;
+            };
+            let text = cte_name.text();
+            if self_reference_items(&query, &text).next().is_none() {
+                continue;
+            }
+            let name = self.intern(&text);
+            let union = recursive_union(&query).is_some();
+            if !union {
+                self.push_error(
+                    query.syntax(),
+                    SemaError::RecursiveCte {
+                        name,
+                        problem: RecursiveCteProblem::Form,
+                    },
+                );
+            }
+        }
+    }
+
     fn lower_recursive_with(&mut self, with_clause: &ast::WithClause, depth: QueryDepth) {
         let start = self.index.ctes.next_idx();
+        self.check_recursive_ctes(with_clause);
         for with_table in with_clause.with_tables() {
             if let Some(id) = self.alloc_cte(&with_table, depth) {
                 self.ctes.push(id);
@@ -44049,6 +44073,46 @@ fn grouping_set_count(group_by: &ast::GroupBy) -> Option<u64> {
             .map(|group_by| grouping_set_count(&group_by))
             .try_fold(0u64, |total, count| total.checked_add(count?)),
     }
+}
+
+fn recursive_union(query: &ast::WithQuery) -> Option<ast::CompoundSelect> {
+    let select = match query {
+        ast::WithQuery::CompoundSelect(compound) => {
+            ast::SelectVariant::CompoundSelect(compound.clone())
+        }
+        ast::WithQuery::ParenSelect(paren) => ast::SelectVariant::ParenSelect(paren.clone()),
+        ast::WithQuery::Delete(_)
+        | ast::WithQuery::Insert(_)
+        | ast::WithQuery::Merge(_)
+        | ast::WithQuery::Select(_)
+        | ast::WithQuery::Table(_)
+        | ast::WithQuery::Update(_)
+        | ast::WithQuery::Values(_) => return None,
+    };
+    let ast::SelectVariant::CompoundSelect(compound) = select.unparen() else {
+        return None;
+    };
+    matches!(compound.op(), Some(ast::CompoundOp::Union(_))).then_some(compound)
+}
+
+fn is_self_reference(item: &ast::RelationFromItem, name: &str) -> bool {
+    item.relation_name_ref()
+        .and_then(|name_ref| name_ref.path_ref())
+        .is_some_and(|path| {
+            path.qualifier().is_none()
+                && path.segment().is_some_and(|segment| segment.text() == name)
+        })
+}
+
+fn self_reference_items(
+    query: &impl AstNode,
+    name: &str,
+) -> impl Iterator<Item = ast::RelationFromItem> {
+    query
+        .syntax()
+        .descendants()
+        .filter_map(ast::RelationFromItem::cast)
+        .filter(move |item| is_self_reference(item, name))
 }
 
 fn is_stored_generated(column: &ast::Column) -> bool {

@@ -436,7 +436,12 @@ select x from a;
 with recursive a as (
   select x from a
 )
-select x from a;"), @"no diagnostics");
+select x from a;"), @"
+    error: recursive query `a` must be a `union` of a non-recursive term and a recursive term
+       ╭▸ 
+    10 │   select x from a
+       ╰╴  ━━━━━━━━━━━━━━━
+    ");
 }
 
 #[test]
@@ -871,5 +876,25 @@ with w as (insert into t values (1)) select 1;
       │                                                                                ━
       │
       ╰ help: add a `returning` clause to the `with` query
+    ");
+}
+
+#[test]
+fn recursive_cte_form() {
+    assert_snapshot!(check("
+with recursive r(n) as (select 1 union all select n from r except select 1) select * from r;
+with recursive r(n) as (select n + 1 from r) select * from r;
+
+with recursive r(n) as (select 1 union all select n + 1 from r where n < 3) select * from r;
+with recursive r(n) as (select 1) select * from r;
+"), @"
+    error: recursive query `r` must be a `union` of a non-recursive term and a recursive term
+      ╭▸ 
+    2 │ with recursive r(n) as (select 1 union all select n from r except select 1) select * from r;
+      ╰╴                        ━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━
+    error: recursive query `r` must be a `union` of a non-recursive term and a recursive term
+      ╭▸ 
+    3 │ with recursive r(n) as (select n + 1 from r) select * from r;
+      ╰╴                        ━━━━━━━━━━━━━━━━━━━
     ");
 }
