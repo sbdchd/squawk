@@ -10504,6 +10504,7 @@ impl fmt::Display for PowerDomainProblem {
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub(crate) enum ConstantArgumentProblem {
     NegativeSquareRoot,
+    NonPositiveBucketCount,
     EqualBounds,
     NegativeFactorial,
     BelowOne,
@@ -10518,6 +10519,9 @@ impl fmt::Display for ConstantArgumentProblem {
         f.write_str(match self {
             ConstantArgumentProblem::NegativeSquareRoot => {
                 "square root requires a nonnegative value"
+            }
+            ConstantArgumentProblem::NonPositiveBucketCount => {
+                "bucket count must be greater than zero"
             }
             ConstantArgumentProblem::EqualBounds => "lower and upper bounds must be different",
             ConstantArgumentProblem::NegativeFactorial => {

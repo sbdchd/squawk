@@ -46337,8 +46337,18 @@ impl Lowerer {
             || self.constant_float_operand(&operand).is_none()
             || self.constant_float_operand(&lower).is_none()
             || self.constant_float_operand(&upper).is_none()
-            || self.constant_integer_operand(&count).is_none()
         {
+            return true;
+        }
+        let Some(count_value) = self.constant_integer_operand(&count) else {
+            return true;
+        };
+        if count_value <= 0 {
+            let error = SemaError::ConstantFunctionArgument {
+                function: self.index.functions[function].name,
+                problem: ConstantArgumentProblem::NonPositiveBucketCount,
+            };
+            self.push_error(count.syntax(), error);
             return true;
         }
         let numeric = self.index.functions[function]

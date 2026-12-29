@@ -3,6 +3,27 @@ use insta::assert_snapshot;
 use super::check;
 
 #[test]
+fn width_bucket_nonpositive_count() {
+    assert_snapshot!(check("
+select width_bucket(1, 1, 2, 0);
+select width_bucket(1::numeric, 1, 2, -1);
+
+select width_bucket(1, 1, 2, 1);
+select width_bucket(null::numeric, 1, 2, 0);
+select width_bucket(1, 1, 2, null::int);
+"), @"
+    error: invalid arguments to `width_bucket`: bucket count must be greater than zero
+      ╭▸ 
+    2 │ select width_bucket(1, 1, 2, 0);
+      ╰╴                             ━
+    error: invalid arguments to `width_bucket`: bucket count must be greater than zero
+      ╭▸ 
+    3 │ select width_bucket(1::numeric, 1, 2, -1);
+      ╰╴                                      ━━
+    ");
+}
+
+#[test]
 fn width_bucket_equal_bounds() {
     assert_snapshot!(check("
 select width_bucket(1, 1, 1, 1);
