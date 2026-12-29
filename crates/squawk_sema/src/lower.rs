@@ -15153,12 +15153,26 @@ impl Lowerer {
     fn lower_alter_function(&mut self, alter_function: &ast::AlterFunction) {
         let function = alter_function.function_sig().and_then(|sig| {
             let path = sig.function_name_ref()?.path_ref()?;
-            self.lower_routine_sig(
+            let function = self.lower_routine_sig(
                 &path,
                 sig.param_list(),
                 RoutineKind::Function,
                 IfMissing::Error,
-            )
+            )?;
+            if self.index.functions[function].kind == FunctionKind::Aggregate {
+                self.push_error(
+                    path.syntax(),
+                    SemaError::WrongRoutineKind {
+                        schema: None,
+                        name: self.index.functions[function].name,
+                        expected: RoutineKind::Function,
+                        found: FunctionKind::Aggregate,
+                    },
+                );
+                None
+            } else {
+                Some(function)
+            }
         });
         if let Some(action) = alter_function.action() {
             self.lower_alter_routine_action(function, action.into(), alter_function.syntax());

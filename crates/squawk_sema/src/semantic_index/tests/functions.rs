@@ -3,6 +3,29 @@ use insta::assert_snapshot;
 use super::check;
 
 #[test]
+fn alter_function_aggregate() {
+    assert_snapshot!(check("
+create aggregate ag(int) (
+  sfunc = int4pl,
+  stype = int
+);
+alter function ag(int) immutable;
+alter function ag rename to other;
+
+alter aggregate ag(int) rename to renamed;
+"), @"
+    error: `ag` is an aggregate, not a function
+      ╭▸ 
+    6 │ alter function ag(int) immutable;
+      ╰╴               ━━
+    error: `ag` is an aggregate, not a function
+      ╭▸ 
+    7 │ alter function ag rename to other;
+      ╰╴               ━━
+    ");
+}
+
+#[test]
 fn unquoted_polymorphic_body() {
     assert_snapshot!(check("
 create function f(anyelement) returns int
