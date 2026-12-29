@@ -961,3 +961,17 @@ select a from t where (a, b) = (select x, y from s limit 1);
        ╰ help: consider adding explicit type casts
     ");
 }
+
+#[test]
+fn in_list_untyped_literal_without_common_type() {
+    assert_snapshot!(check("
+select 'x' in (1, 'x'::text);
+
+select '1' in (1, 'x'::text);
+"), @"
+    error: invalid input value `x` for type `int4`
+      ╭▸ 
+    2 │ select 'x' in (1, 'x'::text);
+      ╰╴       ━━━
+    ");
+}

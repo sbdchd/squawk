@@ -34492,6 +34492,11 @@ impl Lowerer {
         }
         let name = self.intern(operator);
         for (expr, right) in list.exprs().zip(elements) {
+            if left == ArgType::UnknownLiteral
+                && let ArgType::Known(right_ty) = right
+            {
+                self.check_unknown_literal_as(lhs, right_ty);
+            }
             let resolution = match self.resolve_operator(name, Some(left), Some(right)) {
                 Ok(resolution) => resolution,
                 Err(error) => {
