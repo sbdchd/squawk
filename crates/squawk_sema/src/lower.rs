@@ -9441,6 +9441,25 @@ impl Lowerer {
         }
     }
 
+    fn peek_type(&mut self, ty: &ast::Type) -> Option<TypeId> {
+        let ast::Type::PathType(path_type) = ty else {
+            return None;
+        };
+        let path = path_type.path_ref()?;
+        if path.qualifier().is_some() {
+            return None;
+        }
+        let name = match path_type.keyword_type_name() {
+            Some(name) => self.intern(name),
+            None => self.intern(&path.segment()?.text()),
+        };
+        if let Resolution::Type(id) = self.find_type(None, name) {
+            Some(id)
+        } else {
+            None
+        }
+    }
+
     fn lower_create_operator_class(&mut self, create_class: &ast::CreateOperatorClass) {
         let ty = create_class
             .ty()
@@ -37296,14 +37315,29 @@ impl Lowerer {
         self.add_ref_at(name, ReferenceKind::Operator, range, resolution);
     }
 
+    fn constant_integer_operand(&mut self, expr: &ast::Expr) -> Option<i64> {
+        let expr = expr.unparen();
+        if let ast::Expr::CastExpr(cast) = &expr {
+            let ty = self.peek_type(&cast.ty()?)?;
+            if self.builtin_type_name(ty) == Some("int8") {
+                return self.constant_integer_operand(&cast.expr()?);
+            }
+            return None;
+        }
+        constant_integer(&expr)
+    }
+
     fn check_constant_binary(&mut self, bin: &ast::BinExpr, function: FunctionId) {
-        if self.builtin_function_name(function) != Some("int4div") {
+        if !matches!(
+            self.builtin_function_name(function),
+            Some("int4div" | "int8div" | "int84div" | "int48div")
+        ) {
             return;
         }
         if let Some(lhs) = bin.lhs()
-            && constant_integer(&lhs).is_some()
+            && self.constant_integer_operand(&lhs).is_some()
             && let Some(rhs) = bin.rhs()
-            && constant_integer(&rhs) == Some(0)
+            && self.constant_integer_operand(&rhs) == Some(0)
         {
             self.push_error(bin.syntax(), SemaError::DivisionByZero);
         }
