@@ -743,3 +743,20 @@ create publication p3 for table t, t;
       ╰╴                                                 ━━━━━━━━━━━━━━━
     ");
 }
+
+#[test]
+fn publication_column_list_with_schema() {
+    assert_snapshot!(check("
+create schema s;
+create table s.t (a int primary key);
+
+create publication p for tables in schema s, table s.t (a);
+
+create publication q for table s.t (a);
+"), @"
+    error: column lists cannot be used in publications with `tables in schema`
+      ╭▸ 
+    5 │ create publication p for tables in schema s, table s.t (a);
+      ╰╴                                                       ━━━
+    ");
+}

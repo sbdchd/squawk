@@ -1686,6 +1686,7 @@ pub(crate) enum SemaError {
         table: Name,
         clause: PublicationTableClause,
     },
+    PublicationColumnListWithSchema,
     UnknownOption {
         name: Name,
     },
@@ -3647,6 +3648,7 @@ impl SemaError {
             SemaError::ReservedSchemaName { .. } => DiagnosticKind::InvalidSchemaDefinition,
             SemaError::VirtualGeneratedConstraint { .. } => DiagnosticKind::FeatureNotSupported,
             SemaError::RepeatedPublicationTable { .. } => DiagnosticKind::InvalidArgument,
+            SemaError::PublicationColumnListWithSchema => DiagnosticKind::InvalidArgument,
             SemaError::UnknownOption { .. } => DiagnosticKind::InvalidArgument,
             SemaError::ConflictingNullability { .. } => DiagnosticKind::ConflictingNullability,
         }
@@ -7857,6 +7859,9 @@ impl fmt::Display for ErrorMessage<'_> {
                 "conflicting or redundant {clause} for table `{}`",
                 n(table)
             ),
+            SemaError::PublicationColumnListWithSchema => {
+                f.write_str("column lists cannot be used in publications with `tables in schema`")
+            }
             SemaError::UnknownOption { name } => write!(f, "unknown option `{}`", n(name)),
             SemaError::ConflictingNullability { column, table } => write!(
                 f,

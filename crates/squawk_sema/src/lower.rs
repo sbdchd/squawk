@@ -10905,7 +10905,16 @@ impl Lowerer {
     ) -> SmallVec<[PublicationMember; 2]> {
         let mut members = smallvec![];
         let mut in_schema = false;
+        let mut has_schema = false;
+        let mut column_lists: SmallVec<[ast::ColumnRefList; 2]> = smallvec![];
         for object in objects {
+            match &object {
+                ast::PublicationObject::PublicationObjectTable(table_object) => {
+                    column_lists.extend(table_object.column_ref_list());
+                }
+                ast::PublicationObject::PublicationObjectTablesInSchema(_)
+                | ast::PublicationObject::PublicationObjectCurrentSchema(_) => has_schema = true,
+            }
             if let ast::PublicationObject::PublicationObjectTable(table_object) = &object
                 && in_schema
                 && table_object.table_token().is_none()
@@ -10955,6 +10964,11 @@ impl Lowerer {
                     }
                 }
                 members.push(member);
+            }
+        }
+        if has_schema {
+            for list in column_lists {
+                self.push_error(list.syntax(), SemaError::PublicationColumnListWithSchema);
             }
         }
         members
