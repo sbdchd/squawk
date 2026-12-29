@@ -540,3 +540,22 @@ select * from json_table('{}'::jsonb, e'$' columns (a int));
       ╰╴                                      ━━━━━━━━━━━━━
     ");
 }
+
+#[test]
+fn duplicate_json_table_names() {
+    assert_snapshot!(check("
+select * from json_table('{}'::jsonb, '$' columns (a int, a int));
+select * from json_table('{}'::jsonb, '$' as p columns (nested '$' as p columns (b int)));
+
+select * from json_table('{}'::jsonb, '$' as p columns (a int, nested '$' as q columns (b int)));
+"), @"
+    error: duplicate `json_table` column or path name `a`
+      ╭▸ 
+    2 │ select * from json_table('{}'::jsonb, '$' columns (a int, a int));
+      ╰╴                                                          ━
+    error: duplicate `json_table` column or path name `p`
+      ╭▸ 
+    3 │ select * from json_table('{}'::jsonb, '$' as p columns (nested '$' as p columns (b int)));
+      ╰╴                                                                      ━
+    ");
+}

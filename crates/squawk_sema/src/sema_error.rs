@@ -1632,6 +1632,9 @@ pub(crate) enum SemaError {
     TypedTableColumnClause {
         identity: bool,
     },
+    DuplicateJsonTableName {
+        name: Name,
+    },
     UnknownOption {
         name: Name,
     },
@@ -3568,6 +3571,7 @@ impl SemaError {
             SemaError::OnCommitPermanent => DiagnosticKind::InvalidTableDefinition,
             SemaError::PartitionedDefaultTablespace => DiagnosticKind::FeatureNotSupported,
             SemaError::TypedTableColumnClause { .. } => DiagnosticKind::FeatureNotSupported,
+            SemaError::DuplicateJsonTableName { .. } => DiagnosticKind::DuplicateColumn,
             SemaError::UnknownOption { .. } => DiagnosticKind::InvalidArgument,
             SemaError::ConflictingNullability { .. } => DiagnosticKind::ConflictingNullability,
         }
@@ -7681,6 +7685,11 @@ impl fmt::Display for ErrorMessage<'_> {
                     f.write_str("generated columns are not supported on typed tables")
                 }
             }
+            SemaError::DuplicateJsonTableName { name } => write!(
+                f,
+                "duplicate `json_table` column or path name `{}`",
+                n(name)
+            ),
             SemaError::UnknownOption { name } => write!(f, "unknown option `{}`", n(name)),
             SemaError::ConflictingNullability { column, table } => write!(
                 f,

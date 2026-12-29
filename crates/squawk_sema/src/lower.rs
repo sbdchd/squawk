@@ -24849,6 +24849,7 @@ impl Lowerer {
                             json_table.path_expr(),
                         );
                         this.lower_json_passing(json_table.json_passing_clause());
+                        this.check_json_table_names(&json_table);
                         let paths_mark = this.json_paths.len();
                         if let Some(clause) = json_table.json_path_name_clause() {
                             this.lower_json_path_name_clause(&clause);
@@ -25272,6 +25273,77 @@ impl Lowerer {
     fn visible_sources(&self, scope: &QueryScope) -> impl Iterator<Item = SourceId> + Clone + '_ {
         let query = &self.index.queries[scope.query];
         self.index.scopes[scope.scope].visible_sources(query)
+    }
+
+    fn check_json_table_names(&mut self, json_table: &ast::JsonTable) {
+        let mut seen: SmallVec<[Name; 8]> = smallvec![];
+        if let Some(path_name) = json_table
+            .json_path_name_clause()
+            .and_then(|clause| clause.json_path_name())
+        {
+            seen.push(self.intern(&path_name.text()));
+        }
+        if let Some(list) = json_table.json_table_column_list() {
+            self.check_json_table_column_names(&list, &mut seen);
+        }
+    }
+
+    fn check_json_table_column_names(
+        &mut self,
+        list: &ast::JsonTableColumnList,
+        seen: &mut SmallVec<[Name; 8]>,
+    ) {
+        for column in list.json_table_columns() {
+            let (node, text) = match &column {
+                ast::JsonTableColumn::JsonTableExistsColumn(it) => {
+                    let Some(name) = it.column_name() else {
+                        continue;
+                    };
+                    let text = self.intern(&name.text());
+                    (name.syntax().clone(), text)
+                }
+                ast::JsonTableColumn::JsonTableOrdinalityColumn(it) => {
+                    let Some(name) = it.column_name() else {
+                        continue;
+                    };
+                    let text = self.intern(&name.text());
+                    (name.syntax().clone(), text)
+                }
+                ast::JsonTableColumn::JsonTableValueColumn(it) => {
+                    let Some(name) = it.column_name() else {
+                        continue;
+                    };
+                    let text = self.intern(&name.text());
+                    (name.syntax().clone(), text)
+                }
+                ast::JsonTableColumn::JsonTableNestedColumn(nested) => {
+                    if let Some(path_name) = nested
+                        .json_path_name_clause()
+                        .and_then(|clause| clause.json_path_name())
+                    {
+                        let name = self.intern(&path_name.text());
+                        if seen.contains(&name) {
+                            self.push_error(
+                                path_name.syntax(),
+                                SemaError::DuplicateJsonTableName { name },
+                            );
+                        } else {
+                            seen.push(name);
+                        }
+                    }
+                    if let Some(list) = nested.json_table_column_list() {
+                        self.check_json_table_column_names(&list, seen);
+                    }
+                    continue;
+                }
+            };
+            let name = text;
+            if seen.contains(&name) {
+                self.push_error(&node, SemaError::DuplicateJsonTableName { name });
+            } else {
+                seen.push(name);
+            }
+        }
     }
 
     fn json_table_columns(&mut self, list: &ast::JsonTableColumnList, columns: &mut Vec<Column>) {
