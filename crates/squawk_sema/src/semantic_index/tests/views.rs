@@ -3,6 +3,40 @@ use insta::assert_snapshot;
 use super::check;
 
 #[test]
+fn view_base_column_updated_twice() {
+    assert_snapshot!(check("
+create table t (a int);
+create view v as
+  select a, a as b from t;
+update v set a = 1, b = 2;
+merge into v
+using (select 1 x) s on true
+when matched then
+  update set a = 1, b = 2;
+insert into v (a, b) values (1, 2);
+"), @"
+    error: base column `a` assigned more than once
+      ╭▸ 
+    5 │ update v set a = 1, b = 2;
+      │                     ━
+      │
+      ╰ note: view columns `a` and `b` both refer to it
+    error: base column `a` assigned more than once
+      ╭▸ 
+    9 │   update set a = 1, b = 2;
+      │                     ━
+      │
+      ╰ note: view columns `a` and `b` both refer to it
+    error: base column `a` assigned more than once
+       ╭▸ 
+    10 │ insert into v (a, b) values (1, 2);
+       │               ━━━━━━
+       │
+       ╰ note: view columns `a` and `b` both refer to it
+    ");
+}
+
+#[test]
 fn identity_column_write_through_view() {
     assert_snapshot!(check("
 create table t (

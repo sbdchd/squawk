@@ -25618,6 +25618,46 @@ impl Lowerer {
         self.push_error(node.unwrap_or(&value), error);
     }
 
+    fn check_view_base_set_targets(&mut self, table: TableId, set_clause: &ast::SetClause) {
+        let mut seen: SmallVec<[ViewBaseAssignment; 4]> = SmallVec::new();
+        for target in set_clause
+            .set_column_list()
+            .into_iter()
+            .flat_map(|list| list.set_columns())
+            .flat_map(|column| {
+                let (single, multiple) = match column {
+                    ast::SetColumn::SetSingleColumn(single) => (single.column_target(), None),
+                    ast::SetColumn::SetMultipleColumns(multiple) => {
+                        (None, multiple.column_target_list())
+                    }
+                };
+                single
+                    .into_iter()
+                    .chain(multiple.into_iter().flat_map(|list| list.column_targets()))
+            })
+        {
+            let Some(name) = target.name() else {
+                continue;
+            };
+            let view = self.intern(&name.text());
+            let Some((_, base)) = self.writable_base_column(table, view, RuleEvent::Update) else {
+                continue;
+            };
+            if let Some(first) = seen.iter().find(|assignment| assignment.base == base) {
+                if first.view != view {
+                    let error = SemaError::ViewBaseColumnAssignedTwice {
+                        column: base,
+                        first: first.view,
+                        second: view,
+                    };
+                    self.push_error(target.syntax(), error);
+                }
+                return;
+            }
+            seen.push(ViewBaseAssignment { base, view });
+        }
+    }
+
     fn writable_base_column(
         &self,
         mut table: TableId,
@@ -25897,6 +25937,11 @@ impl Lowerer {
                     | TableKind::Sequence
                     | TableKind::PropertyGraph => false,
                 });
+        if let Some(table) = table
+            && self.index.tables[table].kind == TableKind::View
+        {
+            self.check_view_base_set_targets(table, set_clause);
+        }
         let mut seen = smallvec![];
         let mut assignments: SmallVec<[SetAssignment; 4]> = smallvec![];
         for set_column in set_clause
