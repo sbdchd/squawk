@@ -42379,6 +42379,9 @@ impl Lowerer {
             let (Some(expr), Some(param)) = (expr, param) else {
                 continue;
             };
+            if self.check_anon_record_literal(&expr, param) {
+                continue;
+            }
             if let Some(literal) = unknown_literal(&expr) {
                 self.check_unknown_literal(param, TypeModifier::Unspecified, &literal);
             } else if let ast::Expr::TupleExpr(tuple) = expr.unparen()

@@ -3,6 +3,41 @@ use insta::assert_snapshot;
 use super::check;
 
 #[test]
+fn untyped_literal_record_argument() {
+    assert_snapshot!(check("
+select row_to_json('(1)');
+select row_to_json(('(1)'));
+select record_eq('(1)', row(1));
+
+select row_to_json(null), row_to_json(row(1));
+
+create type c as (
+  a int
+);
+select row_to_json('(1)'::c);
+"), @"
+    error: cannot use an untyped literal as an anonymous `record`
+      ╭▸ 
+    2 │ select row_to_json('(1)');
+      │                    ━━━━━
+      │
+      ╰ help: cast the literal to the composite type
+    error: cannot use an untyped literal as an anonymous `record`
+      ╭▸ 
+    3 │ select row_to_json(('(1)'));
+      │                     ━━━━━
+      │
+      ╰ help: cast the literal to the composite type
+    error: cannot use an untyped literal as an anonymous `record`
+      ╭▸ 
+    4 │ select record_eq('(1)', row(1));
+      │                  ━━━━━
+      │
+      ╰ help: cast the literal to the composite type
+    ");
+}
+
+#[test]
 fn comment_on_column_composite_type_attribute_missing() {
     assert_snapshot!(check("
 create type address as (city text, zip text);

@@ -1101,6 +1101,7 @@ impl<'a> TypeSystem<'a> {
                 continue;
             };
             *param = match pseudo {
+                Pseudo::Record => *param,
                 _ if solution.uncertain => None,
                 Pseudo::AnyElement | Pseudo::AnyNonArray | Pseudo::AnyEnum => solution.element,
                 Pseudo::AnyCompatible | Pseudo::AnyCompatibleNonArray => solution.compatible,
@@ -1114,7 +1115,7 @@ impl<'a> TypeSystem<'a> {
                 }
                 Pseudo::AnyCompatibleRange => solution.compatible_range,
                 Pseudo::AnyCompatibleMultirange => solution.compatible_multirange,
-                Pseudo::Any | Pseudo::Record => None,
+                Pseudo::Any => None,
             };
         }
         Some(bound.params)
