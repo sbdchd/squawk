@@ -1664,6 +1664,9 @@ pub(crate) enum SemaError {
     RoleGrantToPublic,
     GrantOptionToPublic,
     RoleGrantColumns,
+    InvalidConnectionLimit {
+        value: i64,
+    },
     UnknownOption {
         name: Name,
     },
@@ -3616,6 +3619,7 @@ impl SemaError {
             SemaError::RoleGrantToPublic => DiagnosticKind::UnresolvedRole,
             SemaError::GrantOptionToPublic => DiagnosticKind::InvalidArgument,
             SemaError::RoleGrantColumns => DiagnosticKind::InvalidArgument,
+            SemaError::InvalidConnectionLimit { .. } => DiagnosticKind::ValueOutOfRange,
             SemaError::UnknownOption { .. } => DiagnosticKind::InvalidArgument,
             SemaError::ConflictingNullability { .. } => DiagnosticKind::ConflictingNullability,
         }
@@ -4150,6 +4154,7 @@ impl SemaError {
 
     pub(crate) fn help(&self, errors: &Errors) -> Option<&'static str> {
         match *self {
+            SemaError::InvalidConnectionLimit { .. } => Some("use -1 for no limit"),
             SemaError::ReservedRoleName { .. } => {
                 Some("role names starting with `pg_` are reserved for system roles")
             }
@@ -7788,6 +7793,9 @@ impl fmt::Display for ErrorMessage<'_> {
             }
             SemaError::RoleGrantColumns => {
                 f.write_str("column names cannot be used when granting or revoking roles")
+            }
+            SemaError::InvalidConnectionLimit { value } => {
+                write!(f, "invalid connection limit `{value}`")
             }
             SemaError::UnknownOption { name } => write!(f, "unknown option `{}`", n(name)),
             SemaError::ConflictingNullability { column, table } => write!(

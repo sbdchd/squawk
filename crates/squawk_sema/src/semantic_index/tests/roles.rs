@@ -720,3 +720,20 @@ grant r to current_user;
       ╰╴        ━━━
     ");
 }
+
+#[test]
+fn invalid_connection_limit() {
+    assert_snapshot!(check("
+create role r1 connection limit -5;
+
+create role r2 connection limit -1;
+create role r3 connection limit 10;
+"), @"
+    error: invalid connection limit `-5`
+      ╭▸ 
+    2 │ create role r1 connection limit -5;
+      │                                 ━━
+      │
+      ╰ help: use -1 for no limit
+    ");
+}

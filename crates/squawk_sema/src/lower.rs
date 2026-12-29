@@ -7097,6 +7097,14 @@ impl Lowerer {
                     seen.push(key);
                 }
             }
+            if let ast::RoleOption::RoleOptionConnectionLimit(limit) = &option
+                && let Some(expr) = limit.expr()
+                && let Some(value) = constant_i128(&expr)
+                && value < -1
+                && let Ok(value) = i64::try_from(value)
+            {
+                self.push_error(expr.syntax(), SemaError::InvalidConnectionLimit { value });
+            }
             let list = match option {
                 ast::RoleOption::RoleOptionAdmin(admin) => admin.role_ref_list(),
                 ast::RoleOption::RoleOptionInGroup(in_group) => in_group.role_ref_list(),
