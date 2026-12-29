@@ -3,6 +3,40 @@ use insta::assert_snapshot;
 use super::check;
 
 #[test]
+fn index_on_virtual_column() {
+    assert_snapshot!(check("
+create table t (
+  a int,
+  b int generated always as (a * 2) virtual,
+  c int generated always as (a * 2) stored
+);
+create index on t (b);
+create index on t ((b + 1));
+create index on t (a) where b > 0;
+create index on t (c);
+"), @"
+    error: cannot index virtual generated column `b`
+      ╭▸ 
+    7 │ create index on t (b);
+      │                    ━
+      │
+      ╰ help: make the column `stored`, or index its generation expression
+    error: cannot index virtual generated column `b`
+      ╭▸ 
+    8 │ create index on t ((b + 1));
+      │                     ━
+      │
+      ╰ help: make the column `stored`, or index its generation expression
+    error: cannot index virtual generated column `b`
+      ╭▸ 
+    9 │ create index on t (a) where b > 0;
+      │                             ━
+      │
+      ╰ help: make the column `stored`, or index its generation expression
+    ");
+}
+
+#[test]
 fn mutable_index_predicate() {
     assert_snapshot!(check("
 create table t (a int);

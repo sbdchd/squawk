@@ -1810,6 +1810,9 @@ pub(crate) enum SemaError {
     SequenceType,
     SequenceNameOption,
     NullRangeBound,
+    IndexOnVirtualColumn {
+        column: Name,
+    },
     ColumnCommentRelationKind {
         table: Name,
         kind: TableKind,
@@ -4352,6 +4355,7 @@ impl SemaError {
             SemaError::SequenceType => DiagnosticKind::TypeMismatch,
             SemaError::SequenceNameOption => DiagnosticKind::InvalidArgument,
             SemaError::NullRangeBound => DiagnosticKind::InvalidArgument,
+            SemaError::IndexOnVirtualColumn { .. } => DiagnosticKind::FeatureNotSupported,
             SemaError::ColumnCommentRelationKind { .. } => DiagnosticKind::WrongRelationKind,
             SemaError::ExtensionMembership { .. } => DiagnosticKind::InvalidArgument,
             SemaError::CopyGeneratedColumn { .. } => DiagnosticKind::GeneratedColumnWrite,
@@ -5123,6 +5127,9 @@ impl SemaError {
             }
             SemaError::NullRangeBound => {
                 Some("use `minvalue` or `maxvalue` for an unbounded range")
+            }
+            SemaError::IndexOnVirtualColumn { .. } => {
+                Some("make the column `stored`, or index its generation expression")
             }
             SemaError::CopyGeneratedColumn { .. } => Some("remove the column from the column list"),
             SemaError::RefreshConcurrentlyUnpopulated { .. } => {
@@ -9048,6 +9055,11 @@ impl fmt::Display for ErrorMessage<'_> {
                 f.write_str("`sequence name` is only allowed in identity column options")
             }
             SemaError::NullRangeBound => f.write_str("cannot specify `null` in a range bound"),
+            SemaError::IndexOnVirtualColumn { column } => write!(
+                f,
+                "cannot index virtual generated column `{}`",
+                n(column)
+            ),
             SemaError::ColumnCommentRelationKind { table, kind } => write!(
                 f,
                 "cannot comment on a column of {} `{}`",

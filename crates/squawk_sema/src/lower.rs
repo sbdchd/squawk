@@ -31964,6 +31964,23 @@ impl Lowerer {
         if let Some(range) = system_column {
             self.push_error_at(range, SemaError::IndexOnSystemColumn);
         }
+        if let Some(table) = table {
+            let virtual_column = self
+                .index
+                .references
+                .range_from(refs)
+                .into_iter()
+                .map(|id| &self.index.references[id])
+                .find(|reference| {
+                    matches!(reference.resolution, Resolution::Column { .. })
+                        && self.generated_column_kind(table, reference.name)
+                            == Some(GeneratedKind::Virtual)
+                })
+                .map(|reference| (reference.name, reference.range));
+            if let Some((column, range)) = virtual_column {
+                self.push_error_at(range, SemaError::IndexOnVirtualColumn { column });
+            }
+        }
         let columns = self.alloc_referenced_columns(refs);
 
         if let Some(table) = table
