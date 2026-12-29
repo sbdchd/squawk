@@ -1104,6 +1104,10 @@ pub(crate) enum SemaError {
     NotTypedTable {
         table: Name,
     },
+    DefaultCannotBeCast {
+        column: Name,
+        ty: TyName,
+    },
     TypedTableColumnChange {
         table: Name,
         change: TypedTableChange,
@@ -3604,6 +3608,7 @@ impl SemaError {
             SemaError::TypedTableAlter { .. } => DiagnosticKind::TypedTableAlter,
             SemaError::NotTypedTable { .. } => DiagnosticKind::WrongRelationKind,
             SemaError::TypedTableColumnChange { .. } => DiagnosticKind::WrongRelationKind,
+            SemaError::DefaultCannotBeCast { .. } => DiagnosticKind::TypeMismatch,
             SemaError::OfTypeMissingColumn { .. }
             | SemaError::OfTypeExtraColumn { .. }
             | SemaError::OfTypeColumnName { .. }
@@ -4411,6 +4416,9 @@ impl SemaError {
             SemaError::PartitionedDefaultTablespace => Some("remove the `tablespace` clause"),
             SemaError::TemporaryRelationSchema => Some("remove the schema qualifier"),
             SemaError::NoClusteredIndex { .. } => Some("specify an index with `using`"),
+            SemaError::DefaultCannotBeCast { .. } => {
+                Some("drop the default first with `alter column ... drop default`")
+            }
             SemaError::TypedTableColumnChange { .. } => {
                 Some("typed tables take their columns from their type; alter the type instead")
             }
@@ -7388,6 +7396,12 @@ impl fmt::Display for ErrorMessage<'_> {
                 };
                 write!(f, "`{}` is not {article} {expected}", n(name))
             }
+            SemaError::DefaultCannotBeCast { column, ty } => write!(
+                f,
+                "default of column `{}` cannot be cast automatically to `{}`",
+                n(column),
+                self.ty(ty)
+            ),
             SemaError::TypedTableColumnChange { table, change } => {
                 write!(f, "cannot {} typed table `{}`", change.text(), n(table))
             }

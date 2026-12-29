@@ -19070,6 +19070,65 @@ impl Lowerer {
         None
     }
 
+    fn default_column_type(
+        &mut self,
+        table: Option<TableId>,
+        alter_column: &ast::AlterColumn,
+    ) -> Option<DefaultColumnType> {
+        let table = table?;
+        let column = self.intern(&alter_column.column_name_ref()?.text());
+        let expr = self.column_exprs.get(ColumnKey { table, column })?;
+        if expr.kind != ColumnExprKind::Default {
+            return None;
+        }
+        let ty = self.index.columns[self.find_table_column(table, column)?].ty?;
+        Some(DefaultColumnType { table, column, ty })
+    }
+
+    fn drops_default(
+        &mut self,
+        mut actions: impl Iterator<Item = ast::AlterTableAction>,
+        column: Name,
+    ) -> bool {
+        actions.any(|action| {
+            let ast::AlterTableAction::AlterColumn(alter_column) = action else {
+                return false;
+            };
+            matches!(
+                alter_column.option(),
+                Some(ast::AlterColumnOption::DropDefault(_))
+            ) && alter_column
+                .column_name_ref()
+                .is_some_and(|column_ref| self.intern(&column_ref.text()) == column)
+        })
+    }
+
+    fn check_default_cast(&mut self, previous: DefaultColumnType, alter_column: &ast::AlterColumn) {
+        let DefaultColumnType { table, column, ty } = previous;
+        let Some(id) = self.find_table_column(table, column) else {
+            return;
+        };
+        let Some(target) = self.index.columns[id].ty else {
+            return;
+        };
+        if target == ty
+            || self.types().coercion(ty, target, CastContext::Assignment) != Coercion::No
+        {
+            return;
+        }
+        let Some(ast::AlterColumnOption::SetType(set_type)) = alter_column.option() else {
+            return;
+        };
+        let Some(ty_node) = set_type.ty() else {
+            return;
+        };
+        let error = SemaError::DefaultCannotBeCast {
+            column,
+            ty: self.index.ty_name(target),
+        };
+        self.push_error(ty_node.syntax(), error);
+    }
+
     fn report_typed_table_change(
         &mut self,
         table: Option<TableId>,
@@ -27998,7 +28057,13 @@ impl Lowerer {
                     }
                     retyped.push(column);
                 }
+                let previous = self.default_column_type(table, &alter_column);
                 self.lower_alter_column(table, recurse, original, &alter_column, node);
+                if let Some(previous) = previous
+                    && !self.drops_default(actions.clone(), previous.column)
+                {
+                    self.check_default_cast(previous, &alter_column);
+                }
             }
         }
 
@@ -45598,6 +45663,13 @@ struct BaseTypeOptions {
     delimiter: char,
     storage: TypeStorage,
     typmod_in: TypmodIn,
+}
+
+#[derive(Clone, Copy)]
+struct DefaultColumnType {
+    table: TableId,
+    column: Name,
+    ty: Ty,
 }
 
 fn toasted_storage(mode: &ast::StorageMode) -> Option<ToastedStorage> {

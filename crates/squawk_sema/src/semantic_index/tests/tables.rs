@@ -2878,3 +2878,25 @@ alter table t alter column a set not null;
       ╰ help: typed tables take their columns from their type; alter the type instead
     ");
 }
+
+#[test]
+fn alter_column_type_default_cannot_be_cast() {
+    assert_snapshot!(check("
+create table t (a text default 'x');
+alter table t alter column a type int using a::int;
+
+create table u (a text default 'x');
+alter table u alter column a drop default, alter column a type int using a::int;
+
+create table v (a int default 1);
+alter table v alter column a type bigint;
+alter table v alter column a type text;
+"), @"
+    error: default of column `a` cannot be cast automatically to `int4`
+      ╭▸ 
+    3 │ alter table t alter column a type int using a::int;
+      │                                   ━━━
+      │
+      ╰ help: drop the default first with `alter column ... drop default`
+    ");
+}
