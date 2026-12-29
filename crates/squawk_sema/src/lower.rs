@@ -22172,12 +22172,9 @@ impl Lowerer {
         let Some(op) = compound.op() else {
             return false;
         };
-        let all_or_distinct = match &op {
-            ast::CompoundOp::Union(union) => union.all_or_distinct(),
-            ast::CompoundOp::Intersect(intersect) => intersect.all_or_distinct(),
-            ast::CompoundOp::Except(except) => except.all_or_distinct(),
-        };
-        if let Some(ast::AllOrDistinct::All(_)) = all_or_distinct {
+        if let ast::CompoundOp::Union(union) = &op
+            && let Some(ast::AllOrDistinct::All(_)) = union.all_or_distinct()
+        {
             return false;
         }
         let clause = OpClause::SetOp(op.clone().into());

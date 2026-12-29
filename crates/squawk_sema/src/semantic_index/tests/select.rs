@@ -2191,3 +2191,33 @@ select * from t tablesample system (10);
       ╰╴                                     ━━━━━━━━━━━━━━━━━━━━━━━
     ");
 }
+
+#[test]
+fn except_intersect_all_without_equality() {
+    assert_snapshot!(check("
+select null::point except all select null::point;
+select null::json except all select null::json;
+select null::point intersect all select null::point;
+
+select null::point union all select null::point;
+"), @"
+    error: cannot use `except` with type `point`
+      ╭▸ 
+    2 │ select null::point except all select null::point;
+      │                    ━━━━━━━━━━
+      │
+      ╰ note: type `point` has no equality operator
+    error: cannot use `except` with type `json`
+      ╭▸ 
+    3 │ select null::json except all select null::json;
+      │                   ━━━━━━━━━━
+      │
+      ╰ note: type `json` has no equality operator
+    error: cannot use `intersect` with type `point`
+      ╭▸ 
+    4 │ select null::point intersect all select null::point;
+      │                    ━━━━━━━━━━━━━
+      │
+      ╰ note: type `point` has no equality operator
+    ");
+}
