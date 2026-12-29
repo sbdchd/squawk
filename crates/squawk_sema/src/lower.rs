@@ -34398,7 +34398,23 @@ impl Lowerer {
                     if path.qualifier().is_none() {
                         self.push_error(path.syntax(), SemaError::UnqualifiedColumnName);
                     } else {
-                        self.lower_qualified_column_ref(&path, TableLookup::Any, IfMissing::Error);
+                        let QualifiedColumn { table, .. } = self.lower_qualified_column_ref(
+                            &path,
+                            TableLookup::Any,
+                            IfMissing::Error,
+                        );
+                        if let Some(table) = table
+                            && matches!(
+                                self.index.tables[table].kind,
+                                TableKind::Sequence | TableKind::PropertyGraph
+                            )
+                        {
+                            let error = SemaError::ColumnCommentRelationKind {
+                                table: self.index.tables[table].name,
+                                kind: self.index.tables[table].kind,
+                            };
+                            self.push_error(path.syntax(), error);
+                        }
                     }
                 }
                 None

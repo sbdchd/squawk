@@ -3,6 +3,21 @@ use insta::assert_snapshot;
 use super::check;
 
 #[test]
+fn comment_on_sequence_column() {
+    assert_snapshot!(check("
+create sequence s;
+comment on column s.last_value is 'x';
+create table t (a int);
+comment on column t.a is 'x';
+"), @"
+    error: cannot comment on a column of sequence `s`
+      ╭▸ 
+    3 │ comment on column s.last_value is 'x';
+      ╰╴                  ━━━━━━━━━━━━
+    ");
+}
+
+#[test]
 fn comment_on_missing_cast() {
     assert_snapshot!(check("
 comment on cast (int as point) is 'x';

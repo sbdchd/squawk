@@ -1810,6 +1810,10 @@ pub(crate) enum SemaError {
     SequenceType,
     SequenceNameOption,
     NullRangeBound,
+    ColumnCommentRelationKind {
+        table: Name,
+        kind: TableKind,
+    },
     ExtensionMembership {
         member: Name,
         extension: Name,
@@ -4348,6 +4352,7 @@ impl SemaError {
             SemaError::SequenceType => DiagnosticKind::TypeMismatch,
             SemaError::SequenceNameOption => DiagnosticKind::InvalidArgument,
             SemaError::NullRangeBound => DiagnosticKind::InvalidArgument,
+            SemaError::ColumnCommentRelationKind { .. } => DiagnosticKind::WrongRelationKind,
             SemaError::ExtensionMembership { .. } => DiagnosticKind::InvalidArgument,
             SemaError::CopyGeneratedColumn { .. } => DiagnosticKind::GeneratedColumnWrite,
             SemaError::RefreshConcurrentlyWithNoData
@@ -9043,6 +9048,12 @@ impl fmt::Display for ErrorMessage<'_> {
                 f.write_str("`sequence name` is only allowed in identity column options")
             }
             SemaError::NullRangeBound => f.write_str("cannot specify `null` in a range bound"),
+            SemaError::ColumnCommentRelationKind { table, kind } => write!(
+                f,
+                "cannot comment on a column of {} `{}`",
+                kind.label(),
+                n(table)
+            ),
             SemaError::ExtensionMembership {
                 member,
                 extension,
