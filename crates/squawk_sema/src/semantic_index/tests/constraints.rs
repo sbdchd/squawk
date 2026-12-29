@@ -255,6 +255,12 @@ create table t (
       │                       ━
       │
       ╰ help: specify an operator class
+    error: exclusion operator `===` is not commutative
+      ╭▸ 
+    8 │   exclude (a with operator(s.===)),
+      │                            ━━━━━
+      │
+      ╰ help: exclusion constraints require commutative operators
     error: cannot find operator `===`
       ╭▸ 
     9 │   exclude (a with operator(public.===)),
@@ -1941,5 +1947,58 @@ alter table t validate constraint c;
       ╭▸ 
     3 │ alter table t validate constraint c;
       ╰╴                                  ━
+    ");
+}
+
+#[test]
+fn exclusion_operator_not_commutative() {
+    assert_snapshot!(check("
+create table t (a int, exclude using btree (a with <));
+
+create table u (a int, exclude using btree (a with =));
+create table v (r int4range, exclude using gist (r with &&));
+"), @"
+    error: exclusion operator `<` is not commutative
+      ╭▸ 
+    2 │ create table t (a int, exclude using btree (a with <));
+      │                                                    ━
+      │
+      ╰ help: exclusion constraints require commutative operators
+    ");
+}
+
+#[test]
+fn exclusion_operator_commutator_in_other_schema() {
+    assert_snapshot!(check("
+create schema other;
+create function e(int, int) returns bool
+  language sql
+  as 'select true';
+
+create operator === (
+  function = e,
+  leftarg = int,
+  rightarg = int,
+  commutator = operator(public.===)
+);
+create operator ==== (
+  function = e,
+  leftarg = int,
+  rightarg = int,
+  commutator = operator(other.====)
+);
+
+create table t (
+  a int,
+  exclude (a with ===),
+  exclude (a with ====)
+);
+"), @"
+    error: exclusion operator `====` is not commutative
+       ╭▸ 
+    23 │   exclude (a with ====)
+       │                   ━━━━
+       │
+       ╰ help: exclusion constraints require commutative operators
     ");
 }

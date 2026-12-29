@@ -13875,6 +13875,7 @@ impl Lowerer {
             right,
             function: None,
             negator: None,
+            commutative: false,
             ptr: self.ast_ptr(create_operator),
             name_range: InIrFile::new(self.file_id, range),
         });
@@ -13882,7 +13883,11 @@ impl Lowerer {
         self.add_item_range(InIrFile::new(self.file_id, range), Item::Operator(id));
         self.resolve_pending_operator_refs(id);
         if let Some(attributes) = create_operator.attribute_list() {
-            let attributes = self.lower_operator_attributes(&attributes, left, right);
+            let own = OperatorName {
+                schema,
+                name: &text,
+            };
+            let attributes = self.lower_operator_attributes(&attributes, own, left, right);
             self.index.operators.set_attributes(id, attributes);
         }
         self.depend_on_refs(
@@ -13902,8 +13907,19 @@ impl Lowerer {
             .and_then(|op| self.lower_operator_ref(&op, left, right, IfMissing::Error));
         match alter_operator.action() {
             Some(ast::AlterOperatorAction::SetOptions(set_options)) => {
-                if let Some(attributes) = set_options.attribute_list() {
-                    self.lower_operator_attributes(&attributes, left, right);
+                if let Some(attributes) = set_options.attribute_list()
+                    && let Some(op) = op_sig.op()
+                {
+                    let schema = match operator {
+                        Some(operator) => self.index.operators[operator].schema,
+                        None => self.operator_ref_schema(&op),
+                    };
+                    let name = op.operator_text();
+                    let own = OperatorName {
+                        schema,
+                        name: &name,
+                    };
+                    self.lower_operator_attributes(&attributes, own, left, right);
                 }
             }
             Some(ast::AlterOperatorAction::OwnerTo(owner_to)) => self.lower_owner_to(&owner_to),
@@ -13930,6 +13946,7 @@ impl Lowerer {
             right,
             function,
             negator,
+            commutative,
             ptr,
             name_range,
             ..
@@ -13958,6 +13975,7 @@ impl Lowerer {
             right,
             function,
             negator,
+            commutative,
             ptr,
             name_range,
         });
@@ -14054,11 +14072,13 @@ impl Lowerer {
     fn lower_operator_attributes(
         &mut self,
         attributes: &ast::AttributeList,
+        own: OperatorName<'_>,
         left: Operand,
         right: Operand,
     ) -> OperatorAttributes {
         let mut function = None;
         let mut negator = None;
+        let mut commutative = false;
         for option in attributes.attribute_options() {
             let (Some(name), Some(value)) = (option.name(), option.attribute_value()) else {
                 continue;
@@ -14090,13 +14110,40 @@ impl Lowerer {
                     }
                 }
                 "commutator" => {
+                    commutative = left == right && self.refers_to_operator(&value, own);
                     self.lower_operator_attribute_ref(&value, right, left);
                 }
                 "negator" => negator = self.lower_operator_attribute_ref(&value, left, right),
                 _ => {}
             }
         }
-        OperatorAttributes { function, negator }
+        OperatorAttributes {
+            function,
+            negator,
+            commutative,
+        }
+    }
+
+    fn refers_to_operator(&mut self, value: &ast::AttributeValue, own: OperatorName<'_>) -> bool {
+        match value.operator_call().and_then(|call| call.op()) {
+            Some(op) => {
+                op.operator_text() == own.name && self.operator_ref_schema(&op) == own.schema
+            }
+            None => {
+                value.operator_text() == own.name && self.default_creation_schema() == own.schema
+            }
+        }
+    }
+
+    fn operator_ref_schema(&mut self, op: &ast::Op) -> Name {
+        match op
+            .path_ref()
+            .and_then(|path| path.qualifier())
+            .and_then(|qualifier| qualifier.segment())
+        {
+            Some(segment) => self.intern_schema(&segment.text()),
+            None => self.default_creation_schema(),
+        }
     }
 
     fn lower_operator_attribute_ref(
@@ -32426,6 +32473,14 @@ impl Lowerer {
         let name = self.intern(&text);
         let operand = Some(ty.map_or(ArgType::Untyped, ArgType::Known));
         let resolution = self.find_operator(schema, name, operand, operand);
+        if let Resolution::Operator(operator) = resolution
+            && !self.index.operators[operator].commutative
+        {
+            self.push_error(
+                op.syntax(),
+                SemaError::ExclusionOperatorNotCommutative { name },
+            );
+        }
         self.add_ref_at(name, ReferenceKind::Operator, range, resolution);
     }
 
@@ -47204,6 +47259,12 @@ fn push_drop_target<N, T: PartialEq>(targets: &mut SmallVec<[(N, T); 4]>, node: 
     if !targets.iter().any(|(_, target)| *target == id) {
         targets.push((node, id));
     }
+}
+
+#[derive(Clone, Copy)]
+struct OperatorName<'a> {
+    schema: Name,
+    name: &'a str,
 }
 
 fn schema_element_qualifier(element: &ast::SchemaElement) -> Option<ast::PathRef> {

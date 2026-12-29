@@ -1716,6 +1716,9 @@ pub(crate) enum SemaError {
     ValidateNotEnforced {
         name: Name,
     },
+    ExclusionOperatorNotCommutative {
+        name: Name,
+    },
     UnknownOption {
         name: Name,
     },
@@ -3687,6 +3690,9 @@ impl SemaError {
             SemaError::ConstraintNotDeferrable { .. } => DiagnosticKind::WrongRelationKind,
             SemaError::IncompatibleNotValidConstraint { .. } => DiagnosticKind::DuplicateConstraint,
             SemaError::ValidateNotEnforced { .. } => DiagnosticKind::WrongRelationKind,
+            SemaError::ExclusionOperatorNotCommutative { .. } => {
+                DiagnosticKind::InvalidTableDefinition
+            }
             SemaError::UnknownOption { .. } => DiagnosticKind::InvalidArgument,
             SemaError::ConflictingNullability { .. } => DiagnosticKind::ConflictingNullability,
         }
@@ -4221,6 +4227,9 @@ impl SemaError {
 
     pub(crate) fn help(&self, errors: &Errors) -> Option<&'static str> {
         match *self {
+            SemaError::ExclusionOperatorNotCommutative { .. } => {
+                Some("exclusion constraints require commutative operators")
+            }
             SemaError::IncompatibleNotValidConstraint { .. } => Some(
                 "validate the existing constraint with `alter table ... validate constraint` first",
             ),
@@ -7938,6 +7947,9 @@ impl fmt::Display for ErrorMessage<'_> {
             }
             SemaError::ValidateNotEnforced { name } => {
                 write!(f, "cannot validate `not enforced` constraint `{}`", n(name))
+            }
+            SemaError::ExclusionOperatorNotCommutative { name } => {
+                write!(f, "exclusion operator `{}` is not commutative", n(name))
             }
             SemaError::UnknownOption { name } => write!(f, "unknown option `{}`", n(name)),
             SemaError::ConflictingNullability { column, table } => write!(

@@ -173,6 +173,7 @@ impl QualifiedIndex<Operator> {
         let operator = &mut self.arena[id];
         operator.function = attributes.function;
         operator.negator = attributes.negator;
+        operator.commutative = attributes.commutative;
     }
 }
 

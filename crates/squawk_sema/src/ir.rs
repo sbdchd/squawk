@@ -569,6 +569,7 @@ pub struct Operator {
     pub right: Operand,
     pub function: Option<FunctionId>,
     pub(crate) negator: Option<OperatorId>,
+    pub(crate) commutative: bool,
     pub(crate) ptr: InIrFile<AstPtr<ast::CreateOperator>>,
     pub name_range: IrFileRange,
 }
@@ -577,6 +578,7 @@ pub struct Operator {
 pub(crate) struct OperatorAttributes {
     pub(crate) function: Option<FunctionId>,
     pub(crate) negator: Option<OperatorId>,
+    pub(crate) commutative: bool,
 }
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
