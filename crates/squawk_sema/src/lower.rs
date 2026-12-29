@@ -27069,7 +27069,17 @@ impl Lowerer {
                             );
                         }
                         self.verify_common_type(&common, MismatchSource::Cycle);
-                        common.resolve(&self.types())
+                        let ty = common.resolve(&self.types());
+                        if let Some(ty) = ty {
+                            for expr in column_to
+                                .expr()
+                                .into_iter()
+                                .chain(column_to.default().and_then(|default| default.expr()))
+                            {
+                                self.check_unknown_literal_as(&expr, ty);
+                            }
+                        }
+                        ty
                     }
                     None => self.builtin_ty(BuiltinTy::Bool),
                 };

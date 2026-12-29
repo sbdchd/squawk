@@ -61,6 +61,10 @@ select * from r;
        ╭▸ 
     28 │   limit 3
        ╰╴  ━━━━━━━
+    error: invalid input value `x` for type `int4`
+       ╭▸ 
+    34 │ cycle n set c to 1 default 'x' using p
+       ╰╴                           ━━━
     ");
 }
 use crate::file::{FileId, FileIndex, InFile};
