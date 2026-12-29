@@ -737,3 +737,27 @@ create role r3 connection limit 10;
       ╰ help: use -1 for no limit
     ");
 }
+
+#[test]
+fn special_role_specifiers() {
+    assert_snapshot!(check("
+drop role current_user;
+drop role session_user;
+alter role current_user rename to x;
+
+alter role current_user set work_mem = '1MB';
+"), @"
+    error: cannot use a special role specifier in `drop role`
+      ╭▸ 
+    2 │ drop role current_user;
+      ╰╴          ━━━━━━━━━━━━
+    error: cannot use a special role specifier in `drop role`
+      ╭▸ 
+    3 │ drop role session_user;
+      ╰╴          ━━━━━━━━━━━━
+    error: cannot use a special role specifier in `rename`
+      ╭▸ 
+    4 │ alter role current_user rename to x;
+      ╰╴           ━━━━━━━━━━━━
+    ");
+}

@@ -1667,6 +1667,9 @@ pub(crate) enum SemaError {
     InvalidConnectionLimit {
         value: i64,
     },
+    SpecialRoleSpecifier {
+        context: SpecialRoleContext,
+    },
     UnknownOption {
         name: Name,
     },
@@ -3620,6 +3623,7 @@ impl SemaError {
             SemaError::GrantOptionToPublic => DiagnosticKind::InvalidArgument,
             SemaError::RoleGrantColumns => DiagnosticKind::InvalidArgument,
             SemaError::InvalidConnectionLimit { .. } => DiagnosticKind::ValueOutOfRange,
+            SemaError::SpecialRoleSpecifier { .. } => DiagnosticKind::InvalidArgument,
             SemaError::UnknownOption { .. } => DiagnosticKind::InvalidArgument,
             SemaError::ConflictingNullability { .. } => DiagnosticKind::ConflictingNullability,
         }
@@ -7797,6 +7801,9 @@ impl fmt::Display for ErrorMessage<'_> {
             SemaError::InvalidConnectionLimit { value } => {
                 write!(f, "invalid connection limit `{value}`")
             }
+            SemaError::SpecialRoleSpecifier { context } => {
+                write!(f, "cannot use a special role specifier in {context}")
+            }
             SemaError::UnknownOption { name } => write!(f, "unknown option `{}`", n(name)),
             SemaError::ConflictingNullability { column, table } => write!(
                 f,
@@ -8349,6 +8356,21 @@ impl fmt::Display for RoleOptionName {
             RoleOptionName::Login => "login",
             RoleOptionName::Replication => "replication",
             RoleOptionName::Bypassrls => "bypassrls",
+        })
+    }
+}
+
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub(crate) enum SpecialRoleContext {
+    Rename,
+    DropRole,
+}
+
+impl fmt::Display for SpecialRoleContext {
+    fn fmt(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {
+        f.write_str(match self {
+            SpecialRoleContext::Rename => "`rename`",
+            SpecialRoleContext::DropRole => "`drop role`",
         })
     }
 }

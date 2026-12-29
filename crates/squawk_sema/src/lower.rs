@@ -103,12 +103,12 @@ use crate::{
         PublishedAction, Quantifier, ReadOnlyVolatility, RecursiveCteProblem, RelationEvent,
         RoleOptionName, RoutineAttribute, RowParens, SemaError, SequenceBound, SequenceIntType,
         SetReturningConstruct, SharedObjectType, Similar, SimilarColumn, SimilarType,
-        SystemColumnUsage, TransactionBlockStatement, TransactionModeAfterQuery,
-        TransactionParameter, TransactionStatement, TransitionRelation, TriggerDefinitionProblem,
-        TriggerFunctionKind, TruncateCascade, TsvectorTriggerColumn, TyName, TypeDependentFailure,
-        TypeDependentName, TypeModifierPart, TypeUserName, UniqueKind, UnsupportedRuleKind,
-        UserMappingState, ViewColumnRename, ViewKind, ViewNotUpdatable, WindowClause,
-        WriteStatement,
+        SpecialRoleContext, SystemColumnUsage, TransactionBlockStatement,
+        TransactionModeAfterQuery, TransactionParameter, TransactionStatement, TransitionRelation,
+        TriggerDefinitionProblem, TriggerFunctionKind, TruncateCascade, TsvectorTriggerColumn,
+        TyName, TypeDependentFailure, TypeDependentName, TypeModifierPart, TypeUserName,
+        UniqueKind, UnsupportedRuleKind, UserMappingState, ViewColumnRename, ViewKind,
+        ViewNotUpdatable, WindowClause, WriteStatement,
     },
     semantic_index::{ColumnsVersion, IndexData, NameVersion, ObjectName, ObjectNameVersion},
 };
@@ -7126,6 +7126,18 @@ impl Lowerer {
     }
 
     fn lower_alter_role(&mut self, alter_role: &ast::AlterRole) {
+        if let Some(ast::AlterRoleAction::RoleRenameTo(_)) = alter_role.action()
+            && let Some(role_ref) = alter_role.role_ref()
+            && is_special_role_ref(&role_ref)
+        {
+            self.push_error(
+                role_ref.syntax(),
+                SemaError::SpecialRoleSpecifier {
+                    context: SpecialRoleContext::Rename,
+                },
+            );
+            return;
+        }
         let role = alter_role
             .role_ref()
             .and_then(|role_ref| self.lower_role_ref(&role_ref, IfMissing::Error));
@@ -7244,7 +7256,18 @@ impl Lowerer {
         role_refs: ast::AstChildren<ast::RoleRef>,
     ) {
         let roles: SmallVec<[RoleId; 4]> = role_refs
-            .filter_map(|role_ref| self.lower_role_ref(&role_ref, if_missing))
+            .filter_map(|role_ref| {
+                if is_special_role_ref(&role_ref) {
+                    self.push_error(
+                        role_ref.syntax(),
+                        SemaError::SpecialRoleSpecifier {
+                            context: SpecialRoleContext::DropRole,
+                        },
+                    );
+                    return None;
+                }
+                self.lower_role_ref(&role_ref, if_missing)
+            })
             .collect();
         for role in roles {
             self.drop_role(role);
@@ -44768,6 +44791,17 @@ fn role_option_key(option: &ast::RoleOption) -> Option<RoleOptionName> {
             }
         }
     })
+}
+
+fn is_special_role_ref(role_ref: &ast::RoleRef) -> bool {
+    match role_ref.role_ref_value() {
+        Some(
+            ast::RoleRefValue::RoleRefCurrentRole(_)
+            | ast::RoleRefValue::RoleRefCurrentUser(_)
+            | ast::RoleRefValue::RoleRefSessionUser(_),
+        ) => true,
+        Some(ast::RoleRefValue::RoleNameRef(_)) | None => false,
+    }
 }
 
 fn is_stored_generated(column: &ast::Column) -> bool {
