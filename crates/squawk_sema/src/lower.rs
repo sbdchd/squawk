@@ -22377,6 +22377,7 @@ impl Lowerer {
         if let Some(with_clause) = values.with_clause() {
             self.lower_with(&with_clause, self.scopes.depth().child(), placement);
         }
+        let refs = self.index.references.next_idx();
         let first_len = values
             .row_list()
             .and_then(|list| list.rows().next())
@@ -22478,6 +22479,19 @@ impl Lowerer {
                 ArgType::Known(ty) => column.ty = Some(ty),
                 ArgType::UnknownLiteral => column.ty = text.or(column.ty),
                 ArgType::Untyped => {}
+            }
+        }
+        if !insert_source && star_widths.is_empty() {
+            for (position, column) in columns.iter_mut().enumerate() {
+                let Some(ty) = column.ty else {
+                    continue;
+                };
+                let exprs = values
+                    .row_list()
+                    .into_iter()
+                    .flat_map(|list| list.rows())
+                    .filter_map(|row| row.exprs().nth(position));
+                column.modifier = self.common_type_modifier(ty, exprs, refs);
             }
         }
         if !insert_source {

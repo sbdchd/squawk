@@ -1965,3 +1965,58 @@ insert into t (a, b, c, d, e, f) values (-32768, 1, 99.9, 'ab', B'10', array[1])
        ╰ note: `int2` values range from -32768 to 32767
     ");
 }
+
+#[test]
+fn values_columns_keep_typmod() {
+    assert_snapshot!(check("
+create table t1 as values ('a'::varchar(3));
+insert into t1 values ('abcde');
+
+create table t2 as select * from (values ('a'::varchar(3)), ('b'::varchar(3))) v;
+insert into t2 values ('abcde');
+
+create table t3 as values (1::numeric(3, 1));
+insert into t3 values ('100');
+
+create view v as values ('a'::varchar(3));
+create table t4 as select * from v;
+insert into t4 values ('abcde');
+
+create table t5 as values ('a'::varchar(3)) union all values ('b'::varchar(3));
+insert into t5 values ('abcde');
+
+create table t6 as values ('a'::varchar(3)), ('b'::varchar(4));
+insert into t6 values ('abcde');
+"), @"
+    error: value is too long for type `varchar(3)`
+      ╭▸ 
+    3 │ insert into t1 values ('abcde');
+      │                        ━━━━━━━
+      │
+      ╰ note: the value has 5 characters
+    error: value is too long for type `varchar(3)`
+      ╭▸ 
+    6 │ insert into t2 values ('abcde');
+      │                        ━━━━━━━
+      │
+      ╰ note: the value has 5 characters
+    error: value `100` is out of range for type `numeric(3, 1)`
+      ╭▸ 
+    9 │ insert into t3 values ('100');
+      │                        ━━━━━
+      │
+      ╰ note: a field with precision 3 and scale 1 must round to an absolute value less than `10^2`
+    error: value is too long for type `varchar(3)`
+       ╭▸ 
+    13 │ insert into t4 values ('abcde');
+       │                        ━━━━━━━
+       │
+       ╰ note: the value has 5 characters
+    error: value is too long for type `varchar(3)`
+       ╭▸ 
+    16 │ insert into t5 values ('abcde');
+       │                        ━━━━━━━
+       │
+       ╰ note: the value has 5 characters
+    ");
+}
