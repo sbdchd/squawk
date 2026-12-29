@@ -528,6 +528,12 @@ select (b, b) from t order by 1;
        │                             ━
        │
        ╰ note: type `json` has no ordering operator
+    error: cannot find operator `json < json`
+       ╭▸ 
+    33 │ select a from t order by a using <;
+       │                                  ━
+       │
+       ╰ help: consider adding explicit type casts
     ");
 }
 

@@ -40265,10 +40265,37 @@ impl Lowerer {
     }
 
     fn check_sort_by(&mut self, sort_by: &ast::SortBy, expr: &ast::Expr, ty: Option<Ty>) {
-        if let Some(ty) = ty
-            && !matches!(sort_by.sort_order(), Some(ast::SortOrder::SortUsing(_)))
-        {
+        let Some(ty) = ty else {
+            return;
+        };
+        let Some(ast::SortOrder::SortUsing(using)) = sort_by.sort_order() else {
             self.check_op_support(ty, OpClause::OrderBy, expr.syntax());
+            return;
+        };
+        let Some(op) = using
+            .op()
+            .or_else(|| using.operator_call().and_then(|call| call.op()))
+        else {
+            return;
+        };
+        let schema = self.lower_schema_qualifier(op.path_ref().and_then(|path| path.qualifier()));
+        let range = op.operator_range();
+        let text = op.operator_text();
+        let operand = Some(ArgType::Known(ty));
+        let LoweredOperator { operator, .. } =
+            self.add_expr_operator_ref(range, schema, &text, operand, operand);
+        let Some(operator) = operator else {
+            return;
+        };
+        let strategies = self.btree_strategies(operator);
+        let mut ordering = BtreeStrategies::none();
+        ordering.insert(BtreeStrategy::Less);
+        ordering.insert(BtreeStrategy::Greater);
+        if strategies.intersect(ordering).is_empty() {
+            let error = SemaError::NotOrderingOperator {
+                name: self.index.operators[operator].name,
+            };
+            self.push_error_at(InIrFile::new(self.file_id, range), error);
         }
     }
 

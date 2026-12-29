@@ -1618,6 +1618,9 @@ pub(crate) enum SemaError {
     CteWithoutReturning {
         name: Name,
     },
+    NotOrderingOperator {
+        name: Name,
+    },
     UsingColumnMissing {
         name: Name,
         side: JoinSide,
@@ -3863,6 +3866,7 @@ impl SemaError {
             SemaError::CteWithoutReturning { .. } => DiagnosticKind::MissingReturning,
             SemaError::DuplicateUsingColumn { .. } => DiagnosticKind::DuplicateColumn,
             SemaError::UsingColumnMissing { .. } => DiagnosticKind::UnresolvedColumn,
+            SemaError::NotOrderingOperator { .. } => DiagnosticKind::UnresolvedOperator,
             SemaError::UsingColumnAmbiguous { .. } => DiagnosticKind::AmbiguousColumn,
             SemaError::AmbiguousTableReference { .. } => DiagnosticKind::AmbiguousColumn,
             SemaError::QualifiedLockTarget { .. } => DiagnosticKind::InvalidArgument,
@@ -4531,6 +4535,9 @@ impl SemaError {
             SemaError::PartitionedDefaultTablespace => Some("remove the `tablespace` clause"),
             SemaError::TemporaryRelationSchema => Some("remove the schema qualifier"),
             SemaError::NoClusteredIndex { .. } => Some("specify an index with `using`"),
+            SemaError::NotOrderingOperator { .. } => {
+                Some("ordering operators must be the `<` or `>` member of a btree operator family")
+            }
             SemaError::UnchangeableRelation {
                 kind: UnchangeableRelation::Sequence,
                 ..
@@ -8115,6 +8122,9 @@ impl fmt::Display for ErrorMessage<'_> {
                 "column `{}` in `using` appears more than once in the {side} side of the join",
                 n(name)
             ),
+            SemaError::NotOrderingOperator { name } => {
+                write!(f, "operator `{}` is not a valid ordering operator", n(name))
+            }
             SemaError::UsingColumnMissing { name, side } => write!(
                 f,
                 "column `{}` in `using` does not exist in the {side} side of the join",

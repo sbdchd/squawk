@@ -2145,3 +2145,28 @@ select 1 offset 2::int8;
       ╰╴                     ━━━━
     ");
 }
+
+#[test]
+fn order_by_using_operator() {
+    assert_snapshot!(check("
+select g from generate_series(1, 3) g order by g using @>;
+select g from generate_series(1, 3) g order by g using =;
+
+select g from generate_series(1, 3) g order by g using <;
+select g from generate_series(1, 3) g order by g using >;
+select g from generate_series(1, 3) g order by g using operator(pg_catalog.<);
+"), @"
+    error: cannot find operator `int4 @> int4`
+      ╭▸ 
+    2 │ select g from generate_series(1, 3) g order by g using @>;
+      │                                                        ━━
+      │
+      ╰ help: consider adding explicit type casts
+    error: operator `=` is not a valid ordering operator
+      ╭▸ 
+    3 │ select g from generate_series(1, 3) g order by g using =;
+      │                                                        ━
+      │
+      ╰ help: ordering operators must be the `<` or `>` member of a btree operator family
+    ");
+}
