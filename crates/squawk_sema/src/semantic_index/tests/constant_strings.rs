@@ -3,6 +3,34 @@ use insta::assert_snapshot;
 use super::check;
 
 #[test]
+fn repeat_size_limit() {
+    assert_snapshot!(check("
+select repeat('ab', 1073741824);
+select repeat('ab', 536870910);
+select repeat('é', 536870910);
+
+select repeat('ab', 536870909);
+select repeat('', 2147483647);
+select repeat('ab', -1);
+select repeat(null::text, 1073741824);
+select repeat('ab', null::int);
+"), @"
+    error: requested text size exceeds the allocation limit
+      ╭▸ 
+    2 │ select repeat('ab', 1073741824);
+      ╰╴                    ━━━━━━━━━━
+    error: requested text size exceeds the allocation limit
+      ╭▸ 
+    3 │ select repeat('ab', 536870910);
+      ╰╴                    ━━━━━━━━━
+    error: requested text size exceeds the allocation limit
+      ╭▸ 
+    4 │ select repeat('é', 536870910);
+      ╰╴                   ━━━━━━━━━
+    ");
+}
+
+#[test]
 fn split_part_zero_field() {
     assert_snapshot!(check("
 select split_part('a,b', ',', 0);

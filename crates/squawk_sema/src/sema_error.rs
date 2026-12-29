@@ -2321,6 +2321,7 @@ pub(crate) enum SemaError {
         name: Name,
     },
     DivisionByZero,
+    StringResultTooLarge,
     PowerDomain {
         problem: PowerDomainProblem,
     },
@@ -4698,7 +4699,8 @@ impl SemaError {
             SemaError::DivisionByZero
             | SemaError::PowerDomain { .. }
             | SemaError::ConstantFunctionArgument { .. } => DiagnosticKind::InvalidArgument,
-            SemaError::FloatArithmeticOverflow
+            SemaError::StringResultTooLarge
+            | SemaError::FloatArithmeticOverflow
             | SemaError::NumericArithmeticOverflow
             | SemaError::FloatArithmeticUnderflow
             | SemaError::IntegerArithmeticOutOfRange { .. } => DiagnosticKind::ValueOutOfRange,
@@ -10183,6 +10185,7 @@ impl fmt::Display for ErrorMessage<'_> {
                 write!(f, "operator `{}` is missing `function`", n(name))
             }
             SemaError::DivisionByZero => f.write_str("division by zero"),
+            SemaError::StringResultTooLarge => f.write_str("requested text size exceeds the allocation limit"),
             SemaError::PowerDomain { problem } => write!(f, "invalid power expression: {problem}"),
             SemaError::ConstantFunctionArgument { function, problem } => write!(f, "invalid arguments to `{}`: {problem}", n(function)),
             SemaError::FloatArithmeticOverflow => f.write_str("floating-point overflow"),

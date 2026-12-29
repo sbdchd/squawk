@@ -46490,13 +46490,29 @@ impl Lowerer {
     ) -> bool {
         if !matches!(
             self.builtin_function_name(function),
-            Some("substr" | "substring" | "split_part")
+            Some("substr" | "substring" | "split_part" | "repeat")
         ) {
             return false;
         }
-        let (Some(Some(first)), Some(Some(second)), Some(Some(third))) =
-            (exprs.next(), exprs.next(), exprs.next())
-        else {
+        let (Some(Some(first)), Some(Some(second))) = (exprs.next(), exprs.next()) else {
+            return true;
+        };
+        if self.builtin_function_name(function) == Some("repeat") {
+            if exprs.next().is_none()
+                && let Some(string) = self.constant_string_literal(&first)
+                && let Some(value) = string.decoded_value()
+                && let Ok(bytes) = u64::try_from(value.text().len())
+                && let Some(count) = self.constant_integer_operand(&second)
+                && bytes
+                    .checked_mul(count.max(0).unsigned_abs())
+                    .and_then(|bytes| bytes.checked_add(4))
+                    .is_none_or(|bytes| bytes > 0x3fff_ffff)
+            {
+                self.push_error(second.syntax(), SemaError::StringResultTooLarge);
+            }
+            return true;
+        }
+        let Some(Some(third)) = exprs.next() else {
             return true;
         };
         if exprs.next().is_some() || self.constant_string_literal(&first).is_none() {
