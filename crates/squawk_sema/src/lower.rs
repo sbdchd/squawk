@@ -107,14 +107,15 @@ use crate::{
         OrdinalityColumnDefListFix, OutsideSearchPath, PartitionedPublicationOption, PolicyClause,
         PolicyCommand, PublicationTableClause, PublishedAction, Quantifier, RangeBoundClause,
         ReadOnlyVolatility, RecursiveCteProblem, RelationEvent, RoleOptionName, RoutineAttribute,
-        RowParens, SemaError, SequenceBound, SetReturningConstruct, SharedObjectType, Similar,
-        SimilarColumn, SimilarType, SpecialRoleContext, SystemColumnUsage, TablePersistence,
-        ToastedStorage, TransactionBlockStatement, TransactionModeAfterQuery, TransactionParameter,
-        TransactionStatement, TransitionRelation, TriggerDefinitionProblem, TriggerFunctionKind,
-        TruncateCascade, TsvectorTriggerColumn, TyName, TypeDependentFailure, TypeDependentName,
-        TypeModifierPart, TypeUserName, TypedTableChange, UnchangeableRelation, UniqueKind,
-        UnsuitableIndexReason, UnsupportedRuleKind, UserMappingState, ViewColumnRename, ViewKind,
-        ViewNotUpdatable, WindowClause, WriteStatement,
+        RowParens, SelectRuleShape, SemaError, SequenceBound, SetReturningConstruct,
+        SharedObjectType, Similar, SimilarColumn, SimilarType, SpecialRoleContext,
+        SystemColumnUsage, TablePersistence, ToastedStorage, TransactionBlockStatement,
+        TransactionModeAfterQuery, TransactionParameter, TransactionStatement, TransitionRelation,
+        TriggerDefinitionProblem, TriggerFunctionKind, TruncateCascade, TsvectorTriggerColumn,
+        TyName, TypeDependentFailure, TypeDependentName, TypeModifierPart, TypeUserName,
+        TypedTableChange, UnchangeableRelation, UniqueKind, UnsuitableIndexReason,
+        UnsupportedRuleKind, UserMappingState, ViewColumnRename, ViewKind, ViewNotUpdatable,
+        WindowClause, WriteStatement,
     },
     semantic_index::{ColumnsVersion, IndexData, NameVersion, ObjectName, ObjectNameVersion},
 };
@@ -32401,6 +32402,45 @@ impl Lowerer {
         }
         if let Some(table) = table
             && event == Some(RuleEvent::Select)
+            && self.index.tables[table].kind == TableKind::View
+            && let Some(rule_on) = create_rule.rule_on()
+        {
+            let action = create_rule
+                .rule_do()
+                .and_then(|rule_do| rule_do.rule_action());
+            let instead = create_rule
+                .rule_do()
+                .is_some_and(|rule_do| rule_do.instead_token().is_some());
+            let shape = if let Some(clause) = rule_on.where_clause() {
+                Some((SelectRuleShape::Condition, clause.syntax().clone()))
+            } else if let Some(ast::RuleAction::RuleStmtList(list)) = &action
+                && list
+                    .rule_stmts()
+                    .filter(|stmt| !matches!(stmt, ast::RuleStmt::EmptyStmt(_)))
+                    .nth(1)
+                    .is_some()
+            {
+                Some((SelectRuleShape::MultipleActions, list.syntax().clone()))
+            } else if !instead
+                || !matches!(
+                    action,
+                    Some(ast::RuleAction::RuleStmt(ast::RuleStmt::SelectVariant(_)))
+                )
+            {
+                let node = action.map_or_else(
+                    || rule_on.syntax().clone(),
+                    |action| action.syntax().clone(),
+                );
+                Some((SelectRuleShape::NotInsteadSelect, node))
+            } else {
+                None
+            };
+            if let Some((shape, node)) = shape {
+                self.push_error(&node, SemaError::SelectRuleShape { shape });
+            }
+        }
+        if let Some(table) = table
+            && event == Some(RuleEvent::Select)
             && self.index.tables[table].kind == TableKind::Table
             && let Some(rule_on) = create_rule.rule_on()
         {
@@ -32448,7 +32488,15 @@ impl Lowerer {
             .and_then(|rule_do| rule_do.rule_action())
         {
             Some(ast::RuleAction::RuleStmt(stmt)) => {
-                self.lower_rule_action(&stmt, table, conditional, &mut details);
+                let query = self.lower_rule_action(&stmt, table, conditional, &mut details);
+                if let Some(table) = table
+                    && event == Some(RuleEvent::Select)
+                    && self.index.tables[table].kind == TableKind::View
+                    && let ast::RuleStmt::SelectVariant(select) = &stmt
+                    && let Some(query) = query
+                {
+                    self.check_select_rule_columns(table, query, select.syntax());
+                }
             }
             Some(ast::RuleAction::RuleStmtList(list)) => {
                 for stmt in list.rule_stmts() {
@@ -32539,7 +32587,7 @@ impl Lowerer {
         table: Option<TableId>,
         conditional: bool,
         details: &mut RuleDetails,
-    ) {
+    ) -> Option<QueryId> {
         if !matches!(stmt, ast::RuleStmt::EmptyStmt(_)) {
             details.actions += 1;
         }
@@ -32602,6 +32650,41 @@ impl Lowerer {
         }
         self.check_rule_relations_in_with(stmt.syntax(), refs);
         self.check_rule_relations_in_set_operation(stmt, refs);
+        query
+    }
+
+    fn check_select_rule_columns(&mut self, view: TableId, query: QueryId, node: &SyntaxNode) {
+        let view_columns = self.index.tables[view].columns;
+        let query_columns = self.index.queries[query].columns;
+        if !view_columns.complete || !query_columns.complete {
+            return;
+        }
+        if view_columns.range.len() != query_columns.range.len() {
+            let error = SemaError::SelectRuleColumnCount {
+                expected: view_columns.range.len(),
+                found: query_columns.range.len(),
+            };
+            self.push_error(node, error);
+            return;
+        }
+        for (view_column, query_column) in view_columns.range.iter().zip(query_columns.range) {
+            let (Some(column), Some(expected), Some(found)) = (
+                self.index.columns[view_column].name,
+                self.index.columns[view_column].ty,
+                self.index.columns[query_column].ty,
+            ) else {
+                continue;
+            };
+            if expected != found {
+                let error = SemaError::SelectRuleColumnType {
+                    column,
+                    expected: self.index.ty_name(expected),
+                    found: self.index.ty_name(found),
+                };
+                self.push_error(node, error);
+                return;
+            }
+        }
     }
 
     fn check_rule_relations_in_with(&mut self, node: &SyntaxNode, refs: RefId) {

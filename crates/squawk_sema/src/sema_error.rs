@@ -441,6 +441,13 @@ pub(crate) enum NumericOverflow {
 }
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub(crate) enum SelectRuleShape {
+    Condition,
+    MultipleActions,
+    NotInsteadSelect,
+}
+
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub(crate) enum AggregateClause {
     Distinct,
     OrderBy,
@@ -1772,6 +1779,18 @@ pub(crate) enum SemaError {
     SequenceType,
     SequenceNameOption,
     NullRangeBound,
+    SelectRuleShape {
+        shape: SelectRuleShape,
+    },
+    SelectRuleColumnCount {
+        expected: usize,
+        found: usize,
+    },
+    SelectRuleColumnType {
+        column: Name,
+        expected: TyName,
+        found: TyName,
+    },
     RelationCannotHaveRules {
         table: Name,
         kind: TableKind,
@@ -4178,6 +4197,9 @@ impl SemaError {
             SemaError::SequenceType => DiagnosticKind::TypeMismatch,
             SemaError::SequenceNameOption => DiagnosticKind::InvalidArgument,
             SemaError::NullRangeBound => DiagnosticKind::InvalidArgument,
+            SemaError::SelectRuleShape { .. } => DiagnosticKind::FeatureNotSupported,
+            SemaError::SelectRuleColumnCount { .. } => DiagnosticKind::ColumnCountMismatch,
+            SemaError::SelectRuleColumnType { .. } => DiagnosticKind::TypeMismatch,
             SemaError::RelationCannotHaveRules { .. } => DiagnosticKind::WrongRelationKind,
             SemaError::SelectRuleOnTable { .. } => DiagnosticKind::WrongRelationKind,
             SemaError::MergeWithRules { .. } => DiagnosticKind::FeatureNotSupported,
@@ -8793,6 +8815,30 @@ impl fmt::Display for ErrorMessage<'_> {
                 f.write_str("`sequence name` is only allowed in identity column options")
             }
             SemaError::NullRangeBound => f.write_str("cannot specify `null` in a range bound"),
+            SemaError::SelectRuleShape { shape } => f.write_str(match shape {
+                SelectRuleShape::Condition => "`on select` rules cannot have a `where` condition",
+                SelectRuleShape::MultipleActions => {
+                    "`on select` rules cannot have multiple actions"
+                }
+                SelectRuleShape::NotInsteadSelect => {
+                    "`on select` rules must be `do instead select ...`"
+                }
+            }),
+            SemaError::SelectRuleColumnCount { expected, found } => write!(
+                f,
+                "`on select` rule returns {found} columns, but the view has {expected}"
+            ),
+            SemaError::SelectRuleColumnType {
+                column,
+                expected,
+                found,
+            } => write!(
+                f,
+                "`on select` rule returns `{}` for column `{}`, but the view has `{}`",
+                self.ty(found),
+                n(column),
+                self.ty(expected)
+            ),
             SemaError::RelationCannotHaveRules { table, kind } => {
                 write!(f, "{} `{}` cannot have rules", kind.label(), n(table))
             }

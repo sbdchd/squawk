@@ -3,6 +3,69 @@ use insta::assert_snapshot;
 use super::check;
 
 #[test]
+fn replace_return_rule_shape() {
+    assert_snapshot!(check(r#"
+create table t (a int);
+create view v as
+  select a from t;
+create or replace rule "_RETURN" as on select
+  to v
+  do instead (
+    select a from t;
+    select a from t
+  );
+create or replace rule "_RETURN" as on select
+  to v
+  do instead delete from t;
+create or replace rule "_RETURN" as on select
+  to v
+  do instead nothing;
+create or replace rule "_RETURN" as on select
+  to v
+    where true
+  do instead select a from t;
+create or replace rule "_RETURN" as on select
+  to v
+  do instead select 'x'::text as a;
+create or replace rule "_RETURN" as on select
+  to v
+  do instead select a, a from t;
+create or replace rule "_RETURN" as on select
+  to v
+  do instead select a from t;
+"#), @"
+    error: `on select` rules cannot have multiple actions
+       ╭▸ 
+     7 │     do instead (
+       │ ┏━━━━━━━━━━━━━━┛
+     8 │ ┃     select a from t;
+     9 │ ┃     select a from t
+    10 │ ┃   );
+       ╰╴┗━━━┛
+    error: `on select` rules must be `do instead select ...`
+       ╭▸ 
+    13 │   do instead delete from t;
+       ╰╴             ━━━━━━━━━━━━━
+    error: `on select` rules must be `do instead select ...`
+       ╭▸ 
+    16 │   do instead nothing;
+       ╰╴             ━━━━━━━
+    error: `on select` rules cannot have a `where` condition
+       ╭▸ 
+    19 │     where true
+       ╰╴    ━━━━━━━━━━
+    error: `on select` rule returns `text` for column `a`, but the view has `int4`
+       ╭▸ 
+    23 │   do instead select 'x'::text as a;
+       ╰╴             ━━━━━━━━━━━━━━━━━━━━━
+    error: `on select` rule returns 2 columns, but the view has 1
+       ╭▸ 
+    26 │   do instead select a, a from t;
+       ╰╴             ━━━━━━━━━━━━━━━━━━
+    ");
+}
+
+#[test]
 fn rules_on_unsupported_relations() {
     assert_snapshot!(check("
 create materialized view m as
