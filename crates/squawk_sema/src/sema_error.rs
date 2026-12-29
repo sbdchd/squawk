@@ -1713,6 +1713,9 @@ pub(crate) enum SemaError {
         value: i64,
         ty: SequenceIntType,
     },
+    IdentitySequenceOwnership {
+        name: Name,
+    },
     SequenceRestartOutOfRange {
         restart: i64,
         bound: i64,
@@ -3980,7 +3983,8 @@ impl SemaError {
             SemaError::IncludedColumnOption { .. } => DiagnosticKind::FeatureNotSupported,
             SemaError::ParamAfterDefault { .. } => DiagnosticKind::InvalidFunctionDefinition,
             SemaError::OutParamDefault => DiagnosticKind::InvalidFunctionDefinition,
-            SemaError::EventTriggerContext { .. }
+            SemaError::IdentitySequenceOwnership { .. }
+            | SemaError::EventTriggerContext { .. }
             | SemaError::UnquotedPolymorphicBody { .. }
             | SemaError::UnsafeInternalResult
             | SemaError::SqlFunctionParameterType { .. }
@@ -8480,6 +8484,11 @@ impl fmt::Display for ErrorMessage<'_> {
                     )
                 }
             }
+            SemaError::IdentitySequenceOwnership { name } => write!(
+                f,
+                "cannot change ownership of identity sequence `{}`",
+                n(name)
+            ),
             SemaError::SequenceZeroIncrement => f.write_str("`increment` must not be zero"),
             SemaError::SequenceCacheNotPositive { value } => {
                 write!(f, "`cache` ({value}) must be greater than zero")

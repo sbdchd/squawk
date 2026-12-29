@@ -3,6 +3,40 @@ use insta::assert_snapshot;
 use super::check;
 
 #[test]
+fn identity_sequence_ownership() {
+    assert_snapshot!(check("
+create table t (a int generated always as identity);
+alter sequence t_a_seq owned by none;
+alter sequence t_a_seq owned by t.a;
+
+create table u (a serial);
+alter sequence u_a_seq owned by none;
+
+drop table t;
+alter sequence t_a_seq restart;
+"), @"
+    error: cannot change ownership of identity sequence `t_a_seq`
+      ╭▸ 
+    3 │ alter sequence t_a_seq owned by none;
+      ╰╴                       ━━━━━━━━━━━━━
+    error: cannot change ownership of identity sequence `t_a_seq`
+      ╭▸ 
+    4 │ alter sequence t_a_seq owned by t.a;
+      ╰╴                       ━━━━━━━━━━━━
+    error: cannot find relation `t_a_seq`
+       ╭▸ 
+    10 │ alter sequence t_a_seq restart;
+       │                ━━━━━━━
+       ╰╴
+    help: a relation with a similar name exists
+       ╭╴
+    10 - alter sequence t_a_seq restart;
+    10 + alter sequence u_a_seq restart;
+       ╰╴
+    ");
+}
+
+#[test]
 fn drop_sequence_with_defaults() {
     assert_snapshot!(check("
 create table t (a serial);

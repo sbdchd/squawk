@@ -3722,6 +3722,19 @@ impl Lowerer {
                         None => continue,
                     };
                     if let Some(sequence) = sequence
+                        && self.index.tables[sequence]
+                            .sequence_owner
+                            .is_some_and(|owner| owner.identity.is_some())
+                    {
+                        self.push_error(
+                            option.syntax(),
+                            SemaError::IdentitySequenceOwnership {
+                                name: self.index.tables[sequence].name,
+                            },
+                        );
+                        continue;
+                    }
+                    if let Some(sequence) = sequence
                         && self.index.tables.is_local(sequence)
                     {
                         let previous = self.index.tables[sequence].sequence_owner;
