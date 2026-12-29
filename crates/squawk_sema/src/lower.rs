@@ -37471,18 +37471,28 @@ impl Lowerer {
             }
             return;
         }
-        let float_multiply = match self.builtin_function_name(function) {
-            Some("float4mul") => Some(FloatType::Float4),
-            Some("float8mul" | "float48mul" | "float84mul") => Some(FloatType::Float8),
+        let float_arithmetic = match self.builtin_function_name(function) {
+            Some("float4mul" | "float4div") => Some(FloatType::Float4),
+            Some(
+                "float8mul" | "float48mul" | "float84mul" | "float8div" | "float48div"
+                | "float84div",
+            ) => Some(FloatType::Float8),
             Some(_) | None => None,
         };
-        if let Some(ty) = float_multiply {
+        if let Some(ty) = float_arithmetic {
+            let multiply = self
+                .builtin_function_name(function)
+                .is_some_and(|name| name.ends_with("mul"));
             if let Some(lhs) = bin.lhs()
                 && let Some(left) = self.constant_float_operand(&lhs)
                 && let Some(rhs) = bin.rhs()
                 && let Some(right) = self.constant_float_operand(&rhs)
             {
-                let result = left * right;
+                if !multiply && right == 0.0 && !left.is_nan() {
+                    self.push_error(bin.syntax(), SemaError::DivisionByZero);
+                    return;
+                }
+                let result = if multiply { left * right } else { left / right };
                 #[allow(clippy::cast_possible_truncation)]
                 let result = match ty {
                     FloatType::Float4 => f64::from(result as f32),
@@ -37490,22 +37500,14 @@ impl Lowerer {
                 };
                 if result.is_infinite() && left.is_finite() && right.is_finite() {
                     self.push_error(bin.syntax(), SemaError::FloatArithmeticOverflow);
+                } else if result == 0.0
+                    && left != 0.0
+                    && right != 0.0
+                    && left.is_finite()
+                    && right.is_finite()
+                {
+                    self.push_error(bin.syntax(), SemaError::FloatArithmeticUnderflow);
                 }
-            }
-            return;
-        }
-        if matches!(
-            self.builtin_function_name(function),
-            Some("float4div" | "float8div" | "float48div" | "float84div")
-        ) {
-            if let Some(lhs) = bin.lhs()
-                && self
-                    .constant_float_operand(&lhs)
-                    .is_some_and(|value| !value.is_nan())
-                && let Some(rhs) = bin.rhs()
-                && self.constant_float_operand(&rhs) == Some(0.0)
-            {
-                self.push_error(bin.syntax(), SemaError::DivisionByZero);
             }
             return;
         }

@@ -2322,6 +2322,7 @@ pub(crate) enum SemaError {
     },
     DivisionByZero,
     FloatArithmeticOverflow,
+    FloatArithmeticUnderflow,
     IntegerArithmeticOutOfRange {
         ty: IntType,
     },
@@ -4687,9 +4688,9 @@ impl SemaError {
             SemaError::AggregateDefinition { .. } => DiagnosticKind::InvalidFunctionDefinition,
             SemaError::OperatorMissingFunction { .. } => DiagnosticKind::InvalidFunctionDefinition,
             SemaError::DivisionByZero => DiagnosticKind::InvalidArgument,
-            SemaError::FloatArithmeticOverflow | SemaError::IntegerArithmeticOutOfRange { .. } => {
-                DiagnosticKind::ValueOutOfRange
-            }
+            SemaError::FloatArithmeticOverflow
+            | SemaError::FloatArithmeticUnderflow
+            | SemaError::IntegerArithmeticOutOfRange { .. } => DiagnosticKind::ValueOutOfRange,
             SemaError::CannotValidateConstraint { .. } => DiagnosticKind::WrongRelationKind,
             SemaError::ForeignKeyPersistence { .. } => DiagnosticKind::InvalidForeignKey,
             SemaError::AlterConstraintKind { .. } => DiagnosticKind::WrongRelationKind,
@@ -10172,6 +10173,7 @@ impl fmt::Display for ErrorMessage<'_> {
             }
             SemaError::DivisionByZero => f.write_str("division by zero"),
             SemaError::FloatArithmeticOverflow => f.write_str("floating-point overflow"),
+            SemaError::FloatArithmeticUnderflow => f.write_str("floating-point underflow"),
             SemaError::IntegerArithmeticOutOfRange { ty } => write!(f, "`{ty}` arithmetic result is out of range"),
             SemaError::CannotValidateConstraint { name } => {
                 write!(f, "cannot validate constraint `{}`", n(name))

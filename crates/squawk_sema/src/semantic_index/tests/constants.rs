@@ -3,6 +3,33 @@ use insta::assert_snapshot;
 use super::check;
 
 #[test]
+fn float_arithmetic_underflow() {
+    assert_snapshot!(check("
+select 1e-308::float8 / 1e308;
+select 1e-308::float8 * 1e-308;
+select 1e-30::float4 / 1e30::float4;
+
+select 0::float8 / 1e308;
+select 1::float8 / 'Infinity'::float8;
+select 1e-300::float8 / 10;
+select null::float8 / 1e308;
+"), @"
+    error: floating-point underflow
+      ╭▸ 
+    2 │ select 1e-308::float8 / 1e308;
+      ╰╴       ━━━━━━━━━━━━━━━━━━━━━━
+    error: floating-point underflow
+      ╭▸ 
+    3 │ select 1e-308::float8 * 1e-308;
+      ╰╴       ━━━━━━━━━━━━━━━━━━━━━━━
+    error: floating-point underflow
+      ╭▸ 
+    4 │ select 1e-30::float4 / 1e30::float4;
+      ╰╴       ━━━━━━━━━━━━━━━━━━━━━━━━━━━━
+    ");
+}
+
+#[test]
 fn float_multiplication_overflow() {
     assert_snapshot!(check("
 select 1e308::float8 * 10;
