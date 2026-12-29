@@ -38543,8 +38543,19 @@ impl Lowerer {
                 }
             }
             for format in json_array.json_select_formats() {
-                if let Some(query) = format.select_variant() {
-                    let query = self.lower_subquery_expr(query);
+                if let Some(select) = format.select_variant() {
+                    let node = select.syntax().clone();
+                    let query = self.lower_subquery_expr(select);
+                    let columns = self.index.queries[query].columns;
+                    if columns.complete && columns.range.len() != 1 {
+                        self.push_error(
+                            &node,
+                            SemaError::SubqueryColumnCount {
+                                expected: 1,
+                                found: columns.range.len(),
+                            },
+                        );
+                    }
                     let ty = self.single_column_type(query);
                     has_jsonb |= ty.is_some_and(|ty| self.is_jsonb(ty));
                 }

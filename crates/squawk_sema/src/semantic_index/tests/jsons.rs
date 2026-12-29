@@ -600,3 +600,22 @@ select json_query('"a"'::jsonb, '$' with wrapper);
       ╰╴                                                 ━━━━━━━━━━━
     "#);
 }
+
+#[test]
+fn json_array_subquery_columns() {
+    assert_snapshot!(check("
+select json_array(select 1, 2);
+select json_array(values (1, 2));
+
+select json_array(select 1);
+"), @"
+    error: subquery has 2 columns but 1 was expected
+      ╭▸ 
+    2 │ select json_array(select 1, 2);
+      ╰╴                  ━━━━━━━━━━━
+    error: subquery has 2 columns but 1 was expected
+      ╭▸ 
+    3 │ select json_array(values (1, 2));
+      ╰╴                  ━━━━━━━━━━━━━
+    ");
+}
