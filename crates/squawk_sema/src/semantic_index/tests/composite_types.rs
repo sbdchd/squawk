@@ -1087,3 +1087,24 @@ create type d as (x int, y text);
       ╰╴                         ━
     ");
 }
+
+#[test]
+fn typed_table_generated_columns() {
+    assert_snapshot!(check("
+create type c as (a int, b int);
+
+create table t of c (b generated always as (a) stored);
+create table t2 of c (a generated always as identity);
+
+create table t3 of c (a default 1);
+"), @"
+    error: generated columns are not supported on typed tables
+      ╭▸ 
+    4 │ create table t of c (b generated always as (a) stored);
+      ╰╴                       ━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━
+    error: identity columns are not supported on typed tables
+      ╭▸ 
+    5 │ create table t2 of c (a generated always as identity);
+      ╰╴                        ━━━━━━━━━━━━━━━━━━━━━━━━━━━━
+    ");
+}

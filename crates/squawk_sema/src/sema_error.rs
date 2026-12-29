@@ -1629,6 +1629,9 @@ pub(crate) enum SemaError {
     TemporaryRelationSchema,
     OnCommitPermanent,
     PartitionedDefaultTablespace,
+    TypedTableColumnClause {
+        identity: bool,
+    },
     UnknownOption {
         name: Name,
     },
@@ -3564,6 +3567,7 @@ impl SemaError {
             SemaError::TemporaryRelationSchema => DiagnosticKind::InvalidSchemaDefinition,
             SemaError::OnCommitPermanent => DiagnosticKind::InvalidTableDefinition,
             SemaError::PartitionedDefaultTablespace => DiagnosticKind::FeatureNotSupported,
+            SemaError::TypedTableColumnClause { .. } => DiagnosticKind::FeatureNotSupported,
             SemaError::UnknownOption { .. } => DiagnosticKind::InvalidArgument,
             SemaError::ConflictingNullability { .. } => DiagnosticKind::ConflictingNullability,
         }
@@ -7669,6 +7673,13 @@ impl fmt::Display for ErrorMessage<'_> {
             }
             SemaError::PartitionedDefaultTablespace => {
                 f.write_str("cannot specify the default tablespace for a partitioned table")
+            }
+            SemaError::TypedTableColumnClause { identity } => {
+                if identity {
+                    f.write_str("identity columns are not supported on typed tables")
+                } else {
+                    f.write_str("generated columns are not supported on typed tables")
+                }
             }
             SemaError::UnknownOption { name } => write!(f, "unknown option `{}`", n(name)),
             SemaError::ConflictingNullability { column, table } => write!(

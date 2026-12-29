@@ -15008,6 +15008,7 @@ impl Lowerer {
             InheritanceKind::Inherits
         };
         let is_partition = partition_of.is_some();
+        let is_typed = of_type.is_some();
         for parent in partition_of
             .and_then(|partition_of| partition_of.table_name_ref())
             .into_iter()
@@ -15262,6 +15263,9 @@ impl Lowerer {
         self.check_not_null_names(&args);
         if is_partition {
             self.check_partition_identity(&args);
+        }
+        if is_typed {
+            self.check_typed_table_columns(&args);
         }
         if is_partitioned {
             self.check_partitioned_no_inherit(&args);
@@ -15554,6 +15558,29 @@ impl Lowerer {
             for constraint in constraints {
                 if constraint.is_no_inherit() {
                     self.push_error(constraint.syntax(), SemaError::NoInheritOnPartitioned);
+                }
+            }
+        }
+    }
+
+    fn check_typed_table_columns(&mut self, args: &ast::TableArgList) {
+        for arg in args.args() {
+            let ast::TableArg::Column(column) = arg else {
+                continue;
+            };
+            for clause in column.clauses() {
+                if let ast::ColumnClause::ColumnConstraint(
+                    ast::ColumnConstraint::GeneratedConstraint(generated),
+                ) = clause
+                {
+                    let identity = matches!(
+                        generated.generated_as(),
+                        Some(ast::GeneratedAs::GeneratedIdentity(_))
+                    );
+                    self.push_error(
+                        generated.syntax(),
+                        SemaError::TypedTableColumnClause { identity },
+                    );
                 }
             }
         }
