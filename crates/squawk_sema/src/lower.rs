@@ -17084,6 +17084,7 @@ impl Lowerer {
                 )
             })
             .and_then(|dependent| self.column_dependent(dependent))
+            .or_else(|| self.generated_dependent(table, column))
     }
 
     fn view_replace_rejected(

@@ -2521,3 +2521,20 @@ alter table v alter column a drop not null;
       ╰╴                             ━━━━━━━━━━━━━
     ");
 }
+
+#[test]
+fn alter_type_of_generated_column_dependency() {
+    assert_snapshot!(check("
+create table t (a int, b int generated always as (a) stored);
+alter table t alter column a type bigint;
+
+alter table t alter column b type bigint;
+"), @"
+    error: cannot alter type of column `a` because other objects depend on it
+      ╭▸ 
+    3 │ alter table t alter column a type bigint;
+      │                            ━
+      │
+      ╰ note: generated column `b` depends on column `a`
+    ");
+}
