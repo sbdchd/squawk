@@ -2020,3 +2020,27 @@ insert into t6 values ('abcde');
        ╰ note: the value has 5 characters
     ");
 }
+
+#[test]
+fn merge_insert_arity() {
+    assert_snapshot!(check("
+create table t (a int, b int);
+merge into t using (select 1 a) s on t.a = s.a when not matched then insert values (1, 2, 3);
+merge into t using (select 1 a) s on t.a = s.a when not matched then insert (a) values (1, 2);
+merge into t using (select 1 a) s on t.a = s.a when not matched then insert (a, b) values (1);
+merge into t using (select 1 a) s on t.a = s.a when not matched then insert values (1);
+"), @"
+    error: `insert` has 3 expressions but 2 target columns
+      ╭▸ 
+    3 │ merge into t using (select 1 a) s on t.a = s.a when not matched then insert values (1, 2, 3);
+      ╰╴                                                                                          ━
+    error: `insert` has 2 expressions but 1 target column
+      ╭▸ 
+    4 │ merge into t using (select 1 a) s on t.a = s.a when not matched then insert (a) values (1, 2);
+      ╰╴                                                                                           ━
+    error: `insert` has 2 target columns but 1 expression
+      ╭▸ 
+    5 │ merge into t using (select 1 a) s on t.a = s.a when not matched then insert (a, b) values (1);
+      ╰╴                                                                                ━
+    ");
+}

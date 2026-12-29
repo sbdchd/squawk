@@ -23194,6 +23194,7 @@ impl Lowerer {
                     }
                 }
                 if let Some(table) = self.target_table(target) {
+                    self.check_merge_insert_arity(table, insert);
                     let rows = match (insert.values(), insert.default_values()) {
                         (Some(values), _) => Some(InsertRows::Values(values)),
                         (None, Some(_)) => Some(InsertRows::DefaultValues),
@@ -23233,6 +23234,51 @@ impl Lowerer {
                 }
             }
             ast::MergeAction::MergeDelete(_) | ast::MergeAction::MergeDoNothing(_) => {}
+        }
+    }
+
+    fn check_merge_insert_arity(&mut self, table: TableId, insert: &ast::MergeInsert) {
+        let column_targets = insert.column_target_list();
+        let target_len = match &column_targets {
+            Some(list) => list.column_targets().count(),
+            None => {
+                let columns = self.index.tables[table].columns;
+                if !columns.complete {
+                    return;
+                }
+                columns.range.len()
+            }
+        };
+        let Some(row) = insert
+            .values()
+            .and_then(|values| values.row_list())
+            .and_then(|list| list.rows().next())
+        else {
+            return;
+        };
+        let source_len = row.exprs().count();
+        if source_len > target_len {
+            if let Some(expr) = row.exprs().nth(target_len) {
+                self.push_error(
+                    expr.syntax(),
+                    SemaError::InsertMoreExpressionsThanTargets {
+                        expressions: source_len,
+                        targets: target_len,
+                    },
+                );
+            }
+        } else if source_len < target_len
+            && let Some(column_target) =
+                column_targets.and_then(|list| list.column_targets().nth(source_len))
+        {
+            self.push_error(
+                column_target.syntax(),
+                SemaError::InsertMoreTargetsThanExpressions {
+                    expressions: source_len,
+                    targets: target_len,
+                    row_parens: None,
+                },
+            );
         }
     }
 
