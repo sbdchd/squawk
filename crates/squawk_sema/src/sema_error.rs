@@ -1621,6 +1621,10 @@ pub(crate) enum SemaError {
         problem: RecursiveCteProblem,
     },
     MutualRecursion,
+    SearchCycleColumnConflict {
+        first: CycleColumn,
+        second: CycleColumn,
+    },
     UnknownOption {
         name: Name,
     },
@@ -3551,6 +3555,7 @@ impl SemaError {
             SemaError::EnumLabelTooLong { .. } => DiagnosticKind::InvalidArgument,
             SemaError::RecursiveCte { .. } => DiagnosticKind::FeatureNotSupported,
             SemaError::MutualRecursion => DiagnosticKind::FeatureNotSupported,
+            SemaError::SearchCycleColumnConflict { .. } => DiagnosticKind::DuplicateColumn,
             SemaError::UnknownOption { .. } => DiagnosticKind::InvalidArgument,
             SemaError::ConflictingNullability { .. } => DiagnosticKind::ConflictingNullability,
         }
@@ -7639,6 +7644,10 @@ impl fmt::Display for ErrorMessage<'_> {
             SemaError::MutualRecursion => {
                 f.write_str("mutual recursion between `with` queries is not supported")
             }
+            SemaError::SearchCycleColumnConflict { first, second } => write!(
+                f,
+                "{first} column and {second} column have the same name"
+            ),
             SemaError::UnknownOption { name } => write!(f, "unknown option `{}`", n(name)),
             SemaError::ConflictingNullability { column, table } => write!(
                 f,
@@ -8103,6 +8112,21 @@ impl fmt::Display for RelationEvent {
             RelationEvent::Insert => "insert",
             RelationEvent::Delete => "delete",
             RelationEvent::Select => "select",
+        })
+    }
+}
+
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub(crate) enum CycleColumn {
+    CycleMark,
+    CyclePath,
+}
+
+impl fmt::Display for CycleColumn {
+    fn fmt(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {
+        f.write_str(match self {
+            CycleColumn::CycleMark => "cycle mark",
+            CycleColumn::CyclePath => "cycle path",
         })
     }
 }

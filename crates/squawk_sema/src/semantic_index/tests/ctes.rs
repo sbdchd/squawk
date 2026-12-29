@@ -952,3 +952,17 @@ select * from b;
       ╰╴               ━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━
     ");
 }
+
+#[test]
+fn search_cycle_column_conflicts() {
+    assert_snapshot!(check("
+with recursive w(n) as (select 1 union all select n + 1 from w where n < 3) cycle n set m using m select * from w;
+
+with recursive w(n) as (select 1 union all select n + 1 from w where n < 3) cycle n set m using p select * from w;
+"), @"
+    error: cycle mark column and cycle path column have the same name
+      ╭▸ 
+    2 │ with recursive w(n) as (select 1 union all select n + 1 from w where n < 3) cycle n set m using m select * from w;
+      ╰╴                                                                                                ━
+    ");
+}

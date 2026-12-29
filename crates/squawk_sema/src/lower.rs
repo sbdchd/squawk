@@ -90,7 +90,7 @@ use crate::{
         AlterTableSubcommand, AlteredType, AmbiguousCandidates, ArgKeyword, ArgLabel,
         AssignmentCast, AssignmentKind, CandidateReason, CascadeEdit, CollationName, ColumnClauseKind,
         ColumnDefListReason, ColumnDependent, ColumnDependentKind, ColumnListKind, ColumnTypeName,
-        Comparison, CompoundOp, ConflictAction, ConflictRuleEvent, ConflictTargetKey,
+        Comparison, CompoundOp, ConflictAction, ConflictRuleEvent, ConflictTargetKey, CycleColumn,
         DefaultChange, DirectArgs, DocumentTest, DomainConstraint, DomainConstraintProblem,
         DropRelation, ErrorArg, ErrorArgs, ErrorCandidate, ErrorCandidates, ErrorParam,
         ErrorReturnType, ForeignKeyPair, FunctionEstimate, GeneratedKind, IncludedColumnProperty,
@@ -24069,8 +24069,30 @@ impl Lowerer {
         }
     }
 
+    fn check_search_cycle_columns(&mut self, with_table: &ast::WithTable) {
+        let Some(cycle) = with_table.cycle_clause() else {
+            return;
+        };
+        let mark = cycle
+            .set_column()
+            .and_then(|column| column.column_name_ref());
+        let path = cycle.path().and_then(|path| path.column_name_ref());
+        if let (Some(mark), Some(path)) = (&mark, &path)
+            && mark.text() == path.text()
+        {
+            self.push_error(
+                path.syntax(),
+                SemaError::SearchCycleColumnConflict {
+                    first: CycleColumn::CycleMark,
+                    second: CycleColumn::CyclePath,
+                },
+            );
+        }
+    }
+
     fn check_recursive_ctes(&mut self, with_clause: &ast::WithClause) {
         for with_table in with_clause.with_tables() {
+            self.check_search_cycle_columns(&with_table);
             let (Some(cte_name), Some(query)) = (with_table.name(), with_table.query()) else {
                 continue;
             };
