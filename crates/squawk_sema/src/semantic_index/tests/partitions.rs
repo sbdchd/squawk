@@ -3,6 +3,39 @@ use insta::assert_snapshot;
 use super::check;
 
 #[test]
+fn partition_persistence_mismatch() {
+    assert_snapshot!(check("
+create table p (a int) partition by list (a);
+create temp table c (a int);
+alter table p attach partition c for values in (1);
+
+create temp table tp (a int) partition by list (a);
+create table permanent_table (a int);
+alter table tp attach partition permanent_table for values in (1);
+create temp table tp1
+  partition of tp
+  for values in (2);
+
+create temp table p1
+  partition of p
+  for values in (1);
+"), @"
+    error: cannot attach temporary table `c` as a partition of permanent table `p`
+      ╭▸ 
+    4 │ alter table p attach partition c for values in (1);
+      ╰╴                               ━
+    error: cannot attach permanent table `permanent_table` as a partition of temporary table `tp`
+      ╭▸ 
+    8 │ alter table tp attach partition permanent_table for values in (1);
+      ╰╴                                ━━━━━━━━━━━━━━━
+    error: cannot create temporary table `p1` as a partition of permanent table `p`
+       ╭▸ 
+    14 │   partition of p
+       ╰╴               ━
+    ");
+}
+
+#[test]
 fn only_foreign_key_on_partitioned() {
     assert_snapshot!(check("
 create table x (a int primary key);

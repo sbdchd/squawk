@@ -1750,6 +1750,12 @@ pub(crate) enum SemaError {
     SequenceType,
     SequenceNameOption,
     NullRangeBound,
+    PartitionPersistenceMismatch {
+        partition: Name,
+        parent: Name,
+        temp_partition: bool,
+        attach: bool,
+    },
     OnlyForeignKeyOnPartitioned {
         table: Name,
     },
@@ -4091,6 +4097,9 @@ impl SemaError {
             SemaError::SequenceType => DiagnosticKind::TypeMismatch,
             SemaError::SequenceNameOption => DiagnosticKind::InvalidArgument,
             SemaError::NullRangeBound => DiagnosticKind::InvalidArgument,
+            SemaError::PartitionPersistenceMismatch { .. } => {
+                DiagnosticKind::InvalidTableDefinition
+            }
             SemaError::NotPartitioned { .. } => DiagnosticKind::WrongRelationKind,
             SemaError::HashDefaultPartition => DiagnosticKind::InvalidTableDefinition,
             SemaError::AddColumnToPartition { .. }
@@ -8708,6 +8717,25 @@ impl fmt::Display for ErrorMessage<'_> {
                 self.column_ty(found),
                 self.column_ty(expected)
             ),
+            SemaError::PartitionPersistenceMismatch {
+                partition,
+                parent,
+                temp_partition,
+                attach,
+            } => {
+                let (partition_kind, parent_kind) = if temp_partition {
+                    ("temporary", "permanent")
+                } else {
+                    ("permanent", "temporary")
+                };
+                write!(
+                    f,
+                    "cannot {} {partition_kind} table `{}` as a partition of {parent_kind} table `{}`",
+                    if attach { "attach" } else { "create" },
+                    n(partition),
+                    n(parent)
+                )
+            }
             SemaError::OnlyForeignKeyOnPartitioned { table } => write!(
                 f,
                 "cannot add a foreign key to only partitioned table `{}`",

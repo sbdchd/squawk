@@ -15776,6 +15776,24 @@ impl Lowerer {
                 };
                 self.push_error(path.syntax(), error);
             }
+            let temp =
+                Persistence::from_ast(create_table.persistence().as_ref()) == Persistence::Temp;
+            if is_partition
+                && temp
+                && !self.is_temp_table(parent)
+                && let Some(name) = create_table
+                    .table_name()
+                    .and_then(|name| name.path())
+                    .and_then(|path| path.segment())
+            {
+                let error = SemaError::PartitionPersistenceMismatch {
+                    partition: self.intern(&name.text()),
+                    parent: self.index.tables[parent].name,
+                    temp_partition: true,
+                    attach: false,
+                };
+                self.push_error(path.syntax(), error);
+            }
             parents.push(parent);
             let parent_columns = &self.index.tables[parent].columns;
             complete &= parent_columns.complete;
@@ -30620,6 +30638,10 @@ impl Lowerer {
         }
     }
 
+    fn is_temp_table(&self, table: TableId) -> bool {
+        self.index.tables[table].schema == self.known.pg_temp
+    }
+
     fn is_live_child(&self, child: TableId) -> bool {
         !self.dropped.tables.contains(&child) && self.index.tables.is_local(child)
     }
@@ -33788,6 +33810,17 @@ impl Lowerer {
         table: TableId,
         partition: TableId,
     ) -> bool {
+        let temp_partition = self.is_temp_table(partition);
+        if temp_partition != self.is_temp_table(table) {
+            let error = SemaError::PartitionPersistenceMismatch {
+                partition: self.index.tables[partition].name,
+                parent: self.index.tables[table].name,
+                temp_partition,
+                attach: true,
+            };
+            self.push_error(node, error);
+            return true;
+        }
         if let Some(error) = self.partition_column_mismatch(table, partition) {
             self.push_error(node, error);
             return true;
