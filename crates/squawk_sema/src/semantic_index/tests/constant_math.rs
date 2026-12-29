@@ -3,6 +3,33 @@ use insta::assert_snapshot;
 use super::check;
 
 #[test]
+fn negative_power_of_zero() {
+    assert_snapshot!(check("
+select 0 ^ -1;
+select power(0, -1);
+select 0::float8 ^ '-Infinity'::float8;
+
+select 0 ^ 0;
+select 0 ^ 1;
+select power(0::float8, 'NaN'::float8);
+select null::numeric ^ -1;
+"), @"
+    error: invalid power expression: a negative exponent requires a nonzero base
+      ╭▸ 
+    2 │ select 0 ^ -1;
+      ╰╴       ━━━━━━
+    error: invalid power expression: a negative exponent requires a nonzero base
+      ╭▸ 
+    3 │ select power(0, -1);
+      ╰╴       ━━━━━━━━━━━━
+    error: invalid power expression: a negative exponent requires a nonzero base
+      ╭▸ 
+    4 │ select 0::float8 ^ '-Infinity'::float8;
+      ╰╴       ━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━
+    ");
+}
+
+#[test]
 fn fractional_exponent_operator() {
     assert_snapshot!(check("
 select (-1) ^ 0.5;

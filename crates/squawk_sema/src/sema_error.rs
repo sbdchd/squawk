@@ -10484,6 +10484,7 @@ impl fmt::Display for AggregateDefinitionProblem {
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub(crate) enum PowerDomainProblem {
     FractionalExponent,
+    NegativeExponent,
 }
 
 impl fmt::Display for PowerDomainProblem {
@@ -10492,6 +10493,7 @@ impl fmt::Display for PowerDomainProblem {
             PowerDomainProblem::FractionalExponent => {
                 "a fractional exponent requires a nonnegative base"
             }
+            PowerDomainProblem::NegativeExponent => "a negative exponent requires a nonzero base",
         })
     }
 }

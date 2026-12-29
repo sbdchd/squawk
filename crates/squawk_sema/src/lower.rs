@@ -37433,18 +37433,21 @@ impl Lowerer {
     }
 
     fn check_constant_power(&mut self, node: &SyntaxNode, base: &ast::Expr, exponent: &ast::Expr) {
-        if let Some(base) = self.constant_float_operand(base)
-            && let Some(exponent) = self.constant_float_operand(exponent)
-            && base < 0.0
-            && exponent.is_finite()
-            && exponent.fract() != 0.0
-        {
-            self.push_error(
-                node,
-                SemaError::PowerDomain {
-                    problem: PowerDomainProblem::FractionalExponent,
-                },
-            );
+        let (Some(base), Some(exponent)) = (
+            self.constant_float_operand(base),
+            self.constant_float_operand(exponent),
+        ) else {
+            return;
+        };
+        let problem = if base < 0.0 && exponent.is_finite() && exponent.fract() != 0.0 {
+            Some(PowerDomainProblem::FractionalExponent)
+        } else if base == 0.0 && exponent < 0.0 {
+            Some(PowerDomainProblem::NegativeExponent)
+        } else {
+            None
+        };
+        if let Some(problem) = problem {
+            self.push_error(node, SemaError::PowerDomain { problem });
         }
     }
 
