@@ -710,3 +710,23 @@ select * from t join u using (z);
       ╰╴                              ━
     ");
 }
+
+#[test]
+fn using_column_ambiguous_on_one_side() {
+    assert_snapshot!(check("
+create table t (a int);
+create table u (a int);
+create table v (a int);
+select * from (t cross join u) join v using (a);
+select * from t join (select 1 a, 2 a) s using (a);
+"), @"
+    error: column `a` in `using` appears more than once in the left side of the join
+      ╭▸ 
+    5 │ select * from (t cross join u) join v using (a);
+      ╰╴                                             ━
+    error: column `a` in `using` appears more than once in the right side of the join
+      ╭▸ 
+    6 │ select * from t join (select 1 a, 2 a) s using (a);
+      ╰╴                                                ━
+    ");
+}

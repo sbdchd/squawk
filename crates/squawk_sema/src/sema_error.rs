@@ -1622,6 +1622,10 @@ pub(crate) enum SemaError {
         name: Name,
         side: JoinSide,
     },
+    UsingColumnAmbiguous {
+        name: Name,
+        side: JoinSide,
+    },
     DuplicateUsingColumn {
         name: Name,
     },
@@ -3859,6 +3863,7 @@ impl SemaError {
             SemaError::CteWithoutReturning { .. } => DiagnosticKind::MissingReturning,
             SemaError::DuplicateUsingColumn { .. } => DiagnosticKind::DuplicateColumn,
             SemaError::UsingColumnMissing { .. } => DiagnosticKind::UnresolvedColumn,
+            SemaError::UsingColumnAmbiguous { .. } => DiagnosticKind::AmbiguousColumn,
             SemaError::AmbiguousTableReference { .. } => DiagnosticKind::AmbiguousColumn,
             SemaError::QualifiedLockTarget { .. } => DiagnosticKind::InvalidArgument,
             SemaError::NullWithTiesCount => DiagnosticKind::InvalidArgument,
@@ -8103,6 +8108,11 @@ impl fmt::Display for ErrorMessage<'_> {
             SemaError::CteWithoutReturning { name } => write!(
                 f,
                 "`with` query `{}` does not have a `returning` clause",
+                n(name)
+            ),
+            SemaError::UsingColumnAmbiguous { name, side } => write!(
+                f,
+                "column `{}` in `using` appears more than once in the {side} side of the join",
                 n(name)
             ),
             SemaError::UsingColumnMissing { name, side } => write!(

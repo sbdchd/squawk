@@ -507,6 +507,7 @@ struct MergedColumn {
     resolution: Resolution,
     inputs: Option<MergeInputs>,
     missing: Option<JoinSide>,
+    ambiguous: Option<JoinSide>,
 }
 
 #[derive(Clone, Copy)]
@@ -37602,7 +37603,16 @@ impl Lowerer {
                 resolution,
                 inputs,
                 missing,
+                ambiguous,
             } = self.merge_column(name, start, mid, kind);
+            if let Some(side) = ambiguous {
+                self.push_error(
+                    column_ref.syntax(),
+                    SemaError::UsingColumnAmbiguous { name, side },
+                );
+                complete = false;
+                continue;
+            }
             if let Some(side) = missing {
                 self.push_error(
                     column_ref.syntax(),
@@ -37890,35 +37900,47 @@ impl Lowerer {
                     },
                     inputs: Some(MergeInputs { left, right }),
                     missing: None,
+                    ambiguous: None,
                 }
             }
+            (ColumnLookup::Ambiguous, _) => MergedColumn {
+                resolution: Resolution::Ambiguous,
+                inputs: None,
+                missing: None,
+                ambiguous: Some(JoinSide::Left),
+            },
+            (_, ColumnLookup::Ambiguous) => MergedColumn {
+                resolution: Resolution::Ambiguous,
+                inputs: None,
+                missing: None,
+                ambiguous: Some(JoinSide::Right),
+            },
             (ColumnLookup::Found(resolution), right) => MergedColumn {
                 resolution,
                 inputs: None,
                 missing: matches!(right, ColumnLookup::Missing { complete: true })
                     .then_some(JoinSide::Right),
+                ambiguous: None,
             },
             (left, ColumnLookup::Found(resolution)) => MergedColumn {
                 resolution,
                 inputs: None,
                 missing: matches!(left, ColumnLookup::Missing { complete: true })
                     .then_some(JoinSide::Left),
-            },
-            (ColumnLookup::Ambiguous, _) | (_, ColumnLookup::Ambiguous) => MergedColumn {
-                resolution: Resolution::Ambiguous,
-                inputs: None,
-                missing: None,
+                ambiguous: None,
             },
             (ColumnLookup::Missing { complete: false }, _)
             | (_, ColumnLookup::Missing { complete: false }) => MergedColumn {
                 resolution: Resolution::Unknown,
                 inputs: None,
                 missing: None,
+                ambiguous: None,
             },
             (ColumnLookup::Missing { .. }, ColumnLookup::Missing { .. }) => MergedColumn {
                 resolution: Resolution::Unresolved,
                 inputs: None,
                 missing: None,
+                ambiguous: None,
             },
         }
     }
