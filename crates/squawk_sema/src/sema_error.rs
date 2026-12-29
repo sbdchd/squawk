@@ -1726,6 +1726,12 @@ pub(crate) enum SemaError {
     WithoutOverlapsNotRange {
         column: Name,
     },
+    ForeignKeyPeriodMismatch {
+        referencing: bool,
+    },
+    ForeignKeyPeriodNotRange {
+        column: Name,
+    },
     UnknownOption {
         name: Name,
     },
@@ -3704,6 +3710,8 @@ impl SemaError {
                 DiagnosticKind::InvalidTableDefinition
             }
             SemaError::WithoutOverlapsNotRange { .. } => DiagnosticKind::TypeMismatch,
+            SemaError::ForeignKeyPeriodMismatch { .. } => DiagnosticKind::InvalidForeignKey,
+            SemaError::ForeignKeyPeriodNotRange { .. } => DiagnosticKind::InvalidForeignKey,
             SemaError::UnknownOption { .. } => DiagnosticKind::InvalidArgument,
             SemaError::ConflictingNullability { .. } => DiagnosticKind::ConflictingNullability,
         }
@@ -7971,6 +7979,18 @@ impl fmt::Display for ErrorMessage<'_> {
             SemaError::WithoutOverlapsNotRange { column } => write!(
                 f,
                 "column `{}` in `without overlaps` is not a range or multirange type",
+                n(column)
+            ),
+            SemaError::ForeignKeyPeriodMismatch { referencing } => {
+                if referencing {
+                    f.write_str("foreign key uses `period` on the referencing table but not the referenced table")
+                } else {
+                    f.write_str("foreign key uses `period` on the referenced table but not the referencing table")
+                }
+            }
+            SemaError::ForeignKeyPeriodNotRange { column } => write!(
+                f,
+                "foreign key `period` column `{}` is not a range or multirange type",
                 n(column)
             ),
             SemaError::UnknownOption { name } => write!(f, "unknown option `{}`", n(name)),

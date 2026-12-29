@@ -34263,10 +34263,47 @@ impl Lowerer {
                 columns,
                 constraint,
             };
+            let referencing_period = foreign_key
+                .from_columns()
+                .and_then(|list| list.period_column());
+            if let Some(period) = &referencing_period
+                && let Some(&column) = referencing.columns.last()
+                && let Some(ty) = self
+                    .find_table_column(table, column)
+                    .and_then(|id| self.index.columns[id].ty)
+                && let Some(Ty::Type(id)) = self.index.base_type(ty)
+                && !matches!(
+                    self.index.types[id].kind,
+                    TypeKind::Range | TypeKind::Multirange
+                )
+            {
+                self.push_error(
+                    period.syntax(),
+                    SemaError::ForeignKeyPeriodNotRange { column },
+                );
+            }
+            let referenced_period = to_columns.as_ref().and_then(|list| list.period_column());
+            if let Some(period) = &referencing_period
+                && to_columns.is_some()
+                && referenced_period.is_none()
+            {
+                self.push_error(
+                    period.syntax(),
+                    SemaError::ForeignKeyPeriodMismatch { referencing: true },
+                );
+            } else if let Some(period) = &referenced_period
+                && referencing_period.is_none()
+            {
+                self.push_error(
+                    period.syntax(),
+                    SemaError::ForeignKeyPeriodMismatch { referencing: false },
+                );
+            }
             match to_columns {
                 Some(list) if list.period_column().is_some() => {
                     self.check_temporal_key(referenced, Some(&referenced_columns), list.syntax());
                 }
+                Some(_) if referencing_period.is_some() => {}
                 Some(list) => self.add_foreign_key(ForeignKey {
                     table: referenced,
                     columns: Some(referenced_columns),
