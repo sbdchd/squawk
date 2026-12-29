@@ -9558,7 +9558,19 @@ impl Lowerer {
                                 self.lower_operator_family_ref(&path, None, IfMissing::Error);
                             }
                         }
-                        Some(ast::OpClassPurpose::OpClassForSearch(_)) | None => {}
+                        Some(ast::OpClassPurpose::OpClassForSearch(_)) | None => {
+                            if let Some(member) = member_operator
+                                && let Some(function) = self.index.operators[member].function
+                                && let Some(ret) = self.index.functions[function].ret
+                                && self.builtin_ty(BuiltinTy::Bool) != Some(ret)
+                                && let Some(op) = operator.op()
+                            {
+                                let error = SemaError::SearchOperatorNotBoolean {
+                                    operator: self.index.operators[member].name,
+                                };
+                                self.push_error(op.syntax(), error);
+                            }
+                        }
                     }
                     (
                         MemberKind::Operator,

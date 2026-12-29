@@ -1874,6 +1874,9 @@ pub(crate) enum SemaError {
     SequenceType,
     SequenceNameOption,
     NullRangeBound,
+    SearchOperatorNotBoolean {
+        operator: Name,
+    },
     OperatorOption {
         option: Name,
         problem: OperatorOptionProblem,
@@ -4507,6 +4510,7 @@ impl SemaError {
             SemaError::SequenceType => DiagnosticKind::TypeMismatch,
             SemaError::SequenceNameOption => DiagnosticKind::InvalidArgument,
             SemaError::NullRangeBound => DiagnosticKind::InvalidArgument,
+            SemaError::SearchOperatorNotBoolean { .. } => DiagnosticKind::TypeMismatch,
             SemaError::OperatorOption { .. } => DiagnosticKind::InvalidArgument,
             SemaError::InvalidCastDefinition {
                 problem: CastProblem::Exists,
@@ -5308,6 +5312,9 @@ impl SemaError {
             }
             SemaError::NullRangeBound => {
                 Some("use `minvalue` or `maxvalue` for an unbounded range")
+            }
+            SemaError::SearchOperatorNotBoolean { .. } => {
+                Some("use `for order by` for ordering operators")
             }
             SemaError::OnlyParentChange { .. } => Some("remove `only`"),
             SemaError::DropInheritedConstraint { .. } => {
@@ -9246,6 +9253,11 @@ impl fmt::Display for ErrorMessage<'_> {
                 f.write_str("`sequence name` is only allowed in identity column options")
             }
             SemaError::NullRangeBound => f.write_str("cannot specify `null` in a range bound"),
+            SemaError::SearchOperatorNotBoolean { operator } => write!(
+                f,
+                "index search operator `{}` must return `bool`",
+                n(operator)
+            ),
             SemaError::OperatorOption { option, problem } => match problem {
                 OperatorOptionProblem::OwnNegator => {
                     f.write_str("operator cannot be its own negator")
