@@ -1,9 +1,11 @@
+use std::cmp::Ordering;
+
 use jiff::civil::Date;
 use smallvec::SmallVec;
 use squawk_syntax::ast;
 
 use crate::arena::IdxRange;
-use crate::interner::Name;
+use crate::interner::{Interner, Name};
 
 #[derive(Clone, Copy)]
 pub(crate) enum PartitionKey {
@@ -48,10 +50,11 @@ pub(crate) enum ListValue {
     Null,
 }
 
-#[derive(Clone, Copy, PartialEq, Eq, PartialOrd, Ord)]
+#[derive(Clone, Copy, PartialEq, Eq)]
 pub(crate) enum RangeValue {
     MinValue,
     Int(i128),
+    Text(Name),
     MaxValue,
 }
 
@@ -67,6 +70,7 @@ pub(crate) enum BoundKeyType {
 pub(crate) fn range_values(
     exprs: ast::AstChildren<ast::Expr>,
     key_types: &[BoundKeyType],
+    names: &mut Interner,
 ) -> Option<SmallVec<[RangeValue; 2]>> {
     let mut values = SmallVec::with_capacity(key_types.len());
     let mut unbounded = None;
@@ -74,7 +78,18 @@ pub(crate) fn range_values(
         let value = match key_types.get(values.len())? {
             BoundKeyType::Int => range_value(&expr)?,
             BoundKeyType::Date => date_range_value(&expr)?,
-            BoundKeyType::Bool | BoundKeyType::Text | BoundKeyType::Enum => return None,
+            BoundKeyType::Text => {
+                if let Some(name_ref) = expr.as_name_ref() {
+                    match name_ref.range_bound_keyword()? {
+                        ast::RangeBoundKeyword::MinValue => RangeValue::MinValue,
+                        ast::RangeBoundKeyword::MaxValue => RangeValue::MaxValue,
+                    }
+                } else {
+                    let literal = expr.unparen().as_literal()?;
+                    RangeValue::Text(names.intern(&literal.string_value()?))
+                }
+            }
+            BoundKeyType::Bool | BoundKeyType::Enum => return None,
         };
         if let Some(unbounded) = unbounded
             && value != unbounded
@@ -83,7 +98,7 @@ pub(crate) fn range_values(
         }
         match value {
             RangeValue::MinValue | RangeValue::MaxValue => unbounded = Some(value),
-            RangeValue::Int(_) => {}
+            RangeValue::Int(_) | RangeValue::Text(_) => {}
         }
         values.push(value);
     }
@@ -129,7 +144,7 @@ pub(crate) fn range_value(expr: &ast::Expr) -> Option<RangeValue> {
             };
             match range_value(&prefix.expr()?)? {
                 RangeValue::Int(value) => value.checked_neg().map(RangeValue::Int),
-                RangeValue::MinValue | RangeValue::MaxValue => None,
+                RangeValue::MinValue | RangeValue::Text(_) | RangeValue::MaxValue => None,
             }
         }
         ast::Expr::Literal(literal) => match literal.kind()? {
@@ -140,13 +155,54 @@ pub(crate) fn range_value(expr: &ast::Expr) -> Option<RangeValue> {
                 let value = literal.decoded_value()?.text().trim().parse().ok()?;
                 Some(RangeValue::Int(value))
             }
+            ast::LitKind::NumericNumber(token) => {
+                let value = squawk_literal::numeric::round_to_i128(token.text())?;
+                Some(RangeValue::Int(value))
+            }
             _ => None,
         },
         _ => None,
     }
 }
 
-pub(crate) fn partition_bounds_overlap(new: &PartitionBound, existing: &PartitionBound) -> bool {
+pub(crate) fn range_values_cmp(
+    left: &[RangeValue],
+    right: &[RangeValue],
+    names: &Interner,
+) -> Option<Ordering> {
+    for (left, right) in left.iter().zip(right) {
+        let ordering = match (left, right) {
+            (RangeValue::MinValue, RangeValue::MinValue)
+            | (RangeValue::MaxValue, RangeValue::MaxValue) => Ordering::Equal,
+            (
+                RangeValue::MinValue,
+                RangeValue::Int(_) | RangeValue::Text(_) | RangeValue::MaxValue,
+            )
+            | (RangeValue::Int(_) | RangeValue::Text(_), RangeValue::MaxValue) => Ordering::Less,
+            (
+                RangeValue::MaxValue,
+                RangeValue::Int(_) | RangeValue::Text(_) | RangeValue::MinValue,
+            )
+            | (RangeValue::Int(_) | RangeValue::Text(_), RangeValue::MinValue) => Ordering::Greater,
+            (RangeValue::Int(left), RangeValue::Int(right)) => left.cmp(right),
+            (RangeValue::Text(left), RangeValue::Text(right)) => {
+                names.resolve(*left).cmp(names.resolve(*right))
+            }
+            (RangeValue::Int(_), RangeValue::Text(_))
+            | (RangeValue::Text(_), RangeValue::Int(_)) => return None,
+        };
+        if ordering != Ordering::Equal {
+            return Some(ordering);
+        }
+    }
+    Some(left.len().cmp(&right.len()))
+}
+
+pub(crate) fn partition_bounds_overlap(
+    new: &PartitionBound,
+    existing: &PartitionBound,
+    names: &Interner,
+) -> bool {
     match (new, existing) {
         (PartitionBound::Default, PartitionBound::Default) => true,
         (PartitionBound::List(new), PartitionBound::List(existing)) => {
@@ -158,7 +214,10 @@ pub(crate) fn partition_bounds_overlap(new: &PartitionBound, existing: &Partitio
                 from: existing_from,
                 to: existing_to,
             },
-        ) => from < existing_to && existing_from < to,
+        ) => {
+            range_values_cmp(from, existing_to, names) == Some(Ordering::Less)
+                && range_values_cmp(existing_from, to, names) == Some(Ordering::Less)
+        }
         (
             PartitionBound::Hash { modulus, remainder },
             PartitionBound::Hash {

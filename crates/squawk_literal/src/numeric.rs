@@ -101,6 +101,44 @@ impl Decimal<'_> {
 }
 
 // see: https://github.com/postgres/postgres/blob/b82d69abf64fc0c2fc6fdd491d7cecb8244680c2/src/backend/utils/adt/numeric.c#L626
+pub fn round_to_i128(text: &str) -> Option<i128> {
+    let text = text.trim_matches(is_whitespace).as_bytes();
+    let (negative, unsigned) = match text {
+        [b'-', rest @ ..] => (true, rest),
+        [b'+', rest @ ..] => (false, rest),
+        _ => (false, text),
+    };
+    let (decimal, rest) = parse_decimal(unsigned).ok()?;
+    if !is_blank(rest) {
+        return None;
+    }
+    let mut value = 0i128;
+    let mut last = 0;
+    for (exponent, digit) in decimal.digits() {
+        if exponent < 0 {
+            if exponent == -1 && digit >= 5 {
+                value = if negative {
+                    value.checked_sub(1)?
+                } else {
+                    value.checked_add(1)?
+                };
+            }
+            break;
+        }
+        value = value.checked_mul(10)?;
+        value = if negative {
+            value.checked_sub(i128::from(digit))?
+        } else {
+            value.checked_add(i128::from(digit))?
+        };
+        last = exponent;
+    }
+    if value != 0 && last > 0 {
+        value = value.checked_mul(10i128.checked_pow(u32::try_from(last).ok()?)?)?;
+    }
+    Some(value)
+}
+
 pub fn check_numeric(
     text: &str,
     type_modifier: Option<NumericTypeModifier>,
@@ -364,8 +402,26 @@ mod tests {
 
     use super::{
         NUMERIC_MAX_DECIMAL_BITS, NUMERIC_MAX_DECIMAL_DIGITS, NumericInputError,
-        NumericTypeModifier, check_numeric,
+        NumericTypeModifier, check_numeric, round_to_i128,
     };
+
+    #[test]
+    fn rounded_integers() {
+        assert_eq!(round_to_i128("1.0"), Some(1));
+        assert_eq!(round_to_i128("1.49"), Some(1));
+        assert_eq!(round_to_i128("1.5"), Some(2));
+        assert_eq!(round_to_i128("-1.5"), Some(-2));
+        assert_eq!(round_to_i128(".6"), Some(1));
+        assert_eq!(round_to_i128("1e3"), Some(1000));
+        assert_eq!(round_to_i128("1.234e2"), Some(123));
+        assert_eq!(
+            round_to_i128("9007199254740993.0"),
+            Some(9_007_199_254_740_993)
+        );
+        assert_eq!(round_to_i128("1e-100"), Some(0));
+        assert_eq!(round_to_i128("1e100"), None);
+        assert_eq!(round_to_i128("nan"), None);
+    }
 
     #[test]
     fn check_numerics() {

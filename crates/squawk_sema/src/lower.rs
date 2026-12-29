@@ -16701,7 +16701,8 @@ impl Lowerer {
             })
             .find_map(|inheritance| {
                 let other = self.partition_bounds.get(&inheritance.child)?;
-                partition_bounds_overlap(&bound, other).then_some(inheritance.child)
+                partition_bounds_overlap(&bound, other, &self.index.names)
+                    .then_some(inheritance.child)
             });
         if let Some(existing) = existing {
             let error = SemaError::OverlappingPartition {
@@ -16737,8 +16738,8 @@ impl Lowerer {
                 Some(PartitionBound::List(values?))
             }
             ast::PartitionType::PartitionForValuesFrom(from_to) => {
-                let from = range_values(from_to.from()?.exprs(), key_types)?;
-                let to = range_values(from_to.to()?.exprs(), key_types)?;
+                let from = range_values(from_to.from()?.exprs(), key_types, &mut self.index.names)?;
+                let to = range_values(from_to.to()?.exprs(), key_types, &mut self.index.names)?;
                 Some(PartitionBound::Range { from, to })
             }
             ast::PartitionType::PartitionForValuesWith(with) => {
@@ -16780,15 +16781,21 @@ impl Lowerer {
     }
 
     fn list_value(&mut self, expr: &ast::Expr, key_type: BoundKeyType) -> Option<ListValue> {
+        let expr = expr.unparen();
+        if let Some(literal) = expr.as_literal()
+            && matches!(literal.kind(), Some(ast::LitKind::Null(_)))
+        {
+            return Some(ListValue::Null);
+        }
         match key_type {
             BoundKeyType::Int => {
-                return match range_value(expr)? {
+                return match range_value(&expr)? {
                     RangeValue::Int(value) => Some(ListValue::Int(value)),
-                    RangeValue::MinValue | RangeValue::MaxValue => None,
+                    RangeValue::MinValue | RangeValue::Text(_) | RangeValue::MaxValue => None,
                 };
             }
             BoundKeyType::Date => {
-                if let Some(days) = date_value(expr) {
+                if let Some(days) = date_value(&expr) {
                     return Some(ListValue::Int(days));
                 }
             }

@@ -3,6 +3,58 @@ use insta::assert_snapshot;
 use super::check;
 
 #[test]
+fn null_numeric_and_text_partition_overlap() {
+    assert_snapshot!(check("
+create table p1 (a int) partition by list (a);
+create table p1a
+  partition of p1
+  for values in (null);
+create table p1b
+  partition of p1
+  for values in (null);
+
+create table p2 (a int) partition by list (a);
+create table p2a
+  partition of p2
+  for values in (1.0);
+create table p2b
+  partition of p2
+  for values in (1);
+create table p2c
+  partition of p2
+  for values in (1.4);
+
+create table p3 (a text) partition by range (a);
+create table p3a
+  partition of p3
+  for values from ('a') to ('m');
+create table p3b
+  partition of p3
+  for values from ('l') to ('z');
+create table p3c
+  partition of p3
+  for values from ('m') to ('z');
+"), @"
+    error: partition `p1b` would overlap partition `p1a`
+      ╭▸ 
+    8 │   for values in (null);
+      ╰╴  ━━━━━━━━━━━━━━━━━━━━
+    error: partition `p2b` would overlap partition `p2a`
+       ╭▸ 
+    16 │   for values in (1);
+       ╰╴  ━━━━━━━━━━━━━━━━━
+    error: partition `p2c` would overlap partition `p2a`
+       ╭▸ 
+    19 │   for values in (1.4);
+       ╰╴  ━━━━━━━━━━━━━━━━━━━
+    error: partition `p3b` would overlap partition `p3a`
+       ╭▸ 
+    27 │   for values from ('l') to ('z');
+       ╰╴  ━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━
+    ");
+}
+
+#[test]
 fn partition_of() {
     assert_snapshot!(check("
 create function h() returns fdw_handler
@@ -526,6 +578,10 @@ create table pr2 partition of pr for values from ('b') to ('c');
        ╭▸ 
     27 │ alter table pt attach partition loose for values from (12) to (13);
        ╰╴                                      ━━━━━━━━━━━━━━━━━━━━━━━━━━━━
+    error: partition `pr2` would overlap partition `pr1`
+       ╭▸ 
+    32 │ create table pr2 partition of pr for values from ('b') to ('c');
+       ╰╴                                 ━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━
     ");
 }
 
