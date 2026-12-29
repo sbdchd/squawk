@@ -2017,3 +2017,21 @@ create table u (id int, valid_at daterange, primary key (id, valid_at without ov
       ╰╴                                      ━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━
     ");
 }
+
+#[test]
+fn temporal_foreign_key_to_non_temporal_key() {
+    assert_snapshot!(check("
+create table p (id int4range, valid_at daterange, primary key (id, valid_at));
+create table c (id int4range, valid_at daterange,
+  foreign key (id, period valid_at) references p (id, period valid_at));
+
+create table q (id int4range, valid_at daterange, primary key (id, valid_at without overlaps));
+create table d (id int4range, valid_at daterange,
+  foreign key (id, period valid_at) references q (id, period valid_at));
+"), @"
+    error: referenced table `p` has no unique constraint matching the given keys
+      ╭▸ 
+    4 │   foreign key (id, period valid_at) references p (id, period valid_at));
+      ╰╴                                                 ━━━━━━━━━━━━━━━━━━━━━
+    ");
+}

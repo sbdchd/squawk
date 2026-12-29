@@ -221,6 +221,7 @@ impl Lowerer {
             partition_keys: FxHashMap::default(),
             deferrable_constraints: FxHashSet::default(),
             not_valid_constraints: FxHashSet::default(),
+            temporal_constraints: FxHashSet::default(),
             column_deps: vec![],
             stmt: StmtScratch::default(),
             schema_foreign_keys: None,
@@ -698,6 +699,7 @@ pub(crate) struct Lowerer {
     partition_keys: FxHashMap<TableId, PartitionKey>,
     deferrable_constraints: FxHashSet<ConstraintId>,
     not_valid_constraints: FxHashSet<ConstraintId>,
+    temporal_constraints: FxHashSet<ConstraintId>,
     column_deps: Vec<ColumnDep>,
     stmt: StmtScratch,
     schema_foreign_keys: Option<Vec<SchemaForeignKey>>,
@@ -32352,7 +32354,7 @@ impl Lowerer {
                 .alloc_key(columns[..key_len].iter().copied())
         });
         let index_columns = self.index.indexes.alloc_key(columns.iter().copied());
-        self.alloc_index_constraint(
+        let constraint = self.alloc_index_constraint(
             ConstraintKind::PrimaryKey,
             table,
             primary_key.syntax(),
@@ -32366,6 +32368,13 @@ impl Lowerer {
             None,
             "pkey",
         );
+        if primary_key
+            .index_parameters()
+            .and_then(|params| params.column_list())
+            .is_some_and(|list| list.without_overlaps().is_some())
+        {
+            self.temporal_constraints.insert(constraint);
+        }
         for column in &columns[..key_len] {
             self.add_not_null_constraint(table, *column, primary_key.syntax(), None);
         }
@@ -32449,7 +32458,7 @@ impl Lowerer {
                 .alloc_key(columns[..key_len].iter().copied())
         });
         let index_columns = self.index.indexes.alloc_key(columns.iter().copied());
-        self.alloc_index_constraint(
+        let constraint = self.alloc_index_constraint(
             ConstraintKind::Unique,
             table,
             unique.syntax(),
@@ -32463,6 +32472,13 @@ impl Lowerer {
             Some(&addition),
             "key",
         );
+        if unique
+            .index_parameters()
+            .and_then(|params| params.column_list())
+            .is_some_and(|list| list.without_overlaps().is_some())
+        {
+            self.temporal_constraints.insert(constraint);
+        }
     }
 
     fn lower_exclusion_operator_ref(&mut self, op: &ast::Op, ty: Option<Ty>) {
@@ -34248,7 +34264,9 @@ impl Lowerer {
                 constraint,
             };
             match to_columns {
-                Some(list) if list.period_column().is_some() => {}
+                Some(list) if list.period_column().is_some() => {
+                    self.check_temporal_key(referenced, Some(&referenced_columns), list.syntax());
+                }
                 Some(list) => self.add_foreign_key(ForeignKey {
                     table: referenced,
                     columns: Some(referenced_columns),
@@ -35258,6 +35276,35 @@ impl Lowerer {
         }
         let key = self.index.indexes.key(found?)?;
         Some(self.index.errors.names.alloc_many(key))
+    }
+
+    fn check_temporal_key(&mut self, table: TableId, columns: Option<&[Name]>, node: &SyntaxNode) {
+        if !self.keys_known(table) {
+            return;
+        }
+        let found = self
+            .index
+            .constraints
+            .owned_by(ConstraintOwner::Table(table))
+            .filter(|id| {
+                self.temporal_constraints.contains(id) && !self.dropped.constraints.contains(id)
+            })
+            .any(|id| {
+                let constraint = &self.index.constraints[id];
+                match columns {
+                    None => constraint.kind == ConstraintKind::PrimaryKey,
+                    Some(columns) => constraint
+                        .index
+                        .and_then(|index| self.index.indexes.key(index))
+                        .is_some_and(|key| key.eq(columns.iter().copied())),
+                }
+            });
+        if !found {
+            let error = SemaError::NoUniqueConstraintForReferencedTable {
+                table: self.index.tables[table].name,
+            };
+            self.push_error(node, error);
+        }
     }
 
     fn keys_known(&self, table: TableId) -> bool {
