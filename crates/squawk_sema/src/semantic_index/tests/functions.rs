@@ -2685,3 +2685,27 @@ create function f5() returns table (a int) language sql rows 10 cost 5 parallel 
       ╰╴                                                         ━━
     ");
 }
+
+#[test]
+fn greatest_least_without_ordering() {
+    assert_snapshot!(check("
+select greatest(point(1, 1), point(2, 2));
+select least(null::json, null::json);
+
+select greatest(1, 2);
+select least('a'::text, 'b');
+"), @"
+    error: `greatest` cannot compare values of type `point`
+      ╭▸ 
+    2 │ select greatest(point(1, 1), point(2, 2));
+      │        ━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━
+      │
+      ╰ note: type `point` has no ordering operator
+    error: `least` cannot compare values of type `json`
+      ╭▸ 
+    3 │ select least(null::json, null::json);
+      │        ━━━━━━━━━━━━━━━━━━━━━━━━━━━━━
+      │
+      ╰ note: type `json` has no ordering operator
+    ");
+}

@@ -34635,11 +34635,23 @@ impl Lowerer {
             ast::FunctionLikeKeyword::Coalesce => {
                 self.common_args_type(call, MismatchSource::Coalesce, args)
             }
-            ast::FunctionLikeKeyword::Greatest => {
-                self.common_args_type(call, MismatchSource::Greatest, args)
-            }
-            ast::FunctionLikeKeyword::Least => {
-                self.common_args_type(call, MismatchSource::Least, args)
+            ast::FunctionLikeKeyword::Greatest | ast::FunctionLikeKeyword::Least => {
+                let (source, name) = if keyword == ast::FunctionLikeKeyword::Greatest {
+                    (MismatchSource::Greatest, "greatest")
+                } else {
+                    (MismatchSource::Least, "least")
+                };
+                let ty = self.common_args_type(call, source, args);
+                if let Some(ty) = ty {
+                    let name = self.intern(name);
+                    self.check_call_op_support(
+                        OpCallee::Function(name),
+                        ty,
+                        OpNeed::Ordering,
+                        call.syntax(),
+                    );
+                }
+                ty
             }
             ast::FunctionLikeKeyword::Nullif => {
                 let ty = self.nullif_type(args);
