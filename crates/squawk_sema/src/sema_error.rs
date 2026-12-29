@@ -10509,6 +10509,7 @@ pub(crate) enum ConstantArgumentProblem {
     EqualBounds,
     NegativeFactorial,
     BelowOne,
+    NanTimestamp,
     OutsideUnitRange,
     LogarithmOfZero,
     LogarithmOfNegative,
@@ -10530,6 +10531,7 @@ impl fmt::Display for ConstantArgumentProblem {
                 "factorial requires a nonnegative integer"
             }
             ConstantArgumentProblem::BelowOne => "value must be at least 1",
+            ConstantArgumentProblem::NanTimestamp => "timestamp input must not be NaN",
             ConstantArgumentProblem::OutsideUnitRange => "value must be between -1 and 1",
             ConstantArgumentProblem::LogarithmOfZero => "logarithm is undefined at zero",
             ConstantArgumentProblem::LogarithmOfNegative => "logarithm requires a positive value",

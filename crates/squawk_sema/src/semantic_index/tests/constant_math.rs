@@ -3,6 +3,24 @@ use insta::assert_snapshot;
 use super::check;
 
 #[test]
+fn timestamp_from_nan() {
+    assert_snapshot!(check("
+select to_timestamp('NaN'::float8);
+
+select to_timestamp(0);
+select to_timestamp('Infinity'::float8);
+select to_timestamp('-Infinity'::float8);
+select to_timestamp(null::float8);
+select to_timestamp('2020', 'YYYY');
+"), @"
+    error: invalid arguments to `to_timestamp`: timestamp input must not be NaN
+      ╭▸ 
+    2 │ select to_timestamp('NaN'::float8);
+      ╰╴                    ━━━━━━━━━━━━━
+    ");
+}
+
+#[test]
 fn width_bucket_nan_bounds() {
     assert_snapshot!(check("
 select width_bucket(1.0::float8, 'nan'::float8, 2, 5);

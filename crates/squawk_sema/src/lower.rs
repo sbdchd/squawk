@@ -46412,6 +46412,7 @@ impl Lowerer {
                     | "atanh"
                     | "acosh"
                     | "factorial"
+                    | "to_timestamp"
             )
         ) {
             return false;
@@ -46426,6 +46427,9 @@ impl Lowerer {
                     Some(ConstantArgumentProblem::NegativeFactorial)
                 }
                 Some("acosh") if value < 1.0 => Some(ConstantArgumentProblem::BelowOne),
+                Some("to_timestamp") if value.is_nan() => {
+                    Some(ConstantArgumentProblem::NanTimestamp)
+                }
                 Some("acos" | "asin" | "atanh") if value.abs() > 1.0 => {
                     Some(ConstantArgumentProblem::OutsideUnitRange)
                 }
