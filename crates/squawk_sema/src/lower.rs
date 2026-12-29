@@ -17280,6 +17280,12 @@ impl Lowerer {
         position: LabelPosition,
     ) -> Option<EnumLabelId> {
         let value = literal.string_value()?;
+        if value.len() > 63 {
+            let error = SemaError::EnumLabelTooLong {
+                length: value.len(),
+            };
+            self.push_error(literal.syntax(), error);
+        }
         let name = self.intern(&value);
         if self.find_enum_label(ty, name).is_some() {
             self.report_duplicate_enum_label(literal.syntax(), name);

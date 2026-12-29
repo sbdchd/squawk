@@ -1613,6 +1613,9 @@ pub(crate) enum SemaError {
     DomainConstraint {
         problem: DomainConstraintProblem,
     },
+    EnumLabelTooLong {
+        length: usize,
+    },
     ConflictingNullability {
         column: Name,
         table: Name,
@@ -3537,6 +3540,7 @@ impl SemaError {
             SemaError::StatementTriggerWhenColumns => DiagnosticKind::InvalidColumnReference,
             SemaError::TriggerDefinition { .. } => DiagnosticKind::InvalidFunctionDefinition,
             SemaError::DomainConstraint { .. } => DiagnosticKind::InvalidDomainConstraint,
+            SemaError::EnumLabelTooLong { .. } => DiagnosticKind::InvalidArgument,
             SemaError::ConflictingNullability { .. } => DiagnosticKind::ConflictingNullability,
         }
     }
@@ -7614,6 +7618,10 @@ impl fmt::Display for ErrorMessage<'_> {
             }
             SemaError::TriggerDefinition { problem } => write!(f, "{problem}"),
             SemaError::DomainConstraint { problem } => write!(f, "{problem}"),
+            SemaError::EnumLabelTooLong { length } => write!(
+                f,
+                "enum label is {length} bytes long, but the limit is 63 bytes"
+            ),
             SemaError::ConflictingNullability { column, table } => write!(
                 f,
                 "conflicting `null`/`not null` declarations for column `{}.{}`",
