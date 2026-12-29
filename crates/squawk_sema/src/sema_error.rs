@@ -1810,6 +1810,9 @@ pub(crate) enum SemaError {
     SequenceType,
     SequenceNameOption,
     NullRangeBound,
+    VirtualColumnInPublication {
+        column: Name,
+    },
     VirtualColumnType {
         column: Name,
         domain: bool,
@@ -4362,6 +4365,7 @@ impl SemaError {
             SemaError::SequenceType => DiagnosticKind::TypeMismatch,
             SemaError::SequenceNameOption => DiagnosticKind::InvalidArgument,
             SemaError::NullRangeBound => DiagnosticKind::InvalidArgument,
+            SemaError::VirtualColumnInPublication { .. } => DiagnosticKind::FeatureNotSupported,
             SemaError::VirtualColumnType { .. } => DiagnosticKind::FeatureNotSupported,
             SemaError::VirtualColumnUserFunction { .. } => DiagnosticKind::FeatureNotSupported,
             SemaError::IndexOnVirtualColumn { .. } => DiagnosticKind::FeatureNotSupported,
@@ -9066,6 +9070,11 @@ impl fmt::Display for ErrorMessage<'_> {
                 f.write_str("`sequence name` is only allowed in identity column options")
             }
             SemaError::NullRangeBound => f.write_str("cannot specify `null` in a range bound"),
+            SemaError::VirtualColumnInPublication { column } => write!(
+                f,
+                "cannot use virtual generated column `{}` in a publication column list",
+                n(column)
+            ),
             SemaError::VirtualColumnType { column, domain } => write!(
                 f,
                 "virtual generated column `{}` cannot have a {} type",

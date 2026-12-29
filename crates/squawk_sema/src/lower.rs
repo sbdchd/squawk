@@ -11757,7 +11757,17 @@ impl Lowerer {
                         ) {
                             self.lower_column_ref_in(&columns, &column_ref);
                         }
-                        names.push(self.intern(&column_ref.text()));
+                        let name = self.intern(&column_ref.text());
+                        if let Some(table) = table
+                            && self.generated_column_kind(table, name)
+                                == Some(GeneratedKind::Virtual)
+                        {
+                            self.push_error(
+                                column_ref.syntax(),
+                                SemaError::VirtualColumnInPublication { column: name },
+                            );
+                        }
+                        names.push(name);
                     }
                     published_columns = Some(names);
                 }

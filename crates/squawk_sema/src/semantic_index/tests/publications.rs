@@ -3,6 +3,24 @@ use insta::assert_snapshot;
 use super::check;
 
 #[test]
+fn virtual_column_in_publication() {
+    assert_snapshot!(check("
+create table t (
+  a int primary key,
+  b int generated always as (a * 2) virtual,
+  c int generated always as (a * 2) stored
+);
+create publication p for table t (a, b);
+create publication q for table t (a, c);
+"), @"
+    error: cannot use virtual generated column `b` in a publication column list
+      ╭▸ 
+    7 │ create publication p for table t (a, b);
+      ╰╴                                     ━
+    ");
+}
+
+#[test]
 fn create_publication() {
     assert_snapshot!(check("
 create schema s;
