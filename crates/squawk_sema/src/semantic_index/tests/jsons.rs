@@ -633,3 +633,17 @@ select * from json_table('[1]'::jsonb, '$[*]' columns (n for ordinality, nested 
       ╰╴                                                                         ━━━━━━━━━━━━━━━━
     ");
 }
+
+#[test]
+fn null_json_object_key() {
+    assert_snapshot!(check("
+select json_object(null : 2);
+
+select json_object('a' : null);
+"), @"
+    error: `null` is not allowed as an object key
+      ╭▸ 
+    2 │ select json_object(null : 2);
+      ╰╴                   ━━━━
+    ");
+}

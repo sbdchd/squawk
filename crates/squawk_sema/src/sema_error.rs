@@ -1641,6 +1641,7 @@ pub(crate) enum SemaError {
     },
     JsonQuotesWithWrapper,
     MultipleOrdinalityColumns,
+    NullJsonObjectKey,
     UnknownOption {
         name: Name,
     },
@@ -3581,6 +3582,7 @@ impl SemaError {
             SemaError::InvalidJsonBehavior { .. } => DiagnosticKind::InvalidArgument,
             SemaError::JsonQuotesWithWrapper => DiagnosticKind::InvalidArgument,
             SemaError::MultipleOrdinalityColumns => DiagnosticKind::InvalidArgument,
+            SemaError::NullJsonObjectKey => DiagnosticKind::InvalidArgument,
             SemaError::UnknownOption { .. } => DiagnosticKind::InvalidArgument,
             SemaError::ConflictingNullability { .. } => DiagnosticKind::ConflictingNullability,
         }
@@ -7708,6 +7710,7 @@ impl fmt::Display for ErrorMessage<'_> {
             SemaError::MultipleOrdinalityColumns => {
                 f.write_str("only one `for ordinality` column is allowed")
             }
+            SemaError::NullJsonObjectKey => f.write_str("`null` is not allowed as an object key"),
             SemaError::UnknownOption { name } => write!(f, "unknown option `{}`", n(name)),
             SemaError::ConflictingNullability { column, table } => write!(
                 f,

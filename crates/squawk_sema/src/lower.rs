@@ -38953,6 +38953,11 @@ impl Lowerer {
 
     fn lower_json_key_value(&mut self, key_value: &ast::JsonKeyValue) -> bool {
         let key_expr = key_value.expr();
+        if let Some(expr) = &key_expr
+            && is_null_literal(expr)
+        {
+            self.push_error(expr.syntax(), SemaError::NullJsonObjectKey);
+        }
         let key = key_expr.as_ref().and_then(|expr| self.lower_expr(expr));
         if let Some(expr) = &key_expr
             && let Some(ty) = key
