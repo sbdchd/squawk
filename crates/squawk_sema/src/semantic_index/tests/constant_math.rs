@@ -3,6 +3,33 @@ use insta::assert_snapshot;
 use super::check;
 
 #[test]
+fn natural_logarithm_of_zero() {
+    assert_snapshot!(check("
+select ln(0);
+select ln(-0.0);
+select ln(0::float8);
+
+select ln(1);
+select ln(1e-1000);
+select ln(null::numeric);
+select ln('NaN'::float8);
+"), @"
+    error: invalid arguments to `ln`: logarithm is undefined at zero
+      ╭▸ 
+    2 │ select ln(0);
+      ╰╴          ━
+    error: invalid arguments to `ln`: logarithm is undefined at zero
+      ╭▸ 
+    3 │ select ln(-0.0);
+      ╰╴          ━━━━
+    error: invalid arguments to `ln`: logarithm is undefined at zero
+      ╭▸ 
+    4 │ select ln(0::float8);
+      ╰╴          ━━━━━━━━━
+    ");
+}
+
+#[test]
 fn negative_square_root() {
     assert_snapshot!(check("
 select sqrt(-1);

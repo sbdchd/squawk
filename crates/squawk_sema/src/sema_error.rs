@@ -10480,6 +10480,7 @@ impl fmt::Display for AggregateDefinitionProblem {
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub(crate) enum ConstantArgumentProblem {
     NegativeSquareRoot,
+    LogarithmOfZero,
 }
 
 impl fmt::Display for ConstantArgumentProblem {
@@ -10488,6 +10489,7 @@ impl fmt::Display for ConstantArgumentProblem {
             ConstantArgumentProblem::NegativeSquareRoot => {
                 "square root requires a nonnegative value"
             }
+            ConstantArgumentProblem::LogarithmOfZero => "logarithm is undefined at zero",
         })
     }
 }
