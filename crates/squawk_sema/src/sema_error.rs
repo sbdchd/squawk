@@ -1713,6 +1713,11 @@ pub(crate) enum SemaError {
         value: i64,
         ty: SequenceIntType,
     },
+    SequenceRestartOutOfRange {
+        restart: i64,
+        bound: i64,
+        above: bool,
+    },
     SequenceStartOutOfRange {
         start: i64,
         bound: i64,
@@ -3992,7 +3997,8 @@ impl SemaError {
             SemaError::InvalidParallelOption => DiagnosticKind::InvalidFunctionDefinition,
             SemaError::SequenceMinAboveMax { .. } => DiagnosticKind::InvalidArgument,
             SemaError::SequenceValueOutOfTypeRange { .. } => DiagnosticKind::ValueOutOfRange,
-            SemaError::SequenceStartOutOfRange { .. } => DiagnosticKind::ValueOutOfRange,
+            SemaError::SequenceRestartOutOfRange { .. }
+            | SemaError::SequenceStartOutOfRange { .. } => DiagnosticKind::ValueOutOfRange,
             SemaError::SequenceZeroIncrement => DiagnosticKind::InvalidArgument,
             SemaError::SequenceCacheNotPositive { .. } => DiagnosticKind::InvalidArgument,
             SemaError::SequenceType => DiagnosticKind::TypeMismatch,
@@ -8454,6 +8460,23 @@ impl fmt::Display for ErrorMessage<'_> {
                     write!(
                         f,
                         "`start` value ({start}) cannot be less than `minvalue` ({bound})"
+                    )
+                }
+            }
+            SemaError::SequenceRestartOutOfRange {
+                restart,
+                bound,
+                above,
+            } => {
+                if above {
+                    write!(
+                        f,
+                        "`restart` value ({restart}) cannot be greater than `maxvalue` ({bound})"
+                    )
+                } else {
+                    write!(
+                        f,
+                        "`restart` value ({restart}) cannot be less than `minvalue` ({bound})"
                     )
                 }
             }

@@ -30,6 +30,7 @@ mod query_scopes;
 pub mod sema_error;
 pub mod semantic_index;
 pub mod semantic_index_builder;
+mod sequence;
 pub mod statistics_index;
 pub mod table_index;
 pub mod type_index;

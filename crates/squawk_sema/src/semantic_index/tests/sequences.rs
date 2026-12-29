@@ -3,6 +3,115 @@ use insta::assert_snapshot;
 use super::check;
 
 #[test]
+fn identity_and_altered_sequence_options() {
+    assert_snapshot!(check("
+create table t1 (
+  a int generated always as identity (
+    increment 0
+  )
+);
+
+create table t2 (
+  a int generated always as identity (
+    start with 0
+    minvalue 1
+  )
+);
+
+create table t3 (
+  a smallint generated always as identity (
+    maxvalue 40000
+  )
+);
+
+create table t4 (a int generated always as identity);
+alter table t4 alter column a set increment by 0;
+alter table t4 alter column a set maxvalue 5000000000;
+alter table t4 alter column a restart with 0;
+alter table t4 alter column a type text;
+alter table t4 alter column a type numeric;
+
+create table t5 (
+  a int8 generated always as identity (
+    maxvalue 3000000000
+  )
+);
+alter table t5 alter column a type int;
+
+create sequence s1 as int;
+alter sequence s1 as text;
+
+create sequence s2 as int maxvalue 100000;
+alter sequence s2 as int2;
+
+create sequence s3 start 100000;
+alter sequence s3 as int2;
+
+create sequence valid as int;
+alter sequence valid as int2;
+alter sequence valid restart with 32767;
+
+begin;
+alter sequence valid maxvalue 100;
+rollback;
+alter sequence valid restart with 1000;
+"), @"
+    error: `increment` must not be zero
+      ╭▸ 
+    4 │     increment 0
+      ╰╴              ━
+    error: `start` value (0) cannot be less than `minvalue` (1)
+       ╭▸ 
+    10 │     start with 0
+       ╰╴               ━
+    error: `maxvalue` (40000) is out of range for sequence type `int2`
+       ╭▸ 
+    17 │     maxvalue 40000
+       ╰╴             ━━━━━
+    error: `increment` must not be zero
+       ╭▸ 
+    22 │ alter table t4 alter column a set increment by 0;
+       ╰╴                                               ━
+    error: `maxvalue` (5000000000) is out of range for sequence type `int4`
+       ╭▸ 
+    23 │ alter table t4 alter column a set maxvalue 5000000000;
+       ╰╴                                           ━━━━━━━━━━
+    error: `restart` value (0) cannot be less than `minvalue` (1)
+       ╭▸ 
+    24 │ alter table t4 alter column a restart with 0;
+       ╰╴                                           ━
+    error: identity column `a` must have an integer type
+       ╭▸ 
+    25 │ alter table t4 alter column a type text;
+       │                                    ━━━━
+       │
+       ╰ help: use `smallint`, `integer`, or `bigint`
+    error: identity column `a` must have an integer type
+       ╭▸ 
+    26 │ alter table t4 alter column a type numeric;
+       │                                    ━━━━━━━
+       │
+       ╰ help: use `smallint`, `integer`, or `bigint`
+    error: `maxvalue` (3000000000) is out of range for sequence type `int4`
+       ╭▸ 
+    33 │ alter table t5 alter column a type int;
+       ╰╴                                   ━━━
+    error: sequence type must be `smallint`, `integer`, or `bigint`
+       ╭▸ 
+    36 │ alter sequence s1 as text;
+       ╰╴                     ━━━━
+    error: `maxvalue` (100000) is out of range for sequence type `int2`
+       ╭▸ 
+    39 │ alter sequence s2 as int2;
+       ╰╴                  ━━━━━━━
+    error: `start` value (100000) cannot be greater than `maxvalue` (32767)
+       ╭▸ 
+    42 │ alter sequence s3 as int2;
+       ╰╴                  ━━━━━━━
+    ");
+}
+
+#[test]
 fn sequence_created_and_dropped() {
     assert_snapshot!(check("
 create sequence s;

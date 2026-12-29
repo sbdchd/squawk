@@ -44,6 +44,7 @@ use crate::publications::{
 };
 use crate::qualified_index::{Qualified, QualifiedIndex};
 use crate::query_scopes::{QueryContexts, QueryDepth, QueryScope, QueryScopes, ScopeMerge};
+use crate::sequence::{SequenceState, SequenceType};
 use crate::undo::{Identity, OpenSavepoint, OpenTransaction, SetScope, Setting, Snapshot, Undo};
 use squawk_literal::array::{self, ArrayEvent};
 use squawk_literal::bit::{self, BitInputError};
@@ -104,7 +105,7 @@ use crate::{
         OpReplacement, OperandName, OrdinalityColumnDefListFix, OutsideSearchPath,
         PartitionedPublicationOption, PolicyClause, PolicyCommand, PublicationTableClause,
         PublishedAction, Quantifier, ReadOnlyVolatility, RecursiveCteProblem, RelationEvent,
-        RoleOptionName, RoutineAttribute, RowParens, SemaError, SequenceBound, SequenceIntType,
+        RoleOptionName, RoutineAttribute, RowParens, SemaError, SequenceBound,
         SetReturningConstruct, SharedObjectType, Similar, SimilarColumn, SimilarType,
         SpecialRoleContext, SystemColumnUsage, TablePersistence, ToastedStorage,
         TransactionBlockStatement, TransactionModeAfterQuery, TransactionParameter,
@@ -267,6 +268,7 @@ impl Lowerer {
             function_cursors: FxHashSet::default(),
             positioned_cursors: FxHashSet::default(),
             used_sequences: FxHashSet::default(),
+            sequence_states: FxHashMap::default(),
             stmt_kind: StmtKind::Utility,
             query_placement: QueryPlacement::TopLevel,
             positional_params: PositionalParams::External,
@@ -752,6 +754,7 @@ pub(crate) struct Lowerer {
     function_cursors: FxHashSet<Name>,
     positioned_cursors: FxHashSet<CursorId>,
     used_sequences: FxHashSet<TableId>,
+    sequence_states: FxHashMap<TableId, SequenceState>,
     stmt_kind: StmtKind,
     query_placement: QueryPlacement,
     positional_params: PositionalParams,
@@ -3356,7 +3359,13 @@ impl Lowerer {
         ) {
             return;
         }
-        self.check_sequence_options(create_sequence.sequence_options());
+        let state = self.check_sequence_options(
+            create_sequence.sequence_options(),
+            None,
+            SequenceType::Bigint,
+            create_sequence.syntax(),
+            false,
+        );
         let mut sequence_owner = None;
         for option in create_sequence.sequence_options() {
             match self.lower_sequence_option(&option) {
@@ -3380,6 +3389,9 @@ impl Lowerer {
             self.index
                 .tables
                 .set_sequence_owner(sequence, sequence_owner);
+            if let Some(state) = state {
+                self.set_sequence_state(sequence, state);
+            }
         }
     }
 
@@ -3388,11 +3400,11 @@ impl Lowerer {
         table: Option<TableId>,
         column: Option<Name>,
         kind: IdentityKind,
-        options: Option<ast::SequenceOptionList>,
+        options: Option<&ast::SequenceOptionList>,
         node: &SyntaxNode,
     ) {
         let mut sequence_path = None;
-        for option in options.into_iter().flat_map(|list| list.sequence_options()) {
+        for option in options.iter().flat_map(|list| list.sequence_options()) {
             if let ast::SequenceOption::OptionSequenceName(sequence_name) = &option {
                 sequence_path = sequence_name
                     .sequence()
@@ -3420,6 +3432,19 @@ impl Lowerer {
         {
             self.push_error(node, SemaError::IdentityColumnType { column });
         }
+        let sequence_type = match ty.and_then(|ty| self.ty_builtin_name(ty)) {
+            Some("int2") => SequenceType::Smallint,
+            Some("int4") => SequenceType::Integer,
+            Some("int8") => SequenceType::Bigint,
+            Some(_) | None => SequenceType::Other,
+        };
+        let state = self.check_sequence_options(
+            options.iter().flat_map(|list| list.sequence_options()),
+            None,
+            sequence_type,
+            node,
+            true,
+        );
         let schema = self.index.tables[table].schema;
         let sequence = match sequence_path {
             Some(path) => {
@@ -3454,6 +3479,9 @@ impl Lowerer {
                 identity: Some(kind),
             }),
         );
+        if let Some(state) = state {
+            self.set_sequence_state(sequence, state);
+        }
         self.add_not_null_constraint(table, column, node, None);
     }
 
@@ -3661,6 +3689,20 @@ impl Lowerer {
         }
         match alter_sequence.action() {
             Some(ast::AlterSequenceAction::AlterSequenceOptions(options)) => {
+                let previous =
+                    sequence.and_then(|sequence| self.sequence_states.get(&sequence).copied());
+                let state = self.check_sequence_options(
+                    options.sequence_options(),
+                    previous,
+                    SequenceType::Bigint,
+                    options.syntax(),
+                    false,
+                );
+                if let Some(sequence) = sequence
+                    && let Some(state) = state
+                {
+                    self.set_sequence_state(sequence, state);
+                }
                 for option in options.sequence_options() {
                     let owner = match self.lower_sequence_option(&option) {
                         Some(OwnedBy::Column(owner)) => Some(owner),
@@ -3754,12 +3796,23 @@ impl Lowerer {
         !matches!(self.find_type(None, name), Resolution::Unresolved)
     }
 
-    fn check_sequence_options(&mut self, options: impl Iterator<Item = ast::SequenceOption>) {
-        let mut increment: i128 = 1;
+    fn check_sequence_options(
+        &mut self,
+        options: impl Iterator<Item = ast::SequenceOption>,
+        previous: Option<SequenceState>,
+        default_type: SequenceType,
+        node: &SyntaxNode,
+        identity: bool,
+    ) -> Option<SequenceState> {
+        let errors = self.index.errors.checkpoint();
+        let mut increment = previous.map_or(1, |state| state.increment);
         let mut min = None;
         let mut max = None;
-        let mut sequence_type = SequenceType::Bigint;
+        let mut sequence_type = previous.map_or(default_type, |state| state.ty);
         let mut start = None;
+        let mut restart = None;
+        let mut reset_min = false;
+        let mut reset_max = false;
         for option in options {
             match option {
                 ast::SequenceOption::OptionStart(option) => {
@@ -3782,7 +3835,7 @@ impl Lowerer {
                                 constant.expr.syntax(),
                                 SemaError::SequenceZeroIncrement,
                             );
-                            return;
+                            return None;
                         }
                         increment = constant.value;
                     }
@@ -3805,94 +3858,236 @@ impl Lowerer {
                         );
                     }
                 }
-                ast::SequenceOption::OptionNoMinValue(_) => min = None,
-                ast::SequenceOption::OptionNoMaxValue(_) => max = None,
+                ast::SequenceOption::OptionNoMinValue(_) => {
+                    min = None;
+                    reset_min = true;
+                }
+                ast::SequenceOption::OptionNoMaxValue(_) => {
+                    max = None;
+                    reset_max = true;
+                }
+                ast::SequenceOption::OptionRestart(option) => {
+                    restart = ConstantOption::new(option.expr());
+                }
                 ast::SequenceOption::OptionCycle(_)
                 | ast::SequenceOption::OptionLogged(_)
                 | ast::SequenceOption::OptionNoCycle(_)
                 | ast::SequenceOption::OptionOwnedBy(_)
-                | ast::SequenceOption::OptionRestart(_)
                 | ast::SequenceOption::OptionUnlogged(_) => {}
                 ast::SequenceOption::OptionSequenceName(option) => {
-                    self.push_error(option.syntax(), SemaError::SequenceNameOption);
+                    if !identity {
+                        self.push_error(option.syntax(), SemaError::SequenceNameOption);
+                    }
                 }
             }
         }
-        let Some(range) = sequence_type.range() else {
-            return;
-        };
-        if let Some(max) = &max
-            && !range.contains(max.value)
-            && let Ok(value) = i64::try_from(max.value)
-        {
-            let error = SemaError::SequenceValueOutOfTypeRange {
-                option: SequenceBound::MaxValue,
-                value,
-                ty: range.ty,
-            };
-            self.push_error(max.expr.syntax(), error);
-            return;
-        }
-        if let Some(min) = &min
-            && !range.contains(min.value)
-            && let Ok(value) = i64::try_from(min.value)
-        {
-            let error = SemaError::SequenceValueOutOfTypeRange {
-                option: SequenceBound::MinValue,
-                value,
-                ty: range.ty,
-            };
-            self.push_error(min.expr.syntax(), error);
-            return;
-        }
+        let range = sequence_type.range()?;
+        let old_range = previous.and_then(|state| state.ty.range());
         let ascending = increment > 0;
-        let min_value = match &min {
-            Some(min) => min.value,
-            None if ascending => 1,
-            None => range.min,
+        let min_value = match (&min, previous) {
+            (Some(min), _) => min.value,
+            (None, Some(state)) if !reset_min => {
+                if old_range.is_some_and(|old| state.min == old.min) {
+                    range.min
+                } else {
+                    state.min
+                }
+            }
+            (None, _) if ascending => 1,
+            (None, _) => range.min,
         };
-        let max_value = match &max {
-            Some(max) => max.value,
-            None if ascending => range.max,
-            None => -1,
+        let max_value = match (&max, previous) {
+            (Some(max), _) => max.value,
+            (None, Some(state)) if !reset_max => {
+                if old_range.is_some_and(|old| state.max == old.max) {
+                    range.max
+                } else {
+                    state.max
+                }
+            }
+            (None, _) if ascending => range.max,
+            (None, _) => -1,
         };
+        for bound in [
+            SequenceBoundCheck {
+                option: SequenceBound::MaxValue,
+                value: max_value,
+                node: max.as_ref().map_or(node, |max| max.expr.syntax()),
+            },
+            SequenceBoundCheck {
+                option: SequenceBound::MinValue,
+                value: min_value,
+                node: min.as_ref().map_or(node, |min| min.expr.syntax()),
+            },
+        ] {
+            if !range.contains(bound.value)
+                && let Ok(value) = i64::try_from(bound.value)
+            {
+                self.push_error(
+                    bound.node,
+                    SemaError::SequenceValueOutOfTypeRange {
+                        option: bound.option,
+                        value,
+                        ty: range.ty,
+                    },
+                );
+                return None;
+            }
+        }
         if min_value >= max_value
-            && let Some(explicit) = min.as_ref().or(max.as_ref())
             && let Ok(min_bound) = i64::try_from(min_value)
             && let Ok(max_bound) = i64::try_from(max_value)
         {
+            let explicit = min.as_ref().or(max.as_ref());
             self.push_error(
-                explicit.expr.syntax(),
+                explicit.map_or(node, |option| option.expr.syntax()),
                 SemaError::SequenceMinAboveMax {
                     min: min_bound,
                     max: max_bound,
                 },
             );
-            return;
+            return None;
         }
-        if let Some(start) = &start
-            && start.value < min_value
-            && let Ok(start_value) = i64::try_from(start.value)
-            && let Ok(bound) = i64::try_from(min_value)
+        let start_value = match (&start, previous) {
+            (Some(start), _) => start.value,
+            (None, Some(state)) => state.start,
+            (None, None) if ascending => min_value,
+            (None, None) => max_value,
+        };
+        let start_bound = if start_value < min_value {
+            min_value
+        } else {
+            max_value
+        };
+        if !(min_value..=max_value).contains(&start_value)
+            && let Ok(start_i64) = i64::try_from(start_value)
+            && let Ok(bound) = i64::try_from(start_bound)
         {
-            let error = SemaError::SequenceStartOutOfRange {
-                start: start_value,
-                bound,
-                above: false,
-            };
-            self.push_error(start.expr.syntax(), error);
+            self.push_error(
+                start.as_ref().map_or(node, |start| start.expr.syntax()),
+                SemaError::SequenceStartOutOfRange {
+                    start: start_i64,
+                    bound,
+                    above: start_value > max_value,
+                },
+            );
         }
-        if let Some(start) = &start
-            && start.value > max_value
-            && let Ok(start_value) = i64::try_from(start.value)
-            && let Ok(bound) = i64::try_from(max_value)
-        {
-            let error = SemaError::SequenceStartOutOfRange {
-                start: start_value,
-                bound,
-                above: true,
+        if let Some(restart) = restart {
+            let restart_bound = if restart.value < min_value {
+                min_value
+            } else {
+                max_value
             };
-            self.push_error(start.expr.syntax(), error);
+            if !(min_value..=max_value).contains(&restart.value)
+                && let Ok(restart_i64) = i64::try_from(restart.value)
+                && let Ok(bound) = i64::try_from(restart_bound)
+            {
+                self.push_error(
+                    restart.expr.syntax(),
+                    SemaError::SequenceRestartOutOfRange {
+                        restart: restart_i64,
+                        bound,
+                        above: restart.value > max_value,
+                    },
+                );
+            }
+        }
+        if self.index.errors.any_since(errors) {
+            return None;
+        }
+        Some(SequenceState {
+            ty: sequence_type,
+            increment,
+            min: min_value,
+            max: max_value,
+            start: start_value,
+        })
+    }
+
+    fn set_sequence_state(&mut self, sequence: TableId, state: SequenceState) {
+        let previous = self.sequence_states.insert(sequence, state);
+        if previous != Some(state) {
+            self.txn.on_rollback(Undo::SequenceState {
+                sequence,
+                state: previous,
+            });
+        }
+    }
+
+    fn change_sequence_type(
+        &mut self,
+        sequence: TableId,
+        ty: SequenceType,
+        node: &SyntaxNode,
+    ) -> bool {
+        let Some(range) = ty.range() else {
+            return false;
+        };
+        let Some(mut state) = self.sequence_states.get(&sequence).copied() else {
+            return true;
+        };
+        if let Some(old) = state.ty.range() {
+            if state.min == old.min {
+                state.min = range.min;
+            }
+            if state.max == old.max {
+                state.max = range.max;
+            }
+        }
+        state.ty = ty;
+        if let Some(state) =
+            self.check_sequence_options(std::iter::empty(), Some(state), ty, node, true)
+        {
+            self.set_sequence_state(sequence, state);
+            true
+        } else {
+            false
+        }
+    }
+
+    fn update_identity_options(
+        &mut self,
+        table: TableId,
+        column: Name,
+        option: &ast::SequenceOption,
+    ) {
+        if let Some(sequence) = self.identity_sequence(table, column) {
+            let previous = self.sequence_states.get(&sequence).copied();
+            if let Some(state) = self.check_sequence_options(
+                std::iter::once(option.clone()),
+                previous,
+                SequenceType::Bigint,
+                option.syntax(),
+                true,
+            ) {
+                self.set_sequence_state(sequence, state);
+            }
+        }
+    }
+
+    fn check_identity_restart(&mut self, table: TableId, column: Name, restart: &ast::Restart) {
+        if let Some(sequence) = self.identity_sequence(table, column)
+            && let Some(state) = self.sequence_states.get(&sequence).copied()
+            && let Some(expr) = restart.expr()
+            && let Some(value) = constant_i128(&expr)
+        {
+            let bound = if value < state.min {
+                state.min
+            } else {
+                state.max
+            };
+            if (value < state.min || value > state.max)
+                && let (Ok(restart), Ok(bound)) = (i64::try_from(value), i64::try_from(bound))
+            {
+                self.push_error(
+                    expr.syntax(),
+                    SemaError::SequenceRestartOutOfRange {
+                        restart,
+                        bound,
+                        above: value > state.max,
+                    },
+                );
+            }
         }
     }
 
@@ -4891,6 +5086,14 @@ impl Lowerer {
                     label.name = name;
                     label.name_ptr = name_ptr;
                 }
+                Undo::SequenceState { sequence, state } => match state {
+                    Some(state) => {
+                        self.sequence_states.insert(sequence, state);
+                    }
+                    None => {
+                        self.sequence_states.remove(&sequence);
+                    }
+                },
                 Undo::SequenceOwner { sequence, owner } => {
                     self.index.tables.set_sequence_owner(sequence, owner);
                 }
@@ -29368,6 +29571,19 @@ impl Lowerer {
                 }
                 let ty = set_type.ty().and_then(|ty| self.lower_type(&ty));
                 let column_type = self.column_type(ty, set_type.ty(), set_type.collate());
+                if let Some(table) = table
+                    && let Some(sequence) = self.identity_sequence(table, column)
+                    && let Some(ty_node) = set_type.ty()
+                {
+                    let sequence_type = SequenceType::from_ast(&ty_node);
+                    if sequence_type == SequenceType::Other {
+                        self.push_error(ty_node.syntax(), SemaError::IdentityColumnType { column });
+                        return;
+                    }
+                    if !self.change_sequence_type(sequence, sequence_type, ty_node.syntax()) {
+                        return;
+                    }
+                }
                 if self.report_pseudo_column(ty, column, set_type.ty()) {
                     return;
                 }
@@ -29597,7 +29813,7 @@ impl Lowerer {
                         table,
                         Some(column),
                         when.into(),
-                        add_generated.sequence_option_list(),
+                        add_generated.sequence_option_list().as_ref(),
                         add_generated.syntax(),
                     );
                 }
@@ -29605,6 +29821,14 @@ impl Lowerer {
             Some(ast::AlterColumnOption::SetSequenceOption(set_option)) => {
                 if let Some(option) = set_option.sequence_option() {
                     self.lower_sequence_option(&option);
+                    if let Some(table) = table {
+                        self.update_identity_options(table, column, &option);
+                    }
+                }
+            }
+            Some(ast::AlterColumnOption::Restart(restart)) => {
+                if let Some(table) = table {
+                    self.check_identity_restart(table, column, &restart);
                 }
             }
             Some(ast::AlterColumnOption::SetGeneratedOptions(options)) => {
@@ -29618,6 +29842,9 @@ impl Lowerer {
                         ast::SetGeneratedOption::SetSequenceOption(set_option) => {
                             if let Some(option) = set_option.sequence_option() {
                                 self.lower_sequence_option(&option);
+                                if let Some(table) = table {
+                                    self.update_identity_options(table, column, &option);
+                                }
                             }
                         }
                         ast::SetGeneratedOption::SetGenerated(set_generated) => {
@@ -29627,7 +29854,11 @@ impl Lowerer {
                                 self.set_identity_kind(table, column, when.into());
                             }
                         }
-                        ast::SetGeneratedOption::Restart(_) => {}
+                        ast::SetGeneratedOption::Restart(restart) => {
+                            if let Some(table) = table {
+                                self.check_identity_restart(table, column, &restart);
+                            }
+                        }
                     }
                 }
             }
@@ -29715,7 +29946,6 @@ impl Lowerer {
             Some(
                 ast::AlterColumnOption::Inherit(_)
                 | ast::AlterColumnOption::NoInherit(_)
-                | ast::AlterColumnOption::Restart(_)
                 | ast::AlterColumnOption::SetOptions(_)
                 | ast::AlterColumnOption::SetOptionsList(_),
             )
@@ -34048,7 +34278,7 @@ impl Lowerer {
                         table,
                         column,
                         when.into(),
-                        identity.sequence_option_list(),
+                        identity.sequence_option_list().as_ref(),
                         identity.syntax(),
                     );
                 }
@@ -48214,77 +48444,10 @@ impl AccessMethodCapabilities {
     }
 }
 
-#[derive(Clone, Copy)]
-struct SequenceRange {
-    ty: SequenceIntType,
-    min: i128,
-    max: i128,
-}
-
-impl SequenceRange {
-    fn contains(self, value: i128) -> bool {
-        (self.min..=self.max).contains(&value)
-    }
-}
-
-#[derive(Clone, Copy)]
-enum SequenceType {
-    Smallint,
-    Integer,
-    Bigint,
-    Other,
-}
-
-impl SequenceType {
-    fn from_ast(ty: &ast::Type) -> SequenceType {
-        let ast::Type::PathType(path_type) = ty else {
-            return SequenceType::Other;
-        };
-        if path_type.arg_list().is_some() {
-            return SequenceType::Other;
-        }
-        let Some(path) = path_type.path_ref() else {
-            return SequenceType::Other;
-        };
-        if path
-            .qualifier()
-            .and_then(|qualifier| qualifier.segment())
-            .is_some_and(|qualifier| qualifier.text() != "pg_catalog")
-        {
-            return SequenceType::Other;
-        }
-        let name = path_type
-            .keyword_type_name()
-            .map(str::to_owned)
-            .or_else(|| path.segment().map(|segment| segment.text().to_string()));
-        match name.as_deref() {
-            Some("int2" | "smallint") => SequenceType::Smallint,
-            Some("int4" | "int" | "integer") => SequenceType::Integer,
-            Some("int8" | "bigint") => SequenceType::Bigint,
-            Some(_) | None => SequenceType::Other,
-        }
-    }
-
-    fn range(self) -> Option<SequenceRange> {
-        Some(match self {
-            SequenceType::Smallint => SequenceRange {
-                ty: SequenceIntType::Int2,
-                min: i128::from(i16::MIN),
-                max: i128::from(i16::MAX),
-            },
-            SequenceType::Integer => SequenceRange {
-                ty: SequenceIntType::Int4,
-                min: i128::from(i32::MIN),
-                max: i128::from(i32::MAX),
-            },
-            SequenceType::Bigint => SequenceRange {
-                ty: SequenceIntType::Int8,
-                min: i128::from(i64::MIN),
-                max: i128::from(i64::MAX),
-            },
-            SequenceType::Other => return None,
-        })
-    }
+struct SequenceBoundCheck<'a> {
+    option: SequenceBound,
+    value: i128,
+    node: &'a SyntaxNode,
 }
 
 #[derive(Default)]
