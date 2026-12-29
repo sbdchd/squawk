@@ -41066,7 +41066,12 @@ impl Lowerer {
                     ArgType::Known(ty) => Some(ty),
                     ArgType::UnknownLiteral | ArgType::Untyped => None,
                 };
-                if let Some(ast::BinOp::And(_)) = &op {
+                if let Some(condition) = bool_test {
+                    self.check_contained_set_returning(
+                        operand_calls,
+                        SetReturningConstruct::BoolTest(condition),
+                    );
+                } else if let Some(ast::BinOp::And(_)) = &op {
                     self.check_contained_set_returning(operand_calls, SetReturningConstruct::And);
                 } else if let Some(ast::BinOp::Or(_)) = &op {
                     self.check_contained_set_returning(operand_calls, SetReturningConstruct::Or);
@@ -41543,8 +41548,15 @@ impl Lowerer {
             },
             ast::Expr::PrefixExpr(prefix) => {
                 let expr = prefix.expr();
+                let operand_calls = self.calls.checkpoint();
                 let ty = expr.as_ref().and_then(|expr| self.lower_expr(expr));
                 let op = prefix.op()?;
+                if let ast::PrefixOp::Not(_) = op {
+                    self.check_contained_set_returning(
+                        operand_calls,
+                        SetReturningConstruct::BoolTest(ConditionKind::Not),
+                    );
+                }
                 if let ast::PrefixOp::Minus(_) = op
                     && let Some(ast::Expr::Literal(literal)) =
                         expr.as_ref().map(|expr| expr.unparen())
@@ -43883,6 +43895,7 @@ impl Lowerer {
     ) {
         let inner = match construct {
             SetReturningConstruct::Aggregate
+            | SetReturningConstruct::BoolTest(_)
             | SetReturningConstruct::Tablesample
             | SetReturningConstruct::And
             | SetReturningConstruct::Or

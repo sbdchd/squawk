@@ -2856,6 +2856,7 @@ impl LockedSource {
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub(crate) enum SetReturningConstruct {
     Aggregate,
+    BoolTest(ConditionKind),
     Window,
     Case,
     Coalesce,
@@ -6711,6 +6712,11 @@ impl fmt::Display for ErrorMessage<'_> {
                 SetReturningConstruct::And => {
                     f.write_str("set-returning functions are not allowed in `and` operands")
                 }
+                SetReturningConstruct::BoolTest(condition) => write!(
+                    f,
+                    "set-returning functions are not allowed in the operand of `{}`",
+                    condition.keyword()
+                ),
                 SetReturningConstruct::Or => {
                     f.write_str("set-returning functions are not allowed in `or` operands")
                 }
