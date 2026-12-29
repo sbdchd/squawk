@@ -30777,12 +30777,21 @@ impl Lowerer {
             .table_name_ref()
             .and_then(|name| name.path_ref())
             .and_then(|path| self.lower_table_ref(&path, IfMissing::Error, lookup));
+        let mut seen: SmallVec<[Name; 4]> = smallvec![];
         for column_ref in copy_table
             .column_ref_list()
             .iter()
             .flat_map(|list| list.column_name_refs())
         {
-            self.lower_constraint_column_ref(table, &column_ref);
+            let name = self.lower_constraint_column_ref(table, &column_ref);
+            if seen.contains(&name) {
+                self.push_error(
+                    column_ref.syntax(),
+                    SemaError::DuplicateColumnInList { name },
+                );
+            } else {
+                seen.push(name);
+            }
         }
         for column_ref in copy
             .copy_legacy_options()

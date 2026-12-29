@@ -210,3 +210,19 @@ copy t to program 'gzip > out.gz';
       ╰ help: use an absolute path, or `stdout` to write through the client
     ");
 }
+
+#[test]
+fn copy_duplicate_column() {
+    assert_snapshot!(check("
+create table t (a int, b int);
+
+copy t (a, a) to stdout;
+
+copy t (a, b) to stdout;
+"), @"
+    error: column `a` specified more than once
+      ╭▸ 
+    4 │ copy t (a, a) to stdout;
+      ╰╴           ━
+    ");
+}
