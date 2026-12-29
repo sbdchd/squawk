@@ -3,6 +3,71 @@ use insta::assert_snapshot;
 use super::check;
 
 #[test]
+fn mutable_index_predicate() {
+    assert_snapshot!(check("
+create table t (a int);
+
+create index on t (a) where random() > 0.5;
+create index on t (a) where extract(epoch from now()) > a;
+
+create function stable_f(int) returns boolean
+  language sql
+  stable
+  return true;
+create function volatile_f(int) returns boolean
+  language sql
+  volatile
+  return true;
+create function immutable_f(int) returns boolean
+  language sql
+  immutable
+  return true;
+create operator === (
+  function = stable_f,
+  rightarg = int
+);
+
+create index on t (a) where stable_f(a);
+create index on t (a) where volatile_f(a);
+create index on t (a) where === a;
+
+create index on t (a) where immutable_f(a);
+create index on t (a) where a > 1;
+"), @"
+    error: index predicate calls volatile function `random`
+      ╭▸ 
+    4 │ create index on t (a) where random() > 0.5;
+      │                             ━━━━━━
+      │
+      ╰ help: index predicates can only call immutable functions
+    error: index predicate calls stable function `now`
+      ╭▸ 
+    5 │ create index on t (a) where extract(epoch from now()) > a;
+      │                                                ━━━
+      │
+      ╰ help: index predicates can only call immutable functions
+    error: index predicate calls stable function `stable_f`
+       ╭▸ 
+    24 │ create index on t (a) where stable_f(a);
+       │                             ━━━━━━━━
+       │
+       ╰ help: index predicates can only call immutable functions
+    error: index predicate calls volatile function `volatile_f`
+       ╭▸ 
+    25 │ create index on t (a) where volatile_f(a);
+       │                             ━━━━━━━━━━
+       │
+       ╰ help: index predicates can only call immutable functions
+    error: index predicate uses stable operator `===`
+       ╭▸ 
+    26 │ create index on t (a) where === a;
+       │                             ━━━
+       │
+       ╰ help: index predicates can only call immutable functions
+    ");
+}
+
+#[test]
 fn mutable_index_expression() {
     assert_snapshot!(check("
 create table t (a int);

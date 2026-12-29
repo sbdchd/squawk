@@ -30057,7 +30057,20 @@ impl Lowerer {
             }
         }
         if let Some(expr) = create_index.where_clause().and_then(|clause| clause.expr()) {
+            let refs = self.index.references.next_idx();
+            let errors = self.index.errors.checkpoint();
             self.lower_condition(ConditionKind::IndexPredicate, &expr);
+            if !self.index.errors.any_since(errors)
+                && let Some(call) = self.mutable_call(refs)
+            {
+                self.push_error_at(
+                    call.range,
+                    SemaError::MutableIndexPredicate {
+                        callee: call.callee,
+                        volatility: call.volatility,
+                    },
+                );
+            }
             dependents.push(TypeDependentKind::expr(expr));
         }
         self.scopes.pop();

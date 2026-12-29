@@ -1133,6 +1133,10 @@ pub(crate) enum SemaError {
         callee: MutableCallee,
         volatility: MutableVolatility,
     },
+    MutableIndexPredicate {
+        callee: MutableCallee,
+        volatility: MutableVolatility,
+    },
     DefaultCannotBeCast {
         column: Name,
         ty: TyName,
@@ -3752,7 +3756,8 @@ impl SemaError {
             SemaError::TypedTableColumnChange { .. } => DiagnosticKind::WrongRelationKind,
             SemaError::DefaultCannotBeCast { .. } => DiagnosticKind::TypeMismatch,
             SemaError::MutableGenerationExpression { .. }
-            | SemaError::MutableIndexExpression { .. } => DiagnosticKind::InvalidTableDefinition,
+            | SemaError::MutableIndexExpression { .. }
+            | SemaError::MutableIndexPredicate { .. } => DiagnosticKind::InvalidTableDefinition,
             SemaError::FieldOfNonComposite { .. } => DiagnosticKind::WrongTypeKind,
             SemaError::UnchangeableRelation { .. } => DiagnosticKind::WrongRelationKind,
             SemaError::NullIntoNotNullColumn { .. }
@@ -4602,6 +4607,9 @@ impl SemaError {
             }
             SemaError::MutableIndexExpression { .. } => {
                 Some("index expressions can only call immutable functions")
+            }
+            SemaError::MutableIndexPredicate { .. } => {
+                Some("index predicates can only call immutable functions")
             }
             SemaError::DefaultCannotBeCast { .. } => {
                 Some("drop the default first with `alter column ... drop default`")
@@ -7619,6 +7627,22 @@ impl fmt::Display for ErrorMessage<'_> {
             SemaError::NullIntoNotNullDomain { domain } => {
                 write!(f, "domain `{}` does not allow null", n(domain))
             }
+            SemaError::MutableIndexPredicate {
+                callee: MutableCallee::Function(function),
+                volatility,
+            } => write!(
+                f,
+                "index predicate calls {volatility} function `{}`",
+                n(function)
+            ),
+            SemaError::MutableIndexPredicate {
+                callee: MutableCallee::Operator(operator),
+                volatility,
+            } => write!(
+                f,
+                "index predicate uses {volatility} operator `{}`",
+                n(operator)
+            ),
             SemaError::MutableIndexExpression {
                 callee: MutableCallee::Function(function),
                 volatility,
