@@ -43192,30 +43192,47 @@ impl Lowerer {
             return Some(self.lower_special_call(BuiltinFn::Normalize, args, token.text_range()));
         }
         if let Some(overlay_fn) = call.overlay_fn() {
+            let exprs: SmallVec<[Option<ast::Expr>; 4]> = match overlay_fn.overlay_args() {
+                Some(ast::OverlayArgs::OverlayExprs(exprs)) => {
+                    exprs.func_arg_exprs().map(|arg| arg.expr()).collect()
+                }
+                Some(ast::OverlayArgs::OverlayPlacing(placing)) => {
+                    let mut exprs = smallvec![placing.string(), placing.placing(), placing.from()];
+                    if let Some(count) = placing.for_() {
+                        exprs.push(Some(count));
+                    }
+                    exprs
+                }
+                None => smallvec![],
+            };
             let args = match overlay_fn.overlay_args() {
                 Some(ast::OverlayArgs::OverlayExprs(exprs)) => {
                     self.lower_func_arg_exprs(exprs.func_arg_exprs())
                 }
-                Some(ast::OverlayArgs::OverlayPlacing(placing)) => {
-                    let mut args = smallvec![
-                        self.lower_positional_arg(placing.string()),
-                        self.lower_positional_arg(placing.placing()),
-                        self.lower_positional_arg(placing.from()),
-                    ];
-                    if let Some(count) = placing.for_() {
-                        args.push(self.lower_positional_arg(Some(count)));
-                    }
-                    args
-                }
+                Some(ast::OverlayArgs::OverlayPlacing(_)) => exprs
+                    .iter()
+                    .map(|expr| self.lower_positional_arg(expr.clone()))
+                    .collect(),
                 None => smallvec![],
             };
             let token = overlay_fn.overlay_token()?;
-            return Some(self.lower_special_call(BuiltinFn::Overlay, args, token.text_range()));
+            let call = self.lower_special_call(BuiltinFn::Overlay, args, token.text_range());
+            self.check_special_call_literals(&call, &exprs);
+            return Some(call);
         }
         if let Some(substring_fn) = call.substring_fn() {
             let args = match substring_fn.substring_args() {
                 Some(ast::SubstringArgs::SubstringExprs(exprs)) => {
-                    self.lower_func_arg_exprs(exprs.func_arg_exprs())
+                    let lowered = self.lower_func_arg_exprs(exprs.func_arg_exprs());
+                    let call = self.lower_special_call(
+                        BuiltinFn::Substring,
+                        lowered,
+                        substring_fn.substring_token()?.text_range(),
+                    );
+                    let exprs: SmallVec<[Option<ast::Expr>; 4]> =
+                        exprs.func_arg_exprs().map(|arg| arg.expr()).collect();
+                    self.check_special_call_literals(&call, &exprs);
+                    return Some(call);
                 }
                 Some(ast::SubstringArgs::SubstringForFrom(args)) => {
                     let string = self.lower_positional_arg(args.string());
@@ -43249,7 +43266,16 @@ impl Lowerer {
                     if let Some(count) = args.count() {
                         lowered.push(self.lower_positional_arg(Some(count)));
                     }
-                    lowered
+                    let call = self.lower_special_call(
+                        BuiltinFn::Substring,
+                        lowered,
+                        substring_fn.substring_token()?.text_range(),
+                    );
+                    self.check_special_call_literals(
+                        &call,
+                        &[args.string(), args.start(), args.count()],
+                    );
+                    return Some(call);
                 }
                 Some(ast::SubstringArgs::SubstringSimilarEscape(args)) => {
                     if let Some(expr) = args.escape() {
@@ -45855,6 +45881,29 @@ impl Lowerer {
             reference,
             resolution,
             ty: None,
+        }
+    }
+
+    fn check_special_call_literals(&mut self, call: &LoweredCall, exprs: &[Option<ast::Expr>]) {
+        let Some(Callee {
+            resolution: Resolution::Function(function),
+            ..
+        }) = call.callee
+        else {
+            return;
+        };
+        let Some(params) = self
+            .types()
+            .arg_types(&self.index.functions[function], &call.args)
+        else {
+            return;
+        };
+        for (expr, param) in exprs.iter().zip(params) {
+            if let (Some(expr), Some(param)) = (expr, param)
+                && let Some(literal) = unknown_literal(expr)
+            {
+                self.check_unknown_literal(param, TypeModifier::Unspecified, &literal);
+            }
         }
     }
 

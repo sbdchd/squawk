@@ -3,6 +3,39 @@ use insta::assert_snapshot;
 use super::check;
 
 #[test]
+fn substring_overlay_literals() {
+    assert_snapshot!(check("
+select substring('abc' from 'x' for 2);
+select substring('abc' from 1 for 'x');
+select substring('abc', 'x', 2);
+select overlay('abc' placing 'x' from 'y');
+select overlay(b'101' placing '2' from 1);
+select substring('abc' from 1 for 2), overlay('abc' placing 'x' from 1);
+"), @"
+    error: invalid input value `x` for type `int4`
+      ╭▸ 
+    2 │ select substring('abc' from 'x' for 2);
+      ╰╴                            ━━━
+    error: invalid input value `x` for type `int4`
+      ╭▸ 
+    3 │ select substring('abc' from 1 for 'x');
+      ╰╴                                  ━━━
+    error: invalid input value `x` for type `int4`
+      ╭▸ 
+    4 │ select substring('abc', 'x', 2);
+      ╰╴                        ━━━
+    error: invalid input value `y` for type `int4`
+      ╭▸ 
+    5 │ select overlay('abc' placing 'x' from 'y');
+      ╰╴                                      ━━━
+    error: invalid digit `2` in bit string
+      ╭▸ 
+    6 │ select overlay(b'101' placing '2' from 1);
+      ╰╴                               ━
+    ");
+}
+
+#[test]
 fn call_argument_literals() {
     assert_snapshot!(check("
 create procedure p(x int)
