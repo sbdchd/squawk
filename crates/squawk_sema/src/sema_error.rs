@@ -1713,6 +1713,9 @@ pub(crate) enum SemaError {
     IncompatibleNotValidConstraint {
         name: Name,
     },
+    ValidateNotEnforced {
+        name: Name,
+    },
     UnknownOption {
         name: Name,
     },
@@ -3683,6 +3686,7 @@ impl SemaError {
             SemaError::AlterConstraintKind { .. } => DiagnosticKind::WrongRelationKind,
             SemaError::ConstraintNotDeferrable { .. } => DiagnosticKind::WrongRelationKind,
             SemaError::IncompatibleNotValidConstraint { .. } => DiagnosticKind::DuplicateConstraint,
+            SemaError::ValidateNotEnforced { .. } => DiagnosticKind::WrongRelationKind,
             SemaError::UnknownOption { .. } => DiagnosticKind::InvalidArgument,
             SemaError::ConflictingNullability { .. } => DiagnosticKind::ConflictingNullability,
         }
@@ -7931,6 +7935,9 @@ impl fmt::Display for ErrorMessage<'_> {
                     "constraint `{}` conflicts with the `not valid` constraint of the same name",
                     n(name)
                 )
+            }
+            SemaError::ValidateNotEnforced { name } => {
+                write!(f, "cannot validate `not enforced` constraint `{}`", n(name))
             }
             SemaError::UnknownOption { name } => write!(f, "unknown option `{}`", n(name)),
             SemaError::ConflictingNullability { column, table } => write!(

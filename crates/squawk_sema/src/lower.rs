@@ -27264,6 +27264,12 @@ impl Lowerer {
                             ConstraintKind::Check
                             | ConstraintKind::ForeignKey
                             | ConstraintKind::NotNull { .. } => {
+                                if !self.index.constraints[constraint].created_triggers {
+                                    self.push_error(
+                                        name_ref.syntax(),
+                                        SemaError::ValidateNotEnforced { name },
+                                    );
+                                }
                                 self.not_valid_constraints.remove(&constraint);
                             }
                             ConstraintKind::PrimaryKey

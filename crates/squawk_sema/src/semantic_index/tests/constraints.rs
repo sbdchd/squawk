@@ -1927,3 +1927,19 @@ alter table u alter column a set not null;
       ╰ help: validate the existing constraint with `alter table ... validate constraint` first
     ");
 }
+
+#[test]
+fn validate_not_enforced_constraint() {
+    assert_snapshot!(check("
+create table t (a int, constraint c check (a > 0) not enforced);
+alter table t validate constraint c;
+
+alter table t alter constraint c enforced;
+alter table t validate constraint c;
+"), @"
+    error: cannot validate `not enforced` constraint `c`
+      ╭▸ 
+    3 │ alter table t validate constraint c;
+      ╰╴                                  ━
+    ");
+}
