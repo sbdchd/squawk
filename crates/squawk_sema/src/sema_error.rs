@@ -1649,6 +1649,10 @@ pub(crate) enum SemaError {
         found: usize,
     },
     MultipleDefaultNamespaces,
+    EqualityNotBool {
+        construct: EqualityConstruct,
+        found: TyName,
+    },
     QuantifiedOperatorNotBool {
         quantifier: Quantifier,
         found: TyName,
@@ -2881,6 +2885,23 @@ pub(crate) enum TsvectorTriggerColumn {
 }
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub(crate) enum EqualityConstruct {
+    SimpleCase,
+    IsDistinctFrom,
+    In,
+}
+
+impl fmt::Display for EqualityConstruct {
+    fn fmt(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {
+        f.write_str(match self {
+            EqualityConstruct::SimpleCase => "a simple `case`",
+            EqualityConstruct::IsDistinctFrom => "`is distinct from`",
+            EqualityConstruct::In => "`in`",
+        })
+    }
+}
+
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub(crate) enum JoinSide {
     Left,
     Right,
@@ -3887,7 +3908,8 @@ impl SemaError {
             SemaError::MultipleDefaultNamespaces => DiagnosticKind::InvalidArgument,
             SemaError::ExplicitCollationConflict { .. }
             | SemaError::ImplicitCollationConflict { .. }
-            | SemaError::QuantifiedOperatorNotBool { .. } => DiagnosticKind::TypeMismatch,
+            | SemaError::QuantifiedOperatorNotBool { .. }
+            | SemaError::EqualityNotBool { .. } => DiagnosticKind::TypeMismatch,
             SemaError::InvalidEscapeString => DiagnosticKind::InvalidArgument,
             SemaError::ZeroLengthRowComparison => DiagnosticKind::FeatureNotSupported,
             SemaError::AccessMethodUnsupported { .. } => DiagnosticKind::FeatureNotSupported,
@@ -7569,12 +7591,9 @@ impl fmt::Display for ErrorMessage<'_> {
                 n(column),
                 self.ty(ty)
             ),
-            SemaError::NullIntoNotNullColumn { column, source } => write!(
-                f,
-                "{} not-null column `{}`",
-                source.subject(),
-                n(column)
-            ),
+            SemaError::NullIntoNotNullColumn { column, source } => {
+                write!(f, "{} not-null column `{}`", source.subject(), n(column))
+            }
             SemaError::NullIntoNotNullColumnDomain {
                 column,
                 domain,
@@ -8179,6 +8198,11 @@ impl fmt::Display for ErrorMessage<'_> {
             SemaError::MultipleDefaultNamespaces => {
                 f.write_str("only one default namespace is allowed")
             }
+            SemaError::EqualityNotBool { construct, found } => write!(
+                f,
+                "the `=` operator used by {construct} must return `bool`, found `{}`",
+                self.ty(found)
+            ),
             SemaError::QuantifiedOperatorNotBool { quantifier, found } => write!(
                 f,
                 "operator used with `{quantifier}` must return `bool`, found `{}`",

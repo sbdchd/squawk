@@ -1072,3 +1072,32 @@ select 1 = any(array[1]);
        ╰╴       ━━━━━━━━━━━━━━━━
     ");
 }
+
+#[test]
+fn equality_operator_not_bool() {
+    assert_snapshot!(check("
+create function eq(point, point) returns int language sql as 'select 1';
+create operator = (function = eq, leftarg = point, rightarg = point);
+
+select case point(1, 1) when point(1, 1) then 1 end;
+select point(1, 1) is distinct from point(1, 1);
+select point(1, 1) in (select point(1, 1));
+
+select case 1 when 1 then 1 end;
+select 1 is distinct from 2;
+select 1 in (select 1);
+"), @"
+    error: the `=` operator used by a simple `case` must return `bool`, found `int4`
+      ╭▸ 
+    5 │ select case point(1, 1) when point(1, 1) then 1 end;
+      ╰╴                             ━━━━━━━━━━━
+    error: the `=` operator used by `is distinct from` must return `bool`, found `int4`
+      ╭▸ 
+    6 │ select point(1, 1) is distinct from point(1, 1);
+      ╰╴       ━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━
+    error: the `=` operator used by `in` must return `bool`, found `int4`
+      ╭▸ 
+    7 │ select point(1, 1) in (select point(1, 1));
+      ╰╴       ━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━
+    ");
+}

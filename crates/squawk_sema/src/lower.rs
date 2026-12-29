@@ -93,12 +93,12 @@ use crate::{
         ColumnDependentKind, ColumnListKind, ColumnTypeName, Comparison, CompoundOp,
         ConflictAction, ConflictRuleEvent, ConflictTargetKey, ConstraintKindName, CursorOptionName,
         CycleColumn, DefaultChange, DirectArgs, DocumentTest, DomainConstraint,
-        DomainConstraintProblem, DropNotNullReason, DropRelation, ErrorArg, ErrorArgs,
-        ErrorCandidate, ErrorCandidates, ErrorParam, ErrorReturnType, ExpectedConstraint,
-        ForeignKeyPair, FunctionEstimate, GeneratedKind, IdentityConflict, IncludedColumnProperty,
-        IndexFeature, IndexOwner, InfiniteBound, JoinSide, JsonBehaviorClause,
-        JsonBehaviorFunction, LenError, LenUnit, LockLocation, LockStrength, LockedSource,
-        LockingConflict, LookupKind, MAX_STATISTICS_COLUMNS, MaterializedViewAction,
+        DomainConstraintProblem, DropNotNullReason, DropRelation, EqualityConstruct, ErrorArg,
+        ErrorArgs, ErrorCandidate, ErrorCandidates, ErrorParam, ErrorReturnType,
+        ExpectedConstraint, ForeignKeyPair, FunctionEstimate, GeneratedKind, IdentityConflict,
+        IncludedColumnProperty, IndexFeature, IndexOwner, InfiniteBound, JoinSide,
+        JsonBehaviorClause, JsonBehaviorFunction, LenError, LenUnit, LockLocation, LockStrength,
+        LockedSource, LockingConflict, LookupKind, MAX_STATISTICS_COLUMNS, MaterializedViewAction,
         MismatchSource, MissingOpField, MissingOpType, ModifiedType, MutableCallee,
         MutableVolatility, NullSource, NumericOverflow, ObjectKind, OpCallee, OpClause, OpNeed,
         OpReplacement, OperandName, OrdinalityColumnDefListFix, OutsideSearchPath,
@@ -35363,12 +35363,22 @@ impl Lowerer {
         let Some(name) = self.index.names.lookup("=") else {
             return;
         };
-        if let Err(error) = self.resolve_operator(
-            name,
-            Some(ArgType::Known(operand)),
-            Some(ArgType::Known(condition)),
-        ) {
-            self.push_error(expr.syntax(), error);
+        let left = Some(ArgType::Known(operand));
+        let right = Some(ArgType::Known(condition));
+        match self.resolve_operator(name, left, right) {
+            Ok(Resolution::Operator(operator)) => {
+                if let Some(found) = self.operator_result_type(operator, left, right)
+                    && Some(found) != self.builtin_ty(BuiltinTy::Bool)
+                {
+                    let error = SemaError::EqualityNotBool {
+                        construct: EqualityConstruct::SimpleCase,
+                        found: self.index.ty_name(found),
+                    };
+                    self.push_error(expr.syntax(), error);
+                }
+            }
+            Ok(_) => {}
+            Err(error) => self.push_error(expr.syntax(), error),
         }
     }
 
@@ -39910,6 +39920,26 @@ impl Lowerer {
                         && let Some(target) = self.comparison_literal_ty(left, right, rhs_ty)
                     {
                         self.lower_literal_comparison(target, lhs);
+                    }
+                }
+                let equality_construct = match &op {
+                    Some(ast::BinOp::IsDistinctFrom(_) | ast::BinOp::IsNotDistinctFrom(_)) => {
+                        Some(EqualityConstruct::IsDistinctFrom)
+                    }
+                    Some(ast::BinOp::In(_) | ast::BinOp::NotIn(_)) => Some(EqualityConstruct::In),
+                    _ => None,
+                };
+                if let Some(construct) = equality_construct {
+                    let bool = self.builtin_ty(BuiltinTy::Bool);
+                    if let Some(found) = ty
+                        && Some(found) != bool
+                    {
+                        let error = SemaError::EqualityNotBool {
+                            construct,
+                            found: self.index.ty_name(found),
+                        };
+                        self.push_error(bin.syntax(), error);
+                        return bool;
                     }
                 }
                 if let Some(ast::Expr::CallExpr(call)) = rhs.as_ref().map(ast::Expr::unparen)
