@@ -16737,6 +16737,7 @@ impl Lowerer {
         };
         let name = self.intern(&segment.text());
         self.report_duplicate_output_columns(columns);
+        self.report_pseudo_output_columns(columns);
         let schema = match path.qualifier() {
             None if persistence == Persistence::Temp || self.refs_use_temp_relation(refs) => {
                 self.known.pg_temp
@@ -17416,6 +17417,7 @@ impl Lowerer {
             None => columns,
         };
         self.report_duplicate_output_columns(columns);
+        self.report_pseudo_output_columns(columns);
         if let Some(table) = self.alloc_table(
             TableKind::MaterializedView,
             Persistence::Permanent,
@@ -17478,6 +17480,7 @@ impl Lowerer {
             None => columns,
         };
         self.report_duplicate_output_columns(columns);
+        self.report_pseudo_output_columns(columns);
         self.alloc_table(
             TableKind::Table,
             persistence,
@@ -27022,21 +27025,36 @@ impl Lowerer {
         let (Some(ty), Some(ty_node)) = (ty, ty_node) else {
             return false;
         };
-        let pseudo = match ty {
-            Ty::Type(id) => {
-                self.index.types[id].category == Some(TypeCategory::Pseudo)
-                    || self.builtin_ty(BuiltinTy::Unknown) == Some(ty)
-            }
-            Ty::Array(ElementTy::Type(id)) => {
-                self.builtin_ty(BuiltinTy::Record) == Some(Ty::Type(id))
-            }
-            Ty::Array(ElementTy::Table(_) | ElementTy::Cte(_)) | Ty::Table(_) | Ty::Cte(_) => false,
-        };
+        let pseudo =
+            self.is_stored_pseudo_type(ty) || self.builtin_ty(BuiltinTy::Unknown) == Some(ty);
         if pseudo {
             let ty = self.index.ty_name(ty);
             self.push_error(ty_node.syntax(), SemaError::PseudoTypeColumn { name, ty });
         }
         pseudo
+    }
+
+    fn is_stored_pseudo_type(&mut self, ty: Ty) -> bool {
+        match ty {
+            Ty::Type(id) => self.index.types[id].category == Some(TypeCategory::Pseudo),
+            Ty::Array(ElementTy::Type(id)) => {
+                self.builtin_ty(BuiltinTy::Record) == Some(Ty::Type(id))
+            }
+            Ty::Array(ElementTy::Table(_) | ElementTy::Cte(_)) | Ty::Table(_) | Ty::Cte(_) => false,
+        }
+    }
+
+    fn report_pseudo_output_columns(&mut self, columns: Columns) {
+        for id in columns.range {
+            let Column { name, ptr, ty, .. } = self.index.columns[id];
+            if let Some(name) = name
+                && let Some(ty) = ty
+                && self.is_stored_pseudo_type(ty)
+            {
+                let ty = self.index.ty_name(ty);
+                self.push_error_ptr(ptr, SemaError::PseudoTypeColumn { name, ty });
+            }
+        }
     }
 
     fn is_pseudo_column_type(&mut self, ty: Ty) -> bool {

@@ -1621,3 +1621,48 @@ alter view u set (check_option = local);
       ╰ note: views containing `group by` are not automatically updatable
     ");
 }
+
+#[test]
+fn pseudo_type_output_columns() {
+    assert_snapshot!(check("
+create view v1 as select row(1, 2);
+create view v2 as select null::record;
+create table t1 as select row(1, 2) as r;
+create materialized view m1 as select row(1, 2) as r;
+create function f() returns void language sql as 'select 1';
+create table t2 as select f();
+
+create view ok as select 'a' as a, 1 as b;
+"), @"
+    error: column `row` cannot have pseudo-type `record`
+      ╭▸ 
+    2 │ create view v1 as select row(1, 2);
+      │                          ━━━━━━━━━
+      │
+      ╰ note: pseudo-types can only be used for function arguments and return types
+    error: column `record` cannot have pseudo-type `record`
+      ╭▸ 
+    3 │ create view v2 as select null::record;
+      │                                ━━━━━━
+      │
+      ╰ note: pseudo-types can only be used for function arguments and return types
+    error: column `r` cannot have pseudo-type `record`
+      ╭▸ 
+    4 │ create table t1 as select row(1, 2) as r;
+      │                                        ━
+      │
+      ╰ note: pseudo-types can only be used for function arguments and return types
+    error: column `r` cannot have pseudo-type `record`
+      ╭▸ 
+    5 │ create materialized view m1 as select row(1, 2) as r;
+      │                                                    ━
+      │
+      ╰ note: pseudo-types can only be used for function arguments and return types
+    error: column `f` cannot have pseudo-type `void`
+      ╭▸ 
+    7 │ create table t2 as select f();
+      │                           ━
+      │
+      ╰ note: pseudo-types can only be used for function arguments and return types
+    ");
+}
