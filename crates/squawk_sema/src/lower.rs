@@ -37296,6 +37296,19 @@ impl Lowerer {
         self.add_ref_at(name, ReferenceKind::Operator, range, resolution);
     }
 
+    fn check_constant_binary(&mut self, bin: &ast::BinExpr, function: FunctionId) {
+        if self.builtin_function_name(function) != Some("int4div") {
+            return;
+        }
+        if let Some(lhs) = bin.lhs()
+            && constant_integer(&lhs).is_some()
+            && let Some(rhs) = bin.rhs()
+            && constant_integer(&rhs) == Some(0)
+        {
+            self.push_error(bin.syntax(), SemaError::DivisionByZero);
+        }
+    }
+
     fn lower_bin_operator(
         &mut self,
         op: &ast::BinOp,
@@ -43351,6 +43364,7 @@ impl Lowerer {
                     operator.and_then(|operator| self.index.operators[operator].function)
                 {
                     self.check_set_returning_function(bin.syntax(), function);
+                    self.check_constant_binary(bin, function);
                 }
                 let comparison = op.as_ref().is_some_and(|op| op.is_comparison());
                 if let Some(operator) = operator
@@ -51626,6 +51640,16 @@ fn is_null_literal(expr: &ast::Expr) -> bool {
         expr.unparen(),
         ast::Expr::Literal(literal) if matches!(literal.kind(), Some(ast::LitKind::Null(_)))
     )
+}
+
+fn constant_integer(expr: &ast::Expr) -> Option<i64> {
+    match expr.unparen() {
+        ast::Expr::PrefixExpr(prefix) if matches!(prefix.op(), Some(ast::PrefixOp::Minus(_))) => {
+            constant_integer(&prefix.expr()?).map(|value| -value)
+        }
+        ast::Expr::Literal(literal) => i64::try_from(literal.integer_value_u64()?).ok(),
+        _ => None,
+    }
 }
 
 fn call_quantifier(call: &ast::CallExpr) -> Option<Quantifier> {

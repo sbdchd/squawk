@@ -2320,6 +2320,7 @@ pub(crate) enum SemaError {
     OperatorMissingFunction {
         name: Name,
     },
+    DivisionByZero,
     CannotValidateConstraint {
         name: Name,
     },
@@ -4681,6 +4682,7 @@ impl SemaError {
             SemaError::ForeignTableConstraint { .. } => DiagnosticKind::FeatureNotSupported,
             SemaError::AggregateDefinition { .. } => DiagnosticKind::InvalidFunctionDefinition,
             SemaError::OperatorMissingFunction { .. } => DiagnosticKind::InvalidFunctionDefinition,
+            SemaError::DivisionByZero => DiagnosticKind::InvalidArgument,
             SemaError::CannotValidateConstraint { .. } => DiagnosticKind::WrongRelationKind,
             SemaError::ForeignKeyPersistence { .. } => DiagnosticKind::InvalidForeignKey,
             SemaError::AlterConstraintKind { .. } => DiagnosticKind::WrongRelationKind,
@@ -10161,6 +10163,7 @@ impl fmt::Display for ErrorMessage<'_> {
             SemaError::OperatorMissingFunction { name } => {
                 write!(f, "operator `{}` is missing `function`", n(name))
             }
+            SemaError::DivisionByZero => f.write_str("division by zero"),
             SemaError::CannotValidateConstraint { name } => {
                 write!(f, "cannot validate constraint `{}`", n(name))
             }
