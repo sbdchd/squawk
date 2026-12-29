@@ -3,6 +3,28 @@ use insta::assert_snapshot;
 use super::check;
 
 #[test]
+fn negative_factorial() {
+    assert_snapshot!(check("
+select factorial(-1);
+select factorial((-2)::int8);
+
+select factorial(0);
+select factorial(1);
+select factorial(null::int8);
+select factorial(a) from (values (-1)) t (a);
+"), @"
+    error: invalid arguments to `factorial`: factorial requires a nonnegative integer
+      ╭▸ 
+    2 │ select factorial(-1);
+      ╰╴                 ━━
+    error: invalid arguments to `factorial`: factorial requires a nonnegative integer
+      ╭▸ 
+    3 │ select factorial((-2)::int8);
+      ╰╴                 ━━━━━━━━━━
+    ");
+}
+
+#[test]
 fn acosh_domain() {
     assert_snapshot!(check("
 select acosh(0);

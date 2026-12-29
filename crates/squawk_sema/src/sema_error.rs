@@ -10501,6 +10501,7 @@ impl fmt::Display for PowerDomainProblem {
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub(crate) enum ConstantArgumentProblem {
     NegativeSquareRoot,
+    NegativeFactorial,
     BelowOne,
     OutsideUnitRange,
     LogarithmOfZero,
@@ -10513,6 +10514,9 @@ impl fmt::Display for ConstantArgumentProblem {
         f.write_str(match self {
             ConstantArgumentProblem::NegativeSquareRoot => {
                 "square root requires a nonnegative value"
+            }
+            ConstantArgumentProblem::NegativeFactorial => {
+                "factorial requires a nonnegative integer"
             }
             ConstantArgumentProblem::BelowOne => "value must be at least 1",
             ConstantArgumentProblem::OutsideUnitRange => "value must be between -1 and 1",
