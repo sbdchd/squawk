@@ -2,6 +2,67 @@ use insta::assert_snapshot;
 use squawk_syntax::SourceFile;
 
 use super::check;
+
+#[test]
+fn recursive_query_clauses() {
+    assert_snapshot!(check("
+with recursive r(n) as (
+  select 1
+  union all
+  select n + 1 from r where n < 3
+  order by 1
+)
+select * from r;
+with recursive r(n) as (
+  select 1 union all select max(n) from r
+)
+select * from r;
+with recursive r(n) as (
+  select 1 union all select (select max(n)) from r
+)
+select * from r;
+with recursive r(n) as (
+  select 1
+  union all
+  select n + 1 from r where n < 3
+  offset 1
+)
+select * from r;
+with recursive w(n) as (
+  select 1
+  union all
+  select n + 1 from w
+  limit 3
+)
+select * from w;
+with recursive r(n) as (
+  select 1 union all select n + 1 from r where n < 3
+)
+cycle n set c to 1 default 'x' using p
+select * from r;
+"), @"
+    error: recursive query `r` must not use `order by`
+      ╭▸ 
+    6 │   order by 1
+      ╰╴  ━━━━━━━━━━
+    error: recursive query `r` must not use aggregate functions in its recursive term
+       ╭▸ 
+    10 │   select 1 union all select max(n) from r
+       ╰╴                            ━━━━━━
+    error: recursive query `r` must not use aggregate functions in its recursive term
+       ╭▸ 
+    14 │   select 1 union all select (select max(n)) from r
+       ╰╴                                    ━━━━━━
+    error: recursive query `r` must not use `offset`
+       ╭▸ 
+    21 │   offset 1
+       ╰╴  ━━━━━━━━
+    error: recursive query `w` must not use `limit`
+       ╭▸ 
+    28 │   limit 3
+       ╰╴  ━━━━━━━
+    ");
+}
 use crate::file::{FileId, FileIndex, InFile};
 use crate::semantic_index_builder::SemanticIndexBuilder;
 

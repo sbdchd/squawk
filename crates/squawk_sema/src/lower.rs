@@ -23060,9 +23060,11 @@ impl Lowerer {
             if let Some(RecursiveCte { id: cte, .. }) = recursive_cte {
                 self.recursive_ctes.push(cte);
             }
+            let calls = self.calls.checkpoint();
             let rhs_query = self.lower_query(rhs.clone());
-            if recursive_cte.is_some() {
+            if let Some(RecursiveCte { id: cte, .. }) = recursive_cte {
                 self.recursive_ctes.pop();
+                self.check_recursive_term_aggregate(cte, compound, &rhs, calls);
             }
             if let Some(lhs) = lhs
                 && self.check_compound_arity(compound, lhs, rhs_query, &rhs)
@@ -26768,6 +26770,35 @@ impl Lowerer {
         }
     }
 
+    fn check_recursive_term_aggregate(
+        &mut self,
+        cte: CteId,
+        compound: &ast::CompoundSelect,
+        rhs: &ast::SelectVariant,
+        calls: CallsCheckpoint,
+    ) {
+        if !matches!(compound.op(), Some(ast::CompoundOp::Union(_)))
+            || !matches!(rhs, ast::SelectVariant::Select(_))
+            || !self.cte_refs.contains_key(&cte)
+        {
+            return;
+        }
+        let depth = self.scopes.depth().child();
+        let Some(call) = self
+            .calls
+            .since(calls)
+            .aggregates_at(depth)
+            .find(|call| call.kind == AggregateCallKind::Aggregate)
+        else {
+            return;
+        };
+        let error = SemaError::RecursiveCte {
+            name: self.index.ctes[cte].name,
+            problem: RecursiveCteProblem::Aggregate,
+        };
+        self.push_error_ptr(call.ptr, error);
+    }
+
     fn check_recursive_ctes(&mut self, with_clause: &ast::WithClause) {
         for with_table in with_clause.with_tables() {
             self.check_search_cycle_columns(&with_table);
@@ -26799,6 +26830,16 @@ impl Lowerer {
                         problem: RecursiveCteProblem::NonRecursiveReference,
                     },
                 );
+            }
+            for clause in union.tail_clauses() {
+                let problem = match &clause {
+                    ast::SelectTailClause::OrderByClause(_) => RecursiveCteProblem::OrderBy,
+                    ast::SelectTailClause::LimitClause(_)
+                    | ast::SelectTailClause::FetchClause(_) => RecursiveCteProblem::Limit,
+                    ast::SelectTailClause::OffsetClause(_) => RecursiveCteProblem::Offset,
+                    ast::SelectTailClause::LockingClause(_) => RecursiveCteProblem::Locking,
+                };
+                self.push_error(clause.syntax(), SemaError::RecursiveCte { name, problem });
             }
             let Some(rhs) = union.rhs() else {
                 continue;

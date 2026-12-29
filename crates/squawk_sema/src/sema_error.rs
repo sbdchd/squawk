@@ -9590,6 +9590,11 @@ impl fmt::Display for DomainConstraintProblem {
 pub(crate) enum RecursiveCteProblem {
     Form,
     NonRecursiveReference,
+    OrderBy,
+    Limit,
+    Offset,
+    Locking,
+    Aggregate,
     MultipleReferences,
     Subquery,
     OuterJoin,
@@ -9603,6 +9608,13 @@ impl fmt::Display for RecursiveCteProblem {
             }
             RecursiveCteProblem::NonRecursiveReference => {
                 "must not be referenced within its non-recursive term"
+            }
+            RecursiveCteProblem::OrderBy => "must not use `order by`",
+            RecursiveCteProblem::Limit => "must not use `limit`",
+            RecursiveCteProblem::Offset => "must not use `offset`",
+            RecursiveCteProblem::Locking => "must not use a locking clause",
+            RecursiveCteProblem::Aggregate => {
+                "must not use aggregate functions in its recursive term"
             }
             RecursiveCteProblem::MultipleReferences => "must not be referenced more than once",
             RecursiveCteProblem::Subquery => "must not be referenced within a subquery",
