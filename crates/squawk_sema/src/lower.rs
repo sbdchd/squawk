@@ -30763,6 +30763,21 @@ impl Lowerer {
     fn lower_copy(&mut self, copy: &ast::Copy) {
         self.check_copy_target(copy);
         if let Some(stmt) = copy.copy_query().and_then(|query| query.preparable_stmt()) {
+            let missing_returning = match &stmt {
+                ast::PreparableStmt::Insert(it) => it.returning_clause().is_none(),
+                ast::PreparableStmt::Update(it) => it.returning_clause().is_none(),
+                ast::PreparableStmt::Delete(it) => it.returning_clause().is_none(),
+                ast::PreparableStmt::Merge(it) => it.returning_clause().is_none(),
+                ast::PreparableStmt::CompoundSelect(_)
+                | ast::PreparableStmt::ParenSelect(_)
+                | ast::PreparableStmt::Select(_)
+                | ast::PreparableStmt::SelectInto(_)
+                | ast::PreparableStmt::Table(_)
+                | ast::PreparableStmt::Values(_) => false,
+            };
+            if missing_returning {
+                self.push_error(stmt.syntax(), SemaError::CopyQueryWithoutReturning);
+            }
             let query = self.lower_preparable_stmt(&stmt);
             self.check_copy_query_rules(&stmt, query);
         }

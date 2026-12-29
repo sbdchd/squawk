@@ -1675,6 +1675,7 @@ pub(crate) enum SemaError {
     },
     DataModifyingCteInCursor,
     CopyRelativePath,
+    CopyQueryWithoutReturning,
     UnknownOption {
         name: Name,
     },
@@ -3632,6 +3633,7 @@ impl SemaError {
             SemaError::LockingCursorOption { .. } => DiagnosticKind::FeatureNotSupported,
             SemaError::DataModifyingCteInCursor => DiagnosticKind::FeatureNotSupported,
             SemaError::CopyRelativePath => DiagnosticKind::InvalidArgument,
+            SemaError::CopyQueryWithoutReturning => DiagnosticKind::MissingReturning,
             SemaError::UnknownOption { .. } => DiagnosticKind::InvalidArgument,
             SemaError::ConflictingNullability { .. } => DiagnosticKind::ConflictingNullability,
         }
@@ -7823,6 +7825,9 @@ impl fmt::Display for ErrorMessage<'_> {
             }
             SemaError::CopyRelativePath => {
                 f.write_str("relative paths are not allowed for `copy to` a file")
+            }
+            SemaError::CopyQueryWithoutReturning => {
+                f.write_str("`copy` query must have a `returning` clause")
             }
             SemaError::UnknownOption { name } => write!(f, "unknown option `{}`", n(name)),
             SemaError::ConflictingNullability { column, table } => write!(

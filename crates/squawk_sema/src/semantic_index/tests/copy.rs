@@ -226,3 +226,20 @@ copy t (a, b) to stdout;
       ╰╴           ━
     ");
 }
+
+#[test]
+fn copy_query_without_returning() {
+    assert_snapshot!(check("
+create table t (a int);
+
+copy (delete from t) to stdout;
+
+copy (delete from t returning a) to stdout;
+copy (select a from t) to stdout;
+"), @"
+    error: `copy` query must have a `returning` clause
+      ╭▸ 
+    4 │ copy (delete from t) to stdout;
+      ╰╴      ━━━━━━━━━━━━━
+    ");
+}
