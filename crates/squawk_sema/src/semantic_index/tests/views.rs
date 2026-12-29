@@ -1594,3 +1594,30 @@ create view w as with d as (select a from t) select * from d;
       ╰╴                                   ━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━
     ");
 }
+
+#[test]
+fn check_option_on_non_updatable_view() {
+    assert_snapshot!(check("
+create table t (a int);
+create view v as select a, count(*) from t group by a;
+alter view v set (check_option = local);
+
+create view w with (check_option = cascaded) as select a, count(*) from t group by a;
+
+create view u as select a from t;
+alter view u set (check_option = local);
+"), @"
+    error: `with check option` is only supported on automatically updatable views
+      ╭▸ 
+    4 │ alter view v set (check_option = local);
+      │                   ━━━━━━━━━━━━━━━━━━━━
+      │
+      ╰ note: views containing `group by` are not automatically updatable
+    error: `with check option` is only supported on automatically updatable views
+      ╭▸ 
+    6 │ create view w with (check_option = cascaded) as select a, count(*) from t group by a;
+      │                     ━━━━━━━━━━━━━━━━━━━━━━━
+      │
+      ╰ note: views containing `group by` are not automatically updatable
+    ");
+}

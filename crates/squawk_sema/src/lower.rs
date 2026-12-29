@@ -270,6 +270,7 @@ impl Lowerer {
             query_placement: QueryPlacement::TopLevel,
             positional_params: PositionalParams::External,
             view_bases: FxHashMap::default(),
+            non_updatable_views: FxHashMap::default(),
             view_base_columns: FxHashMap::default(),
             insert_values: vec![],
             partition_bounds: FxHashMap::default(),
@@ -751,6 +752,7 @@ pub(crate) struct Lowerer {
     query_placement: QueryPlacement,
     positional_params: PositionalParams,
     view_bases: FxHashMap<TableId, TableId>,
+    non_updatable_views: FxHashMap<TableId, ViewNotUpdatable>,
     view_base_columns: FxHashMap<TableId, SmallVec<[Option<Name>; 4]>>,
     insert_values: Vec<InsertValue>,
     partition_bounds: FxHashMap<TableId, PartitionBound>,
@@ -2767,9 +2769,31 @@ impl Lowerer {
                 ast::AlterViewAction::OwnerTo(owner_to) => {
                     self.lower_table_owner_to(view, &owner_to);
                 }
-                ast::AlterViewAction::SetOptions(_) => {}
+                ast::AlterViewAction::SetOptions(set_options) => {
+                    if let Some(list) = set_options.attribute_list()
+                        && let Some(view) = view
+                    {
+                        self.check_view_check_option(view, &list);
+                    }
+                }
                 ast::AlterViewAction::ResetOptions(reset) => self.check_reset_options(&reset),
             }
+        }
+    }
+
+    fn check_view_check_option(&mut self, view: TableId, list: &ast::AttributeList) {
+        let Some(&reason) = self.non_updatable_views.get(&view) else {
+            return;
+        };
+        if let Some(option) = list.attribute_options().find(|option| {
+            option
+                .name()
+                .is_some_and(|name| name.text().eq_ignore_ascii_case("check_option"))
+        }) {
+            self.push_error(
+                option.syntax(),
+                SemaError::CheckOptionNotUpdatable { reason },
+            );
         }
     }
 
@@ -16718,20 +16742,30 @@ impl Lowerer {
         if let (Some(query), Some(query_node)) = (query, create_view.query()) {
             match self.view_update(query, &query_node, refs, calls) {
                 ViewUpdate::Updatable(base) => {
+                    self.non_updatable_views.remove(&table);
                     self.view_bases.insert(table, base);
                     if let Some(columns) = self.view_base_column_names(&query_node) {
                         self.view_base_columns.insert(table, columns);
                     }
                 }
                 ViewUpdate::NotUpdatable(reason) => {
+                    self.non_updatable_views.insert(table, reason);
                     if let Some(check_option) = create_view.with_check_option() {
                         self.push_error(
                             check_option.syntax(),
                             SemaError::CheckOptionNotUpdatable { reason },
                         );
                     }
+                    if let Some(list) = create_view
+                        .with_params()
+                        .and_then(|params| params.attribute_list())
+                    {
+                        self.check_view_check_option(table, &list);
+                    }
                 }
-                ViewUpdate::Unknown => {}
+                ViewUpdate::Unknown => {
+                    self.non_updatable_views.remove(&table);
+                }
             }
         }
         self.depend_on_refs(refs, self.index.tables.range_from(start), Object::Table);
