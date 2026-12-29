@@ -3386,12 +3386,36 @@ impl Lowerer {
             &path,
             columns,
         ) {
+            if let Some(owner) = sequence_owner
+                && !self.check_sequence_owner_schema(sequence, owner, path.syntax())
+            {
+                sequence_owner = None;
+            }
             self.index
                 .tables
                 .set_sequence_owner(sequence, sequence_owner);
             if let Some(state) = state {
                 self.set_sequence_state(sequence, state);
             }
+        }
+    }
+
+    fn check_sequence_owner_schema(
+        &mut self,
+        sequence: TableId,
+        owner: SequenceOwner,
+        node: &SyntaxNode,
+    ) -> bool {
+        if self.index.tables[sequence].schema != self.index.tables[owner.table].schema {
+            self.push_error(
+                node,
+                SemaError::SequenceOwnerSchema {
+                    name: self.index.tables[sequence].name,
+                },
+            );
+            false
+        } else {
+            true
         }
     }
 
@@ -3732,6 +3756,12 @@ impl Lowerer {
                                 name: self.index.tables[sequence].name,
                             },
                         );
+                        continue;
+                    }
+                    if let Some(sequence) = sequence
+                        && let Some(owner) = owner
+                        && !self.check_sequence_owner_schema(sequence, owner, option.syntax())
+                    {
                         continue;
                     }
                     if let Some(sequence) = sequence

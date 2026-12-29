@@ -3,6 +3,37 @@ use insta::assert_snapshot;
 use super::check;
 
 #[test]
+fn sequence_owner_schema() {
+    assert_snapshot!(check("
+create schema s;
+create table s.t (a int);
+create sequence seq owned by s.t.a;
+
+create sequence other;
+alter sequence other owned by s.t.a;
+
+create temp table tmp (a int);
+create sequence permanent owned by tmp.a;
+
+create sequence s.valid owned by s.t.a;
+create temp sequence temp_valid owned by tmp.a;
+"), @"
+    error: sequence `seq` must be in the same schema as its owning table
+      ╭▸ 
+    4 │ create sequence seq owned by s.t.a;
+      ╰╴                ━━━
+    error: sequence `other` must be in the same schema as its owning table
+      ╭▸ 
+    7 │ alter sequence other owned by s.t.a;
+      ╰╴                     ━━━━━━━━━━━━━━
+    error: sequence `permanent` must be in the same schema as its owning table
+       ╭▸ 
+    10 │ create sequence permanent owned by tmp.a;
+       ╰╴                ━━━━━━━━━
+    ");
+}
+
+#[test]
 fn sequence_restart_above_maximum() {
     assert_snapshot!(check("
 create sequence s minvalue 1 maxvalue 5;

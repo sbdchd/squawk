@@ -1713,6 +1713,9 @@ pub(crate) enum SemaError {
         value: i64,
         ty: SequenceIntType,
     },
+    SequenceOwnerSchema {
+        name: Name,
+    },
     IdentitySequenceOwnership {
         name: Name,
     },
@@ -3983,7 +3986,8 @@ impl SemaError {
             SemaError::IncludedColumnOption { .. } => DiagnosticKind::FeatureNotSupported,
             SemaError::ParamAfterDefault { .. } => DiagnosticKind::InvalidFunctionDefinition,
             SemaError::OutParamDefault => DiagnosticKind::InvalidFunctionDefinition,
-            SemaError::IdentitySequenceOwnership { .. }
+            SemaError::SequenceOwnerSchema { .. }
+            | SemaError::IdentitySequenceOwnership { .. }
             | SemaError::EventTriggerContext { .. }
             | SemaError::UnquotedPolymorphicBody { .. }
             | SemaError::UnsafeInternalResult
@@ -8484,6 +8488,11 @@ impl fmt::Display for ErrorMessage<'_> {
                     )
                 }
             }
+            SemaError::SequenceOwnerSchema { name } => write!(
+                f,
+                "sequence `{}` must be in the same schema as its owning table",
+                n(name)
+            ),
             SemaError::IdentitySequenceOwnership { name } => write!(
                 f,
                 "cannot change ownership of identity sequence `{}`",
