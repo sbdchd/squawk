@@ -42342,6 +42342,17 @@ impl Lowerer {
     }
 
     fn check_call_args(&mut self, function: FunctionId, call: &ast::CallExpr, args: &[CallArg]) {
+        if !self.in_polymorphic_body()
+            && self
+                .types()
+                .polymorphic_inputs_all_unknown(&self.index.functions[function], args)
+        {
+            let node = call
+                .arg_list()
+                .map_or_else(|| call.syntax().clone(), |list| list.syntax().clone());
+            self.push_error(&node, SemaError::PolymorphicUnknownInput);
+            return;
+        }
         let Some(params) = self
             .types()
             .arg_types(&self.index.functions[function], args)

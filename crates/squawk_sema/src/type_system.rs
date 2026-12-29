@@ -1042,6 +1042,42 @@ impl<'a> TypeSystem<'a> {
         }
     }
 
+    pub(crate) fn polymorphic_inputs_all_unknown(
+        &self,
+        function: &Function,
+        args: &[CallArg],
+    ) -> bool {
+        let Some(bound) = self.bind_with_defaults(function, args) else {
+            return false;
+        };
+        let mut unknown = false;
+        for (param, arg) in bound.params.iter().zip(&bound.args) {
+            let Some(pseudo) = param.and_then(|param| self.pseudo(param)) else {
+                continue;
+            };
+            match pseudo {
+                Pseudo::AnyElement
+                | Pseudo::AnyArray
+                | Pseudo::AnyNonArray
+                | Pseudo::AnyEnum
+                | Pseudo::AnyRange
+                | Pseudo::AnyMultirange => {}
+                Pseudo::Any
+                | Pseudo::Record
+                | Pseudo::AnyCompatible
+                | Pseudo::AnyCompatibleArray
+                | Pseudo::AnyCompatibleNonArray
+                | Pseudo::AnyCompatibleRange
+                | Pseudo::AnyCompatibleMultirange => continue,
+            }
+            match arg.ty {
+                ArgType::UnknownLiteral => unknown = true,
+                ArgType::Known(_) | ArgType::Untyped => return false,
+            }
+        }
+        unknown
+    }
+
     pub(crate) fn arg_types(
         &self,
         function: &Function,

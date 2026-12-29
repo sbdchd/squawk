@@ -814,3 +814,28 @@ select int4range(1, 2) + '[1,3)';
       ╰╴                                     ━━━
     ");
 }
+
+#[test]
+fn polymorphic_call_with_only_untyped_literal_inputs() {
+    assert_snapshot!(check("
+select array_length('{1}', 1);
+select array_dims('{1}');
+
+select array_cat('{1}', '{2}');
+select array_append('{1}', 2);
+select array_length('{1}'::int[], 1);
+"), @"
+    error: cannot determine the polymorphic type because the input is an untyped literal
+      ╭▸ 
+    2 │ select array_length('{1}', 1);
+      │                    ━━━━━━━━━━
+      │
+      ╰ help: cast the literal to a concrete type
+    error: cannot determine the polymorphic type because the input is an untyped literal
+      ╭▸ 
+    3 │ select array_dims('{1}');
+      │                  ━━━━━━━
+      │
+      ╰ help: cast the literal to a concrete type
+    ");
+}

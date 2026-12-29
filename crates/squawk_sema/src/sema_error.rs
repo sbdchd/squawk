@@ -1619,6 +1619,7 @@ pub(crate) enum SemaError {
         name: Name,
     },
     TablesampleSource,
+    PolymorphicUnknownInput,
     NotOrderingOperator {
         name: Name,
     },
@@ -3898,6 +3899,7 @@ impl SemaError {
             SemaError::UsingColumnMissing { .. } => DiagnosticKind::UnresolvedColumn,
             SemaError::NotOrderingOperator { .. } => DiagnosticKind::UnresolvedOperator,
             SemaError::TablesampleSource => DiagnosticKind::WrongRelationKind,
+            SemaError::PolymorphicUnknownInput => DiagnosticKind::TypeMismatch,
             SemaError::UsingColumnAmbiguous { .. } => DiagnosticKind::AmbiguousColumn,
             SemaError::AmbiguousTableReference { .. } => DiagnosticKind::AmbiguousColumn,
             SemaError::QualifiedLockTarget { .. } => DiagnosticKind::InvalidArgument,
@@ -4569,6 +4571,7 @@ impl SemaError {
             SemaError::PartitionedDefaultTablespace => Some("remove the `tablespace` clause"),
             SemaError::TemporaryRelationSchema => Some("remove the schema qualifier"),
             SemaError::NoClusteredIndex { .. } => Some("specify an index with `using`"),
+            SemaError::PolymorphicUnknownInput => Some("cast the literal to a concrete type"),
             SemaError::ImplicitCollationConflict { .. } => {
                 Some("use `collate` to choose a collation explicitly")
             }
@@ -8155,6 +8158,9 @@ impl fmt::Display for ErrorMessage<'_> {
                 f,
                 "column `{}` in `using` appears more than once in the {side} side of the join",
                 n(name)
+            ),
+            SemaError::PolymorphicUnknownInput => f.write_str(
+                "cannot determine the polymorphic type because the input is an untyped literal",
             ),
             SemaError::TablesampleSource => {
                 f.write_str("`tablesample` can only be applied to tables and materialized views")
