@@ -2145,6 +2145,9 @@ pub(crate) enum SemaError {
         source: TyName,
         target: TyName,
     },
+    EmptyPartitionRange {
+        partition: Name,
+    },
     OverlappingPartition {
         partition: Name,
         existing: Name,
@@ -3826,7 +3829,8 @@ impl SemaError {
             SemaError::CompoundTypeMismatch { .. }
             | SemaError::CommonTypeMismatch { .. }
             | SemaError::RecursiveCteTypeMismatch { .. } => DiagnosticKind::TypeMismatch,
-            SemaError::OverlappingPartition { .. }
+            SemaError::EmptyPartitionRange { .. }
+            | SemaError::OverlappingPartition { .. }
             | SemaError::IdentityColumnWithChildren { .. }
             | SemaError::TemporaryRelationLogged { .. }
             | SemaError::LoggedReferencesUnlogged { .. }
@@ -7270,6 +7274,9 @@ impl fmt::Display for ErrorMessage<'_> {
                     f,
                     "every bound after `{infinite}` must also be `{infinite}`"
                 )
+            }
+            SemaError::EmptyPartitionRange { partition } => {
+                write!(f, "partition `{}` has an empty range bound", n(partition))
             }
             SemaError::OverlappingPartition {
                 partition,

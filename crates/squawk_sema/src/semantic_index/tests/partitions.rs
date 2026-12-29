@@ -3,6 +3,32 @@ use insta::assert_snapshot;
 use super::check;
 
 #[test]
+fn empty_partition_range() {
+    assert_snapshot!(check("
+create table p (a int) partition by range (a);
+create table p1
+  partition of p
+  for values from (5) to (5);
+create table p2
+  partition of p
+  for values from (5) to (3);
+
+create table p3
+  partition of p
+  for values from (3) to (5);
+"), @"
+    error: partition `p1` has an empty range bound
+      ╭▸ 
+    5 │   for values from (5) to (5);
+      ╰╴  ━━━━━━━━━━━━━━━━━━━━━━━━━━
+    error: partition `p2` has an empty range bound
+      ╭▸ 
+    8 │   for values from (5) to (3);
+      ╰╴  ━━━━━━━━━━━━━━━━━━━━━━━━━━
+    ");
+}
+
+#[test]
 fn null_numeric_and_text_partition_overlap() {
     assert_snapshot!(check("
 create table p1 (a int) partition by list (a);
@@ -159,6 +185,10 @@ alter table p detach partition p1;
 alter table p detach partition p2 concurrently;
 alter table p detach partition nope3 finalize;
 "), @"
+    error: partition `pf` has an empty range bound
+       ╭▸ 
+    10 │ alter table p attach partition pf for values from (10) to (minvalue);
+       ╰╴                                  ━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━
     error: cannot find relation `nope`
        ╭▸ 
     11 │ alter table p attach partition nope for values from (1) to (nope2);

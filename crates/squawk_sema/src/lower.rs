@@ -36,7 +36,7 @@ use crate::keyed_index::{GraphElementIndex, Keyed, KeyedIndex};
 use crate::lookup::{Lookup, RefSource, RelationLookup, TableLookup, TypeCandidates};
 use crate::partition_bound::{
     BoundKeyType, ListValue, PartitionBound, PartitionKey, RangeValue, date_value,
-    partition_bounds_overlap, range_value, range_values,
+    partition_bounds_overlap, range_value, range_values, range_values_cmp,
 };
 use crate::publications::{
     PublicationEntry, PublicationOptions, PublicationState, PublicationTarget, PublicationUndo,
@@ -16690,6 +16690,18 @@ impl Lowerer {
         let Some(bound) = self.partition_bound(parent, partition_type) else {
             return;
         };
+        if let PartitionBound::Range { from, to } = &bound
+            && range_values_cmp(from, to, &self.index.names)
+                .is_some_and(|ordering| ordering != std::cmp::Ordering::Less)
+        {
+            self.push_error(
+                partition_type.syntax(),
+                SemaError::EmptyPartitionRange {
+                    partition: self.index.tables[partition].name,
+                },
+            );
+            return;
+        }
         let existing = self
             .inheritances
             .children(parent)
