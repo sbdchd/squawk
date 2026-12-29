@@ -46490,27 +46490,35 @@ impl Lowerer {
     ) -> bool {
         if !matches!(
             self.builtin_function_name(function),
-            Some("substr" | "substring")
+            Some("substr" | "substring" | "split_part")
         ) {
             return false;
         }
-        let (Some(Some(string)), Some(Some(start)), Some(Some(length))) =
+        let (Some(Some(first)), Some(Some(second)), Some(Some(third))) =
             (exprs.next(), exprs.next(), exprs.next())
         else {
             return true;
         };
-        if exprs.next().is_none()
-            && self.constant_string_literal(&string).is_some()
-            && self.constant_integer_operand(&start).is_some()
-            && self
-                .constant_integer_operand(&length)
-                .is_some_and(|length| length < 0)
-        {
+        if exprs.next().is_some() || self.constant_string_literal(&first).is_none() {
+            return true;
+        }
+        let problem = if self.builtin_function_name(function) == Some("split_part") {
+            (self.constant_string_literal(&second).is_some()
+                && self.constant_integer_operand(&third) == Some(0))
+            .then_some(ConstantArgumentProblem::ZeroFieldPosition)
+        } else {
+            (self.constant_integer_operand(&second).is_some()
+                && self
+                    .constant_integer_operand(&third)
+                    .is_some_and(|length| length < 0))
+            .then_some(ConstantArgumentProblem::NegativeSubstringLength)
+        };
+        if let Some(problem) = problem {
             let error = SemaError::ConstantFunctionArgument {
                 function: self.index.functions[function].name,
-                problem: ConstantArgumentProblem::NegativeSubstringLength,
+                problem,
             };
-            self.push_error(length.syntax(), error);
+            self.push_error(third.syntax(), error);
         }
         true
     }

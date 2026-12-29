@@ -3,6 +3,29 @@ use insta::assert_snapshot;
 use super::check;
 
 #[test]
+fn split_part_zero_field() {
+    assert_snapshot!(check("
+select split_part('a,b', ',', 0);
+select split_part('', '', 0);
+
+select split_part('a,b', ',', 1);
+select split_part('a,b', ',', -1);
+select split_part(null::text, ',', 0);
+select split_part('a,b', null::text, 0);
+select split_part('a,b', ',', null::int);
+"), @"
+    error: invalid arguments to `split_part`: field position must not be zero
+      ╭▸ 
+    2 │ select split_part('a,b', ',', 0);
+      ╰╴                              ━
+    error: invalid arguments to `split_part`: field position must not be zero
+      ╭▸ 
+    3 │ select split_part('', '', 0);
+      ╰╴                          ━
+    ");
+}
+
+#[test]
 fn negative_substring_length() {
     assert_snapshot!(check("
 select substring('x' from 1 for -1);
