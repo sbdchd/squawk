@@ -1719,6 +1719,10 @@ pub(crate) enum SemaError {
     ExclusionOperatorNotCommutative {
         name: Name,
     },
+    PartitionKeyNonEqualityExclusion {
+        column: Name,
+        operator: Name,
+    },
     UnknownOption {
         name: Name,
     },
@@ -3691,6 +3695,9 @@ impl SemaError {
             SemaError::IncompatibleNotValidConstraint { .. } => DiagnosticKind::DuplicateConstraint,
             SemaError::ValidateNotEnforced { .. } => DiagnosticKind::WrongRelationKind,
             SemaError::ExclusionOperatorNotCommutative { .. } => {
+                DiagnosticKind::InvalidTableDefinition
+            }
+            SemaError::PartitionKeyNonEqualityExclusion { .. } => {
                 DiagnosticKind::InvalidTableDefinition
             }
             SemaError::UnknownOption { .. } => DiagnosticKind::InvalidArgument,
@@ -7951,6 +7958,12 @@ impl fmt::Display for ErrorMessage<'_> {
             SemaError::ExclusionOperatorNotCommutative { name } => {
                 write!(f, "exclusion operator `{}` is not commutative", n(name))
             }
+            SemaError::PartitionKeyNonEqualityExclusion { column, operator } => write!(
+                f,
+                "cannot match partition key column `{}` using non-equality operator `{}`",
+                n(column),
+                n(operator)
+            ),
             SemaError::UnknownOption { name } => write!(f, "unknown option `{}`", n(name)),
             SemaError::ConflictingNullability { column, table } => write!(
                 f,

@@ -34062,8 +34062,21 @@ impl Lowerer {
             let op = exclusion
                 .op()
                 .or_else(|| exclusion.operator_call().and_then(|call| call.op()));
-            if let Some(op) = op {
-                self.lower_exclusion_operator_ref(&op, ty);
+            if let Some(op) = &op {
+                self.lower_exclusion_operator_ref(op, ty);
+            }
+            if let Some(table) = table
+                && let Some(column) = key_column
+                && let Some(op) = &op
+                && let Some(&PartitionKey::Columns(key)) = self.partition_keys.get(&table)
+                && self.index.indexes.key_names(key).any(|name| name == column)
+                && op.operator_text() != "="
+            {
+                let operator = self.intern(&op.operator_text());
+                self.push_error(
+                    op.syntax(),
+                    SemaError::PartitionKeyNonEqualityExclusion { column, operator },
+                );
             }
             let column = match &expr {
                 ast::Expr::Collate(collate) => collate.expr(),

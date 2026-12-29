@@ -1019,3 +1019,17 @@ create table q (a int) tablespace pg_default;
       ╰ help: remove the `tablespace` clause
     ");
 }
+
+#[test]
+fn partition_key_non_equality_exclusion() {
+    assert_snapshot!(check("
+create table t (a int, b int4range, exclude using gist (b with &&)) partition by range (b);
+
+create table u (a int4range, b int4range, exclude using gist (a with =, b with &&)) partition by range (a);
+"), @"
+    error: cannot match partition key column `b` using non-equality operator `&&`
+      ╭▸ 
+    2 │ create table t (a int, b int4range, exclude using gist (b with &&)) partition by range (b);
+      ╰╴                                                               ━━
+    ");
+}
