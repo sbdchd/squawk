@@ -1309,8 +1309,11 @@ create aggregate a1(int) (sfunc = int4pl);
 create aggregate a2(int) (stype = int);
 create aggregate a3(int) (sfunc = int4pl, stype = int, msfunc = int4pl);
 create aggregate a4(int) (sfunc = int4pl, stype = int, mstype = int);
+create function s3(int, int, int) returns int language sql as $$ select 1 $$;
+create aggregate a5(int, int) (sfunc = s3, stype = int, sortop = <);
 
 create aggregate ok1(int) (sfunc = int4pl, stype = int);
+create aggregate ok2(int) (sfunc = int4larger, stype = int, sortop = >);
 "), @"
     error: aggregate is missing `stype`
       ╭▸ 
@@ -1328,5 +1331,9 @@ create aggregate ok1(int) (sfunc = int4pl, stype = int);
       ╭▸ 
     5 │ create aggregate a4(int) (sfunc = int4pl, stype = int, mstype = int);
       ╰╴                                                       ━━━━━━━━━━━━
+    error: `sortop` can only be specified for single-argument aggregates
+      ╭▸ 
+    7 │ create aggregate a5(int, int) (sfunc = s3, stype = int, sortop = <);
+      ╰╴                                                        ━━━━━━━━━━
     ");
 }

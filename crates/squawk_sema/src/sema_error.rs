@@ -8011,6 +8011,7 @@ impl fmt::Display for RecursiveCteProblem {
 pub(crate) enum AggregateDefinitionProblem {
     MissingStype,
     MissingSfunc,
+    SortopArgCount,
     MsfuncWithoutMstype,
     MstypeWithoutMsfunc,
 }
@@ -8020,6 +8021,9 @@ impl fmt::Display for AggregateDefinitionProblem {
         f.write_str(match self {
             AggregateDefinitionProblem::MissingStype => "aggregate is missing `stype`",
             AggregateDefinitionProblem::MissingSfunc => "aggregate is missing `sfunc`",
+            AggregateDefinitionProblem::SortopArgCount => {
+                "`sortop` can only be specified for single-argument aggregates"
+            }
             AggregateDefinitionProblem::MsfuncWithoutMstype => {
                 "`msfunc` is specified without `mstype`"
             }

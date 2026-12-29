@@ -3994,6 +3994,19 @@ impl Lowerer {
                 AggregateDefinitionProblem::MissingSfunc,
             ));
         }
+        if let Some(sortop) = option("sortop")
+            && let Some(param_list) = create_aggregate.param_list()
+            && param_list.params().count()
+                + param_list
+                    .aggregate_order_by()
+                    .map_or(0, |order_by| order_by.params().count())
+                != 1
+        {
+            errors.push((
+                sortop.syntax().clone(),
+                AggregateDefinitionProblem::SortopArgCount,
+            ));
+        }
         match (option("msfunc"), option("mstype")) {
             (Some(msfunc), None) => errors.push((
                 msfunc.syntax().clone(),
