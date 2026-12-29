@@ -21320,24 +21320,106 @@ impl Lowerer {
         });
         let outer = std::mem::replace(&mut self.file_id, IrFileId::Body(body));
         let outer_txn = std::mem::take(&mut self.txn);
+        let errors = self.index.errors.checkpoint();
         let mut result = None;
         for stmt in tree.stmts() {
             self.check_body_stmt(&stmt, volatility);
-            result = match &stmt {
-                ast::Stmt::Select(select) => {
-                    self.begin_stmt(&stmt);
-                    let query = self.lower_simple_select(select);
-                    Some(self.index.queries[query].columns)
-                }
-                _ => {
-                    self.lower_stmt(&stmt);
-                    None
-                }
+            result = if let Some(query) = ast::SelectVariant::cast(stmt.syntax().clone()) {
+                self.begin_stmt(&stmt);
+                let query = self.lower_query(query);
+                Some(self.index.queries[query].columns)
+            } else {
+                self.lower_stmt(&stmt);
+                None
             };
+        }
+        if !self.index.errors.any_since(errors)
+            && let Some(result) = result
+            && let Some(stmt) = tree.stmts().last()
+            && let Some(query) = ast::SelectVariant::cast(stmt.syntax().clone())
+            && let Some(function) = self.function
+        {
+            self.check_function_result(function, result, &query);
         }
         self.file_id = outer;
         self.txn = outer_txn;
         result
+    }
+
+    fn check_function_result(
+        &mut self,
+        function: FunctionId,
+        result: Columns,
+        query: &ast::SelectVariant,
+    ) {
+        let Function {
+            kind, ret, columns, ..
+        } = self.index.functions[function];
+        if kind == FunctionKind::Procedure {
+            return;
+        }
+        let anonymous = self.is_record(ret) && self.function_record_columns(function).is_none();
+        let Some(ret) = ret.or_else(|| columns.and(self.builtin_ty(BuiltinTy::Record))) else {
+            return;
+        };
+        if !result.complete
+            || Some(ret) == self.builtin_ty(BuiltinTy::Void)
+            || self.types().is_pseudo(ret) && columns.is_none()
+            || anonymous
+        {
+            return;
+        }
+        if result.range.len() == 1 {
+            let column = result.range.start();
+            if let Some(expr) = query.nth_output_expr(0)
+                && let Some(literal) = unknown_literal(&expr)
+            {
+                self.check_unknown_literal(ret, TypeModifier::Unspecified, &literal);
+                return;
+            }
+            if let Some(source) = self.index.columns[column].ty
+                && self.types().coercion(source, ret, CastContext::Assignment) == Coercion::Yes
+            {
+                return;
+            }
+        }
+        let expected = columns.or_else(|| self.ty_columns(ret).copied());
+        let compatible = match expected {
+            Some(expected) if !expected.complete => true,
+            Some(expected) if expected.range.len() == result.range.len() => {
+                expected.range.iter().zip(result.range).enumerate().all(
+                    |(position, (expected, actual))| {
+                        let target = self.index.columns[expected].ty;
+                        let source = self.index.columns[actual].ty;
+                        if let Some(target) = target
+                            && let Some(expr) = query.nth_output_expr(position)
+                            && let Some(literal) = unknown_literal(&expr)
+                        {
+                            self.check_unknown_literal(target, TypeModifier::Unspecified, &literal);
+                            return true;
+                        }
+                        match (source, target) {
+                            (Some(source), Some(target)) => {
+                                self.types()
+                                    .coercion(source, target, CastContext::Assignment)
+                                    != Coercion::No
+                            }
+                            (None, Some(_) | None) | (Some(_), None) => true,
+                        }
+                    },
+                )
+            }
+            Some(_) => false,
+            None => {
+                result.range.len() == 1 && self.index.columns[result.range.start()].ty.is_none()
+            }
+        };
+        if !compatible {
+            let error = SemaError::SqlFunctionResult {
+                expected: self.index.ty_name(ret),
+            };
+            self.push_error(query.syntax(), error);
+        }
     }
 
     fn lower_set_config_param(

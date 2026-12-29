@@ -3,6 +3,72 @@ use insta::assert_snapshot;
 use super::check;
 
 #[test]
+fn sql_body_result_type() {
+    assert_snapshot!(check("
+create function f() returns int
+  language sql
+  as $$select 'x'::text$$;
+
+create table t (
+  a int,
+  b text
+);
+create function g() returns setof t
+  language sql
+  as $$select 1$$;
+create function h() returns t
+  language sql
+  as $$select 1, 2$$;
+create function wrong_columns() returns table (a int, b int)
+  language sql
+  as $$select 1$$;
+
+create function ok() returns int
+  language sql
+  as $$select '1'$$;
+create function ok_table() returns setof t
+  language sql
+  as $$select 1, 'a'$$;
+create function ok_composite() returns t
+  language sql
+  as $$select row(1, 'a')::t$$;
+create function ok_assignment() returns smallint
+  language sql
+  as $$select 1$$;
+create function ok_void() returns void
+  language sql
+  as $$select 1$$;
+create function ok_union() returns int
+  language sql
+  as $$select 1 union all select 2$$;
+
+set check_function_bodies = off;
+create function unchecked() returns int
+  language sql
+  as $$select 'x'::text$$;
+"), @"
+    error: mismatched types in function result
+      ╭▸ 
+    4 │   as $$select 'x'::text$$;
+      │        ━━━━━━━━━━━━━━━━
+      │
+      ╰ note: expected `int4`
+    error: mismatched types in function result
+       ╭▸ 
+    12 │   as $$select 1$$;
+       │        ━━━━━━━━
+       │
+       ╰ note: expected `t`
+    error: mismatched types in function result
+       ╭▸ 
+    18 │   as $$select 1$$;
+       │        ━━━━━━━━
+       │
+       ╰ note: expected `record`
+    ");
+}
+
+#[test]
 fn create_function_params() {
     assert_snapshot!(check("
 create function add(a int, b int) returns int
@@ -1006,7 +1072,7 @@ drop function add(complex);
 fn duplicate_param_name() {
     assert_snapshot!(check("
 create function f(a int, a int) returns int language sql as 'select 1';
-create function g(inout a int, out a int) language sql as 'select 1';
+create function g(inout a int, out a int) language sql as 'select 1, 2';
 create function h(a int, out a int) language sql as 'select 1';
 create function i(variadic a int[], out a int) language sql as 'select 1';
 create function j(a int) returns table (a int) language sql as 'select 1';
@@ -1019,7 +1085,7 @@ create aggregate k(a int, a int) (sfunc = sfn, stype = int);
       ╰╴                         ━
     error: parameter `a` defined more than once
       ╭▸ 
-    3 │ create function g(inout a int, out a int) language sql as 'select 1';
+    3 │ create function g(inout a int, out a int) language sql as 'select 1, 2';
       ╰╴                                   ━
     error: parameter `a` defined more than once
       ╭▸ 

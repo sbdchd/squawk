@@ -2042,6 +2042,9 @@ pub(crate) enum SemaError {
         statement: WriteStatement,
         volatility: ReadOnlyVolatility,
     },
+    SqlFunctionResult {
+        expected: TyName,
+    },
     SqlFunctionTransaction {
         statement: TransactionStatement,
     },
@@ -3865,7 +3868,8 @@ impl SemaError {
             | SemaError::UndeterminedParamType { .. }
             | SemaError::PolymorphicDefaultTypeMismatch { .. } => DiagnosticKind::TypeMismatch,
             SemaError::NoDefaultOperatorClass { .. } => DiagnosticKind::MissingDefaultOperatorClass,
-            SemaError::IndeterminateColumnCollation { .. }
+            SemaError::SqlFunctionResult { .. }
+            | SemaError::IndeterminateColumnCollation { .. }
             | SemaError::IndeterminateExpressionCollation { .. } => DiagnosticKind::TypeMismatch,
             SemaError::KeywordArgTypeMismatch { .. } => DiagnosticKind::TypeMismatch,
             SemaError::QuantifiedArgTypeMismatch { .. } | SemaError::VariadicNotArray { .. } => {
@@ -5136,6 +5140,9 @@ impl SemaError {
                 "`{}` is already the default",
                 names.resolve(existing)
             )),
+            SemaError::SqlFunctionResult { expected } => {
+                Cow::Owned(format!("expected `{}`", message.ty(expected)))
+            }
             SemaError::SqlBodyMissingColumn { function, .. }
             | SemaError::PolymorphicBodyOperator { function, .. } => Cow::Owned(format!(
                 "the body of function `{}` refers to it",
@@ -7102,6 +7109,9 @@ impl fmt::Display for ErrorMessage<'_> {
                 n(column),
                 n(table)
             ),
+            SemaError::SqlFunctionResult { .. } => {
+                f.write_str("mismatched types in function result")
+            }
             SemaError::SqlFunctionTransaction { statement } => {
                 write!(f, "cannot use `{statement}` in an SQL function")
             }
