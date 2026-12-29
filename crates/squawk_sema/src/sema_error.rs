@@ -1764,6 +1764,12 @@ pub(crate) enum SemaError {
         index: Name,
         reason: UnsuitableIndexReason,
     },
+    DropExpressionOnly {
+        column: Name,
+    },
+    DropExpressionInherited {
+        column: Name,
+    },
     AddIdentityConflict {
         column: Name,
         reason: IdentityConflict,
@@ -3781,6 +3787,9 @@ impl SemaError {
             SemaError::UnsuitableConstraintIndex { .. } => DiagnosticKind::WrongRelationKind,
             SemaError::UnsuitableReplicaIdentityIndex { .. } => DiagnosticKind::WrongRelationKind,
             SemaError::AddIdentityConflict { .. } => DiagnosticKind::InvalidTableDefinition,
+            SemaError::DropExpressionOnly { .. } | SemaError::DropExpressionInherited { .. } => {
+                DiagnosticKind::InvalidTableDefinition
+            }
             SemaError::UnsupportedColumnStorage { .. }
             | SemaError::UnsupportedColumnCompression { .. } => DiagnosticKind::FeatureNotSupported,
             SemaError::UnknownOption { .. } => DiagnosticKind::InvalidArgument,
@@ -4340,6 +4349,12 @@ impl SemaError {
             SemaError::PartitionedDefaultTablespace => Some("remove the `tablespace` clause"),
             SemaError::TemporaryRelationSchema => Some("remove the schema qualifier"),
             SemaError::NoClusteredIndex { .. } => Some("specify an index with `using`"),
+            SemaError::DropExpressionOnly { .. } => {
+                Some("remove `only` to drop the expression from the child tables too")
+            }
+            SemaError::DropExpressionInherited { .. } => {
+                Some("drop the expression from the parent table instead")
+            }
             SemaError::UnsupportedColumnStorage { .. } => {
                 Some("only `plain` storage is supported for this type")
             }
@@ -8134,6 +8149,16 @@ impl fmt::Display for ErrorMessage<'_> {
                 f,
                 "index `{}` cannot be used as replica identity because it {reason}",
                 n(index)
+            ),
+            SemaError::DropExpressionOnly { column } => write!(
+                f,
+                "cannot drop the expression of column `{}` from only the parent table",
+                n(column)
+            ),
+            SemaError::DropExpressionInherited { column } => write!(
+                f,
+                "cannot drop the expression of inherited column `{}`",
+                n(column)
             ),
             SemaError::AddIdentityConflict { column, reason } => write!(
                 f,

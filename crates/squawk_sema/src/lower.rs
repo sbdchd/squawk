@@ -27904,7 +27904,7 @@ impl Lowerer {
                     }
                     retyped.push(column);
                 }
-                self.lower_alter_column(table, original, &alter_column, node);
+                self.lower_alter_column(table, recurse, original, &alter_column, node);
             }
         }
 
@@ -27929,7 +27929,7 @@ impl Lowerer {
             if let ast::AlterTableAction::AlterColumn(alter_column) = &action
                 && !alter_column.is_set_type()
             {
-                self.lower_alter_column(table, original, alter_column, node);
+                self.lower_alter_column(table, recurse, original, alter_column, node);
             }
         }
         if recurse {
@@ -28054,6 +28054,7 @@ impl Lowerer {
     fn lower_alter_column(
         &mut self,
         table: Option<TableId>,
+        recurse: bool,
         original: Columns,
         alter_column: &ast::AlterColumn,
         node: &SyntaxNode,
@@ -28206,6 +28207,20 @@ impl Lowerer {
                     if drop_expression.if_exists().is_none()
                         && self.report_not_generated_column(table, column, &column_ref)
                     {
+                        return;
+                    }
+                    if !recurse && self.has_live_children(table) {
+                        self.push_error(
+                            drop_expression.syntax(),
+                            SemaError::DropExpressionOnly { column },
+                        );
+                        return;
+                    }
+                    if self.inherited_column_count(table, column) > 0 {
+                        self.push_error(
+                            drop_expression.syntax(),
+                            SemaError::DropExpressionInherited { column },
+                        );
                         return;
                     }
                     self.set_column_expr(table, column, None);

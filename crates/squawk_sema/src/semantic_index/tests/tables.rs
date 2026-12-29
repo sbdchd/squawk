@@ -2754,3 +2754,29 @@ alter table u alter column b type bigint;
       ╰ note: publication `pub` depends on column `b`
     ");
 }
+
+#[test]
+fn drop_expression_only_or_inherited() {
+    assert_snapshot!(check("
+create table p (a int, b int generated always as (a + 1) stored);
+create table c () inherits (p);
+
+alter table only p alter column b drop expression;
+alter table c alter column b drop expression;
+
+alter table p alter column b drop expression;
+"), @"
+    error: cannot drop the expression of column `b` from only the parent table
+      ╭▸ 
+    5 │ alter table only p alter column b drop expression;
+      │                                   ━━━━━━━━━━━━━━━
+      │
+      ╰ help: remove `only` to drop the expression from the child tables too
+    error: cannot drop the expression of inherited column `b`
+      ╭▸ 
+    6 │ alter table c alter column b drop expression;
+      │                              ━━━━━━━━━━━━━━━
+      │
+      ╰ help: drop the expression from the parent table instead
+    ");
+}
