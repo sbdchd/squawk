@@ -24050,6 +24050,25 @@ impl Lowerer {
         self.future_ctes.pop();
     }
 
+    fn check_mutual_recursion(&mut self, with_clause: &ast::WithClause) {
+        let tables: SmallVec<[NamedCte; 4]> = with_clause
+            .with_tables()
+            .filter_map(|with_table| {
+                Some(NamedCte {
+                    name: with_table.name()?.text().to_string(),
+                    with_table,
+                })
+            })
+            .collect();
+        let graph = CteGraph::new(&tables);
+        if let Some(index) = (0..tables.len()).find(|&index| graph.in_mutual_cycle(index)) {
+            self.push_error(
+                tables[index].with_table.syntax(),
+                SemaError::MutualRecursion,
+            );
+        }
+    }
+
     fn check_recursive_ctes(&mut self, with_clause: &ast::WithClause) {
         for with_table in with_clause.with_tables() {
             let (Some(cte_name), Some(query)) = (with_table.name(), with_table.query()) else {
@@ -24103,6 +24122,7 @@ impl Lowerer {
     fn lower_recursive_with(&mut self, with_clause: &ast::WithClause, depth: QueryDepth) {
         let start = self.index.ctes.next_idx();
         self.check_recursive_ctes(with_clause);
+        self.check_mutual_recursion(with_clause);
         for with_table in with_clause.with_tables() {
             if let Some(id) = self.alloc_cte(&with_table, depth) {
                 self.ctes.push(id);
@@ -44206,6 +44226,58 @@ fn self_references(query: &ast::SelectVariant, name: &str) -> SmallVec<[SelfRefe
             item,
         })
         .collect()
+}
+
+struct NamedCte {
+    name: String,
+    with_table: ast::WithTable,
+}
+
+struct CteGraph {
+    edges: SmallVec<[SmallVec<[usize; 4]>; 4]>,
+}
+
+impl CteGraph {
+    fn new(tables: &[NamedCte]) -> Self {
+        let edges = tables
+            .iter()
+            .map(|table| {
+                let Some(query) = table.with_table.query() else {
+                    return smallvec![];
+                };
+                tables
+                    .iter()
+                    .enumerate()
+                    .filter(|(_, other)| self_reference_items(&query, &other.name).next().is_some())
+                    .map(|(index, _)| index)
+                    .collect()
+            })
+            .collect();
+        CteGraph { edges }
+    }
+
+    fn reaches(&self, from: usize, to: usize) -> bool {
+        let mut stack: SmallVec<[usize; 8]> = smallvec![from];
+        let mut seen: SmallVec<[usize; 8]> = smallvec![];
+        while let Some(node) = stack.pop() {
+            for &next in &self.edges[node] {
+                if next == to {
+                    return true;
+                }
+                if !seen.contains(&next) {
+                    seen.push(next);
+                    stack.push(next);
+                }
+            }
+        }
+        false
+    }
+
+    fn in_mutual_cycle(&self, index: usize) -> bool {
+        self.edges[index]
+            .iter()
+            .any(|&other| other != index && self.reaches(other, index))
+    }
 }
 
 fn is_stored_generated(column: &ast::Column) -> bool {

@@ -1620,6 +1620,7 @@ pub(crate) enum SemaError {
         name: Name,
         problem: RecursiveCteProblem,
     },
+    MutualRecursion,
     UnknownOption {
         name: Name,
     },
@@ -3549,6 +3550,7 @@ impl SemaError {
             SemaError::DomainConstraint { .. } => DiagnosticKind::InvalidDomainConstraint,
             SemaError::EnumLabelTooLong { .. } => DiagnosticKind::InvalidArgument,
             SemaError::RecursiveCte { .. } => DiagnosticKind::FeatureNotSupported,
+            SemaError::MutualRecursion => DiagnosticKind::FeatureNotSupported,
             SemaError::UnknownOption { .. } => DiagnosticKind::InvalidArgument,
             SemaError::ConflictingNullability { .. } => DiagnosticKind::ConflictingNullability,
         }
@@ -7633,6 +7635,9 @@ impl fmt::Display for ErrorMessage<'_> {
             ),
             SemaError::RecursiveCte { name, problem } => {
                 write!(f, "recursive query `{}` {problem}", n(name))
+            }
+            SemaError::MutualRecursion => {
+                f.write_str("mutual recursion between `with` queries is not supported")
             }
             SemaError::UnknownOption { name } => write!(f, "unknown option `{}`", n(name)),
             SemaError::ConflictingNullability { column, table } => write!(

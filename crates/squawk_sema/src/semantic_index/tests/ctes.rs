@@ -437,6 +437,13 @@ with recursive a as (
   select x from a
 )
 select x from a;"), @"
+    error: mutual recursion between `with` queries is not supported
+      ╭▸ 
+    2 │   with recursive a as (
+      │ ┏━━━━━━━━━━━━━━━━┛
+    3 │ ┃   select 1 as x union all select x from b
+    4 │ ┃ ),
+      ╰╴┗━┛
     error: recursive query `a` must be a `union` of a non-recursive term and a recursive term
        ╭▸ 
     10 │   select x from a
@@ -925,5 +932,23 @@ with recursive r(n) as (select 1 union all select r.n from r left join generate_
       ╭▸ 
     5 │ with recursive r(n) as (select n from r union all select 1) select * from r;
       ╰╴                                      ━
+    ");
+}
+
+#[test]
+fn mutual_recursion() {
+    assert_snapshot!(check("
+with recursive a(x) as (select 1 union all select x from b),
+               b(x) as (select 1 union all select x from a)
+select * from a;
+
+with recursive a(x) as (select 1 union all select x from a where x < 3),
+               b(x) as (select x from a)
+select * from b;
+"), @"
+    error: mutual recursion between `with` queries is not supported
+      ╭▸ 
+    2 │ with recursive a(x) as (select 1 union all select x from b),
+      ╰╴               ━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━
     ");
 }
