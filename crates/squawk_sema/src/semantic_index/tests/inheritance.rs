@@ -3,6 +3,27 @@ use insta::assert_snapshot;
 use super::check;
 
 #[test]
+fn drop_inherited_column() {
+    assert_snapshot!(check("
+create table p (
+  a int,
+  z int
+);
+create table c (y int) inherits (p);
+alter table c drop column z;
+alter table c drop column y;
+alter table p drop column a;
+"), @"
+    error: cannot drop inherited column `z`
+      ╭▸ 
+    7 │ alter table c drop column z;
+      │                           ━
+      │
+      ╰ help: change the column on the parent table instead
+    ");
+}
+
+#[test]
 fn inherited_column_type_conflict() {
     assert_snapshot!(check("
 create table p (

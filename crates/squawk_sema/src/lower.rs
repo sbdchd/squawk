@@ -30549,6 +30549,17 @@ impl Lowerer {
             }
             if let Some(table) = table
                 && column.is_some()
+                && self.has_inherited_column(table, name)
+            {
+                let error = SemaError::InheritedColumnChange {
+                    column: name,
+                    drop: true,
+                };
+                self.push_error(column_ref.syntax(), error);
+                continue;
+            }
+            if let Some(table) = table
+                && column.is_some()
             {
                 let cascade = matches!(
                     drop_column.drop_behavior(),
@@ -31614,6 +31625,13 @@ impl Lowerer {
             .any(|id| {
                 self.index.constraints[id].kind == kind && !self.dropped.constraints.contains(&id)
             })
+    }
+
+    fn has_inherited_column(&self, table: TableId, column: Name) -> bool {
+        self.inheritances.parents(table).iter().any(|inheritance| {
+            self.is_live_child(inheritance.parent)
+                && self.find_table_column(inheritance.parent, column).is_some()
+        })
     }
 
     fn is_temp_table(&self, table: TableId) -> bool {

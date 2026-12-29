@@ -1810,6 +1810,10 @@ pub(crate) enum SemaError {
     SequenceType,
     SequenceNameOption,
     NullRangeBound,
+    InheritedColumnChange {
+        column: Name,
+        drop: bool,
+    },
     InheritedColumnTypeConflict {
         column: Name,
         found: ColumnTypeName,
@@ -4370,6 +4374,7 @@ impl SemaError {
             SemaError::SequenceType => DiagnosticKind::TypeMismatch,
             SemaError::SequenceNameOption => DiagnosticKind::InvalidArgument,
             SemaError::NullRangeBound => DiagnosticKind::InvalidArgument,
+            SemaError::InheritedColumnChange { .. } => DiagnosticKind::InvalidTableDefinition,
             SemaError::InheritedColumnTypeConflict { .. } => DiagnosticKind::TypeMismatch,
             SemaError::VirtualColumnInPublication { .. } => DiagnosticKind::FeatureNotSupported,
             SemaError::VirtualColumnType { .. } => DiagnosticKind::FeatureNotSupported,
@@ -5146,6 +5151,9 @@ impl SemaError {
             }
             SemaError::NullRangeBound => {
                 Some("use `minvalue` or `maxvalue` for an unbounded range")
+            }
+            SemaError::InheritedColumnChange { .. } => {
+                Some("change the column on the parent table instead")
             }
             SemaError::VirtualColumnType { .. } => Some("make the column `stored`"),
             SemaError::VirtualColumnUserFunction { .. } => Some("make the column `stored`"),
@@ -9076,6 +9084,12 @@ impl fmt::Display for ErrorMessage<'_> {
                 f.write_str("`sequence name` is only allowed in identity column options")
             }
             SemaError::NullRangeBound => f.write_str("cannot specify `null` in a range bound"),
+            SemaError::InheritedColumnChange { column, drop } => write!(
+                f,
+                "cannot {} inherited column `{}`",
+                if drop { "drop" } else { "alter" },
+                n(column)
+            ),
             SemaError::InheritedColumnTypeConflict {
                 column,
                 found,
