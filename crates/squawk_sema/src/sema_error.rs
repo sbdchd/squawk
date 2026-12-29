@@ -1810,6 +1810,11 @@ pub(crate) enum SemaError {
     SequenceType,
     SequenceNameOption,
     NullRangeBound,
+    InheritedColumnTypeConflict {
+        column: Name,
+        found: ColumnTypeName,
+        expected: ColumnTypeName,
+    },
     VirtualColumnInPublication {
         column: Name,
     },
@@ -4365,6 +4370,7 @@ impl SemaError {
             SemaError::SequenceType => DiagnosticKind::TypeMismatch,
             SemaError::SequenceNameOption => DiagnosticKind::InvalidArgument,
             SemaError::NullRangeBound => DiagnosticKind::InvalidArgument,
+            SemaError::InheritedColumnTypeConflict { .. } => DiagnosticKind::TypeMismatch,
             SemaError::VirtualColumnInPublication { .. } => DiagnosticKind::FeatureNotSupported,
             SemaError::VirtualColumnType { .. } => DiagnosticKind::FeatureNotSupported,
             SemaError::VirtualColumnUserFunction { .. } => DiagnosticKind::FeatureNotSupported,
@@ -9070,6 +9076,17 @@ impl fmt::Display for ErrorMessage<'_> {
                 f.write_str("`sequence name` is only allowed in identity column options")
             }
             SemaError::NullRangeBound => f.write_str("cannot specify `null` in a range bound"),
+            SemaError::InheritedColumnTypeConflict {
+                column,
+                found,
+                expected,
+            } => write!(
+                f,
+                "column `{}` has type `{}`, but the inherited column has type `{}`",
+                n(column),
+                self.column_ty(found),
+                self.column_ty(expected)
+            ),
             SemaError::VirtualColumnInPublication { column } => write!(
                 f,
                 "cannot use virtual generated column `{}` in a publication column list",

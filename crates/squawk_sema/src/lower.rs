@@ -16169,6 +16169,28 @@ impl Lowerer {
                         let mut def = self.column_def(&column_name);
                         def.set_type(column_ty);
                         if let Some(name) = def.name
+                            && let Some(inherited) = self
+                                .find_column_from(start, name)
+                                .filter(|id| *id < inherited_end)
+                                .map(|id| self.index.columns[id])
+                            && let (Some(found), Some(expected)) = (def.ty, inherited.ty)
+                            && (found != expected
+                                || def.modifier.conflicts_with(inherited.modifier))
+                        {
+                            let error = SemaError::InheritedColumnTypeConflict {
+                                column: name,
+                                found: ColumnTypeName {
+                                    ty: self.index.ty_name(found),
+                                    modifier: def.modifier,
+                                },
+                                expected: ColumnTypeName {
+                                    ty: self.index.ty_name(expected),
+                                    modifier: inherited.modifier,
+                                },
+                            };
+                            self.push_error(column_name.syntax(), error);
+                        }
+                        if let Some(name) = def.name
                             && self.find_column_from(inherited_end, name).is_some()
                         {
                             let error = SemaError::DuplicateColumnInList { name };

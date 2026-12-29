@@ -3,6 +3,32 @@ use insta::assert_snapshot;
 use super::check;
 
 #[test]
+fn inherited_column_type_conflict() {
+    assert_snapshot!(check("
+create table p (
+  a int,
+  b varchar(3)
+);
+create table c (a text) inherits (p);
+create table d (b varchar(4)) inherits (p);
+create table e (
+  a int,
+  b varchar(3)
+)
+  inherits (p);
+"), @"
+    error: column `a` has type `text`, but the inherited column has type `int4`
+      ╭▸ 
+    6 │ create table c (a text) inherits (p);
+      ╰╴                ━
+    error: column `b` has type `varchar(4)`, but the inherited column has type `varchar(3)`
+      ╭▸ 
+    7 │ create table d (b varchar(4)) inherits (p);
+      ╰╴                ━
+    ");
+}
+
+#[test]
 fn inherits() {
     assert_snapshot!(check("
 create table p (a int);

@@ -827,6 +827,10 @@ impl TypeModifier {
             | TypeModifier::Interval(_) => None,
         }
     }
+
+    pub(crate) fn conflicts_with(self, other: TypeModifier) -> bool {
+        self != other && self != TypeModifier::Unknown && other != TypeModifier::Unknown
+    }
 }
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
