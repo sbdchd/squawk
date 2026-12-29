@@ -37363,7 +37363,10 @@ impl Lowerer {
     }
 
     fn check_constant_binary(&mut self, bin: &ast::BinExpr, function: FunctionId) {
-        if self.builtin_function_name(function) == Some("numeric_div") {
+        if matches!(
+            self.builtin_function_name(function),
+            Some("numeric_div" | "numeric_mod")
+        ) {
             if let Some(lhs) = bin.lhs()
                 && self.constant_numeric_is_zero(&lhs).is_some()
                 && let Some(rhs) = bin.rhs()
