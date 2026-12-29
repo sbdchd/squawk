@@ -1682,6 +1682,10 @@ pub(crate) enum SemaError {
     VirtualGeneratedConstraint {
         constraint: ConstraintKindName,
     },
+    RepeatedPublicationTable {
+        table: Name,
+        clause: PublicationTableClause,
+    },
     UnknownOption {
         name: Name,
     },
@@ -3642,6 +3646,7 @@ impl SemaError {
             SemaError::CopyQueryWithoutReturning => DiagnosticKind::MissingReturning,
             SemaError::ReservedSchemaName { .. } => DiagnosticKind::InvalidSchemaDefinition,
             SemaError::VirtualGeneratedConstraint { .. } => DiagnosticKind::FeatureNotSupported,
+            SemaError::RepeatedPublicationTable { .. } => DiagnosticKind::InvalidArgument,
             SemaError::UnknownOption { .. } => DiagnosticKind::InvalidArgument,
             SemaError::ConflictingNullability { .. } => DiagnosticKind::ConflictingNullability,
         }
@@ -7847,6 +7852,11 @@ impl fmt::Display for ErrorMessage<'_> {
                 f,
                 "{constraint} on virtual generated columns are not supported"
             ),
+            SemaError::RepeatedPublicationTable { table, clause } => write!(
+                f,
+                "conflicting or redundant {clause} for table `{}`",
+                n(table)
+            ),
             SemaError::UnknownOption { name } => write!(f, "unknown option `{}`", n(name)),
             SemaError::ConflictingNullability { column, table } => write!(
                 f,
@@ -8450,6 +8460,21 @@ impl fmt::Display for ConstraintKindName {
             ConstraintKindName::PrimaryKey => "primary keys",
             ConstraintKindName::Exclusion => "exclusion constraints",
             ConstraintKindName::ForeignKey => "foreign key constraints",
+        })
+    }
+}
+
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub(crate) enum PublicationTableClause {
+    ColumnLists,
+    Where,
+}
+
+impl fmt::Display for PublicationTableClause {
+    fn fmt(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {
+        f.write_str(match self {
+            PublicationTableClause::ColumnLists => "column lists",
+            PublicationTableClause::Where => "`where` clauses",
         })
     }
 }

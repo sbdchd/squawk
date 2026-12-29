@@ -722,3 +722,24 @@ drop publication q;
        ╰ help: add a primary key, or set one with `alter table ... replica identity`
     ");
 }
+
+#[test]
+fn repeated_publication_table() {
+    assert_snapshot!(check("
+create table t (a int primary key, b int);
+
+create publication p1 for table t (a), t (b);
+create publication p2 for table t where (a > 0), t where (a > 1);
+
+create publication p3 for table t, t;
+"), @"
+    error: conflicting or redundant column lists for table `t`
+      ╭▸ 
+    4 │ create publication p1 for table t (a), t (b);
+      ╰╴                                       ━━━━━
+    error: conflicting or redundant `where` clauses for table `t`
+      ╭▸ 
+    5 │ create publication p2 for table t where (a > 0), t where (a > 1);
+      ╰╴                                                 ━━━━━━━━━━━━━━━
+    ");
+}

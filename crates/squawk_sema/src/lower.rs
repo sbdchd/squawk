@@ -100,16 +100,16 @@ use crate::{
         MAX_STATISTICS_COLUMNS, MaterializedViewAction, MismatchSource, MissingOpField,
         MissingOpType, ModifiedType, NumericOverflow, ObjectKind, OpCallee, OpClause, OpNeed,
         OpReplacement, OperandName, OrdinalityColumnDefListFix, OutsideSearchPath,
-        PartitionedPublicationOption, PolicyClause, PolicyCommand, PublishedAction, Quantifier,
-        ReadOnlyVolatility, RecursiveCteProblem, RelationEvent, RoleOptionName, RoutineAttribute,
-        RowParens, SemaError, SequenceBound, SequenceIntType, SetReturningConstruct,
-        SharedObjectType, Similar, SimilarColumn, SimilarType, SpecialRoleContext,
-        SystemColumnUsage, TransactionBlockStatement, TransactionModeAfterQuery,
-        TransactionParameter, TransactionStatement, TransitionRelation, TriggerDefinitionProblem,
-        TriggerFunctionKind, TruncateCascade, TsvectorTriggerColumn, TyName, TypeDependentFailure,
-        TypeDependentName, TypeModifierPart, TypeUserName, UniqueKind, UnsupportedRuleKind,
-        UserMappingState, ViewColumnRename, ViewKind, ViewNotUpdatable, WindowClause,
-        WriteStatement,
+        PartitionedPublicationOption, PolicyClause, PolicyCommand, PublicationTableClause,
+        PublishedAction, Quantifier, ReadOnlyVolatility, RecursiveCteProblem, RelationEvent,
+        RoleOptionName, RoutineAttribute, RowParens, SemaError, SequenceBound, SequenceIntType,
+        SetReturningConstruct, SharedObjectType, Similar, SimilarColumn, SimilarType,
+        SpecialRoleContext, SystemColumnUsage, TransactionBlockStatement,
+        TransactionModeAfterQuery, TransactionParameter, TransactionStatement, TransitionRelation,
+        TriggerDefinitionProblem, TriggerFunctionKind, TruncateCascade, TsvectorTriggerColumn,
+        TyName, TypeDependentFailure, TypeDependentName, TypeModifierPart, TypeUserName,
+        UniqueKind, UnsupportedRuleKind, UserMappingState, ViewColumnRename, ViewKind,
+        ViewNotUpdatable, WindowClause, WriteStatement,
     },
     semantic_index::{ColumnsVersion, IndexData, NameVersion, ObjectName, ObjectNameVersion},
 };
@@ -10934,6 +10934,26 @@ impl Lowerer {
                 | ast::PublicationObject::PublicationObjectCurrentSchema(_) => true,
             };
             if let Some(member) = self.lower_publication_object(&object, via_root) {
+                if let PublicationTarget::Table(table) = member.target
+                    && let Some(previous) = members.iter().find(|previous: &&PublicationMember| {
+                        matches!(previous.target, PublicationTarget::Table(other) if other == table)
+                    })
+                {
+                    let clause = if member.columns.is_some() || previous.columns.is_some() {
+                        Some(PublicationTableClause::ColumnLists)
+                    } else if member.filtered || previous.filtered {
+                        Some(PublicationTableClause::Where)
+                    } else {
+                        None
+                    };
+                    if let Some(clause) = clause {
+                        let table = self.index.tables[table].name;
+                        self.push_error(
+                            object.syntax(),
+                            SemaError::RepeatedPublicationTable { table, clause },
+                        );
+                    }
+                }
                 members.push(member);
             }
         }
