@@ -26,6 +26,20 @@ const PLPGSQL_EXTENSION_SQL: &str =
     "\n-- PL/pgSQL procedural language\ncreate extension plpgsql schema pg_catalog;\n";
 
 #[derive(Deserialize)]
+struct InternalFunctionQuery {
+    name: String,
+}
+
+impl Query for InternalFunctionQuery {
+    const QUERY: &'static str = r"
+select distinct p.prosrc as name
+from pg_proc p join pg_language l on l.oid = p.prolang
+where l.lanname = 'internal'
+order by p.prosrc;
+";
+}
+
+#[derive(Deserialize)]
 struct SchemaQuery {
     schema: String,
     description: String,
@@ -3767,6 +3781,20 @@ pub(crate) fn sync_builtins() -> Result<()> {
         project_root().join("crates/squawk_sema/src/generated/non_unique_index_access_methods.rs");
     let extension_requirements_path =
         project_root().join("crates/squawk_sema/src/generated/extension_requirements.rs");
+    let internal_functions_path =
+        project_root().join("crates/squawk_sema/src/generated/internal_functions.rs");
+    let mut internal_functions = InternalFunctionQuery::run()?;
+    internal_functions.sort_unstable_by(|left, right| left.name.cmp(&right.name));
+    let names = internal_functions.iter().map(|function| &function.name);
+    fs::write(
+        internal_functions_path,
+        reformat(
+            quote! {
+                pub(crate) const INTERNAL_FUNCTIONS: &[&str] = &[#(#names),*];
+            }
+            .to_string(),
+        ),
+    )?;
 
     std::fs::create_dir_all(&extensions_root).context("Failed to create builtins directory")?;
     if extensions_root.exists() {

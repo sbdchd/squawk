@@ -2042,6 +2042,13 @@ pub(crate) enum SemaError {
         statement: WriteStatement,
         volatility: ReadOnlyVolatility,
     },
+    MissingRoutineBody,
+    MultipleRoutineBodyStrings {
+        language: BodyLanguage,
+    },
+    UnknownInternalFunction {
+        name: Name,
+    },
     SqlFunctionResult {
         expected: TyName,
     },
@@ -3950,7 +3957,10 @@ impl SemaError {
             SemaError::IncludedColumnOption { .. } => DiagnosticKind::FeatureNotSupported,
             SemaError::ParamAfterDefault { .. } => DiagnosticKind::InvalidFunctionDefinition,
             SemaError::OutParamDefault => DiagnosticKind::InvalidFunctionDefinition,
-            SemaError::ProcedureAttribute => DiagnosticKind::InvalidFunctionDefinition,
+            SemaError::MissingRoutineBody
+            | SemaError::MultipleRoutineBodyStrings { .. }
+            | SemaError::UnknownInternalFunction { .. }
+            | SemaError::ProcedureAttribute { .. } => DiagnosticKind::InvalidFunctionDefinition,
             SemaError::RowsWithoutSet => DiagnosticKind::InvalidFunctionDefinition,
             SemaError::NonPositiveFunctionEstimate { .. } => {
                 DiagnosticKind::InvalidFunctionDefinition
@@ -7129,6 +7139,13 @@ impl fmt::Display for ErrorMessage<'_> {
                 self.ty(found),
                 self.ty(expected)
             ),
+            SemaError::MissingRoutineBody => f.write_str("routine definition is missing a body"),
+            SemaError::MultipleRoutineBodyStrings { language } => {
+                write!(f, "language `{language}` requires a single body string")
+            }
+            SemaError::UnknownInternalFunction { name } => {
+                write!(f, "unknown internal function `{}`", n(name))
+            }
             SemaError::SqlFunctionResult { .. } => {
                 f.write_str("mismatched types in function result")
             }
@@ -9486,6 +9503,21 @@ impl fmt::Display for ToastedStorage {
             ToastedStorage::External => "external",
             ToastedStorage::Extended => "extended",
             ToastedStorage::Main => "main",
+        })
+    }
+}
+
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub(crate) enum BodyLanguage {
+    Sql,
+    Internal,
+}
+
+impl fmt::Display for BodyLanguage {
+    fn fmt(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {
+        f.write_str(match self {
+            BodyLanguage::Sql => "sql",
+            BodyLanguage::Internal => "internal",
         })
     }
 }

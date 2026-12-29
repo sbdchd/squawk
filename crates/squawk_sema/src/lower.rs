@@ -88,11 +88,11 @@ use crate::{
     },
     sema_error::{
         AggregateDefinitionProblem, AllowedPersistence, AlterTableSubcommand, AlteredType,
-        AmbiguousCandidates, ArgKeyword, ArgLabel, AssignmentCast, AssignmentKind, CandidateReason,
-        CascadeEdit, CollationName, ColumnClauseKind, ColumnDefListReason, ColumnDependent,
-        ColumnDependentKind, ColumnListKind, ColumnTypeName, Comparison, CompoundOp,
-        ConflictAction, ConflictRuleEvent, ConflictTargetKey, ConstraintKindName, CursorOptionName,
-        CycleColumn, DefaultChange, DirectArgs, DocumentTest, DomainConstraint,
+        AmbiguousCandidates, ArgKeyword, ArgLabel, AssignmentCast, AssignmentKind, BodyLanguage,
+        CandidateReason, CascadeEdit, CollationName, ColumnClauseKind, ColumnDefListReason,
+        ColumnDependent, ColumnDependentKind, ColumnListKind, ColumnTypeName, Comparison,
+        CompoundOp, ConflictAction, ConflictRuleEvent, ConflictTargetKey, ConstraintKindName,
+        CursorOptionName, CycleColumn, DefaultChange, DirectArgs, DocumentTest, DomainConstraint,
         DomainConstraintProblem, DropNotNullReason, DropRelation, EqualityConstruct, ErrorArg,
         ErrorArgs, ErrorCandidate, ErrorCandidates, ErrorParam, ErrorReturnType,
         ExpectedConstraint, ForeignKeyPair, FunctionEstimate, GeneratedKind, IdentityConflict,
@@ -20978,6 +20978,9 @@ impl Lowerer {
         options: Option<&ast::FuncOptionList>,
         body: Option<&ast::RoutineBody>,
     ) {
+        if let Some(options) = options {
+            self.check_routine_body_definition(path, options, body.is_some());
+        }
         let language = options.and_then(|options| {
             options.options().find_map(|option| match option {
                 ast::FuncOption::LanguageFuncOption(language) => Some(language),
@@ -21008,6 +21011,75 @@ impl Lowerer {
             && !name.name.eq_ignore_ascii_case("sql")
         {
             self.push_error(language.syntax(), SemaError::InlineBodyLanguage);
+        }
+    }
+
+    fn check_routine_body_definition(
+        &mut self,
+        path: &ast::Path,
+        options: &ast::FuncOptionList,
+        has_body: bool,
+    ) {
+        if matches!(
+            self.file_id,
+            IrFileId::File(FileId::Builtins | FileId::Extension(_))
+        ) {
+            return;
+        }
+        let definition = options.options().find_map(|option| {
+            if let ast::FuncOption::AsFuncOption(option) = option {
+                option.as_func_target()
+            } else {
+                None
+            }
+        });
+        let sql = is_language(options, "sql");
+        let internal = is_language(options, "internal");
+        match definition {
+            Some(ast::AsFuncTarget::AsObjFile(target)) => {
+                if sql || internal {
+                    let language = if sql {
+                        BodyLanguage::Sql
+                    } else {
+                        BodyLanguage::Internal
+                    };
+                    self.push_error(
+                        target.syntax(),
+                        SemaError::MultipleRoutineBodyStrings { language },
+                    );
+                }
+            }
+            Some(ast::AsFuncTarget::AsDefinition(definition)) => {
+                if internal
+                    && let Some(literal) = definition.literal()
+                    && let Some(name) = literal.string_value()
+                    && crate::generated::internal_functions::INTERNAL_FUNCTIONS
+                        .binary_search(&name.as_str())
+                        .is_err()
+                {
+                    let name = self.intern(&name);
+                    self.push_error(
+                        literal.syntax(),
+                        SemaError::UnknownInternalFunction { name },
+                    );
+                }
+            }
+            None => {
+                if sql && !has_body {
+                    self.push_error(path.syntax(), SemaError::MissingRoutineBody);
+                } else if internal
+                    && let Some(segment) = path.segment()
+                    && crate::generated::internal_functions::INTERNAL_FUNCTIONS
+                        .binary_search(&segment.text().as_ref())
+                        .is_err()
+                {
+                    let name = self.intern(&segment.text());
+                    self.push_error(
+                        segment.syntax(),
+                        SemaError::UnknownInternalFunction { name },
+                    );
+                }
+            }
         }
     }
 

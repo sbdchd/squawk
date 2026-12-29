@@ -3,6 +3,42 @@ use insta::assert_snapshot;
 use super::check;
 
 #[test]
+fn routine_body_definition() {
+    assert_snapshot!(check("
+create function f1() returns int
+  language sql;
+create function f2() returns int
+  language sql
+  as 'select 1', 'x';
+create function f3() returns int
+  language internal
+  as 'nope';
+
+create function ok(int) returns int
+  language internal
+  as 'int4abs';
+create function int4abs(int) returns int
+  language internal;
+create function c_function(int) returns int
+  language c
+  as 'module', 'symbol';
+"), @"
+    error: routine definition is missing a body
+      ╭▸ 
+    2 │ create function f1() returns int
+      ╰╴                ━━
+    error: language `sql` requires a single body string
+      ╭▸ 
+    6 │   as 'select 1', 'x';
+      ╰╴     ━━━━━━━━━━━━━━━
+    error: unknown internal function `nope`
+      ╭▸ 
+    9 │   as 'nope';
+      ╰╴     ━━━━━━
+    ");
+}
+
+#[test]
 fn variadic_parameter_type() {
     assert_snapshot!(check("
 create function f(variadic a int) returns int
