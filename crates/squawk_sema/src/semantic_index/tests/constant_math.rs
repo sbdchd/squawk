@@ -3,6 +3,29 @@ use insta::assert_snapshot;
 use super::check;
 
 #[test]
+fn exponential_overflow() {
+    assert_snapshot!(check("
+select exp(100000);
+select exp(1000::float8);
+
+select exp(700);
+select exp(100000::numeric);
+select exp('Infinity'::float8);
+select exp('NaN'::float8);
+select exp(null::float8);
+"), @"
+    error: floating-point overflow
+      ╭▸ 
+    2 │ select exp(100000);
+      ╰╴           ━━━━━━
+    error: floating-point overflow
+      ╭▸ 
+    3 │ select exp(1000::float8);
+      ╰╴           ━━━━━━━━━━━━
+    ");
+}
+
+#[test]
 fn floating_point_power_overflow() {
     assert_snapshot!(check("
 select 10 ^ 1000;

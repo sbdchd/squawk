@@ -46217,7 +46217,7 @@ impl Lowerer {
     fn check_constant_unary_math(&mut self, function: FunctionId, call: &ast::CallExpr) -> bool {
         if !matches!(
             self.builtin_function_name(function),
-            Some("sqrt" | "ln" | "log" | "log10")
+            Some("sqrt" | "ln" | "log" | "log10" | "exp")
         ) {
             return false;
         }
@@ -46240,6 +46240,12 @@ impl Lowerer {
                     problem,
                 };
                 self.push_error(expr.syntax(), error);
+            } else if self.builtin_function_name(function) == Some("exp")
+                && self.index.functions[function].ret == self.builtin_ty(BuiltinTy::Float8)
+                && value.is_finite()
+                && value.exp().is_infinite()
+            {
+                self.push_error(expr.syntax(), SemaError::FloatArithmeticOverflow);
             }
         }
         true
