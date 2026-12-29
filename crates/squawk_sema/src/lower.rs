@@ -37435,19 +37435,31 @@ impl Lowerer {
         if self.evaluation == Evaluation::Conditional {
             return;
         }
-        let integer_add = match self.builtin_function_name(function) {
-            Some("int2pl") => Some(IntType::Int2),
-            Some("int4pl" | "int24pl" | "int42pl") => Some(IntType::Int4),
-            Some("int8pl" | "int84pl" | "int48pl" | "int82pl" | "int28pl") => Some(IntType::Int8),
+        let integer_arithmetic = match self.builtin_function_name(function) {
+            Some("int2pl" | "int2mul") => Some(IntType::Int2),
+            Some("int4pl" | "int24pl" | "int42pl" | "int4mul" | "int24mul" | "int42mul") => {
+                Some(IntType::Int4)
+            }
+            Some(
+                "int8pl" | "int84pl" | "int48pl" | "int82pl" | "int28pl" | "int8mul" | "int84mul"
+                | "int48mul" | "int82mul" | "int28mul",
+            ) => Some(IntType::Int8),
             Some(_) | None => None,
         };
-        if let Some(ty) = integer_add {
+        if let Some(ty) = integer_arithmetic {
+            let multiply = self
+                .builtin_function_name(function)
+                .is_some_and(|name| name.ends_with("mul"));
             if let Some(lhs) = bin.lhs()
                 && let Some(left) = self.constant_integer_operand(&lhs)
                 && let Some(rhs) = bin.rhs()
                 && let Some(right) = self.constant_integer_operand(&rhs)
             {
-                let value = i128::from(left) + i128::from(right);
+                let value = if multiply {
+                    i128::from(left) * i128::from(right)
+                } else {
+                    i128::from(left) + i128::from(right)
+                };
                 let overflow = match ty {
                     IntType::Int2 => i16::try_from(value).is_err(),
                     IntType::Int4 => i32::try_from(value).is_err(),
