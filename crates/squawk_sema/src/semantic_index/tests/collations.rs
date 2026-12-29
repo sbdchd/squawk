@@ -3,6 +3,103 @@ use insta::assert_snapshot;
 use super::check;
 
 #[test]
+fn indeterminate_stored_collations() {
+    assert_snapshot!(check(r#"
+create table t (
+  a text collate "C",
+  b text collate "POSIX"
+);
+
+create index on t ((a || b));
+create view v as
+  select a || b as c from t;
+create materialized view m as
+  select a || b as c from t;
+create table t2 as
+  select a || b as c from t;
+create table p (
+  a text collate "C",
+  b text collate "POSIX"
+)
+  partition by list ((a || b));
+
+create view nested as
+  select c from (select a || b as c from t) s;
+create view renamed (d) as
+  select a || b from t;
+create table renamed_table (d) as
+  select a || b from t;
+
+select a || b from t;
+create index on t (((a || b) collate "C"));
+create view ok as
+  select (a || b) collate "C" as c from t;
+create table ok_table as
+  select (a || b) collate "C" as c from t;
+create table ok_partition (
+  a text collate "C",
+  b text collate "POSIX"
+)
+  partition by list (((a || b) collate "C"));
+create view unknown as
+  select missing || a as c from t;
+"#), @"
+    error: cannot determine a collation for index expressions
+      ╭▸ 
+    7 │ create index on t ((a || b));
+      │                    ━━━━━━━━
+      │
+      ╰ help: use `collate` to choose a collation explicitly
+    error: cannot determine a collation for column `c`
+      ╭▸ 
+    9 │   select a || b as c from t;
+      │                    ━
+      │
+      ╰ help: use `collate` to choose a collation explicitly
+    error: cannot determine a collation for column `c`
+       ╭▸ 
+    11 │   select a || b as c from t;
+       │                    ━
+       │
+       ╰ help: use `collate` to choose a collation explicitly
+    error: cannot determine a collation for column `c`
+       ╭▸ 
+    13 │   select a || b as c from t;
+       │                    ━
+       │
+       ╰ help: use `collate` to choose a collation explicitly
+    error: cannot determine a collation for partition key expressions
+       ╭▸ 
+    18 │   partition by list ((a || b));
+       │                      ━━━━━━━━
+       │
+       ╰ help: use `collate` to choose a collation explicitly
+    error: cannot determine a collation for column `c`
+       ╭▸ 
+    21 │   select c from (select a || b as c from t) s;
+       │          ━
+       │
+       ╰ help: use `collate` to choose a collation explicitly
+    error: cannot determine a collation for column `d`
+       ╭▸ 
+    22 │ create view renamed (d) as
+       │                      ━
+       │
+       ╰ help: use `collate` to choose a collation explicitly
+    error: cannot determine a collation for column `d`
+       ╭▸ 
+    24 │ create table renamed_table (d) as
+       │                             ━
+       │
+       ╰ help: use `collate` to choose a collation explicitly
+    error: cannot find column `missing`
+       ╭▸ 
+    39 │   select missing || a as c from t;
+       ╰╴         ━━━━━━━
+    ");
+}
+
+#[test]
 fn collation_unknown() {
     assert_snapshot!(check(r#"
 create table t(a text collate "C", b text collate missing);

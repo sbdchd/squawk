@@ -16367,10 +16367,19 @@ impl Lowerer {
                 .into_iter()
                 .flat_map(|list| list.partition_items())
             {
-                let key_type = item
-                    .expr()
-                    .and_then(|expr| this.lower_expr_in(ExprContext::PartitionKey, &expr))
-                    .and_then(|ty| this.bound_key_type(ty));
+                let key_type = item.expr().and_then(|expr| {
+                    let refs = this.index.references.next_idx();
+                    let ty = this.lower_expr_in(ExprContext::PartitionKey, &expr)?;
+                    if this.expr_collation(ty, &expr, refs) == ColumnCollation::Indeterminate {
+                        this.push_error(
+                            expr.syntax(),
+                            SemaError::IndeterminateExpressionCollation {
+                                context: ExprContext::PartitionKey,
+                            },
+                        );
+                    }
+                    this.bound_key_type(ty)
+                });
                 if let Some(path) = item.op_class_ref().and_then(|op_class| op_class.path_ref()) {
                     this.lower_operator_class_ref(&path, access_method, IfMissing::Error);
                 }
@@ -16762,7 +16771,7 @@ impl Lowerer {
         };
         let name = self.intern(&segment.text());
         self.report_duplicate_output_columns(columns);
-        self.report_pseudo_output_columns(columns);
+        self.report_output_column_types(columns);
         let schema = match path.qualifier() {
             None if persistence == Persistence::Temp || self.refs_use_temp_relation(refs) => {
                 self.known.pg_temp
@@ -17442,7 +17451,7 @@ impl Lowerer {
             None => columns,
         };
         self.report_duplicate_output_columns(columns);
-        self.report_pseudo_output_columns(columns);
+        self.report_output_column_types(columns);
         if let Some(table) = self.alloc_table(
             TableKind::MaterializedView,
             Persistence::Permanent,
@@ -17505,7 +17514,7 @@ impl Lowerer {
             None => columns,
         };
         self.report_duplicate_output_columns(columns);
-        self.report_pseudo_output_columns(columns);
+        self.report_output_column_types(columns);
         self.alloc_table(
             TableKind::Table,
             persistence,
@@ -27744,9 +27753,20 @@ impl Lowerer {
         }
     }
 
-    fn report_pseudo_output_columns(&mut self, columns: Columns) {
+    fn report_output_column_types(&mut self, columns: Columns) {
         for id in columns.range {
-            let Column { name, ptr, ty, .. } = self.index.columns[id];
+            let Column {
+                name,
+                ptr,
+                ty,
+                collation,
+                ..
+            } = self.index.columns[id];
+            if let Some(name) = name
+                && collation == ColumnCollation::Indeterminate
+            {
+                self.push_error_ptr(ptr, SemaError::IndeterminateColumnCollation { name });
+            }
             if let Some(name) = name
                 && let Some(ty) = ty
                 && self.is_stored_pseudo_type(ty)
@@ -30026,6 +30046,16 @@ impl Lowerer {
                             SemaError::MutableIndexExpression {
                                 callee: call.callee,
                                 volatility: call.volatility,
+                            },
+                        );
+                    }
+                    if let Some(ty) = ty
+                        && self.expr_collation(ty, &expr, refs) == ColumnCollation::Indeterminate
+                    {
+                        self.push_error(
+                            expr.syntax(),
+                            SemaError::IndeterminateExpressionCollation {
+                                context: ExprContext::IndexExpression,
                             },
                         );
                     }
@@ -36344,7 +36374,9 @@ impl Lowerer {
         let column = self.find_column_in(columns, name)?;
         match self.index.columns[column].collation {
             ColumnCollation::Known(collation) => Some(collation),
-            ColumnCollation::Unknown | ColumnCollation::NotCollatable => None,
+            ColumnCollation::Unknown
+            | ColumnCollation::Indeterminate
+            | ColumnCollation::NotCollatable => None,
         }
     }
 
@@ -38845,6 +38877,7 @@ impl Lowerer {
         let mut explicit = None;
         let mut implicit = None;
         let mut conflict = None;
+        let mut indeterminate = false;
         for operand in operands {
             let operand = operand.unparen();
             let collation = match &operand {
@@ -38856,12 +38889,20 @@ impl Lowerer {
                         explicit = Some(collation);
                         continue;
                     }
+                    ColumnCollation::Indeterminate => {
+                        indeterminate = true;
+                        continue;
+                    }
                     ColumnCollation::NotCollatable => continue,
                     ColumnCollation::Unknown => return unknown,
                 },
                 ast::Expr::NameRef(_) | ast::Expr::FieldExpr(_) => {
                     match self.operand_collation(&operand, refs) {
                         ColumnCollation::Known(collation) => collation,
+                        ColumnCollation::Indeterminate => {
+                            indeterminate = true;
+                            continue;
+                        }
                         ColumnCollation::NotCollatable => continue,
                         ColumnCollation::Unknown => return unknown,
                     }
@@ -38903,9 +38944,9 @@ impl Lowerer {
                 conflict: None,
             };
         }
-        if conflict.is_some() {
+        if conflict.is_some() || indeterminate {
             return DerivedCollation {
-                collation: ColumnCollation::Unknown,
+                collation: ColumnCollation::Indeterminate,
                 conflict,
             };
         }
@@ -38937,6 +38978,7 @@ impl Lowerer {
         let source = self.operand_collation(&expr, refs);
         match source {
             ColumnCollation::Unknown => ColumnCollation::Unknown,
+            ColumnCollation::Indeterminate => ColumnCollation::Indeterminate,
             ColumnCollation::NotCollatable => target,
             ColumnCollation::Known(_) => {
                 if self.domain_of(ty).is_some() && source != target {

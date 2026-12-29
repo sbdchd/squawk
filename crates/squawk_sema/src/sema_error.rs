@@ -1412,6 +1412,12 @@ pub(crate) enum SemaError {
     VariadicNotArray {
         found: TyName,
     },
+    IndeterminateColumnCollation {
+        name: Name,
+    },
+    IndeterminateExpressionCollation {
+        context: ExprContext,
+    },
     NoDefaultOperatorClass {
         ty: TyName,
         access_method: Name,
@@ -3859,6 +3865,8 @@ impl SemaError {
             | SemaError::UndeterminedParamType { .. }
             | SemaError::PolymorphicDefaultTypeMismatch { .. } => DiagnosticKind::TypeMismatch,
             SemaError::NoDefaultOperatorClass { .. } => DiagnosticKind::MissingDefaultOperatorClass,
+            SemaError::IndeterminateColumnCollation { .. }
+            | SemaError::IndeterminateExpressionCollation { .. } => DiagnosticKind::TypeMismatch,
             SemaError::KeywordArgTypeMismatch { .. } => DiagnosticKind::TypeMismatch,
             SemaError::QuantifiedArgTypeMismatch { .. } | SemaError::VariadicNotArray { .. } => {
                 DiagnosticKind::TypeMismatch
@@ -4582,7 +4590,9 @@ impl SemaError {
             SemaError::TemporaryRelationSchema => Some("remove the schema qualifier"),
             SemaError::NoClusteredIndex { .. } => Some("specify an index with `using`"),
             SemaError::PolymorphicUnknownInput => Some("cast the literal to a concrete type"),
-            SemaError::ImplicitCollationConflict { .. } => {
+            SemaError::ImplicitCollationConflict { .. }
+            | SemaError::IndeterminateColumnCollation { .. }
+            | SemaError::IndeterminateExpressionCollation { .. } => {
                 Some("use `collate` to choose a collation explicitly")
             }
             SemaError::NotOrderingOperator { .. } => {
@@ -7994,6 +8004,12 @@ impl fmt::Display for ErrorMessage<'_> {
             }
             SemaError::VariadicNotArray { .. } => {
                 f.write_str("argument labeled `variadic` must be an array")
+            }
+            SemaError::IndeterminateColumnCollation { name } => {
+                write!(f, "cannot determine a collation for column `{}`", n(name))
+            }
+            SemaError::IndeterminateExpressionCollation { context } => {
+                write!(f, "cannot determine a collation for {}", context.label())
             }
             SemaError::NoDefaultOperatorClass { ty, access_method } => write!(
                 f,

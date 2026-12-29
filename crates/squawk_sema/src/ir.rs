@@ -837,6 +837,7 @@ pub(crate) struct IntervalTypeModifier {
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub(crate) enum ColumnCollation {
     Unknown,
+    Indeterminate,
     NotCollatable,
     Known(CollationId),
 }
