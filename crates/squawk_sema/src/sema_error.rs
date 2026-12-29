@@ -1178,6 +1178,10 @@ pub(crate) enum SemaError {
         column: Name,
         relation: Name,
     },
+    NotGeneratedColumn {
+        column: Name,
+        relation: Name,
+    },
     IdentityColumnDefault {
         column: Name,
         relation: Name,
@@ -3535,6 +3539,7 @@ impl SemaError {
             | SemaError::UsingIndexInCreateTable
             | SemaError::CannotCreateIndex { .. } => DiagnosticKind::WrongRelationKind,
             SemaError::NotIdentityColumn { .. } => DiagnosticKind::NotIdentityColumn,
+            SemaError::NotGeneratedColumn { .. } => DiagnosticKind::NotGeneratedColumn,
             SemaError::IdentityColumnDefault { .. } | SemaError::GeneratedColumnDefault { .. } => {
                 DiagnosticKind::ColumnDefaultNotAllowed
             }
@@ -7354,6 +7359,12 @@ impl fmt::Display for ErrorMessage<'_> {
             SemaError::NotIdentityColumn { column, relation } => write!(
                 f,
                 "column `{}.{}` is not an identity column",
+                n(relation),
+                n(column)
+            ),
+            SemaError::NotGeneratedColumn { column, relation } => write!(
+                f,
+                "column `{}.{}` is not a generated column",
                 n(relation),
                 n(column)
             ),

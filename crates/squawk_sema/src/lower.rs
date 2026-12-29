@@ -28068,6 +28068,11 @@ impl Lowerer {
                 }
             }
             Some(ast::AlterColumnOption::SetExpression(set_expression)) => {
+                if let Some(table) = table
+                    && self.report_not_generated_column(table, column, &column_ref)
+                {
+                    return;
+                }
                 if let Some(expr) = set_expression.expr() {
                     let kind = table
                         .and_then(|table| self.column_exprs.get(ColumnKey { table, column }))
@@ -28105,6 +28110,11 @@ impl Lowerer {
                             drop_expression.syntax(),
                             SemaError::DropExpressionVirtual { column },
                         );
+                        return;
+                    }
+                    if drop_expression.if_exists().is_none()
+                        && self.report_not_generated_column(table, column, &column_ref)
+                    {
                         return;
                     }
                     self.set_column_expr(table, column, None);
@@ -28307,6 +28317,26 @@ impl Lowerer {
             return false;
         }
         let error = SemaError::NotIdentityColumn {
+            column,
+            relation: self.index.tables[table].name,
+        };
+        self.push_error(column_ref.syntax(), error);
+        true
+    }
+
+    fn report_not_generated_column(
+        &mut self,
+        table: TableId,
+        column: Name,
+        column_ref: &ast::ColumnNameRef,
+    ) -> bool {
+        if self.generated_column_kind(table, column).is_some()
+            || !self.index.tables[table].constraints_complete
+            || !self.columns_contain(self.index.tables[table].columns.range, column)
+        {
+            return false;
+        }
+        let error = SemaError::NotGeneratedColumn {
             column,
             relation: self.index.tables[table].name,
         };

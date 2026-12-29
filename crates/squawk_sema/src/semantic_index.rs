@@ -120,6 +120,7 @@ pub enum DiagnosticKind {
     DropReturnRule,
     RenameSelectRule,
     NotIdentityColumn,
+    NotGeneratedColumn,
     ColumnDefaultNotAllowed,
     WrongTypeKind,
     TypeMismatch,
