@@ -21835,8 +21835,29 @@ impl Lowerer {
             .as_ref()
             .and_then(|default| default.expr())
             .and_then(|expr| {
-                let ty = self.lower_expr_in(ExprContext::Default, &expr);
-                ty.filter(|_| !is_unknown_expr(&expr))
+                let errors = self.index.errors.checkpoint();
+                let actual = self.lower_expr_in(ExprContext::Default, &expr);
+                if !self.index.errors.any_since(errors)
+                    && let Some(expected) = ty
+                {
+                    if let Some(literal) = unknown_literal(&expr) {
+                        self.check_unknown_literal(expected, TypeModifier::Unspecified, &literal);
+                    } else if let Some(actual) = actual
+                        && self
+                            .types()
+                            .coercion(actual, expected, CastContext::Assignment)
+                            == Coercion::No
+                    {
+                        self.push_error(
+                            expr.syntax(),
+                            SemaError::ParamDefaultType {
+                                expected: self.index.ty_name(expected),
+                                found: self.index.ty_name(actual),
+                            },
+                        );
+                    }
+                }
+                actual.filter(|_| !is_unknown_expr(&expr))
             });
         Param {
             name: param_name.as_ref().map(|name| self.intern(&name.text())),

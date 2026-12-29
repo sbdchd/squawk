@@ -3,6 +3,42 @@ use insta::assert_snapshot;
 use super::check;
 
 #[test]
+fn parameter_default_type() {
+    assert_snapshot!(check("
+create function f(a int default 'x'::text) returns int
+  language sql
+  as 'select 1';
+create procedure p(a int default 'x'::text)
+  language sql
+  as 'select 1';
+
+create function g(a int default 'x') returns int
+  language sql
+  as 'select 1';
+
+create function ok(a smallint default 1) returns int
+  language sql
+  as 'select 1';
+create function ok_literal(a int default '1') returns int
+  language sql
+  as 'select 1';
+"), @"
+    error: parameter default has type `text`, expected `int4`
+      ╭▸ 
+    2 │ create function f(a int default 'x'::text) returns int
+      ╰╴                                ━━━━━━━━━
+    error: parameter default has type `text`, expected `int4`
+      ╭▸ 
+    5 │ create procedure p(a int default 'x'::text)
+      ╰╴                                 ━━━━━━━━━
+    error: invalid input value `x` for type `int4`
+      ╭▸ 
+    9 │ create function g(a int default 'x') returns int
+      ╰╴                                ━━━
+    ");
+}
+
+#[test]
 fn sql_body_result_type() {
     assert_snapshot!(check("
 create function f() returns int

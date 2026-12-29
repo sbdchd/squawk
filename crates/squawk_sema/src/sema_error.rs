@@ -2045,6 +2045,10 @@ pub(crate) enum SemaError {
     SqlFunctionResult {
         expected: TyName,
     },
+    ParamDefaultType {
+        expected: TyName,
+        found: TyName,
+    },
     SqlFunctionTransaction {
         statement: TransactionStatement,
     },
@@ -3868,7 +3872,8 @@ impl SemaError {
             | SemaError::UndeterminedParamType { .. }
             | SemaError::PolymorphicDefaultTypeMismatch { .. } => DiagnosticKind::TypeMismatch,
             SemaError::NoDefaultOperatorClass { .. } => DiagnosticKind::MissingDefaultOperatorClass,
-            SemaError::SqlFunctionResult { .. }
+            SemaError::ParamDefaultType { .. }
+            | SemaError::SqlFunctionResult { .. }
             | SemaError::IndeterminateColumnCollation { .. }
             | SemaError::IndeterminateExpressionCollation { .. } => DiagnosticKind::TypeMismatch,
             SemaError::KeywordArgTypeMismatch { .. } => DiagnosticKind::TypeMismatch,
@@ -7108,6 +7113,12 @@ impl fmt::Display for ErrorMessage<'_> {
                 "cannot find column `{}` in table `{}`",
                 n(column),
                 n(table)
+            ),
+            SemaError::ParamDefaultType { expected, found } => write!(
+                f,
+                "parameter default has type `{}`, expected `{}`",
+                self.ty(found),
+                self.ty(expected)
             ),
             SemaError::SqlFunctionResult { .. } => {
                 f.write_str("mismatched types in function result")
