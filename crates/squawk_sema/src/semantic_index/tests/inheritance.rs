@@ -3,6 +3,34 @@ use insta::assert_snapshot;
 use super::check;
 
 #[test]
+fn inherit_on_partition_or_typed() {
+    assert_snapshot!(check("
+create table x (a int);
+create table p (a int) partition by list (a);
+create table p1
+  partition of p
+  for values in (1);
+alter table p1 inherit x;
+
+create type ty as (
+  a int
+);
+create table typed_t
+  of ty;
+alter table typed_t inherit x;
+"), @"
+    error: cannot change inheritance of partition `p1`
+      ╭▸ 
+    7 │ alter table p1 inherit x;
+      ╰╴               ━━━━━━━━━
+    error: cannot change inheritance of typed table `typed_t`
+       ╭▸ 
+    14 │ alter table typed_t inherit x;
+       ╰╴                    ━━━━━━━━━
+    ");
+}
+
+#[test]
 fn inherit_from_partition_or_temp() {
     assert_snapshot!(check("
 create table p (a int) partition by list (a);

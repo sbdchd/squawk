@@ -30276,6 +30276,20 @@ impl Lowerer {
                     continue;
                 }
                 ast::AlterTableAction::InheritTable(inherit) => {
+                    if let Some(table) = table {
+                        let partition = self
+                            .inheritances
+                            .partition_parent(table, |parent| self.is_live_child(parent))
+                            .is_some();
+                        if partition || self.index.tables[table].of_type.is_some() {
+                            let error = SemaError::ChangeInheritance {
+                                table: self.index.tables[table].name,
+                                partition,
+                            };
+                            self.push_error(inherit.syntax(), error);
+                            continue;
+                        }
+                    }
                     if let Some(path) = inherit.table_name_ref().and_then(|name| name.path_ref())
                         && let Some(parent) = self.lower_table_ref(
                             &path,

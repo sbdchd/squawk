@@ -1844,6 +1844,10 @@ pub(crate) enum SemaError {
     SequenceType,
     SequenceNameOption,
     NullRangeBound,
+    ChangeInheritance {
+        table: Name,
+        partition: bool,
+    },
     OnlyParentChange {
         change: OnlyParentChange,
     },
@@ -4438,6 +4442,7 @@ impl SemaError {
             SemaError::SequenceType => DiagnosticKind::TypeMismatch,
             SemaError::SequenceNameOption => DiagnosticKind::InvalidArgument,
             SemaError::NullRangeBound => DiagnosticKind::InvalidArgument,
+            SemaError::ChangeInheritance { .. } => DiagnosticKind::WrongRelationKind,
             SemaError::OnlyParentChange { .. } => DiagnosticKind::InvalidTableDefinition,
             SemaError::NoInheritNotNullConflict { .. } => DiagnosticKind::InvalidTableDefinition,
             SemaError::InheritPrecondition { .. } => DiagnosticKind::InvalidTableDefinition,
@@ -9161,6 +9166,12 @@ impl fmt::Display for ErrorMessage<'_> {
                 f.write_str("`sequence name` is only allowed in identity column options")
             }
             SemaError::NullRangeBound => f.write_str("cannot specify `null` in a range bound"),
+            SemaError::ChangeInheritance { table, partition } => write!(
+                f,
+                "cannot change inheritance of {} `{}`",
+                if partition { "partition" } else { "typed table" },
+                n(table)
+            ),
             SemaError::OnlyParentChange { change } => f.write_str(match change {
                 OnlyParentChange::AddColumn => {
                     "cannot add a column to only the parent table while it has children"
