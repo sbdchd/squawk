@@ -3,6 +3,26 @@ use insta::assert_snapshot;
 use super::check;
 
 #[test]
+fn owned_sequence_schema_move() {
+    assert_snapshot!(check("
+create table t (a serial);
+create schema s;
+alter sequence t_a_seq set schema s;
+
+alter table t set schema s;
+alter sequence s.t_a_seq restart;
+
+create sequence unowned;
+alter sequence unowned set schema s;
+"), @"
+    error: cannot move owned sequence `t_a_seq` to another schema
+      ╭▸ 
+    4 │ alter sequence t_a_seq set schema s;
+      ╰╴                                  ━
+    ");
+}
+
+#[test]
 fn sequence_owner_schema() {
     assert_snapshot!(check("
 create schema s;

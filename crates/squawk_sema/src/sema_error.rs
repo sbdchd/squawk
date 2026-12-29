@@ -1713,6 +1713,9 @@ pub(crate) enum SemaError {
         value: i64,
         ty: SequenceIntType,
     },
+    OwnedSequenceSchema {
+        name: Name,
+    },
     SequenceOwnerSchema {
         name: Name,
     },
@@ -3986,7 +3989,8 @@ impl SemaError {
             SemaError::IncludedColumnOption { .. } => DiagnosticKind::FeatureNotSupported,
             SemaError::ParamAfterDefault { .. } => DiagnosticKind::InvalidFunctionDefinition,
             SemaError::OutParamDefault => DiagnosticKind::InvalidFunctionDefinition,
-            SemaError::SequenceOwnerSchema { .. }
+            SemaError::OwnedSequenceSchema { .. }
+            | SemaError::SequenceOwnerSchema { .. }
             | SemaError::IdentitySequenceOwnership { .. }
             | SemaError::EventTriggerContext { .. }
             | SemaError::UnquotedPolymorphicBody { .. }
@@ -8488,6 +8492,11 @@ impl fmt::Display for ErrorMessage<'_> {
                     )
                 }
             }
+            SemaError::OwnedSequenceSchema { name } => write!(
+                f,
+                "cannot move owned sequence `{}` to another schema",
+                n(name)
+            ),
             SemaError::SequenceOwnerSchema { name } => write!(
                 f,
                 "sequence `{}` must be in the same schema as its owning table",

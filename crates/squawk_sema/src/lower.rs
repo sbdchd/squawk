@@ -3175,6 +3175,10 @@ impl Lowerer {
         if self.index.tables[table].schema == schema {
             return;
         }
+        if kind == TableKind::Sequence && self.index.tables[table].sequence_owner.is_some() {
+            self.push_error(schema_ref.syntax(), SemaError::OwnedSequenceSchema { name });
+            return;
+        }
         if schema == self.known.pg_temp || self.index.tables[table].schema == self.known.pg_temp {
             self.push_error(schema_ref.syntax(), SemaError::TemporarySchemaMove);
             return;
