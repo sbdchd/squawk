@@ -46145,10 +46145,32 @@ impl Lowerer {
                 ret_clause,
                 segment: &segment,
             };
-            let accepted = match kind {
-                FunctionKind::Function => self.check_function_replacement(existing, &replacement),
-                FunctionKind::Procedure => self.check_procedure_replacement(existing, &replacement),
-                FunctionKind::Aggregate => true,
+            let accepted = if self.index.functions[existing].kind != kind {
+                let expected = match kind {
+                    FunctionKind::Function => RoutineKind::Function,
+                    FunctionKind::Procedure => RoutineKind::Procedure,
+                    FunctionKind::Aggregate => RoutineKind::Aggregate,
+                };
+                self.push_error(
+                    segment.syntax(),
+                    SemaError::WrongRoutineKind {
+                        schema: None,
+                        name,
+                        expected,
+                        found: self.index.functions[existing].kind,
+                    },
+                );
+                false
+            } else {
+                match kind {
+                    FunctionKind::Function => {
+                        self.check_function_replacement(existing, &replacement)
+                    }
+                    FunctionKind::Procedure => {
+                        self.check_procedure_replacement(existing, &replacement)
+                    }
+                    FunctionKind::Aggregate => true,
+                }
             };
             if !accepted {
                 rejected = true;

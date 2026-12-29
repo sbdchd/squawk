@@ -3,6 +3,43 @@ use insta::assert_snapshot;
 use super::check;
 
 #[test]
+fn replace_routine_kind() {
+    assert_snapshot!(check("
+create function f() returns int
+  language sql
+  as 'select 1';
+create or replace procedure f()
+  language sql
+  as 'select 1';
+select f();
+
+create procedure p()
+  language sql
+  as 'select 1';
+create or replace function p() returns int
+  language sql
+  as 'select 1';
+call p();
+
+create or replace function f() returns int
+  language sql
+  as 'select 2';
+create or replace procedure p()
+  language sql
+  as 'select 2';
+"), @"
+    error: `f` is a function, not a procedure
+      ╭▸ 
+    5 │ create or replace procedure f()
+      ╰╴                            ━
+    error: `p` is a procedure, not a function
+       ╭▸ 
+    13 │ create or replace function p() returns int
+       ╰╴                           ━
+    ");
+}
+
+#[test]
 fn direct_trigger_function_call() {
     assert_snapshot!(check("
 create function tf() returns trigger
@@ -724,6 +761,10 @@ create or replace procedure p(a int) language sql as 'select 1';
       ╭▸ 
     4 │ create function p(a int) returns int language sql as 'select 1';
       ╰╴                ━
+    error: `p` is a function, not a procedure
+      ╭▸ 
+    6 │ create or replace procedure p(a int) language sql as 'select 1';
+      ╰╴                            ━
     ");
 }
 
