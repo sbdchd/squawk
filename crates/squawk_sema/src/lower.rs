@@ -46466,8 +46466,64 @@ impl Lowerer {
         true
     }
 
+    fn constant_string_literal(&mut self, expr: &ast::Expr) -> Option<ast::Literal> {
+        let expr = expr.unparen();
+        if let ast::Expr::CastExpr(cast) = &expr {
+            let ty = self.peek_type(&cast.ty()?)?;
+            if self.builtin_type_name(ty) != Some("text") {
+                return None;
+            }
+            return self.constant_string_literal(&cast.expr()?);
+        }
+        let literal = expr.as_literal()?;
+        literal.is_string().then_some(literal)
+    }
+
+    fn check_constant_string_args(
+        &mut self,
+        function: FunctionId,
+        mut exprs: impl Iterator<Item = Option<ast::Expr>>,
+    ) -> bool {
+        if self.builtin_function_name(function) != Some("substr") {
+            return false;
+        }
+        let (Some(Some(string)), Some(Some(start)), Some(Some(length))) =
+            (exprs.next(), exprs.next(), exprs.next())
+        else {
+            return true;
+        };
+        if exprs.next().is_none()
+            && self.constant_string_literal(&string).is_some()
+            && self.constant_integer_operand(&start).is_some()
+            && self
+                .constant_integer_operand(&length)
+                .is_some_and(|length| length < 0)
+        {
+            let error = SemaError::ConstantFunctionArgument {
+                function: self.index.functions[function].name,
+                problem: ConstantArgumentProblem::NegativeSubstringLength,
+            };
+            self.push_error(length.syntax(), error);
+        }
+        true
+    }
+
     fn check_constant_call(&mut self, function: FunctionId, call: &ast::CallExpr) {
         if self.evaluation == Evaluation::Conditional {
+            return;
+        }
+        if let Some(args) = call.arg_list()
+            && self.check_constant_string_args(
+                function,
+                args.args().map(|arg| {
+                    if arg.variadic_token().is_some() {
+                        None
+                    } else {
+                        arg.expr()
+                    }
+                }),
+            )
+        {
             return;
         }
         if self.check_constant_width_bucket(function, call)

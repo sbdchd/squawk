@@ -3,6 +3,29 @@ use insta::assert_snapshot;
 use super::check;
 
 #[test]
+fn negative_substr_length() {
+    assert_snapshot!(check("
+select substr('x', 1, -1);
+select substr('xyz'::text, 2, -2);
+
+select substr('x', 1, 0);
+select substr('xyz', -1, 2);
+select substr(null::text, 1, -1);
+select substr('x', null::int, -1);
+select coalesce('x', substr('x', 1, -1));
+"), @"
+    error: invalid arguments to `substr`: substring length must not be negative
+      ╭▸ 
+    2 │ select substr('x', 1, -1);
+      ╰╴                      ━━
+    error: invalid arguments to `substr`: substring length must not be negative
+      ╭▸ 
+    3 │ select substr('xyz'::text, 2, -2);
+      ╰╴                              ━━
+    ");
+}
+
+#[test]
 fn chr_unicode_scalar() {
     assert_snapshot!(check("
 select chr(55296);

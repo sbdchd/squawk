@@ -10517,6 +10517,7 @@ pub(crate) enum ConstantArgumentProblem {
     LogarithmOfZero,
     LogarithmOfNegative,
     LogarithmOfNonPositive,
+    NegativeSubstringLength,
 }
 
 impl fmt::Display for ConstantArgumentProblem {
@@ -10545,6 +10546,9 @@ impl fmt::Display for ConstantArgumentProblem {
             ConstantArgumentProblem::LogarithmOfNegative => "logarithm requires a positive value",
             ConstantArgumentProblem::LogarithmOfNonPositive => {
                 "logarithm requires positive arguments"
+            }
+            ConstantArgumentProblem::NegativeSubstringLength => {
+                "substring length must not be negative"
             }
         })
     }
