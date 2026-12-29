@@ -46655,12 +46655,23 @@ impl Lowerer {
         function: FunctionId,
         mut exprs: impl Iterator<Item = Option<ast::Expr>>,
     ) -> bool {
-        if self.builtin_function_name(function) != Some("get_byte") {
+        if !matches!(
+            self.builtin_function_name(function),
+            Some("get_byte" | "set_byte")
+        ) {
             return false;
         }
         let (Some(Some(value)), Some(Some(index))) = (exprs.next(), exprs.next()) else {
             return true;
         };
+        if self.builtin_function_name(function) == Some("set_byte") {
+            let Some(Some(byte)) = exprs.next() else {
+                return true;
+            };
+            if self.constant_integer_operand(&byte).is_none() {
+                return true;
+            }
+        }
         if exprs.next().is_none()
             && let Some(length) = self.constant_bytea_length(&value)
             && let Some(index_value) = self.constant_integer_operand(&index)

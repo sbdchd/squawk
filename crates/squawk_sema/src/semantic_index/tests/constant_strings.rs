@@ -3,6 +3,28 @@ use insta::assert_snapshot;
 use super::check;
 
 #[test]
+fn set_byte_index() {
+    assert_snapshot!(check("
+select set_byte('x'::bytea, -1, 1);
+select set_byte('x'::bytea, 1, 1);
+
+select set_byte('x'::bytea, 0, 1);
+select set_byte('x'::bytea, 0, 256);
+select set_byte(null::bytea, -1, 1);
+select set_byte('x'::bytea, -1, null::int);
+"), @"
+    error: invalid arguments to `set_byte`: byte index is outside the value
+      ╭▸ 
+    2 │ select set_byte('x'::bytea, -1, 1);
+      ╰╴                            ━━
+    error: invalid arguments to `set_byte`: byte index is outside the value
+      ╭▸ 
+    3 │ select set_byte('x'::bytea, 1, 1);
+      ╰╴                            ━
+    ");
+}
+
+#[test]
 fn get_byte_index() {
     assert_snapshot!(check(r#"
 select get_byte('x'::bytea, 5);
