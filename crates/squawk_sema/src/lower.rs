@@ -46657,14 +46657,17 @@ impl Lowerer {
     ) -> bool {
         if !matches!(
             self.builtin_function_name(function),
-            Some("get_byte" | "set_byte")
+            Some("get_byte" | "set_byte" | "set_bit")
         ) {
             return false;
         }
         let (Some(Some(value)), Some(Some(index))) = (exprs.next(), exprs.next()) else {
             return true;
         };
-        if self.builtin_function_name(function) == Some("set_byte") {
+        if matches!(
+            self.builtin_function_name(function),
+            Some("set_byte" | "set_bit")
+        ) {
             let Some(Some(byte)) = exprs.next() else {
                 return true;
             };
@@ -46672,8 +46675,16 @@ impl Lowerer {
                 return true;
             }
         }
+        let bit = self.builtin_function_name(function) == Some("set_bit");
+        let length = self.constant_bytea_length(&value).and_then(|length| {
+            if bit {
+                length.checked_mul(8)
+            } else {
+                Some(length)
+            }
+        });
         if exprs.next().is_none()
-            && let Some(length) = self.constant_bytea_length(&value)
+            && let Some(length) = length
             && let Some(index_value) = self.constant_integer_operand(&index)
             && usize::try_from(index_value)
                 .ok()
@@ -46681,7 +46692,11 @@ impl Lowerer {
         {
             let error = SemaError::ConstantFunctionArgument {
                 function: self.index.functions[function].name,
-                problem: ConstantArgumentProblem::ByteIndexOutOfRange,
+                problem: if bit {
+                    ConstantArgumentProblem::BitIndexOutOfRange
+                } else {
+                    ConstantArgumentProblem::ByteIndexOutOfRange
+                },
             };
             self.push_error(index.syntax(), error);
         }

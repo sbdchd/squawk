@@ -10522,6 +10522,7 @@ pub(crate) enum ConstantArgumentProblem {
     LogarithmOfNonPositive,
     ZeroFieldPosition,
     NegativeSubstringLength,
+    BitIndexOutOfRange,
     ByteIndexOutOfRange,
 }
 
@@ -10556,6 +10557,7 @@ impl fmt::Display for ConstantArgumentProblem {
             ConstantArgumentProblem::NegativeSubstringLength => {
                 "substring length must not be negative"
             }
+            ConstantArgumentProblem::BitIndexOutOfRange => "bit index is outside the value",
             ConstantArgumentProblem::ByteIndexOutOfRange => "byte index is outside the value",
         })
     }
