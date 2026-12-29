@@ -600,3 +600,36 @@ alter user mapping for r2
        ╰╴                       ━━
     ");
 }
+
+#[test]
+fn foreign_table_constraints() {
+    assert_snapshot!(check("
+create foreign data wrapper w;
+create server srv foreign data wrapper w;
+create table p (a int primary key);
+
+create foreign table ft1 (a int primary key) server srv;
+create foreign table ft2 (a int unique) server srv;
+create foreign table ft3 (a int, exclude (a with =)) server srv;
+create foreign table ft4 (a int references p) server srv;
+
+create foreign table ft5 (a int not null check (a > 0)) server srv;
+"), @"
+    error: primary keys are not supported on foreign tables
+      ╭▸ 
+    6 │ create foreign table ft1 (a int primary key) server srv;
+      ╰╴                                ━━━━━━━━━━━
+    error: unique constraints are not supported on foreign tables
+      ╭▸ 
+    7 │ create foreign table ft2 (a int unique) server srv;
+      ╰╴                                ━━━━━━
+    error: exclusion constraints are not supported on foreign tables
+      ╭▸ 
+    8 │ create foreign table ft3 (a int, exclude (a with =)) server srv;
+      ╰╴                                 ━━━━━━━━━━━━━━━━━━
+    error: foreign key constraints are not supported on foreign tables
+      ╭▸ 
+    9 │ create foreign table ft4 (a int references p) server srv;
+      ╰╴                                ━━━━━━━━━━━━
+    ");
+}

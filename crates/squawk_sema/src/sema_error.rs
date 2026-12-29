@@ -1687,6 +1687,9 @@ pub(crate) enum SemaError {
         clause: PublicationTableClause,
     },
     PublicationColumnListWithSchema,
+    ForeignTableConstraint {
+        constraint: ConstraintKindName,
+    },
     UnknownOption {
         name: Name,
     },
@@ -3649,6 +3652,7 @@ impl SemaError {
             SemaError::VirtualGeneratedConstraint { .. } => DiagnosticKind::FeatureNotSupported,
             SemaError::RepeatedPublicationTable { .. } => DiagnosticKind::InvalidArgument,
             SemaError::PublicationColumnListWithSchema => DiagnosticKind::InvalidArgument,
+            SemaError::ForeignTableConstraint { .. } => DiagnosticKind::FeatureNotSupported,
             SemaError::UnknownOption { .. } => DiagnosticKind::InvalidArgument,
             SemaError::ConflictingNullability { .. } => DiagnosticKind::ConflictingNullability,
         }
@@ -7861,6 +7865,9 @@ impl fmt::Display for ErrorMessage<'_> {
             ),
             SemaError::PublicationColumnListWithSchema => {
                 f.write_str("column lists cannot be used in publications with `tables in schema`")
+            }
+            SemaError::ForeignTableConstraint { constraint } => {
+                write!(f, "{constraint} are not supported on foreign tables")
             }
             SemaError::UnknownOption { name } => write!(f, "unknown option `{}`", n(name)),
             SemaError::ConflictingNullability { column, table } => write!(

@@ -15401,6 +15401,9 @@ impl Lowerer {
             self.check_typed_table_columns(&args);
         }
         self.check_virtual_generated_constraints(&args);
+        if kind == TableKind::ForeignTable {
+            self.check_foreign_table_constraints(&args);
+        }
         if is_partitioned {
             self.check_partitioned_no_inherit(&args);
         }
@@ -15692,6 +15695,34 @@ impl Lowerer {
             for constraint in constraints {
                 if constraint.is_no_inherit() {
                     self.push_error(constraint.syntax(), SemaError::NoInheritOnPartitioned);
+                }
+            }
+        }
+    }
+
+    fn check_foreign_table_constraints(&mut self, args: &ast::TableArgList) {
+        for arg in args.args() {
+            let constraints: SmallVec<[ast::Constraint; 2]> = match arg {
+                ast::TableArg::Column(column) => column
+                    .clauses()
+                    .filter_map(|clause| match clause {
+                        ast::ColumnClause::ColumnConstraint(constraint) => Some(constraint.into()),
+                        ast::ColumnClause::AlterOptionList(_)
+                        | ast::ColumnClause::Collate(_)
+                        | ast::ColumnClause::CompressionMethod(_)
+                        | ast::ColumnClause::Storage(_)
+                        | ast::ColumnClause::WithOptions(_) => None,
+                    })
+                    .collect(),
+                ast::TableArg::TableConstraint(constraint) => smallvec![constraint.into()],
+                ast::TableArg::LikeClause(_) => continue,
+            };
+            for constraint in constraints {
+                if let Some(kind) = virtual_constraint_kind(&constraint) {
+                    self.push_error(
+                        constraint.syntax(),
+                        SemaError::ForeignTableConstraint { constraint: kind },
+                    );
                 }
             }
         }
