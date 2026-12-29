@@ -3,6 +3,22 @@ use insta::assert_snapshot;
 use super::check;
 
 #[test]
+fn sequence_restart_below_minimum() {
+    assert_snapshot!(check("
+create sequence s minvalue 1 maxvalue 5;
+alter sequence s restart with 0;
+
+alter sequence s restart with 1;
+alter sequence s restart with 5;
+"), @"
+    error: `restart` value (0) cannot be less than `minvalue` (1)
+      ╭▸ 
+    3 │ alter sequence s restart with 0;
+      ╰╴                              ━
+    ");
+}
+
+#[test]
 fn identity_sequence_ownership() {
     assert_snapshot!(check("
 create table t (a int generated always as identity);
