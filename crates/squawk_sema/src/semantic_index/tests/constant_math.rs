@@ -3,6 +3,34 @@ use insta::assert_snapshot;
 use super::check;
 
 #[test]
+fn logarithm_with_base_one() {
+    assert_snapshot!(check("
+select log(1, 10);
+select log(1.0, 10);
+select log(1::numeric, 10);
+
+select log(2, 10);
+select log(1.000000000000000001, 10);
+select log(0.999999999999999999, 10);
+select log(1, null::numeric);
+select log(1, 'NaN'::numeric);
+"), @"
+    error: division by zero
+      ╭▸ 
+    2 │ select log(1, 10);
+      ╰╴           ━
+    error: division by zero
+      ╭▸ 
+    3 │ select log(1.0, 10);
+      ╰╴           ━━━
+    error: division by zero
+      ╭▸ 
+    4 │ select log(1::numeric, 10);
+      ╰╴           ━━━━━━━━━━
+    ");
+}
+
+#[test]
 fn exponential_overflow() {
     assert_snapshot!(check("
 select exp(100000);

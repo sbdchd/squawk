@@ -10503,6 +10503,7 @@ pub(crate) enum ConstantArgumentProblem {
     NegativeSquareRoot,
     LogarithmOfZero,
     LogarithmOfNegative,
+    LogarithmOfNonPositive,
 }
 
 impl fmt::Display for ConstantArgumentProblem {
@@ -10513,6 +10514,9 @@ impl fmt::Display for ConstantArgumentProblem {
             }
             ConstantArgumentProblem::LogarithmOfZero => "logarithm is undefined at zero",
             ConstantArgumentProblem::LogarithmOfNegative => "logarithm requires a positive value",
+            ConstantArgumentProblem::LogarithmOfNonPositive => {
+                "logarithm requires positive arguments"
+            }
         })
     }
 }

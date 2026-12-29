@@ -139,6 +139,34 @@ pub fn round_to_i128(text: &str) -> Option<i128> {
     Some(value)
 }
 
+pub fn is_one(text: &str) -> Option<bool> {
+    let text = text.trim_matches(is_whitespace).as_bytes();
+    let (negative, unsigned) = match text {
+        [b'-', rest @ ..] => (true, rest),
+        [b'+', rest @ ..] => (false, rest),
+        _ => (false, text),
+    };
+    let (decimal, rest) = parse_decimal(unsigned).ok()?;
+    if !is_blank(rest) || decimal.check_format().is_err() {
+        return None;
+    }
+    if negative {
+        return Some(false);
+    }
+    let mut one = false;
+    for (exponent, digit) in decimal.digits() {
+        if exponent == 0 {
+            if digit != 1 {
+                return Some(false);
+            }
+            one = true;
+        } else if digit != 0 {
+            return Some(false);
+        }
+    }
+    Some(one)
+}
+
 pub fn check_numeric(
     text: &str,
     type_modifier: Option<NumericTypeModifier>,
@@ -404,6 +432,25 @@ mod tests {
         NUMERIC_MAX_DECIMAL_BITS, NUMERIC_MAX_DECIMAL_DIGITS, NumericInputError,
         NumericTypeModifier, check_numeric, round_to_i128,
     };
+
+    #[test]
+    fn exactly_one() {
+        for text in ["1", "1.0", "0.1e1", "10e-1", "+01.000", "1_0e-1"] {
+            assert_eq!(super::is_one(text), Some(true), "{text}");
+        }
+        for text in [
+            "0",
+            "-1",
+            "1.000000000000000001",
+            "0.999999999999999999",
+            "10",
+        ] {
+            assert_eq!(super::is_one(text), Some(false), "{text}");
+        }
+        for text in ["x", "1x", "NaN", "Infinity"] {
+            assert_eq!(super::is_one(text), None, "{text}");
+        }
+    }
 
     #[test]
     fn rounded_integers() {

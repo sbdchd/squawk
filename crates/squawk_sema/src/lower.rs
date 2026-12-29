@@ -37374,12 +37374,46 @@ impl Lowerer {
         None
     }
 
+    #[allow(clippy::float_cmp)]
+    fn constant_numeric_is_one(&mut self, expr: &ast::Expr) -> Option<bool> {
+        let expr = expr.unparen();
+        if let Some(value) = self.constant_integer_operand(&expr) {
+            return Some(value == 1);
+        }
+        if let ast::Expr::CastExpr(cast) = &expr {
+            let ty_node = cast.ty()?;
+            let ty = self.peek_type(&ty_node)?;
+            return match self.builtin_type_name(ty)? {
+                "numeric"
+                    if builtin_type_modifier("numeric", &ty_node) == TypeModifier::Unspecified =>
+                {
+                    self.constant_numeric_is_one(&cast.expr()?)
+                }
+                "float4" | "float8" => self.constant_float_operand(&expr).map(|value| value == 1.0),
+                _ => None,
+            };
+        }
+        let literal = expr.as_literal()?;
+        if let Some(ast::LitKind::IntNumber(token) | ast::LitKind::NumericNumber(token)) =
+            literal.kind()
+        {
+            return numeric::is_one(token.text());
+        }
+        None
+    }
+
     #[allow(clippy::cast_precision_loss, clippy::cast_possible_truncation)]
     fn constant_float_operand(&mut self, expr: &ast::Expr) -> Option<f64> {
         let expr = expr.unparen();
         if let ast::Expr::CastExpr(cast) = &expr {
-            let ty = self.peek_type(&cast.ty()?)?;
+            let ty_node = cast.ty()?;
+            let ty = self.peek_type(&ty_node)?;
             let float_ty = match self.builtin_type_name(ty)? {
+                "numeric"
+                    if builtin_type_modifier("numeric", &ty_node) == TypeModifier::Unspecified =>
+                {
+                    return self.constant_float_operand(&cast.expr()?);
+                }
                 "float4" => FloatType::Float4,
                 "float8" => FloatType::Float8,
                 "int2" | "int4" | "int8" => {
@@ -46221,9 +46255,10 @@ impl Lowerer {
         ) {
             return false;
         }
-        if let Some(expr) = call.arg_list().and_then(|args| single_arg(&args))
-            && let Some(value) = self.constant_float_operand(&expr)
-        {
+        let Some(expr) = call.arg_list().and_then(|args| single_arg(&args)) else {
+            return false;
+        };
+        if let Some(value) = self.constant_float_operand(&expr) {
             let problem = match self.builtin_function_name(function) {
                 Some("sqrt") if value < 0.0 => Some(ConstantArgumentProblem::NegativeSquareRoot),
                 Some("ln" | "log" | "log10") if value == 0.0 => {
@@ -46275,7 +46310,7 @@ impl Lowerer {
         }
         if !matches!(
             self.builtin_function_name(function),
-            Some("div" | "mod" | "gcd" | "power" | "pow")
+            Some("div" | "mod" | "gcd" | "power" | "pow" | "log")
         ) {
             return;
         }
@@ -46298,6 +46333,35 @@ impl Lowerer {
         else {
             return;
         };
+        if self.builtin_function_name(function) == Some("log") {
+            if let Some(base) = self.constant_float_operand(&lhs)
+                && let Some(value) = self.constant_float_operand(&rhs)
+                && !base.is_nan()
+                && !value.is_nan()
+            {
+                let invalid = if base == 0.0 {
+                    Some((&lhs, ConstantArgumentProblem::LogarithmOfZero))
+                } else if value == 0.0 {
+                    Some((&rhs, ConstantArgumentProblem::LogarithmOfZero))
+                } else if base < 0.0 {
+                    Some((&lhs, ConstantArgumentProblem::LogarithmOfNonPositive))
+                } else if value < 0.0 {
+                    Some((&rhs, ConstantArgumentProblem::LogarithmOfNonPositive))
+                } else {
+                    None
+                };
+                if let Some((expr, problem)) = invalid {
+                    let error = SemaError::ConstantFunctionArgument {
+                        function: self.index.functions[function].name,
+                        problem,
+                    };
+                    self.push_error(expr.syntax(), error);
+                } else if self.constant_numeric_is_one(&lhs) == Some(true) {
+                    self.push_error(lhs.syntax(), SemaError::DivisionByZero);
+                }
+            }
+            return;
+        }
         if matches!(self.builtin_function_name(function), Some("power" | "pow")) {
             self.check_constant_power(call.syntax(), function, &lhs, &rhs);
             return;
