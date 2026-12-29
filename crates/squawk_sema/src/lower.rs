@@ -23697,6 +23697,7 @@ impl Lowerer {
             && let Some(relation_name) = delete.relation_name()
         {
             self.check_replica_identity(table, PublishedAction::Delete, relation_name.syntax());
+            self.check_view_writable(table, RuleEvent::Delete, relation_name.syntax());
             self.check_rule_rewrite(&RewrittenDml {
                 node: relation_name.syntax().clone(),
                 table,
@@ -23758,6 +23759,29 @@ impl Lowerer {
             && let Some(relation_name) = update.relation_name()
         {
             self.check_replica_identity(table, PublishedAction::Update, relation_name.syntax());
+            if !self.check_view_writable(table, RuleEvent::Update, relation_name.syntax()) {
+                for target in update
+                    .set_clause()
+                    .and_then(|clause| clause.set_column_list())
+                    .into_iter()
+                    .flat_map(|list| list.set_columns())
+                    .flat_map(|column| {
+                        let (single, multiple) = match column {
+                            ast::SetColumn::SetSingleColumn(single) => {
+                                (single.column_target(), None)
+                            }
+                            ast::SetColumn::SetMultipleColumns(multiple) => {
+                                (None, multiple.column_target_list())
+                            }
+                        };
+                        single
+                            .into_iter()
+                            .chain(multiple.into_iter().flat_map(|list| list.column_targets()))
+                    })
+                {
+                    self.check_view_column_writable(table, &target, RuleEvent::Update);
+                }
+            }
             self.check_rule_rewrite(&RewrittenDml {
                 node: relation_name.syntax().clone(),
                 table,
@@ -23768,6 +23792,77 @@ impl Lowerer {
             });
         }
         id
+    }
+
+    fn view_redirects(&self, table: TableId, event: RuleEvent) -> bool {
+        self.active_rules(table, event)
+            .any(|id| self.index.rules[id].behavior.mode == RuleMode::Instead)
+            || self.index.triggers.get(table).any(|id| {
+                let instead_of = self.index.triggers[id].instead_of;
+                !self.dropped.triggers.contains(&id)
+                    && match event {
+                        RuleEvent::Insert => instead_of.insert,
+                        RuleEvent::Update => instead_of.update,
+                        RuleEvent::Delete => instead_of.delete,
+                        RuleEvent::Select => false,
+                    }
+            })
+    }
+
+    fn check_view_writable(&mut self, table: TableId, event: RuleEvent, node: &SyntaxNode) -> bool {
+        if self.nesting == Nesting::RuleAction
+            || self.function.is_some()
+            || self.index.tables[table].kind != TableKind::View
+            || self.view_redirects(table, event)
+        {
+            return false;
+        }
+        let Some(&reason) = self.non_updatable_views.get(&table) else {
+            return false;
+        };
+        let error = SemaError::ViewNotWritable {
+            view: self.index.tables[table].name,
+            event,
+            reason,
+        };
+        self.push_error(node, error);
+        true
+    }
+
+    fn check_view_column_writable(
+        &mut self,
+        table: TableId,
+        target: &ast::ColumnTarget,
+        event: RuleEvent,
+    ) {
+        if self.nesting == Nesting::RuleAction
+            || self.function.is_some()
+            || self.view_redirects(table, event)
+        {
+            return;
+        }
+        let Some(name) = target.name() else {
+            return;
+        };
+        let column = self.intern(&name.text());
+        let Some(base_columns) = self.view_base_columns.get(&table) else {
+            return;
+        };
+        let not_writable = self.index.tables[table]
+            .columns
+            .range
+            .iter()
+            .position(|id| self.index.columns[id].name == Some(column))
+            .and_then(|position| base_columns.get(position))
+            .is_some_and(Option::is_none);
+        if not_writable {
+            let error = SemaError::ViewColumnNotWritable {
+                view: self.index.tables[table].name,
+                column,
+                event,
+            };
+            self.push_error(name.syntax(), error);
+        }
     }
 
     fn active_rules(&self, table: TableId, event: RuleEvent) -> impl Iterator<Item = RuleId> + '_ {
@@ -24404,6 +24499,15 @@ impl Lowerer {
             && let SourceKind::Table(table) = self.index.sources[target].kind
             && let Some(relation_name_ref) = insert.relation_name_ref()
         {
+            if !self.check_view_writable(table, RuleEvent::Insert, relation_name_ref.syntax()) {
+                for target in insert
+                    .column_target_list()
+                    .into_iter()
+                    .flat_map(|list| list.column_targets())
+                {
+                    self.check_view_column_writable(table, &target, RuleEvent::Insert);
+                }
+            }
             self.check_rule_rewrite(&RewrittenDml {
                 node: relation_name_ref.syntax().clone(),
                 table,

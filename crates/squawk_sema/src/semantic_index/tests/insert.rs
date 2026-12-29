@@ -1198,12 +1198,68 @@ insert into v14 (a) values (1) on conflict do nothing;
        │                           ━━━━━━━━━━━
        │
        ╰ note: `v3` has an `on update` rule `r3`
+    error: cannot insert into view `v4`
+       ╭▸ 
+    20 │ insert into v4 values (1) on conflict do nothing;
+       │             ━━
+       │
+       ├ note: views containing `distinct` are not automatically updatable
+       ╰ help: add an `instead of` trigger or an unconditional `do instead` rule
+    error: cannot insert into view `v5`
+       ╭▸ 
+    22 │ insert into v5 values (1) on conflict do nothing;
+       │             ━━
+       │
+       ├ note: views that do not select from a single table or view are not automatically updatable
+       ╰ help: add an `instead of` trigger or an unconditional `do instead` rule
+    error: cannot insert into view `v6`
+       ╭▸ 
+    25 │ insert into v6 values (1) on conflict do nothing;
+       │             ━━
+       │
+       ├ note: views that return aggregate functions are not automatically updatable
+       ╰ help: add an `instead of` trigger or an unconditional `do instead` rule
+    error: cannot insert into view `v7`
+       ╭▸ 
+    28 │ insert into v7 values (1) on conflict do nothing;
+       │             ━━
+       │
+       ├ note: views that return window functions are not automatically updatable
+       ╰ help: add an `instead of` trigger or an unconditional `do instead` rule
+    error: cannot insert into view `v8`
+       ╭▸ 
+    31 │ insert into v8 values (1) on conflict do nothing;
+       │             ━━
+       │
+       ├ note: views that return set-returning functions are not automatically updatable
+       ╰ help: add an `instead of` trigger or an unconditional `do instead` rule
+    error: cannot insert into view `v9`
+       ╭▸ 
+    34 │ insert into v9 values (1) on conflict do nothing;
+       │             ━━
+       │
+       ├ note: views containing `tablesample` are not automatically updatable
+       ╰ help: add an `instead of` trigger or an unconditional `do instead` rule
     error: `insert` with `on conflict` cannot be used on a table with `insert` or `update` rules
        ╭▸ 
     37 │ insert into v10 values (1) on conflict do nothing;
        │                            ━━━━━━━━━━━
        │
        ╰ note: `t` has an `on update` rule `r`
+    error: cannot insert into view `v11`
+       ╭▸ 
+    41 │ insert into v11 values (1) on conflict do nothing;
+       │             ━━━
+       │
+       ├ note: views that return aggregate functions are not automatically updatable
+       ╰ help: add an `instead of` trigger or an unconditional `do instead` rule
+    error: cannot insert into view `v12`
+       ╭▸ 
+    44 │ insert into v12 values (1) on conflict do nothing;
+       │             ━━━
+       │
+       ├ note: views that have no updatable columns are not automatically updatable
+       ╰ help: add an `instead of` trigger or an unconditional `do instead` rule
     error: `insert` with `on conflict` cannot be used on a table with `insert` or `update` rules
        ╭▸ 
     50 │ insert into v14 (a) values (1) on conflict do nothing;

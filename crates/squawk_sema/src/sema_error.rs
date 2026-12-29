@@ -1772,6 +1772,16 @@ pub(crate) enum SemaError {
     SequenceType,
     SequenceNameOption,
     NullRangeBound,
+    ViewNotWritable {
+        view: Name,
+        event: RuleEvent,
+        reason: ViewNotUpdatable,
+    },
+    ViewColumnNotWritable {
+        view: Name,
+        column: Name,
+        event: RuleEvent,
+    },
     PercentileOutOfRange {
         value: Name,
     },
@@ -4158,6 +4168,9 @@ impl SemaError {
             SemaError::SequenceType => DiagnosticKind::TypeMismatch,
             SemaError::SequenceNameOption => DiagnosticKind::InvalidArgument,
             SemaError::NullRangeBound => DiagnosticKind::InvalidArgument,
+            SemaError::ViewNotWritable { .. } | SemaError::ViewColumnNotWritable { .. } => {
+                DiagnosticKind::WrongRelationKind
+            }
             SemaError::PercentileOutOfRange { .. } => DiagnosticKind::ValueOutOfRange,
             SemaError::FilterOnWindowFunction { .. } => DiagnosticKind::WindowingError,
             SemaError::AggregateClauseOnPlainFunction { .. } => DiagnosticKind::WrongRoutineKind,
@@ -4886,6 +4899,9 @@ impl SemaError {
             }
             SemaError::NullRangeBound => {
                 Some("use `minvalue` or `maxvalue` for an unbounded range")
+            }
+            SemaError::ViewNotWritable { .. } => {
+                Some("add an `instead of` trigger or an unconditional `do instead` rule")
             }
             SemaError::OnlyPartitionedIdentity { .. } => Some("remove `only`"),
             SemaError::PartitionIdentityChange { .. } => {
@@ -5799,7 +5815,11 @@ impl SemaError {
                     format!("`{column}` is a generated column")
                 })
             }
-            SemaError::CheckOptionNotUpdatable { reason } => Cow::Borrowed(reason.note()),
+            SemaError::CheckOptionNotUpdatable { reason }
+            | SemaError::ViewNotWritable { reason, .. } => Cow::Borrowed(reason.note()),
+            SemaError::ViewColumnNotWritable { .. } => {
+                Cow::Borrowed("view columns that are not columns of the base table are read-only")
+            }
             SemaError::ValueLen {
                 error: LenError::TooLong { len, unit },
                 ..
@@ -8759,6 +8779,20 @@ impl fmt::Display for ErrorMessage<'_> {
                 f.write_str("`sequence name` is only allowed in identity column options")
             }
             SemaError::NullRangeBound => f.write_str("cannot specify `null` in a range bound"),
+            SemaError::ViewNotWritable { view, event, .. } => {
+                write!(f, "cannot {} view `{}`", dml_verb(event), n(view))
+            }
+            SemaError::ViewColumnNotWritable {
+                view,
+                column,
+                event,
+            } => write!(
+                f,
+                "cannot {} column `{}` of view `{}`",
+                dml_verb(event),
+                n(column),
+                n(view)
+            ),
             SemaError::PercentileOutOfRange { value } => {
                 write!(f, "percentile `{}` is not between 0 and 1", n(value))
             }
@@ -9247,6 +9281,15 @@ impl fmt::Display for ErrorMessage<'_> {
                 n(column)
             ),
         }
+    }
+}
+
+fn dml_verb(event: RuleEvent) -> &'static str {
+    match event {
+        RuleEvent::Insert => "insert into",
+        RuleEvent::Update => "update",
+        RuleEvent::Delete => "delete from",
+        RuleEvent::Select => "select from",
     }
 }
 

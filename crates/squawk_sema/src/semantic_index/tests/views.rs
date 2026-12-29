@@ -3,6 +3,80 @@ use insta::assert_snapshot;
 use super::check;
 
 #[test]
+fn non_updatable_view_writes() {
+    assert_snapshot!(check("
+create table t (a int);
+create view v as
+  select count(*) as c from t;
+insert into v values (1);
+
+create view v2 as
+  select distinct a from t;
+delete from v2;
+
+create view v3 as
+  select a from t union all select a from t;
+update v3 set a = 1;
+
+create view v4 as
+  select a, a + 1 as b from t;
+update v4 set b = 1;
+insert into v4 (a, b) values (1, 2);
+update v4 set a = 1;
+
+create view v5 as
+  select distinct a from t;
+create rule r as on delete
+  to v5
+  do instead nothing;
+delete from v5;
+create function f() returns trigger
+  language plpgsql
+  as $$ begin return null; end $$;
+create trigger tr
+  instead of update
+  on v5
+  for each row
+  execute function f();
+update v5 set a = 1;
+"), @"
+    error: cannot insert into view `v`
+      ╭▸ 
+    5 │ insert into v values (1);
+      │             ━
+      │
+      ├ note: views that return aggregate functions are not automatically updatable
+      ╰ help: add an `instead of` trigger or an unconditional `do instead` rule
+    error: cannot delete from view `v2`
+      ╭▸ 
+    9 │ delete from v2;
+      │             ━━
+      │
+      ├ note: views containing `distinct` are not automatically updatable
+      ╰ help: add an `instead of` trigger or an unconditional `do instead` rule
+    error: cannot update view `v3`
+       ╭▸ 
+    13 │ update v3 set a = 1;
+       │        ━━
+       │
+       ├ note: views containing `union`, `intersect`, or `except` are not automatically updatable
+       ╰ help: add an `instead of` trigger or an unconditional `do instead` rule
+    error: cannot update column `b` of view `v4`
+       ╭▸ 
+    17 │ update v4 set b = 1;
+       │               ━
+       │
+       ╰ note: view columns that are not columns of the base table are read-only
+    error: cannot insert into column `b` of view `v4`
+       ╭▸ 
+    18 │ insert into v4 (a, b) values (1, 2);
+       │                    ━
+       │
+       ╰ note: view columns that are not columns of the base table are read-only
+    ");
+}
+
+#[test]
 fn create_view_columns() {
     assert_snapshot!(check("
 create table users (id int, name text);
