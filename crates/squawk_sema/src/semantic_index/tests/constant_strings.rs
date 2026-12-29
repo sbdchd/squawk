@@ -3,6 +3,34 @@ use insta::assert_snapshot;
 use super::check;
 
 #[test]
+fn padding_size_limit() {
+    assert_snapshot!(check("
+select lpad('x', 1000000000);
+select lpad('x', 268435455);
+select rpad('x', 1000000000, 'y');
+
+select lpad('x', 268435454);
+select lpad('x', 1000000000, '');
+select lpad('x', -1);
+select lpad(null::text, 1000000000);
+select lpad('x', 1000000000, null::text);
+"), @"
+    error: requested text size exceeds the allocation limit
+      ╭▸ 
+    2 │ select lpad('x', 1000000000);
+      ╰╴                 ━━━━━━━━━━
+    error: requested text size exceeds the allocation limit
+      ╭▸ 
+    3 │ select lpad('x', 268435455);
+      ╰╴                 ━━━━━━━━━
+    error: requested text size exceeds the allocation limit
+      ╭▸ 
+    4 │ select rpad('x', 1000000000, 'y');
+      ╰╴                 ━━━━━━━━━━
+    ");
+}
+
+#[test]
 fn repeat_size_limit() {
     assert_snapshot!(check("
 select repeat('ab', 1073741824);

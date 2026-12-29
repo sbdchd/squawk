@@ -46490,13 +46490,52 @@ impl Lowerer {
     ) -> bool {
         if !matches!(
             self.builtin_function_name(function),
-            Some("substr" | "substring" | "split_part" | "repeat")
+            Some("substr" | "substring" | "split_part" | "repeat" | "lpad" | "rpad")
         ) {
             return false;
         }
         let (Some(Some(first)), Some(Some(second))) = (exprs.next(), exprs.next()) else {
             return true;
         };
+        if matches!(self.builtin_function_name(function), Some("lpad" | "rpad")) {
+            let Some(string) = self.constant_string_literal(&first) else {
+                return true;
+            };
+            let Some(value) = string.decoded_value() else {
+                return true;
+            };
+            let Some(length) = self.constant_integer_operand(&second) else {
+                return true;
+            };
+            let mut length = length.max(0).unsigned_abs();
+            match exprs.next() {
+                Some(Some(padding)) => {
+                    let Some(padding) = self.constant_string_literal(&padding) else {
+                        return true;
+                    };
+                    let Some(padding) = padding.decoded_value() else {
+                        return true;
+                    };
+                    if padding.text().is_empty() {
+                        let Ok(characters) = u64::try_from(value.text().chars().count()) else {
+                            return true;
+                        };
+                        length = length.min(characters);
+                    }
+                }
+                Some(None) => return true,
+                None => {}
+            }
+            if exprs.next().is_none()
+                && length
+                    .checked_mul(4)
+                    .and_then(|bytes| bytes.checked_add(4))
+                    .is_none_or(|bytes| bytes > 0x3fff_ffff)
+            {
+                self.push_error(second.syntax(), SemaError::StringResultTooLarge);
+            }
+            return true;
+        }
         if self.builtin_function_name(function) == Some("repeat") {
             if exprs.next().is_none()
                 && let Some(string) = self.constant_string_literal(&first)
