@@ -2416,6 +2416,9 @@ create table t1 (a int, b int generated always as (a * 2) virtual unique);
 create table t2 (a int, b int generated always as (a * 2) virtual primary key);
 create table t3 (a int, b int generated always as (a * 2) virtual, exclude (b with =));
 create table t4 (a int, b int generated always as (a * 2), unique (b));
+create table p (a int primary key);
+create table t7 (a int, b int generated always as (a) virtual references p);
+create table t8 (a int, b int generated always as (a) virtual, foreign key (b) references p (a));
 
 create table t5 (a int, b int generated always as (a * 2) stored unique);
 create table t6 (a int unique, b int generated always as (a * 2) virtual);
@@ -2436,5 +2439,13 @@ create table t6 (a int unique, b int generated always as (a * 2) virtual);
       ╭▸ 
     5 │ create table t4 (a int, b int generated always as (a * 2), unique (b));
       ╰╴                                                           ━━━━━━━━━━
+    error: foreign key constraints on virtual generated columns are not supported
+      ╭▸ 
+    7 │ create table t7 (a int, b int generated always as (a) virtual references p);
+      ╰╴                                                              ━━━━━━━━━━━━
+    error: foreign key constraints on virtual generated columns are not supported
+      ╭▸ 
+    8 │ create table t8 (a int, b int generated always as (a) virtual, foreign key (b) references p (a));
+      ╰╴                                                               ━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━
     ");
 }

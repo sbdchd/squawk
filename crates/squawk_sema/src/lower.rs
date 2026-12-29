@@ -15710,7 +15710,24 @@ impl Lowerer {
             let Some(kind) = virtual_constraint_kind(&constraint) else {
                 continue;
             };
-            let uses_virtual = constraint.syntax().descendants().any(|node| {
+            let scope = match &constraint {
+                ast::Constraint::ForeignKeyConstraint(foreign_key) => {
+                    let Some(from) = foreign_key.from_columns() else {
+                        continue;
+                    };
+                    from.syntax().clone()
+                }
+                ast::Constraint::CheckConstraint(_)
+                | ast::Constraint::DefaultConstraint(_)
+                | ast::Constraint::ExcludeConstraint(_)
+                | ast::Constraint::GeneratedConstraint(_)
+                | ast::Constraint::NotNullConstraint(_)
+                | ast::Constraint::NullConstraint(_)
+                | ast::Constraint::PrimaryKeyConstraint(_)
+                | ast::Constraint::ReferencesConstraint(_)
+                | ast::Constraint::UniqueConstraint(_) => constraint.syntax().clone(),
+            };
+            let uses_virtual = scope.descendants().any(|node| {
                 let name = if let Some(name_ref) = ast::NameRef::cast(node.clone()) {
                     self.index.names.lookup(&name_ref.text())
                 } else if let Some(column_ref) = ast::ColumnNameRef::cast(node) {
@@ -44979,13 +44996,14 @@ fn virtual_constraint_kind(constraint: &ast::Constraint) -> Option<ConstraintKin
         ast::Constraint::UniqueConstraint(_) => Some(ConstraintKindName::Unique),
         ast::Constraint::PrimaryKeyConstraint(_) => Some(ConstraintKindName::PrimaryKey),
         ast::Constraint::ExcludeConstraint(_) => Some(ConstraintKindName::Exclusion),
+        ast::Constraint::ForeignKeyConstraint(_) | ast::Constraint::ReferencesConstraint(_) => {
+            Some(ConstraintKindName::ForeignKey)
+        }
         ast::Constraint::CheckConstraint(_)
         | ast::Constraint::DefaultConstraint(_)
-        | ast::Constraint::ForeignKeyConstraint(_)
         | ast::Constraint::GeneratedConstraint(_)
         | ast::Constraint::NotNullConstraint(_)
-        | ast::Constraint::NullConstraint(_)
-        | ast::Constraint::ReferencesConstraint(_) => None,
+        | ast::Constraint::NullConstraint(_) => None,
     }
 }
 

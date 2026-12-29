@@ -8440,6 +8440,7 @@ pub(crate) enum ConstraintKindName {
     Unique,
     PrimaryKey,
     Exclusion,
+    ForeignKey,
 }
 
 impl fmt::Display for ConstraintKindName {
@@ -8448,6 +8449,7 @@ impl fmt::Display for ConstraintKindName {
             ConstraintKindName::Unique => "unique constraints",
             ConstraintKindName::PrimaryKey => "primary keys",
             ConstraintKindName::Exclusion => "exclusion constraints",
+            ConstraintKindName::ForeignKey => "foreign key constraints",
         })
     }
 }
