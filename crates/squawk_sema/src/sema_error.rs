@@ -441,6 +441,13 @@ pub(crate) enum NumericOverflow {
 }
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub(crate) enum AttachPartitionReason {
+    Typed,
+    InheritanceChild,
+    InheritanceParent,
+}
+
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub(crate) enum IdentityChange {
     Add,
     Change,
@@ -1757,6 +1764,10 @@ pub(crate) enum SemaError {
     SequenceType,
     SequenceNameOption,
     NullRangeBound,
+    AttachPartitionKind {
+        partition: Name,
+        reason: AttachPartitionReason,
+    },
     PartitionIdentityChange {
         table: Name,
         change: IdentityChange,
@@ -4125,6 +4136,7 @@ impl SemaError {
             SemaError::SequenceType => DiagnosticKind::TypeMismatch,
             SemaError::SequenceNameOption => DiagnosticKind::InvalidArgument,
             SemaError::NullRangeBound => DiagnosticKind::InvalidArgument,
+            SemaError::AttachPartitionKind { .. } => DiagnosticKind::WrongRelationKind,
             SemaError::PartitionIdentityChange { .. }
             | SemaError::OnlyPartitionedIdentity { .. }
             | SemaError::AttachIdentityColumn { .. } => DiagnosticKind::InvalidTableDefinition,
@@ -8716,6 +8728,16 @@ impl fmt::Display for ErrorMessage<'_> {
                 f.write_str("`sequence name` is only allowed in identity column options")
             }
             SemaError::NullRangeBound => f.write_str("cannot specify `null` in a range bound"),
+            SemaError::AttachPartitionKind { partition, reason } => write!(
+                f,
+                "cannot attach {} `{}` as a partition",
+                match reason {
+                    AttachPartitionReason::Typed => "typed table",
+                    AttachPartitionReason::InheritanceChild => "inheritance child",
+                    AttachPartitionReason::InheritanceParent => "inheritance parent",
+                },
+                n(partition)
+            ),
             SemaError::PartitionIdentityChange { table, change } => match change {
                 IdentityChange::Add => write!(
                     f,

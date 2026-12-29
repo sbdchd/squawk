@@ -3,6 +3,37 @@ use insta::assert_snapshot;
 use super::check;
 
 #[test]
+fn attach_partition_kind() {
+    assert_snapshot!(check("
+create table p (a int) partition by list (a);
+create type ty as (
+  a int
+);
+create table typed_t
+  of ty;
+alter table p attach partition typed_t for values in (1);
+
+create table inh_parent (a int);
+create table inh_child () inherits (inh_parent);
+alter table p attach partition inh_child for values in (2);
+alter table p attach partition inh_parent for values in (3);
+"), @"
+    error: cannot attach typed table `typed_t` as a partition
+      ╭▸ 
+    8 │ alter table p attach partition typed_t for values in (1);
+      ╰╴                               ━━━━━━━
+    error: cannot attach inheritance child `inh_child` as a partition
+       ╭▸ 
+    12 │ alter table p attach partition inh_child for values in (2);
+       ╰╴                               ━━━━━━━━━
+    error: cannot attach inheritance parent `inh_parent` as a partition
+       ╭▸ 
+    13 │ alter table p attach partition inh_parent for values in (3);
+       ╰╴                               ━━━━━━━━━━
+    ");
+}
+
+#[test]
 fn partition_identity_changes() {
     assert_snapshot!(check("
 create table t (a int);

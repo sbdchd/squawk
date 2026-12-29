@@ -90,26 +90,26 @@ use crate::{
     },
     sema_error::{
         AggregateDefinitionProblem, AllowedPersistence, AlterTableSubcommand, AlteredType,
-        AmbiguousCandidates, ArgKeyword, ArgLabel, AssignmentCast, AssignmentKind, BodyLanguage,
-        CandidateReason, CascadeEdit, CollationName, ColumnClauseKind, ColumnDefListReason,
-        ColumnDependent, ColumnDependentKind, ColumnListKind, ColumnTypeName, Comparison,
-        CompoundOp, ConflictAction, ConflictRuleEvent, ConflictTargetKey, ConstraintKindName,
-        CursorOptionName, CycleColumn, DefaultChange, DirectArgs, DocumentTest, DomainConstraint,
-        DomainConstraintProblem, DropNotNullReason, DropRelation, EqualityConstruct, ErrorArg,
-        ErrorArgs, ErrorCandidate, ErrorCandidates, ErrorParam, ErrorReturnType,
-        ExpectedConstraint, ForeignKeyPair, FunctionEstimate, GeneratedKind, IdentityChange,
-        IdentityConflict, IncludedColumnProperty, IndexFeature, IndexOwner, InfiniteBound,
-        JoinSide, JsonBehaviorClause, JsonBehaviorFunction, LenError, LenUnit, LockLocation,
-        LockStrength, LockedSource, LockingConflict, LookupKind, MAX_STATISTICS_COLUMNS,
-        MaterializedViewAction, MismatchSource, MissingOpField, MissingOpType, ModifiedType,
-        MutableCallee, MutableVolatility, NullSource, NumericOverflow, ObjectKind, OpCallee,
-        OpClause, OpNeed, OpReplacement, OperandName, OrdinalityColumnDefListFix,
-        OutsideSearchPath, PartitionedPublicationOption, PolicyClause, PolicyCommand,
-        PublicationTableClause, PublishedAction, Quantifier, RangeBoundClause, ReadOnlyVolatility,
-        RecursiveCteProblem, RelationEvent, RoleOptionName, RoutineAttribute, RowParens, SemaError,
-        SequenceBound, SetReturningConstruct, SharedObjectType, Similar, SimilarColumn,
-        SimilarType, SpecialRoleContext, SystemColumnUsage, TablePersistence, ToastedStorage,
-        TransactionBlockStatement, TransactionModeAfterQuery, TransactionParameter,
+        AmbiguousCandidates, ArgKeyword, ArgLabel, AssignmentCast, AssignmentKind,
+        AttachPartitionReason, BodyLanguage, CandidateReason, CascadeEdit, CollationName,
+        ColumnClauseKind, ColumnDefListReason, ColumnDependent, ColumnDependentKind,
+        ColumnListKind, ColumnTypeName, Comparison, CompoundOp, ConflictAction, ConflictRuleEvent,
+        ConflictTargetKey, ConstraintKindName, CursorOptionName, CycleColumn, DefaultChange,
+        DirectArgs, DocumentTest, DomainConstraint, DomainConstraintProblem, DropNotNullReason,
+        DropRelation, EqualityConstruct, ErrorArg, ErrorArgs, ErrorCandidate, ErrorCandidates,
+        ErrorParam, ErrorReturnType, ExpectedConstraint, ForeignKeyPair, FunctionEstimate,
+        GeneratedKind, IdentityChange, IdentityConflict, IncludedColumnProperty, IndexFeature,
+        IndexOwner, InfiniteBound, JoinSide, JsonBehaviorClause, JsonBehaviorFunction, LenError,
+        LenUnit, LockLocation, LockStrength, LockedSource, LockingConflict, LookupKind,
+        MAX_STATISTICS_COLUMNS, MaterializedViewAction, MismatchSource, MissingOpField,
+        MissingOpType, ModifiedType, MutableCallee, MutableVolatility, NullSource, NumericOverflow,
+        ObjectKind, OpCallee, OpClause, OpNeed, OpReplacement, OperandName,
+        OrdinalityColumnDefListFix, OutsideSearchPath, PartitionedPublicationOption, PolicyClause,
+        PolicyCommand, PublicationTableClause, PublishedAction, Quantifier, RangeBoundClause,
+        ReadOnlyVolatility, RecursiveCteProblem, RelationEvent, RoleOptionName, RoutineAttribute,
+        RowParens, SemaError, SequenceBound, SetReturningConstruct, SharedObjectType, Similar,
+        SimilarColumn, SimilarType, SpecialRoleContext, SystemColumnUsage, TablePersistence,
+        ToastedStorage, TransactionBlockStatement, TransactionModeAfterQuery, TransactionParameter,
         TransactionStatement, TransitionRelation, TriggerDefinitionProblem, TriggerFunctionKind,
         TruncateCascade, TsvectorTriggerColumn, TyName, TypeDependentFailure, TypeDependentName,
         TypeModifierPart, TypeUserName, TypedTableChange, UnchangeableRelation, UniqueKind,
@@ -33939,6 +33939,39 @@ impl Lowerer {
         table: TableId,
         partition: TableId,
     ) -> bool {
+        let reason = if self.index.tables[partition].of_type.is_some() {
+            Some(AttachPartitionReason::Typed)
+        } else if self
+            .inheritances
+            .parents(partition)
+            .iter()
+            .any(|inheritance| {
+                inheritance.kind == InheritanceKind::Inherits
+                    && self.is_live_child(inheritance.parent)
+            })
+        {
+            Some(AttachPartitionReason::InheritanceChild)
+        } else if self
+            .inheritances
+            .children(partition)
+            .iter()
+            .any(|inheritance| {
+                inheritance.kind == InheritanceKind::Inherits
+                    && self.is_live_child(inheritance.child)
+            })
+        {
+            Some(AttachPartitionReason::InheritanceParent)
+        } else {
+            None
+        };
+        if let Some(reason) = reason {
+            let error = SemaError::AttachPartitionKind {
+                partition: self.index.tables[partition].name,
+                reason,
+            };
+            self.push_error(node, error);
+            return true;
+        }
         let identity = self.index.tables[partition]
             .columns
             .range
