@@ -8013,6 +8013,7 @@ pub(crate) enum AggregateDefinitionProblem {
     MissingSfunc,
     SortopArgCount,
     HypotheticalNotOrderedSet,
+    RedundantBasetype,
     MsfuncWithoutMstype,
     MstypeWithoutMsfunc,
 }
@@ -8027,6 +8028,9 @@ impl fmt::Display for AggregateDefinitionProblem {
             }
             AggregateDefinitionProblem::HypotheticalNotOrderedSet => {
                 "only ordered-set aggregates can be hypothetical"
+            }
+            AggregateDefinitionProblem::RedundantBasetype => {
+                "`basetype` is redundant with the aggregate argument list"
             }
             AggregateDefinitionProblem::MsfuncWithoutMstype => {
                 "`msfunc` is specified without `mstype`"

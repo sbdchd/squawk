@@ -1312,6 +1312,7 @@ create aggregate a4(int) (sfunc = int4pl, stype = int, mstype = int);
 create function s3(int, int, int) returns int language sql as $$ select 1 $$;
 create aggregate a5(int, int) (sfunc = s3, stype = int, sortop = <);
 create aggregate a6(int) (sfunc = int4pl, stype = int, hypothetical);
+create aggregate a7(int) (basetype = int, sfunc = int4pl, stype = int);
 
 create aggregate ok1(int) (sfunc = int4pl, stype = int);
 create aggregate ok2(int) (sfunc = int4larger, stype = int, sortop = >);
@@ -1340,5 +1341,9 @@ create aggregate ok2(int) (sfunc = int4larger, stype = int, sortop = >);
       ╭▸ 
     8 │ create aggregate a6(int) (sfunc = int4pl, stype = int, hypothetical);
       ╰╴                                                       ━━━━━━━━━━━━
+    error: `basetype` is redundant with the aggregate argument list
+      ╭▸ 
+    9 │ create aggregate a7(int) (basetype = int, sfunc = int4pl, stype = int);
+      ╰╴                          ━━━━━━━━━━━━━━
     ");
 }

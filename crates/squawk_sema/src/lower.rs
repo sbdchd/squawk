@@ -4017,6 +4017,14 @@ impl Lowerer {
                 AggregateDefinitionProblem::HypotheticalNotOrderedSet,
             ));
         }
+        if let Some(basetype) = option("basetype")
+            && create_aggregate.param_list().is_some()
+        {
+            errors.push((
+                basetype.syntax().clone(),
+                AggregateDefinitionProblem::RedundantBasetype,
+            ));
+        }
         match (option("msfunc"), option("mstype")) {
             (Some(msfunc), None) => errors.push((
                 msfunc.syntax().clone(),
