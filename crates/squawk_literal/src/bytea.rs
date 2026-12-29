@@ -9,6 +9,10 @@ pub enum ByteaInputError {
 
 // see: https://github.com/postgres/postgres/blob/b82d69abf64fc0c2fc6fdd491d7cecb8244680c2/src/backend/utils/adt/bytea.c#L201
 pub fn check_bytea(text: &str) -> Result<(), ByteaInputError> {
+    decoded_len(text).map(|_| ())
+}
+
+pub fn decoded_len(text: &str) -> Result<usize, ByteaInputError> {
     match text.strip_prefix(r"\x") {
         Some(hex) => check_hex(hex, 2),
         None => check_escape(text),
@@ -21,9 +25,10 @@ fn char_range(text: &str, offset: usize) -> TextRange {
 }
 
 // see: https://github.com/postgres/postgres/blob/b82d69abf64fc0c2fc6fdd491d7cecb8244680c2/src/backend/utils/adt/encode.c#L271
-fn check_hex(hex: &str, start: usize) -> Result<(), ByteaInputError> {
+fn check_hex(hex: &str, start: usize) -> Result<usize, ByteaInputError> {
     let bytes = hex.as_bytes();
     let mut i = 0;
+    let mut len = 0;
     while i < bytes.len() {
         if matches!(bytes[i], b' ' | b'\n' | b'\t' | b'\r') {
             i += 1;
@@ -40,14 +45,17 @@ fn check_hex(hex: &str, start: usize) -> Result<(), ByteaInputError> {
             }
             i += 1;
         }
+        len += 1;
     }
-    Ok(())
+    Ok(len)
 }
 
-fn check_escape(text: &str) -> Result<(), ByteaInputError> {
+fn check_escape(text: &str) -> Result<usize, ByteaInputError> {
     let bytes = text.as_bytes();
     let mut i = 0;
+    let mut len = 0;
     while i < bytes.len() {
+        len += 1;
         if bytes[i] != b'\\' {
             i += 1;
             continue;
@@ -70,7 +78,7 @@ fn check_escape(text: &str) -> Result<(), ByteaInputError> {
         );
         return Err(ByteaInputError::InvalidEscape { range });
     }
-    Ok(())
+    Ok(len)
 }
 
 #[cfg(test)]
@@ -81,6 +89,14 @@ mod tests {
 
     fn range(start: u32, len: u32) -> TextRange {
         TextRange::at(TextSize::new(start), TextSize::new(len))
+    }
+
+    #[test]
+    fn decoded_lengths() {
+        assert_eq!(super::decoded_len(r"\x"), Ok(0));
+        assert_eq!(super::decoded_len(r"\x12 34"), Ok(2));
+        assert_eq!(super::decoded_len(r"\000\\"), Ok(2));
+        assert_eq!(super::decoded_len("é"), Ok(2));
     }
 
     #[test]

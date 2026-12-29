@@ -46629,23 +46629,73 @@ impl Lowerer {
         }
     }
 
+    fn constant_bytea_length(&mut self, expr: &ast::Expr) -> Option<usize> {
+        let expr = expr.unparen();
+        let literal = if let ast::Expr::CastExpr(cast) = &expr {
+            let ty = self.peek_type(&cast.ty()?)?;
+            if self.builtin_type_name(ty) != Some("bytea") {
+                return None;
+            }
+            if let Some(expr) = cast.expr() {
+                return self.constant_bytea_length(&expr);
+            }
+            cast.literal()?
+        } else {
+            expr.as_literal()?
+        };
+        if !literal.is_string() {
+            return None;
+        }
+        let value = literal.decoded_value()?;
+        bytea::decoded_len(value.text()).ok()
+    }
+
+    fn check_constant_binary_value_args(
+        &mut self,
+        function: FunctionId,
+        mut exprs: impl Iterator<Item = Option<ast::Expr>>,
+    ) -> bool {
+        if self.builtin_function_name(function) != Some("get_byte") {
+            return false;
+        }
+        let (Some(Some(value)), Some(Some(index))) = (exprs.next(), exprs.next()) else {
+            return true;
+        };
+        if exprs.next().is_none()
+            && let Some(length) = self.constant_bytea_length(&value)
+            && let Some(index_value) = self.constant_integer_operand(&index)
+            && usize::try_from(index_value)
+                .ok()
+                .is_none_or(|index| index >= length)
+        {
+            let error = SemaError::ConstantFunctionArgument {
+                function: self.index.functions[function].name,
+                problem: ConstantArgumentProblem::ByteIndexOutOfRange,
+            };
+            self.push_error(index.syntax(), error);
+        }
+        true
+    }
+
     fn check_constant_call(&mut self, function: FunctionId, call: &ast::CallExpr) {
         if self.evaluation == Evaluation::Conditional {
             return;
         }
-        if let Some(args) = call.arg_list()
-            && self.check_constant_string_args(
-                function,
+        if let Some(args) = call.arg_list() {
+            let exprs = || {
                 args.args().map(|arg| {
                     if arg.variadic_token().is_some() {
                         None
                     } else {
                         arg.expr()
                     }
-                }),
-            )
-        {
-            return;
+                })
+            };
+            if self.check_constant_string_args(function, exprs())
+                || self.check_constant_binary_value_args(function, exprs())
+            {
+                return;
+            }
         }
         if self.check_constant_width_bucket(function, call)
             || self.check_constant_unary_number(function, call)

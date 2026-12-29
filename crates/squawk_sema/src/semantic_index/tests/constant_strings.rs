@@ -3,6 +3,34 @@ use insta::assert_snapshot;
 use super::check;
 
 #[test]
+fn get_byte_index() {
+    assert_snapshot!(check(r#"
+select get_byte('x'::bytea, 5);
+select get_byte('x'::bytea, -1);
+select get_byte('\x1234'::bytea, 2);
+
+select get_byte('\x1234'::bytea, 1);
+select get_byte('\377'::bytea, 0);
+select get_byte('é'::bytea, 1);
+select get_byte(null::bytea, 5);
+select get_byte('x'::bytea, null::int);
+"#), @r"
+    error: invalid arguments to `get_byte`: byte index is outside the value
+      ╭▸ 
+    2 │ select get_byte('x'::bytea, 5);
+      ╰╴                            ━
+    error: invalid arguments to `get_byte`: byte index is outside the value
+      ╭▸ 
+    3 │ select get_byte('x'::bytea, -1);
+      ╰╴                            ━━
+    error: invalid arguments to `get_byte`: byte index is outside the value
+      ╭▸ 
+    4 │ select get_byte('\x1234'::bytea, 2);
+      ╰╴                                 ━
+    ");
+}
+
+#[test]
 fn padding_size_limit() {
     assert_snapshot!(check("
 select lpad('x', 1000000000);
