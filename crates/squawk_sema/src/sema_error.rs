@@ -1104,6 +1104,10 @@ pub(crate) enum SemaError {
     NotTypedTable {
         table: Name,
     },
+    UnchangeableRelation {
+        kind: UnchangeableRelation,
+        name: Name,
+    },
     FieldOfNonComposite {
         field: Name,
         column: Name,
@@ -2853,6 +2857,12 @@ pub(crate) enum TsvectorTriggerColumn {
 }
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub(crate) enum UnchangeableRelation {
+    Sequence,
+    MaterializedView,
+}
+
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub(crate) enum NullSource {
     Null,
     Default,
@@ -3678,6 +3688,7 @@ impl SemaError {
             SemaError::DefaultCannotBeCast { .. } => DiagnosticKind::TypeMismatch,
             SemaError::MutableGenerationExpression { .. } => DiagnosticKind::InvalidTableDefinition,
             SemaError::FieldOfNonComposite { .. } => DiagnosticKind::WrongTypeKind,
+            SemaError::UnchangeableRelation { .. } => DiagnosticKind::WrongRelationKind,
             SemaError::NullIntoNotNullColumn { .. }
             | SemaError::NullIntoNotNullColumnDomain { .. }
             | SemaError::NullIntoNotNullDomain { .. } => DiagnosticKind::TypeMismatch,
@@ -4490,6 +4501,14 @@ impl SemaError {
             SemaError::PartitionedDefaultTablespace => Some("remove the `tablespace` clause"),
             SemaError::TemporaryRelationSchema => Some("remove the schema qualifier"),
             SemaError::NoClusteredIndex { .. } => Some("specify an index with `using`"),
+            SemaError::UnchangeableRelation {
+                kind: UnchangeableRelation::Sequence,
+                ..
+            } => Some("use `nextval`, `setval`, or `alter sequence` instead"),
+            SemaError::UnchangeableRelation {
+                kind: UnchangeableRelation::MaterializedView,
+                ..
+            } => Some("use `refresh materialized view` to update its contents"),
             SemaError::ShellType { .. } => {
                 Some("finish defining the type with `create type ... (input = ..., output = ...)`")
             }
@@ -7483,6 +7502,14 @@ impl fmt::Display for ErrorMessage<'_> {
                 };
                 write!(f, "`{}` is not {article} {expected}", n(name))
             }
+            SemaError::UnchangeableRelation {
+                kind: UnchangeableRelation::Sequence,
+                name,
+            } => write!(f, "cannot change sequence `{}`", n(name)),
+            SemaError::UnchangeableRelation {
+                kind: UnchangeableRelation::MaterializedView,
+                name,
+            } => write!(f, "cannot change materialized view `{}`", n(name)),
             SemaError::FieldOfNonComposite { field, column, ty } => write!(
                 f,
                 "cannot assign to field `{}` of column `{}` because its type `{}` is not a composite type",

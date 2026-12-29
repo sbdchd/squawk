@@ -2142,3 +2142,47 @@ select g(k) from k;
        ╰╴         ━
     ");
 }
+
+#[test]
+fn dml_on_sequence() {
+    assert_snapshot!(check("
+create sequence s;
+insert into s default values;
+delete from s;
+update s set last_value = 1;
+create materialized view m as select 1 a;
+insert into m values (1);
+delete from m;
+"), @"
+    error: cannot change sequence `s`
+      ╭▸ 
+    3 │ insert into s default values;
+      │             ━
+      │
+      ╰ help: use `nextval`, `setval`, or `alter sequence` instead
+    error: cannot change sequence `s`
+      ╭▸ 
+    4 │ delete from s;
+      │             ━
+      │
+      ╰ help: use `nextval`, `setval`, or `alter sequence` instead
+    error: cannot change sequence `s`
+      ╭▸ 
+    5 │ update s set last_value = 1;
+      │        ━
+      │
+      ╰ help: use `nextval`, `setval`, or `alter sequence` instead
+    error: cannot change materialized view `m`
+      ╭▸ 
+    7 │ insert into m values (1);
+      │             ━
+      │
+      ╰ help: use `refresh materialized view` to update its contents
+    error: cannot change materialized view `m`
+      ╭▸ 
+    8 │ delete from m;
+      │             ━
+      │
+      ╰ help: use `refresh materialized view` to update its contents
+    ");
+}

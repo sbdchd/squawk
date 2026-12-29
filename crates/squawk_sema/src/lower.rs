@@ -109,9 +109,9 @@ use crate::{
         ToastedStorage, TransactionBlockStatement, TransactionModeAfterQuery, TransactionParameter,
         TransactionStatement, TransitionRelation, TriggerDefinitionProblem, TriggerFunctionKind,
         TruncateCascade, TsvectorTriggerColumn, TyName, TypeDependentFailure, TypeDependentName,
-        TypeModifierPart, TypeUserName, TypedTableChange, UniqueKind, UnsuitableIndexReason,
-        UnsupportedRuleKind, UserMappingState, ViewColumnRename, ViewKind, ViewNotUpdatable,
-        WindowClause, WriteStatement,
+        TypeModifierPart, TypeUserName, TypedTableChange, UnchangeableRelation, UniqueKind,
+        UnsuitableIndexReason, UnsupportedRuleKind, UserMappingState, ViewColumnRename, ViewKind,
+        ViewNotUpdatable, WindowClause, WriteStatement,
     },
     semantic_index::{ColumnsVersion, IndexData, NameVersion, ObjectName, ObjectNameVersion},
 };
@@ -22646,13 +22646,31 @@ impl Lowerer {
         relation_name: &ast::RelationName,
         table_alias: Option<ast::TableAlias>,
     ) -> SourceId {
-        self.push_target_source(
+        let source = self.push_target_source(
             relation_name
                 .relation_name_ref()
                 .and_then(|name| name.path_ref()),
             table_alias,
             relation_name.syntax(),
-        )
+        );
+        self.report_unchangeable_target(source, relation_name.syntax());
+        source
+    }
+
+    fn report_unchangeable_target(&mut self, source: SourceId, node: &SyntaxNode) {
+        let SourceKind::Table(table) = self.index.sources[source].kind else {
+            return;
+        };
+        let Table { kind, name, .. } = self.index.tables[table];
+        let kind = match kind {
+            TableKind::Sequence => UnchangeableRelation::Sequence,
+            TableKind::MaterializedView => UnchangeableRelation::MaterializedView,
+            TableKind::Table
+            | TableKind::View
+            | TableKind::ForeignTable
+            | TableKind::PropertyGraph => return,
+        };
+        self.push_error(node, SemaError::UnchangeableRelation { kind, name });
     }
 
     fn lower_target_items(&mut self, items: impl Iterator<Item = ast::FromListItem>) {
@@ -23082,13 +23100,15 @@ impl Lowerer {
         self.push_scope(id);
 
         let target = merge.table_relation_name().map(|relation_name| {
-            self.push_target_source(
+            let source = self.push_target_source(
                 relation_name
                     .table_name_ref()
                     .and_then(|name| name.path_ref()),
                 merge.alias().and_then(|alias| alias.name()),
                 relation_name.syntax(),
-            )
+            );
+            self.report_unchangeable_target(source, relation_name.syntax());
+            source
         });
         let target_sources = SourceRange::up_to(self.next_source_position());
         let using_on = merge.using_on_clause();
@@ -23350,11 +23370,13 @@ impl Lowerer {
 
         let target = insert.relation_name_ref().map(|relation_name_ref| {
             let node = relation_name_ref.syntax().clone();
-            self.push_target_source(
+            let source = self.push_target_source(
                 relation_name_ref.path_ref(),
                 insert.alias().and_then(|alias| alias.name()),
                 &node,
-            )
+            );
+            self.report_unchangeable_target(source, &node);
+            source
         });
         if let Some(target) = target {
             let mut seen = smallvec![];
