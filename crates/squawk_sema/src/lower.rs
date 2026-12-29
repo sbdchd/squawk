@@ -6060,6 +6060,27 @@ impl Lowerer {
         let (Some(table), Some(column)) = (table, column) else {
             return;
         };
+        if let ColumnExprKind::Generated {
+            kind: GeneratedKind::Virtual,
+        } = kind
+            && let Some(id) = self.find_table_column(table, column)
+            && let Some(ty) = self.index.columns[id].ty
+        {
+            let element = match ty {
+                Ty::Array(element) => Ty::from(element),
+                Ty::Type(_) | Ty::Table(_) | Ty::Cte(_) => ty,
+            };
+            let domain = matches!(element, Ty::Type(type_id) if self.index.types[type_id].kind == TypeKind::Domain);
+            let user_defined = match element {
+                Ty::Type(type_id) => self.index.types.is_local(type_id),
+                Ty::Table(_) | Ty::Cte(_) => true,
+                Ty::Array(_) => false,
+            };
+            if domain || user_defined {
+                let error = SemaError::VirtualColumnType { column, domain };
+                self.push_error_ptr(self.index.columns[id].ptr, error);
+            }
+        }
         let assignment_kind = match kind {
             ColumnExprKind::Default => AssignmentKind::Default,
             ColumnExprKind::Generated { .. } => AssignmentKind::Generated,

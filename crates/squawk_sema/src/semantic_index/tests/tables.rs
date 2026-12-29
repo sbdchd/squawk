@@ -3,6 +3,45 @@ use insta::assert_snapshot;
 use super::check;
 
 #[test]
+fn virtual_column_types() {
+    assert_snapshot!(check("
+create type e as enum (
+  'a'
+);
+create table t (
+  a int,
+  b e generated always as ('a') virtual
+);
+create domain d as int;
+create table u (
+  a int,
+  b d generated always as (a) virtual
+);
+create table v (
+  a int,
+  b d generated always as (a) stored
+);
+create table w (
+  a int,
+  b int generated always as (a) virtual
+);
+"), @"
+    error: virtual generated column `b` cannot have a user-defined type
+      ╭▸ 
+    7 │   b e generated always as ('a') virtual
+      │   ━
+      │
+      ╰ help: make the column `stored`
+    error: virtual generated column `b` cannot have a domain type
+       ╭▸ 
+    12 │   b d generated always as (a) virtual
+       │   ━
+       │
+       ╰ help: make the column `stored`
+    ");
+}
+
+#[test]
 fn virtual_column_user_function() {
     assert_snapshot!(check("
 create function f(int) returns int

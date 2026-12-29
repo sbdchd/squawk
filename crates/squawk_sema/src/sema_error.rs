@@ -1810,6 +1810,10 @@ pub(crate) enum SemaError {
     SequenceType,
     SequenceNameOption,
     NullRangeBound,
+    VirtualColumnType {
+        column: Name,
+        domain: bool,
+    },
     VirtualColumnUserFunction {
         function: Name,
     },
@@ -4358,6 +4362,7 @@ impl SemaError {
             SemaError::SequenceType => DiagnosticKind::TypeMismatch,
             SemaError::SequenceNameOption => DiagnosticKind::InvalidArgument,
             SemaError::NullRangeBound => DiagnosticKind::InvalidArgument,
+            SemaError::VirtualColumnType { .. } => DiagnosticKind::FeatureNotSupported,
             SemaError::VirtualColumnUserFunction { .. } => DiagnosticKind::FeatureNotSupported,
             SemaError::IndexOnVirtualColumn { .. } => DiagnosticKind::FeatureNotSupported,
             SemaError::ColumnCommentRelationKind { .. } => DiagnosticKind::WrongRelationKind,
@@ -5132,6 +5137,7 @@ impl SemaError {
             SemaError::NullRangeBound => {
                 Some("use `minvalue` or `maxvalue` for an unbounded range")
             }
+            SemaError::VirtualColumnType { .. } => Some("make the column `stored`"),
             SemaError::VirtualColumnUserFunction { .. } => Some("make the column `stored`"),
             SemaError::IndexOnVirtualColumn { .. } => {
                 Some("make the column `stored`, or index its generation expression")
@@ -9060,6 +9066,12 @@ impl fmt::Display for ErrorMessage<'_> {
                 f.write_str("`sequence name` is only allowed in identity column options")
             }
             SemaError::NullRangeBound => f.write_str("cannot specify `null` in a range bound"),
+            SemaError::VirtualColumnType { column, domain } => write!(
+                f,
+                "virtual generated column `{}` cannot have a {} type",
+                n(column),
+                if domain { "domain" } else { "user-defined" }
+            ),
             SemaError::VirtualColumnUserFunction { function } => write!(
                 f,
                 "virtual generation expression cannot call user-defined function `{}`",
