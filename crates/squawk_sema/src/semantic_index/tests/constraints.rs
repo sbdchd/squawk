@@ -1906,3 +1906,24 @@ set constraints d, t_a_fkey deferred;
       ╰╴                ━
     ");
 }
+
+#[test]
+fn incompatible_not_valid_not_null() {
+    assert_snapshot!(check("
+create table t (a int);
+alter table t add constraint n1 not null a not valid;
+alter table t add constraint n2 not null a;
+
+create table u (a int);
+alter table u add constraint m1 not null a not valid;
+alter table u validate constraint m1;
+alter table u alter column a set not null;
+"), @"
+    error: constraint `n1` conflicts with the `not valid` constraint of the same name
+      ╭▸ 
+    4 │ alter table t add constraint n2 not null a;
+      │                   ━━━━━━━━━━━━━━━━━━━━━━━━
+      │
+      ╰ help: validate the existing constraint with `alter table ... validate constraint` first
+    ");
+}

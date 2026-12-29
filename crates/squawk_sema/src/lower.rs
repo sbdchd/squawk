@@ -220,6 +220,7 @@ impl Lowerer {
             column_exprs: ColumnExprs::default(),
             partition_keys: FxHashMap::default(),
             deferrable_constraints: FxHashSet::default(),
+            not_valid_constraints: FxHashSet::default(),
             column_deps: vec![],
             stmt: StmtScratch::default(),
             schema_foreign_keys: None,
@@ -696,6 +697,7 @@ pub(crate) struct Lowerer {
     column_exprs: ColumnExprs,
     partition_keys: FxHashMap<TableId, PartitionKey>,
     deferrable_constraints: FxHashSet<ConstraintId>,
+    not_valid_constraints: FxHashSet<ConstraintId>,
     column_deps: Vec<ColumnDep>,
     stmt: StmtScratch,
     schema_foreign_keys: Option<Vec<SchemaForeignKey>>,
@@ -27261,7 +27263,9 @@ impl Lowerer {
                         match kind {
                             ConstraintKind::Check
                             | ConstraintKind::ForeignKey
-                            | ConstraintKind::NotNull { .. } => {}
+                            | ConstraintKind::NotNull { .. } => {
+                                self.not_valid_constraints.remove(&constraint);
+                            }
                             ConstraintKind::PrimaryKey
                             | ConstraintKind::Unique
                             | ConstraintKind::Exclude
@@ -32210,14 +32214,20 @@ impl Lowerer {
         name: Option<ast::ConstraintName>,
     ) {
         let kind = ConstraintKind::NotNull { column };
-        if self
+        let not_valid =
+            ast::Constraint::cast(node.clone()).is_some_and(|constraint| constraint.is_not_valid());
+        let existing = self
             .index
             .constraints
             .owned_by(ConstraintOwner::Table(table))
-            .any(|id| {
-                self.index.constraints[id].kind == kind && !self.dropped.constraints.contains(&id)
-            })
-        {
+            .find(|id| {
+                self.index.constraints[*id].kind == kind && !self.dropped.constraints.contains(id)
+            });
+        if let Some(existing) = existing {
+            if !not_valid && self.not_valid_constraints.contains(&existing) {
+                let name = self.index.constraints[existing].name;
+                self.push_error(node, SemaError::IncompatibleNotValidConstraint { name });
+            }
             return;
         }
         let name = match name {
@@ -32232,7 +32242,11 @@ impl Lowerer {
                 ))
             }
         };
-        self.alloc_constraint(kind, ConstraintOwner::Table(table), node, name, None);
+        let constraint =
+            self.alloc_constraint(kind, ConstraintOwner::Table(table), node, name, None);
+        if not_valid {
+            self.not_valid_constraints.insert(constraint);
+        }
     }
 
     fn lower_primary_key_constraint(

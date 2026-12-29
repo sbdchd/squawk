@@ -1710,6 +1710,9 @@ pub(crate) enum SemaError {
     ConstraintNotDeferrable {
         name: Name,
     },
+    IncompatibleNotValidConstraint {
+        name: Name,
+    },
     UnknownOption {
         name: Name,
     },
@@ -3679,6 +3682,7 @@ impl SemaError {
             SemaError::ForeignKeyPersistence { .. } => DiagnosticKind::InvalidForeignKey,
             SemaError::AlterConstraintKind { .. } => DiagnosticKind::WrongRelationKind,
             SemaError::ConstraintNotDeferrable { .. } => DiagnosticKind::WrongRelationKind,
+            SemaError::IncompatibleNotValidConstraint { .. } => DiagnosticKind::DuplicateConstraint,
             SemaError::UnknownOption { .. } => DiagnosticKind::InvalidArgument,
             SemaError::ConflictingNullability { .. } => DiagnosticKind::ConflictingNullability,
         }
@@ -4213,6 +4217,9 @@ impl SemaError {
 
     pub(crate) fn help(&self, errors: &Errors) -> Option<&'static str> {
         match *self {
+            SemaError::IncompatibleNotValidConstraint { .. } => Some(
+                "validate the existing constraint with `alter table ... validate constraint` first",
+            ),
             SemaError::CannotValidateConstraint { .. } => {
                 Some("only foreign key, check, and not-null constraints can be validated")
             }
@@ -7917,6 +7924,13 @@ impl fmt::Display for ErrorMessage<'_> {
             }
             SemaError::ConstraintNotDeferrable { name } => {
                 write!(f, "constraint `{}` is not deferrable", n(name))
+            }
+            SemaError::IncompatibleNotValidConstraint { name } => {
+                write!(
+                    f,
+                    "constraint `{}` conflicts with the `not valid` constraint of the same name",
+                    n(name)
+                )
             }
             SemaError::UnknownOption { name } => write!(f, "unknown option `{}`", n(name)),
             SemaError::ConflictingNullability { column, table } => write!(
