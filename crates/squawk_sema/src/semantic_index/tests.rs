@@ -11,6 +11,7 @@ mod comments;
 mod composite_types;
 mod conditions;
 mod constant_math;
+mod constant_strings;
 mod constants;
 mod constraints;
 mod conversions;

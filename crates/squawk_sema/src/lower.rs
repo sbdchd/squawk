@@ -46398,7 +46398,7 @@ impl Lowerer {
         true
     }
 
-    fn check_constant_unary_math(&mut self, function: FunctionId, call: &ast::CallExpr) -> bool {
+    fn check_constant_unary_number(&mut self, function: FunctionId, call: &ast::CallExpr) -> bool {
         if !matches!(
             self.builtin_function_name(function),
             Some(
@@ -46413,6 +46413,7 @@ impl Lowerer {
                     | "acosh"
                     | "factorial"
                     | "to_timestamp"
+                    | "chr"
             )
         ) {
             return false;
@@ -46427,6 +46428,7 @@ impl Lowerer {
                     Some(ConstantArgumentProblem::NegativeFactorial)
                 }
                 Some("acosh") if value < 1.0 => Some(ConstantArgumentProblem::BelowOne),
+                Some("chr") if value == 0.0 => Some(ConstantArgumentProblem::NulCharacter),
                 Some("to_timestamp") if value.is_nan() => {
                     Some(ConstantArgumentProblem::NanTimestamp)
                 }
@@ -46465,7 +46467,7 @@ impl Lowerer {
             return;
         }
         if self.check_constant_width_bucket(function, call)
-            || self.check_constant_unary_math(function, call)
+            || self.check_constant_unary_number(function, call)
         {
             return;
         }
