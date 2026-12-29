@@ -2055,6 +2055,9 @@ pub(crate) enum SemaError {
     UndeterminedPolymorphicResult {
         ty: TyName,
     },
+    EventTriggerContext {
+        name: Name,
+    },
     DirectTriggerCall,
     MissingRoutineBody,
     MultipleRoutineBodyStrings {
@@ -3972,7 +3975,8 @@ impl SemaError {
             SemaError::IncludedColumnOption { .. } => DiagnosticKind::FeatureNotSupported,
             SemaError::ParamAfterDefault { .. } => DiagnosticKind::InvalidFunctionDefinition,
             SemaError::OutParamDefault => DiagnosticKind::InvalidFunctionDefinition,
-            SemaError::UnquotedPolymorphicBody { .. }
+            SemaError::EventTriggerContext { .. }
+            | SemaError::UnquotedPolymorphicBody { .. }
             | SemaError::UnsafeInternalResult
             | SemaError::SqlFunctionParameterType { .. }
             | SemaError::SqlFunctionReturnType { .. }
@@ -7159,6 +7163,9 @@ impl fmt::Display for ErrorMessage<'_> {
                 self.ty(found),
                 self.ty(expected)
             ),
+            SemaError::EventTriggerContext { name } => {
+                write!(f, "`{}` can only be called from an event trigger", n(name))
+            }
             SemaError::UnquotedPolymorphicBody { kind } => write!(
                 f,
                 "unquoted {} bodies cannot have polymorphic parameters",

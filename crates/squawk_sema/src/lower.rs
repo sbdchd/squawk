@@ -42708,6 +42708,24 @@ impl Lowerer {
     }
 
     fn check_call_args(&mut self, function: FunctionId, call: &ast::CallExpr, args: &[CallArg]) {
+        if self.function.is_none()
+            && matches!(
+                self.builtin_function_name(function),
+                Some(
+                    "pg_event_trigger_ddl_commands"
+                        | "pg_event_trigger_dropped_objects"
+                        | "pg_event_trigger_table_rewrite_oid"
+                        | "pg_event_trigger_table_rewrite_reason"
+                )
+            )
+        {
+            self.push_error(
+                call.syntax(),
+                SemaError::EventTriggerContext {
+                    name: self.index.functions[function].name,
+                },
+            );
+        }
         if let Some(ret) = self.index.functions[function].ret
             && [BuiltinTy::Trigger, BuiltinTy::EventTrigger]
                 .into_iter()

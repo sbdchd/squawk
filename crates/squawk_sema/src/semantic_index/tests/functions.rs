@@ -3,6 +3,37 @@ use insta::assert_snapshot;
 use super::check;
 
 #[test]
+fn event_trigger_support_context() {
+    assert_snapshot!(check("
+select * from pg_event_trigger_ddl_commands();
+select * from pg_event_trigger_dropped_objects();
+select pg_event_trigger_table_rewrite_oid();
+select pg_event_trigger_table_rewrite_reason();
+
+create function helper() returns oid
+  language sql
+  as 'select pg_event_trigger_table_rewrite_oid()';
+"), @"
+    error: `pg_event_trigger_ddl_commands` can only be called from an event trigger
+      ╭▸ 
+    2 │ select * from pg_event_trigger_ddl_commands();
+      ╰╴              ━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━
+    error: `pg_event_trigger_dropped_objects` can only be called from an event trigger
+      ╭▸ 
+    3 │ select * from pg_event_trigger_dropped_objects();
+      ╰╴              ━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━
+    error: `pg_event_trigger_table_rewrite_oid` can only be called from an event trigger
+      ╭▸ 
+    4 │ select pg_event_trigger_table_rewrite_oid();
+      ╰╴       ━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━
+    error: `pg_event_trigger_table_rewrite_reason` can only be called from an event trigger
+      ╭▸ 
+    5 │ select pg_event_trigger_table_rewrite_reason();
+      ╰╴       ━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━
+    ");
+}
+
+#[test]
 fn alter_function_aggregate() {
     assert_snapshot!(check("
 create aggregate ag(int) (
