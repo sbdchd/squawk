@@ -31800,7 +31800,12 @@ impl Lowerer {
         None
     }
 
-    fn check_trigger_when(&mut self, create_trigger: &ast::CreateTrigger, refs: RefId) {
+    fn check_trigger_when(
+        &mut self,
+        create_trigger: &ast::CreateTrigger,
+        table: Option<TableId>,
+        refs: RefId,
+    ) {
         let events = TriggerEvents::from_ast(create_trigger);
         if !matches!(
             create_trigger.trigger_level(),
@@ -31843,6 +31848,30 @@ impl Lowerer {
                 relation: TransitionRelation::New,
             };
             self.push_error_at(range, error);
+        }
+        if let Some(table) = table
+            && let Some(ast::Timing::TimingBefore(_)) = create_trigger.timing()
+            && let Some((column, range)) = self
+                .index
+                .references
+                .range_from(refs)
+                .into_iter()
+                .map(|id| &self.index.references[id])
+                .find_map(|reference| {
+                    let Resolution::Column {
+                        source: Some(source),
+                        column,
+                    } = reference.resolution
+                    else {
+                        return None;
+                    };
+                    let name = self.index.columns[column].name?;
+                    (self.index.sources[source].name == Some(new)
+                        && self.generated_column_kind(table, name).is_some())
+                    .then_some((name, reference.range))
+                })
+        {
+            self.push_error_at(range, SemaError::BeforeTriggerWhenGenerated { column });
         }
     }
 
@@ -32069,7 +32098,7 @@ impl Lowerer {
         {
             self.lower_condition(ConditionKind::TriggerWhen, &expr);
         }
-        self.check_trigger_when(create_trigger, when_refs);
+        self.check_trigger_when(create_trigger, table, when_refs);
         self.scopes.pop();
 
         if let Some(path) = create_trigger

@@ -91,6 +91,12 @@ create trigger ok4
        │   ━━━━
        │
        ╰ help: use an `instead of` trigger or a statement-level trigger
+    error: `before` trigger `when` condition cannot reference generated column `new.b`
+       ╭▸ 
+    28 │   when (new.b > 0)
+       │             ━
+       │
+       ╰ help: generated columns are computed after `before` triggers run
     error: partitioned table `p` cannot have row-level triggers with transition tables
        ╭▸ 
     32 │   on p
