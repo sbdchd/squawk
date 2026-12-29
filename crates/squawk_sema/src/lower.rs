@@ -39912,6 +39912,21 @@ impl Lowerer {
                         self.lower_literal_comparison(target, lhs);
                     }
                 }
+                if let Some(ast::Expr::CallExpr(call)) = rhs.as_ref().map(ast::Expr::unparen)
+                    && let Some(quantifier) = call_quantifier(&call)
+                {
+                    let bool = self.builtin_ty(BuiltinTy::Bool);
+                    if let Some(found) = ty
+                        && Some(found) != bool
+                    {
+                        let error = SemaError::QuantifiedOperatorNotBool {
+                            quantifier,
+                            found: self.index.ty_name(found),
+                        };
+                        self.push_error(bin.syntax(), error);
+                    }
+                    return bool;
+                }
                 return ty;
             }
             ast::Expr::CaseExpr(case) => {
@@ -47545,6 +47560,18 @@ fn is_null_literal(expr: &ast::Expr) -> bool {
         expr.unparen(),
         ast::Expr::Literal(literal) if matches!(literal.kind(), Some(ast::LitKind::Null(_)))
     )
+}
+
+fn call_quantifier(call: &ast::CallExpr) -> Option<Quantifier> {
+    if call.any_fn().is_some() {
+        Some(Quantifier::Any)
+    } else if call.some_fn().is_some() {
+        Some(Quantifier::Some)
+    } else if call.all_fn().is_some() {
+        Some(Quantifier::All)
+    } else {
+        None
+    }
 }
 
 fn row_operator_name(op: &ast::BinOp) -> Option<Cow<'_, str>> {

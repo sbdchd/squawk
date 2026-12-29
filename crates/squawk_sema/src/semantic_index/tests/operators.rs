@@ -1030,3 +1030,45 @@ select |/ '4';
       ╰╴           ━━━
     ");
 }
+
+#[test]
+fn quantified_operator_not_bool() {
+    assert_snapshot!(check("
+select 1 + any(array[1]);
+select 1 - all(array[1]);
+select 'a' || any(array['b']);
+select 1 + any(select 1);
+select (1 + any(array[1])) and true;
+
+create function f(int, int) returns int language sql as 'select 1';
+create operator === (function = f, leftarg = int, rightarg = int);
+select 1 === all('{1}');
+
+select 1 = any(array[1]);
+"), @"
+    error: operator used with `any` must return `bool`, found `int4`
+      ╭▸ 
+    2 │ select 1 + any(array[1]);
+      ╰╴       ━━━━━━━━━━━━━━━━━
+    error: operator used with `all` must return `bool`, found `int4`
+      ╭▸ 
+    3 │ select 1 - all(array[1]);
+      ╰╴       ━━━━━━━━━━━━━━━━━
+    error: operator used with `any` must return `bool`, found `text`
+      ╭▸ 
+    4 │ select 'a' || any(array['b']);
+      ╰╴       ━━━━━━━━━━━━━━━━━━━━━━
+    error: operator used with `any` must return `bool`, found `int4`
+      ╭▸ 
+    5 │ select 1 + any(select 1);
+      ╰╴       ━━━━━━━━━━━━━━━━━
+    error: operator used with `any` must return `bool`, found `int4`
+      ╭▸ 
+    6 │ select (1 + any(array[1])) and true;
+      ╰╴        ━━━━━━━━━━━━━━━━━
+    error: operator used with `all` must return `bool`, found `int4`
+       ╭▸ 
+    10 │ select 1 === all('{1}');
+       ╰╴       ━━━━━━━━━━━━━━━━
+    ");
+}

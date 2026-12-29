@@ -1649,6 +1649,10 @@ pub(crate) enum SemaError {
         found: usize,
     },
     MultipleDefaultNamespaces,
+    QuantifiedOperatorNotBool {
+        quantifier: Quantifier,
+        found: TyName,
+    },
     ImplicitCollationConflict {
         first: Name,
         second: Name,
@@ -3882,7 +3886,8 @@ impl SemaError {
             SemaError::TablesampleArgCount { .. } => DiagnosticKind::ArgumentCountMismatch,
             SemaError::MultipleDefaultNamespaces => DiagnosticKind::InvalidArgument,
             SemaError::ExplicitCollationConflict { .. }
-            | SemaError::ImplicitCollationConflict { .. } => DiagnosticKind::TypeMismatch,
+            | SemaError::ImplicitCollationConflict { .. }
+            | SemaError::QuantifiedOperatorNotBool { .. } => DiagnosticKind::TypeMismatch,
             SemaError::InvalidEscapeString => DiagnosticKind::InvalidArgument,
             SemaError::ZeroLengthRowComparison => DiagnosticKind::FeatureNotSupported,
             SemaError::AccessMethodUnsupported { .. } => DiagnosticKind::FeatureNotSupported,
@@ -8174,6 +8179,11 @@ impl fmt::Display for ErrorMessage<'_> {
             SemaError::MultipleDefaultNamespaces => {
                 f.write_str("only one default namespace is allowed")
             }
+            SemaError::QuantifiedOperatorNotBool { quantifier, found } => write!(
+                f,
+                "operator used with `{quantifier}` must return `bool`, found `{}`",
+                self.ty(found)
+            ),
             SemaError::ImplicitCollationConflict { first, second } => write!(
                 f,
                 "collation mismatch between implicit collations `{}` and `{}`",
