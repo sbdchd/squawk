@@ -93,3 +93,30 @@ commit;
       ╰ help: `fetch` a row from the cursor first
     ");
 }
+
+#[test]
+fn locking_cursor_options() {
+    assert_snapshot!(check("
+create table t (a int);
+
+declare c1 cursor with hold for select * from t for update;
+declare c2 scroll cursor for select * from t for update;
+declare c3 insensitive cursor for select a from t for update;
+
+declare c4 cursor for select * from t for update;
+declare c5 scroll cursor with hold for select * from t;
+"), @"
+    error: `with hold` cursors cannot use locking clauses
+      ╭▸ 
+    4 │ declare c1 cursor with hold for select * from t for update;
+      ╰╴                                                ━━━━━━━━━━
+    error: `scroll` cursors cannot use locking clauses
+      ╭▸ 
+    5 │ declare c2 scroll cursor for select * from t for update;
+      ╰╴                                             ━━━━━━━━━━
+    error: `insensitive` cursors cannot use locking clauses
+      ╭▸ 
+    6 │ declare c3 insensitive cursor for select a from t for update;
+      ╰╴                                                  ━━━━━━━━━━
+    ");
+}

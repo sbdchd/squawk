@@ -91,19 +91,19 @@ use crate::{
         AssignmentCast, AssignmentKind, CandidateReason, CascadeEdit, CollationName,
         ColumnClauseKind, ColumnDefListReason, ColumnDependent, ColumnDependentKind,
         ColumnListKind, ColumnTypeName, Comparison, CompoundOp, ConflictAction, ConflictRuleEvent,
-        ConflictTargetKey, CycleColumn, DefaultChange, DirectArgs, DocumentTest, DomainConstraint,
-        DomainConstraintProblem, DropRelation, ErrorArg, ErrorArgs, ErrorCandidate,
-        ErrorCandidates, ErrorParam, ErrorReturnType, ForeignKeyPair, FunctionEstimate,
-        GeneratedKind, IncludedColumnProperty, IndexFeature, IndexOwner, InfiniteBound,
-        JsonBehaviorClause, JsonBehaviorFunction, LenError, LenUnit, LockLocation, LockStrength,
-        LockedSource, LockingConflict, LookupKind, MAX_STATISTICS_COLUMNS, MaterializedViewAction,
-        MismatchSource, MissingOpField, MissingOpType, ModifiedType, NumericOverflow, ObjectKind,
-        OpCallee, OpClause, OpNeed, OpReplacement, OperandName, OrdinalityColumnDefListFix,
-        OutsideSearchPath, PartitionedPublicationOption, PolicyClause, PolicyCommand,
-        PublishedAction, Quantifier, ReadOnlyVolatility, RecursiveCteProblem, RelationEvent,
-        RoleOptionName, RoutineAttribute, RowParens, SemaError, SequenceBound, SequenceIntType,
-        SetReturningConstruct, SharedObjectType, Similar, SimilarColumn, SimilarType,
-        SpecialRoleContext, SystemColumnUsage, TransactionBlockStatement,
+        ConflictTargetKey, CursorOptionName, CycleColumn, DefaultChange, DirectArgs, DocumentTest,
+        DomainConstraint, DomainConstraintProblem, DropRelation, ErrorArg, ErrorArgs,
+        ErrorCandidate, ErrorCandidates, ErrorParam, ErrorReturnType, ForeignKeyPair,
+        FunctionEstimate, GeneratedKind, IncludedColumnProperty, IndexFeature, IndexOwner,
+        InfiniteBound, JsonBehaviorClause, JsonBehaviorFunction, LenError, LenUnit, LockLocation,
+        LockStrength, LockedSource, LockingConflict, LookupKind, MAX_STATISTICS_COLUMNS,
+        MaterializedViewAction, MismatchSource, MissingOpField, MissingOpType, ModifiedType,
+        NumericOverflow, ObjectKind, OpCallee, OpClause, OpNeed, OpReplacement, OperandName,
+        OrdinalityColumnDefListFix, OutsideSearchPath, PartitionedPublicationOption, PolicyClause,
+        PolicyCommand, PublishedAction, Quantifier, ReadOnlyVolatility, RecursiveCteProblem,
+        RelationEvent, RoleOptionName, RoutineAttribute, RowParens, SemaError, SequenceBound,
+        SequenceIntType, SetReturningConstruct, SharedObjectType, Similar, SimilarColumn,
+        SimilarType, SpecialRoleContext, SystemColumnUsage, TransactionBlockStatement,
         TransactionModeAfterQuery, TransactionParameter, TransactionStatement, TransitionRelation,
         TriggerDefinitionProblem, TriggerFunctionKind, TruncateCascade, TsvectorTriggerColumn,
         TyName, TypeDependentFailure, TypeDependentName, TypeModifierPart, TypeUserName,
@@ -6612,6 +6612,31 @@ impl Lowerer {
     }
 
     fn lower_declare(&mut self, declare: &ast::Declare) {
+        if let Some(query) = declare.query()
+            && let Some(locking) = top_level_locking_clause(&query)
+        {
+            if let Some(ast::CursorHold::WithHold(_)) = declare.cursor_hold() {
+                self.push_error(
+                    locking.syntax(),
+                    SemaError::LockingCursorOption {
+                        option: CursorOptionName::WithHold,
+                    },
+                );
+            }
+            for option in declare.options() {
+                let name = match option {
+                    ast::CursorOption::Scroll(_) => CursorOptionName::Scroll,
+                    ast::CursorOption::Insensitive(_) => CursorOptionName::Insensitive,
+                    ast::CursorOption::Asensitive(_)
+                    | ast::CursorOption::CursorBinary(_)
+                    | ast::CursorOption::NoScroll(_) => continue,
+                };
+                self.push_error(
+                    locking.syntax(),
+                    SemaError::LockingCursorOption { option: name },
+                );
+            }
+        }
         if let Some(query) = declare.query() {
             self.lower_query(query);
         }
@@ -44802,6 +44827,32 @@ fn is_special_role_ref(role_ref: &ast::RoleRef) -> bool {
         ) => true,
         Some(ast::RoleRefValue::RoleNameRef(_)) | None => false,
     }
+}
+
+fn top_level_locking_clause(query: &ast::SelectVariant) -> Option<ast::LockingClause> {
+    let tail_clauses = match query {
+        ast::SelectVariant::Select(it) => it.tail_clauses(),
+        ast::SelectVariant::SelectInto(it) => it.tail_clauses(),
+        ast::SelectVariant::CompoundSelect(it) => it.tail_clauses(),
+        ast::SelectVariant::ParenSelect(it) => {
+            if let Some(locking) = it
+                .select()
+                .and_then(|inner| top_level_locking_clause(&inner))
+            {
+                return Some(locking);
+            }
+            it.tail_clauses()
+        }
+        ast::SelectVariant::Table(it) => it.tail_clauses(),
+        ast::SelectVariant::Values(it) => it.tail_clauses(),
+    };
+    tail_clauses.into_iter().find_map(|clause| match clause {
+        ast::SelectTailClause::LockingClause(locking) => Some(locking),
+        ast::SelectTailClause::FetchClause(_)
+        | ast::SelectTailClause::LimitClause(_)
+        | ast::SelectTailClause::OffsetClause(_)
+        | ast::SelectTailClause::OrderByClause(_) => None,
+    })
 }
 
 fn is_stored_generated(column: &ast::Column) -> bool {

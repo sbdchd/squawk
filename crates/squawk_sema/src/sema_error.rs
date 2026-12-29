@@ -1670,6 +1670,9 @@ pub(crate) enum SemaError {
     SpecialRoleSpecifier {
         context: SpecialRoleContext,
     },
+    LockingCursorOption {
+        option: CursorOptionName,
+    },
     UnknownOption {
         name: Name,
     },
@@ -3624,6 +3627,7 @@ impl SemaError {
             SemaError::RoleGrantColumns => DiagnosticKind::InvalidArgument,
             SemaError::InvalidConnectionLimit { .. } => DiagnosticKind::ValueOutOfRange,
             SemaError::SpecialRoleSpecifier { .. } => DiagnosticKind::InvalidArgument,
+            SemaError::LockingCursorOption { .. } => DiagnosticKind::FeatureNotSupported,
             SemaError::UnknownOption { .. } => DiagnosticKind::InvalidArgument,
             SemaError::ConflictingNullability { .. } => DiagnosticKind::ConflictingNullability,
         }
@@ -7804,6 +7808,9 @@ impl fmt::Display for ErrorMessage<'_> {
             SemaError::SpecialRoleSpecifier { context } => {
                 write!(f, "cannot use a special role specifier in {context}")
             }
+            SemaError::LockingCursorOption { option } => {
+                write!(f, "`{option}` cursors cannot use locking clauses")
+            }
             SemaError::UnknownOption { name } => write!(f, "unknown option `{}`", n(name)),
             SemaError::ConflictingNullability { column, table } => write!(
                 f,
@@ -8371,6 +8378,23 @@ impl fmt::Display for SpecialRoleContext {
         f.write_str(match self {
             SpecialRoleContext::Rename => "`rename`",
             SpecialRoleContext::DropRole => "`drop role`",
+        })
+    }
+}
+
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub(crate) enum CursorOptionName {
+    WithHold,
+    Scroll,
+    Insensitive,
+}
+
+impl fmt::Display for CursorOptionName {
+    fn fmt(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {
+        f.write_str(match self {
+            CursorOptionName::WithHold => "with hold",
+            CursorOptionName::Scroll => "scroll",
+            CursorOptionName::Insensitive => "insensitive",
         })
     }
 }
