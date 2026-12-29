@@ -2321,6 +2321,9 @@ pub(crate) enum SemaError {
         name: Name,
     },
     DivisionByZero,
+    PowerDomain {
+        problem: PowerDomainProblem,
+    },
     ConstantFunctionArgument {
         function: Name,
         problem: ConstantArgumentProblem,
@@ -4691,9 +4694,9 @@ impl SemaError {
             SemaError::ForeignTableConstraint { .. } => DiagnosticKind::FeatureNotSupported,
             SemaError::AggregateDefinition { .. } => DiagnosticKind::InvalidFunctionDefinition,
             SemaError::OperatorMissingFunction { .. } => DiagnosticKind::InvalidFunctionDefinition,
-            SemaError::DivisionByZero | SemaError::ConstantFunctionArgument { .. } => {
-                DiagnosticKind::InvalidArgument
-            }
+            SemaError::DivisionByZero
+            | SemaError::PowerDomain { .. }
+            | SemaError::ConstantFunctionArgument { .. } => DiagnosticKind::InvalidArgument,
             SemaError::FloatArithmeticOverflow
             | SemaError::FloatArithmeticUnderflow
             | SemaError::IntegerArithmeticOutOfRange { .. } => DiagnosticKind::ValueOutOfRange,
@@ -10178,6 +10181,7 @@ impl fmt::Display for ErrorMessage<'_> {
                 write!(f, "operator `{}` is missing `function`", n(name))
             }
             SemaError::DivisionByZero => f.write_str("division by zero"),
+            SemaError::PowerDomain { problem } => write!(f, "invalid power expression: {problem}"),
             SemaError::ConstantFunctionArgument { function, problem } => write!(f, "invalid arguments to `{}`: {problem}", n(function)),
             SemaError::FloatArithmeticOverflow => f.write_str("floating-point overflow"),
             SemaError::FloatArithmeticUnderflow => f.write_str("floating-point underflow"),
@@ -10472,6 +10476,21 @@ impl fmt::Display for AggregateDefinitionProblem {
             }
             AggregateDefinitionProblem::MstypeWithoutMsfunc => {
                 "`mstype` is specified without `msfunc`"
+            }
+        })
+    }
+}
+
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub(crate) enum PowerDomainProblem {
+    FractionalExponent,
+}
+
+impl fmt::Display for PowerDomainProblem {
+    fn fmt(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {
+        f.write_str(match self {
+            PowerDomainProblem::FractionalExponent => {
+                "a fractional exponent requires a nonnegative base"
             }
         })
     }

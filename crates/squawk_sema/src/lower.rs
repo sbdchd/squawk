@@ -107,14 +107,15 @@ use crate::{
         MissingOpType, ModifiedType, MutableCallee, MutableVolatility, NullSource, NumericOverflow,
         ObjectKind, OnlyParentChange, OpCallee, OpClause, OpNeed, OpReplacement, OperandName,
         OperatorOptionProblem, OrdinalityColumnDefListFix, OutsideSearchPath,
-        PartitionedPublicationOption, PolicyClause, PolicyCommand, PublicationFilterProblem,
-        PublicationTableClause, PublishedAction, Quantifier, RangeBoundClause, ReadOnlyVolatility,
-        RecursiveCteProblem, RelationEvent, RoleOptionName, RoutineAttribute, RowParens,
-        SelectRuleShape, SemaError, SequenceBound, SetReturningConstruct, SharedObjectType,
-        Similar, SimilarColumn, SimilarType, SpecialRoleContext, SystemColumnUsage,
-        TablePersistence, ToastedStorage, TransactionBlockStatement, TransactionModeAfterQuery,
-        TransactionParameter, TransactionStatement, TransitionRelation, TriggerDefinitionProblem,
-        TriggerFunctionKind, TriggerRelationReason, TruncateCascade, TsvectorTriggerColumn, TyName,
+        PartitionedPublicationOption, PolicyClause, PolicyCommand, PowerDomainProblem,
+        PublicationFilterProblem, PublicationTableClause, PublishedAction, Quantifier,
+        RangeBoundClause, ReadOnlyVolatility, RecursiveCteProblem, RelationEvent, RoleOptionName,
+        RoutineAttribute, RowParens, SelectRuleShape, SemaError, SequenceBound,
+        SetReturningConstruct, SharedObjectType, Similar, SimilarColumn, SimilarType,
+        SpecialRoleContext, SystemColumnUsage, TablePersistence, ToastedStorage,
+        TransactionBlockStatement, TransactionModeAfterQuery, TransactionParameter,
+        TransactionStatement, TransitionRelation, TriggerDefinitionProblem, TriggerFunctionKind,
+        TriggerRelationReason, TruncateCascade, TsvectorTriggerColumn, TyName,
         TypeDependentFailure, TypeDependentName, TypeModifierPart, TypeUserName, TypedTableChange,
         UnchangeableRelation, UniqueKind, UnsuitableIndexReason, UnsupportedRuleKind,
         UserMappingState, ViewColumnRename, ViewKind, ViewNotUpdatable, WindowClause,
@@ -37431,6 +37432,22 @@ impl Lowerer {
         Some(value)
     }
 
+    fn check_constant_power(&mut self, node: &SyntaxNode, base: &ast::Expr, exponent: &ast::Expr) {
+        if let Some(base) = self.constant_float_operand(base)
+            && let Some(exponent) = self.constant_float_operand(exponent)
+            && base < 0.0
+            && exponent.is_finite()
+            && exponent.fract() != 0.0
+        {
+            self.push_error(
+                node,
+                SemaError::PowerDomain {
+                    problem: PowerDomainProblem::FractionalExponent,
+                },
+            );
+        }
+    }
+
     fn check_constant_binary(&mut self, bin: &ast::BinExpr, function: FunctionId) {
         if self.evaluation == Evaluation::Conditional {
             return;
@@ -46226,7 +46243,7 @@ impl Lowerer {
         }
         if !matches!(
             self.builtin_function_name(function),
-            Some("div" | "mod" | "gcd")
+            Some("div" | "mod" | "gcd" | "power" | "pow")
         ) {
             return;
         }
@@ -46249,6 +46266,10 @@ impl Lowerer {
         else {
             return;
         };
+        if matches!(self.builtin_function_name(function), Some("power" | "pow")) {
+            self.check_constant_power(call.syntax(), &lhs, &rhs);
+            return;
+        }
         if self.builtin_function_name(function) == Some("gcd") {
             if let Some(ret) = self.index.functions[function].ret
                 && let Some(left) = self.constant_integer_operand(&lhs)
