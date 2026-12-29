@@ -46150,6 +46150,21 @@ impl Lowerer {
         if self.evaluation == Evaluation::Conditional {
             return;
         }
+        if self.builtin_function_name(function) == Some("abs") {
+            if let Some(ret) = self.index.functions[function].ret
+                && let Some(expr) = call.arg_list().and_then(|args| single_arg(&args))
+                && let Some(value) = self.constant_integer_operand(&expr)
+            {
+                let ty = match self.ty_builtin_name(ret) {
+                    Some("int2") if value == i64::from(i16::MIN) => IntType::Int2,
+                    Some("int4") if value == i64::from(i32::MIN) => IntType::Int4,
+                    Some("int8") if value == i64::MIN => IntType::Int8,
+                    Some(_) | None => return,
+                };
+                self.push_error(expr.syntax(), SemaError::IntegerArithmeticOutOfRange { ty });
+            }
+            return;
+        }
         if !matches!(self.builtin_function_name(function), Some("div" | "mod")) {
             return;
         }

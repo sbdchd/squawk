@@ -3,6 +3,32 @@ use insta::assert_snapshot;
 use super::check;
 
 #[test]
+fn integer_abs_overflow() {
+    assert_snapshot!(check("
+select abs(-2147483648);
+select abs((-32768)::int2);
+select abs(-9223372036854775808);
+
+select abs(-2147483647);
+select abs((-2147483648)::numeric);
+select abs(null::int);
+"), @"
+    error: `int4` arithmetic result is out of range
+      ╭▸ 
+    2 │ select abs(-2147483648);
+      ╰╴           ━━━━━━━━━━━
+    error: `int2` arithmetic result is out of range
+      ╭▸ 
+    3 │ select abs((-32768)::int2);
+      ╰╴           ━━━━━━━━━━━━━━
+    error: `int8` arithmetic result is out of range
+      ╭▸ 
+    4 │ select abs(-9223372036854775808);
+      ╰╴           ━━━━━━━━━━━━━━━━━━━━
+    ");
+}
+
+#[test]
 fn integer_multiplication_overflow() {
     assert_snapshot!(check("
 select -2147483648 * -1;
