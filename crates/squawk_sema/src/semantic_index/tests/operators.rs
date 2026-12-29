@@ -846,3 +846,37 @@ create operator #### (leftarg = int, rightarg = int, function = int4pl);
       ╰╴                ━━━
     ");
 }
+
+#[test]
+fn between_operators() {
+    assert_snapshot!(check("
+select 1 between 'a'::text and 'b';
+select null::point between null::point and null::point;
+select null::json between null::json and null::json;
+
+select 1 between 0 and 2;
+select 1 between 0.5 and 2::int8;
+select 'b' between 'a' and 'c';
+select now() between now() and now();
+select 1 between symmetric 2 and 0;
+"), @"
+    error: cannot find operator `int4 >= text`
+      ╭▸ 
+    2 │ select 1 between 'a'::text and 'b';
+      │          ━━━━━━━
+      │
+      ╰ help: consider adding explicit type casts
+    error: cannot find operator `point >= point`
+      ╭▸ 
+    3 │ select null::point between null::point and null::point;
+      │                    ━━━━━━━
+      │
+      ╰ help: consider adding explicit type casts
+    error: cannot find operator `json >= json`
+      ╭▸ 
+    4 │ select null::json between null::json and null::json;
+      │                   ━━━━━━━
+      │
+      ╰ help: consider adding explicit type casts
+    ");
+}

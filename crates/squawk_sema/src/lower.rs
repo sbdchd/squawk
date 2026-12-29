@@ -34807,6 +34807,37 @@ impl Lowerer {
         self.push_error(node, error);
     }
 
+    fn check_between_operators(
+        &mut self,
+        between: &ast::BetweenExpr,
+        target: ArgType,
+        start: ArgType,
+        end: ArgType,
+        range: TextRange,
+    ) {
+        if [target, start, end]
+            .iter()
+            .any(|ty| matches!(ty, ArgType::Untyped))
+        {
+            return;
+        }
+        let symmetric = matches!(
+            between.between_symmetry(),
+            Some(ast::BetweenSymmetry::Symmetric(_))
+        );
+        let mut checks: SmallVec<[(&str, ArgType); 4]> = smallvec![(">=", start), ("<=", end)];
+        if symmetric {
+            checks.extend([(">=", end), ("<=", start)]);
+        }
+        for (op, bound) in checks {
+            let name = self.intern(op);
+            if let Err(error) = self.resolve_operator(name, Some(target), Some(bound)) {
+                self.push_error_at(InIrFile::new(self.file_id, range), error);
+                return;
+            }
+        }
+    }
+
     fn lower_common_expr(&mut self, common: &mut CommonType, expr: &ast::Expr) {
         let ty = self.lower_expr(expr);
         common.push(&self.types(), expr_arg_type(Some(expr), ty), None);
@@ -39415,11 +39446,24 @@ impl Lowerer {
             }
             ast::Expr::BetweenExpr(between) => {
                 let mut common = CommonType::empty();
-                for expr in [between.target(), between.start(), between.end()]
-                    .into_iter()
-                    .flatten()
+                let mut operands: [Option<ArgType>; 3] = [None; 3];
+                for (slot, expr) in
+                    operands
+                        .iter_mut()
+                        .zip([between.target(), between.start(), between.end()])
                 {
-                    self.lower_common_expr(&mut common, &expr);
+                    let Some(expr) = expr else {
+                        continue;
+                    };
+                    let ty = expr_arg_type(Some(&expr), self.lower_expr(&expr));
+                    common.push(&self.types(), ty, None);
+                    *slot = Some(ty);
+                }
+                if !matches!(between.target(), Some(ast::Expr::TupleExpr(_)))
+                    && let [Some(target), Some(start), Some(end)] = operands
+                    && let Some(token) = between.between_token()
+                {
+                    self.check_between_operators(between, target, start, end, token.text_range());
                 }
                 if let ArgType::Known(ty) = common.finish(&self.types()) {
                     for expr in [between.target(), between.start(), between.end()]
