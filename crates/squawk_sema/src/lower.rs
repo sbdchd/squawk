@@ -45244,6 +45244,14 @@ impl Lowerer {
                     candidates: TypeCandidates::TypeName,
                 },
             );
+            if let Some(literal) = call
+                .arg_list()
+                .and_then(|list| list.args().next())
+                .and_then(|arg| arg.expr())
+                .and_then(|expr| unknown_literal(&expr))
+            {
+                self.check_unknown_literal(ty, TypeModifier::Unspecified, &literal);
+            }
             return Some(Callee {
                 name,
                 reference,

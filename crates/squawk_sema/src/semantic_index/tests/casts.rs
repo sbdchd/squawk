@@ -3,6 +3,41 @@ use insta::assert_snapshot;
 use super::check;
 
 #[test]
+fn function_style_cast_literals() {
+    assert_snapshot!(check(r#"
+select int4('x');
+select pg_catalog.int4('x');
+select float8('x');
+select bool('maybe');
+select uuid('\xz');
+select int4('1');
+"#), @r"
+    error: invalid input value `x` for type `int4`
+      ╭▸ 
+    2 │ select int4('x');
+      ╰╴            ━━━
+    error: invalid input value `x` for type `int4`
+      ╭▸ 
+    3 │ select pg_catalog.int4('x');
+      ╰╴                       ━━━
+    error: invalid input value `x` for type `float8`
+      ╭▸ 
+    4 │ select float8('x');
+      ╰╴              ━━━
+    error: invalid input value `maybe` for type `bool`
+      ╭▸ 
+    5 │ select bool('maybe');
+      │             ━━━━━━━
+      │
+      ╰ note: expected one of `true`, `false`, `yes`, `no`, `on`, `off`, `1`, or `0`
+    error: invalid input value `\xz` for type `uuid`
+      ╭▸ 
+    6 │ select uuid('\xz');
+      ╰╴            ━━━━━
+    ");
+}
+
+#[test]
 fn treat_set_returning_contexts() {
     assert_snapshot!(check("
 select 1 where treat(array[1] as unnest) > 0;
