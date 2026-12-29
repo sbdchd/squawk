@@ -46174,7 +46174,7 @@ impl Lowerer {
     fn check_constant_unary_math(&mut self, function: FunctionId, call: &ast::CallExpr) -> bool {
         if !matches!(
             self.builtin_function_name(function),
-            Some("sqrt" | "ln" | "log")
+            Some("sqrt" | "ln" | "log" | "log10")
         ) {
             return false;
         }
@@ -46183,10 +46183,10 @@ impl Lowerer {
         {
             let problem = match self.builtin_function_name(function) {
                 Some("sqrt") if value < 0.0 => Some(ConstantArgumentProblem::NegativeSquareRoot),
-                Some("ln" | "log") if value == 0.0 => {
+                Some("ln" | "log" | "log10") if value == 0.0 => {
                     Some(ConstantArgumentProblem::LogarithmOfZero)
                 }
-                Some("ln" | "log") if value < 0.0 => {
+                Some("ln" | "log" | "log10") if value < 0.0 => {
                     Some(ConstantArgumentProblem::LogarithmOfNegative)
                 }
                 Some(_) | None => None,
