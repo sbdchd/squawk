@@ -880,3 +880,84 @@ select 1 between symmetric 2 and 0;
       ╰ help: consider adding explicit type casts
     ");
 }
+
+#[test]
+fn row_comparison_column_operators() {
+    assert_snapshot!(check("
+create table t (a int, b text);
+create table s (x int, y text);
+
+select (1, 'a'::text) = (1, 2);
+select row(1, true) = row(1, 2);
+select (1, true) < (1, 2);
+select (1, 2) = (1, 'x');
+select (1, 2) is distinct from (now(), 1);
+select (1, 2) in ((1, now()));
+select a from t where (a, b) = row(1, 2::int);
+select a from t where (a, b) = (select y, x from s limit 1);
+select a from t where (a, b) = any (select y, x from s);
+select a from t where (a, b) < all (select y, x from s);
+
+select (1, 'a'::text) = (1, 'b');
+select a from t where (a, b) = (select x, y from s limit 1);
+"), @"
+    error: cannot find operator `text = int4`
+      ╭▸ 
+    5 │ select (1, 'a'::text) = (1, 2);
+      │        ━━━━━━━━━━━━━━━━━━━━━━━
+      │
+      ╰ help: consider adding explicit type casts
+    error: cannot find operator `bool = int4`
+      ╭▸ 
+    6 │ select row(1, true) = row(1, 2);
+      │        ━━━━━━━━━━━━━━━━━━━━━━━━
+      │
+      ╰ help: consider adding explicit type casts
+    error: cannot find operator `bool < int4`
+      ╭▸ 
+    7 │ select (1, true) < (1, 2);
+      │        ━━━━━━━━━━━━━━━━━━
+      │
+      ╰ help: consider adding explicit type casts
+    error: invalid input value `x` for type `int4`
+      ╭▸ 
+    8 │ select (1, 2) = (1, 'x');
+      ╰╴                    ━━━
+    error: cannot find operator `int4 = timestamptz`
+      ╭▸ 
+    9 │ select (1, 2) is distinct from (now(), 1);
+      │        ━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━
+      │
+      ╰ help: consider adding explicit type casts
+    error: cannot find operator `int4 = timestamptz`
+       ╭▸ 
+    10 │ select (1, 2) in ((1, now()));
+       │                   ━━━━━━━━━━
+       │
+       ╰ help: consider adding explicit type casts
+    error: cannot find operator `text = int4`
+       ╭▸ 
+    11 │ select a from t where (a, b) = row(1, 2::int);
+       │                       ━━━━━━━━━━━━━━━━━━━━━━━
+       │
+       ╰ help: consider adding explicit type casts
+    error: cannot find operator `int4 = text`
+       ╭▸ 
+    12 │ select a from t where (a, b) = (select y, x from s limit 1);
+       │                                ━━━━━━━━━━━━━━━━━━━━━━━━━━━━
+       │
+       ╰ help: consider adding explicit type casts
+    error: cannot find operator `int4 = text`
+       ╭▸ 
+    13 │ select a from t where (a, b) = any (select y, x from s);
+       │                                ━━━━━━━━━━━━━━━━━━━━━━━━
+       │
+       ╰ help: consider adding explicit type casts
+    error: cannot find operator `int4 < text`
+       ╭▸ 
+    14 │ select a from t where (a, b) < all (select y, x from s);
+       │                                ━━━━━━━━━━━━━━━━━━━━━━━━
+       │
+       ╰ help: consider adding explicit type casts
+    ");
+}

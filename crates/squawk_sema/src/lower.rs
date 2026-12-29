@@ -34048,11 +34048,16 @@ impl Lowerer {
         {
             return self.lower_in_list(tuple, left);
         }
+        let row = match (lhs.map(ast::Expr::unparen), op.and_then(row_operator_name)) {
+            (Some(ast::Expr::TupleExpr(tuple)), Some(name)) => Some((tuple, self.intern(&name))),
+            _ => None,
+        };
         if let ast::Expr::CallExpr(call) = rhs
             && let Some(operand) = self.lower_quantified_operand(
                 call,
                 lhs.and_then(|lhs| lhs.row_width()).unwrap_or(1),
                 left,
+                row.as_ref(),
             )
         {
             return operand;
@@ -34062,10 +34067,11 @@ impl Lowerer {
             && let Some(width) = subquery_width(op, lhs)
         {
             let query = self.lower_compared_subquery(query, width);
-            if let Some(ast::BinOp::In(_) | ast::BinOp::NotIn(_)) = op
-                && let Some(ast::Expr::TupleExpr(lhs)) = lhs.map(ast::Expr::unparen)
+            if let Some(ast::Expr::TupleExpr(lhs)) = lhs.map(ast::Expr::unparen)
+                && let Some(name) = op.and_then(row_operator_name)
             {
-                self.check_row_subquery_operators(&lhs, query, rhs.syntax());
+                let name = self.intern(&name);
+                self.check_row_subquery_operators(&lhs, query, name, rhs.syntax());
             }
             let ty = self.single_column_type(query).filter(|_| width == 1);
             return expr_arg_type(Some(rhs), ty);
@@ -34276,10 +34282,24 @@ impl Lowerer {
         lhs: &ast::TupleExpr,
         rhs: &ast::TupleExpr,
     ) {
-        let Some(symbol) = op.operator_symbol() else {
-            return;
+        let symbol = match op {
+            ast::BinOp::IsDistinctFrom(_) | ast::BinOp::IsNotDistinctFrom(_) => Cow::Borrowed("="),
+            _ => match op.operator_symbol() {
+                Some(symbol) => symbol,
+                None => return,
+            },
         };
         let name = self.intern(&symbol);
+        self.check_row_operators(bin.syntax(), name, lhs, rhs);
+    }
+
+    fn check_row_operators(
+        &mut self,
+        node: &SyntaxNode,
+        name: Name,
+        lhs: &ast::TupleExpr,
+        rhs: &ast::TupleExpr,
+    ) {
         let (Some(RecordColumns::Known(left)), Some(RecordColumns::Known(right))) = (
             self.record_columns.get(&self.ptr(lhs.syntax())).copied(),
             self.record_columns.get(&self.ptr(rhs.syntax())).copied(),
@@ -34289,18 +34309,51 @@ impl Lowerer {
         if !left.complete || !right.complete || left.range.len() != right.range.len() {
             return;
         }
+        let width = left.range.len();
+        let literal_exprs = |tuple: &ast::TupleExpr| -> SmallVec<[Option<ast::Expr>; 4]> {
+            if tuple.exprs().count() != width {
+                return smallvec![None; width];
+            }
+            tuple
+                .exprs()
+                .map(|expr| is_unknown_expr(&expr).then_some(expr))
+                .collect()
+        };
+        let left_literals = literal_exprs(lhs);
+        let right_literals = literal_exprs(rhs);
         let bool = self.builtin_ty(BuiltinTy::Bool);
         let mut operators: SmallVec<[OperatorId; 4]> = SmallVec::new();
-        for (left, right) in left.range.iter().zip(right.range.iter()) {
-            let (Some(left), Some(right)) =
+        for (position, (left, right)) in left.range.iter().zip(right.range.iter()).enumerate() {
+            let (Some(left_ty), Some(right_ty)) =
                 (self.index.columns[left].ty, self.index.columns[right].ty)
             else {
                 return;
             };
-            let left = Some(ArgType::Known(left));
-            let right = Some(ArgType::Known(right));
-            let Resolution::Operator(operator) = self.find_operator(None, name, left, right) else {
-                return;
+            let left_literal = left_literals[position].as_ref();
+            let right_literal = right_literals[position].as_ref();
+            let left = Some(if left_literal.is_some() {
+                ArgType::UnknownLiteral
+            } else {
+                ArgType::Known(left_ty)
+            });
+            let right = Some(if right_literal.is_some() {
+                ArgType::UnknownLiteral
+            } else {
+                ArgType::Known(right_ty)
+            });
+            if let (Some(literal), None) = (right_literal, left_literal) {
+                self.check_unknown_literal_as(literal, left_ty);
+            }
+            if let (Some(literal), None) = (left_literal, right_literal) {
+                self.check_unknown_literal_as(literal, right_ty);
+            }
+            let operator = match self.resolve_operator(name, left, right) {
+                Ok(Resolution::Operator(operator)) => operator,
+                Ok(_) => return,
+                Err(error) => {
+                    self.push_error(node, error);
+                    return;
+                }
             };
             if let Some(found) = self.operator_result_type(operator, left, right)
                 && Some(found) != bool
@@ -34308,7 +34361,7 @@ impl Lowerer {
                 let error = SemaError::RowComparisonNotBool {
                     found: self.index.ty_name(found),
                 };
-                self.push_error(bin.syntax(), error);
+                self.push_error(node, error);
                 return;
             }
             operators.push(operator);
@@ -34322,10 +34375,7 @@ impl Lowerer {
                 common.intersect(self.btree_strategies(operator))
             });
         if common.is_empty() {
-            self.push_error(
-                bin.syntax(),
-                SemaError::RowComparisonInterpretation { name },
-            );
+            self.push_error(node, SemaError::RowComparisonInterpretation { name });
         }
     }
 
@@ -34848,6 +34898,7 @@ impl Lowerer {
         call: &ast::CallExpr,
         width: usize,
         left: ArgType,
+        row: Option<&(ast::TupleExpr, Name)>,
     ) -> Option<ArgType> {
         let (quantifier, expr, query) = if let Some(any_fn) = call.any_fn() {
             (Quantifier::Any, any_fn.expr(), any_fn.select_variant())
@@ -34864,6 +34915,9 @@ impl Lowerer {
         };
         if let Some(query) = query {
             let query = self.lower_compared_subquery(query, width);
+            if let Some((tuple, name)) = row {
+                self.check_row_subquery_operators(tuple, query, *name, call.syntax());
+            }
             return Some(
                 self.single_column_type(query)
                     .filter(|_| width == 1)
@@ -39577,6 +39631,17 @@ impl Lowerer {
                 {
                     self.check_condition(condition, lhs, lhs_ty);
                 }
+                if in_op.is_some()
+                    && let Some(ast::Expr::TupleExpr(lhs)) = lhs.as_ref().map(ast::Expr::unparen)
+                    && let Some(list) = bin.in_list()
+                {
+                    let name = self.intern("=");
+                    for expr in list.exprs() {
+                        if let ast::Expr::TupleExpr(rhs) = expr.unparen() {
+                            self.check_row_operators(expr.syntax(), name, &lhs, &rhs);
+                        }
+                    }
+                }
                 if let Some(op) = &op
                     && let Some(ast::Expr::TupleExpr(lhs)) = lhs.as_ref().map(ast::Expr::unparen)
                     && let Some(ast::Expr::TupleExpr(rhs)) = rhs.as_ref().map(ast::Expr::unparen)
@@ -41364,6 +41429,7 @@ impl Lowerer {
         &mut self,
         lhs: &ast::TupleExpr,
         query: QueryId,
+        name: Name,
         node: &SyntaxNode,
     ) {
         let Some(RecordColumns::Known(left)) =
@@ -41375,7 +41441,6 @@ impl Lowerer {
         if !left.complete || !right.complete || left.range.len() != right.range.len() {
             return;
         }
-        let name = self.intern("=");
         for (left, right) in left.range.iter().zip(right.range.iter()) {
             let (Some(left), Some(right)) =
                 (self.index.columns[left].ty, self.index.columns[right].ty)
@@ -47262,6 +47327,16 @@ fn is_null_literal(expr: &ast::Expr) -> bool {
         expr.unparen(),
         ast::Expr::Literal(literal) if matches!(literal.kind(), Some(ast::LitKind::Null(_)))
     )
+}
+
+fn row_operator_name(op: &ast::BinOp) -> Option<Cow<'_, str>> {
+    match op {
+        ast::BinOp::In(_)
+        | ast::BinOp::NotIn(_)
+        | ast::BinOp::IsDistinctFrom(_)
+        | ast::BinOp::IsNotDistinctFrom(_) => Some(Cow::Borrowed("=")),
+        _ => op.operator_symbol(),
+    }
 }
 
 fn constant_number(expr: &ast::Expr) -> Option<f64> {
