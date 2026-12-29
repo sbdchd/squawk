@@ -1746,6 +1746,7 @@ pub(crate) enum SemaError {
     SequenceType,
     SequenceNameOption,
     NullRangeBound,
+    HashDefaultPartition,
     PartitionMissingColumn {
         partition: Name,
         column: Name,
@@ -4077,6 +4078,7 @@ impl SemaError {
             SemaError::SequenceNameOption => DiagnosticKind::InvalidArgument,
             SemaError::NullRangeBound => DiagnosticKind::InvalidArgument,
             SemaError::NotPartitioned { .. } => DiagnosticKind::WrongRelationKind,
+            SemaError::HashDefaultPartition => DiagnosticKind::InvalidTableDefinition,
             SemaError::PartitionMissingColumn { .. } | SemaError::PartitionExtraColumn { .. } => {
                 DiagnosticKind::InvalidTableDefinition
             }
@@ -8663,6 +8665,9 @@ impl fmt::Display for ErrorMessage<'_> {
                 self.column_ty(found),
                 self.column_ty(expected)
             ),
+            SemaError::HashDefaultPartition => {
+                f.write_str("a hash-partitioned table cannot have a default partition")
+            }
             SemaError::NotPartitioned { table } => {
                 write!(f, "table `{}` is not partitioned", n(table))
             }

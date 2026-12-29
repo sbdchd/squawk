@@ -48614,7 +48614,13 @@ fn partition_bound_mismatch(
     partition_type: &ast::PartitionType,
 ) -> Option<SemaError> {
     let matches = match (scheme.strategy, partition_type) {
-        (_, ast::PartitionType::PartitionDefault(_))
+        (ast::PartitionStrategyKind::Hash, ast::PartitionType::PartitionDefault(_)) => {
+            return Some(SemaError::HashDefaultPartition);
+        }
+        (
+            ast::PartitionStrategyKind::List | ast::PartitionStrategyKind::Range,
+            ast::PartitionType::PartitionDefault(_),
+        )
         | (ast::PartitionStrategyKind::List, ast::PartitionType::PartitionForValuesIn(_))
         | (ast::PartitionStrategyKind::Hash, ast::PartitionType::PartitionForValuesWith(_)) => true,
         (

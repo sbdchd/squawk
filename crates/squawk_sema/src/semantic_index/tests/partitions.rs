@@ -3,6 +3,26 @@ use insta::assert_snapshot;
 use super::check;
 
 #[test]
+fn hash_default_partition() {
+    assert_snapshot!(check("
+create table p (a int) partition by hash (a);
+create table c (a int);
+create table pd
+  partition of p default;
+alter table p attach partition c default;
+"), @"
+    error: a hash-partitioned table cannot have a default partition
+      ╭▸ 
+    5 │   partition of p default;
+      ╰╴                 ━━━━━━━
+    error: a hash-partitioned table cannot have a default partition
+      ╭▸ 
+    6 │ alter table p attach partition c default;
+      ╰╴                                 ━━━━━━━
+    ");
+}
+
+#[test]
 fn alter_partition_key_column_type() {
     assert_snapshot!(check("
 create table p (
