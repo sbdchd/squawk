@@ -346,7 +346,8 @@ create type hll (
   input = hll_in,
   output = hll_out,
   typmod_in = hll_typmod_in,
-  typmod_out = hll_typmod_out
+  typmod_out = hll_typmod_out,
+  storage = external
 );
 
 create type hll_hashval (

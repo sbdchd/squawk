@@ -1757,6 +1757,15 @@ pub(crate) enum SemaError {
         column: Name,
         reason: IdentityConflict,
     },
+    UnsupportedColumnStorage {
+        column: Name,
+        ty: TyName,
+        storage: ToastedStorage,
+    },
+    UnsupportedColumnCompression {
+        column: Name,
+        ty: TyName,
+    },
     UnknownOption {
         name: Name,
     },
@@ -3746,6 +3755,8 @@ impl SemaError {
             SemaError::UnsuitableConstraintIndex { .. } => DiagnosticKind::WrongRelationKind,
             SemaError::UnsuitableReplicaIdentityIndex { .. } => DiagnosticKind::WrongRelationKind,
             SemaError::AddIdentityConflict { .. } => DiagnosticKind::InvalidTableDefinition,
+            SemaError::UnsupportedColumnStorage { .. }
+            | SemaError::UnsupportedColumnCompression { .. } => DiagnosticKind::FeatureNotSupported,
             SemaError::UnknownOption { .. } => DiagnosticKind::InvalidArgument,
             SemaError::ConflictingNullability { .. } => DiagnosticKind::ConflictingNullability,
         }
@@ -4302,6 +4313,9 @@ impl SemaError {
             SemaError::UnnamedXmlValue { .. } => Some("name the value with `as`"),
             SemaError::PartitionedDefaultTablespace => Some("remove the `tablespace` clause"),
             SemaError::TemporaryRelationSchema => Some("remove the schema qualifier"),
+            SemaError::UnsupportedColumnStorage { .. } => {
+                Some("only `plain` storage is supported for this type")
+            }
             SemaError::StatementTriggerWhenColumns => {
                 Some("use `for each row` to reference `old` or `new`")
             }
@@ -8069,6 +8083,22 @@ impl fmt::Display for ErrorMessage<'_> {
                 "cannot add an identity to column `{}` because it {reason}",
                 n(column)
             ),
+            SemaError::UnsupportedColumnStorage {
+                column,
+                ty,
+                storage,
+            } => write!(
+                f,
+                "column `{}` of type `{}` cannot use `{storage}` storage",
+                n(column),
+                self.ty(ty)
+            ),
+            SemaError::UnsupportedColumnCompression { column, ty } => write!(
+                f,
+                "column `{}` of type `{}` does not support compression",
+                n(column),
+                self.ty(ty)
+            ),
             SemaError::UnknownOption { name } => write!(f, "unknown option `{}`", n(name)),
             SemaError::ConflictingNullability { column, table } => write!(
                 f,
@@ -8854,6 +8884,23 @@ impl fmt::Display for ExpectedConstraint {
             ExpectedConstraint::ForeignKey => "a foreign key constraint",
             ExpectedConstraint::NotNull => "a not-null constraint",
             ExpectedConstraint::ForeignKeyOrCheck => "a foreign key or check constraint",
+        })
+    }
+}
+
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub(crate) enum ToastedStorage {
+    External,
+    Extended,
+    Main,
+}
+
+impl fmt::Display for ToastedStorage {
+    fn fmt(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {
+        f.write_str(match self {
+            ToastedStorage::External => "external",
+            ToastedStorage::Extended => "extended",
+            ToastedStorage::Main => "main",
         })
     }
 }

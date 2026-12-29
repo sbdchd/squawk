@@ -663,6 +663,27 @@ impl ArrayOwner {
 }
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub(crate) enum TypeStorage {
+    Plain,
+    External,
+    Extended,
+    Main,
+}
+
+impl TypeStorage {
+    pub(crate) fn from_name(name: &str) -> Option<TypeStorage> {
+        let storage = match name.to_ascii_lowercase().as_str() {
+            "plain" => TypeStorage::Plain,
+            "external" => TypeStorage::External,
+            "extended" => TypeStorage::Extended,
+            "main" => TypeStorage::Main,
+            _ => return None,
+        };
+        Some(storage)
+    }
+}
+
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub(crate) enum TypeCategory {
     Array,
     Bool,
@@ -880,6 +901,7 @@ pub struct Type {
     pub(crate) preferred: bool,
     pub(crate) collatable: bool,
     pub(crate) delimiter: char,
+    pub(crate) storage: TypeStorage,
     pub(crate) accepts_modifier: bool,
     pub(crate) array_name: Option<Name>,
 }

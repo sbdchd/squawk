@@ -395,7 +395,8 @@ create type ghstore (
 create type hstore (
   input = hstore_in,
   output = hstore_out,
-  subscript = hstore_subscript_handler
+  subscript = hstore_subscript_handler,
+  storage = extended
 );
 
 create operator #<# (

@@ -1620,7 +1620,8 @@ create type gbtreekey8 (
 
 create type gbtreekey_var (
   input = gbtreekey_var_in,
-  output = gbtreekey_var_out
+  output = gbtreekey_var_out,
+  storage = extended
 );
 
 create operator <-> (

@@ -2640,3 +2640,59 @@ alter table t alter column c drop expression;
       ╰╴                           ━
     ");
 }
+
+#[test]
+fn storage_and_compression_on_untoastable_types() {
+    assert_snapshot!(check("
+create type e as enum ('a');
+create domain d as int;
+create table t (a int, b text, c e, d d, f int[]);
+
+alter table t alter column a set storage extended;
+alter table t alter column a set storage main;
+alter table t alter column a set storage external;
+alter table t alter column a set compression pglz;
+alter table t alter column c set compression lz4;
+alter table t alter column d set storage extended;
+
+alter table t alter column a set storage plain;
+alter table t alter column a set storage default;
+alter table t alter column a set compression default;
+alter table t alter column b set storage main;
+alter table t alter column b set compression pglz;
+alter table t alter column f set storage extended;
+"), @"
+    error: column `a` of type `int4` cannot use `extended` storage
+      ╭▸ 
+    6 │ alter table t alter column a set storage extended;
+      │                                          ━━━━━━━━
+      │
+      ╰ help: only `plain` storage is supported for this type
+    error: column `a` of type `int4` cannot use `main` storage
+      ╭▸ 
+    7 │ alter table t alter column a set storage main;
+      │                                          ━━━━
+      │
+      ╰ help: only `plain` storage is supported for this type
+    error: column `a` of type `int4` cannot use `external` storage
+      ╭▸ 
+    8 │ alter table t alter column a set storage external;
+      │                                          ━━━━━━━━
+      │
+      ╰ help: only `plain` storage is supported for this type
+    error: column `a` of type `int4` does not support compression
+      ╭▸ 
+    9 │ alter table t alter column a set compression pglz;
+      ╰╴                                             ━━━━
+    error: column `c` of type `e` does not support compression
+       ╭▸ 
+    10 │ alter table t alter column c set compression lz4;
+       ╰╴                                             ━━━
+    error: column `d` of type `d` cannot use `extended` storage
+       ╭▸ 
+    11 │ alter table t alter column d set storage extended;
+       │                                          ━━━━━━━━
+       │
+       ╰ help: only `plain` storage is supported for this type
+    ");
+}

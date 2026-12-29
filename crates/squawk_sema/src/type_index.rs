@@ -7,6 +7,7 @@ use crate::file::InIrFile;
 use crate::interner::{Name, QualifiedName};
 use crate::ir::{
     Column, ColumnType, ColumnTypeRef, Columns, Subscript, Ty, Type, TypeCategory, TypeId,
+    TypeStorage,
 };
 
 use crate::qualified_index::QualifiedIndex;
@@ -200,6 +201,10 @@ impl TypeIndex {
 
     pub(crate) fn set_delimiter(&mut self, id: TypeId, delimiter: char) {
         self.local_mut(id).delimiter = delimiter;
+    }
+
+    pub(crate) fn set_storage(&mut self, id: TypeId, storage: TypeStorage) {
+        self.local_mut(id).storage = storage;
     }
 
     pub(crate) fn set_accepts_modifier(&mut self, id: TypeId, accepts_modifier: bool) {

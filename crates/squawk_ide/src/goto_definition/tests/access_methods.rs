@@ -82,9 +82,9 @@ create index
         4 │   on t using btree (x);
           │              ───── 1. source
           │
-          ⸬  builtins.sql:39498:22
+          ⸬  builtins.sql:39530:22
           │
-    39498 │ create access method btree
+    39530 │ create access method btree
           ╰╴                     ───── 2. destination
     ");
 }
@@ -121,9 +121,9 @@ alter table t set access method heap$0;
         3 │ alter table t set access method heap;
           │                                 ──── 1. source
           │
-          ⸬  builtins.sql:39518:22
+          ⸬  builtins.sql:39550:22
           │
-    39518 │ create access method heap
+    39550 │ create access method heap
           ╰╴                     ──── 2. destination
     ");
 }

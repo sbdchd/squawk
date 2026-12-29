@@ -130,7 +130,7 @@ select treat(1 as text$0);
       355 │ create type pg_catalog.text;
           │                        ──── 2. destination
           ‡
-    32614 │ create type pg_catalog.text (
+    32640 │ create type pg_catalog.text (
           ╰╴                       ──── 3. destination
     ");
 }
@@ -174,7 +174,7 @@ select '1'::int4$0;
       195 │ create type pg_catalog.int4;
           │                        ──── 2. destination
           ‡
-    32368 │ create type pg_catalog.int4 (
+    32379 │ create type pg_catalog.int4 (
           ╰╴                       ──── 3. destination
     ");
 }
@@ -195,7 +195,7 @@ select '1'::integer$0;
       195 │ create type pg_catalog.int4;
           │                        ──── 2. destination
           ‡
-    32368 │ create type pg_catalog.int4 (
+    32379 │ create type pg_catalog.int4 (
           ╰╴                       ──── 3. destination
     ");
 }
@@ -216,7 +216,7 @@ select now()::timestamp with time zone$0;
       371 │ create type pg_catalog.timestamptz;
           │                        ─────────── 2. destination
           ‡
-    32643 │ create type pg_catalog.timestamptz (
+    32670 │ create type pg_catalog.timestamptz (
           ╰╴                       ─────────── 3. destination
     ");
 }
@@ -240,7 +240,7 @@ select '1'::int$0;
       195 │ create type pg_catalog.int4;
           │                        ──── 2. destination
           ‡
-    32368 │ create type pg_catalog.int4 (
+    32379 │ create type pg_catalog.int4 (
           ╰╴                       ──── 3. destination
     ");
 }
@@ -621,7 +621,7 @@ create type t (
       195 │ create type pg_catalog.int4;
           │                        ──── 2. destination
           ‡
-    32368 │ create type pg_catalog.int4 (
+    32379 │ create type pg_catalog.int4 (
           ╰╴                       ──── 3. destination
     ");
 }

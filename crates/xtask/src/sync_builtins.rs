@@ -265,6 +265,11 @@ select
         case
           when t.typdelim <> ',' then
             'delimiter = ' || quote_literal(t.typdelim::text)
+        end,
+        case t.typstorage
+          when 'x' then 'storage = extended'
+          when 'm' then 'storage = main'
+          when 'e' then 'storage = external'
         end
       ],
       null

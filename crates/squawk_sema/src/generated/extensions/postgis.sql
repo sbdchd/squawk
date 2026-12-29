@@ -6270,7 +6270,8 @@ create type geography (
   output = geography_out,
   typmod_in = geography_typmod_in,
   typmod_out = geography_typmod_out,
-  delimiter = ':'
+  delimiter = ':',
+  storage = main
 );
 
 create type geometry (
@@ -6278,7 +6279,8 @@ create type geometry (
   output = geometry_out,
   typmod_in = geometry_typmod_in,
   typmod_out = geometry_typmod_out,
-  delimiter = ':'
+  delimiter = ':',
+  storage = main
 );
 
 create type gidx (

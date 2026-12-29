@@ -83,8 +83,8 @@ use crate::{
         Subscript, Subscription, SubscriptionId, Substitution, SystemColumn, Table, TableId,
         TableKind, Tablespace, TablespaceId, TextSearch, TextSearchId, TextSearchKind, Transaction,
         TransactionId, Transform, TransformId, TransformKey, Trigger, TriggerId, TriggerLevel, Ty,
-        Type, TypeCategory, TypeId, TypeKind, TypeModifier, UserMapping, Window, WindowClauses,
-        WindowId,
+        Type, TypeCategory, TypeId, TypeKind, TypeModifier, TypeStorage, UserMapping, Window,
+        WindowClauses, WindowId,
     },
     sema_error::{
         AggregateDefinitionProblem, AllowedPersistence, AlterTableSubcommand, AlteredType,
@@ -105,12 +105,13 @@ use crate::{
         PublishedAction, Quantifier, ReadOnlyVolatility, RecursiveCteProblem, RelationEvent,
         RoleOptionName, RoutineAttribute, RowParens, SemaError, SequenceBound, SequenceIntType,
         SetReturningConstruct, SharedObjectType, Similar, SimilarColumn, SimilarType,
-        SpecialRoleContext, SystemColumnUsage, TablePersistence, TransactionBlockStatement,
-        TransactionModeAfterQuery, TransactionParameter, TransactionStatement, TransitionRelation,
-        TriggerDefinitionProblem, TriggerFunctionKind, TruncateCascade, TsvectorTriggerColumn,
-        TyName, TypeDependentFailure, TypeDependentName, TypeModifierPart, TypeUserName,
-        UniqueKind, UnsuitableIndexReason, UnsupportedRuleKind, UserMappingState, ViewColumnRename,
-        ViewKind, ViewNotUpdatable, WindowClause, WriteStatement,
+        SpecialRoleContext, SystemColumnUsage, TablePersistence, ToastedStorage,
+        TransactionBlockStatement, TransactionModeAfterQuery, TransactionParameter,
+        TransactionStatement, TransitionRelation, TriggerDefinitionProblem, TriggerFunctionKind,
+        TruncateCascade, TsvectorTriggerColumn, TyName, TypeDependentFailure, TypeDependentName,
+        TypeModifierPart, TypeUserName, UniqueKind, UnsuitableIndexReason, UnsupportedRuleKind,
+        UserMappingState, ViewColumnRename, ViewKind, ViewNotUpdatable, WindowClause,
+        WriteStatement,
     },
     semantic_index::{ColumnsVersion, IndexData, NameVersion, ObjectName, ObjectNameVersion},
 };
@@ -17412,6 +17413,7 @@ impl Lowerer {
         let mut preferred = false;
         let mut collatable = false;
         let mut delimiter = ',';
+        let mut storage = TypeStorage::Extended;
         let mut accepts_modifier = false;
         let mut kind = TypeKind::Type;
         match create_type.kind() {
@@ -17560,12 +17562,16 @@ impl Lowerer {
                 preferred = options.preferred;
                 collatable = options.collatable;
                 delimiter = options.delimiter;
+                storage = options.storage;
                 accepts_modifier = match options.typmod_in {
                     TypmodIn::Function => true,
                     TypmodIn::Unset | TypmodIn::None => false,
                 };
             }
-            Some(ast::CreateTypeKind::EnumType(_)) => kind = TypeKind::Enum,
+            Some(ast::CreateTypeKind::EnumType(_)) => {
+                kind = TypeKind::Enum;
+                storage = TypeStorage::Plain;
+            }
             None => kind = TypeKind::Shell,
         }
         let Some(path) = create_type.type_name().and_then(|name| name.path()) else {
@@ -17623,6 +17629,7 @@ impl Lowerer {
         );
         types.set_category(range, category, preferred, collatable);
         types.set_delimiter(range, delimiter);
+        types.set_storage(range, storage);
         types.set_accepts_modifier(range, accepts_modifier);
         if let Some(multirange_name) = multirange_name {
             let multirange = self.alloc_multirange_type(range, multirange_name);
@@ -17789,6 +17796,7 @@ impl Lowerer {
                 preferred: false,
                 collatable: false,
                 delimiter: ',',
+                storage: TypeStorage::Extended,
                 accepts_modifier: false,
                 array_name,
             },
@@ -19260,6 +19268,7 @@ impl Lowerer {
         let mut preferred = false;
         let mut collatable = false;
         let mut delimiter = ',';
+        let mut storage = TypeStorage::Plain;
         let mut typmod_in = TypmodIn::Unset;
         for option in options {
             let Some(name) = option.name() else {
@@ -19274,8 +19283,19 @@ impl Lowerer {
                         .and_then(|ty| self.lower_func_type(&ty));
                 }
                 "like" => {
-                    if let Some(ty) = value.and_then(|value| value.func_type()) {
-                        self.lower_func_type(&ty);
+                    if let Some(ty) = value
+                        .and_then(|value| value.func_type())
+                        .and_then(|ty| self.lower_func_type(&ty))
+                        && let Ty::Type(id) = ty
+                    {
+                        storage = self.index.types[id].storage;
+                    }
+                }
+                "storage" => {
+                    if let Some(value) = value
+                        && let Some(parsed) = TypeStorage::from_name(&value.text())
+                    {
+                        storage = parsed;
                     }
                 }
                 option @ ("input" | "output" | "receive" | "send" | "typmod_in" | "typmod_out"
@@ -19352,6 +19372,7 @@ impl Lowerer {
             preferred,
             collatable,
             delimiter,
+            storage,
             typmod_in,
         }
     }
@@ -28268,6 +28289,33 @@ impl Lowerer {
             Some(ast::AlterColumnOption::SetCompression(set_compression)) => {
                 if let Some(name) = set_compression.compression_method_name() {
                     self.check_compression_method(&name);
+                    if name.default_token().is_none()
+                        && let Some(table) = table
+                        && let Some(ty) = self.untoastable_column_type(table, column)
+                    {
+                        let ty = self.index.ty_name(ty);
+                        self.push_error(
+                            name.syntax(),
+                            SemaError::UnsupportedColumnCompression { column, ty },
+                        );
+                    }
+                }
+            }
+            Some(ast::AlterColumnOption::SetStorage(set_storage)) => {
+                if let Some(mode) = set_storage.storage_mode()
+                    && let Some(storage) = toasted_storage(&mode)
+                    && let Some(table) = table
+                    && let Some(ty) = self.untoastable_column_type(table, column)
+                {
+                    let ty = self.index.ty_name(ty);
+                    self.push_error(
+                        mode.syntax(),
+                        SemaError::UnsupportedColumnStorage {
+                            column,
+                            ty,
+                            storage,
+                        },
+                    );
                 }
             }
             Some(ast::AlterColumnOption::SetStatistics(set_statistics)) => {
@@ -28283,11 +28331,15 @@ impl Lowerer {
                 | ast::AlterColumnOption::NoInherit(_)
                 | ast::AlterColumnOption::Restart(_)
                 | ast::AlterColumnOption::SetOptions(_)
-                | ast::AlterColumnOption::SetOptionsList(_)
-                | ast::AlterColumnOption::SetStorage(_),
+                | ast::AlterColumnOption::SetOptionsList(_),
             )
             | None => {}
         }
+    }
+
+    fn untoastable_column_type(&self, table: TableId, column: Name) -> Option<Ty> {
+        let ty = self.index.columns[self.find_table_column(table, column)?].ty?;
+        (self.index.is_toastable(ty) == Some(false)).then_some(ty)
     }
 
     fn check_compression_method(&mut self, method: &ast::CompressionMethodName) {
@@ -43967,6 +44019,7 @@ impl Lowerer {
                 preferred: false,
                 collatable: false,
                 delimiter: ',',
+                storage: TypeStorage::Extended,
                 accepts_modifier: false,
                 array_name,
             },
@@ -44045,6 +44098,7 @@ impl Lowerer {
                 preferred: false,
                 collatable: false,
                 delimiter: ',',
+                storage: TypeStorage::Extended,
                 accepts_modifier: false,
                 array_name,
             },
@@ -45218,7 +45272,19 @@ struct BaseTypeOptions {
     preferred: bool,
     collatable: bool,
     delimiter: char,
+    storage: TypeStorage,
     typmod_in: TypmodIn,
+}
+
+fn toasted_storage(mode: &ast::StorageMode) -> Option<ToastedStorage> {
+    if mode.external_token().is_some() {
+        return Some(ToastedStorage::External);
+    }
+    match ast::normalize_name_node(mode.syntax()).as_ref() {
+        "extended" => Some(ToastedStorage::Extended),
+        "main" => Some(ToastedStorage::Main),
+        _ => None,
+    }
 }
 
 fn params_conflict(a: ParamMode, b: ParamMode) -> bool {
