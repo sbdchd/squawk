@@ -3,6 +3,61 @@ use insta::assert_snapshot;
 use super::check;
 
 #[test]
+fn json_input_format_types() {
+    assert_snapshot!(check("
+select json_object('a': 1 format json);
+select json_array(1 format json);
+select json_arrayagg(1 format json);
+select json_objectagg('a': 1 format json);
+select json(1 with unique keys);
+select json('{}'::json with unique keys);
+select json('{}'::text format json encoding utf8);
+select json_object('a': '{}'::text format json encoding utf8);
+select
+  json_array('{}'::jsonb format json),
+  json('{}'::bytea format json encoding utf8),
+  json('{}' with unique keys);
+"), @"
+    error: cannot use type `int4` with `format json`
+      ╭▸ 
+    2 │ select json_object('a': 1 format json);
+      ╰╴                        ━
+    error: cannot use type `int4` with `format json`
+      ╭▸ 
+    3 │ select json_array(1 format json);
+      ╰╴                  ━
+    error: cannot use type `int4` with `format json`
+      ╭▸ 
+    4 │ select json_arrayagg(1 format json);
+      ╰╴                     ━
+    error: cannot use type `int4` with `format json`
+      ╭▸ 
+    5 │ select json_objectagg('a': 1 format json);
+      ╰╴                           ━
+    error: cannot use type `int4` with `with unique keys`
+      ╭▸ 
+    6 │ select json(1 with unique keys);
+      ╰╴            ━
+    error: cannot use type `json` with `with unique keys`
+      ╭▸ 
+    7 │ select json('{}'::json with unique keys);
+      ╰╴            ━━━━━━━━━━
+    error: cannot use type `text` with a json `encoding` clause
+      ╭▸ 
+    8 │ select json('{}'::text format json encoding utf8);
+      │             ━━━━━━━━━━
+      │
+      ╰ help: `encoding` is only allowed for `bytea` input
+    error: cannot use type `text` with a json `encoding` clause
+      ╭▸ 
+    9 │ select json_object('a': '{}'::text format json encoding utf8);
+      │                         ━━━━━━━━━━
+      │
+      ╰ help: `encoding` is only allowed for `bytea` input
+    ");
+}
+
+#[test]
 fn json_behavior_default_expression() {
     assert_snapshot!(check("
 create table t (

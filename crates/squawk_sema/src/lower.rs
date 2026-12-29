@@ -100,8 +100,8 @@ use crate::{
         ErrorParam, ErrorReturnType, ExpectedConstraint, ForeignKeyPair, FunctionEstimate,
         GeneratedKind, IdentityChange, IdentityConflict, IncludedColumnProperty, IndexFeature,
         IndexOwner, InfiniteBound, JoinSide, JsonBehaviorClause, JsonBehaviorFunction,
-        JsonDefaultProblem, LenError, LenUnit, LockLocation, LockStrength, LockedSource,
-        LockingConflict, LookupKind, MAX_STATISTICS_COLUMNS, MaterializedViewAction,
+        JsonDefaultProblem, JsonInputProblem, LenError, LenUnit, LockLocation, LockStrength,
+        LockedSource, LockingConflict, LookupKind, MAX_STATISTICS_COLUMNS, MaterializedViewAction,
         MismatchSource, MissingOpField, MissingOpType, ModifiedType, MutableCallee,
         MutableVolatility, NullSource, NumericOverflow, ObjectKind, OpCallee, OpClause, OpNeed,
         OpReplacement, OperandName, OrdinalityColumnDefListFix, OutsideSearchPath,
@@ -43336,10 +43336,21 @@ impl Lowerer {
             return Some(self.lower_special_call(function, args, token.text_range()));
         }
         if let Some(json_array_agg) = call.json_array_agg_fn() {
-            let ty = json_array_agg
-                .json_value_expr()
+            let value_expr = json_array_agg.json_value_expr();
+            let ty = value_expr
+                .as_ref()
                 .and_then(|value| value.expr())
                 .and_then(|expr| self.lower_expr(&expr));
+            if let Some(value_expr) = &value_expr
+                && let Some(expr) = value_expr.expr()
+            {
+                self.check_json_input_format(
+                    &expr,
+                    ty,
+                    value_expr.json_format_clause().as_ref(),
+                    false,
+                );
+            }
             let has_jsonb = ty.is_some_and(|ty| self.is_jsonb(ty));
             self.lower_order_by(json_array_agg.order_by_clause());
             let ty = self.lower_json_constructor_returning(
@@ -43353,6 +43364,12 @@ impl Lowerer {
             for format in json_array.json_expr_formats() {
                 if let Some(expr) = format.expr() {
                     let ty = self.lower_expr(&expr);
+                    self.check_json_input_format(
+                        &expr,
+                        ty,
+                        format.json_format_clause().as_ref(),
+                        false,
+                    );
                     has_jsonb |= ty.is_some_and(|ty| self.is_jsonb(ty));
                 }
             }
@@ -43418,7 +43435,19 @@ impl Lowerer {
                     None => self.push_error(literal.syntax(), error),
                 }
             }
-            self.lower_exprs(json_fn.expr());
+            if let Some(expr) = json_fn.expr() {
+                let ty = self.lower_expr(&expr);
+                let unique = matches!(
+                    json_fn.json_keys_unique_clause(),
+                    Some(ast::JsonKeysUniqueClause::JsonWithUniqueKeys(_))
+                );
+                self.check_json_input_format(
+                    &expr,
+                    ty,
+                    json_fn.json_format_clause().as_ref(),
+                    unique,
+                );
+            }
             return Some(LoweredCall::typed(self.builtin_ty(BuiltinTy::Json)));
         }
         if let Some(json_object_agg) = call.json_object_agg_fn() {
@@ -43854,10 +43883,21 @@ impl Lowerer {
             };
             self.push_error(expr.syntax(), error);
         }
-        let value = key_value
-            .json_value_expr()
+        let value_expr = key_value.json_value_expr();
+        let value = value_expr
+            .as_ref()
             .and_then(|value| value.expr())
             .and_then(|expr| self.lower_expr(&expr));
+        if let Some(value_expr) = &value_expr
+            && let Some(expr) = value_expr.expr()
+        {
+            self.check_json_input_format(
+                &expr,
+                value,
+                value_expr.json_format_clause().as_ref(),
+                false,
+            );
+        }
         key.is_some_and(|ty| self.is_jsonb(ty)) || value.is_some_and(|ty| self.is_jsonb(ty))
     }
 
@@ -43878,6 +43918,33 @@ impl Lowerer {
 
     fn is_jsonb(&mut self, ty: Ty) -> bool {
         self.builtin_ty(BuiltinTy::Jsonb) == Some(ty)
+    }
+
+    fn check_json_input_format(
+        &mut self,
+        expr: &ast::Expr,
+        ty: Option<Ty>,
+        format: Option<&ast::JsonFormatClause>,
+        unique: bool,
+    ) {
+        let Some(ty) = ty.filter(|_| !is_unknown_expr(expr)) else {
+            return;
+        };
+        let bytea = self.builtin_ty(BuiltinTy::Bytea) == Some(ty);
+        let problem = if format.is_some() && !self.is_json_input_type(ty) {
+            JsonInputProblem::Format
+        } else if unique && !bytea && !self.types().is_string(ArgType::Known(ty)) {
+            JsonInputProblem::UniqueKeys
+        } else if !bytea && format.is_some_and(|format| format.json_encoding_clause().is_some()) {
+            JsonInputProblem::Encoding
+        } else {
+            return;
+        };
+        let error = SemaError::JsonInputType {
+            problem,
+            ty: self.index.ty_name(ty),
+        };
+        self.push_error(expr.syntax(), error);
     }
 
     fn is_json_input_type(&self, ty: Ty) -> bool {

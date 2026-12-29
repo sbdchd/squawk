@@ -442,6 +442,13 @@ pub(crate) enum NumericOverflow {
 }
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub(crate) enum JsonInputProblem {
+    Format,
+    UniqueKeys,
+    Encoding,
+}
+
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub(crate) enum JsonDefaultProblem {
     Kind,
     ColumnReference,
@@ -1800,6 +1807,10 @@ pub(crate) enum SemaError {
     SequenceType,
     SequenceNameOption,
     NullRangeBound,
+    JsonInputType {
+        problem: JsonInputProblem,
+        ty: TyName,
+    },
     JsonDefaultExpression(JsonDefaultProblem),
     IsJsonInputType {
         ty: TyName,
@@ -4278,6 +4289,7 @@ impl SemaError {
             SemaError::SequenceType => DiagnosticKind::TypeMismatch,
             SemaError::SequenceNameOption => DiagnosticKind::InvalidArgument,
             SemaError::NullRangeBound => DiagnosticKind::InvalidArgument,
+            SemaError::JsonInputType { .. } => DiagnosticKind::TypeMismatch,
             SemaError::JsonDefaultExpression(_) => DiagnosticKind::InvalidArgument,
             SemaError::IsJsonInputType { .. } => DiagnosticKind::TypeMismatch,
             SemaError::VectorIndexDimensions { .. } => DiagnosticKind::InvalidArgument,
@@ -5037,6 +5049,10 @@ impl SemaError {
             SemaError::NullRangeBound => {
                 Some("use `minvalue` or `maxvalue` for an unbounded range")
             }
+            SemaError::JsonInputType {
+                problem: JsonInputProblem::Encoding,
+                ..
+            } => Some("`encoding` is only allowed for `bytea` input"),
             SemaError::VectorIndexDimensions {
                 dimensions: None, ..
             } => Some("declare the column as `vector(n)`"),
@@ -8945,6 +8961,16 @@ impl fmt::Display for ErrorMessage<'_> {
                 f.write_str("`sequence name` is only allowed in identity column options")
             }
             SemaError::NullRangeBound => f.write_str("cannot specify `null` in a range bound"),
+            SemaError::JsonInputType { problem, ty } => write!(
+                f,
+                "cannot use type `{}` with {}",
+                self.ty(ty),
+                match problem {
+                    JsonInputProblem::Format => "`format json`",
+                    JsonInputProblem::UniqueKeys => "`with unique keys`",
+                    JsonInputProblem::Encoding => "a json `encoding` clause",
+                }
+            ),
             SemaError::JsonDefaultExpression(problem) => f.write_str(match problem {
                 JsonDefaultProblem::Kind => {
                     "`default` must be a constant, a non-aggregate function call, or an operator expression"
