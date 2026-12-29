@@ -1611,6 +1611,10 @@ pub(crate) enum SemaError {
     NegativeLimit {
         context: ExprContext,
     },
+    LimitType {
+        context: ExprContext,
+        found: TyName,
+    },
     CteWithoutReturning {
         name: Name,
     },
@@ -3851,6 +3855,7 @@ impl SemaError {
             SemaError::DefaultIntoAccessor { .. } => DiagnosticKind::InvalidArgument,
             SemaError::NestedDataModifyingCte => DiagnosticKind::FeatureNotSupported,
             SemaError::NegativeLimit { .. } => DiagnosticKind::ValueOutOfRange,
+            SemaError::LimitType { .. } => DiagnosticKind::TypeMismatch,
             SemaError::CteWithoutReturning { .. } => DiagnosticKind::MissingReturning,
             SemaError::DuplicateUsingColumn { .. } => DiagnosticKind::DuplicateColumn,
             SemaError::UsingColumnMissing { .. } => DiagnosticKind::UnresolvedColumn,
@@ -8089,6 +8094,12 @@ impl fmt::Display for ErrorMessage<'_> {
             SemaError::NegativeLimit { context } => {
                 write!(f, "{} must not be negative", context.label())
             }
+            SemaError::LimitType { context, found } => write!(
+                f,
+                "{} must be of type `int8`, found `{}`",
+                context.label(),
+                self.ty(found)
+            ),
             SemaError::CteWithoutReturning { name } => write!(
                 f,
                 "`with` query `{}` does not have a `returning` clause",

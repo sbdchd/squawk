@@ -38760,7 +38760,20 @@ impl Lowerer {
 
     fn lower_limit_expr(&mut self, context: ExprContext, expr: &ast::Expr, query: QueryId) {
         let refs = self.index.references.next_idx();
-        self.lower_expr_in(context, expr);
+        let errors = self.index.errors.checkpoint();
+        let ty = self.lower_expr_in(context, expr);
+        if let Some(ty) = ty
+            && !is_unknown_expr(expr)
+            && !self.index.errors.any_since(errors)
+            && let Some(int8) = self.builtin_ty(BuiltinTy::Int8)
+            && self.types().coercion(ty, int8, CastContext::Assignment) == Coercion::No
+        {
+            let error = SemaError::LimitType {
+                context,
+                found: self.index.ty_name(ty),
+            };
+            self.push_error(expr.syntax(), error);
+        }
         let column = self
             .index
             .references

@@ -2117,3 +2117,31 @@ select xmlforest(a, t.a as b, 1 as c), xmlelement(name x, xmlattributes(a)) from
       ╰ help: name the value with `as`
     ");
 }
+
+#[test]
+fn limit_offset_fetch_types() {
+    assert_snapshot!(check("
+select 1 limit true;
+select 1 offset 'a'::text;
+select 1 fetch first true rows only;
+
+select 1 offset 1.5::numeric;
+select 1 limit 1::int2;
+select 1 limit '5';
+select 1 limit null;
+select 1 offset 2::int8;
+"), @"
+    error: `limit` must be of type `int8`, found `bool`
+      ╭▸ 
+    2 │ select 1 limit true;
+      ╰╴               ━━━━
+    error: `offset` must be of type `int8`, found `text`
+      ╭▸ 
+    3 │ select 1 offset 'a'::text;
+      ╰╴                ━━━━━━━━━
+    error: `limit` must be of type `int8`, found `bool`
+      ╭▸ 
+    4 │ select 1 fetch first true rows only;
+      ╰╴                     ━━━━
+    ");
+}
