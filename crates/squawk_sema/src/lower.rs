@@ -30014,7 +30014,21 @@ impl Lowerer {
                         );
                         continue;
                     }
+                    let refs = self.index.references.next_idx();
+                    let errors = self.index.errors.checkpoint();
                     let ty = self.lower_expr_in(ExprContext::IndexExpression, &expr);
+                    if is_key
+                        && !self.index.errors.any_since(errors)
+                        && let Some(call) = self.mutable_call(refs)
+                    {
+                        self.push_error_at(
+                            call.range,
+                            SemaError::MutableIndexExpression {
+                                callee: call.callee,
+                                volatility: call.volatility,
+                            },
+                        );
+                    }
                     let ty = if is_unknown_expr(&expr) {
                         self.builtin_ty(BuiltinTy::Unknown)
                     } else {

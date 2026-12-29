@@ -355,7 +355,7 @@ select g();
 fn drop_function_cascade_other_objects() {
     assert_snapshot!(check("
 create table t (a int check (f(a) > 0));
-create function f(int) returns int language sql return 1;
+create function f(int) returns int language sql immutable return 1;
 create table u (a int, constraint c check (f(a) > 0));
 create index i on u (f(a));
 create policy p on u using (f(a) > 0);

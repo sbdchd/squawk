@@ -3,6 +3,71 @@ use insta::assert_snapshot;
 use super::check;
 
 #[test]
+fn mutable_index_expression() {
+    assert_snapshot!(check("
+create table t (a int);
+
+create index on t ((random()));
+create index on t ((a + extract(epoch from now())));
+
+create function stable_f(int) returns int
+  language sql
+  stable
+  return $1;
+create function volatile_f(int) returns int
+  language sql
+  volatile
+  return $1;
+create function immutable_f(int) returns int
+  language sql
+  immutable
+  return $1;
+create operator === (
+  function = stable_f,
+  rightarg = int
+);
+
+create index on t (stable_f(a));
+create index on t (volatile_f(a));
+create index on t ((=== a));
+
+create index on t (immutable_f(a));
+create index on t ((a + 1));
+"), @"
+    error: index expression calls volatile function `random`
+      ╭▸ 
+    4 │ create index on t ((random()));
+      │                     ━━━━━━
+      │
+      ╰ help: index expressions can only call immutable functions
+    error: index expression calls stable function `now`
+      ╭▸ 
+    5 │ create index on t ((a + extract(epoch from now())));
+      │                                            ━━━
+      │
+      ╰ help: index expressions can only call immutable functions
+    error: index expression calls stable function `stable_f`
+       ╭▸ 
+    24 │ create index on t (stable_f(a));
+       │                    ━━━━━━━━
+       │
+       ╰ help: index expressions can only call immutable functions
+    error: index expression calls volatile function `volatile_f`
+       ╭▸ 
+    25 │ create index on t (volatile_f(a));
+       │                    ━━━━━━━━━━
+       │
+       ╰ help: index expressions can only call immutable functions
+    error: index expression uses stable operator `===`
+       ╭▸ 
+    26 │ create index on t ((=== a));
+       │                     ━━━
+       │
+       ╰ help: index expressions can only call immutable functions
+    ");
+}
+
+#[test]
 fn create_index_unknown_table() {
     assert_snapshot!(check("
 create index idx on t(x);
