@@ -2011,6 +2011,12 @@ impl Lowerer {
                     create_table.partition_by(),
                     create_table.of_type(),
                 );
+                if let Some(on_commit) = create_table.on_commit()
+                    && Persistence::from_ast(create_table.persistence().as_ref())
+                        != Persistence::Temp
+                {
+                    self.push_error(on_commit.syntax(), SemaError::OnCommitPermanent);
+                }
                 self.lower_on_commit(start, create_table.on_commit());
             }
             ast::Stmt::CreateForeignTable(create_table) => {

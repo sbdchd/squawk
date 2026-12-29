@@ -1627,6 +1627,7 @@ pub(crate) enum SemaError {
     },
     RecursiveMergeWith,
     TemporaryRelationSchema,
+    OnCommitPermanent,
     UnknownOption {
         name: Name,
     },
@@ -3560,6 +3561,7 @@ impl SemaError {
             SemaError::SearchCycleColumnConflict { .. } => DiagnosticKind::DuplicateColumn,
             SemaError::RecursiveMergeWith => DiagnosticKind::FeatureNotSupported,
             SemaError::TemporaryRelationSchema => DiagnosticKind::InvalidSchemaDefinition,
+            SemaError::OnCommitPermanent => DiagnosticKind::InvalidTableDefinition,
             SemaError::UnknownOption { .. } => DiagnosticKind::InvalidArgument,
             SemaError::ConflictingNullability { .. } => DiagnosticKind::ConflictingNullability,
         }
@@ -7658,6 +7660,9 @@ impl fmt::Display for ErrorMessage<'_> {
             }
             SemaError::TemporaryRelationSchema => {
                 f.write_str("cannot create a temporary relation in a non-temporary schema")
+            }
+            SemaError::OnCommitPermanent => {
+                f.write_str("`on commit` can only be used on temporary tables")
             }
             SemaError::UnknownOption { name } => write!(f, "unknown option `{}`", n(name)),
             SemaError::ConflictingNullability { column, table } => write!(

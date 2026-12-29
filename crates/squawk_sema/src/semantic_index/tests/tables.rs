@@ -2394,3 +2394,17 @@ select $1;
        ╰╴                        ━━
     ");
 }
+
+#[test]
+fn on_commit_permanent_table() {
+    assert_snapshot!(check("
+create table t (a int) on commit delete rows;
+
+create temp table u (a int) on commit drop;
+"), @"
+    error: `on commit` can only be used on temporary tables
+      ╭▸ 
+    2 │ create table t (a int) on commit delete rows;
+      ╰╴                       ━━━━━━━━━━━━━━━━━━━━━
+    ");
+}
