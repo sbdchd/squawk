@@ -1679,6 +1679,9 @@ pub(crate) enum SemaError {
     ReservedSchemaName {
         name: Name,
     },
+    VirtualGeneratedConstraint {
+        constraint: ConstraintKindName,
+    },
     UnknownOption {
         name: Name,
     },
@@ -3638,6 +3641,7 @@ impl SemaError {
             SemaError::CopyRelativePath => DiagnosticKind::InvalidArgument,
             SemaError::CopyQueryWithoutReturning => DiagnosticKind::MissingReturning,
             SemaError::ReservedSchemaName { .. } => DiagnosticKind::InvalidSchemaDefinition,
+            SemaError::VirtualGeneratedConstraint { .. } => DiagnosticKind::FeatureNotSupported,
             SemaError::UnknownOption { .. } => DiagnosticKind::InvalidArgument,
             SemaError::ConflictingNullability { .. } => DiagnosticKind::ConflictingNullability,
         }
@@ -7839,6 +7843,10 @@ impl fmt::Display for ErrorMessage<'_> {
             SemaError::ReservedSchemaName { name } => {
                 write!(f, "schema name `{}` is reserved", n(name))
             }
+            SemaError::VirtualGeneratedConstraint { constraint } => write!(
+                f,
+                "{constraint} on virtual generated columns are not supported"
+            ),
             SemaError::UnknownOption { name } => write!(f, "unknown option `{}`", n(name)),
             SemaError::ConflictingNullability { column, table } => write!(
                 f,
@@ -8423,6 +8431,23 @@ impl fmt::Display for CursorOptionName {
             CursorOptionName::WithHold => "with hold",
             CursorOptionName::Scroll => "scroll",
             CursorOptionName::Insensitive => "insensitive",
+        })
+    }
+}
+
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub(crate) enum ConstraintKindName {
+    Unique,
+    PrimaryKey,
+    Exclusion,
+}
+
+impl fmt::Display for ConstraintKindName {
+    fn fmt(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {
+        f.write_str(match self {
+            ConstraintKindName::Unique => "unique constraints",
+            ConstraintKindName::PrimaryKey => "primary keys",
+            ConstraintKindName::Exclusion => "exclusion constraints",
         })
     }
 }

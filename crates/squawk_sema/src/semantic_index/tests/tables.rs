@@ -2408,3 +2408,33 @@ create temp table u (a int) on commit drop;
       ╰╴                       ━━━━━━━━━━━━━━━━━━━━━
     ");
 }
+
+#[test]
+fn virtual_generated_constraints() {
+    assert_snapshot!(check("
+create table t1 (a int, b int generated always as (a * 2) virtual unique);
+create table t2 (a int, b int generated always as (a * 2) virtual primary key);
+create table t3 (a int, b int generated always as (a * 2) virtual, exclude (b with =));
+create table t4 (a int, b int generated always as (a * 2), unique (b));
+
+create table t5 (a int, b int generated always as (a * 2) stored unique);
+create table t6 (a int unique, b int generated always as (a * 2) virtual);
+"), @"
+    error: unique constraints on virtual generated columns are not supported
+      ╭▸ 
+    2 │ create table t1 (a int, b int generated always as (a * 2) virtual unique);
+      ╰╴                                                                  ━━━━━━
+    error: primary keys on virtual generated columns are not supported
+      ╭▸ 
+    3 │ create table t2 (a int, b int generated always as (a * 2) virtual primary key);
+      ╰╴                                                                  ━━━━━━━━━━━
+    error: exclusion constraints on virtual generated columns are not supported
+      ╭▸ 
+    4 │ create table t3 (a int, b int generated always as (a * 2) virtual, exclude (b with =));
+      ╰╴                                                                   ━━━━━━━━━━━━━━━━━━
+    error: unique constraints on virtual generated columns are not supported
+      ╭▸ 
+    5 │ create table t4 (a int, b int generated always as (a * 2), unique (b));
+      ╰╴                                                           ━━━━━━━━━━
+    ");
+}

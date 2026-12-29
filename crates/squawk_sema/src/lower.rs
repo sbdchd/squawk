@@ -91,24 +91,25 @@ use crate::{
         AssignmentCast, AssignmentKind, CandidateReason, CascadeEdit, CollationName,
         ColumnClauseKind, ColumnDefListReason, ColumnDependent, ColumnDependentKind,
         ColumnListKind, ColumnTypeName, Comparison, CompoundOp, ConflictAction, ConflictRuleEvent,
-        ConflictTargetKey, CursorOptionName, CycleColumn, DefaultChange, DirectArgs, DocumentTest,
-        DomainConstraint, DomainConstraintProblem, DropRelation, ErrorArg, ErrorArgs,
-        ErrorCandidate, ErrorCandidates, ErrorParam, ErrorReturnType, ForeignKeyPair,
-        FunctionEstimate, GeneratedKind, IncludedColumnProperty, IndexFeature, IndexOwner,
-        InfiniteBound, JsonBehaviorClause, JsonBehaviorFunction, LenError, LenUnit, LockLocation,
-        LockStrength, LockedSource, LockingConflict, LookupKind, MAX_STATISTICS_COLUMNS,
-        MaterializedViewAction, MismatchSource, MissingOpField, MissingOpType, ModifiedType,
-        NumericOverflow, ObjectKind, OpCallee, OpClause, OpNeed, OpReplacement, OperandName,
-        OrdinalityColumnDefListFix, OutsideSearchPath, PartitionedPublicationOption, PolicyClause,
-        PolicyCommand, PublishedAction, Quantifier, ReadOnlyVolatility, RecursiveCteProblem,
-        RelationEvent, RoleOptionName, RoutineAttribute, RowParens, SemaError, SequenceBound,
-        SequenceIntType, SetReturningConstruct, SharedObjectType, Similar, SimilarColumn,
-        SimilarType, SpecialRoleContext, SystemColumnUsage, TransactionBlockStatement,
-        TransactionModeAfterQuery, TransactionParameter, TransactionStatement, TransitionRelation,
-        TriggerDefinitionProblem, TriggerFunctionKind, TruncateCascade, TsvectorTriggerColumn,
-        TyName, TypeDependentFailure, TypeDependentName, TypeModifierPart, TypeUserName,
-        UniqueKind, UnsupportedRuleKind, UserMappingState, ViewColumnRename, ViewKind,
-        ViewNotUpdatable, WindowClause, WriteStatement,
+        ConflictTargetKey, ConstraintKindName, CursorOptionName, CycleColumn, DefaultChange,
+        DirectArgs, DocumentTest, DomainConstraint, DomainConstraintProblem, DropRelation,
+        ErrorArg, ErrorArgs, ErrorCandidate, ErrorCandidates, ErrorParam, ErrorReturnType,
+        ForeignKeyPair, FunctionEstimate, GeneratedKind, IncludedColumnProperty, IndexFeature,
+        IndexOwner, InfiniteBound, JsonBehaviorClause, JsonBehaviorFunction, LenError, LenUnit,
+        LockLocation, LockStrength, LockedSource, LockingConflict, LookupKind,
+        MAX_STATISTICS_COLUMNS, MaterializedViewAction, MismatchSource, MissingOpField,
+        MissingOpType, ModifiedType, NumericOverflow, ObjectKind, OpCallee, OpClause, OpNeed,
+        OpReplacement, OperandName, OrdinalityColumnDefListFix, OutsideSearchPath,
+        PartitionedPublicationOption, PolicyClause, PolicyCommand, PublishedAction, Quantifier,
+        ReadOnlyVolatility, RecursiveCteProblem, RelationEvent, RoleOptionName, RoutineAttribute,
+        RowParens, SemaError, SequenceBound, SequenceIntType, SetReturningConstruct,
+        SharedObjectType, Similar, SimilarColumn, SimilarType, SpecialRoleContext,
+        SystemColumnUsage, TransactionBlockStatement, TransactionModeAfterQuery,
+        TransactionParameter, TransactionStatement, TransitionRelation, TriggerDefinitionProblem,
+        TriggerFunctionKind, TruncateCascade, TsvectorTriggerColumn, TyName, TypeDependentFailure,
+        TypeDependentName, TypeModifierPart, TypeUserName, UniqueKind, UnsupportedRuleKind,
+        UserMappingState, ViewColumnRename, ViewKind, ViewNotUpdatable, WindowClause,
+        WriteStatement,
     },
     semantic_index::{ColumnsVersion, IndexData, NameVersion, ObjectName, ObjectNameVersion},
 };
@@ -15365,6 +15366,7 @@ impl Lowerer {
         if is_typed {
             self.check_typed_table_columns(&args);
         }
+        self.check_virtual_generated_constraints(&args);
         if is_partitioned {
             self.check_partitioned_no_inherit(&args);
         }
@@ -15657,6 +15659,72 @@ impl Lowerer {
                 if constraint.is_no_inherit() {
                     self.push_error(constraint.syntax(), SemaError::NoInheritOnPartitioned);
                 }
+            }
+        }
+    }
+
+    fn check_virtual_generated_constraints(&mut self, args: &ast::TableArgList) {
+        let mut virtual_columns: SmallVec<[Name; 4]> = smallvec![];
+        for arg in args.args() {
+            let ast::TableArg::Column(column) = arg else {
+                continue;
+            };
+            let is_virtual = column.clauses().any(|clause| {
+                matches!(
+                    clause,
+                    ast::ColumnClause::ColumnConstraint(ast::ColumnConstraint::GeneratedConstraint(
+                        generated
+                    )) if matches!(
+                        generated.generated_as(),
+                        Some(ast::GeneratedAs::GeneratedStored(stored))
+                            if !matches!(stored.generated_kind(), Some(ast::GeneratedKind::Stored(_)))
+                    )
+                )
+            });
+            if !is_virtual {
+                continue;
+            }
+            if let Some(name) = column.name() {
+                virtual_columns.push(self.intern(&name.text()));
+            }
+            for clause in column.clauses() {
+                let ast::ColumnClause::ColumnConstraint(constraint) = clause else {
+                    continue;
+                };
+                if let Some(kind) = virtual_constraint_kind(&constraint.clone().into()) {
+                    self.push_error(
+                        constraint.syntax(),
+                        SemaError::VirtualGeneratedConstraint { constraint: kind },
+                    );
+                }
+            }
+        }
+        if virtual_columns.is_empty() {
+            return;
+        }
+        for arg in args.args() {
+            let ast::TableArg::TableConstraint(constraint) = arg else {
+                continue;
+            };
+            let constraint: ast::Constraint = constraint.into();
+            let Some(kind) = virtual_constraint_kind(&constraint) else {
+                continue;
+            };
+            let uses_virtual = constraint.syntax().descendants().any(|node| {
+                let name = if let Some(name_ref) = ast::NameRef::cast(node.clone()) {
+                    self.index.names.lookup(&name_ref.text())
+                } else if let Some(column_ref) = ast::ColumnNameRef::cast(node) {
+                    self.index.names.lookup(&column_ref.text())
+                } else {
+                    None
+                };
+                name.is_some_and(|name| virtual_columns.contains(&name))
+            });
+            if uses_virtual {
+                self.push_error(
+                    constraint.syntax(),
+                    SemaError::VirtualGeneratedConstraint { constraint: kind },
+                );
             }
         }
     }
@@ -44904,6 +44972,21 @@ fn top_level_locking_clause(query: &ast::SelectVariant) -> Option<ast::LockingCl
         | ast::SelectTailClause::OffsetClause(_)
         | ast::SelectTailClause::OrderByClause(_) => None,
     })
+}
+
+fn virtual_constraint_kind(constraint: &ast::Constraint) -> Option<ConstraintKindName> {
+    match constraint {
+        ast::Constraint::UniqueConstraint(_) => Some(ConstraintKindName::Unique),
+        ast::Constraint::PrimaryKeyConstraint(_) => Some(ConstraintKindName::PrimaryKey),
+        ast::Constraint::ExcludeConstraint(_) => Some(ConstraintKindName::Exclusion),
+        ast::Constraint::CheckConstraint(_)
+        | ast::Constraint::DefaultConstraint(_)
+        | ast::Constraint::ForeignKeyConstraint(_)
+        | ast::Constraint::GeneratedConstraint(_)
+        | ast::Constraint::NotNullConstraint(_)
+        | ast::Constraint::NullConstraint(_)
+        | ast::Constraint::ReferencesConstraint(_) => None,
+    }
 }
 
 fn is_stored_generated(column: &ast::Column) -> bool {
