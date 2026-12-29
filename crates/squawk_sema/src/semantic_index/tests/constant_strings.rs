@@ -3,6 +3,34 @@ use insta::assert_snapshot;
 use super::check;
 
 #[test]
+fn chr_unicode_scalar() {
+    assert_snapshot!(check("
+select chr(55296);
+select chr(57343);
+select chr(1114112);
+
+select chr(55295);
+select chr(57344);
+select chr(65535);
+select chr(1114111);
+select chr(null::int);
+"), @"
+    error: invalid arguments to `chr`: character code must be a Unicode scalar value
+      ╭▸ 
+    2 │ select chr(55296);
+      ╰╴           ━━━━━
+    error: invalid arguments to `chr`: character code must be a Unicode scalar value
+      ╭▸ 
+    3 │ select chr(57343);
+      ╰╴           ━━━━━
+    error: invalid arguments to `chr`: character code must be a Unicode scalar value
+      ╭▸ 
+    4 │ select chr(1114112);
+      ╰╴           ━━━━━━━
+    ");
+}
+
+#[test]
 fn chr_negative() {
     assert_snapshot!(check("
 select chr(-1);

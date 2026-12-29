@@ -46430,6 +46430,9 @@ impl Lowerer {
                 Some("acosh") if value < 1.0 => Some(ConstantArgumentProblem::BelowOne),
                 Some("chr") if value == 0.0 => Some(ConstantArgumentProblem::NulCharacter),
                 Some("chr") if value < 0.0 => Some(ConstantArgumentProblem::NegativeCharacterCode),
+                Some("chr") if value > 1_114_111.0 || (55_296.0..=57_343.0).contains(&value) => {
+                    Some(ConstantArgumentProblem::InvalidCharacterCode)
+                }
                 Some("to_timestamp") if value.is_nan() => {
                     Some(ConstantArgumentProblem::NanTimestamp)
                 }
