@@ -47335,6 +47335,40 @@ impl Lowerer {
         {
             return;
         }
+        if self.builtin_function_name(function) == Some("setweight") {
+            if let Some(args) = call.arg_list()
+                && let mut exprs = args.args().map(|arg| match arg.func_arg_expr() {
+                    Some(ast::FuncArgExpr::Expr(expr)) if arg.variadic_token().is_none() => {
+                        Some(expr)
+                    }
+                    Some(ast::FuncArgExpr::Expr(_) | ast::FuncArgExpr::NamedArg(_)) | None => None,
+                })
+                && let (Some(Some(vector)), Some(Some(weight)), lexemes, None) =
+                    (exprs.next(), exprs.next(), exprs.next(), exprs.next())
+                && lexemes.is_none_or(|lexemes| {
+                    lexemes.is_some_and(|lexemes| {
+                        self.constant_string_literal(&lexemes).is_some()
+                            || constant_array_dims(&lexemes).is_some()
+                    })
+                })
+                && (self.constant_string_literal(&vector).is_some()
+                    || self.constant_typed_string(&vector, "tsvector").is_some())
+                && weight.unparen().is_unknown_literal()
+                && let Some(literal) = self.constant_string_literal(&weight)
+                && let Some(text) = literal.decoded_value()
+                && !matches!(
+                    text.text().as_bytes().first(),
+                    Some(b'a' | b'A' | b'b' | b'B' | b'c' | b'C' | b'd' | b'D')
+                )
+            {
+                let error = SemaError::ConstantFunctionArgument {
+                    function: self.index.functions[function].name,
+                    problem: ConstantArgumentProblem::InvalidWeight,
+                };
+                self.push_error(weight.syntax(), error);
+            }
+            return;
+        }
         if self.builtin_function_name(function) == Some("unistr") {
             if let Some(expr) = call.arg_list().and_then(|args| single_arg(&args))
                 && let Some(literal) = self.constant_string_literal(&expr)
