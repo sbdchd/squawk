@@ -2276,3 +2276,31 @@ insert into t values ('{\"abc  \"}');
       ╰ note: the value has 4 characters
     ");
 }
+
+#[test]
+fn composite_field_too_long() {
+    assert_snapshot!(check("
+create type c1 as (v varchar(2));
+create type c2 as (inner_value c1, n int);
+create table t (c c1, d c2);
+
+insert into t (c) values (row('abc'));
+insert into t (d) values (row(row('abc'), 1));
+
+insert into t (c) values (row('ab'));
+select row('abc')::c1;
+"), @"
+    error: value is too long for type `varchar(2)`
+      ╭▸ 
+    6 │ insert into t (c) values (row('abc'));
+      │                               ━━━━━
+      │
+      ╰ note: the value has 3 characters
+    error: value is too long for type `varchar(2)`
+      ╭▸ 
+    7 │ insert into t (d) values (row(row('abc'), 1));
+      │                                   ━━━━━
+      │
+      ╰ note: the value has 3 characters
+    ");
+}

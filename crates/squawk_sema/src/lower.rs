@@ -19627,6 +19627,27 @@ impl Lowerer {
         }
     }
 
+    fn check_row_literal_lengths(&mut self, target: Ty, tuple: &ast::TupleExpr) {
+        let Some(&columns) = self.ty_columns(target) else {
+            return;
+        };
+        if !columns.complete || tuple.exprs().count() != columns.range.len() {
+            return;
+        }
+        for (expr, id) in tuple.exprs().zip(columns.range.iter()) {
+            let column = self.index.columns[id];
+            let Some(ty) = column.ty else {
+                continue;
+            };
+            let expr = expr.unparen();
+            if let ast::Expr::TupleExpr(tuple) = &expr {
+                self.check_row_literal_lengths(ty, tuple);
+            } else if let Some(literal) = unknown_literal(&expr) {
+                self.check_literal_length(ty, column.modifier, &literal);
+            }
+        }
+    }
+
     fn check_literal_value(&mut self, target: LiteralTarget, literal: &ast::Literal) {
         if !literal.is_string() {
             return;
@@ -26414,6 +26435,9 @@ impl Lowerer {
         let unparen = expr.unparen();
         if let ast::Expr::TupleExpr(tuple) = &unparen {
             self.check_row_literals(target, tuple);
+            if kind == AssignmentKind::Value {
+                self.check_row_literal_lengths(target, tuple);
+            }
             if self.ty_columns(target).is_some() {
                 self.check_row_cast(tuple, target, expr.syntax(), CastContext::Assignment);
             }
