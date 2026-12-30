@@ -10543,6 +10543,7 @@ pub(crate) enum ConstantArgumentProblem {
     BitIndexOutOfRange,
     ByteIndexOutOfRange,
     InvalidBitValue,
+    MultidimensionalArray,
     InvalidHex,
     InvalidBase64,
     InvalidBase64Url,
@@ -10586,6 +10587,9 @@ impl fmt::Display for ConstantArgumentProblem {
             ConstantArgumentProblem::BitIndexOutOfRange => "bit index is outside the value",
             ConstantArgumentProblem::ByteIndexOutOfRange => "byte index is outside the value",
             ConstantArgumentProblem::InvalidBitValue => "bit value must be 0 or 1",
+            ConstantArgumentProblem::MultidimensionalArray => {
+                "array must be empty or one-dimensional"
+            }
             ConstantArgumentProblem::InvalidHex => "input is not valid hexadecimal text",
             ConstantArgumentProblem::InvalidBase64 => "input is not valid base64 text",
             ConstantArgumentProblem::InvalidBase64Url => "input is not valid base64url text",

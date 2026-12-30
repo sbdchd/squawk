@@ -37634,6 +37634,18 @@ impl Lowerer {
             }
             return;
         }
+        if self.builtin_function_name(function) == Some("array_append") {
+            if let Some(lhs) = bin.lhs() {
+                self.check_constant_one_dimensional(function, &lhs);
+            }
+            return;
+        }
+        if self.builtin_function_name(function) == Some("array_prepend") {
+            if let Some(rhs) = bin.rhs() {
+                self.check_constant_one_dimensional(function, &rhs);
+            }
+            return;
+        }
         if self.builtin_function_name(function) == Some("interval_div") {
             if let Some(lhs) = bin.lhs()
                 && self.constant_typed_string(&lhs, "interval").is_some()
@@ -46868,10 +46880,20 @@ impl Lowerer {
         }
     }
 
+    fn check_constant_one_dimensional(&mut self, function: FunctionId, array: &ast::Expr) {
+        if constant_array_dims(array).is_some_and(|dims| dims.len() > 1) {
+            let error = SemaError::ConstantFunctionArgument {
+                function: self.index.functions[function].name,
+                problem: ConstantArgumentProblem::MultidimensionalArray,
+            };
+            self.push_error(array.syntax(), error);
+        }
+    }
+
     fn check_constant_array_call(&mut self, function: FunctionId, call: &ast::CallExpr) -> bool {
         if !matches!(
             self.builtin_function_name(function),
-            Some("trim_array" | "array_cat")
+            Some("trim_array" | "array_cat" | "array_append" | "array_prepend")
         ) {
             return false;
         }
@@ -46887,9 +46909,20 @@ impl Lowerer {
         else {
             return true;
         };
-        if self.builtin_function_name(function) == Some("array_cat") {
-            self.check_constant_array_concat(call.syntax(), &array, &count);
-            return true;
+        match self.builtin_function_name(function) {
+            Some("array_cat") => {
+                self.check_constant_array_concat(call.syntax(), &array, &count);
+                return true;
+            }
+            Some("array_append") => {
+                self.check_constant_one_dimensional(function, &array);
+                return true;
+            }
+            Some("array_prepend") => {
+                self.check_constant_one_dimensional(function, &count);
+                return true;
+            }
+            Some(_) | None => {}
         }
         if let Some(dims) = constant_array_dims(&array)
             && let Some(count_value) = self.constant_integer_operand(&count)

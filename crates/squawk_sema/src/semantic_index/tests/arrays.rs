@@ -664,3 +664,39 @@ select array[[1]] || array[2];
       ╰╴       ━━━━━━━━━━━━━━━━━━━━━━━━━
     ");
 }
+
+#[test]
+fn append_to_multidimensional_array() {
+    assert_snapshot!(check("
+select array_append(array[[1]], 1);
+select array_append(array[[1]], null);
+select array_prepend(1, array[[1]]);
+select array[[1]] || 1;
+select 1 || array[[1]];
+
+select array_append(array[1], 1);
+select array_prepend(1, array[1]);
+select array[1] || 1;
+"), @"
+    error: invalid arguments to `array_append`: array must be empty or one-dimensional
+      ╭▸ 
+    2 │ select array_append(array[[1]], 1);
+      ╰╴                    ━━━━━━━━━━
+    error: invalid arguments to `array_append`: array must be empty or one-dimensional
+      ╭▸ 
+    3 │ select array_append(array[[1]], null);
+      ╰╴                    ━━━━━━━━━━
+    error: invalid arguments to `array_prepend`: array must be empty or one-dimensional
+      ╭▸ 
+    4 │ select array_prepend(1, array[[1]]);
+      ╰╴                        ━━━━━━━━━━
+    error: invalid arguments to `array_append`: array must be empty or one-dimensional
+      ╭▸ 
+    5 │ select array[[1]] || 1;
+      ╰╴       ━━━━━━━━━━
+    error: invalid arguments to `array_prepend`: array must be empty or one-dimensional
+      ╭▸ 
+    6 │ select 1 || array[[1]];
+      ╰╴            ━━━━━━━━━━
+    ");
+}
