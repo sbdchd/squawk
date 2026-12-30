@@ -46918,11 +46918,16 @@ impl Lowerer {
             return;
         };
         match exprs.next() {
-            Some(Some(lower_bounds)) => {
-                let Some(lower_bounds) = self.constant_int_array(&lower_bounds) else {
+            Some(Some(lower_bounds_expr)) => {
+                let Some(lower_bounds) = self.constant_int_array(&lower_bounds_expr) else {
                     return;
                 };
                 if lower_bounds.len() != dims.len() {
+                    let error = SemaError::ConstantFunctionArgument {
+                        function: self.index.functions[function].name,
+                        problem: ConstantArgumentProblem::LowerBoundsLength,
+                    };
+                    self.push_error(lower_bounds_expr.syntax(), error);
                     return;
                 }
             }

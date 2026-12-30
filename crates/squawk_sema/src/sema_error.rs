@@ -10544,6 +10544,7 @@ pub(crate) enum ConstantArgumentProblem {
     ByteIndexOutOfRange,
     InvalidBitValue,
     MultidimensionalArray,
+    LowerBoundsLength,
     NegativeArrayDimension,
     ArrayTooLarge,
     InvalidHex,
@@ -10591,6 +10592,9 @@ impl fmt::Display for ConstantArgumentProblem {
             ConstantArgumentProblem::InvalidBitValue => "bit value must be 0 or 1",
             ConstantArgumentProblem::MultidimensionalArray => {
                 "array must be empty or one-dimensional"
+            }
+            ConstantArgumentProblem::LowerBoundsLength => {
+                "dimension and lower bound arrays have different lengths"
             }
             ConstantArgumentProblem::NegativeArrayDimension => {
                 "array dimensions must not be negative"

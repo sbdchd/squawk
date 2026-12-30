@@ -710,7 +710,6 @@ select array_fill(null::int, array[100000, 100000]);
 
 select array_fill(1, array[0]);
 select array_fill(1, array[2, 3]);
-select array_fill(1, array[-1], array[1, 2]);
 select array_fill(1, array[null::int]);
 "), @"
     error: invalid arguments to `array_fill`: array dimensions must not be negative
@@ -725,5 +724,25 @@ select array_fill(1, array[null::int]);
       ╭▸ 
     4 │ select array_fill(null::int, array[100000, 100000]);
       ╰╴                             ━━━━━━━━━━━━━━━━━━━━━
+    ");
+}
+
+#[test]
+fn array_fill_lower_bounds_length_mismatch() {
+    assert_snapshot!(check("
+select array_fill(1, array[1], array[1, 2]);
+select array_fill(1, array[1, 2], array[1]);
+
+select array_fill(1, array[1, 2], array[0, 0]);
+select array_fill(1, array[1], null);
+"), @"
+    error: invalid arguments to `array_fill`: dimension and lower bound arrays have different lengths
+      ╭▸ 
+    2 │ select array_fill(1, array[1], array[1, 2]);
+      ╰╴                               ━━━━━━━━━━━
+    error: invalid arguments to `array_fill`: dimension and lower bound arrays have different lengths
+      ╭▸ 
+    3 │ select array_fill(1, array[1, 2], array[1]);
+      ╰╴                                  ━━━━━━━━
     ");
 }
