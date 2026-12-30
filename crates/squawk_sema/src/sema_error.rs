@@ -10544,6 +10544,7 @@ pub(crate) enum ConstantArgumentProblem {
     ByteIndexOutOfRange,
     InvalidBitValue,
     MultidimensionalArray,
+    SearchMultidimensional,
     LowerBoundsLength,
     NegativeArrayDimension,
     ArrayTooLarge,
@@ -10592,6 +10593,9 @@ impl fmt::Display for ConstantArgumentProblem {
             ConstantArgumentProblem::InvalidBitValue => "bit value must be 0 or 1",
             ConstantArgumentProblem::MultidimensionalArray => {
                 "array must be empty or one-dimensional"
+            }
+            ConstantArgumentProblem::SearchMultidimensional => {
+                "cannot search multidimensional arrays"
             }
             ConstantArgumentProblem::LowerBoundsLength => {
                 "dimension and lower bound arrays have different lengths"

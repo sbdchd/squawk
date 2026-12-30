@@ -746,3 +746,28 @@ select array_fill(1, array[1], null);
       ╰╴                                  ━━━━━━━━
     ");
 }
+
+#[test]
+fn search_multidimensional_array() {
+    assert_snapshot!(check("
+select array_position(array[[1]], 1);
+select array_position(array[[1]], 1, 1);
+select array_positions(array[[1]], null::int);
+
+select array_position(array[1], 1);
+select array_positions(array[1, 2], 1);
+"), @"
+    error: invalid arguments to `array_position`: cannot search multidimensional arrays
+      ╭▸ 
+    2 │ select array_position(array[[1]], 1);
+      ╰╴                      ━━━━━━━━━━
+    error: invalid arguments to `array_position`: cannot search multidimensional arrays
+      ╭▸ 
+    3 │ select array_position(array[[1]], 1, 1);
+      ╰╴                      ━━━━━━━━━━
+    error: invalid arguments to `array_positions`: cannot search multidimensional arrays
+      ╭▸ 
+    4 │ select array_positions(array[[1]], null::int);
+      ╰╴                       ━━━━━━━━━━
+    ");
+}

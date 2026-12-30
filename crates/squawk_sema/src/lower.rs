@@ -37636,13 +37636,21 @@ impl Lowerer {
         }
         if self.builtin_function_name(function) == Some("array_append") {
             if let Some(lhs) = bin.lhs() {
-                self.check_constant_one_dimensional(function, &lhs);
+                self.check_constant_one_dimensional(
+                    function,
+                    &lhs,
+                    ConstantArgumentProblem::MultidimensionalArray,
+                );
             }
             return;
         }
         if self.builtin_function_name(function) == Some("array_prepend") {
             if let Some(rhs) = bin.rhs() {
-                self.check_constant_one_dimensional(function, &rhs);
+                self.check_constant_one_dimensional(
+                    function,
+                    &rhs,
+                    ConstantArgumentProblem::MultidimensionalArray,
+                );
             }
             return;
         }
@@ -46880,11 +46888,16 @@ impl Lowerer {
         }
     }
 
-    fn check_constant_one_dimensional(&mut self, function: FunctionId, array: &ast::Expr) {
+    fn check_constant_one_dimensional(
+        &mut self,
+        function: FunctionId,
+        array: &ast::Expr,
+        problem: ConstantArgumentProblem,
+    ) {
         if constant_array_dims(array).is_some_and(|dims| dims.len() > 1) {
             let error = SemaError::ConstantFunctionArgument {
                 function: self.index.functions[function].name,
-                problem: ConstantArgumentProblem::MultidimensionalArray,
+                problem,
             };
             self.push_error(array.syntax(), error);
         }
@@ -46960,6 +46973,23 @@ impl Lowerer {
             self.check_constant_array_fill(function, call);
             return true;
         }
+        if matches!(
+            self.builtin_function_name(function),
+            Some("array_position" | "array_positions")
+        ) {
+            if let Some(args) = call.arg_list()
+                && let Some(arg) = args.args().next()
+                && arg.variadic_token().is_none()
+                && let Some(ast::FuncArgExpr::Expr(array)) = arg.func_arg_expr()
+            {
+                self.check_constant_one_dimensional(
+                    function,
+                    &array,
+                    ConstantArgumentProblem::SearchMultidimensional,
+                );
+            }
+            return true;
+        }
         if !matches!(
             self.builtin_function_name(function),
             Some("trim_array" | "array_cat" | "array_append" | "array_prepend")
@@ -46984,11 +47014,19 @@ impl Lowerer {
                 return true;
             }
             Some("array_append") => {
-                self.check_constant_one_dimensional(function, &array);
+                self.check_constant_one_dimensional(
+                    function,
+                    &array,
+                    ConstantArgumentProblem::MultidimensionalArray,
+                );
                 return true;
             }
             Some("array_prepend") => {
-                self.check_constant_one_dimensional(function, &count);
+                self.check_constant_one_dimensional(
+                    function,
+                    &count,
+                    ConstantArgumentProblem::MultidimensionalArray,
+                );
                 return true;
             }
             Some(_) | None => {}
