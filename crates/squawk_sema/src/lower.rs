@@ -47006,7 +47006,7 @@ impl Lowerer {
         let (Some(Some(lower_expr)), Some(Some(upper_expr))) = (exprs.next(), exprs.next()) else {
             return true;
         };
-        match exprs.next() {
+        let (lower_inclusive, upper_inclusive) = match exprs.next() {
             Some(Some(flags_expr)) => {
                 let Some(flags) = self.constant_string_literal(&flags_expr) else {
                     return true;
@@ -47014,14 +47014,16 @@ impl Lowerer {
                 let Some(flags) = flags.decoded_value() else {
                     return true;
                 };
-                if !matches!(flags.text().as_bytes(), [b'[' | b'(', b']' | b')']) {
+                let &[lower @ (b'[' | b'('), upper @ (b']' | b')')] = flags.text().as_bytes()
+                else {
                     self.push_error(flags_expr.syntax(), SemaError::InvalidRangeBoundFlags);
                     return true;
-                }
+                };
+                (lower == b'[', upper == b']')
             }
             Some(None) => return true,
-            None => {}
-        }
+            None => (true, false),
+        };
         let Some(ty) = ty else {
             return true;
         };
@@ -47045,10 +47047,27 @@ impl Lowerer {
         }) {
             return true;
         }
-        if let (ConstantBound::Finite(lower), ConstantBound::Finite(upper)) = (lower, upper)
-            && lower > upper
-        {
-            self.push_error(upper_expr.syntax(), SemaError::RangeBoundsOutOfOrder);
+        if let (ConstantBound::Finite(lower), ConstantBound::Finite(upper)) = (lower, upper) {
+            if lower > upper {
+                self.push_error(upper_expr.syntax(), SemaError::RangeBoundsOutOfOrder);
+                return true;
+            }
+            if lower == upper && !(lower_inclusive && upper_inclusive) {
+                return true;
+            }
+        }
+        let overflow = match (lower, upper) {
+            (ConstantBound::Finite(lower), _) if !lower_inclusive && lower == max => {
+                Some((&lower_expr, lower))
+            }
+            (_, ConstantBound::Finite(upper)) if upper_inclusive && upper == max => {
+                Some((&upper_expr, upper))
+            }
+            _ => None,
+        };
+        if let Some((expr, value)) = overflow {
+            let value = self.intern(&value.to_string());
+            self.push_error(expr.syntax(), SemaError::RangeBoundOverflow { ty, value });
         }
         true
     }

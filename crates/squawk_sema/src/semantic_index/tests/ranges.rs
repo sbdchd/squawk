@@ -607,3 +607,42 @@ select int4range(1, 2, null);
       ╰ help: use one of `[]`, `[)`, `(]`, or `()`
     ");
 }
+
+#[test]
+fn range_constructor_canonical_overflow() {
+    assert_snapshot!(check("
+select int4range(2147483647, 2147483647, '[]');
+select int4range(1, 2147483647, '[]');
+select int4range(2147483647, null, '(]');
+select int8range(9223372036854775807, null, '()');
+
+select int4range(2147483647, 2147483647, '(]');
+select int4range(1, 2147483647);
+select int4range(null, 2147483647, '()');
+"), @"
+    error: range bound `2147483647` overflows `int4`
+      ╭▸ 
+    2 │ select int4range(2147483647, 2147483647, '[]');
+      │                              ━━━━━━━━━━
+      │
+      ╰ note: integer ranges are stored as `[lower, upper)`, which adds 1 to an exclusive lower bound or an inclusive upper bound
+    error: range bound `2147483647` overflows `int4`
+      ╭▸ 
+    3 │ select int4range(1, 2147483647, '[]');
+      │                     ━━━━━━━━━━
+      │
+      ╰ note: integer ranges are stored as `[lower, upper)`, which adds 1 to an exclusive lower bound or an inclusive upper bound
+    error: range bound `2147483647` overflows `int4`
+      ╭▸ 
+    4 │ select int4range(2147483647, null, '(]');
+      │                  ━━━━━━━━━━
+      │
+      ╰ note: integer ranges are stored as `[lower, upper)`, which adds 1 to an exclusive lower bound or an inclusive upper bound
+    error: range bound `9223372036854775807` overflows `int8`
+      ╭▸ 
+    5 │ select int8range(9223372036854775807, null, '()');
+      │                  ━━━━━━━━━━━━━━━━━━━
+      │
+      ╰ note: integer ranges are stored as `[lower, upper)`, which adds 1 to an exclusive lower bound or an inclusive upper bound
+    ");
+}
