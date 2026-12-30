@@ -626,3 +626,41 @@ select trim_array(array[a], 2) from t;
       ╰╴                                         ━━
     ");
 }
+
+#[test]
+fn incompatible_array_concat() {
+    assert_snapshot!(check("
+select array_cat(array[[1]], array[1, 2]);
+select array_cat(array[1, 2], array[[1]]);
+select array_cat(array[[1, 2]], array[[1]]);
+select array_cat(array[[[1]]], array[1]);
+select array[[1]] || array[1, 2];
+
+select array_cat(array[[1]], array[1]);
+select array_cat(array[1], array[[1], [2]]);
+select array_cat(array[[1, 2]], array[[3, 4]]);
+select array_cat(array[1], array[2, 3]);
+select array[[1]] || array[2];
+"), @"
+    error: cannot concatenate arrays with incompatible dimensions
+      ╭▸ 
+    2 │ select array_cat(array[[1]], array[1, 2]);
+      ╰╴       ━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━
+    error: cannot concatenate arrays with incompatible dimensions
+      ╭▸ 
+    3 │ select array_cat(array[1, 2], array[[1]]);
+      ╰╴       ━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━
+    error: cannot concatenate arrays with incompatible dimensions
+      ╭▸ 
+    4 │ select array_cat(array[[1, 2]], array[[1]]);
+      ╰╴       ━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━
+    error: cannot concatenate arrays with incompatible dimensions
+      ╭▸ 
+    5 │ select array_cat(array[[[1]]], array[1]);
+      ╰╴       ━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━
+    error: cannot concatenate arrays with incompatible dimensions
+      ╭▸ 
+    6 │ select array[[1]] || array[1, 2];
+      ╰╴       ━━━━━━━━━━━━━━━━━━━━━━━━━
+    ");
+}

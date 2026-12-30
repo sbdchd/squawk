@@ -37626,6 +37626,14 @@ impl Lowerer {
             }
             return;
         }
+        if self.builtin_function_name(function) == Some("array_cat") {
+            if let Some(lhs) = bin.lhs()
+                && let Some(rhs) = bin.rhs()
+            {
+                self.check_constant_array_concat(bin.syntax(), &lhs, &rhs);
+            }
+            return;
+        }
         if self.builtin_function_name(function) == Some("interval_div") {
             if let Some(lhs) = bin.lhs()
                 && self.constant_typed_string(&lhs, "interval").is_some()
@@ -46846,8 +46854,25 @@ impl Lowerer {
         true
     }
 
+    fn check_constant_array_concat(
+        &mut self,
+        node: &SyntaxNode,
+        left: &ast::Expr,
+        right: &ast::Expr,
+    ) {
+        if let Some(left) = constant_array_dims(left)
+            && let Some(right) = constant_array_dims(right)
+            && !concatenable_array_dims(&left, &right)
+        {
+            self.push_error(node, SemaError::IncompatibleArrayConcat);
+        }
+    }
+
     fn check_constant_array_call(&mut self, function: FunctionId, call: &ast::CallExpr) -> bool {
-        if self.builtin_function_name(function) != Some("trim_array") {
+        if !matches!(
+            self.builtin_function_name(function),
+            Some("trim_array" | "array_cat")
+        ) {
             return false;
         }
         let Some(args) = call.arg_list() else {
@@ -46862,6 +46887,10 @@ impl Lowerer {
         else {
             return true;
         };
+        if self.builtin_function_name(function) == Some("array_cat") {
+            self.check_constant_array_concat(call.syntax(), &array, &count);
+            return true;
+        }
         if let Some(dims) = constant_array_dims(&array)
             && let Some(count_value) = self.constant_integer_operand(&count)
             && let Some(len) = dims.first().and_then(|len| i64::try_from(*len).ok())
@@ -54420,6 +54449,14 @@ fn constant_array_dims(expr: &ast::Expr) -> Option<SmallVec<[usize; 6]>> {
     let expr = expr.unparen();
     let dims = expr.nested_array_lengths()?;
     regular_constant_array(&expr, &dims).then_some(dims)
+}
+
+fn concatenable_array_dims(left: &[usize], right: &[usize]) -> bool {
+    match left.len().cmp(&right.len()) {
+        Ordering::Equal => left.get(1..) == right.get(1..),
+        Ordering::Less => right.len() - left.len() == 1 && right.get(1..) == Some(left),
+        Ordering::Greater => left.len() - right.len() == 1 && left.get(1..) == Some(right),
+    }
 }
 
 fn regular_constant_array(expr: &ast::Expr, dims: &[usize]) -> bool {

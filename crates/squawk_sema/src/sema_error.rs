@@ -2321,6 +2321,7 @@ pub(crate) enum SemaError {
         name: Name,
     },
     DivisionByZero,
+    IncompatibleArrayConcat,
     TrimArrayCount {
         len: i64,
     },
@@ -4705,6 +4706,7 @@ impl SemaError {
             SemaError::OperatorMissingFunction { .. } => DiagnosticKind::InvalidFunctionDefinition,
             SemaError::BitwiseLengthMismatch { .. } => DiagnosticKind::TypeMismatch,
             SemaError::DivisionByZero
+            | SemaError::IncompatibleArrayConcat
             | SemaError::TrimArrayCount { .. }
             | SemaError::PowerDomain { .. }
             | SemaError::ConstantFunctionArgument { .. } => DiagnosticKind::InvalidArgument,
@@ -10196,6 +10198,9 @@ impl fmt::Display for ErrorMessage<'_> {
             SemaError::DivisionByZero => f.write_str("division by zero"),
             SemaError::TrimArrayCount { len } => {
                 write!(f, "number of elements to trim must be between 0 and {len}")
+            }
+            SemaError::IncompatibleArrayConcat => {
+                f.write_str("cannot concatenate arrays with incompatible dimensions")
             }
             SemaError::BitwiseLengthMismatch { left, right } => write!(f, "bitwise operands have different lengths: {left} and {right} bits"),
             SemaError::StringResultTooLarge => f.write_str("requested text size exceeds the allocation limit"),
