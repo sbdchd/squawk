@@ -3,6 +3,30 @@ use insta::assert_snapshot;
 use super::check;
 
 #[test]
+fn unsupported_encoding_name() {
+    assert_snapshot!(check("
+select encode('x'::bytea, 'nope');
+select decode('x', 'nope');
+
+select encode('x'::bytea, 'HEX');
+select encode('x'::bytea, 'base64');
+select encode('x'::bytea, 'base64url');
+select encode('x'::bytea, 'escape');
+select encode(null::bytea, 'nope');
+select encode('x'::bytea, null::text);
+"), @"
+    error: invalid arguments to `encode`: unsupported binary encoding
+      ╭▸ 
+    2 │ select encode('x'::bytea, 'nope');
+      ╰╴                          ━━━━━━
+    error: invalid arguments to `decode`: unsupported binary encoding
+      ╭▸ 
+    3 │ select decode('x', 'nope');
+      ╰╴                   ━━━━━━
+    ");
+}
+
+#[test]
 fn decode_invalid_base64() {
     assert_snapshot!(check("
 select decode('a', 'base64');

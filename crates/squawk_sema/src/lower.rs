@@ -46797,7 +46797,10 @@ impl Lowerer {
         function: FunctionId,
         mut exprs: impl Iterator<Item = Option<ast::Expr>>,
     ) -> bool {
-        if self.builtin_function_name(function) != Some("decode") {
+        if !matches!(
+            self.builtin_function_name(function),
+            Some("encode" | "decode")
+        ) {
             return false;
         }
         let (Some(Some(input)), Some(Some(format))) = (exprs.next(), exprs.next()) else {
@@ -46806,33 +46809,49 @@ impl Lowerer {
         if exprs.next().is_some() {
             return true;
         }
-        if let Some(input_literal) = self.constant_string_literal(&input)
-            && let Some(text) = input_literal.decoded_value()
-            && let Some(format) = self.constant_string_literal(&format)
-            && let Some(format) = format.decoded_value()
-        {
-            let problem = if format.text().eq_ignore_ascii_case("hex")
-                && bytea::hex_decoded_len(text.text()).is_err()
-            {
-                Some(ConstantArgumentProblem::InvalidHex)
-            } else if format.text().eq_ignore_ascii_case("base64")
-                && !encoding::check_base64(text.text(), Base64Kind::Standard)
-            {
-                Some(ConstantArgumentProblem::InvalidBase64)
-            } else if format.text().eq_ignore_ascii_case("base64url")
-                && !encoding::check_base64(text.text(), Base64Kind::Url)
-            {
-                Some(ConstantArgumentProblem::InvalidBase64Url)
-            } else {
-                None
-            };
-            if let Some(problem) = problem {
-                let error = SemaError::ConstantFunctionArgument {
-                    function: self.index.functions[function].name,
-                    problem,
-                };
-                self.push_error(input.syntax(), error);
+        let Some(format_literal) = self.constant_string_literal(&format) else {
+            return true;
+        };
+        let Some(format_text) = format_literal.decoded_value() else {
+            return true;
+        };
+        let parsed = encoding::Format::parse(format_text.text());
+        let invalid = if self.builtin_function_name(function) == Some("encode") {
+            if self.constant_bytea_length(&input).is_none() {
+                return true;
             }
+            parsed
+                .is_none()
+                .then_some((&format, ConstantArgumentProblem::UnsupportedEncoding))
+        } else {
+            let Some(input_literal) = self.constant_string_literal(&input) else {
+                return true;
+            };
+            let Some(text) = input_literal.decoded_value() else {
+                return true;
+            };
+            match parsed {
+                Some(encoding::Format::Hex) => bytea::hex_decoded_len(text.text())
+                    .is_err()
+                    .then_some((&input, ConstantArgumentProblem::InvalidHex)),
+                Some(encoding::Format::Base64) => {
+                    (!encoding::check_base64(text.text(), Base64Kind::Standard))
+                        .then_some((&input, ConstantArgumentProblem::InvalidBase64))
+                }
+                Some(encoding::Format::Base64Url) => {
+                    (!encoding::check_base64(text.text(), Base64Kind::Url))
+                        .then_some((&input, ConstantArgumentProblem::InvalidBase64Url))
+                }
+                Some(encoding::Format::Escape) => None,
+                None => Some((&format, ConstantArgumentProblem::UnsupportedEncoding)),
+            }
+        };
+        if let Some((expr, problem)) = invalid {
+            let error = SemaError::ConstantFunctionArgument {
+                function: self.index.functions[function].name,
+                problem,
+            };
+            self.push_error(expr.syntax(), error);
         }
         true
     }

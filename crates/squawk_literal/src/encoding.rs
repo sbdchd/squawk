@@ -1,4 +1,28 @@
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum Format {
+    Hex,
+    Base64,
+    Base64Url,
+    Escape,
+}
+
+impl Format {
+    pub fn parse(text: &str) -> Option<Self> {
+        if text.eq_ignore_ascii_case("hex") {
+            Some(Self::Hex)
+        } else if text.eq_ignore_ascii_case("base64") {
+            Some(Self::Base64)
+        } else if text.eq_ignore_ascii_case("base64url") {
+            Some(Self::Base64Url)
+        } else if text.eq_ignore_ascii_case("escape") {
+            Some(Self::Escape)
+        } else {
+            None
+        }
+    }
+}
+
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub enum Base64Kind {
     Standard,
     Url,
@@ -29,7 +53,17 @@ pub fn check_base64(text: &str, kind: Base64Kind) -> bool {
 
 #[cfg(test)]
 mod tests {
-    use super::{Base64Kind, check_base64};
+    use super::{Base64Kind, Format, check_base64};
+
+    #[test]
+    fn format_names() {
+        assert_eq!(Format::parse("HEX"), Some(Format::Hex));
+        assert_eq!(Format::parse("base64"), Some(Format::Base64));
+        assert_eq!(Format::parse("Base64Url"), Some(Format::Base64Url));
+        assert_eq!(Format::parse("escape"), Some(Format::Escape));
+        assert_eq!(Format::parse(" hex "), None);
+        assert_eq!(Format::parse("nope"), None);
+    }
 
     #[test]
     fn standard() {
