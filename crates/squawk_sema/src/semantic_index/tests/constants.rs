@@ -212,6 +212,41 @@ select true or 1 / 0 > 0;
 }
 
 #[test]
+fn nested_call_constants() {
+    assert_snapshot!(check("
+select abs(1 / 0);
+select greatest(1, 1 / 0);
+select nullif(1, div(1, 0));
+select coalesce(1 / 0, 1);
+select coalesce(abs(1 / 0), 1);
+
+select coalesce(1, abs(1 / 0));
+select coalesce(null, 1, 1 / 0);
+"), @"
+    error: division by zero
+      ╭▸ 
+    2 │ select abs(1 / 0);
+      ╰╴           ━━━━━
+    error: division by zero
+      ╭▸ 
+    3 │ select greatest(1, 1 / 0);
+      ╰╴                   ━━━━━
+    error: division by zero
+      ╭▸ 
+    4 │ select nullif(1, div(1, 0));
+      ╰╴                        ━
+    error: division by zero
+      ╭▸ 
+    5 │ select coalesce(1 / 0, 1);
+      ╰╴                ━━━━━
+    error: division by zero
+      ╭▸ 
+    6 │ select coalesce(abs(1 / 0), 1);
+      ╰╴                    ━━━━━
+    ");
+}
+
+#[test]
 fn mod_by_zero() {
     assert_snapshot!(check("
 select mod(1, 0);
