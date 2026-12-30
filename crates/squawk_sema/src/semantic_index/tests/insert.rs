@@ -2304,3 +2304,25 @@ select row('abc')::c1;
       ╰ note: the value has 3 characters
     ");
 }
+
+#[test]
+fn insert_into_field_and_subscript_targets() {
+    assert_snapshot!(check("
+create type c2 as (x int);
+create table t (c c2, a int[]);
+
+insert into t (c.x) values ('x');
+insert into t (a[1]) values ('y');
+
+insert into t (c.x, a[1]) values ('1', '2');
+"), @"
+    error: invalid input value `x` for type `int4`
+      ╭▸ 
+    5 │ insert into t (c.x) values ('x');
+      ╰╴                            ━━━
+    error: invalid input value `y` for type `int4`
+      ╭▸ 
+    6 │ insert into t (a[1]) values ('y');
+      ╰╴                             ━━━
+    ");
+}

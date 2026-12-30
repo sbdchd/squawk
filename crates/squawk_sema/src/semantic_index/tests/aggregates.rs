@@ -609,6 +609,12 @@ insert into t values (1) on conflict (a) where count(*) > 1 do nothing;
       ╭▸ 
     3 │ insert into t (b[count(*)]) values (array[1]);
       ╰╴                 ━━━━━━━━
+    error: mismatched types for column `b`
+      ╭▸ 
+    3 │ insert into t (b[count(*)]) values (array[1]);
+      │                                     ━━━━━━━━
+      │
+      ╰ note: expected `int4`, found `int4[]`
     error: aggregates are not allowed in `update`
       ╭▸ 
     4 │ update t set b[count(*)] = 1;

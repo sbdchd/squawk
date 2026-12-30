@@ -25907,9 +25907,16 @@ impl Lowerer {
             && !resolves_unknowns_as_text(source)
         {
             for value in values {
-                if let Some((column, id)) = target_column(self, value.position)
-                    && let Some(assignment) =
+                if let Some((column, id)) = target_column(self, value.position) {
+                    if let Some(assignment) =
                         self.column_assignment(column, id, value.ty, AssignmentKind::Value)
+                    {
+                        self.check_assignment(assignment, &value.expr);
+                    }
+                } else if let Some(list) = insert.column_target_list()
+                    && let Some(column_target) = list.column_targets().nth(value.position)
+                    && column_target.accessors().next().is_some()
+                    && let Some(assignment) = self.set_assignment(table, &column_target, value.ty)
                 {
                     self.check_assignment(assignment, &value.expr);
                 }

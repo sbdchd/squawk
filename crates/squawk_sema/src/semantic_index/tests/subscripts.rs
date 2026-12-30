@@ -17,6 +17,12 @@ insert into t values (1, '{}') on conflict (a) do update set d[excluded.a] = 1, 
       ╭▸ 
     3 │ insert into t(d[a], d[x:1]) values (1, 2);
       ╰╴                      ━
+    error: mismatched types for column `d`
+      ╭▸ 
+    3 │ insert into t(d[a], d[x:1]) values (1, 2);
+      │                                        ━
+      │
+      ╰ note: expected `int4[]`, found `int4`
     error: cannot find column `y`
       ╭▸ 
     4 │ insert into t values (1, '{}') on conflict (a) do update set d[excluded.a] = 1, d[1:y] = array[2];
