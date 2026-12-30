@@ -26355,41 +26355,43 @@ impl Lowerer {
         let Ok(max) = usize::try_from(max) else {
             return;
         };
-        let Some(base @ Ty::Type(id)) = self.index.base_type(target) else {
-            return;
-        };
         if !lit.is_string() && !matches!(lit.kind(), Some(ast::LitKind::BitString(_))) {
             return;
         }
-        let Some(name) = self.builtin_type_name(id) else {
-            return;
-        };
         let Some(value) = lit.decoded_value() else {
             return;
         };
         let text = value.text();
-        let error = match name {
-            "varchar" | "bpchar" => {
-                if text.trim_end_matches(' ').chars().count() <= max {
+        let (base, error) = match self.index.base_type(target) {
+            Some(base @ Ty::Type(id)) => {
+                let Some(name) = self.builtin_type_name(id) else {
                     return;
-                }
-                LenError::TooLong {
-                    len: text.chars().count(),
-                    unit: LenUnit::Chars,
-                }
+                };
+                let Some(error) = text_len_error(name, text, max) else {
+                    return;
+                };
+                (base, error)
             }
-            "bit" => match bit::parse_bit(text) {
-                Ok(len) if len != max => LenError::Mismatch { len },
-                Ok(_) | Err(_) => return,
-            },
-            "varbit" => match bit::parse_bit(text) {
-                Ok(len) if len > max => LenError::TooLong {
-                    len,
-                    unit: LenUnit::Bits,
-                },
-                Ok(_) | Err(_) => return,
-            },
-            _ => return,
+            Some(Ty::Array(element)) if lit.is_string() => {
+                let Some(base @ Ty::Type(id)) = self.index.base_type(element.into()) else {
+                    return;
+                };
+                let Some(name) = self.builtin_type_name(id) else {
+                    return;
+                };
+                let delimiter = self.index.types[id].delimiter;
+                let Some(error) = array::parse_array(text, delimiter)
+                    .iter()
+                    .find_map(|event| match event {
+                        ArrayEvent::Element(value) => text_len_error(name, &value.text(), max),
+                        ArrayEvent::Error(_) => None,
+                    })
+                else {
+                    return;
+                };
+                (base, error)
+            }
+            Some(Ty::Array(_) | Ty::Table(_) | Ty::Cte(_)) | None => return,
         };
         let ty = ColumnTypeName {
             ty: self.index.ty_name(base),
@@ -26458,7 +26460,13 @@ impl Lowerer {
             ast::Expr::ArrayExpr(array) => {
                 if let Some(Ty::Array(element)) = self.index.base_type(target) {
                     for element_expr in array.exprs() {
-                        self.check_constant_fits(element.into(), modifier, &element_expr);
+                        if let ast::Expr::Literal(literal) = element_expr.unparen()
+                            && literal.is_string()
+                        {
+                            self.check_literal_length(element.into(), modifier, &literal);
+                        } else {
+                            self.check_constant_fits(element.into(), modifier, &element_expr);
+                        }
                     }
                 }
                 return;
@@ -54825,6 +54833,29 @@ fn is_opaque_record(expr: &ast::Expr) -> bool {
         | ast::Expr::PrefixExpr(_)
         | ast::Expr::SliceExpr(_)
         | ast::Expr::TupleExpr(_) => false,
+    }
+}
+
+fn text_len_error(name: &str, text: &str, max: usize) -> Option<LenError> {
+    match name {
+        "varchar" | "bpchar" => {
+            (text.trim_end_matches(' ').chars().count() > max).then(|| LenError::TooLong {
+                len: text.chars().count(),
+                unit: LenUnit::Chars,
+            })
+        }
+        "bit" => match bit::parse_bit(text) {
+            Ok(len) if len != max => Some(LenError::Mismatch { len }),
+            Ok(_) | Err(_) => None,
+        },
+        "varbit" => match bit::parse_bit(text) {
+            Ok(len) if len > max => Some(LenError::TooLong {
+                len,
+                unit: LenUnit::Bits,
+            }),
+            Ok(_) | Err(_) => None,
+        },
+        _ => None,
     }
 }
 

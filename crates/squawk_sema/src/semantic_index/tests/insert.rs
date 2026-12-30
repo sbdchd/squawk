@@ -2242,3 +2242,37 @@ delete from m;
       ╰ help: use `refresh materialized view` to update its contents
     ");
 }
+
+#[test]
+fn varchar_array_element_too_long() {
+    assert_snapshot!(check("
+create table t (v varchar(3)[]);
+
+insert into t values ('{abcd}');
+insert into t values ('{a, abcd}');
+insert into t values (array['abcd']);
+
+insert into t values ('{abc}');
+insert into t values (array['abc', 'ab ']);
+insert into t values ('{\"abc  \"}');
+"), @"
+    error: value is too long for type `varchar(3)`
+      ╭▸ 
+    4 │ insert into t values ('{abcd}');
+      │                       ━━━━━━━━
+      │
+      ╰ note: the value has 4 characters
+    error: value is too long for type `varchar(3)`
+      ╭▸ 
+    5 │ insert into t values ('{a, abcd}');
+      │                       ━━━━━━━━━━━
+      │
+      ╰ note: the value has 4 characters
+    error: value is too long for type `varchar(3)`
+      ╭▸ 
+    6 │ insert into t values (array['abcd']);
+      │                             ━━━━━━
+      │
+      ╰ note: the value has 4 characters
+    ");
+}
