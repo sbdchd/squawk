@@ -301,6 +301,42 @@ select 1::float8 / 1e-300;
 }
 
 #[test]
+fn money_division_by_zero() {
+    assert_snapshot!(check("
+select '1'::money / 0::int8;
+select '1'::money / 0;
+select money '1' / 0::int2;
+select '1'::money / 0.0::float8;
+select '1'::money / 0::float4;
+
+select '1'::money / 2;
+select null::money / 0;
+select '1'::money / '0'::money;
+"), @"
+    error: division by zero
+      ╭▸ 
+    2 │ select '1'::money / 0::int8;
+      ╰╴       ━━━━━━━━━━━━━━━━━━━━
+    error: division by zero
+      ╭▸ 
+    3 │ select '1'::money / 0;
+      ╰╴       ━━━━━━━━━━━━━━
+    error: division by zero
+      ╭▸ 
+    4 │ select money '1' / 0::int2;
+      ╰╴       ━━━━━━━━━━━━━━━━━━━
+    error: division by zero
+      ╭▸ 
+    5 │ select '1'::money / 0.0::float8;
+      ╰╴       ━━━━━━━━━━━━━━━━━━━━━━━━
+    error: division by zero
+      ╭▸ 
+    6 │ select '1'::money / 0::float4;
+      ╰╴       ━━━━━━━━━━━━━━━━━━━━━━
+    ");
+}
+
+#[test]
 fn integer_remainder_by_zero() {
     assert_snapshot!(check("
 select 1 % 0;

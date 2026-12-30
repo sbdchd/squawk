@@ -37625,6 +37625,27 @@ impl Lowerer {
             }
             return;
         }
+        let integer_divisor = match self.builtin_function_name(function) {
+            Some("cash_div_int2" | "cash_div_int4" | "cash_div_int8") => Some(true),
+            Some("cash_div_flt4" | "cash_div_flt8") => Some(false),
+            Some(_) | None => None,
+        };
+        if let Some(integer_divisor) = integer_divisor {
+            if let Some(lhs) = bin.lhs()
+                && self.constant_typed_string(&lhs, "money").is_some()
+                && let Some(rhs) = bin.rhs()
+            {
+                let zero = if integer_divisor {
+                    self.constant_integer_operand(&rhs) == Some(0)
+                } else {
+                    self.constant_float_operand(&rhs) == Some(0.0)
+                };
+                if zero {
+                    self.push_error(bin.syntax(), SemaError::DivisionByZero);
+                }
+            }
+            return;
+        }
         if matches!(
             self.builtin_function_name(function),
             Some("numeric_div" | "numeric_mod")
@@ -46491,6 +46512,21 @@ impl Lowerer {
             }
         }
         true
+    }
+
+    fn constant_typed_string(&mut self, expr: &ast::Expr, type_name: &str) -> Option<ast::Literal> {
+        let ast::Expr::CastExpr(cast) = expr.unparen() else {
+            return None;
+        };
+        let ty = self.peek_type(&cast.ty()?)?;
+        if self.builtin_type_name(ty) != Some(type_name) {
+            return None;
+        }
+        let literal = match cast.expr() {
+            Some(expr) => self.constant_string_literal(&expr)?,
+            None => cast.literal()?,
+        };
+        literal.is_string().then_some(literal)
     }
 
     fn constant_string_literal(&mut self, expr: &ast::Expr) -> Option<ast::Literal> {
