@@ -1199,6 +1199,7 @@ pub(crate) enum SemaError {
         error: InputErrorKind,
     },
     RangeBoundsOutOfOrder,
+    NonContiguousRangeDifference,
     InvalidRangeBoundFlags,
     RangeBoundOverflow {
         ty: IntType,
@@ -4708,6 +4709,7 @@ impl SemaError {
             SemaError::OperatorMissingFunction { .. } => DiagnosticKind::InvalidFunctionDefinition,
             SemaError::BitwiseLengthMismatch { .. } => DiagnosticKind::TypeMismatch,
             SemaError::DivisionByZero
+            | SemaError::NonContiguousRangeDifference
             | SemaError::IncompatibleArrayConcat
             | SemaError::TrimArrayCount { .. }
             | SemaError::PowerDomain { .. }
@@ -8439,6 +8441,9 @@ impl fmt::Display for ErrorMessage<'_> {
                 f.write_str("range lower bound is greater than its upper bound")
             }
             SemaError::InvalidRangeBoundFlags => f.write_str("invalid range bound flags"),
+            SemaError::NonContiguousRangeDifference => {
+                f.write_str("range difference would not be contiguous")
+            }
             SemaError::RangeBoundOverflow { ty, value } => {
                 write!(f, "range bound `{}` overflows `{ty}`", n(value))
             }

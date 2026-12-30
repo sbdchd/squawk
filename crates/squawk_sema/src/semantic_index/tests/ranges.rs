@@ -646,3 +646,34 @@ select int4range(null, 2147483647, '()');
       ╰ note: integer ranges are stored as `[lower, upper)`, which adds 1 to an exclusive lower bound or an inclusive upper bound
     ");
 }
+
+#[test]
+fn non_contiguous_range_difference() {
+    assert_snapshot!(check("
+select int4range(1, 5) - int4range(2, 3);
+select int8range(null, null) - int8range(2, 3, '[]');
+select int4range(1, 5, '[]') - int4range(1, 5, '()');
+select int4range(1, 5, '[]') - int4range(2, 5);
+
+select int4range(1, 5) - int4range(1, 3);
+select int4range(1, 5) - int4range(3, 3);
+select int4range(1, 5) - int4range(2, 5);
+"), @"
+    error: range difference would not be contiguous
+      ╭▸ 
+    2 │ select int4range(1, 5) - int4range(2, 3);
+      ╰╴       ━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━
+    error: range difference would not be contiguous
+      ╭▸ 
+    3 │ select int8range(null, null) - int8range(2, 3, '[]');
+      ╰╴       ━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━
+    error: range difference would not be contiguous
+      ╭▸ 
+    4 │ select int4range(1, 5, '[]') - int4range(1, 5, '()');
+      ╰╴       ━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━
+    error: range difference would not be contiguous
+      ╭▸ 
+    5 │ select int4range(1, 5, '[]') - int4range(2, 5);
+      ╰╴       ━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━
+    ");
+}

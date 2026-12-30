@@ -141,6 +141,11 @@ enum OpSupport {
     Unknown,
 }
 
+struct CanonicalRange {
+    lower: i128,
+    upper: i128,
+}
+
 #[derive(Clone, Copy)]
 enum ConstantBound {
     Infinite,
@@ -37632,6 +37637,18 @@ impl Lowerer {
             }
             return;
         }
+        if self.builtin_function_name(function) == Some("range_minus") {
+            if let Some(lhs) = bin.lhs()
+                && let Some(left) = self.constant_int_range(&lhs)
+                && let Some(rhs) = bin.rhs()
+                && let Some(right) = self.constant_int_range(&rhs)
+                && left.lower < right.lower
+                && left.upper > right.upper
+            {
+                self.push_error(bin.syntax(), SemaError::NonContiguousRangeDifference);
+            }
+            return;
+        }
         if self.builtin_function_name(function) == Some("array_cat") {
             if let Some(lhs) = bin.lhs()
                 && let Some(rhs) = bin.rhs()
@@ -47070,6 +47087,57 @@ impl Lowerer {
             self.push_error(expr.syntax(), SemaError::RangeBoundOverflow { ty, value });
         }
         true
+    }
+
+    fn constant_int_range(&mut self, expr: &ast::Expr) -> Option<CanonicalRange> {
+        let ast::Expr::CallExpr(call) = expr.unparen() else {
+            return None;
+        };
+        let ast::Expr::NameRef(name) = call.expr()? else {
+            return None;
+        };
+        let (min, max) = match name.text().as_ref() {
+            "int4range" => (i64::from(i32::MIN), i64::from(i32::MAX)),
+            "int8range" => (i64::MIN, i64::MAX),
+            _ => return None,
+        };
+        let args = call.arg_list()?;
+        let mut exprs = args.args().map(|arg| match arg.func_arg_expr() {
+            Some(ast::FuncArgExpr::Expr(expr)) if arg.variadic_token().is_none() => Some(expr),
+            Some(ast::FuncArgExpr::Expr(_) | ast::FuncArgExpr::NamedArg(_)) | None => None,
+        });
+        let lower = self.constant_range_bound(&exprs.next()??)?;
+        let upper = self.constant_range_bound(&exprs.next()??)?;
+        let (lower_inclusive, upper_inclusive) = match exprs.next() {
+            Some(flags) => {
+                let flags = self.constant_string_literal(&flags?)?;
+                let flags = flags.decoded_value()?;
+                let &[lower @ (b'[' | b'('), upper @ (b']' | b')')] = flags.text().as_bytes()
+                else {
+                    return None;
+                };
+                (lower == b'[', upper == b']')
+            }
+            None => (true, false),
+        };
+        if exprs.next().is_some() {
+            return None;
+        }
+        let lower = match lower {
+            ConstantBound::Finite(value) if (min..max).contains(&value) || lower_inclusive => {
+                i128::from(value) + i128::from(!lower_inclusive)
+            }
+            ConstantBound::Finite(_) => return None,
+            ConstantBound::Infinite => i128::MIN,
+        };
+        let upper = match upper {
+            ConstantBound::Finite(value) if (min..max).contains(&value) || !upper_inclusive => {
+                i128::from(value) + i128::from(upper_inclusive)
+            }
+            ConstantBound::Finite(_) => return None,
+            ConstantBound::Infinite => i128::MAX,
+        };
+        (lower < upper).then_some(CanonicalRange { lower, upper })
     }
 
     fn check_constant_multirange_call(
