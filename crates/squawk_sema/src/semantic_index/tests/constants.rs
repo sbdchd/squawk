@@ -337,6 +337,32 @@ select '1'::money / '0'::money;
 }
 
 #[test]
+fn interval_division_by_zero() {
+    assert_snapshot!(check("
+select interval '1 day' / 0;
+select '1 day'::interval / 0.0;
+select interval '1 day' / -0.0::float8;
+
+select interval '1 day' / 2;
+select null::interval / 0;
+select interval '1 day' / null;
+"), @"
+    error: division by zero
+      ╭▸ 
+    2 │ select interval '1 day' / 0;
+      ╰╴       ━━━━━━━━━━━━━━━━━━━━
+    error: division by zero
+      ╭▸ 
+    3 │ select '1 day'::interval / 0.0;
+      ╰╴       ━━━━━━━━━━━━━━━━━━━━━━━
+    error: division by zero
+      ╭▸ 
+    4 │ select interval '1 day' / -0.0::float8;
+      ╰╴       ━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━
+    ");
+}
+
+#[test]
 fn integer_remainder_by_zero() {
     assert_snapshot!(check("
 select 1 % 0;

@@ -37625,6 +37625,16 @@ impl Lowerer {
             }
             return;
         }
+        if self.builtin_function_name(function) == Some("interval_div") {
+            if let Some(lhs) = bin.lhs()
+                && self.constant_typed_string(&lhs, "interval").is_some()
+                && let Some(rhs) = bin.rhs()
+                && self.constant_float_operand(&rhs) == Some(0.0)
+            {
+                self.push_error(bin.syntax(), SemaError::DivisionByZero);
+            }
+            return;
+        }
         let integer_divisor = match self.builtin_function_name(function) {
             Some("cash_div_int2" | "cash_div_int4" | "cash_div_int8") => Some(true),
             Some("cash_div_flt4" | "cash_div_flt8") => Some(false),
@@ -46518,9 +46528,16 @@ impl Lowerer {
         let ast::Expr::CastExpr(cast) = expr.unparen() else {
             return None;
         };
-        let ty = self.peek_type(&cast.ty()?)?;
-        if self.builtin_type_name(ty) != Some(type_name) {
-            return None;
+        let ty_node = cast.ty()?;
+        if matches!(ty_node, ast::Type::IntervalType(_)) {
+            if type_name != "interval" {
+                return None;
+            }
+        } else {
+            let ty = self.peek_type(&ty_node)?;
+            if self.builtin_type_name(ty) != Some(type_name) {
+                return None;
+            }
         }
         let literal = match cast.expr() {
             Some(expr) => self.constant_string_literal(&expr)?,
