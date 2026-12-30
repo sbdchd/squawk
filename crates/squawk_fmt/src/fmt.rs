@@ -14944,6 +14944,7 @@ fn is_inline_bracketed_expr(expr: &ast::Expr) -> bool {
         | ast::Expr::FieldExpr(_)
         | ast::Expr::Literal(_)
         | ast::Expr::NameRef(_)
+        | ast::Expr::NonStandardParam(_)
         | ast::Expr::PostfixExpr(_)
         | ast::Expr::PrefixExpr(_) => false,
     }
@@ -16361,12 +16362,20 @@ fn build_expr<'a>(ctx: &Ctx, expr: &ast::Expr) -> Doc<'a> {
         ast::Expr::IndexExpr(index_expr) => build_index_expr(ctx, index_expr),
         ast::Expr::Literal(literal) => build_literal(literal),
         ast::Expr::NameRef(name_ref) => build_expr_name_ref(name_ref),
+        ast::Expr::NonStandardParam(param) => build_non_standard_param(param),
         ast::Expr::ParenExpr(paren_expr) => build_paren_expr(ctx, paren_expr),
         ast::Expr::PostfixExpr(postfix_expr) => build_postfix_expr(ctx, postfix_expr),
         ast::Expr::PrefixExpr(prefix_expr) => build_prefix_expr(ctx, prefix_expr),
         ast::Expr::SliceExpr(slice_expr) => build_slice_expr(ctx, slice_expr),
         ast::Expr::TupleExpr(tuple_expr) => build_tuple_expr(ctx, tuple_expr),
     }
+}
+
+fn build_non_standard_param<'a>(param: &ast::NonStandardParam) -> Doc<'a> {
+    let Some(name) = param.name() else {
+        return Doc::text(":");
+    };
+    Doc::text(format!(":{}", name.syntax().text()))
 }
 
 fn build_expr_name_ref<'a>(name_ref: &ast::NameRef) -> Doc<'a> {
@@ -16469,7 +16478,7 @@ fn build_index_expr<'a>(ctx: &Ctx, index_expr: &ast::IndexExpr) -> Doc<'a> {
 
 fn is_simple_slice_bound(expr: &ast::Expr) -> bool {
     match expr {
-        ast::Expr::Literal(_) | ast::Expr::NameRef(_) => true,
+        ast::Expr::Literal(_) | ast::Expr::NameRef(_) | ast::Expr::NonStandardParam(_) => true,
         ast::Expr::PrefixExpr(prefix) => match prefix.op() {
             Some(ast::PrefixOp::Plus(_) | ast::PrefixOp::Minus(_)) => {
                 prefix.expr().as_ref().is_some_and(is_simple_slice_bound)

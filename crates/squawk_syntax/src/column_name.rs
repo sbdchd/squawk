@@ -383,6 +383,7 @@ fn name_from_expr(expr: ast::Expr, in_type: bool) -> Option<(ColumnName, SyntaxN
                     | ast::Expr::CastExpr(_)
                     | ast::Expr::Collate(_)
                     | ast::Expr::Literal(_)
+                    | ast::Expr::NonStandardParam(_)
                     | ast::Expr::PostfixExpr(_)
                     | ast::Expr::PrefixExpr(_)
                     | ast::Expr::TupleExpr(_)
@@ -474,7 +475,7 @@ fn name_from_expr(expr: ast::Expr, in_type: bool) -> Option<(ColumnName, SyntaxN
             }
             return Some((ColumnName::UnknownColumn(None), node));
         }
-        ast::Expr::PrefixExpr(_) => {
+        ast::Expr::NonStandardParam(_) | ast::Expr::PrefixExpr(_) => {
             return Some((ColumnName::UnknownColumn(None), node));
         }
         ast::Expr::PostfixExpr(postfix_expr) => match postfix_expr.op() {

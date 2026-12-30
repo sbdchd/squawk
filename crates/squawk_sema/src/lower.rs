@@ -7385,6 +7385,7 @@ impl Lowerer {
                         | ast::Expr::Collate(_)
                         | ast::Expr::FieldExpr(_)
                         | ast::Expr::IndexExpr(_)
+                        | ast::Expr::NonStandardParam(_)
                         | ast::Expr::ParenExpr(_)
                         | ast::Expr::PostfixExpr(_)
                         | ast::Expr::PrefixExpr(_)
@@ -10568,6 +10569,7 @@ impl Lowerer {
             | ast::Expr::Collate(_)
             | ast::Expr::FieldExpr(_)
             | ast::Expr::IndexExpr(_)
+            | ast::Expr::NonStandardParam(_)
             | ast::Expr::PostfixExpr(_)
             | ast::Expr::PrefixExpr(_)
             | ast::Expr::SliceExpr(_)
@@ -13008,6 +13010,7 @@ impl Lowerer {
             | ast::Expr::FieldExpr(_)
             | ast::Expr::IndexExpr(_)
             | ast::Expr::Literal(_)
+            | ast::Expr::NonStandardParam(_)
             | ast::Expr::PostfixExpr(_)
             | ast::Expr::SliceExpr(_)
             | ast::Expr::TupleExpr(_) => true,
@@ -13105,6 +13108,7 @@ impl Lowerer {
                         | ast::Expr::Collate(_)
                         | ast::Expr::IndexExpr(_)
                         | ast::Expr::Literal(_)
+                        | ast::Expr::NonStandardParam(_)
                         | ast::Expr::ParenExpr(_)
                         | ast::Expr::PostfixExpr(_)
                         | ast::Expr::PrefixExpr(_)
@@ -20126,6 +20130,7 @@ impl Lowerer {
             | ast::Expr::FieldExpr(_)
             | ast::Expr::IndexExpr(_)
             | ast::Expr::NameRef(_)
+            | ast::Expr::NonStandardParam(_)
             | ast::Expr::PostfixExpr(_)
             | ast::Expr::PrefixExpr(_)
             | ast::Expr::SliceExpr(_) => {}
@@ -28193,6 +28198,7 @@ impl Lowerer {
                 | ast::Expr::Collate(_)
                 | ast::Expr::IndexExpr(_)
                 | ast::Expr::Literal(_)
+                | ast::Expr::NonStandardParam(_)
                 | ast::Expr::ParenExpr(_)
                 | ast::Expr::PostfixExpr(_)
                 | ast::Expr::PrefixExpr(_)
@@ -33390,6 +33396,7 @@ impl Lowerer {
                 | ast::Expr::Collate(_)
                 | ast::Expr::FieldExpr(_)
                 | ast::Expr::IndexExpr(_)
+                | ast::Expr::NonStandardParam(_)
                 | ast::Expr::ParenExpr(_)
                 | ast::Expr::PostfixExpr(_)
                 | ast::Expr::PrefixExpr(_)
@@ -42542,6 +42549,7 @@ impl Lowerer {
             ast::Expr::ArrayExpr(_)
             | ast::Expr::BetweenExpr(_)
             | ast::Expr::IndexExpr(_)
+            | ast::Expr::NonStandardParam(_)
             | ast::Expr::ParenExpr(_)
             | ast::Expr::SliceExpr(_)
             | ast::Expr::TupleExpr(_) => TypeModifier::Unknown,
@@ -42625,6 +42633,7 @@ impl Lowerer {
             ast::Expr::ArrayExpr(_)
             | ast::Expr::BetweenExpr(_)
             | ast::Expr::IndexExpr(_)
+            | ast::Expr::NonStandardParam(_)
             | ast::Expr::ParenExpr(_)
             | ast::Expr::SliceExpr(_)
             | ast::Expr::TupleExpr(_) => ColumnCollation::Unknown,
@@ -42687,6 +42696,7 @@ impl Lowerer {
             | ast::Expr::IndexExpr(_)
             | ast::Expr::Literal(_)
             | ast::Expr::NameRef(_)
+            | ast::Expr::NonStandardParam(_)
             | ast::Expr::ParenExpr(_)
             | ast::Expr::SliceExpr(_)
             | ast::Expr::TupleExpr(_) => return None,
@@ -42764,6 +42774,7 @@ impl Lowerer {
                 | ast::Expr::CaseExpr(_)
                 | ast::Expr::CastExpr(_)
                 | ast::Expr::IndexExpr(_)
+                | ast::Expr::NonStandardParam(_)
                 | ast::Expr::ParenExpr(_)
                 | ast::Expr::PostfixExpr(_)
                 | ast::Expr::PrefixExpr(_)
@@ -43582,6 +43593,7 @@ impl Lowerer {
                 }
                 return self.literal_type(literal);
             }
+            ast::Expr::NonStandardParam(_) => return None,
             ast::Expr::ArrayExpr(array) => {
                 self.check_sub_array_lengths(array);
                 let array_cast = std::mem::take(&mut self.array_cast);
@@ -48496,6 +48508,7 @@ impl Lowerer {
                         | ast::Expr::Collate(_)
                         | ast::Expr::IndexExpr(_)
                         | ast::Expr::Literal(_)
+                        | ast::Expr::NonStandardParam(_)
                         | ast::Expr::ParenExpr(_)
                         | ast::Expr::PostfixExpr(_)
                         | ast::Expr::PrefixExpr(_)
@@ -48515,6 +48528,7 @@ impl Lowerer {
             | ast::Expr::Collate(_)
             | ast::Expr::IndexExpr(_)
             | ast::Expr::Literal(_)
+            | ast::Expr::NonStandardParam(_)
             | ast::Expr::ParenExpr(_)
             | ast::Expr::PostfixExpr(_)
             | ast::Expr::PrefixExpr(_)
@@ -50165,6 +50179,7 @@ impl Lowerer {
             | ast::Expr::Collate(_)
             | ast::Expr::IndexExpr(_)
             | ast::Expr::Literal(_)
+            | ast::Expr::NonStandardParam(_)
             | ast::Expr::ParenExpr(_)
             | ast::Expr::PostfixExpr(_)
             | ast::Expr::PrefixExpr(_)
@@ -52800,6 +52815,7 @@ fn explicit_collation(expr: &ast::Expr) -> Option<ast::Collate> {
         | ast::Expr::IndexExpr(_)
         | ast::Expr::Literal(_)
         | ast::Expr::NameRef(_)
+        | ast::Expr::NonStandardParam(_)
         | ast::Expr::ParenExpr(_)
         | ast::Expr::PostfixExpr(_)
         | ast::Expr::PrefixExpr(_)
@@ -54771,6 +54787,7 @@ fn is_whole_row_path(expr: &ast::Expr) -> bool {
         | ast::Expr::Collate(_)
         | ast::Expr::IndexExpr(_)
         | ast::Expr::Literal(_)
+        | ast::Expr::NonStandardParam(_)
         | ast::Expr::ParenExpr(_)
         | ast::Expr::PostfixExpr(_)
         | ast::Expr::PrefixExpr(_)
@@ -54818,6 +54835,7 @@ fn is_opaque_record(expr: &ast::Expr) -> bool {
         ast::Expr::CaseExpr(_)
         | ast::Expr::IndexExpr(_)
         | ast::Expr::Literal(_)
+        | ast::Expr::NonStandardParam(_)
         | ast::Expr::ParenExpr(_) => true,
         ast::Expr::FieldExpr(field_expr) => !is_record_path(&ast::Expr::FieldExpr(field_expr)),
         ast::Expr::CastExpr(cast) => {

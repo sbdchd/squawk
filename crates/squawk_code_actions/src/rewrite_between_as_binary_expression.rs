@@ -76,6 +76,7 @@ fn operand_text(expr: &ast::Expr) -> String {
         | ast::Expr::IndexExpr(_)
         | ast::Expr::Literal(_)
         | ast::Expr::NameRef(_)
+        | ast::Expr::NonStandardParam(_)
         | ast::Expr::ParenExpr(_)
         | ast::Expr::SliceExpr(_)
         | ast::Expr::TupleExpr(_) => false,

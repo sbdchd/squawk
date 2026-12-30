@@ -1,0 +1,63 @@
+---
+source: crates/squawk_syntax/src/test.rs
+input_file: crates/squawk_syntax/test_data/validation/non_standard_param_ok.sql
+---
+SOURCE_FILE@0..76
+  COMMENT@0..17 "-- psql variables"
+  WHITESPACE@17..18 "\n"
+  SELECT@18..28
+    SELECT_CLAUSE@18..27
+      SELECT_KW@18..24 "select"
+      WHITESPACE@24..25 " "
+      TARGET_LIST@25..27
+        TARGET@25..27
+          NON_STANDARD_PARAM@25..27
+            COLON@25..26 ":"
+            BIND_PARAM_NAME_REF@26..27
+              IDENT@26..27 "x"
+    SEMICOLON@27..28 ";"
+  WHITESPACE@28..29 "\n"
+  SELECT@29..43
+    SELECT_CLAUSE@29..42
+      SELECT_KW@29..35 "select"
+      WHITESPACE@35..36 " "
+      TARGET_LIST@36..42
+        TARGET@36..42
+          NON_STANDARD_PARAM@36..42
+            COLON@36..37 ":"
+            BIND_PARAM_NAME_REF@37..42
+              IDENT@37..42 "\"foo\""
+    SEMICOLON@42..43 ";"
+  WHITESPACE@43..44 "\n"
+  SELECT@44..75
+    SELECT_CLAUSE@44..52
+      SELECT_KW@44..50 "select"
+      WHITESPACE@50..51 " "
+      TARGET_LIST@51..52
+        TARGET@51..52
+          STAR@51..52 "*"
+    WHITESPACE@52..53 " "
+    FROM_CLAUSE@53..59
+      FROM_KW@53..57 "from"
+      WHITESPACE@57..58 " "
+      RELATION_FROM_ITEM@58..59
+        RELATION_NAME_REF@58..59
+          PATH_REF@58..59
+            PATH_SEGMENT_REF@58..59
+              IDENT@58..59 "t"
+    WHITESPACE@59..60 " "
+    WHERE_CLAUSE@60..74
+      WHERE_KW@60..65 "where"
+      WHITESPACE@65..66 " "
+      BIN_EXPR@66..74
+        NAME_REF@66..67
+          IDENT@66..67 "a"
+        WHITESPACE@67..68 " "
+        EQ@68..69 "="
+        WHITESPACE@69..70 " "
+        NON_STANDARD_PARAM@70..74
+          COLON@70..71 ":"
+          BIND_PARAM_NAME_REF@71..74
+            IDENT@71..74 "foo"
+    SEMICOLON@74..75 ";"
+  WHITESPACE@75..76 "\n"

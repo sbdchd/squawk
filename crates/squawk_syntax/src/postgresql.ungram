@@ -770,6 +770,7 @@ Expr =
 | TupleExpr
 | PrefixExpr
 | PostfixExpr
+| NonStandardParam
 
 ArrayType =
   // int array

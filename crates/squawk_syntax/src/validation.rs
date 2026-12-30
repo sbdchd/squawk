@@ -253,7 +253,6 @@ pub(crate) fn validate_with(
                 },
                 ast::Literal(it) => validate_literal(&it, errors),
                 ast::NameRef(it) => validate_name_ref(&it, errors),
-                ast::NonStandardParam(it) => validate_non_standard_param(&it, errors),
                 ast::PartitionItem(it) => {
                     validate_index_elem(it.expr(), errors);
                     if let Some(ast::SortOrder::SortUsing(sort_using)) = it.sort_order() {
@@ -600,7 +599,7 @@ fn validate_cycle_column_to(it: &ast::CycleColumnTo, acc: &mut Vec<SyntaxError>)
     let default = it.default().and_then(|default| default.expr());
     for expr in it.expr().into_iter().chain(default) {
         let is_const = match &expr {
-            ast::Expr::Literal(_) => true,
+            ast::Expr::Literal(_) | ast::Expr::NonStandardParam(_) => true,
             ast::Expr::CastExpr(cast) => {
                 cast.colon_colon().is_none()
                     && cast.cast_token().is_none()
@@ -639,6 +638,7 @@ fn validate_simple_expr(expr: &ast::Expr, acc: &mut Vec<SyntaxError>) {
         | ast::Expr::FieldExpr(_)
         | ast::Expr::IndexExpr(_)
         | ast::Expr::Literal(_)
+        | ast::Expr::NonStandardParam(_)
         | ast::Expr::NameRef(_)
         | ast::Expr::ParenExpr(_)
         | ast::Expr::SliceExpr(_)
@@ -681,6 +681,7 @@ fn validate_indirection_base(base: Option<ast::Expr>, acc: &mut Vec<SyntaxError>
         ast::Expr::Literal(lit) => matches!(lit.kind(), Some(LitKind::PositionalParam(_))),
         ast::Expr::FieldExpr(_)
         | ast::Expr::IndexExpr(_)
+        | ast::Expr::NonStandardParam(_)
         | ast::Expr::SliceExpr(_)
         | ast::Expr::ParenExpr(_) => true,
         ast::Expr::ArrayExpr(_)
@@ -1061,6 +1062,7 @@ fn is_bare_index_expr(expr: &ast::Expr) -> bool {
         | ast::Expr::FieldExpr(_)
         | ast::Expr::IndexExpr(_)
         | ast::Expr::Literal(_)
+        | ast::Expr::NonStandardParam(_)
         | ast::Expr::PostfixExpr(_)
         | ast::Expr::PrefixExpr(_)
         | ast::Expr::SliceExpr(_)
@@ -1548,6 +1550,7 @@ fn validate_default_constraint_expr(expr: &ast::Expr, acc: &mut Vec<SyntaxError>
         | ast::Expr::FieldExpr(_)
         | ast::Expr::IndexExpr(_)
         | ast::Expr::Literal(_)
+        | ast::Expr::NonStandardParam(_)
         | ast::Expr::NameRef(_)
         | ast::Expr::ParenExpr(_)
         | ast::Expr::SliceExpr(_)
@@ -2564,7 +2567,7 @@ fn is_simple_type_modifier(expr: &ast::Expr) -> bool {
                     | LitKind::UnicodeEscString(_)
             )
         ),
-        ast::Expr::NameRef(_) => true,
+        ast::Expr::NameRef(_) | ast::Expr::NonStandardParam(_) => true,
         ast::Expr::PrefixExpr(prefix) => {
             matches!(prefix.op(), Some(PrefixOp::Minus(_)))
                 && prefix.expr().is_some_and(|expr| {
@@ -3200,6 +3203,7 @@ fn operand_comparison_kind(expr: &ast::Expr) -> Option<ComparisonKind> {
         | ast::Expr::FieldExpr(_)
         | ast::Expr::IndexExpr(_)
         | ast::Expr::Literal(_)
+        | ast::Expr::NonStandardParam(_)
         | ast::Expr::NameRef(_)
         | ast::Expr::ParenExpr(_)
         | ast::Expr::PostfixExpr(_)
@@ -3622,13 +3626,6 @@ fn validate_aggregate_params(aggregate_params: Option<ast::ParamList>, acc: &mut
             }
         }
     }
-}
-
-fn validate_non_standard_param(param: &ast::NonStandardParam, acc: &mut Vec<SyntaxError>) {
-    acc.push(
-        SyntaxError::new("invalid parameter type", param.syntax().text_range())
-            .with_help("use positional parameters like `$1` instead"),
-    );
 }
 
 fn plural_supplied(count: usize) -> &'static str {
