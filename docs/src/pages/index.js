@@ -455,6 +455,11 @@ const rules = [
     description:
       "Prevent blocking the referenced table when dropping a foreign key constraint.",
   },
+  {
+    name: "ban-set-null-on-not-null-column",
+    tags: ["schema"],
+    description: "Prevent foreign keys that SET NULL a NOT NULL column.",
+  },
   // xtask:new-rule:rule-doc-meta
 ]
 
