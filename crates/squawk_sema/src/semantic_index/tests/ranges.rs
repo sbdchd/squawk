@@ -534,3 +534,25 @@ create type r2 as range (subtype = int8, multirange_type_name = r2_multi);
       ╰╴                                        ━━━━━━━━
     ");
 }
+
+#[test]
+fn range_constructor_bounds_out_of_order() {
+    assert_snapshot!(check("
+select int4range(2, 1);
+select int8range(2, 1, '[]');
+
+select int4range(1, 1);
+select int4range(1, 2);
+select int4range(null, 1);
+select int4range(2, null);
+"), @"
+    error: range lower bound is greater than its upper bound
+      ╭▸ 
+    2 │ select int4range(2, 1);
+      ╰╴                    ━
+    error: range lower bound is greater than its upper bound
+      ╭▸ 
+    3 │ select int8range(2, 1, '[]');
+      ╰╴                    ━
+    ");
+}

@@ -141,6 +141,12 @@ enum OpSupport {
     Unknown,
 }
 
+#[derive(Clone, Copy)]
+enum ConstantBound {
+    Infinite,
+    Finite(i64),
+}
+
 struct ConstantArg {
     expr: ast::Expr,
     value: i64,
@@ -46968,6 +46974,79 @@ impl Lowerer {
         self.push_error(dims_expr.syntax(), error);
     }
 
+    fn constant_range_bound(&mut self, expr: &ast::Expr) -> Option<ConstantBound> {
+        if let ast::Expr::Literal(literal) = expr.unparen()
+            && let Some(ast::LitKind::Null(_)) = literal.kind()
+        {
+            return Some(ConstantBound::Infinite);
+        }
+        self.constant_integer_operand(expr)
+            .map(ConstantBound::Finite)
+    }
+
+    fn check_constant_range_constructor(
+        &mut self,
+        function: FunctionId,
+        call: &ast::CallExpr,
+    ) -> bool {
+        let ty = match self.builtin_function_name(function) {
+            Some("int4range") => IntType::Int4,
+            Some("int8range") => IntType::Int8,
+            Some(_) | None => return false,
+        };
+        let Some(args) = call.arg_list() else {
+            return true;
+        };
+        let mut exprs = args.args().map(|arg| match arg.func_arg_expr() {
+            Some(ast::FuncArgExpr::Expr(expr)) if arg.variadic_token().is_none() => Some(expr),
+            Some(ast::FuncArgExpr::Expr(_) | ast::FuncArgExpr::NamedArg(_)) | None => None,
+        });
+        let (Some(Some(lower_expr)), Some(Some(upper_expr))) = (exprs.next(), exprs.next()) else {
+            return true;
+        };
+        match exprs.next() {
+            Some(Some(flags)) => {
+                let Some(flags) = self.constant_string_literal(&flags) else {
+                    return true;
+                };
+                let Some(flags) = flags.decoded_value() else {
+                    return true;
+                };
+                if !matches!(flags.text().as_bytes(), [b'[' | b'(', b']' | b')']) {
+                    return true;
+                }
+            }
+            Some(None) => return true,
+            None => {}
+        }
+        if exprs.next().is_some() {
+            return true;
+        }
+        let (Some(lower), Some(upper)) = (
+            self.constant_range_bound(&lower_expr),
+            self.constant_range_bound(&upper_expr),
+        ) else {
+            return true;
+        };
+        let (min, max) = match ty {
+            IntType::Int2 => (i64::from(i16::MIN), i64::from(i16::MAX)),
+            IntType::Int4 => (i64::from(i32::MIN), i64::from(i32::MAX)),
+            IntType::Int8 => (i64::MIN, i64::MAX),
+        };
+        if [lower, upper].into_iter().any(|bound| match bound {
+            ConstantBound::Finite(value) => !(min..=max).contains(&value),
+            ConstantBound::Infinite => false,
+        }) {
+            return true;
+        }
+        if let (ConstantBound::Finite(lower), ConstantBound::Finite(upper)) = (lower, upper)
+            && lower > upper
+        {
+            self.push_error(upper_expr.syntax(), SemaError::RangeBoundsOutOfOrder);
+        }
+        true
+    }
+
     fn check_constant_array_call(&mut self, function: FunctionId, call: &ast::CallExpr) -> bool {
         if self.builtin_function_name(function) == Some("array_fill") {
             self.check_constant_array_fill(function, call);
@@ -47132,7 +47211,9 @@ impl Lowerer {
         {
             return;
         }
-        if self.check_constant_array_call(function, call) {
+        if self.check_constant_array_call(function, call)
+            || self.check_constant_range_constructor(function, call)
+        {
             return;
         }
         if self.builtin_function_name(function) == Some("unistr") {
