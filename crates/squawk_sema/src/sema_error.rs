@@ -38,7 +38,52 @@ pub(crate) struct ConflictTargetKey {
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub(crate) enum SimilarType {
     Named(Name),
-    Keyword(&'static str),
+    Keyword(KeywordTypeName),
+}
+
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub(crate) struct KeywordTypeName(usize);
+
+impl KeywordTypeName {
+    pub(crate) fn all() -> impl Iterator<Item = KeywordTypeName> {
+        (0..ast::KEYWORD_TYPE_NAMES.len()).map(KeywordTypeName)
+    }
+
+    pub(crate) fn as_str(self) -> &'static str {
+        ast::KEYWORD_TYPE_NAMES[self.0]
+    }
+}
+
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub(crate) enum BoolInput {
+    True,
+    False,
+    Yes,
+    No,
+    On,
+    Off,
+}
+
+impl BoolInput {
+    pub(crate) const ALL: [BoolInput; 6] = [
+        BoolInput::True,
+        BoolInput::False,
+        BoolInput::Yes,
+        BoolInput::No,
+        BoolInput::On,
+        BoolInput::Off,
+    ];
+
+    pub(crate) fn as_str(self) -> &'static str {
+        match self {
+            BoolInput::True => "true",
+            BoolInput::False => "false",
+            BoolInput::Yes => "yes",
+            BoolInput::No => "no",
+            BoolInput::On => "on",
+            BoolInput::Off => "off",
+        }
+    }
 }
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
@@ -1149,7 +1194,7 @@ pub(crate) enum SemaError {
     },
     InvalidBoolValue {
         value: Name,
-        similar: Option<&'static str>,
+        similar: Option<BoolInput>,
     },
     InvalidIntValue {
         ty: IntType,
@@ -4791,7 +4836,7 @@ impl SemaError {
             } => {
                 let replacement = match similar {
                     SimilarType::Named(name) => quote_ident(names.resolve(name)).into_owned(),
-                    SimilarType::Keyword(keyword) => keyword.to_owned(),
+                    SimilarType::Keyword(keyword) => keyword.as_str().to_owned(),
                 };
                 replace_suggestion("a type with a similar name exists", range, replacement)
             }
@@ -4821,7 +4866,7 @@ impl SemaError {
             } => replace_suggestion(
                 "a similar boolean value exists",
                 range,
-                quote_string_literal(similar),
+                quote_string_literal(similar.as_str()),
             ),
             SemaError::UnresolvedQualifiedColumn {
                 similar: Some(similar),

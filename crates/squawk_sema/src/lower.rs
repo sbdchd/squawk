@@ -93,7 +93,7 @@ use crate::{
     sema_error::{
         AggregateClause, AggregateDefinitionProblem, AllowedPersistence, AlterTableSubcommand,
         AlteredType, AmbiguousCandidates, ArgKeyword, ArgLabel, AssignmentCast, AssignmentKind,
-        AttachPartitionReason, BodyLanguage, CandidateReason, CascadeEdit, CastProblem,
+        AttachPartitionReason, BodyLanguage, BoolInput, CandidateReason, CascadeEdit, CastProblem,
         CollationName, ColumnClauseKind, ColumnDefListReason, ColumnDependent, ColumnDependentKind,
         ColumnListKind, ColumnTypeName, Comparison, CompoundOp, ConflictAction, ConflictRuleEvent,
         ConflictTargetKey, ConstantArgumentProblem, ConstraintKindName, CursorOptionName,
@@ -103,8 +103,8 @@ use crate::{
         ExpectedConstraint, ForeignKeyPair, FunctionEstimate, GeneratedKind, GenerationMismatch,
         IdentityChange, IdentityConflict, IncludedColumnProperty, IndexFeature, IndexOwner,
         InfiniteBound, InheritConflict, InheritProblem, JoinSide, JsonBehaviorClause,
-        JsonBehaviorFunction, JsonDefaultProblem, JsonInputProblem, LenError, LenUnit,
-        LockLocation, LockStrength, LockedSource, LockingConflict, LookupKind,
+        JsonBehaviorFunction, JsonDefaultProblem, JsonInputProblem, KeywordTypeName, LenError,
+        LenUnit, LockLocation, LockStrength, LockedSource, LockingConflict, LookupKind,
         MAX_STATISTICS_COLUMNS, MaterializedViewAction, MismatchSource, MissingOpField,
         MissingOpType, ModifiedType, MutableCallee, MutableVolatility, NullSource, NumericOverflow,
         ObjectKind, OnlyParentChange, OpCallee, OpClause, OpNeed, OpReplacement, OperandName,
@@ -50466,10 +50466,9 @@ impl Lowerer {
         };
         let composite = matches!(candidates, TypeCandidates::Composite);
         let keywords = (type_names && schema.is_none())
-            .then_some(ast::KEYWORD_TYPE_NAMES)
+            .then(KeywordTypeName::all)
             .into_iter()
             .flatten()
-            .copied()
             .map(SimilarType::Keyword);
         let named = self
             .search_path(schema, Lookup::Type)
@@ -50499,7 +50498,7 @@ impl Lowerer {
             keywords.chain(named),
             |candidate| match candidate {
                 SimilarType::Named(name) => self.index.names.resolve(name),
-                SimilarType::Keyword(keyword) => keyword,
+                SimilarType::Keyword(keyword) => keyword.as_str(),
             },
             self.index.names.resolve(name),
             None,
@@ -53698,13 +53697,13 @@ fn type_modifier_value(expr: &ast::Expr) -> Option<i64> {
     i64::try_from(literal.integer_value_u64()?).ok()
 }
 
-fn similar_bool_input(value: &str) -> Option<&'static str> {
+fn similar_bool_input(value: &str) -> Option<BoolInput> {
     if value.len() < 2 {
         return None;
     }
     find_best_match_for_name(
-        bool::BOOL_INPUTS.iter().copied(),
-        |candidate| candidate,
+        BoolInput::ALL.into_iter(),
+        |candidate| candidate.as_str(),
         &value.to_ascii_lowercase_smolstr(),
         None,
     )
