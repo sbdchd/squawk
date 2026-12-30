@@ -19987,6 +19987,15 @@ impl Lowerer {
         if errors.len() != before {
             return;
         }
+        if let LiteralTarget::Numeric(_) = target {
+            if let (Some(lower), Some(upper)) = (lower, upper)
+                && numeric::compare_finite(&lower.value.text(), &upper.value.text())
+                    == Some(Ordering::Greater)
+            {
+                errors.push(LiteralError::at(range, SemaError::RangeBoundsOutOfOrder));
+            }
+            return;
+        }
         let LiteralTarget::Int(ty) = target else {
             return;
         };

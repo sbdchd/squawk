@@ -677,3 +677,30 @@ select int4range(1, 5) - int4range(2, 5);
       ╰╴       ━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━
     ");
 }
+
+#[test]
+fn numeric_range_literal_bounds_out_of_order() {
+    assert_snapshot!(check("
+select '[1.5,1]'::numrange;
+select '(-1,-2)'::numrange;
+select '[1e3, 999.9]'::numrange;
+
+select '[1,1.5]'::numrange;
+select '[1.50,1.5]'::numrange;
+select '[1,]'::numrange;
+select '[1,NaN]'::numrange;
+"), @"
+    error: range lower bound is greater than its upper bound
+      ╭▸ 
+    2 │ select '[1.5,1]'::numrange;
+      ╰╴        ━━━━━━━
+    error: range lower bound is greater than its upper bound
+      ╭▸ 
+    3 │ select '(-1,-2)'::numrange;
+      ╰╴        ━━━━━━━
+    error: range lower bound is greater than its upper bound
+      ╭▸ 
+    4 │ select '[1e3, 999.9]'::numrange;
+      ╰╴        ━━━━━━━━━━━━
+    ");
+}
