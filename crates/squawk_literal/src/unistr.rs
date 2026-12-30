@@ -2,13 +2,21 @@
 pub enum UnistrError {
     InvalidEscape,
     InvalidCodePoint(u32),
+    InvalidSurrogatePair,
 }
 
 pub fn check_unistr(text: &str) -> Result<(), UnistrError> {
     let mut rest = text.as_bytes();
+    let mut pair_first = false;
     while let Some(position) = rest.iter().position(|byte| *byte == b'\\') {
+        if pair_first && position > 0 {
+            return Err(UnistrError::InvalidSurrogatePair);
+        }
         rest = &rest[position..];
         if rest.get(1) == Some(&b'\\') {
+            if pair_first {
+                return Err(UnistrError::InvalidSurrogatePair);
+            }
             rest = &rest[2..];
             continue;
         }
@@ -27,7 +35,15 @@ pub fn check_unistr(text: &str) -> Result<(), UnistrError> {
         if value == 0 || value > 0x10_ffff {
             return Err(UnistrError::InvalidCodePoint(value));
         }
+        let second = (0xdc00..=0xdfff).contains(&value);
+        if pair_first != second {
+            return Err(UnistrError::InvalidSurrogatePair);
+        }
+        pair_first = (0xd800..=0xdbff).contains(&value);
         rest = &rest[offset + digits..];
+    }
+    if pair_first {
+        return Err(UnistrError::InvalidSurrogatePair);
     }
     Ok(())
 }
@@ -55,6 +71,29 @@ mod tests {
         assert_eq!(check_unistr(r"\006"), Err(UnistrError::InvalidEscape));
         assert_eq!(check_unistr(r"\+00006"), Err(UnistrError::InvalidEscape));
         assert_eq!(check_unistr(r"\x"), Err(UnistrError::InvalidEscape));
+
+        assert_eq!(check_unistr(r"\d83d\de00"), Ok(()));
+        assert_eq!(check_unistr(r"\ud83d\+00de00"), Ok(()));
+        assert_eq!(
+            check_unistr(r"\d800"),
+            Err(UnistrError::InvalidSurrogatePair)
+        );
+        assert_eq!(
+            check_unistr(r"\dc00"),
+            Err(UnistrError::InvalidSurrogatePair)
+        );
+        assert_eq!(
+            check_unistr(r"\d800x"),
+            Err(UnistrError::InvalidSurrogatePair)
+        );
+        assert_eq!(
+            check_unistr(r"\d800\\"),
+            Err(UnistrError::InvalidSurrogatePair)
+        );
+        assert_eq!(
+            check_unistr(r"\d800\0061"),
+            Err(UnistrError::InvalidSurrogatePair)
+        );
 
         assert_eq!(
             check_unistr(r"\0000"),

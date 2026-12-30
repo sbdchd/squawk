@@ -46945,6 +46945,9 @@ impl Lowerer {
                 let problem = match error {
                     UnistrError::InvalidEscape => ConstantArgumentProblem::InvalidUnicodeEscape,
                     UnistrError::InvalidCodePoint(_) => ConstantArgumentProblem::InvalidCodePoint,
+                    UnistrError::InvalidSurrogatePair => {
+                        ConstantArgumentProblem::InvalidSurrogatePair
+                    }
                 };
                 let error = SemaError::ConstantFunctionArgument {
                     function: self.index.functions[function].name,

@@ -10537,6 +10537,7 @@ pub(crate) enum ConstantArgumentProblem {
     UnsupportedEncoding,
     InvalidUnicodeEscape,
     InvalidCodePoint,
+    InvalidSurrogatePair,
 }
 
 impl fmt::Display for ConstantArgumentProblem {
@@ -10579,6 +10580,7 @@ impl fmt::Display for ConstantArgumentProblem {
             ConstantArgumentProblem::UnsupportedEncoding => "unsupported binary encoding",
             ConstantArgumentProblem::InvalidUnicodeEscape => "invalid Unicode escape",
             ConstantArgumentProblem::InvalidCodePoint => "invalid Unicode code point",
+            ConstantArgumentProblem::InvalidSurrogatePair => "invalid Unicode surrogate pair",
         })
     }
 }

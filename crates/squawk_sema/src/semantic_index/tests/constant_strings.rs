@@ -8,8 +8,11 @@ fn invalid_unistr_escape() {
 select unistr('\u');
 select unistr('a\x');
 select unistr('\0000');
+select unistr('\d800');
+select unistr('\dc00x');
 
 select unistr('d\0061t\+000061');
+select unistr('\d83d\de00');
 select unistr('\\');
 select unistr(null);
 "), @r"
@@ -25,6 +28,14 @@ select unistr(null);
       ╭▸ 
     4 │ select unistr('\0000');
       ╰╴              ━━━━━━━
+    error: invalid arguments to `unistr`: invalid Unicode surrogate pair
+      ╭▸ 
+    5 │ select unistr('\d800');
+      ╰╴              ━━━━━━━
+    error: invalid arguments to `unistr`: invalid Unicode surrogate pair
+      ╭▸ 
+    6 │ select unistr('\dc00x');
+      ╰╴              ━━━━━━━━
     ");
 }
 
