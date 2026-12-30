@@ -556,3 +556,22 @@ select int4range(2, null);
       ╰╴                    ━
     ");
 }
+
+#[test]
+fn multirange_constructor_bounds_out_of_order() {
+    assert_snapshot!(check("
+select int4multirange(int4range(2, 1));
+select int8multirange(int8range(1, 2), int8range(4, 3));
+
+select int4multirange(int4range(1, 2));
+"), @"
+    error: range lower bound is greater than its upper bound
+      ╭▸ 
+    2 │ select int4multirange(int4range(2, 1));
+      ╰╴                                   ━
+    error: range lower bound is greater than its upper bound
+      ╭▸ 
+    3 │ select int8multirange(int8range(1, 2), int8range(4, 3));
+      ╰╴                                                    ━
+    ");
+}

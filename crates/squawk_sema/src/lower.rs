@@ -46076,6 +46076,7 @@ impl Lowerer {
         if let Some(function) = function {
             self.check_call_args(function, call, &args);
             self.check_constant_call(function, call);
+            self.check_constant_multirange_call(function, call, refs);
             self.check_variadic_any_arg(function, call, &args);
             self.check_populate_record_arg(function, call, &args);
             self.check_element_comparison(function, call, &args);
@@ -47045,6 +47046,32 @@ impl Lowerer {
             self.push_error(upper_expr.syntax(), SemaError::RangeBoundsOutOfOrder);
         }
         true
+    }
+
+    fn check_constant_multirange_call(
+        &mut self,
+        function: FunctionId,
+        call: &ast::CallExpr,
+        refs: RefId,
+    ) {
+        if !matches!(
+            self.builtin_function_name(function),
+            Some("int4multirange" | "int8multirange")
+        ) || self.evaluation == Evaluation::Conditional
+        {
+            return;
+        }
+        let Some(args) = call.arg_list() else {
+            return;
+        };
+        for arg in args.args() {
+            if let Some(ast::FuncArgExpr::Expr(expr)) = arg.func_arg_expr()
+                && let ast::Expr::CallExpr(range) = expr.unparen()
+                && let Some(called) = self.called_function(&range, refs)
+            {
+                self.check_constant_range_constructor(called.function, &range);
+            }
+        }
     }
 
     fn check_constant_array_call(&mut self, function: FunctionId, call: &ast::CallExpr) -> bool {
