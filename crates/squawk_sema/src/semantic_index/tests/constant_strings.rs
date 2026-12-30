@@ -3,6 +3,32 @@ use insta::assert_snapshot;
 use super::check;
 
 #[test]
+fn invalid_unistr_escape() {
+    assert_snapshot!(check(r"
+select unistr('\u');
+select unistr('a\x');
+select unistr('\0000');
+
+select unistr('d\0061t\+000061');
+select unistr('\\');
+select unistr(null);
+"), @r"
+    error: invalid arguments to `unistr`: invalid Unicode escape
+      ╭▸ 
+    2 │ select unistr('\u');
+      ╰╴              ━━━━
+    error: invalid arguments to `unistr`: invalid Unicode escape
+      ╭▸ 
+    3 │ select unistr('a\x');
+      ╰╴              ━━━━━
+    error: invalid arguments to `unistr`: invalid Unicode code point
+      ╭▸ 
+    4 │ select unistr('\0000');
+      ╰╴              ━━━━━━━
+    ");
+}
+
+#[test]
 fn unsupported_encoding_name() {
     assert_snapshot!(check("
 select encode('x'::bytea, 'nope');

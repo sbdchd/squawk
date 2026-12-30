@@ -58,6 +58,7 @@ use squawk_literal::int::{self, IntInputError, IntType};
 use squawk_literal::json::{self, JsonInputError, JsonType};
 use squawk_literal::numeric::{self, NumericInputError, NumericTypeModifier};
 use squawk_literal::range::{self, Range, RangeBound, RangeEvent};
+use squawk_literal::unistr::{self, UnistrError};
 use squawk_literal::uuid;
 use squawk_literal::value::Value;
 use squawk_syntax::comments::preceding_comment;
@@ -46933,6 +46934,24 @@ impl Lowerer {
         if self.check_constant_width_bucket(function, call)
             || self.check_constant_unary_number(function, call)
         {
+            return;
+        }
+        if self.builtin_function_name(function) == Some("unistr") {
+            if let Some(expr) = call.arg_list().and_then(|args| single_arg(&args))
+                && let Some(literal) = self.constant_string_literal(&expr)
+                && let Some(text) = literal.decoded_value()
+                && let Err(error) = unistr::check_unistr(text.text())
+            {
+                let problem = match error {
+                    UnistrError::InvalidEscape => ConstantArgumentProblem::InvalidUnicodeEscape,
+                    UnistrError::InvalidCodePoint(_) => ConstantArgumentProblem::InvalidCodePoint,
+                };
+                let error = SemaError::ConstantFunctionArgument {
+                    function: self.index.functions[function].name,
+                    problem,
+                };
+                self.push_error(expr.syntax(), error);
+            }
             return;
         }
         if self.builtin_function_name(function) == Some("abs") {

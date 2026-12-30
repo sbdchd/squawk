@@ -17,6 +17,7 @@ mod range_build;
 mod range_grammar;
 pub mod token;
 mod token_set;
+pub mod unistr;
 pub mod uuid;
 pub mod value;
 

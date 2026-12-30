@@ -10535,6 +10535,8 @@ pub(crate) enum ConstantArgumentProblem {
     InvalidBase64,
     InvalidBase64Url,
     UnsupportedEncoding,
+    InvalidUnicodeEscape,
+    InvalidCodePoint,
 }
 
 impl fmt::Display for ConstantArgumentProblem {
@@ -10575,6 +10577,8 @@ impl fmt::Display for ConstantArgumentProblem {
             ConstantArgumentProblem::InvalidBase64 => "input is not valid base64 text",
             ConstantArgumentProblem::InvalidBase64Url => "input is not valid base64url text",
             ConstantArgumentProblem::UnsupportedEncoding => "unsupported binary encoding",
+            ConstantArgumentProblem::InvalidUnicodeEscape => "invalid Unicode escape",
+            ConstantArgumentProblem::InvalidCodePoint => "invalid Unicode code point",
         })
     }
 }
