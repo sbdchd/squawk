@@ -10544,6 +10544,8 @@ pub(crate) enum ConstantArgumentProblem {
     ByteIndexOutOfRange,
     InvalidBitValue,
     MultidimensionalArray,
+    NegativeArrayDimension,
+    ArrayTooLarge,
     InvalidHex,
     InvalidBase64,
     InvalidBase64Url,
@@ -10590,6 +10592,10 @@ impl fmt::Display for ConstantArgumentProblem {
             ConstantArgumentProblem::MultidimensionalArray => {
                 "array must be empty or one-dimensional"
             }
+            ConstantArgumentProblem::NegativeArrayDimension => {
+                "array dimensions must not be negative"
+            }
+            ConstantArgumentProblem::ArrayTooLarge => "array size exceeds the maximum allowed",
             ConstantArgumentProblem::InvalidHex => "input is not valid hexadecimal text",
             ConstantArgumentProblem::InvalidBase64 => "input is not valid base64 text",
             ConstantArgumentProblem::InvalidBase64Url => "input is not valid base64url text",

@@ -700,3 +700,30 @@ select array[1] || 1;
       ╰╴            ━━━━━━━━━━
     ");
 }
+
+#[test]
+fn array_fill_invalid_size() {
+    assert_snapshot!(check("
+select array_fill(1, array[-1]);
+select array_fill(1, array[2, -1], array[1, 1]);
+select array_fill(null::int, array[100000, 100000]);
+
+select array_fill(1, array[0]);
+select array_fill(1, array[2, 3]);
+select array_fill(1, array[-1], array[1, 2]);
+select array_fill(1, array[null::int]);
+"), @"
+    error: invalid arguments to `array_fill`: array dimensions must not be negative
+      ╭▸ 
+    2 │ select array_fill(1, array[-1]);
+      ╰╴                     ━━━━━━━━━
+    error: invalid arguments to `array_fill`: array dimensions must not be negative
+      ╭▸ 
+    3 │ select array_fill(1, array[2, -1], array[1, 1]);
+      ╰╴                     ━━━━━━━━━━━━
+    error: invalid arguments to `array_fill`: array size exceeds the maximum allowed
+      ╭▸ 
+    4 │ select array_fill(null::int, array[100000, 100000]);
+      ╰╴                             ━━━━━━━━━━━━━━━━━━━━━
+    ");
+}

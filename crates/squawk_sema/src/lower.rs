@@ -46890,7 +46890,71 @@ impl Lowerer {
         }
     }
 
+    fn constant_int_array(&mut self, expr: &ast::Expr) -> Option<SmallVec<[i64; 6]>> {
+        if constant_array_dims(expr)?.len() != 1 {
+            return None;
+        }
+        let ast::Expr::ArrayExpr(array) = expr.unparen() else {
+            return None;
+        };
+        array
+            .exprs()
+            .map(|expr| self.constant_integer_operand(&expr))
+            .collect()
+    }
+
+    fn check_constant_array_fill(&mut self, function: FunctionId, call: &ast::CallExpr) {
+        let Some(args) = call.arg_list() else {
+            return;
+        };
+        let mut exprs = args.args().map(|arg| match arg.func_arg_expr() {
+            Some(ast::FuncArgExpr::Expr(expr)) if arg.variadic_token().is_none() => Some(expr),
+            Some(ast::FuncArgExpr::Expr(_) | ast::FuncArgExpr::NamedArg(_)) | None => None,
+        });
+        let (Some(Some(_)), Some(Some(dims_expr))) = (exprs.next(), exprs.next()) else {
+            return;
+        };
+        let Some(dims) = self.constant_int_array(&dims_expr) else {
+            return;
+        };
+        match exprs.next() {
+            Some(Some(lower_bounds)) => {
+                let Some(lower_bounds) = self.constant_int_array(&lower_bounds) else {
+                    return;
+                };
+                if lower_bounds.len() != dims.len() {
+                    return;
+                }
+            }
+            Some(None) => return,
+            None => {}
+        }
+        if exprs.next().is_some() || dims.len() > 6 {
+            return;
+        }
+        let problem = if dims.iter().any(|dim| *dim < 0) {
+            ConstantArgumentProblem::NegativeArrayDimension
+        } else if dims
+            .iter()
+            .try_fold(1i64, |size, dim| size.checked_mul(*dim))
+            .is_none_or(|size| size > 134_217_727)
+        {
+            ConstantArgumentProblem::ArrayTooLarge
+        } else {
+            return;
+        };
+        let error = SemaError::ConstantFunctionArgument {
+            function: self.index.functions[function].name,
+            problem,
+        };
+        self.push_error(dims_expr.syntax(), error);
+    }
+
     fn check_constant_array_call(&mut self, function: FunctionId, call: &ast::CallExpr) -> bool {
+        if self.builtin_function_name(function) == Some("array_fill") {
+            self.check_constant_array_fill(function, call);
+            return true;
+        }
         if !matches!(
             self.builtin_function_name(function),
             Some("trim_array" | "array_cat" | "array_append" | "array_prepend")
