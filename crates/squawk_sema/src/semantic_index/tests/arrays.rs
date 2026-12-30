@@ -771,3 +771,23 @@ select array_positions(array[1, 2], 1);
       ╰╴                       ━━━━━━━━━━
     ");
 }
+
+#[test]
+fn remove_from_multidimensional_array() {
+    assert_snapshot!(check("
+select array_remove(array[[1]], 1);
+select array_remove(array[[1, 2], [3, 4]], null::int);
+
+select array_remove(array[1], 1);
+select array_replace(array[[1]], 1, 2);
+"), @"
+    error: invalid arguments to `array_remove`: cannot remove elements from multidimensional arrays
+      ╭▸ 
+    2 │ select array_remove(array[[1]], 1);
+      ╰╴                    ━━━━━━━━━━
+    error: invalid arguments to `array_remove`: cannot remove elements from multidimensional arrays
+      ╭▸ 
+    3 │ select array_remove(array[[1, 2], [3, 4]], null::int);
+      ╰╴                    ━━━━━━━━━━━━━━━━━━━━━
+    ");
+}

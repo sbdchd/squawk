@@ -10545,6 +10545,7 @@ pub(crate) enum ConstantArgumentProblem {
     InvalidBitValue,
     MultidimensionalArray,
     SearchMultidimensional,
+    RemoveFromMultidimensional,
     LowerBoundsLength,
     NegativeArrayDimension,
     ArrayTooLarge,
@@ -10596,6 +10597,9 @@ impl fmt::Display for ConstantArgumentProblem {
             }
             ConstantArgumentProblem::SearchMultidimensional => {
                 "cannot search multidimensional arrays"
+            }
+            ConstantArgumentProblem::RemoveFromMultidimensional => {
+                "cannot remove elements from multidimensional arrays"
             }
             ConstantArgumentProblem::LowerBoundsLength => {
                 "dimension and lower bound arrays have different lengths"

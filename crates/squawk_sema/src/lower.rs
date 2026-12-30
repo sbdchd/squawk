@@ -46973,20 +46973,20 @@ impl Lowerer {
             self.check_constant_array_fill(function, call);
             return true;
         }
-        if matches!(
-            self.builtin_function_name(function),
-            Some("array_position" | "array_positions")
-        ) {
+        let one_dimensional = match self.builtin_function_name(function) {
+            Some("array_position" | "array_positions") => {
+                Some(ConstantArgumentProblem::SearchMultidimensional)
+            }
+            Some("array_remove") => Some(ConstantArgumentProblem::RemoveFromMultidimensional),
+            Some(_) | None => None,
+        };
+        if let Some(problem) = one_dimensional {
             if let Some(args) = call.arg_list()
                 && let Some(arg) = args.args().next()
                 && arg.variadic_token().is_none()
                 && let Some(ast::FuncArgExpr::Expr(array)) = arg.func_arg_expr()
             {
-                self.check_constant_one_dimensional(
-                    function,
-                    &array,
-                    ConstantArgumentProblem::SearchMultidimensional,
-                );
+                self.check_constant_one_dimensional(function, &array, problem);
             }
             return true;
         }
