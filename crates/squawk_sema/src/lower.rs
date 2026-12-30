@@ -46846,6 +46846,33 @@ impl Lowerer {
         true
     }
 
+    fn check_constant_array_call(&mut self, function: FunctionId, call: &ast::CallExpr) -> bool {
+        if self.builtin_function_name(function) != Some("trim_array") {
+            return false;
+        }
+        let Some(args) = call.arg_list() else {
+            return true;
+        };
+        let mut exprs = args.args().map(|arg| match arg.func_arg_expr() {
+            Some(ast::FuncArgExpr::Expr(expr)) if arg.variadic_token().is_none() => Some(expr),
+            Some(ast::FuncArgExpr::Expr(_) | ast::FuncArgExpr::NamedArg(_)) | None => None,
+        });
+        let (Some(Some(array)), Some(Some(count)), None) =
+            (exprs.next(), exprs.next(), exprs.next())
+        else {
+            return true;
+        };
+        if let Some(dims) = constant_array_dims(&array)
+            && let Some(count_value) = self.constant_integer_operand(&count)
+            && let Some(len) = dims.first().and_then(|len| i64::try_from(*len).ok())
+            && !(0..=len).contains(&count_value)
+        {
+            let error = SemaError::TrimArrayCount { len };
+            self.push_error(count.syntax(), error);
+        }
+        true
+    }
+
     fn check_constant_encoding_args(
         &mut self,
         function: FunctionId,
@@ -46934,6 +46961,9 @@ impl Lowerer {
         if self.check_constant_width_bucket(function, call)
             || self.check_constant_unary_number(function, call)
         {
+            return;
+        }
+        if self.check_constant_array_call(function, call) {
             return;
         }
         if self.builtin_function_name(function) == Some("unistr") {
@@ -54384,6 +54414,37 @@ fn is_opaque_record(expr: &ast::Expr) -> bool {
         | ast::Expr::SliceExpr(_)
         | ast::Expr::TupleExpr(_) => false,
     }
+}
+
+fn constant_array_dims(expr: &ast::Expr) -> Option<SmallVec<[usize; 6]>> {
+    let expr = expr.unparen();
+    let dims = expr.nested_array_lengths()?;
+    regular_constant_array(&expr, &dims).then_some(dims)
+}
+
+fn regular_constant_array(expr: &ast::Expr, dims: &[usize]) -> bool {
+    let Some((len, inner)) = dims.split_first() else {
+        let expr = match expr {
+            ast::Expr::PrefixExpr(prefix)
+                if matches!(
+                    prefix.op(),
+                    Some(ast::PrefixOp::Minus(_) | ast::PrefixOp::Plus(_))
+                ) =>
+            {
+                prefix.expr()
+            }
+            _ => Some(expr.clone()),
+        };
+        return matches!(expr, Some(ast::Expr::Literal(_)));
+    };
+    let ast::Expr::ArrayExpr(array) = expr else {
+        return false;
+    };
+    array.select_variant().is_none()
+        && array.exprs().count() == *len
+        && array
+            .exprs()
+            .all(|expr| regular_constant_array(&expr.unparen(), inner))
 }
 
 fn is_array_literal(expr: &ast::Expr) -> bool {

@@ -603,3 +603,26 @@ select
       ╰ note: type `json` has no hashable equality operator
     ");
 }
+
+#[test]
+fn trim_array_count_out_of_range() {
+    assert_snapshot!(check("
+select trim_array(array[1], 2);
+select trim_array(array[[1, 2], [3, 4]], -1);
+
+select trim_array(array[1], 1);
+select trim_array(array[1], 0);
+select trim_array(array[1], null);
+create table t (a int[]);
+select trim_array(array[a], 2) from t;
+"), @"
+    error: number of elements to trim must be between 0 and 1
+      ╭▸ 
+    2 │ select trim_array(array[1], 2);
+      ╰╴                            ━
+    error: number of elements to trim must be between 0 and 2
+      ╭▸ 
+    3 │ select trim_array(array[[1, 2], [3, 4]], -1);
+      ╰╴                                         ━━
+    ");
+}

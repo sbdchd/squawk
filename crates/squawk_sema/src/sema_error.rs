@@ -2321,6 +2321,9 @@ pub(crate) enum SemaError {
         name: Name,
     },
     DivisionByZero,
+    TrimArrayCount {
+        len: i64,
+    },
     BitwiseLengthMismatch {
         left: usize,
         right: usize,
@@ -4702,6 +4705,7 @@ impl SemaError {
             SemaError::OperatorMissingFunction { .. } => DiagnosticKind::InvalidFunctionDefinition,
             SemaError::BitwiseLengthMismatch { .. } => DiagnosticKind::TypeMismatch,
             SemaError::DivisionByZero
+            | SemaError::TrimArrayCount { .. }
             | SemaError::PowerDomain { .. }
             | SemaError::ConstantFunctionArgument { .. } => DiagnosticKind::InvalidArgument,
             SemaError::StringResultTooLarge
@@ -10190,6 +10194,9 @@ impl fmt::Display for ErrorMessage<'_> {
                 write!(f, "operator `{}` is missing `function`", n(name))
             }
             SemaError::DivisionByZero => f.write_str("division by zero"),
+            SemaError::TrimArrayCount { len } => {
+                write!(f, "number of elements to trim must be between 0 and {len}")
+            }
             SemaError::BitwiseLengthMismatch { left, right } => write!(f, "bitwise operands have different lengths: {left} and {right} bits"),
             SemaError::StringResultTooLarge => f.write_str("requested text size exceeds the allocation limit"),
             SemaError::PowerDomain { problem } => write!(f, "invalid power expression: {problem}"),
