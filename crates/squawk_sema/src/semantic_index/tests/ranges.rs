@@ -575,3 +575,35 @@ select int4multirange(int4range(1, 2));
       ╰╴                                                    ━
     ");
 }
+
+#[test]
+fn range_constructor_invalid_flags() {
+    assert_snapshot!(check("
+select int4range(1, 2, 'xx');
+select numrange(1, 2, '[');
+select daterange(null, null, '[)]');
+
+select int4range(1, 2, '(]');
+select tsrange(null, null, '()');
+select int4range(1, 2, null);
+"), @"
+    error: invalid range bound flags
+      ╭▸ 
+    2 │ select int4range(1, 2, 'xx');
+      │                        ━━━━
+      │
+      ╰ help: use one of `[]`, `[)`, `(]`, or `()`
+    error: invalid range bound flags
+      ╭▸ 
+    3 │ select numrange(1, 2, '[');
+      │                       ━━━
+      │
+      ╰ help: use one of `[]`, `[)`, `(]`, or `()`
+    error: invalid range bound flags
+      ╭▸ 
+    4 │ select daterange(null, null, '[)]');
+      │                              ━━━━━
+      │
+      ╰ help: use one of `[]`, `[)`, `(]`, or `()`
+    ");
+}

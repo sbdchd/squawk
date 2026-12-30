@@ -46991,8 +46991,9 @@ impl Lowerer {
         call: &ast::CallExpr,
     ) -> bool {
         let ty = match self.builtin_function_name(function) {
-            Some("int4range") => IntType::Int4,
-            Some("int8range") => IntType::Int8,
+            Some("int4range") => Some(IntType::Int4),
+            Some("int8range") => Some(IntType::Int8),
+            Some("numrange" | "daterange" | "tsrange" | "tstzrange") => None,
             Some(_) | None => return false,
         };
         let Some(args) = call.arg_list() else {
@@ -47006,20 +47007,24 @@ impl Lowerer {
             return true;
         };
         match exprs.next() {
-            Some(Some(flags)) => {
-                let Some(flags) = self.constant_string_literal(&flags) else {
+            Some(Some(flags_expr)) => {
+                let Some(flags) = self.constant_string_literal(&flags_expr) else {
                     return true;
                 };
                 let Some(flags) = flags.decoded_value() else {
                     return true;
                 };
                 if !matches!(flags.text().as_bytes(), [b'[' | b'(', b']' | b')']) {
+                    self.push_error(flags_expr.syntax(), SemaError::InvalidRangeBoundFlags);
                     return true;
                 }
             }
             Some(None) => return true,
             None => {}
         }
+        let Some(ty) = ty else {
+            return true;
+        };
         if exprs.next().is_some() {
             return true;
         }

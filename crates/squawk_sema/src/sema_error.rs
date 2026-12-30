@@ -1199,6 +1199,7 @@ pub(crate) enum SemaError {
         error: InputErrorKind,
     },
     RangeBoundsOutOfOrder,
+    InvalidRangeBoundFlags,
     RangeBoundOverflow {
         ty: IntType,
         value: Name,
@@ -4310,7 +4311,8 @@ impl SemaError {
             | SemaError::InvalidJsonSurrogate { .. }
             | SemaError::UnsupportedJsonEscape
             | SemaError::InvalidLiteralSyntax { .. }
-            | SemaError::RangeBoundsOutOfOrder => DiagnosticKind::InvalidLiteral,
+            | SemaError::RangeBoundsOutOfOrder
+            | SemaError::InvalidRangeBoundFlags => DiagnosticKind::InvalidLiteral,
             SemaError::IntValueOutOfRange { .. }
             | SemaError::RangeBoundOverflow { .. }
             | SemaError::ValueLen { .. }
@@ -5289,6 +5291,7 @@ impl SemaError {
             SemaError::CopyRelativePath => {
                 Some("use an absolute path, or `stdout` to write through the client")
             }
+            SemaError::InvalidRangeBoundFlags => Some("use one of `[]`, `[)`, `(]`, or `()`"),
             SemaError::InvalidConnectionLimit { .. } => Some("use -1 for no limit"),
             SemaError::ReservedRoleName { .. } => {
                 Some("role names starting with `pg_` are reserved for system roles")
@@ -8435,6 +8438,7 @@ impl fmt::Display for ErrorMessage<'_> {
             SemaError::RangeBoundsOutOfOrder => {
                 f.write_str("range lower bound is greater than its upper bound")
             }
+            SemaError::InvalidRangeBoundFlags => f.write_str("invalid range bound flags"),
             SemaError::RangeBoundOverflow { ty, value } => {
                 write!(f, "range bound `{}` overflows `{ty}`", n(value))
             }
