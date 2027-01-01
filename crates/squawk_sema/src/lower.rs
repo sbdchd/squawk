@@ -10591,28 +10591,30 @@ impl Lowerer {
         let Some(name) = self.index.names.lookup(&name_ref.text()) else {
             return Ok(InferredType::Opaque);
         };
-        let Some(arg_types) = self.infer_dependent_arg_types(change, call)? else {
+        let Some(args) = self.infer_dependent_args(change, call)? else {
             return Ok(InferredType::Opaque);
         };
-        if !arg_types.contains(&change.ty) || self.find_function_by(None, name, |_| true).is_none()
+        let uses_column = args.iter().any(|arg| arg.ty == ArgType::Known(change.ty));
+        if !uses_column
+            || self
+                .routine_candidates(None, name, FunctionKind::Function)
+                .next()
+                .is_none()
         {
             return Ok(InferredType::Opaque);
         }
-        let found = self.find_function_by(None, name, |function| {
-            self.could_accept_args(function, &arg_types)
-        });
-        match found {
-            Some(_) => Ok(InferredType::Opaque),
-            None => Err(TypeDependentFailure::Function { name }),
+        match self.find_routine(None, name, &args, FunctionKind::Function) {
+            Resolution::Unresolved => Err(TypeDependentFailure::Function { name }),
+            _ => Ok(InferredType::Opaque),
         }
     }
 
-    fn infer_dependent_arg_types(
+    fn infer_dependent_args(
         &self,
         change: ColumnTypeChange<'_>,
         call: &ast::CallExpr,
-    ) -> Result<Option<SmallVec<[Ty; 4]>>, TypeDependentFailure> {
-        let mut arg_types = smallvec![];
+    ) -> Result<Option<SmallVec<[CallArg; 4]>>, TypeDependentFailure> {
+        let mut args = smallvec![];
         for arg in call.arg_list().into_iter().flat_map(|list| list.args()) {
             let (Some(ast::FuncArgExpr::Expr(expr)), None) =
                 (arg.func_arg_expr(), arg.variadic_token())
@@ -10620,30 +10622,11 @@ impl Lowerer {
                 return Ok(None);
             };
             match self.infer_dependent_expr_type(change, &expr)? {
-                InferredType::Known(ty) => arg_types.push(ty),
+                InferredType::Known(ty) => args.push(CallArg::positional(ArgType::Known(ty))),
                 InferredType::UnknownLiteral | InferredType::Opaque => return Ok(None),
             }
         }
-        Ok(Some(arg_types))
-    }
-
-    fn could_accept_args(&self, function: &Function, arg_types: &[Ty]) -> bool {
-        let inputs = || {
-            self.input_params(function.params)
-                .map(|id| &self.index.params[id])
-        };
-        if inputs().any(|param| {
-            param.has_default || param.mode == ParamMode::Variadic || param.ty.is_none()
-        }) {
-            return true;
-        }
-        let types = self.types();
-        inputs().count() == arg_types.len()
-            && inputs().zip(arg_types).all(|(param, &arg)| {
-                param
-                    .ty
-                    .is_some_and(|param| !types.rejects_arg(ArgType::Known(arg), param))
-            })
+        Ok(Some(args))
     }
 
     fn infer_dependent_bin_expr_type(

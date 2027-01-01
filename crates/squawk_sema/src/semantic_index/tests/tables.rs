@@ -2694,6 +2694,45 @@ alter table t5 alter column a type varchar(10);
 }
 
 #[test]
+fn alter_type_rechecks_calls_with_defaults_and_variadics() {
+    assert_snapshot!(check("
+create function f(a text, b int default 1) returns int
+  language sql
+  immutable
+  as 'select 1';
+create function g(variadic a text[]) returns int
+  language sql
+  immutable
+  as 'select 1';
+
+create table t1 (a text check (f(a) > 0));
+alter table t1 alter column a type int using 1;
+
+create table t2 (a text check (g(a) > 0));
+alter table t2 alter column a type int using 1;
+
+create table t3 (a text check (f(a) > 0));
+alter table t3 alter column a type varchar(10);
+
+create table t4 (a text check (g(a) > 0));
+alter table t4 alter column a type varchar(10);
+"), @"
+    error: cannot change type of column `a` to `int4`
+       ╭▸ 
+    12 │ alter table t1 alter column a type int using 1;
+       │                                    ━━━
+       │
+       ╰ note: check constraint `t1_a_check` would need a function `f` that accepts type `int4`, which does not exist
+    error: cannot change type of column `a` to `int4`
+       ╭▸ 
+    15 │ alter table t2 alter column a type int using 1;
+       │                                    ━━━
+       │
+       ╰ note: check constraint `t2_a_check` would need a function `g` that accepts type `int4`, which does not exist
+    ");
+}
+
+#[test]
 fn identity_subcommand_preconditions() {
     assert_snapshot!(check("
 create table t1 (a int generated always as identity);
