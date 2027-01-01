@@ -10683,7 +10683,7 @@ impl Lowerer {
             ast::BinOp::Like(_) => "~~",
             ast::BinOp::Ilike(_) => "~~*",
             ast::BinOp::CustomOp(custom) => {
-                custom_op_name = custom.operator_text();
+                custom_op_name = custom.operator_name();
                 &custom_op_name
             }
             ast::BinOp::And(_)
@@ -14780,8 +14780,8 @@ impl Lowerer {
                 None => Operand::Unknown,
             };
         }
-        let range = op.operator_range();
-        let text = op.operator_text();
+        let range = op.operator_name_range();
+        let text = op.operator_name();
         let name = self.intern(&text);
         if right == Operand::None {
             let error = SemaError::OperatorMissingRightArg {
@@ -14855,7 +14855,7 @@ impl Lowerer {
                         Some(operator) => self.index.operators[operator].schema,
                         None => self.operator_ref_schema(&op),
                     };
-                    let name = op.operator_text();
+                    let name = op.operator_name();
                     let own = OperatorName {
                         schema,
                         name: &name,
@@ -15110,10 +15110,10 @@ impl Lowerer {
     fn refers_to_operator(&mut self, value: &ast::AttributeValue, own: OperatorName<'_>) -> bool {
         match value.operator_call().and_then(|call| call.op()) {
             Some(op) => {
-                op.operator_text() == own.name && self.operator_ref_schema(&op) == own.schema
+                op.operator_name() == own.name && self.operator_ref_schema(&op) == own.schema
             }
             None => {
-                value.operator_text() == own.name && self.default_creation_schema() == own.schema
+                value.operator_name() == own.name && self.default_creation_schema() == own.schema
             }
         }
     }
@@ -15140,12 +15140,18 @@ impl Lowerer {
                 let path = op.path_ref();
                 let schema =
                     self.lower_schema_qualifier(path.as_ref().and_then(|path| path.qualifier()));
-                let text = op.operator_text();
-                self.add_operator_attribute_ref(op.operator_range(), schema, &text, left, right)
+                let text = op.operator_name();
+                self.add_operator_attribute_ref(
+                    op.operator_name_range(),
+                    schema,
+                    &text,
+                    left,
+                    right,
+                )
             }
             None => {
                 let schema = self.default_creation_schema();
-                let text = value.operator_text();
+                let text = value.operator_name();
                 let range = value.syntax().text_range();
                 self.add_operator_attribute_ref(range, Some(schema), &text, left, right)
             }
@@ -15203,8 +15209,8 @@ impl Lowerer {
         let path = op.path_ref();
         let schema = self
             .lower_schema_qualifier_or(path.as_ref().and_then(|path| path.qualifier()), if_missing);
-        let range = op.operator_range();
-        let text = op.operator_text();
+        let range = op.operator_name_range();
+        let text = op.operator_name();
         self.add_operator_ref(range, schema, &text, left, right, if_missing)
     }
 
@@ -37387,8 +37393,8 @@ impl Lowerer {
     fn lower_exclusion_operator_ref(&mut self, op: &ast::Op, ty: Option<Ty>) {
         let path = op.path_ref();
         let schema = self.lower_schema_qualifier(path.as_ref().and_then(|path| path.qualifier()));
-        let range = op.operator_range();
-        let text = op.operator_text();
+        let range = op.operator_name_range();
+        let text = op.operator_name();
         let name = self.intern(&text);
         let operand = Some(ty.map_or(ArgType::Untyped, ArgType::Known));
         let resolution = self.find_operator(schema, name, operand, operand);
@@ -38977,7 +38983,7 @@ impl Lowerer {
         right: Option<ArgType>,
     ) -> LoweredOperator {
         let range = custom_op.syntax().text_range();
-        let text = custom_op.operator_text();
+        let text = custom_op.operator_name();
         self.add_expr_operator_ref(range, None, &text, left, right)
     }
 
@@ -38992,8 +38998,8 @@ impl Lowerer {
         };
         let path = op.path_ref();
         let schema = self.lower_schema_qualifier(path.as_ref().and_then(|path| path.qualifier()));
-        let range = op.operator_range();
-        let text = op.operator_text();
+        let range = op.operator_name_range();
+        let text = op.operator_name();
         self.add_expr_operator_ref(range, schema, &text, left, right)
     }
 
@@ -39616,9 +39622,9 @@ impl Lowerer {
                 && let Some(op) = &op
                 && let Some(&PartitionKey::Columns(key)) = self.partition_keys.get(&table)
                 && self.index.indexes.key_names(key).any(|name| name == column)
-                && op.operator_text() != "="
+                && op.operator_name() != "="
             {
-                let operator = self.intern(&op.operator_text());
+                let operator = self.intern(&op.operator_name());
                 self.push_error(
                     op.syntax(),
                     SemaError::PartitionKeyNonEqualityExclusion { column, operator },
@@ -44615,8 +44621,8 @@ impl Lowerer {
             return;
         };
         let schema = self.lower_schema_qualifier(op.path_ref().and_then(|path| path.qualifier()));
-        let range = op.operator_range();
-        let text = op.operator_text();
+        let range = op.operator_name_range();
+        let text = op.operator_name();
         let operand = Some(ArgType::Known(ty));
         let LoweredOperator { operator, .. } =
             self.add_expr_operator_ref(range, schema, &text, operand, operand);

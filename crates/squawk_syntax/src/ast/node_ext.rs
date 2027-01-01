@@ -848,7 +848,7 @@ impl ast::BinOp {
                 "!=" => "<>",
                 text => text,
             })),
-            ast::BinOp::CustomOp(custom_op) => Some(custom_op.operator_text()),
+            ast::BinOp::CustomOp(custom_op) => Some(custom_op.operator_name()),
             ast::BinOp::And(_)
             | ast::BinOp::AtTimeZone(_)
             | ast::BinOp::ColonColon(_)
@@ -2597,7 +2597,7 @@ impl ast::OpSig {
     }
 }
 
-fn operator_text(
+fn operator_name(
     node: &SyntaxNode,
     range: TextRange,
     tokens: impl Iterator<Item = SyntaxToken>,
@@ -2626,7 +2626,7 @@ fn operator_text(
 }
 
 impl ast::Op {
-    pub fn operator_range(&self) -> TextRange {
+    pub fn operator_name_range(&self) -> TextRange {
         let range = self.syntax().text_range();
         match self.path_ref() {
             Some(path) => TextRange::new(path.syntax().text_range().end(), range.end()),
@@ -2634,9 +2634,9 @@ impl ast::Op {
         }
     }
 
-    pub fn operator_text(&self) -> Cow<'_, str> {
-        let range = self.operator_range();
-        operator_text(
+    pub fn operator_name(&self) -> Cow<'_, str> {
+        let range = self.operator_name_range();
+        operator_name(
             self.syntax(),
             range,
             self.syntax()
@@ -2648,8 +2648,8 @@ impl ast::Op {
 }
 
 impl ast::CustomOp {
-    pub fn operator_text(&self) -> Cow<'_, str> {
-        operator_text(self.syntax(), self.syntax().text_range(), self.tokens())
+    pub fn operator_name(&self) -> Cow<'_, str> {
+        operator_name(self.syntax(), self.syntax().text_range(), self.tokens())
     }
 }
 
@@ -2661,8 +2661,8 @@ impl ast::AttributeValue {
         }
     }
 
-    pub fn operator_text(&self) -> Cow<'_, str> {
-        operator_text(
+    pub fn operator_name(&self) -> Cow<'_, str> {
+        operator_name(
             self.syntax(),
             self.syntax().text_range(),
             self.syntax()
