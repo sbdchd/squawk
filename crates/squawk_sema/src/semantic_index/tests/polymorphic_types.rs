@@ -12,6 +12,14 @@ create function g(x anynonarray) returns int language sql return 1;
 create table t (a ints, b posint);
 select f(a), f(b), g(a), g(b) from t;
 "), @"
+    error: unquoted function bodies cannot have polymorphic parameters
+      ╭▸ 
+    4 │ create function f(x anyarray) returns int language sql return 1;
+      ╰╴                                                       ━━━━━━━━
+    error: unquoted function bodies cannot have polymorphic parameters
+      ╭▸ 
+    5 │ create function g(x anynonarray) returns int language sql return 1;
+      ╰╴                                                          ━━━━━━━━
     error: mismatched types for argument `$1` of `f`
       ╭▸ 
     7 │ select f(a), f(b), g(a), g(b) from t;
@@ -34,7 +42,16 @@ create function f(variadic x anyarray) returns int language sql return 1;
 create function g(variadic x anycompatiblearray) returns int language sql return 1;
 create table t (a int, b bigint, c int[]);
 select f(a, a), f(variadic c), g(a, b), g(variadic c) from t;
-"), @"no diagnostics");
+"), @"
+    error: unquoted function bodies cannot have polymorphic parameters
+      ╭▸ 
+    2 │ create function f(variadic x anyarray) returns int language sql return 1;
+      ╰╴                                                                ━━━━━━━━
+    error: unquoted function bodies cannot have polymorphic parameters
+      ╭▸ 
+    3 │ create function g(variadic x anycompatiblearray) returns int language sql return 1;
+      ╰╴                                                                          ━━━━━━━━
+    ");
 }
 
 #[test]
@@ -45,6 +62,10 @@ create function f(x anyelement, y anyelement) returns int language sql return 1;
 create table t (a int, b text, c posint);
 select f(a, a), f(a, b), f(a, '1'), f(a, c) from t;
 "), @"
+    error: unquoted function bodies cannot have polymorphic parameters
+      ╭▸ 
+    3 │ create function f(x anyelement, y anyelement) returns int language sql return 1;
+      ╰╴                                                                       ━━━━━━━━
     error: cannot find function `f(int4, text)`
       ╭▸ 
     5 │ select f(a, a), f(a, b), f(a, '1'), f(a, c) from t;
@@ -63,6 +84,10 @@ create function f(x anyarray, y anyelement) returns int language sql return 1;
 create table t (a int[], b int, c text, d int2vector, e smallint);
 select f(a, b), f(a, c), f(d, e), f(d, b) from t;
 "), @"
+    error: unquoted function bodies cannot have polymorphic parameters
+      ╭▸ 
+    2 │ create function f(x anyarray, y anyelement) returns int language sql return 1;
+      ╰╴                                                                     ━━━━━━━━
     error: cannot find function `f(int4[], text)`
       ╭▸ 
     4 │ select f(a, b), f(a, c), f(d, e), f(d, b) from t;
@@ -83,6 +108,14 @@ create function g(x anyenum, y anyelement) returns int language sql return 1;
 create table t (a int, b int[], m mood);
 select f(a, b), g(m, m), g(m, a) from t;
 "), @"
+    error: unquoted function bodies cannot have polymorphic parameters
+      ╭▸ 
+    3 │ create function f(x anynonarray, y anyarray) returns int language sql return 1;
+      ╰╴                                                                      ━━━━━━━━
+    error: unquoted function bodies cannot have polymorphic parameters
+      ╭▸ 
+    4 │ create function g(x anyenum, y anyelement) returns int language sql return 1;
+      ╰╴                                                                    ━━━━━━━━
     error: cannot find function `g(mood, int4)`
       ╭▸ 
     6 │ select f(a, b), g(m, m), g(m, a) from t;
@@ -98,6 +131,14 @@ create function g(x anymultirange, y anyrange) returns int language sql return 1
 create table t (r int4range, m int4multirange, n nummultirange, a int, b text);
 select f(r, a), f(r, b), g(m, r), g(n, r) from t;
 "), @"
+    error: unquoted function bodies cannot have polymorphic parameters
+      ╭▸ 
+    2 │ create function f(x anyrange, y anyelement) returns int language sql return 1;
+      ╰╴                                                                     ━━━━━━━━
+    error: unquoted function bodies cannot have polymorphic parameters
+      ╭▸ 
+    3 │ create function g(x anymultirange, y anyrange) returns int language sql return 1;
+      ╰╴                                                                        ━━━━━━━━
     error: cannot find function `f(int4range, text)`
       ╭▸ 
     5 │ select f(r, a), f(r, b), g(m, r), g(n, r) from t;
@@ -116,6 +157,10 @@ create function f(variadic x anyarray) returns int language sql return 1;
 create table t (a int, b text);
 select f(a, a), f(a, b), f(a, '1') from t;
 "), @"
+    error: unquoted function bodies cannot have polymorphic parameters
+      ╭▸ 
+    2 │ create function f(variadic x anyarray) returns int language sql return 1;
+      ╰╴                                                                ━━━━━━━━
     error: cannot find function `f(int4, text)`
       ╭▸ 
     4 │ select f(a, a), f(a, b), f(a, '1') from t;
@@ -132,6 +177,18 @@ create function h(x anycompatiblenonarray, y anycompatible) returns int language
 create table t (a int, b bigint, c text, d int[], e int[]);
 select f(a, b), f(a, c), f(a, '1'), g(d, b), g(d, c), h(a, b), h(d, e) from t;
 "), @"
+    error: unquoted function bodies cannot have polymorphic parameters
+      ╭▸ 
+    2 │ create function f(x anycompatible, y anycompatible) returns int language sql return 1;
+      ╰╴                                                                             ━━━━━━━━
+    error: unquoted function bodies cannot have polymorphic parameters
+      ╭▸ 
+    3 │ create function g(x anycompatiblearray, y anycompatible) returns int language sql return 1;
+      ╰╴                                                                                  ━━━━━━━━
+    error: unquoted function bodies cannot have polymorphic parameters
+      ╭▸ 
+    4 │ create function h(x anycompatiblenonarray, y anycompatible) returns int language sql return 1;
+      ╰╴                                                                                     ━━━━━━━━
     error: cannot find function `f(int4, text)`
       ╭▸ 
     6 │ select f(a, b), f(a, c), f(a, '1'), g(d, b), g(d, c), h(a, b), h(d, e) from t;
@@ -157,6 +214,14 @@ create function g(x anycompatiblemultirange, y anycompatiblerange) returns int l
 create table t (r int4range, m int4multirange, n nummultirange, a smallint, b bigint);
 select f(r, a), f(r, b), g(m, r), g(n, r) from t;
 "), @"
+    error: unquoted function bodies cannot have polymorphic parameters
+      ╭▸ 
+    2 │ create function f(x anycompatiblerange, y anycompatible) returns int language sql return 1;
+      ╰╴                                                                                  ━━━━━━━━
+    error: unquoted function bodies cannot have polymorphic parameters
+      ╭▸ 
+    3 │ create function g(x anycompatiblemultirange, y anycompatiblerange) returns int language sql return 1;
+      ╰╴                                                                                            ━━━━━━━━
     error: cannot find function `f(int4range, int8)`
       ╭▸ 
     5 │ select f(r, a), f(r, b), g(m, r), g(n, r) from t;
@@ -175,6 +240,10 @@ create function f(variadic x anycompatiblearray) returns int language sql return
 create table t (a int, b bigint, c text);
 select f(a, b), f(a, c) from t;
 "), @"
+    error: unquoted function bodies cannot have polymorphic parameters
+      ╭▸ 
+    2 │ create function f(variadic x anycompatiblearray) returns int language sql return 1;
+      ╰╴                                                                          ━━━━━━━━
     error: cannot find function `f(int4, text)`
       ╭▸ 
     4 │ select f(a, b), f(a, c) from t;
@@ -197,6 +266,22 @@ create table t (a int, b bigint, d int[]);
 select is_int(id(a)), is_ints(wrap(a)), is_int(first(d)), is_bigint(pick(a, b)),
   is_text(id(a)), is_text(first(d)), is_int(pick(a, b)) from t;
 "), @"
+    error: unquoted function bodies cannot have polymorphic parameters
+      ╭▸ 
+    2 │ create function id(x anyelement) returns anyelement language sql return x;
+      ╰╴                                                                 ━━━━━━━━
+    error: unquoted function bodies cannot have polymorphic parameters
+      ╭▸ 
+    3 │ create function wrap(x anyelement) returns anyarray language sql return array[x];
+      ╰╴                                                                 ━━━━━━━━━━━━━━━
+    error: unquoted function bodies cannot have polymorphic parameters
+      ╭▸ 
+    4 │ create function first(x anyarray) returns anyelement language sql return x[1];
+      ╰╴                                                                  ━━━━━━━━━━━
+    error: unquoted function bodies cannot have polymorphic parameters
+      ╭▸ 
+    5 │ create function pick(x anycompatible, y anycompatible) returns anycompatible language sql return x;
+      ╰╴                                                                                          ━━━━━━━━
     error: mismatched types for argument `$1` of `is_text`
        ╭▸ 
     12 │   is_text(id(a)), is_text(first(d)), is_int(pick(a, b)) from t;
@@ -244,6 +329,10 @@ create function is_text(x text) returns int language sql return 1;
 create function is_int(x int) returns int language sql return 1;
 select is_text(pick('a', 'b')), is_int(pick('a', 'b'));
 "), @"
+    error: unquoted function bodies cannot have polymorphic parameters
+      ╭▸ 
+    2 │ create function pick(x anycompatible, y anycompatible) returns anycompatible language sql return x;
+      ╰╴                                                                                          ━━━━━━━━
     error: mismatched types for argument `$1` of `is_int`
       ╭▸ 
     5 │ select is_text(pick('a', 'b')), is_int(pick('a', 'b'));
@@ -262,6 +351,10 @@ create function is_int(x int) returns int language sql return 1;
 create table t (a int);
 select is_ints(f(a, a)), is_int(f(a, a)) from t;
 "), @"
+    error: unquoted function bodies cannot have polymorphic parameters
+      ╭▸ 
+    2 │ create function f(variadic x anyarray) returns anyarray language sql return x;
+      ╰╴                                                                     ━━━━━━━━
     error: mismatched types for argument `$1` of `is_int`
       ╭▸ 
     6 │ select is_ints(f(a, a)), is_int(f(a, a)) from t;
@@ -344,6 +437,22 @@ create function k(x anyelement, y anyarray) returns anyarray language sql return
 create table t (a int, c int[]);
 select f(c), f(variadic c), g(c), h(c), h(a), k(a, c) from t;
 "), @"
+    error: unquoted function bodies cannot have polymorphic parameters
+      ╭▸ 
+    2 │ create function f(variadic x anyarray) returns int language sql return 1;
+      ╰╴                                                                ━━━━━━━━
+    error: unquoted function bodies cannot have polymorphic parameters
+      ╭▸ 
+    3 │ create function g(variadic x anycompatiblearray) returns int language sql return 1;
+      ╰╴                                                                          ━━━━━━━━
+    error: unquoted function bodies cannot have polymorphic parameters
+      ╭▸ 
+    4 │ create function h(x anyelement) returns anyarray language sql return array[x];
+      ╰╴                                                              ━━━━━━━━━━━━━━━
+    error: unquoted function bodies cannot have polymorphic parameters
+      ╭▸ 
+    5 │ create function k(x anyelement, y anyarray) returns anyarray language sql return y;
+      ╰╴                                                                          ━━━━━━━━
     error: type `int4[]` has no array type
       ╭▸ 
     7 │ select f(c), f(variadic c), g(c), h(c), h(a), k(a, c) from t;
@@ -537,6 +646,14 @@ select r_compat_nonarray(array[1]);
       │                   ━━━━━━━━━━━━━
       │
       ╰ note: expected `anyenum`, found `my_mood`
+    error: unquoted function bodies cannot have polymorphic parameters
+       ╭▸ 
+    15 │   return x;
+       ╰╴  ━━━━━━━━
+    error: unquoted function bodies cannot have polymorphic parameters
+       ╭▸ 
+    18 │   return x;
+       ╰╴  ━━━━━━━━
     error: cannot find function `fc(varchar, textrange)`
        ╭▸ 
     19 │ select fc('a'::varchar, textrange('a', 'z'));
@@ -555,6 +672,18 @@ select r_compat_nonarray(array[1]);
        │        ━━━
        │
        ╰ help: add an explicit type cast to the argument
+    error: unquoted function bodies cannot have polymorphic parameters
+       ╭▸ 
+    26 │   return x;
+       ╰╴  ━━━━━━━━
+    error: unquoted function bodies cannot have polymorphic parameters
+       ╭▸ 
+    29 │   return x;
+       ╰╴  ━━━━━━━━
+    error: unquoted function bodies cannot have polymorphic parameters
+       ╭▸ 
+    32 │   return x;
+       ╰╴  ━━━━━━━━
     error: mismatched types for `anynonarray`
        ╭▸ 
     33 │ select r_nonarray(array[1]);
@@ -635,6 +764,14 @@ select (ma2()).b;
 select ma3(array[1], null);
 select ma4(array[1], null);
 "), @"
+    error: unquoted function bodies cannot have polymorphic parameters
+      ╭▸ 
+    4 │   return a;
+      ╰╴  ━━━━━━━━
+    error: unquoted function bodies cannot have polymorphic parameters
+       ╭▸ 
+    10 │   return a;
+       ╰╴  ━━━━━━━━
     error: mismatched types for `anyelement`
        ╭▸ 
     11 │ select (2.5).f;
@@ -653,6 +790,18 @@ select ma4(array[1], null);
        ╭▸ 
     13 │ select f('not_an_int');
        ╰╴         ━━━━━━━━━━━━
+    error: unquoted function bodies cannot have polymorphic parameters
+       ╭▸ 
+    20 │   return a;
+       ╰╴  ━━━━━━━━
+    error: unquoted function bodies cannot have polymorphic parameters
+       ╭▸ 
+    26 │   return a;
+       ╰╴  ━━━━━━━━
+    error: unquoted function bodies cannot have polymorphic parameters
+       ╭▸ 
+    32 │   return a;
+       ╰╴  ━━━━━━━━
     error: mismatched types for `anycompatible`
        ╭▸ 
     33 │ select dc1();
@@ -674,6 +823,18 @@ select ma4(array[1], null);
        │
        ├ note: expected `text`, found `int4` from the default for `b`
        ╰ help: pass the parameter explicitly, or cast the arguments to the default's type
+    error: unquoted function bodies cannot have polymorphic parameters
+       ╭▸ 
+    39 │   return array[x];
+       ╰╴  ━━━━━━━━━━━━━━━
+    error: unquoted function bodies cannot have polymorphic parameters
+       ╭▸ 
+    49 │   return x;
+       ╰╴  ━━━━━━━━
+    error: unquoted function bodies cannot have polymorphic parameters
+       ╭▸ 
+    52 │   return x;
+       ╰╴  ━━━━━━━━
     error: type `int4[]` has no array type
        ╭▸ 
     53 │ select ma1();
@@ -772,5 +933,70 @@ select g('2020-01-01'::date);
       │        ━━━━━━━━━━━━━━━━━━━━━
       │
       ╰ note: expected `date`, found `int4`
+    ");
+}
+
+#[test]
+fn untyped_literals_bound_to_container_params() {
+    assert_snapshot!(check("
+select array[1, 2] @> '{x}';
+select array_cat(array[1], '{x}');
+select int4range(1, 2) + '1';
+select int4range(1, 2) * '1';
+select int4range(1, 2) @> '1';
+select range_merge(int4range(1, 2), 'bad');
+
+select array[1, 2] @> '{1}';
+select int4range(1, 2) + '[1,3)';
+"), @"
+    error: invalid input value `x` for type `int4`
+      ╭▸ 
+    2 │ select array[1, 2] @> '{x}';
+      ╰╴                        ━
+    error: invalid input value `x` for type `int4`
+      ╭▸ 
+    3 │ select array_cat(array[1], '{x}');
+      ╰╴                             ━
+    error: expected `[` or `(` at start of range value
+      ╭▸ 
+    4 │ select int4range(1, 2) + '1';
+      ╰╴                          ━
+    error: expected `[` or `(` at start of range value
+      ╭▸ 
+    5 │ select int4range(1, 2) * '1';
+      ╰╴                          ━
+    error: expected `[` or `(` at start of range value
+      ╭▸ 
+    6 │ select int4range(1, 2) @> '1';
+      ╰╴                           ━
+    error: expected `[` or `(` at start of range value
+      ╭▸ 
+    7 │ select range_merge(int4range(1, 2), 'bad');
+      ╰╴                                     ━━━
+    ");
+}
+
+#[test]
+fn polymorphic_call_with_only_untyped_literal_inputs() {
+    assert_snapshot!(check("
+select array_length('{1}', 1);
+select array_dims('{1}');
+
+select array_cat('{1}', '{2}');
+select array_append('{1}', 2);
+select array_length('{1}'::int[], 1);
+"), @"
+    error: cannot determine the polymorphic type because the input is an untyped literal
+      ╭▸ 
+    2 │ select array_length('{1}', 1);
+      │                    ━━━━━━━━━━
+      │
+      ╰ help: cast the literal to a concrete type
+    error: cannot determine the polymorphic type because the input is an untyped literal
+      ╭▸ 
+    3 │ select array_dims('{1}');
+      │                  ━━━━━━━
+      │
+      ╰ help: cast the literal to a concrete type
     ");
 }

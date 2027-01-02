@@ -1,7 +1,5 @@
 use squawk_lexer::is_whitespace;
 
-pub const BOOL_INPUTS: [&str; 6] = ["true", "false", "yes", "no", "on", "off"];
-
 // see: https://github.com/postgres/postgres/blob/b82d69abf64fc0c2fc6fdd491d7cecb8244680c2/src/backend/utils/adt/bool.c#L127
 pub fn parse_bool(text: &str) -> Option<bool> {
     let text = text.trim_matches(is_whitespace);

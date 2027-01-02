@@ -130,6 +130,7 @@ pub(crate) fn validate_with(
                     }
                 },
                 ast::CompositeFieldDef(it) => validate_composite_field_def(&it, errors),
+                ast::CycleColumnTo(it) => validate_cycle_column_to(&it, errors),
                 ast::ArrayBound(it) => validate_array_bound(&it, errors),
                 ast::CreateTrigger(it) => {
                     validate_create_trigger(&it, errors);
@@ -214,14 +215,9 @@ pub(crate) fn validate_with(
                         ));
                     }
                 },
-                ast::FromAlias(it) => validate_from_alias(&it, errors),
+                ast::FromItem(it) => validate_from_item(&it, errors),
                 ast::FuncOptionList(it) => validate_func_option_list(&it, errors),
-                ast::FunctionFromItem(it) => {
-                    validate_function_only(it.only_token(), errors);
-                    validate_from_function(it.call_expr(), errors);
-                },
                 ast::RowsFromArg(it) => validate_from_function(it.call_expr(), errors),
-                ast::ExprFromItem(it) => validate_function_only(it.only_token(), errors),
                 ast::FunctionSig(it) => validate_param_defaults(it.param_list(), errors),
                 ast::PathType(it) => {
                     validate_path_type(&it, errors);
@@ -257,8 +253,6 @@ pub(crate) fn validate_with(
                 },
                 ast::Literal(it) => validate_literal(&it, errors),
                 ast::NameRef(it) => validate_name_ref(&it, errors),
-                ast::NonStandardParam(it) => validate_non_standard_param(&it, errors),
-                ast::ParenFromItem(it) => validate_paren_from_item(&it, errors),
                 ast::PartitionItem(it) => {
                     validate_index_elem(it.expr(), errors);
                     if let Some(ast::SortOrder::SortUsing(sort_using)) = it.sort_order() {
@@ -273,7 +267,6 @@ pub(crate) fn validate_with(
                 },
                 ast::ConflictIndexItem(it) => validate_index_elem(it.expr(), errors),
                 ast::PartitionForValuesWith(it) => validate_hash_partition_bounds(&it, errors),
-                ast::RelationFromItem(it) => validate_relation_from_item(&it, errors),
                 ast::RelationNameRef(it) => {
                     validate_relation_name_ref(&it, errors);
                     if let Some(path) = it.path_ref() {
@@ -317,25 +310,50 @@ pub(crate) fn validate_with(
                 ast::CreateRole(it) => validate_new_role(it.role(), errors),
                 ast::CreateUser(it) => validate_new_role(it.role(), errors),
                 ast::RoleRef(it) => validate_role_ref_group(&it, errors),
+                ast::ObjectRole(it) => validate_object_role(&it, errors),
+                ast::FrameClause(it) => {
+                    if let Some(extent) = it.frame_extent() {
+                        validate_frame_extent(&extent, errors);
+                    }
+                },
+                ast::XmlColumnOptionList(it) => validate_xml_column_options(&it, errors),
+                ast::Column(it) => validate_column_collations(it.clauses(), errors),
+                ast::AddColumn(it) => validate_column_collations(it.clauses(), errors),
+                ast::MatchPartial(it) => errors.push(SyntaxError::new(
+                    "`match partial` is not supported",
+                    it.syntax().text_range(),
+                )),
                 ast::RoleOptionList(it) => validate_role_option_list(&it, errors),
                 ast::RuleStmtList(it) => validate_rule_stmt_list(&it, errors),
                 ast::Select(it) => {
                     validate_select(&it, errors);
                     validate_tail_clauses(it.tail_clauses(), errors);
+                    validate_with_ties(&ast::SelectVariant::Select(it), errors);
                 },
                 ast::SelectClause(it) => validate_select_clause(&it, errors),
                 ast::SelectInto(it) => {
                     validate_select_into(&it, errors);
                     validate_tail_clauses(it.tail_clauses(), errors);
+                    validate_with_ties(&ast::SelectVariant::SelectInto(it), errors);
                 },
-                ast::CompoundSelect(it) => validate_tail_clauses(it.tail_clauses(), errors),
+                ast::CompoundSelect(it) => {
+                    validate_tail_clauses(it.tail_clauses(), errors);
+                    validate_with_ties(&ast::SelectVariant::CompoundSelect(it), errors);
+                },
                 ast::ParenSelect(it) => {
                     validate_tail_clauses(it.tail_clauses(), errors);
                     validate_paren_select_options(&it, errors);
+                    validate_with_ties(&ast::SelectVariant::ParenSelect(it), errors);
                 },
                 ast::PlpgsqlExpr(it) => validate_tail_clauses(it.tail_clauses(), errors),
-                ast::Table(it) => validate_tail_clauses(it.tail_clauses(), errors),
-                ast::Values(it) => validate_tail_clauses(it.tail_clauses(), errors),
+                ast::Table(it) => {
+                    validate_tail_clauses(it.tail_clauses(), errors);
+                    validate_with_ties(&ast::SelectVariant::Table(it), errors);
+                },
+                ast::Values(it) => {
+                    validate_tail_clauses(it.tail_clauses(), errors);
+                    validate_with_ties(&ast::SelectVariant::Values(it), errors);
+                },
                 ast::SliceExpr(it) => validate_indirection_base(it.base(), errors),
                 ast::AlterSetStatistics(it) => validate_alter_set_statistics(&it, errors),
                 ast::SetTimeZone(it) => validate_set_time_zone(&it, errors),
@@ -352,7 +370,10 @@ pub(crate) fn validate_with(
                         validate_dotted_name(path.segments().count(), path.syntax(), errors);
                     }
                 },
-                ast::Type(it) => validate_type_modifiers(&it, errors),
+                ast::Type(it) => {
+                    validate_type_modifiers(&it, errors);
+                    validate_length_type_modifiers(&it, errors);
+                },
                 _ => (),
             }
         }
@@ -389,13 +410,49 @@ fn validate_except_table_clause(clause: &ast::ExceptTableClause, acc: &mut Vec<S
     }
 }
 
-fn validate_from_alias(alias: &ast::FromAlias, acc: &mut Vec<SyntaxError>) {
-    if alias.name().is_some()
-        || alias
-            .syntax()
-            .parent()
-            .is_some_and(|parent| parent.kind() == FROM_TABLE)
+fn validate_from_item(item: &ast::FromItem, acc: &mut Vec<SyntaxError>) {
+    let allows_column_defs = match item {
+        ast::FromItem::FunctionFromItem(it) => {
+            validate_function_only(it.only_token(), acc);
+            validate_from_function(it.call_expr(), acc);
+            true
+        }
+        ast::FromItem::ExprFromItem(it) => {
+            validate_function_only(it.only_token(), acc);
+            true
+        }
+        ast::FromItem::RowsFromItem(_) => true,
+        ast::FromItem::RelationFromItem(it) => {
+            validate_relation_from_item(it, acc);
+            false
+        }
+        ast::FromItem::ParenFromItem(it) => {
+            validate_paren_from_item(it, acc);
+            false
+        }
+        ast::FromItem::GraphTableFromItem(_)
+        | ast::FromItem::JsonTableFromItem(_)
+        | ast::FromItem::XmlTableFromItem(_) => false,
+    };
+    if let Some(alias) = item.alias() {
+        validate_from_alias(&alias, allows_column_defs, acc);
+    }
+}
+
+fn validate_from_alias(
+    alias: &ast::FromAlias,
+    allows_column_defs: bool,
+    acc: &mut Vec<SyntaxError>,
+) {
+    if !allows_column_defs
+        && let Some(ast::FromAliasColumns::ColumnDefList(columns)) = alias.columns()
     {
+        acc.push(SyntaxError::new(
+            "column definition lists are only allowed for functions",
+            columns.syntax().text_range(),
+        ));
+    }
+    if alias.name().is_some() {
         return;
     }
     match alias.columns() {
@@ -538,6 +595,40 @@ fn validate_create_view(it: &ast::CreateView, acc: &mut Vec<SyntaxError>) {
     }
 }
 
+fn validate_cycle_column_to(it: &ast::CycleColumnTo, acc: &mut Vec<SyntaxError>) {
+    let default = it.default().and_then(|default| default.expr());
+    for expr in it.expr().into_iter().chain(default) {
+        let is_const = match &expr {
+            ast::Expr::Literal(_) | ast::Expr::NonStandardParam(_) => true,
+            ast::Expr::CastExpr(cast) => {
+                cast.colon_colon().is_none()
+                    && cast.cast_token().is_none()
+                    && cast.treat_token().is_none()
+            }
+            ast::Expr::ArrayExpr(_)
+            | ast::Expr::BetweenExpr(_)
+            | ast::Expr::BinExpr(_)
+            | ast::Expr::CallExpr(_)
+            | ast::Expr::CaseExpr(_)
+            | ast::Expr::Collate(_)
+            | ast::Expr::FieldExpr(_)
+            | ast::Expr::IndexExpr(_)
+            | ast::Expr::NameRef(_)
+            | ast::Expr::ParenExpr(_)
+            | ast::Expr::PostfixExpr(_)
+            | ast::Expr::PrefixExpr(_)
+            | ast::Expr::SliceExpr(_)
+            | ast::Expr::TupleExpr(_) => false,
+        };
+        if !is_const {
+            acc.push(SyntaxError::new(
+                "cycle mark values must be constants",
+                expr.syntax().text_range(),
+            ));
+        }
+    }
+}
+
 fn validate_simple_expr(expr: &ast::Expr, acc: &mut Vec<SyntaxError>) {
     let valid = match expr {
         ast::Expr::CastExpr(cast) => cast.colon_colon().is_none(),
@@ -547,6 +638,7 @@ fn validate_simple_expr(expr: &ast::Expr, acc: &mut Vec<SyntaxError>) {
         | ast::Expr::FieldExpr(_)
         | ast::Expr::IndexExpr(_)
         | ast::Expr::Literal(_)
+        | ast::Expr::NonStandardParam(_)
         | ast::Expr::NameRef(_)
         | ast::Expr::ParenExpr(_)
         | ast::Expr::SliceExpr(_)
@@ -589,6 +681,7 @@ fn validate_indirection_base(base: Option<ast::Expr>, acc: &mut Vec<SyntaxError>
         ast::Expr::Literal(lit) => matches!(lit.kind(), Some(LitKind::PositionalParam(_))),
         ast::Expr::FieldExpr(_)
         | ast::Expr::IndexExpr(_)
+        | ast::Expr::NonStandardParam(_)
         | ast::Expr::SliceExpr(_)
         | ast::Expr::ParenExpr(_) => true,
         ast::Expr::ArrayExpr(_)
@@ -969,6 +1062,7 @@ fn is_bare_index_expr(expr: &ast::Expr) -> bool {
         | ast::Expr::FieldExpr(_)
         | ast::Expr::IndexExpr(_)
         | ast::Expr::Literal(_)
+        | ast::Expr::NonStandardParam(_)
         | ast::Expr::PostfixExpr(_)
         | ast::Expr::PrefixExpr(_)
         | ast::Expr::SliceExpr(_)
@@ -1104,6 +1198,102 @@ fn validate_relation_name_ref(name_ref: &ast::RelationNameRef, acc: &mut Vec<Syn
         return;
     }
     validate_reserved_first_token(name_ref.syntax(), acc);
+}
+
+fn validate_column_collations(
+    clauses: ast::AstChildren<ast::ColumnClause>,
+    acc: &mut Vec<SyntaxError>,
+) {
+    for collate in clauses
+        .filter_map(|clause| match clause {
+            ast::ColumnClause::Collate(collate) => Some(collate),
+            ast::ColumnClause::AlterOptionList(_)
+            | ast::ColumnClause::ColumnConstraint(_)
+            | ast::ColumnClause::CompressionMethod(_)
+            | ast::ColumnClause::Storage(_)
+            | ast::ColumnClause::WithOptions(_) => None,
+        })
+        .skip(1)
+    {
+        acc.push(SyntaxError::new(
+            "multiple `collate` clauses are not allowed",
+            collate.syntax().text_range(),
+        ));
+    }
+}
+
+fn validate_xml_column_options(list: &ast::XmlColumnOptionList, acc: &mut Vec<SyntaxError>) {
+    let mut default = false;
+    let mut path = false;
+    for option in list.xml_column_options() {
+        let (seen, message) = match &option {
+            ast::XmlColumnOption::OptionDefault(_) => {
+                (&mut default, "only one `default` value is allowed")
+            }
+            ast::XmlColumnOption::OptionPath(_) => (&mut path, "only one `path` value is allowed"),
+            ast::XmlColumnOption::OptionIdent(_)
+            | ast::XmlColumnOption::OptionNotNull(_)
+            | ast::XmlColumnOption::OptionNull(_) => continue,
+        };
+        if *seen {
+            acc.push(SyntaxError::new(message, option.syntax().text_range()));
+        }
+        *seen = true;
+    }
+}
+
+fn validate_frame_extent(extent: &ast::FrameExtent, acc: &mut Vec<SyntaxError>) {
+    let (start, end) = match extent {
+        ast::FrameExtent::FrameBound(bound) => (Some(bound.clone()), None),
+        ast::FrameExtent::FrameBetween(between) => (between.start(), between.end()),
+    };
+    if let Some(ast::FrameBound::UnboundedFollowing(start)) = &start {
+        acc.push(SyntaxError::new(
+            "frame start cannot be `unbounded following`",
+            start.syntax().text_range(),
+        ));
+        return;
+    }
+    if let Some(ast::FrameBound::UnboundedPreceding(end)) = &end {
+        acc.push(SyntaxError::new(
+            "frame end cannot be `unbounded preceding`",
+            end.syntax().text_range(),
+        ));
+        return;
+    }
+    let message = if let (Some(ast::FrameBound::ExprFollowing(_)), None) = (&start, &end) {
+        "frame starting from a following row cannot end with the current row"
+    } else if let (Some(ast::FrameBound::CurrentRow(_)), Some(ast::FrameBound::ExprPreceding(_))) =
+        (&start, &end)
+    {
+        "frame starting from the current row cannot have preceding rows"
+    } else if let (
+        Some(ast::FrameBound::ExprFollowing(_)),
+        Some(ast::FrameBound::ExprPreceding(_) | ast::FrameBound::CurrentRow(_)),
+    ) = (&start, &end)
+    {
+        "frame starting from a following row cannot have preceding rows"
+    } else {
+        return;
+    };
+    acc.push(SyntaxError::new(message, extent.syntax().text_range()));
+}
+
+fn validate_object_role(it: &ast::ObjectRole, acc: &mut Vec<SyntaxError>) {
+    let Some(value) = it.role_ref().and_then(|role_ref| role_ref.role_ref_value()) else {
+        return;
+    };
+    match value {
+        ast::RoleRefValue::RoleNameRef(_) => (),
+        ast::RoleRefValue::RoleRefCurrentRole(_)
+        | ast::RoleRefValue::RoleRefCurrentUser(_)
+        | ast::RoleRefValue::RoleRefSessionUser(_) => {
+            acc.push(
+                SyntaxError::new("expected role name", value.syntax().text_range())
+                    .with_help("special role specifiers are not allowed here"),
+            );
+        }
+    }
 }
 
 fn validate_role_ref_group(role_ref: &ast::RoleRef, acc: &mut Vec<SyntaxError>) {
@@ -1360,6 +1550,7 @@ fn validate_default_constraint_expr(expr: &ast::Expr, acc: &mut Vec<SyntaxError>
         | ast::Expr::FieldExpr(_)
         | ast::Expr::IndexExpr(_)
         | ast::Expr::Literal(_)
+        | ast::Expr::NonStandardParam(_)
         | ast::Expr::NameRef(_)
         | ast::Expr::ParenExpr(_)
         | ast::Expr::SliceExpr(_)
@@ -1787,6 +1978,18 @@ fn validate_call_expr(call_expr: &ast::CallExpr, acc: &mut Vec<SyntaxError>) {
             arg_list.args().count()
         }
     });
+    if matches!(
+        token.kind(),
+        COALESCE_KW | GREATEST_KW | GROUPING_KW | LEAST_KW | NULLIF_KW | XMLCONCAT_KW
+    ) && let Some(arg_list) = call_expr.arg_list()
+    {
+        for variadic in arg_list.args().filter_map(|arg| arg.variadic_token()) {
+            acc.push(SyntaxError::new(
+                format!("`{}` does not accept `variadic` arguments", token.text()),
+                variadic.text_range(),
+            ));
+        }
+    }
     let message = match token.kind() {
         NULLIF_KW if arg_count != 2 => format!(
             "`nullif` takes 2 arguments but {arg_count} {} supplied",
@@ -2101,10 +2304,12 @@ fn validate_tail_clauses(
 }
 
 #[derive(Default)]
+#[allow(clippy::struct_excessive_bools)]
 struct SelectOptions {
     order_by: bool,
     limit: bool,
     offset: bool,
+    skip_locked: bool,
 }
 
 impl SelectOptions {
@@ -2116,7 +2321,11 @@ impl SelectOptions {
                     self.limit = true;
                 }
                 ast::SelectTailClause::OffsetClause(_) => self.offset = true,
-                ast::SelectTailClause::LockingClause(_) => {}
+                ast::SelectTailClause::LockingClause(locking) => {
+                    if let Some(ast::LockWait::SkipLocked(_)) = locking.lock_wait() {
+                        self.skip_locked = true;
+                    }
+                }
             }
         }
     }
@@ -2138,6 +2347,42 @@ fn select_options(select: &ast::SelectVariant) -> SelectOptions {
         }
     }
     options
+}
+
+fn validate_with_ties(select: &ast::SelectVariant, acc: &mut Vec<SyntaxError>) {
+    let tail_clauses = match select {
+        ast::SelectVariant::Select(it) => it.tail_clauses(),
+        ast::SelectVariant::SelectInto(it) => it.tail_clauses(),
+        ast::SelectVariant::CompoundSelect(it) => it.tail_clauses(),
+        ast::SelectVariant::Table(it) => it.tail_clauses(),
+        ast::SelectVariant::Values(it) => it.tail_clauses(),
+        ast::SelectVariant::ParenSelect(it) => it.tail_clauses(),
+    };
+    let Some(with_ties) = tail_clauses.into_iter().find_map(|clause| match clause {
+        ast::SelectTailClause::FetchClause(fetch) => match fetch.fetch_quantity()? {
+            ast::FetchQuantity::WithTies(with_ties) => Some(with_ties),
+            ast::FetchQuantity::FetchOnly(_) => None,
+        },
+        ast::SelectTailClause::LimitClause(_)
+        | ast::SelectTailClause::LockingClause(_)
+        | ast::SelectTailClause::OffsetClause(_)
+        | ast::SelectTailClause::OrderByClause(_) => None,
+    }) else {
+        return;
+    };
+    let options = select_options(select);
+    if !options.order_by {
+        acc.push(SyntaxError::new(
+            "`with ties` requires an `order by` clause",
+            with_ties.syntax().text_range(),
+        ));
+    }
+    if options.skip_locked {
+        acc.push(SyntaxError::new(
+            "`with ties` cannot be used with `skip locked`",
+            with_ties.syntax().text_range(),
+        ));
+    }
 }
 
 fn select_has_with(select: &ast::SelectVariant) -> bool {
@@ -2287,6 +2532,28 @@ fn validate_type_modifiers(ty: &ast::Type, acc: &mut Vec<SyntaxError>) {
     }
 }
 
+fn validate_length_type_modifiers(ty: &ast::Type, acc: &mut Vec<SyntaxError>) {
+    let arg_list = match ty {
+        ast::Type::BitType(it) => it.arg_list(),
+        ast::Type::BitVaryingType(it) => it.arg_list(),
+        ast::Type::CharacterType(it) => it.arg_list(),
+        ast::Type::VarcharType(it) => it.arg_list(),
+        ast::Type::ArrayType(_)
+        | ast::Type::DoubleType(_)
+        | ast::Type::IntervalType(_)
+        | ast::Type::PathType(_)
+        | ast::Type::SetofType(_)
+        | ast::Type::TimeType(_)
+        | ast::Type::TimestampType(_) => None,
+    };
+    for arg in arg_list.iter().flat_map(|arg_list| arg_list.args()).skip(1) {
+        acc.push(SyntaxError::new(
+            "expected at most 1 type modifier",
+            arg.syntax().text_range(),
+        ));
+    }
+}
+
 fn is_simple_type_modifier(expr: &ast::Expr) -> bool {
     match expr {
         ast::Expr::Literal(literal) => matches!(
@@ -2300,7 +2567,7 @@ fn is_simple_type_modifier(expr: &ast::Expr) -> bool {
                     | LitKind::UnicodeEscString(_)
             )
         ),
-        ast::Expr::NameRef(_) => true,
+        ast::Expr::NameRef(_) | ast::Expr::NonStandardParam(_) => true,
         ast::Expr::PrefixExpr(prefix) => {
             matches!(prefix.op(), Some(PrefixOp::Minus(_)))
                 && prefix.expr().is_some_and(|expr| {
@@ -2363,6 +2630,18 @@ fn validate_select_into(it: &ast::SelectInto, acc: &mut Vec<SyntaxError>) {
 }
 
 fn validate_create_table(it: &ast::CreateTable, acc: &mut Vec<SyntaxError>) {
+    if let Some(inherits) = it.inherits() {
+        let message = if it.of_type().is_some() {
+            Some("typed tables cannot use `inherits`")
+        } else if it.partition_of().is_some() {
+            Some("partitions cannot use `inherits`")
+        } else {
+            None
+        };
+        if let Some(message) = message {
+            acc.push(SyntaxError::new(message, inherits.syntax().text_range()));
+        }
+    }
     let Some(arg_list) = it.table_arg_list() else {
         return;
     };
@@ -2924,6 +3203,7 @@ fn operand_comparison_kind(expr: &ast::Expr) -> Option<ComparisonKind> {
         | ast::Expr::FieldExpr(_)
         | ast::Expr::IndexExpr(_)
         | ast::Expr::Literal(_)
+        | ast::Expr::NonStandardParam(_)
         | ast::Expr::NameRef(_)
         | ast::Expr::ParenExpr(_)
         | ast::Expr::PostfixExpr(_)
@@ -3346,13 +3626,6 @@ fn validate_aggregate_params(aggregate_params: Option<ast::ParamList>, acc: &mut
             }
         }
     }
-}
-
-fn validate_non_standard_param(param: &ast::NonStandardParam, acc: &mut Vec<SyntaxError>) {
-    acc.push(
-        SyntaxError::new("invalid parameter type", param.syntax().text_range())
-            .with_help("use positional parameters like `$1` instead"),
-    );
 }
 
 fn plural_supplied(count: usize) -> &'static str {

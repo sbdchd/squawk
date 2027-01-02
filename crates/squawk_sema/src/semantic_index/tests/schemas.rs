@@ -438,3 +438,105 @@ alter table u set schema s;
       ╰╴                         ━
     ");
 }
+
+#[test]
+fn create_schema_element_in_other_schema() {
+    assert_snapshot!(check("
+create schema
+  s
+  create table other.t (a int);
+
+create schema
+  s2
+  create table s2.t (a int)
+  create view other.v as
+    select 1
+  create index on other.t (a);
+"), @"
+    error: cannot create an object in schema `other` inside `create schema s`
+      ╭▸ 
+    4 │   create table other.t (a int);
+      ╰╴               ━━━━━
+    error: cannot create an object in schema `other` inside `create schema s2`
+      ╭▸ 
+    9 │   create view other.v as
+      ╰╴              ━━━━━
+    error: cannot create an object in schema `other` inside `create schema s2`
+       ╭▸ 
+    11 │   create index on other.t (a);
+       ╰╴                  ━━━━━
+    ");
+}
+
+#[test]
+fn set_schema_to_toast_schema() {
+    assert_snapshot!(check("
+create table t (a int);
+create function f() returns int language sql as 'select 1';
+
+alter table t set schema pg_toast;
+alter function f() set schema pg_toast;
+
+alter table t set schema public;
+select a from t;
+"), @"
+    error: cannot move objects into `pg_toast`
+      ╭▸ 
+    5 │ alter table t set schema pg_toast;
+      ╰╴                         ━━━━━━━━
+    error: cannot move objects into `pg_toast`
+      ╭▸ 
+    6 │ alter function f() set schema pg_toast;
+      ╰╴                              ━━━━━━━━
+    ");
+}
+
+#[test]
+fn temporary_relation_schema() {
+    assert_snapshot!(check("
+create schema s;
+
+create temp table s.t (a int);
+create temp table public.t (a int);
+
+create temp table pg_temp.u (a int);
+create temp table v (a int);
+"), @"
+    error: cannot create a temporary relation in a non-temporary schema
+      ╭▸ 
+    4 │ create temp table s.t (a int);
+      │                   ━
+      │
+      ╰ help: remove the schema qualifier
+    error: cannot create a temporary relation in a non-temporary schema
+      ╭▸ 
+    5 │ create temp table public.t (a int);
+      │                   ━━━━━━
+      │
+      ╰ help: remove the schema qualifier
+    ");
+}
+
+#[test]
+fn reserved_schema_names() {
+    assert_snapshot!(check("
+create schema pg_zz;
+create schema s;
+alter schema s rename to pg_yy;
+
+create schema pgx;
+"), @"
+    error: schema name `pg_zz` is reserved
+      ╭▸ 
+    2 │ create schema pg_zz;
+      │               ━━━━━
+      │
+      ╰ help: schema names starting with `pg_` are reserved for system schemas
+    error: schema name `pg_yy` is reserved
+      ╭▸ 
+    4 │ alter schema s rename to pg_yy;
+      │                          ━━━━━
+      │
+      ╰ help: schema names starting with `pg_` are reserved for system schemas
+    ");
+}

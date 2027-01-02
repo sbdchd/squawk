@@ -3,6 +3,99 @@ use insta::assert_snapshot;
 use super::check;
 
 #[test]
+fn temporary_table_in_publication() {
+    assert_snapshot!(check("
+create temp table t (a int);
+create publication p for table t;
+create table u (a int);
+create publication q for table u;
+alter publication q add table t;
+"), @"
+    error: cannot add temporary table `t` to a publication
+      ╭▸ 
+    3 │ create publication p for table t;
+      ╰╴                               ━
+    error: cannot add temporary table `t` to a publication
+      ╭▸ 
+    6 │ alter publication q add table t;
+      ╰╴                              ━
+    ");
+}
+
+#[test]
+fn alter_publication_membership() {
+    assert_snapshot!(check("
+create table t (a int primary key);
+create table u (a int primary key);
+create publication p for table t;
+alter publication p add table t;
+alter publication p drop table u;
+alter publication p add table u;
+alter publication p drop table t;
+"), @"
+    error: table `t` is already a member of publication `p`
+      ╭▸ 
+    5 │ alter publication p add table t;
+      ╰╴                    ━━━━━━━━━━━
+    error: table `u` is not a member of publication `p`
+      ╭▸ 
+    6 │ alter publication p drop table u;
+      ╰╴                    ━━━━━━━━━━━━
+    ");
+}
+
+#[test]
+fn publication_row_filter_expressions() {
+    assert_snapshot!(check("
+create table t (a int primary key);
+create function user_defined_fn(int) returns bool
+  language sql
+  immutable
+  as $$ select true $$;
+create publication p1 for table t where (count(*) > 0);
+create publication p2 for table t where (a > random());
+create publication p3 for table t where (user_defined_fn(a));
+create publication p4 for table t where (xmin::text = '1');
+create publication ok for table t where (a > 0 and abs(a) < 10);
+"), @"
+    error: publication row filters cannot use aggregate function `count`
+      ╭▸ 
+    7 │ create publication p1 for table t where (count(*) > 0);
+      ╰╴                                         ━━━━━
+    error: publication row filters can only call immutable functions, not `random`
+      ╭▸ 
+    8 │ create publication p2 for table t where (a > random());
+      ╰╴                                             ━━━━━━
+    error: publication row filters cannot call user-defined function `user_defined_fn`
+      ╭▸ 
+    9 │ create publication p3 for table t where (user_defined_fn(a));
+      ╰╴                                         ━━━━━━━━━━━━━━━
+    error: publication row filters cannot reference system column `xmin`
+       ╭▸ 
+    10 │ create publication p4 for table t where (xmin::text = '1');
+       ╰╴                                         ━━━━
+    ");
+}
+
+#[test]
+fn virtual_column_in_publication() {
+    assert_snapshot!(check("
+create table t (
+  a int primary key,
+  b int generated always as (a * 2) virtual,
+  c int generated always as (a * 2) stored
+);
+create publication p for table t (a, b);
+create publication q for table t (a, c);
+"), @"
+    error: cannot use virtual generated column `b` in a publication column list
+      ╭▸ 
+    7 │ create publication p for table t (a, b);
+      ╰╴                                     ━
+    ");
+}
+
+#[test]
 fn create_publication() {
     assert_snapshot!(check("
 create schema s;
@@ -79,6 +172,10 @@ alter publication p add table t;
        ╭▸ 
     14 │ alter publication p rename to p2;
        ╰╴                              ━━
+    error: table `t` is already a member of publication `p3`
+       ╭▸ 
+    16 │ alter publication p3 add table t;
+       ╰╴                     ━━━━━━━━━━━
     error: cannot find publication `p`
        ╭▸ 
     17 │ alter publication p add table t;
@@ -720,5 +817,43 @@ drop publication q;
        │        ━
        │
        ╰ help: add a primary key, or set one with `alter table ... replica identity`
+    ");
+}
+
+#[test]
+fn repeated_publication_table() {
+    assert_snapshot!(check("
+create table t (a int primary key, b int);
+
+create publication p1 for table t (a), t (b);
+create publication p2 for table t where (a > 0), t where (a > 1);
+
+create publication p3 for table t, t;
+"), @"
+    error: conflicting or redundant column lists for table `t`
+      ╭▸ 
+    4 │ create publication p1 for table t (a), t (b);
+      ╰╴                                       ━━━━━
+    error: conflicting or redundant `where` clauses for table `t`
+      ╭▸ 
+    5 │ create publication p2 for table t where (a > 0), t where (a > 1);
+      ╰╴                                                 ━━━━━━━━━━━━━━━
+    ");
+}
+
+#[test]
+fn publication_column_list_with_schema() {
+    assert_snapshot!(check("
+create schema s;
+create table s.t (a int primary key);
+
+create publication p for tables in schema s, table s.t (a);
+
+create publication q for table s.t (a);
+"), @"
+    error: column lists cannot be used in publications with `tables in schema`
+      ╭▸ 
+    5 │ create publication p for tables in schema s, table s.t (a);
+      ╰╴                                                       ━━━
     ");
 }

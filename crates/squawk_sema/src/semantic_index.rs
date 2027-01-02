@@ -18,7 +18,7 @@ use crate::ir::{
     EnumLabelId, FunctionId, Item, ItemRange, JsonPath, Merge, Param, ParamId, PreparedStatement,
     PreparedTransaction, Query, RefId, Reference, Savepoint, Scope, SearchPathChange, Source,
     SourceId, SourceKind, Star, Subscript, Substitution, TableId, Transaction, Transform, Ty,
-    TypeId, TypeKind, TypeModifier, Window,
+    TypeId, TypeKind, TypeModifier, TypeStorage, Window,
 };
 use crate::keyed_index::{
     AccessMethodIndex, CastIndex, DatabaseIndex, EventTriggerIndex, ForeignDataWrapperIndex,
@@ -72,6 +72,7 @@ pub enum DiagnosticKind {
     UnresolvedGraphProperty,
     UnresolvedCollation,
     UnresolvedSchema,
+    InvalidSchemaDefinition,
     UnresolvedTablespace,
     UnresolvedDatabase,
     UnresolvedExtension,
@@ -83,6 +84,7 @@ pub enum DiagnosticKind {
     UnresolvedPreparedTransaction,
     UnresolvedPreparedStatement,
     DuplicatePreparedStatement,
+    DuplicateCursor,
     DependentObjectsStillExist,
     RequiredBySystem,
     TypedTableAlter,
@@ -119,6 +121,7 @@ pub enum DiagnosticKind {
     DropReturnRule,
     RenameSelectRule,
     NotIdentityColumn,
+    NotGeneratedColumn,
     ColumnDefaultNotAllowed,
     WrongTypeKind,
     TypeMismatch,
@@ -428,6 +431,20 @@ impl IndexData {
             ty = base;
         }
         modifier
+    }
+
+    pub(crate) fn is_toastable(&self, ty: Ty) -> Option<bool> {
+        match self.base_type(ty)? {
+            Ty::Type(id) => match self.types[id].kind {
+                TypeKind::Shell => None,
+                TypeKind::Type
+                | TypeKind::Enum
+                | TypeKind::Range
+                | TypeKind::Multirange
+                | TypeKind::Domain => Some(self.types[id].storage != TypeStorage::Plain),
+            },
+            Ty::Array(_) | Ty::Table(_) | Ty::Cte(_) => Some(true),
+        }
     }
 
     pub(crate) fn is_collatable(&self, ty: Ty) -> Option<bool> {

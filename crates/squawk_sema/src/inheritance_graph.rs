@@ -118,7 +118,7 @@ impl InheritanceGraph {
         ancestors
     }
 
-    fn partition_parent(
+    pub(crate) fn partition_parent(
         &self,
         table: TableId,
         is_live: impl Fn(TableId) -> bool,

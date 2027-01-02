@@ -3,6 +3,510 @@ use insta::assert_snapshot;
 use super::check;
 
 #[test]
+fn inherit_on_partition_or_typed() {
+    assert_snapshot!(check("
+create table x (a int);
+create table p (a int) partition by list (a);
+create table p1
+  partition of p
+  for values in (1);
+alter table p1 inherit x;
+
+create type ty as (
+  a int
+);
+create table typed_t
+  of ty;
+alter table typed_t inherit x;
+"), @"
+    error: cannot change inheritance of partition `p1`
+      ╭▸ 
+    7 │ alter table p1 inherit x;
+      ╰╴               ━━━━━━━━━
+    error: cannot change inheritance of typed table `typed_t`
+       ╭▸ 
+    14 │ alter table typed_t inherit x;
+       ╰╴                    ━━━━━━━━━
+    ");
+}
+
+#[test]
+fn inherit_from_partition_or_temp() {
+    assert_snapshot!(check("
+create table p (a int) partition by list (a);
+create table p1
+  partition of p
+  for values in (1);
+create table c () inherits (p1);
+
+create temp table tp (a int);
+create table c2 () inherits (tp);
+create temp table c3 () inherits (tp);
+"), @"
+    error: cannot inherit from partition `p1`
+      ╭▸ 
+    6 │ create table c () inherits (p1);
+      ╰╴                            ━━
+    error: cannot inherit from temporary table `tp`
+      ╭▸ 
+    9 │ create table c2 () inherits (tp);
+      ╰╴                             ━━
+    ");
+}
+
+#[test]
+fn only_parent_changes() {
+    assert_snapshot!(check("
+create table p (
+  a int,
+  b int
+);
+create table c () inherits (p);
+alter table only p add column z int;
+alter table only p alter column a type int8;
+alter table only p add constraint ck check (a > 0);
+alter table only p add constraint ck2 check (a > 0) no inherit;
+
+create table pp (
+  a int,
+  b int
+)
+  partition by list (a);
+create table pc
+  partition of pp
+  for values in (1);
+alter table only pp add constraint ck check (b > 0);
+alter table only pp alter column b set not null;
+
+create table pn (
+  a int,
+  b int not null
+)
+  partition by list (a);
+create table pnc
+  partition of pn
+  for values in (1);
+alter table pnc alter column b drop not null;
+
+create table lone (a int);
+alter table only lone add column z int;
+"), @"
+    error: cannot add a column to only the parent table while it has children
+      ╭▸ 
+    7 │ alter table only p add column z int;
+      │                    ━━━━━━━━━━━━━━━━
+      │
+      ╰ help: remove `only`
+    error: cannot change an inherited column type on only the parent table while it has children
+      ╭▸ 
+    8 │ alter table only p alter column a type int8;
+      │                    ━━━━━━━━━━━━━━━━━━━━━━━━
+      │
+      ╰ help: remove `only`
+    error: cannot add an inherited constraint to only the parent table while it has children
+      ╭▸ 
+    9 │ alter table only p add constraint ck check (a > 0);
+      │                    ━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━
+      │
+      ╰ help: remove `only`
+    error: cannot add an inherited constraint to only the parent table while it has children
+       ╭▸ 
+    20 │ alter table only pp add constraint ck check (b > 0);
+       │                     ━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━
+       │
+       ╰ help: remove `only`
+    error: cannot add an inherited constraint to only the parent table while it has children
+       ╭▸ 
+    21 │ alter table only pp alter column b set not null;
+       │                     ━━━━━━━━━━━━━━━━━━━━━━━━━━━
+       │
+       ╰ help: remove `only`
+    error: cannot drop not null from column `b` because it is not null in a parent table
+       ╭▸ 
+    31 │ alter table pnc alter column b drop not null;
+       ╰╴                               ━━━━━━━━━━━━━
+    ");
+}
+
+#[test]
+fn not_null_no_inherit_conflict() {
+    assert_snapshot!(check("
+create table p (
+  a int not null,
+  b int
+);
+create table c (a int not null no inherit) inherits (p);
+create table d (b int not null no inherit) inherits (p);
+"), @"
+    error: cannot declare `not null no inherit` on column `a` because the parent makes it not null
+      ╭▸ 
+    6 │ create table c (a int not null no inherit) inherits (p);
+      ╰╴             ━
+    ");
+}
+
+#[test]
+fn inherit_definition_checks() {
+    assert_snapshot!(check(r#"
+create table p1 (a int not null);
+create table c1 (a int);
+alter table c1 inherit p1;
+
+create table p2 (a int);
+create table c2 (a int generated always as (1) stored);
+alter table c2 inherit p2;
+
+create table p4 (
+  a int,
+  constraint ck check (a > 0)
+);
+create table c4 (a int);
+alter table c4 inherit p4;
+
+create table p5 (a text collate "C");
+create table c5 (a text collate "POSIX");
+alter table c5 inherit p5;
+
+create table pp (a int) partition by list (a);
+create table pp1
+  partition of pp
+  for values in (1);
+create table c6 (a int);
+alter table c6 inherit pp1;
+
+create table ok (
+  a int not null,
+  constraint ck check (a > 0)
+);
+alter table ok inherit p4;
+"#), @"
+    error: cannot inherit from `p1` because column `a` must be not null
+      ╭▸ 
+    4 │ alter table c1 inherit p1;
+      ╰╴                       ━━
+    error: cannot inherit from `p2` because column `a` is generated in the child
+      ╭▸ 
+    8 │ alter table c2 inherit p2;
+      ╰╴                       ━━
+    error: cannot inherit from `p4` because the child is missing check constraint `ck`
+       ╭▸ 
+    15 │ alter table c4 inherit p4;
+       ╰╴                       ━━
+    error: column `a` has collation `POSIX`, but the inherited column has collation `C`
+       ╭▸ 
+    19 │ alter table c5 inherit p5;
+       ╰╴                       ━━
+    error: cannot inherit from partition `pp1`
+       ╭▸ 
+    26 │ alter table c6 inherit pp1;
+       ╰╴                       ━━━
+    ");
+}
+
+#[test]
+fn inherit_preconditions() {
+    assert_snapshot!(check("
+create table p (
+  a int,
+  b int
+);
+create table c (a int);
+alter table c inherit p;
+
+create table q (a int) partition by range (a);
+alter table c inherit q;
+create table c2 () inherits (q);
+
+create table r (a int);
+alter table c no inherit r;
+
+create table ok (
+  a int,
+  b int
+);
+alter table ok inherit p;
+alter table ok no inherit p;
+"), @"
+    error: cannot inherit from `p` because the child is missing column `b`
+      ╭▸ 
+    7 │ alter table c inherit p;
+      ╰╴                      ━
+    error: cannot inherit from partitioned table `q`
+       ╭▸ 
+    10 │ alter table c inherit q;
+       ╰╴                      ━
+    error: cannot inherit from partitioned table `q`
+       ╭▸ 
+    11 │ create table c2 () inherits (q);
+       ╰╴                             ━
+    error: table `r` is not a parent of `c`
+       ╭▸ 
+    14 │ alter table c no inherit r;
+       ╰╴                         ━
+    ");
+}
+
+#[test]
+fn drop_inherited_constraint() {
+    assert_snapshot!(check("
+create table p (
+  a int,
+  constraint c check (a > 0),
+  constraint d check (a > 1) no inherit
+);
+create table ch (
+  b int,
+  constraint e check (b > 0)
+)
+  inherits (p);
+alter table ch drop constraint c;
+alter table ch drop constraint e;
+alter table p drop constraint c;
+"), @"
+    error: cannot drop inherited constraint `c` of `ch`
+       ╭▸ 
+    12 │ alter table ch drop constraint c;
+       │                                ━
+       │
+       ╰ help: drop the constraint from the parent table instead
+    ");
+}
+
+#[test]
+fn generation_mismatch() {
+    assert_snapshot!(check("
+create table p1 (
+  a int,
+  b int
+);
+create table c1 (
+  a int,
+  b int generated always as (a + 1) stored
+)
+  inherits (p1);
+
+create table p2 (
+  a int,
+  b int generated always as (a + 1) stored
+)
+  partition by list (a);
+create table c2
+  partition of p2 (b default 1)
+  for values in (1);
+
+create table p3 (
+  a int,
+  b int generated always as (a + 1) stored
+)
+  partition by list (a);
+create table c3 (
+  a int,
+  b int
+);
+alter table p3 attach partition c3 for values in (1);
+
+create table p4 (
+  a int,
+  b int generated always as (a + 1) virtual
+)
+  partition by list (a);
+create table c4 (
+  a int,
+  b int generated always as (a + 1) stored
+);
+alter table p4 attach partition c4 for values in (1);
+
+create table c5 (
+  a int,
+  b int generated always as (a + 1) stored
+);
+alter table p3 attach partition c5 for values in (2);
+"), @"
+    error: column `b` is generated in the child but not in the parent
+      ╭▸ 
+    6 │ create table c1 (
+      ╰╴             ━━
+    error: column `b` inherits from a generated column but specifies a default
+       ╭▸ 
+    17 │ create table c2
+       ╰╴             ━━
+    error: column `b` must be a generated column in the child
+       ╭▸ 
+    30 │ alter table p3 attach partition c3 for values in (1);
+       ╰╴                                ━━
+    error: column `b` inherits from a generated column of a different kind
+       ╭▸ 
+    41 │ alter table p4 attach partition c4 for values in (1);
+       ╰╴                                ━━
+    ");
+}
+
+#[test]
+fn inheritance_merge_definitions() {
+    assert_snapshot!(check("
+create table p (a int);
+create table c () inherits (p, p);
+
+create table g1 (a int generated always as (1) stored);
+create table g (a int generated always as identity) inherits (g1);
+
+create table h1 (a text compression pglz);
+create table h (a text compression lz4) inherits (h1);
+
+create table i1 (a text storage external);
+create table i2 (a text storage plain);
+create table i () inherits (i1, i2);
+"), @"
+    error: table `p` is inherited from more than once
+      ╭▸ 
+    3 │ create table c () inherits (p, p);
+      ╰╴                               ━
+    error: column `a` inherits from a generated column but is declared as an identity column
+      ╭▸ 
+    6 │ create table g (a int generated always as identity) inherits (g1);
+      ╰╴             ━
+    error: column `a` has conflicting compression methods
+      ╭▸ 
+    9 │ create table h (a text compression lz4) inherits (h1);
+      ╰╴             ━
+    error: column `a` inherits conflicting storage settings
+       ╭▸ 
+    13 │ create table i () inherits (i1, i2);
+       ╰╴             ━
+    ");
+}
+
+#[test]
+fn inheritance_merge_conflicts() {
+    assert_snapshot!(check(r#"
+create table p1 (
+  a int,
+  b text collate "C"
+);
+create table p2 (
+  a text,
+  b text collate "POSIX"
+);
+
+create table c1 () inherits (p1, p2);
+
+create table c2 (b text collate "POSIX") inherits (p1);
+
+create table c3 (
+  a int8,
+  b text collate "C"
+);
+alter table c3 inherit p1;
+
+create table c4 (
+  a varchar(4),
+  b text collate "C"
+);
+create table p3 (a varchar(3));
+alter table c4 inherit p3;
+
+create table c5 (z text) inherits (p1);
+alter table p1 add column z int;
+
+create table ok (
+  a int,
+  b text collate "C"
+)
+  inherits (p1);
+"#), @r#"
+    error: column `a` has type `int4`, but the inherited column has type `text`
+       ╭▸ 
+    11 │ create table c1 () inherits (p1, p2);
+       ╰╴                                 ━━
+    error: column `b` has collation `C`, but the inherited column has collation `POSIX`
+       ╭▸ 
+    11 │ create table c1 () inherits (p1, p2);
+       ╰╴                                 ━━
+    error: column `b` has collation `POSIX`, but the inherited column has collation `C`
+       ╭▸ 
+    13 │ create table c2 (b text collate "POSIX") inherits (p1);
+       ╰╴                 ━
+    error: column `a` has type `int8`, but the inherited column has type `int4`
+       ╭▸ 
+    19 │ alter table c3 inherit p1;
+       ╰╴                       ━━
+    error: column `a` has type `varchar(4)`, but the inherited column has type `varchar(3)`
+       ╭▸ 
+    26 │ alter table c4 inherit p3;
+       ╰╴                       ━━
+    error: column `z` has type `text`, but the inherited column has type `int4`
+       ╭▸ 
+    29 │ alter table p1 add column z int;
+       ╰╴                          ━
+    "#);
+}
+
+#[test]
+fn alter_inherited_column_type() {
+    assert_snapshot!(check("
+create table p (a int);
+create table c (b int) inherits (p);
+alter table c alter column a type bigint;
+alter table c alter column b type bigint;
+alter table p alter column a type bigint;
+"), @"
+    error: cannot alter inherited column `a`
+      ╭▸ 
+    4 │ alter table c alter column a type bigint;
+      │                              ━━━━━━━━━━━
+      │
+      ╰ help: change the column on the parent table instead
+    ");
+}
+
+#[test]
+fn drop_inherited_column() {
+    assert_snapshot!(check("
+create table p (
+  a int,
+  z int
+);
+create table c (y int) inherits (p);
+alter table c drop column z;
+alter table c drop column y;
+alter table p drop column a;
+"), @"
+    error: cannot drop inherited column `z`
+      ╭▸ 
+    7 │ alter table c drop column z;
+      │                           ━
+      │
+      ╰ help: change the column on the parent table instead
+    ");
+}
+
+#[test]
+fn inherited_column_type_conflict() {
+    assert_snapshot!(check("
+create table p (
+  a int,
+  b varchar(3)
+);
+create table c (a text) inherits (p);
+create table d (b varchar(4)) inherits (p);
+create table e (
+  a int,
+  b varchar(3)
+)
+  inherits (p);
+"), @"
+    error: column `a` has type `text`, but the inherited column has type `int4`
+      ╭▸ 
+    6 │ create table c (a text) inherits (p);
+      ╰╴                ━
+    error: column `b` has type `varchar(4)`, but the inherited column has type `varchar(3)`
+      ╭▸ 
+    7 │ create table d (b varchar(4)) inherits (p);
+      ╰╴                ━
+    ");
+}
+
+#[test]
 fn inherits() {
     assert_snapshot!(check("
 create table p (a int);

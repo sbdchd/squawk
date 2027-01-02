@@ -3,6 +3,229 @@ use insta::assert_snapshot;
 use super::check;
 
 #[test]
+fn json_returning_pseudo_type() {
+    assert_snapshot!(check("
+select json_value('{}'::jsonb, '$' returning anyelement);
+select json_query('{}'::jsonb, '$' returning record);
+select json_value('{}'::jsonb, '$' returning int);
+"), @"
+    error: SQL/JSON functions cannot return pseudo-type `anyelement`
+      ╭▸ 
+    2 │ select json_value('{}'::jsonb, '$' returning anyelement);
+      ╰╴                                             ━━━━━━━━━━
+    error: SQL/JSON functions cannot return pseudo-type `record`
+      ╭▸ 
+    3 │ select json_query('{}'::jsonb, '$' returning record);
+      ╰╴                                             ━━━━━━
+    ");
+}
+
+#[test]
+fn json_table_format_json_type() {
+    assert_snapshot!(check("
+select * from json_table('{}', '$' columns (a int format json path '$'));
+select *
+from json_table(
+  '{}',
+  '$'
+  columns (a text format json path '$', b jsonb format json path '$')
+);
+"), @"
+    error: cannot use `format json` with column type `int4`
+      ╭▸ 
+    2 │ select * from json_table('{}', '$' columns (a int format json path '$'));
+      │                                                   ━━━━━━━━━━━
+      │
+      ╰ help: `format json` columns must be a string, `json`, `jsonb`, or `bytea` type
+    ");
+}
+
+#[test]
+fn json_input_format_types() {
+    assert_snapshot!(check("
+select json_object('a': 1 format json);
+select json_array(1 format json);
+select json_arrayagg(1 format json);
+select json_objectagg('a': 1 format json);
+select json(1 with unique keys);
+select json('{}'::json with unique keys);
+select json('{}'::text format json encoding utf8);
+select json_object('a': '{}'::text format json encoding utf8);
+select
+  json_array('{}'::jsonb format json),
+  json('{}'::bytea format json encoding utf8),
+  json('{}' with unique keys);
+"), @"
+    error: cannot use type `int4` with `format json`
+      ╭▸ 
+    2 │ select json_object('a': 1 format json);
+      ╰╴                        ━
+    error: cannot use type `int4` with `format json`
+      ╭▸ 
+    3 │ select json_array(1 format json);
+      ╰╴                  ━
+    error: cannot use type `int4` with `format json`
+      ╭▸ 
+    4 │ select json_arrayagg(1 format json);
+      ╰╴                     ━
+    error: cannot use type `int4` with `format json`
+      ╭▸ 
+    5 │ select json_objectagg('a': 1 format json);
+      ╰╴                           ━
+    error: cannot use type `int4` with `with unique keys`
+      ╭▸ 
+    6 │ select json(1 with unique keys);
+      ╰╴            ━
+    error: cannot use type `json` with `with unique keys`
+      ╭▸ 
+    7 │ select json('{}'::json with unique keys);
+      ╰╴            ━━━━━━━━━━
+    error: cannot use type `text` with a json `encoding` clause
+      ╭▸ 
+    8 │ select json('{}'::text format json encoding utf8);
+      │             ━━━━━━━━━━
+      │
+      ╰ help: `encoding` is only allowed for `bytea` input
+    error: cannot use type `text` with a json `encoding` clause
+      ╭▸ 
+    9 │ select json_object('a': '{}'::text format json encoding utf8);
+      │                         ━━━━━━━━━━
+      │
+      ╰ help: `encoding` is only allowed for `bytea` input
+    ");
+}
+
+#[test]
+fn json_behavior_default_expression() {
+    assert_snapshot!(check("
+create table t (
+  a int,
+  j jsonb
+);
+select json_value('{}'::jsonb, '$' returning int default (select 1) on empty);
+select json_value(j, '$' returning int default a on empty) from t;
+select json_value(
+  '{}'::jsonb,
+  '$'
+  returning int
+  default generate_series(1, 2) on empty
+);
+select json_value(j, '$' returning int default a + 1 on empty) from t;
+select json_value('{}'::jsonb, '$' returning int default count(*) on empty);
+select json_value(
+  '{}'::jsonb,
+  '$'
+  returning text
+  default case when true then 'a' end on empty
+);
+select
+  json_value('{}'::jsonb, '$' returning int default 1 + 2 on empty),
+  json_value('{}'::jsonb, '$' returning int default (1)::int on empty);
+"), @"
+    error: `default` must be a constant, a non-aggregate function call, or an operator expression
+      ╭▸ 
+    6 │ select json_value('{}'::jsonb, '$' returning int default (select 1) on empty);
+      ╰╴                                                         ━━━━━━━━━━
+    error: `default` must be a constant, a non-aggregate function call, or an operator expression
+      ╭▸ 
+    7 │ select json_value(j, '$' returning int default a on empty) from t;
+      ╰╴                                               ━
+    error: `default` expression cannot return a set
+       ╭▸ 
+    12 │   default generate_series(1, 2) on empty
+       ╰╴          ━━━━━━━━━━━━━━━━━━━━━
+    error: `default` expression cannot reference columns
+       ╭▸ 
+    14 │ select json_value(j, '$' returning int default a + 1 on empty) from t;
+       ╰╴                                               ━━━━━
+    error: `default` must be a constant, a non-aggregate function call, or an operator expression
+       ╭▸ 
+    15 │ select json_value('{}'::jsonb, '$' returning int default count(*) on empty);
+       ╰╴                                                         ━━━━━━━━
+    error: `default` must be a constant, a non-aggregate function call, or an operator expression
+       ╭▸ 
+    20 │   default case when true then 'a' end on empty
+       ╰╴          ━━━━━━━━━━━━━━━━━━━━━━━━━━━
+    ");
+}
+
+#[test]
+fn json_behavior_default_type() {
+    assert_snapshot!(check("
+select json_value('{}'::jsonb, '$' returning int default 'x' on empty);
+select json_value('{}'::jsonb, '$' returning int default point(1, 1) on empty);
+select json_query('{}'::jsonb, '$' returning int default 'y' on error);
+select *
+from json_table('{}', '$' columns (a int path '$' default 'z' on empty));
+select
+  json_value('{}'::jsonb, '$' returning int default '1' on empty),
+  json_value('{}'::jsonb, '$' default 'x' on empty);
+"), @"
+    error: invalid input value `x` for type `int4`
+      ╭▸ 
+    2 │ select json_value('{}'::jsonb, '$' returning int default 'x' on empty);
+      ╰╴                                                         ━━━
+    error: cannot cast type `point` to type `int4`
+      ╭▸ 
+    3 │ select json_value('{}'::jsonb, '$' returning int default point(1, 1) on empty);
+      ╰╴                                                         ━━━━━━━━━━━
+    error: invalid input value `y` for type `int4`
+      ╭▸ 
+    4 │ select json_query('{}'::jsonb, '$' returning int default 'y' on error);
+      ╰╴                                                         ━━━
+    error: invalid input value `z` for type `int4`
+      ╭▸ 
+    6 │ from json_table('{}', '$' columns (a int path '$' default 'z' on empty));
+      ╰╴                                                          ━━━
+    ");
+}
+
+#[test]
+fn is_json_input_type() {
+    assert_snapshot!(check("
+select 1 is json;
+select 1 is not json object;
+select
+  '{}'::jsonb is json,
+  '{}'::json is json,
+  'x'::bytea is json,
+  'a'::varchar is json,
+  'x' is json,
+  null is json;
+"), @"
+    error: cannot use type `int4` in an `is json` predicate
+      ╭▸ 
+    2 │ select 1 is json;
+      ╰╴       ━
+    error: cannot use type `int4` in an `is json` predicate
+      ╭▸ 
+    3 │ select 1 is not json object;
+      ╰╴       ━
+    ");
+}
+
+#[test]
+fn json_constructor_returning_type() {
+    assert_snapshot!(check("
+select json_array(1 returning int);
+select json_object('a': 1 returning point);
+select
+  json_array(1 returning text),
+  json_array(1 returning jsonb),
+  json_array(1 returning bytea);
+"), @"
+    error: cannot cast type `json` to type `int4`
+      ╭▸ 
+    2 │ select json_array(1 returning int);
+      ╰╴                              ━━━
+    error: cannot cast type `json` to type `point`
+      ╭▸ 
+    3 │ select json_object('a': 1 returning point);
+      ╰╴                                    ━━━━━
+    ");
+}
+
+#[test]
 fn invalid_json_cast() {
     assert_snapshot!(check(r#"
 select '{"a": 1,}'::json, ''::jsonb, '[1 2]'::json, '{"a": tru}'::jsonb;
@@ -10,7 +233,7 @@ select '{"a": 1,}'::json, ''::jsonb, '[1 2]'::json, '{"a": tru}'::jsonb;
     error: invalid JSON syntax for type `json`
       ╭▸ 
     2 │ select '{"a": 1,}'::json, ''::jsonb, '[1 2]'::json, '{"a": tru}'::jsonb;
-      ╰╴       ━━━━━━━━━━━
+      ╰╴                ━
     error: invalid JSON syntax for type `jsonb`
       ╭▸ 
     2 │ select '{"a": 1,}'::json, ''::jsonb, '[1 2]'::json, '{"a": tru}'::jsonb;
@@ -18,11 +241,11 @@ select '{"a": 1,}'::json, ''::jsonb, '[1 2]'::json, '{"a": tru}'::jsonb;
     error: invalid JSON syntax for type `json`
       ╭▸ 
     2 │ select '{"a": 1,}'::json, ''::jsonb, '[1 2]'::json, '{"a": tru}'::jsonb;
-      ╰╴                                     ━━━━━━━
+      ╰╴                                         ━
     error: invalid JSON syntax for type `jsonb`
       ╭▸ 
     2 │ select '{"a": 1,}'::json, ''::jsonb, '[1 2]'::json, '{"a": tru}'::jsonb;
-      ╰╴                                                    ━━━━━━━━━━━━
+      ╰╴                                                              ━
     "#);
 }
 
@@ -100,7 +323,7 @@ where b = '[1,]' or b in ('{}', 'x');
     error: invalid JSON syntax for type `json`
       ╭▸ 
     7 │ insert into t values ('{', '["\u0000"]');
-      ╰╴                      ━━━
+      ╰╴                       ━
     error: unsupported Unicode escape `\u0000` for type `jsonb`
       ╭▸ 
     7 │ insert into t values ('{', '["\u0000"]');
@@ -108,11 +331,11 @@ where b = '[1,]' or b in ('{}', 'x');
     error: invalid JSON syntax for type `jsonb`
        ╭▸ 
     10 │ where b = '[1,]' or b in ('{}', 'x');
-       ╰╴          ━━━━━━
+       ╰╴              ━
     error: invalid JSON syntax for type `jsonb`
        ╭▸ 
     10 │ where b = '[1,]' or b in ('{}', 'x');
-       ╰╴                                ━━━
+       ╰╴                                 ━
     "#);
 }
 
@@ -538,5 +761,165 @@ select * from json_table('{}'::jsonb, e'$' columns (a int));
       ╭▸ 
     3 │ select * from json_table('{}'::jsonb, '$'::jsonpath columns (a int));
       ╰╴                                      ━━━━━━━━━━━━━
+    ");
+}
+
+#[test]
+fn duplicate_json_table_names() {
+    assert_snapshot!(check("
+select * from json_table('{}'::jsonb, '$' columns (a int, a int));
+select * from json_table('{}'::jsonb, '$' as p columns (nested '$' as p columns (b int)));
+
+select * from json_table('{}'::jsonb, '$' as p columns (a int, nested '$' as q columns (b int)));
+"), @"
+    error: duplicate `json_table` column or path name `a`
+      ╭▸ 
+    2 │ select * from json_table('{}'::jsonb, '$' columns (a int, a int));
+      ╰╴                                                          ━
+    error: duplicate `json_table` column or path name `p`
+      ╭▸ 
+    3 │ select * from json_table('{}'::jsonb, '$' as p columns (nested '$' as p columns (b int)));
+      ╰╴                                                                      ━
+    ");
+}
+
+#[test]
+fn invalid_json_behavior() {
+    assert_snapshot!(check("
+select json_value('{}'::jsonb, '$' empty array on error);
+select json_exists('{}'::jsonb, '$' default 1 on error);
+select json_query('{}'::jsonb, '$' true on error);
+
+select json_value('{}'::jsonb, '$' default 1 on empty null on error);
+select json_exists('{}'::jsonb, '$' unknown on error);
+select json_query('{}'::jsonb, '$' empty object on empty empty array on error);
+"), @"
+    error: invalid `on error` behavior for `json_value`
+      ╭▸ 
+    2 │ select json_value('{}'::jsonb, '$' empty array on error);
+      ╰╴                                   ━━━━━━━━━━━
+    error: invalid `on error` behavior for `json_exists`
+      ╭▸ 
+    3 │ select json_exists('{}'::jsonb, '$' default 1 on error);
+      ╰╴                                    ━━━━━━━━━
+    error: invalid `on error` behavior for `json_query`
+      ╭▸ 
+    4 │ select json_query('{}'::jsonb, '$' true on error);
+      ╰╴                                   ━━━━
+    ");
+}
+
+#[test]
+fn json_query_quotes_with_wrapper() {
+    assert_snapshot!(check(r#"
+select json_query('"a"'::jsonb, '$' with wrapper omit quotes);
+
+select json_query('"a"'::jsonb, '$' without wrapper omit quotes);
+select json_query('"a"'::jsonb, '$' with wrapper);
+"#), @r#"
+    error: `quotes` behavior cannot be specified with `with wrapper`
+      ╭▸ 
+    2 │ select json_query('"a"'::jsonb, '$' with wrapper omit quotes);
+      ╰╴                                                 ━━━━━━━━━━━
+    "#);
+}
+
+#[test]
+fn json_array_subquery_columns() {
+    assert_snapshot!(check("
+select json_array(select 1, 2);
+select json_array(values (1, 2));
+
+select json_array(select 1);
+"), @"
+    error: subquery has 2 columns but 1 was expected
+      ╭▸ 
+    2 │ select json_array(select 1, 2);
+      ╰╴                  ━━━━━━━━━━━
+    error: subquery has 2 columns but 1 was expected
+      ╭▸ 
+    3 │ select json_array(values (1, 2));
+      ╰╴                  ━━━━━━━━━━━━━
+    ");
+}
+
+#[test]
+fn json_table_multiple_ordinality() {
+    assert_snapshot!(check("
+select * from json_table('[1]'::jsonb, '$[*]' columns (n for ordinality, m for ordinality));
+
+select * from json_table('[1]'::jsonb, '$[*]' columns (n for ordinality, nested '$' columns (m for ordinality)));
+"), @"
+    error: only one `for ordinality` column is allowed
+      ╭▸ 
+    2 │ select * from json_table('[1]'::jsonb, '$[*]' columns (n for ordinality, m for ordinality));
+      ╰╴                                                                         ━━━━━━━━━━━━━━━━
+    ");
+}
+
+#[test]
+fn null_json_object_key() {
+    assert_snapshot!(check("
+select json_object(null : 2);
+
+select json_object('a' : null);
+"), @"
+    error: `null` is not allowed as an object key
+      ╭▸ 
+    2 │ select json_object(null : 2);
+      ╰╴                   ━━━━
+    ");
+}
+
+#[test]
+fn duplicate_json_keys_with_unique_keys() {
+    assert_snapshot!(check(r#"
+select json_object('a': 1, 'a': 2 with unique keys);
+select json('{"a":1,"a":2}' with unique keys);
+select json('{"b":{"a":1,"a":2}}' with unique keys);
+select json(E'{\"\x62\":1,\n\"b\":2}' with unique keys);
+
+select json_object('a': 1, 'a': 2);
+select json('{"a":1,"a":2}');
+select json('{"a":1,"b":{"a":2}}' with unique keys);
+"#), @r#"
+    error: duplicate json object key `a`
+      ╭▸ 
+    2 │ select json_object('a': 1, 'a': 2 with unique keys);
+      │                            ━━━
+      │
+      ╰ help: remove the duplicate key or drop `with unique keys`
+    error: duplicate json object key `a`
+      ╭▸ 
+    3 │ select json('{"a":1,"a":2}' with unique keys);
+      │                     ━━━
+      │
+      ╰ help: remove the duplicate key or drop `with unique keys`
+    error: duplicate json object key `a`
+      ╭▸ 
+    4 │ select json('{"b":{"a":1,"a":2}}' with unique keys);
+      │                          ━━━
+      │
+      ╰ help: remove the duplicate key or drop `with unique keys`
+    error: duplicate json object key `b`
+      ╭▸ 
+    5 │ select json(E'{\"\x62\":1,\n\"b\":2}' with unique keys);
+      │                             ━━━━━
+      │
+      ╰ help: remove the duplicate key or drop `with unique keys`
+    "#);
+}
+
+#[test]
+fn json_value_returning_format() {
+    assert_snapshot!(check("
+select json_value('{}'::jsonb, '$' returning text format json);
+
+select json_value('{}'::jsonb, '$' returning text);
+"), @"
+    error: cannot specify `format json` in the `returning` clause of `json_value`
+      ╭▸ 
+    2 │ select json_value('{}'::jsonb, '$' returning text format json);
+      ╰╴                                                  ━━━━━━━━━━━
     ");
 }

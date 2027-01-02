@@ -21,6 +21,18 @@ drop transform for t language plpython3u;
 drop transform for nope language plpython3u;
 drop transform if exists for nope language plpython3u;
 "), @"
+    error: functions cannot return type `internal`
+      ╭▸ 
+    4 │ create function from_t(internal) returns internal language sql return null;
+      ╰╴                ━━━━━━
+    error: functions cannot have parameters of type `internal`
+      ╭▸ 
+    4 │ create function from_t(internal) returns internal language sql return null;
+      ╰╴                       ━━━━━━━━
+    error: functions cannot have parameters of type `internal`
+      ╭▸ 
+    5 │ create function to_t(internal) returns t language sql return null;
+      ╰╴                     ━━━━━━━━
     error: cannot find type `nope`
        ╭▸ 
     10 │ create transform for nope language plpython3u (
@@ -62,6 +74,18 @@ create transform for t language plpython3u (from sql with function from_t(intern
 drop function from_t(internal) cascade;
 drop transform for t language plpython3u;
 "), @"
+    error: functions cannot return type `internal`
+      ╭▸ 
+    4 │ create function from_t(internal) returns internal language sql return null;
+      ╰╴                ━━━━━━
+    error: functions cannot have parameters of type `internal`
+      ╭▸ 
+    4 │ create function from_t(internal) returns internal language sql return null;
+      ╰╴                       ━━━━━━━━
+    error: functions cannot have parameters of type `internal`
+      ╭▸ 
+    5 │ create function to_t(internal) returns t language sql return null;
+      ╰╴                     ━━━━━━━━
     error: transform for type `t` and language `plpython3u` already exists
       ╭▸ 
     7 │ create transform for t language plpython3u (from sql with function from_t(internal));
@@ -122,5 +146,13 @@ create function h(int) returns int
       ╭▸ 
     8 │   for type text
       ╰╴           ━━━━
+    error: functions cannot return type `internal`
+       ╭▸ 
+    13 │ create function from_int(internal) returns internal
+       ╰╴                ━━━━━━━━
+    error: functions cannot have parameters of type `internal`
+       ╭▸ 
+    13 │ create function from_int(internal) returns internal
+       ╰╴                         ━━━━━━━━
     ");
 }

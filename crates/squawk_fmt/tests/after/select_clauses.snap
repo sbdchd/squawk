@@ -16,7 +16,7 @@ for update
 limit 10
 offset 2 rows;
 
-select x from foo fetch first 5 rows with ties;
+select x from foo order by x fetch first 5 rows with ties;
 
 select *
 from pg_proc p
@@ -122,6 +122,7 @@ with /* before recursive */ recursive /* before cte */ cte /* before columns */ 
 
 select
   x
+order by x
 /* before fetch */ fetch /* before first */ first /* before quantity */ 5 /* before rows */ rows /* before with ties */ with /* before ties */ ties;
 
 select ''::text as five, unique1, unique2, stringu1
@@ -135,7 +136,7 @@ from onek
 where thousand < 5
 order by thousand
 /* before fetch */ fetch first 1 row with ties
-/* before locking */ for update skip locked;
+/* before locking */ for update nowait;
 
 select thousand
 from onek

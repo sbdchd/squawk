@@ -3,6 +3,117 @@ use insta::assert_snapshot;
 use super::check;
 
 #[test]
+fn virtual_column_types() {
+    assert_snapshot!(check("
+create type e as enum (
+  'a'
+);
+create table t (
+  a int,
+  b e generated always as ('a') virtual
+);
+create domain d as int;
+create table u (
+  a int,
+  b d generated always as (a) virtual
+);
+create table v (
+  a int,
+  b d generated always as (a) stored
+);
+create table w (
+  a int,
+  b int generated always as (a) virtual
+);
+"), @"
+    error: virtual generated column `b` cannot have a user-defined type
+      ╭▸ 
+    7 │   b e generated always as ('a') virtual
+      │   ━
+      │
+      ╰ help: make the column `stored`
+    error: virtual generated column `b` cannot have a domain type
+       ╭▸ 
+    12 │   b d generated always as (a) virtual
+       │   ━
+       │
+       ╰ help: make the column `stored`
+    ");
+}
+
+#[test]
+fn virtual_column_user_function() {
+    assert_snapshot!(check("
+create function f(int) returns int
+  language sql
+  immutable
+  as $$ select $1 $$;
+create table t (
+  a int,
+  b int generated always as (f(a)) virtual
+);
+create table u (
+  a int,
+  b int generated always as (f(a)) stored
+);
+create table v (
+  a int,
+  b int generated always as (abs(a)) virtual
+);
+"), @"
+    error: virtual generation expression cannot call user-defined function `f`
+      ╭▸ 
+    8 │   b int generated always as (f(a)) virtual
+      │                              ━
+      │
+      ╰ help: make the column `stored`
+    ");
+}
+
+#[test]
+fn typed_table_of_invalid_type() {
+    assert_snapshot!(check("
+create table x (a int);
+create table t
+  of x;
+
+create table t1
+  of int4;
+create table t2
+  of text;
+create type e as enum (
+  'a'
+);
+create table t3
+  of e;
+create type c as (
+  a int
+);
+create table t4
+  of c;
+"), @"
+    error: cannot use the row type of table `x` as a table type
+      ╭▸ 
+    4 │   of x;
+      │      ━
+      │
+      ╰ help: use `create type ... as (...)` to create a standalone composite type
+    error: type `int4` is not a composite type
+      ╭▸ 
+    7 │   of int4;
+      ╰╴     ━━━━
+    error: type `text` is not a composite type
+      ╭▸ 
+    9 │   of text;
+      ╰╴     ━━━━
+    error: type `e` is not a composite type
+       ╭▸ 
+    14 │   of e;
+       ╰╴     ━
+    ");
+}
+
+#[test]
 fn create_table_columns() {
     assert_snapshot!(check("
 create table users (id int, name text);
@@ -597,6 +708,34 @@ vacuum t (nope), nope2;
        ╭▸ 
     12 │ vacuum t (nope), nope2;
        ╰╴                 ━━━━━
+    ");
+}
+
+#[test]
+fn analyze_and_vacuum_skipped_relations() {
+    assert_snapshot!(check("
+create table t (a int);
+create index i on t (a);
+analyze i;
+vacuum i;
+
+create type c as (a int);
+analyze c;
+vacuum c;
+
+create type e as enum ('a');
+analyze e;
+"), @"
+    error: cannot find relation `e`
+       ╭▸ 
+    12 │ analyze e;
+       │         ━
+       ╰╴
+    help: a relation with a similar name exists
+       ╭╴
+    12 - analyze e;
+    12 + analyze t;
+       ╰╴
     ");
 }
 
@@ -2072,5 +2211,1066 @@ repack t;
       │                          ━━━
       │
       ╰ help: add `analyze` to the options, like `repack (analyze) t (a)`
+    ");
+}
+
+#[test]
+fn system_column_misuse() {
+    assert_snapshot!(check("
+create table t (a int);
+create table p (a int primary key);
+
+update t set ctid = null;
+insert into p values (1) on conflict (a) do update set ctid = null;
+insert into t (xmin) values (1);
+
+alter table t rename column ctid to x;
+alter table t drop column ctid;
+alter table t alter column xmin type int;
+alter table t alter column ctid set not null;
+alter table t add foreign key (xmin) references p;
+
+create publication pub for table t (ctid);
+"), @"
+    error: cannot assign to system column `ctid`
+      ╭▸ 
+    5 │ update t set ctid = null;
+      ╰╴             ━━━━
+    error: cannot assign to system column `ctid`
+      ╭▸ 
+    6 │ insert into p values (1) on conflict (a) do update set ctid = null;
+      ╰╴                                                       ━━━━
+    error: cannot assign to system column `xmin`
+      ╭▸ 
+    7 │ insert into t (xmin) values (1);
+      ╰╴               ━━━━
+    error: cannot rename system column `ctid`
+      ╭▸ 
+    9 │ alter table t rename column ctid to x;
+      ╰╴                            ━━━━
+    error: cannot drop system column `ctid`
+       ╭▸ 
+    10 │ alter table t drop column ctid;
+       ╰╴                          ━━━━
+    error: cannot alter system column `xmin`
+       ╭▸ 
+    11 │ alter table t alter column xmin type int;
+       ╰╴                           ━━━━
+    error: cannot alter system column `ctid`
+       ╭▸ 
+    12 │ alter table t alter column ctid set not null;
+       ╰╴                           ━━━━
+    error: cannot use system column `xmin` in a foreign key
+       ╭▸ 
+    13 │ alter table t add foreign key (xmin) references p;
+       ╰╴                               ━━━━
+    error: cannot use system column `ctid` in a publication column list
+       ╭▸ 
+    15 │ create publication pub for table t (ctid);
+       ╰╴                                    ━━━━
+    ");
+}
+
+#[test]
+fn serial_array() {
+    assert_snapshot!(check("
+create table t (a serial[]);
+create table u (a bigserial[][]);
+"), @"
+    error: arrays of `serial` are not supported
+      ╭▸ 
+    2 │ create table t (a serial[]);
+      ╰╴                  ━━━━━━━━
+    error: arrays of `bigserial` are not supported
+      ╭▸ 
+    3 │ create table u (a bigserial[][]);
+      ╰╴                  ━━━━━━━━━━━━━
+    ");
+}
+
+#[test]
+fn compression_method_and_statistics_target() {
+    assert_snapshot!(check(r#"
+create table t (a text compression bogus, b text compression default, c text compression "pglz");
+alter table t alter column a set compression nope;
+alter table t add column d text compression nope;
+alter table t alter column a set compression lz4;
+
+alter table t alter column a set statistics -5;
+alter table t alter column a set statistics -1;
+alter table t alter column a set statistics 10000;
+"#), @r#"
+    error: unknown compression method `bogus`
+      ╭▸ 
+    2 │ create table t (a text compression bogus, b text compression default, c text compression "pglz");
+      │                                    ━━━━━
+      │
+      ╰ help: valid compression methods are `pglz`, `lz4`, and `default`
+    error: unknown compression method `nope`
+      ╭▸ 
+    3 │ alter table t alter column a set compression nope;
+      │                                              ━━━━
+      │
+      ╰ help: valid compression methods are `pglz`, `lz4`, and `default`
+    error: unknown compression method `nope`
+      ╭▸ 
+    4 │ alter table t add column d text compression nope;
+      │                                             ━━━━
+      │
+      ╰ help: valid compression methods are `pglz`, `lz4`, and `default`
+    error: statistics target `-5` is too low
+      ╭▸ 
+    7 │ alter table t alter column a set statistics -5;
+      │                                             ━━
+      │
+      ╰ help: use a value of at least -1, where -1 means the default target
+    "#);
+}
+
+#[test]
+fn conflicting_column_clauses() {
+    assert_snapshot!(check("
+create table t1 (a int default 1 generated always as identity);
+create table t2 (a serial generated always as identity);
+create table t3 (a int);
+alter table t3 add column b int default 1 generated by default as identity;
+create table t5 (a int, b int default 1 generated always as (a) stored);
+create table t6 (a int, b int default 1 generated always as (a) virtual);
+create table t7 (a int generated always as identity generated always as (1) stored);
+create table t8 (a int generated always as (1) stored generated by default as identity);
+
+create table t4 (a bigserial, b int generated always as identity);
+"), @"
+    error: column `a` has both a default and an identity specification
+      ╭▸ 
+    2 │ create table t1 (a int default 1 generated always as identity);
+      ╰╴                                 ━━━━━━━━━━━━━━━━━━━━━━━━━━━━
+    error: column `a` has both a default and an identity specification
+      ╭▸ 
+    3 │ create table t2 (a serial generated always as identity);
+      ╰╴                          ━━━━━━━━━━━━━━━━━━━━━━━━━━━━
+    error: column `b` has both a default and an identity specification
+      ╭▸ 
+    5 │ alter table t3 add column b int default 1 generated by default as identity;
+      ╰╴                                          ━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━
+    error: column `b` has both a default and a generation expression
+      ╭▸ 
+    6 │ create table t5 (a int, b int default 1 generated always as (a) stored);
+      ╰╴                                        ━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━
+    error: column `b` has both a default and a generation expression
+      ╭▸ 
+    7 │ create table t6 (a int, b int default 1 generated always as (a) virtual);
+      ╰╴                                        ━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━
+    error: column `a` has both an identity specification and a generation expression
+      ╭▸ 
+    8 │ create table t7 (a int generated always as identity generated always as (1) stored);
+      ╰╴                                                    ━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━
+    error: column `a` has both an identity specification and a generation expression
+      ╭▸ 
+    9 │ create table t8 (a int generated always as (1) stored generated by default as identity);
+      ╰╴                                                      ━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━
+    ");
+}
+
+#[test]
+fn identity_column_type() {
+    assert_snapshot!(check("
+create domain d as int;
+
+create table t1 (a text generated always as identity);
+create table t2 (a d generated always as identity);
+create table t3 (a numeric not null);
+alter table t3 alter column a add generated always as identity;
+
+create table t4 (a int8 generated always as identity, b int2 generated by default as identity, c int generated always as identity);
+"), @"
+    error: identity column `a` must have an integer type
+      ╭▸ 
+    4 │ create table t1 (a text generated always as identity);
+      │                                   ━━━━━━━━━━━━━━━━━━
+      │
+      ╰ help: use `smallint`, `integer`, or `bigint`
+    error: identity column `a` must have an integer type
+      ╭▸ 
+    5 │ create table t2 (a d generated always as identity);
+      │                                ━━━━━━━━━━━━━━━━━━
+      │
+      ╰ help: use `smallint`, `integer`, or `bigint`
+    error: identity column `a` must have an integer type
+      ╭▸ 
+    7 │ alter table t3 alter column a add generated always as identity;
+      │                               ━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━
+      │
+      ╰ help: use `smallint`, `integer`, or `bigint`
+    ");
+}
+
+#[test]
+fn repeated_column_clauses() {
+    assert_snapshot!(check("
+create table t1 (a int default 1 default 2);
+create table t2 (a int, b int generated always as (a) stored generated always as (a) stored);
+create table t3 (a int generated always as identity generated by default as identity);
+create table t4 (a serial default 1);
+"), @"
+    error: column `a` has multiple defaults
+      ╭▸ 
+    2 │ create table t1 (a int default 1 default 2);
+      ╰╴                                 ━━━━━━━━━
+    error: column `b` has multiple generation expressions
+      ╭▸ 
+    3 │ create table t2 (a int, b int generated always as (a) stored generated always as (a) stored);
+      ╰╴                                                             ━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━
+    error: column `a` has multiple identity specifications
+      ╭▸ 
+    4 │ create table t3 (a int generated always as identity generated by default as identity);
+      ╰╴                                                    ━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━
+    error: column `a` has multiple defaults
+      ╭▸ 
+    5 │ create table t4 (a serial default 1);
+      ╰╴                          ━━━━━━━━━
+    ");
+}
+
+#[test]
+fn system_column_names() {
+    assert_snapshot!(check("
+create table t (tableoid int);
+create table u (a int);
+alter table u add column ctid int;
+alter table u rename column a to xmin;
+
+create view v as select 1 as cmin;
+alter view v rename column cmin to cmax;
+"), @"
+    error: column name `tableoid` conflicts with a system column
+      ╭▸ 
+    2 │ create table t (tableoid int);
+      ╰╴                ━━━━━━━━
+    error: column name `ctid` conflicts with a system column
+      ╭▸ 
+    4 │ alter table u add column ctid int;
+      ╰╴                         ━━━━
+    error: column name `xmin` conflicts with a system column
+      ╭▸ 
+    5 │ alter table u rename column a to xmin;
+      ╰╴                                 ━━━━
+    ");
+}
+
+#[test]
+fn positional_params_in_ddl() {
+    assert_snapshot!(check("
+create table t (a int, b int);
+
+create table u1 (a int default $1);
+create table u2 (a int, check ($1 is not null));
+create index on t (a) where $1 is not null;
+create domain d as int check ($1 is not null);
+alter table t alter column a set default $1;
+create function f(x int default $1) returns int language sql as 'select 1';
+create view v as select $1;
+
+create function g(int) returns int language sql begin atomic select $1; end;
+prepare p(int) as select $1;
+select $1;
+"), @"
+    error: cannot find parameter `$1`
+      ╭▸ 
+    4 │ create table u1 (a int default $1);
+      ╰╴                               ━━
+    error: cannot find parameter `$1`
+      ╭▸ 
+    5 │ create table u2 (a int, check ($1 is not null));
+      ╰╴                               ━━
+    error: cannot find parameter `$1`
+      ╭▸ 
+    6 │ create index on t (a) where $1 is not null;
+      ╰╴                            ━━
+    error: cannot find parameter `$1`
+      ╭▸ 
+    7 │ create domain d as int check ($1 is not null);
+      ╰╴                              ━━
+    error: cannot find parameter `$1`
+      ╭▸ 
+    8 │ alter table t alter column a set default $1;
+      ╰╴                                         ━━
+    error: cannot find parameter `$1`
+      ╭▸ 
+    9 │ create function f(x int default $1) returns int language sql as 'select 1';
+      ╰╴                                ━━
+    error: cannot find parameter `$1`
+       ╭▸ 
+    10 │ create view v as select $1;
+       ╰╴                        ━━
+    ");
+}
+
+#[test]
+fn on_commit_permanent_table() {
+    assert_snapshot!(check("
+create table t (a int) on commit delete rows;
+
+create temp table u (a int) on commit drop;
+"), @"
+    error: `on commit` can only be used on temporary tables
+      ╭▸ 
+    2 │ create table t (a int) on commit delete rows;
+      ╰╴                       ━━━━━━━━━━━━━━━━━━━━━
+    ");
+}
+
+#[test]
+fn virtual_generated_constraints() {
+    assert_snapshot!(check("
+create table t1 (a int, b int generated always as (a * 2) virtual unique);
+create table t2 (a int, b int generated always as (a * 2) virtual primary key);
+create table t3 (a int, b int generated always as (a * 2) virtual, exclude (b with =));
+create table t4 (a int, b int generated always as (a * 2), unique (b));
+create table p (a int primary key);
+create table t7 (a int, b int generated always as (a) virtual references p);
+create table t8 (a int, b int generated always as (a) virtual, foreign key (b) references p (a));
+
+create table t5 (a int, b int generated always as (a * 2) stored unique);
+create table t6 (a int unique, b int generated always as (a * 2) virtual);
+"), @"
+    error: unique constraints on virtual generated columns are not supported
+      ╭▸ 
+    2 │ create table t1 (a int, b int generated always as (a * 2) virtual unique);
+      ╰╴                                                                  ━━━━━━
+    error: primary keys on virtual generated columns are not supported
+      ╭▸ 
+    3 │ create table t2 (a int, b int generated always as (a * 2) virtual primary key);
+      ╰╴                                                                  ━━━━━━━━━━━
+    error: exclusion constraints on virtual generated columns are not supported
+      ╭▸ 
+    4 │ create table t3 (a int, b int generated always as (a * 2) virtual, exclude (b with =));
+      ╰╴                                                                   ━━━━━━━━━━━━━━━━━━
+    error: unique constraints on virtual generated columns are not supported
+      ╭▸ 
+    5 │ create table t4 (a int, b int generated always as (a * 2), unique (b));
+      ╰╴                                                           ━━━━━━━━━━
+    error: foreign key constraints on virtual generated columns are not supported
+      ╭▸ 
+    7 │ create table t7 (a int, b int generated always as (a) virtual references p);
+      ╰╴                                                              ━━━━━━━━━━━━
+    error: foreign key constraints on virtual generated columns are not supported
+      ╭▸ 
+    8 │ create table t8 (a int, b int generated always as (a) virtual, foreign key (b) references p (a));
+      ╰╴                                                               ━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━
+    ");
+}
+
+#[test]
+fn alter_column_type_using_result() {
+    assert_snapshot!(check("
+create type e as enum ('x');
+create domain dom as int;
+create table t1 (a int, b text);
+alter table t1 alter column a type int using b;
+create table t2 (a int, d date);
+alter table t2 alter column a type int8 using d;
+create table t3 (c int[]);
+alter table t3 alter column c type int using c;
+create table t4 (b text);
+alter table t4 alter column b type e using b;
+create table t5 (a int, b text);
+alter table t5 alter column a type dom using b;
+create table t6 (b text);
+alter table t6 alter column b type int using 'x';
+
+create table t7 (a int, b text, d date);
+alter table t7 alter column a type int8 using a;
+alter table t7 alter column b type int using b::int;
+alter table t7 alter column d type text using d;
+"), @"
+    error: result of `using` for column `a` cannot be cast automatically from `text` to `int4`
+      ╭▸ 
+    5 │ alter table t1 alter column a type int using b;
+      ╰╴                                             ━
+    error: result of `using` for column `a` cannot be cast automatically from `date` to `int8`
+      ╭▸ 
+    7 │ alter table t2 alter column a type int8 using d;
+      ╰╴                                              ━
+    error: result of `using` for column `c` cannot be cast automatically from `int4[]` to `int4`
+      ╭▸ 
+    9 │ alter table t3 alter column c type int using c;
+      ╰╴                                             ━
+    error: result of `using` for column `b` cannot be cast automatically from `text` to `e`
+       ╭▸ 
+    11 │ alter table t4 alter column b type e using b;
+       ╰╴                                           ━
+    error: result of `using` for column `a` cannot be cast automatically from `text` to `dom`
+       ╭▸ 
+    13 │ alter table t5 alter column a type dom using b;
+       ╰╴                                             ━
+    error: invalid input value `x` for type `int4`
+       ╭▸ 
+    15 │ alter table t6 alter column b type int using 'x';
+       ╰╴                                             ━━━
+    ");
+}
+
+#[test]
+fn drop_not_null_required() {
+    assert_snapshot!(check("
+create table t (a int primary key);
+alter table t alter column a drop not null;
+create table u (a int generated always as identity);
+alter table u alter column a drop not null;
+
+create table v (a int not null);
+alter table v alter column a drop not null;
+"), @"
+    error: cannot drop not null from column `a` because it is in a primary key
+      ╭▸ 
+    3 │ alter table t alter column a drop not null;
+      ╰╴                             ━━━━━━━━━━━━━
+    error: cannot drop not null from column `a` because it is an identity column
+      ╭▸ 
+    5 │ alter table u alter column a drop not null;
+      ╰╴                             ━━━━━━━━━━━━━
+    ");
+}
+
+#[test]
+fn alter_type_of_generated_column_dependency() {
+    assert_snapshot!(check("
+create table t (a int, b int generated always as (a) stored);
+alter table t alter column a type bigint;
+
+alter table t alter column b type bigint;
+"), @"
+    error: cannot alter type of column `a` because other objects depend on it
+      ╭▸ 
+    3 │ alter table t alter column a type bigint;
+      │                            ━
+      │
+      ╰ note: generated column `b` depends on column `a`
+    ");
+}
+
+#[test]
+fn alter_type_rechecks_dependent_expressions() {
+    assert_snapshot!(check("
+create table t1 (a text check (a ~ 'x'));
+alter table t1 alter column a type int using 1;
+create table t2 (a text check (length(a) > 0));
+alter table t2 alter column a type int using 1;
+create table t3 (a text);
+create index on t3 (upper(a));
+alter table t3 alter column a type int using 1;
+create table t4 (a int, exclude using btree ((a + 1) with =));
+alter table t4 alter column a type text;
+
+create table t5 (a text check (length(a) > 0));
+alter table t5 alter column a type varchar(10);
+"), @"
+    error: cannot change type of column `a` to `int4`
+      ╭▸ 
+    3 │ alter table t1 alter column a type int using 1;
+      │                                    ━━━
+      │
+      ╰ note: check constraint `t1_a_check` would need operator `int4 ~ unknown`, which does not exist
+    error: cannot change type of column `a` to `int4`
+      ╭▸ 
+    5 │ alter table t2 alter column a type int using 1;
+      │                                    ━━━
+      │
+      ╰ note: check constraint `t2_a_check` would need a function `length` that accepts type `int4`, which does not exist
+    error: cannot change type of column `a` to `int4`
+      ╭▸ 
+    8 │ alter table t3 alter column a type int using 1;
+      │                                    ━━━
+      │
+      ╰ note: index `t3_upper_idx` would need a function `upper` that accepts type `int4`, which does not exist
+    error: cannot change type of column `a` to `text`
+       ╭▸ 
+    10 │ alter table t4 alter column a type text;
+       │                                    ━━━━
+       │
+       ╰ note: exclusion constraint `t4_expr_excl` would need operator `text + int4`, which does not exist
+    ");
+}
+
+#[test]
+fn alter_type_rechecks_calls_with_defaults_and_variadics() {
+    assert_snapshot!(check("
+create function f(a text, b int default 1) returns int
+  language sql
+  immutable
+  as 'select 1';
+create function g(variadic a text[]) returns int
+  language sql
+  immutable
+  as 'select 1';
+
+create table t1 (a text check (f(a) > 0));
+alter table t1 alter column a type int using 1;
+
+create table t2 (a text check (g(a) > 0));
+alter table t2 alter column a type int using 1;
+
+create table t3 (a text check (f(a) > 0));
+alter table t3 alter column a type varchar(10);
+
+create table t4 (a text check (g(a) > 0));
+alter table t4 alter column a type varchar(10);
+"), @"
+    error: cannot change type of column `a` to `int4`
+       ╭▸ 
+    12 │ alter table t1 alter column a type int using 1;
+       │                                    ━━━
+       │
+       ╰ note: check constraint `t1_a_check` would need a function `f` that accepts type `int4`, which does not exist
+    error: cannot change type of column `a` to `int4`
+       ╭▸ 
+    15 │ alter table t2 alter column a type int using 1;
+       │                                    ━━━
+       │
+       ╰ note: check constraint `t2_a_check` would need a function `g` that accepts type `int4`, which does not exist
+    ");
+}
+
+#[test]
+fn identity_subcommand_preconditions() {
+    assert_snapshot!(check("
+create table t1 (a int generated always as identity);
+alter table t1 alter column a add generated always as identity;
+
+create table t2 (a int not null default 1);
+alter table t2 alter column a add generated always as identity;
+
+create table t3 (a int);
+alter table t3 alter column a set generated always;
+alter table t3 alter column a set generated by default set increment by 2;
+
+create table t4 (a int not null);
+alter table t4 alter column a add generated always as identity;
+alter table t4 alter column a set generated by default;
+"), @"
+    error: cannot add an identity to column `a` because it is already an identity column
+      ╭▸ 
+    3 │ alter table t1 alter column a add generated always as identity;
+      ╰╴                              ━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━
+    error: cannot add an identity to column `a` because it already has a default value
+      ╭▸ 
+    6 │ alter table t2 alter column a add generated always as identity;
+      ╰╴                              ━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━
+    error: column `t3.a` is not an identity column
+      ╭▸ 
+    9 │ alter table t3 alter column a set generated always;
+      ╰╴                            ━
+    error: column `t3.a` is not an identity column
+       ╭▸ 
+    10 │ alter table t3 alter column a set generated by default set increment by 2;
+       ╰╴                            ━
+    ");
+}
+
+#[test]
+fn generated_expression_on_non_generated_column() {
+    assert_snapshot!(check("
+create table t (a int, b int, c int generated always as (a + 1) stored);
+
+alter table t alter column b set expression as (a + 1);
+alter table t alter column b drop expression;
+alter table t alter column b drop expression if exists;
+
+alter table t alter column c set expression as (a + 2);
+alter table t alter column c drop expression;
+"), @"
+    error: column `t.b` is not a generated column
+      ╭▸ 
+    4 │ alter table t alter column b set expression as (a + 1);
+      ╰╴                           ━
+    error: column `t.b` is not a generated column
+      ╭▸ 
+    5 │ alter table t alter column b drop expression;
+      ╰╴                           ━
+    ");
+}
+
+#[test]
+fn storage_and_compression_on_untoastable_types() {
+    assert_snapshot!(check("
+create type e as enum ('a');
+create domain d as int;
+create table t (a int, b text, c e, d d, f int[]);
+
+alter table t alter column a set storage extended;
+alter table t alter column a set storage main;
+alter table t alter column a set storage external;
+alter table t alter column a set compression pglz;
+alter table t alter column c set compression lz4;
+alter table t alter column d set storage extended;
+
+alter table t alter column a set storage plain;
+alter table t alter column a set storage default;
+alter table t alter column a set compression default;
+alter table t alter column b set storage main;
+alter table t alter column b set compression pglz;
+alter table t alter column f set storage extended;
+"), @"
+    error: column `a` of type `int4` cannot use `extended` storage
+      ╭▸ 
+    6 │ alter table t alter column a set storage extended;
+      │                                          ━━━━━━━━
+      │
+      ╰ help: only `plain` storage is supported for this type
+    error: column `a` of type `int4` cannot use `main` storage
+      ╭▸ 
+    7 │ alter table t alter column a set storage main;
+      │                                          ━━━━
+      │
+      ╰ help: only `plain` storage is supported for this type
+    error: column `a` of type `int4` cannot use `external` storage
+      ╭▸ 
+    8 │ alter table t alter column a set storage external;
+      │                                          ━━━━━━━━
+      │
+      ╰ help: only `plain` storage is supported for this type
+    error: column `a` of type `int4` does not support compression
+      ╭▸ 
+    9 │ alter table t alter column a set compression pglz;
+      ╰╴                                             ━━━━
+    error: column `c` of type `e` does not support compression
+       ╭▸ 
+    10 │ alter table t alter column c set compression lz4;
+       ╰╴                                             ━━━
+    error: column `d` of type `d` cannot use `extended` storage
+       ╭▸ 
+    11 │ alter table t alter column d set storage extended;
+       │                                          ━━━━━━━━
+       │
+       ╰ help: only `plain` storage is supported for this type
+    ");
+}
+
+#[test]
+fn set_logged_with_foreign_keys_across_persistence() {
+    assert_snapshot!(check("
+create unlogged table u1 (a int primary key);
+create unlogged table t1 (a int references u1);
+alter table t1 set logged;
+
+create table l2 (a int primary key);
+create table t2 (a int references l2);
+alter table l2 set unlogged;
+
+create unlogged table t3 (a int primary key, b int references t3);
+alter table t3 set logged;
+
+create unlogged table u4 (a int primary key);
+create unlogged table t4 (a int references u4);
+alter table u4 set logged;
+alter table t4 set logged;
+"), @"
+    error: cannot change table `t1` to logged because it references unlogged table `u1`
+      ╭▸ 
+    4 │ alter table t1 set logged;
+      ╰╴               ━━━━━━━━━━
+    error: cannot change table `l2` to unlogged because logged table `t2` references it
+      ╭▸ 
+    8 │ alter table l2 set unlogged;
+      ╰╴               ━━━━━━━━━━━━
+    ");
+}
+
+#[test]
+fn alter_column_type_used_by_publication_filter() {
+    assert_snapshot!(check("
+create table t (a int primary key, b int, c int);
+create publication pub for table t (a, b) where (a > 0);
+alter table t alter column a type bigint;
+alter table t alter column b type bigint;
+alter table t alter column c type bigint;
+
+create table u (a int primary key, b int);
+create publication pub2 for table u (a, b);
+alter table u alter column b type bigint;
+"), @"
+    error: cannot alter type of column `a` because other objects depend on it
+      ╭▸ 
+    4 │ alter table t alter column a type bigint;
+      │                            ━
+      │
+      ╰ note: publication `pub` depends on column `a`
+    error: cannot alter type of column `b` because other objects depend on it
+      ╭▸ 
+    5 │ alter table t alter column b type bigint;
+      │                            ━
+      │
+      ╰ note: publication `pub` depends on column `b`
+    ");
+}
+
+#[test]
+fn drop_expression_only_or_inherited() {
+    assert_snapshot!(check("
+create table p (a int, b int generated always as (a + 1) stored);
+create table c () inherits (p);
+
+alter table only p alter column b drop expression;
+alter table c alter column b drop expression;
+
+alter table p alter column b drop expression;
+"), @"
+    error: cannot drop the expression of column `b` from only the parent table
+      ╭▸ 
+    5 │ alter table only p alter column b drop expression;
+      │                                   ━━━━━━━━━━━━━━━
+      │
+      ╰ help: remove `only` to drop the expression from the child tables too
+    error: cannot drop the expression of inherited column `b`
+      ╭▸ 
+    6 │ alter table c alter column b drop expression;
+      │                              ━━━━━━━━━━━━━━━
+      │
+      ╰ help: drop the expression from the parent table instead
+    ");
+}
+
+#[test]
+fn alter_table_of_type_and_not_of() {
+    assert_snapshot!(check("
+create type c as (a int);
+create table t (a text);
+alter table t of c;
+
+create table u (a int);
+alter table u not of;
+
+create type c3 as (a int, b int);
+create table t3 (a int);
+alter table t3 of c3;
+
+create type c4 as (a int);
+create table t4 (a int, b int);
+alter table t4 of c4;
+
+create type c5 as (a int, b int);
+create table t5 (b int, a int);
+alter table t5 of c5;
+
+create type c6 as (a varchar(10));
+create table t6 (a varchar(20));
+alter table t6 of c6;
+
+create type c7 as (a int, b text);
+create table t7 (a int, b text);
+alter table t7 of c7;
+alter table t7 not of;
+"), @"
+    error: column `a` has type `text` but the type requires `int4`
+      ╭▸ 
+    4 │ alter table t of c;
+      ╰╴              ━━━━
+    error: table `u` is not a typed table
+      ╭▸ 
+    7 │ alter table u not of;
+      ╰╴              ━━━━━━
+    error: table does not match the type because it is missing column `b`
+       ╭▸ 
+    11 │ alter table t3 of c3;
+       ╰╴               ━━━━━
+    error: table does not match the type because it has extra column `b`
+       ╭▸ 
+    15 │ alter table t4 of c4;
+       ╰╴               ━━━━━
+    error: table column `b` does not match type column `a`
+       ╭▸ 
+    19 │ alter table t5 of c5;
+       ╰╴               ━━━━━
+    error: column `a` has type `varchar(20)` but the type requires `varchar(10)`
+       ╭▸ 
+    23 │ alter table t6 of c6;
+       ╰╴               ━━━━━
+    ");
+}
+
+#[test]
+fn change_columns_of_typed_table() {
+    assert_snapshot!(check("
+create type c as (a int, b int);
+create table t of c;
+
+alter table t add column x int;
+alter table t alter column a type bigint;
+alter table t drop column b;
+alter table t rename column a to z;
+
+alter table t alter column a set not null;
+"), @"
+    error: cannot add a column to typed table `t`
+      ╭▸ 
+    5 │ alter table t add column x int;
+      │               ━━━━━━━━━━━━━━━━
+      │
+      ╰ help: typed tables take their columns from their type; alter the type instead
+    error: cannot change a column type of typed table `t`
+      ╭▸ 
+    6 │ alter table t alter column a type bigint;
+      │                              ━━━━━━━━━━━
+      │
+      ╰ help: typed tables take their columns from their type; alter the type instead
+    error: cannot drop a column from typed table `t`
+      ╭▸ 
+    7 │ alter table t drop column b;
+      │               ━━━━━━━━━━━━━
+      │
+      ╰ help: typed tables take their columns from their type; alter the type instead
+    error: cannot rename a column of typed table `t`
+      ╭▸ 
+    8 │ alter table t rename column a to z;
+      │               ━━━━━━━━━━━━━━━━━━━━
+      │
+      ╰ help: typed tables take their columns from their type; alter the type instead
+    ");
+}
+
+#[test]
+fn alter_column_type_default_cannot_be_cast() {
+    assert_snapshot!(check("
+create table t (a text default 'x');
+alter table t alter column a type int using a::int;
+
+create table u (a text default 'x');
+alter table u alter column a drop default, alter column a type int using a::int;
+
+create table v (a int default 1);
+alter table v alter column a type bigint;
+alter table v alter column a type text;
+"), @"
+    error: default of column `a` cannot be cast automatically to `int4`
+      ╭▸ 
+    3 │ alter table t alter column a type int using a::int;
+      │                                   ━━━
+      │
+      ╰ help: drop the default first with `alter column ... drop default`
+    ");
+}
+
+#[test]
+fn mutable_generation_expression() {
+    assert_snapshot!(check("
+create table t1 (a float8 generated always as (random()) stored);
+create table t2 (a timestamptz generated always as (now()) stored);
+create table t3 (a text, b text generated always as (lower(a)) stored);
+create table t4 (a timestamptz, b timestamptz generated always as (a + interval '1 day') stored);
+
+create function f(int) returns int language sql as 'select $1';
+create function g(int) returns int language sql immutable as 'select $1';
+create table t5 (a int, b int generated always as (f(a)) stored);
+create table t6 (a int, b int generated always as (g(a)) stored);
+"), @"
+    error: generation expression calls volatile function `random`
+      ╭▸ 
+    2 │ create table t1 (a float8 generated always as (random()) stored);
+      │                                                ━━━━━━
+      │
+      ╰ help: generation expressions can only call immutable functions
+    error: generation expression calls stable function `now`
+      ╭▸ 
+    3 │ create table t2 (a timestamptz generated always as (now()) stored);
+      │                                                     ━━━
+      │
+      ╰ help: generation expressions can only call immutable functions
+    error: generation expression uses stable operator `+`
+      ╭▸ 
+    5 │ create table t4 (a timestamptz, b timestamptz generated always as (a + interval '1 day') stored);
+      │                                                                      ━
+      │
+      ╰ help: generation expressions can only call immutable functions
+    error: generation expression calls volatile function `f`
+      ╭▸ 
+    9 │ create table t5 (a int, b int generated always as (f(a)) stored);
+      │                                                    ━
+      │
+      ╰ help: generation expressions can only call immutable functions
+    ");
+}
+
+#[test]
+fn pseudo_type_columns() {
+    assert_snapshot!(check("
+create table t1 (a anyelement);
+create table t2 (a void);
+create table t3 (a record);
+create table t4 (a unknown);
+create table t5 (a cstring);
+create table t6 (a record[]);
+create type c as (a anyelement);
+
+create table t (a int);
+alter table t add column b record;
+alter table t alter column a type void;
+
+create type d as (a int);
+alter type d add attribute b anyelement;
+alter type d alter attribute a type record;
+
+create table ok (a cstring[], b int);
+"), @"
+    error: column `a` cannot have pseudo-type `anyelement`
+      ╭▸ 
+    2 │ create table t1 (a anyelement);
+      │                    ━━━━━━━━━━
+      │
+      ╰ note: pseudo-types can only be used for function arguments and return types
+    error: column `a` cannot have pseudo-type `void`
+      ╭▸ 
+    3 │ create table t2 (a void);
+      │                    ━━━━
+      │
+      ╰ note: pseudo-types can only be used for function arguments and return types
+    error: column `a` cannot have pseudo-type `record`
+      ╭▸ 
+    4 │ create table t3 (a record);
+      │                    ━━━━━━
+      │
+      ╰ note: pseudo-types can only be used for function arguments and return types
+    error: column `a` cannot have pseudo-type `unknown`
+      ╭▸ 
+    5 │ create table t4 (a unknown);
+      │                    ━━━━━━━
+      │
+      ╰ note: pseudo-types can only be used for function arguments and return types
+    error: column `a` cannot have pseudo-type `cstring`
+      ╭▸ 
+    6 │ create table t5 (a cstring);
+      │                    ━━━━━━━
+      │
+      ╰ note: pseudo-types can only be used for function arguments and return types
+    error: column `a` cannot have pseudo-type `record[]`
+      ╭▸ 
+    7 │ create table t6 (a record[]);
+      │                    ━━━━━━━━
+      │
+      ╰ note: pseudo-types can only be used for function arguments and return types
+    error: column `a` cannot have pseudo-type `anyelement`
+      ╭▸ 
+    8 │ create type c as (a anyelement);
+      │                     ━━━━━━━━━━
+      │
+      ╰ note: pseudo-types can only be used for function arguments and return types
+    error: column `b` cannot have pseudo-type `record`
+       ╭▸ 
+    11 │ alter table t add column b record;
+       │                            ━━━━━━
+       │
+       ╰ note: pseudo-types can only be used for function arguments and return types
+    error: column `a` cannot have pseudo-type `void`
+       ╭▸ 
+    12 │ alter table t alter column a type void;
+       │                                   ━━━━
+       │
+       ╰ note: pseudo-types can only be used for function arguments and return types
+    error: column `b` cannot have pseudo-type `anyelement`
+       ╭▸ 
+    15 │ alter type d add attribute b anyelement;
+       │                              ━━━━━━━━━━
+       │
+       ╰ note: pseudo-types can only be used for function arguments and return types
+    error: column `a` cannot have pseudo-type `record`
+       ╭▸ 
+    16 │ alter type d alter attribute a type record;
+       │                                     ━━━━━━
+       │
+       ╰ note: pseudo-types can only be used for function arguments and return types
+    ");
+}
+
+#[test]
+fn whole_row_generation_expression() {
+    assert_snapshot!(check("
+create table t (a int, b text generated always as (t::text) stored);
+"), @"
+    error: generation expressions cannot reference the whole row
+      ╭▸ 
+    2 │ create table t (a int, b text generated always as (t::text) stored);
+      │                                                    ━
+      │
+      ╰ help: reference the individual columns instead
+    ");
+}
+
+#[test]
+fn insert_null_into_not_null_column() {
+    assert_snapshot!(check("
+create table t (a int not null, b int);
+create table pk (a int primary key, b int);
+create domain d as int not null;
+create table td (a d, b int);
+
+insert into t values (null, 1);
+insert into t (b) values (1);
+insert into t default values;
+insert into t values (default, 1);
+insert into t (a, b) values (1, 1), (null, 2);
+insert into t select null, 1;
+insert into pk (b) values (1);
+insert into td values (null);
+insert into td (b) values (1);
+select null::d;
+merge into t using (select 1 x) s on false when not matched then insert (b) values (1);
+merge into t using (select 1 x) s on false when not matched then insert values (null, 1);
+
+create table ok (a int not null default 1, b serial, c int generated always as identity, e int);
+insert into ok (e) values (1);
+insert into ok values (default, default, default, null);
+insert into t (a) select null from ok;
+create domain dd as int not null default 0;
+create table tdd (a dd, b int);
+insert into tdd (b) values (1);
+"), @"
+    error: `null` is always inserted into not-null column `a`
+      ╭▸ 
+    7 │ insert into t values (null, 1);
+      ╰╴                      ━━━━
+    error: null is always left in omitted not-null column `a`
+      ╭▸ 
+    8 │ insert into t (b) values (1);
+      ╰╴            ━
+    error: null is always left in omitted not-null column `a`
+      ╭▸ 
+    9 │ insert into t default values;
+      ╰╴            ━
+    error: a null default is always inserted into not-null column `a`
+       ╭▸ 
+    10 │ insert into t values (default, 1);
+       ╰╴                      ━━━━━━━
+    error: `null` is always inserted into not-null column `a`
+       ╭▸ 
+    11 │ insert into t (a, b) values (1, 1), (null, 2);
+       ╰╴                                     ━━━━
+    error: `null` is always inserted into not-null column `a`
+       ╭▸ 
+    12 │ insert into t select null, 1;
+       ╰╴                     ━━━━
+    error: null is always left in omitted not-null column `a`
+       ╭▸ 
+    13 │ insert into pk (b) values (1);
+       ╰╴            ━━
+    error: `null` is always inserted into column `a`, but domain `d` does not allow null
+       ╭▸ 
+    14 │ insert into td values (null);
+       ╰╴                       ━━━━
+    error: null is always left in omitted column `a`, but domain `d` does not allow null
+       ╭▸ 
+    15 │ insert into td (b) values (1);
+       ╰╴            ━━
+    error: domain `d` does not allow null
+       ╭▸ 
+    16 │ select null::d;
+       ╰╴       ━━━━━━━
+    error: null is always left in omitted not-null column `a`
+       ╭▸ 
+    17 │ merge into t using (select 1 x) s on false when not matched then insert (b) values (1);
+       ╰╴                                                                 ━━━━━━━━━━━━━━━━━━━━━
+    error: `null` is always inserted into not-null column `a`
+       ╭▸ 
+    18 │ merge into t using (select 1 x) s on false when not matched then insert values (null, 1);
+       ╰╴                                                                                ━━━━
     ");
 }

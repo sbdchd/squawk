@@ -8,7 +8,7 @@ select 1 UNION ALL select 2 INTERSECT DISTINCT select 3 EXCEPT select 4;
 
 select 1 union select 2 order by 1 for update limit 10 offset 2 rows;
 
-select 1 union select 2 fetch first 5 rows with ties;
+select 1 union select 2 order by 1 fetch first 5 rows with ties;
 
 select 1 union select 2 for no key update of foo, bar skip locked;
 

@@ -27,7 +27,7 @@ order by a
 for update
 limit 10
 offset 2 rows;
-table foo fetch first 5 rows with ties;
+table foo order by 1 fetch first 5 rows with ties;
 
 table
   a_very_long_schema_name.a_very_long_relation_name_that_forces_the_table_statement_to_wrap
@@ -49,6 +49,7 @@ with /* before recursive */ recursive /* before cte */ cte /* before as */ as /*
 /* before offset */ offset /* before offset value */ 2 /* before rows */ rows /* before semicolon */;
 
 table /* before relation */ foo
+order by 1
 /* before fetch */ fetch /* before first */ first /* before quantity */ 5 /* before rows */ rows /* before with ties */ with /* before ties */ ties /* before semicolon */;
 
 table foo offset 1 limit 2;

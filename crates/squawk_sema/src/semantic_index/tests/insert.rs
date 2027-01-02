@@ -416,7 +416,7 @@ fn on_conflict_on_deferrable_constraint() {
     assert_snapshot!(check("
 create table t (
   a int,
-  b int,
+  b int default 0,
   c int,
   constraint t_a unique (a) deferrable,
   constraint t_b primary key (b) deferrable initially deferred,
@@ -471,7 +471,7 @@ create table p (id int primary key);
 create table t (
   a int primary key,
   b int,
-  c int not null,
+  c int not null default 0,
   constraint t_b check (b > 0),
   constraint t_fk foreign key (b) references p
 );
@@ -829,7 +829,7 @@ create table u (
 
 create table p (
   a int unique,
-  b int
+  b int default 0
 );
 
 alter table p add primary key (b);
@@ -1198,12 +1198,68 @@ insert into v14 (a) values (1) on conflict do nothing;
        │                           ━━━━━━━━━━━
        │
        ╰ note: `v3` has an `on update` rule `r3`
+    error: cannot insert into view `v4`
+       ╭▸ 
+    20 │ insert into v4 values (1) on conflict do nothing;
+       │             ━━
+       │
+       ├ note: views containing `distinct` are not automatically updatable
+       ╰ help: add an `instead of` trigger or an unconditional `do instead` rule
+    error: cannot insert into view `v5`
+       ╭▸ 
+    22 │ insert into v5 values (1) on conflict do nothing;
+       │             ━━
+       │
+       ├ note: views that do not select from a single table or view are not automatically updatable
+       ╰ help: add an `instead of` trigger or an unconditional `do instead` rule
+    error: cannot insert into view `v6`
+       ╭▸ 
+    25 │ insert into v6 values (1) on conflict do nothing;
+       │             ━━
+       │
+       ├ note: views that return aggregate functions are not automatically updatable
+       ╰ help: add an `instead of` trigger or an unconditional `do instead` rule
+    error: cannot insert into view `v7`
+       ╭▸ 
+    28 │ insert into v7 values (1) on conflict do nothing;
+       │             ━━
+       │
+       ├ note: views that return window functions are not automatically updatable
+       ╰ help: add an `instead of` trigger or an unconditional `do instead` rule
+    error: cannot insert into view `v8`
+       ╭▸ 
+    31 │ insert into v8 values (1) on conflict do nothing;
+       │             ━━
+       │
+       ├ note: views that return set-returning functions are not automatically updatable
+       ╰ help: add an `instead of` trigger or an unconditional `do instead` rule
+    error: cannot insert into view `v9`
+       ╭▸ 
+    34 │ insert into v9 values (1) on conflict do nothing;
+       │             ━━
+       │
+       ├ note: views containing `tablesample` are not automatically updatable
+       ╰ help: add an `instead of` trigger or an unconditional `do instead` rule
     error: `insert` with `on conflict` cannot be used on a table with `insert` or `update` rules
        ╭▸ 
     37 │ insert into v10 values (1) on conflict do nothing;
        │                            ━━━━━━━━━━━
        │
        ╰ note: `t` has an `on update` rule `r`
+    error: cannot insert into view `v11`
+       ╭▸ 
+    41 │ insert into v11 values (1) on conflict do nothing;
+       │             ━━━
+       │
+       ├ note: views that return aggregate functions are not automatically updatable
+       ╰ help: add an `instead of` trigger or an unconditional `do instead` rule
+    error: cannot insert into view `v12`
+       ╭▸ 
+    44 │ insert into v12 values (1) on conflict do nothing;
+       │             ━━━
+       │
+       ├ note: views that have no updatable columns are not automatically updatable
+       ╰ help: add an `instead of` trigger or an unconditional `do instead` rule
     error: `insert` with `on conflict` cannot be used on a table with `insert` or `update` rules
        ╭▸ 
     50 │ insert into v14 (a) values (1) on conflict do nothing;
@@ -1880,5 +1936,393 @@ insert into t1 values (1) returning xmin;
       │                                      ━━━━
       │
       ╰ note: inserts into a partitioned table can only return the system columns `ctid` and `tableoid`
+    ");
+}
+
+#[test]
+fn default_into_accessor() {
+    assert_snapshot!(check("
+create type ct as (x int);
+create table t (c int[], k ct);
+
+insert into t (c[1]) values (default);
+insert into t (k.x) values (default);
+
+insert into t (c, k) values (default, default);
+update t set c = default;
+"), @"
+    error: cannot set an array element to `default`
+      ╭▸ 
+    5 │ insert into t (c[1]) values (default);
+      ╰╴                             ━━━━━━━
+    error: cannot set a subfield to `default`
+      ╭▸ 
+    6 │ insert into t (k.x) values (default);
+      ╰╴                            ━━━━━━━
+    ");
+}
+
+#[test]
+fn constant_overflows_column_type() {
+    assert_snapshot!(check("
+create table t (a int2, b int4, c numeric(3, 1), d varchar(2), e bit varying(2), f int2[]);
+
+insert into t (a) values (40000);
+update t set a = 40000;
+insert into t (b) values (3000000000);
+insert into t (c) values (100);
+insert into t (d) values ('abc'::text);
+insert into t (e) values (B'101');
+insert into t (f) values (array[40000]);
+
+insert into t (a, b, c, d, e, f) values (-32768, 1, 99.9, 'ab', B'10', array[1]);
+"), @"
+    error: value `40000` is out of range for type `int2`
+      ╭▸ 
+    4 │ insert into t (a) values (40000);
+      │                           ━━━━━
+      │
+      ╰ note: `int2` values range from -32768 to 32767
+    error: value `40000` is out of range for type `int2`
+      ╭▸ 
+    5 │ update t set a = 40000;
+      │                  ━━━━━
+      │
+      ╰ note: `int2` values range from -32768 to 32767
+    error: value `3000000000` is out of range for type `int4`
+      ╭▸ 
+    6 │ insert into t (b) values (3000000000);
+      │                           ━━━━━━━━━━
+      │
+      ╰ note: `int4` values range from -2147483648 to 2147483647
+    error: value `100` is out of range for type `numeric(3, 1)`
+      ╭▸ 
+    7 │ insert into t (c) values (100);
+      │                           ━━━
+      │
+      ╰ note: a field with precision 3 and scale 1 must round to an absolute value less than `10^2`
+    error: value is too long for type `varchar(2)`
+      ╭▸ 
+    8 │ insert into t (d) values ('abc'::text);
+      │                           ━━━━━
+      │
+      ╰ note: the value has 3 characters
+    error: value is too long for type `varbit(2)`
+      ╭▸ 
+    9 │ insert into t (e) values (B'101');
+      │                           ━━━━━━
+      │
+      ╰ note: the value has 3 bits
+    error: value `40000` is out of range for type `int2`
+       ╭▸ 
+    10 │ insert into t (f) values (array[40000]);
+       │                                 ━━━━━
+       │
+       ╰ note: `int2` values range from -32768 to 32767
+    ");
+}
+
+#[test]
+fn values_columns_keep_typmod() {
+    assert_snapshot!(check("
+create table t1 as values ('a'::varchar(3));
+insert into t1 values ('abcde');
+
+create table t2 as select * from (values ('a'::varchar(3)), ('b'::varchar(3))) v;
+insert into t2 values ('abcde');
+
+create table t3 as values (1::numeric(3, 1));
+insert into t3 values ('100');
+
+create view v as values ('a'::varchar(3));
+create table t4 as select * from v;
+insert into t4 values ('abcde');
+
+create table t5 as values ('a'::varchar(3)) union all values ('b'::varchar(3));
+insert into t5 values ('abcde');
+
+create table t6 as values ('a'::varchar(3)), ('b'::varchar(4));
+insert into t6 values ('abcde');
+"), @"
+    error: value is too long for type `varchar(3)`
+      ╭▸ 
+    3 │ insert into t1 values ('abcde');
+      │                        ━━━━━━━
+      │
+      ╰ note: the value has 5 characters
+    error: value is too long for type `varchar(3)`
+      ╭▸ 
+    6 │ insert into t2 values ('abcde');
+      │                        ━━━━━━━
+      │
+      ╰ note: the value has 5 characters
+    error: value `100` is out of range for type `numeric(3, 1)`
+      ╭▸ 
+    9 │ insert into t3 values ('100');
+      │                        ━━━━━
+      │
+      ╰ note: a field with precision 3 and scale 1 must round to an absolute value less than `10^2`
+    error: value is too long for type `varchar(3)`
+       ╭▸ 
+    13 │ insert into t4 values ('abcde');
+       │                        ━━━━━━━
+       │
+       ╰ note: the value has 5 characters
+    error: value is too long for type `varchar(3)`
+       ╭▸ 
+    16 │ insert into t5 values ('abcde');
+       │                        ━━━━━━━
+       │
+       ╰ note: the value has 5 characters
+    ");
+}
+
+#[test]
+fn merge_insert_arity() {
+    assert_snapshot!(check("
+create table t (a int, b int);
+merge into t using (select 1 a) s on t.a = s.a when not matched then insert values (1, 2, 3);
+merge into t using (select 1 a) s on t.a = s.a when not matched then insert (a) values (1, 2);
+merge into t using (select 1 a) s on t.a = s.a when not matched then insert (a, b) values (1);
+merge into t using (select 1 a) s on t.a = s.a when not matched then insert values (1);
+"), @"
+    error: `insert` has 3 expressions but 2 target columns
+      ╭▸ 
+    3 │ merge into t using (select 1 a) s on t.a = s.a when not matched then insert values (1, 2, 3);
+      ╰╴                                                                                          ━
+    error: `insert` has 2 expressions but 1 target column
+      ╭▸ 
+    4 │ merge into t using (select 1 a) s on t.a = s.a when not matched then insert (a) values (1, 2);
+      ╰╴                                                                                           ━
+    error: `insert` has 2 target columns but 1 expression
+      ╭▸ 
+    5 │ merge into t using (select 1 a) s on t.a = s.a when not matched then insert (a, b) values (1);
+      ╰╴                                                                                ━
+    ");
+}
+
+#[test]
+fn merge_insert_into_generated_columns() {
+    assert_snapshot!(check("
+create table t (a int primary key, c int generated always as identity, g int generated always as (a + 1) stored);
+merge into t using (select 1 x) s on t.a = s.x when not matched then insert (a, c) values (1, 2);
+merge into t using (select 1 x) s on t.a = s.x when not matched then insert (a, g) values (1, 2);
+merge into t using (select 1 x) s on t.a = s.x when not matched then insert (a, c) overriding system value values (1, 2);
+merge into t using (select 1 x) s on t.a = s.x when not matched then insert (a, c) values (1, default);
+"), @"
+    error: column `c` can only be set to `default`
+      ╭▸ 
+    3 │ merge into t using (select 1 x) s on t.a = s.x when not matched then insert (a, c) values (1, 2);
+      │                                                                                 ━
+      │
+      ├ note: `c` is an identity column defined as `generated always`
+      ╰ help: use `overriding system value` to insert an explicit value
+    help: use `default` to assign the generated value
+      ╭╴
+    3 - merge into t using (select 1 x) s on t.a = s.x when not matched then insert (a, c) values (1, 2);
+    3 + merge into t using (select 1 x) s on t.a = s.x when not matched then insert (a, c) values (1, default);
+      ╰╴
+    error: column `g` can only be set to `default`
+      ╭▸ 
+    4 │ merge into t using (select 1 x) s on t.a = s.x when not matched then insert (a, g) values (1, 2);
+      │                                                                                 ━
+      │
+      ╰ note: `g` is a generated column
+    help: use `default` to assign the generated value
+      ╭╴
+    4 - merge into t using (select 1 x) s on t.a = s.x when not matched then insert (a, g) values (1, 2);
+    4 + merge into t using (select 1 x) s on t.a = s.x when not matched then insert (a, g) values (1, default);
+      ╰╴
+    ");
+}
+
+#[test]
+fn record_value_into_composite() {
+    assert_snapshot!(check("
+create type c as (p int, q text);
+create table k (k c);
+
+insert into k select row(1, 'x');
+insert into k select (1, 'x');
+insert into k select row(1, 'x') union all select row(2, 'y');
+insert into k select r from (select row(1, 'x'::text) r) s;
+with w as (select row(1, 'x'::text) r) insert into k select r from w;
+insert into k select null::record;
+update k set k = (select row(1, 'x'::text));
+update k set k = s.r from (select row(1, 'x'::text) r) s;
+
+create function g(c) returns int language sql as 'select 1';
+select g(r) from (select row(1, 'x'::text) r) s;
+
+insert into k values (row(1, 'x'));
+update k set k = row(1, 'x');
+insert into k select k from k;
+select g(row(1, 'x'));
+select g(k) from k;
+"), @"
+    error: cannot cast type `record` to type `c`
+      ╭▸ 
+    5 │ insert into k select row(1, 'x');
+      ╰╴                     ━━━━━━━━━━━
+    error: cannot cast type `record` to type `c`
+      ╭▸ 
+    6 │ insert into k select (1, 'x');
+      ╰╴                     ━━━━━━━━
+    error: cannot cast type `record` to type `c`
+      ╭▸ 
+    7 │ insert into k select row(1, 'x') union all select row(2, 'y');
+      ╰╴                     ━━━━━━━━━━━
+    error: cannot cast type `record` to type `c`
+      ╭▸ 
+    8 │ insert into k select r from (select row(1, 'x'::text) r) s;
+      ╰╴                     ━
+    error: cannot cast type `record` to type `c`
+      ╭▸ 
+    9 │ with w as (select row(1, 'x'::text) r) insert into k select r from w;
+      ╰╴                                                            ━
+    error: cannot cast type `record` to type `c`
+       ╭▸ 
+    10 │ insert into k select null::record;
+       ╰╴                     ━━━━━━━━━━━━
+    error: cannot cast type `record` to type `c`
+       ╭▸ 
+    11 │ update k set k = (select row(1, 'x'::text));
+       ╰╴                 ━━━━━━━━━━━━━━━━━━━━━━━━━━
+    error: cannot cast type `record` to type `c`
+       ╭▸ 
+    12 │ update k set k = s.r from (select row(1, 'x'::text) r) s;
+       ╰╴                 ━━━
+    error: cannot cast type `record` to type `c`
+       ╭▸ 
+    15 │ select g(r) from (select row(1, 'x'::text) r) s;
+       ╰╴         ━
+    ");
+}
+
+#[test]
+fn dml_on_sequence() {
+    assert_snapshot!(check("
+create sequence s;
+insert into s default values;
+delete from s;
+update s set last_value = 1;
+create materialized view m as select 1 a;
+insert into m values (1);
+delete from m;
+"), @"
+    error: cannot change sequence `s`
+      ╭▸ 
+    3 │ insert into s default values;
+      │             ━
+      │
+      ╰ help: use `nextval`, `setval`, or `alter sequence` instead
+    error: cannot change sequence `s`
+      ╭▸ 
+    4 │ delete from s;
+      │             ━
+      │
+      ╰ help: use `nextval`, `setval`, or `alter sequence` instead
+    error: cannot change sequence `s`
+      ╭▸ 
+    5 │ update s set last_value = 1;
+      │        ━
+      │
+      ╰ help: use `nextval`, `setval`, or `alter sequence` instead
+    error: cannot change materialized view `m`
+      ╭▸ 
+    7 │ insert into m values (1);
+      │             ━
+      │
+      ╰ help: use `refresh materialized view` to update its contents
+    error: cannot change materialized view `m`
+      ╭▸ 
+    8 │ delete from m;
+      │             ━
+      │
+      ╰ help: use `refresh materialized view` to update its contents
+    ");
+}
+
+#[test]
+fn varchar_array_element_too_long() {
+    assert_snapshot!(check("
+create table t (v varchar(3)[]);
+
+insert into t values ('{abcd}');
+insert into t values ('{a, abcd}');
+insert into t values (array['abcd']);
+
+insert into t values ('{abc}');
+insert into t values (array['abc', 'ab ']);
+insert into t values ('{\"abc  \"}');
+"), @"
+    error: value is too long for type `varchar(3)`
+      ╭▸ 
+    4 │ insert into t values ('{abcd}');
+      │                       ━━━━━━━━
+      │
+      ╰ note: the value has 4 characters
+    error: value is too long for type `varchar(3)`
+      ╭▸ 
+    5 │ insert into t values ('{a, abcd}');
+      │                       ━━━━━━━━━━━
+      │
+      ╰ note: the value has 4 characters
+    error: value is too long for type `varchar(3)`
+      ╭▸ 
+    6 │ insert into t values (array['abcd']);
+      │                             ━━━━━━
+      │
+      ╰ note: the value has 4 characters
+    ");
+}
+
+#[test]
+fn composite_field_too_long() {
+    assert_snapshot!(check("
+create type c1 as (v varchar(2));
+create type c2 as (inner_value c1, n int);
+create table t (c c1, d c2);
+
+insert into t (c) values (row('abc'));
+insert into t (d) values (row(row('abc'), 1));
+
+insert into t (c) values (row('ab'));
+select row('abc')::c1;
+"), @"
+    error: value is too long for type `varchar(2)`
+      ╭▸ 
+    6 │ insert into t (c) values (row('abc'));
+      │                               ━━━━━
+      │
+      ╰ note: the value has 3 characters
+    error: value is too long for type `varchar(2)`
+      ╭▸ 
+    7 │ insert into t (d) values (row(row('abc'), 1));
+      │                                   ━━━━━
+      │
+      ╰ note: the value has 3 characters
+    ");
+}
+
+#[test]
+fn insert_into_field_and_subscript_targets() {
+    assert_snapshot!(check("
+create type c2 as (x int);
+create table t (c c2, a int[]);
+
+insert into t (c.x) values ('x');
+insert into t (a[1]) values ('y');
+
+insert into t (c.x, a[1]) values ('1', '2');
+"), @"
+    error: invalid input value `x` for type `int4`
+      ╭▸ 
+    5 │ insert into t (c.x) values ('x');
+      ╰╴                            ━━━
+    error: invalid input value `y` for type `int4`
+      ╭▸ 
+    6 │ insert into t (a[1]) values ('y');
+      ╰╴                             ━━━
     ");
 }

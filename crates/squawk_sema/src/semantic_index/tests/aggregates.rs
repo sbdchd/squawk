@@ -3,6 +3,132 @@ use insta::assert_snapshot;
 use super::check;
 
 #[test]
+fn create_aggregate_function_checks() {
+    assert_snapshot!(check("
+create function s(int, int) returns bigint
+  language sql
+  as $$ select 1::bigint $$;
+create aggregate a(int) (
+  sfunc = s,
+  stype = int
+);
+
+create function s2(bigint, int) returns bigint
+  language sql
+  strict
+  as $$ select $1 + $2 $$;
+create aggregate a2(int) (
+  sfunc = s2,
+  stype = bigint
+);
+create aggregate a2b(int) (
+  sfunc = s2,
+  stype = bigint,
+  initcond = '0'
+);
+
+create function s3(anyelement, int) returns anyelement
+  language sql
+  as $$ select $1 $$;
+create aggregate a3(int) (
+  sfunc = s3,
+  stype = anyelement
+);
+
+create function fin(int) returns setof int
+  language sql
+  as $$ select $1 $$;
+create aggregate a4(int) (
+  sfunc = int4pl,
+  stype = int,
+  finalfunc = fin
+);
+
+create aggregate ok(int) (
+  sfunc = int4pl,
+  stype = int
+);
+"), @"
+    error: transition function `s` returns `int8`, but the state type is `int4`
+      ╭▸ 
+    6 │   sfunc = s,
+      ╰╴          ━
+    error: strict transition function `s2` has no `initcond`, but the state type differs from the input type
+       ╭▸ 
+    15 │   sfunc = s2,
+       │           ━━
+       │
+       ╰ help: add an `initcond`
+    error: cannot determine the transition type from the aggregate inputs
+       ╭▸ 
+    29 │   stype = anyelement
+       ╰╴  ━━━━━━━━━━━━━━━━━━
+    error: final function `fin` cannot return a set
+       ╭▸ 
+    38 │   finalfunc = fin
+       ╰╴              ━━━
+    ");
+}
+
+#[test]
+fn percentile_out_of_range() {
+    assert_snapshot!(check("
+create table t (a int);
+select percentile_cont(1.5) within group (order by a) from t;
+select percentile_disc(-0.1) within group (order by a) from t;
+select percentile_cont(array[0.5, 2]) within group (order by a) from t;
+select
+  percentile_cont(0.5) within group (order by a),
+  percentile_cont(1) within group (order by a)
+from t;
+"), @"
+    error: percentile `1.5` is not between 0 and 1
+      ╭▸ 
+    3 │ select percentile_cont(1.5) within group (order by a) from t;
+      ╰╴                       ━━━
+    error: percentile `-0.1` is not between 0 and 1
+      ╭▸ 
+    4 │ select percentile_disc(-0.1) within group (order by a) from t;
+      ╰╴                       ━━━━
+    error: percentile `2` is not between 0 and 1
+      ╭▸ 
+    5 │ select percentile_cont(array[0.5, 2]) within group (order by a) from t;
+      ╰╴                                  ━
+    ");
+}
+
+#[test]
+fn aggregate_syntax_on_plain_function() {
+    assert_snapshot!(check("
+select lower('a' order by 1);
+select lower(distinct 'a');
+select lower('a') filter (where true);
+select lower('a') over ();
+
+select count(distinct 1);
+select sum(1) over ();
+select row_number() over ();
+"), @"
+    error: cannot use `order by` with `lower` because it is not an aggregate function
+      ╭▸ 
+    2 │ select lower('a' order by 1);
+      ╰╴                 ━━━━━━━━━━
+    error: cannot use `distinct` with `lower` because it is not an aggregate function
+      ╭▸ 
+    3 │ select lower(distinct 'a');
+      ╰╴             ━━━━━━━━
+    error: cannot use `filter` with `lower` because it is not an aggregate function
+      ╭▸ 
+    4 │ select lower('a') filter (where true);
+      ╰╴                  ━━━━━━━━━━━━━━━━━━━
+    error: cannot use `over` with `lower` because it is not an aggregate or window function
+      ╭▸ 
+    5 │ select lower('a') over ();
+      ╰╴                  ━━━━━━━
+    ");
+}
+
+#[test]
 fn create_aggregate_attributes() {
     assert_snapshot!(check("
 create function add(int, int) returns int language sql return $1 + $2;
@@ -240,7 +366,7 @@ drop aggregate add(int, int);
       ╭▸ 
     8 │ drop aggregate s(int);
       ╰╴               ━
-    error: cannot find aggregate `add(int4, int4)`
+    error: `add` is a function, not an aggregate
        ╭▸ 
     10 │ drop aggregate add(int, int);
        ╰╴               ━━━
@@ -275,7 +401,7 @@ alter aggregate add(int, int) rename to y;
        ╭▸ 
     10 │ alter aggregate x.t(int) owner to nope;
        ╰╴                                  ━━━━
-    error: cannot find aggregate `add(int4, int4)`
+    error: `add` is a function, not an aggregate
        ╭▸ 
     11 │ alter aggregate add(int, int) rename to y;
        ╰╴                ━━━
@@ -470,9 +596,9 @@ select sum(sum(1) + sum(2)) from t;
 #[test]
 fn aggregate_not_allowed_in_targets() {
     assert_snapshot!(check("
-create table t (a int primary key, b int[]);
+create table t (a int primary key default 0, b int[]);
 insert into t (b[count(*)]) values (array[1]);
-update t set b[count(*)] = array[1];
+update t set b[count(*)] = 1;
 merge into t using t u on t.a = u.a when matched then update set b[count(*)] = 1;
 merge into t using t u on t.a = u.a when not matched then insert (b[count(*)]) values (1);
 insert into t values (1) on conflict (a) do update set b[count(*)] = 1;
@@ -483,9 +609,15 @@ insert into t values (1) on conflict (a) where count(*) > 1 do nothing;
       ╭▸ 
     3 │ insert into t (b[count(*)]) values (array[1]);
       ╰╴                 ━━━━━━━━
+    error: mismatched types for column `b`
+      ╭▸ 
+    3 │ insert into t (b[count(*)]) values (array[1]);
+      │                                     ━━━━━━━━
+      │
+      ╰ note: expected `int4`, found `int4[]`
     error: aggregates are not allowed in `update`
       ╭▸ 
-    4 │ update t set b[count(*)] = array[1];
+    4 │ update t set b[count(*)] = 1;
       ╰╴               ━━━━━━━━
     error: aggregates are not allowed in `update`
       ╭▸ 
@@ -1043,15 +1175,10 @@ revoke execute on function agg1 from public;
 grant execute on function p(int) to public;
 drop function agg1(int);
 "), @"
-    error: cannot find function `p(int4)`
+    error: `p` is a procedure, not a function
        ╭▸ 
     11 │ grant execute on function p(int) to public;
-       │                           ━
-       ╰╴
-    help: a function with a similar name exists
-       ╭╴
-    11 │ grant execute on function pi(int) to public;
-       ╰╴                           +
+       ╰╴                          ━
     error: `agg1` is an aggregate
        ╭▸ 
     12 │ drop function agg1(int);
@@ -1279,4 +1406,81 @@ create aggregate c("any") (
     3 │   sfunc = int8inc_any,
       ╰╴          ━━━━━━━━━━━
     "#);
+}
+
+#[test]
+fn serialfunc_without_deserialfunc() {
+    assert_snapshot!(check("
+create aggregate a(int) (
+  sfunc = int4pl,
+  stype = internal,
+  serialfunc = numeric_avg_serialize
+);
+
+create aggregate b(int) (
+  sfunc = int4pl,
+  stype = int,
+  deserialfunc = numeric_avg_deserialize
+);
+"), @"
+    error: `serialfunc` and `deserialfunc` must be specified together
+      ╭▸ 
+    5 │   serialfunc = numeric_avg_serialize
+      ╰╴  ━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━
+    error: `serialfunc` and `deserialfunc` must be specified together
+       ╭▸ 
+    11 │   deserialfunc = numeric_avg_deserialize
+       ╰╴  ━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━
+    ");
+}
+
+#[test]
+fn aggregate_definitions() {
+    assert_snapshot!(check("
+create aggregate a1(int) (sfunc = int4pl);
+create aggregate a2(int) (stype = int);
+create aggregate a3(int) (sfunc = int4pl, stype = int, msfunc = int4pl);
+create aggregate a4(int) (sfunc = int4pl, stype = int, mstype = int);
+create function s3(int, int, int) returns int language sql as $$ select 1 $$;
+create aggregate a5(int, int) (sfunc = s3, stype = int, sortop = <);
+create aggregate a6(int) (sfunc = int4pl, stype = int, hypothetical);
+create aggregate a7(int) (basetype = int, sfunc = int4pl, stype = int);
+create aggregate a8(int) (sfunc = int4pl, stype = int, finalfunc_modify = nope);
+
+create aggregate ok1(int) (sfunc = int4pl, stype = int, finalfunc_modify = read_write);
+create aggregate ok2(int) (sfunc = int4larger, stype = int, sortop = >);
+"), @"
+    error: aggregate is missing `stype`
+      ╭▸ 
+    2 │ create aggregate a1(int) (sfunc = int4pl);
+      ╰╴                         ━━━━━━━━━━━━━━━━
+    error: aggregate is missing `sfunc`
+      ╭▸ 
+    3 │ create aggregate a2(int) (stype = int);
+      ╰╴                         ━━━━━━━━━━━━━
+    error: `msfunc` is specified without `mstype`
+      ╭▸ 
+    4 │ create aggregate a3(int) (sfunc = int4pl, stype = int, msfunc = int4pl);
+      ╰╴                                                       ━━━━━━━━━━━━━━━
+    error: `mstype` is specified without `msfunc`
+      ╭▸ 
+    5 │ create aggregate a4(int) (sfunc = int4pl, stype = int, mstype = int);
+      ╰╴                                                       ━━━━━━━━━━━━
+    error: `sortop` can only be specified for single-argument aggregates
+      ╭▸ 
+    7 │ create aggregate a5(int, int) (sfunc = s3, stype = int, sortop = <);
+      ╰╴                                                        ━━━━━━━━━━
+    error: only ordered-set aggregates can be hypothetical
+      ╭▸ 
+    8 │ create aggregate a6(int) (sfunc = int4pl, stype = int, hypothetical);
+      ╰╴                                                       ━━━━━━━━━━━━
+    error: `basetype` is redundant with the aggregate argument list
+      ╭▸ 
+    9 │ create aggregate a7(int) (basetype = int, sfunc = int4pl, stype = int);
+      ╰╴                          ━━━━━━━━━━━━━━
+    error: `finalfunc_modify` must be `read_only`, `shareable`, or `read_write`
+       ╭▸ 
+    10 │ create aggregate a8(int) (sfunc = int4pl, stype = int, finalfunc_modify = nope);
+       ╰╴                                                       ━━━━━━━━━━━━━━━━━━━━━━━
+    ");
 }

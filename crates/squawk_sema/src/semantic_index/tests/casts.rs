@@ -3,6 +3,142 @@ use insta::assert_snapshot;
 use super::check;
 
 #[test]
+fn create_cast_definitions() {
+    assert_snapshot!(check("
+create type c as (
+  x int
+);
+create function to_c(text) returns c
+  language sql
+  as $$ select row(1)::c $$;
+create cast (int as c) with function to_c(text);
+
+create function f4(int, int, bool, int) returns c
+  language sql
+  as 'select null::c';
+create cast (int as c) with function f4(int, int, bool, int);
+create function f2(int, text) returns c
+  language sql
+  as 'select null::c';
+create cast (int as c) with function f2(int, text);
+create function f_returns_int(int) returns int
+  language sql
+  as 'select 1';
+create cast (int as c) with function f_returns_int(int);
+create function f_returns_setof(int) returns setof c
+  language sql
+  as 'select null::c';
+create cast (int as c) with function f_returns_setof(int);
+
+create cast (int4 as oid) without function;
+create cast (varchar as text) with inout;
+create function g(int) returns point
+  language sql
+  as 'select null::point';
+create cast (int as point) with function g(int);
+create cast (int as point) with function g(int);
+
+create cast (int as int) without function;
+create cast (int as anyelement) without function;
+create type c2 as (
+  x int
+);
+create cast (c as c2) without function;
+create type e1 as enum (
+  'a'
+);
+create type e2 as enum (
+  'a'
+);
+create cast (e1 as e2) without function;
+"), @"
+    error: cast function's first argument must match source type `int4`
+      ╭▸ 
+    8 │ create cast (int as c) with function to_c(text);
+      ╰╴                       ━━━━━━━━━━━━━━━━━━━━━━━━
+    error: cast function must take one to three arguments
+       ╭▸ 
+    13 │ create cast (int as c) with function f4(int, int, bool, int);
+       ╰╴                       ━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━
+    error: cast function's second argument must be type `int4`
+       ╭▸ 
+    17 │ create cast (int as c) with function f2(int, text);
+       ╰╴                       ━━━━━━━━━━━━━━━━━━━━━━━━━━━
+    error: cast function must return target type `c`
+       ╭▸ 
+    21 │ create cast (int as c) with function f_returns_int(int);
+       ╰╴                       ━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━
+    error: cast function cannot return a set
+       ╭▸ 
+    25 │ create cast (int as c) with function f_returns_setof(int);
+       ╰╴                       ━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━
+    error: cast from type `int4` to type `oid` already exists
+       ╭▸ 
+    27 │ create cast (int4 as oid) without function;
+       ╰╴━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━
+    error: cast from type `varchar` to type `text` already exists
+       ╭▸ 
+    28 │ create cast (varchar as text) with inout;
+       ╰╴━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━
+    error: cast from type `int4` to type `point` already exists
+       ╭▸ 
+    33 │ create cast (int as point) with function g(int);
+       ╰╴━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━
+    error: cast source and target types are the same
+       ╭▸ 
+    35 │ create cast (int as int) without function;
+       ╰╴━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━
+    error: cannot create a binary cast between `int4` and pseudo-type `anyelement`
+       ╭▸ 
+    36 │ create cast (int as anyelement) without function;
+       ╰╴━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━
+    error: composite types are not binary-compatible
+       ╭▸ 
+    40 │ create cast (c as c2) without function;
+       ╰╴━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━
+    error: enum types are not binary-compatible
+       ╭▸ 
+    47 │ create cast (e1 as e2) without function;
+       ╰╴━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━
+    ");
+}
+
+#[test]
+fn function_style_cast_literals() {
+    assert_snapshot!(check(r#"
+select int4('x');
+select pg_catalog.int4('x');
+select float8('x');
+select bool('maybe');
+select uuid('\xz');
+select int4('1');
+"#), @r"
+    error: invalid input value `x` for type `int4`
+      ╭▸ 
+    2 │ select int4('x');
+      ╰╴            ━━━
+    error: invalid input value `x` for type `int4`
+      ╭▸ 
+    3 │ select pg_catalog.int4('x');
+      ╰╴                       ━━━
+    error: invalid input value `x` for type `float8`
+      ╭▸ 
+    4 │ select float8('x');
+      ╰╴              ━━━
+    error: invalid input value `maybe` for type `bool`
+      ╭▸ 
+    5 │ select bool('maybe');
+      │             ━━━━━━━
+      │
+      ╰ note: expected one of `true`, `false`, `yes`, `no`, `on`, `off`, `1`, or `0`
+    error: invalid input value `\xz` for type `uuid`
+      ╭▸ 
+    6 │ select uuid('\xz');
+      ╰╴            ━━━━━
+    ");
+}
+
+#[test]
 fn treat_set_returning_contexts() {
     assert_snapshot!(check("
 select 1 where treat(array[1] as unnest) > 0;
@@ -111,8 +247,8 @@ select f(1), f(1.5);
 #[test]
 fn user_defined_cast() {
     assert_snapshot!(check("
-create type a;
-create type b;
+create type a as (x int);
+create type b as (y int);
 create function to_b(a) returns b language sql return null;
 create function f(b) returns int language sql return 1;
 create table t (x a);
@@ -149,8 +285,8 @@ select f(x) from t;
 #[test]
 fn rollback_cast() {
     assert_snapshot!(check("
-create type a;
-create type b;
+create type a as (x int);
+create type b as (y int);
 create function to_b(a) returns b language sql return null;
 create function f(b) returns int language sql return 1;
 create table t (x a);
@@ -216,6 +352,10 @@ drop cast if exists (int as nope);
       ╭▸ 
     6 │ create cast (int as text) with function f(int, int);
       ╰╴                                        ━
+    error: cast from type `int4` to type `text` already exists
+      ╭▸ 
+    8 │ create cast (int as text) without function;
+      ╰╴━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━
     error: cannot find type `nope`
       ╭▸ 
     9 │ drop cast (int as nope);
@@ -598,6 +738,14 @@ create function h(x internal) returns int
     3 - select internal('x'::text);
     3 + select interval('x'::text);
       ╰╴
+    error: unquoted function bodies cannot have polymorphic parameters
+       ╭▸ 
+    15 │   return 1;
+       ╰╴  ━━━━━━━━
+    error: functions cannot have parameters of type `internal`
+       ╭▸ 
+    16 │ create function h(x internal) returns int
+       ╰╴                  ━━━━━━━━━━
     error: mismatched types for argument `$1` of `g`
        ╭▸ 
     18 │   return g(x);
@@ -914,5 +1062,30 @@ select most_common_vals::text from pg_stats;
       ╭▸ 
     2 │ select most_common_vals::text[] from pg_stats;
       ╰╴       ━━━━━━━━━━━━━━━━━━━━━━━━
+    ");
+}
+
+#[test]
+fn drop_cast_used_by_view() {
+    assert_snapshot!(check("
+create function f(int) returns point language sql as 'select null::point';
+create cast (int as point) with function f(int);
+create view v as select 1::point as p;
+drop cast (int as point);
+drop function f(int);
+
+create cast (int8 as point) with inout;
+create view v2 as select 1::int8::point as p;
+drop cast (int8 as point);
+"), @"
+    error: cannot drop function `f` because other objects depend on it
+      ╭▸ 
+    6 │ drop function f(int);
+      │               ━
+      ╰╴
+    help: use `cascade` to drop the dependent objects too
+      ╭╴
+    6 │ drop function f(int) cascade;
+      ╰╴                     +++++++
     ");
 }

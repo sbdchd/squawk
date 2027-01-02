@@ -3,6 +3,546 @@ use insta::assert_snapshot;
 use super::check;
 
 #[test]
+fn drop_builtin_function() {
+    assert_snapshot!(check("
+drop function pg_catalog.now();
+drop function lower(text);
+create function f() returns int
+  language sql
+  as 'select 1';
+drop function f();
+"), @"
+    error: cannot drop built-in function `now`
+      ╭▸ 
+    2 │ drop function pg_catalog.now();
+      ╰╴              ━━━━━━━━━━━━━━
+    error: cannot drop built-in function `lower`
+      ╭▸ 
+    3 │ drop function lower(text);
+      ╰╴              ━━━━━
+    ");
+}
+
+#[test]
+fn substring_overlay_literals() {
+    assert_snapshot!(check("
+select substring('abc' from 'x' for 2);
+select substring('abc' from 1 for 'x');
+select substring('abc', 'x', 2);
+select overlay('abc' placing 'x' from 'y');
+select overlay(b'101' placing '2' from 1);
+select substring('abc' from 1 for 2), overlay('abc' placing 'x' from 1);
+"), @"
+    error: invalid input value `x` for type `int4`
+      ╭▸ 
+    2 │ select substring('abc' from 'x' for 2);
+      ╰╴                            ━━━
+    error: invalid input value `x` for type `int4`
+      ╭▸ 
+    3 │ select substring('abc' from 1 for 'x');
+      ╰╴                                  ━━━
+    error: invalid input value `x` for type `int4`
+      ╭▸ 
+    4 │ select substring('abc', 'x', 2);
+      ╰╴                        ━━━
+    error: invalid input value `y` for type `int4`
+      ╭▸ 
+    5 │ select overlay('abc' placing 'x' from 'y');
+      ╰╴                                      ━━━
+    error: invalid digit `2` in bit string
+      ╭▸ 
+    6 │ select overlay(b'101' placing '2' from 1);
+      ╰╴                               ━
+    ");
+}
+
+#[test]
+fn call_argument_literals() {
+    assert_snapshot!(check("
+create procedure p(x int)
+  language sql
+  as $$ select 1 $$;
+call p('x');
+call p(x => 'y');
+call p('1');
+"), @"
+    error: invalid input value `x` for type `int4`
+      ╭▸ 
+    5 │ call p('x');
+      ╰╴       ━━━
+    error: invalid input value `y` for type `int4`
+      ╭▸ 
+    6 │ call p(x => 'y');
+      ╰╴            ━━━
+    ");
+}
+
+#[test]
+fn event_trigger_support_context() {
+    assert_snapshot!(check("
+select * from pg_event_trigger_ddl_commands();
+select * from pg_event_trigger_dropped_objects();
+select pg_event_trigger_table_rewrite_oid();
+select pg_event_trigger_table_rewrite_reason();
+
+create function helper() returns oid
+  language sql
+  as 'select pg_event_trigger_table_rewrite_oid()';
+"), @"
+    error: `pg_event_trigger_ddl_commands` can only be called from an event trigger
+      ╭▸ 
+    2 │ select * from pg_event_trigger_ddl_commands();
+      ╰╴              ━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━
+    error: `pg_event_trigger_dropped_objects` can only be called from an event trigger
+      ╭▸ 
+    3 │ select * from pg_event_trigger_dropped_objects();
+      ╰╴              ━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━
+    error: `pg_event_trigger_table_rewrite_oid` can only be called from an event trigger
+      ╭▸ 
+    4 │ select pg_event_trigger_table_rewrite_oid();
+      ╰╴       ━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━
+    error: `pg_event_trigger_table_rewrite_reason` can only be called from an event trigger
+      ╭▸ 
+    5 │ select pg_event_trigger_table_rewrite_reason();
+      ╰╴       ━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━
+    ");
+}
+
+#[test]
+fn alter_function_aggregate() {
+    assert_snapshot!(check("
+create aggregate ag(int) (
+  sfunc = int4pl,
+  stype = int
+);
+alter function ag(int) immutable;
+alter function ag rename to other;
+
+alter aggregate ag(int) rename to renamed;
+"), @"
+    error: `ag` is an aggregate, not a function
+      ╭▸ 
+    6 │ alter function ag(int) immutable;
+      ╰╴               ━━
+    error: `ag` is an aggregate, not a function
+      ╭▸ 
+    7 │ alter function ag rename to other;
+      ╰╴               ━━
+    ");
+}
+
+#[test]
+fn unquoted_polymorphic_body() {
+    assert_snapshot!(check("
+create function f(anyelement) returns int
+  language sql
+  return 1;
+create function g(anycompatible) returns int
+  language sql
+  begin atomic
+    select 1;
+  end;
+create procedure p(anyelement)
+  language sql
+  begin atomic
+    select 1;
+  end;
+
+create function ok(anyelement) returns int
+  language sql
+  as 'select 1';
+"), @"
+    error: unquoted function bodies cannot have polymorphic parameters
+      ╭▸ 
+    4 │   return 1;
+      ╰╴  ━━━━━━━━
+    error: unquoted function bodies cannot have polymorphic parameters
+      ╭▸ 
+    7 │ ┏   begin atomic
+    8 │ ┃     select 1;
+    9 │ ┃   end;
+      ╰╴┗━━━━━┛
+    error: unquoted procedure bodies cannot have polymorphic parameters
+       ╭▸ 
+    12 │ ┏   begin atomic
+    13 │ ┃     select 1;
+    14 │ ┃   end;
+       ╰╴┗━━━━━┛
+    ");
+}
+
+#[test]
+fn sql_trigger_parameter_and_unknown_result() {
+    assert_snapshot!(check("
+create function f(trigger) returns int
+  language sql
+  as 'select 1';
+create function g() returns unknown
+  language sql
+  as 'select ''x''';
+"), @"
+    error: functions cannot have parameters of type `trigger`
+      ╭▸ 
+    2 │ create function f(trigger) returns int
+      ╰╴                  ━━━━━━━
+    ");
+}
+
+#[test]
+fn sql_pseudo_types() {
+    assert_snapshot!(check("
+create function f1(a cstring) returns int
+  language sql
+  as 'select 1';
+create function f2() returns cstring
+  language sql
+  as 'select null';
+create function f3() returns language_handler
+  language sql
+  as 'select null';
+create function f4() returns internal
+  language sql
+  as 'select null';
+
+create function ok() returns void
+  language sql
+  as 'select 1';
+create function poly(anyelement) returns anyelement
+  language sql
+  as 'select $1';
+"), @"
+    error: functions cannot have parameters of type `cstring`
+      ╭▸ 
+    2 │ create function f1(a cstring) returns int
+      ╰╴                   ━━━━━━━━━
+    error: functions cannot return type `cstring`
+      ╭▸ 
+    5 │ create function f2() returns cstring
+      ╰╴                ━━
+    error: functions cannot return type `language_handler`
+      ╭▸ 
+    8 │ create function f3() returns language_handler
+      ╰╴                ━━
+    error: a result of type `internal` requires an input parameter of type `internal`
+       ╭▸ 
+    11 │ create function f4() returns internal
+       ╰╴                ━━
+    error: functions cannot return type `internal`
+       ╭▸ 
+    11 │ create function f4() returns internal
+       ╰╴                ━━
+    ");
+}
+
+#[test]
+fn sql_trigger_result() {
+    assert_snapshot!(check("
+create function f() returns trigger
+  language sql
+  as 'select null';
+create function inline_trigger() returns trigger
+  language sql
+  return null;
+
+create function ok() returns trigger
+  language plpgsql
+  as 'begin return new; end';
+"), @"
+    error: functions cannot return type `trigger`
+      ╭▸ 
+    2 │ create function f() returns trigger
+      ╰╴                ━
+    error: functions cannot return type `trigger`
+      ╭▸ 
+    5 │ create function inline_trigger() returns trigger
+      ╰╴                ━━━━━━━━━━━━━━
+    ");
+}
+
+#[test]
+fn polymorphic_result_parameters() {
+    assert_snapshot!(check("
+create function f1() returns anyelement
+  language sql
+  as 'select 1';
+create function f2(anycompatible) returns anyelement
+  language sql
+  as 'select $1';
+create function f3(anyelement) returns anyrange
+  language sql
+  as 'select null';
+create function f4(anycompatible) returns anycompatiblerange
+  language sql
+  as 'select null';
+
+create function ok1(anyarray) returns anyelement
+  language sql
+  as 'select null';
+create function ok2(anymultirange) returns anyrange
+  language sql
+  as 'select null';
+create function ok3(anycompatiblerange) returns anycompatible
+  language sql
+  as 'select null';
+"), @"
+    error: result type `anyelement` cannot be determined from the input parameters
+      ╭▸ 
+    2 │ create function f1() returns anyelement
+      ╰╴                ━━
+    error: result type `anyelement` cannot be determined from the input parameters
+      ╭▸ 
+    5 │ create function f2(anycompatible) returns anyelement
+      ╰╴                ━━
+    error: result type `anyrange` cannot be determined from the input parameters
+      ╭▸ 
+    8 │ create function f3(anyelement) returns anyrange
+      ╰╴                ━━
+    error: result type `anycompatiblerange` cannot be determined from the input parameters
+       ╭▸ 
+    11 │ create function f4(anycompatible) returns anycompatiblerange
+       ╰╴                ━━
+    ");
+}
+
+#[test]
+fn replace_routine_kind() {
+    assert_snapshot!(check("
+create function f() returns int
+  language sql
+  as 'select 1';
+create or replace procedure f()
+  language sql
+  as 'select 1';
+select f();
+
+create procedure p()
+  language sql
+  as 'select 1';
+create or replace function p() returns int
+  language sql
+  as 'select 1';
+call p();
+
+create or replace function f() returns int
+  language sql
+  as 'select 2';
+create or replace procedure p()
+  language sql
+  as 'select 2';
+"), @"
+    error: `f` is a function, not a procedure
+      ╭▸ 
+    5 │ create or replace procedure f()
+      ╰╴                            ━
+    error: `p` is a procedure, not a function
+       ╭▸ 
+    13 │ create or replace function p() returns int
+       ╰╴                           ━
+    ");
+}
+
+#[test]
+fn direct_trigger_function_call() {
+    assert_snapshot!(check("
+create function tf() returns trigger
+  language plpgsql
+  as 'begin return new; end';
+select tf();
+
+create function ef() returns event_trigger
+  language plpgsql
+  as 'begin end';
+select ef();
+
+create table t (a int);
+create trigger tr
+  before insert
+  on t
+  for each row
+  execute function tf();
+create event trigger et on ddl_command_start execute function ef();
+"), @"
+    error: trigger functions cannot be called directly
+      ╭▸ 
+    5 │ select tf();
+      ╰╴       ━━━━
+    error: trigger functions cannot be called directly
+       ╭▸ 
+    10 │ select ef();
+       ╰╴       ━━━━
+    ");
+}
+
+#[test]
+fn routine_body_definition() {
+    assert_snapshot!(check("
+create function f1() returns int
+  language sql;
+create function f2() returns int
+  language sql
+  as 'select 1', 'x';
+create function f3() returns int
+  language internal
+  as 'nope';
+
+create function ok(int) returns int
+  language internal
+  as 'int4abs';
+create function int4abs(int) returns int
+  language internal;
+create function c_function(int) returns int
+  language c
+  as 'module', 'symbol';
+"), @"
+    error: routine definition is missing a body
+      ╭▸ 
+    2 │ create function f1() returns int
+      ╰╴                ━━
+    error: language `sql` requires a single body string
+      ╭▸ 
+    6 │   as 'select 1', 'x';
+      ╰╴     ━━━━━━━━━━━━━━━
+    error: unknown internal function `nope`
+      ╭▸ 
+    9 │   as 'nope';
+      ╰╴     ━━━━━━
+    ");
+}
+
+#[test]
+fn variadic_parameter_type() {
+    assert_snapshot!(check("
+create function f(variadic a int) returns int
+  language sql
+  as 'select 1';
+create procedure p(variadic a text)
+  language sql
+  as 'select 1';
+
+create function ok(variadic a int[]) returns int
+  language sql
+  as 'select 1';
+create function poly(variadic a anyarray) returns int
+  language sql
+  as 'select 1';
+create function compatible(variadic a anycompatiblearray) returns int
+  language sql
+  as 'select 1';
+"), @"
+    error: variadic parameter must have an array type, found `int4`
+      ╭▸ 
+    2 │ create function f(variadic a int) returns int
+      ╰╴                  ━━━━━━━━━━━━━━
+    error: variadic parameter must have an array type, found `text`
+      ╭▸ 
+    5 │ create procedure p(variadic a text)
+      ╰╴                   ━━━━━━━━━━━━━━━
+    ");
+}
+
+#[test]
+fn parameter_default_type() {
+    assert_snapshot!(check("
+create function f(a int default 'x'::text) returns int
+  language sql
+  as 'select 1';
+create procedure p(a int default 'x'::text)
+  language sql
+  as 'select 1';
+
+create function g(a int default 'x') returns int
+  language sql
+  as 'select 1';
+
+create function ok(a smallint default 1) returns int
+  language sql
+  as 'select 1';
+create function ok_literal(a int default '1') returns int
+  language sql
+  as 'select 1';
+"), @"
+    error: parameter default has type `text`, expected `int4`
+      ╭▸ 
+    2 │ create function f(a int default 'x'::text) returns int
+      ╰╴                                ━━━━━━━━━
+    error: parameter default has type `text`, expected `int4`
+      ╭▸ 
+    5 │ create procedure p(a int default 'x'::text)
+      ╰╴                                 ━━━━━━━━━
+    error: invalid input value `x` for type `int4`
+      ╭▸ 
+    9 │ create function g(a int default 'x') returns int
+      ╰╴                                ━━━
+    ");
+}
+
+#[test]
+fn sql_body_result_type() {
+    assert_snapshot!(check("
+create function f() returns int
+  language sql
+  as $$select 'x'::text$$;
+
+create table t (
+  a int,
+  b text
+);
+create function g() returns setof t
+  language sql
+  as $$select 1$$;
+create function h() returns t
+  language sql
+  as $$select 1, 2$$;
+create function wrong_columns() returns table (a int, b int)
+  language sql
+  as $$select 1$$;
+
+create function ok() returns int
+  language sql
+  as $$select '1'$$;
+create function ok_table() returns setof t
+  language sql
+  as $$select 1, 'a'$$;
+create function ok_composite() returns t
+  language sql
+  as $$select row(1, 'a')::t$$;
+create function ok_assignment() returns smallint
+  language sql
+  as $$select 1$$;
+create function ok_void() returns void
+  language sql
+  as $$select 1$$;
+create function ok_union() returns int
+  language sql
+  as $$select 1 union all select 2$$;
+
+set check_function_bodies = off;
+create function unchecked() returns int
+  language sql
+  as $$select 'x'::text$$;
+"), @"
+    error: mismatched types in function result
+      ╭▸ 
+    4 │   as $$select 'x'::text$$;
+      │        ━━━━━━━━━━━━━━━━
+      │
+      ╰ note: expected `int4`
+    error: mismatched types in function result
+       ╭▸ 
+    12 │   as $$select 1$$;
+       │        ━━━━━━━━
+       │
+       ╰ note: expected `t`
+    error: mismatched types in function result
+       ╭▸ 
+    18 │   as $$select 1$$;
+       │        ━━━━━━━━
+       │
+       ╰ note: expected `record`
+    ");
+}
+
+#[test]
 fn create_function_params() {
     assert_snapshot!(check("
 create function add(a int, b int) returns int
@@ -523,6 +1063,10 @@ create or replace procedure p(a int) language sql as 'select 1';
       ╭▸ 
     4 │ create function p(a int) returns int language sql as 'select 1';
       ╰╴                ━
+    error: `p` is a function, not a procedure
+      ╭▸ 
+    6 │ create or replace procedure p(a int) language sql as 'select 1';
+      ╰╴                            ━
     ");
 }
 
@@ -644,15 +1188,10 @@ drop function nope;
       ╭▸ 
     7 │ drop function f(int);
       ╰╴              ━
-    error: cannot find function `p()`
+    error: `p` is a procedure, not a function
       ╭▸ 
     9 │ drop function p();
-      │               ━
-      ╰╴
-    help: a function with a similar name exists
-      ╭╴
-    9 │ drop function pi();
-      ╰╴               +
+      ╰╴              ━
     error: cannot find function `nope`
        ╭▸ 
     10 │ drop function nope;
@@ -705,16 +1244,10 @@ select f();
 drop routine if exists f;
 drop procedure if exists p;
 "), @"
-    error: cannot find procedure `f()`
+    error: `f` is a function, not a procedure
       ╭▸ 
     4 │ drop procedure f();
-      │                ━
-      ╰╴
-    help: a procedure with a similar name exists
-      ╭╴
-    4 - drop procedure f();
-    4 + drop procedure p();
-      ╰╴
+      ╰╴               ━
     error: cannot find procedure `p(int4)`
       ╭▸ 
     6 │ call p(1);
@@ -1017,7 +1550,7 @@ drop function add(complex);
 fn duplicate_param_name() {
     assert_snapshot!(check("
 create function f(a int, a int) returns int language sql as 'select 1';
-create function g(inout a int, out a int) language sql as 'select 1';
+create function g(inout a int, out a int) language sql as 'select 1, 2';
 create function h(a int, out a int) language sql as 'select 1';
 create function i(variadic a int[], out a int) language sql as 'select 1';
 create function j(a int) returns table (a int) language sql as 'select 1';
@@ -1030,7 +1563,7 @@ create aggregate k(a int, a int) (sfunc = sfn, stype = int);
       ╰╴                         ━
     error: parameter `a` defined more than once
       ╭▸ 
-    3 │ create function g(inout a int, out a int) language sql as 'select 1';
+    3 │ create function g(inout a int, out a int) language sql as 'select 1, 2';
       ╰╴                                   ━
     error: parameter `a` defined more than once
       ╭▸ 
@@ -2535,15 +3068,15 @@ create procedure s()
   language plpgsql
   as 'begin commit; end';
 "), @"
-    error: cannot use `commit` in an SQL function
+    error: cannot use `commit` in a function
       ╭▸ 
     4 │   as 'commit';
       ╰╴      ━━━━━━
-    error: cannot use `savepoint` in an SQL function
+    error: cannot use `savepoint` in a function
       ╭▸ 
     7 │   as 'savepoint a; release savepoint a';
       ╰╴      ━━━━━━━━━━━━
-    error: cannot use `release savepoint` in an SQL function
+    error: cannot use `release savepoint` in a function
       ╭▸ 
     7 │   as 'savepoint a; release savepoint a';
       ╰╴                   ━━━━━━━━━━━━━━━━━━━
@@ -2574,5 +3107,149 @@ select g();
       │        ━━━
       │
       ╰ note: the body of function `f` refers to it
+    ");
+}
+
+#[test]
+fn wrong_routine_kind() {
+    assert_snapshot!(check("
+create function f(int) returns int
+  language sql
+  as $$ select 1 $$;
+drop procedure f;
+
+create procedure p()
+  language sql
+  as $$ select 1 $$;
+alter function p() rename to q;
+alter function p rename to q;
+"), @"
+    error: `f` is a function, not a procedure
+      ╭▸ 
+    5 │ drop procedure f;
+      ╰╴               ━
+    error: `p` is a procedure, not a function
+       ╭▸ 
+    10 │ alter function p() rename to q;
+       ╰╴               ━
+    error: `p` is a procedure, not a function
+       ╭▸ 
+    11 │ alter function p rename to q;
+       ╰╴               ━
+    ");
+}
+
+#[test]
+fn param_after_default() {
+    assert_snapshot!(check("
+create function f(a int default 1, b int) returns int language sql as $$ select 1 $$;
+create procedure p(a int default 1, out b int) language sql as $$ select 1 $$;
+
+create function g(a int default 1, out b int) language sql as $$ select 1 $$;
+create function h(a int, b int default 1, variadic c int[] default '{}') returns int language sql as $$ select 1 $$;
+"), @"
+    error: input parameters after one with a default value must also have defaults
+      ╭▸ 
+    2 │ create function f(a int default 1, b int) returns int language sql as $$ select 1 $$;
+      ╰╴                                   ━━━━━
+    error: procedure `out` parameters cannot appear after one with a default value
+      ╭▸ 
+    3 │ create procedure p(a int default 1, out b int) language sql as $$ select 1 $$;
+      ╰╴                                    ━━━━━━━━━
+    ");
+}
+
+#[test]
+fn out_param_default() {
+    assert_snapshot!(check("
+create function f(out a int default 1) language sql as $$ select 1 $$;
+create procedure p(out a int = 1) language sql as $$ select 1 $$;
+
+create function g(inout a int default 1) language sql as $$ select 1 $$;
+"), @"
+    error: only input parameters can have default values
+      ╭▸ 
+    2 │ create function f(out a int default 1) language sql as $$ select 1 $$;
+      ╰╴                            ━━━━━━━━━
+    error: only input parameters can have default values
+      ╭▸ 
+    3 │ create procedure p(out a int = 1) language sql as $$ select 1 $$;
+      ╰╴                             ━━━
+    ");
+}
+
+#[test]
+fn procedure_attributes() {
+    assert_snapshot!(check("
+create procedure p1() language sql strict as $$ select 1 $$;
+create procedure p2() language sql immutable cost 10 as $$ select 1 $$;
+
+create procedure p3() language sql security definer set search_path = public as $$ select 1 $$;
+"), @"
+    error: procedures do not support `strict`
+      ╭▸ 
+    2 │ create procedure p1() language sql strict as $$ select 1 $$;
+      ╰╴                                   ━━━━━━
+    error: procedures do not support `immutable`
+      ╭▸ 
+    3 │ create procedure p2() language sql immutable cost 10 as $$ select 1 $$;
+      ╰╴                                   ━━━━━━━━━
+    error: procedures do not support `cost`
+      ╭▸ 
+    3 │ create procedure p2() language sql immutable cost 10 as $$ select 1 $$;
+      ╰╴                                             ━━━━━━━
+    ");
+}
+
+#[test]
+fn function_estimates() {
+    assert_snapshot!(check("
+create function f1() returns int language sql rows 10 as $$ select 1 $$;
+create function f2() returns int language sql cost -1 as $$ select 1 $$;
+create function f3() returns int language sql parallel bogus as $$ select 1 $$;
+create function f4() returns setof int language sql rows -5 as $$ select 1 $$;
+
+create function f5() returns table (a int) language sql rows 10 cost 5 parallel safe as $$ select 1 $$;
+"), @"
+    error: `rows` is not applicable when the function does not return a set
+      ╭▸ 
+    2 │ create function f1() returns int language sql rows 10 as $$ select 1 $$;
+      ╰╴                                              ━━━━━━━
+    error: `cost` must be positive
+      ╭▸ 
+    3 │ create function f2() returns int language sql cost -1 as $$ select 1 $$;
+      ╰╴                                                   ━━
+    error: `parallel` must be `safe`, `restricted`, or `unsafe`
+      ╭▸ 
+    4 │ create function f3() returns int language sql parallel bogus as $$ select 1 $$;
+      ╰╴                                              ━━━━━━━━━━━━━━
+    error: `rows` must be positive
+      ╭▸ 
+    5 │ create function f4() returns setof int language sql rows -5 as $$ select 1 $$;
+      ╰╴                                                         ━━
+    ");
+}
+
+#[test]
+fn greatest_least_without_ordering() {
+    assert_snapshot!(check("
+select greatest(point(1, 1), point(2, 2));
+select least(null::json, null::json);
+
+select greatest(1, 2);
+select least('a'::text, 'b');
+"), @"
+    error: `greatest` cannot compare values of type `point`
+      ╭▸ 
+    2 │ select greatest(point(1, 1), point(2, 2));
+      │        ━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━
+      │
+      ╰ note: type `point` has no ordering operator
+    error: `least` cannot compare values of type `json`
+      ╭▸ 
+    3 │ select least(null::json, null::json);
+      │        ━━━━━━━━━━━━━━━━━━━━━━━━━━━━━
+      │
+      ╰ note: type `json` has no ordering operator
     ");
 }

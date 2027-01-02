@@ -3,6 +3,25 @@ use insta::assert_snapshot;
 use super::check;
 
 #[test]
+fn search_operator_not_boolean() {
+    assert_snapshot!(check("
+create operator class c
+  for type int4
+  using btree as operator 1 - (int4, int4), function 1 btint4cmp(int4, int4);
+create operator class d
+  for type int4
+  using btree as operator 1 < (int4, int4), function 1 btint4cmp(int4, int4);
+"), @"
+    error: index search operator `-` must return `bool`
+      ╭▸ 
+    4 │   using btree as operator 1 - (int4, int4), function 1 btint4cmp(int4, int4);
+      │                             ━
+      │
+      ╰ help: use `for order by` for ordering operators
+    ");
+}
+
+#[test]
 fn create_operator_family() {
     assert_snapshot!(check("
 create operator family f using btree;

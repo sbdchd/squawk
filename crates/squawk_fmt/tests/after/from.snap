@@ -5,7 +5,7 @@ input_file: crates/squawk_fmt/tests/before/from.sql
 select * from foo;
 select * from public.foo as f, bar b;
 select * from foo as f (id, display_name);
-select * from foo f (id int, display_name text collate "C");
+select * from foo() f (id int, display_name text collate "C");
 select *
 from foo /* before alias */ as /* before alias name */ f /* before open paren */ (
   /* after open paren */ id /* before comma */,
@@ -190,7 +190,7 @@ from a_very_long_schema_name.a_very_long_relation_name as a_very_long_relation_a
   a_very_long_third_column_alias
 );
 select *
-from a_very_long_relation_name a_very_long_relation_alias (
+from a_very_long_function_name() a_very_long_relation_alias (
   a_very_long_first_column_name a_very_long_type_schema.a_very_long_first_type_name,
   a_very_long_second_column_name a_very_long_type_schema.a_very_long_second_type_name collate a_very_long_collation_name
 );

@@ -3,6 +3,34 @@ use insta::assert_snapshot;
 use super::check;
 
 #[test]
+fn merge_with_rules() {
+    assert_snapshot!(check("
+create table t (a int);
+create table l (a int);
+create rule r as on update
+  to t
+  do also insert into l values (new.a);
+merge into t
+using (select 1 a) s on t.a = s.a
+when matched then
+  update set a = 2;
+
+create table u (a int);
+create view v as
+  select a from u;
+merge into v
+using (select 1 a) s on v.a = s.a
+when matched then
+  update set a = 2;
+"), @"
+    error: cannot `merge` into `t` because it has rules
+      ╭▸ 
+    7 │ merge into t
+      ╰╴           ━
+    ");
+}
+
+#[test]
 fn merge() {
     assert_snapshot!(check("
 create table t(a int, b int);
@@ -443,5 +471,63 @@ when not matched then
        │
        ├ note: the view has `instead of` triggers for some of the `merge` actions but not all
        ╰ help: add `instead of` triggers for every action, or for none
+    ");
+}
+
+#[test]
+fn merge_insert_duplicate_column() {
+    assert_snapshot!(check("
+create table t (a int primary key, b int);
+
+merge into t using (select 1 x) s on t.a = s.x when not matched then insert (a, a) values (1, 2);
+
+merge into t using (select 1 x) s on t.a = s.x when not matched then insert (a, b) values (1, 2);
+"), @"
+    error: column `a` specified more than once
+      ╭▸ 
+    4 │ merge into t using (select 1 x) s on t.a = s.x when not matched then insert (a, a) values (1, 2);
+      ╰╴                                                                                ━
+    ");
+}
+
+#[test]
+fn unreachable_merge_clause() {
+    assert_snapshot!(check("
+create table t (a int);
+
+merge into t using (select 1 a) s on t.a = s.a
+  when matched then delete
+  when matched and s.a > 0 then update set a = 2;
+
+merge into t using (select 1 a) s on t.a = s.a
+  when matched and s.a > 0 then update set a = 2
+  when matched then delete
+  when not matched then insert values (1)
+  when not matched by source then delete;
+"), @"
+    error: unreachable `when` clause after an unconditional `when` clause
+      ╭▸ 
+    6 │   when matched and s.a > 0 then update set a = 2;
+      │   ━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━
+      │
+      ╰ help: move this clause before the unconditional clause or add a condition to that clause
+    ");
+}
+
+#[test]
+fn recursive_merge_with() {
+    assert_snapshot!(check("
+create table t (a int);
+
+with recursive r(n) as (select 1)
+merge into t using r on t.a = r.n when matched then delete;
+
+with r(n) as (select 1)
+merge into t using r on t.a = r.n when matched then delete;
+"), @"
+    error: `with recursive` is not supported for `merge`
+      ╭▸ 
+    4 │ with recursive r(n) as (select 1)
+      ╰╴     ━━━━━━━━━
     ");
 }

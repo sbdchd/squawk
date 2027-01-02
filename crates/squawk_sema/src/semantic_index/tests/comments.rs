@@ -3,6 +3,34 @@ use insta::assert_snapshot;
 use super::check;
 
 #[test]
+fn comment_on_sequence_column() {
+    assert_snapshot!(check("
+create sequence s;
+comment on column s.last_value is 'x';
+create table t (a int);
+comment on column t.a is 'x';
+"), @"
+    error: cannot comment on a column of sequence `s`
+      ╭▸ 
+    3 │ comment on column s.last_value is 'x';
+      ╰╴                  ━━━━━━━━━━━━
+    ");
+}
+
+#[test]
+fn comment_on_missing_cast() {
+    assert_snapshot!(check("
+comment on cast (int as point) is 'x';
+comment on cast (int as bigint) is 'x';
+"), @"
+    error: cannot find cast from type `int4` to type `point`
+      ╭▸ 
+    2 │ comment on cast (int as point) is 'x';
+      ╰╴                ━━━━━━━━━━━━━━
+    ");
+}
+
+#[test]
 fn comment_on() {
     assert_snapshot!(check("
 create table t (a int constraint c check (a > 0));
@@ -156,6 +184,10 @@ comment on text search configuration nope is 'x';
        ╭▸ 
     59 │ comment on operator + (int, nope) is 'x';
        ╰╴                            ━━━━
+    error: cannot find cast from type `int4` to type `text`
+       ╭▸ 
+    60 │ comment on cast (int as text) is 'x';
+       ╰╴                ━━━━━━━━━━━━━
     error: cannot find language `nope`
        ╭▸ 
     62 │ comment on language nope is 'x';

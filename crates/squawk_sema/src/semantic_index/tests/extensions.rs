@@ -3,6 +3,92 @@ use insta::assert_snapshot;
 use super::check;
 
 #[test]
+fn extension_membership() {
+    assert_snapshot!(check("
+create extension hstore;
+alter extension hstore add function akeys(hstore);
+create function some_user_fn() returns int
+  language sql
+  as $$ select 1 $$;
+alter extension hstore drop function some_user_fn();
+alter extension hstore add function some_user_fn();
+alter extension hstore drop function some_user_fn();
+"), @"
+    error: `function akeys(hstore)` is already a member of extension `hstore`
+      ╭▸ 
+    3 │ alter extension hstore add function akeys(hstore);
+      ╰╴                           ━━━━━━━━━━━━━━━━━━━━━━
+    error: `function some_user_fn()` is not a member of extension `hstore`
+      ╭▸ 
+    7 │ alter extension hstore drop function some_user_fn();
+      ╰╴                            ━━━━━━━━━━━━━━━━━━━━━━━
+    ");
+}
+
+#[test]
+fn pgvector_dimensions() {
+    assert_snapshot!(check("
+create extension vector;
+
+create table t (e vector(3));
+insert into t values ('[1,2]');
+insert into t values ('[1,x,3]');
+update t set e = '[1,2,3,4]';
+select '[1,2]'::vector(3);
+select '[1,2]'::vector <-> '[1,2,3]'::vector;
+
+create table t0 (e vector(0));
+
+create table tbig (e vector(20000));
+
+create table u (e vector(3000));
+create index on u using hnsw (e vector_l2_ops);
+
+create table nodim (e vector);
+create index on nodim using hnsw (e vector_l2_ops);
+"), @"
+    error: expected 3 dimensions, found 2
+      ╭▸ 
+    5 │ insert into t values ('[1,2]');
+      ╰╴                      ━━━━━━━
+    error: invalid input value `[1,x,3]` for type `vector`
+      ╭▸ 
+    6 │ insert into t values ('[1,x,3]');
+      ╰╴                      ━━━━━━━━━
+    error: expected 3 dimensions, found 4
+      ╭▸ 
+    7 │ update t set e = '[1,2,3,4]';
+      ╰╴                 ━━━━━━━━━━━
+    error: expected 3 dimensions, found 2
+      ╭▸ 
+    8 │ select '[1,2]'::vector(3);
+      ╰╴       ━━━━━━━
+    error: vectors have different dimensions: 2 and 3
+      ╭▸ 
+    9 │ select '[1,2]'::vector <-> '[1,2,3]'::vector;
+      ╰╴       ━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━
+    error: dimensions for type `vector` must be between 1 and 16000
+       ╭▸ 
+    11 │ create table t0 (e vector(0));
+       ╰╴                          ━
+    error: dimensions for type `vector` must be between 1 and 16000
+       ╭▸ 
+    13 │ create table tbig (e vector(20000));
+       ╰╴                            ━━━━━
+    error: `hnsw` index column has 3000 dimensions, but at most 2000 are supported
+       ╭▸ 
+    16 │ create index on u using hnsw (e vector_l2_ops);
+       ╰╴                              ━
+    error: `hnsw` index column must have a fixed number of dimensions
+       ╭▸ 
+    19 │ create index on nodim using hnsw (e vector_l2_ops);
+       │                                   ━
+       │
+       ╰ help: declare the column as `vector(n)`
+    ");
+}
+
+#[test]
 fn extension_missing() {
     assert_snapshot!(check("
 create extension e1 schema nope;
@@ -119,30 +205,38 @@ alter index i depends on extension nope;
 #[test]
 fn alter_extension_add_drop() {
     assert_snapshot!(check("
-create extension e;
+create extension citext;
 create table t (a int);
 create function f(int) returns int language sql as 'select 1';
-alter extension e add table t;
-alter extension e add table nope;
-alter extension e drop function f(int);
-alter extension e drop function f(text);
-alter extension e add schema nope;
-alter extension e add operator + (int, int);
-alter extension e add cast (int as text);
+alter extension citext add table t;
+alter extension citext add table nope;
+alter extension citext drop function f(int);
+alter extension citext drop function f(text);
+alter extension citext add schema nope;
+alter extension citext add operator + (int, int);
+alter extension citext add cast (int as text);
 alter extension nope add table t;
 "), @"
     error: cannot find relation `nope`
       ╭▸ 
-    6 │ alter extension e add table nope;
-      ╰╴                            ━━━━
+    6 │ alter extension citext add table nope;
+      ╰╴                                 ━━━━
+    error: `function f(int)` is not a member of extension `citext`
+      ╭▸ 
+    7 │ alter extension citext drop function f(int);
+      ╰╴                            ━━━━━━━━━━━━━━━
     error: cannot find function `f(text)`
       ╭▸ 
-    8 │ alter extension e drop function f(text);
-      ╰╴                                ━
+    8 │ alter extension citext drop function f(text);
+      ╰╴                                     ━
     error: cannot find schema `nope`
       ╭▸ 
-    9 │ alter extension e add schema nope;
-      ╰╴                             ━━━━
+    9 │ alter extension citext add schema nope;
+      ╰╴                                  ━━━━
+    error: cannot find cast from type `int4` to type `text`
+       ╭▸ 
+    11 │ alter extension citext add cast (int as text);
+       ╰╴                                ━━━━━━━━━━━━━
     error: cannot find extension `nope`
        ╭▸ 
     12 │ alter extension nope add table t;
@@ -460,5 +554,45 @@ create extension cube;
       ╭▸ 
     8 │ create extension cube;
       ╰╴                 ━━━━
+    ");
+}
+
+#[test]
+fn unbundled_extension_objects() {
+    assert_snapshot!(check("
+create extension unaccent;
+select unaccent('héllo');
+
+create extension fuzzystrmatch;
+select levenshtein('a', 'b');
+
+create extension dict_int;
+alter text search dictionary intdict (maxlen = 2);
+
+create extension earthdistance cascade;
+select earth_distance(ll_to_earth(0, 0), ll_to_earth(1, 1));
+"), @"no diagnostics");
+}
+
+#[test]
+fn unbundled_extension_dropped() {
+    assert_snapshot!(check("
+create extension unaccent;
+drop extension unaccent;
+select unaccent('héllo');
+
+begin;
+create extension fuzzystrmatch;
+rollback;
+select levenshtein('a', 'b');
+"), @"
+    error: cannot find function `unaccent(unknown)`
+      ╭▸ 
+    4 │ select unaccent('héllo');
+      ╰╴       ━━━━━━━━
+    error: cannot find function `levenshtein(unknown, unknown)`
+      ╭▸ 
+    9 │ select levenshtein('a', 'b');
+      ╰╴       ━━━━━━━━━━━
     ");
 }

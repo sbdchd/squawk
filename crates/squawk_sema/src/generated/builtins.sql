@@ -32189,7 +32189,8 @@ create type pg_catalog.any (
 create type pg_catalog.anyarray (
   input = anyarray_in,
   output = anyarray_out,
-  category = 'P'
+  category = 'P',
+  storage = extended
 );
 
 create type pg_catalog.anycompatible (
@@ -32201,13 +32202,15 @@ create type pg_catalog.anycompatible (
 create type pg_catalog.anycompatiblearray (
   input = anycompatiblearray_in,
   output = anycompatiblearray_out,
-  category = 'P'
+  category = 'P',
+  storage = extended
 );
 
 create type pg_catalog.anycompatiblemultirange (
   input = anycompatiblemultirange_in,
   output = anycompatiblemultirange_out,
-  category = 'P'
+  category = 'P',
+  storage = extended
 );
 
 create type pg_catalog.anycompatiblenonarray (
@@ -32219,7 +32222,8 @@ create type pg_catalog.anycompatiblenonarray (
 create type pg_catalog.anycompatiblerange (
   input = anycompatiblerange_in,
   output = anycompatiblerange_out,
-  category = 'P'
+  category = 'P',
+  storage = extended
 );
 
 create type pg_catalog.anyelement (
@@ -32237,7 +32241,8 @@ create type pg_catalog.anyenum (
 create type pg_catalog.anymultirange (
   input = anymultirange_in,
   output = anymultirange_out,
-  category = 'P'
+  category = 'P',
+  storage = extended
 );
 
 create type pg_catalog.anynonarray (
@@ -32249,7 +32254,8 @@ create type pg_catalog.anynonarray (
 create type pg_catalog.anyrange (
   input = anyrange_in,
   output = anyrange_out,
-  category = 'P'
+  category = 'P',
+  storage = extended
 );
 
 create type pg_catalog.bit (
@@ -32257,7 +32263,8 @@ create type pg_catalog.bit (
   output = bit_out,
   category = 'V',
   typmod_in = bittypmodin,
-  typmod_out = bittypmodout
+  typmod_out = bittypmodout,
+  storage = extended
 );
 
 create type pg_catalog.bool (
@@ -32273,12 +32280,14 @@ create type pg_catalog.bpchar (
   category = 'S',
   collatable = true,
   typmod_in = bpchartypmodin,
-  typmod_out = bpchartypmodout
+  typmod_out = bpchartypmodout,
+  storage = extended
 );
 
 create type pg_catalog.bytea (
   input = byteain,
-  output = byteaout
+  output = byteaout,
+  storage = extended
 );
 
 create type pg_catalog.char (
@@ -32295,7 +32304,8 @@ create type pg_catalog.cid (
 create type pg_catalog.cidr (
   input = cidr_in,
   output = cidr_out,
-  category = 'I'
+  category = 'I',
+  storage = main
 );
 
 create type pg_catalog.circle (
@@ -32356,7 +32366,8 @@ create type pg_catalog.inet (
   input = inet_in,
   output = inet_out,
   category = 'I',
-  preferred = true
+  preferred = true,
+  storage = main
 );
 
 create type pg_catalog.int2 (
@@ -32394,19 +32405,22 @@ create type pg_catalog.interval (
 
 create type pg_catalog.json (
   input = json_in,
-  output = json_out
+  output = json_out,
+  storage = extended
 );
 
 -- subscript: pg_catalog.jsonb
 create type pg_catalog.jsonb (
   input = jsonb_in,
   output = jsonb_out,
-  subscript = jsonb_subscript_handler
+  subscript = jsonb_subscript_handler,
+  storage = extended
 );
 
 create type pg_catalog.jsonpath (
   input = jsonpath_in,
-  output = jsonpath_out
+  output = jsonpath_out,
+  storage = extended
 );
 
 create type pg_catalog.language_handler (
@@ -32436,7 +32450,8 @@ create type pg_catalog.numeric (
   output = numeric_out,
   category = 'N',
   typmod_in = numerictypmodin,
-  typmod_out = numerictypmodout
+  typmod_out = numerictypmodout,
+  storage = main
 );
 
 create type pg_catalog.oid (
@@ -32455,21 +32470,24 @@ create type pg_catalog.oid8 (
 create type pg_catalog.path (
   input = path_in,
   output = path_out,
-  category = 'G'
+  category = 'G',
+  storage = extended
 );
 
 create type pg_catalog.pg_brin_bloom_summary (
   input = brin_bloom_summary_in,
   output = brin_bloom_summary_out,
   category = 'Z',
-  collatable = true
+  collatable = true,
+  storage = extended
 );
 
 create type pg_catalog.pg_brin_minmax_multi_summary (
   input = brin_minmax_multi_summary_in,
   output = brin_minmax_multi_summary_out,
   category = 'Z',
-  collatable = true
+  collatable = true,
+  storage = extended
 );
 
 create type pg_catalog.pg_ddl_command (
@@ -32482,7 +32500,8 @@ create type pg_catalog.pg_dependencies (
   input = pg_dependencies_in,
   output = pg_dependencies_out,
   category = 'Z',
-  collatable = true
+  collatable = true,
+  storage = extended
 );
 
 create type pg_catalog.pg_lsn (
@@ -32494,43 +32513,50 @@ create type pg_catalog.pg_mcv_list (
   input = pg_mcv_list_in,
   output = pg_mcv_list_out,
   category = 'Z',
-  collatable = true
+  collatable = true,
+  storage = extended
 );
 
 create type pg_catalog.pg_ndistinct (
   input = pg_ndistinct_in,
   output = pg_ndistinct_out,
   category = 'Z',
-  collatable = true
+  collatable = true,
+  storage = extended
 );
 
 create type pg_catalog.pg_node_tree (
   input = pg_node_tree_in,
   output = pg_node_tree_out,
   category = 'Z',
-  collatable = true
+  collatable = true,
+  storage = extended
 );
 
 create type pg_catalog.pg_snapshot (
   input = pg_snapshot_in,
-  output = pg_snapshot_out
+  output = pg_snapshot_out,
+  storage = extended
 );
 
 create type pg_catalog.polygon (
   input = poly_in,
   output = poly_out,
-  category = 'G'
+  category = 'G',
+  storage = extended
 );
 
 create type pg_catalog.record (
   input = record_in,
   output = record_out,
-  category = 'P'
+  category = 'P',
+  storage = extended
 );
 
 create type pg_catalog.refcursor (
   input = textin,
-  output = textout
+  output = textout,
+  storage = extended
 );
 
 create type pg_catalog.regclass (
@@ -32616,7 +32642,8 @@ create type pg_catalog.text (
   output = textout,
   category = 'S',
   preferred = true,
-  collatable = true
+  collatable = true,
+  storage = extended
 );
 
 create type pg_catalog.tid (
@@ -32676,12 +32703,14 @@ create type pg_catalog.tsquery (
 
 create type pg_catalog.tsvector (
   input = tsvectorin,
-  output = tsvectorout
+  output = tsvectorout,
+  storage = extended
 );
 
 create type pg_catalog.txid_snapshot (
   input = txid_snapshot_in,
-  output = txid_snapshot_out
+  output = txid_snapshot_out,
+  storage = extended
 );
 
 create type pg_catalog.unknown (
@@ -32701,7 +32730,8 @@ create type pg_catalog.varbit (
   category = 'V',
   preferred = true,
   typmod_in = varbittypmodin,
-  typmod_out = varbittypmodout
+  typmod_out = varbittypmodout,
+  storage = extended
 );
 
 create type pg_catalog.varchar (
@@ -32710,7 +32740,8 @@ create type pg_catalog.varchar (
   category = 'S',
   collatable = true,
   typmod_in = varchartypmodin,
-  typmod_out = varchartypmodout
+  typmod_out = varchartypmodout,
+  storage = extended
 );
 
 create type pg_catalog.void (
@@ -32731,7 +32762,8 @@ create type pg_catalog.xid8 (
 
 create type pg_catalog.xml (
   input = xml_in,
-  output = xml_out
+  output = xml_out,
+  storage = extended
 );
 
 -- subscript: pg_catalog.int2

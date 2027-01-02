@@ -31457,6 +31457,7 @@ pub enum Expr {
     IndexExpr(IndexExpr),
     Literal(Literal),
     NameRef(NameRef),
+    NonStandardParam(NonStandardParam),
     ParenExpr(ParenExpr),
     PostfixExpr(PostfixExpr),
     PrefixExpr(PrefixExpr),
@@ -67051,6 +67052,7 @@ impl AstNode for Expr {
                 | SyntaxKind::INDEX_EXPR
                 | SyntaxKind::LITERAL
                 | SyntaxKind::NAME_REF
+                | SyntaxKind::NON_STANDARD_PARAM
                 | SyntaxKind::PAREN_EXPR
                 | SyntaxKind::POSTFIX_EXPR
                 | SyntaxKind::PREFIX_EXPR
@@ -67072,6 +67074,7 @@ impl AstNode for Expr {
             SyntaxKind::INDEX_EXPR => Expr::IndexExpr(IndexExpr { syntax }),
             SyntaxKind::LITERAL => Expr::Literal(Literal { syntax }),
             SyntaxKind::NAME_REF => Expr::NameRef(NameRef { syntax }),
+            SyntaxKind::NON_STANDARD_PARAM => Expr::NonStandardParam(NonStandardParam { syntax }),
             SyntaxKind::PAREN_EXPR => Expr::ParenExpr(ParenExpr { syntax }),
             SyntaxKind::POSTFIX_EXPR => Expr::PostfixExpr(PostfixExpr { syntax }),
             SyntaxKind::PREFIX_EXPR => Expr::PrefixExpr(PrefixExpr { syntax }),
@@ -67097,6 +67100,7 @@ impl AstNode for Expr {
             Expr::IndexExpr(it) => &it.syntax,
             Expr::Literal(it) => &it.syntax,
             Expr::NameRef(it) => &it.syntax,
+            Expr::NonStandardParam(it) => &it.syntax,
             Expr::ParenExpr(it) => &it.syntax,
             Expr::PostfixExpr(it) => &it.syntax,
             Expr::PrefixExpr(it) => &it.syntax,
@@ -67169,6 +67173,12 @@ impl From<NameRef> for Expr {
     #[inline]
     fn from(node: NameRef) -> Expr {
         Expr::NameRef(node)
+    }
+}
+impl From<NonStandardParam> for Expr {
+    #[inline]
+    fn from(node: NonStandardParam) -> Expr {
+        Expr::NonStandardParam(node)
     }
 }
 impl From<ParenExpr> for Expr {

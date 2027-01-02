@@ -3,6 +3,42 @@ use insta::assert_snapshot;
 use super::check;
 
 #[test]
+fn set_returning_in_window_definition() {
+    assert_snapshot!(check("
+create table t (a int);
+select sum(a) over (partition by generate_series(1, 2)) from t;
+select sum(a) over (order by generate_series(1, 2)) from t;
+select sum(a) over w from t window w as (order by generate_series(1, 2));
+"), @"
+    error: set-returning functions are not allowed in window definitions
+      ╭▸ 
+    3 │ select sum(a) over (partition by generate_series(1, 2)) from t;
+      ╰╴                                 ━━━━━━━━━━━━━━━━━━━━━
+    error: set-returning functions are not allowed in window definitions
+      ╭▸ 
+    4 │ select sum(a) over (order by generate_series(1, 2)) from t;
+      ╰╴                             ━━━━━━━━━━━━━━━━━━━━━
+    error: set-returning functions are not allowed in window definitions
+      ╭▸ 
+    5 │ select sum(a) over w from t window w as (order by generate_series(1, 2));
+      ╰╴                                                  ━━━━━━━━━━━━━━━━━━━━━
+    ");
+}
+
+#[test]
+fn filter_on_window_function() {
+    assert_snapshot!(check("
+select row_number() filter (where true) over () from generate_series(1, 2) g;
+select sum(g) filter (where true) over () from generate_series(1, 2) g;
+"), @"
+    error: cannot use `filter` with `row_number` because it is not an aggregate function
+      ╭▸ 
+    2 │ select row_number() filter (where true) over () from generate_series(1, 2) g;
+      ╰╴                    ━━━━━━━━━━━━━━━━━━━
+    ");
+}
+
+#[test]
 fn window_clause() {
     assert_snapshot!(check("
 create table t(a int, b int);
@@ -463,5 +499,75 @@ select a(1);
       │             ━━━━━━━
       │
       ╰ note: its final function modifies the aggregate state (`finalfunc_modify = read_write`)
+    ");
+}
+
+#[test]
+fn range_offset_order_by() {
+    assert_snapshot!(check("
+create table t (a int, b int);
+
+select sum(a) over (range between 1 preceding and current row) from t;
+select sum(a) over (order by a, b range between 1 preceding and current row) from t;
+
+select sum(a) over (order by a range between 1 preceding and current row) from t;
+select sum(a) over (order by a, b range between unbounded preceding and current row) from t;
+select sum(a) over (w range between 1 preceding and current row) from t window w as (order by a);
+"), @"
+    error: `range` with an offset requires exactly one `order by` column
+      ╭▸ 
+    4 │ select sum(a) over (range between 1 preceding and current row) from t;
+      ╰╴                    ━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━
+    error: `range` with an offset requires exactly one `order by` column
+      ╭▸ 
+    5 │ select sum(a) over (order by a, b range between 1 preceding and current row) from t;
+      ╰╴                                  ━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━
+    ");
+}
+
+#[test]
+fn negative_frame_offset() {
+    assert_snapshot!(check("
+select sum(g) over (order by g rows between -1 preceding and current row) from generate_series(1, 2) g;
+select sum(g) over (order by g rows between current row and -2 following) from generate_series(1, 2) g;
+
+select sum(g) over (order by g rows between 0 preceding and 1 following) from generate_series(1, 2) g;
+"), @"
+    error: frame offset must not be negative
+      ╭▸ 
+    2 │ select sum(g) over (order by g rows between -1 preceding and current row) from generate_series(1, 2) g;
+      ╰╴                                            ━━
+    error: frame offset must not be negative
+      ╭▸ 
+    3 │ select sum(g) over (order by g rows between current row and -2 following) from generate_series(1, 2) g;
+      ╰╴                                                            ━━
+    ");
+}
+
+#[test]
+fn frame_offset_column() {
+    assert_snapshot!(check("
+select sum(g) over (order by g rows between g preceding and current row) from generate_series(1, 2) g;
+
+select sum(g) over (order by g rows between (select 1) preceding and current row) from generate_series(1, 2) g;
+"), @"
+    error: frame offset must not reference columns
+      ╭▸ 
+    2 │ select sum(g) over (order by g rows between g preceding and current row) from generate_series(1, 2) g;
+      ╰╴                                            ━
+    ");
+}
+
+#[test]
+fn groups_without_order_by() {
+    assert_snapshot!(check("
+select sum(g) over (groups between 1 preceding and current row) from generate_series(1, 2) g;
+
+select sum(g) over (order by g groups between 1 preceding and current row) from generate_series(1, 2) g;
+"), @"
+    error: `groups` mode requires an `order by` clause
+      ╭▸ 
+    2 │ select sum(g) over (groups between 1 preceding and current row) from generate_series(1, 2) g;
+      ╰╴                    ━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━
     ");
 }

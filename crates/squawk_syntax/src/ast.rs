@@ -43,8 +43,9 @@ pub use self::{
     generated::tokens::*,
     node_ext::{
         BinOp, CastKind, FunctionLikeKeyword, InList, IntegerRadix, IntervalFields, LitKind,
-        OpSigOperand, PartitionStrategyKind, PostfixOp, PrefixOp, RangeBoundKeyword, RoleKind,
-        RuleEventKind, SqlValueFunction, UnnestCall, VertexOrEdgeKind,
+        OpSigOperand, PartitionBoundExpr, PartitionBoundList, PartitionStrategyKind, PostfixOp,
+        PrefixOp, RangeBoundKeyword, RoleKind, RuleEventKind, SqlValueFunction, UnnestCall,
+        VertexOrEdgeKind,
     },
     nodes::*,
     traits::{HasCreateTable, HasPathRef, HasSelectTail, HasWithClause, NameLike},

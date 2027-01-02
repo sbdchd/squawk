@@ -3,6 +3,311 @@ use insta::assert_snapshot;
 use super::check;
 
 #[test]
+fn composite_type_sequence_name_collision() {
+    assert_snapshot!(check("
+create sequence s;
+create type s as (
+  a int
+);
+
+drop sequence s;
+create type s as (
+  a int
+);
+"), @"
+    error: relation `s` already exists
+      ╭▸ 
+    3 │ create type s as (
+      ╰╴            ━
+    ");
+}
+
+#[test]
+fn temporary_sequence_logged_status() {
+    assert_snapshot!(check("
+create temp sequence s;
+alter sequence s set logged;
+alter sequence s set unlogged;
+
+create sequence permanent;
+alter sequence permanent set logged;
+alter sequence permanent set unlogged;
+"), @"
+    error: cannot change the logged status of temporary sequence `s`
+      ╭▸ 
+    3 │ alter sequence s set logged;
+      ╰╴                 ━━━━━━━━━━
+    error: cannot change the logged status of temporary sequence `s`
+      ╭▸ 
+    4 │ alter sequence s set unlogged;
+      ╰╴                 ━━━━━━━━━━━━
+    ");
+}
+
+#[test]
+fn owned_sequence_schema_move() {
+    assert_snapshot!(check("
+create table t (a serial);
+create schema s;
+alter sequence t_a_seq set schema s;
+
+alter table t set schema s;
+alter sequence s.t_a_seq restart;
+
+create sequence unowned;
+alter sequence unowned set schema s;
+"), @"
+    error: cannot move owned sequence `t_a_seq` to another schema
+      ╭▸ 
+    4 │ alter sequence t_a_seq set schema s;
+      ╰╴                                  ━
+    ");
+}
+
+#[test]
+fn sequence_owner_schema() {
+    assert_snapshot!(check("
+create schema s;
+create table s.t (a int);
+create sequence seq owned by s.t.a;
+
+create sequence other;
+alter sequence other owned by s.t.a;
+
+create temp table tmp (a int);
+create sequence permanent owned by tmp.a;
+
+create sequence s.valid owned by s.t.a;
+create temp sequence temp_valid owned by tmp.a;
+"), @"
+    error: sequence `seq` must be in the same schema as its owning table
+      ╭▸ 
+    4 │ create sequence seq owned by s.t.a;
+      ╰╴                ━━━
+    error: sequence `other` must be in the same schema as its owning table
+      ╭▸ 
+    7 │ alter sequence other owned by s.t.a;
+      ╰╴                     ━━━━━━━━━━━━━━
+    error: sequence `permanent` must be in the same schema as its owning table
+       ╭▸ 
+    10 │ create sequence permanent owned by tmp.a;
+       ╰╴                ━━━━━━━━━
+    ");
+}
+
+#[test]
+fn sequence_restart_above_maximum() {
+    assert_snapshot!(check("
+create sequence s minvalue 1 maxvalue 5;
+alter sequence s restart with 6;
+
+alter sequence s maxvalue 10;
+alter sequence s restart with 6;
+"), @"
+    error: `restart` value (6) cannot be greater than `maxvalue` (5)
+      ╭▸ 
+    3 │ alter sequence s restart with 6;
+      ╰╴                              ━
+    ");
+}
+
+#[test]
+fn sequence_restart_below_minimum() {
+    assert_snapshot!(check("
+create sequence s minvalue 1 maxvalue 5;
+alter sequence s restart with 0;
+
+alter sequence s restart with 1;
+alter sequence s restart with 5;
+"), @"
+    error: `restart` value (0) cannot be less than `minvalue` (1)
+      ╭▸ 
+    3 │ alter sequence s restart with 0;
+      ╰╴                              ━
+    ");
+}
+
+#[test]
+fn identity_sequence_ownership() {
+    assert_snapshot!(check("
+create table t (a int generated always as identity);
+alter sequence t_a_seq owned by none;
+alter sequence t_a_seq owned by t.a;
+
+create table u (a serial);
+alter sequence u_a_seq owned by none;
+
+drop table t;
+alter sequence t_a_seq restart;
+"), @"
+    error: cannot change ownership of identity sequence `t_a_seq`
+      ╭▸ 
+    3 │ alter sequence t_a_seq owned by none;
+      ╰╴                       ━━━━━━━━━━━━━
+    error: cannot change ownership of identity sequence `t_a_seq`
+      ╭▸ 
+    4 │ alter sequence t_a_seq owned by t.a;
+      ╰╴                       ━━━━━━━━━━━━
+    error: cannot find relation `t_a_seq`
+       ╭▸ 
+    10 │ alter sequence t_a_seq restart;
+       │                ━━━━━━━
+       ╰╴
+    help: a relation with a similar name exists
+       ╭╴
+    10 - alter sequence t_a_seq restart;
+    10 + alter sequence u_a_seq restart;
+       ╰╴
+    ");
+}
+
+#[test]
+fn drop_sequence_with_defaults() {
+    assert_snapshot!(check("
+create table t (a serial);
+drop sequence t_a_seq;
+
+create sequence s;
+create table u (a int default nextval('s'));
+drop sequence s;
+
+alter table t alter column a drop default;
+drop sequence t_a_seq;
+
+drop sequence s cascade;
+select a from u;
+"), @"
+    error: cannot drop sequence `t_a_seq` because other objects depend on it
+      ╭▸ 
+    3 │ drop sequence t_a_seq;
+      │               ━━━━━━━
+      ╰╴
+    help: use `cascade` to drop the dependent objects too
+      ╭╴
+    3 │ drop sequence t_a_seq cascade;
+      ╰╴                      +++++++
+    error: cannot drop sequence `s` because other objects depend on it
+      ╭▸ 
+    7 │ drop sequence s;
+      │               ━
+      ╰╴
+    help: use `cascade` to drop the dependent objects too
+      ╭╴
+    7 │ drop sequence s cascade;
+      ╰╴                +++++++
+    ");
+}
+
+#[test]
+fn identity_and_altered_sequence_options() {
+    assert_snapshot!(check("
+create table t1 (
+  a int generated always as identity (
+    increment 0
+  )
+);
+
+create table t2 (
+  a int generated always as identity (
+    start with 0
+    minvalue 1
+  )
+);
+
+create table t3 (
+  a smallint generated always as identity (
+    maxvalue 40000
+  )
+);
+
+create table t4 (a int generated always as identity);
+alter table t4 alter column a set increment by 0;
+alter table t4 alter column a set maxvalue 5000000000;
+alter table t4 alter column a restart with 0;
+alter table t4 alter column a type text;
+alter table t4 alter column a type numeric;
+
+create table t5 (
+  a int8 generated always as identity (
+    maxvalue 3000000000
+  )
+);
+alter table t5 alter column a type int;
+
+create sequence s1 as int;
+alter sequence s1 as text;
+
+create sequence s2 as int maxvalue 100000;
+alter sequence s2 as int2;
+
+create sequence s3 start 100000;
+alter sequence s3 as int2;
+
+create sequence valid as int;
+alter sequence valid as int2;
+alter sequence valid restart with 32767;
+
+begin;
+alter sequence valid maxvalue 100;
+rollback;
+alter sequence valid restart with 1000;
+"), @"
+    error: `increment` must not be zero
+      ╭▸ 
+    4 │     increment 0
+      ╰╴              ━
+    error: `start` value (0) cannot be less than `minvalue` (1)
+       ╭▸ 
+    10 │     start with 0
+       ╰╴               ━
+    error: `maxvalue` (40000) is out of range for sequence type `int2`
+       ╭▸ 
+    17 │     maxvalue 40000
+       ╰╴             ━━━━━
+    error: `increment` must not be zero
+       ╭▸ 
+    22 │ alter table t4 alter column a set increment by 0;
+       ╰╴                                               ━
+    error: `maxvalue` (5000000000) is out of range for sequence type `int4`
+       ╭▸ 
+    23 │ alter table t4 alter column a set maxvalue 5000000000;
+       ╰╴                                           ━━━━━━━━━━
+    error: `restart` value (0) cannot be less than `minvalue` (1)
+       ╭▸ 
+    24 │ alter table t4 alter column a restart with 0;
+       ╰╴                                           ━
+    error: identity column `a` must have an integer type
+       ╭▸ 
+    25 │ alter table t4 alter column a type text;
+       │                                    ━━━━
+       │
+       ╰ help: use `smallint`, `integer`, or `bigint`
+    error: identity column `a` must have an integer type
+       ╭▸ 
+    26 │ alter table t4 alter column a type numeric;
+       │                                    ━━━━━━━
+       │
+       ╰ help: use `smallint`, `integer`, or `bigint`
+    error: `maxvalue` (3000000000) is out of range for sequence type `int4`
+       ╭▸ 
+    33 │ alter table t5 alter column a type int;
+       ╰╴                                   ━━━
+    error: sequence type must be `smallint`, `integer`, or `bigint`
+       ╭▸ 
+    36 │ alter sequence s1 as text;
+       ╰╴                     ━━━━
+    error: `maxvalue` (100000) is out of range for sequence type `int2`
+       ╭▸ 
+    39 │ alter sequence s2 as int2;
+       ╰╴                  ━━━━━━━
+    error: `start` value (100000) cannot be greater than `maxvalue` (32767)
+       ╭▸ 
+    42 │ alter sequence s3 as int2;
+       ╰╴                  ━━━━━━━
+    ");
+}
+
+#[test]
 fn sequence_created_and_dropped() {
     assert_snapshot!(check("
 create sequence s;
@@ -352,7 +657,7 @@ select nextval('nope'::text), nextval(s);
       ╭▸ 
     8 │ select nextval('nope'), currval('nope.s'), setval('t', 1), nextval('app.my seq');
       ╰╴                                      ━
-    error: cannot find relation `t`
+    error: `t` is not a sequence
       ╭▸ 
     8 │ select nextval('nope'), currval('nope.s'), setval('t', 1), nextval('app.my seq');
       ╰╴                                                   ━
@@ -438,11 +743,13 @@ create table t (a int not null);
 alter table t alter column a add generated always as identity (sequence name t_seq);
 select last_value from t_seq;
 alter table t alter column a set increment by 2, alter column a restart;
-alter table t alter column a add generated by default as identity (owned by nope.x);
+
+create table u (a int not null);
+alter table u alter column a add generated by default as identity (owned by nope.x);
 "), @"
     error: cannot find relation `nope`
       ╭▸ 
-    6 │ alter table t alter column a add generated by default as identity (owned by nope.x);
+    8 │ alter table u alter column a add generated by default as identity (owned by nope.x);
       ╰╴                                                                            ━━━━
     ");
 }
@@ -450,7 +757,7 @@ alter table t alter column a add generated by default as identity (owned by nope
 #[test]
 fn alter_table_drop_identity() {
     assert_snapshot!(check("
-create table t (a int generated always as identity, b int, c int);
+create table t (a int generated always as identity, b int not null, c int);
 select last_value from t_a_seq;
 alter table t alter column a drop identity;
 select last_value from t_a_seq;
@@ -807,5 +1114,67 @@ create view v as
       │        ━━━━━━━━━━━━
       │
       ╰ help: call `nextval` on the sequence first
+    ");
+}
+
+#[test]
+fn sequence_option_values() {
+    assert_snapshot!(check("
+create sequence s1 minvalue 10 maxvalue 5;
+create sequence s2 increment by -1 minvalue 20;
+create sequence s5 as smallint maxvalue 40000;
+create sequence s6 as smallint minvalue -40000;
+create sequence s7 start with 0 minvalue 1;
+create sequence s8 minvalue 1 maxvalue 5 start with 6;
+create sequence s9 increment by 0;
+create sequence s10 cache 0;
+create sequence s11 as text;
+create sequence s14 sequence name x owned by none;
+
+create sequence s3 minvalue 1 maxvalue 5;
+create sequence s4 increment by -1;
+create sequence s12 as int4;
+create sequence s13 as pg_catalog.int8;
+"), @"
+    error: `minvalue` (10) must be less than `maxvalue` (5)
+      ╭▸ 
+    2 │ create sequence s1 minvalue 10 maxvalue 5;
+      ╰╴                            ━━
+    error: `minvalue` (20) must be less than `maxvalue` (-1)
+      ╭▸ 
+    3 │ create sequence s2 increment by -1 minvalue 20;
+      ╰╴                                            ━━
+    error: `maxvalue` (40000) is out of range for sequence type `int2`
+      ╭▸ 
+    4 │ create sequence s5 as smallint maxvalue 40000;
+      ╰╴                                        ━━━━━
+    error: `minvalue` (-40000) is out of range for sequence type `int2`
+      ╭▸ 
+    5 │ create sequence s6 as smallint minvalue -40000;
+      ╰╴                                        ━━━━━━
+    error: `start` value (0) cannot be less than `minvalue` (1)
+      ╭▸ 
+    6 │ create sequence s7 start with 0 minvalue 1;
+      ╰╴                              ━
+    error: `start` value (6) cannot be greater than `maxvalue` (5)
+      ╭▸ 
+    7 │ create sequence s8 minvalue 1 maxvalue 5 start with 6;
+      ╰╴                                                    ━
+    error: `increment` must not be zero
+      ╭▸ 
+    8 │ create sequence s9 increment by 0;
+      ╰╴                                ━
+    error: `cache` (0) must be greater than zero
+      ╭▸ 
+    9 │ create sequence s10 cache 0;
+      ╰╴                          ━
+    error: sequence type must be `smallint`, `integer`, or `bigint`
+       ╭▸ 
+    10 │ create sequence s11 as text;
+       ╰╴                       ━━━━
+    error: `sequence name` is only allowed in identity column options
+       ╭▸ 
+    11 │ create sequence s14 sequence name x owned by none;
+       ╰╴                    ━━━━━━━━━━━━━━━
     ");
 }

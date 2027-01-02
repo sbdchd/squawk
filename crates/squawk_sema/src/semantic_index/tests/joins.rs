@@ -647,3 +647,86 @@ select * from (t full join t u on t.a = u.a) full join t v on t.a + u.a = v.a;
        ╰ help: join on an `=` between the two sides that can be hashed or merged, like `on t.a = u.a`
     ");
 }
+
+#[test]
+fn duplicate_using_column() {
+    assert_snapshot!(check("
+create table t (a int, b int);
+create table u (a int, b int);
+
+select * from t join u using (a, a);
+
+select * from t join u using (a, b);
+"), @"
+    error: column `a` appears more than once in `using`
+      ╭▸ 
+    5 │ select * from t join u using (a, a);
+      ╰╴                                 ━
+    ");
+}
+
+#[test]
+fn join_using_alias_repeats_table_name() {
+    assert_snapshot!(check("
+create table t (a int);
+create table u (a int);
+
+select * from t join u using (a) as t;
+select * from t, t x join u using (a) as t;
+
+select * from t join u using (a) as j;
+"), @"
+    error: table `t` specified more than once
+      ╭▸ 
+    5 │ select * from t join u using (a) as t;
+      ╰╴                                    ━
+    error: table `t` specified more than once
+      ╭▸ 
+    6 │ select * from t, t x join u using (a) as t;
+      ╰╴                                         ━
+    ");
+}
+
+#[test]
+fn using_column_missing_on_one_side() {
+    assert_snapshot!(check("
+create table t (a int);
+create table u (b int, c int);
+select * from t join u using (a);
+select * from t join u using (c);
+select * from t join u using (z);
+"), @"
+    error: column `a` in `using` does not exist in the right side of the join
+      ╭▸ 
+    4 │ select * from t join u using (a);
+      ╰╴                              ━
+    error: column `c` in `using` does not exist in the left side of the join
+      ╭▸ 
+    5 │ select * from t join u using (c);
+      ╰╴                              ━
+    error: cannot find column `z`
+      ╭▸ 
+    6 │ select * from t join u using (z);
+      ╰╴                              ━
+    ");
+}
+
+#[test]
+fn using_column_ambiguous_on_one_side() {
+    assert_snapshot!(check("
+create table t (a int);
+create table u (a int);
+create table v (a int);
+select * from (t cross join u) join v using (a);
+select * from t join (select 1 a, 2 a) s using (a);
+"), @"
+    error: column `a` in `using` appears more than once in the left side of the join
+      ╭▸ 
+    5 │ select * from (t cross join u) join v using (a);
+      ╰╴                                             ━
+    error: column `a` in `using` appears more than once in the right side of the join
+      ╭▸ 
+    6 │ select * from t join (select 1 a, 2 a) s using (a);
+      ╰╴                                                ━
+    ");
+}

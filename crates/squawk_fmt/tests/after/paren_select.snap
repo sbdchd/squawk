@@ -3,7 +3,7 @@ source: crates/squawk_fmt/tests/tests.rs
 input_file: crates/squawk_fmt/tests/before/paren_select.sql
 ---
 (select 1) order by 1 for update limit 10 offset 2 rows;
-(select 1) fetch first 5 rows with ties;
+(select 1) order by 1 fetch first 5 rows with ties;
 with cte as (
   select 1
 )
@@ -31,6 +31,7 @@ with /* before recursive */ recursive /* before cte */ cte /* before as */ as /*
 /* before offset */ offset /* before offset value */ 2 /* before rows */ rows /* before semicolon */;
 
 (/* before select */ select 1 /* before close */)
+order by 1
 /* before fetch */ fetch /* before first */ first /* before quantity */ 5 /* before rows */ rows /* before with ties */ with /* before ties */ ties;
 
 select * from (((select 1) union select 2) limit 1) as t;

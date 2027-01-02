@@ -3,6 +3,170 @@ use insta::assert_snapshot;
 use super::check;
 
 #[test]
+fn index_on_virtual_column() {
+    assert_snapshot!(check("
+create table t (
+  a int,
+  b int generated always as (a * 2) virtual,
+  c int generated always as (a * 2) stored
+);
+create index on t (b);
+create index on t ((b + 1));
+create index on t (a) where b > 0;
+create index on t (c);
+"), @"
+    error: cannot index virtual generated column `b`
+      ╭▸ 
+    7 │ create index on t (b);
+      │                    ━
+      │
+      ╰ help: make the column `stored`, or index its generation expression
+    error: cannot index virtual generated column `b`
+      ╭▸ 
+    8 │ create index on t ((b + 1));
+      │                     ━
+      │
+      ╰ help: make the column `stored`, or index its generation expression
+    error: cannot index virtual generated column `b`
+      ╭▸ 
+    9 │ create index on t (a) where b > 0;
+      │                             ━
+      │
+      ╰ help: make the column `stored`, or index its generation expression
+    ");
+}
+
+#[test]
+fn mutable_index_predicate() {
+    assert_snapshot!(check("
+create table t (a int);
+
+create index on t (a) where random() > 0.5;
+create index on t (a) where extract(epoch from now()) > a;
+
+create function stable_f(int) returns boolean
+  language sql
+  stable
+  return true;
+create function volatile_f(int) returns boolean
+  language sql
+  volatile
+  return true;
+create function immutable_f(int) returns boolean
+  language sql
+  immutable
+  return true;
+create operator === (
+  function = stable_f,
+  rightarg = int
+);
+
+create index on t (a) where stable_f(a);
+create index on t (a) where volatile_f(a);
+create index on t (a) where === a;
+
+create index on t (a) where immutable_f(a);
+create index on t (a) where a > 1;
+"), @"
+    error: index predicate calls volatile function `random`
+      ╭▸ 
+    4 │ create index on t (a) where random() > 0.5;
+      │                             ━━━━━━
+      │
+      ╰ help: index predicates can only call immutable functions
+    error: index predicate calls stable function `now`
+      ╭▸ 
+    5 │ create index on t (a) where extract(epoch from now()) > a;
+      │                                                ━━━
+      │
+      ╰ help: index predicates can only call immutable functions
+    error: index predicate calls stable function `stable_f`
+       ╭▸ 
+    24 │ create index on t (a) where stable_f(a);
+       │                             ━━━━━━━━
+       │
+       ╰ help: index predicates can only call immutable functions
+    error: index predicate calls volatile function `volatile_f`
+       ╭▸ 
+    25 │ create index on t (a) where volatile_f(a);
+       │                             ━━━━━━━━━━
+       │
+       ╰ help: index predicates can only call immutable functions
+    error: index predicate uses stable operator `===`
+       ╭▸ 
+    26 │ create index on t (a) where === a;
+       │                             ━━━
+       │
+       ╰ help: index predicates can only call immutable functions
+    ");
+}
+
+#[test]
+fn mutable_index_expression() {
+    assert_snapshot!(check("
+create table t (a int);
+
+create index on t ((random()));
+create index on t ((a + extract(epoch from now())));
+
+create function stable_f(int) returns int
+  language sql
+  stable
+  return $1;
+create function volatile_f(int) returns int
+  language sql
+  volatile
+  return $1;
+create function immutable_f(int) returns int
+  language sql
+  immutable
+  return $1;
+create operator === (
+  function = stable_f,
+  rightarg = int
+);
+
+create index on t (stable_f(a));
+create index on t (volatile_f(a));
+create index on t ((=== a));
+
+create index on t (immutable_f(a));
+create index on t ((a + 1));
+"), @"
+    error: index expression calls volatile function `random`
+      ╭▸ 
+    4 │ create index on t ((random()));
+      │                     ━━━━━━
+      │
+      ╰ help: index expressions can only call immutable functions
+    error: index expression calls stable function `now`
+      ╭▸ 
+    5 │ create index on t ((a + extract(epoch from now())));
+      │                                            ━━━
+      │
+      ╰ help: index expressions can only call immutable functions
+    error: index expression calls stable function `stable_f`
+       ╭▸ 
+    24 │ create index on t (stable_f(a));
+       │                    ━━━━━━━━
+       │
+       ╰ help: index expressions can only call immutable functions
+    error: index expression calls volatile function `volatile_f`
+       ╭▸ 
+    25 │ create index on t (volatile_f(a));
+       │                    ━━━━━━━━━━
+       │
+       ╰ help: index expressions can only call immutable functions
+    error: index expression uses stable operator `===`
+       ╭▸ 
+    26 │ create index on t ((=== a));
+       │                     ━━━
+       │
+       ╰ help: index expressions can only call immutable functions
+    ");
+}
+
+#[test]
 fn create_index_unknown_table() {
     assert_snapshot!(check("
 create index idx on t(x);
@@ -88,7 +252,12 @@ create temp table t(a int);
 create index idx on t(a);
 create table u(a int);
 cluster u using idx;
-"), @"no diagnostics");
+"), @"
+    error: index `idx` is not an index on table `u`
+      ╭▸ 
+    5 │ cluster u using idx;
+      ╰╴                ━━━
+    ");
 }
 
 #[test]
@@ -924,4 +1093,362 @@ create index i on t (a);
 drop index i, i;
 create index j on t (a);
 "), @"no diagnostics");
+}
+
+#[test]
+fn wrong_relation_kind() {
+    assert_snapshot!(check("
+create table t (a int);
+create index i on t (a);
+
+drop index t;
+drop index if exists t;
+select nextval('t');
+
+begin;
+lock table i;
+commit;
+comment on column i.a is 'x';
+select nextval('i');
+"), @"
+    error: `t` is not an index
+      ╭▸ 
+    5 │ drop index t;
+      │            ━
+      ╰╴
+    help: use `drop table` to drop a table
+      ╭╴
+    5 - drop index t;
+    5 + drop table t;
+      ╰╴
+    error: `t` is not an index
+      ╭▸ 
+    6 │ drop index if exists t;
+      │                      ━
+      ╰╴
+    help: use `drop table` to drop a table
+      ╭╴
+    6 - drop index if exists t;
+    6 + drop table if exists t;
+      ╰╴
+    error: `t` is not a sequence
+      ╭▸ 
+    7 │ select nextval('t');
+      ╰╴                ━
+    error: `i` is an index
+       ╭▸ 
+    10 │ lock table i;
+       │            ━
+       │
+       ╰ note: this operation is not supported for indexes
+    error: `i` is an index
+       ╭▸ 
+    12 │ comment on column i.a is 'x';
+       │                   ━
+       │
+       ╰ note: this operation is not supported for indexes
+    error: `i` is an index
+       ╭▸ 
+    13 │ select nextval('i');
+       │                 ━
+       │
+       ╰ note: this operation is not supported for indexes
+    ");
+}
+
+#[test]
+fn access_method_capabilities() {
+    assert_snapshot!(check("
+create table t (a int, b int, arr int[]);
+
+create index on t using hash (a, b);
+create index on t using gin (arr desc);
+create index on t using hash (a nulls first);
+create index on t (a, a, a, a, a, a, a, a, a, a, a, a, a, a, a, a, a, a, a, a, a, a, a, a, a, a, a, a, a, a, a, a, a);
+
+create index on t using btree (a desc nulls first, b);
+create index on t using gin (arr);
+"), @"
+    error: access method `hash` does not support multicolumn indexes
+      ╭▸ 
+    4 │ create index on t using hash (a, b);
+      ╰╴                                 ━
+    error: access method `gin` does not support `asc`/`desc` options
+      ╭▸ 
+    5 │ create index on t using gin (arr desc);
+      ╰╴                                 ━━━━
+    error: access method `hash` does not support `nulls first`/`nulls last` options
+      ╭▸ 
+    6 │ create index on t using hash (a nulls first);
+      ╰╴                                ━━━━━━━━━━━
+    error: an index can have at most 32 columns, found 33
+      ╭▸ 
+    7 │ create index on t (a, a, a, a, a, a, a, a, a, a, a, a, a, a, a, a, a, a, a, a, a, a, a, a, a, a, a, a, a, a, a, a, a);
+      ╰╴                  ━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━
+    ");
+}
+
+#[test]
+fn included_column_options() {
+    assert_snapshot!(check(r#"
+create table t (a int, b text);
+
+create index on t (a) include ((a + 1));
+create index on t (a) include (b text_pattern_ops);
+create index on t (a) include (b collate "C");
+create index on t (a) include (b desc);
+create index on t (a) include (a nulls first);
+
+create index on t (a) include (b);
+"#), @r#"
+    error: included columns do not support expressions
+      ╭▸ 
+    4 │ create index on t (a) include ((a + 1));
+      ╰╴                               ━━━━━━━
+    error: included columns do not support operator classes
+      ╭▸ 
+    5 │ create index on t (a) include (b text_pattern_ops);
+      ╰╴                                 ━━━━━━━━━━━━━━━━
+    error: included columns do not support collations
+      ╭▸ 
+    6 │ create index on t (a) include (b collate "C");
+      ╰╴                               ━━━━━━━━━━━━━
+    error: included columns do not support ordering options
+      ╭▸ 
+    7 │ create index on t (a) include (b desc);
+      ╰╴                                 ━━━━
+    error: included columns do not support ordering options
+      ╭▸ 
+    8 │ create index on t (a) include (a nulls first);
+      ╰╴                                 ━━━━━━━━━━━
+    "#);
+}
+
+#[test]
+fn access_method_included_columns() {
+    assert_snapshot!(check("
+create table t (a int, arr int[]);
+
+create index i on t using hash (a) include (a);
+create index on t using gin (arr) include (a);
+
+create index on t using btree (a) include (arr);
+"), @"
+    error: access method `hash` does not support included columns
+      ╭▸ 
+    4 │ create index i on t using hash (a) include (a);
+      ╰╴                                   ━━━━━━━━━━━
+    error: access method `gin` does not support included columns
+      ╭▸ 
+    5 │ create index on t using gin (arr) include (a);
+      ╰╴                                  ━━━━━━━━━━━
+    ");
+}
+
+#[test]
+fn unsuitable_constraint_index() {
+    assert_snapshot!(check("
+create table t (a int);
+create table u (a int);
+create index i1 on t (a);
+alter table t add primary key using index i1;
+create unique index i2 on t (a) where a > 0;
+alter table t add primary key using index i2;
+create unique index i3 on t (a) nulls not distinct;
+alter table t add primary key using index i3;
+create unique index i4 on t ((a + 1));
+alter table t add unique using index i4;
+create unique index i5 on u (a);
+alter table t add unique using index i5;
+create table p (a int) partition by list (a);
+create unique index pi on p (a);
+alter table p add constraint pu unique using index pi;
+
+create unique index i6 on t (a);
+alter table t add primary key using index i6;
+"), @"
+    error: index `i1` cannot be used for this constraint because it is not unique
+      ╭▸ 
+    5 │ alter table t add primary key using index i1;
+      ╰╴                              ━━━━━━━━━━━━━━
+    error: index `i2` cannot be used for this constraint because it is partial
+      ╭▸ 
+    7 │ alter table t add primary key using index i2;
+      ╰╴                              ━━━━━━━━━━━━━━
+    error: index `i3` cannot be used for this constraint because it uses `nulls not distinct`
+      ╭▸ 
+    9 │ alter table t add primary key using index i3;
+      ╰╴                              ━━━━━━━━━━━━━━
+    error: index `i4` cannot be used for this constraint because it contains expressions
+       ╭▸ 
+    11 │ alter table t add unique using index i4;
+       ╰╴                         ━━━━━━━━━━━━━━
+    error: index `i5` cannot be used for this constraint because it belongs to a different table
+       ╭▸ 
+    13 │ alter table t add unique using index i5;
+       ╰╴                         ━━━━━━━━━━━━━━
+    error: index `pi` cannot be used for this constraint because it is on a partitioned table, which does not support `using index`
+       ╭▸ 
+    16 │ alter table p add constraint pu unique using index pi;
+       ╰╴                                       ━━━━━━━━━━━━━━
+    ");
+}
+
+#[test]
+fn unsuitable_replica_identity_index() {
+    assert_snapshot!(check("
+create table t1 (a int);
+create index i1 on t1 (a);
+alter table t1 replica identity using index i1;
+create table t2 (a int);
+create unique index i2 on t2 (a);
+alter table t2 replica identity using index i2;
+create table t6 (a int);
+create unique index i6 on t6 (a) where a > 0;
+alter table t6 replica identity using index i6;
+create table t7 (a int not null);
+create unique index i7 on t7 ((a + 1));
+alter table t7 replica identity using index i7;
+create table t8 (a int not null, unique (a) deferrable);
+alter table t8 replica identity using index t8_a_key;
+
+create table t9 (a int primary key);
+alter table t9 replica identity using index t9_pkey;
+"), @"
+    error: index `i1` cannot be used as replica identity because it is not unique
+      ╭▸ 
+    4 │ alter table t1 replica identity using index i1;
+      ╰╴                                ━━━━━━━━━━━━━━
+    error: index `i2` cannot be used as replica identity because it has a nullable column
+      ╭▸ 
+    7 │ alter table t2 replica identity using index i2;
+      ╰╴                                ━━━━━━━━━━━━━━
+    error: index `i6` cannot be used as replica identity because it is partial
+       ╭▸ 
+    10 │ alter table t6 replica identity using index i6;
+       ╰╴                                ━━━━━━━━━━━━━━
+    error: index `i7` cannot be used as replica identity because it contains expressions
+       ╭▸ 
+    13 │ alter table t7 replica identity using index i7;
+       ╰╴                                ━━━━━━━━━━━━━━
+    error: index `t8_a_key` cannot be used as replica identity because it is not immediate
+       ╭▸ 
+    15 │ alter table t8 replica identity using index t8_a_key;
+       ╰╴                                ━━━━━━━━━━━━━━━━━━━━
+    ");
+}
+
+#[test]
+fn cluster_index_checks() {
+    assert_snapshot!(check("
+create table t (a int);
+create table u (a int);
+create index i on u (a);
+cluster t using i;
+alter table t cluster on i;
+cluster i on t;
+
+cluster t;
+
+create index h on t using hash (a);
+cluster t using h;
+alter table t cluster on h;
+
+create index b on t (a);
+cluster t using b;
+cluster t;
+alter table t set without cluster;
+cluster t;
+
+alter table u cluster on i;
+cluster u;
+drop index i;
+cluster u;
+"), @"
+    error: index `i` is not an index on table `t`
+      ╭▸ 
+    5 │ cluster t using i;
+      ╰╴                ━
+    error: index `i` is not an index on table `t`
+      ╭▸ 
+    6 │ alter table t cluster on i;
+      ╰╴                         ━
+    error: index `i` is not an index on table `t`
+      ╭▸ 
+    7 │ cluster i on t;
+      ╰╴        ━
+    error: table `t` has no previously clustered index
+      ╭▸ 
+    9 │ cluster t;
+      │         ━
+      │
+      ╰ help: specify an index with `using`
+    error: cannot cluster on index `h` because access method `hash` does not support clustering
+       ╭▸ 
+    12 │ cluster t using h;
+       ╰╴                ━
+    error: cannot cluster on index `h` because access method `hash` does not support clustering
+       ╭▸ 
+    13 │ alter table t cluster on h;
+       ╰╴                         ━
+    error: table `t` has no previously clustered index
+       ╭▸ 
+    19 │ cluster t;
+       │         ━
+       │
+       ╰ help: specify an index with `using`
+    error: table `u` has no previously clustered index
+       ╭▸ 
+    24 │ cluster u;
+       │         ━
+       │
+       ╰ help: specify an index with `using`
+    ");
+}
+
+#[test]
+fn set_statistics_on_virtual_or_included_columns() {
+    assert_snapshot!(check("
+create table t (a int, b int generated always as (a + 1) virtual);
+alter table t alter column b set statistics 10;
+
+create table u (a int, b int);
+create index i on u ((a + 1)) include (b);
+alter index i alter column 2 set statistics 10;
+alter index i alter column 1 set statistics 10;
+"), @"
+    error: cannot alter statistics on virtual generated column `b`
+      ╭▸ 
+    3 │ alter table t alter column b set statistics 10;
+      ╰╴                           ━
+    error: cannot alter statistics on included column `b` of index `i`
+      ╭▸ 
+    7 │ alter index i alter column 2 set statistics 10;
+      ╰╴                           ━
+    ");
+}
+
+#[test]
+fn alter_index_column_number_out_of_range() {
+    assert_snapshot!(check("
+create table t (a int, b int);
+create index i on t ((a + 1));
+alter index i alter column 2 set statistics 10;
+
+create index j on t ((a + 1)) include (b);
+alter index j alter column 3 set statistics 10;
+"), @"
+    error: index `i` has no column number 2
+      ╭▸ 
+    4 │ alter index i alter column 2 set statistics 10;
+      │                            ━
+      │
+      ╰ note: index `i` has 1 column
+    error: index `j` has no column number 3
+      ╭▸ 
+    7 │ alter index j alter column 3 set statistics 10;
+      │                            ━
+      │
+      ╰ note: index `j` has 2 columns
+    ");
 }

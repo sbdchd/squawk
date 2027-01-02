@@ -421,10 +421,22 @@ select trg();
       ╭▸ 
     4 │ select * from trg();
       ╰╴              ━━━━━
+    error: trigger functions cannot be called directly
+      ╭▸ 
+    4 │ select * from trg();
+      ╰╴              ━━━━━
     error: function `trg` in `from` has unsupported return type `trigger`
       ╭▸ 
     5 │ select * from rows from (trg());
       ╰╴                         ━━━━━
+    error: trigger functions cannot be called directly
+      ╭▸ 
+    5 │ select * from rows from (trg());
+      ╰╴                         ━━━━━
+    error: trigger functions cannot be called directly
+      ╭▸ 
+    8 │ select trg();
+      ╰╴       ━━━━━
     ");
 }
 
@@ -707,6 +719,10 @@ select * from cast(generate_series(1, 2) as int);
 select (a::record[])[1].a from (select array[(1, 'x')::pair] as a) s;
 select * from (select array[(1, 'x')::pair] as a) s, unnest(a::record[]) as u;
 "), @"
+    error: unquoted function bodies cannot have polymorphic parameters
+       ╭▸ 
+    10 │   return x;
+       ╰╴  ━━━━━━━━
     error: a column definition list is redundant for a function with `out` parameters
        ╭▸ 
     20 │ select * from treat(null::regclass as pg_partition_tree) as t (a int);
@@ -783,5 +799,67 @@ from xmltable(
        │                    ━
        │
        ╰ note: expected `date`, found `int4`
+    ");
+}
+
+#[test]
+fn tablesample_constant_args() {
+    assert_snapshot!(check("
+create table t (a int);
+
+select a from t tablesample bernoulli (101);
+select a from t tablesample bernoulli (-1);
+select a from t tablesample system (null);
+select a from t tablesample system (10) repeatable (null);
+
+select a from t tablesample system (100) repeatable (1);
+select a from t tablesample bernoulli (0.5);
+"), @"
+    error: sample percentage must be between 0 and 100
+      ╭▸ 
+    4 │ select a from t tablesample bernoulli (101);
+      ╰╴                                       ━━━
+    error: sample percentage must be between 0 and 100
+      ╭▸ 
+    5 │ select a from t tablesample bernoulli (-1);
+      ╰╴                                       ━━
+    error: `tablesample` argument cannot be `null`
+      ╭▸ 
+    6 │ select a from t tablesample system (null);
+      ╰╴                                    ━━━━
+    error: `repeatable` argument cannot be `null`
+      ╭▸ 
+    7 │ select a from t tablesample system (10) repeatable (null);
+      ╰╴                                                    ━━━━
+    ");
+}
+
+#[test]
+fn tablesample_arg_count() {
+    assert_snapshot!(check("
+create table t (a int);
+
+select * from t tablesample system (10, 20);
+
+select * from t tablesample bernoulli (10);
+"), @"
+    error: tablesample method `system` takes 1 argument but 2 arguments were supplied
+      ╭▸ 
+    4 │ select * from t tablesample system (10, 20);
+      ╰╴                                   ━━━━━━━━
+    ");
+}
+
+#[test]
+fn xmltable_multiple_default_namespaces() {
+    assert_snapshot!(check("
+select * from xmltable(xmlnamespaces(default 'a', default 'b'), '/x' passing '<x/>' columns a int);
+
+select * from xmltable(xmlnamespaces(default 'a', 'b' as b), '/x' passing '<x/>' columns a int);
+"), @"
+    error: only one default namespace is allowed
+      ╭▸ 
+    2 │ select * from xmltable(xmlnamespaces(default 'a', default 'b'), '/x' passing '<x/>' columns a int);
+      ╰╴                                                  ━━━━━━━━━━━
     ");
 }

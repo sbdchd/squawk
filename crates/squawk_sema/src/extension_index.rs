@@ -35,6 +35,10 @@ impl ExtensionIndex {
         self.by_schema.get(schema)
     }
 
+    pub(crate) fn iter(&self) -> impl Iterator<Item = (ExtensionId, &Extension)> + '_ {
+        self.arena.iter()
+    }
+
     pub(crate) fn named(&self, name: Name) -> impl Iterator<Item = ExtensionId> + '_ {
         self.by_name.get(name)
     }

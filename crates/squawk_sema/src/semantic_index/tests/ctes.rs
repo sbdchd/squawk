@@ -2,6 +2,71 @@ use insta::assert_snapshot;
 use squawk_syntax::SourceFile;
 
 use super::check;
+
+#[test]
+fn recursive_query_clauses() {
+    assert_snapshot!(check("
+with recursive r(n) as (
+  select 1
+  union all
+  select n + 1 from r where n < 3
+  order by 1
+)
+select * from r;
+with recursive r(n) as (
+  select 1 union all select max(n) from r
+)
+select * from r;
+with recursive r(n) as (
+  select 1 union all select (select max(n)) from r
+)
+select * from r;
+with recursive r(n) as (
+  select 1
+  union all
+  select n + 1 from r where n < 3
+  offset 1
+)
+select * from r;
+with recursive w(n) as (
+  select 1
+  union all
+  select n + 1 from w
+  limit 3
+)
+select * from w;
+with recursive r(n) as (
+  select 1 union all select n + 1 from r where n < 3
+)
+cycle n set c to 1 default 'x' using p
+select * from r;
+"), @"
+    error: recursive query `r` must not use `order by`
+      ╭▸ 
+    6 │   order by 1
+      ╰╴  ━━━━━━━━━━
+    error: recursive query `r` must not use aggregate functions in its recursive term
+       ╭▸ 
+    10 │   select 1 union all select max(n) from r
+       ╰╴                            ━━━━━━
+    error: recursive query `r` must not use aggregate functions in its recursive term
+       ╭▸ 
+    14 │   select 1 union all select (select max(n)) from r
+       ╰╴                                    ━━━━━━
+    error: recursive query `r` must not use `offset`
+       ╭▸ 
+    21 │   offset 1
+       ╰╴  ━━━━━━━━
+    error: recursive query `w` must not use `limit`
+       ╭▸ 
+    28 │   limit 3
+       ╰╴  ━━━━━━━
+    error: invalid input value `x` for type `int4`
+       ╭▸ 
+    34 │ cycle n set c to 1 default 'x' using p
+       ╰╴                           ━━━
+    ");
+}
 use crate::file::{FileId, FileIndex, InFile};
 use crate::semantic_index_builder::SemanticIndexBuilder;
 
@@ -189,7 +254,7 @@ select y from c;
 with recursive c as (
   select 1 as x union all select x + 1 from c where x < 3
 )
-cycle x set y to 1 default 0::bigint using p
+cycle x set y to 1 default bigint '0' using p
 select y + 1 from c;
 "), @"
     error: mismatched types in `cycle`
@@ -436,7 +501,19 @@ select x from a;
 with recursive a as (
   select x from a
 )
-select x from a;"), @"no diagnostics");
+select x from a;"), @"
+    error: mutual recursion between `with` queries is not supported
+      ╭▸ 
+    2 │   with recursive a as (
+      │ ┏━━━━━━━━━━━━━━━━┛
+    3 │ ┃   select 1 as x union all select x from b
+    4 │ ┃ ),
+      ╰╴┗━┛
+    error: recursive query `a` must be a `union` of a non-recursive term and a recursive term
+       ╭▸ 
+    10 │   select x from a
+       ╰╴  ━━━━━━━━━━━━━━━
+    ");
 }
 
 #[test]
@@ -804,5 +881,161 @@ select a from t group by a;
       │                   ━━━━━
       │
       ╰ note: type `d` has no hashable equality operator
+    ");
+}
+
+#[test]
+fn nested_data_modifying_cte() {
+    assert_snapshot!(check("
+create table t (a int);
+
+select * from (with d as (delete from t returning a) select * from d) s;
+select (with d as (delete from t returning a) select a from d);
+insert into t with d as (delete from t returning a) select * from d;
+
+with d as (delete from t returning a) select * from d;
+with d as (delete from t returning a) insert into t select * from d;
+explain with d as (delete from t returning a) select * from d;
+"), @"
+    error: `with` queries that modify data must be at the top level
+      ╭▸ 
+    4 │ select * from (with d as (delete from t returning a) select * from d) s;
+      │                     ━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━
+      │
+      ╰ help: move this `with` query to the outermost statement
+    error: `with` queries that modify data must be at the top level
+      ╭▸ 
+    5 │ select (with d as (delete from t returning a) select a from d);
+      │              ━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━
+      │
+      ╰ help: move this `with` query to the outermost statement
+    error: `with` queries that modify data must be at the top level
+      ╭▸ 
+    6 │ insert into t with d as (delete from t returning a) select * from d;
+      │                    ━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━
+      │
+      ╰ help: move this `with` query to the outermost statement
+    ");
+}
+
+#[test]
+fn cte_without_returning() {
+    assert_snapshot!(check("
+create table t (a int, b text);
+
+with w as (insert into t values (1)) select * from w;
+with w as (delete from t) select count(*) from w;
+with w as (insert into t values (1)) select * from t where a in (select a from w);
+
+with w as (insert into t values (1) returning a) select * from w;
+with w as (insert into t values (1)) select 1;
+"), @"
+    error: `with` query `w` does not have a `returning` clause
+      ╭▸ 
+    4 │ with w as (insert into t values (1)) select * from w;
+      │                                                    ━
+      │
+      ╰ help: add a `returning` clause to the `with` query
+    error: `with` query `w` does not have a `returning` clause
+      ╭▸ 
+    5 │ with w as (delete from t) select count(*) from w;
+      │                                                ━
+      │
+      ╰ help: add a `returning` clause to the `with` query
+    error: `with` query `w` does not have a `returning` clause
+      ╭▸ 
+    6 │ with w as (insert into t values (1)) select * from t where a in (select a from w);
+      │                                                                                ━
+      │
+      ╰ help: add a `returning` clause to the `with` query
+    ");
+}
+
+#[test]
+fn recursive_cte_form() {
+    assert_snapshot!(check("
+with recursive r(n) as (select 1 union all select n from r except select 1) select * from r;
+with recursive r(n) as (select n + 1 from r) select * from r;
+
+with recursive r(n) as (select 1 union all select n + 1 from r where n < 3) select * from r;
+with recursive r(n) as (select 1) select * from r;
+"), @"
+    error: recursive query `r` must be a `union` of a non-recursive term and a recursive term
+      ╭▸ 
+    2 │ with recursive r(n) as (select 1 union all select n from r except select 1) select * from r;
+      ╰╴                        ━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━
+    error: recursive query `r` must be a `union` of a non-recursive term and a recursive term
+      ╭▸ 
+    3 │ with recursive r(n) as (select n + 1 from r) select * from r;
+      ╰╴                        ━━━━━━━━━━━━━━━━━━━
+    ");
+}
+
+#[test]
+fn recursive_reference_position() {
+    assert_snapshot!(check("
+with recursive r(n) as (select 1 union all select (select n from r)) select * from r;
+with recursive r(n) as (select 1 union all select r.n from r, r r2) select * from r;
+with recursive r(n) as (select 1 union all select r.n from generate_series(1, 2) g left join r on true) select * from r;
+with recursive r(n) as (select n from r union all select 1) select * from r;
+
+with recursive r(n) as (select 1 union all select r.n from r left join generate_series(1, 2) g on true where r.n < 3) select * from r;
+"), @"
+    error: recursive query `r` must not be referenced within a subquery
+      ╭▸ 
+    2 │ with recursive r(n) as (select 1 union all select (select n from r)) select * from r;
+      ╰╴                                                                 ━
+    error: recursive query `r` must not be referenced more than once
+      ╭▸ 
+    3 │ with recursive r(n) as (select 1 union all select r.n from r, r r2) select * from r;
+      ╰╴                                                              ━━━━
+    error: recursive query `r` must not be referenced within an outer join
+      ╭▸ 
+    4 │ with recursive r(n) as (select 1 union all select r.n from generate_series(1, 2) g left join r on true) select * from r;
+      ╰╴                                                                                             ━
+    error: recursive query `r` must not be referenced within its non-recursive term
+      ╭▸ 
+    5 │ with recursive r(n) as (select n from r union all select 1) select * from r;
+      ╰╴                                      ━
+    ");
+}
+
+#[test]
+fn mutual_recursion() {
+    assert_snapshot!(check("
+with recursive a(x) as (select 1 union all select x from b),
+               b(x) as (select 1 union all select x from a)
+select * from a;
+
+with recursive a(x) as (select 1 union all select x from a where x < 3),
+               b(x) as (select x from a)
+select * from b;
+"), @"
+    error: mutual recursion between `with` queries is not supported
+      ╭▸ 
+    2 │ with recursive a(x) as (select 1 union all select x from b),
+      ╰╴               ━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━
+    ");
+}
+
+#[test]
+fn search_cycle_column_conflicts() {
+    assert_snapshot!(check("
+with recursive w(n) as (select 1 union all select n + 1 from w where n < 3) cycle n set m using m select * from w;
+with recursive r(n) as (select 1 union all select n + 1 from r where n < 3)
+  search depth first by n set x
+  cycle n set x using p
+select * from r;
+
+with recursive w(n) as (select 1 union all select n + 1 from w where n < 3) cycle n set m using p select * from w;
+"), @"
+    error: cycle mark column and cycle path column have the same name
+      ╭▸ 
+    2 │ with recursive w(n) as (select 1 union all select n + 1 from w where n < 3) cycle n set m using m select * from w;
+      ╰╴                                                                                                ━
+    error: search sequence column and cycle mark column have the same name
+      ╭▸ 
+    5 │   cycle n set x using p
+      ╰╴              ━
     ");
 }

@@ -3,6 +3,34 @@ use insta::assert_snapshot;
 use super::check;
 
 #[test]
+fn set_returning_in_bool_test() {
+    assert_snapshot!(check("
+select not (generate_series(1, 2) > 0);
+select (generate_series(1, 2) > 0) is true;
+select (generate_series(1, 2) > 0) is not false;
+select (generate_series(1, 2) > 0) is unknown;
+select generate_series(1, 2) is null;
+"), @"
+    error: set-returning functions are not allowed in the operand of `not`
+      ╭▸ 
+    2 │ select not (generate_series(1, 2) > 0);
+      ╰╴            ━━━━━━━━━━━━━━━━━━━━━
+    error: set-returning functions are not allowed in the operand of `is true`
+      ╭▸ 
+    3 │ select (generate_series(1, 2) > 0) is true;
+      ╰╴        ━━━━━━━━━━━━━━━━━━━━━
+    error: set-returning functions are not allowed in the operand of `is not false`
+      ╭▸ 
+    4 │ select (generate_series(1, 2) > 0) is not false;
+      ╰╴        ━━━━━━━━━━━━━━━━━━━━━
+    error: set-returning functions are not allowed in the operand of `is unknown`
+      ╭▸ 
+    5 │ select (generate_series(1, 2) > 0) is unknown;
+      ╰╴        ━━━━━━━━━━━━━━━━━━━━━
+    ");
+}
+
+#[test]
 fn set_returning_function_placement() {
     assert_snapshot!(check("
 create table t (
@@ -116,6 +144,10 @@ select a from t where (select generate_series(1, 1)) > 0;
        ╭▸ 
     32 │ create index on t ((generate_series(1, a)));
        ╰╴                    ━━━━━━━━━━━━━━━━━━━━━
+    error: set-returning functions are not allowed in window definitions
+       ╭▸ 
+    40 │ select count(*) over (partition by generate_series(1, 2)) from t;
+       ╰╴                                   ━━━━━━━━━━━━━━━━━━━━━
     ");
 }
 
@@ -183,6 +215,10 @@ select greatest(generate_series(1, 2), 0) from t;
        │                                      ━━━━━━━━━━━━━━━━━━━━━
        │
        ╰ help: move the set-returning function into a `lateral` `from` item
+    error: set-returning functions are not allowed in window definitions
+       ╭▸ 
+    17 │ select count(*) over (partition by generate_series(1, 2)) from t;
+       ╰╴                                   ━━━━━━━━━━━━━━━━━━━━━
     ");
 }
 

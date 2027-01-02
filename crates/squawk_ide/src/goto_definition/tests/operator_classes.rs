@@ -107,9 +107,9 @@ create index on t (a text_pattern_ops$0);
         3 │ create index on t (a text_pattern_ops);
           │                      ──────────────── 1. source
           │
-          ⸬  builtins.sql:43652:34
+          ⸬  builtins.sql:43684:34
           │
-    43652 │ create operator class pg_catalog.text_pattern_ops
+    43684 │ create operator class pg_catalog.text_pattern_ops
           ╰╴                                 ──────────────── 2. destination
     ");
 }
@@ -146,9 +146,9 @@ create operator class c
         4 │   using hash as
           │         ──── 1. source
           │
-          ⸬  builtins.sql:39513:22
+          ⸬  builtins.sql:39545:22
           │
-    39513 │ create access method hash
+    39545 │ create access method hash
           ╰╴                     ──── 2. destination
     ");
 }

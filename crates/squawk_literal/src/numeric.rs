@@ -101,6 +101,121 @@ impl Decimal<'_> {
 }
 
 // see: https://github.com/postgres/postgres/blob/b82d69abf64fc0c2fc6fdd491d7cecb8244680c2/src/backend/utils/adt/numeric.c#L626
+pub fn round_to_i128(text: &str) -> Option<i128> {
+    let text = text.trim_matches(is_whitespace).as_bytes();
+    let (negative, unsigned) = match text {
+        [b'-', rest @ ..] => (true, rest),
+        [b'+', rest @ ..] => (false, rest),
+        _ => (false, text),
+    };
+    let (decimal, rest) = parse_decimal(unsigned).ok()?;
+    if !is_blank(rest) {
+        return None;
+    }
+    let mut value = 0i128;
+    let mut last = 0;
+    for (exponent, digit) in decimal.digits() {
+        if exponent < 0 {
+            if exponent == -1 && digit >= 5 {
+                value = if negative {
+                    value.checked_sub(1)?
+                } else {
+                    value.checked_add(1)?
+                };
+            }
+            break;
+        }
+        value = value.checked_mul(10)?;
+        value = if negative {
+            value.checked_sub(i128::from(digit))?
+        } else {
+            value.checked_add(i128::from(digit))?
+        };
+        last = exponent;
+    }
+    if value != 0 && last > 0 {
+        value = value.checked_mul(10i128.checked_pow(u32::try_from(last).ok()?)?)?;
+    }
+    Some(value)
+}
+
+struct SignedDecimal<'a> {
+    negative: bool,
+    decimal: Decimal<'a>,
+}
+
+fn finite_decimal(text: &str) -> Option<SignedDecimal<'_>> {
+    let text = text.trim_matches(is_whitespace).as_bytes();
+    let (negative, unsigned) = match text {
+        [b'-', rest @ ..] => (true, rest),
+        [b'+', rest @ ..] => (false, rest),
+        _ => (false, text),
+    };
+    let (decimal, rest) = parse_decimal(unsigned).ok()?;
+    if !is_blank(rest) || decimal.check_format().is_err() {
+        return None;
+    }
+    Some(SignedDecimal { negative, decimal })
+}
+
+pub fn compare_finite(left: &str, right: &str) -> Option<Ordering> {
+    let left = finite_decimal(left)?;
+    let right = finite_decimal(right)?;
+    let mut left_digits = left
+        .decimal
+        .digits()
+        .filter(|(_, digit)| *digit != 0)
+        .peekable();
+    let mut right_digits = right
+        .decimal
+        .digits()
+        .filter(|(_, digit)| *digit != 0)
+        .peekable();
+    let left_negative = left.negative && left_digits.peek().is_some();
+    let right_negative = right.negative && right_digits.peek().is_some();
+    if left_negative != right_negative {
+        return Some(if left_negative {
+            Ordering::Less
+        } else {
+            Ordering::Greater
+        });
+    }
+    loop {
+        let order = match (left_digits.next(), right_digits.next()) {
+            (Some(left), Some(right)) => left.cmp(&right),
+            (Some(_), None) => Ordering::Greater,
+            (None, Some(_)) => Ordering::Less,
+            (None, None) => return Some(Ordering::Equal),
+        };
+        if order != Ordering::Equal {
+            return Some(if left_negative {
+                order.reverse()
+            } else {
+                order
+            });
+        }
+    }
+}
+
+pub fn is_one(text: &str) -> Option<bool> {
+    let SignedDecimal { negative, decimal } = finite_decimal(text)?;
+    if negative {
+        return Some(false);
+    }
+    let mut one = false;
+    for (exponent, digit) in decimal.digits() {
+        if exponent == 0 {
+            if digit != 1 {
+                return Some(false);
+            }
+            one = true;
+        } else if digit != 0 {
+            return Some(false);
+        }
+    }
+    Some(one)
+}
+
 pub fn check_numeric(
     text: &str,
     type_modifier: Option<NumericTypeModifier>,
@@ -364,8 +479,65 @@ mod tests {
 
     use super::{
         NUMERIC_MAX_DECIMAL_BITS, NUMERIC_MAX_DECIMAL_DIGITS, NumericInputError,
-        NumericTypeModifier, check_numeric,
+        NumericTypeModifier, check_numeric, round_to_i128,
     };
+
+    #[test]
+    fn compare_finite_decimals() {
+        use std::cmp::Ordering::{Equal, Greater, Less};
+
+        assert_eq!(super::compare_finite("1", "1.00"), Some(Equal));
+        assert_eq!(super::compare_finite("-0", "+0.0"), Some(Equal));
+        assert_eq!(super::compare_finite("0.1e1", "1"), Some(Equal));
+        assert_eq!(
+            super::compare_finite("1.000000000000000001", "1.000000000000000002"),
+            Some(Less)
+        );
+        assert_eq!(super::compare_finite("1.001", "1.0001"), Some(Greater));
+        assert_eq!(super::compare_finite("-1.001", "-1.0001"), Some(Less));
+        assert_eq!(super::compare_finite("0", "-0.001"), Some(Greater));
+        assert_eq!(super::compare_finite("0", "0.001"), Some(Less));
+        assert_eq!(super::compare_finite("-1", "1"), Some(Less));
+        assert_eq!(super::compare_finite("NaN", "1"), None);
+        assert_eq!(super::compare_finite("1x", "1"), None);
+    }
+
+    #[test]
+    fn exactly_one() {
+        for text in ["1", "1.0", "0.1e1", "10e-1", "+01.000", "1_0e-1"] {
+            assert_eq!(super::is_one(text), Some(true), "{text}");
+        }
+        for text in [
+            "0",
+            "-1",
+            "1.000000000000000001",
+            "0.999999999999999999",
+            "10",
+        ] {
+            assert_eq!(super::is_one(text), Some(false), "{text}");
+        }
+        for text in ["x", "1x", "NaN", "Infinity"] {
+            assert_eq!(super::is_one(text), None, "{text}");
+        }
+    }
+
+    #[test]
+    fn rounded_integers() {
+        assert_eq!(round_to_i128("1.0"), Some(1));
+        assert_eq!(round_to_i128("1.49"), Some(1));
+        assert_eq!(round_to_i128("1.5"), Some(2));
+        assert_eq!(round_to_i128("-1.5"), Some(-2));
+        assert_eq!(round_to_i128(".6"), Some(1));
+        assert_eq!(round_to_i128("1e3"), Some(1000));
+        assert_eq!(round_to_i128("1.234e2"), Some(123));
+        assert_eq!(
+            round_to_i128("9007199254740993.0"),
+            Some(9_007_199_254_740_993)
+        );
+        assert_eq!(round_to_i128("1e-100"), Some(0));
+        assert_eq!(round_to_i128("1e100"), None);
+        assert_eq!(round_to_i128("nan"), None);
+    }
 
     #[test]
     fn check_numerics() {

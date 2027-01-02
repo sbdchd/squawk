@@ -1,7 +1,7 @@
 select * from foo;
 select * from public.foo as f, bar b;
 select * from foo as f (id, display_name);
-select * from foo f (id int, display_name text collate "C");
+select * from foo() f (id int, display_name text collate "C");
 select * from foo
   /* before alias */ as /* before alias name */ f /* before open paren */ (
     /* after open paren */ id /* before comma */,
@@ -38,7 +38,7 @@ select *
 
 select * from lateral a_very_long_function_name(a_very_long_first_argument_name, a_very_long_second_argument_name, a_very_long_third_argument_name) with ordinality as a_very_long_function_alias(a_very_long_value_column_alias, a_very_long_ordinality_column_alias);
 select * from a_very_long_schema_name.a_very_long_relation_name as a_very_long_relation_alias (a_very_long_first_column_alias, a_very_long_second_column_alias, a_very_long_third_column_alias);
-select * from a_very_long_relation_name a_very_long_relation_alias (a_very_long_first_column_name a_very_long_type_schema.a_very_long_first_type_name, a_very_long_second_column_name a_very_long_type_schema.a_very_long_second_type_name collate a_very_long_collation_name);
+select * from a_very_long_function_name() a_very_long_relation_alias (a_very_long_first_column_name a_very_long_type_schema.a_very_long_first_type_name, a_very_long_second_column_name a_very_long_type_schema.a_very_long_second_type_name collate a_very_long_collation_name);
 select * from a_very_long_relation_name tablesample bernoulli(a_very_long_sampling_percentage_expression) repeatable (a_very_long_repeatable_seed_expression);
 select * from a_very_long_schema_name.a_very_long_first_relation_name * as a_very_long_first_alias, a_very_long_schema_name.a_very_long_second_relation_name as a_very_long_second_alias;
 

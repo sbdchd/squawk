@@ -859,19 +859,22 @@ create function vector_typmod_in(cstring[]) returns integer
 create type halfvec (
   input = halfvec_in,
   output = halfvec_out,
-  typmod_in = halfvec_typmod_in
+  typmod_in = halfvec_typmod_in,
+  storage = external
 );
 
 create type sparsevec (
   input = sparsevec_in,
   output = sparsevec_out,
-  typmod_in = sparsevec_typmod_in
+  typmod_in = sparsevec_typmod_in,
+  storage = external
 );
 
 create type vector (
   input = vector_in,
   output = vector_out,
-  typmod_in = vector_typmod_in
+  typmod_in = vector_typmod_in,
+  storage = external
 );
 
 -- multiply

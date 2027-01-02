@@ -3,6 +3,60 @@ use insta::assert_snapshot;
 use super::check;
 
 #[test]
+fn more_statements_outside_transaction_blocks() {
+    assert_snapshot!(check("
+create table t (a int);
+create table p (a int) partition by list (a);
+create table p1
+  partition of p
+  for values in (1);
+begin;
+cluster;
+reindex table concurrently t;
+reindex system;
+reindex table p;
+alter table p detach partition p1 concurrently;
+cluster p;
+create subscription s connection 'dbname=x' publication pub;
+reindex table t;
+create subscription s2
+  connection 'dbname=x'
+  publication pub
+  with (connect = false);
+commit;
+"), @"
+    error: cannot run `cluster` inside a transaction block
+      ╭▸ 
+    8 │ cluster;
+      ╰╴━━━━━━━━
+    error: cannot run `reindex concurrently` inside a transaction block
+      ╭▸ 
+    9 │ reindex table concurrently t;
+      ╰╴━━━━━━━━━━━━━━━━━━━━━━━━━━━━━
+    error: cannot run `reindex database, schema, or system` inside a transaction block
+       ╭▸ 
+    10 │ reindex system;
+       ╰╴━━━━━━━━━━━━━━━
+    error: cannot run `reindex on a partitioned table` inside a transaction block
+       ╭▸ 
+    11 │ reindex table p;
+       ╰╴━━━━━━━━━━━━━━━━
+    error: cannot run `detach partition concurrently` inside a transaction block
+       ╭▸ 
+    12 │ alter table p detach partition p1 concurrently;
+       ╰╴━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━
+    error: cannot run `cluster on a partitioned table` inside a transaction block
+       ╭▸ 
+    13 │ cluster p;
+       ╰╴━━━━━━━━━━
+    error: cannot run `create subscription with create_slot = true` inside a transaction block
+       ╭▸ 
+    14 │ create subscription s connection 'dbname=x' publication pub;
+       ╰╴━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━
+    ");
+}
+
+#[test]
 fn unresolved_savepoint() {
     assert_snapshot!(check("
 begin;
@@ -165,11 +219,11 @@ create table t (a int);
 rollback;
 select a from t;
 "), @"
-    error: cannot use `begin` in an SQL function
+    error: cannot use `begin` in a function
       ╭▸ 
     5 │ begin;
       ╰╴━━━━━━
-    error: cannot use `commit` in an SQL function
+    error: cannot use `commit` in a function
       ╭▸ 
     6 │ commit;
       ╰╴━━━━━━━

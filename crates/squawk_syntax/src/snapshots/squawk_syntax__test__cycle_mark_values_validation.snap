@@ -1,0 +1,942 @@
+---
+source: crates/squawk_syntax/src/test.rs
+input_file: crates/squawk_syntax/test_data/validation/cycle_mark_values.sql
+---
+SOURCE_FILE@0..1042
+  COMMENT@0..5 "-- ok"
+  WHITESPACE@5..6 "\n"
+  SELECT@6..137
+    WITH_CLAUSE@6..120
+      WITH_KW@6..10 "with"
+      WHITESPACE@10..11 " "
+      RECURSIVE_KW@11..20 "recursive"
+      WHITESPACE@20..21 " "
+      WITH_TABLE@21..120
+        CTE_NAME@21..22
+          IDENT@21..22 "r"
+        COLUMN_LIST@22..25
+          L_PAREN@22..23 "("
+          COLUMN_NAME@23..24
+            IDENT@23..24 "n"
+          R_PAREN@24..25 ")"
+        WHITESPACE@25..26 " "
+        AS_KW@26..28 "as"
+        WHITESPACE@28..29 " "
+        L_PAREN@29..30 "("
+        COMPOUND_SELECT@30..80
+          SELECT@30..38
+            SELECT_CLAUSE@30..38
+              SELECT_KW@30..36 "select"
+              WHITESPACE@36..37 " "
+              TARGET_LIST@37..38
+                TARGET@37..38
+                  LITERAL@37..38
+                    INT_NUMBER@37..38 "1"
+          WHITESPACE@38..39 " "
+          UNION@39..48
+            UNION_KW@39..44 "union"
+            WHITESPACE@44..45 " "
+            ALL@45..48
+              ALL_KW@45..48 "all"
+          WHITESPACE@48..49 " "
+          SELECT@49..80
+            SELECT_CLAUSE@49..61
+              SELECT_KW@49..55 "select"
+              WHITESPACE@55..56 " "
+              TARGET_LIST@56..61
+                TARGET@56..61
+                  BIN_EXPR@56..61
+                    NAME_REF@56..57
+                      IDENT@56..57 "n"
+                    WHITESPACE@57..58 " "
+                    PLUS@58..59 "+"
+                    WHITESPACE@59..60 " "
+                    LITERAL@60..61
+                      INT_NUMBER@60..61 "1"
+            WHITESPACE@61..62 " "
+            FROM_CLAUSE@62..68
+              FROM_KW@62..66 "from"
+              WHITESPACE@66..67 " "
+              RELATION_FROM_ITEM@67..68
+                RELATION_NAME_REF@67..68
+                  PATH_REF@67..68
+                    PATH_SEGMENT_REF@67..68
+                      IDENT@67..68 "r"
+            WHITESPACE@68..69 " "
+            WHERE_CLAUSE@69..80
+              WHERE_KW@69..74 "where"
+              WHITESPACE@74..75 " "
+              BIN_EXPR@75..80
+                NAME_REF@75..76
+                  IDENT@75..76 "n"
+                WHITESPACE@76..77 " "
+                L_ANGLE@77..78 "<"
+                WHITESPACE@78..79 " "
+                LITERAL@79..80
+                  INT_NUMBER@79..80 "3"
+        R_PAREN@80..81 ")"
+        WHITESPACE@81..84 "\n  "
+        CYCLE_CLAUSE@84..120
+          CYCLE_KW@84..89 "cycle"
+          WHITESPACE@89..90 " "
+          CYCLE_COLUMNS@90..91
+            COLUMN_NAME_REF@90..91
+              IDENT@90..91 "n"
+          WHITESPACE@91..92 " "
+          CYCLE_SET_COLUMN@92..112
+            SET_KW@92..95 "set"
+            WHITESPACE@95..96 " "
+            COLUMN_NAME_REF@96..97
+              IDENT@96..97 "m"
+            WHITESPACE@97..98 " "
+            CYCLE_COLUMN_TO@98..112
+              TO_KW@98..100 "to"
+              WHITESPACE@100..101 " "
+              LITERAL@101..102
+                INT_NUMBER@101..102 "1"
+              WHITESPACE@102..103 " "
+              CYCLE_DEFAULT@103..112
+                DEFAULT_KW@103..110 "default"
+                WHITESPACE@110..111 " "
+                LITERAL@111..112
+                  INT_NUMBER@111..112 "0"
+          WHITESPACE@112..113 " "
+          CYCLE_PATH@113..120
+            USING_KW@113..118 "using"
+            WHITESPACE@118..119 " "
+            COLUMN_NAME_REF@119..120
+              IDENT@119..120 "p"
+    WHITESPACE@120..121 " "
+    SELECT_CLAUSE@121..129
+      SELECT_KW@121..127 "select"
+      WHITESPACE@127..128 " "
+      TARGET_LIST@128..129
+        TARGET@128..129
+          STAR@128..129 "*"
+    WHITESPACE@129..130 " "
+    FROM_CLAUSE@130..136
+      FROM_KW@130..134 "from"
+      WHITESPACE@134..135 " "
+      RELATION_FROM_ITEM@135..136
+        RELATION_NAME_REF@135..136
+          PATH_REF@135..136
+            PATH_SEGMENT_REF@135..136
+              IDENT@135..136 "r"
+    SEMICOLON@136..137 ";"
+  WHITESPACE@137..138 "\n"
+  SELECT@138..290
+    WITH_CLAUSE@138..273
+      WITH_KW@138..142 "with"
+      WHITESPACE@142..143 " "
+      RECURSIVE_KW@143..152 "recursive"
+      WHITESPACE@152..153 " "
+      WITH_TABLE@153..273
+        CTE_NAME@153..154
+          IDENT@153..154 "r"
+        COLUMN_LIST@154..157
+          L_PAREN@154..155 "("
+          COLUMN_NAME@155..156
+            IDENT@155..156 "n"
+          R_PAREN@156..157 ")"
+        WHITESPACE@157..158 " "
+        AS_KW@158..160 "as"
+        WHITESPACE@160..161 " "
+        L_PAREN@161..162 "("
+        COMPOUND_SELECT@162..212
+          SELECT@162..170
+            SELECT_CLAUSE@162..170
+              SELECT_KW@162..168 "select"
+              WHITESPACE@168..169 " "
+              TARGET_LIST@169..170
+                TARGET@169..170
+                  LITERAL@169..170
+                    INT_NUMBER@169..170 "1"
+          WHITESPACE@170..171 " "
+          UNION@171..180
+            UNION_KW@171..176 "union"
+            WHITESPACE@176..177 " "
+            ALL@177..180
+              ALL_KW@177..180 "all"
+          WHITESPACE@180..181 " "
+          SELECT@181..212
+            SELECT_CLAUSE@181..193
+              SELECT_KW@181..187 "select"
+              WHITESPACE@187..188 " "
+              TARGET_LIST@188..193
+                TARGET@188..193
+                  BIN_EXPR@188..193
+                    NAME_REF@188..189
+                      IDENT@188..189 "n"
+                    WHITESPACE@189..190 " "
+                    PLUS@190..191 "+"
+                    WHITESPACE@191..192 " "
+                    LITERAL@192..193
+                      INT_NUMBER@192..193 "1"
+            WHITESPACE@193..194 " "
+            FROM_CLAUSE@194..200
+              FROM_KW@194..198 "from"
+              WHITESPACE@198..199 " "
+              RELATION_FROM_ITEM@199..200
+                RELATION_NAME_REF@199..200
+                  PATH_REF@199..200
+                    PATH_SEGMENT_REF@199..200
+                      IDENT@199..200 "r"
+            WHITESPACE@200..201 " "
+            WHERE_CLAUSE@201..212
+              WHERE_KW@201..206 "where"
+              WHITESPACE@206..207 " "
+              BIN_EXPR@207..212
+                NAME_REF@207..208
+                  IDENT@207..208 "n"
+                WHITESPACE@208..209 " "
+                L_ANGLE@209..210 "<"
+                WHITESPACE@210..211 " "
+                LITERAL@211..212
+                  INT_NUMBER@211..212 "3"
+        R_PAREN@212..213 ")"
+        WHITESPACE@213..216 "\n  "
+        CYCLE_CLAUSE@216..273
+          CYCLE_KW@216..221 "cycle"
+          WHITESPACE@221..222 " "
+          CYCLE_COLUMNS@222..223
+            COLUMN_NAME_REF@222..223
+              IDENT@222..223 "n"
+          WHITESPACE@223..224 " "
+          CYCLE_SET_COLUMN@224..265
+            SET_KW@224..227 "set"
+            WHITESPACE@227..228 " "
+            COLUMN_NAME_REF@228..229
+              IDENT@228..229 "m"
+            WHITESPACE@229..230 " "
+            CYCLE_COLUMN_TO@230..265
+              TO_KW@230..232 "to"
+              WHITESPACE@232..233 " "
+              CAST_EXPR@233..240
+                PATH_TYPE@233..236
+                  PATH_REF@233..236
+                    PATH_SEGMENT_REF@233..236
+                      INT_KW@233..236 "int"
+                WHITESPACE@236..237 " "
+                LITERAL@237..240
+                  STRING@237..240 "'1'"
+              WHITESPACE@240..241 " "
+              CYCLE_DEFAULT@241..265
+                DEFAULT_KW@241..248 "default"
+                WHITESPACE@248..249 " "
+                CAST_EXPR@249..265
+                  INTERVAL_TYPE@249..257
+                    INTERVAL_KW@249..257 "interval"
+                  WHITESPACE@257..258 " "
+                  LITERAL@258..261
+                    STRING@258..261 "'1'"
+                  WHITESPACE@261..262 " "
+                  INTERVAL_DAY@262..265
+                    DAY_KW@262..265 "day"
+          WHITESPACE@265..266 " "
+          CYCLE_PATH@266..273
+            USING_KW@266..271 "using"
+            WHITESPACE@271..272 " "
+            COLUMN_NAME_REF@272..273
+              IDENT@272..273 "p"
+    WHITESPACE@273..274 " "
+    SELECT_CLAUSE@274..282
+      SELECT_KW@274..280 "select"
+      WHITESPACE@280..281 " "
+      TARGET_LIST@281..282
+        TARGET@281..282
+          STAR@281..282 "*"
+    WHITESPACE@282..283 " "
+    FROM_CLAUSE@283..289
+      FROM_KW@283..287 "from"
+      WHITESPACE@287..288 " "
+      RELATION_FROM_ITEM@288..289
+        RELATION_NAME_REF@288..289
+          PATH_REF@288..289
+            PATH_SEGMENT_REF@288..289
+              IDENT@288..289 "r"
+    SEMICOLON@289..290 ";"
+  WHITESPACE@290..291 "\n"
+  SELECT@291..428
+    WITH_CLAUSE@291..411
+      WITH_KW@291..295 "with"
+      WHITESPACE@295..296 " "
+      RECURSIVE_KW@296..305 "recursive"
+      WHITESPACE@305..306 " "
+      WITH_TABLE@306..411
+        CTE_NAME@306..307
+          IDENT@306..307 "r"
+        COLUMN_LIST@307..310
+          L_PAREN@307..308 "("
+          COLUMN_NAME@308..309
+            IDENT@308..309 "n"
+          R_PAREN@309..310 ")"
+        WHITESPACE@310..311 " "
+        AS_KW@311..313 "as"
+        WHITESPACE@313..314 " "
+        L_PAREN@314..315 "("
+        COMPOUND_SELECT@315..365
+          SELECT@315..323
+            SELECT_CLAUSE@315..323
+              SELECT_KW@315..321 "select"
+              WHITESPACE@321..322 " "
+              TARGET_LIST@322..323
+                TARGET@322..323
+                  LITERAL@322..323
+                    INT_NUMBER@322..323 "1"
+          WHITESPACE@323..324 " "
+          UNION@324..333
+            UNION_KW@324..329 "union"
+            WHITESPACE@329..330 " "
+            ALL@330..333
+              ALL_KW@330..333 "all"
+          WHITESPACE@333..334 " "
+          SELECT@334..365
+            SELECT_CLAUSE@334..346
+              SELECT_KW@334..340 "select"
+              WHITESPACE@340..341 " "
+              TARGET_LIST@341..346
+                TARGET@341..346
+                  BIN_EXPR@341..346
+                    NAME_REF@341..342
+                      IDENT@341..342 "n"
+                    WHITESPACE@342..343 " "
+                    PLUS@343..344 "+"
+                    WHITESPACE@344..345 " "
+                    LITERAL@345..346
+                      INT_NUMBER@345..346 "1"
+            WHITESPACE@346..347 " "
+            FROM_CLAUSE@347..353
+              FROM_KW@347..351 "from"
+              WHITESPACE@351..352 " "
+              RELATION_FROM_ITEM@352..353
+                RELATION_NAME_REF@352..353
+                  PATH_REF@352..353
+                    PATH_SEGMENT_REF@352..353
+                      IDENT@352..353 "r"
+            WHITESPACE@353..354 " "
+            WHERE_CLAUSE@354..365
+              WHERE_KW@354..359 "where"
+              WHITESPACE@359..360 " "
+              BIN_EXPR@360..365
+                NAME_REF@360..361
+                  IDENT@360..361 "n"
+                WHITESPACE@361..362 " "
+                L_ANGLE@362..363 "<"
+                WHITESPACE@363..364 " "
+                LITERAL@364..365
+                  INT_NUMBER@364..365 "3"
+        R_PAREN@365..366 ")"
+        WHITESPACE@366..369 "\n  "
+        CYCLE_CLAUSE@369..411
+          CYCLE_KW@369..374 "cycle"
+          WHITESPACE@374..375 " "
+          CYCLE_COLUMNS@375..376
+            COLUMN_NAME_REF@375..376
+              IDENT@375..376 "n"
+          WHITESPACE@376..377 " "
+          CYCLE_SET_COLUMN@377..403
+            SET_KW@377..380 "set"
+            WHITESPACE@380..381 " "
+            COLUMN_NAME_REF@381..382
+              IDENT@381..382 "m"
+            WHITESPACE@382..383 " "
+            CYCLE_COLUMN_TO@383..403
+              TO_KW@383..385 "to"
+              WHITESPACE@385..386 " "
+              LITERAL@386..390
+                TRUE_KW@386..390 "true"
+              WHITESPACE@390..391 " "
+              CYCLE_DEFAULT@391..403
+                DEFAULT_KW@391..398 "default"
+                WHITESPACE@398..399 " "
+                LITERAL@399..403
+                  NULL_KW@399..403 "null"
+          WHITESPACE@403..404 " "
+          CYCLE_PATH@404..411
+            USING_KW@404..409 "using"
+            WHITESPACE@409..410 " "
+            COLUMN_NAME_REF@410..411
+              IDENT@410..411 "p"
+    WHITESPACE@411..412 " "
+    SELECT_CLAUSE@412..420
+      SELECT_KW@412..418 "select"
+      WHITESPACE@418..419 " "
+      TARGET_LIST@419..420
+        TARGET@419..420
+          STAR@419..420 "*"
+    WHITESPACE@420..421 " "
+    FROM_CLAUSE@421..427
+      FROM_KW@421..425 "from"
+      WHITESPACE@425..426 " "
+      RELATION_FROM_ITEM@426..427
+        RELATION_NAME_REF@426..427
+          PATH_REF@426..427
+            PATH_SEGMENT_REF@426..427
+              IDENT@426..427 "r"
+    SEMICOLON@427..428 ";"
+  WHITESPACE@428..430 "\n\n"
+  COMMENT@430..436 "-- err"
+  WHITESPACE@436..437 "\n"
+  SELECT@437..575
+    WITH_CLAUSE@437..558
+      WITH_KW@437..441 "with"
+      WHITESPACE@441..442 " "
+      RECURSIVE_KW@442..451 "recursive"
+      WHITESPACE@451..452 " "
+      WITH_TABLE@452..558
+        CTE_NAME@452..453
+          IDENT@452..453 "r"
+        COLUMN_LIST@453..456
+          L_PAREN@453..454 "("
+          COLUMN_NAME@454..455
+            IDENT@454..455 "n"
+          R_PAREN@455..456 ")"
+        WHITESPACE@456..457 " "
+        AS_KW@457..459 "as"
+        WHITESPACE@459..460 " "
+        L_PAREN@460..461 "("
+        COMPOUND_SELECT@461..511
+          SELECT@461..469
+            SELECT_CLAUSE@461..469
+              SELECT_KW@461..467 "select"
+              WHITESPACE@467..468 " "
+              TARGET_LIST@468..469
+                TARGET@468..469
+                  LITERAL@468..469
+                    INT_NUMBER@468..469 "1"
+          WHITESPACE@469..470 " "
+          UNION@470..479
+            UNION_KW@470..475 "union"
+            WHITESPACE@475..476 " "
+            ALL@476..479
+              ALL_KW@476..479 "all"
+          WHITESPACE@479..480 " "
+          SELECT@480..511
+            SELECT_CLAUSE@480..492
+              SELECT_KW@480..486 "select"
+              WHITESPACE@486..487 " "
+              TARGET_LIST@487..492
+                TARGET@487..492
+                  BIN_EXPR@487..492
+                    NAME_REF@487..488
+                      IDENT@487..488 "n"
+                    WHITESPACE@488..489 " "
+                    PLUS@489..490 "+"
+                    WHITESPACE@490..491 " "
+                    LITERAL@491..492
+                      INT_NUMBER@491..492 "1"
+            WHITESPACE@492..493 " "
+            FROM_CLAUSE@493..499
+              FROM_KW@493..497 "from"
+              WHITESPACE@497..498 " "
+              RELATION_FROM_ITEM@498..499
+                RELATION_NAME_REF@498..499
+                  PATH_REF@498..499
+                    PATH_SEGMENT_REF@498..499
+                      IDENT@498..499 "r"
+            WHITESPACE@499..500 " "
+            WHERE_CLAUSE@500..511
+              WHERE_KW@500..505 "where"
+              WHITESPACE@505..506 " "
+              BIN_EXPR@506..511
+                NAME_REF@506..507
+                  IDENT@506..507 "n"
+                WHITESPACE@507..508 " "
+                L_ANGLE@508..509 "<"
+                WHITESPACE@509..510 " "
+                LITERAL@510..511
+                  INT_NUMBER@510..511 "3"
+        R_PAREN@511..512 ")"
+        WHITESPACE@512..515 "\n  "
+        CYCLE_CLAUSE@515..558
+          CYCLE_KW@515..520 "cycle"
+          WHITESPACE@520..521 " "
+          CYCLE_COLUMNS@521..522
+            COLUMN_NAME_REF@521..522
+              IDENT@521..522 "n"
+          WHITESPACE@522..523 " "
+          CYCLE_SET_COLUMN@523..550
+            SET_KW@523..526 "set"
+            WHITESPACE@526..527 " "
+            COLUMN_NAME_REF@527..528
+              IDENT@527..528 "m"
+            WHITESPACE@528..529 " "
+            CYCLE_COLUMN_TO@529..550
+              TO_KW@529..531 "to"
+              WHITESPACE@531..532 " "
+              LITERAL@532..533
+                INT_NUMBER@532..533 "1"
+              WHITESPACE@533..534 " "
+              CYCLE_DEFAULT@534..550
+                DEFAULT_KW@534..541 "default"
+                WHITESPACE@541..542 " "
+                CALL_EXPR@542..550
+                  NAME_REF@542..547
+                    IDENT@542..547 "count"
+                  ARG_LIST@547..550
+                    L_PAREN@547..548 "("
+                    STAR@548..549 "*"
+                    R_PAREN@549..550 ")"
+          WHITESPACE@550..551 " "
+          CYCLE_PATH@551..558
+            USING_KW@551..556 "using"
+            WHITESPACE@556..557 " "
+            COLUMN_NAME_REF@557..558
+              IDENT@557..558 "p"
+    WHITESPACE@558..559 " "
+    SELECT_CLAUSE@559..567
+      SELECT_KW@559..565 "select"
+      WHITESPACE@565..566 " "
+      TARGET_LIST@566..567
+        TARGET@566..567
+          STAR@566..567 "*"
+    WHITESPACE@567..568 " "
+    FROM_CLAUSE@568..574
+      FROM_KW@568..572 "from"
+      WHITESPACE@572..573 " "
+      RELATION_FROM_ITEM@573..574
+        RELATION_NAME_REF@573..574
+          PATH_REF@573..574
+            PATH_SEGMENT_REF@573..574
+              IDENT@573..574 "r"
+    SEMICOLON@574..575 ";"
+  WHITESPACE@575..576 "\n"
+  SELECT@576..736
+    WITH_CLAUSE@576..719
+      WITH_KW@576..580 "with"
+      WHITESPACE@580..581 " "
+      RECURSIVE_KW@581..590 "recursive"
+      WHITESPACE@590..591 " "
+      WITH_TABLE@591..719
+        CTE_NAME@591..592
+          IDENT@591..592 "r"
+        COLUMN_LIST@592..595
+          L_PAREN@592..593 "("
+          COLUMN_NAME@593..594
+            IDENT@593..594 "n"
+          R_PAREN@594..595 ")"
+        WHITESPACE@595..596 " "
+        AS_KW@596..598 "as"
+        WHITESPACE@598..599 " "
+        L_PAREN@599..600 "("
+        COMPOUND_SELECT@600..650
+          SELECT@600..608
+            SELECT_CLAUSE@600..608
+              SELECT_KW@600..606 "select"
+              WHITESPACE@606..607 " "
+              TARGET_LIST@607..608
+                TARGET@607..608
+                  LITERAL@607..608
+                    INT_NUMBER@607..608 "1"
+          WHITESPACE@608..609 " "
+          UNION@609..618
+            UNION_KW@609..614 "union"
+            WHITESPACE@614..615 " "
+            ALL@615..618
+              ALL_KW@615..618 "all"
+          WHITESPACE@618..619 " "
+          SELECT@619..650
+            SELECT_CLAUSE@619..631
+              SELECT_KW@619..625 "select"
+              WHITESPACE@625..626 " "
+              TARGET_LIST@626..631
+                TARGET@626..631
+                  BIN_EXPR@626..631
+                    NAME_REF@626..627
+                      IDENT@626..627 "n"
+                    WHITESPACE@627..628 " "
+                    PLUS@628..629 "+"
+                    WHITESPACE@629..630 " "
+                    LITERAL@630..631
+                      INT_NUMBER@630..631 "1"
+            WHITESPACE@631..632 " "
+            FROM_CLAUSE@632..638
+              FROM_KW@632..636 "from"
+              WHITESPACE@636..637 " "
+              RELATION_FROM_ITEM@637..638
+                RELATION_NAME_REF@637..638
+                  PATH_REF@637..638
+                    PATH_SEGMENT_REF@637..638
+                      IDENT@637..638 "r"
+            WHITESPACE@638..639 " "
+            WHERE_CLAUSE@639..650
+              WHERE_KW@639..644 "where"
+              WHITESPACE@644..645 " "
+              BIN_EXPR@645..650
+                NAME_REF@645..646
+                  IDENT@645..646 "n"
+                WHITESPACE@646..647 " "
+                L_ANGLE@647..648 "<"
+                WHITESPACE@648..649 " "
+                LITERAL@649..650
+                  INT_NUMBER@649..650 "3"
+        R_PAREN@650..651 ")"
+        WHITESPACE@651..654 "\n  "
+        CYCLE_CLAUSE@654..719
+          CYCLE_KW@654..659 "cycle"
+          WHITESPACE@659..660 " "
+          CYCLE_COLUMNS@660..661
+            COLUMN_NAME_REF@660..661
+              IDENT@660..661 "n"
+          WHITESPACE@661..662 " "
+          CYCLE_SET_COLUMN@662..711
+            SET_KW@662..665 "set"
+            WHITESPACE@665..666 " "
+            COLUMN_NAME_REF@666..667
+              IDENT@666..667 "m"
+            WHITESPACE@667..668 " "
+            CYCLE_COLUMN_TO@668..711
+              TO_KW@668..670 "to"
+              WHITESPACE@670..671 " "
+              PAREN_EXPR@671..681
+                L_PAREN@671..672 "("
+                SELECT@672..680
+                  SELECT_CLAUSE@672..680
+                    SELECT_KW@672..678 "select"
+                    WHITESPACE@678..679 " "
+                    TARGET_LIST@679..680
+                      TARGET@679..680
+                        LITERAL@679..680
+                          INT_NUMBER@679..680 "1"
+                R_PAREN@680..681 ")"
+              WHITESPACE@681..682 " "
+              CYCLE_DEFAULT@682..711
+                DEFAULT_KW@682..689 "default"
+                WHITESPACE@689..690 " "
+                CALL_EXPR@690..711
+                  NAME_REF@690..705
+                    IDENT@690..705 "generate_series"
+                  ARG_LIST@705..711
+                    L_PAREN@705..706 "("
+                    ARG@706..707
+                      LITERAL@706..707
+                        INT_NUMBER@706..707 "1"
+                    COMMA@707..708 ","
+                    WHITESPACE@708..709 " "
+                    ARG@709..710
+                      LITERAL@709..710
+                        INT_NUMBER@709..710 "2"
+                    R_PAREN@710..711 ")"
+          WHITESPACE@711..712 " "
+          CYCLE_PATH@712..719
+            USING_KW@712..717 "using"
+            WHITESPACE@717..718 " "
+            COLUMN_NAME_REF@718..719
+              IDENT@718..719 "p"
+    WHITESPACE@719..720 " "
+    SELECT_CLAUSE@720..728
+      SELECT_KW@720..726 "select"
+      WHITESPACE@726..727 " "
+      TARGET_LIST@727..728
+        TARGET@727..728
+          STAR@727..728 "*"
+    WHITESPACE@728..729 " "
+    FROM_CLAUSE@729..735
+      FROM_KW@729..733 "from"
+      WHITESPACE@733..734 " "
+      RELATION_FROM_ITEM@734..735
+        RELATION_NAME_REF@734..735
+          PATH_REF@734..735
+            PATH_SEGMENT_REF@734..735
+              IDENT@734..735 "r"
+    SEMICOLON@735..736 ";"
+  WHITESPACE@736..737 "\n"
+  SELECT@737..888
+    WITH_CLAUSE@737..871
+      WITH_KW@737..741 "with"
+      WHITESPACE@741..742 " "
+      RECURSIVE_KW@742..751 "recursive"
+      WHITESPACE@751..752 " "
+      WITH_TABLE@752..871
+        CTE_NAME@752..753
+          IDENT@752..753 "r"
+        COLUMN_LIST@753..756
+          L_PAREN@753..754 "("
+          COLUMN_NAME@754..755
+            IDENT@754..755 "n"
+          R_PAREN@755..756 ")"
+        WHITESPACE@756..757 " "
+        AS_KW@757..759 "as"
+        WHITESPACE@759..760 " "
+        L_PAREN@760..761 "("
+        COMPOUND_SELECT@761..811
+          SELECT@761..769
+            SELECT_CLAUSE@761..769
+              SELECT_KW@761..767 "select"
+              WHITESPACE@767..768 " "
+              TARGET_LIST@768..769
+                TARGET@768..769
+                  LITERAL@768..769
+                    INT_NUMBER@768..769 "1"
+          WHITESPACE@769..770 " "
+          UNION@770..779
+            UNION_KW@770..775 "union"
+            WHITESPACE@775..776 " "
+            ALL@776..779
+              ALL_KW@776..779 "all"
+          WHITESPACE@779..780 " "
+          SELECT@780..811
+            SELECT_CLAUSE@780..792
+              SELECT_KW@780..786 "select"
+              WHITESPACE@786..787 " "
+              TARGET_LIST@787..792
+                TARGET@787..792
+                  BIN_EXPR@787..792
+                    NAME_REF@787..788
+                      IDENT@787..788 "n"
+                    WHITESPACE@788..789 " "
+                    PLUS@789..790 "+"
+                    WHITESPACE@790..791 " "
+                    LITERAL@791..792
+                      INT_NUMBER@791..792 "1"
+            WHITESPACE@792..793 " "
+            FROM_CLAUSE@793..799
+              FROM_KW@793..797 "from"
+              WHITESPACE@797..798 " "
+              RELATION_FROM_ITEM@798..799
+                RELATION_NAME_REF@798..799
+                  PATH_REF@798..799
+                    PATH_SEGMENT_REF@798..799
+                      IDENT@798..799 "r"
+            WHITESPACE@799..800 " "
+            WHERE_CLAUSE@800..811
+              WHERE_KW@800..805 "where"
+              WHITESPACE@805..806 " "
+              BIN_EXPR@806..811
+                NAME_REF@806..807
+                  IDENT@806..807 "n"
+                WHITESPACE@807..808 " "
+                L_ANGLE@808..809 "<"
+                WHITESPACE@809..810 " "
+                LITERAL@810..811
+                  INT_NUMBER@810..811 "3"
+        R_PAREN@811..812 ")"
+        WHITESPACE@812..815 "\n  "
+        CYCLE_CLAUSE@815..871
+          CYCLE_KW@815..820 "cycle"
+          WHITESPACE@820..821 " "
+          CYCLE_COLUMNS@821..822
+            COLUMN_NAME_REF@821..822
+              IDENT@821..822 "n"
+          WHITESPACE@822..823 " "
+          CYCLE_SET_COLUMN@823..863
+            SET_KW@823..826 "set"
+            WHITESPACE@826..827 " "
+            COLUMN_NAME_REF@827..828
+              IDENT@827..828 "m"
+            WHITESPACE@828..829 " "
+            CYCLE_COLUMN_TO@829..863
+              TO_KW@829..831 "to"
+              WHITESPACE@831..832 " "
+              CALL_EXPR@832..852
+                NAME_REF@832..842
+                  IDENT@832..842 "row_number"
+                ARG_LIST@842..844
+                  L_PAREN@842..843 "("
+                  R_PAREN@843..844 ")"
+                WHITESPACE@844..845 " "
+                OVER_CLAUSE@845..852
+                  OVER_KW@845..849 "over"
+                  WHITESPACE@849..850 " "
+                  OVER_WINDOW_SPEC@850..852
+                    L_PAREN@850..851 "("
+                    R_PAREN@851..852 ")"
+              WHITESPACE@852..853 " "
+              CYCLE_DEFAULT@853..863
+                DEFAULT_KW@853..860 "default"
+                WHITESPACE@860..861 " "
+                PREFIX_EXPR@861..863
+                  MINUS@861..862 "-"
+                  LITERAL@862..863
+                    INT_NUMBER@862..863 "1"
+          WHITESPACE@863..864 " "
+          CYCLE_PATH@864..871
+            USING_KW@864..869 "using"
+            WHITESPACE@869..870 " "
+            COLUMN_NAME_REF@870..871
+              IDENT@870..871 "p"
+    WHITESPACE@871..872 " "
+    SELECT_CLAUSE@872..880
+      SELECT_KW@872..878 "select"
+      WHITESPACE@878..879 " "
+      TARGET_LIST@879..880
+        TARGET@879..880
+          STAR@879..880 "*"
+    WHITESPACE@880..881 " "
+    FROM_CLAUSE@881..887
+      FROM_KW@881..885 "from"
+      WHITESPACE@885..886 " "
+      RELATION_FROM_ITEM@886..887
+        RELATION_NAME_REF@886..887
+          PATH_REF@886..887
+            PATH_SEGMENT_REF@886..887
+              IDENT@886..887 "r"
+    SEMICOLON@887..888 ";"
+  WHITESPACE@888..889 "\n"
+  SELECT@889..1041
+    WITH_CLAUSE@889..1024
+      WITH_KW@889..893 "with"
+      WHITESPACE@893..894 " "
+      RECURSIVE_KW@894..903 "recursive"
+      WHITESPACE@903..904 " "
+      WITH_TABLE@904..1024
+        CTE_NAME@904..905
+          IDENT@904..905 "r"
+        COLUMN_LIST@905..908
+          L_PAREN@905..906 "("
+          COLUMN_NAME@906..907
+            IDENT@906..907 "n"
+          R_PAREN@907..908 ")"
+        WHITESPACE@908..909 " "
+        AS_KW@909..911 "as"
+        WHITESPACE@911..912 " "
+        L_PAREN@912..913 "("
+        COMPOUND_SELECT@913..963
+          SELECT@913..921
+            SELECT_CLAUSE@913..921
+              SELECT_KW@913..919 "select"
+              WHITESPACE@919..920 " "
+              TARGET_LIST@920..921
+                TARGET@920..921
+                  LITERAL@920..921
+                    INT_NUMBER@920..921 "1"
+          WHITESPACE@921..922 " "
+          UNION@922..931
+            UNION_KW@922..927 "union"
+            WHITESPACE@927..928 " "
+            ALL@928..931
+              ALL_KW@928..931 "all"
+          WHITESPACE@931..932 " "
+          SELECT@932..963
+            SELECT_CLAUSE@932..944
+              SELECT_KW@932..938 "select"
+              WHITESPACE@938..939 " "
+              TARGET_LIST@939..944
+                TARGET@939..944
+                  BIN_EXPR@939..944
+                    NAME_REF@939..940
+                      IDENT@939..940 "n"
+                    WHITESPACE@940..941 " "
+                    PLUS@941..942 "+"
+                    WHITESPACE@942..943 " "
+                    LITERAL@943..944
+                      INT_NUMBER@943..944 "1"
+            WHITESPACE@944..945 " "
+            FROM_CLAUSE@945..951
+              FROM_KW@945..949 "from"
+              WHITESPACE@949..950 " "
+              RELATION_FROM_ITEM@950..951
+                RELATION_NAME_REF@950..951
+                  PATH_REF@950..951
+                    PATH_SEGMENT_REF@950..951
+                      IDENT@950..951 "r"
+            WHITESPACE@951..952 " "
+            WHERE_CLAUSE@952..963
+              WHERE_KW@952..957 "where"
+              WHITESPACE@957..958 " "
+              BIN_EXPR@958..963
+                NAME_REF@958..959
+                  IDENT@958..959 "n"
+                WHITESPACE@959..960 " "
+                L_ANGLE@960..961 "<"
+                WHITESPACE@961..962 " "
+                LITERAL@962..963
+                  INT_NUMBER@962..963 "3"
+        R_PAREN@963..964 ")"
+        WHITESPACE@964..967 "\n  "
+        CYCLE_CLAUSE@967..1024
+          CYCLE_KW@967..972 "cycle"
+          WHITESPACE@972..973 " "
+          CYCLE_COLUMNS@973..974
+            COLUMN_NAME_REF@973..974
+              IDENT@973..974 "n"
+          WHITESPACE@974..975 " "
+          CYCLE_SET_COLUMN@975..1016
+            SET_KW@975..978 "set"
+            WHITESPACE@978..979 " "
+            COLUMN_NAME_REF@979..980
+              IDENT@979..980 "m"
+            WHITESPACE@980..981 " "
+            CYCLE_COLUMN_TO@981..1016
+              TO_KW@981..983 "to"
+              WHITESPACE@983..984 " "
+              CAST_EXPR@984..993
+                LITERAL@984..987
+                  STRING@984..987 "'x'"
+                COLON_COLON@987..989
+                  COLON@987..988 ":"
+                  COLON@988..989 ":"
+                PATH_TYPE@989..993
+                  PATH_REF@989..993
+                    PATH_SEGMENT_REF@989..993
+                      TEXT_KW@989..993 "text"
+              WHITESPACE@993..994 " "
+              CYCLE_DEFAULT@994..1016
+                DEFAULT_KW@994..1001 "default"
+                WHITESPACE@1001..1002 " "
+                CAST_EXPR@1002..1016
+                  CAST_KW@1002..1006 "cast"
+                  L_PAREN@1006..1007 "("
+                  LITERAL@1007..1008
+                    INT_NUMBER@1007..1008 "1"
+                  WHITESPACE@1008..1009 " "
+                  AS_KW@1009..1011 "as"
+                  WHITESPACE@1011..1012 " "
+                  PATH_TYPE@1012..1015
+                    PATH_REF@1012..1015
+                      PATH_SEGMENT_REF@1012..1015
+                        INT_KW@1012..1015 "int"
+                  R_PAREN@1015..1016 ")"
+          WHITESPACE@1016..1017 " "
+          CYCLE_PATH@1017..1024
+            USING_KW@1017..1022 "using"
+            WHITESPACE@1022..1023 " "
+            COLUMN_NAME_REF@1023..1024
+              IDENT@1023..1024 "p"
+    WHITESPACE@1024..1025 " "
+    SELECT_CLAUSE@1025..1033
+      SELECT_KW@1025..1031 "select"
+      WHITESPACE@1031..1032 " "
+      TARGET_LIST@1032..1033
+        TARGET@1032..1033
+          STAR@1032..1033 "*"
+    WHITESPACE@1033..1034 " "
+    FROM_CLAUSE@1034..1040
+      FROM_KW@1034..1038 "from"
+      WHITESPACE@1038..1039 " "
+      RELATION_FROM_ITEM@1039..1040
+        RELATION_NAME_REF@1039..1040
+          PATH_REF@1039..1040
+            PATH_SEGMENT_REF@1039..1040
+              IDENT@1039..1040 "r"
+    SEMICOLON@1040..1041 ";"
+  WHITESPACE@1041..1042 "\n"
+
+error[syntax-error]: cycle mark values must be constants
+   ╭▸ 
+11 │   cycle n set m to 1 default count(*) using p select * from r;
+   ╰╴                             ━━━━━━━━
+error[syntax-error]: cycle mark values must be constants
+   ╭▸ 
+13 │   cycle n set m to (select 1) default generate_series(1, 2) using p select * from r;
+   ╰╴                   ━━━━━━━━━━
+error[syntax-error]: cycle mark values must be constants
+   ╭▸ 
+13 │   cycle n set m to (select 1) default generate_series(1, 2) using p select * from r;
+   ╰╴                                      ━━━━━━━━━━━━━━━━━━━━━
+error[syntax-error]: cycle mark values must be constants
+   ╭▸ 
+15 │   cycle n set m to row_number() over () default -1 using p select * from r;
+   ╰╴                   ━━━━━━━━━━━━━━━━━━━━
+error[syntax-error]: cycle mark values must be constants
+   ╭▸ 
+15 │   cycle n set m to row_number() over () default -1 using p select * from r;
+   ╰╴                                                ━━
+error[syntax-error]: cycle mark values must be constants
+   ╭▸ 
+17 │   cycle n set m to 'x'::text default cast(1 as int) using p select * from r;
+   ╰╴                   ━━━━━━━━━
+error[syntax-error]: cycle mark values must be constants
+   ╭▸ 
+17 │   cycle n set m to 'x'::text default cast(1 as int) using p select * from r;
+   ╰╴                                     ━━━━━━━━━━━━━━

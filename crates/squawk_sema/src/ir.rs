@@ -118,6 +118,7 @@ pub struct Table {
     pub columns: Columns,
     pub(crate) constraints_complete: bool,
     pub(crate) partitioned: bool,
+    pub(crate) unlogged: bool,
     pub(crate) sequence_owner: Option<SequenceOwner>,
     pub(crate) of_type: Option<TypeId>,
     pub(crate) array_name: Option<Name>,
@@ -324,6 +325,7 @@ pub struct EventTrigger {
 pub struct Language {
     pub name: Name,
     pub(crate) inline: bool,
+    pub(crate) trusted: bool,
     #[expect(dead_code)]
     pub(crate) ptr: InIrFile<SyntaxNodePtr>,
     pub name_ptr: InIrFile<SyntaxNodePtr>,
@@ -568,6 +570,7 @@ pub struct Operator {
     pub right: Operand,
     pub function: Option<FunctionId>,
     pub(crate) negator: Option<OperatorId>,
+    pub(crate) commutative: bool,
     pub(crate) ptr: InIrFile<AstPtr<ast::CreateOperator>>,
     pub name_range: IrFileRange,
 }
@@ -576,6 +579,7 @@ pub struct Operator {
 pub(crate) struct OperatorAttributes {
     pub(crate) function: Option<FunctionId>,
     pub(crate) negator: Option<OperatorId>,
+    pub(crate) commutative: bool,
 }
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
@@ -617,6 +621,7 @@ pub(crate) struct Cast {
     pub(crate) target: Ty,
     pub(crate) context: CastContext,
     pub(crate) method: CastMethod,
+    pub(crate) function: Option<FunctionId>,
     #[expect(dead_code)]
     pub(crate) ptr: InIrFile<AstPtr<ast::CreateCast>>,
 }
@@ -655,6 +660,27 @@ impl ArrayOwner {
             ArrayOwner::Type(ty) => Resolution::Type(ty),
             ArrayOwner::Table(table) => Resolution::Table(table),
         }
+    }
+}
+
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub(crate) enum TypeStorage {
+    Plain,
+    External,
+    Extended,
+    Main,
+}
+
+impl TypeStorage {
+    pub(crate) fn from_name(name: &str) -> Option<TypeStorage> {
+        let storage = match name.to_ascii_lowercase().as_str() {
+            "plain" => TypeStorage::Plain,
+            "external" => TypeStorage::External,
+            "extended" => TypeStorage::Extended,
+            "main" => TypeStorage::Main,
+            _ => return None,
+        };
+        Some(storage)
     }
 }
 
@@ -801,6 +827,10 @@ impl TypeModifier {
             | TypeModifier::Interval(_) => None,
         }
     }
+
+    pub(crate) fn conflicts_with(self, other: TypeModifier) -> bool {
+        self != other && self != TypeModifier::Unknown && other != TypeModifier::Unknown
+    }
 }
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
@@ -812,6 +842,7 @@ pub(crate) struct IntervalTypeModifier {
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub(crate) enum ColumnCollation {
     Unknown,
+    Indeterminate,
     NotCollatable,
     Known(CollationId),
 }
@@ -876,6 +907,7 @@ pub struct Type {
     pub(crate) preferred: bool,
     pub(crate) collatable: bool,
     pub(crate) delimiter: char,
+    pub(crate) storage: TypeStorage,
     pub(crate) accepts_modifier: bool,
     pub(crate) array_name: Option<Name>,
 }
@@ -955,6 +987,14 @@ pub struct Function {
     pub columns: Option<Columns>,
     pub(crate) native: bool,
     pub(crate) final_modifies_state: bool,
+    pub(crate) volatility: Volatility,
+}
+
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub(crate) enum Volatility {
+    Immutable,
+    Stable,
+    Volatile,
 }
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
@@ -1046,6 +1086,7 @@ pub struct Savepoint {
 pub struct Cursor {
     pub name: Name,
     pub hold: bool,
+    pub(crate) no_scroll: bool,
     #[expect(dead_code)]
     pub(crate) ptr: InIrFile<AstPtr<ast::Declare>>,
     pub name_ptr: InIrFile<AstPtr<ast::Cursor>>,
@@ -1069,6 +1110,8 @@ pub struct PreparedTransaction {
 pub struct PreparedStatement {
     pub name: Name,
     pub columns: Columns,
+    pub(crate) params: IdxRange<Param>,
+    pub(crate) param_count: usize,
     #[expect(dead_code)]
     pub(crate) ptr: InIrFile<AstPtr<ast::Prepare>>,
     pub name_ptr: InIrFile<AstPtr<ast::PreparedStatement>>,
@@ -1578,6 +1621,54 @@ pub(crate) enum ReferenceKind {
     PreparedTransaction,
     PreparedStatement,
     Channel,
+}
+
+impl ReferenceKind {
+    pub(crate) fn may_be_provided_by_extension(self) -> bool {
+        match self {
+            ReferenceKind::Relation
+            | ReferenceKind::Table
+            | ReferenceKind::Function(_)
+            | ReferenceKind::Type
+            | ReferenceKind::AccessMethod
+            | ReferenceKind::EventTrigger
+            | ReferenceKind::Language
+            | ReferenceKind::ForeignDataWrapper
+            | ReferenceKind::Server
+            | ReferenceKind::Conversion
+            | ReferenceKind::OperatorFamily
+            | ReferenceKind::OperatorClass
+            | ReferenceKind::TextSearch(_)
+            | ReferenceKind::Collation
+            | ReferenceKind::Operator => true,
+            ReferenceKind::Column
+            | ReferenceKind::Param
+            | ReferenceKind::Window
+            | ReferenceKind::JsonPath
+            | ReferenceKind::Index
+            | ReferenceKind::Constraint
+            | ReferenceKind::Trigger
+            | ReferenceKind::Rule
+            | ReferenceKind::Role
+            | ReferenceKind::Policy
+            | ReferenceKind::Statistics
+            | ReferenceKind::Publication
+            | ReferenceKind::Subscription
+            | ReferenceKind::GraphElement
+            | ReferenceKind::GraphLabel
+            | ReferenceKind::EnumLabel
+            | ReferenceKind::GraphProperty
+            | ReferenceKind::Schema
+            | ReferenceKind::Tablespace
+            | ReferenceKind::Database
+            | ReferenceKind::Extension
+            | ReferenceKind::Savepoint
+            | ReferenceKind::Cursor
+            | ReferenceKind::PreparedTransaction
+            | ReferenceKind::PreparedStatement
+            | ReferenceKind::Channel => false,
+        }
+    }
 }
 
 #[derive(Debug)]

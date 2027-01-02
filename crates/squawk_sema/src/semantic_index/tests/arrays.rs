@@ -603,3 +603,191 @@ select
       ╰ note: type `json` has no hashable equality operator
     ");
 }
+
+#[test]
+fn trim_array_count_out_of_range() {
+    assert_snapshot!(check("
+select trim_array(array[1], 2);
+select trim_array(array[[1, 2], [3, 4]], -1);
+
+select trim_array(array[1], 1);
+select trim_array(array[1], 0);
+select trim_array(array[1], null);
+create table t (a int[]);
+select trim_array(array[a], 2) from t;
+"), @"
+    error: number of elements to trim must be between 0 and 1
+      ╭▸ 
+    2 │ select trim_array(array[1], 2);
+      ╰╴                            ━
+    error: number of elements to trim must be between 0 and 2
+      ╭▸ 
+    3 │ select trim_array(array[[1, 2], [3, 4]], -1);
+      ╰╴                                         ━━
+    ");
+}
+
+#[test]
+fn incompatible_array_concat() {
+    assert_snapshot!(check("
+select array_cat(array[[1]], array[1, 2]);
+select array_cat(array[1, 2], array[[1]]);
+select array_cat(array[[1, 2]], array[[1]]);
+select array_cat(array[[[1]]], array[1]);
+select array[[1]] || array[1, 2];
+
+select array_cat(array[[1]], array[1]);
+select array_cat(array[1], array[[1], [2]]);
+select array_cat(array[[1, 2]], array[[3, 4]]);
+select array_cat(array[1], array[2, 3]);
+select array[[1]] || array[2];
+"), @"
+    error: cannot concatenate arrays with incompatible dimensions
+      ╭▸ 
+    2 │ select array_cat(array[[1]], array[1, 2]);
+      ╰╴       ━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━
+    error: cannot concatenate arrays with incompatible dimensions
+      ╭▸ 
+    3 │ select array_cat(array[1, 2], array[[1]]);
+      ╰╴       ━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━
+    error: cannot concatenate arrays with incompatible dimensions
+      ╭▸ 
+    4 │ select array_cat(array[[1, 2]], array[[1]]);
+      ╰╴       ━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━
+    error: cannot concatenate arrays with incompatible dimensions
+      ╭▸ 
+    5 │ select array_cat(array[[[1]]], array[1]);
+      ╰╴       ━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━
+    error: cannot concatenate arrays with incompatible dimensions
+      ╭▸ 
+    6 │ select array[[1]] || array[1, 2];
+      ╰╴       ━━━━━━━━━━━━━━━━━━━━━━━━━
+    ");
+}
+
+#[test]
+fn append_to_multidimensional_array() {
+    assert_snapshot!(check("
+select array_append(array[[1]], 1);
+select array_append(array[[1]], null);
+select array_prepend(1, array[[1]]);
+select array[[1]] || 1;
+select 1 || array[[1]];
+
+select array_append(array[1], 1);
+select array_prepend(1, array[1]);
+select array[1] || 1;
+"), @"
+    error: invalid arguments to `array_append`: array must be empty or one-dimensional
+      ╭▸ 
+    2 │ select array_append(array[[1]], 1);
+      ╰╴                    ━━━━━━━━━━
+    error: invalid arguments to `array_append`: array must be empty or one-dimensional
+      ╭▸ 
+    3 │ select array_append(array[[1]], null);
+      ╰╴                    ━━━━━━━━━━
+    error: invalid arguments to `array_prepend`: array must be empty or one-dimensional
+      ╭▸ 
+    4 │ select array_prepend(1, array[[1]]);
+      ╰╴                        ━━━━━━━━━━
+    error: invalid arguments to `array_append`: array must be empty or one-dimensional
+      ╭▸ 
+    5 │ select array[[1]] || 1;
+      ╰╴       ━━━━━━━━━━
+    error: invalid arguments to `array_prepend`: array must be empty or one-dimensional
+      ╭▸ 
+    6 │ select 1 || array[[1]];
+      ╰╴            ━━━━━━━━━━
+    ");
+}
+
+#[test]
+fn array_fill_invalid_size() {
+    assert_snapshot!(check("
+select array_fill(1, array[-1]);
+select array_fill(1, array[2, -1], array[1, 1]);
+select array_fill(null::int, array[100000, 100000]);
+
+select array_fill(1, array[0]);
+select array_fill(1, array[2, 3]);
+select array_fill(1, array[null::int]);
+"), @"
+    error: invalid arguments to `array_fill`: array dimensions must not be negative
+      ╭▸ 
+    2 │ select array_fill(1, array[-1]);
+      ╰╴                     ━━━━━━━━━
+    error: invalid arguments to `array_fill`: array dimensions must not be negative
+      ╭▸ 
+    3 │ select array_fill(1, array[2, -1], array[1, 1]);
+      ╰╴                     ━━━━━━━━━━━━
+    error: invalid arguments to `array_fill`: array size exceeds the maximum allowed
+      ╭▸ 
+    4 │ select array_fill(null::int, array[100000, 100000]);
+      ╰╴                             ━━━━━━━━━━━━━━━━━━━━━
+    ");
+}
+
+#[test]
+fn array_fill_lower_bounds_length_mismatch() {
+    assert_snapshot!(check("
+select array_fill(1, array[1], array[1, 2]);
+select array_fill(1, array[1, 2], array[1]);
+
+select array_fill(1, array[1, 2], array[0, 0]);
+select array_fill(1, array[1], null);
+"), @"
+    error: invalid arguments to `array_fill`: dimension and lower bound arrays have different lengths
+      ╭▸ 
+    2 │ select array_fill(1, array[1], array[1, 2]);
+      ╰╴                               ━━━━━━━━━━━
+    error: invalid arguments to `array_fill`: dimension and lower bound arrays have different lengths
+      ╭▸ 
+    3 │ select array_fill(1, array[1, 2], array[1]);
+      ╰╴                                  ━━━━━━━━
+    ");
+}
+
+#[test]
+fn search_multidimensional_array() {
+    assert_snapshot!(check("
+select array_position(array[[1]], 1);
+select array_position(array[[1]], 1, 1);
+select array_positions(array[[1]], null::int);
+
+select array_position(array[1], 1);
+select array_positions(array[1, 2], 1);
+"), @"
+    error: invalid arguments to `array_position`: cannot search multidimensional arrays
+      ╭▸ 
+    2 │ select array_position(array[[1]], 1);
+      ╰╴                      ━━━━━━━━━━
+    error: invalid arguments to `array_position`: cannot search multidimensional arrays
+      ╭▸ 
+    3 │ select array_position(array[[1]], 1, 1);
+      ╰╴                      ━━━━━━━━━━
+    error: invalid arguments to `array_positions`: cannot search multidimensional arrays
+      ╭▸ 
+    4 │ select array_positions(array[[1]], null::int);
+      ╰╴                       ━━━━━━━━━━
+    ");
+}
+
+#[test]
+fn remove_from_multidimensional_array() {
+    assert_snapshot!(check("
+select array_remove(array[[1]], 1);
+select array_remove(array[[1, 2], [3, 4]], null::int);
+
+select array_remove(array[1], 1);
+select array_replace(array[[1]], 1, 2);
+"), @"
+    error: invalid arguments to `array_remove`: cannot remove elements from multidimensional arrays
+      ╭▸ 
+    2 │ select array_remove(array[[1]], 1);
+      ╰╴                    ━━━━━━━━━━
+    error: invalid arguments to `array_remove`: cannot remove elements from multidimensional arrays
+      ╭▸ 
+    3 │ select array_remove(array[[1, 2], [3, 4]], null::int);
+      ╰╴                    ━━━━━━━━━━━━━━━━━━━━━
+    ");
+}

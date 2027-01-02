@@ -384,7 +384,14 @@ fn search_path_missing_schema() {
 set search_path to "$user", missing, 'also_missing';
 alter role current_user set search_path = missing;
 create function f() returns int language sql set search_path = missing as $$ select 1 $$;
-"#), @"no diagnostics");
+"#), @"
+    error: no schema has been selected to create in
+      ╭▸ 
+    4 │ create function f() returns int language sql set search_path = missing as $$ select 1 $$;
+      │                 ━
+      │
+      ╰ help: set `search_path` or qualify the name with a schema
+    ");
 }
 
 #[track_caller]
@@ -770,5 +777,39 @@ create table w (a int);
       │                 ━
       │
       ╰ help: set `search_path` or qualify the name with a schema
+    ");
+}
+
+#[test]
+fn creation_schema_skips_missing_schemas() {
+    assert_snapshot!(check("
+set search_path to zz_nope, public;
+create table t (a int);
+select a from public.t;
+
+create schema s;
+set search_path to zz_nope, s;
+create function f() returns int language sql as $$ select 1 $$;
+select s.f();
+
+set search_path to zz_nope, public;
+create type e as enum ('a');
+select 'a'::public.e;
+
+set search_path to s2, public;
+create table t2 (a int);
+create schema s2;
+create table u2 (a int);
+select * from public.t2, s2.u2;
+
+set search_path to zz_nope;
+create table v (a int);
+"), @"
+    error: no schema has been selected to create in
+       ╭▸ 
+    22 │ create table v (a int);
+       │              ━
+       │
+       ╰ help: set `search_path` or qualify the name with a schema
     ");
 }

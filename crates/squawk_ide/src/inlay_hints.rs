@@ -73,6 +73,7 @@ impl Hints<'_> {
             | ast::Expr::Collate(_)
             | ast::Expr::IndexExpr(_)
             | ast::Expr::Literal(_)
+            | ast::Expr::NonStandardParam(_)
             | ast::Expr::ParenExpr(_)
             | ast::Expr::PostfixExpr(_)
             | ast::Expr::PrefixExpr(_)

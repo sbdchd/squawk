@@ -3,6 +3,290 @@ use insta::assert_snapshot;
 use super::check;
 
 #[test]
+fn refresh_concurrently_unpopulated() {
+    assert_snapshot!(check("
+create table t (a int);
+create materialized view m as
+  select a from t
+  with no data;
+create unique index on m (a);
+refresh materialized view concurrently m;
+refresh materialized view concurrently m with no data;
+refresh materialized view m;
+refresh materialized view concurrently m;
+"), @"
+    error: cannot refresh materialized view `m` concurrently because it is not populated
+      ╭▸ 
+    7 │ refresh materialized view concurrently m;
+      │                           ━━━━━━━━━━━━
+      │
+      ╰ help: refresh it without `concurrently` first
+    error: cannot use `concurrently` with `with no data`
+      ╭▸ 
+    8 │ refresh materialized view concurrently m with no data;
+      ╰╴                                         ━━━━━━━━━━━━
+    ");
+}
+
+#[test]
+fn temp_view_in_permanent_schema() {
+    assert_snapshot!(check("
+create temp table t (a int);
+create view public.v as
+  select a from t;
+create view pg_temp.v2 as
+  select a from t;
+create view v3 as
+  select a from t;
+create temp view public.v4 as
+  select 1 a;
+"), @"
+    error: cannot create a temporary relation in a non-temporary schema
+      ╭▸ 
+    3 │ create view public.v as
+      │             ━━━━━━
+      │
+      ╰ help: remove the schema qualifier
+    error: cannot create a temporary relation in a non-temporary schema
+      ╭▸ 
+    9 │ create temp view public.v4 as
+      │                  ━━━━━━
+      │
+      ╰ help: remove the schema qualifier
+    ");
+}
+
+#[test]
+fn view_base_column_updated_twice() {
+    assert_snapshot!(check("
+create table t (a int);
+create view v as
+  select a, a as b from t;
+update v set a = 1, b = 2;
+merge into v
+using (select 1 x) s on true
+when matched then
+  update set a = 1, b = 2;
+insert into v (a, b) values (1, 2);
+"), @"
+    error: base column `a` assigned more than once
+      ╭▸ 
+    5 │ update v set a = 1, b = 2;
+      │                     ━
+      │
+      ╰ note: view columns `a` and `b` both refer to it
+    error: base column `a` assigned more than once
+      ╭▸ 
+    9 │   update set a = 1, b = 2;
+      │                     ━
+      │
+      ╰ note: view columns `a` and `b` both refer to it
+    error: base column `a` assigned more than once
+       ╭▸ 
+    10 │ insert into v (a, b) values (1, 2);
+       │               ━━━━━━
+       │
+       ╰ note: view columns `a` and `b` both refer to it
+    ");
+}
+
+#[test]
+fn identity_column_write_through_view() {
+    assert_snapshot!(check("
+create table t (
+  a int generated always as identity,
+  b int
+);
+create view v as
+  select a, b from t;
+insert into v (a, b) values (1, 2);
+insert into v (a, b) overriding system value values (1, 2);
+"), @"
+    error: column `a` can only be set to `default`
+      ╭▸ 
+    8 │ insert into v (a, b) values (1, 2);
+      │                ━
+      │
+      ├ note: `a` is an identity column defined as `generated always`
+      ╰ help: use `overriding system value` to insert an explicit value
+    help: use `default` to assign the generated value
+      ╭╴
+    8 - insert into v (a, b) values (1, 2);
+    8 + insert into v (a, b) values (default, 2);
+      ╰╴
+    ");
+}
+
+#[test]
+fn generated_column_write_through_view_and_merge() {
+    assert_snapshot!(check("
+create table t (
+  a int,
+  b int generated always as (a + 1) stored
+);
+create view v as
+  select * from t;
+
+merge into t
+using (select 1 x) s on false
+when not matched then
+  insert values (1, 2);
+insert into v values (1, 2);
+update v set b = 2;
+insert into t values (1, 2);
+
+create view v2 as
+  select t.* from t;
+insert into v2 (a, b) values (1, 2);
+create view v3 as
+  select b as c, a from v;
+update v3 set c = 1;
+update v3 set a = 1;
+"), @"
+    error: column `b` can only be set to `default`
+       ╭▸ 
+    12 │   insert values (1, 2);
+       │                     ━
+       │
+       ╰ note: `b` is a generated column
+    help: use `default` to assign the generated value
+       ╭╴
+    12 -   insert values (1, 2);
+    12 +   insert values (1, default);
+       ╰╴
+    error: column `b` can only be set to `default`
+       ╭▸ 
+    13 │ insert into v values (1, 2);
+       │                          ━
+       │
+       ╰ note: `b` is a generated column
+    help: use `default` to assign the generated value
+       ╭╴
+    13 - insert into v values (1, 2);
+    13 + insert into v values (1, default);
+       ╰╴
+    error: column `b` can only be set to `default`
+       ╭▸ 
+    14 │ update v set b = 2;
+       │              ━
+       │
+       ╰ note: `b` is a generated column
+    help: use `default` to assign the generated value
+       ╭╴
+    14 - update v set b = 2;
+    14 + update v set b = default;
+       ╰╴
+    error: column `b` can only be set to `default`
+       ╭▸ 
+    15 │ insert into t values (1, 2);
+       │                          ━
+       │
+       ╰ note: `b` is a generated column
+    help: use `default` to assign the generated value
+       ╭╴
+    15 - insert into t values (1, 2);
+    15 + insert into t values (1, default);
+       ╰╴
+    error: column `b` can only be set to `default`
+       ╭▸ 
+    19 │ insert into v2 (a, b) values (1, 2);
+       │                    ━
+       │
+       ╰ note: `b` is a generated column
+    help: use `default` to assign the generated value
+       ╭╴
+    19 - insert into v2 (a, b) values (1, 2);
+    19 + insert into v2 (a, b) values (1, default);
+       ╰╴
+    error: column `c` can only be set to `default`
+       ╭▸ 
+    22 │ update v3 set c = 1;
+       │               ━
+       │
+       ╰ note: `c` is a generated column
+    help: use `default` to assign the generated value
+       ╭╴
+    22 - update v3 set c = 1;
+    22 + update v3 set c = default;
+       ╰╴
+    ");
+}
+
+#[test]
+fn non_updatable_view_writes() {
+    assert_snapshot!(check("
+create table t (a int);
+create view v as
+  select count(*) as c from t;
+insert into v values (1);
+
+create view v2 as
+  select distinct a from t;
+delete from v2;
+
+create view v3 as
+  select a from t union all select a from t;
+update v3 set a = 1;
+
+create view v4 as
+  select a, a + 1 as b from t;
+update v4 set b = 1;
+insert into v4 (a, b) values (1, 2);
+update v4 set a = 1;
+
+create view v5 as
+  select distinct a from t;
+create rule r as on delete
+  to v5
+  do instead nothing;
+delete from v5;
+create function f() returns trigger
+  language plpgsql
+  as $$ begin return null; end $$;
+create trigger tr
+  instead of update
+  on v5
+  for each row
+  execute function f();
+update v5 set a = 1;
+"), @"
+    error: cannot insert into view `v`
+      ╭▸ 
+    5 │ insert into v values (1);
+      │             ━
+      │
+      ├ note: views that return aggregate functions are not automatically updatable
+      ╰ help: add an `instead of` trigger or an unconditional `do instead` rule
+    error: cannot delete from view `v2`
+      ╭▸ 
+    9 │ delete from v2;
+      │             ━━
+      │
+      ├ note: views containing `distinct` are not automatically updatable
+      ╰ help: add an `instead of` trigger or an unconditional `do instead` rule
+    error: cannot update view `v3`
+       ╭▸ 
+    13 │ update v3 set a = 1;
+       │        ━━
+       │
+       ├ note: views containing `union`, `intersect`, or `except` are not automatically updatable
+       ╰ help: add an `instead of` trigger or an unconditional `do instead` rule
+    error: cannot update column `b` of view `v4`
+       ╭▸ 
+    17 │ update v4 set b = 1;
+       │               ━
+       │
+       ╰ note: view columns that are not columns of the base table are read-only
+    error: cannot insert into column `b` of view `v4`
+       ╭▸ 
+    18 │ insert into v4 (a, b) values (1, 2);
+       │                    ━
+       │
+       ╰ note: view columns that are not columns of the base table are read-only
+    ");
+}
+
+#[test]
 fn create_view_columns() {
     assert_snapshot!(check("
 create table users (id int, name text);
@@ -166,10 +450,10 @@ select * from m;
 #[test]
 fn materialized_view_alter_actions() {
     assert_snapshot!(check("
-create extension e;
+create extension citext;
 create materialized view v as select 1 a;
-alter materialized view v depends on extension e;
-alter materialized view v no depends on extension e;
+alter materialized view v depends on extension citext;
+alter materialized view v no depends on extension citext;
 alter materialized view v depends on extension nope;
 alter materialized view v rename column a to b;
 select a from v;
@@ -1499,5 +1783,170 @@ select * from n;
       │               ━
       │
       ╰ help: run `refresh materialized view` first
+    ");
+}
+
+#[test]
+fn materialized_view_unsupported_alter_actions() {
+    assert_snapshot!(check("
+create materialized view m as select 1 a;
+
+alter materialized view m alter column a type int8;
+alter materialized view m alter column a set default 1;
+alter materialized view m alter column a set not null;
+
+alter materialized view m alter column a set statistics 100;
+alter materialized view m alter column a set storage plain;
+alter materialized view m set (fillfactor = 50), set without cluster;
+"), @"
+    error: materialized views do not support `alter column ... type`
+      ╭▸ 
+    4 │ alter materialized view m alter column a type int8;
+      ╰╴                          ━━━━━━━━━━━━━━━━━━━━━━━━
+    error: materialized views do not support `alter column ... set default`
+      ╭▸ 
+    5 │ alter materialized view m alter column a set default 1;
+      ╰╴                          ━━━━━━━━━━━━━━━━━━━━━━━━━━━━
+    error: materialized views do not support `alter column ... set not null`
+      ╭▸ 
+    6 │ alter materialized view m alter column a set not null;
+      ╰╴                          ━━━━━━━━━━━━━━━━━━━━━━━━━━━
+    ");
+}
+
+#[test]
+fn duplicate_output_columns() {
+    assert_snapshot!(check("
+create view v1 as select 1 a, 2 a;
+create materialized view m as select 1 a, 2 a;
+create table t as select 1 a, 2 a;
+create view v2 (b, b) as select 1, 2;
+create view v3 as select 1, 2;
+
+create view v4 as select 1 a, 2 b;
+"), @"
+    error: column `a` is specified more than once
+      ╭▸ 
+    2 │ create view v1 as select 1 a, 2 a;
+      │                                 ━
+      │
+      ╰ help: give each output column a distinct name
+    error: column `a` is specified more than once
+      ╭▸ 
+    3 │ create materialized view m as select 1 a, 2 a;
+      │                                             ━
+      │
+      ╰ help: give each output column a distinct name
+    error: column `a` is specified more than once
+      ╭▸ 
+    4 │ create table t as select 1 a, 2 a;
+      │                                 ━
+      │
+      ╰ help: give each output column a distinct name
+    error: column `b` is specified more than once
+      ╭▸ 
+    5 │ create view v2 (b, b) as select 1, 2;
+      │                    ━
+      │
+      ╰ help: give each output column a distinct name
+    error: column `?column?` is specified more than once
+      ╭▸ 
+    6 │ create view v3 as select 1, 2;
+      │                             ━
+      │
+      ╰ help: give each output column a distinct name
+    ");
+}
+
+#[test]
+fn data_modifying_cte_in_view() {
+    assert_snapshot!(check("
+create table t (a int);
+
+create view v as with d as (delete from t returning a) select * from d;
+create materialized view m as with d as (delete from t returning a) select * from d;
+
+create view w as with d as (select a from t) select * from d;
+"), @"
+    error: views cannot contain data-modifying `with` queries
+      ╭▸ 
+    4 │ create view v as with d as (delete from t returning a) select * from d;
+      ╰╴                      ━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━
+    error: materialized views cannot contain data-modifying `with` queries
+      ╭▸ 
+    5 │ create materialized view m as with d as (delete from t returning a) select * from d;
+      ╰╴                                   ━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━
+    ");
+}
+
+#[test]
+fn check_option_on_non_updatable_view() {
+    assert_snapshot!(check("
+create table t (a int);
+create view v as select a, count(*) from t group by a;
+alter view v set (check_option = local);
+
+create view w with (check_option = cascaded) as select a, count(*) from t group by a;
+
+create view u as select a from t;
+alter view u set (check_option = local);
+"), @"
+    error: `with check option` is only supported on automatically updatable views
+      ╭▸ 
+    4 │ alter view v set (check_option = local);
+      │                   ━━━━━━━━━━━━━━━━━━━━
+      │
+      ╰ note: views containing `group by` are not automatically updatable
+    error: `with check option` is only supported on automatically updatable views
+      ╭▸ 
+    6 │ create view w with (check_option = cascaded) as select a, count(*) from t group by a;
+      │                     ━━━━━━━━━━━━━━━━━━━━━━━
+      │
+      ╰ note: views containing `group by` are not automatically updatable
+    ");
+}
+
+#[test]
+fn pseudo_type_output_columns() {
+    assert_snapshot!(check("
+create view v1 as select row(1, 2);
+create view v2 as select null::record;
+create table t1 as select row(1, 2) as r;
+create materialized view m1 as select row(1, 2) as r;
+create function f() returns void language sql as 'select 1';
+create table t2 as select f();
+
+create view ok as select 'a' as a, 1 as b;
+"), @"
+    error: column `row` cannot have pseudo-type `record`
+      ╭▸ 
+    2 │ create view v1 as select row(1, 2);
+      │                          ━━━━━━━━━
+      │
+      ╰ note: pseudo-types can only be used for function arguments and return types
+    error: column `record` cannot have pseudo-type `record`
+      ╭▸ 
+    3 │ create view v2 as select null::record;
+      │                                ━━━━━━
+      │
+      ╰ note: pseudo-types can only be used for function arguments and return types
+    error: column `r` cannot have pseudo-type `record`
+      ╭▸ 
+    4 │ create table t1 as select row(1, 2) as r;
+      │                                        ━
+      │
+      ╰ note: pseudo-types can only be used for function arguments and return types
+    error: column `r` cannot have pseudo-type `record`
+      ╭▸ 
+    5 │ create materialized view m1 as select row(1, 2) as r;
+      │                                                    ━
+      │
+      ╰ note: pseudo-types can only be used for function arguments and return types
+    error: column `f` cannot have pseudo-type `void`
+      ╭▸ 
+    7 │ create table t2 as select f();
+      │                           ━
+      │
+      ╰ note: pseudo-types can only be used for function arguments and return types
     ");
 }

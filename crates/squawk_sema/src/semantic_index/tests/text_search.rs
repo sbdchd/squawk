@@ -245,3 +245,26 @@ create text search dictionary e (
       ╰╴                              ━
     ");
 }
+
+#[test]
+fn setweight_invalid_weight() {
+    assert_snapshot!(check("
+select setweight('a'::tsvector, 'x');
+select setweight('a:1'::tsvector, '', '{a}');
+
+select setweight('a'::tsvector, 'b');
+select setweight('a'::tsvector, 'Dx');
+select setweight(null::tsvector, 'x');
+select setweight(null, 'x');
+select setweight('a'::tsvector, 'x', null);
+"), @"
+    error: invalid arguments to `setweight`: weight must be one of `A`, `B`, `C`, or `D`
+      ╭▸ 
+    2 │ select setweight('a'::tsvector, 'x');
+      ╰╴                                ━━━
+    error: invalid arguments to `setweight`: weight must be one of `A`, `B`, `C`, or `D`
+      ╭▸ 
+    3 │ select setweight('a:1'::tsvector, '', '{a}');
+      ╰╴                                  ━━
+    ");
+}

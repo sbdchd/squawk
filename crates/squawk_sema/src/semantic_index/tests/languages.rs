@@ -3,6 +3,41 @@ use insta::assert_snapshot;
 use super::check;
 
 #[test]
+fn untrusted_language_privileges() {
+    assert_snapshot!(check("
+grant usage on language internal to public;
+revoke usage on language c from public;
+grant usage on language sql to public;
+create function h() returns language_handler
+  language c
+  as 'x';
+create trusted language t handler h;
+create language u handler h;
+grant usage on language t to public;
+grant usage on language u to public;
+"), @"
+    error: cannot grant or revoke privileges on untrusted language `internal`
+      ╭▸ 
+    2 │ grant usage on language internal to public;
+      │                         ━━━━━━━━
+      │
+      ╰ help: only superusers can use untrusted languages
+    error: cannot grant or revoke privileges on untrusted language `c`
+      ╭▸ 
+    3 │ revoke usage on language c from public;
+      │                          ━
+      │
+      ╰ help: only superusers can use untrusted languages
+    error: cannot grant or revoke privileges on untrusted language `u`
+       ╭▸ 
+    11 │ grant usage on language u to public;
+       │                         ━
+       │
+       ╰ help: only superusers can use untrusted languages
+    ");
+}
+
+#[test]
 fn create_language() {
     assert_snapshot!(check("
 create function h() returns language_handler language c as 'h';

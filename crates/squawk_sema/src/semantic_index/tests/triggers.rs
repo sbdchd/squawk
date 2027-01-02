@@ -3,6 +3,122 @@ use insta::assert_snapshot;
 use super::check;
 
 #[test]
+fn trigger_relation_kinds() {
+    assert_snapshot!(check("
+create table t (a int);
+create view v as
+  select a from t;
+create table p (a int) partition by list (a);
+create table g (
+  a int,
+  b int generated always as (a + 1) stored
+);
+create function f() returns trigger
+  language plpgsql
+  as $$ begin return new; end $$;
+
+create trigger tr1
+  instead of insert
+  on t
+  for each row
+  execute function f();
+create trigger tr2
+  before insert
+  on v
+  for each row
+  execute function f();
+create trigger tr3
+  before insert
+  on g
+  for each row
+  when (new.b > 0)
+  execute function f();
+create trigger tr4
+  after insert
+  on p
+  referencing new table as nt
+  for each row
+  execute function f();
+create materialized view m as
+  select 1 as a;
+create trigger tr5
+  after insert
+  on m
+  for each statement
+  execute function f();
+create sequence s;
+create trigger tr6
+  after insert
+  on s
+  for each statement
+  execute function f();
+create trigger tr7
+  after truncate
+  on v
+  for each statement
+  execute function f();
+
+create trigger ok1
+  instead of insert
+  on v
+  for each row
+  execute function f();
+create trigger ok2
+  before insert
+  on v
+  for each statement
+  execute function f();
+create trigger ok3
+  after insert
+  on g
+  for each row
+  when (new.b > 0)
+  execute function f();
+create trigger ok4
+  after insert
+  on p
+  referencing new table as nt
+  for each statement
+  execute function f();
+"), @"
+    error: table `t` cannot have `instead of` triggers
+       ╭▸ 
+    16 │   on t
+       ╰╴  ━━━━
+    error: view `v` cannot have row-level `before` or `after` triggers
+       ╭▸ 
+    21 │   on v
+       │   ━━━━
+       │
+       ╰ help: use an `instead of` trigger or a statement-level trigger
+    error: `before` trigger `when` condition cannot reference generated column `new.b`
+       ╭▸ 
+    28 │   when (new.b > 0)
+       │             ━
+       │
+       ╰ help: generated columns are computed after `before` triggers run
+    error: partitioned table `p` cannot have row-level triggers with transition tables
+       ╭▸ 
+    32 │   on p
+       │   ━━━━
+       │
+       ╰ help: use `for each statement`
+    error: materialized view `m` cannot have triggers
+       ╭▸ 
+    40 │   on m
+       ╰╴  ━━━━
+    error: sequence `s` cannot have triggers
+       ╭▸ 
+    46 │   on s
+       ╰╴  ━━━━
+    error: view `v` cannot have `truncate` triggers
+       ╭▸ 
+    51 │   on v
+       ╰╴  ━━━━
+    ");
+}
+
+#[test]
 fn create_trigger() {
     assert_snapshot!(check("
 create table t (a int, b int);
@@ -544,5 +660,116 @@ create trigger j
        ╭▸ 
     16 │   execute function tsvector_update_trigger(a, 'pg_catalog.english', b);
        ╰╴                                           ━
+    ");
+}
+
+#[test]
+fn trigger_when_relations() {
+    assert_snapshot!(check("
+create table t (a int);
+create function f() returns trigger language plpgsql as $$ begin return new; end $$;
+
+create trigger tr1 before insert on t for each row when (old.a is null) execute function f();
+create trigger tr2 after insert on t for each row when (old.a > 0) execute function f();
+create trigger tr3 before insert or update on t for each row when (old.a is null) execute function f();
+create trigger tr6 before delete on t for each row when (new.a is null) execute function f();
+create trigger tr7 after insert on t for each statement when (new.a is null) execute function f();
+
+create trigger tr4 before update on t for each row when (old.a is distinct from new.a) execute function f();
+create trigger tr5 before insert on t for each row when (new.a is null) execute function f();
+"), @"
+    error: `insert` trigger's `when` condition cannot reference `old` values
+      ╭▸ 
+    5 │ create trigger tr1 before insert on t for each row when (old.a is null) execute function f();
+      ╰╴                                                         ━━━
+    error: `insert` trigger's `when` condition cannot reference `old` values
+      ╭▸ 
+    6 │ create trigger tr2 after insert on t for each row when (old.a > 0) execute function f();
+      ╰╴                                                        ━━━
+    error: `insert` trigger's `when` condition cannot reference `old` values
+      ╭▸ 
+    7 │ create trigger tr3 before insert or update on t for each row when (old.a is null) execute function f();
+      ╰╴                                                                   ━━━
+    error: `delete` trigger's `when` condition cannot reference `new` values
+      ╭▸ 
+    8 │ create trigger tr6 before delete on t for each row when (new.a is null) execute function f();
+      ╰╴                                                         ━━━
+    error: statement trigger's `when` condition cannot reference column values
+      ╭▸ 
+    9 │ create trigger tr7 after insert on t for each statement when (new.a is null) execute function f();
+      │                                                               ━━━
+      │
+      ╰ help: use `for each row` to reference `old` or `new`
+    ");
+}
+
+#[test]
+fn trigger_definitions() {
+    assert_snapshot!(check("
+create table t (a int);
+create view v as select a from t;
+create function f() returns trigger language plpgsql as $$ begin return new; end $$;
+
+create trigger tr1 before truncate on t for each row execute function f();
+create trigger tr2 before insert on t referencing new table as nt for each row execute function f();
+create trigger tr3 after insert or update on t referencing new table as nt for each row execute function f();
+create trigger tr4 after delete on t referencing new table as nt for each row execute function f();
+create trigger tr5 after insert on t referencing old table as ot for each row execute function f();
+create trigger tr6 after truncate on t referencing old table as ot for each statement execute function f();
+create trigger tr7 after update of a on t referencing old table as ot for each row execute function f();
+create trigger tr8 instead of insert on v for each statement execute function f();
+create trigger tr9 instead of insert on v for each row when (true) execute function f();
+create trigger tr10 instead of update of a on v for each row execute function f();
+create trigger tr11 after update on t referencing old table as x new table as x for each row execute function f();
+create trigger tr12 after update on t referencing old table as x old table as y for each row execute function f();
+"), @"
+    error: `truncate` triggers cannot be `for each row`
+      ╭▸ 
+    6 │ create trigger tr1 before truncate on t for each row execute function f();
+      ╰╴                                        ━━━━━━━━━━━━
+    error: transition tables can only be used with `after` triggers
+      ╭▸ 
+    7 │ create trigger tr2 before insert on t referencing new table as nt for each row execute function f();
+      ╰╴                                      ━━━━━━━━━━━━━━━━━━━━━━━━━━━
+    error: transition tables cannot be used with triggers on more than one event
+      ╭▸ 
+    8 │ create trigger tr3 after insert or update on t referencing new table as nt for each row execute function f();
+      ╰╴                                               ━━━━━━━━━━━━━━━━━━━━━━━━━━━
+    error: `new table` can only be used with `insert` or `update` triggers
+      ╭▸ 
+    9 │ create trigger tr4 after delete on t referencing new table as nt for each row execute function f();
+      ╰╴                                                 ━━━━━━━━━━━━━━━
+    error: `old table` can only be used with `delete` or `update` triggers
+       ╭▸ 
+    10 │ create trigger tr5 after insert on t referencing old table as ot for each row execute function f();
+       ╰╴                                                 ━━━━━━━━━━━━━━━
+    error: `truncate` triggers cannot use transition tables
+       ╭▸ 
+    11 │ create trigger tr6 after truncate on t referencing old table as ot for each statement execute function f();
+       ╰╴                                       ━━━━━━━━━━━━━━━━━━━━━━━━━━━
+    error: transition tables cannot be used with column-specific triggers
+       ╭▸ 
+    12 │ create trigger tr7 after update of a on t referencing old table as ot for each row execute function f();
+       ╰╴                                          ━━━━━━━━━━━━━━━━━━━━━━━━━━━
+    error: `instead of` triggers must be `for each row`
+       ╭▸ 
+    13 │ create trigger tr8 instead of insert on v for each statement execute function f();
+       ╰╴                   ━━━━━━━━━━
+    error: `instead of` triggers cannot have `when` conditions
+       ╭▸ 
+    14 │ create trigger tr9 instead of insert on v for each row when (true) execute function f();
+       ╰╴                                                       ━━━━━━━━━━━
+    error: `instead of` triggers cannot have column lists
+       ╭▸ 
+    15 │ create trigger tr10 instead of update of a on v for each row execute function f();
+       ╰╴                               ━━━━━━━━━━━
+    error: `old table` and `new table` cannot have the same name
+       ╭▸ 
+    16 │ create trigger tr11 after update on t referencing old table as x new table as x for each row execute function f();
+       ╰╴                                                                              ━
+    error: `old table` cannot be specified more than once
+       ╭▸ 
+    17 │ create trigger tr12 after update on t referencing old table as x old table as y for each row execute function f();
+       ╰╴                                                                 ━━━━━━━━━━━━━━
     ");
 }

@@ -69,7 +69,7 @@ fn tablespace_created_and_dropped() {
 create tablespace ts location '/data';
 create table t (a int) tablespace ts;
 create index i on t (a) tablespace pg_default;
-alter table t set tablespace pg_global;
+alter table t set tablespace pg_default;
 drop tablespace ts;
 create table u (a int) tablespace ts;
 "), @"
@@ -131,5 +131,62 @@ create table w (a int) tablespace ts3;
        ╭▸ 
     13 │ create table w (a int) tablespace ts3;
        ╰╴                                  ━━━
+    ");
+}
+
+#[test]
+fn repeated_set_tablespace() {
+    assert_snapshot!(check("
+create table t (a int);
+
+alter table t set tablespace pg_default, set tablespace pg_default;
+alter table t set access method heap, set access method heap;
+
+alter table t set tablespace pg_default, set access method heap;
+"), @"
+    error: `set tablespace` can only be specified once
+      ╭▸ 
+    4 │ alter table t set tablespace pg_default, set tablespace pg_default;
+      ╰╴                                         ━━━━━━━━━━━━━━━━━━━━━━━━━
+    error: `set access method` can only be specified once
+      ╭▸ 
+    5 │ alter table t set access method heap, set access method heap;
+      ╰╴                                      ━━━━━━━━━━━━━━━━━━━━━━
+    ");
+}
+
+#[test]
+fn relation_in_pg_global() {
+    assert_snapshot!(check("
+create table t (a int);
+
+alter table t set tablespace pg_global;
+create table u (a int) tablespace pg_global;
+create index i on t (a) tablespace pg_global;
+alter index i set tablespace pg_global;
+create materialized view m tablespace pg_global as select 1;
+
+alter table t set tablespace pg_default;
+"), @"
+    error: only shared system catalogs can be placed in `pg_global`
+      ╭▸ 
+    4 │ alter table t set tablespace pg_global;
+      ╰╴                             ━━━━━━━━━
+    error: only shared system catalogs can be placed in `pg_global`
+      ╭▸ 
+    5 │ create table u (a int) tablespace pg_global;
+      ╰╴                                  ━━━━━━━━━
+    error: only shared system catalogs can be placed in `pg_global`
+      ╭▸ 
+    6 │ create index i on t (a) tablespace pg_global;
+      ╰╴                                   ━━━━━━━━━
+    error: only shared system catalogs can be placed in `pg_global`
+      ╭▸ 
+    7 │ alter index i set tablespace pg_global;
+      ╰╴                             ━━━━━━━━━
+    error: only shared system catalogs can be placed in `pg_global`
+      ╭▸ 
+    8 │ create materialized view m tablespace pg_global as select 1;
+      ╰╴                                      ━━━━━━━━━
     ");
 }

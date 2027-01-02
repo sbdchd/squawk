@@ -14,6 +14,16 @@ const PL_UNRESERVED_KWLIST_PATH: &str = "postgres/pl_unreserved_kwlist.h";
 
 const START_END_MARKERS: &[(&str, &str, &str)] = &[
     (
+        "limit.sql",
+        "-- SKIP LOCKED and WITH TIES are incompatible",
+        "FOR UPDATE SKIP LOCKED;",
+    ),
+    (
+        "limit.sql",
+        "-- should fail",
+        "FETCH FIRST 2 ROW WITH TIES;",
+    ),
+    (
         "merge.sql",
         "MERGE INTO target t RANDOMWORD",
         "\tUPDATE SET balance = 0;",

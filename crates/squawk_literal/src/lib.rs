@@ -5,6 +5,7 @@ mod array_shape;
 pub mod bit;
 pub mod bool;
 pub mod bytea;
+pub mod encoding;
 pub mod float;
 pub mod input_error;
 pub mod int;
@@ -16,6 +17,7 @@ mod range_build;
 mod range_grammar;
 pub mod token;
 mod token_set;
+pub mod unistr;
 pub mod uuid;
 pub mod value;
 

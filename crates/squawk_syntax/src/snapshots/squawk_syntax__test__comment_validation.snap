@@ -2,7 +2,7 @@
 source: crates/squawk_syntax/src/test.rs
 input_file: crates/squawk_syntax/test_data/validation/comment.sql
 ---
-SOURCE_FILE@0..250
+SOURCE_FILE@0..434
   COMMENT_ON@0..61
     COMMENT_KW@0..7 "comment"
     WHITESPACE@7..8 " "
@@ -150,6 +150,98 @@ SOURCE_FILE@0..250
       STRING@237..248 "'aggregate'"
     SEMICOLON@248..249 ";"
   WHITESPACE@249..250 "\n"
+  COMMENT_ON@250..278
+    COMMENT_KW@250..257 "comment"
+    WHITESPACE@257..258 " "
+    ON_KW@258..260 "on"
+    WHITESPACE@260..261 " "
+    OBJECT_ROLE@261..267
+      ROLE_KW@261..265 "role"
+      WHITESPACE@265..266 " "
+      ROLE_REF@266..267
+        ROLE_NAME_REF@266..267
+          IDENT@266..267 "r"
+    WHITESPACE@267..268 " "
+    IS_KW@268..270 "is"
+    WHITESPACE@270..271 " "
+    LITERAL@271..277
+      STRING@271..277 "'role'"
+    SEMICOLON@277..278 ";"
+  WHITESPACE@278..279 "\n"
+  COMMENT_ON@279..315
+    COMMENT_KW@279..286 "comment"
+    WHITESPACE@286..287 " "
+    ON_KW@287..289 "on"
+    WHITESPACE@289..290 " "
+    OBJECT_ROLE@290..307
+      ROLE_KW@290..294 "role"
+      WHITESPACE@294..295 " "
+      ROLE_REF@295..307
+        ROLE_REF_CURRENT_USER@295..307
+          CURRENT_USER_KW@295..307 "current_user"
+    WHITESPACE@307..308 " "
+    IS_KW@308..310 "is"
+    WHITESPACE@310..311 " "
+    LITERAL@311..314
+      STRING@311..314 "'x'"
+    SEMICOLON@314..315 ";"
+  WHITESPACE@315..316 "\n"
+  COMMENT_ON@316..352
+    COMMENT_KW@316..323 "comment"
+    WHITESPACE@323..324 " "
+    ON_KW@324..326 "on"
+    WHITESPACE@326..327 " "
+    OBJECT_ROLE@327..344
+      ROLE_KW@327..331 "role"
+      WHITESPACE@331..332 " "
+      ROLE_REF@332..344
+        ROLE_REF_SESSION_USER@332..344
+          SESSION_USER_KW@332..344 "session_user"
+    WHITESPACE@344..345 " "
+    IS_KW@345..347 "is"
+    WHITESPACE@347..348 " "
+    LITERAL@348..351
+      STRING@348..351 "'x'"
+    SEMICOLON@351..352 ";"
+  WHITESPACE@352..353 "\n"
+  COMMENT_ON@353..389
+    COMMENT_KW@353..360 "comment"
+    WHITESPACE@360..361 " "
+    ON_KW@361..363 "on"
+    WHITESPACE@363..364 " "
+    OBJECT_ROLE@364..381
+      ROLE_KW@364..368 "role"
+      WHITESPACE@368..369 " "
+      ROLE_REF@369..381
+        ROLE_REF_CURRENT_ROLE@369..381
+          CURRENT_ROLE_KW@369..381 "current_role"
+    WHITESPACE@381..382 " "
+    IS_KW@382..384 "is"
+    WHITESPACE@384..385 " "
+    LITERAL@385..388
+      STRING@385..388 "'x'"
+    SEMICOLON@388..389 ";"
+  WHITESPACE@389..390 "\n"
+  SECURITY_LABEL@390..433
+    SECURITY_KW@390..398 "security"
+    WHITESPACE@398..399 " "
+    LABEL_KW@399..404 "label"
+    WHITESPACE@404..405 " "
+    ON_KW@405..407 "on"
+    WHITESPACE@407..408 " "
+    OBJECT_ROLE@408..425
+      ROLE_KW@408..412 "role"
+      WHITESPACE@412..413 " "
+      ROLE_REF@413..425
+        ROLE_REF_CURRENT_USER@413..425
+          CURRENT_USER_KW@413..425 "current_user"
+    WHITESPACE@425..426 " "
+    IS_KW@426..428 "is"
+    WHITESPACE@428..429 " "
+    LITERAL@429..432
+      STRING@429..432 "'x'"
+    SEMICOLON@432..433 ";"
+  WHITESPACE@433..434 "\n"
 
 error[syntax-error]: parameter defaults are not allowed
   ╭▸ 
@@ -167,3 +259,27 @@ error[syntax-error]: parameter defaults are not allowed
   ╭▸ 
 4 │ comment on aggregate a(value integer default 1) is 'aggregate';
   ╰╴                                     ━━━━━━━━━
+error[syntax-error]: expected role name
+  ╭▸ 
+6 │ comment on role current_user is 'x';
+  │                 ━━━━━━━━━━━━
+  │
+  ╰ help: special role specifiers are not allowed here
+error[syntax-error]: expected role name
+  ╭▸ 
+7 │ comment on role session_user is 'x';
+  │                 ━━━━━━━━━━━━
+  │
+  ╰ help: special role specifiers are not allowed here
+error[syntax-error]: expected role name
+  ╭▸ 
+8 │ comment on role current_role is 'x';
+  │                 ━━━━━━━━━━━━
+  │
+  ╰ help: special role specifiers are not allowed here
+error[syntax-error]: expected role name
+  ╭▸ 
+9 │ security label on role current_user is 'x';
+  │                        ━━━━━━━━━━━━
+  │
+  ╰ help: special role specifiers are not allowed here

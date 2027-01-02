@@ -529,12 +529,14 @@ create function text2ltree(text) returns ltree
 
 create type lquery (
   input = lquery_in,
-  output = lquery_out
+  output = lquery_out,
+  storage = extended
 );
 
 create type ltree (
   input = ltree_in,
-  output = ltree_out
+  output = ltree_out,
+  storage = extended
 );
 
 create type ltree_gist (
@@ -544,7 +546,8 @@ create type ltree_gist (
 
 create type ltxtquery (
   input = ltxtq_in,
-  output = ltxtq_out
+  output = ltxtq_out,
+  storage = extended
 );
 
 create operator < (

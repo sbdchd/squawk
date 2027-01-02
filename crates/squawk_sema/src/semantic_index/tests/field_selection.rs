@@ -1364,26 +1364,50 @@ with recursive r(x) as (
 )
 select (r.x).f1, (r.x).nope from r;
 "), @"
+    error: functions cannot have parameters of type `record`
+      ╭▸ 
+    2 │ create function f(x record) returns int
+      ╰╴                  ━━━━━━━━
     error: no field `a` on type `record`
       ╭▸ 
     4 │   as $$ select x.a $$;
       ╰╴                 ━
+    error: functions cannot have parameters of type `record`
+      ╭▸ 
+    5 │ create function f2(x record) returns int
+      ╰╴                   ━━━━━━━━
     error: no field `a` on type `record`
       ╭▸ 
     7 │   as $$ select (x).a $$;
       ╰╴                   ━
+    error: functions cannot have parameters of type `record`
+      ╭▸ 
+    8 │ create function f3(x record) returns record
+      ╰╴                   ━━━━━━━━
     error: cannot expand `.*` on a `record` with unknown columns
        ╭▸ 
     10 │   as $$ select x.* $$;
        ╰╴                 ━
+    error: functions cannot have parameters of type `record`
+       ╭▸ 
+    11 │ create function f4(x record) returns int
+       ╰╴                   ━━━━━━━━
     error: no field `a` on type `record`
        ╭▸ 
     13 │   as $$ select f4.x.a $$;
        ╰╴                    ━
+    error: functions cannot have parameters of type `record`
+       ╭▸ 
+    14 │ create function f5(record) returns int
+       ╰╴                   ━━━━━━
     error: no field `a` on type `record`
        ╭▸ 
     16 │   as $$ select ($1).a $$;
        ╰╴                    ━
+    error: functions cannot have parameters of type `record`
+       ╭▸ 
+    17 │ create function f6(record) returns record
+       ╰╴                   ━━━━━━
     error: cannot expand `.*` on a `record` with unknown columns
        ╭▸ 
     19 │   as $$ select ($1).* $$;

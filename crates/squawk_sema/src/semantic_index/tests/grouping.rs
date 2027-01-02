@@ -528,6 +528,12 @@ select (b, b) from t order by 1;
        │                             ━
        │
        ╰ note: type `json` has no ordering operator
+    error: cannot find operator `json < json`
+       ╭▸ 
+    33 │ select a from t order by a using <;
+       │                                  ━
+       │
+       ╰ help: consider adding explicit type casts
     ");
 }
 
@@ -567,5 +573,33 @@ select grouping(a) from t group by a having grouping(a) = 0;
       ╭▸ 
     3 │ select a from t where grouping(a) = 0;
       ╰╴                      ━━━━━━━━━━━
+    ");
+}
+
+#[test]
+fn grouping_size_limits() {
+    assert_snapshot!(check("
+create table t (a int, b int, c int);
+
+select grouping(a, a, a, a, a, a, a, a, a, a, a, a, a, a, a, a, a, a, a, a, a, a, a, a, a, a, a, a, a, a, a, a, a) from t group by a;
+select 1 from t group by cube (a, b, c, a, b, c, a, b, c, a, b, c, a);
+select 1 from t group by cube (a, b, c, a, b, c, a, b, c, a, b, c), rollup (a, b);
+
+select 1 from t group by cube (a, b, c), rollup (a, b), grouping sets ((a), (b));
+"), @"
+    error: `grouping` must have fewer than 32 arguments
+      ╭▸ 
+    4 │ select grouping(a, a, a, a, a, a, a, a, a, a, a, a, a, a, a, a, a, a, a, a, a, a, a, a, a, a, a, a, a, a, a, a, a) from t group by a;
+      ╰╴               ━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━
+    error: `cube` can have at most 12 elements, found 13
+      ╭▸ 
+    5 │ select 1 from t group by cube (a, b, c, a, b, c, a, b, c, a, b, c, a);
+      ╰╴                               ━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━
+    error: too many grouping sets
+      ╭▸ 
+    6 │ select 1 from t group by cube (a, b, c, a, b, c, a, b, c, a, b, c), rollup (a, b);
+      │                          ━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━
+      │
+      ╰ note: at most 4096 grouping sets are allowed
     ");
 }

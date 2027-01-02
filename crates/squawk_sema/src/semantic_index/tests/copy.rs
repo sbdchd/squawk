@@ -3,6 +3,33 @@ use insta::assert_snapshot;
 use super::check;
 
 #[test]
+fn copy_generated_column() {
+    assert_snapshot!(check("
+create table t (
+  a int,
+  b int generated always as (a) stored
+);
+copy t (a, b) from stdin;
+copy t (b) to stdout;
+copy t (a) from stdin;
+copy t from stdin;
+"), @"
+    error: cannot use generated column `b` in `copy`
+      ╭▸ 
+    6 │ copy t (a, b) from stdin;
+      │            ━
+      │
+      ╰ help: remove the column from the column list
+    error: cannot use generated column `b` in `copy`
+      ╭▸ 
+    7 │ copy t (b) to stdout;
+      │         ━
+      │
+      ╰ help: remove the column from the column list
+    ");
+}
+
+#[test]
 fn copy_wrong_relation_kind() {
     assert_snapshot!(check("
 create table t (a int);
@@ -35,6 +62,12 @@ copy public.i (a) from stdin;
        ╭▸ 
     13 │ copy s to stdout;
        ╰╴     ━
+    error: cannot use foreign table `ft` because foreign-data wrapper `w` has no handler
+       ╭▸ 
+    15 │ copy ft from stdin;
+       │      ━━
+       │
+       ╰ help: add one with `alter foreign data wrapper ... handler`
     error: cannot copy to view `v`
        ╭▸ 
     16 │ copy v from stdin;
@@ -188,5 +221,58 @@ copy (insert into t values (1) returning a) to stdout;
        │       ━━━━━━━━━━━━━━━━━━━━━━━━━
        │
        ╰ note: `do also` rules are not supported for `copy`
+    ");
+}
+
+#[test]
+fn copy_to_relative_path() {
+    assert_snapshot!(check("
+create table t (a int);
+
+copy t to 'relative.csv';
+
+copy t to '/tmp/absolute.csv';
+copy t from 'relative.csv';
+copy t to program 'gzip > out.gz';
+"), @"
+    error: relative paths are not allowed for `copy to` a file
+      ╭▸ 
+    4 │ copy t to 'relative.csv';
+      │           ━━━━━━━━━━━━━━
+      │
+      ╰ help: use an absolute path, or `stdout` to write through the client
+    ");
+}
+
+#[test]
+fn copy_duplicate_column() {
+    assert_snapshot!(check("
+create table t (a int, b int);
+
+copy t (a, a) to stdout;
+
+copy t (a, b) to stdout;
+"), @"
+    error: column `a` specified more than once
+      ╭▸ 
+    4 │ copy t (a, a) to stdout;
+      ╰╴           ━
+    ");
+}
+
+#[test]
+fn copy_query_without_returning() {
+    assert_snapshot!(check("
+create table t (a int);
+
+copy (delete from t) to stdout;
+
+copy (delete from t returning a) to stdout;
+copy (select a from t) to stdout;
+"), @"
+    error: `copy` query must have a `returning` clause
+      ╭▸ 
+    4 │ copy (delete from t) to stdout;
+      ╰╴      ━━━━━━━━━━━━━
     ");
 }

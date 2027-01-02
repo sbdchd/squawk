@@ -3,6 +3,40 @@ use insta::assert_snapshot;
 use super::{build_index, check};
 
 #[test]
+fn drop_relation_row_type() {
+    assert_snapshot!(check("
+create table t (a int);
+drop type t;
+create view v as
+  select 1 a;
+drop type v;
+create materialized view m as
+  select 1 a;
+drop type public.m;
+drop type if exists nope;
+"), @"
+    error: cannot drop type `t` because table `t` requires it
+      ╭▸ 
+    3 │ drop type t;
+      │           ━
+      │
+      ╰ help: drop the relation instead
+    error: cannot drop type `v` because view `v` requires it
+      ╭▸ 
+    6 │ drop type v;
+      │           ━
+      │
+      ╰ help: drop the relation instead
+    error: cannot drop type `m` because materialized view `m` requires it
+      ╭▸ 
+    9 │ drop type public.m;
+      │           ━━━━━━━━
+      │
+      ╰ help: drop the relation instead
+    ");
+}
+
+#[test]
 fn unresolved_type() {
     assert_snapshot!(check("
 create type mood as enum ('a');
@@ -101,7 +135,7 @@ create type t as (a int);
       ╭▸ 
     5 │ create table e (a int);
       ╰╴             ━
-    error: type `t` already exists
+    error: relation `t` already exists
       ╭▸ 
     7 │ create type t as (a int);
       ╰╴            ━
@@ -701,5 +735,44 @@ alter type c rename to e;
       │            ━━
       │
       ╰ note: altering type `c` alters its array type too
+    ");
+}
+
+#[test]
+fn type_modifier_ranges() {
+    assert_snapshot!(check("
+create table t1 (a varchar(0));
+create table t2 (a bit(0));
+create table t3 (a char(10485761));
+create table t4 (a numeric(1001));
+create table t5 (a numeric(2, -1001));
+select 1::numeric(0);
+
+create table t6 (a varchar(10485760), b numeric(1000, -1000), c bit varying(5));
+"), @"
+    error: length for type `varchar` must be between 1 and 10485760
+      ╭▸ 
+    2 │ create table t1 (a varchar(0));
+      ╰╴                           ━
+    error: length for type `bit` must be between 1 and 83886080
+      ╭▸ 
+    3 │ create table t2 (a bit(0));
+      ╰╴                       ━
+    error: length for type `bpchar` must be between 1 and 10485760
+      ╭▸ 
+    4 │ create table t3 (a char(10485761));
+      ╰╴                        ━━━━━━━━
+    error: precision for type `numeric` must be between 1 and 1000
+      ╭▸ 
+    5 │ create table t4 (a numeric(1001));
+      ╰╴                           ━━━━
+    error: scale for type `numeric` must be between -1000 and 1000
+      ╭▸ 
+    6 │ create table t5 (a numeric(2, -1001));
+      ╰╴                              ━━━━━
+    error: precision for type `numeric` must be between 1 and 1000
+      ╭▸ 
+    7 │ select 1::numeric(0);
+      ╰╴                  ━
     ");
 }

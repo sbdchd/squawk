@@ -1,5 +1,6 @@
 use crate::interner::Name;
 use crate::ir::{ReferenceKind, TableKind, TypeId, TypeKind};
+use squawk_rowan::TextRange;
 
 #[derive(Clone, Copy)]
 pub(crate) enum Lookup {
@@ -107,7 +108,10 @@ pub(crate) enum RefSource {
     /// -- x is the qualifier
     /// select x.a, x.*
     /// ```
-    Qualifier,
+    Qualifier {
+        path_range: TextRange,
+        column: Option<Name>,
+    },
     Table {
         schema: Option<Name>,
         lookup: TableLookup,
@@ -126,7 +130,7 @@ impl RefSource {
     pub(crate) fn kind(self) -> ReferenceKind {
         match self {
             RefSource::Column => ReferenceKind::Column,
-            RefSource::Qualifier => ReferenceKind::Relation,
+            RefSource::Qualifier { .. } => ReferenceKind::Relation,
             RefSource::Table { .. } => ReferenceKind::Table,
             RefSource::Type { .. } => ReferenceKind::Type,
             RefSource::Window => ReferenceKind::Window,
@@ -139,6 +143,7 @@ impl RefSource {
 pub(crate) enum TypeCandidates {
     TypeName,
     Types(Option<TypeKind>),
+    Composite,
 }
 
 #[derive(Clone, Copy)]

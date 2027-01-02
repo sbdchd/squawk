@@ -3,6 +3,41 @@ use insta::assert_snapshot;
 use super::check;
 
 #[test]
+fn untyped_literal_record_argument() {
+    assert_snapshot!(check("
+select row_to_json('(1)');
+select row_to_json(('(1)'));
+select record_eq('(1)', row(1));
+
+select row_to_json(null), row_to_json(row(1));
+
+create type c as (
+  a int
+);
+select row_to_json('(1)'::c);
+"), @"
+    error: cannot use an untyped literal as an anonymous `record`
+      ╭▸ 
+    2 │ select row_to_json('(1)');
+      │                    ━━━━━
+      │
+      ╰ help: cast the literal to the composite type
+    error: cannot use an untyped literal as an anonymous `record`
+      ╭▸ 
+    3 │ select row_to_json(('(1)'));
+      │                     ━━━━━
+      │
+      ╰ help: cast the literal to the composite type
+    error: cannot use an untyped literal as an anonymous `record`
+      ╭▸ 
+    4 │ select record_eq('(1)', row(1));
+      │                  ━━━━━
+      │
+      ╰ help: cast the literal to the composite type
+    ");
+}
+
+#[test]
 fn comment_on_column_composite_type_attribute_missing() {
     assert_snapshot!(check("
 create type address as (city text, zip text);
@@ -157,6 +192,7 @@ alter type t add attribute b int;
 alter table y not of;
 alter type t add attribute b int;
 select b from y;
+alter table y add column b int;
 begin;
 alter table y of t;
 rollback;
@@ -777,6 +813,10 @@ create function takes_comps(x comp[]) returns int
 select takes_records(array[row(1)::comp]);
 select takes_comps(array[row(1)]);
 "), @"
+    error: functions cannot have parameters of type `record[]`
+      ╭▸ 
+    5 │ create function takes_records(x record[]) returns int
+      ╰╴                              ━━━━━━━━━━
     error: mismatched types for argument `$1` of `takes_comps`
        ╭▸ 
     13 │ select takes_comps(array[row(1)]);
@@ -1047,5 +1087,138 @@ select record_eq(row(1), row(1)), hash_record(row(1));
        │        ━━━━━━━━━━━━━━━━━━━━
        │
        ╰ note: field `a` of type `c` has type `json`, which has no hashable equality operator
+    ");
+}
+
+#[test]
+fn typed_table_suggests_composite_types() {
+    assert_snapshot!(check("
+create type c as (a int);
+create table t of int;
+create table t2 of cc;
+"), @"
+    error: cannot find type `int`
+      ╭▸ 
+    3 │ create table t of int;
+      ╰╴                  ━━━
+    error: cannot find type `cc`
+      ╭▸ 
+    4 │ create table t2 of cc;
+      │                    ━━
+      ╰╴
+    help: a type with a similar name exists
+      ╭╴
+    4 - create table t2 of cc;
+    4 + create table t2 of c;
+      ╰╴
+    ");
+}
+
+#[test]
+fn duplicate_composite_attribute() {
+    assert_snapshot!(check("
+create type c as (x int, x text);
+
+create type d as (x int, y text);
+"), @"
+    error: column `x` specified more than once
+      ╭▸ 
+    2 │ create type c as (x int, x text);
+      ╰╴                         ━
+    ");
+}
+
+#[test]
+fn typed_table_generated_columns() {
+    assert_snapshot!(check("
+create type c as (a int, b int);
+
+create table t of c (b generated always as (a) stored);
+create table t2 of c (a generated always as identity);
+
+create table t3 of c (a default 1);
+"), @"
+    error: generated columns are not supported on typed tables
+      ╭▸ 
+    4 │ create table t of c (b generated always as (a) stored);
+      ╰╴                       ━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━
+    error: identity columns are not supported on typed tables
+      ╭▸ 
+    5 │ create table t2 of c (a generated always as identity);
+      ╰╴                        ━━━━━━━━━━━━━━━━━━━━━━━━━━━━
+    ");
+}
+
+#[test]
+fn shell_type_requires_complete_type() {
+    assert_snapshot!(check("
+create type sh;
+
+create table t1 (a sh);
+create table t2 (a sh[]);
+select null::sh;
+select null::sh[];
+create type c as (a sh);
+create domain d as sh;
+create function f(sh) returns int language sql as 'select 1';
+create function g() returns sh language sql as 'select null';
+create cast (int as sh) with inout;
+
+create function sh_in(cstring) returns sh language c as 'x', 'y';
+"), @"
+    error: type `sh` is only a shell
+      ╭▸ 
+    4 │ create table t1 (a sh);
+      │                    ━━
+      │
+      ╰ help: finish defining the type with `create type ... (input = ..., output = ...)`
+    error: type `sh[]` does not exist
+      ╭▸ 
+    5 │ create table t2 (a sh[]);
+      │                    ━━━━
+      │
+      ╰ help: the array type is only created once the shell type is fully defined
+    error: type `sh` is only a shell
+      ╭▸ 
+    6 │ select null::sh;
+      │              ━━
+      │
+      ╰ help: finish defining the type with `create type ... (input = ..., output = ...)`
+    error: type `sh[]` does not exist
+      ╭▸ 
+    7 │ select null::sh[];
+      │              ━━━━
+      │
+      ╰ help: the array type is only created once the shell type is fully defined
+    error: type `sh` is only a shell
+      ╭▸ 
+    8 │ create type c as (a sh);
+      │                     ━━
+      │
+      ╰ help: finish defining the type with `create type ... (input = ..., output = ...)`
+    error: type `sh` is only a shell
+      ╭▸ 
+    9 │ create domain d as sh;
+      │                    ━━
+      │
+      ╰ help: finish defining the type with `create type ... (input = ..., output = ...)`
+    error: type `sh` is only a shell
+       ╭▸ 
+    10 │ create function f(sh) returns int language sql as 'select 1';
+       │                   ━━
+       │
+       ╰ help: finish defining the type with `create type ... (input = ..., output = ...)`
+    error: type `sh` is only a shell
+       ╭▸ 
+    11 │ create function g() returns sh language sql as 'select null';
+       │                             ━━
+       │
+       ╰ help: finish defining the type with `create type ... (input = ..., output = ...)`
+    error: type `sh` is only a shell
+       ╭▸ 
+    12 │ create cast (int as sh) with inout;
+       │                     ━━
+       │
+       ╰ help: finish defining the type with `create type ... (input = ..., output = ...)`
     ");
 }

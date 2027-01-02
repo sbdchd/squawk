@@ -1,0 +1,192 @@
+---
+source: crates/squawk_syntax/src/test.rs
+input_file: crates/squawk_syntax/test_data/validation/from_column_def_list.sql
+---
+SOURCE_FILE@0..176
+  SELECT@0..29
+    SELECT_CLAUSE@0..8
+      SELECT_KW@0..6 "select"
+      WHITESPACE@6..7 " "
+      TARGET_LIST@7..8
+        TARGET@7..8
+          STAR@7..8 "*"
+    WHITESPACE@8..9 " "
+    FROM_CLAUSE@9..28
+      FROM_KW@9..13 "from"
+      WHITESPACE@13..14 " "
+      RELATION_FROM_ITEM@14..28
+        RELATION_NAME_REF@14..15
+          PATH_REF@14..15
+            PATH_SEGMENT_REF@14..15
+              IDENT@14..15 "t"
+        WHITESPACE@15..16 " "
+        FROM_ALIAS@16..28
+          AS_KW@16..18 "as"
+          WHITESPACE@18..19 " "
+          TABLE_ALIAS@19..21
+            IDENT@19..21 "t2"
+          COLUMN_DEF_LIST@21..28
+            L_PAREN@21..22 "("
+            COLUMN_DEF@22..27
+              COLUMN_NAME@22..23
+                IDENT@22..23 "x"
+              WHITESPACE@23..24 " "
+              PATH_TYPE@24..27
+                PATH_REF@24..27
+                  PATH_SEGMENT_REF@24..27
+                    INT_KW@24..27 "int"
+            R_PAREN@27..28 ")"
+    SEMICOLON@28..29 ";"
+  WHITESPACE@29..31 "\n\n"
+  SELECT@31..65
+    SELECT_CLAUSE@31..39
+      SELECT_KW@31..37 "select"
+      WHITESPACE@37..38 " "
+      TARGET_LIST@38..39
+        TARGET@38..39
+          STAR@38..39 "*"
+    WHITESPACE@39..40 " "
+    FROM_CLAUSE@40..64
+      FROM_KW@40..44 "from"
+      WHITESPACE@44..45 " "
+      PAREN_FROM_ITEM@45..64
+        PAREN_SELECT@45..55
+          L_PAREN@45..46 "("
+          SELECT@46..54
+            SELECT_CLAUSE@46..54
+              SELECT_KW@46..52 "select"
+              WHITESPACE@52..53 " "
+              TARGET_LIST@53..54
+                TARGET@53..54
+                  LITERAL@53..54
+                    INT_NUMBER@53..54 "1"
+          R_PAREN@54..55 ")"
+        WHITESPACE@55..56 " "
+        FROM_ALIAS@56..64
+          TABLE_ALIAS@56..57
+            IDENT@56..57 "s"
+          COLUMN_DEF_LIST@57..64
+            L_PAREN@57..58 "("
+            COLUMN_DEF@58..63
+              COLUMN_NAME@58..59
+                IDENT@58..59 "x"
+              WHITESPACE@59..60 " "
+              PATH_TYPE@60..63
+                PATH_REF@60..63
+                  PATH_SEGMENT_REF@60..63
+                    INT_KW@60..63 "int"
+            R_PAREN@63..64 ")"
+    SEMICOLON@64..65 ";"
+  WHITESPACE@65..67 "\n\n"
+  SELECT@67..103
+    SELECT_CLAUSE@67..75
+      SELECT_KW@67..73 "select"
+      WHITESPACE@73..74 " "
+      TARGET_LIST@74..75
+        TARGET@74..75
+          STAR@74..75 "*"
+    WHITESPACE@75..76 " "
+    FROM_CLAUSE@76..102
+      FROM_KW@76..80 "from"
+      WHITESPACE@80..81 " "
+      RELATION_FROM_ITEM@81..102
+        ONLY_KW@81..85 "only"
+        WHITESPACE@85..86 " "
+        L_PAREN@86..87 "("
+        RELATION_NAME_REF@87..88
+          PATH_REF@87..88
+            PATH_SEGMENT_REF@87..88
+              IDENT@87..88 "t"
+        R_PAREN@88..89 ")"
+        WHITESPACE@89..90 " "
+        FROM_ALIAS@90..102
+          AS_KW@90..92 "as"
+          WHITESPACE@92..93 " "
+          TABLE_ALIAS@93..95
+            IDENT@93..95 "t2"
+          COLUMN_DEF_LIST@95..102
+            L_PAREN@95..96 "("
+            COLUMN_DEF@96..101
+              COLUMN_NAME@96..97
+                IDENT@96..97 "x"
+              WHITESPACE@97..98 " "
+              PATH_TYPE@98..101
+                PATH_REF@98..101
+                  PATH_SEGMENT_REF@98..101
+                    INT_KW@98..101 "int"
+            R_PAREN@101..102 ")"
+    SEMICOLON@102..103 ";"
+  WHITESPACE@103..105 "\n\n"
+  SELECT@105..175
+    SELECT_CLAUSE@105..113
+      SELECT_KW@105..111 "select"
+      WHITESPACE@111..112 " "
+      TARGET_LIST@112..113
+        TARGET@112..113
+          STAR@112..113 "*"
+    WHITESPACE@113..114 " "
+    FROM_CLAUSE@114..174
+      FROM_KW@114..118 "from"
+      WHITESPACE@118..119 " "
+      XML_TABLE_FROM_ITEM@119..174
+        XML_TABLE@119..162
+          XMLTABLE_KW@119..127 "xmltable"
+          L_PAREN@127..128 "("
+          XML_ROW_PASSING_CLAUSE@128..147
+            LITERAL@128..132
+              STRING@128..132 "'/a'"
+            WHITESPACE@132..133 " "
+            PASSING_KW@133..140 "passing"
+            WHITESPACE@140..141 " "
+            XML_PASSING_DOC@141..147
+              LITERAL@141..147
+                STRING@141..147 "'<a/>'"
+          WHITESPACE@147..148 " "
+          XML_TABLE_COLUMN_LIST@148..161
+            COLUMNS_KW@148..155 "columns"
+            WHITESPACE@155..156 " "
+            XML_TABLE_COLUMN@156..161
+              COLUMN_NAME@156..157
+                IDENT@156..157 "x"
+              WHITESPACE@157..158 " "
+              PATH_TYPE@158..161
+                PATH_REF@158..161
+                  PATH_SEGMENT_REF@158..161
+                    INT_KW@158..161 "int"
+          R_PAREN@161..162 ")"
+        WHITESPACE@162..163 " "
+        FROM_ALIAS@163..174
+          AS_KW@163..165 "as"
+          WHITESPACE@165..166 " "
+          TABLE_ALIAS@166..167
+            IDENT@166..167 "x"
+          COLUMN_DEF_LIST@167..174
+            L_PAREN@167..168 "("
+            COLUMN_DEF@168..173
+              COLUMN_NAME@168..169
+                IDENT@168..169 "a"
+              WHITESPACE@169..170 " "
+              PATH_TYPE@170..173
+                PATH_REF@170..173
+                  PATH_SEGMENT_REF@170..173
+                    INT_KW@170..173 "int"
+            R_PAREN@173..174 ")"
+    SEMICOLON@174..175 ";"
+  WHITESPACE@175..176 "\n"
+
+error[syntax-error]: column definition lists are only allowed for functions
+  ╭▸ 
+1 │ select * from t as t2(x int);
+  ╰╴                     ━━━━━━━
+error[syntax-error]: column definition lists are only allowed for functions
+  ╭▸ 
+3 │ select * from (select 1) s(x int);
+  ╰╴                          ━━━━━━━
+error[syntax-error]: column definition lists are only allowed for functions
+  ╭▸ 
+5 │ select * from only (t) as t2(x int);
+  ╰╴                            ━━━━━━━
+error[syntax-error]: column definition lists are only allowed for functions
+  ╭▸ 
+7 │ select * from xmltable('/a' passing '<a/>' columns x int) as x(a int);
+  ╰╴                                                              ━━━━━━━

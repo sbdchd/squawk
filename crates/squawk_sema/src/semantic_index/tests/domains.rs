@@ -3,6 +3,70 @@ use insta::assert_snapshot;
 use super::check;
 
 #[test]
+fn validate_domain_not_null() {
+    assert_snapshot!(check("
+create domain d as int not null constraint c check (value > 0);
+alter domain d validate constraint d_not_null;
+alter domain d validate constraint c;
+"), @"
+    error: cannot validate constraint `d_not_null` of domain `d` because it is not a check constraint
+      ╭▸ 
+    3 │ alter domain d validate constraint d_not_null;
+      ╰╴                                   ━━━━━━━━━━
+    ");
+}
+
+#[test]
+fn pseudo_type_domain() {
+    assert_snapshot!(check("
+create domain d as anyelement;
+create domain d2 as record;
+create domain d3 as int;
+"), @"
+    error: domain cannot be based on pseudo-type `anyelement`
+      ╭▸ 
+    2 │ create domain d as anyelement;
+      ╰╴                   ━━━━━━━━━━
+    error: domain cannot be based on pseudo-type `record`
+      ╭▸ 
+    3 │ create domain d2 as record;
+      ╰╴                    ━━━━━━
+    ");
+}
+
+#[test]
+fn domain_default_type() {
+    assert_snapshot!(check("
+create domain d0 as int default 'x'::text;
+create domain d1 as int default 'x';
+create domain d2 as int default 1;
+create domain d3 as text default 1;
+alter domain d2 set default now();
+"), @"
+    error: mismatched types for default of domain `d0`
+      ╭▸ 
+    2 │ create domain d0 as int default 'x'::text;
+      │                                 ━━━━━━━━━
+      │
+      ╰ note: expected `int4`, found `text`
+    help: cast the expression to the column's type
+      ╭╴
+    2 │ create domain d0 as int default 'x'::text::int4;
+      ╰╴                                         ++++++
+    error: invalid input value `x` for type `int4`
+      ╭▸ 
+    3 │ create domain d1 as int default 'x';
+      ╰╴                                ━━━
+    error: mismatched types for default of domain `d2`
+      ╭▸ 
+    6 │ alter domain d2 set default now();
+      │                             ━━━━━
+      │
+      ╰ note: expected `int4`, found `timestamptz`
+    ");
+}
+
+#[test]
 fn domain_args_use_base_type() {
     assert_snapshot!(check("
 create domain posint as int;
@@ -333,5 +397,57 @@ alter domain f add check (value > 0);
       │ ━━━━━━━━━━━━━━━━━━━━━━━━━━━━
       │
       ╰ note: values of the domain stored inside another type cannot be checked
+    ");
+}
+
+#[test]
+fn table_altered_as_domain() {
+    assert_snapshot!(check("
+create table t (a int);
+alter domain t set not null;
+drop domain t;
+"), @"
+    error: `t` is not a domain
+      ╭▸ 
+    3 │ alter domain t set not null;
+      ╰╴             ━
+    error: `t` is not a domain
+      ╭▸ 
+    4 │ drop domain t;
+      ╰╴            ━
+    ");
+}
+
+#[test]
+fn domain_constraint_clauses() {
+    assert_snapshot!(check("
+create domain d1 as int check (value > 0) no inherit;
+create domain d2 as int not null no inherit;
+create domain d3 as int default 1 default 2;
+create domain d4 as int not null not null;
+create domain d6 as int not null null;
+
+create domain d5 as int not null default 1 check (value > 0);
+"), @"
+    error: check constraints for domains cannot be `no inherit`
+      ╭▸ 
+    2 │ create domain d1 as int check (value > 0) no inherit;
+      ╰╴                        ━━━━━━━━━━━━━━━━━━━━━━━━━━━━
+    error: not-null constraints for domains cannot be `no inherit`
+      ╭▸ 
+    3 │ create domain d2 as int not null no inherit;
+      ╰╴                        ━━━━━━━━━━━━━━━━━━━
+    error: domains cannot have multiple defaults
+      ╭▸ 
+    4 │ create domain d3 as int default 1 default 2;
+      ╰╴                                  ━━━━━━━━━
+    error: redundant `not null` constraint
+      ╭▸ 
+    5 │ create domain d4 as int not null not null;
+      ╰╴                                 ━━━━━━━━
+    error: conflicting `null` and `not null` constraints
+      ╭▸ 
+    6 │ create domain d6 as int not null null;
+      ╰╴                                 ━━━━
     ");
 }

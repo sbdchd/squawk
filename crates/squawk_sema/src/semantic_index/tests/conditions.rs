@@ -738,3 +738,31 @@ select * from t where a in (a, a);
       ╰ help: consider adding explicit type casts
     ");
 }
+
+#[test]
+fn row_constructor_condition() {
+    assert_snapshot!(check("
+select 1 where row(1, 2);
+select 1 where (1, 2);
+select 1 having row(1);
+"), @"
+    error: mismatched types for argument of `where`
+      ╭▸ 
+    2 │ select 1 where row(1, 2);
+      │                ━━━━━━━━━
+      │
+      ╰ note: expected `bool`, found `record`
+    error: mismatched types for argument of `where`
+      ╭▸ 
+    3 │ select 1 where (1, 2);
+      │                ━━━━━━
+      │
+      ╰ note: expected `bool`, found `record`
+    error: mismatched types for argument of `having`
+      ╭▸ 
+    4 │ select 1 having row(1);
+      │                 ━━━━━━
+      │
+      ╰ note: expected `bool`, found `record`
+    ");
+}

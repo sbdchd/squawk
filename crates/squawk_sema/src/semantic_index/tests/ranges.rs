@@ -3,6 +3,93 @@ use insta::assert_snapshot;
 use super::check;
 
 #[test]
+fn range_multirange_name_taken() {
+    assert_snapshot!(check("
+create type r_multirange as enum (
+  'a'
+);
+create type r as range (subtype = int);
+create type taken as enum (
+  'a'
+);
+create type r2 as range (subtype = int, multirange_type_name = taken);
+create type r3 as range (subtype = int);
+"), @"
+    error: type `r_multirange` already exists
+      ╭▸ 
+    5 │ create type r as range (subtype = int);
+      ╰╴            ━
+    error: type `taken` already exists
+      ╭▸ 
+    9 │ create type r2 as range (subtype = int, multirange_type_name = taken);
+      ╰╴            ━━
+    ");
+}
+
+#[test]
+fn range_subtype_diff_and_opclass() {
+    assert_snapshot!(check("
+create function diff(int, int) returns int
+  language sql
+  immutable
+  as $$ select $1 - $2 $$;
+create type r1 as range (subtype = int, subtype_diff = diff);
+create type r2 as range (subtype = int, subtype_opclass = text_ops);
+create function diff8(int, int) returns float8
+  language sql
+  immutable
+  as $$ select ($1 - $2)::float8 $$;
+create type r3 as range (
+  subtype = int,
+  subtype_diff = diff8,
+  subtype_opclass = int4_ops
+);
+"), @"
+    error: range subtype diff function `diff` must return `float8`, found `int4`
+      ╭▸ 
+    6 │ create type r1 as range (subtype = int, subtype_diff = diff);
+      ╰╴                                                       ━━━━
+    error: operator class `text_ops` does not accept type `int4`
+      ╭▸ 
+    7 │ create type r2 as range (subtype = int, subtype_opclass = text_ops);
+      ╰╴                                   ━━━
+    ");
+}
+
+#[test]
+fn range_subtype_unusable() {
+    assert_snapshot!(check(r#"
+create type r1 as range (subtype = anyelement);
+create type r2 as range (subtype = int, collation = "C");
+create type r3 as range (subtype = text, collation = "C");
+"#), @r#"
+    error: range subtype cannot be pseudo-type `anyelement`
+      ╭▸ 
+    2 │ create type r1 as range (subtype = anyelement);
+      ╰╴                                   ━━━━━━━━━━
+    error: range collation specified, but subtype `int4` does not support collations
+      ╭▸ 
+    3 │ create type r2 as range (subtype = int, collation = "C");
+      ╰╴                                        ━━━━━━━━━━━━━━━
+    "#);
+}
+
+#[test]
+fn range_subtype_btree() {
+    assert_snapshot!(check("
+create type r as range (subtype = point);
+create type r2 as range (subtype = int);
+"), @"
+    error: type `point` has no default operator class for access method `btree`
+      ╭▸ 
+    2 │ create type r as range (subtype = point);
+      │                                   ━━━━━
+      │
+      ╰ help: specify an operator class
+    ");
+}
+
+#[test]
 fn multirange_type_name_string() {
     assert_snapshot!(check(r#"
 create type floatrange as range (subtype = float8, multirange_type_name = 'MyMulti');
@@ -43,7 +130,7 @@ create type r2 as range (subtype = int, subtype_diff = nope);
 create type r3 as range (subtype = numeric, subtype_diff = diff);
 create type r4 as range (subtype = int, subtype_opclass = nope_ops);
 create type r5;
-create function canon(r5) returns r5 language sql as 'select null';
+create function canon(r5) returns r5 language c as 'canon', 'canon';
 create type r5 as range (subtype = int, canonical = canon);
 create type r6 as range (subtype = int, canonical = canon);
 "), @"
@@ -431,5 +518,189 @@ select '{x, [1,y), [5,1) [2,z)} junk'::int4multirange;
       ╭▸ 
     4 │ select '{x, [1,y), [5,1) [2,z)} junk'::int4multirange;
       ╰╴                                ━━━━
+    ");
+}
+
+#[test]
+fn unknown_range_type_attribute() {
+    assert_snapshot!(check("
+create type r as range (subtype = int4, nope = 1);
+
+create type r2 as range (subtype = int8, multirange_type_name = r2_multi);
+"), @"
+    error: unknown option `nope`
+      ╭▸ 
+    2 │ create type r as range (subtype = int4, nope = 1);
+      ╰╴                                        ━━━━━━━━
+    ");
+}
+
+#[test]
+fn range_constructor_bounds_out_of_order() {
+    assert_snapshot!(check("
+select int4range(2, 1);
+select int8range(2, 1, '[]');
+
+select int4range(1, 1);
+select int4range(1, 2);
+select int4range(null, 1);
+select int4range(2, null);
+"), @"
+    error: range lower bound is greater than its upper bound
+      ╭▸ 
+    2 │ select int4range(2, 1);
+      ╰╴                    ━
+    error: range lower bound is greater than its upper bound
+      ╭▸ 
+    3 │ select int8range(2, 1, '[]');
+      ╰╴                    ━
+    ");
+}
+
+#[test]
+fn multirange_constructor_bounds_out_of_order() {
+    assert_snapshot!(check("
+select int4multirange(int4range(2, 1));
+select int8multirange(int8range(1, 2), int8range(4, 3));
+
+select int4multirange(int4range(1, 2));
+"), @"
+    error: range lower bound is greater than its upper bound
+      ╭▸ 
+    2 │ select int4multirange(int4range(2, 1));
+      ╰╴                                   ━
+    error: range lower bound is greater than its upper bound
+      ╭▸ 
+    3 │ select int8multirange(int8range(1, 2), int8range(4, 3));
+      ╰╴                                                    ━
+    ");
+}
+
+#[test]
+fn range_constructor_invalid_flags() {
+    assert_snapshot!(check("
+select int4range(1, 2, 'xx');
+select numrange(1, 2, '[');
+select daterange(null, null, '[)]');
+
+select int4range(1, 2, '(]');
+select tsrange(null, null, '()');
+select int4range(1, 2, null);
+"), @"
+    error: invalid range bound flags
+      ╭▸ 
+    2 │ select int4range(1, 2, 'xx');
+      │                        ━━━━
+      │
+      ╰ help: use one of `[]`, `[)`, `(]`, or `()`
+    error: invalid range bound flags
+      ╭▸ 
+    3 │ select numrange(1, 2, '[');
+      │                       ━━━
+      │
+      ╰ help: use one of `[]`, `[)`, `(]`, or `()`
+    error: invalid range bound flags
+      ╭▸ 
+    4 │ select daterange(null, null, '[)]');
+      │                              ━━━━━
+      │
+      ╰ help: use one of `[]`, `[)`, `(]`, or `()`
+    ");
+}
+
+#[test]
+fn range_constructor_canonical_overflow() {
+    assert_snapshot!(check("
+select int4range(2147483647, 2147483647, '[]');
+select int4range(1, 2147483647, '[]');
+select int4range(2147483647, null, '(]');
+select int8range(9223372036854775807, null, '()');
+
+select int4range(2147483647, 2147483647, '(]');
+select int4range(1, 2147483647);
+select int4range(null, 2147483647, '()');
+"), @"
+    error: range bound `2147483647` overflows `int4`
+      ╭▸ 
+    2 │ select int4range(2147483647, 2147483647, '[]');
+      │                              ━━━━━━━━━━
+      │
+      ╰ note: integer ranges are stored as `[lower, upper)`, which adds 1 to an exclusive lower bound or an inclusive upper bound
+    error: range bound `2147483647` overflows `int4`
+      ╭▸ 
+    3 │ select int4range(1, 2147483647, '[]');
+      │                     ━━━━━━━━━━
+      │
+      ╰ note: integer ranges are stored as `[lower, upper)`, which adds 1 to an exclusive lower bound or an inclusive upper bound
+    error: range bound `2147483647` overflows `int4`
+      ╭▸ 
+    4 │ select int4range(2147483647, null, '(]');
+      │                  ━━━━━━━━━━
+      │
+      ╰ note: integer ranges are stored as `[lower, upper)`, which adds 1 to an exclusive lower bound or an inclusive upper bound
+    error: range bound `9223372036854775807` overflows `int8`
+      ╭▸ 
+    5 │ select int8range(9223372036854775807, null, '()');
+      │                  ━━━━━━━━━━━━━━━━━━━
+      │
+      ╰ note: integer ranges are stored as `[lower, upper)`, which adds 1 to an exclusive lower bound or an inclusive upper bound
+    ");
+}
+
+#[test]
+fn non_contiguous_range_difference() {
+    assert_snapshot!(check("
+select int4range(1, 5) - int4range(2, 3);
+select int8range(null, null) - int8range(2, 3, '[]');
+select int4range(1, 5, '[]') - int4range(1, 5, '()');
+select int4range(1, 5, '[]') - int4range(2, 5);
+
+select int4range(1, 5) - int4range(1, 3);
+select int4range(1, 5) - int4range(3, 3);
+select int4range(1, 5) - int4range(2, 5);
+"), @"
+    error: range difference would not be contiguous
+      ╭▸ 
+    2 │ select int4range(1, 5) - int4range(2, 3);
+      ╰╴       ━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━
+    error: range difference would not be contiguous
+      ╭▸ 
+    3 │ select int8range(null, null) - int8range(2, 3, '[]');
+      ╰╴       ━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━
+    error: range difference would not be contiguous
+      ╭▸ 
+    4 │ select int4range(1, 5, '[]') - int4range(1, 5, '()');
+      ╰╴       ━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━
+    error: range difference would not be contiguous
+      ╭▸ 
+    5 │ select int4range(1, 5, '[]') - int4range(2, 5);
+      ╰╴       ━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━
+    ");
+}
+
+#[test]
+fn numeric_range_literal_bounds_out_of_order() {
+    assert_snapshot!(check("
+select '[1.5,1]'::numrange;
+select '(-1,-2)'::numrange;
+select '[1e3, 999.9]'::numrange;
+
+select '[1,1.5]'::numrange;
+select '[1.50,1.5]'::numrange;
+select '[1,]'::numrange;
+select '[1,NaN]'::numrange;
+"), @"
+    error: range lower bound is greater than its upper bound
+      ╭▸ 
+    2 │ select '[1.5,1]'::numrange;
+      ╰╴        ━━━━━━━
+    error: range lower bound is greater than its upper bound
+      ╭▸ 
+    3 │ select '(-1,-2)'::numrange;
+      ╰╴        ━━━━━━━
+    error: range lower bound is greater than its upper bound
+      ╭▸ 
+    4 │ select '[1e3, 999.9]'::numrange;
+      ╰╴        ━━━━━━━━━━━━
     ");
 }

@@ -213,6 +213,10 @@ pub(crate) enum Undo {
     },
     AddInheritance(Inheritance),
     RemoveInheritance(Inheritance),
+    SequenceState {
+        sequence: TableId,
+        state: Option<crate::sequence::SequenceState>,
+    },
     SequenceOwner {
         sequence: TableId,
         owner: Option<SequenceOwner>,

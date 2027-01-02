@@ -1,0 +1,92 @@
+---
+source: crates/squawk_syntax/src/test.rs
+input_file: crates/squawk_syntax/test_data/validation/match_partial.sql
+---
+SOURCE_FILE@0..118
+  CREATE_TABLE@0..50
+    CREATE_KW@0..6 "create"
+    WHITESPACE@6..7 " "
+    TABLE_KW@7..12 "table"
+    WHITESPACE@12..13 " "
+    TABLE_NAME@13..14
+      PATH@13..14
+        PATH_SEGMENT@13..14
+          IDENT@13..14 "t"
+    WHITESPACE@14..15 " "
+    TABLE_ARG_LIST@15..49
+      L_PAREN@15..16 "("
+      COLUMN@16..48
+        COLUMN_NAME@16..17
+          IDENT@16..17 "a"
+        WHITESPACE@17..18 " "
+        PATH_TYPE@18..21
+          PATH_REF@18..21
+            PATH_SEGMENT_REF@18..21
+              INT_KW@18..21 "int"
+        WHITESPACE@21..22 " "
+        REFERENCES_CONSTRAINT@22..48
+          REFERENCES_KW@22..32 "references"
+          WHITESPACE@32..33 " "
+          TABLE_NAME_REF@33..34
+            PATH_REF@33..34
+              PATH_SEGMENT_REF@33..34
+                IDENT@33..34 "r"
+          WHITESPACE@34..35 " "
+          MATCH_PARTIAL@35..48
+            MATCH_KW@35..40 "match"
+            WHITESPACE@40..41 " "
+            PARTIAL_KW@41..48 "partial"
+      R_PAREN@48..49 ")"
+    SEMICOLON@49..50 ";"
+  WHITESPACE@50..52 "\n\n"
+  ALTER_TABLE@52..117
+    ALTER_KW@52..57 "alter"
+    WHITESPACE@57..58 " "
+    TABLE_KW@58..63 "table"
+    WHITESPACE@63..64 " "
+    TABLE_RELATION_NAME@64..65
+      TABLE_NAME_REF@64..65
+        PATH_REF@64..65
+          PATH_SEGMENT_REF@64..65
+            IDENT@64..65 "t"
+    WHITESPACE@65..66 " "
+    ADD_CONSTRAINT@66..116
+      ADD_KW@66..69 "add"
+      WHITESPACE@69..70 " "
+      FOREIGN_KEY_CONSTRAINT@70..116
+        FOREIGN_KW@70..77 "foreign"
+        WHITESPACE@77..78 " "
+        KEY_KW@78..81 "key"
+        WHITESPACE@81..82 " "
+        FOREIGN_KEY_COLUMN_LIST@82..88
+          L_PAREN@82..83 "("
+          COLUMN_NAME_REF@83..84
+            IDENT@83..84 "a"
+          COMMA@84..85 ","
+          WHITESPACE@85..86 " "
+          COLUMN_NAME_REF@86..87
+            IDENT@86..87 "b"
+          R_PAREN@87..88 ")"
+        WHITESPACE@88..89 " "
+        REFERENCES_KW@89..99 "references"
+        WHITESPACE@99..100 " "
+        TABLE_NAME_REF@100..102
+          PATH_REF@100..102
+            PATH_SEGMENT_REF@100..102
+              IDENT@100..102 "t1"
+        WHITESPACE@102..103 " "
+        MATCH_PARTIAL@103..116
+          MATCH_KW@103..108 "match"
+          WHITESPACE@108..109 " "
+          PARTIAL_KW@109..116 "partial"
+    SEMICOLON@116..117 ";"
+  WHITESPACE@117..118 "\n"
+
+error[syntax-error]: `match partial` is not supported
+  ╭▸ 
+1 │ create table t (a int references r match partial);
+  ╰╴                                   ━━━━━━━━━━━━━
+error[syntax-error]: `match partial` is not supported
+  ╭▸ 
+3 │ alter table t add foreign key (a, b) references t1 match partial;
+  ╰╴                                                   ━━━━━━━━━━━━━

@@ -105,7 +105,14 @@ create table c() inherits (p);
 create table l(like p including all);
 alter table c drop constraint p_a_check;
 alter table l drop constraint p_a_check;
-"), @"no diagnostics");
+"), @"
+    error: cannot drop inherited constraint `p_a_check` of `c`
+      ╭▸ 
+    5 │ alter table c drop constraint p_a_check;
+      │                               ━━━━━━━━━
+      │
+      ╰ help: drop the constraint from the parent table instead
+    ");
 }
 
 #[test]
@@ -255,6 +262,12 @@ create table t (
       │                       ━
       │
       ╰ help: specify an operator class
+    error: exclusion operator `===` is not commutative
+      ╭▸ 
+    8 │   exclude (a with operator(s.===)),
+      │                            ━━━━━
+      │
+      ╰ help: exclusion constraints require commutative operators
     error: cannot find operator `===`
       ╭▸ 
     9 │   exclude (a with operator(public.===)),
@@ -1600,5 +1613,451 @@ create table q (like p including constraints);
       ╭▸ 
     7 │ create table v (like t including all);
       ╰╴                ━━━━━━━━━━━━━━━━━━━━
+    ");
+}
+
+#[test]
+fn using_index_in_create_table() {
+    assert_snapshot!(check("
+create table t (a int, constraint u unique using index i);
+create table t2 (a int, primary key using index i);
+"), @"
+    error: cannot use an existing index in `create table`
+      ╭▸ 
+    2 │ create table t (a int, constraint u unique using index i);
+      │                                            ━━━━━━━━━━━━━
+      │
+      ╰ help: add the constraint with `alter table` after creating the table
+    error: cannot use an existing index in `create table`
+      ╭▸ 
+    3 │ create table t2 (a int, primary key using index i);
+      │                                     ━━━━━━━━━━━━━
+      │
+      ╰ help: add the constraint with `alter table` after creating the table
+    ");
+}
+
+#[test]
+fn foreign_key_column_count_mismatch() {
+    assert_snapshot!(check("
+create table p (a int, b int, primary key (a, b));
+create table q (a int primary key);
+
+create table t1 (a int, foreign key (a) references p (a, b));
+create table t2 (a int, foreign key (a) references p);
+create table t3 (a int, b int, foreign key (a, b) references q);
+create table t4 (a int, b int, foreign key (a, b) references p);
+"), @"
+    error: foreign key has 1 referencing column but 2 referenced columns
+      ╭▸ 
+    5 │ create table t1 (a int, foreign key (a) references p (a, b));
+      ╰╴                                                     ━━━━━━
+    error: foreign key has 1 referencing column but 2 referenced columns
+      ╭▸ 
+    6 │ create table t2 (a int, foreign key (a) references p);
+      ╰╴                                                   ━
+    error: foreign key has 2 referencing columns but 1 referenced column
+      ╭▸ 
+    7 │ create table t3 (a int, b int, foreign key (a, b) references q);
+      ╰╴                                                             ━
+    ");
+}
+
+#[test]
+fn duplicate_key_columns() {
+    assert_snapshot!(check("
+create table t (a int, primary key (a, a));
+create table u (a int, unique (a, A));
+
+create table v (a int, b int, unique (a) include (b, b));
+alter table v add primary key (b, b);
+"), @"
+    error: column `a` appears more than once in primary key
+      ╭▸ 
+    2 │ create table t (a int, primary key (a, a));
+      ╰╴                                       ━
+    error: column `a` appears more than once in unique constraint
+      ╭▸ 
+    3 │ create table u (a int, unique (a, A));
+      ╰╴                                  ━
+    error: column `b` appears more than once in primary key
+      ╭▸ 
+    6 │ alter table v add primary key (b, b);
+      ╰╴                                  ━
+    ");
+}
+
+#[test]
+fn set_action_column_not_in_key() {
+    assert_snapshot!(check("
+create table p (a int primary key);
+
+create table t1 (a int, b int, foreign key (a) references p on delete set null (b));
+create table t2 (a int references p on delete set default (a), b int);
+create table t3 (a int, b int references p on delete set null (a));
+create table t4 (a int, b int, foreign key (a) references p on delete set null (a));
+"), @"
+    error: column `b` is not part of the foreign key
+      ╭▸ 
+    4 │ create table t1 (a int, b int, foreign key (a) references p on delete set null (b));
+      │                                                                                 ━
+      │
+      ╰ help: only columns of the foreign key can be set by a referential action
+    error: column `a` is not part of the foreign key
+      ╭▸ 
+    6 │ create table t3 (a int, b int references p on delete set null (a));
+      │                                                                ━
+      │
+      ╰ help: only columns of the foreign key can be set by a referential action
+    ");
+}
+
+#[test]
+fn generated_column_foreign_key_action() {
+    assert_snapshot!(check("
+create table p (a int primary key);
+
+create table t1 (x int, a int generated always as (x) stored references p on delete set null);
+create table t2 (x int, a int generated always as (x) stored, foreign key (a) references p on update cascade);
+create table t3 (x int, a int generated always as (x) stored);
+alter table t3 add foreign key (a) references p on delete set default;
+
+create table t4 (x int, a int generated always as (x) stored, foreign key (a) references p on delete cascade on update restrict);
+"), @"
+    error: referential action cannot change generated column `a`
+      ╭▸ 
+    4 │ create table t1 (x int, a int generated always as (x) stored references p on delete set null);
+      ╰╴                                                                          ━━━━━━━━━━━━━━━━━━
+    error: referential action cannot change generated column `a`
+      ╭▸ 
+    5 │ create table t2 (x int, a int generated always as (x) stored, foreign key (a) references p on update cascade);
+      ╰╴                                                                                           ━━━━━━━━━━━━━━━━━
+    error: referential action cannot change generated column `a`
+      ╭▸ 
+    7 │ alter table t3 add foreign key (a) references p on delete set default;
+      ╰╴                                                ━━━━━━━━━━━━━━━━━━━━━
+    ");
+}
+
+#[test]
+fn without_overlaps_single_column() {
+    assert_snapshot!(check("
+create table t1 (valid_at daterange, primary key (valid_at without overlaps));
+create table t2 (valid_at daterange, unique (valid_at without overlaps));
+
+create table t3 (id int4range, valid_at daterange, primary key (id, valid_at without overlaps));
+"), @"
+    error: `without overlaps` requires at least one other key column
+      ╭▸ 
+    2 │ create table t1 (valid_at daterange, primary key (valid_at without overlaps));
+      ╰╴                                                           ━━━━━━━━━━━━━━━━
+    error: `without overlaps` requires at least one other key column
+      ╭▸ 
+    3 │ create table t2 (valid_at daterange, unique (valid_at without overlaps));
+      ╰╴                                                      ━━━━━━━━━━━━━━━━
+    ");
+}
+
+#[test]
+fn period_foreign_key_action() {
+    assert_snapshot!(check("
+create table p (id int4range, valid_at daterange, primary key (id, valid_at without overlaps));
+
+create table c1 (id int4range, valid_at daterange,
+  foreign key (id, period valid_at) references p (id, period valid_at) on delete cascade);
+create table c2 (id int4range, valid_at daterange,
+  foreign key (id, period valid_at) references p (id, period valid_at) on update restrict on delete set null);
+
+create table c3 (id int4range, valid_at daterange,
+  foreign key (id, period valid_at) references p (id, period valid_at) on update no action);
+"), @"
+    error: foreign keys using `period` only support `no action`
+      ╭▸ 
+    5 │   foreign key (id, period valid_at) references p (id, period valid_at) on delete cascade);
+      ╰╴                                                                       ━━━━━━━━━━━━━━━━━
+    error: foreign keys using `period` only support `no action`
+      ╭▸ 
+    7 │   foreign key (id, period valid_at) references p (id, period valid_at) on update restrict on delete set null);
+      ╰╴                                                                       ━━━━━━━━━━━━━━━━━━
+    error: foreign keys using `period` only support `no action`
+      ╭▸ 
+    7 │   foreign key (id, period valid_at) references p (id, period valid_at) on update restrict on delete set null);
+      ╰╴                                                                                          ━━━━━━━━━━━━━━━━━━
+    ");
+}
+
+#[test]
+fn conflicting_not_null_names() {
+    assert_snapshot!(check("
+create table t (a int constraint c1 not null constraint c2 not null);
+create table u (a int not null, constraint c3 not null a, constraint c4 not null a);
+
+create table v (a int constraint c5 not null, constraint c5 not null a);
+create table w (a int not null, b int, constraint c6 not null a, constraint c7 not null b);
+"), @"
+    error: column `a` has not-null constraints named both `c1` and `c2`
+      ╭▸ 
+    2 │ create table t (a int constraint c1 not null constraint c2 not null);
+      ╰╴                                                        ━━
+    error: column `a` has not-null constraints named both `c3` and `c4`
+      ╭▸ 
+    3 │ create table u (a int not null, constraint c3 not null a, constraint c4 not null a);
+      ╰╴                                                                     ━━
+    ");
+}
+
+#[test]
+fn system_column_in_check_constraint() {
+    assert_snapshot!(check("
+create table t (a int, check (ctid is not null));
+alter table t add check (xmin is not null);
+
+create table u (a int, check (tableoid > 0));
+"), @"
+    error: cannot use system column `ctid` in a check constraint
+      ╭▸ 
+    2 │ create table t (a int, check (ctid is not null));
+      ╰╴                              ━━━━
+    error: cannot use system column `xmin` in a check constraint
+      ╭▸ 
+    3 │ alter table t add check (xmin is not null);
+      ╰╴                         ━━━━
+    ");
+}
+
+#[test]
+fn validate_unsupported_constraint() {
+    assert_snapshot!(check("
+create table t (a int);
+alter table t add constraint c unique (a);
+alter table t validate constraint c;
+
+alter table t add constraint k check (a > 0) not valid;
+alter table t validate constraint k;
+"), @"
+    error: cannot validate constraint `c`
+      ╭▸ 
+    4 │ alter table t validate constraint c;
+      │                                   ━
+      │
+      ╰ help: only foreign key, check, and not-null constraints can be validated
+    ");
+}
+
+#[test]
+fn foreign_key_persistence() {
+    assert_snapshot!(check("
+create temp table p (a int primary key);
+create table t (a int references p);
+
+create unlogged table p2 (a int primary key);
+create table t2 (a int references p2);
+
+create table p3 (a int primary key);
+create temp table c3 (a int references p3);
+
+create temp table p4 (a int primary key);
+create unlogged table c4 (a int references p4);
+
+create unlogged table c5 (a int references p3);
+create temp table c6 (a int references p);
+"), @"
+    error: constraints on permanent tables may reference only permanent tables
+      ╭▸ 
+    3 │ create table t (a int references p);
+      ╰╴                                 ━
+    error: constraints on permanent tables may reference only permanent tables
+      ╭▸ 
+    6 │ create table t2 (a int references p2);
+      ╰╴                                  ━━
+    error: constraints on temporary tables may reference only temporary tables
+      ╭▸ 
+    9 │ create temp table c3 (a int references p3);
+      ╰╴                                       ━━
+    error: constraints on unlogged tables may reference only permanent or unlogged tables
+       ╭▸ 
+    12 │ create unlogged table c4 (a int references p4);
+       ╰╴                                           ━━
+    ");
+}
+
+#[test]
+fn alter_constraint_kind() {
+    assert_snapshot!(check("
+create table p (a int primary key);
+create table t (a int references p, constraint c check (a > 0));
+alter table t alter constraint c deferrable;
+
+alter table t alter constraint t_a_fkey deferrable initially deferred;
+alter table t alter constraint c not enforced;
+"), @"
+    error: constraint `c` is not a foreign key constraint
+      ╭▸ 
+    4 │ alter table t alter constraint c deferrable;
+      ╰╴                               ━
+    ");
+}
+
+#[test]
+fn set_constraints_not_deferrable() {
+    assert_snapshot!(check("
+create table p (a int primary key);
+create table t (a int references p deferrable, b int, constraint c unique (b), constraint d unique (a) deferrable, constraint k check (b > 0));
+begin;
+set constraints c deferred;
+set constraints k immediate;
+
+set constraints d, t_a_fkey deferred;
+"), @"
+    error: constraint `c` is not deferrable
+      ╭▸ 
+    5 │ set constraints c deferred;
+      ╰╴                ━
+    error: constraint `k` is not deferrable
+      ╭▸ 
+    6 │ set constraints k immediate;
+      ╰╴                ━
+    ");
+}
+
+#[test]
+fn incompatible_not_valid_not_null() {
+    assert_snapshot!(check("
+create table t (a int);
+alter table t add constraint n1 not null a not valid;
+alter table t add constraint n2 not null a;
+
+create table u (a int);
+alter table u add constraint m1 not null a not valid;
+alter table u validate constraint m1;
+alter table u alter column a set not null;
+"), @"
+    error: constraint `n1` conflicts with the `not valid` constraint of the same name
+      ╭▸ 
+    4 │ alter table t add constraint n2 not null a;
+      │                   ━━━━━━━━━━━━━━━━━━━━━━━━
+      │
+      ╰ help: validate the existing constraint with `alter table ... validate constraint` first
+    ");
+}
+
+#[test]
+fn validate_not_enforced_constraint() {
+    assert_snapshot!(check("
+create table t (a int, constraint c check (a > 0) not enforced);
+alter table t validate constraint c;
+
+alter table t alter constraint c enforced;
+alter table t validate constraint c;
+"), @"
+    error: cannot validate `not enforced` constraint `c`
+      ╭▸ 
+    3 │ alter table t validate constraint c;
+      ╰╴                                  ━
+    ");
+}
+
+#[test]
+fn exclusion_operator_not_commutative() {
+    assert_snapshot!(check("
+create table t (a int, exclude using btree (a with <));
+
+create table u (a int, exclude using btree (a with =));
+create table v (r int4range, exclude using gist (r with &&));
+"), @"
+    error: exclusion operator `<` is not commutative
+      ╭▸ 
+    2 │ create table t (a int, exclude using btree (a with <));
+      │                                                    ━
+      │
+      ╰ help: exclusion constraints require commutative operators
+    ");
+}
+
+#[test]
+fn exclusion_operator_commutator_in_other_schema() {
+    assert_snapshot!(check("
+create schema other;
+create function e(int, int) returns bool
+  language sql
+  as 'select true';
+
+create operator === (
+  function = e,
+  leftarg = int,
+  rightarg = int,
+  commutator = operator(public.===)
+);
+create operator ==== (
+  function = e,
+  leftarg = int,
+  rightarg = int,
+  commutator = operator(other.====)
+);
+
+create table t (
+  a int,
+  exclude (a with ===),
+  exclude (a with ====)
+);
+"), @"
+    error: exclusion operator `====` is not commutative
+       ╭▸ 
+    23 │   exclude (a with ====)
+       │                   ━━━━
+       │
+       ╰ help: exclusion constraints require commutative operators
+    ");
+}
+
+#[test]
+fn without_overlaps_not_range() {
+    assert_snapshot!(check("
+create extension btree_gist;
+create table t (id int, valid_at int, primary key (id, valid_at without overlaps));
+
+create table u (id int, valid_at daterange, primary key (id, valid_at without overlaps));
+"), @"
+    error: column `valid_at` in `without overlaps` is not a range or multirange type
+      ╭▸ 
+    3 │ create table t (id int, valid_at int, primary key (id, valid_at without overlaps));
+      ╰╴                                      ━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━
+    ");
+}
+
+#[test]
+fn temporal_foreign_key_to_non_temporal_key() {
+    assert_snapshot!(check("
+create table p (id int4range, valid_at daterange, primary key (id, valid_at));
+create table c (id int4range, valid_at daterange,
+  foreign key (id, period valid_at) references p (id, period valid_at));
+
+create table q (id int4range, valid_at daterange, primary key (id, valid_at without overlaps));
+create table d (id int4range, valid_at daterange,
+  foreign key (id, period valid_at) references q (id, period valid_at));
+"), @"
+    error: referenced table `p` has no unique constraint matching the given keys
+      ╭▸ 
+    4 │   foreign key (id, period valid_at) references p (id, period valid_at));
+      ╰╴                                                 ━━━━━━━━━━━━━━━━━━━━━
+    ");
+}
+
+#[test]
+fn foreign_key_period_mismatch() {
+    assert_snapshot!(check("
+create table p (id int4range, valid_at daterange, primary key (id, valid_at without overlaps));
+create table c (id int4range, valid_at daterange,
+  foreign key (id, period valid_at) references p (id, valid_at));
+create table c2 (id int4range, v int, foreign key (id, period v) references p (id, period valid_at));
+"), @"
+    error: foreign key uses `period` on the referencing table but not the referenced table
+      ╭▸ 
+    4 │   foreign key (id, period valid_at) references p (id, valid_at));
+      ╰╴                   ━━━━━━━━━━━━━━━
+    error: foreign key `period` column `v` is not a range or multirange type
+      ╭▸ 
+    5 │ create table c2 (id int4range, v int, foreign key (id, period v) references p (id, period valid_at));
+      ╰╴                                                       ━━━━━━━━
     ");
 }

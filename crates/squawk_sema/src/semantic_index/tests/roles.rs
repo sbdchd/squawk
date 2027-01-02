@@ -3,6 +3,67 @@ use insta::assert_snapshot;
 use super::check;
 
 #[test]
+fn circular_role_membership() {
+    assert_snapshot!(check("
+create role r;
+grant r to r;
+
+create role a;
+create role b;
+create role c;
+grant a to b;
+grant b to a;
+grant b to c;
+grant c to a;
+
+revoke a from b;
+grant b to a;
+"), @"
+    error: cannot grant role `r` to itself
+      ╭▸ 
+    3 │ grant r to r;
+      ╰╴           ━
+    error: cannot grant role `b` to `a` because `b` is already a member of `a`
+      ╭▸ 
+    9 │ grant b to a;
+      ╰╴           ━
+    error: cannot grant role `c` to `a` because `c` is already a member of `a`
+       ╭▸ 
+    11 │ grant c to a;
+       ╰╴           ━
+    ");
+}
+
+#[test]
+fn drop_role_owning_objects() {
+    assert_snapshot!(check("
+create role r;
+create table t (a int);
+alter table t owner to r;
+drop role r;
+
+create role r2;
+create table t2 (a int);
+alter table t2 owner to r2;
+drop owned by r2;
+drop role r2;
+
+create role r3;
+create table t3 (a int);
+alter table t3 owner to r3;
+drop table t3;
+drop role r3;
+"), @"
+    error: cannot drop role `r` because it owns objects
+      ╭▸ 
+    5 │ drop role r;
+      │           ━
+      │
+      ╰ help: use `reassign owned` or `drop owned` first
+    ");
+}
+
+#[test]
 fn create_role() {
     assert_snapshot!(check(r#"
 create role a;
@@ -17,6 +78,10 @@ create group a;
       ╭▸ 
     3 │ create user b in role a, missing1;
       ╰╴                         ━━━━━━━━
+    error: role option `role` is specified more than once
+      ╭▸ 
+    4 │ create group c with user b admin a role missing2;
+      ╰╴                                   ━━━━━━━━━━━━━
     error: cannot find role `missing2`
       ╭▸ 
     4 │ create group c with user b admin a role missing2;
@@ -147,10 +212,12 @@ create role a in role pg_read_all_data, pg_write_all_data;
 alter database postgres owner to pg_database_owner;
 create role pg_monitor;
 "), @"
-    error: role `pg_monitor` already exists
+    error: role name `pg_monitor` is reserved
       ╭▸ 
     4 │ create role pg_monitor;
-      ╰╴            ━━━━━━━━━━
+      │             ━━━━━━━━━━
+      │
+      ╰ help: role names starting with `pg_` are reserved for system roles
     ");
 }
 
@@ -180,7 +247,7 @@ alter database postgres owner to missing;
 create database d owner = missing;
 alter tablespace pg_default owner to missing;
 create tablespace ts owner missing location '/tmp';
-alter table all in tablespace pg_default owned by missing set tablespace pg_global;
+alter table all in tablespace pg_default owned by missing set tablespace pg_default;
 alter table t owner to current_user;
 alter table t owner to session_user;
 "), @"
@@ -230,7 +297,7 @@ alter table t owner to session_user;
        ╰╴                           ━━━━━━━
     error: cannot find role `missing`
        ╭▸ 
-    25 │ alter table all in tablespace pg_default owned by missing set tablespace pg_global;
+    25 │ alter table all in tablespace pg_default owned by missing set tablespace pg_default;
        ╰╴                                                  ━━━━━━━
     ");
 }
@@ -594,5 +661,164 @@ grant usage on type c to public;
       │                      ━━
       │
       ╰ note: set the privileges of type `c` instead
+    ");
+}
+
+#[test]
+fn reserved_role_names() {
+    assert_snapshot!(check("
+create role pg_zz;
+create role r;
+alter role r rename to pg_r;
+
+create role pgx;
+"), @"
+    error: role name `pg_zz` is reserved
+      ╭▸ 
+    2 │ create role pg_zz;
+      │             ━━━━━
+      │
+      ╰ help: role names starting with `pg_` are reserved for system roles
+    error: role name `pg_r` is reserved
+      ╭▸ 
+    4 │ alter role r rename to pg_r;
+      │                        ━━━━
+      │
+      ╰ help: role names starting with `pg_` are reserved for system roles
+    ");
+}
+
+#[test]
+fn conflicting_role_options() {
+    assert_snapshot!(check("
+create role r1 login nologin;
+create role r2 superuser nosuperuser;
+create role r3 inherit noinherit;
+create role r4 password 'a' encrypted password 'b';
+
+create role r5 login superuser createdb nobypassrls inherit;
+"), @"
+    error: role option `login` is specified more than once
+      ╭▸ 
+    2 │ create role r1 login nologin;
+      ╰╴                     ━━━━━━━
+    error: role option `superuser` is specified more than once
+      ╭▸ 
+    3 │ create role r2 superuser nosuperuser;
+      ╰╴                         ━━━━━━━━━━━
+    error: role option `inherit` is specified more than once
+      ╭▸ 
+    4 │ create role r3 inherit noinherit;
+      ╰╴                       ━━━━━━━━━
+    error: role option `password` is specified more than once
+      ╭▸ 
+    5 │ create role r4 password 'a' encrypted password 'b';
+      ╰╴                            ━━━━━━━━━━━━━━━━━━━━━━
+    ");
+}
+
+#[test]
+fn default_privileges_in_schema_on_schemas() {
+    assert_snapshot!(check("
+create schema s;
+alter default privileges in schema s grant usage on schemas to public;
+
+alter default privileges grant usage on schemas to public;
+"), @"
+    error: cannot use `in schema` with privileges on `schemas`
+      ╭▸ 
+    3 │ alter default privileges in schema s grant usage on schemas to public;
+      ╰╴                         ━━━━━━━━━━━
+    ");
+}
+
+#[test]
+fn role_grant_to_public() {
+    assert_snapshot!(check("
+create role r;
+create table t (a int);
+
+grant r to public;
+
+grant select on t to public;
+"), @"
+    error: cannot grant role membership to `public`
+      ╭▸ 
+    5 │ grant r to public;
+      ╰╴           ━━━━━━
+    ");
+}
+
+#[test]
+fn grant_option_to_public() {
+    assert_snapshot!(check("
+create table t (a int);
+create role r;
+
+grant select on t to public with grant option;
+
+grant select on t to r with grant option;
+"), @"
+    error: grant options can only be granted to roles, not `public`
+      ╭▸ 
+    5 │ grant select on t to public with grant option;
+      ╰╴                     ━━━━━━
+    ");
+}
+
+#[test]
+fn role_grant_columns() {
+    assert_snapshot!(check("
+create role r;
+
+grant r (a) to current_user;
+
+grant r to current_user;
+"), @"
+    error: column names cannot be used when granting or revoking roles
+      ╭▸ 
+    4 │ grant r (a) to current_user;
+      ╰╴        ━━━
+    ");
+}
+
+#[test]
+fn invalid_connection_limit() {
+    assert_snapshot!(check("
+create role r1 connection limit -5;
+
+create role r2 connection limit -1;
+create role r3 connection limit 10;
+"), @"
+    error: invalid connection limit `-5`
+      ╭▸ 
+    2 │ create role r1 connection limit -5;
+      │                                 ━━
+      │
+      ╰ help: use -1 for no limit
+    ");
+}
+
+#[test]
+fn special_role_specifiers() {
+    assert_snapshot!(check("
+drop role current_user;
+drop role session_user;
+alter role current_user rename to x;
+
+alter role current_user set work_mem = '1MB';
+"), @"
+    error: cannot use a special role specifier in `drop role`
+      ╭▸ 
+    2 │ drop role current_user;
+      ╰╴          ━━━━━━━━━━━━
+    error: cannot use a special role specifier in `drop role`
+      ╭▸ 
+    3 │ drop role session_user;
+      ╰╴          ━━━━━━━━━━━━
+    error: cannot use a special role specifier in `rename`
+      ╭▸ 
+    4 │ alter role current_user rename to x;
+      ╰╴           ━━━━━━━━━━━━
     ");
 }

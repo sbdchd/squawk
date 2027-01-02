@@ -106,7 +106,7 @@ impl Symbols<'_> {
                 symbol
             }
             ast::Stmt::CreateOperator(create_operator) => create_operator.op().and_then(|op| {
-                self.symbol_at_range(stmt.syntax().text_range(), op.operator_range())
+                self.symbol_at_range(stmt.syntax().text_range(), op.operator_name_range())
             }),
             ast::Stmt::CreatePublication(create_publication) => {
                 self.node_symbol(stmt, create_publication.publication())

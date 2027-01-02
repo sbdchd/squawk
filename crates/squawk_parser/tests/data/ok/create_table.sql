@@ -385,10 +385,9 @@ create table operator (
   x int
 );
 
--- match partial not implemented yet
 create table t (
   a int,
-  b int references foo.bar ( bar ) match partial
+  b int references foo.bar ( bar ) match full
     on delete set null ( a, b )
     on update no action
 );

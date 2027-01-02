@@ -73,9 +73,9 @@ select 'a' collate "C"$0;
         2 │ select 'a' collate "C";
           │                    ─── 1. source
           │
-          ⸬  builtins.sql:39452:29
+          ⸬  builtins.sql:39484:29
           │
-    39452 │ create collation pg_catalog."C" (
+    39484 │ create collation pg_catalog."C" (
           ╰╴                            ─── 2. destination
     "#);
 }
@@ -91,9 +91,9 @@ select 'a' collate "default"$0;
         2 │ select 'a' collate "default";
           │                    ───────── 1. source
           │
-          ⸬  builtins.sql:39464:29
+          ⸬  builtins.sql:39496:29
           │
-    39464 │ create collation pg_catalog.default (
+    39496 │ create collation pg_catalog.default (
           ╰╴                            ─────── 2. destination
     "#);
 }

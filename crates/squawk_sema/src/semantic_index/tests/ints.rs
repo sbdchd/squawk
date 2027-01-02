@@ -136,6 +136,10 @@ select 1 << 'x';
       ╭▸ 
     5 │ select 'x' * 3;
       ╰╴       ━━━
+    error: expected `{` or dimensions at start of array value
+      ╭▸ 
+    6 │ select '{1}'::int[] || 'x';
+      ╰╴                        ━
     error: invalid input value `x` for type `int4`
       ╭▸ 
     7 │ select 1 << 'x';

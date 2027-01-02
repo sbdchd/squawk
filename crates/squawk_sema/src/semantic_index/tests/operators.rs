@@ -3,6 +3,158 @@ use insta::assert_snapshot;
 use super::check;
 
 #[test]
+fn create_operator_qualified_negator() {
+    assert_snapshot!(check("
+create schema other;
+create function e(int, int) returns bool
+  language sql
+  as 'select true';
+
+create operator === (
+  function = e,
+  leftarg = int,
+  rightarg = int,
+  negator = operator(public.===)
+);
+
+create operator ==== (
+  function = e,
+  leftarg = int,
+  rightarg = int,
+  negator = operator(other.====)
+);
+"), @"
+    error: operator cannot be its own negator
+       ╭▸ 
+    11 │   negator = operator(public.===)
+       ╰╴  ━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━
+    ");
+}
+
+#[test]
+fn create_operator_options() {
+    assert_snapshot!(check("
+create function e(int, int) returns bool
+  language sql
+  as 'select true';
+create function i(int, int) returns int
+  language sql
+  as 'select 1';
+create function u(int) returns int
+  language sql
+  as 'select 1';
+create operator === (
+  function = e,
+  leftarg = int,
+  rightarg = int,
+  negator = ===
+);
+create operator ==== (
+  function = i,
+  leftarg = int,
+  rightarg = int,
+  negator = !==
+);
+create operator ##### (
+  function = i,
+  leftarg = int,
+  rightarg = int,
+  hashes
+);
+create operator ###### (
+  function = i,
+  leftarg = int,
+  rightarg = int,
+  merges
+);
+create operator #### (
+  function = i,
+  leftarg = int,
+  rightarg = int,
+  restrict = eqsel
+);
+create operator ### (
+  function = i,
+  leftarg = int,
+  rightarg = int,
+  join = eqjoinsel
+);
+create operator @@@ (
+  function = u,
+  rightarg = int,
+  commutator = @@@
+);
+create operator @@@@ (
+  function = u,
+  rightarg = int,
+  hashes
+);
+create operator &&& (
+  function = e,
+  leftarg = int,
+  rightarg = int,
+  restrict = int4eq
+);
+create operator &&&& (
+  function = e,
+  leftarg = int,
+  rightarg = int,
+  join = eqsel
+);
+create operator <<<< (
+  function = e,
+  leftarg = int,
+  rightarg = int,
+  restrict = eqsel,
+  join = eqjoinsel,
+  hashes,
+  merges
+);
+"), @"
+    error: operator cannot be its own negator
+       ╭▸ 
+    15 │   negator = ===
+       ╰╴  ━━━━━━━━━━━━━
+    error: only boolean operators can use `negator`
+       ╭▸ 
+    21 │   negator = !==
+       ╰╴  ━━━━━━━━━━━━━
+    error: only boolean operators can use `hashes`
+       ╭▸ 
+    27 │   hashes
+       ╰╴  ━━━━━━
+    error: only boolean operators can use `merges`
+       ╭▸ 
+    33 │   merges
+       ╰╴  ━━━━━━
+    error: only boolean operators can use `restrict`
+       ╭▸ 
+    39 │   restrict = eqsel
+       ╰╴  ━━━━━━━━━━━━━━━━
+    error: only boolean operators can use `join`
+       ╭▸ 
+    45 │   join = eqjoinsel
+       ╰╴  ━━━━━━━━━━━━━━━━
+    error: only binary operators can use `commutator`
+       ╭▸ 
+    50 │   commutator = @@@
+       ╰╴  ━━━━━━━━━━━━━━━━
+    error: only binary operators can use `hashes`
+       ╭▸ 
+    55 │   hashes
+       ╰╴  ━━━━━━
+    error: cannot find function `int4eq`
+       ╭▸ 
+    61 │   restrict = int4eq
+       ╰╴             ━━━━━━
+    error: cannot find function `eqsel`
+       ╭▸ 
+    67 │   join = eqsel
+       ╰╴         ━━━━━
+    ");
+}
+
+#[test]
 fn operator_created_and_dropped() {
     assert_snapshot!(check("
 create function f(int, int) returns bool as 'select true' language sql;
@@ -749,5 +901,355 @@ select (1, 'a'::text) <> (2, 'b'::text);
        │        ━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━
        │
        ╰ help: rows with more than one column can only be compared with btree operators like `=` or `<`
+    ");
+}
+
+#[test]
+fn create_operator_without_rightarg() {
+    assert_snapshot!(check("
+create function e(int, int) returns bool
+  language sql
+  as 'select true';
+
+create operator === (
+  function = e,
+  leftarg = int
+);
+
+create operator !== (
+  function = e
+);
+"), @"
+    error: operator `===` is missing `rightarg`
+      ╭▸ 
+    6 │ create operator === (
+      │                 ━━━
+      │
+      ╰ help: postfix operators are not supported
+    error: operator `!==` is missing `rightarg`
+       ╭▸ 
+    11 │ create operator !== (
+       ╰╴                ━━━
+    ");
+}
+
+#[test]
+fn invalid_escape_string() {
+    assert_snapshot!(check("
+create table t (b text);
+
+select b like 'a' escape 'ab' from t;
+select b similar to 'a' escape 'ab' from t;
+select substring(b similar 'a' escape 'ab') from t;
+
+select b like 'a' escape '' from t;
+select b not ilike 'a' escape '#' from t;
+"), @"
+    error: invalid escape string
+      ╭▸ 
+    4 │ select b like 'a' escape 'ab' from t;
+      │                          ━━━━
+      │
+      ╰ help: the escape string must be empty or a single character
+    error: invalid escape string
+      ╭▸ 
+    5 │ select b similar to 'a' escape 'ab' from t;
+      │                                ━━━━
+      │
+      ╰ help: the escape string must be empty or a single character
+    error: invalid escape string
+      ╭▸ 
+    6 │ select substring(b similar 'a' escape 'ab') from t;
+      │                                       ━━━━
+      │
+      ╰ help: the escape string must be empty or a single character
+    ");
+}
+
+#[test]
+fn zero_length_row_comparison() {
+    assert_snapshot!(check("
+select row() = row();
+select row() < row();
+
+select row(1) = row(1);
+"), @"
+    error: cannot compare rows of zero length
+      ╭▸ 
+    2 │ select row() = row();
+      ╰╴               ━━━━━
+    error: cannot compare rows of zero length
+      ╭▸ 
+    3 │ select row() < row();
+      ╰╴               ━━━━━
+    ");
+}
+
+#[test]
+fn operator_missing_function() {
+    assert_snapshot!(check("
+create operator ### (leftarg = int, rightarg = int);
+
+create operator #### (leftarg = int, rightarg = int, function = int4pl);
+"), @"
+    error: operator `###` is missing `function`
+      ╭▸ 
+    2 │ create operator ### (leftarg = int, rightarg = int);
+      ╰╴                ━━━
+    ");
+}
+
+#[test]
+fn between_operators() {
+    assert_snapshot!(check("
+select 1 between 'a'::text and 'b';
+select null::point between null::point and null::point;
+select null::json between null::json and null::json;
+
+select 1 between 0 and 2;
+select 1 between 0.5 and 2::int8;
+select 'b' between 'a' and 'c';
+select now() between now() and now();
+select 1 between symmetric 2 and 0;
+"), @"
+    error: cannot find operator `int4 >= text`
+      ╭▸ 
+    2 │ select 1 between 'a'::text and 'b';
+      │          ━━━━━━━
+      │
+      ╰ help: consider adding explicit type casts
+    error: cannot find operator `point >= point`
+      ╭▸ 
+    3 │ select null::point between null::point and null::point;
+      │                    ━━━━━━━
+      │
+      ╰ help: consider adding explicit type casts
+    error: cannot find operator `json >= json`
+      ╭▸ 
+    4 │ select null::json between null::json and null::json;
+      │                   ━━━━━━━
+      │
+      ╰ help: consider adding explicit type casts
+    ");
+}
+
+#[test]
+fn row_comparison_column_operators() {
+    assert_snapshot!(check("
+create table t (a int, b text);
+create table s (x int, y text);
+
+select (1, 'a'::text) = (1, 2);
+select row(1, true) = row(1, 2);
+select (1, true) < (1, 2);
+select (1, 2) = (1, 'x');
+select (1, 2) is distinct from (now(), 1);
+select (1, 2) in ((1, now()));
+select a from t where (a, b) = row(1, 2::int);
+select a from t where (a, b) = (select y, x from s limit 1);
+select a from t where (a, b) = any (select y, x from s);
+select a from t where (a, b) < all (select y, x from s);
+
+select (1, 'a'::text) = (1, 'b');
+select a from t where (a, b) = (select x, y from s limit 1);
+"), @"
+    error: cannot find operator `text = int4`
+      ╭▸ 
+    5 │ select (1, 'a'::text) = (1, 2);
+      │        ━━━━━━━━━━━━━━━━━━━━━━━
+      │
+      ╰ help: consider adding explicit type casts
+    error: cannot find operator `bool = int4`
+      ╭▸ 
+    6 │ select row(1, true) = row(1, 2);
+      │        ━━━━━━━━━━━━━━━━━━━━━━━━
+      │
+      ╰ help: consider adding explicit type casts
+    error: cannot find operator `bool < int4`
+      ╭▸ 
+    7 │ select (1, true) < (1, 2);
+      │        ━━━━━━━━━━━━━━━━━━
+      │
+      ╰ help: consider adding explicit type casts
+    error: invalid input value `x` for type `int4`
+      ╭▸ 
+    8 │ select (1, 2) = (1, 'x');
+      ╰╴                    ━━━
+    error: cannot find operator `int4 = timestamptz`
+      ╭▸ 
+    9 │ select (1, 2) is distinct from (now(), 1);
+      │        ━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━
+      │
+      ╰ help: consider adding explicit type casts
+    error: cannot find operator `int4 = timestamptz`
+       ╭▸ 
+    10 │ select (1, 2) in ((1, now()));
+       │                   ━━━━━━━━━━
+       │
+       ╰ help: consider adding explicit type casts
+    error: cannot find operator `text = int4`
+       ╭▸ 
+    11 │ select a from t where (a, b) = row(1, 2::int);
+       │                       ━━━━━━━━━━━━━━━━━━━━━━━
+       │
+       ╰ help: consider adding explicit type casts
+    error: cannot find operator `int4 = text`
+       ╭▸ 
+    12 │ select a from t where (a, b) = (select y, x from s limit 1);
+       │                                ━━━━━━━━━━━━━━━━━━━━━━━━━━━━
+       │
+       ╰ help: consider adding explicit type casts
+    error: cannot find operator `int4 = text`
+       ╭▸ 
+    13 │ select a from t where (a, b) = any (select y, x from s);
+       │                                ━━━━━━━━━━━━━━━━━━━━━━━━
+       │
+       ╰ help: consider adding explicit type casts
+    error: cannot find operator `int4 < text`
+       ╭▸ 
+    14 │ select a from t where (a, b) < all (select y, x from s);
+       │                                ━━━━━━━━━━━━━━━━━━━━━━━━
+       │
+       ╰ help: consider adding explicit type casts
+    ");
+}
+
+#[test]
+fn in_list_untyped_literal_without_common_type() {
+    assert_snapshot!(check("
+select 'x' in (1, 'x'::text);
+
+select '1' in (1, 'x'::text);
+"), @"
+    error: invalid input value `x` for type `int4`
+      ╭▸ 
+    2 │ select 'x' in (1, 'x'::text);
+      ╰╴       ━━━
+    ");
+}
+
+#[test]
+fn row_comparison_type_without_operator() {
+    assert_snapshot!(check("
+select (point(1, 1), 1) < (point(1, 1), 2);
+select row(null::point) = row(null::point);
+select row(null::json) = row(null::json);
+"), @"
+    error: cannot find operator `point < point`
+      ╭▸ 
+    2 │ select (point(1, 1), 1) < (point(1, 1), 2);
+      │        ━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━
+      │
+      ╰ help: consider adding explicit type casts
+    error: cannot find operator `point = point`
+      ╭▸ 
+    3 │ select row(null::point) = row(null::point);
+      │        ━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━
+      │
+      ╰ help: consider adding explicit type casts
+    error: cannot find operator `json = json`
+      ╭▸ 
+    4 │ select row(null::json) = row(null::json);
+      │        ━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━
+      │
+      ╰ help: consider adding explicit type casts
+    ");
+}
+
+#[test]
+fn prefix_operator_untyped_literal() {
+    assert_snapshot!(check("
+select |/ 'x';
+select ||/ 'x';
+
+create function f(int) returns int language sql as 'select 1';
+create operator === (function = f, rightarg = int);
+select === 'x';
+
+select |/ '4';
+"), @"
+    error: invalid input value `x` for type `float8`
+      ╭▸ 
+    2 │ select |/ 'x';
+      ╰╴          ━━━
+    error: invalid input value `x` for type `float8`
+      ╭▸ 
+    3 │ select ||/ 'x';
+      ╰╴           ━━━
+    error: invalid input value `x` for type `int4`
+      ╭▸ 
+    7 │ select === 'x';
+      ╰╴           ━━━
+    ");
+}
+
+#[test]
+fn quantified_operator_not_bool() {
+    assert_snapshot!(check("
+select 1 + any(array[1]);
+select 1 - all(array[1]);
+select 'a' || any(array['b']);
+select 1 + any(select 1);
+select (1 + any(array[1])) and true;
+
+create function f(int, int) returns int language sql as 'select 1';
+create operator === (function = f, leftarg = int, rightarg = int);
+select 1 === all('{1}');
+
+select 1 = any(array[1]);
+"), @"
+    error: operator used with `any` must return `bool`, found `int4`
+      ╭▸ 
+    2 │ select 1 + any(array[1]);
+      ╰╴       ━━━━━━━━━━━━━━━━━
+    error: operator used with `all` must return `bool`, found `int4`
+      ╭▸ 
+    3 │ select 1 - all(array[1]);
+      ╰╴       ━━━━━━━━━━━━━━━━━
+    error: operator used with `any` must return `bool`, found `text`
+      ╭▸ 
+    4 │ select 'a' || any(array['b']);
+      ╰╴       ━━━━━━━━━━━━━━━━━━━━━━
+    error: operator used with `any` must return `bool`, found `int4`
+      ╭▸ 
+    5 │ select 1 + any(select 1);
+      ╰╴       ━━━━━━━━━━━━━━━━━
+    error: operator used with `any` must return `bool`, found `int4`
+      ╭▸ 
+    6 │ select (1 + any(array[1])) and true;
+      ╰╴        ━━━━━━━━━━━━━━━━━
+    error: operator used with `all` must return `bool`, found `int4`
+       ╭▸ 
+    10 │ select 1 === all('{1}');
+       ╰╴       ━━━━━━━━━━━━━━━━
+    ");
+}
+
+#[test]
+fn equality_operator_not_bool() {
+    assert_snapshot!(check("
+create function eq(point, point) returns int language sql as 'select 1';
+create operator = (function = eq, leftarg = point, rightarg = point);
+
+select case point(1, 1) when point(1, 1) then 1 end;
+select point(1, 1) is distinct from point(1, 1);
+select point(1, 1) in (select point(1, 1));
+
+select case 1 when 1 then 1 end;
+select 1 is distinct from 2;
+select 1 in (select 1);
+"), @"
+    error: the `=` operator used by a simple `case` must return `bool`, found `int4`
+      ╭▸ 
+    5 │ select case point(1, 1) when point(1, 1) then 1 end;
+      ╰╴                             ━━━━━━━━━━━
+    error: the `=` operator used by `is distinct from` must return `bool`, found `int4`
+      ╭▸ 
+    6 │ select point(1, 1) is distinct from point(1, 1);
+      ╰╴       ━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━
+    error: the `=` operator used by `in` must return `bool`, found `int4`
+      ╭▸ 
+    7 │ select point(1, 1) in (select point(1, 1));
+      ╰╴       ━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━
     ");
 }

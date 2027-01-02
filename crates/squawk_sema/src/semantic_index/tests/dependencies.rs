@@ -124,6 +124,14 @@ drop extension e;
 drop transform for int language plpython3u;
 alter extension nope add transform for int language plpython3u;
 "), @"
+    error: functions cannot return type `internal`
+      ╭▸ 
+    3 │ create function from_int(internal) returns internal language sql return null;
+      ╰╴                ━━━━━━━━
+    error: functions cannot have parameters of type `internal`
+      ╭▸ 
+    3 │ create function from_int(internal) returns internal language sql return null;
+      ╰╴                         ━━━━━━━━
     error: cannot find transform for type `int4` and language `plpython3u`
       ╭▸ 
     8 │ drop transform for int language plpython3u;
@@ -355,7 +363,7 @@ select g();
 fn drop_function_cascade_other_objects() {
     assert_snapshot!(check("
 create table t (a int check (f(a) > 0));
-create function f(int) returns int language sql return 1;
+create function f(int) returns int language sql immutable return 1;
 create table u (a int, constraint c check (f(a) > 0));
 create index i on u (f(a));
 create policy p on u using (f(a) > 0);
@@ -2375,12 +2383,6 @@ select a from v;
        ╭╴
     12 │ drop function h(e) cascade;
        ╰╴                   +++++++
-    error: cannot drop cast from `e` to `int4` because other objects depend on it
-       ╭▸ 
-    13 │ drop cast (e as int);
-       │           ━━━━━━━━━━
-       │
-       ╰ help: use `cascade` to drop the dependent objects too
     error: cannot find relation `v`
        ╭▸ 
     15 │ select a from v;
@@ -2587,5 +2589,87 @@ alter table u drop constraint u_a_not_null;
        ╭▸ 
     16 │ alter table u drop constraint u_a_not_null;
        ╰╴                              ━━━━━━━━━━━━
+    ");
+}
+
+#[test]
+fn drop_repeated_name() {
+    assert_snapshot!(check("
+create function f() returns int
+  language sql
+  as 'select 1';
+drop function f(), f();
+
+create procedure p()
+  language sql
+  as 'select 1';
+drop procedure p(), p();
+
+create function r() returns int
+  language sql
+  as 'select 1';
+drop routine r(), r();
+
+create aggregate ag(int) (
+  sfunc = int4pl,
+  stype = int
+);
+drop aggregate ag(int), ag(int);
+
+create function opf(int, int) returns bool
+  language sql
+  as 'select true';
+create operator === (
+  function = opf,
+  leftarg = int,
+  rightarg = int
+);
+drop operator === (int, int), === (int, int);
+
+create schema s;
+drop schema s, s;
+
+create extension citext;
+drop extension citext, citext;
+
+create publication pb;
+drop publication pb, pb;
+
+create foreign data wrapper w;
+drop foreign data wrapper w, w;
+
+create table t (
+  a int,
+  b int
+);
+create statistics st on a, b from t;
+drop statistics st, st;
+
+create access method am
+  type table
+  handler heap_tableam_handler;
+drop access method am, am;
+
+create foreign data wrapper w2;
+create server sv foreign data wrapper w2;
+drop server sv, sv;
+
+create function ef() returns event_trigger
+  language plpgsql
+  as 'begin end';
+create event trigger et on ddl_command_start execute function ef();
+drop event trigger et, et;
+
+select f();
+"), @"
+    error: cannot find function `f()`
+       ╭▸ 
+    67 │ select f();
+       │        ━
+       ╰╴
+    help: a function with a similar name exists
+       ╭╴
+    67 │ select ef();
+       ╰╴       +
     ");
 }

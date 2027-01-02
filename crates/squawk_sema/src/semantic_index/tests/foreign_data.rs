@@ -3,6 +3,116 @@ use insta::assert_snapshot;
 use super::check;
 
 #[test]
+fn foreign_table_utility_without_handler() {
+    assert_snapshot!(check("
+create foreign data wrapper w;
+create server srv foreign data wrapper w;
+create foreign table ft (a int) server srv;
+truncate ft;
+analyze ft;
+copy ft from stdin;
+"), @"
+    error: cannot use foreign table `ft` because foreign-data wrapper `w` has no handler
+      ╭▸ 
+    5 │ truncate ft;
+      │          ━━
+      │
+      ╰ help: add one with `alter foreign data wrapper ... handler`
+    error: cannot use foreign table `ft` because foreign-data wrapper `w` has no handler
+      ╭▸ 
+    6 │ analyze ft;
+      │         ━━
+      │
+      ╰ help: add one with `alter foreign data wrapper ... handler`
+    error: cannot use foreign table `ft` because foreign-data wrapper `w` has no handler
+      ╭▸ 
+    7 │ copy ft from stdin;
+      │      ━━
+      │
+      ╰ help: add one with `alter foreign data wrapper ... handler`
+    ");
+}
+
+#[test]
+fn drop_wrapper_with_servers() {
+    assert_snapshot!(check("
+create foreign data wrapper w;
+create server srv foreign data wrapper w;
+drop foreign data wrapper w;
+drop foreign data wrapper w cascade;
+create foreign data wrapper w2;
+drop foreign data wrapper w2;
+"), @"
+    error: cannot drop foreign-data wrapper `w` because other objects depend on it
+      ╭▸ 
+    4 │ drop foreign data wrapper w;
+      │                           ━
+      ╰╴
+    help: use `cascade` to drop the dependent objects too
+      ╭╴
+    4 │ drop foreign data wrapper w cascade;
+      ╰╴                            +++++++
+    ");
+}
+
+#[test]
+fn drop_missing_user_mapping() {
+    assert_snapshot!(check("
+create foreign data wrapper w;
+create server srv foreign data wrapper w;
+drop user mapping for current_user server srv;
+drop user mapping if exists for current_user server srv;
+"), @"
+    error: user mapping for `current_user` does not exist for server `srv`
+      ╭▸ 
+    4 │ drop user mapping for current_user server srv;
+      ╰╴                      ━━━━━━━━━━━━
+    ");
+}
+
+#[test]
+fn duplicate_current_user_mapping() {
+    assert_snapshot!(check("
+create foreign data wrapper w;
+create server srv foreign data wrapper w;
+create user mapping for current_user server srv;
+create user mapping for current_user server srv;
+create user mapping for user server srv;
+"), @"
+    error: user mapping for `current_user` already exists for server `srv`
+      ╭▸ 
+    5 │ create user mapping for current_user server srv;
+      ╰╴                        ━━━━━━━━━━━━
+    error: user mapping for `current_user` already exists for server `srv`
+      ╭▸ 
+    6 │ create user mapping for user server srv;
+      ╰╴                        ━━━━
+    ");
+}
+
+#[test]
+fn foreign_table_row_security() {
+    assert_snapshot!(check("
+create foreign data wrapper w;
+create server srv foreign data wrapper w;
+create foreign table ft (a int) server srv;
+alter table ft enable row level security;
+alter foreign table ft force row level security;
+create table t (a int);
+alter table t enable row level security;
+"), @"
+    error: cannot change row-level security of foreign table `ft`
+      ╭▸ 
+    5 │ alter table ft enable row level security;
+      ╰╴               ━━━━━━━━━━━━━━━━━━━━━━━━━
+    error: cannot change row-level security of foreign table `ft`
+      ╭▸ 
+    6 │ alter foreign table ft force row level security;
+      ╰╴                       ━━━━━━━━━━━━━━━━━━━━━━━━
+    ");
+}
+
+#[test]
 fn foreign_table() {
     assert_snapshot!(check("
 create function h() returns fdw_handler
@@ -240,6 +350,10 @@ drop user mapping for r server s;
 drop user mapping if exists for public server missing;
 drop user mapping for r server missing;
 "), @"
+    error: user mapping for `current_user` already exists for server `s`
+      ╭▸ 
+    8 │ create user mapping for user server s;
+      ╰╴                        ━━━━
     error: cannot find role `missing_role`
       ╭▸ 
     9 │ create user mapping for missing_role server s;
@@ -559,6 +673,10 @@ drop user mapping for public server t;
       ╭▸ 
     6 │ create user mapping for public server s;
       ╰╴                        ━━━━━━
+    error: user mapping for `current_user` does not exist for server `s`
+      ╭▸ 
+    7 │ alter user mapping for current_user
+      ╰╴                       ━━━━━━━━━━━━
     error: user mapping for `r` does not exist for server `t`
        ╭▸ 
     14 │ alter user mapping for r
@@ -598,5 +716,38 @@ alter user mapping for r2
        ╭▸ 
     21 │ alter user mapping for r2
        ╰╴                       ━━
+    ");
+}
+
+#[test]
+fn foreign_table_constraints() {
+    assert_snapshot!(check("
+create foreign data wrapper w;
+create server srv foreign data wrapper w;
+create table p (a int primary key);
+
+create foreign table ft1 (a int primary key) server srv;
+create foreign table ft2 (a int unique) server srv;
+create foreign table ft3 (a int, exclude (a with =)) server srv;
+create foreign table ft4 (a int references p) server srv;
+
+create foreign table ft5 (a int not null check (a > 0)) server srv;
+"), @"
+    error: primary keys are not supported on foreign tables
+      ╭▸ 
+    6 │ create foreign table ft1 (a int primary key) server srv;
+      ╰╴                                ━━━━━━━━━━━
+    error: unique constraints are not supported on foreign tables
+      ╭▸ 
+    7 │ create foreign table ft2 (a int unique) server srv;
+      ╰╴                                ━━━━━━
+    error: exclusion constraints are not supported on foreign tables
+      ╭▸ 
+    8 │ create foreign table ft3 (a int, exclude (a with =)) server srv;
+      ╰╴                                 ━━━━━━━━━━━━━━━━━━
+    error: foreign key constraints are not supported on foreign tables
+      ╭▸ 
+    9 │ create foreign table ft4 (a int references p) server srv;
+      ╰╴                                ━━━━━━━━━━━━
     ");
 }

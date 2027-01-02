@@ -173,15 +173,15 @@ SELECT  thousand
 		FROM onek WHERE thousand < 5
 		ORDER BY thousand FETCH FIRST 2 ROW ONLY;
 
--- SKIP LOCKED and WITH TIES are incompatible
-SELECT  thousand
-		FROM onek WHERE thousand < 5
-		ORDER BY thousand FETCH FIRST 1 ROW WITH TIES FOR UPDATE SKIP LOCKED;
+-- -- SKIP LOCKED and WITH TIES are incompatible
+-- SELECT  thousand
+-- 		FROM onek WHERE thousand < 5
+-- 		ORDER BY thousand FETCH FIRST 1 ROW WITH TIES FOR UPDATE SKIP LOCKED;
 
--- should fail
-SELECT ''::text AS two, unique1, unique2, stringu1
-		FROM onek WHERE unique1 > 50
-		FETCH FIRST 2 ROW WITH TIES;
+-- -- should fail
+-- SELECT ''::text AS two, unique1, unique2, stringu1
+-- 		FROM onek WHERE unique1 > 50
+-- 		FETCH FIRST 2 ROW WITH TIES;
 
 -- test ruleutils
 CREATE VIEW limit_thousand_v_1 AS SELECT thousand FROM onek WHERE thousand < 995

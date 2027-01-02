@@ -1,0 +1,86 @@
+---
+source: crates/squawk_syntax/src/test.rs
+input_file: crates/squawk_syntax/test_data/validation/create_table_inherits.sql
+---
+SOURCE_FILE@0..97
+  CREATE_TABLE@0..33
+    CREATE_KW@0..6 "create"
+    WHITESPACE@6..7 " "
+    TABLE_KW@7..12 "table"
+    WHITESPACE@12..13 " "
+    TABLE_NAME@13..14
+      PATH@13..14
+        PATH_SEGMENT@13..14
+          IDENT@13..14 "t"
+    WHITESPACE@14..15 " "
+    OF_TYPE@15..19
+      OF_KW@15..17 "of"
+      WHITESPACE@17..18 " "
+      TYPE_NAME_REF@18..19
+        PATH_REF@18..19
+          PATH_SEGMENT_REF@18..19
+            IDENT@18..19 "c"
+    WHITESPACE@19..20 " "
+    INHERITS@20..32
+      INHERITS_KW@20..28 "inherits"
+      WHITESPACE@28..29 " "
+      L_PAREN@29..30 "("
+      TABLE_NAME_REF@30..31
+        PATH_REF@30..31
+          PATH_SEGMENT_REF@30..31
+            IDENT@30..31 "x"
+      R_PAREN@31..32 ")"
+    SEMICOLON@32..33 ";"
+  WHITESPACE@33..35 "\n\n"
+  CREATE_TABLE@35..96
+    CREATE_KW@35..41 "create"
+    WHITESPACE@41..42 " "
+    TABLE_KW@42..47 "table"
+    WHITESPACE@47..48 " "
+    TABLE_NAME@48..49
+      PATH@48..49
+        PATH_SEGMENT@48..49
+          IDENT@48..49 "t"
+    WHITESPACE@49..50 " "
+    PARTITION_OF@50..64
+      PARTITION_KW@50..59 "partition"
+      WHITESPACE@59..60 " "
+      OF_KW@60..62 "of"
+      WHITESPACE@62..63 " "
+      TABLE_NAME_REF@63..64
+        PATH_REF@63..64
+          PATH_SEGMENT_REF@63..64
+            IDENT@63..64 "p"
+    WHITESPACE@64..65 " "
+    PARTITION_FOR_VALUES_IN@65..82
+      FOR_KW@65..68 "for"
+      WHITESPACE@68..69 " "
+      VALUES_KW@69..75 "values"
+      WHITESPACE@75..76 " "
+      IN_KW@76..78 "in"
+      WHITESPACE@78..79 " "
+      L_PAREN@79..80 "("
+      LITERAL@80..81
+        INT_NUMBER@80..81 "1"
+      R_PAREN@81..82 ")"
+    WHITESPACE@82..83 " "
+    INHERITS@83..95
+      INHERITS_KW@83..91 "inherits"
+      WHITESPACE@91..92 " "
+      L_PAREN@92..93 "("
+      TABLE_NAME_REF@93..94
+        PATH_REF@93..94
+          PATH_SEGMENT_REF@93..94
+            IDENT@93..94 "x"
+      R_PAREN@94..95 ")"
+    SEMICOLON@95..96 ";"
+  WHITESPACE@96..97 "\n"
+
+error[syntax-error]: typed tables cannot use `inherits`
+  ╭▸ 
+1 │ create table t of c inherits (x);
+  ╰╴                    ━━━━━━━━━━━━
+error[syntax-error]: partitions cannot use `inherits`
+  ╭▸ 
+3 │ create table t partition of p for values in (1) inherits (x);
+  ╰╴                                                ━━━━━━━━━━━━

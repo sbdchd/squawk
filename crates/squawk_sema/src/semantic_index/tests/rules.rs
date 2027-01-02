@@ -3,6 +3,128 @@ use insta::assert_snapshot;
 use super::check;
 
 #[test]
+fn replace_return_rule_shape() {
+    assert_snapshot!(check(r#"
+create table t (a int);
+create view v as
+  select a from t;
+create or replace rule "_RETURN" as on select
+  to v
+  do instead (
+    select a from t;
+    select a from t
+  );
+create or replace rule "_RETURN" as on select
+  to v
+  do instead delete from t;
+create or replace rule "_RETURN" as on select
+  to v
+  do instead nothing;
+create or replace rule "_RETURN" as on select
+  to v
+    where true
+  do instead select a from t;
+create or replace rule "_RETURN" as on select
+  to v
+  do instead select 'x'::text as a;
+create or replace rule "_RETURN" as on select
+  to v
+  do instead select a, a from t;
+create or replace rule "_RETURN" as on select
+  to v
+  do instead select a from t;
+"#), @"
+    error: `on select` rules cannot have multiple actions
+       ╭▸ 
+     7 │     do instead (
+       │ ┏━━━━━━━━━━━━━━┛
+     8 │ ┃     select a from t;
+     9 │ ┃     select a from t
+    10 │ ┃   );
+       ╰╴┗━━━┛
+    error: `on select` rules must be `do instead select ...`
+       ╭▸ 
+    13 │   do instead delete from t;
+       ╰╴             ━━━━━━━━━━━━━
+    error: `on select` rules must be `do instead select ...`
+       ╭▸ 
+    16 │   do instead nothing;
+       ╰╴             ━━━━━━━
+    error: `on select` rules cannot have a `where` condition
+       ╭▸ 
+    19 │     where true
+       ╰╴    ━━━━━━━━━━
+    error: `on select` rule returns `text` for column `a`, but the view has `int4`
+       ╭▸ 
+    23 │   do instead select 'x'::text as a;
+       ╰╴             ━━━━━━━━━━━━━━━━━━━━━
+    error: `on select` rule returns 2 columns, but the view has 1
+       ╭▸ 
+    26 │   do instead select a, a from t;
+       ╰╴             ━━━━━━━━━━━━━━━━━━
+    ");
+}
+
+#[test]
+fn rules_on_unsupported_relations() {
+    assert_snapshot!(check("
+create materialized view m as
+  select 1 as a;
+create rule r1 as on insert
+  to m
+  do nothing;
+create sequence s;
+create rule r2 as on insert
+  to s
+  do nothing;
+create foreign data wrapper w;
+create server srv foreign data wrapper w;
+create foreign table ft (a int) server srv;
+create rule r3 as on insert
+  to ft
+  do nothing;
+"), @"
+    error: materialized view `m` cannot have rules
+      ╭▸ 
+    4 │   create rule r1 as on insert
+      │ ┏━━━━━━━━━━━━━━━━━━━┛
+    5 │ ┃   to m
+      ╰╴┗━━━━━━┛
+    error: sequence `s` cannot have rules
+      ╭▸ 
+    8 │   create rule r2 as on insert
+      │ ┏━━━━━━━━━━━━━━━━━━━┛
+    9 │ ┃   to s
+      ╰╴┗━━━━━━┛
+    error: foreign table `ft` cannot have rules
+       ╭▸ 
+    14 │   create rule r3 as on insert
+       │ ┏━━━━━━━━━━━━━━━━━━━┛
+    15 │ ┃   to ft
+       ╰╴┗━━━━━━━┛
+    ");
+}
+
+#[test]
+fn select_rule_on_table() {
+    assert_snapshot!(check("
+create table t (a int);
+create rule r as on select
+  to t
+  do instead select 1 as a;
+"), @"
+    error: table `t` cannot have `on select` rules
+      ╭▸ 
+    3 │   create rule r as on select
+      │ ┏━━━━━━━━━━━━━━━━━━┛
+    4 │ ┃   to t
+      │ ┗━━━━━━┛
+      │
+      ╰ help: use a view instead
+    ");
+}
+
+#[test]
 fn create_rule() {
     assert_snapshot!(check("
 create table t (a int, b int);
@@ -756,5 +878,71 @@ insert into u values (1);
        ╭▸ 
     18 │ delete from x;
        ╰╴            ━
+    ");
+}
+
+#[test]
+fn rule_relation_not_available() {
+    assert_snapshot!(check(r#"
+create table t (a int);
+create table l (a int);
+create view v as select a from t;
+
+create rule r1 as on insert to t do also insert into l values (old.a);
+create rule r2 as on delete to t do also insert into l values (new.a);
+create or replace rule "_RETURN" as on select to v do instead select new.a;
+
+create rule r3 as on update to t do also insert into l values (new.a + old.a);
+"#), @r#"
+    error: `on insert` rules cannot use `old`
+      ╭▸ 
+    6 │ create rule r1 as on insert to t do also insert into l values (old.a);
+      ╰╴                                                               ━━━
+    error: `on delete` rules cannot use `new`
+      ╭▸ 
+    7 │ create rule r2 as on delete to t do also insert into l values (new.a);
+      ╰╴                                                               ━━━
+    error: `on select` rules cannot use `new`
+      ╭▸ 
+    8 │ create or replace rule "_RETURN" as on select to v do instead select new.a;
+      ╰╴                                                                     ━━━
+    "#);
+}
+
+#[test]
+fn conditional_rule_set_operation() {
+    assert_snapshot!(check("
+create table t (a int);
+
+create rule r1 as on insert to t where new.a > 0 do instead select 1 union select 2;
+
+create rule r2 as on insert to t do instead select 1 union select 2;
+"), @"
+    error: conditional rules cannot use `union`, `intersect`, or `except`
+      ╭▸ 
+    4 │ create rule r1 as on insert to t where new.a > 0 do instead select 1 union select 2;
+      ╰╴                                                            ━━━━━━━━━━━━━━━━━━━━━━━
+    ");
+}
+
+#[test]
+fn rule_returning() {
+    assert_snapshot!(check("
+create table t (a int);
+create table l (a int);
+
+create rule r1 as on insert to t do also insert into l values (new.a) returning *;
+create rule r2 as on insert to t where new.a > 0 do instead insert into l values (new.a) returning *;
+
+create rule r3 as on insert to t do instead insert into l values (new.a) returning *;
+"), @"
+    error: `returning` is only supported in `do instead` rules
+      ╭▸ 
+    5 │ create rule r1 as on insert to t do also insert into l values (new.a) returning *;
+      ╰╴                                                                      ━━━━━━━━━━━
+    error: `returning` is not supported in conditional rules
+      ╭▸ 
+    6 │ create rule r2 as on insert to t where new.a > 0 do instead insert into l values (new.a) returning *;
+      ╰╴                                                                                         ━━━━━━━━━━━
     ");
 }

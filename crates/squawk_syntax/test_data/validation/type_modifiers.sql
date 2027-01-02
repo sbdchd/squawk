@@ -40,3 +40,10 @@ select '1'::json(1);
 select 1::float(54);
 select 1::float(0);
 create table t (a float(60));
+
+-- length types take one modifier
+create table t (a varchar(1, 2));
+create table t (a character varying(1, 2));
+create table t (a char(1, 2, 3));
+create table t (a bit varying(1, 2));
+select 'a'::nchar(1, 2);

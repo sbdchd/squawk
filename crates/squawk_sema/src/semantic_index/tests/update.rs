@@ -258,6 +258,10 @@ update t set p.x = 1, p.z = 2, q.z = 3, a[1].z = 4;
       ╭▸ 
     4 │ update t set p.x = 1, p.z = 2, q.z = 3, a[1].z = 4;
       ╰╴                        ━
+    error: cannot assign to field `z` of column `a` because its type `int4` is not a composite type
+      ╭▸ 
+    4 │ update t set p.x = 1, p.z = 2, q.z = 3, a[1].z = 4;
+      ╰╴                                            ━━
     ");
 }
 
@@ -478,5 +482,142 @@ update t set a.* = row(1);
       ╭▸ 
     6 │ update t set a.* = row(1);
       ╰╴              ━━
+    ");
+}
+
+#[test]
+fn multi_column_set_source() {
+    assert_snapshot!(check("
+create table t (a int primary key, b int, c int);
+
+update t set (b, c) = (1);
+update t set (b) = (1);
+insert into t values (1, 1, 1) on conflict (a) do update set (b, c) = (1);
+
+update t set (b) = row(1);
+update t set (b, c) = (1, 2);
+update t set (b, c) = (select 1, 2);
+"), @"
+    error: source for a multiple-column assignment must be a subquery or `row(...)`
+      ╭▸ 
+    4 │ update t set (b, c) = (1);
+      │                       ━━━
+      │
+      ╰ help: write the value as `row(...)`
+    error: source for a multiple-column assignment must be a subquery or `row(...)`
+      ╭▸ 
+    5 │ update t set (b) = (1);
+      │                    ━━━
+      │
+      ╰ help: write the value as `row(...)`
+    error: source for a multiple-column assignment must be a subquery or `row(...)`
+      ╭▸ 
+    6 │ insert into t values (1, 1, 1) on conflict (a) do update set (b, c) = (1);
+      │                                                                       ━━━
+      │
+      ╰ help: write the value as `row(...)`
+    ");
+}
+
+#[test]
+fn returning_alias_collisions() {
+    assert_snapshot!(check("
+create table t (a int);
+
+insert into t values (1) returning with (old as x, new as x) x.a;
+update t set a = 1 returning with (old as t) t.a;
+delete from t as u returning with (new as u) u.a;
+
+update t set a = 1 returning with (old as o, new as n) o.a, n.a;
+"), @"
+    error: table `x` specified more than once
+      ╭▸ 
+    4 │ insert into t values (1) returning with (old as x, new as x) x.a;
+      ╰╴                                                          ━
+    error: table `t` specified more than once
+      ╭▸ 
+    5 │ update t set a = 1 returning with (old as t) t.a;
+      ╰╴                                          ━
+    error: table `u` specified more than once
+      ╭▸ 
+    6 │ delete from t as u returning with (new as u) u.a;
+      ╰╴                                          ━
+    ");
+}
+
+#[test]
+fn subscript_and_field_assignment_types() {
+    assert_snapshot!(check("
+create table t (a int[]);
+update t set a[1] = 'x'::text;
+update t set a[1] = true;
+update t set a[1] = 'x';
+update t set a[1:2] = array[1, 2];
+update t set a[1] = 1;
+
+create type c as (x int);
+create table u (c c);
+update u set c.x = '1'::text;
+update u set c.x = point(1, 1);
+update u set c.x = 1;
+"), @"
+    error: mismatched types for column `a`
+      ╭▸ 
+    3 │ update t set a[1] = 'x'::text;
+      │                     ━━━━━━━━━
+      │
+      ╰ note: expected `int4`, found `text`
+    help: cast the expression to the column's type
+      ╭╴
+    3 │ update t set a[1] = 'x'::text::int4;
+      ╰╴                             ++++++
+    error: mismatched types for column `a`
+      ╭▸ 
+    4 │ update t set a[1] = true;
+      │                     ━━━━
+      │
+      ╰ note: expected `int4`, found `bool`
+    help: cast the expression to the column's type
+      ╭╴
+    4 │ update t set a[1] = true::int4;
+      ╰╴                        ++++++
+    error: invalid input value `x` for type `int4`
+      ╭▸ 
+    5 │ update t set a[1] = 'x';
+      ╰╴                    ━━━
+    error: mismatched types for column `c`
+       ╭▸ 
+    11 │ update u set c.x = '1'::text;
+       │                    ━━━━━━━━━
+       │
+       ╰ note: expected `int4`, found `text`
+    help: cast the expression to the column's type
+       ╭╴
+    11 │ update u set c.x = '1'::text::int4;
+       ╰╴                            ++++++
+    error: mismatched types for column `c`
+       ╭▸ 
+    12 │ update u set c.x = point(1, 1);
+       │                    ━━━━━━━━━━━
+       │
+       ╰ note: expected `int4`, found `point`
+    ");
+}
+
+#[test]
+fn field_assignment_on_non_composite_column() {
+    assert_snapshot!(check("
+create table t (a int);
+update t set a.x = 1;
+insert into t (a.b) values (1);
+"), @"
+    error: cannot assign to field `x` of column `a` because its type `int4` is not a composite type
+      ╭▸ 
+    3 │ update t set a.x = 1;
+      ╰╴              ━━
+    error: cannot assign to field `b` of column `a` because its type `int4` is not a composite type
+      ╭▸ 
+    4 │ insert into t (a.b) values (1);
+      ╰╴                ━━
     ");
 }

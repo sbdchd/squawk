@@ -316,7 +316,8 @@ create type citext (
   input = citextin,
   output = citextout,
   category = 'S',
-  collatable = true
+  collatable = true,
+  storage = extended
 );
 
 create operator !~ (

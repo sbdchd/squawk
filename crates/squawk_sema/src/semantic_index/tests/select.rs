@@ -1599,6 +1599,48 @@ where s.u.a = public.u.b;
 }
 
 #[test]
+fn schema_qualified_column_unresolved_table() {
+    assert_snapshot!(check("
+select s.cpu.pc from s.cpu;
+
+create schema s;
+select s.cpu.pc from s.cpu;
+
+insert into s.t values (1) returning s.t.*;
+update s.t set a = 1 returning s.t.a;
+
+create table s.u (a int);
+insert into s.u values (1) returning s.u.*;
+update s.u set a = 1 returning s.u.a;
+"), @"
+    error: cannot find schema `s`
+      ╭▸ 
+    2 │ select s.cpu.pc from s.cpu;
+      ╰╴       ━
+    error: cannot find schema `s`
+      ╭▸ 
+    2 │ select s.cpu.pc from s.cpu;
+      ╰╴                     ━
+    error: cannot find relation `cpu`
+      ╭▸ 
+    2 │ select s.cpu.pc from s.cpu;
+      ╰╴                       ━━━
+    error: cannot find relation `cpu`
+      ╭▸ 
+    5 │ select s.cpu.pc from s.cpu;
+      ╰╴                       ━━━
+    error: cannot find relation `t`
+      ╭▸ 
+    7 │ insert into s.t values (1) returning s.t.*;
+      ╰╴              ━
+    error: cannot find relation `t`
+      ╭▸ 
+    8 │ update s.t set a = 1 returning s.t.a;
+      ╰╴         ━
+    ");
+}
+
+#[test]
 fn select_into_before_set_operation() {
     assert_snapshot!(check("
 select 1 a into t union select 2;
@@ -1822,5 +1864,360 @@ select * from generate_series(1, 2);
       ╭▸ 
     2 │ select *;
       ╰╴       ━
+    ");
+}
+
+#[test]
+fn values_order_by_expression() {
+    assert_snapshot!(check(r#"
+values (1), (2) order by column1 + 1;
+values (1), (2) order by -column1;
+values (1), (2) order by abs(column1);
+values (1, 'a'), (2, 'b') order by column2 || 'x';
+values ('a'), ('b') order by column1 collate "C";
+select * from (values (1), (2) order by column1 + 1) v;
+
+create table t (a int);
+insert into t values (1), (2) order by column1 + 1;
+
+values (1) order by column2 + 1;
+"#), @"
+    error: cannot find column `column2`
+       ╭▸ 
+    12 │ values (1) order by column2 + 1;
+       │                     ━━━━━━━
+       ╰╴
+    help: a column with a similar name exists
+       ╭╴
+    12 - values (1) order by column2 + 1;
+    12 + values (1) order by column1 + 1;
+       ╰╴
+    ");
+}
+
+#[test]
+fn compound_order_by_expression() {
+    assert_snapshot!(check("
+create table t (a int);
+
+select a from t union select a from t order by a, (a), 1;
+
+select a from t union select a from t order by a + 1;
+select a from t except select a from t order by abs(a);
+"), @"
+    error: cannot order the result of a set operation by an expression
+      ╭▸ 
+    6 │ select a from t union select a from t order by a + 1;
+      │                                                ━━━━━
+      │
+      ╰ help: order by an output column name or position instead
+    error: cannot order the result of a set operation by an expression
+      ╭▸ 
+    7 │ select a from t except select a from t order by abs(a);
+      │                                                 ━━━━━━
+      │
+      ╰ help: order by an output column name or position instead
+    ");
+}
+
+#[test]
+fn schema_qualified_reference_to_aliased_table() {
+    assert_snapshot!(check("
+create schema s;
+create table s.cpu (pc int);
+select s.cpu.pc from s.cpu as c;
+"), @"
+    error: table `cpu` is not in the `from` clause
+      ╭▸ 
+    4 │ select s.cpu.pc from s.cpu as c;
+      │          ━━━
+      ╰╴
+    help: reference the table alias instead
+      ╭╴
+    4 - select s.cpu.pc from s.cpu as c;
+    4 + select c.pc from s.cpu as c;
+      ╰╴
+    ");
+}
+
+#[test]
+fn similar_qualifier_needs_column() {
+    assert_snapshot!(check("
+create table u (x int);
+create table t (a int check (u.x > 0));
+"), @"
+    error: table `u` is not in the `from` clause
+      ╭▸ 
+    3 │ create table t (a int check (u.x > 0));
+      ╰╴                             ━
+    ");
+}
+
+#[test]
+fn negative_limit() {
+    assert_snapshot!(check("
+select 1 limit -1;
+select 1 offset -1;
+select 1 fetch first -1 rows only;
+select 1 limit (-2.5);
+
+select 1 limit -0;
+select 1 offset 0 limit 1;
+"), @"
+    error: `limit` must not be negative
+      ╭▸ 
+    2 │ select 1 limit -1;
+      ╰╴               ━━
+    error: `offset` must not be negative
+      ╭▸ 
+    3 │ select 1 offset -1;
+      ╰╴                ━━
+    error: `limit` must not be negative
+      ╭▸ 
+    4 │ select 1 fetch first -1 rows only;
+      ╰╴                     ━━
+    error: `limit` must not be negative
+      ╭▸ 
+    5 │ select 1 limit (-2.5);
+      ╰╴               ━━━━━━
+    ");
+}
+
+#[test]
+fn ambiguous_table_reference() {
+    assert_snapshot!(check("
+create schema s;
+create table t (a int);
+create table s.t (a int);
+
+select t.a from public.t, s.t;
+
+select t.a from public.t, s.t x;
+select s.t.a from public.t, s.t;
+"), @"
+    error: table reference `t` is ambiguous
+      ╭▸ 
+    6 │ select t.a from public.t, s.t;
+      │        ━
+      │
+      ╰ help: give the tables distinct aliases
+    ");
+}
+
+#[test]
+fn limit_outside_bigint() {
+    assert_snapshot!(check("
+select 1 limit 1e30;
+select 1 limit 9223372036854775808;
+select 1 offset 1e19;
+
+select 1 limit 9223372036854775807;
+select 1 limit 1e18;
+"), @"
+    error: value `1e30` is out of range for type `int8`
+      ╭▸ 
+    2 │ select 1 limit 1e30;
+      │                ━━━━
+      │
+      ╰ note: `int8` values range from -9223372036854775808 to 9223372036854775807
+    error: value `9223372036854775808` is out of range for type `int8`
+      ╭▸ 
+    3 │ select 1 limit 9223372036854775808;
+      │                ━━━━━━━━━━━━━━━━━━━
+      │
+      ╰ note: `int8` values range from -9223372036854775808 to 9223372036854775807
+    error: value `1e19` is out of range for type `int8`
+      ╭▸ 
+    4 │ select 1 offset 1e19;
+      │                 ━━━━
+      │
+      ╰ note: `int8` values range from -9223372036854775808 to 9223372036854775807
+    ");
+}
+
+#[test]
+fn qualified_lock_target() {
+    assert_snapshot!(check("
+create table t (a int);
+
+select a from t for update of t.a;
+select a from t for share of public.t;
+
+select a from t for update of t;
+"), @"
+    error: `for update` must name unqualified tables
+      ╭▸ 
+    4 │ select a from t for update of t.a;
+      │                               ━━━
+      │
+      ╰ help: use the table name or alias without a qualifier
+    error: `for share` must name unqualified tables
+      ╭▸ 
+    5 │ select a from t for share of public.t;
+      │                              ━━━━━━━━
+      │
+      ╰ help: use the table name or alias without a qualifier
+    ");
+}
+
+#[test]
+fn null_with_ties_count() {
+    assert_snapshot!(check("
+select 1 order by 1 fetch first null rows with ties;
+
+select 1 order by 1 fetch first null rows only;
+"), @"
+    error: row count cannot be `null` with `with ties`
+      ╭▸ 
+    2 │ select 1 order by 1 fetch first null rows with ties;
+      ╰╴                                ━━━━
+    ");
+}
+
+#[test]
+fn duplicate_xml_attributes() {
+    assert_snapshot!(check("
+select xmlelement(name x, xmlattributes(1 as a, 2 as a));
+create table t (a int);
+select xmlelement(name x, xmlattributes(t.a, 2 as a)) from t;
+
+select xmlelement(name x, xmlattributes(1 as a, 2 as b));
+"), @"
+    error: xml attribute name `a` appears more than once
+      ╭▸ 
+    2 │ select xmlelement(name x, xmlattributes(1 as a, 2 as a));
+      ╰╴                                                     ━
+    error: xml attribute name `a` appears more than once
+      ╭▸ 
+    4 │ select xmlelement(name x, xmlattributes(t.a, 2 as a)) from t;
+      ╰╴                                                  ━
+    ");
+}
+
+#[test]
+fn unnamed_xml_values() {
+    assert_snapshot!(check("
+select xmlforest(1 + 1);
+select xmlelement(name x, xmlattributes(1 + 1));
+
+create table t (a int);
+select xmlforest(a, t.a as b, 1 as c), xmlelement(name x, xmlattributes(a)) from t;
+"), @"
+    error: unnamed xml element value must be a column reference
+      ╭▸ 
+    2 │ select xmlforest(1 + 1);
+      │                  ━━━━━
+      │
+      ╰ help: name the value with `as`
+    error: unnamed xml attribute value must be a column reference
+      ╭▸ 
+    3 │ select xmlelement(name x, xmlattributes(1 + 1));
+      │                                         ━━━━━
+      │
+      ╰ help: name the value with `as`
+    ");
+}
+
+#[test]
+fn limit_offset_fetch_types() {
+    assert_snapshot!(check("
+select 1 limit true;
+select 1 offset 'a'::text;
+select 1 fetch first true rows only;
+
+select 1 offset 1.5::numeric;
+select 1 limit 1::int2;
+select 1 limit '5';
+select 1 limit null;
+select 1 offset 2::int8;
+"), @"
+    error: `limit` must be of type `int8`, found `bool`
+      ╭▸ 
+    2 │ select 1 limit true;
+      ╰╴               ━━━━
+    error: `offset` must be of type `int8`, found `text`
+      ╭▸ 
+    3 │ select 1 offset 'a'::text;
+      ╰╴                ━━━━━━━━━
+    error: `limit` must be of type `int8`, found `bool`
+      ╭▸ 
+    4 │ select 1 fetch first true rows only;
+      ╰╴                     ━━━━
+    ");
+}
+
+#[test]
+fn order_by_using_operator() {
+    assert_snapshot!(check("
+select g from generate_series(1, 3) g order by g using @>;
+select g from generate_series(1, 3) g order by g using =;
+
+select g from generate_series(1, 3) g order by g using <;
+select g from generate_series(1, 3) g order by g using >;
+select g from generate_series(1, 3) g order by g using operator(pg_catalog.<);
+"), @"
+    error: cannot find operator `int4 @> int4`
+      ╭▸ 
+    2 │ select g from generate_series(1, 3) g order by g using @>;
+      │                                                        ━━
+      │
+      ╰ help: consider adding explicit type casts
+    error: operator `=` is not a valid ordering operator
+      ╭▸ 
+    3 │ select g from generate_series(1, 3) g order by g using =;
+      │                                                        ━
+      │
+      ╰ help: ordering operators must be the `<` or `>` member of a btree operator family
+    ");
+}
+
+#[test]
+fn tablesample_on_view_or_cte() {
+    assert_snapshot!(check("
+create view v as select 1 as a;
+select * from v tablesample system (10);
+with c as (select 1) select * from c tablesample system (10);
+
+create table t (a int);
+select * from t tablesample system (10);
+"), @"
+    error: `tablesample` can only be applied to tables and materialized views
+      ╭▸ 
+    3 │ select * from v tablesample system (10);
+      ╰╴                ━━━━━━━━━━━━━━━━━━━━━━━
+    error: `tablesample` can only be applied to tables and materialized views
+      ╭▸ 
+    4 │ with c as (select 1) select * from c tablesample system (10);
+      ╰╴                                     ━━━━━━━━━━━━━━━━━━━━━━━
+    ");
+}
+
+#[test]
+fn except_intersect_all_without_equality() {
+    assert_snapshot!(check("
+select null::point except all select null::point;
+select null::json except all select null::json;
+select null::point intersect all select null::point;
+
+select null::point union all select null::point;
+"), @"
+    error: cannot use `except` with type `point`
+      ╭▸ 
+    2 │ select null::point except all select null::point;
+      │                    ━━━━━━━━━━
+      │
+      ╰ note: type `point` has no equality operator
+    error: cannot use `except` with type `json`
+      ╭▸ 
+    3 │ select null::json except all select null::json;
+      │                   ━━━━━━━━━━
+      │
+      ╰ note: type `json` has no equality operator
+    error: cannot use `intersect` with type `point`
+      ╭▸ 
+    4 │ select null::point intersect all select null::point;
+      │                    ━━━━━━━━━━━━━
+      │
+      ╰ note: type `point` has no equality operator
     ");
 }

@@ -130,9 +130,9 @@ select 1 +$0 2;
         2 │ select 1 + 2;
           │          ─ 1. source
           │
-          ⸬  builtins.sql:33828:28
+          ⸬  builtins.sql:33860:28
           │
-    33828 │ create operator pg_catalog.+ (
+    33860 │ create operator pg_catalog.+ (
           ╰╴                           ─ 2. destination
     ");
 }
@@ -148,9 +148,9 @@ select 1 !$0= 2;
         2 │ select 1 != 2;
           │          ── 1. source
           │
-          ⸬  builtins.sql:36208:28
+          ⸬  builtins.sql:36240:28
           │
-    36208 │ create operator pg_catalog.<> (
+    36240 │ create operator pg_catalog.<> (
           ╰╴                           ── 2. destination
     ");
 }
@@ -189,9 +189,9 @@ select s like$0 'a%' from t;
         3 │ select s like 'a%' from t;
           │          ──── 1. source
           │
-          ⸬  builtins.sql:39420:28
+          ⸬  builtins.sql:39452:28
           │
-    39420 │ create operator pg_catalog.~~ (
+    39452 │ create operator pg_catalog.~~ (
           ╰╴                           ── 2. destination
     ");
 }
@@ -208,9 +208,9 @@ select s not il$0ike 'a%' from t;
         3 │ select s not ilike 'a%' from t;
           │          ───────── 1. source
           │
-          ⸬  builtins.sql:32912:28
+          ⸬  builtins.sql:32944:28
           │
-    32912 │ create operator pg_catalog.!~~* (
+    32944 │ create operator pg_catalog.!~~* (
           ╰╴                           ──── 2. destination
     ");
 }
@@ -246,9 +246,9 @@ select s simi$0lar to 'a%' from t;
         3 │ select s similar to 'a%' from t;
           │          ────────── 1. source
           │
-          ⸬  builtins.sql:39259:28
+          ⸬  builtins.sql:39291:28
           │
-    39259 │ create operator pg_catalog.~ (
+    39291 │ create operator pg_catalog.~ (
           ╰╴                           ─ 2. destination
     ");
 }
@@ -284,9 +284,9 @@ select i i$0n (1, 2) from t;
         3 │ select i in (1, 2) from t;
           │          ── 1. source
           │
-          ⸬  builtins.sql:36979:28
+          ⸬  builtins.sql:37011:28
           │
-    36979 │ create operator pg_catalog.= (
+    37011 │ create operator pg_catalog.= (
           ╰╴                           ─ 2. destination
     ");
 }
@@ -306,9 +306,9 @@ select i not i$0n (select b from t) from t;
         6 │ select i not in (select b from t) from t;
           │          ────── 1. source
           │
-          ⸬  builtins.sql:36199:28
+          ⸬  builtins.sql:36231:28
           │
-    36199 │ create operator pg_catalog.<> (
+    36231 │ create operator pg_catalog.<> (
           ╰╴                           ── 2. destination
     ");
 }
@@ -325,9 +325,9 @@ select s is dis$0tinct from 'a' from t;
         3 │ select s is distinct from 'a' from t;
           │          ──────────────── 1. source
           │
-          ⸬  builtins.sql:37234:28
+          ⸬  builtins.sql:37266:28
           │
-    37234 │ create operator pg_catalog.= (
+    37266 │ create operator pg_catalog.= (
           ╰╴                           ─ 2. destination
     ");
 }
@@ -347,9 +347,9 @@ select i =$0 any(a) from t;
         6 │ select i = any(a) from t;
           │          ─ 1. source
           │
-          ⸬  builtins.sql:36968:28
+          ⸬  builtins.sql:37000:28
           │
-    36968 │ create operator pg_catalog.= (
+    37000 │ create operator pg_catalog.= (
           ╰╴                           ─ 2. destination
     ");
 }
@@ -369,9 +369,9 @@ select i >$0 all(select n from t) from t;
         6 │ select i > all(select n from t) from t;
           │          ─ 1. source
           │
-          ⸬  builtins.sql:37688:28
+          ⸬  builtins.sql:37720:28
           │
-    37688 │ create operator pg_catalog.> (
+    37720 │ create operator pg_catalog.> (
           ╰╴                           ─ 2. destination
     ");
 }
@@ -391,9 +391,9 @@ select s =$0 (select s from t limit 1) from t;
         6 │ select s = (select s from t limit 1) from t;
           │          ─ 1. source
           │
-          ⸬  builtins.sql:37234:28
+          ⸬  builtins.sql:37266:28
           │
-    37234 │ create operator pg_catalog.= (
+    37266 │ create operator pg_catalog.= (
           ╰╴                           ─ 2. destination
     ");
 }
@@ -409,9 +409,9 @@ select -$01.5;
         2 │ select -1.5;
           │        ─ 1. source
           │
-          ⸬  builtins.sql:34059:28
+          ⸬  builtins.sql:34091:28
           │
-    34059 │ create operator pg_catalog.- (
+    34091 │ create operator pg_catalog.- (
           ╰╴                           ─ 2. destination
     ");
 }
@@ -574,9 +574,9 @@ drop operator pg_catalog.=$0 (int, int);
         2 │ drop operator pg_catalog.= (int, int);
           │                          ─ 1. source
           │
-          ⸬  builtins.sql:36979:28
+          ⸬  builtins.sql:37011:28
           │
-    36979 │ create operator pg_catalog.= (
+    37011 │ create operator pg_catalog.= (
           ╰╴                           ─ 2. destination
     ");
 }

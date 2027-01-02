@@ -1042,6 +1042,79 @@ impl<'a> TypeSystem<'a> {
         }
     }
 
+    pub(crate) fn polymorphic_result_determined(&self, function: &Function, result: Ty) -> bool {
+        let inputs: &[Pseudo] = match self.pseudo(result) {
+            Some(Pseudo::AnyRange | Pseudo::AnyMultirange) => {
+                &[Pseudo::AnyRange, Pseudo::AnyMultirange]
+            }
+            Some(Pseudo::AnyCompatibleRange | Pseudo::AnyCompatibleMultirange) => {
+                &[Pseudo::AnyCompatibleRange, Pseudo::AnyCompatibleMultirange]
+            }
+            Some(Pseudo::AnyElement | Pseudo::AnyArray | Pseudo::AnyNonArray | Pseudo::AnyEnum) => {
+                &[
+                    Pseudo::AnyElement,
+                    Pseudo::AnyArray,
+                    Pseudo::AnyNonArray,
+                    Pseudo::AnyEnum,
+                    Pseudo::AnyRange,
+                    Pseudo::AnyMultirange,
+                ]
+            }
+            Some(
+                Pseudo::AnyCompatible | Pseudo::AnyCompatibleArray | Pseudo::AnyCompatibleNonArray,
+            ) => &[
+                Pseudo::AnyCompatible,
+                Pseudo::AnyCompatibleArray,
+                Pseudo::AnyCompatibleNonArray,
+                Pseudo::AnyCompatibleRange,
+                Pseudo::AnyCompatibleMultirange,
+            ],
+            Some(Pseudo::Any | Pseudo::Record) | None => return true,
+        };
+        self.inputs(function).any(|param| {
+            param
+                .ty
+                .and_then(|ty| self.pseudo(ty))
+                .is_some_and(|pseudo| inputs.contains(&pseudo))
+        })
+    }
+
+    pub(crate) fn polymorphic_inputs_all_unknown(
+        &self,
+        function: &Function,
+        args: &[CallArg],
+    ) -> bool {
+        let Some(bound) = self.bind_with_defaults(function, args) else {
+            return false;
+        };
+        let mut unknown = false;
+        for (param, arg) in bound.params.iter().zip(&bound.args) {
+            let Some(pseudo) = param.and_then(|param| self.pseudo(param)) else {
+                continue;
+            };
+            match pseudo {
+                Pseudo::AnyElement
+                | Pseudo::AnyArray
+                | Pseudo::AnyNonArray
+                | Pseudo::AnyEnum
+                | Pseudo::AnyRange
+                | Pseudo::AnyMultirange => {}
+                Pseudo::Any
+                | Pseudo::Record
+                | Pseudo::AnyCompatible
+                | Pseudo::AnyCompatibleArray
+                | Pseudo::AnyCompatibleNonArray
+                | Pseudo::AnyCompatibleRange
+                | Pseudo::AnyCompatibleMultirange => continue,
+            }
+            match arg.ty {
+                ArgType::UnknownLiteral => unknown = true,
+                ArgType::Known(_) | ArgType::Untyped => return false,
+            }
+        }
+        unknown
+    }
+
     pub(crate) fn arg_types(
         &self,
         function: &Function,
@@ -1065,17 +1138,21 @@ impl<'a> TypeSystem<'a> {
                 continue;
             };
             *param = match pseudo {
+                Pseudo::Record => *param,
                 _ if solution.uncertain => None,
                 Pseudo::AnyElement | Pseudo::AnyNonArray | Pseudo::AnyEnum => solution.element,
                 Pseudo::AnyCompatible | Pseudo::AnyCompatibleNonArray => solution.compatible,
-                Pseudo::Any
-                | Pseudo::Record
-                | Pseudo::AnyArray
-                | Pseudo::AnyRange
-                | Pseudo::AnyMultirange
-                | Pseudo::AnyCompatibleArray
-                | Pseudo::AnyCompatibleRange
-                | Pseudo::AnyCompatibleMultirange => None,
+                Pseudo::AnyArray => solution
+                    .array
+                    .or_else(|| solution.element.map(|element| element.array())),
+                Pseudo::AnyRange => solution.range,
+                Pseudo::AnyMultirange => solution.multirange,
+                Pseudo::AnyCompatibleArray => {
+                    solution.compatible.map(|compatible| compatible.array())
+                }
+                Pseudo::AnyCompatibleRange => solution.compatible_range,
+                Pseudo::AnyCompatibleMultirange => solution.compatible_multirange,
+                Pseudo::Any => None,
             };
         }
         Some(bound.params)
