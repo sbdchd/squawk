@@ -8013,7 +8013,7 @@ impl fmt::Display for ErrorMessage<'_> {
                 f.write_str("mismatched types in function result")
             }
             SemaError::SqlFunctionTransaction { statement } => {
-                write!(f, "cannot use `{statement}` in an SQL function")
+                write!(f, "cannot use `{statement}` in a function")
             }
             SemaError::ReadOnlyFunctionWrite {
                 statement,

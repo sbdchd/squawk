@@ -219,11 +219,11 @@ create table t (a int);
 rollback;
 select a from t;
 "), @"
-    error: cannot use `begin` in an SQL function
+    error: cannot use `begin` in a function
       ╭▸ 
     5 │ begin;
       ╰╴━━━━━━
-    error: cannot use `commit` in an SQL function
+    error: cannot use `commit` in a function
       ╭▸ 
     6 │ commit;
       ╰╴━━━━━━━

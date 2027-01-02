@@ -3068,15 +3068,15 @@ create procedure s()
   language plpgsql
   as 'begin commit; end';
 "), @"
-    error: cannot use `commit` in an SQL function
+    error: cannot use `commit` in a function
       ╭▸ 
     4 │   as 'commit';
       ╰╴      ━━━━━━
-    error: cannot use `savepoint` in an SQL function
+    error: cannot use `savepoint` in a function
       ╭▸ 
     7 │   as 'savepoint a; release savepoint a';
       ╰╴      ━━━━━━━━━━━━
-    error: cannot use `release savepoint` in an SQL function
+    error: cannot use `release savepoint` in a function
       ╭▸ 
     7 │   as 'savepoint a; release savepoint a';
       ╰╴                   ━━━━━━━━━━━━━━━━━━━
